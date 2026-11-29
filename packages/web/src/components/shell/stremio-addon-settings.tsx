@@ -31,7 +31,7 @@ import { isWatchMovie, titleIdentityRoutes, mergeAliasMetadata, watchVideoRoutes
 import './stremio-workspace.css';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { AddonError, retryAddonImport, cancelAddonImport, type ImportResult, listAddons, reviewAddon, mutateAddon, cancelAddonReview, loadAddonCatalog, listAddonProfiles, mutateAddonProfile, type ProfileState, type ProfileMutation, type AddonSource, type AddonReview, type CatalogPage, type Mutation, loadAddonMetadata, loadAddonOptions, beginAddonStreams, pollAddonStreams, cancelAddonStreams, retryAddonStreams, type AddonStreamGroup, type AddonMetadata, type AddonVideo, type AddonOptions, listWatchHistory, completeWatch, removeWatchHistory, type WatchPlayback, type WatchProgress, type WatchHistoryEntry, loadTmdbTitle, loadTmdbSeason, type TmdbTitle, type TmdbEpisode } from '@/lib/hosts/shell/stremio';
+import { AddonError, retryAddonImport, cancelAddonImport, type ImportResult, listAddons, reviewAddon, mutateAddon, cancelAddonReview, loadAddonCatalog, listAddonProfiles, mutateAddonProfile, type ProfileState, type ProfileMutation, type AddonSource, type AddonReview, type CatalogPage, type Mutation, loadAddonMetadata, loadAddonOptions, beginAddonStreams, pollAddonStreams, cancelAddonStreams, retryAddonStreams, type AddonStreamGroup, type AddonMetadata, type AddonVideo, type AddonOptions, listWatchHistory, completeWatch, removeWatchHistory, type WatchPlayback, type WatchProgress, type WatchHistoryEntry, loadTmdbTitle, loadTmdbIdentity, loadTmdbSeason, type TmdbTitle, type TmdbEpisode } from '@/lib/hosts/shell/stremio';
 
 function feedback(reason: unknown) {
   const code=reason instanceof AddonError?reason.code:'request';
@@ -124,6 +124,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   const [details,setDetails]=React.useState<AddonMetadata|null>(null);
   const [titleLoading,setTitleLoading]=React.useState(false);
   const titleRequest=React.useRef<object|null>(null);
+  const [tmdbSelectionId,setTmdbSelectionId]=React.useState<string>();
   const [cinema,setCinema]=React.useState<TmdbTitle|null>(null);
   const [seasonArt,setSeasonArt]=React.useState<TmdbEpisode[]>([]);
   const [episodeHistory,setEpisodeHistory]=React.useState<{profileId:number;entries:WatchHistoryEntry[]}|null>(null);
@@ -221,7 +222,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       window.removeEventListener('keydown',keydown,true);
     };
   },[automatic,sourceOpen,closeStreams]);
-  function clearTitle(){titleRequest.current=null;setTitleLoading(false);stopStreams();setCinema(null);setSeasonArt([]);setTitle(null);setDetails(null);setVideoId('');setSeasonChoice(null);setDetailTab(null);setEpisodeFilter('all');setSourceOpen(false);setOptions(null);setResumeEntry(null);setStreamGroups(null);setAutomatic(false);}
+  function clearTitle(){titleRequest.current=null;setTitleLoading(false);setTmdbSelectionId(undefined);stopStreams();setCinema(null);setSeasonArt([]);setTitle(null);setDetails(null);setVideoId('');setSeasonChoice(null);setDetailTab(null);setEpisodeFilter('all');setSourceOpen(false);setOptions(null);setResumeEntry(null);setStreamGroups(null);setAutomatic(false);}
   function rememberBrowse(){
     browseTrigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
     const ancestors:Element[]=[];
@@ -396,7 +397,15 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     if(profileId===undefined||!live())return {item,metadata:null};
     // Obtain an explicit TMDB/IMDb alias before looking for exact addon metadata.
     if(!item.imdbId&&/^tmdb:/.test(item.id)){
-      try{const tmdb=await loadTmdbTitle(profileId,item.mediaType,item.id);item={...item,imdbId:tmdb.imdbId,identities:[...new Set([...(item.identities??[]),tmdb.id,...(tmdb.identities??[])])].slice(0,8),poster:item.poster??tmdb.poster,background:item.background??tmdb.background};}catch{/* Addon metadata remains usable. */}
+      try{
+        if(passive){
+          const imdbId=await loadTmdbIdentity(profileId,item.mediaType,item.id);
+          item={...item,imdbId,identities:[...new Set([item.id,...(item.identities??[]),...(imdbId?[imdbId]:[])])].slice(0,8)};
+        }else{
+          const tmdb=await loadTmdbTitle(profileId,item.mediaType,item.id);
+          item={...item,imdbId:tmdb.imdbId,identities:tmdb.identities,poster:item.poster??tmdb.poster,background:item.background??tmdb.background};
+        }
+      }catch{/* Addon metadata remains usable. */}
       if(!live())return {item,metadata:null};
     }
     const candidates=sources.filter(source=>source.enabled&&source.manifest.resources.includes('meta'));
@@ -414,7 +423,16 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       // reads in small waves for TMDB-origin titles. No stream capabilities
       // are created by these passive native requests.
       const width=passive?2:1;
-      for(let at=0;at<ordered.length;at+=width){
+      // A successful public IMDb/Kitsu alias must not wait for another
+      // installed provider in the same wave. Try it alone, as before.
+      let start=0;
+      if(passive&&alternate&&publicSource){
+        metadata=await read(0);
+        if(!live())return null;
+        if(metadata&&(isWatchMovie(target.mediaType)||metadata.videos.length))return metadata;
+        start=1;
+      }
+      for(let at=start;at<ordered.length;at+=width){
         const batch=await Promise.all(ordered.slice(at,at+width).map(read));
         if(!live())return null;
         for(const next of batch){
@@ -484,14 +502,14 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       const chosen=isWatchMovie(target.mediaType)?metadata?.videos[0]?.id??target.id:metadata?.videos.length===1?metadata.videos[0].id:'';
       setVideoId(chosen);
     }
-    const tmdbOrigin=auto&&preferredSourceId===undefined&&/^tmdb:(?:movie|tv):[1-9][0-9]{0,9}$/.test(item.id);
+    const tmdbOrigin=auto&&preferredSourceId===undefined&&(item.mediaType==='movie'||item.mediaType==='series')&&/^tmdb:(?:movie|tv):[1-9][0-9]{0,9}$/.test(item.id);
     if(!tmdbOrigin){
       await run(async()=>{const resolved=await resolveMetadata(item,preferredSourceId);if(mounted.current)applyResolved(resolved);});
       return;
     }
     // TMDB title reads no longer own the global mutation lock. The selection
     // token discards late replies after Close, another title or profile change.
-    const request={};titleRequest.current=request;setTitleLoading(true);setError('');setNotice('');
+    const request={};titleRequest.current=request;setTmdbSelectionId(item.id);setTitleLoading(true);setError('');setNotice('');
     const live=()=>mounted.current&&titleRequest.current===request;
     try{const resolved=await resolveMetadata(item,preferredSourceId,true,live);if(live())applyResolved(resolved);}
     catch(reason){if(live())setError(feedback(reason));}
@@ -602,8 +620,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   const selectedVideo=videos.find(v=>v.id===videoId);
   const streamSeason=selectedVideo?.season,streamEpisode=selectedVideo?.episode;
   const titleKey=title?.id,titleKind=title?.mediaType;
-  const tmdbIdentity=titleKey?.startsWith('tmdb:')?titleKey:title?.identities?.find(id=>/^tmdb:(?:movie|tv):[1-9][0-9]{0,9}$/.test(id));
-  const cinemaKey=tmdbIdentity??title?.imdbId??titleKey;
+  const cinemaKey=tmdbSelectionId??title?.imdbId??titleKey;
   React.useEffect(()=>{setCinema(null);if(profileId===undefined||!cinemaKey||!titleKind)return;let current=true;void loadTmdbTitle(profileId,titleKind,cinemaKey).then(item=>{if(current)setCinema(item);}).catch(()=>{});return ()=>{current=false;};},[profileId,cinemaKey,titleKind]);
   const preferredResume=title&&episodeHistory?.profileId===profileId?episodeHistory?.entries.find(({progress:p})=>p.mediaType===title.mediaType&&p.itemId===title.id&&!p.completed&&p.positionMs>0&&p.positionMs<p.durationMs&&videos.some(video=>video.id===p.videoId))?.progress:undefined;
   const resumeVideo=videos.find(video=>video.id===preferredResume?.videoId);

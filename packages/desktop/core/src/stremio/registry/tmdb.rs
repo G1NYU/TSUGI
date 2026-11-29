@@ -58,6 +58,11 @@ fn rating(v:&Value)->Option<f64>{v.as_f64().filter(|n|n.is_finite()&&(0.0..=10.0
 fn number(v:&Value)->Option<u64>{v.as_u64().filter(|n|*n>0&&*n<=9_999_999_999)}
 fn kind(media_type:&str)->Result<&'static str>{match media_type{"movie"|"anime.movie"=>Ok("movie"),"series"|"anime.series"=>Ok("tv"),_=>Err("tmdb-not-found")}}
 fn tmdb_id(kind:&str,id:u64)->String{format!("tmdb:{kind}:{id}")}
+fn external_imdb(row:&Value)->Option<&str>{row["imdb_id"].as_str().filter(|s|s.strip_prefix("tt").is_some_and(|n|!n.is_empty()&&n.len()<=12&&n.bytes().all(|b|b.is_ascii_digit())))}
+fn identity_response(row:&Value,kind:&str,id:u64)->Result<Value>{
+    if number(&row["id"])!=Some(id){return Err("tmdb-response");}
+    Ok(json!({"itemId":tmdb_id(kind,id),"mediaType":if kind=="movie"{"movie"}else{"series"},"imdbId":external_imdb(row)}))
+}
 fn summary(row:&Value,kind:&str)->Option<Value>{
     if row["adult"].as_bool()==Some(true){return None;}
     let id=number(&row["id"])?;
@@ -205,12 +210,21 @@ impl Connection{
         let rows=raw[if kind=="movie"{"movie_results"}else{"tv_results"}].as_array().ok_or("tmdb-response")?;
         rows.first().and_then(|r|number(&r["id"])).ok_or("tmdb-not-found")
     }
+    /// Playback needs an exact external identity, not credits, artwork or recommendations.
+    pub(super) fn identity(&self,media_type:&str,item_id:&str)->Result<Value>{
+        let kind=kind(media_type)?;
+        if !item_id.starts_with("tmdb:"){return Err("tmdb-not-found");}
+        let id=self.resolve(kind,item_id)?;
+        if tmdb_id(kind,id)!=item_id{return Err("tmdb-not-found");}
+        let row=self.request(&format!("{kind}/{id}/external_ids"),&[])?;
+        identity_response(&row,kind,id)
+    }
     pub(super) fn title(&self,media_type:&str,item_id:&str)->Result<Value>{
         let kind=kind(media_type)?;let id=self.resolve(kind,item_id)?;
         let row=self.request(&format!("{kind}/{id}"),&[("append_to_response","external_ids,images,credits,recommendations,similar".into()),("include_image_language","en,null".into())])?;
         if number(&row["id"])!=Some(id){return Err("tmdb-response");}
         let mut item=summary(&row,kind).ok_or("tmdb-response")?;
-        let imdb=row["external_ids"]["imdb_id"].as_str().filter(|s|s.strip_prefix("tt").is_some_and(|n|!n.is_empty()&&n.len()<=12&&n.bytes().all(|b|b.is_ascii_digit())));
+        let imdb=external_imdb(&row["external_ids"]);
         if let Some(imdb)=imdb{item["imdbId"]=json!(imdb);item["identities"]=json!([tmdb_id(kind,id),imdb]);}
         item["tmdbId"]=json!(id);
         if kind=="movie"{item["collectionId"]=json!(number(&row["belongs_to_collection"]["id"]));}
@@ -344,6 +358,12 @@ mod tests{
         let many=(2..=40).map(|id|json!({"id":id,"title":"Film","poster_path":"/film.jpg"})).collect::<Vec<_>>();
         assert_eq!(related_titles(&json!({"recommendations":{"results":many}}),"movie",1).len(),18);
         assert!(related_titles(&json!({}),"movie",1).is_empty());
+    }
+    #[test]
+    fn playback_identity_requires_exact_tmdb_id_and_valid_imdb_alias(){
+        assert_eq!(identity_response(&json!({"id":7,"imdb_id":"tt123"}),"tv",7).unwrap(),json!({"itemId":"tmdb:tv:7","mediaType":"series","imdbId":"tt123"}));
+        assert_eq!(identity_response(&json!({"id":8,"imdb_id":"tt123"}),"movie",7),Err("tmdb-response"));
+        assert!(identity_response(&json!({"id":7,"imdb_id":"not-an-imdb-id"}),"movie",7).unwrap()["imdbId"].is_null());
     }
     const FIXTURE:&str="00000000000000000000000000000000";
     #[test]

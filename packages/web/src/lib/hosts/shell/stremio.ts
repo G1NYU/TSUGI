@@ -47,7 +47,7 @@ type WatchCollectionAction={kind:'watch-collections'}|{kind:'watch-collection-se
 type WatchHistoryAction={kind:'watch-history'}|{kind:'watch-record';progress:WatchProgress;viewingId?:string}|({kind:'watch-remove'}&Pick<WatchProgress,'mediaType'|'itemId'|'videoId'>);
 type RefractAction={kind:'refract-threshold';percent:number|null}|{kind:'watch-complete';mediaType:string;itemId:string;videoId:string;updatedAt:number}|{kind:'refract-status'}|{kind:'refract-connect';key:string}|{kind:'refract-enable';enabled:boolean}|{kind:'refract-disconnect';discardPending:boolean}|{kind:'refract-sync'}|{kind:'refract-watchlist';mediaType:string;itemId:string;add:boolean};
 type MalAnimeAction={kind:'mal-anime-list'}|{kind:'mal-anime-import';entries:MalEntry[]}|{kind:'mal-anime-remove';malId:number}|{kind:'mal-anime-match';malId:number;sourceId:number;mediaType:string;itemId:string}|{kind:'mal-anime-unmatch';malId:number};
-type TmdbAction={kind:'tmdb-search';query:string}|{kind:'tmdb-popular';mediaType:'movie'|'series'}|{kind:'tmdb-title';mediaType:string;itemId:string}|{kind:'tmdb-season';tmdbId:number;season:number}|{kind:'tmdb-watch-providers';mediaType:string;tmdbId:number}|{kind:'tmdb-collection';collectionId:number;tmdbId:number};
+type TmdbAction={kind:'tmdb-search';query:string}|{kind:'tmdb-popular';mediaType:'movie'|'series'}|{kind:'tmdb-title'|'tmdb-identity';mediaType:string;itemId:string}|{kind:'tmdb-season';tmdbId:number;season:number}|{kind:'tmdb-watch-providers';mediaType:string;tmdbId:number}|{kind:'tmdb-collection';collectionId:number;tmdbId:number};
 type SetupAction={kind:'watch-setup-status'}|{kind:'tmdb-connect';key:string}|{kind:'tmdb-disconnect'}|{kind:'poster-pattern-status'}|{kind:'poster-pattern-save';pattern:string|null};
 type Action = Mutation | CatalogAction | ImportAction | ItemAction | MdblistAction | SetupAction | TmdbAction | WatchCollectionAction | WatchHistoryAction | RefractAction | MalAnimeAction | { kind: 'list' } | { kind: 'review'; url: string } | { kind: 'cancel-review'; reviewId: number };
 export type RemoteAddonProfile={profileIndex:number;name:string;usesPrimaryAddons:boolean;locked:boolean};
@@ -290,6 +290,7 @@ export function parseTmdbPopular(value:unknown,mediaType:'movie'|'series'):Metad
 type TmdbRead<T>={promise:Promise<T>;expires:number};
 const popularReads=new Map<string,TmdbRead<MetadataItem[]>>();
 const titleReads=new Map<string,TmdbRead<TmdbTitle>>();
+const identityReads=new Map<string,TmdbRead<string|undefined>>();
 const TMDB_READ_TTL=120_000,TMDB_READ_LIMIT=96;
 function memoTmdbRead<T>(cache:Map<string,TmdbRead<T>>,key:string,read:()=>Promise<T>):Promise<T>{
   const previous=cache.get(key);
@@ -308,7 +309,7 @@ function memoTmdbRead<T>(cache:Map<string,TmdbRead<T>>,key:string,read:()=>Promi
   },()=>{if(cache.get(key)===entry)cache.delete(key);});
   return entry.promise;
 }
-function clearTmdbReads(){popularReads.clear();titleReads.clear();}
+function clearTmdbReads(){popularReads.clear();titleReads.clear();identityReads.clear();}
 export function invalidateTmdbPopular(profileId:number,mediaType?:'movie'|'series'){
   for(const type of mediaType?[mediaType]:['movie','series'])popularReads.delete(JSON.stringify([profileId,type]));
 }
@@ -354,6 +355,20 @@ function relatedTmdbItems(value:unknown,current:MetadataItem):MetadataItem[]{
     }catch{/* Optional invalid recommendation must not invalidate the selected title. */}
   }
   return result;
+}
+/** A warm full title can satisfy identity resolution. A pending full title
+ * must not delay playback readiness while it loads optional enrichment. */
+export function loadTmdbIdentity(profileId:number,mediaType:string,itemId:string):Promise<string|undefined>{
+  const key=JSON.stringify([profileId,mediaType,itemId]);
+  const full=titleReads.get(key);
+  if(full&&Number.isFinite(full.expires)&&full.expires>Date.now())return full.promise.then(item=>item.imdbId);
+  return memoTmdbRead(identityReads,key,async()=>{
+    const row=await scoped(profileId,{kind:'tmdb-identity',mediaType,itemId});
+    if(row.itemId!==itemId||row.mediaType!==mediaType)return fail();
+    if(row.imdbId===null)return undefined;
+    if(typeof row.imdbId!=='string'||!/^tt[0-9]{1,12}$/.test(row.imdbId))return fail();
+    return row.imdbId;
+  });
 }
 export function loadTmdbTitle(profileId:number,mediaType:string,itemId:string):Promise<TmdbTitle>{
   return memoTmdbRead(titleReads,JSON.stringify([profileId,mediaType,itemId]),()=>readTmdbTitle(profileId,mediaType,itemId));
