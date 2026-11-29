@@ -514,3 +514,10 @@ Maintainer explicitly requested a test installer. Source validation at `a1f3978`
 ### I7b — Live Windows screenshot corrections
 - [ ] Verify movie-only Cast & crew default and series Episodes default, long cast rail containment, resume top alignment, subtle pagination, compact availability and hero scrolling fade in cumulative CI and actual Windows.
 Source commit 38ab5b1; preserve physical WebView2 acceptance of the reported line because it was not visible in the screenshot. No installer or release marker.
+
+
+## J — Shared desktop navigation redesign (approved 2026-11-29)
+
+- [x] J1 Source integration: shared branded sidebar, grouped navigation, prominent genuine search, bottom utilities and real profiles across direct/connected Video, Music, Manga, Books and Vault. Preserve icons, actual routes and theme palette. Vault uses Add links rather than artificial search.
+- [ ] J2 Cumulative source CI and visual review: verify wide/compact rail, short-window reachability, keyboard search, profile switching, existing media routes, content clearance and generated browser previews. Source changes alone do not establish acceptance.
+- [ ] J3 Physical Windows acceptance and later installer: check the redesigned rail on a real Windows display (including scrolling and player clearance). Build another EXE only when requested. Prior successful installer is deliberately unchanged.
