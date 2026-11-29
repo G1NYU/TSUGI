@@ -7,7 +7,7 @@ import { shellDownloads } from '@/lib/hosts/shell/downloads';
 import type { HostEvent } from '@/lib/downloads/types';
 import { vaultJob, youtubeVaultJob, detectVaultSource, vaultBatch } from './native-job';
 import { settings, useSetting } from '@/lib/settings';
-import { BrushBook, BrushDisc, BrushFolder, BrushPause, BrushPlay, BrushDownload, BrushRefresh, BrushTrash, BrushSliders, BrushList, BrushCheck, BrushPlug, BrushPlus, BrushRight, BrushHistory } from '@/components/tsugi-icons';
+import { BrushBook, BrushDisc, BrushFolder, BrushPause, BrushPlay, BrushDownload, BrushRefresh, BrushTrash, BrushSliders, BrushList, BrushCheck, BrushPlug, BrushPlus, BrushHistory } from '@/components/tsugi-icons';
 import { TorBoxPanel } from './torbox-panel';
 import { nativeTorBox, supportsNativeTorBox } from './native-torbox';
 import { vaultTransferRate, vaultEta, reconcileVaultRows } from './queue-model';
@@ -227,24 +227,24 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
     {id:'queued',label:t`Waiting`,count:rows.length-active.length-done.length},{id:'done',label:t`Completed`,count:done.length}
   ];
   return <section data-ui="tsugi-native-vault-queue" className="tsugi-vault-manager tsugi-vault-workspace">
-    <TsugiRail area="vault" disabled={navigationDisabled} className="kura-rail">
+    <TsugiRail area="vault" disabled={navigationDisabled} className="kura-rail" utilities={supported&&shellDownloads.folder?.open&&<nav className="tsugi-rail-local" aria-label={t`Vault tools`}><button type="button" title={t`Open folder`} aria-label={t`Open folder`} disabled={!ready||!folder||navigationDisabled} onClick={()=>shellDownloads.folder?.open?.()}><BrushFolder aria-hidden/><span><Trans>Open folder</Trans></span></button></nav>}>
       <div className="kura-rail-content">
         <button type="button" className="tsugi-read-action tsugi-series-primary kura-rail-add" disabled={!supported||navigationDisabled} aria-label={t`Add links`} title={t`Add links`} onClick={focusCapture}><BrushPlus aria-hidden/><span><Trans>Add links</Trans></span></button>
         <nav className="tsugi-rail-local kura-vault-navigation" aria-label={t`Download views`} data-ui="kura-download-navigation">
-          <p className="tsugi-reading-rail-label"><Trans>Downloads</Trans></p>
+          <p className="tsugi-rail-label"><Trans>Downloads</Trans></p>
           {tabs.map(tab=><button type="button" key={tab.id} className="tsugi-dashboard-nav" disabled={!supported||navigationDisabled} aria-label={tab.label} title={tab.label} aria-pressed={filter===tab.id} onClick={()=>setFilter(tab.id)}>
             {tab.id==='done'?<BrushCheck aria-hidden/>:tab.id==='active'?<BrushDownload aria-hidden/>:tab.id==='queued'?<BrushHistory aria-hidden/>:<BrushList aria-hidden/>}<span>{tab.label}</span><small>{tab.count}</small>
           </button>)}
-          <p className="tsugi-reading-rail-label"><Trans>Media</Trans></p>
+          <p className="tsugi-rail-label"><Trans>Media</Trans></p>
           <button type="button" className="tsugi-dashboard-nav" disabled={!supported||navigationDisabled} aria-label={t`Music downloads`} title={t`Music downloads`} aria-pressed={kind==='audio'} onClick={()=>{setDestination('local');setKind('audio');}}><BrushDisc aria-hidden/><span><Trans>Music</Trans></span></button>
           <button type="button" className="tsugi-dashboard-nav" disabled={!supported||navigationDisabled} aria-label={t`Books in downloads`} title={t`Books in downloads`} aria-pressed={kind==='books'} onClick={()=>{setDestination('local');setKind('books');}}><BrushBook aria-hidden/><span><Trans>Books</Trans></span></button>
-          {supportsNativeTorBox()&&<><p className="tsugi-reading-rail-label"><Trans>Connections</Trans></p><button type="button" className="tsugi-dashboard-nav" disabled={navigationDisabled} aria-label={t`TorBox downloads`} title={t`TorBox downloads`} aria-pressed={destination==='torbox'} onClick={()=>setDestination('torbox')}><BrushPlug aria-hidden/><span>TorBox</span><span className="kura-connection-dot" data-connected={torboxConnected===true} aria-hidden="true"/></button></>}
+          {supportsNativeTorBox()&&<><p className="tsugi-rail-label"><Trans>Connections</Trans></p><button type="button" className="tsugi-dashboard-nav" disabled={navigationDisabled} aria-label={t`TorBox downloads`} title={t`TorBox downloads`} aria-pressed={destination==='torbox'} onClick={()=>setDestination('torbox')}><BrushPlug aria-hidden/><span>TorBox</span><span className="kura-connection-dot" data-connected={torboxConnected===true} aria-hidden="true"/></button></>}
         </nav>
-        {supported&&<div className="kura-local-note"><BrushFolder aria-hidden/><p><Trans>Completed files stay in your download folder.</Trans></p>{shellDownloads.folder?.open&&<button type="button" className="tsugi-vault-quiet" disabled={!ready||!folder||navigationDisabled} onClick={()=>shellDownloads.folder?.open?.()}><Trans>Open folder</Trans><BrushRight aria-hidden/></button>}</div>}
       </div>
     </TsugiRail>
     {!supported ? <div className="kura-unavailable"><BrushFolder aria-hidden/><h2><Trans>Your downloads, together.</Trans></h2><p><Trans>Native Vault downloads require the Windows desktop application.</Trans></p></div> : <>
       <div className="tsugi-dashboard-center">
+        <p className="kura-local-note"><Trans>Completed files stay in your download folder.</Trans></p>
         <div className="tsugi-dashboard-metrics">
           <div className="kura-speed-metric"><small><Trans>Total speed</Trans></small><strong>{ready?vaultTransferRate(speed):'—'}</strong><span><Trans>Local transfers</Trans></span></div>
           <div><small><Trans>Active</Trans></small><strong>{ready?active.length:'—'}</strong><span>{queued.length} <Trans>queued</Trans></span></div>

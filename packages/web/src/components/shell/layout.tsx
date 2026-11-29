@@ -1,5 +1,6 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
+import { Trans } from '@lingui/react/macro';
 import {
   Outlet,
   useChildMatches,
@@ -288,6 +289,16 @@ export function WebLayout() {
     iconType: desktopArea ? MovieIcons.switch : BiTransferAlt,
     onClick: switchUser,
   };
+  const exploreIds = new Set(['home','discover','anime-hub','addon-library','live','calendar']);
+  const renderRailItem = (item: SidebarItem) => {
+    const Icon = item.iconType;
+    const search = item.id === 'search';
+    return <button type="button" key={item.id??item.name} data-name={item.id}
+      data-rail-primary={search?'search':undefined} aria-keyshortcuts={search?'Control+k Meta+k':undefined}
+      aria-current={item.isCurrent?'page':undefined} title={item.name} aria-label={item.name} onClick={item.onClick}>
+      {Icon&&<Icon/>}<span className="min-w-0 truncate">{item.name}</span>{search&&<kbd aria-hidden="true">Ctrl K</kbd>}
+    </button>;
+  };
   const you: SidebarItem = several
     ? switchItem
     : {
@@ -344,21 +355,18 @@ export function WebLayout() {
                     open={named}
                   />
                 ) : desktopArea && nav === 'sidebar' ? (
-                  <TsugiRail area="video" className="tsugi-server-rail" footer={
+                  <TsugiRail area="video" className="tsugi-server-rail" utilities={<><nav className="tsugi-rail-local" aria-label={t`Movie tools`}>{movieItems.filter(item=>item.id==='party').map(renderRailItem)}{renderRailItem(settingsItem)}</nav><HistoryButtons/></>} footer={
                     <button type="button" data-name="account" aria-label={you.name} title={you.name} onClick={you.onClick}>
                       <YouIcon /><span className="min-w-0 truncate">{user.Name ?? you.name}</span>
                     </button>
                   }>
                     <nav className="tsugi-rail-local" aria-label={t`Movies navigation`}>
-                      {[...movieItems,settingsItem].map(item=>{
-                        const Icon=item.iconType;
-                        return <button type="button" key={item.id??item.name} data-name={item.id}
-                          aria-current={item.isCurrent?'page':undefined} title={item.name} aria-label={item.name} onClick={item.onClick}>
-                          {Icon&&<Icon/>}<span className="min-w-0 truncate">{item.name}</span>
-                        </button>;
-                      })}
+                      {movieItems.filter(item=>item.id==='search').map(renderRailItem)}
+                      <span className="tsugi-rail-label"><Trans>Explore</Trans></span>
+                      {movieItems.filter(item=>exploreIds.has(item.id??'')).map(renderRailItem)}
+                      <span className="tsugi-rail-label"><Trans>Your library</Trans></span>
+                      {movieItems.filter(item=>item.id!=='search'&&item.id!=='party'&&!exploreIds.has(item.id??'')).map(renderRailItem)}
                     </nav>
-                    <HistoryButtons />
                   </TsugiRail>
                 ) : (
                   <Sidebar
