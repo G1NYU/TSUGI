@@ -13,6 +13,17 @@ This is additive to the existing A1–F5 roadmap, not a replacement or a request
 | G5 / E3 — Music live acceptance and cold-start performance | Three distinct Oto layouts passed automated checks and shipped; do not rebuild them. Preserve native YouTube/SoundCloud and ordinary Eclipse behavior. | Physical Windows visual acceptance; measure click-to-audio cold start, replay and next-track latency on supported live providers, then compare seek/rapid-switch and startup reliability before and after any optimization. Record provider, network/device conditions and timings; no unsupported performance claim. E4 supporter access remains deferred pending an approved integration path. |
 | G6 / A1 + A2 + C3 — Recovery, privacy and diagnostics | Scheduled backups, Cicada release notifications and reviewable support summary exist. | Recover mixed-media library after interrupted upgrade using disposable data; exact preview of redacted crash/log export and no automatic upload; app lock with safe local storage/relock/recovery and honest limits (UI access control, not file encryption). Keep release discovery separate from automatic install/rollback; do not claim either until actually implemented and tested. |
 
+### Additional maintainer screenshots — 2026-11-29
+
+- [ ] H1 Move Close title directly after Play/Favorites/Queue in the detail action row; preserve browse focus and scroll, no floating or sidebar close. Suppress the active-profile selector chevron only, preserving native selection.
+- [ ] H2 Contextual Watch card menus: Continue watching removal/mark watched, catalogue add/remove favorites/queue, profile-scoped commands, keyboard/dismissal, no extra permanent card chrome.
+- [ ] H3 Diversify leading TVmaze genre posters deterministically without losing genre membership, real identities or navigation.
+- [ ] H4 Profile picture editing in Watch Profile settings; local safe image import, preview/reset, identity-scoped persistence across rename/switch/restart, no remote upload.
+- [ ] H5 Diagnose unreliable native YouTube and browser fallback playback, including resolution/load failures, rapid switching, retry and provider session limits. Record actual live measurements separately from fixture results; do not bypass provider authentication or restrictions.
+- [ ] H6 Listening spirit: LAST, present cute anime-girl mascot candidates for maintainer approval before changing the bundled art; preserve reactive behavior, motion/privacy preferences and custom image option.
+
+Retain G2–G6 and previous maintenance fixes; H1–H5 are additive. No package or publication without a new request.
+
 ### Execution checklist
 
 - [ ] G1.1 Audit current native and web Discord paths and supported contract; cover direct/server video, music, both readers and priority/privacy/lifecycle. Fix proven defects and add regression coverage.

@@ -3322,6 +3322,13 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
   .tsugi-reader-settings-content,.tsugi-vault-transfer-settings,
   .tsugi-watch-content[data-watch-settings],[data-ui='watch-version-filters']
 ) select:disabled { opacity:.55; cursor:not-allowed; }
+/* Keep the active Watch profile native, with the same arrow-free styling as season selection. */
+:root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] select[data-ui='watch-active-profile-select']:not([multiple],[size]) {
+  appearance:none;
+  -webkit-appearance:none;
+  cursor:pointer;
+}
+:root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] select[data-ui='watch-active-profile-select']:disabled { cursor:not-allowed; }
 :root[data-host='desktop'] dialog.tsugi-global-settings {
   background:var(--tsugi-canvas);
   border:1px solid var(--tsugi-line);

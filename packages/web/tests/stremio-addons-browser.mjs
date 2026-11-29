@@ -608,10 +608,11 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     async function assertDetailHero(label){
       const hero=watch.locator('[data-ui="watch-detail-hero"][data-has-backdrop]');
       await hero.waitFor();
-      const close=watch.locator('[data-ui="watch-rail-title-actions"]').getByRole('button',{name:'Close title',exact:true});
+      const close=hero.locator('.tsugi-watch-title-actions').getByRole('button',{name:'Close title',exact:true});
       await close.waitFor({state:'visible'});
-      await page.waitForFunction(()=>{const node=document.querySelector('[data-ui="watch-rail-title-actions"] .tsugi-watch-close-title');return node&&!node.disabled;});
-      assert.equal(await hero.locator('.tsugi-watch-close-title').count(),0,label+' no close control overlays artwork');
+      await page.waitForFunction(()=>{const node=document.querySelector('[data-ui="watch-detail-hero"] .tsugi-watch-title-actions .tsugi-watch-close-title');return node&&!node.disabled;});
+      assert.equal(await watch.locator('.tsugi-watch-shared-rail .tsugi-watch-close-title').count(),0,label+' no sidebar close control');
+      assert.equal(await close.evaluate(el=>el.parentElement.lastElementChild===el&&!['absolute','fixed'].includes(getComputedStyle(el).position)),true,label+' close follows title actions in normal flow');
       assert.equal(await watch.getByRole('button',{name:'Close title',exact:true}).count(),1,label+' one close action');
       await close.scrollIntoViewIfNeeded();
       await hero.evaluate(async node=>{
@@ -621,13 +622,13 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       const layout=await hero.evaluate(node=>{
         const r=node.getBoundingClientRect(),root=node.closest('.tsugi-direct-watch'),rail=root.querySelector('.tsugi-watch-shared-rail');
         const bounds=root.getBoundingClientRect(),side=rail.getBoundingClientRect(),header=root.querySelector('.tsugi-watch-hub>header');
-        const close=rail.querySelector('[data-ui="watch-rail-title-actions"] .tsugi-watch-close-title'),copy=node.querySelector('.tsugi-watch-title-copy');
+        const close=node.querySelector('.tsugi-watch-title-actions .tsugi-watch-close-title'),copy=node.querySelector('.tsugi-watch-title-copy');
         const c=close.getBoundingClientRect(),h=header.getBoundingClientRect(),b=copy.getBoundingClientRect();
         const hit=document.elementFromPoint(c.x+c.width/2,c.y+c.height/2);
         return {left:r.left,railRight:side.right,right:r.right,rootRight:bounds.left+root.clientLeft+root.clientWidth,
           top:r.top,rootTop:bounds.top+root.clientTop,rootScroll:root.scrollTop,headerBottom:h.bottom,closeTop:c.top,closeBottom:c.bottom,
           copyTop:b.top,hit:hit?.outerHTML.slice(0,200),closeReachable:close.contains(hit),
-          closeLeft:c.left,closeRight:c.right,railLeft:side.left,closeInRail:rail.contains(close),
+          closeLeft:c.left,closeRight:c.right,closeInCopy:copy.contains(close),
           radius:getComputedStyle(node).borderRadius,blur:getComputedStyle(node.querySelector('.tsugi-watch-title-backdrop'),'::before').backdropFilter};
       });
       console.log('DETAIL HERO '+label+' '+JSON.stringify(layout));
@@ -637,7 +638,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       assert.ok(Math.abs(layout.right-layout.rootRight)<=3,label+' hero reaches right edge: '+JSON.stringify(layout));
       assert.ok(Math.abs(layout.top-layout.rootTop)<=3,label+' hero begins beneath native title strip: '+JSON.stringify(layout));
       assert.ok(layout.headerBottom<=layout.copyTop,label+' masthead and title copy remain separate: '+JSON.stringify(layout));
-      assert.ok(layout.closeInRail&&layout.closeLeft>=layout.railLeft-1&&layout.closeRight<=layout.railRight+1&&layout.closeRight<=layout.left+3&&layout.closeReachable,label+' close is reachable inside the rail, outside the hero: '+JSON.stringify(layout));
+      assert.ok(layout.closeInCopy&&layout.closeLeft>=layout.left&&layout.closeRight<=layout.right+1&&layout.closeReachable,label+' close is reachable beside title actions: '+JSON.stringify(layout));
       assert.ok(layout.blur.includes('blur'),label+' bottom blur applied');
       const header=watch.locator('.tsugi-watch-hub>header');
       assert.equal(await header.locator('button,.tsugi-watch-header-search').count(),0,label+' detail artwork has no header actions');
@@ -648,7 +649,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       if(label==='movie'){
         await page.setViewportSize({width:720,height:720});
         await close.scrollIntoViewIfNeeded();
-        assert.ok(await close.evaluate(button=>{const r=button.getBoundingClientRect(),rail=button.closest('.tsugi-watch-shared-rail').getBoundingClientRect(),art=document.querySelector('[data-ui="watch-detail-hero"]').getBoundingClientRect();const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.width>0&&r.height>=32&&r.left>=rail.left-1&&r.right<=rail.right+1&&r.right<=art.left+3&&button.contains(hit);}), 'compact close remains a reachable sidebar action outside artwork');
+        assert.ok(await close.evaluate(button=>{const r=button.getBoundingClientRect(),actions=button.closest('.tsugi-watch-title-actions').getBoundingClientRect();const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.width>0&&r.height>=32&&r.left>=actions.left-1&&r.right<=actions.right+1&&button.contains(hit);}), 'compact close remains reachable in the wrapping title action row');
         await page.setViewportSize({width:1600,height:900});
       }
     }
@@ -1224,6 +1225,9 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     const managementBounds=await management.boundingBox();
     const activeProfileField=management.getByRole('combobox',{name:'Active addon profile',exact:true});
     await activeProfileField.waitFor({state:'visible'});
+    assert.equal(await activeProfileField.evaluate(el=>getComputedStyle(el).appearance),'none','active profile hides only the native chevron');
+    await activeProfileField.focus();
+    assert.equal(await activeProfileField.evaluate(el=>el===document.activeElement),true,'active profile remains keyboard focusable');
     const activeField=await activeProfileField.boundingBox();
     const nameField=await management.getByLabel('Profile name',{exact:true}).boundingBox();
     assert.ok(managementBounds&&managementBounds.width<=705&&activeField&&nameField&&nameField.y-activeField.y-activeField.height>=16,'profile form is bounded and fields are vertically separated');

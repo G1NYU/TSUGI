@@ -1,3 +1,7 @@
+## 2026-11-29 — Additional screenshot corrections, H1
+
+The latest maintainer screenshot supersedes prior sidebar-close placement: Close title now follows existing Play/Favorites/Queue actions in normal flow, same callback and style. Nonautomatic fallback remains below title. Active profile native select hides only its chevron using a scoped rule after shared settings defaults. Browser regression checks assert one close control, correct in-flow position and compact reachability, select appearance and focus. ROADMAP H1–H6 captures the additional scope including context menus, TVmaze diversity, local profile images and unreliable YouTube; mascot candidates last before approved art change. Harbor beta-branch reference context-menu/use-title-context.ts and menu-placement.ts inspected, along with profile-picker/editor-view.tsx. Reuse existing TSUGI primitives, not a parallel UI. Last verified maintenance source 826cdbc passed web/Windows source CI 46207258685, Reader runtime 46207258727 and Aria2 evaluation 46207258768. New source CI and live acceptance pending. No package/publish markers.
+
 ## 2026-11-29 — Maintenance reliability batch and G2 contract review
 
 Maintainer explicitly accepts current public release identity and requests no release-provenance change. Preserve v0.1.2 tag/assets and the accepted installer. Source work only; no package/publish marker.

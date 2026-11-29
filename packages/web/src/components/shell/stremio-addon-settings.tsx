@@ -596,7 +596,6 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   const hubPanes:WatchPane[]=['hubs','home','discover','anime','history','favorites','queue'];
   const inSettings=!hubPanes.includes(pane);
   const hubChooser=workspace&&!!onPlay&&pane==='hubs';
-  const railOwnsTitleClose=workspace&&!!desktopArea&&!!onPlay&&!hubChooser;
   const settingsTabs=([
     ['addons',t`Your addons`,'addons'],
     ['stremio',t`Stremio import`,'stremio'],
@@ -657,9 +656,6 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
         ['addons',t`Settings`,'settings']
       ] as const).map(([id,label,icon])=><button key={id} type="button" className="tsugi-watch-nav-item" title={label} aria-label={label} aria-current={(id==='addons'?inSettings:pane===id)?'page':undefined} aria-pressed={id==='addons'?inSettings:pane===id} disabled={busy} onClick={()=>void selectPane(id)}><MovieGlyph name={icon}/><span>{label}</span></button>)}
     </nav>
-      {railOwnsTitleClose&&title&&<div className="tsugi-watch-nav tsugi-rail-local" data-ui="watch-rail-title-actions">
-        <button type="button" className="tsugi-watch-nav-item tsugi-watch-close-title" title={t`Close title`} aria-label={t`Close title`} disabled={busy} onClick={closeTitle}><MovieGlyph name="back"/><span><Trans>Close title</Trans></span></button>
-      </div>}
       <div ref={desktopArea?setSearchMount:undefined} className="tsugi-watch-nav tsugi-rail-local tsugi-watch-rail-search" data-ui="watch-rail-search"/>
       <div className="tsugi-watch-nav tsugi-rail-local tsugi-watch-rail-actions" data-ui="watch-rail-actions">
         <div ref={desktopArea?setRefreshMount:undefined} className="tsugi-watch-nav tsugi-rail-local tsugi-watch-rail-refresh" data-ui="watch-rail-refresh"/>
@@ -681,7 +677,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     <div className="tsugi-watch-form-stack" data-ui="stremio-profile-management">
       <h4><Trans>Addon profiles</Trans></h4>
       {profileState&&activeProfile&&<>
-        <label><Trans>Active addon profile</Trans><select aria-label={t`Active addon profile`} className="tsugi-menu-select w-full" value={profileId} disabled={busy} onChange={e=>void changeProfile({kind:'profile-switch',profileId:Number(e.target.value)})}>
+        <label><Trans>Active addon profile</Trans><select data-ui="watch-active-profile-select" aria-label={t`Active addon profile`} className="tsugi-menu-select w-full" value={profileId} disabled={busy} onChange={e=>void changeProfile({kind:'profile-switch',profileId:Number(e.target.value)})}>
           {profileState.profiles.map(p=><option key={p.profileId} value={p.profileId}>{p.name}</option>)}
         </select></label>
         <form className="tsugi-watch-profile-form" data-ui="watch-rename-profile" onSubmit={e=>{e.preventDefault();const name=renameName.trim();if(!busy&&name&&name!==activeProfile.name)void changeProfile({kind:'profile-rename',profileId:activeProfile.profileId,name});}}>
@@ -802,10 +798,11 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
               const item:WatchCollectionItem={id:title.id,mediaType:title.mediaType,name:details?.name??title.name,poster:cinema?.poster??details?.poster??title.poster,background:cinema?.background??details?.background??title.background};
               return <button key={collection} type="button" className="tsugi-read-action tsugi-watch-title-secondary" aria-pressed={saved} disabled={busy||!collections} onClick={()=>void toggleCollection(collection,item)}><MovieGlyph name={collection==='favorites'?'heart':'list'}/>{collection==='favorites'?(saved?t`Favorited`:t`Add to favorites`):(saved?t`In queue`:t`Add to queue`)}</button>;
             })}
+            <button type="button" className="tsugi-read-action tsugi-watch-title-secondary tsugi-watch-close-title" disabled={busy} onClick={closeTitle}><MovieGlyph name="back"/><Trans>Close title</Trans></button>
           </div>}
         </div>
       </div>
-      {!railOwnsTitleClose&&<div className="flex justify-start"><button type="button" className="tsugi-read-action tsugi-watch-close-title" disabled={busy} onClick={closeTitle}><MovieGlyph name="back"/> <Trans>Close title</Trans></button></div>}
+      {!automatic&&<div className="flex justify-start"><button type="button" className="tsugi-read-action tsugi-watch-title-secondary tsugi-watch-close-title" disabled={busy} onClick={closeTitle}><MovieGlyph name="back"/><Trans>Close title</Trans></button></div>}
       {resumeMatch?.episodeTitle&&<p>{resumeMatch.episodeTitle}</p>}
       {resumeMs>0&&<p><Trans>Saved playback position:</Trans> {watchTime(resumeMs)}</p>}
       {!automatic&&videos.length>0&&<label className="block"><Trans>Video</Trans><select aria-label={t`Video`} className="tsugi-read-input w-full" value={videoId} disabled={busy} onChange={e=>selectVideo(e.target.value)}><option value=""><Trans>Select an episode or video</Trans></option>{videos.map(v=><option key={v.id} value={v.id}>{v.name}</option>)}</select></label>}
