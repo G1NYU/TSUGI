@@ -510,3 +510,7 @@ Run 46248384784: native and 484 web unit tests passed; compact Customize and Hom
 Run [46248659677](https://github.com/G1NYU/TSUGI/actions/runs/46248659677) verified the three implementation items in source, unit/native and browser fixtures: all three widths, independent no-addon discovery, fallback/recovery, related artwork, exact source routing, and Anime geometry/discovery. Artifact 15305018810 contains rendered captures. Windows native/cache checks and 484 web tests passed. Later first-launch heading assertion stopped cumulative browser run; update its locator to the Home breadcrumb. Final cumulative browser and live/physical Windows review remain open, including actual restart and remaining tracker/import/settings flows. No packaging or release.
 
 Maintainer explicitly requested a test installer. Source validation at `a1f3978` is green in run 46249217148, including the isolated Windows cache rerun and full cumulative browser suite. Request the existing Windows packaging gate without publication; preserve outstanding physical Windows/live-provider acceptance and H/G items. Packaging verification remains pending.
+
+### I7b — Live Windows screenshot corrections
+- [ ] Verify movie-only Cast & crew default and series Episodes default, long cast rail containment, resume top alignment, subtle pagination, compact availability and hero scrolling fade in cumulative CI and actual Windows.
+Source commit 38ab5b1; preserve physical WebView2 acceptance of the reported line because it was not visible in the screenshot. No installer or release marker.

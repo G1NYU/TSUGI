@@ -282,7 +282,7 @@ export function installStremioFixture(initializeStartup=true){
       ]:[]});
       case 'tmdb-title':
         if(f.boardFixture&&['tmdb:tv:90021','tt90021'].includes(a.itemId))return reply({item:{id:'tmdb:tv:90021',tmdbId:90021,mediaType:'series',name:'Family Guy',imdbId:'tt90021',poster:'https://image.tmdb.org/t/p/w500/series-fixture.jpg',background:'https://image.tmdb.org/t/p/w1280/series-fixture.jpg',releaseInfo:'1999'}});
-        if(f.boardFixture&&['tt90001','tmdb:movie:90001','tmdb:90001'].includes(a.itemId))return reply({item:{id:'tmdb:movie:90001',tmdbId:90001,mediaType:'movie',name:'Fixture cinema film',imdbId:'tt90001',collectionId:99001,poster:'https://image.tmdb.org/t/p/w500/cinema.jpg',background:'https://image.tmdb.org/t/p/w1280/cinema.jpg',tmdbRating:8.1,releaseInfo:'2024'}});
+        if(f.boardFixture&&['tt90001','tmdb:movie:90001','tmdb:90001'].includes(a.itemId))return reply({item:{id:'tmdb:movie:90001',tmdbId:90001,mediaType:'movie',name:'Fixture cinema film',imdbId:'tt90001',collectionId:99001,castMembers:Array.from({length:24},(_,i)=>({id:i+1,name:i===0?'Fixture Actor':'Movie cast '+i,character:'Role '+i,portrait:'https://image.tmdb.org/t/p/w185/person.jpg'})),poster:'https://image.tmdb.org/t/p/w500/cinema.jpg',background:'https://image.tmdb.org/t/p/w1280/cinema.jpg',tmdbRating:8.1,releaseInfo:'2024'}});
         if(f.boardFixture&&['tt90008','tmdb:movie:90008'].includes(a.itemId))return reply({item:{id:'tmdb:movie:90008',tmdbId:90008,mediaType:'movie',name:'Fixture franchise sequel',imdbId:'tt90008',poster:'https://image.tmdb.org/t/p/w500/sequel.jpg',releaseInfo:'2025'}});
         if(f.boardFixture&&a.itemId==='tt90002')return reply({item:{id:'tmdb:tv:90002',tmdbId:90002,mediaType:'series',name:'Fixture anime series',imdbId:'tt90002',genres:['Drama','Animation'],tagline:'A fixture tagline',castMembers:[{id:1,name:'Fixture Actor',character:'Lead role',portrait:'https://image.tmdb.org/t/p/w185/person.jpg'},{id:2,name:'Another actor'}],crewCredits:[{role:'director',names:['Fixture Director']},{role:'writer',names:['Fixture Writer']}],related:[{id:'tmdb:tv:90002',mediaType:'series',name:'Current title',poster:'https://image.tmdb.org/t/p/w500/anime.jpg'},{id:'tmdb:tv:90025',mediaType:'series',name:'Related fixture series',poster:'https://image.tmdb.org/t/p/w500/related.jpg',tmdbRating:7.7,releaseInfo:'2023'},{id:'tmdb:tv:90025',mediaType:'series',name:'Duplicate fixture',poster:'https://image.tmdb.org/t/p/w500/related.jpg'},{id:'invalid',mediaType:'series',name:'Malformed fixture'},{id:'tmdb:movie:90026',mediaType:'movie',name:'Wrong-kind fixture',poster:'https://image.tmdb.org/t/p/w500/wrong.jpg'}],poster:'https://image.tmdb.org/t/p/w500/anime.jpg',background:'https://image.tmdb.org/t/p/w1280/anime.jpg',description:'A synthetic series used for layout verification.',releaseInfo:'2024',tmdbRating:8.4}});
         if(f.boardFixture&&['tmdb:tv:90025','tt90025'].includes(a.itemId))return reply({item:{id:'tmdb:tv:90025',tmdbId:90025,mediaType:'series',name:'Related fixture series',imdbId:'tt90025',identities:['tmdb:tv:90025','tt90025'],poster:'https://image.tmdb.org/t/p/w500/related.jpg',description:'A separate related title.',tmdbRating:7.7}});
@@ -579,6 +579,9 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await assertArtwork(cachedResume);
     assert.ok(missingResumeRequests>0&&availableResumeRequests>0,'persisted resume artwork falls back after a failed first URL');
     assert.equal(await page.evaluate(()=>window.__stremioFixture.calls.some(a=>a.kind==='profile-request'&&a.action.kind==='tmdb-title'&&a.action.itemId==='tt90031')),false);
+    const resumeImages=board.locator('[data-home-resume] [data-ui="wide-card-image"]');
+    await page.waitForFunction(()=>document.querySelectorAll('[data-home-resume] [data-ui="wide-card-image"]').length>=2);
+    assert.ok(await resumeImages.evaluateAll(images=>{const tops=images.map(el=>el.getBoundingClientRect().top);return Math.max(...tops)-Math.min(...tops)<=1;}),'Continue watching images share one top edge despite different card sizes');
     const cardMenu=page.locator('[data-ui="watch-card-menu"]');
     await film.click({button:'right'});
     await cardMenu.getByRole('menuitem',{name:'Add to favorites',exact:true}).click();
@@ -842,7 +845,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
           top:r.top,rootTop:bounds.top+root.clientTop,rootScroll:root.scrollTop,headerBottom:h.bottom,closeTop:c.top,closeBottom:c.bottom,
           copyTop:b.top,hit:hit?.outerHTML.slice(0,200),closeReachable:close.contains(hit),
           closeLeft:c.left,closeRight:c.right,closeInCopy:copy.contains(close),
-          radius:getComputedStyle(node).borderRadius,blur:getComputedStyle(node.querySelector('.tsugi-watch-title-backdrop'),'::before').backdropFilter};
+          radius:getComputedStyle(node).borderRadius,blur:getComputedStyle(node.querySelector('.tsugi-watch-title-blur-layer img')).filter,backdropBlur:getComputedStyle(node.querySelector('.tsugi-watch-title-backdrop'),'::before').backdropFilter};
       });
       console.log('DETAIL HERO '+label+' '+JSON.stringify(layout));
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-detail-'+label+'.png'),animations:'disabled'});
@@ -852,7 +855,8 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       assert.ok(Math.abs(layout.top-layout.rootTop)<=3,label+' hero begins beneath native title strip: '+JSON.stringify(layout));
       assert.ok(layout.headerBottom<=layout.copyTop,label+' masthead and title copy remain separate: '+JSON.stringify(layout));
       assert.ok(layout.closeInCopy&&layout.closeLeft>=layout.left&&layout.closeRight<=layout.right+1&&layout.closeReachable,label+' close is reachable beside title actions: '+JSON.stringify(layout));
-      assert.ok(layout.blur.includes('blur'),label+' bottom blur applied');
+      assert.equal(layout.blur,'blur(12px)',label+' bottom blur is applied directly to the art');
+      assert.equal(layout.backdropBlur,'none',label+' no live backdrop sampling at scroll seam');
       const header=watch.locator('.tsugi-watch-hub>header');
       assert.equal(await header.locator('button,.tsugi-watch-header-search').count(),0,label+' detail artwork has no header actions');
       assert.equal(await header.locator('.tsugi-watch-heading-copy>p').count(),1,label+' only profile context remains');
@@ -1119,12 +1123,24 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     assert.equal(await item.locator('[data-ui="watch-refract-watchlist"]').count(),0,'disconnected optional tracker is hidden');
     await item.getByText('IMDb 8.6/10',{exact:true}).waitFor();
     const detailTabs=item.locator('[data-ui="watch-detail-tabs"]');
-    await detailTabs.getByRole('button',{name:'Cast & crew',exact:true}).click();
+    assert.equal(await detailTabs.getByRole('button',{name:'Cast & crew',exact:true}).getAttribute('aria-pressed'),'true','movies open on Cast & crew');
     await item.getByText('Fixture Director',{exact:true}).waitFor();
     await item.getByText('Fixture Actor',{exact:true}).waitFor();
+    const movieCast=item.locator('[data-ui="watch-detail-cast"] [data-ui="media-row"]');
+    await movieCast.waitFor();
+    await movieCast.scrollIntoViewIfNeeded();
+    const castBounds=await movieCast.evaluate(row=>{
+      const grid=row.closest('.tsugi-watch-detail-grid'),root=row.closest('.tsugi-direct-watch');
+      const main=grid.querySelector('.tsugi-watch-detail-main').getBoundingClientRect(),aside=grid.querySelector('.tsugi-watch-detail-aside').getBoundingClientRect(),r=row.getBoundingClientRect();
+      return {rowRight:r.right,mainRight:main.right,asideLeft:aside.left,scrollWidth:root.scrollWidth,clientWidth:root.clientWidth};
+    });
+    assert.ok(castBounds.rowRight<=castBounds.mainRight+1&&castBounds.rowRight<castBounds.asideLeft&&castBounds.scrollWidth<=castBounds.clientWidth+2,'long cast row stays inside its column: '+JSON.stringify(castBounds));
+    const castNext=movieCast.getByRole('button',{name:'Next',exact:true});
+    await page.waitForFunction(el=>!el.disabled,await castNext.elementHandle());
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-movie-cast-contained.png'),animations:'disabled'});
     await detailTabs.getByRole('button',{name:'Details',exact:true}).click();
     assert.equal(await item.locator('.tsugi-watch-title-backdrop').count(),1);
-    await assertArtwork(item.locator('.tsugi-watch-title-backdrop'));
+    await assertArtwork(item.locator('.tsugi-watch-title-art-primary'));
     await assertDetailHero('movie');
     await page.setViewportSize({width:390,height:844});
     const narrowHero=item.locator('[data-ui="watch-detail-hero"]');
@@ -1139,6 +1155,10 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await region.selectOption('BE');
     await availability.getByText('Fixture Plus',{exact:true}).waitFor();
     await availability.getByText('Fixture Rental',{exact:true}).waitFor();
+    assert.ok(await availability.evaluate(el=>{
+      const box=el.getBoundingClientRect(),heading=el.querySelector('h4').getBoundingClientRect(),region=el.querySelector('select').getBoundingClientRect();
+      return box.width<=781&&region.left-heading.right<=20&&region.right<=box.right+1;
+    }),'availability region sits beside its heading in a compact block');
     await region.selectOption('US');
     await availability.getByText('Fixture Store',{exact:true}).waitFor();
     assert.equal(await availability.getByText('Fixture Plus',{exact:true}).count(),0);
@@ -1151,6 +1171,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-franchise.png'),animations:'disabled'});
     await sequel.click();
     await item.getByRole('heading',{name:'Fixture franchise sequel',exact:true}).waitFor();
+    assert.equal(await detailTabs.getByRole('button',{name:'Cast & crew',exact:true}).getAttribute('aria-pressed'),'true','opening another movie resets its default section');
     assert.equal(await groups.count(),0);
     await watch.getByRole('button',{name:'Close title',exact:true}).click();
     await film.click();
@@ -1404,6 +1425,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await board.getByRole('searchbox',{name:'Search across addons',exact:true}).fill('family guy');
     await seriesResults.getByRole('button',{name:'Family Guy',exact:true}).click();
     await item.getByRole('heading',{name:'Family Guy',exact:true}).waitFor();
+    assert.equal(await detailTabs.getByRole('button',{name:'Episodes',exact:true}).getAttribute('aria-pressed'),'true','series still open on Episodes');
     await assertDetailHero('series');
     assert.equal(await groups.count(),0,'ordinary TV detail does not query streams before episode selection');
     await item.locator('[data-video-id="tt90021:1:1"]').click();
@@ -1803,7 +1825,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await animeResult.click();
     await item.getByRole('heading',{name:'Public anime discovery fixture',exact:true}).waitFor();
     await item.getByText('Independent discovery without addon installation.',{exact:true}).waitFor();
-    const publicBackdrop=item.locator('.tsugi-watch-title-backdrop');
+    const publicBackdrop=item.locator('.tsugi-watch-title-art-primary');
     await page.waitForFunction(card=>Array.from(card.querySelectorAll('img')).some(image=>image.complete&&image.naturalWidth>0),await publicBackdrop.elementHandle());
     await assertArtwork(publicBackdrop);
     assert.equal(await item.getByRole('button',{name:'Play',exact:true}).count(),0);
