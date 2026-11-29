@@ -38,6 +38,9 @@ mod icons;
 #[path = "read_downloads.rs"]
 mod downloads;
 
+#[path = "read_updates.rs"]
+mod update_feed;
+
 #[path = "read_local_import.rs"]
 mod local_import;
 pub use local_import::LocalImportReview;
@@ -1594,6 +1597,9 @@ impl ReadRuntime {
     }
 
     pub fn query(&self, operation: ReadOperation) -> Result<Value, &'static str> {
+        if matches!(operation, ReadOperation::Updates) {
+            return update_feed::observe(self);
+        }
         if matches!(operation, ReadOperation::Sources) {
             return complete_source_inventory_fields(|offset| self.client.document(
                 "query TsugiSearchSources($offset: Int!) { sources(first: 100, offset: $offset, order: [{ by: ID, byType: ASC }]) { nodes { id name lang displayName supportsLatest } totalCount } }",
@@ -2025,6 +2031,9 @@ impl ReadRuntime {
         // Do not clear an existing update queue or start two jobs.
         let status = self.library_update_status()?;
         if status["jobsInfo"]["isRunning"] == true { return Ok(status); }
+        // Establish/refresh the persisted baseline before a real update job
+        // can introduce new chapter identities.
+        update_feed::observe(self)?;
         let result = self.client.slow().mutation(
             "mutation TsugiStartLibraryUpdate($input: UpdateLibraryInput!) { updateLibrary(input: $input) { updateStatus { jobsInfo { isRunning totalJobs finishedJobs skippedCategoriesCount skippedMangasCount } } } }",
             "updateLibrary", json!({"categories": null}))?;
@@ -2916,8 +2925,8 @@ mod tests {
         assert!(managed.library_page(100_001).is_err());
         let history = managed.query(ReadOperation::History).expect("native reading history");
         assert!(history["nodes"].as_array().unwrap().iter().any(|item| item["id"] == id && item["manga"]["id"] == manga_id));
-        let updates = managed.query(ReadOperation::Updates).expect("native unread chapter feed");
-        assert!(updates["nodes"].as_array().unwrap().iter().all(|item| item["isRead"] == false));
+        let updates = managed.query(ReadOperation::Updates).expect("native chapter update baseline");
+        assert_eq!(updates["totalCount"], 0, "first discovery must not announce historical chapters");
         let status = managed.library_update_status().expect("native update queue status");
         assert!(status["jobsInfo"]["isRunning"].is_boolean());
         // Validate the generated input without starting remote work.
@@ -2974,6 +2983,23 @@ mod tests {
         assert_eq!(reopened.len(), 2);
         assert_eq!(managed.page(&reopened, 1).unwrap().mime, "image/png");
         eprintln!("PASS: manga library, chapter progress and images survived normal JVM restart.");
+        // The baseline must survive the broker restart, not merely the page.
+        // Add one original local chapter after the first complete observation.
+        let added = fixture.parent().unwrap().join("Chapter 02");
+        fs::create_dir_all(&added).unwrap();
+        fs::write(added.join("001.png"), &png).unwrap();
+        let refreshed = managed.manga(manga_id).expect("discover a newly added local chapter");
+        let new_id = refreshed["chapters"].as_array().unwrap().iter()
+            .find(|row| row["id"] != id).and_then(|row| row["id"].as_i64()).unwrap() as i32;
+        let updates = managed.query(ReadOperation::Updates).expect("new chapter after restart");
+        assert_eq!(updates["totalCount"], 1);
+        assert_eq!(updates["nodes"][0]["id"], new_id);
+        assert_eq!(managed.query(ReadOperation::Updates).unwrap()["totalCount"], 1, "repeat refresh does not duplicate notifications");
+        managed.update_chapter_flags(&[new_id], Some(true), None).unwrap();
+        assert_eq!(managed.query(ReadOperation::Updates).unwrap()["totalCount"], 0);
+        managed.update_chapter_flags(&[new_id, id], Some(false), None).unwrap();
+        assert_eq!(managed.query(ReadOperation::Updates).unwrap()["totalCount"], 0, "marking old chapters unread is not a discovery");
+        eprintln!("PASS: persisted chapter discovery baseline excludes historical chapters and deduplicates updates across restart.");
         let port = managed.client.port;
         managed.shutdown().expect("normal JVM shutdown after restart");
         drop(managed);

@@ -210,8 +210,9 @@ export function ReadPage({ visible }: {
   }
   async function loadHistory() { setHistory(await readRequest<Nodes<Activity>>({ kind: 'history' })); }
   async function loadUpdates() {
-    setUpdates(await readRequest<Nodes<Activity>>({ kind: 'updates' }));
-    setUpdateStatus(await readRequest<UpdateStatus>({ kind: 'library-update-status' }));
+    const status = await readRequest<UpdateStatus>({ kind: 'library-update-status' });
+    setUpdateStatus(status);
+    if (!status.jobsInfo.isRunning) setUpdates(await readRequest<Nodes<Activity>>({ kind: 'updates' }));
   }
   async function saveCategory(id: number | undefined, name: string) {
     const result = await readRequest<{ category: Category }>({ kind: 'save-category', id, name: name.trim() });
@@ -571,7 +572,7 @@ export function ReadPage({ visible }: {
       <nav className="tsugi-rail-local" aria-label={t({ id: "Reading sections", message: "Reading sections" })}>
         {desktopArea?.openBooks && <><span className="tsugi-reading-rail-label"><Trans id="Read">Read</Trans></span><button type="button" disabled={busy} onClick={desktopArea.openBooks} aria-label={t({ id: "Books", message: "Books" })} title={t({ id: "Books", message: "Books" })}><FiBookOpen aria-hidden/><Trans id="Books">Books</Trans></button><div className="tsugi-pixel-rule" aria-hidden="true"/></>}
         <span className="tsugi-reading-rail-label"><Trans id="Collection">Collection</Trans></span>
-        {tabs.map(({ id, label, Icon }) => <button key={id} aria-label={label} aria-describedby={id === 'updates' && unreadUpdates > 0 ? 'tsugi-reading-unread-description' : undefined} title={label} aria-current={tab === id ? 'page' : undefined} disabled={busy} onClick={() => switchTab(id)}><Icon aria-hidden />{label}{id === 'updates' && unreadUpdates > 0 && <><span className="tsugi-reading-unread-dot" aria-hidden="true" /><span id="tsugi-reading-unread-description" className="sr-only"><Trans id="Unread chapters">Unread chapters</Trans> {unreadUpdates}</span></>}</button>)}
+        {tabs.map(({ id, label, Icon }) => <button key={id} aria-label={label} aria-describedby={id === 'updates' && unreadUpdates > 0 ? 'tsugi-reading-unread-description' : undefined} title={label} aria-current={tab === id ? 'page' : undefined} disabled={busy} onClick={() => switchTab(id)}><Icon aria-hidden />{label}{id === 'updates' && unreadUpdates > 0 && <><span className="tsugi-reading-unread-dot" aria-hidden="true" /><span id="tsugi-reading-unread-description" className="sr-only"><Trans id="New unread chapters">New unread chapters</Trans> {unreadUpdates}</span></>}</button>)}
         <div className="tsugi-pixel-rule" aria-hidden="true" />
         <span className="tsugi-reading-rail-label"><Trans id="Discover">Discover</Trans></span>
         <button title={t({ id: "Browse", message: "Browse" })} aria-current={tab === 'browse' && browseTab === 'sources' ? 'page' : undefined} disabled={busy} onClick={() => switchBrowse('sources')}><FiCompass aria-hidden /><Trans id="Browse">Browse</Trans></button>
@@ -716,12 +717,13 @@ export function ReadPage({ visible }: {
     : tab === 'history' || tab === 'updates' ? (
       <section className="tsugi-reading-activity">
         <div className="tsugi-reading-list-header">
-          <div><h2 className="text-xl font-semibold">{tab === 'history' ? <Trans id="Recently read chapters">Recently read chapters</Trans> : <Trans id="Recently fetched unread chapters">Recently fetched unread chapters</Trans>}</h2>
-          <p className="mt-1 text-sm text-[--tsugi-muted]">{tab === 'history' ? <Trans id="Return to the exact chapter you opened.">Return to the exact chapter you opened.</Trans> : <Trans id="Unread chapters from your library, ordered by when they were added.">Unread chapters from your library, ordered by when they were added.</Trans>}</p></div>
+          <div><h2 className="text-xl font-semibold">{tab === 'history' ? <Trans id="Recently read chapters">Recently read chapters</Trans> : <Trans id="New chapters">New chapters</Trans>}</h2>
+          <p className="mt-1 text-sm text-[--tsugi-muted]">{tab === 'history' ? <Trans id="Return to the exact chapter you opened.">Return to the exact chapter you opened.</Trans> : <Trans id="Only newly discovered unread chapters from previously observed library titles. Initial catalogues and restored chapters are not updates.">Only newly discovered unread chapters from previously observed library titles. Initial catalogues and restored chapters are not updates.</Trans>}</p></div>
           <div className="flex flex-wrap gap-2">
             {tab === 'updates' && <button className="tsugi-read-action" disabled={busy || updateStatus?.jobsInfo.isRunning} onClick={() => void run(async () => {
-              setUpdateStatus(await readRequest<UpdateStatus>({ kind: 'start-library-update' }));
-              setUpdates(await readRequest<Nodes<Activity>>({ kind: 'updates' }));
+              const status = await readRequest<UpdateStatus>({ kind: 'start-library-update' });
+              setUpdateStatus(status);
+              if (!status.jobsInfo.isRunning) setUpdates(await readRequest<Nodes<Activity>>({ kind: 'updates' }));
             })}><FiRefreshCw aria-hidden /><Trans id="Check for chapters">Check for chapters</Trans></button>}
             <button className="tsugi-read-action" disabled={busy} onClick={() => void run(tab === 'history' ? loadHistory : loadUpdates)}><Trans id="Refresh feed">Refresh feed</Trans></button>
           </div>

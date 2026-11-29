@@ -486,6 +486,9 @@ impl ReadRuntime {
         if review.created.elapsed() > Duration::from_secs(600) || review.owner != self.client.owner_pid { return Err(STALE); }
         self.mihon_idle()?;
         if self.mihon_export()? != review.before || self.query(ReadOperation::Categories)? != review.before_categories || self.mihon_catalogue_state()? != (review.cached.clone(), review.counts.clone()) { return Err(STALE); }
+        // A restore can reconstruct old chapters on an already-known title.
+        // Persist suppression before the mutation, including crash recovery.
+        super::update_feed::before_import(self)?;
         self.shutdown()?;
         let checkpoint = match crate::read_checkpoint::create(&self.data_path) { Ok(value) => value, Err(error) => { self.restart_after_stop()?; return Err(error); } };
         let checkpoint_id = checkpoint.id().to_owned();

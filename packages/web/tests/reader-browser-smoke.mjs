@@ -191,7 +191,7 @@ try {
             for(const target of [manga,replacement,batchTitle])target.categories.nodes=target.categories.nodes.filter(item=>item.id!==a.id);
             data = { category: { id: a.id } }; break;
           case 'history': data = nodes([{ ...chapters[0], ...(state.titleSettingsFixture?{lastPageRead:2,isRead:false}:{}), lastReadAt: 1760000000000, manga }]); break;
-          case 'updates': data = nodes([{ ...chapters[1], fetchedAt: 1760000000000, manga }]); break;
+          case 'updates': data = nodes(state.emptyUpdateBaseline ? [] : [{ ...chapters[1], fetchedAt: 1760000000000, manga }]); break;
           case 'backup-manga': {
             const item=[manga,{id:2,sourceId:'12345',title:'ZZ Missing Fixture'},replacement,batchTitle].find(m=>Number(m.id)===a.id);
             if(!item)throw Error('Missing backup fixture');
@@ -927,7 +927,12 @@ try {
   await rail.getByRole('button', { name: 'History', exact: true }).click();
   await page.locator('.tsugi-reader-activity-row').first().waitFor();
   await capture('03-reader-history');
+  await page.evaluate(()=>{window.__readerFixture.emptyUpdateBaseline=true;});
   await rail.getByRole('button', { name: 'Chapter updates', exact: true }).click();
+  await page.getByText('No unread updates',{exact:true}).waitFor();
+  assert.equal(await page.locator('.tsugi-reader-activity-row').count(),0);
+  await page.evaluate(()=>{window.__readerFixture.emptyUpdateBaseline=false;});
+  await page.getByRole('button',{name:'Refresh feed',exact:true}).click();
   await page.locator('.tsugi-reader-activity-row').first().waitFor();
   await page.getByRole('button', { name: 'Check for chapters', exact: true }).click();
   await page.getByText('Checking library', { exact: true }).waitFor();
