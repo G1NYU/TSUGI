@@ -413,3 +413,48 @@
 .tsugi-watch-stream-background-art{position:absolute;inset:0;filter:blur(18px);transform:scale(1.08)}
 .tsugi-watch-stream-background-art :is(img,canvas){width:100%;height:100%;object-fit:cover}
 
+
+/* Watch settings: the same quiet, unboxed sections and real fields as the
+ * other TSUGI worlds. Group tabs by purpose, leave the hero/catalogue alone. */
+:root[data-host='desktop'] .tsugi-watch-settings-nav{
+  display:flex; flex-wrap:wrap; align-items:flex-end; gap:18px 24px;
+  padding:6px 0 20px; border:0; min-width:0; max-width:100%; overflow:visible;
+}
+:root[data-host='desktop'] .tsugi-watch-settings-group{display:grid;gap:5px;min-width:0;max-width:100%}
+:root[data-host='desktop'] .tsugi-watch-settings-group-label{
+  color:var(--tsugi-muted);font:500 11px/1.45 var(--tsugi-font);letter-spacing:.055em;text-transform:uppercase;padding-inline:8px
+}
+:root[data-host='desktop'] .tsugi-watch-settings-group>div{display:flex;flex-wrap:wrap;align-items:center;gap:2px 5px;min-width:0}
+:root[data-host='desktop'] .tsugi-watch-settings-nav .tsugi-watch-nav-item{
+  min-height:38px;gap:8px;padding:8px 9px;border:0;border-radius:6px;white-space:nowrap;
+  color:var(--tsugi-muted);font:500 13px/1.35 var(--tsugi-font);background:transparent;
+}
+:root[data-host='desktop'] .tsugi-watch-settings-nav .tsugi-watch-nav-item[aria-pressed='true']{color:var(--tsugi-accent);font-weight:650;border:0}
+:root[data-host='desktop'] .tsugi-watch-settings-nav .tsugi-watch-nav-item:hover:not(:disabled){color:var(--tsugi-ink);background:var(--tsugi-wash)}
+:root[data-host='desktop'] .tsugi-watch-settings-nav .tsugi-watch-nav-item svg{width:17px;height:17px;flex:none}
+:root[data-host='desktop'] .tsugi-watch-settings-back{margin-inline-start:auto}
+:root[data-host='desktop'] .tsugi-watch-content[data-watch-settings]{gap:22px;padding-block-end:48px}
+:root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] > :is(section,form,p,.tsugi-watch-form-stack,[role='status'],[role='alert']){
+  min-width:0;width:min(100%,860px);max-width:100%;align-self:flex-start
+}
+:root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] > .tsugi-watch-addon-row{width:100%;min-width:0;max-width:1100px;padding:16px 0;gap:18px}
+:root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] :is(h2,h3,h4){font:650 21px/1.35 var(--tsugi-font);letter-spacing:-.025em}
+:root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] :is(p,small){color:var(--tsugi-muted);line-height:1.65;overflow-wrap:anywhere}
+:root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] p{font-size:14px;max-width:70ch}
+:root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] :is(form,.tsugi-watch-form-stack){display:grid;gap:16px;max-width:min(100%,720px);align-content:start}
+:root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] label:not(:has(>input[type='checkbox'])){display:grid;gap:8px;font-size:14px;color:var(--tsugi-ink);min-width:0}
+:root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] label:has(>input[type='checkbox']){display:flex;align-items:center;gap:10px;min-height:34px}
+:root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] :is(input:not([type='checkbox'],[type='radio'],[type='range'],[type='file']),select,textarea){
+  box-sizing:border-box;min-width:0;width:min(100%,560px);max-width:100%;min-height:44px;
+  padding:10px 14px;border:1px solid var(--tsugi-line);border-radius:var(--tsugi-radius-control);background:var(--tsugi-surface);color:var(--tsugi-ink);font:400 14px/1.45 var(--tsugi-font)
+}
+:root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] :is(input[type='checkbox'],input[type='radio']){accent-color:var(--tsugi-accent);width:17px;height:17px;flex:none}
+:root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] .tsugi-read-action{min-height:40px;width:max-content;max-width:100%;padding:8px 14px;font-size:13px;line-height:1.4;justify-self:start}
+:root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] [data-ui='watch-poster-settings']{display:grid;gap:16px}
+:root[data-host='desktop'] .tsugi-watch-poster-links{display:flex;gap:12px 24px;flex-wrap:wrap;align-items:center;color:var(--tsugi-accent);font-size:13px}
+:root[data-host='desktop'] .tsugi-watch-poster-links a{text-decoration:underline;text-underline-offset:4px}
+@media(max-width:760px){
+  :root[data-host='desktop'] .tsugi-watch-settings-nav{gap:12px 16px;padding-block-end:12px}
+  :root[data-host='desktop'] .tsugi-watch-settings-group>div{gap:2px}
+  :root[data-host='desktop'] .tsugi-watch-settings-back{margin-inline-start:0}
+}
