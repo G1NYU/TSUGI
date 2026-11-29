@@ -92,34 +92,42 @@ jobs:
             echo "Tag exists; refusing to overwrite." >&2; exit 1
           fi
           cat > notes.md <<EOF
-          # TSUGI v0.1.3 — Reader and Watch maintenance update
-
-          ## Read
-          - Restored manga global search across installed extensions, including paginated source discovery, exact source identities, clear errors and retry.
-          - More visible search fields, improved placeholder and focus contrast, responsive spacing and a clear Search action.
-          - Global search confirmed on the maintainer's Windows installation using four installed manga sources.
-          - Larger featured manga covers with dedicated space for artwork controls, responsive portrait sizing and an atmospheric blurred backdrop; cover, title and reading controls stay sharp.
-          - Known issue: historical unread chapters may still appear in Chapter Updates; a dedicated correction is planned separately.
-
-          ## Home and onboarding
-          - Personalization reuses the approved purple launch wallpaper in both first-launch and manual Introduction.
-
-          ## Movies & TV
-          - Search moves into the sidebar, leaving cinematic heroes unobstructed.
-          - Refresh, Streaming hubs and Switch profile are grouped in the sidebar; redundant explanatory subtitles removed.
-          - Rename the Default or another active profile in place, preserving its existing addons, settings and history.
-          - TVmaze Discover poster rows remain within their own carousels with working Previous and Next arrows; browser navigation passed at 1600, 1024 and 720 px.
-          - Season selection retains its native functionality without the decorative arrow.
-          - Close title is a contextual sidebar action, leaving the detail hero artwork unobstructed.
-
-          ## Windows installer
-          - Selectable current-user and all-users installation locations, including Program Files.
-          - Verified upgrade and uninstall data preservation; existing public Eclipse addons remain supported. Supporter-only authentication remains deferred.
-
+          # TSUGI v0.1.3 — A more cohesive, faster workspace
+          
+          A cumulative Windows maintenance and interface update since v0.1.2.
+          
+          ## Movies & TV and Anime
+          - Redesigned Movies & TV Home, Discover, Anime Hub and the dedicated TVmaze release calendar. Independent TMDB popular movies and series, asymmetric landscape shelves, cinematic heroes, profile-local Home section customization, and ordinary installed addon catalogues retained.
+          - Faster TMDB browsing: independent native worker capacity, reused HTTP connections and short-lived profile-scoped metadata caching. Explicit Refresh still fetches fresh feeds.
+          - TMDB title opening resolves playback identities separately from optional cast, artwork and recommendations. Verified movies and the first available exact episode list become usable without waiting on slower alternate metadata; late replies preserve the selected title and episode identity.
+          - Tabbed title pages (movies open on Cast & crew, series on Episodes), compact availability, contained cast and catalogue carousels, readable stream formatter results, and refined artwork transitions.
+          - Context actions for favorites, queue and watch history, including Anime and search; explicit preferred stream-format matching with a visible fallback when unavailable.
+          - Direct AIOStreams manifest setup alongside Stremio and Nuvio; remembered streaming destination and confirmed Watch profile across launches; profile renaming, local profile pictures and separate profile switching.
+          - Bring your own poster URL template per profile, stored using Windows protected storage. Refract and existing addon/provider connections remain supported.
+          
+          ## Home, navigation and appearance
+          - Shared square desktop rail across media spaces, compact Search and Ctrl K, consistent grouped navigation and profile controls.
+          - Illustrated welcome, returning Home, personalization and streaming chooser; original supplied high-resolution moon-and-ocean Home art, softened card and banner artwork, and full-window composition.
+          - Shared illustrated Introduction and App settings, consistent appearance controls and scrollable settings content; improved compact layout and calendar separators.
+          - Vault alignment and streamlined explicit local, batch, music and TorBox download submissions, retaining URL validation, account checks and duplicate protection.
+          
+          ## Read and Vault reliability
+          - Restored global manga search across installed sources and improved search visibility; larger featured covers with a blurred decorative backdrop.
+          - Chapter Updates distinguish genuinely discovered unread chapters from historical unread backlogs, including initial or empty catalogue baselines.
+          - Reader saves the newest reading progress and confirmed completion before releasing a chapter.
+          - Vault preserves unreadable queue snapshots rather than overwriting them, persists changes before transfer/removal, and reports retryable storage failures.
+          
+          ## Music and Discord
+          - Bounded native YouTube startup and transient retry handling; replay only from verified prior resolution. Existing distinct music player layouts and ordinary supported Eclipse sources are retained.
+          - Built-in TSUGI Discord Rich Presence identity for fresh preferences, without a manual application-ID field; existing opt-outs, private mode and media visibility choices remain respected.
+          
+          ## Windows
+          - Stable TSUGI taskbar and shortcut identity; current-user and all-users installation support, including Program Files and custom locations.
+          - Spotify playlist import, automatic Reader tracker synchronization, supporter-only Eclipse authentication and additional live-provider performance/acceptance work remain on the roadmap. This update does not claim those features are complete.
+          
           Download **Tsugi-windows-x64-setup.exe**, verify its SHA-256 against SHA256SUMS.txt, and run the installer. No ZIP extraction is required.
-          This installer is unsigned; Windows may show a warning. Previous portable builds retain their separate data. Keep the original folder and use supported backup/restore features to migrate personal data.
-          Installed TSUGI keeps personal data under %LOCALAPPDATA%\\TSUGI. In-place upgrades and uninstall preserve that data. Read downloads its verified runtime directly from upstream into the user's local TSUGI data directory on first setup. Uninstall preserves it. Uninstall an older copy before changing installation mode or location.
-
+          The installer is unsigned; Windows may show a warning. Personal data remains under %LOCALAPPDATA%\\TSUGI. Tested upgrades and uninstall preserve that data. Uninstall an older copy before changing installation mode or location. Existing portable folders keep separate data; retain the original and use supported backup/restore features when migrating.
+          
           Validation: https://github.com/$GITHUB_REPOSITORY/actions/runs/$APPROVED_RUN
           Application source: $RELEASE_COMMIT
           License: AGPL-3.0; bundled tools retain their licenses and notices.
