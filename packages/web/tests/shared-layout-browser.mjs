@@ -72,15 +72,23 @@ async function assertRailGeometry(page, scope, area) {
   assert.ok(geometry.brandTop >= 40 && geometry.brandBottom <= geometry.bottom, `${area}: the interactive brand stays below the window drag strip`);
   assert.ok(geometry.bottom <= geometry.height + 1, `${area}: rail remains within the viewport`);
 
-  const local = rail.locator('.tsugi-rail-local > button:visible,.tsugi-rail-footer > button:visible');
+  const local = rail.locator('.tsugi-rail-local > button:not([data-rail-primary]):visible,.tsugi-rail-footer > button:visible');
   assert.ok(await local.evaluateAll(nodes=>nodes.length>0&&nodes.every(node=>{
     const s=getComputedStyle(node);
     return ['transparent','rgba(0, 0, 0, 0)'].includes(s.backgroundColor)&&s.backgroundImage==='none'&&s.boxShadow==='none';
   })),`${area}: local rail labels and icons remain unboxed, including the active destination`);
+  const primary = rail.locator('[data-rail-primary="search"]');
+  if(await primary.count()){
+    assert.equal(await primary.count(),1,`${area}: one primary search entry`);
+    assert.equal(await primary.getAttribute('aria-keyshortcuts'),'Control+k Meta+k');
+    assert.ok(await primary.evaluate(node=>{const s=getComputedStyle(node);return s.backgroundColor!=='transparent'&&s.backgroundColor!=='rgba(0, 0, 0, 0)';}),`${area}: search has its own surface`);
+  }
+  assert.ok(await rail.locator('.tsugi-rail-label').count()>=2,`${area}: navigation has meaningful groups`);
   const media = rail.locator('.tsugi-rail-media');
   const buttons = media.getByRole('button');
   assert.equal(await media.locator('[aria-current="page"]').getAttribute('aria-label'), area, `${area}: current media remains clear`);
   for (const button of await buttons.all()) {
+    await button.scrollIntoViewIfNeeded();
     await button.hover();
     const state = await button.evaluate(node => {
       const parent = node.parentElement.getBoundingClientRect(), box = node.getBoundingClientRect();
@@ -274,7 +282,7 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     await shelf.waitFor();
     await assertUnframedGroups(shelf, 'Music catalogue shelf');
     await assertBrushHeadingSpacing(page, '.oto-feature h2');
-    await music.getByRole('navigation', { name: 'Music sections', exact: true }).getByRole('button', { name: 'Search', exact: true }).click();
+    await page.keyboard.press('Control+k');
     await music.getByRole('textbox', { name: 'Search music', exact: true }).fill('Native fixture track');
     await music.getByRole('button', { name: 'Search', exact: true }).last().click();
     await music.getByRole('button', { name: /Fixture playlist/ }).click();

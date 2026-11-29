@@ -93,7 +93,7 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     await sharedRail.waitFor({state:'visible'});
     assert.equal(await sharedRail.count(),1,'connected Movies uses the same desktop rail as other worlds');
     const menuNames = await sharedRail.locator('.tsugi-rail-local > button').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-name')));
-    assert.deepEqual(menuNames.slice(0, 4), ['home', 'discover', 'search', 'favourites'], 'Original movie navigation order is preserved');
+    assert.deepEqual(menuNames.slice(0, 4), ['search', 'home', 'discover', 'anime-hub'], 'Search precedes the grouped movie destinations');
     assert.ok(!menuNames.some(name => ['music', 'read', 'vault', 'all-media'].includes(name)), 'Other media use the shared media switch, not duplicate local routes');
     for(const id of ['home','discover','search','favourites','anime-hub','addon-library','settings']) {
       const glyph=sidebar().locator(`[data-name="${id}"] [data-movie-glyph]`);
@@ -123,7 +123,7 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     assert.ok(!['transparent', 'rgba(0, 0, 0, 0)'].includes(geometry.sidebarBackground), 'Sidebar remains legible over artwork');
     assert.ok(geometry.heroStart >= geometry.sidebar.width+24, 'Hero content has at least 24px clearance from the shared sidebar');
     assert.equal(geometry.heroStart, geometry.rowsStart, 'Hero and catalog content share an inset');
-    const icons = await sharedRail.locator('.tsugi-rail-local > button').evaluateAll(nodes => nodes.map(node => {
+    const icons = await sharedRail.locator('.tsugi-rail-local > button:not([data-rail-primary])').evaluateAll(nodes => nodes.map(node => {
       const s = getComputedStyle(node);
       return { background: s.backgroundColor, image: s.backgroundImage, shadow: s.boxShadow, current: node.getAttribute('aria-current') };
     }));
