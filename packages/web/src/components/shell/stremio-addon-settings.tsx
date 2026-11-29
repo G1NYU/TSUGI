@@ -13,13 +13,13 @@ import { WatchTitleContext } from './watch-title-context';
 import { RefractSettings, RefractWatchlist } from './refract-settings';
 import { TsugiBrand } from '@/components/tsugi-brand';
 import { TsugiIcon } from '@/components/tsugi-icons';
-import { MovieGlyph , RailGlyph} from '@/components/movie-icons';
+import { MovieGlyph, RailGlyph } from '@/components/movie-icons';
 import { MediaRow } from '@/components/media/media-row';
 import { Artwork, PosterCard } from '@/components/media/cards';
 import type { CardContextAction } from '@/components/media/card-context-menu';
 import { TsugiRail } from './tsugi-rail';
 import { rememberWatchArtwork } from '@/lib/hosts/shell/watch-artwork';
-import { listWatchCollections,setWatchCollection,type WatchCollections,type WatchCollection,type WatchCollectionItem } from '@/lib/hosts/shell/stremio';
+import { listWatchCollections,setWatchCollection,loadPosterPattern,savePosterPattern,type WatchCollections,type WatchCollection,type WatchCollectionItem } from '@/lib/hosts/shell/stremio';
 import { createPortal } from 'react-dom';
 import { useDesktopArea, type WatchEntryPane } from '@/lib/desktop-area';
 import { settings, useSetting } from '@/lib/settings';
@@ -84,8 +84,18 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   const [deleteName,setDeleteName]=React.useState('');
   const profileId=profileState?.activeProfileId;
   React.useEffect(()=>{if(entered&&profileId!==undefined&&setupVerified===profileId&&(pane==='home'||pane==='anime'))onHubSelected?.(pane);},[entered,pane,profileId,setupVerified,onHubSelected]);
-  const [posterRevision,setPosterRevision]=React.useState(0);
-  const posterPattern=React.useMemo(()=>readPosterPattern(profileId),[profileId,posterRevision]);
+  const [protectedPoster,setProtectedPoster]=React.useState<{profileId:number;capability?:string;unavailable?:boolean}|null>(null);
+  React.useEffect(()=>{
+    if(!workspace||!profileReady||profileId===undefined)return;
+    let active=true;
+    void loadPosterPattern(profileId).then(capability=>{if(active)setProtectedPoster({profileId,capability});},
+      ()=>{if(active)setProtectedPoster({profileId,unavailable:true});});
+    return ()=>{active=false;};
+  },[workspace,profileReady,profileId]);
+  const nativePoster=protectedPoster?.profileId===profileId?protectedPoster:null;
+  // Preserve existing key-free configurations on upgrade until the user
+  // replaces or clears them. New configurations are native-only.
+  const posterPattern=nativePoster?.capability??readPosterPattern(profileId);
   const activeProfile=profileState?.profiles.find(p=>p.profileId===profileId);
   React.useEffect(()=>{setRenameName(activeProfile?.name??'');},[profileId,activeProfile?.name]);
   const deleteTarget=profileState?.profiles.find(p=>p.profileId===deleteId&&p.profileId!==profileId);
@@ -825,7 +835,11 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     </section>}
     {workspace&&pane==='history'&&historyActive&&profileReady&&profileId!==undefined&&<WatchHistory key={profileId} profileId={profileId} busy={busy} run={run} open={openHistory} removed={clearTitle}/>}
     {workspace&&(pane==='anime'||pane==='anime-import')&&profileReady&&profileId!==undefined&&<MalAnimeLibrary key={profileId+':'+pane} profileId={profileId} posterPattern={posterPattern} sources={sources} busy={busy} historyActive={pane==='anime'&&historyActive} setupOnly={!onPlay||pane==='anime-import'} detailOpen={!!title} searchMount={searchMount} collections={collections} run={run} cardActions={onPlay?cardActions:undefined} openTitle={(item,sourceId)=>void openTitle(item,sourceId)} openHistory={openHistory} clearTitle={clearTitle} openAddons={()=>void selectPane('addons')} openPlaybackSettings={onPlay?()=>void selectPane('playback'):undefined}/>}
-    {workspace&&pane==='artwork'&&profileReady&&profileId!==undefined&&<WatchPosterSettings key={profileId} pattern={posterPattern} onSave={pattern=>{if(writePosterPattern(profileId,pattern))setPosterRevision(value=>value+1);}}/>}
+    {workspace&&pane==='artwork'&&profileReady&&profileId!==undefined&&<WatchPosterSettings key={profileId} configured={!!posterPattern} unavailable={!!nativePoster?.unavailable} onSave={async pattern=>{
+      const capability=await savePosterPattern(profileId,pattern);
+      writePosterPattern(profileId,undefined);
+      if(mounted.current)setProtectedPoster(current=>current?.profileId===profileId||current===null?{profileId,capability}:current);
+    }}/>}
     {workspace&&pane==='tmdb'&&profileReady&&profileId!==undefined&&<TmdbSettings key={profileId} profileId={profileId}/>}
     {workspace&&pane==='mdblist'&&profileReady&&profileId!==undefined&&<MdblistSettings key={profileId} profileId={profileId} openTitle={item=>void openTitle(item)}/>}
     {workspace&&pane==='refract'&&(historyActive||setupConnections)&&profileReady&&profileId!==undefined&&<RefractSettings key={profileId} profileId={profileId} busy={busy} run={run}/>}

@@ -52,7 +52,8 @@ export function validatePosterPattern(input:unknown):string|undefined{
 }
 export function customPosterUrl(pattern:string|undefined,item:Item):string|undefined{
   if(!pattern)return undefined;
-  const checked=validatePosterPattern(pattern);
+  const native=/^http:\/\/tsugi-addon-art\.localhost\/poster\/[a-f0-9]{32}$/.test(pattern);
+  const checked=native?pattern:validatePosterPattern(pattern);
   if(!checked)return undefined;
   const type=item.mediaType==='movie'||item.mediaType==='anime.movie'?'movie':item.mediaType==='series'||item.mediaType==='anime.series'||item.mediaType==='anime'?'series':undefined;
   if(!type)return undefined;
@@ -61,9 +62,14 @@ export function customPosterUrl(pattern:string|undefined,item:Item):string|undef
   const tmdbId=ids.map(id=>tmdb.exec(id)).find(match=>match&&(!match[1]||match[1]===(type==='movie'?'movie':'tv')))?.[2];
   const animeIds=ids.map(id=>anime.exec(id));
   const animeId=(kind:string)=>animeIds.find(match=>match?.[1]===kind)?.[2];
-  const primary=safeId(item.id)&&(!tmdb.test(item.id)||!!tmdbId)?item.id:imdbId??(tmdbId?'tmdb:'+tmdbId:undefined);
+  const primaryTmdb=tmdb.exec(item.id);
+  const primary=safeId(item.id)&&(!primaryTmdb||!primaryTmdb[1]||primaryTmdb[1]===(type==='movie'?'movie':'tv'))?item.id:
+    imdbId??(tmdbId?'tmdb:'+tmdbId:ids.find(id=>anime.test(id)));
   if(!imdbId&&!tmdbId&&!animeIds.some(Boolean))return undefined;
   const values:Record<string,string|undefined>={id:primary,imdb_id:imdbId,tmdb_id:tmdbId,mal_id:animeId('mal'),kitsu_id:animeId('kitsu'),anilist_id:animeId('anilist'),type,shape:'poster'};
+  // Native substitutes the user's protected template. This URL contains
+  // only a random capability and bounded, public title identifiers.
+  if(native)return checked+'/'+[type,primary,imdbId,tmdbId,animeId('mal'),animeId('kitsu'),animeId('anilist')].map(value=>value??'-').join('/');
   let missing=false;
   const result=checked.replace(marker,(_match,key:string,optional:string|undefined)=>{
     const value=values[key];
