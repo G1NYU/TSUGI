@@ -4,7 +4,7 @@
   --setup-inset:clamp(24px,3.4vw,72px);
   --setup-highlight:color-mix(in srgb,var(--tsugi-accent) 84%,#ff9caf);
   position:relative;isolation:isolate;box-sizing:border-box;overflow:hidden;
-  min-width:0;min-height:100dvh;display:grid;align-items:center;justify-items:end;
+  min-width:0;min-height:100dvh;display:grid;grid-template-columns:minmax(0,1fr);align-items:center;justify-items:end;
   padding:clamp(84px,10vh,128px) var(--setup-inset) clamp(32px,6vh,80px);
   color:#f4f1f6;background:#10142c;font-family:var(--tsugi-font);
 }
