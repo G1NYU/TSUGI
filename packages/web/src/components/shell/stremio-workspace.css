@@ -299,7 +299,7 @@
 .tsugi-watch-cast-portrait{position:relative;aspect-ratio:2/3;overflow:hidden;border-radius:var(--tsugi-radius-art);background:var(--tsugi-surface)}
 .tsugi-watch-cast-card strong,.tsugi-watch-cast-card small{overflow-wrap:anywhere}
 /* Informational availability uses existing palette and flat settings controls. */
-.tsugi-watch-availability{min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:16px;padding-block:8px 16px;width:100%;max-width:780px;justify-self:start}
+.tsugi-watch-availability{min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:16px;padding-block:8px 16px;width:min(100%,780px);justify-self:start}
 .tsugi-watch-availability-heading{display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:12px 18px}
 .tsugi-watch-availability-heading>select{width:min(100%,190px);max-width:100%;min-width:0;min-height:34px}
 .tsugi-watch-availability-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,172px),1fr));gap:20px 24px;max-width:100%}
