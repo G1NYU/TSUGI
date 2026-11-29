@@ -19,6 +19,9 @@ on:
       - 'packages/desktop/scripts/**'
       - 'packages/desktop/installer/**'
       - 'packages/desktop/THIRD-PARTY.md'
+  # Manual dispatch requires the workflow to be available on the default branch.
+  # For a feature-branch test installer, the existing [package tsugi] push
+  # marker enables packaging without invoking the separate publication workflow.
   workflow_dispatch:
 
 permissions:
