@@ -330,7 +330,7 @@
 .tsugi-home-source{display:inline-block;vertical-align:middle;margin-inline-start:9px;max-width:13ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;font-weight:650;letter-spacing:0;line-height:1.4;padding:3px 6px;border-radius:3px;background:color-mix(in srgb,var(--tsugi-surface) 87%,var(--tsugi-ink) 13%);color:var(--tsugi-muted)}
 .tsugi-watch-board [data-home-catalogue] [data-ui='media-row-item']{flex-basis:clamp(145px,12vw,194px)}
 .tsugi-watch-board [data-home-catalogue] [data-ui='poster-card'] [data-focus-frame]{border-radius:6px}
-.tsugi-watch-board [data-home-resume] [data-ui='media-row-item']{flex-basis:clamp(215px,20vw,300px);max-width:100%;align-self:center}
+.tsugi-watch-board [data-home-resume] [data-ui='media-row-item']{flex-basis:clamp(215px,20vw,300px);max-width:100%;align-self:flex-start}
 .tsugi-watch-board [data-home-resume] [data-ui='media-row-item']:first-child{flex-basis:clamp(300px,31vw,460px)}
 .tsugi-watch-board [data-home-resume] [data-ui='wide-card-image']{border-radius:6px}
 .tsugi-home-resume-lead [data-ui='wide-card-image']::after{content:'';position:absolute;inset:0;background:linear-gradient(0deg,#08090be8 0%,#08090b80 27%,transparent 70%);pointer-events:none}
@@ -363,3 +363,7 @@
 .tsugi-home-spotlight [data-ui='media-row-item']:first-child [data-ui='poster-card-title']{font-size:clamp(20px,2vw,29px)!important}
 .tsugi-home-spotlight [data-ui='poster-card-subtitle']{color:#e4e2e2!important;font-size:12px!important}
 @media(max-width:760px){.tsugi-watch-board [data-home-spotlight] [data-ui='media-row-item']{flex-basis:min(70%,260px)}.tsugi-watch-board [data-home-spotlight] [data-ui='media-row-item']:first-child{flex-basis:min(86%,340px)}.tsugi-home-customization-actions{margin-inline-start:auto}}
+
+/* Pagination is an auxiliary text action, subordinate to the row title and arrows. */
+.tsugi-watch-board .tsugi-watch-page-action{font-size:12px;min-height:30px;padding:4px 7px;border-radius:4px;background:transparent;border:0;box-shadow:none;white-space:nowrap}
+.tsugi-watch-board .tsugi-watch-page-action:hover:not(:disabled){background:color-mix(in srgb,var(--tsugi-surface) 90%,var(--tsugi-ink) 10%)}

@@ -113,7 +113,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   const [episodeHistory,setEpisodeHistory]=React.useState<{profileId:number;entries:WatchHistoryEntry[]}|null>(null);
   const [videoId,setVideoId]=React.useState('');
   const [seasonChoice,setSeasonChoice]=React.useState<string|null>(null);
-  const [detailTab,setDetailTab]=React.useState<'episodes'|'cast'|'details'|'related'>('episodes');
+  const [detailTab,setDetailTab]=React.useState<'episodes'|'cast'|'details'|'related'|null>(null);
   const [episodeFilter,setEpisodeFilter]=React.useState<'all'|'unwatched'|'watched'>('all');
   const [sourceOpen,setSourceOpen]=React.useState(false);
   const sourceTrigger=React.useRef<HTMLElement|null>(null);
@@ -204,7 +204,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       window.removeEventListener('keydown',keydown,true);
     };
   },[automatic,sourceOpen,closeStreams]);
-  function clearTitle(){stopStreams();setCinema(null);setSeasonArt([]);setTitle(null);setDetails(null);setVideoId('');setSeasonChoice(null);setDetailTab('episodes');setEpisodeFilter('all');setSourceOpen(false);setOptions(null);setResumeEntry(null);setStreamGroups(null);setAutomatic(false);}
+  function clearTitle(){stopStreams();setCinema(null);setSeasonArt([]);setTitle(null);setDetails(null);setVideoId('');setSeasonChoice(null);setDetailTab(null);setEpisodeFilter('all');setSourceOpen(false);setOptions(null);setResumeEntry(null);setStreamGroups(null);setAutomatic(false);}
   function rememberBrowse(){
     browseTrigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
     const ancestors:Element[]=[];
@@ -575,13 +575,14 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   }
   const historyKnown=episodeHistory?.profileId===profileId&&episodeHistory!==null;
   const hasEpisodeTab=!!title&&(!isWatchMovie(title.mediaType)||videos.length>1);
-  const activeDetailTab=detailTab==='episodes'&&!hasEpisodeTab?'details':detailTab;
+  const activeDetailTab=detailTab==='episodes'&&!hasEpisodeTab?'details':detailTab??(title&&isWatchMovie(title.mediaType)?'cast':'episodes');
   const shownEpisodes=seasonVideos.filter(video=>!historyKnown||episodeFilter==='all'||(episodeFilter==='watched'?episodeProgress(video)?.completed===true:episodeProgress(video)?.completed!==true));
   const completedEpisodes=historyKnown?videos.filter(video=>episodeProgress(video)?.completed===true).length:0;
   const knownProgressPercent=videos.length?Math.round(100*completedEpisodes/videos.length):0;
   const heroVideoId=videoId||(seasonChoice===null?resumeVideo?.id:undefined)||seasonVideos[0]?.id;
   const heroProgress=title&&heroVideoId?progressFor(title,heroVideoId):null;
   const canResumeHero=!!heroProgress&&!heroProgress.completed&&heroProgress.positionMs>0&&heroProgress.positionMs<heroProgress.durationMs;
+  const titleBackdropSources=[cinema?.background,details?.background,title?.background,cinema?.poster,details?.poster,title?.poster,...(title?.posterAlternatives??[])].filter((value):value is string=>!!value);
   const titleFacts:{label:string;value:React.ReactNode}[]=[
     {label:t`Release`,value:details?.releaseInfo??cinema?.releaseInfo??title?.releaseInfo},
     {label:t`Seasons`,value:hasEpisodeTab?seasons.filter(season=>season!=='other'&&season!=='0').length||undefined:undefined},
@@ -829,7 +830,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     {workspace&&pane==='refract'&&(historyActive||setupConnections)&&profileReady&&profileId!==undefined&&<RefractSettings key={profileId} profileId={profileId} busy={busy} run={run}/>}
     {workspace&&title&&<section ref={detailRef} tabIndex={-1} className={automatic?'space-y-3 tsugi-watch-detail':'space-y-3'} data-ui="watch-item-details">
       <div className="tsugi-watch-title-hero" data-ui="watch-detail-hero" data-has-backdrop={!!(cinema?.background||details?.background||title.background||cinema?.poster||details?.poster||title.poster)||undefined}>
-        {(cinema?.background||details?.background||title.background||cinema?.poster||details?.poster||title.poster)&&<div className="tsugi-watch-title-backdrop" aria-hidden="true"><Artwork eager src={[cinema?.background,details?.background,title.background,cinema?.poster,details?.poster,title.poster,...(title.posterAlternatives??[])].filter((value):value is string=>!!value)} alt=""/></div>}
+        {(cinema?.background||details?.background||title.background||cinema?.poster||details?.poster||title.poster)&&<div className="tsugi-watch-title-backdrop" aria-hidden="true"><div className="tsugi-watch-title-art-primary"><Artwork eager src={titleBackdropSources} alt=""/></div><div className="tsugi-watch-title-blur-layer"><Artwork eager src={titleBackdropSources} alt=""/></div></div>}
         <div className="tsugi-watch-title-art"><Artwork src={watchPosterSources({...title,identities:[...(title.identities??[]),...(cinema?.identities??[]),...(cinema?[cinema.id]:[])],imdbId:cinema?.imdbId??title.imdbId},posterPattern,details?.poster??cinema?.poster)} alt={title.name}/></div>
         <div className="tsugi-watch-title-copy">
           <small className="tsugi-watch-detail-kicker">{isWatchMovie(title.mediaType)?t`Movie`:title.mediaType==='anime'?t`Anime`:t`Series`}</small>
