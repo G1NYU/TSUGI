@@ -29,7 +29,7 @@ export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle
   const features=React.useMemo(()=>categories?tvmazeHighlights(categories,genreInfo):[],[categories,genreInfo]);
   React.useEffect(()=>{setVisibleCount(24);if(focusCatalogue.current){focusCatalogue.current=false;catalogue.current?.focus({preventScroll:true});catalogue.current?.scrollIntoView({block:'start'});}},[genre,status,sort,layout]);
   React.useEffect(()=>{
-    if(!active)return;
+    if(!active||!calendarOnly&&layout!=='shelves')return;
     const controller=new AbortController();
     void (async()=>{
       for(const feed of feeds){
@@ -41,7 +41,7 @@ export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle
       }
     })();
     return()=>controller.abort();
-  },[active,retry]);
+  },[active,retry,calendarOnly,layout]);
   React.useEffect(()=>{
     if(!active||calendarOnly)return;
     const controller=new AbortController();

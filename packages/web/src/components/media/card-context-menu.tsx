@@ -3,7 +3,7 @@ import { ContextMenu,ContextMenuTrigger,ContextMenuContent,ContextMenuItem,Conte
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
 
-export type CardContextAction={id:string;label:string;disabled?:boolean;confirmLabel?:string;run():void};
+export type CardContextAction={id:string;label:string;disabled?:boolean;selected?:boolean;confirmLabel?:string;run():void};
 
 /** Radix owns placement, focus and dismissal. The trigger is the existing
  * native card button, so no new DOM wrapper changes carousel sizing. */

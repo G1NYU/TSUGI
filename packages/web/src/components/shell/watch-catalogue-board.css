@@ -266,7 +266,7 @@
 .tsugi-discover-mood small{font-size:12px;color:#f0eef0bf;margin-top:3px}
 .tsugi-discover-mood svg{position:absolute;right:13px;top:13px;width:17px;height:17px;color:#fff9}
 .tsugi-discover-mood:disabled{opacity:.5;cursor:not-allowed}
-.tsugi-discover-catalogue{min-width:0;scroll-margin-top:12px}
+.tsugi-discover-catalogue{min-width:0;scroll-margin-top:68px}
 .tsugi-watch-discover-tools{background:var(--tsugi-surface);border-radius:6px;padding:13px 15px;margin-bottom:16px;gap:8px}
 .tsugi-discover-count{display:flex;flex-wrap:wrap;align-items:center;gap:12px;font-size:12px}
 .tsugi-discover-layout button{white-space:nowrap}
@@ -291,3 +291,6 @@
 @media(max-width:800px){.tsugi-discover-intro{margin:0 0 20px}.tsugi-discover-bento{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:340px 180px}.tsugi-discover-feature[data-lead]{grid-row:auto;grid-column:span 2}.tsugi-discover-bento[data-count='1'],.tsugi-discover-bento[data-count='2']{grid-template-rows:340px}.tsugi-discover-bento[data-count='2']{grid-template-rows:340px 180px}.tsugi-discover-feature-copy{padding:13px}.tsugi-discover-feature-copy h2{font-size:22px!important}.tsugi-discover-feature[data-lead] h2{font-size:clamp(34px,6vw,48px)!important}.tsugi-discover-index{display:none}.tsugi-discover-search-button{width:180px}.tsugi-discover-top-tools{gap:7px}.tsugi-discover-number{display:none}}
 @media(max-width:480px){.tsugi-discover-bento{gap:8px;grid-template-rows:320px 170px}.tsugi-discover-feature-copy h2{font-size:17px!important}.tsugi-discover-feature .tsugi-discover-edition{inset:10px auto auto 10px;font-size:8px;padding:5px}.tsugi-discover-mood{min-height:100px;padding:12px}.tsugi-discover-mood strong{font-size:16px}.tsugi-discover-landscape-grid{gap:10px;grid-template-columns:1fr}.tsugi-discover-tile-copy h3{font-size:16px!important}.tsugi-discover-search-button{width:160px}.tsugi-discover-search-button kbd{display:none}}
 @media(prefers-reduced-motion:reduce){.tsugi-discover-art img{transition:none!important;transform:none!important}}
+
+.tsugi-discover-save[aria-pressed='true']{color:var(--tsugi-accent);background:color-mix(in srgb,var(--tsugi-accent) 20%,var(--tsugi-surface))}
+@media(max-width:800px){.tsugi-discover-bento:is([data-count='1'],[data-count='2']){grid-template-columns:minmax(0,1fr)}.tsugi-discover-bento:is([data-count='1'],[data-count='2']) .tsugi-discover-feature[data-lead]{grid-column:auto}}

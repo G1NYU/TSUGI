@@ -404,7 +404,11 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       const body=url.includes('episode')?episodeImage:url.includes('/w1280/')||url.includes('/w780/')?heroImage:url.includes('film')||url.includes('cinema')?movieImage:posterImage;
       return route.fulfill({contentType:'image/webp',body,headers:{'access-control-allow-origin':'*'}});
     });
-    await page.route('https://images.metahub.space/background/**',route=>route.fulfill({contentType:'image/webp',body:heroImage,headers:{'access-control-allow-origin':'*'}}));
+    await page.route('https://images.metahub.space/background/**',route=>{
+      const url=route.request().url();
+      const body=url.includes('/tt90023/')?movieImage:url.includes('/tt90024/')?episodeImage:url.includes('/tt901')?posterImage:heroImage;
+      return route.fulfill({contentType:'image/webp',body,headers:{'access-control-allow-origin':'*'}});
+    });
     let addonArtRequests=0;
     await page.route('http://tsugi-addon-art.localhost/poster/**',route=>{
       addonArtRequests++;return route.fulfill({contentType:'image/webp',body:posterImage,headers:{'access-control-allow-origin':'*','cache-control':'no-store'}});
@@ -726,6 +730,10 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-discover-editorial.png'),animations:'disabled'});
     await catalogue.scrollIntoViewIfNeeded();
     await assertArtwork(landscape.first());
+    const savedTile=landscape.first().getByRole('button',{name:'Add to queue',exact:true});
+    await savedTile.click();
+    await landscape.first().getByRole('button',{name:'Remove from queue',exact:true}).click();
+    await savedTile.waitFor();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-discover-landscape.png'),animations:'disabled'});
     await moods.getByRole('button',{name:/A quiet moment/}).click();
     await catalogue.getByRole('button',{name:'Drama',exact:true}).waitFor();

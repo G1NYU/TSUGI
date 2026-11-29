@@ -320,7 +320,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   function cardActions(item:WatchCollectionItem):CardContextAction[]{
     return (['favorites','queue'] as const).map(collection=>{
       const saved=savedIn(collection,item);
-      return {id:collection,label:collection==='favorites'?(saved?t`Remove from favorites`:t`Add to favorites`):(saved?t`Remove from queue`:t`Add to queue`),disabled:busy||!collections,run:()=>void toggleCollection(collection,{id:item.id,mediaType:item.mediaType,name:item.name,poster:item.poster,background:item.background})};
+      return {id:collection,selected:saved,label:collection==='favorites'?(saved?t`Remove from favorites`:t`Add to favorites`):(saved?t`Remove from queue`:t`Add to queue`),disabled:busy||!collections,run:()=>void toggleCollection(collection,{id:item.id,mediaType:item.mediaType,name:item.name,poster:item.poster,background:item.background})};
     });
   }
   function contentPane(){return !!onPlay&&['home','discover','calendar','continue','anime','favorites','queue'].includes(pane);}

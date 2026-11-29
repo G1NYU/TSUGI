@@ -27,9 +27,10 @@ export function rememberWatchArtwork(profileId:number,p:Identity,...images:(stri
   delete rows[id];
   storage.set(cacheKey(profileId),Object.fromEntries(Object.entries({...rows,[id]:retained}).slice(-maxEntries)));
 }
-function fallback(p:Identity){
-  return /^tt[0-9]{1,12}$/.test(p.itemId)?'https://images.metahub.space/background/medium/'+p.itemId+'/img':undefined;
+export function watchImdbBackdrop(itemId:string){
+  return /^tt[0-9]{1,12}$/.test(itemId)?'https://images.metahub.space/background/medium/'+itemId+'/img':undefined;
 }
+function fallback(p:Identity){return watchImdbBackdrop(p.itemId);}
 // Existing public anime metadata origins; send only an explicit public title
 // ID, never account data, history position, a title search or a stream URL.
 async function exactAnimeCover(itemId:string,signal:AbortSignal):Promise<string|undefined>{
