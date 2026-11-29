@@ -112,12 +112,7 @@
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-title-name{font-size:clamp(34px,4.2vw,62px)!important;font-weight:750;line-height:1.08;letter-spacing:-.045em;text-wrap:balance}
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-title-copy>p:not(.tsugi-watch-tagline){max-width:65ch}
 
-/* Extra Watch destinations must fit the desktop rail without shrinking
- * the shared brand, media switcher, or touch layout. Smaller heights retain scroll. */
-@media(min-width:761px) and (max-height:1000px){
-  :root[data-host='desktop'] .tsugi-watch-shared-rail .tsugi-rail-local{gap:3px}
-  :root[data-host='desktop'] .tsugi-watch-shared-rail .tsugi-rail-local > button.tsugi-watch-nav-item{min-height:36px;padding-block:7px}
-}
+/* All worlds use the shared rail spacing, including short windows. */
 
 /* Discover's breadcrumb toolbar stays in normal document flow so it
  * cannot cover catalogue headings while scrolling. Other routes retain

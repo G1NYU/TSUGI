@@ -670,17 +670,24 @@ try {
     })),'returning-home card copy stays centered');
     await landing.locator('.tsugi-world-hero img').evaluate(image => image.decode());
   };
-  const assertCenteredWordmark = async rail => {
+  const assertReferenceWordmark = async rail => {
     const signature = rail.locator('.tsugi-rail-signature');
     await signature.waitFor({ state: 'visible' });
     assert.equal(await signature.locator('svg').count(), 0, 'sidebar has no brush seal');
     const wordmark = signature.locator('.tsugi-brand-wordmark');
     await wordmark.waitFor({ state: 'visible' });
     const [a, b] = await Promise.all([rail.boundingBox(), wordmark.boundingBox()]);
-    assert.ok(a && b && b.width > 0 && Math.abs(a.x + a.width / 2 - b.x - b.width / 2) <= 2, 'lettering is centered in the shared rail');
+    const viewport=await page.evaluate(()=>innerWidth);
+    assert.ok(a&&b&&b.width>0,'bundled rail brand has visible geometry');
+    if(viewport<=760)assert.ok(Math.abs(a.x+a.width/2-b.x-b.width/2)<=3,'compact brush mark stays centered');
+    else {
+      assert.ok(b.x-a.x>=25&&b.x-a.x<=43&&b.width>=64,'expanded brush mark follows the approved left inset');
+      const panel=await rail.evaluate(node=>{const p=getComputedStyle(node,'::before');return {radius:parseFloat(p.borderRadius),left:parseFloat(p.left),right:parseFloat(p.right)};});
+      assert.ok(panel.radius>=12&&panel.left>=7&&panel.right>=7,'expanded sidebar has the reference inset rounded panel');
+    }
   };
   await assertLauncherGeometry();
-  await assertCenteredWordmark(landing.locator('.tsugi-world-shared-rail'));
+  await assertReferenceWordmark(landing.locator('.tsugi-world-shared-rail'));
   const wordmarkAsset = await landing.locator('.tsugi-world-shared-rail .tsugi-rail-signature .tsugi-brand-wordmark').evaluate(async node => {
     const mask = getComputedStyle(node, '::before').maskImage;
     const url = mask.match(/^url\(["']?(.*?)["']?\)$/)?.[1];
@@ -697,12 +704,12 @@ try {
   await capture('01-launcher-wide');
   await page.setViewportSize({ width: 440, height: 700 });
   assert.ok(await landing.evaluate(node => node.scrollWidth <= node.clientWidth + 1), 'compact illustrated home has no horizontal overflow');
-  await assertCenteredWordmark(landing.locator('.tsugi-world-shared-rail'));
+  await assertReferenceWordmark(landing.locator('.tsugi-world-shared-rail'));
   await page.setViewportSize({ width: 1440, height: 900 });
   await landing.locator('.tsugi-world-card[data-world="vault"]').click();
   const vault = page.locator('[data-page="vault"]');
   await vault.waitFor();
-  await assertCenteredWordmark(vault.locator('[data-ui="tsugi-desktop-rail"]'));
+  await assertReferenceWordmark(vault.locator('[data-ui="tsugi-desktop-rail"]'));
   assert.equal(await vault.locator('[data-ui="tsugi-desktop-rail"] [aria-current="page"]').getAttribute('aria-label'), 'Vault');
   assert.equal(await vault.locator('.tsugi-landscape-fallback').count(), 0);
   const glyphs=await vault.locator('[data-ui="tsugi-desktop-rail"] button[aria-label]').evaluateAll(nodes=>nodes.flatMap(node=>{
@@ -828,7 +835,7 @@ try {
     return { width: Math.round(rect.width), top: Math.round(rect.y), controls, font: getComputedStyle(node).fontFamily, border: getComputedStyle(node).borderInlineEndWidth, separatorsHidden: rules.every(rule=>getComputedStyle(rule).display==='none') };
   });
   await rail.waitFor({ state: 'visible' });
-  await assertCenteredWordmark(rail);
+  await assertReferenceWordmark(rail);
   const readRailGeometry = await railGeometry(rail);
   assert.equal(readRailGeometry.width, 208);
   assert.equal(readRailGeometry.border, '0px');
@@ -1156,7 +1163,7 @@ try {
   const music = page.locator('[data-page="music"]');
   await music.waitFor({ state: 'visible' });
   await page.setViewportSize({ width: 2560, height: 1440 });
-  await assertCenteredWordmark(music.locator('[data-ui="tsugi-desktop-rail"]'));
+  await assertReferenceWordmark(music.locator('[data-ui="tsugi-desktop-rail"]'));
   const musicRailGeometry = await railGeometry(music.locator('[data-ui="tsugi-desktop-rail"]'));
   assert.deepEqual(musicRailGeometry, readRailGeometry, 'Music and Read share sidebar width, control sizing and typography; footer height follows the live player');
   const musicSettings = music.getByRole('dialog', { name: 'Music sources' });
