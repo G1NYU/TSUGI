@@ -454,9 +454,26 @@
 :root[data-host='desktop'] .tsugi-watch-poster-links{display:flex;gap:12px 24px;flex-wrap:wrap;align-items:center;color:var(--tsugi-accent);font-size:13px}
 :root[data-host='desktop'] .tsugi-watch-poster-links a{text-decoration:underline;text-underline-offset:4px}
 @media(max-width:760px){
-  :root[data-host='desktop'] .tsugi-watch-settings-nav{gap:12px 16px;padding-block-end:12px}
-  :root[data-host='desktop'] .tsugi-watch-settings-group>div{gap:2px}
-  :root[data-host='desktop'] .tsugi-watch-settings-back{margin-inline-start:0}
+  :root[data-host='desktop'] .tsugi-watch-settings-nav{
+    flex-wrap:nowrap;
+    overflow-x:auto;
+    overflow-y:hidden;
+    gap:12px 16px;
+    padding:4px 3px 12px;
+  }
+  :root[data-host='desktop'] .tsugi-watch-settings-group{
+    flex:none;
+    min-width:max-content;
+    max-width:none;
+  }
+  :root[data-host='desktop'] .tsugi-watch-settings-group>div{
+    flex-wrap:nowrap;
+    gap:2px;
+  }
+  :root[data-host='desktop'] .tsugi-watch-settings-back{
+    flex:none;
+    margin-inline-start:0;
+  }
 }
 
 /* Preserve the established compact profile form rather than inheriting the
