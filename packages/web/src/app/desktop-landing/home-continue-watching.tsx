@@ -43,5 +43,6 @@ function ResumeArt({profileId,row}:{profileId:number;row:WatchHistoryEntry}){
 }
 function ResumeProgress({row}:{row:WatchHistoryEntry}){
   const {numbers,percent,remainingMinutes}=watchResumePresentation(row.progress);
-  return <><small>{numbers?<Trans>S{numbers.season} E{numbers.episode}</Trans>:row.progress.episodeTitle}{remainingMinutes!==undefined&&<> · <Trans>{remainingMinutes} min left</Trans></>}</small>{percent!==undefined&&<progress value={percent} max={100} aria-label={t`Saved progress`}/>}</>;
+  const season=numbers?.season,episode=numbers?.episode;
+  return <><small>{numbers?<Trans>S{season} E{episode}</Trans>:row.progress.episodeTitle}{remainingMinutes!==undefined&&<> · <Trans>{remainingMinutes} min left</Trans></>}</small>{percent!==undefined&&<progress value={percent} max={100} aria-label={t`Saved progress`}/>}</>;
 }
