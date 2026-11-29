@@ -36,7 +36,7 @@ type ImportAction = {kind:'import-connect';provider:ImportProvider;email:string;
   | {kind:'import-nuvio-profile';importId:number;remoteProfile:number}
   | {kind:'import-review';importId:number;selected:number[]}
   | {kind:'import-apply';importId:number} | {kind:'import-retry';importId:number} | {kind:'import-cancel';importId:number};
-type ItemAction = {kind:'metadata';sourceId:number;mediaType:string;itemId:string} | {kind:'item-options';sourceId:number;mediaType:string;videoId:string;subtitles:boolean} | {kind:'all-stream-options';mediaType:string;videoId:string;alternatives?:VideoRoute[]} | {kind:'begin-stream-options';mediaType:string;videoId:string;alternatives?:VideoRoute[]} | {kind:'poll-stream-options'|'cancel-stream-options';queryId:number} | {kind:'retry-stream-options';sourceId:number;mediaType:string;videoId:string} | {kind:'prepare-media';reviewId:number;optionIndex:number;startMs:number};
+type ItemAction = {kind:'metadata'|'browse-metadata';sourceId:number;mediaType:string;itemId:string} | {kind:'item-options';sourceId:number;mediaType:string;videoId:string;subtitles:boolean} | {kind:'all-stream-options';mediaType:string;videoId:string;alternatives?:VideoRoute[]} | {kind:'begin-stream-options';mediaType:string;videoId:string;alternatives?:VideoRoute[]} | {kind:'poll-stream-options'|'cancel-stream-options';queryId:number} | {kind:'retry-stream-options';sourceId:number;mediaType:string;videoId:string} | {kind:'prepare-media';reviewId:number;optionIndex:number;startMs:number};
 type MdblistAction={kind:'mdblist-status'}|{kind:'mdblist-connect';key:string}|{kind:'mdblist-disconnect'}|{kind:'mdblist-lists'}|{kind:'mdblist-page';listId:number;offset:number};
 export type WatchProgress={mediaType:string;itemId:string;videoId:string;title:string;episodeTitle:string|null;positionMs:number;durationMs:number;completed:boolean};
 export type WatchHistoryEntry={progress:WatchProgress;updatedAt:number;importedStremio?:boolean};
@@ -128,7 +128,12 @@ function profileState(v:unknown):ProfileState{
   return {activeProfileId,profiles};
 }
 export async function listAddonProfiles(){return profileState(await request({kind:'profile-list'}));}
-export async function mutateAddonProfile(action:ProfileMutation){return profileState(await request(action));}
+export async function mutateAddonProfile(action:ProfileMutation){
+  const changesScope=action.kind==='profile-switch'||action.kind==='profile-remove';
+  if(changesScope)clearTmdbReads();
+  try{return profileState(await request(action));}
+  finally{if(changesScope)clearTmdbReads();}
+}
 async function scoped(profileId:number,action:Action){
   const v=obj(await request({kind:'profile-request',profileId,action}));
   if(v.profileId!==profileId)return fail();
@@ -142,7 +147,11 @@ function setupStatus(value:unknown):WatchSetupStatus{
   return {tmdbConnected:bool(row.tmdbConnected),accountProvider:provider};
 }
 export async function loadWatchSetup(profileId:number){return setupStatus(await scoped(profileId,{kind:'watch-setup-status'}));}
-export async function connectTmdb(profileId:number,key:string){return setupStatus(await scoped(profileId,{kind:'tmdb-connect',key}));}
+export async function connectTmdb(profileId:number,key:string){
+  clearTmdbReads();
+  try{return setupStatus(await scoped(profileId,{kind:'tmdb-connect',key}));}
+  finally{clearTmdbReads();}
+}
 /** Only the opaque native artwork capability is returned, never the URL. */
 export async function loadPosterPattern(profileId:number):Promise<string|undefined>{
   const row=await scoped(profileId,{kind:'poster-pattern-status'});
@@ -275,8 +284,36 @@ export function parseTmdbPopular(value:unknown,mediaType:'movie'|'series'):Metad
     }catch{return [];}
   });
 }
-export async function loadTmdbPopular(profileId:number,mediaType:'movie'|'series'){
-  return parseTmdbPopular(await scoped(profileId,{kind:'tmdb-popular',mediaType}),mediaType);
+// Cache only validated public display metadata in memory, never credentials,
+// source responses, stream reviews or media grants. Concurrent consumers of
+// the same read share one request; failures remain immediately retryable.
+type TmdbRead<T>={promise:Promise<T>;expires:number};
+const popularReads=new Map<string,TmdbRead<MetadataItem[]>>();
+const titleReads=new Map<string,TmdbRead<TmdbTitle>>();
+const TMDB_READ_TTL=120_000,TMDB_READ_LIMIT=96;
+function memoTmdbRead<T>(cache:Map<string,TmdbRead<T>>,key:string,read:()=>Promise<T>):Promise<T>{
+  const previous=cache.get(key);
+  if(previous&&previous.expires>Date.now())return previous.promise;
+  if(previous)cache.delete(key);
+  const entry:TmdbRead<T>={promise:read(),expires:Infinity};
+  cache.set(key,entry);
+  void entry.promise.then(()=>{
+    if(cache.get(key)!==entry)return;
+    entry.expires=Date.now()+TMDB_READ_TTL;
+    while(cache.size>TMDB_READ_LIMIT){
+      const oldest=[...cache].find(([,value])=>Number.isFinite(value.expires));
+      if(!oldest)break;
+      cache.delete(oldest[0]);
+    }
+  },()=>{if(cache.get(key)===entry)cache.delete(key);});
+  return entry.promise;
+}
+function clearTmdbReads(){popularReads.clear();titleReads.clear();}
+export function invalidateTmdbPopular(profileId:number,mediaType?:'movie'|'series'){
+  for(const type of mediaType?[mediaType]:['movie','series'])popularReads.delete(JSON.stringify([profileId,type]));
+}
+export function loadTmdbPopular(profileId:number,mediaType:'movie'|'series'){
+  return memoTmdbRead(popularReads,JSON.stringify([profileId,mediaType]),async()=>parseTmdbPopular(await scoped(profileId,{kind:'tmdb-popular',mediaType}),mediaType));
 }
 export type TmdbCastMember={id:number;name:string;character?:string;portrait?:string};
 const tmdbCrewRoles=['director','writer','producer','cinematography','music','editor','creator'] as const;
@@ -318,7 +355,10 @@ function relatedTmdbItems(value:unknown,current:MetadataItem):MetadataItem[]{
   }
   return result;
 }
-export async function loadTmdbTitle(profileId:number,mediaType:string,itemId:string):Promise<TmdbTitle>{
+export function loadTmdbTitle(profileId:number,mediaType:string,itemId:string):Promise<TmdbTitle>{
+  return memoTmdbRead(titleReads,JSON.stringify([profileId,mediaType,itemId]),()=>readTmdbTitle(profileId,mediaType,itemId));
+}
+async function readTmdbTitle(profileId:number,mediaType:string,itemId:string):Promise<TmdbTitle>{
   const row=obj((await scoped(profileId,{kind:'tmdb-title',mediaType,itemId})).item),item=parseTmdbItem(row),tmdbId=integer(row.tmdbId,1,9999999999);
   if(Number(item.id.split(':').at(-1))!==tmdbId)return fail();
   const collectionId=item.mediaType==='movie'&&typeof row.collectionId==='number'&&Number.isSafeInteger(row.collectionId)&&row.collectionId>0&&row.collectionId<=9999999999?row.collectionId:undefined;
@@ -467,8 +507,8 @@ function optionalDisplayList(v:unknown,limit:number,max:number):string[]|undefin
   const entries=v.slice(0,limit).flatMap(value=>{const text=optionalDisplay(value,max);return text?[text]:[];});
   return entries.length?entries:undefined;
 }
-export async function loadAddonMetadata(profileId:number,sourceId:number,mediaType:string,itemId:string):Promise<AddonMetadata>{
-  const v=await scoped(profileId,{kind:'metadata',sourceId,mediaType,itemId});
+export async function loadAddonMetadata(profileId:number,sourceId:number,mediaType:string,itemId:string,passive=false):Promise<AddonMetadata>{
+  const v=await scoped(profileId,{kind:passive?'browse-metadata':'metadata',sourceId,mediaType,itemId});
   if(v.sourceId!==sourceId)return fail();
   const m=obj(v.metadata);
   if(m.id!==itemId||m.mediaType!==mediaType)return fail();

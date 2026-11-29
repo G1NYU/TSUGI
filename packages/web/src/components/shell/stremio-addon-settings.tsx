@@ -122,6 +122,8 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   React.useEffect(()=>{if(!entered||!onPlay||profileId===undefined||setupVerified!==profileId)return;let live=true;void listWatchCollections(profileId).then(data=>{if(live)setCollectionState({profileId,data});}).catch(()=>{});return ()=>{live=false;};},[entered,profileId,setupVerified,onPlay]);
   const [title,setTitle]=React.useState<CatalogPage['items'][number]|null>(null);
   const [details,setDetails]=React.useState<AddonMetadata|null>(null);
+  const [titleLoading,setTitleLoading]=React.useState(false);
+  const titleRequest=React.useRef<object|null>(null);
   const [cinema,setCinema]=React.useState<TmdbTitle|null>(null);
   const [seasonArt,setSeasonArt]=React.useState<TmdbEpisode[]>([]);
   const [episodeHistory,setEpisodeHistory]=React.useState<{profileId:number;entries:WatchHistoryEntry[]}|null>(null);
@@ -219,7 +221,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       window.removeEventListener('keydown',keydown,true);
     };
   },[automatic,sourceOpen,closeStreams]);
-  function clearTitle(){stopStreams();setCinema(null);setSeasonArt([]);setTitle(null);setDetails(null);setVideoId('');setSeasonChoice(null);setDetailTab(null);setEpisodeFilter('all');setSourceOpen(false);setOptions(null);setResumeEntry(null);setStreamGroups(null);setAutomatic(false);}
+  function clearTitle(){titleRequest.current=null;setTitleLoading(false);stopStreams();setCinema(null);setSeasonArt([]);setTitle(null);setDetails(null);setVideoId('');setSeasonChoice(null);setDetailTab(null);setEpisodeFilter('all');setSourceOpen(false);setOptions(null);setResumeEntry(null);setStreamGroups(null);setAutomatic(false);}
   function rememberBrowse(){
     browseTrigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
     const ancestors:Element[]=[];
@@ -388,11 +390,14 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       }
     }catch(reason){if(mounted.current&&streamRequest.current===request){setStreamPending(null);setError(feedback(reason));}}
   }
-  async function resolveMetadata(item:Title,preferredSourceId?:number,allowMapping=true):Promise<{item:Title;metadata:AddonMetadata|null}>{
-    if(profileId===undefined)return {item,metadata:null};
+  async function resolveMetadata(item:Title,preferredSourceId?:number,allowMapping=true,current?:()=>boolean):Promise<{item:Title;metadata:AddonMetadata|null}>{
+    const live=current??(()=>mounted.current);
+    const passive=!!current;
+    if(profileId===undefined||!live())return {item,metadata:null};
     // Obtain an explicit TMDB/IMDb alias before looking for exact addon metadata.
     if(!item.imdbId&&/^tmdb:/.test(item.id)){
-      try{const tmdb=await loadTmdbTitle(profileId,item.mediaType,item.id);item={...item,imdbId:tmdb.imdbId,identities:tmdb.identities,poster:item.poster??tmdb.poster,background:item.background??tmdb.background};}catch{/* Addon metadata remains usable. */}
+      try{const tmdb=await loadTmdbTitle(profileId,item.mediaType,item.id);item={...item,imdbId:tmdb.imdbId,identities:[...new Set([...(item.identities??[]),tmdb.id,...(tmdb.identities??[])])].slice(0,8),poster:item.poster??tmdb.poster,background:item.background??tmdb.background};}catch{/* Addon metadata remains usable. */}
+      if(!live())return {item,metadata:null};
     }
     const candidates=sources.filter(source=>source.enabled&&source.manifest.resources.includes('meta'));
     candidates.sort((a,b)=>Number(b.sourceId===preferredSourceId)-Number(a.sourceId===preferredSourceId));
@@ -400,26 +405,44 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       let metadata:AddonMetadata|null=null;
       const ids=(alternate?candidates.slice(0,4):candidates).map(source=>source.sourceId);
       const ordered=alternate&&publicSource?[0,...ids]:[...ids,...(publicSource?[0]:[])];
-      for(const sourceId of ordered){
-        try{
-          const next=await loadAddonMetadata(profileId!,sourceId,target.mediaType,target.id);
+      async function read(sourceId:number){
+        if(!live())return null;
+        try{return await loadAddonMetadata(profileId!,sourceId,target.mediaType,target.id,passive);}
+        catch{return null;}
+      }
+      // Preserve existing provider priority, but overlap independent exact
+      // reads in small waves for TMDB-origin titles. No stream capabilities
+      // are created by these passive native requests.
+      const width=passive?2:1;
+      for(let at=0;at<ordered.length;at+=width){
+        const batch=await Promise.all(ordered.slice(at,at+width).map(read));
+        if(!live())return null;
+        for(const next of batch){
+          if(!next)continue;
           if(!metadata||next.videos.length)metadata=next;
-          if(isWatchMovie(target.mediaType)||next.videos.length)break;
-        }catch{/* A provider may not support this exact identity. */}
-        if(!mounted.current)return null;
+          if(isWatchMovie(target.mediaType)||next.videos.length)return metadata;
+        }
       }
       return metadata;
     }
     const publicSource=(id:string)=>/^tt[0-9]{1,12}$/.test(id)||/^kitsu:[1-9][0-9]{0,9}$/.test(id);
-    const exact=await lookup(item,publicSource(item.id));
+    const hasStreams=sources.some(source=>source.enabled&&source.manifest.resources.includes('stream'));
+    const firstRoute=passive&&hasStreams?titleIdentityRoutes(item,null)[0]:undefined;
+    const firstAlias=firstRoute?{...item,id:firstRoute.videoId,mediaType:firstRoute.mediaType}:undefined;
+    const [exact,firstResult]=await Promise.all([
+      lookup(item,publicSource(item.id)),
+      firstAlias?lookup(firstAlias,publicSource(firstAlias.id),true):Promise.resolve(null)
+    ]);
+    if(!live())return {item,metadata:null};
     let target=item,combined=exact;
     // Resolve at most three explicit alternate title identities. The
     // metadata lookup must succeed before an episode alias can be attached.
-    if(sources.some(source=>source.enabled&&source.manifest.resources.includes('stream'))){
+    if(hasStreams){
       for(const route of titleIdentityRoutes(item,exact).slice(0,3)){
-        if(!mounted.current)break;
+        if(!live())break;
         const alias={...item,id:route.videoId,mediaType:route.mediaType};
-        const next=await lookup(alias,publicSource(alias.id),true);
+        const next=firstAlias&&firstAlias.id===alias.id&&firstAlias.mediaType===alias.mediaType?firstResult:await lookup(alias,publicSource(alias.id),true);
+        if(!live())break;
         if(!next)continue;
         if(combined&&(combined.videos.length||isWatchMovie(target.mediaType))){
           combined=mergeAliasMetadata(combined,next);
@@ -430,7 +453,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     }
     if(combined?.videos.length||combined&&isWatchMovie(target.mediaType))return {item:target,metadata:combined};
     const mal=/^mal:([1-9][0-9]{0,9})$/.exec(item.id);
-    if(!allowMapping||!mal||!sources.some(source=>source.enabled&&source.manifest.resources.includes('stream')))return {item,metadata:exact};
+    if(!live()||!allowMapping||!mal||!hasStreams)return {item,metadata:exact};
     // Resolve a public identity, never construct a video/episode ID ourselves.
     try{
       const response=await fetch('https://relations.yuna.moe/api/ids?source=myanimelist&id='+mal[1],{signal:AbortSignal.timeout(6000),credentials:'omit',referrerPolicy:'no-referrer'});
@@ -455,14 +478,24 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     if(!retainBrowse)rememberBrowse();
     clearTitle();setTitle(item);setAutomatic(auto);
     if(isWatchMovie(item.mediaType))setVideoId(item.id);
-    await run(async()=>{
-      const resolved=await resolveMetadata(item,preferredSourceId);
-      if(!mounted.current)return;
+    function applyResolved(resolved:{item:Title;metadata:AddonMetadata|null}){
       const target=resolved.item,metadata=resolved.metadata;
       setTitle(target);setDetails(metadata);
       const chosen=isWatchMovie(target.mediaType)?metadata?.videos[0]?.id??target.id:metadata?.videos.length===1?metadata.videos[0].id:'';
       setVideoId(chosen);
-    });
+    }
+    const tmdbOrigin=auto&&preferredSourceId===undefined&&/^tmdb:(?:movie|tv):[1-9][0-9]{0,9}$/.test(item.id);
+    if(!tmdbOrigin){
+      await run(async()=>{const resolved=await resolveMetadata(item,preferredSourceId);if(mounted.current)applyResolved(resolved);});
+      return;
+    }
+    // TMDB title reads no longer own the global mutation lock. The selection
+    // token discards late replies after Close, another title or profile change.
+    const request={};titleRequest.current=request;setTitleLoading(true);setError('');setNotice('');
+    const live=()=>mounted.current&&titleRequest.current===request;
+    try{const resolved=await resolveMetadata(item,preferredSourceId,true,live);if(live())applyResolved(resolved);}
+    catch(reason){if(live())setError(feedback(reason));}
+    finally{if(live()){titleRequest.current=null;setTitleLoading(false);}}
   }
   function openHistory(entry:WatchProgress){
     if(flight.current||!profileReady)return;
@@ -477,7 +510,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     });}
   }
   async function readMetadata(item:Title,sourceId:number){
-    if(flight.current||profileId===undefined)return;
+    if(flight.current||titleLoading||profileId===undefined)return;
     // A metadata request invalidates native stream reviews even on failure.
     setOptions(null);setStreamGroups(null);
     await run(async()=>{
@@ -506,7 +539,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     return episodeHistory?.profileId===profileId?episodeHistory?.entries.find(({progress})=>matches(progress))?.progress??null:null;
   }
   function selectVideo(video:string){
-    if(flight.current)return;
+    if(flight.current||titleLoading)return;
     const entry=title&&video?progressFor(title,video):null;
     setVideoId(video);setResumeEntry(entry);setOptions(null);setStreamGroups(null);
     if(automatic&&title&&video){showSources();void fetchStreams(title,video,true,details,entry);}
@@ -568,8 +601,10 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   const knownSeasonCount=seasons.filter(season=>season!=='other'&&season!=='0').length;
   const selectedVideo=videos.find(v=>v.id===videoId);
   const streamSeason=selectedVideo?.season,streamEpisode=selectedVideo?.episode;
-  const titleKey=title?.id,titleKind=title?.mediaType,titleImdb=title?.imdbId;
-  React.useEffect(()=>{setCinema(null);if(profileId===undefined||!titleKey||!titleKind)return;let current=true;void loadTmdbTitle(profileId,titleKind,titleImdb??titleKey).then(item=>{if(current)setCinema(item);}).catch(()=>{});return ()=>{current=false;};},[profileId,titleKey,titleKind,titleImdb]);
+  const titleKey=title?.id,titleKind=title?.mediaType;
+  const tmdbIdentity=titleKey?.startsWith('tmdb:')?titleKey:title?.identities?.find(id=>/^tmdb:(?:movie|tv):[1-9][0-9]{0,9}$/.test(id));
+  const cinemaKey=tmdbIdentity??title?.imdbId??titleKey;
+  React.useEffect(()=>{setCinema(null);if(profileId===undefined||!cinemaKey||!titleKind)return;let current=true;void loadTmdbTitle(profileId,titleKind,cinemaKey).then(item=>{if(current)setCinema(item);}).catch(()=>{});return ()=>{current=false;};},[profileId,cinemaKey,titleKind]);
   const preferredResume=title&&episodeHistory?.profileId===profileId?episodeHistory?.entries.find(({progress:p})=>p.mediaType===title.mediaType&&p.itemId===title.id&&!p.completed&&p.positionMs>0&&p.positionMs<p.durationMs&&videos.some(video=>video.id===p.videoId))?.progress:undefined;
   const resumeVideo=videos.find(video=>video.id===preferredResume?.videoId);
   const initialVideo=selectedVideo??resumeVideo;
@@ -889,11 +924,11 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
           {genres?.length? <p className="tsugi-watch-muted">{genres.join(' · ')}</p>:null}
           {(cinema?.description||details?.description||title.description)&&<p className="break-words">{cinema?.description??details?.description??title.description}</p>}
           {automatic&&<div className="tsugi-watch-title-actions">
-            {heroVideoId&&<button type="button" data-ui="watch-play-title" className="tsugi-read-action tsugi-series-primary" disabled={busy} onClick={()=>selectVideo(heroVideoId)}><MovieGlyph name="tv"/>{canResumeHero?<Trans>Resume</Trans>:<Trans>Play</Trans>}</button>}
+            {heroVideoId&&<button type="button" data-ui="watch-play-title" className="tsugi-read-action tsugi-series-primary" disabled={busy||titleLoading} onClick={()=>selectVideo(heroVideoId)}><MovieGlyph name="tv"/>{canResumeHero?<Trans>Resume</Trans>:<Trans>Play</Trans>}</button>}
             {(['favorites','queue'] as const).map(collection=>{
               const saved=savedIn(collection,title);
               const item:WatchCollectionItem={id:title.id,mediaType:title.mediaType,name:details?.name??title.name,poster:cinema?.poster??details?.poster??title.poster,background:cinema?.background??details?.background??title.background};
-              return <button key={collection} type="button" className="tsugi-read-action tsugi-watch-title-secondary" aria-pressed={saved} disabled={busy||!collections} onClick={()=>void toggleCollection(collection,item)}><MovieGlyph name={collection==='favorites'?'heart':'list'}/>{collection==='favorites'?(saved?t`Favorited`:t`Add to favorites`):(saved?t`In queue`:t`Add to queue`)}</button>;
+              return <button key={collection} type="button" className="tsugi-read-action tsugi-watch-title-secondary" aria-pressed={saved} disabled={busy||titleLoading||!collections} onClick={()=>void toggleCollection(collection,item)}><MovieGlyph name={collection==='favorites'?'heart':'list'}/>{collection==='favorites'?(saved?t`Favorited`:t`Add to favorites`):(saved?t`In queue`:t`Add to queue`)}</button>;
             })}
             <button type="button" className="tsugi-read-action tsugi-watch-title-secondary tsugi-watch-close-title" disabled={busy} onClick={closeTitle}><MovieGlyph name="back"/><Trans>Close title</Trans></button>
           </div>}
@@ -927,7 +962,8 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
           <span className="ms-auto tsugi-watch-episode-action" data-completed={progress?.completed||undefined}><MovieGlyph name="tv"/>{progress?.completed?<Trans>Watched</Trans>:progress&&progress.positionMs>0?<Trans>Continue</Trans>:<Trans>Watch</Trans>}</span>
         </button>})}</div>
       </section>}
-      {!videoId&&!videos.length&&(!automatic||activeDetailTab==='episodes'||activeDetailTab==='details')&&<p><Trans>Select a video from a compatible metadata addon before requesting streams.</Trans></p>}
+      {titleLoading&&<p role="status" data-ui="watch-title-loading" className="tsugi-watch-muted"><Trans>Resolving playable titles and episodes…</Trans></p>}
+      {!titleLoading&&!videoId&&!videos.length&&(!automatic||activeDetailTab==='episodes'||activeDetailTab==='details')&&<p><Trans>Select a video from a compatible metadata addon before requesting streams.</Trans></p>}
       <div data-ui="watch-detail-cast" className="tsugi-watch-detail-panel" hidden={automatic&&activeDetailTab!=='cast'}>
       {automatic&&!credits.length&&!details?.directors?.length&&!cinema?.castMembers?.length&&!castNames?.length&&<p className="tsugi-watch-muted"><Trans>No cast or crew information available.</Trans></p>}
       {(credits.length>0||!!details?.directors?.length)&&<section className="tsugi-watch-credits" data-ui="watch-title-credits">
@@ -962,8 +998,8 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
           <dl>{titleFacts.map(row=><div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl>
         </section>}
       {automatic&&<div className="tsugi-watch-detail-recovery"><button type="button" className="tsugi-watch-text-action" disabled={busy} onClick={searchTitleInAddons}><Trans>Search this title across addons</Trans></button>{desktopArea?.openServerSearch&&<button type="button" className="tsugi-watch-text-action" disabled={busy} onClick={()=>desktopArea.openServerSearch?.(title.name)}><Trans>Find on AIOStreams / media server</Trans></button>}</div>}
-      {onPlay&&profileReady&&profileId!==undefined&&['movie','series'].includes(title.mediaType)&&<RefractWatchlist key={JSON.stringify([profileId,title.mediaType,title.id])} profileId={profileId} mediaType={title.mediaType} itemId={title.id} busy={busy} run={run}/>}
-      <details className="tsugi-watch-provider-details"><summary><Trans>Metadata sources</Trans></summary><div className="flex flex-wrap gap-2">{sources.filter(s=>s.enabled&&s.manifest.resources.includes('meta')).map(s=><button key={s.sourceId} type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void readMetadata(title,s.sourceId)}><Trans>Details</Trans> · {s.manifest.name}</button>)}</div></details>
+      {onPlay&&profileReady&&profileId!==undefined&&['movie','series'].includes(title.mediaType)&&<RefractWatchlist key={JSON.stringify([profileId,title.mediaType,title.id])} profileId={profileId} mediaType={title.mediaType} itemId={title.id} busy={busy||titleLoading} run={run}/>}
+      <details className="tsugi-watch-provider-details"><summary><Trans>Metadata sources</Trans></summary><div className="flex flex-wrap gap-2">{sources.filter(s=>s.enabled&&s.manifest.resources.includes('meta')).map(s=><button key={s.sourceId} type="button" className="tsugi-read-action" disabled={busy||titleLoading} onClick={()=>void readMetadata(title,s.sourceId)}><Trans>Details</Trans> · {s.manifest.name}</button>)}</div></details>
       </aside>
       </div>
       {automatic&&sourceOpen&&createPortal(<section ref={streamDialog} tabIndex={-1} className="tsugi-watch-stream-page" role="dialog" aria-modal="true" aria-label={t`Choose your stream`}>
