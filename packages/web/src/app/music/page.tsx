@@ -1023,7 +1023,7 @@ export function MusicPage({
   const musicNavigation = (
     <nav className="tsugi-rail-local tsugi-music-navigation"
           aria-label={t`Music sections`}>
-          <button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" aria-label={t`Search`} title={t`Search`} aria-current={tab === 'search' ? 'page' : undefined} onClick={() => { setTab('search'); requestAnimationFrame(() => railSearchInput.current?.focus()); }}><BrushSearch /><span><Trans>Search</Trans></span><kbd aria-hidden="true">Ctrl K</kbd></button>
+          <button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" aria-label={t`Search`} title={t`Search`} aria-current={tab === 'search' ? 'page' : undefined} onClick={() => { setTab('search'); requestAnimationFrame(() => railSearchInput.current?.focus()); }}><BrushSearch /><span><Trans>Search</Trans></span><kbd aria-hidden="true"><Trans>Ctrl K</Trans></kbd></button>
           <span className="tsugi-rail-label"><Trans>Explore</Trans></span>
           <button type="button" aria-current={tab === 'discover' ? 'page' : undefined}
             title={t`Discover`} onClick={() => setTab('discover')}><BrushCompass /><Trans>Discover</Trans></button>

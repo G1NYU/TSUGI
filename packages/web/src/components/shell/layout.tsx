@@ -296,7 +296,7 @@ export function WebLayout() {
     return <button type="button" key={item.id??item.name} data-name={item.id}
       data-rail-primary={search?'search':undefined} aria-keyshortcuts={search?'Control+k Meta+k':undefined}
       aria-current={item.isCurrent?'page':undefined} title={item.name} aria-label={item.name} onClick={item.onClick}>
-      {Icon&&<Icon/>}<span className="min-w-0 truncate">{item.name}</span>{search&&<kbd aria-hidden="true">Ctrl K</kbd>}
+      {Icon&&<Icon/>}<span className="min-w-0 truncate">{item.name}</span>{search&&<kbd aria-hidden="true"><Trans>Ctrl K</Trans></kbd>}
     </button>;
   };
   const you: SidebarItem = several
