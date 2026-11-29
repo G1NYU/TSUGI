@@ -2,6 +2,7 @@ import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { TsugiBrand } from '@/components/tsugi-brand';
+import { FiArrowRight, FiCheck, FiDatabase, FiExternalLink, FiImage, FiKey, FiPlay, FiTag, FiThumbsUp } from 'react-icons/fi';
 import { AddonError,connectTmdb,listAddonProfiles,loadWatchSetup,retryAddonImport,cancelAddonImport,listAddons,reviewAddon,mutateAddon,cancelAddonReview,type AddonReview,type AddonSource,type ImportProvider,type WatchSetupStatus,type ImportResult } from '@/lib/hosts/shell/stremio';
 import { StremioAccountImport,importFailureText,manifestFailureText,AddonLogo } from './stremio-account-import';
 import './watch-setup-gate.css';
@@ -64,19 +65,24 @@ function DirectAddonSetup({profileId,busy,run,onInstalled}:{profileId:number;bus
   </div>;
 }
 
-export function TmdbKeyForm({profileId,busy,run,onVerified,connected=false}:{
-  profileId:number;busy:boolean;run(work:()=>Promise<void>):Promise<void>;onVerified(status:WatchSetupStatus):void;connected?:boolean;
+export function TmdbKeyForm({profileId,busy,run,onVerified,connected=false,illustrated=false}:{
+  profileId:number;busy:boolean;run(work:()=>Promise<void>):Promise<void>;onVerified(status:WatchSetupStatus):void;connected?:boolean;illustrated?:boolean;
 }){
   const [key,setKey]=React.useState('');
-  return <form className="tsugi-watch-key-form" onSubmit={event=>{
-    event.preventDefault();const candidate=key.trim();setKey('');
+  const keyId=React.useId();
+  const input=<input id={keyId} type="password" autoComplete="off" spellCheck={false} className="tsugi-read-input w-full" required maxLength={128} disabled={busy} value={key} placeholder={illustrated?t`Enter your TMDB API key`:undefined} onChange={event=>setKey(event.target.value)}/>;
+  return <form className="tsugi-watch-key-form" data-illustrated={illustrated||undefined} onSubmit={event=>{
+    event.preventDefault();const candidate=key.trim();if(busy||!candidate)return;setKey('');
     void run(async()=>onVerified(await connectTmdb(profileId,candidate)));
   }}>
-    <h4>{connected?<Trans>Replace TMDB API key</Trans>:<Trans>Connect TMDB</Trans>}</h4>
-    <p><Trans>TMDB supplies movie and series metadata and artwork. Your personal v3 key is saved in the protected Windows profile.</Trans></p>
-    <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener noreferrer"><Trans>Get a TMDB API key</Trans></a>
-    <label><Trans>TMDB v3 API key</Trans><input type="password" autoComplete="off" spellCheck={false} className="tsugi-read-input w-full" required maxLength={128} disabled={busy} value={key} onChange={event=>setKey(event.target.value)}/></label>
-    <button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={busy||!key.trim()}><Trans>Validate and save key</Trans></button>
+    {illustrated?<><div className="tsugi-setup-key-heading"><label htmlFor={keyId}><Trans>TMDB v3 API key</Trans></label><a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener noreferrer" aria-label={t`Get a TMDB API key`}><Trans>Need a key?</Trans><FiExternalLink aria-hidden/></a></div>
+      <div className="tsugi-setup-key-field"><FiKey aria-hidden/>{input}</div>
+      <small className="tsugi-setup-key-privacy"><Trans>Your key is saved in the protected Windows profile.</Trans></small></>:<>
+      <h4>{connected?<Trans>Replace TMDB API key</Trans>:<Trans>Connect TMDB</Trans>}</h4>
+      <p><Trans>TMDB supplies movie and series metadata and artwork. Your personal v3 key is saved in the protected Windows profile.</Trans></p>
+      <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener noreferrer"><Trans>Get a TMDB API key</Trans></a>
+      <label htmlFor={keyId}><Trans>TMDB v3 API key</Trans>{input}</label></>}
+    <button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={busy||!key.trim()}><Trans>Validate and save key</Trans>{illustrated&&<FiArrowRight aria-hidden/>}</button>
   </form>;
 }
 export function TmdbSettings({profileId}:{profileId:number}){
@@ -130,18 +136,25 @@ export function WatchSetupGate({profileId,onReady,onBack}:{
     delivered.current=true;
     void Promise.resolve().then(()=>onReady(state.profileId)).catch(reason=>{if(mounted.current)setError(errorText(reason));});
   },[ready,busy,state,onReady]);
-  return <section className="tsugi-required-setup" data-ui="watch-required-setup" aria-labelledby={heading}>
+  const tmdbConnected=!!state?.status.tmdbConnected;
+  const sourceConnected=!!state&&(state.status.accountProvider!==null||state.directReady);
+  return <section className="tsugi-required-setup" data-ui="watch-required-setup" data-setup-stage={tmdbConnected?'sources':'tmdb'} aria-labelledby={heading}>
     <div className="tsugi-required-art" style={{'--tsugi-setup-art':"url('/design/launch/launch-purple.jpg')"} as React.CSSProperties} aria-hidden="true"/>
+    <div className="tsugi-required-masthead"><TsugiBrand/><span><Trans>Setup &amp; configuration</Trans></span></div>
     <div className="tsugi-required-panel">
-      <TsugiBrand/><small><Trans>Your streaming library</Trans></small>
-      <h2 id={heading}><Trans>Make your next world yours.</Trans></h2>
-      <p><Trans>Connect TMDB, then import a Stremio or Nuvio account or install your configured AIOStreams addon directly.</Trans></p>
+      <div className="tsugi-required-provider">{tmdbConnected?<FiPlay aria-hidden/>:<FiDatabase aria-hidden/>}<span>{tmdbConnected?<Trans>Streaming sources</Trans>:<Trans>TMDB</Trans>}</span></div>
+      <h2 id={heading}>{tmdbConnected?<Trans>Choose your <em>streaming sources.</em></Trans>:<Trans>Connect your <em>TMDB</em> account.</Trans>}</h2>
+      <p className="tsugi-required-summary">{tmdbConnected?<Trans>Import a Stremio or Nuvio account or install your configured AIOStreams addon directly.</Trans>:<Trans>Unlock rich metadata, artwork and recommendations for your movies and series.</Trans>}</p>
       {loading?<p role="status"><Trans>Checking your connections…</Trans></p>:state&&<>
-        <div className="tsugi-required-steps" aria-label={t`Setup progress`}>
-          <span data-complete={state.status.tmdbConnected||undefined}>01 · <Trans>TMDB</Trans></span>
-          <span data-complete={state.status.accountProvider!==null||state.directReady||undefined}>02 · <Trans>Streaming sources</Trans></span>
-        </div>
-        {!state.status.tmdbConnected?<TmdbKeyForm profileId={state.profileId} busy={busy} run={run} onVerified={status=>{if(mounted.current)setState({...state,status});}}/>:!ready&&<div className="space-y-3" data-ui="watch-required-account">
+        <ol className="tsugi-required-steps" aria-label={t`Setup progress`}>
+          <li aria-current={!tmdbConnected?'step':undefined} data-complete={tmdbConnected||undefined}>{tmdbConnected?<FiCheck aria-hidden/>:<FiDatabase aria-hidden/>}<span>01 · <Trans>TMDB</Trans></span></li>
+          <li aria-current={tmdbConnected&&!ready?'step':undefined} data-complete={sourceConnected||undefined}>{sourceConnected?<FiCheck aria-hidden/>:<FiPlay aria-hidden/>}<span>02 · <Trans>Streaming sources</Trans></span></li>
+        </ol>
+        {!tmdbConnected?<><ul className="tsugi-setup-benefits">
+          <li><span className="tsugi-setup-benefit-icon"><FiTag aria-hidden/></span><div><strong><Trans>Full metadata</Trans></strong><p><Trans>Titles, overviews, release info and more.</Trans></p></div></li>
+          <li><span className="tsugi-setup-benefit-icon"><FiImage aria-hidden/></span><div><strong><Trans>High-quality artwork</Trans></strong><p><Trans>Posters, backdrops and collections.</Trans></p></div></li>
+          <li><span className="tsugi-setup-benefit-icon"><FiThumbsUp aria-hidden/></span><div><strong><Trans>Better recommendations</Trans></strong><p><Trans>Discover new movies and series you’ll love.</Trans></p></div></li>
+        </ul><TmdbKeyForm illustrated profileId={state.profileId} busy={busy} run={run} onVerified={status=>{if(mounted.current)setState({...state,status});}}/></>:!ready&&<div className="space-y-3" data-ui="watch-required-account">
           <label><Trans>Import provider</Trans><select aria-label={t`Import provider`} className="tsugi-menu-select w-full" value={provider} disabled={busy||importActive||!!(report?.retryImportId!==null&&report?.retryImportId!==undefined)} onChange={event=>{const value=event.target.value;if(value==='stremio'||value==='nuvio'||value==='aiostreams'){setProvider(value);setReport(null);setAccepted(false);}}}>
             <option value="stremio"><Trans>Stremio</Trans></option><option value="nuvio"><Trans>Nuvio</Trans></option><option value="aiostreams"><Trans>AIOStreams</Trans></option>
           </select></label>

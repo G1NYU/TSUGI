@@ -221,3 +221,10 @@
   content:'';position:fixed;inset:0 0 auto;height:var(--tsugi-hero-strip);z-index:20;
   pointer-events:none;background:linear-gradient(180deg,#1013197a,transparent);
 }
+
+/* Profile-local required setup uses the same edge-to-edge page as first boot.
+ * Back remains in the real setup panel and returns to profile selection. */
+:root[data-host='desktop'] .tsugi-direct-watch:has(>div:not([hidden])>.tsugi-required-setup){
+  border-block-start:0;padding:0;scroll-padding-block-start:40px;
+}
+:root[data-host='desktop'] .tsugi-direct-watch:has(>div:not([hidden])>.tsugi-required-setup)>div>header:first-child{display:none}
