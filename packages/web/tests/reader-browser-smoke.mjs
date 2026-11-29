@@ -27,6 +27,7 @@ import { verifySourceMetadataBrowser } from './source-metadata-browser.mjs';
 import { verifySourceSettingsBrowser } from './source-settings-browser.mjs';
 import { verifySourceIconsBrowser } from './source-icons-browser.mjs';
 import { verifyReaderSettingsSearchBrowser } from './reader-settings-search-browser.mjs';
+import { verifyReaderProgressRaceBrowser } from './reader-progress-race-browser.mjs';
 import { verifyReaderRepositoriesBrowser } from './reader-repositories-browser.mjs';
 import { verifySupportSummaryBrowser } from './support-summary-browser.mjs';
 import { verifyReaderDownloadsBrowser } from './reader-downloads-browser.mjs';
@@ -117,12 +118,12 @@ try {
         if (message.type === 'download-config') {state.vaultConcurrent=message.concurrent;return;}
         if (message.type === 'vault-rate') {state.vaultRate=message.mib;emit({type:'download-state',folder:'Fixture downloads',jobs:state.vaultJobs,vault_rate_mib:state.vaultRate,aria2_available:true});return;}
         if (message.type === 'download-list') {
-          emit({type:'download-state',folder:'Fixture downloads',jobs:state.vaultJobs,vault_rate_mib:state.vaultRate??0,aria2_available:true});return;
+          emit({type:'download-state',folder:'Fixture downloads',jobs:state.vaultPersistenceError==='read'?[]:state.vaultJobs,vault_rate_mib:state.vaultRate??0,aria2_available:true,persistence_error:state.vaultPersistenceError});return;
         }
         if (message.type === 'download-add') {
           state.vaultRequests.push(message);
           for(const job of message.jobs)state.vaultJobs.push({id:job.id,state:'queued',bytes:0,total:null,error:null,vault_title:job.title});
-          emit({type:'download-state',folder:'Fixture downloads',jobs:state.vaultJobs,vault_rate_mib:state.vaultRate??0,aria2_available:true});return;
+          emit({type:'download-state',folder:'Fixture downloads',jobs:state.vaultJobs,vault_rate_mib:state.vaultRate??0,aria2_available:true,persistence_error:state.vaultPersistenceError});return;
         }
         if (message.type === 'youtube-music-request') {
           const fixturePlaylist = { musicTwoRowItemRenderer: {
@@ -280,8 +281,18 @@ try {
             break;
           case 'progress':
             if (state.activeChapter?.id !== a.chapterId) { error = 'Open the reading chapter first.'; break; }
-            state.progress.push(a);
             data = { chapter: { id: a.chapterId, lastPageRead: a.index, isRead: a.finished } };
+            if (state.deferProgressIndex === a.index && !a.finished) {
+              state.deferProgressIndex = undefined;
+              const result = data;
+              state.completeProgress = () => {
+                state.completeProgress = null;
+                state.progress.push(a);
+                emit({ type: 'read-result', request: message.request, data: result, error: null });
+              };
+              return;
+            }
+            state.progress.push(a);
             break;
           default: error = 'Unexpected fixture request: ' + a.kind;
         }
@@ -1343,8 +1354,18 @@ try {
   const queueTrack=selectedVaultQueue.getByRole('button',{name:'Queue local download'});
   assert.equal(await queueTrack.isEnabled(),false,'permission is required before export');
   await selectedVaultQueue.getByRole('checkbox',{name:/I have permission/}).check();
+  await page.evaluate(()=>{window.__readerFixture.vaultPersistenceError='write';});
   await queueTrack.click();
   await selectedVaultQueue.getByText('Native fixture track - abcdefghijk.m4a',{exact:true}).waitFor();
+  const persistenceNotice=selectedVaultQueue.locator('[data-ui="vault-persistence-error"]');
+  await persistenceNotice.waitFor();
+  assert.equal(await queueTrack.isEnabled(),false,'unsaved queue refuses another submission');
+  assert.equal(await selectedVaultQueue.getByRole('textbox',{name:'YouTube Music track link'}).inputValue(),'https://www.youtube.com/watch?v=abcdefghijk','do not acknowledge an unsaved submission');
+  await page.evaluate(()=>{delete window.__readerFixture.vaultPersistenceError;});
+  await selectedVaultQueue.getByRole('button',{name:'Retry saving queue',exact:true}).click();
+  await persistenceNotice.waitFor({state:'detached'});
+  await page.waitForFunction(()=>document.querySelector('[data-ui="tsugi-native-vault-queue"] input[type="url"]')?.value==='');
+  assert.equal(await page.evaluate(()=>window.__readerFixture.vaultRequests.length),1,'persistence retry never submits another download');
   assert.equal(await page.evaluate(()=>window.__readerFixture.vaultRequests[0].jobs[0].files[0].url),'https://www.youtube.com/watch?v=abcdefghijk');
   await selectedVaultQueue.getByRole('button',{name:'Batch links',exact:true}).click();
   await selectedVaultQueue.getByLabel('Download links (one per line)').fill('https://example.org/first.epub\nhttps://example.org/second.mp3\nhttps://youtu.be/abcdefghijk');
@@ -1833,6 +1854,7 @@ try {
     ['verifySourceSettingsBrowser', () => verifySourceSettingsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySourceIconsBrowser', () => verifySourceIconsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderSettingsSearchBrowser', () => verifyReaderSettingsSearchBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyReaderProgressRaceBrowser', () => verifyReaderProgressRaceBrowser({ browser, origin, installDesktopFixture })],
     ['verifyReaderRepositoriesBrowser', () => verifyReaderRepositoriesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyVaultBookImportsBrowser', () => verifyVaultBookImportsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyVaultAudioImportsBrowser', () => verifyVaultAudioImportsBrowser({ browser, origin, installDesktopFixture })],

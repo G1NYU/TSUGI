@@ -213,14 +213,19 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
     let running = false;
     const alive = () => !controller.signal.aborted && generation.current === requestGeneration;
     function publish() { if (alive()) setPages({ ...memory.current }); }
+    // Re-evaluate after every acknowledgement. The user can turn a page or
+    // request completion while an earlier progress mutation is outstanding.
+    function progressTarget() {
+      const page = current.current;
+      const visible = mode.current === 'spread' && page + 1 < count && memory.current[page + 1]?.shown ? page + 1 : page;
+      const wantFinish = finish.current && memory.current[count - 1]?.shown === true;
+      return { progress: wantFinish ? count - 1 : visible, wantFinish };
+    }
     async function tick() {
       if (running || !alive() || !visibleRef.current) return;
       running = true;
       try {
-        const page = current.current;
-        const visible = mode.current === 'spread' && page + 1 < count && memory.current[page + 1]?.shown ? page + 1 : page;
-        const wantFinish = finish.current && memory.current[count - 1]?.shown === true;
-        const progress = wantFinish ? count - 1 : visible;
+        const { progress, wantFinish } = progressTarget();
         const exiting = closeAction.current;
         const shouldSave = memory.current[progress]?.shown && !failedSave.current &&
           (saved.current !== progress || wantFinish) && (exiting || wantFinish || Date.now() - focusedAt.current >= 550);
@@ -229,8 +234,12 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
             await readRequest({ kind: 'progress', chapterId: chapter.id, index: progress, finished: wantFinish });
             if (!alive()) return;
             saved.current = progress;
-            finish.current = false;
-            if (wantFinish) completed.current = true;
+            // Only the request that actually marked completion can consume
+            // that intent; a page-only save must not clear a newer finish.
+            if (wantFinish) {
+              finish.current = false;
+              completed.current = true;
+            }
             setLastSaved(progress);
             setSaveError('');
             callbacks.current.onSaved(progress, wantFinish);
@@ -250,6 +259,12 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
           if (failedSave.current) {
             closeAction.current = null;
             setClosing(false);
+            return;
+          }
+          const latest = progressTarget();
+          if (memory.current[latest.progress]?.shown && (saved.current !== latest.progress || latest.wantFinish)) {
+            // The next tick saves this latest intent before closing or
+            // changing media. Do not release the native chapter capability.
             return;
           }
           const action = closeAction.current;
