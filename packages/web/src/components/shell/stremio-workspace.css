@@ -350,3 +350,41 @@
 .tsugi-watch-profile-picture-row{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
 .tsugi-watch-profile-picture-row>.tsugi-watch-avatar{width:72px;height:72px;flex:none;font-size:28px}
 .tsugi-watch-profile-picture-row>div{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
+
+/* The Series reference's tabbed detail layout, without boxed information
+ * panels or striped episode rows. Exact episode and stream behavior is owned
+ * by the existing native Watch controller. */
+.tsugi-watch-detail-tabs{margin-block:6px 16px}
+.tsugi-watch-detail-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(200px,260px);gap:clamp(20px,3vw,44px);align-items:start;min-width:0}
+.tsugi-watch-detail-main,.tsugi-watch-detail-panel{min-width:0;max-width:100%;display:grid;gap:20px}
+.tsugi-watch-detail-main [hidden]{display:none!important}
+.tsugi-watch-detail-aside{min-width:0;display:grid;gap:24px;align-content:start;background:transparent;border:0;padding:4px 0}
+.tsugi-watch-detail-aside>section{display:grid;gap:12px;min-width:0;background:transparent;border:0;box-shadow:none}
+.tsugi-watch-detail-aside h4,.tsugi-watch-detail-panel h4{font-size:18px;font-weight:650;color:var(--tsugi-ink)}
+.tsugi-watch-progress-label{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.tsugi-watch-progress-label strong{font-size:19px;font-weight:650;font-variant-numeric:tabular-nums}
+.tsugi-watch-progress-label small{color:var(--tsugi-muted)}
+.tsugi-watch-detail-progress progress{appearance:none;display:block;width:100%;height:4px;border:0;border-radius:4px;overflow:hidden;background:var(--tsugi-line);accent-color:var(--tsugi-accent)}
+.tsugi-watch-detail-progress progress::-webkit-progress-bar{background:var(--tsugi-line)}
+.tsugi-watch-detail-progress progress::-webkit-progress-value{background:var(--tsugi-accent)}
+.tsugi-watch-detail-progress progress::-moz-progress-bar{background:var(--tsugi-accent)}
+.tsugi-watch-title-facts dl{display:grid;gap:12px;margin:0}
+.tsugi-watch-title-facts dl>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:12px;font-size:13px;line-height:1.5}
+.tsugi-watch-title-facts dt{color:var(--tsugi-muted)}
+.tsugi-watch-title-facts dd{margin:0;text-align:end;overflow-wrap:anywhere;color:var(--tsugi-ink)}
+.tsugi-watch-detail-recovery{display:grid;justify-items:start;gap:4px}
+.tsugi-watch-detail-recovery button{white-space:normal;overflow-wrap:anywhere}
+.tsugi-watch-about{max-width:75ch;line-height:1.7;color:var(--tsugi-muted)}
+.tsugi-watch-detail-kicker{font-size:11px;font-weight:650;letter-spacing:.14em;text-transform:uppercase;color:var(--tsugi-accent)}
+.tsugi-watch-detail .tsugi-watch-episode-count{font-size:13px;font-weight:600;color:var(--tsugi-muted)}
+.tsugi-watch-detail .tsugi-watch-episode{padding:8px 0;min-width:0;border:0;background:transparent;box-shadow:none}
+.tsugi-watch-detail .tsugi-watch-episode:is(:hover,:focus-visible,[aria-current='true']){background:transparent;border:0}
+.tsugi-watch-detail .tsugi-watch-episode:is(:hover,:focus-visible) .tsugi-watch-episode-action,.tsugi-watch-detail .tsugi-watch-episode-action[data-completed]{color:var(--tsugi-accent)}
+.tsugi-watch-detail .tsugi-watch-episode-action{display:flex;align-items:center;gap:7px}
+.tsugi-watch-detail .tsugi-watch-episode-action svg{width:16px;height:16px;flex:none}
+.tsugi-watch-detail .tsugi-watch-title-secondary{background:transparent;border-color:transparent;box-shadow:none;padding-inline:8px}
+.tsugi-watch-detail .tsugi-watch-title-secondary:is(:hover,[aria-pressed='true']){background:transparent;color:var(--tsugi-accent)}
+.tsugi-watch-detail .tsugi-watch-title-copy{gap:12px}
+.tsugi-watch-detail{border-bottom:0}
+@media(max-width:1100px){.tsugi-watch-detail-grid{grid-template-columns:minmax(0,1fr)}.tsugi-watch-detail-aside{grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}}
+@media(max-width:600px){.tsugi-watch-detail .tsugi-watch-episode-action svg{display:none}.tsugi-watch-detail .tsugi-watch-episode{gap:10px}.tsugi-watch-detail .tsugi-watch-episode-art{width:clamp(74px,25vw,106px)}.tsugi-watch-detail-aside{grid-template-columns:1fr}}

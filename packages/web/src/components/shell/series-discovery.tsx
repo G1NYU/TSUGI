@@ -66,7 +66,7 @@ export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle
         <span className="tsugi-watch-muted">{filtered&&categories?<Trans>{results.length} series</Trans>:<Trans>Explore series by genre</Trans>}</span>
         <div className="tsugi-watch-filter-controls">
           <select aria-label={t`Series status`} className="tsugi-menu-select" value={status} onChange={event=>setStatus(event.target.value as typeof status)}>
-            <option value="all"><Trans>All statuses</Trans></option><option value="Running"><Trans>Airing</Trans></option><option value="Ended"><Trans>Ended</Trans></option><option value="To Be Determined"><Trans>To be determined</Trans></option><option value="In Development"><Trans>In development</Trans></option>
+            <option value="all"><Trans>All statuses</Trans></option><option value="Running"><Trans>Running</Trans></option><option value="Ended"><Trans>Ended</Trans></option><option value="To Be Determined"><Trans>To be determined</Trans></option><option value="In Development"><Trans>In development</Trans></option>
           </select>
           <select aria-label={t`Sort series`} className="tsugi-menu-select" value={sort} onChange={event=>setSort(event.target.value as typeof sort)}>
             <option value="provider"><Trans>Catalogue order</Trans></option><option value="rating"><Trans>Rating</Trans></option><option value="newest"><Trans>Newest</Trans></option><option value="name"><Trans>A–Z</Trans></option>
@@ -75,7 +75,7 @@ export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle
       </div>
     </div>}
     {!calendarOnly&&filtered&&categories&&<div className="tsugi-watch-discover-grid" data-ui="watch-filtered-series">
-      {results.map(item=><PosterCard key={item.id} title={item.name} image={watchPosterSources(item,posterPattern)} subtitle={item.releaseInfo?.slice(0,4)} badge={genreInfo[item.id]?.rating>0?<><Trans>TVmaze</Trans> {genreInfo[item.id].rating.toFixed(1)}</>:undefined} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}
+      {results.map(item=><PosterCard key={item.id} title={item.name} image={watchPosterSources(item,posterPattern)} subtitle={item.releaseInfo?.slice(0,4)} badge={(genreInfo[item.id]?.rating??0)>0?<><Trans>TVmaze</Trans> {genreInfo[item.id]?.rating.toFixed(1)}</>:undefined} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}
       {!results.length&&<p role="status" className="tsugi-watch-muted"><Trans>No series in this selection.</Trans></p>}
     </div>}
     {!calendarOnly&&!filtered&&categories&&seriesCategories.filter(category=>categories[category].length>0).map(category=><section key={category} className="tsugi-watch-shelf" data-ui="series-discovery-category" data-category={category}>

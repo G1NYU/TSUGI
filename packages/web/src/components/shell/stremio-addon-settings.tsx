@@ -111,6 +111,8 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   const [episodeHistory,setEpisodeHistory]=React.useState<{profileId:number;entries:WatchHistoryEntry[]}|null>(null);
   const [videoId,setVideoId]=React.useState('');
   const [seasonChoice,setSeasonChoice]=React.useState<string|null>(null);
+  const [detailTab,setDetailTab]=React.useState<'episodes'|'cast'|'details'|'related'>('episodes');
+  const [episodeFilter,setEpisodeFilter]=React.useState<'all'|'unwatched'|'watched'>('all');
   const [sourceOpen,setSourceOpen]=React.useState(false);
   const sourceTrigger=React.useRef<HTMLElement|null>(null);
   const suppressSourceFocus=React.useRef(false);
@@ -200,7 +202,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       window.removeEventListener('keydown',keydown,true);
     };
   },[automatic,sourceOpen,closeStreams]);
-  function clearTitle(){stopStreams();setCinema(null);setSeasonArt([]);setTitle(null);setDetails(null);setVideoId('');setSeasonChoice(null);setSourceOpen(false);setOptions(null);setResumeEntry(null);setStreamGroups(null);setAutomatic(false);}
+  function clearTitle(){stopStreams();setCinema(null);setSeasonArt([]);setTitle(null);setDetails(null);setVideoId('');setSeasonChoice(null);setDetailTab('episodes');setEpisodeFilter('all');setSourceOpen(false);setOptions(null);setResumeEntry(null);setStreamGroups(null);setAutomatic(false);}
   function rememberBrowse(){
     browseTrigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
     const ancestors:Element[]=[];
@@ -564,6 +566,21 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   function episodeProgress(video:AddonVideo){
     return title?progressFor(title,video.id):null;
   }
+  const historyKnown=episodeHistory?.profileId===profileId&&episodeHistory!==null;
+  const hasEpisodeTab=!!title&&(!isWatchMovie(title.mediaType)||videos.length>1);
+  const activeDetailTab=detailTab==='episodes'&&!hasEpisodeTab?'details':detailTab;
+  const shownEpisodes=seasonVideos.filter(video=>!historyKnown||episodeFilter==='all'||(episodeFilter==='watched'?episodeProgress(video)?.completed===true:episodeProgress(video)?.completed!==true));
+  const completedEpisodes=historyKnown?videos.filter(video=>episodeProgress(video)?.completed===true).length:0;
+  const titleFacts:{label:string;value:React.ReactNode}[]=[
+    {label:t`Release`,value:details?.releaseInfo??cinema?.releaseInfo??title?.releaseInfo},
+    {label:t`Seasons`,value:hasEpisodeTab?seasons.filter(season=>season!=='other'&&season!=='0').length||undefined:undefined},
+    {label:t`Known episodes`,value:hasEpisodeTab?videos.length||undefined:undefined},
+    {label:t`Runtime`,value:details?.runtime??(cinemaRuntime?t`${cinemaRuntime} min`:undefined)},
+    {label:t`Genres`,value:genres?.join(', ')},
+    {label:t`IMDb`,value:details?.imdbRating!==undefined?details.imdbRating.toFixed(1)+'/10':undefined},
+    {label:t`TMDB`,value:cinema?.tmdbRating!==undefined?cinema.tmdbRating.toFixed(1)+'/10':undefined},
+    {label:t`MAL`,value:title?.malRating!==undefined?title.malRating.toFixed(1)+'/10':undefined}
+  ].filter(row=>row.value!==undefined&&row.value!==null&&row.value!=='');
   if(workspace&&!entered)return <section className="tsugi-watch-picker" data-ui="watch-profile-picker" aria-labelledby={titleId}>
     <div className="tsugi-watch-picker-art" aria-hidden="true" style={{'--tsugi-watch-art':"url('/design/shared/hero-neon.webp')"} as React.CSSProperties}/>
     <div className="tsugi-watch-picker-content">
@@ -797,10 +814,11 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
         {(cinema?.background||details?.background||title.background||cinema?.poster||details?.poster||title.poster)&&<div className="tsugi-watch-title-backdrop" aria-hidden="true"><Artwork eager src={[cinema?.background,details?.background,title.background,cinema?.poster,details?.poster,title.poster,...(title.posterAlternatives??[])].filter((value):value is string=>!!value)} alt=""/></div>}
         <div className="tsugi-watch-title-art"><Artwork src={watchPosterSources({...title,identities:[...(title.identities??[]),...(cinema?.identities??[]),...(cinema?[cinema.id]:[])],imdbId:cinema?.imdbId??title.imdbId},posterPattern,details?.poster??cinema?.poster)} alt={title.name}/></div>
         <div className="tsugi-watch-title-copy">
+          <small className="tsugi-watch-detail-kicker">{isWatchMovie(title.mediaType)?t`Movie`:title.mediaType==='anime'?t`Anime`:t`Series`}</small>
           {cinema?.tagline&&<p className="tsugi-watch-tagline">{cinema.tagline}</p>}
           <h4 className="tsugi-watch-title-name">{cinema?.logo?<span className="tsugi-watch-title-logo-frame"><Artwork eager src={cinema.logo} alt={details?.name??title.name} standIn={<span className="tsugi-watch-featured-logo-fallback">{details?.name??title.name}</span>} className="tsugi-watch-title-logo"/></span>:details?.name??title.name}</h4>
           <div className="tsugi-watch-title-meta">
-            <span>{isWatchMovie(title.mediaType)?t`Movie`:title.mediaType==='anime'?t`Anime`:t`Series`}</span>
+            {hasEpisodeTab&&seasons.some(season=>season!=='other'&&season!=='0')&&<span><Trans>{seasons.filter(season=>season!=='other'&&season!=='0').length} seasons</Trans></span>}
             {(details?.releaseInfo||cinema?.releaseInfo)&&<span>{details?.releaseInfo??cinema?.releaseInfo?.slice(0,4)}</span>}
             {details?.imdbRating!==undefined&&<span><Trans>IMDb</Trans> {details.imdbRating.toFixed(1)}/10</span>}
             {cinema?.tmdbRating!==undefined&&<span className="tsugi-watch-rating" data-rating-source="tmdb"><Trans>TMDB</Trans> {cinema.tmdbRating.toFixed(1)}/10</span>}
@@ -823,20 +841,32 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       {!automatic&&<div className="flex justify-start"><button type="button" className="tsugi-read-action tsugi-watch-title-secondary tsugi-watch-close-title" disabled={busy} onClick={closeTitle}><MovieGlyph name="back"/><Trans>Close title</Trans></button></div>}
       {resumeMatch?.episodeTitle&&<p>{resumeMatch.episodeTitle}</p>}
       {resumeMs>0&&<p><Trans>Saved playback position:</Trans> {watchTime(resumeMs)}</p>}
+      {automatic&&<nav className="tsugi-watch-text-tabs tsugi-watch-detail-tabs" data-ui="watch-detail-tabs" aria-label={t`Title sections`}>
+        {([...(hasEpisodeTab?[['episodes',t`Episodes`] as const]:[]),['cast',t`Cast & crew`] as const,['details',t`Details`] as const,['related',t`More like this`] as const]).map(([id,label])=><button key={id} type="button" aria-pressed={activeDetailTab===id} onClick={()=>setDetailTab(id)}>{label}</button>)}
+      </nav>}
+      <div className={automatic?'tsugi-watch-detail-grid':'contents'}>
+      <div className="tsugi-watch-detail-main">
       {!automatic&&videos.length>0&&<label className="block"><Trans>Video</Trans><select aria-label={t`Video`} className="tsugi-read-input w-full" value={videoId} disabled={busy} onChange={e=>selectVideo(e.target.value)}><option value=""><Trans>Select an episode or video</Trans></option>{videos.map(v=><option key={v.id} value={v.id}>{v.name}</option>)}</select></label>}
-      {automatic&&(!isWatchMovie(title.mediaType)||videos.length>1)&&videos.length>0&&<section className="space-y-3" data-ui="watch-episode-grid">
-        <div className="flex flex-wrap items-center justify-between gap-3"><h4>{isWatchMovie(title.mediaType)?<Trans>Videos</Trans>:<Trans>Episodes</Trans>} ({seasonVideos.length})</h4>
+      {automatic&&hasEpisodeTab&&videos.length>0&&<section className="space-y-3" data-ui="watch-episode-grid" hidden={activeDetailTab!=='episodes'}>
+        <div className="tsugi-watch-filter-row">
           <select aria-label={t`Select season`} className="tsugi-menu-select" value={selectedSeason} disabled={busy} onChange={e=>setSeasonChoice(e.target.value)}>
             {seasons.map(s=><option key={s} value={s}>{s==='other'?t`Other episodes`:s==='0'?t`Specials (season 0)`:t`Season ${s}`}</option>)}
           </select>
+          <select aria-label={t`Filter episodes`} className="tsugi-menu-select" value={historyKnown?episodeFilter:'all'} disabled={busy||!historyKnown} onChange={e=>setEpisodeFilter(e.target.value as typeof episodeFilter)}>
+            <option value="all"><Trans>All episodes</Trans></option><option value="unwatched"><Trans>Unwatched</Trans></option><option value="watched"><Trans>Watched</Trans></option>
+          </select>
         </div>
-        <div className="tsugi-watch-episode-list">{seasonVideos.map(video=>{const match=seasonArt.filter(episode=>episode.episode===video.episode);const art=match.length===1?match[0]:undefined;const episodeRuntime=art?.runtime,progress=episodeProgress(video),seasonNumber=video.season,episodeNumber=video.episode;return <button key={video.id} type="button" className="tsugi-read-action tsugi-watch-episode" data-video-id={video.id} aria-current={videoId===video.id?'true':undefined} disabled={busy} onClick={()=>selectVideo(video.id)}>
+        <h4 className="tsugi-watch-episode-count">{isWatchMovie(title.mediaType)?<Trans>Videos</Trans>:<Trans>Episodes</Trans>} ({shownEpisodes.length})</h4>
+        {!shownEpisodes.length&&<p className="tsugi-watch-muted"><Trans>No episodes in this selection.</Trans></p>}
+        <div className="tsugi-watch-episode-list">{shownEpisodes.map(video=>{const match=seasonArt.filter(episode=>episode.episode===video.episode);const art=match.length===1?match[0]:undefined;const episodeRuntime=art?.runtime,progress=episodeProgress(video),seasonNumber=video.season,episodeNumber=video.episode;return <button key={video.id} type="button" className="tsugi-read-action tsugi-watch-episode" data-video-id={video.id} aria-current={videoId===video.id?'true':undefined} disabled={busy} onClick={()=>selectVideo(video.id)}>
           <span className="tsugi-watch-episode-art" aria-hidden="true"><Artwork src={[art?.thumbnail,video.thumbnail,cinema?.background,details?.background].filter((value):value is string=>!!value)} alt=""/>{episodeNumber!==null&&<span className="tsugi-watch-episode-number">{episodeNumber}</span>}{art?.tmdbRating!==undefined&&<span className="tsugi-watch-episode-rating">★ {art.tmdbRating.toFixed(1)}</span>}{progress&&progress.durationMs>0&&<span className="tsugi-watch-episode-progress" style={{width:Math.min(100,100*progress.positionMs/progress.durationMs)+'%'}}/>}</span>
           <span className="tsugi-watch-episode-copy min-w-0 flex-1 break-words"><strong>{art?.name??video.name}</strong><span className="tsugi-watch-episode-meta">{seasonNumber!==null&&episodeNumber!==null&&<span><Trans>S{seasonNumber} E{episodeNumber}</Trans></span>}{art?.runtime&&<span><Trans>{episodeRuntime} min</Trans></span>}</span>{(video.description||art?.description)&&<span className="tsugi-watch-episode-synopsis line-clamp-2">{video.description??art?.description}</span>}</span>
-          <span className="ms-auto tsugi-watch-episode-action">{progress?.completed?<Trans>Watched</Trans>:progress&&progress.positionMs>0?<Trans>Continue</Trans>:<Trans>Watch</Trans>}</span>
+          <span className="ms-auto tsugi-watch-episode-action" data-completed={progress?.completed||undefined}><MovieGlyph name="tv"/>{progress?.completed?<Trans>Watched</Trans>:progress&&progress.positionMs>0?<Trans>Continue</Trans>:<Trans>Watch</Trans>}</span>
         </button>})}</div>
       </section>}
-      {!videoId&&!videos.length&&<p><Trans>Select a video from a compatible metadata addon before requesting streams.</Trans></p>}
+      {!videoId&&!videos.length&&(!automatic||activeDetailTab==='episodes'||activeDetailTab==='details')&&<p><Trans>Select a video from a compatible metadata addon before requesting streams.</Trans></p>}
+      <div data-ui="watch-detail-cast" className="tsugi-watch-detail-panel" hidden={automatic&&activeDetailTab!=='cast'}>
+      {automatic&&!credits.length&&!details?.directors?.length&&!cinema?.castMembers?.length&&!castNames?.length&&<p className="tsugi-watch-muted"><Trans>No cast or crew information available.</Trans></p>}
       {(credits.length>0||!!details?.directors?.length)&&<section className="tsugi-watch-credits" data-ui="watch-title-credits">
         {!credits.some(credit=>credit.role==='director')&&!!details?.directors?.length&&<div><h5><Trans>Directed by</Trans></h5><p>{details.directors.join(', ')}</p></div>}
         {credits.map(credit=><div key={credit.role}><h5>{creditLabels[credit.role]}</h5><p>{credit.names.join(', ')}</p></div>)}
@@ -844,15 +874,35 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       {cinema?.castMembers?.length?<MediaRow contained shape="poster" title={t`Cast`} itemClass="basis-[8rem] sm:basis-[9rem] lg:basis-[10rem]">
         {cinema.castMembers.map(person=><article key={person.id} data-ui="watch-cast-card" className="tsugi-watch-cast-card"><div className="tsugi-watch-cast-portrait"><Artwork src={person.portrait??null} alt={person.name}/></div><strong>{person.name}</strong>{person.character&&<small>{person.character}</small>}</article>)}
       </MediaRow>:!!castNames?.length&&<section className="tsugi-watch-credits"><div><h5><Trans>Cast</Trans></h5><p>{castNames.join(', ')}</p></div></section>}
-      {automatic&&!!cinema?.related?.length&&<section data-ui="watch-related-titles" className="min-w-0 pt-4">
+      </div>
+      {automatic&&<div className="tsugi-watch-detail-panel" data-ui="watch-detail-related" hidden={activeDetailTab!=='related'}>
+      {!cinema?.related?.length&&<p className="tsugi-watch-muted"><Trans>No related titles available.</Trans></p>}
+      {!!cinema?.related?.length&&<section data-ui="watch-related-titles" className="min-w-0 pt-4">
         <MediaRow contained shape="poster" title={t`More Like This`}>
           {cinema.related.map(item=><PosterCard key={item.id} title={item.name} image={watchPosterSources(item,posterPattern)} subtitle={item.releaseInfo?.slice(0,4)} badge={item.tmdbRating!==undefined&&item.tmdbRating>0?<><Trans>TMDB</Trans> {item.tmdbRating.toFixed(1)}</>:undefined} disabled={busy} contextActions={cardActions(item)} onClick={()=>void openTitle(item,undefined,true)}/>)}
         </MediaRow>
       </section>}
-      {automatic&&cinema&&profileId!==undefined&&<WatchTitleContext key={JSON.stringify([profileId,title.mediaType,title.id,cinema.tmdbId])} profileId={profileId} cinema={cinema} posterPattern={posterPattern} busy={busy} openTitle={item=>void openTitle(item,undefined,true)}/>}
-      {automatic&&<div className="flex flex-wrap gap-2"><button type="button" className="tsugi-read-action" disabled={busy} onClick={searchTitleInAddons}><Trans>Search this title across addons</Trans></button>{desktopArea?.openServerSearch&&<button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>desktopArea.openServerSearch?.(title.name)}><Trans>Find on AIOStreams / media server</Trans></button>}</div>}
+      </div>}
+      {automatic&&<div className="tsugi-watch-detail-panel" data-ui="watch-detail-information" hidden={activeDetailTab!=='details'}>
+        <h4><Trans>About the title</Trans></h4>
+        {(cinema?.description||details?.description||title.description)&&<p className="tsugi-watch-about">{cinema?.description??details?.description??title.description}</p>}
+        {cinema&&profileId!==undefined&&<WatchTitleContext key={JSON.stringify([profileId,title.mediaType,title.id,cinema.tmdbId])} profileId={profileId} cinema={cinema} posterPattern={posterPattern} busy={busy} openTitle={item=>void openTitle(item,undefined,true)}/>}
+      </div>}
+      </div>
+      <aside className={automatic?'tsugi-watch-detail-aside':'contents'} data-ui={automatic?'watch-detail-summary':undefined}>
+        {automatic&&hasEpisodeTab&&videos.length>0&&<section className="tsugi-watch-detail-progress">
+          <h4><Trans>Your progress</Trans></h4>
+          {historyKnown?<><div className="tsugi-watch-progress-label"><strong>{completedEpisodes}/{videos.length}</strong><small><Trans>Known episodes watched</Trans></small></div>
+          <progress aria-label={t`Episodes watched`} max={videos.length} value={completedEpisodes}/></>:<p className="tsugi-watch-muted"><Trans>Watch progress is not available yet.</Trans></p>}
+        </section>}
+        {automatic&&titleFacts.length>0&&<section className="tsugi-watch-title-facts"><h4>{isWatchMovie(title.mediaType)?<Trans>Movie information</Trans>:<Trans>Series information</Trans>}</h4>
+          <dl>{titleFacts.map(row=><div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl>
+        </section>}
+      {automatic&&<div className="tsugi-watch-detail-recovery"><button type="button" className="tsugi-watch-text-action" disabled={busy} onClick={searchTitleInAddons}><Trans>Search this title across addons</Trans></button>{desktopArea?.openServerSearch&&<button type="button" className="tsugi-watch-text-action" disabled={busy} onClick={()=>desktopArea.openServerSearch?.(title.name)}><Trans>Find on AIOStreams / media server</Trans></button>}</div>}
       {onPlay&&profileReady&&profileId!==undefined&&['movie','series'].includes(title.mediaType)&&<RefractWatchlist key={JSON.stringify([profileId,title.mediaType,title.id])} profileId={profileId} mediaType={title.mediaType} itemId={title.id} busy={busy} run={run}/>}
       <details className="tsugi-watch-provider-details"><summary><Trans>Metadata sources</Trans></summary><div className="flex flex-wrap gap-2">{sources.filter(s=>s.enabled&&s.manifest.resources.includes('meta')).map(s=><button key={s.sourceId} type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void readMetadata(title,s.sourceId)}><Trans>Details</Trans> · {s.manifest.name}</button>)}</div></details>
+      </aside>
+      </div>
       {automatic&&sourceOpen&&createPortal(<section ref={streamDialog} tabIndex={-1} className="tsugi-watch-stream-page" role="dialog" aria-modal="true" aria-label={t`Choose your stream`}>
         <div className="tsugi-watch-stream-background" aria-hidden="true"><Artwork eager src={[seasonArt.find(e=>e.episode===selectedVideo?.episode&&String(selectedVideo?.season)===selectedSeason)?.thumbnail,selectedVideo?.thumbnail,cinema?.background,details?.background,title.background,details?.poster,title.poster,...(title.posterAlternatives??[])].filter((value):value is string=>!!value)} alt=""/></div>
         <div className="tsugi-watch-stream-inner" data-ui="watch-stream-groups">

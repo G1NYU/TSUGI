@@ -105,10 +105,8 @@
   :root[data-host='desktop'] .tsugi-direct-watch [data-ui='watch-profile-picker'] .tsugi-watch-create-form{margin-block-start:12px;gap:8px}
 }
 
-/* New calendar sits with browsing; the personal collection group starts
- * at Continue watching. Keep the existing flat rail and utility placement. */
-@media(min-width:761px){
-  .tsugi-direct-watch [data-ui='watch-hub-navigation'] .tsugi-watch-nav-item:nth-child(5){margin-top:18px}
-}
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-featured-copy h2{font-size:clamp(32px,4.5vw,66px);font-weight:750;line-height:1.05;letter-spacing:-.045em}
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-featured-copy>p{max-width:58ch}
+
+:root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-title-name{font-size:clamp(36px,4.6vw,68px)!important;font-weight:750;line-height:1.03;letter-spacing:-.05em}
+:root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-title-copy>p:not(.tsugi-watch-tagline){max-width:65ch}
