@@ -339,3 +339,26 @@
 .tsugi-home-resume-lead [data-ui='wide-card-play']{z-index:1;background:transparent}
 .tsugi-home-resume-lead [data-ui='progress-bar']{z-index:2}
 @media(max-width:760px){.tsugi-watch-board[data-watch-home]{gap:24px}.tsugi-home-featured .tsugi-watch-featured-copy{max-width:100%}.tsugi-watch-board [data-home-resume] [data-ui='media-row-item']:first-child{flex-basis:min(86%,340px)}.tsugi-watch-board [data-home-resume] [data-ui='media-row-item']{flex-basis:clamp(190px,42vw,260px)}.tsugi-home-featured .tsugi-watch-featured-nav{align-self:flex-start}.tsugi-home-featured .tsugi-watch-featured-pips>button{min-width:23px}.tsugi-home-source{max-width:10ch}}
+
+/* Independent TMDB Home spotlights: one landscape lead and compact neighbours.
+ * Regular provider posters retain their own geometry and ordering. */
+.tsugi-home-tabs>.tsugi-home-customize{margin-inline-start:auto}
+.tsugi-home-customization{display:grid;gap:12px;min-width:0;padding:4px 0 12px}
+.tsugi-home-customization h3{font-size:18px;font-weight:650;color:var(--tsugi-ink)}
+.tsugi-home-customization-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;min-width:0;color:var(--tsugi-ink)}
+.tsugi-home-customization-row>label{display:flex;align-items:center;gap:10px}
+.tsugi-home-customization input[type=checkbox]{width:18px;height:18px;accent-color:var(--tsugi-accent)}
+.tsugi-home-customization-actions{display:flex;gap:8px;flex-wrap:wrap}
+.tsugi-home-customization>button{justify-self:start}
+.tsugi-home-spotlight-error{display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:var(--tsugi-muted)}
+.tsugi-home-spotlight-error h3{font-size:18px;font-weight:650;color:var(--tsugi-ink)}
+.tsugi-watch-board [data-home-spotlight] [data-ui='media-row-item']{flex-basis:clamp(200px,21vw,305px);max-width:100%;align-self:center}
+.tsugi-watch-board [data-home-spotlight] [data-ui='media-row-item']:first-child{flex-basis:clamp(330px,37vw,535px)}
+.tsugi-home-spotlight [data-ui='poster-card']{position:relative}
+.tsugi-home-spotlight [data-ui='poster-card-image']{border-radius:6px}
+.tsugi-home-spotlight [data-ui='poster-card-image']::after{content:'';position:absolute;inset:0;background:linear-gradient(0deg,#08090bdc,transparent 58%);pointer-events:none}
+.tsugi-home-spotlight [data-ui='poster-card-text']{position:absolute;inset:auto 12px 12px;z-index:3;pointer-events:none;color:#fff;margin:0}
+.tsugi-home-spotlight [data-ui='poster-card-title']{font-size:clamp(16px,1.4vw,20px)!important;font-weight:700!important;line-height:1.2}
+.tsugi-home-spotlight [data-ui='media-row-item']:first-child [data-ui='poster-card-title']{font-size:clamp(20px,2vw,29px)!important}
+.tsugi-home-spotlight [data-ui='poster-card-subtitle']{color:#e4e2e2!important;font-size:12px!important}
+@media(max-width:760px){.tsugi-watch-board [data-home-spotlight] [data-ui='media-row-item']{flex-basis:min(70%,260px)}.tsugi-watch-board [data-home-spotlight] [data-ui='media-row-item']:first-child{flex-basis:min(86%,340px)}.tsugi-home-customization-actions{margin-inline-start:auto}}

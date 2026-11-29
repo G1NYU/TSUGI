@@ -2,6 +2,7 @@ import React from 'react';
 import { WatchPosterSettings } from './watch-poster-settings';
 import { WatchProfileAvatar,WatchProfilePicture } from './watch-profile-avatar';
 import { writeWatchAvatar } from '@/lib/watch-profile-avatar';
+import { writeWatchHomeLayout } from '@/lib/hosts/shell/watch-home-layout';
 import { readPosterPattern, writePosterPattern, watchPosterSources } from '@/lib/watch-poster-pattern';
 import { StremioAccountImport, AddonLogo, importFailureText, manifestFailureText } from './stremio-account-import';
 import { MdblistSettings } from './mdblist-settings';
@@ -257,7 +258,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       if(previous)await cancelAddonReview(previous.profileId,previous.reviewId).catch(()=>{});
       setSetupVerified(undefined);setProfileReady(false);setSources([]);choose(null);
       let result=await mutateAddonProfile(action);
-      if(action.kind==='profile-remove'){try{writeWatchAvatar(action.profileId,null);}catch{/* A retired native profile ID is never reassigned. */}}
+      if(action.kind==='profile-remove'){try{writeWatchAvatar(action.profileId,null);}catch{/* A retired native profile ID is never reassigned. */}try{writeWatchHomeLayout(action.profileId,null);}catch{/* A retired profile cannot reuse this layout. */}}
       if(!mounted.current)return;
       if(enter&&action.kind==='profile-create'){
         const created=result.profiles.find(p=>!profileState.profiles.some(old=>old.profileId===p.profileId));
