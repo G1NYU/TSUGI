@@ -753,6 +753,10 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     const landscape=catalogue.locator('[data-ui="watch-discover-tile"]');
     const catalogueHeader=catalogue.locator('[data-ui="watch-catalogue-heading"]');
     const discoverFilters=catalogue.locator('.tsugi-watch-discover-tools');
+    const discoverControls=discovery.locator('[data-ui="watch-discover-controls"]');
+    await discoverControls.waitFor();
+    assert.ok(await discoverControls.evaluate(node=>{const grid=document.querySelector('[data-ui="watch-discover-moods"]');return !!grid&&node.getBoundingClientRect().bottom<=grid.getBoundingClientRect().top+1;}),'catalogue layout and sort controls appear above the mood artwork');
+    assert.equal(await catalogue.locator('[data-ui="watch-discover-controls"]').count(),0,'controls are not duplicated below the mood cards');
     await catalogueHeader.getByRole('heading',{name:'Series catalogue',exact:true}).waitFor();
     assert.doesNotMatch(await discovery.innerText(),/Every story is a door|A little curiosity goes a long way|Choose a feeling, not just a genre|Worlds to explore/,'Discover uses functional labels, not decorative slogans');
     assert.ok(await discoverFilters.evaluate(node=>{
@@ -783,7 +787,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     assert.equal(await bento.count(),0,'mood opens its real filtered catalogue');
     await catalogue.getByRole('button',{name:'Clear filters',exact:true}).click();
     await bento.waitFor();
-    await catalogue.getByRole('button',{name:'Posters',exact:true}).click();
+    await discoverControls.getByRole('button',{name:'Posters',exact:true}).click();
     await catalogue.locator('[data-ui="poster-card"]').first().waitFor();
     const firstCount=await catalogue.locator('[data-ui="poster-card"]').count();
     await catalogue.getByRole('button',{name:'Load more series',exact:true}).click();
@@ -791,15 +795,16 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await assertRenderedArtwork(catalogue.locator('[data-ui="poster-card"]').first());
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-discover-posters.png'),animations:'disabled'});
     await page.setViewportSize({width:720,height:900});
-    await catalogue.getByRole('button',{name:'Landscape',exact:true}).click();
+    await discoverControls.getByRole('button',{name:'Landscape',exact:true}).click();
     await bento.scrollIntoViewIfNeeded();
     assert.ok(await bento.evaluate(node=>node.getBoundingClientRect().right<=window.innerWidth+1),'editorial grid fits compact viewport');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-discover-editorial-compact.png'),animations:'disabled'});
     await catalogueHeader.evaluate(node=>node.scrollIntoView({block:'start',behavior:'instant'}));
-    assert.ok(await discoverFilters.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'catalogue controls wrap without horizontal overflow at 720px');
+    assert.ok(await discoverFilters.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'catalogue genre controls wrap without horizontal overflow at 720px');
+    assert.ok(await discoverControls.evaluate(node=>node.scrollWidth<=node.clientWidth+1&&node.getBoundingClientRect().right<=window.innerWidth+1),'relocated controls fit the compact viewport');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-discover-catalogue-compact.png'),animations:'disabled'});
     await page.setViewportSize({width:1600,height:900});
-    await catalogue.getByRole('button',{name:'Genre shelves',exact:true}).click();
+    await discoverControls.getByRole('button',{name:'Genre shelves',exact:true}).click();
     const feeds=discovery.locator('[data-ui="series-discovery-feed"]');
     for(const feed of ['streaming-today','streaming-tomorrow','broadcast-us','broadcast-gb','broadcast-ca','broadcast-au']){
       const row=discovery.locator('[data-ui="series-discovery-feed"][data-feed="'+feed+'"]');
@@ -992,6 +997,8 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await groups.getByRole('heading',{name:'Streaming only',exact:true}).waitFor();
     await groups.getByRole('button',{name:'Play',exact:true}).first().waitFor();
     await assertArtwork(page.locator('.tsugi-watch-stream-background'));
+    assert.equal(await page.locator('.tsugi-watch-stream-background-art').evaluate(node=>getComputedStyle(node).filter),'blur(18px)','only stream backdrop artwork is blurred');
+    assert.equal(await groups.evaluate(node=>getComputedStyle(node).filter),'none','stream names, filters and actions remain sharp');
     const streamPage=page.getByRole('dialog',{name:'Choose your stream',exact:true});
     const streamBounds=await streamPage.boundingBox();
     const streamHeader=await streamPage.locator('.tsugi-watch-stream-header').boundingBox();
@@ -1273,7 +1280,17 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await episodeFilter.selectOption('all');
     const detailSummary=item.locator('[data-ui="watch-detail-summary"]');
     assert.equal(await detailSummary.locator('progress').count(),1);
-    assert.ok(await detailSummary.evaluate(node=>['transparent','rgba(0, 0, 0, 0)'].includes(getComputedStyle(node).backgroundColor)),'progress and facts are unboxed');
+    const progressPanel=detailSummary.locator('.tsugi-watch-detail-progress'),factsPanel=detailSummary.locator('.tsugi-watch-title-facts');
+    assert.ok(await detailSummary.evaluate(node=>{
+      const progress=node.querySelector('.tsugi-watch-detail-progress'),facts=node.querySelector('.tsugi-watch-title-facts');
+      if(!progress||!facts)return false;
+      const a=getComputedStyle(progress),b=getComputedStyle(facts),parent=getComputedStyle(node);
+      return a.backgroundColor!=='rgba(0, 0, 0, 0)'&&b.backgroundColor!=='rgba(0, 0, 0, 0)'&&a.backgroundColor!==b.backgroundColor&&parseFloat(a.paddingLeft)>=14&&parseFloat(b.paddingLeft)>=14&&a.borderLeftWidth==='0px'&&b.borderLeftWidth==='0px'&&parseFloat(parent.rowGap)>=10;
+    }),'progress and series information have separate two-tone surfaces without accent borders');
+    assert.ok(await item.locator('.tsugi-watch-episode-toolbar').evaluate(node=>node.contains(node.querySelector('h4'))&&node.querySelectorAll('select').length===2&&node.scrollWidth<=node.clientWidth+1),'season and episode filters share the episode heading');
+    assert.ok(await item.locator('[data-video-id]').evaluateAll(nodes=>nodes.length>=2&&getComputedStyle(nodes[0]).backgroundColor!==getComputedStyle(nodes[1]).backgroundColor),'episode rows have subtle alternating surfaces');
+    assert.equal(await progressPanel.locator('progress').count(),1);
+    assert.ok(await factsPanel.getByRole('heading',{name:'Series information',exact:true}).isVisible());
     await item.locator('[data-ui="watch-detail-hero"]').scrollIntoViewIfNeeded();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-redesign-series-detail.png'),animations:'disabled'});
     await item.locator('[data-ui="watch-episode-grid"]').scrollIntoViewIfNeeded();

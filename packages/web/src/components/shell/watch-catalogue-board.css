@@ -246,7 +246,11 @@
 .tsugi-discover-meta{display:flex;align-items:center;gap:7px 12px;flex-wrap:wrap;min-width:0;font-size:12px;color:var(--tsugi-muted)}
 .tsugi-discover-feature .tsugi-discover-meta{color:#e7e2e4}
 .tsugi-discover-rating{color:var(--tsugi-accent);font-weight:650}
-.tsugi-discover-moods{margin-block:30px 34px}
+.tsugi-discover-moods{margin-block:24px 16px;min-width:0}
+.tsugi-discover-moods[data-has-moods]{margin-block:28px 28px}
+.tsugi-discover-browse-head{align-items:center;gap:10px 20px}
+.tsugi-discover-browse-head .tsugi-discover-catalogue-actions{margin-inline-start:auto}
+.tsugi-discover-moods:not([data-has-moods]) .tsugi-discover-section-head{margin-block-end:0}
 .tsugi-discover-section-head{margin-block-end:14px}
 .tsugi-discover-section-head h2{font-size:24px!important;letter-spacing:-.045em!important}
 .tsugi-discover-mood-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
@@ -271,12 +275,12 @@
 .tsugi-discover-count{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:13px;font-variant-numeric:tabular-nums}
 .tsugi-discover-count .tsugi-watch-text-action{padding:0;min-height:34px;font-size:12px}
 .tsugi-discover-catalogue-actions{justify-content:flex-end;gap:8px 12px}
-.tsugi-discover-catalogue .tsugi-watch-filter-controls{justify-content:flex-start;gap:7px;min-width:0;max-width:100%}
+.tsugi-discover-catalogue-actions .tsugi-watch-filter-controls{justify-content:flex-start;gap:7px;min-width:0;max-width:100%}
 .tsugi-discover-layout{gap:5px}
 .tsugi-discover-layout button{white-space:nowrap}
-.tsugi-watch-discover-tools .tsugi-menu-select{background:color-mix(in srgb,var(--tsugi-surface) 92%,var(--tsugi-ink) 8%);border:0;border-radius:5px;padding:7px 12px;min-height:34px;font-size:13px;max-width:100%}
-@media(max-width:1000px){.tsugi-discover-catalogue-actions{justify-content:flex-start}}
-@media(max-width:480px){.tsugi-discover-catalogue-title,.tsugi-discover-catalogue-actions{gap:7px}.tsugi-discover-catalogue .tsugi-watch-text-tabs button{white-space:normal;padding:7px 10px}.tsugi-discover-catalogue .tsugi-menu-select{max-width:min(100%,170px)}}
+.tsugi-discover-catalogue-actions .tsugi-menu-select{background:color-mix(in srgb,var(--tsugi-surface) 92%,var(--tsugi-ink) 8%);border:0;border-radius:5px;padding:7px 12px;min-height:34px;font-size:13px;max-width:100%}
+@media(max-width:1000px){.tsugi-discover-catalogue-actions{justify-content:flex-start}.tsugi-discover-browse-head .tsugi-discover-catalogue-actions{margin-inline-start:0}}
+@media(max-width:480px){.tsugi-discover-catalogue-title,.tsugi-discover-catalogue-actions{gap:7px}.tsugi-discover-catalogue .tsugi-watch-text-tabs button{white-space:normal;padding:7px 10px}.tsugi-discover-catalogue-actions .tsugi-menu-select{max-width:min(100%,170px)}.tsugi-discover-layout button{padding:7px 10px}}
 .tsugi-discover-landscape-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;min-width:0}
 .tsugi-discover-tile{position:relative;min-width:0;overflow:hidden;background:var(--tsugi-surface);border-radius:7px}
 .tsugi-discover-tile:nth-child(even){background:color-mix(in srgb,var(--tsugi-surface) 94%,var(--tsugi-ink) 6%)}

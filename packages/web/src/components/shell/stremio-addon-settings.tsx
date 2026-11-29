@@ -577,6 +577,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   const activeDetailTab=detailTab==='episodes'&&!hasEpisodeTab?'details':detailTab;
   const shownEpisodes=seasonVideos.filter(video=>!historyKnown||episodeFilter==='all'||(episodeFilter==='watched'?episodeProgress(video)?.completed===true:episodeProgress(video)?.completed!==true));
   const completedEpisodes=historyKnown?videos.filter(video=>episodeProgress(video)?.completed===true).length:0;
+  const knownProgressPercent=videos.length?Math.round(100*completedEpisodes/videos.length):0;
   const heroVideoId=videoId||(seasonChoice===null?resumeVideo?.id:undefined)||seasonVideos[0]?.id;
   const heroProgress=title&&heroVideoId?progressFor(title,heroVideoId):null;
   const canResumeHero=!!heroProgress&&!heroProgress.completed&&heroProgress.positionMs>0&&heroProgress.positionMs<heroProgress.durationMs;
@@ -861,15 +862,17 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       <div className="tsugi-watch-detail-main">
       {!automatic&&videos.length>0&&<label className="block"><Trans>Video</Trans><select aria-label={t`Video`} className="tsugi-read-input w-full" value={videoId} disabled={busy} onChange={e=>selectVideo(e.target.value)}><option value=""><Trans>Select an episode or video</Trans></option>{videos.map(v=><option key={v.id} value={v.id}>{v.name}</option>)}</select></label>}
       {automatic&&hasEpisodeTab&&videos.length>0&&<section className="space-y-3" data-ui="watch-episode-grid" hidden={activeDetailTab!=='episodes'}>
-        <div className="tsugi-watch-filter-row">
+        <header className="tsugi-watch-episode-toolbar">
+          <h4 className="tsugi-watch-episode-count">{isWatchMovie(title.mediaType)?<Trans>Videos</Trans>:<Trans>Episodes</Trans>} <small>({shownEpisodes.length})</small></h4>
+          <div className="tsugi-watch-filter-controls">
           <select aria-label={t`Select season`} className="tsugi-menu-select" value={selectedSeason} disabled={busy} onChange={e=>setSeasonChoice(e.target.value)}>
             {seasons.map(s=><option key={s} value={s}>{s==='other'?t`Other episodes`:s==='0'?t`Specials (season 0)`:t`Season ${s}`}</option>)}
           </select>
           <select aria-label={t`Filter episodes`} className="tsugi-menu-select" value={historyKnown?episodeFilter:'all'} disabled={busy||!historyKnown} onChange={e=>setEpisodeFilter(e.target.value as typeof episodeFilter)}>
             <option value="all"><Trans>All episodes</Trans></option><option value="unwatched"><Trans>Unwatched</Trans></option><option value="watched"><Trans>Watched</Trans></option>
           </select>
-        </div>
-        <h4 className="tsugi-watch-episode-count">{isWatchMovie(title.mediaType)?<Trans>Videos</Trans>:<Trans>Episodes</Trans>} ({shownEpisodes.length})</h4>
+          </div>
+        </header>
         {!shownEpisodes.length&&<p className="tsugi-watch-muted"><Trans>No episodes in this selection.</Trans></p>}
         <div className="tsugi-watch-episode-list">{shownEpisodes.map(video=>{const match=seasonArt.filter(episode=>episode.episode===video.episode);const art=match.length===1?match[0]:undefined;const episodeRuntime=art?.runtime,progress=episodeProgress(video),seasonNumber=video.season,episodeNumber=video.episode;return <button key={video.id} type="button" className="tsugi-read-action tsugi-watch-episode" data-video-id={video.id} aria-current={videoId===video.id?'true':undefined} disabled={busy} onClick={()=>selectVideo(video.id)}>
           <span className="tsugi-watch-episode-art" aria-hidden="true"><Artwork src={[art?.thumbnail,video.thumbnail,cinema?.background,details?.background].filter((value):value is string=>!!value)} alt=""/>{episodeNumber!==null&&<span className="tsugi-watch-episode-number">{episodeNumber}</span>}{art?.tmdbRating!==undefined&&<span className="tsugi-watch-episode-rating">★ {art.tmdbRating.toFixed(1)}</span>}{progress&&progress.durationMs>0&&<span className="tsugi-watch-episode-progress" style={{width:Math.min(100,100*progress.positionMs/progress.durationMs)+'%'}}/>}</span>
@@ -905,8 +908,8 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       <aside className={automatic?'tsugi-watch-detail-aside':'contents'} data-ui={automatic?'watch-detail-summary':undefined}>
         {automatic&&hasEpisodeTab&&videos.length>0&&<section className="tsugi-watch-detail-progress">
           <h4><Trans>Your progress</Trans></h4>
-          {historyKnown?<><div className="tsugi-watch-progress-label"><strong>{completedEpisodes}/{videos.length}</strong><small><Trans>Known episodes watched</Trans></small></div>
-          <progress aria-label={t`Episodes watched`} max={videos.length} value={completedEpisodes}/></>:<p className="tsugi-watch-muted"><Trans>Watch progress is not available yet.</Trans></p>}
+          {historyKnown?<><div className="tsugi-watch-progress-label"><strong>{completedEpisodes}/{videos.length}</strong><span>{knownProgressPercent}%</span></div>
+          <progress aria-label={t`Episodes watched`} max={videos.length} value={completedEpisodes}/><small className="tsugi-watch-muted"><Trans>Known episodes watched</Trans></small></>:<p className="tsugi-watch-muted"><Trans>Watch progress is not available yet.</Trans></p>}
         </section>}
         {automatic&&titleFacts.length>0&&<section className="tsugi-watch-title-facts"><h4>{isWatchMovie(title.mediaType)?<Trans>Movie information</Trans>:<Trans>Series information</Trans>}</h4>
           <dl>{titleFacts.map(row=><div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl>
@@ -917,7 +920,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       </aside>
       </div>
       {automatic&&sourceOpen&&createPortal(<section ref={streamDialog} tabIndex={-1} className="tsugi-watch-stream-page" role="dialog" aria-modal="true" aria-label={t`Choose your stream`}>
-        <div className="tsugi-watch-stream-background" aria-hidden="true"><Artwork eager src={[seasonArt.find(e=>e.episode===selectedVideo?.episode&&String(selectedVideo?.season)===selectedSeason)?.thumbnail,selectedVideo?.thumbnail,cinema?.background,details?.background,title.background,details?.poster,title.poster,...(title.posterAlternatives??[])].filter((value):value is string=>!!value)} alt=""/></div>
+        <div className="tsugi-watch-stream-background" aria-hidden="true"><div className="tsugi-watch-stream-background-art"><Artwork eager src={[seasonArt.find(e=>e.episode===selectedVideo?.episode&&String(selectedVideo?.season)===selectedSeason)?.thumbnail,selectedVideo?.thumbnail,cinema?.background,details?.background,title.background,details?.poster,title.poster,...(title.posterAlternatives??[])].filter((value):value is string=>!!value)} alt=""/></div></div>
         <div className="tsugi-watch-stream-inner" data-ui="watch-stream-groups">
           <header className="tsugi-watch-stream-header"><button ref={streamBack} type="button" className="tsugi-read-action" disabled={busy} onClick={closeStreams}>← <Trans>Back</Trans></button><button type="button" className="tsugi-read-action" disabled={busy} onClick={refreshStreams}><Trans>Refresh streams</Trans></button></header>
           <div className="tsugi-watch-stream-intro">{selectedVideo&&!isWatchMovie(title.mediaType)&&<p className="tsugi-watch-muted" data-ui="watch-stream-context">{details?.name??title.name}{streamSeason!=null&&streamEpisode!=null&&<> · <Trans>S{streamSeason} E{streamEpisode}</Trans></>}</p>}<h2>{selectedVideo&&!isWatchMovie(title.mediaType)?selectedVideo.name:details?.name??title.name}</h2>{selectedVideo?.description&&<p>{selectedVideo.description}</p>}</div>

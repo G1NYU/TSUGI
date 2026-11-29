@@ -25,7 +25,7 @@ function QueueButton({item,cardActions}:{item:Item;cardActions?:Shared['cardActi
   if(!action)return null;
   return <button type="button" className="tsugi-discover-icon tsugi-discover-save" aria-pressed={action.selected} disabled={action.disabled} onClick={action.run} aria-label={action.label} title={action.label}><MovieGlyph name={action.selected?'list':'add'}/></button>;
 }
-export function DiscoverEditorial({features,info,profileId,active,busy,posterPattern,cardActions,openTitle,moods,onMood}:{features:TvmazeHighlight[];info:Record<string,TvmazeGenreInfo>;profileId:number;active:boolean;moods:{genre:SeriesCategory;item?:Item}[];onMood(genre:SeriesCategory):void}&Shared){
+export function DiscoverEditorial({features,info,profileId,active,busy,posterPattern,cardActions,openTitle,moods,onMood,showEditorial,controls}:{features:TvmazeHighlight[];info:Record<string,TvmazeGenreInfo>;profileId:number;active:boolean;showEditorial:boolean;controls:React.ReactNode;moods:{genre:SeriesCategory;item?:Item}[];onMood(genre:SeriesCategory):void}&Shared){
   const [metadata,setMetadata]=React.useState<Record<string,TmdbTitle>>({});
   React.useEffect(()=>{
     if(!active)return;
@@ -45,7 +45,7 @@ export function DiscoverEditorial({features,info,profileId,active,busy,posterPat
     fantasy:{title:t`Other worlds`,subtitle:t`Fantasy`}
   };
   return <>
-    {!!features.length&&<section className="tsugi-discover-bento" data-ui="watch-discover-bento" data-count={features.length} aria-label={t`Featured discoveries`}>
+    {showEditorial&&!!features.length&&<section className="tsugi-discover-bento" data-ui="watch-discover-bento" data-count={features.length} aria-label={t`Featured discoveries`}>
       {features.map(({kind,item},index)=>{
         const details=metadata[item.id],name=item.name;
         return <article key={item.id} className="tsugi-discover-feature" data-lead={index===0||undefined}>
@@ -62,9 +62,9 @@ export function DiscoverEditorial({features,info,profileId,active,busy,posterPat
         </article>;
       })}
     </section>}
-    <section className="tsugi-discover-moods" data-ui="watch-discover-moods">
-      <header className="tsugi-discover-section-head"><h2><Trans>Browse by mood</Trans></h2></header>
-      <div className="tsugi-discover-mood-grid">
+    <section className="tsugi-discover-moods" data-has-moods={showEditorial||undefined}>
+      <header className="tsugi-discover-section-head tsugi-discover-browse-head">{showEditorial&&<h2><Trans>Browse by mood</Trans></h2>}{controls}</header>
+      {showEditorial&&<div className="tsugi-discover-mood-grid" data-ui="watch-discover-moods">
         {moods.map(({genre,item})=>{
           const label=moodLabels[genre];if(!label)return null;
           return <button key={genre} type="button" data-mood={genre} className="tsugi-discover-mood" disabled={busy||!item} onClick={()=>onMood(genre)}>
@@ -72,7 +72,7 @@ export function DiscoverEditorial({features,info,profileId,active,busy,posterPat
             <MovieGlyph name="forward"/><strong>{label.title}</strong><small>{label.subtitle}</small>
           </button>;
         })}
-      </div>
+      </div>}
     </section>
   </>;
 }

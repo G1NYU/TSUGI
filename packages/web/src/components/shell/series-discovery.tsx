@@ -79,18 +79,8 @@ export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle
       </div><div className="tsugi-discover-actions">
         <button type="button" className="tsugi-discover-button" disabled={busy||!resultCount} onClick={()=>{const item=results[Math.floor(Math.random()*results.length)];if(item)openTitle(item);}}><MovieGlyph name="discover"/><Trans>Surprise me</Trans></button>
       </div></header>
-      {editorial&&categories&&<DiscoverEditorial features={features} info={genreInfo} profileId={profileId} active={active} moods={moods} onMood={chooseMood} {...shared}/>}
-      <section ref={catalogue} tabIndex={-1} className="tsugi-discover-catalogue" data-ui="watch-discover-catalogue" aria-label={t`Series catalogue`}>
-        <div className="tsugi-watch-discover-tools">
-          <header className="tsugi-discover-section-head" data-ui="watch-catalogue-heading">
-            <div className="tsugi-discover-catalogue-title">
-              <h2><Trans>Series catalogue</Trans></h2>
-              <div className="tsugi-discover-count">
-                <span className="tsugi-watch-muted" aria-live="polite">{categories?<Trans>{resultCount} series</Trans>:<Trans>Loading series…</Trans>}</span>
-                {filtered&&<button type="button" className="tsugi-watch-text-action" onClick={reset}><Trans>Clear filters</Trans></button>}
-              </div>
-            </div>
-            <div className="tsugi-discover-catalogue-actions">
+      <DiscoverEditorial features={features} info={genreInfo} profileId={profileId} active={active&&editorial} showEditorial={editorial&&!!categories} moods={moods} onMood={chooseMood} controls={
+        <div className="tsugi-discover-catalogue-actions" data-ui="watch-discover-controls">
               <div className="tsugi-watch-filter-controls" role="group" aria-label={t`Filter and sort series`}>
                 <select aria-label={t`Series status`} className="tsugi-menu-select" value={status} onChange={event=>setStatus(event.target.value as typeof status)}>
                   <option value="all"><Trans>All statuses</Trans></option><option value="Running"><Trans>Running</Trans></option><option value="Ended"><Trans>Ended</Trans></option><option value="To Be Determined"><Trans>To be determined</Trans></option><option value="In Development"><Trans>In development</Trans></option>
@@ -105,6 +95,18 @@ export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle
                 <button type="button" aria-pressed={layout==='shelves'} onClick={()=>setLayout('shelves')}><Trans>Genre shelves</Trans></button>
               </div>
             </div>
+      } {...shared}/>
+      <section ref={catalogue} tabIndex={-1} className="tsugi-discover-catalogue" data-ui="watch-discover-catalogue" aria-label={t`Series catalogue`}>
+        <div className="tsugi-watch-discover-tools">
+          <header className="tsugi-discover-section-head" data-ui="watch-catalogue-heading">
+            <div className="tsugi-discover-catalogue-title">
+              <h2><Trans>Series catalogue</Trans></h2>
+              <div className="tsugi-discover-count">
+                <span className="tsugi-watch-muted" aria-live="polite">{categories?<Trans>{resultCount} series</Trans>:<Trans>Loading series…</Trans>}</span>
+                {filtered&&<button type="button" className="tsugi-watch-text-action" onClick={reset}><Trans>Clear filters</Trans></button>}
+              </div>
+            </div>
+
           </header>
           <nav className="tsugi-watch-text-tabs" aria-label={t`Series genres`} data-ui="watch-genre-tabs">
             <button type="button" aria-pressed={genre==='all'} onClick={()=>setGenre('all')}><Trans>All genres</Trans></button>

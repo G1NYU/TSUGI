@@ -471,3 +471,9 @@ Next: complete cumulative CI; continue A1/A2 recovery and rollback, B3/B4/B5, C1
 - Candidate reuses searchable player/audio/subtitles/shortcuts settings with local preference persistence, remembered show tracks, existing next-episode presentation and chapter skipping, anime classification, exact public MAL-to-Kitsu identity resolution using ARM and fixed metadata-only Kitsu fallback, and resumed episode metadata. Stream-only profiles and exact next episode are now covered by synthetic browser fixtures. Live addon compatibility and physical Windows playback remain unverified.
 - Packaging uses an exact uploaded artifact ID for the download roundtrip; full browser and package identity/checksum gates remain mandatory. Test portable ZIP only, no stable release. Run standalone browser acceptance early without dropping the rest of the suite.
 - Discord deferred; no unrelated Music/Reader/Vault changes. Existing AIO player path retained. Remaining: green cumulative CI, verified portable archive, user Windows smoke test. Native grant playback remains direct HTTPS only, and advanced provider capabilities (including proxy-header/torrent transports and server-only features) are not claimed. Mini-player/PiP parity needs live validation.
+
+
+### I5 — Live Windows visual corrections (2026-11-29)
+- [ ] Verify Discover controls above mood tiles, Series/Anime two-tone progress and facts, episode hierarchy and stream-background blur in browser captures and Windows.
+- [ ] Integrate the new Anime Hub HTML after receiving and inspecting the actual reference; do not replace existing working hub with an invented substitute.
+- [ ] Continue visual polish and record evidence/remaining coverage before resuming G2–G6.
