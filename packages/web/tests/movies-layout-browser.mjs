@@ -121,7 +121,7 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     assert.equal(geometry.sidebar.y, 0, 'Movies sidebar backing reaches the top edge');
     assert.equal(geometry.sidebar.height, 1000, 'Movies sidebar backing fills the viewport');
     assert.equal(geometry.sidebar.width,geometry.sharedWidth,'Movies reserves the shared TSUGI rail width');
-    assert.ok(geometry.logoTop >= 36, 'Sidebar controls clear the native drag strip');
+    assert.ok(geometry.logoTop >= 40, 'Sidebar controls clear the native drag strip with the shared 4px clearance');
     assert.ok(!['transparent', 'rgba(0, 0, 0, 0)'].includes(geometry.sidebarBackground), 'Sidebar remains legible over artwork');
     assert.ok(geometry.heroStart >= geometry.sidebar.width+24, 'Hero content has at least 24px clearance from the shared sidebar');
     assert.equal(geometry.heroStart, geometry.rowsStart, 'Hero and catalog content share an inset');
@@ -232,11 +232,34 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     for(const [id,pane] of [['anime-hub','anime'],['addon-library','home']]){
       await sidebar().locator(`[data-name="${id}"]`).click();
       const watch=page.locator('[data-page="direct-watch"]');
-      await watch.locator('[data-ui="watch-profile-picker"]').getByRole('button',{name:'Default 0 addons',exact:true}).click();
-      await watch.locator(`[data-watch-pane="${pane}"]`).waitFor();
-      assert.equal(await watch.locator('.tsugi-watch-nav button[aria-pressed="true"]').count(),1);
-      await page.reload();await settingsPage().locator('[data-ui="settings-layout"]').waitFor();
+      // Only the first entry needs profile selection. Subsequent entries and
+      // restarts retain the native-confirmed profile and chosen destination.
+      if(id==='anime-hub')await watch.locator('[data-ui="watch-profile-picker"]').getByRole('button',{name:'Default 0 addons',exact:true}).click();
+      const assertWatchDestination=async()=>{
+        await watch.locator(`[data-watch-pane="${pane}"]`).waitFor();
+        await watch.locator('[data-ui="watch-profile-badge"]').waitFor();
+        assert.equal(await watch.locator('[data-ui="watch-profile-picker"]').count(),0,'confirmed Watch profile is not requested again');
+        assert.equal(await watch.locator('[data-ui="watch-profile-badge"] .tsugi-rail-profile-copy > strong').innerText(),'Default');
+        assert.equal(await watch.locator('.tsugi-watch-nav button[aria-pressed="true"]').count(),1);
+        await page.waitForFunction(expected=>localStorage.getItem('tsugi-streaming-destination-v1')===JSON.stringify(expected)&&localStorage.getItem('tsugi-remembered-watch-profile-v1')==='1',pane);
+      };
+      await assertWatchDestination();
+      await page.reload();
+      await assertWatchDestination();
+      assert.ok(await page.evaluate(()=>window.__stremioFixture.calls.some(a=>a.kind==='profile-request'&&a.action.kind==='watch-setup-status')),'restored Watch destination still verifies native setup');
+      // The selected Watch hub wins over a saved server on restart. Return
+      // through the genuine hub chooser rather than mutating fixture storage.
+      await watch.getByRole('button',{name:'Streaming hubs',exact:true}).click();
+      await watch.locator('[data-ui="watch-hub-picker"] [data-watch-destination="aio"]').click();
+      await visibleShell().waitFor();
+      await sidebar().locator('[data-name="settings"]').click();
+      await settingsPage().locator('[data-ui="settings-layout"]').waitFor();
+      await page.waitForFunction(()=>localStorage.getItem('tsugi-streaming-destination-v1')==='"server"');
+      await page.reload();
+      await settingsPage().locator('[data-ui="settings-layout"]').waitFor();
+      assert.equal(await watch.count(),0,'explicit server choice is also restored on restart');
     }
+    console.log('PASS: Anime, standalone Watch and connected server choices survive restart; confirmed Watch profile is retained.');
     for(const id of ['stremio-import','nuvio-import']) assert.equal(await sidebar().locator(`[data-name="${id}"]`).count(),0);
     console.log('PASS: Movies content shortcuts enter the Anime and standalone hubs; imports are absent from navigation.');
     await page.setViewportSize({ width: 700, height: 820 });

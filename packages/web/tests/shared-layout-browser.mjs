@@ -87,7 +87,7 @@ async function assertRailGeometry(page, scope, area) {
   });
   assert.ok(Math.abs(geometry.top) <= 1 && Math.abs(geometry.left) <= 1 && geometry.coversTop, `${area}: the painted rail reaches the window's top edge: ${JSON.stringify(geometry)}`);
   assert.ok(!['transparent', 'rgba(0, 0, 0, 0)', geometry.canvas].includes(geometry.background), `${area}: rail retains its own tonal surface`);
-  assert.ok(geometry.brandTop >= 40 && geometry.brandBottom <= geometry.bottom, `${area}: the interactive brand stays below the window drag strip`);
+  assert.ok(geometry.brandTop >= 40 && geometry.brandBottom <= geometry.bottom, `${area}: the interactive brand stays below the window drag strip: ${JSON.stringify(geometry)}`);
   assert.ok(await rail.evaluate(node=>{const p=getComputedStyle(node,'::before');const b=node.getBoundingClientRect();return innerWidth<=760?b.width<=60:parseFloat(p.borderRadius)>=12&&parseFloat(p.left)>=7&&parseFloat(p.right)>=7&&b.width>220;}),`${area}: inset reference panel and responsive rail width`);
   assert.ok(geometry.bottom <= geometry.height + 1, `${area}: rail remains within the viewport`);
 

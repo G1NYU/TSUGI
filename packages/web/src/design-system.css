@@ -36,7 +36,7 @@
    footer. Preserve the current palette and the actual four-media switch. */
 :root[data-host='desktop'] .tsugi-desktop-rail {
   isolation:isolate;
-  padding:calc(var(--tsugi-window-strip) + 0px) 25px 21px;
+  padding:calc(var(--tsugi-window-strip) + 4px) 25px 21px;
   gap:15px; align-items:stretch;
   --tsugi-rail-backing:var(--tsugi-panel);
   --tsugi-rail-panel:var(--tsugi-canvas);
