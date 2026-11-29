@@ -1603,7 +1603,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await watch.getByRole('button',{name:'Public movie fixture',exact:true}).waitFor();
     await movieSpotlight.getByRole('button',{name:'Fixture franchise sequel',exact:true}).waitFor();
     await seriesSpotlight.getByRole('button',{name:'Related fixture series',exact:true}).waitFor();
-    assert.ok(await page.evaluate(()=>window.__stremioFixture.profiles.find(p=>p.profileId===window.__stremioFixture.activeProfileId)?.sources.length===0),'TMDB Home discovery works with no installed addons');
+    assert.ok(await page.evaluate(()=>window.__stremioFixture.profiles.find(p=>p.profileId===window.__stremioFixture.active)?.sources.length===0),'TMDB Home discovery works with no installed addons');
     await movieSpotlight.getByRole('button',{name:'Fixture franchise sequel',exact:true}).click();
     await item.getByRole('heading',{name:'Fixture franchise sequel',exact:true}).waitFor();
     await watch.getByRole('button',{name:'Close title',exact:true}).click();
