@@ -5,29 +5,13 @@ import type { AddonOption, AddonOptions, AddonStreamGroup } from '@/lib/hosts/sh
 import { VersionFrame } from './version-frame';
 import { addonAudioTags,reportedAddonStreamTags } from '@/lib/hosts/shell/watch-stream-tags';
 
-const qualities=['4K','1080p','720p','480p'] as const;
-type Quality=(typeof qualities)[number];
-function qualityOf(row:AddonOption):Quality|undefined{
-  const label=[row.name,row.detail].filter(Boolean).join(' ');
-  if(/\b(?:4k|uhd|2160p?)\b/i.test(label))return '4K';
-  if(/\b(?:1080p?|fhd)\b/i.test(label))return '1080p';
-  if(/\b720p?\b/i.test(label))return '720p';
-  if(/\b480p?\b/i.test(label))return '480p';
-  return undefined;
-}
-
-const codecs=['HEVC','AVC','AV1','VP9'] as const;
-function codecOf(row:AddonOption){const label=row.name+' '+(row.detail??'');return /\b(?:hevc|h[ .]?265|x265)\b/i.test(label)?'HEVC':/\b(?:avc|h[ .]?264|x264)\b/i.test(label)?'AVC':/\bav1\b/i.test(label)?'AV1':/\bvp9\b/i.test(label)?'VP9':undefined;}
-// Protocol/edition labels, not prose.
-/* eslint-disable lingui/no-unlocalized-strings */
-const editions=['WEB','BluRay','Remux','HDTV'] as const;
-function editionOf(row:AddonOption){const label=row.name+' '+(row.detail??'');return /\bremux\b/i.test(label)?'Remux':/blu[ .-]?ray|bdrip/i.test(label)?'BluRay':/web[ .-]?(?:dl|rip)|\bweb\b/i.test(label)?'WEB':/\bhdtv\b/i.test(label)?'HDTV':undefined;}
-/* eslint-enable lingui/no-unlocalized-strings */
+import { qualities,codecs,editions,qualityOf,codecOf,editionOf,preferredFormat,matchesPreferred,readPreferredVersion,writePreferredVersion,type VersionScope } from '@/lib/hosts/shell/watch-version-preference';
 
 /** The same reviewed addon choices appear on the title and inside the player.
  * Rows carry only native review handles, never playback URLs. */
-export function AddonVersionList({groups,sources,busy,resumeMs=0,switching=false,onPick,onRetry}:{
+export function AddonVersionList({groups,sources,busy,resumeMs=0,switching=false,preferFor,onPick,onRetry}:{
   groups:AddonStreamGroup[];sources:{sourceId:number;name:string}[];busy:boolean;resumeMs?:number;switching?:boolean;
+  preferFor?:VersionScope;
   onPick(group:AddonStreamGroup,options:AddonOptions,index:number,resume:boolean):void;
   onRetry?(sourceId:number):void;
 }){
@@ -37,6 +21,15 @@ export function AddonVersionList({groups,sources,busy,resumeMs=0,switching=false
   const [audio,setAudio]=React.useState('all'),[size,setSize]=React.useState('all'),[cacheStatus,setCacheStatus]=React.useState('all');
   const [limits,setLimits]=React.useState<Record<number,number>>({});
   const [moreFilters,setMoreFilters]=React.useState(false);
+  const [,refreshPreference]=React.useReducer((n:number)=>n+1,0);
+  const [preferenceError,setPreferenceError]=React.useState(false);
+  const preference=preferFor?readPreferredVersion(preferFor):null;
+  function savePreference(value:ReturnType<typeof preferredFormat>){
+    if(!preferFor)return;
+    const saved=writePreferredVersion(preferFor,value);
+    setPreferenceError(!saved);
+    if(saved)refreshPreference();
+  }
   const chosen=groups.some(group=>String(group.sourceId)===provider)?provider:'all';
   const count=(group:AddonStreamGroup)=>group.options?.rows.length??0;
   const total=groups.reduce((sum,group)=>sum+count(group),0);
@@ -52,6 +45,12 @@ export function AddonVersionList({groups,sources,busy,resumeMs=0,switching=false
     .filter(entry=>(quality==='all'||(quality==='unknown'?!entry.quality:entry.quality===quality))&&(codec==='all'||entry.codec===codec)&&(edition==='all'||entry.edition===edition)&&(!playable||entry.row.supported)
       &&(selectedAudio==='all'||entry.tags.audio.some(tag=>tag===selectedAudio))&&(!hasSize||size==='all'||entry.tags.size===size)&&(!hasCache||cacheStatus==='all'||entry.tags.cache===cacheStatus));
   return <div className="tsugi-addon-version-list space-y-3">
+    {preference&&<div className="flex flex-wrap items-center justify-between gap-2" data-ui="watch-preferred-version">
+      <span><Trans>Preferred format:</Trans> {sources.find(s=>s.sourceId===preference.sourceId)?.name??t`Unavailable addon`} · {[preference.quality,preference.codec,preference.edition].filter(Boolean).join(' · ')}</span>
+      <button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>savePreference(null)}><Trans>Clear preference</Trans></button>
+    </div>}
+    {preferFor&&<p className="text-xs text-[--muted]"><Trans>Prefer a format for this title. Automatic playback uses it only when exactly one playable stream matches.</Trans></p>}
+    {preferenceError&&<p role="alert"><Trans>Could not save your preferred format.</Trans></p>}
     {groups.length===0?<p><Trans>No enabled addon declares support for this video.</Trans></p>:<div className="flex flex-wrap items-end gap-3" data-ui="watch-version-filters" data-more-filters={moreFilters}>
       <label className="min-w-[8rem] flex-1"><Trans>Source provider</Trans>
         <select aria-label={t`Source provider`} className="tsugi-menu-select block w-full" value={chosen} onChange={e=>setProvider(e.target.value)}>
@@ -95,7 +94,7 @@ export function AddonVersionList({groups,sources,busy,resumeMs=0,switching=false
               {row.detail&&<span data-ui="version-description" className="block whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{row.detail}</span>}
               <small className="block text-[--muted]">{row.supported?<Trans>Direct HTTPS</Trans>:row.reason==='proxy-headers'?<Trans>Proxy headers required</Trans>:row.reason==='invalid-media-url'?<Trans>Invalid media URL</Trans>:<Trans>Unsupported transport</Trans>}</small>
             </span>
-            {row.supported&&<div className="tsugi-addon-version-actions flex flex-none flex-wrap gap-2">{resumeMs>0&&!switching&&<button className="tsugi-read-action tsugi-series-primary" type="button" disabled={busy} onClick={()=>onPick(group,result,index,true)}><Trans>Resume</Trans></button>}
+            {row.supported&&<div className="tsugi-addon-version-actions flex flex-none flex-wrap gap-2">{preferFor&&preferredFormat(group.sourceId,row)&&<button className="tsugi-read-action" type="button" aria-pressed={!!preference&&matchesPreferred(preference,group.sourceId,row)} disabled={busy} onClick={()=>savePreference(preferredFormat(group.sourceId,row))}><Trans>Prefer format</Trans></button>}{resumeMs>0&&!switching&&<button className="tsugi-read-action tsugi-series-primary" type="button" disabled={busy} onClick={()=>onPick(group,result,index,true)}><Trans>Resume</Trans></button>}
               <button className="tsugi-read-action" type="button" disabled={busy} onClick={()=>onPick(group,result,index,switching)}>{switching?<Trans>Switch stream</Trans>:resumeMs>0?<Trans>Play from beginning</Trans>:<Trans>Play</Trans>}</button>
             </div>}
           </div></VersionFrame>

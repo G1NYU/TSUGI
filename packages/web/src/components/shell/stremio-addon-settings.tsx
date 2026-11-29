@@ -24,6 +24,7 @@ import { useDesktopArea, type WatchEntryPane } from '@/lib/desktop-area';
 import { settings, useSetting } from '@/lib/settings';
 import { WatchPlaybackSettings } from '@/app/settings/page';
 import { AddonVersionList } from '@/features/versions/addon-versions';
+import { choosePreferredVersion,readPreferredVersion } from '@/lib/hosts/shell/watch-version-preference';
 import { isWatchMovie, titleIdentityRoutes, mergeAliasMetadata, watchVideoRoutes } from '@/lib/hosts/shell/watch-identities';
 import './stremio-workspace.css';
 import { t } from '@lingui/core/macro';
@@ -355,12 +356,13 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
         setStreamGroups(groups);setStreamPending(snapshot.done?null:snapshot.pendingSourceIds.length);
         if(snapshot.done){
           if(autoStart&&autoPlayFirst&&onPlay&&!flight.current){
+            const preference=readPreferredVersion({profileId,mediaType:item.mediaType,itemId:item.id});
             const first=groups.find(group=>group.options?.rows.some(row=>row.supported))?.options;
-            if(first){
-              const index=first.rows.findIndex(row=>row.supported);
+            const chosen=preference?choosePreferredVersion(groups,preference):first?{result:first,index:first.rows.findIndex(row=>row.supported)}:undefined;
+            if(chosen){
               const startMs=entry&&!entry.completed&&entry.positionMs<entry.durationMs?entry.positionMs:0;
-              await run(()=>launchStream(item,video,resolvedMetadata,first,index,startMs,entry?.episodeTitle??null));
-            }
+              await run(()=>launchStream(item,video,resolvedMetadata,chosen.result,chosen.index,startMs,entry?.episodeTitle??null));
+            }else if(preference)setNotice(t`Preferred format is unavailable or ambiguous. Choose a stream.`);
           }
           return;
         }
@@ -922,7 +924,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
           <h3><Trans>Available sources</Trans></h3>
           {streamPending!==null&&<p role="status" className="tsugi-watch-muted">{streamPending<0?<Trans>Finding streams from your addons…</Trans>:<Trans>{streamPending} providers still loading…</Trans>}</p>}
           {streamGroups&&streamPending===null&&streamGroups.every(group=>group.error==='unsupported-resource')&&<button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>{closeStreams();void selectPane('addons');}}><Trans>Manage addons</Trans></button>}
-          {streamGroups&&(streamGroups.length>0||streamPending===null)&&<AddonVersionList groups={streamGroups} sources={sources.map(s=>({sourceId:s.sourceId,name:s.manifest.name}))} busy={busy} resumeMs={resumeMs} onRetry={streamPending===null?retryStream:undefined} onPick={(group,result,index,resume)=>void playOption(index,resume,{sourceId:group.sourceId,subtitles:false,...result})}/>}
+          {streamGroups&&(streamGroups.length>0||streamPending===null)&&<AddonVersionList groups={streamGroups} sources={sources.map(s=>({sourceId:s.sourceId,name:s.manifest.name}))} busy={busy} preferFor={title&&profileId!==undefined?{profileId,mediaType:title.mediaType,itemId:title.id}:undefined} resumeMs={resumeMs} onRetry={streamPending===null?retryStream:undefined} onPick={(group,result,index,resume)=>void playOption(index,resume,{sourceId:group.sourceId,subtitles:false,...result})}/>}
           {notice&&<p role="status">{notice}</p>}{error&&<p role="alert">{error}</p>}
         </div>
       </section>,document.body)}

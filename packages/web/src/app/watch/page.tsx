@@ -17,6 +17,7 @@ import { useShowPicks, useShowTrackPicks, withShowPick } from '@/lib/playback/sh
 import { usePlayingAnimeFlag } from '@/lib/playback/upscaling';
 import { PlayerControls } from '@/features/player/controls';
 import { AddonVersionList } from '@/features/versions/addon-versions';
+import { choosePreferredVersion,readPreferredVersion } from '@/lib/hosts/shell/watch-version-preference';
 import { leaveFullscreen } from '@/lib/playback/fullscreen';
 import { usePlayer } from '@/lib/playback/use-player';
 import { usePlayhead } from '@/lib/playback/playhead';
@@ -199,7 +200,12 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
           setGroups(sorted);setStreamPending(snapshot.done?null:snapshot.pendingSourceIds.length);
           if(snapshot.done){
             const choices=sorted.flatMap(group=>group.options?group.options.rows.flatMap((row,index)=>row.supported?[{result:group.options!,index}]:[]):[]);
-            if(auto&&video&&!flight.current&&choices.length&&(choices.length===1||fallbackFirst)){stopVersions(false);await run(()=>switchTo(choices[0].result,choices[0].index,video,true));}
+            if(auto&&video&&!flight.current){
+              const preference=readPreferredVersion(playback);
+              const chosen=preference?choosePreferredVersion(sorted,preference):(choices.length===1||fallbackFirst)?choices[0]:undefined;
+              if(chosen){stopVersions(false);await run(()=>switchTo(chosen.result,chosen.index,video,true));}
+              else if(preference)setNotice(t`Preferred format is unavailable or ambiguous. Choose a stream.`);
+            }
             break;
           }
           await new Promise(resolve=>setTimeout(resolve,250));
@@ -305,7 +311,7 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
         <h3>{target?.name??playback.episodeTitle??playback.title}</h3>
         <Button intent="gray-outline" disabled={busy} onClick={()=>openVersions(target)}><Trans>Refresh streams</Trans></Button>
         {streamPending!==null&&<p role="status">{streamPending<0?<Trans>Finding streams…</Trans>:<Trans>{streamPending} providers still loading…</Trans>}</p>}
-        {groups&&(groups.length>0||streamPending===null)&&<AddonVersionList groups={groups} sources={playback.streamSources} busy={busy} switching={!target||target.id===playback.videoId} onRetry={streamPending===null?retryVersion:undefined} onPick={(_group,result,index)=>void pickStream(result,index)}/>}
+        {groups&&(groups.length>0||streamPending===null)&&<AddonVersionList groups={groups} sources={playback.streamSources} busy={busy} preferFor={playback} switching={!target||target.id===playback.videoId} onRetry={streamPending===null?retryVersion:undefined} onPick={(_group,result,index)=>void pickStream(result,index)}/>}
 
       </div>}
       {dialog==='episodes'&&<div className="space-y-2" data-ui="watch-player-episodes">

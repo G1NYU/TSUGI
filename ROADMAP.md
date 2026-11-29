@@ -38,8 +38,8 @@ Maintainer authorized continuing after the sidebar correction. H5 initial source
 
 - [ ] G1.1 Audit current native and web Discord paths and supported contract; cover direct/server video, music, both readers and priority/privacy/lifecycle. Fix proven defects and add regression coverage.
 - [ ] G1.2 Verify live Windows Discord client and reconnect/clear semantics; no tokens or personal data in activity or logs.
-- [ ] G2.1 Implement reviewed, monotonic, opt-in outbound progress sync and durable retry queue; test stale jobs, migration, offline, authorization and duplicate completion. G2.2 live linked-title acceptance.
-- [ ] G3.1 Complete stream metadata/filters and profile-owned preferred version policy with visible fallback. G3.2 real-provider playback matrix and measured E1 experiment if justified.
+- [ ] G2.1 Implement reviewed, monotonic, opt-in outbound progress sync and durable retry queue; test stale jobs, migration, offline, authorization and duplicate completion. G2.2 live linked-title acceptance. Blocked on pinned upstream silent failures, MAL refresh potentially recreating entries, and missing stable account binding; see HANDOFF.md. Do not enable automatic writes until those boundaries are resolved.
+- [ ] G3.1 Complete stream metadata/filters and profile-owned preferred version policy with visible fallback. Explicit per-title format preference and unique-match autoplay implemented; cumulative CI pending. G3.2 real-provider playback matrix and measured E1 experiment if justified.
 - [ ] G4.1 Audit actual current audio/EPUB/PDF/CBZ handoff; verify or close remaining persistent import and automatic handoff gaps. G4.2 real file and interruption acceptance.
 - [ ] G5.1 Gather repeatable live baseline; G5.2 optimize only measured bottlenecks and rerun all playback/layout regression gates.
 - [ ] G6.1 Mixed-media upgrade/recovery tests; G6.2 previewed redacted diagnostic export; G6.3 local app lock and clear threat/compatibility documentation.
