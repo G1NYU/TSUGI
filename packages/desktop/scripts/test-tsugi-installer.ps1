@@ -43,12 +43,17 @@ $sentinel = Join-Path $data "installer-smoke-$id.txt"
 $createdDataDir = -not (Test-Path -LiteralPath $data)
 $runtime = Join-Path $data 'read-tools'
 $runtimeCreated = $false
+$expectedAppId = 'G1NYU.TSUGI.Windows'
 if ((Test-Path $registry) -or (Test-Path $otherRegistry) -or (Test-Path -LiteralPath $target) -or (Test-Path -LiteralPath $runtime)) { throw 'Installer smoke requires a clean runner account and installation/runtime location' }
 if ((Test-Path $shortcut) -or (Test-Path $desktopShortcut)) { throw 'Installer smoke requires fresh shortcuts' }
 function Install-Test([string]$Destination) {
     $arguments = "$mode /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /TASKS=desktopicon /DIR=" + '"' + $Destination + '"'
     $result = Start-Process -FilePath $setup -ArgumentList $arguments -PassThru -Wait
     if ($result.ExitCode -ne 0) { throw "Installer returned $($result.ExitCode)" }
+}
+function Assert-ApplicationIdentity([string]$Executable) {
+    $probe = Start-Process -FilePath $Executable -ArgumentList @('--check-windows-app-id', $expectedAppId) -PassThru -Wait
+    if ($probe.ExitCode -ne 0) { throw "Process AppUserModelID does not match $expectedAppId" }
 }
 function Assert-Payload {
     foreach ($file in Get-ChildItem -LiteralPath (Join-Path $expected 'current') -File -Recurse -Force) {
@@ -62,6 +67,7 @@ function Assert-Payload {
     }
     if (Test-Path -LiteralPath (Join-Path $target '.portable')) { throw 'Installed copy incorrectly marked portable' }
     $exe = Join-Path $target 'current/Tsugi.exe'
+    Assert-ApplicationIdentity $exe
     foreach ($probe in @(@('--check-tsugi-installation',0),@('--check-vault-engine',0),@('--check-media-tools',0),@('--check-reading-setup',2))) {
         $result = Start-Process -FilePath $exe -ArgumentList $probe[0] -PassThru -Wait
         if ($result.ExitCode -ne $probe[1]) { throw "Installed probe $($probe[0]) returned $($result.ExitCode), expected $($probe[1])" }
@@ -70,10 +76,23 @@ function Assert-Payload {
     if (Test-Path $otherRegistry) { throw 'Installer registered the wrong or duplicate scope' }
     if ($entry.DisplayName -notlike 'TSUGI*' -or $entry.DisplayVersion -cne $Version -or $entry.InstallLocation.TrimEnd('\') -ne $target.TrimEnd('\')) { throw 'Installed application registration mismatch' }
     $shell = New-Object -ComObject WScript.Shell
+    $propertyShell = New-Object -ComObject Shell.Application
     foreach ($link in @($shortcut,$desktopShortcut)) {
         if (-not (Test-Path -LiteralPath $link -PathType Leaf)) { throw "Missing shortcut $link" }
-        if ($shell.CreateShortcut($link).TargetPath -ne $exe) { throw 'Shortcut target mismatch' }
+        $saved = $shell.CreateShortcut($link)
+        if ($saved.TargetPath -ne $exe) { throw 'Shortcut target mismatch' }
+        if ($saved.IconLocation -match '^(.*),\s*0\s*$') {
+            $iconPath = [Environment]::ExpandEnvironmentVariables($Matches[1].Trim().Trim('"'))
+            if ($iconPath -ne $exe) { throw "Shortcut icon path mismatch: $link" }
+        } else {
+            throw "Shortcut must explicitly use the TSUGI executable's first icon: $link"
+        }
+        $folder = $propertyShell.NameSpace((Split-Path -Parent $link))
+        $item = if ($folder) { $folder.ParseName((Split-Path -Leaf $link)) } else { $null }
+        $actualAppId = if ($item) { $item.ExtendedProperty('System.AppUserModel.ID') } else { $null }
+        if ([string]$actualAppId -cne $expectedAppId) { throw "Shortcut AppUserModelID mismatch: $link" }
     }
+    Write-Host "PASS: installed process and both saved shortcuts share $expectedAppId and the TSUGI executable icon."
 }
 function Remove-TestInstall {
     $uninstaller = @(Get-ChildItem -LiteralPath $target -Filter 'unins*.exe' -File -ErrorAction SilentlyContinue)
@@ -84,6 +103,11 @@ function Remove-TestInstall {
 try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::ExtractToDirectory($zip, $expected)
+    $portableExe = Join-Path $expected 'current/Tsugi.exe'
+    Assert-ApplicationIdentity $portableExe
+    $negativeProbe = Start-Process -FilePath $portableExe -ArgumentList @('--check-windows-app-id', 'velopack.aiostreams-desktop') -PassThru -Wait
+    if ($negativeProbe.ExitCode -ne 2) { throw 'Portable TSUGI must reject the inherited AIOStreams AppUserModelID' }
+    Write-Host "PASS: portable process uses $expectedAppId, not the inherited AIOStreams identity."
     $portableFixture = Join-Path $root 'Protected portable folder'
     New-Item -ItemType Directory -Path $portableFixture | Out-Null
     'Portable fixture, do not overwrite' | Set-Content -LiteralPath (Join-Path $portableFixture '.portable') -Encoding ascii
@@ -95,6 +119,16 @@ try {
     Assert-Payload
     New-Item -ItemType Directory -Path $data -Force | Out-Null
     'Preserve personal data' | Set-Content -LiteralPath $sentinel -Encoding ascii
+    # Recreate the two test-owned shortcuts with the old implicit identity.
+    # Upgrade must replace them, not require a clean install to repair them.
+    $legacyShell = New-Object -ComObject WScript.Shell
+    foreach ($link in @($shortcut,$desktopShortcut)) {
+        Remove-Item -LiteralPath $link -Force
+        $legacy = $legacyShell.CreateShortcut($link)
+        $legacy.TargetPath = Join-Path $target 'current/Tsugi.exe'
+        $legacy.WorkingDirectory = Join-Path $target 'current'
+        $legacy.Save()
+    }
     Install-Test $target
     Assert-Payload
     if ((Get-Content -LiteralPath $sentinel -Raw).Trim() -cne 'Preserve personal data') { throw 'Upgrade modified user data' }

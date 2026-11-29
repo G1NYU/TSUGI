@@ -37,8 +37,8 @@ use windows_sys::Win32::UI::Controls::Dialogs::{
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
 use windows_sys::Win32::UI::Shell::{
-    DefSubclassProc, RemoveWindowSubclass, SetCurrentProcessExplicitAppUserModelID,
-    SetWindowSubclass, ShellExecuteW,
+    DefSubclassProc, GetCurrentProcessExplicitAppUserModelID, RemoveWindowSubclass,
+    SetCurrentProcessExplicitAppUserModelID, SetWindowSubclass, ShellExecuteW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, FindWindowExW, FindWindowW, GetClientRect, GetCursorPos,
@@ -53,14 +53,39 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 mod super_resolution;
 pub use super_resolution::{check_super_resolution, super_resolution};
 
-/// The id on the Start menu shortcut Velopack makes, which gives the system's
-/// media controls the app's name and icon.
-const APP_ID: &str = "velopack.aiostreams-desktop";
+/// The explicit taskbar identity shared by the TSUGI EXE and Inno shortcuts.
+const TSUGI_APP_ID: &str = "G1NYU.TSUGI.Windows";
+/// Preserve compatibility only for the separately named upstream Velopack binary.
+const UPSTREAM_APP_ID: &str = "velopack.aiostreams-desktop";
 
-/// Set before any window opens.
-pub fn claim_app_id() {
-    let id = wide(APP_ID);
-    unsafe { SetCurrentProcessExplicitAppUserModelID(id.as_ptr()) };
+/// Set before any window opens. Unified TSUGI packages always use their own ID.
+pub fn claim_app_id() -> bool {
+    let upstream_binary = std::env::current_exe().ok().is_some_and(|exe| {
+        exe.file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.eq_ignore_ascii_case("aiostreams-desktop.exe"))
+    });
+    let tsugi_package = crate::tsugi_package_root()
+        .is_some_and(|root| root.join("BUILD-INFO.json").is_file());
+    let id = wide(if upstream_binary && !tsugi_package {
+        UPSTREAM_APP_ID
+    } else {
+        TSUGI_APP_ID
+    });
+    unsafe { SetCurrentProcessExplicitAppUserModelID(id.as_ptr()) == 0 }
+}
+
+/// Read back the explicit process identity using the Windows shell API.
+pub fn current_app_id_matches(expected: &str) -> bool {
+    let mut actual = std::ptr::null_mut();
+    let status = unsafe { GetCurrentProcessExplicitAppUserModelID(&mut actual) };
+    if status != 0 || actual.is_null() {
+        return false;
+    }
+    // The shell returns a null-terminated string owned by the caller.
+    let value = unsafe { ::windows::core::PWSTR(actual).to_string() };
+    unsafe { ::windows::Win32::System::Com::CoTaskMemFree(Some(actual.cast())) };
+    value.is_ok_and(|id| id == expected)
 }
 
 /// Custom protocols are served from `http://<scheme>.localhost` on Windows.

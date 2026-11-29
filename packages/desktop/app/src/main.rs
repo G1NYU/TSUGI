@@ -304,6 +304,18 @@ fn bridge_script(reading: bool, reading_setup: bool, backup_store: bool, tsugi_r
 }
 
 fn main() {
+    // Check the actual process AppUserModelID without opening a window,
+    // changing user data, acquiring a lock or starting an updater.
+    #[cfg(windows)]
+    {
+        let mut probe_args = std::env::args().skip(1);
+        if probe_args.by_ref().any(|arg| arg == "--check-windows-app-id") {
+            let matches = probe_args.next().is_some_and(|expected| {
+                platform::claim_app_id() && platform::current_app_id_matches(&expected)
+            });
+            std::process::exit(if matches { 0 } else { 2 });
+        }
+    }
     #[cfg(windows)]
     if std::env::args().any(|arg| arg == "--check-tsugi-installation") {
         std::process::exit(if installed_root().is_some() && dirs::data_local_dir().is_some() { 0 } else { 2 });
@@ -355,7 +367,7 @@ fn main() {
     }
     velopack.run();
     #[cfg(windows)]
-    platform::claim_app_id();
+    let app_id_claimed = platform::claim_app_id();
     let portable = portable_root();
     let installed = installed_root();
     let (config_dir, data_dir) = match (&portable, &installed) {
@@ -372,6 +384,10 @@ fn main() {
     };
     let logs = data_dir.join("logs");
     let log_file = logging::init(&logs);
+    #[cfg(windows)]
+    if !app_id_claimed {
+        log::warn!("Could not set the Windows application identity");
+    }
     log::info!("starting {}", about());
     let args = args();
     let Some(_instance) = platform::claim_instance(&data_dir, args.link.as_deref()) else {

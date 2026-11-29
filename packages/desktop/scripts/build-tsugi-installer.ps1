@@ -49,6 +49,11 @@ and the per-user Reader runtime alone. To switch installation mode or move
 the program to another drive, uninstall the existing copy first, then
 reinstall. Your user data stays in its original location.
 
+TSUGI now uses a dedicated Windows taskbar identity. If an older pinned
+shortcut still shows the AIOStreams name or icon, unpin that old shortcut
+and pin TSUGI again from the updated Start menu. Upgrades preserve your
+personal taskbar pins and do not reset the Windows icon cache.
+
 Previous portable builds keep their own data folders. This installer does
 not copy or delete them. Retain the original and use the supported backup/
 restore features to migrate data you want to keep.
