@@ -367,3 +367,7 @@
 /* Pagination is an auxiliary text action, subordinate to the row title and arrows. */
 .tsugi-watch-board .tsugi-watch-page-action{font-size:12px;min-height:30px;padding:4px 7px;border-radius:4px;background:transparent;border:0;box-shadow:none;white-space:nowrap}
 .tsugi-watch-board .tsugi-watch-page-action:hover:not(:disabled){background:color-mix(in srgb,var(--tsugi-surface) 90%,var(--tsugi-ink) 10%)}
+
+.tsugi-watch-catalogue-tools{display:flex;justify-content:flex-end;margin-block:8px;min-width:0;}
+.tsugi-watch-catalogue-refresh{display:inline-flex;align-items:center;gap:6px;min-height:32px;font-size:12px;white-space:nowrap;}
+.tsugi-watch-catalogue-refresh svg{width:16px;height:16px;flex:none;}

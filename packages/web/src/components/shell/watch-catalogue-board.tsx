@@ -28,7 +28,7 @@ type Target={key:string;source:AddonSource;catalog:AddonSource['manifest']['cata
 type Row={page?:CatalogPage;error?:boolean;loading?:boolean;skip:number;pageSkip?:number;repeated?:boolean};
 type Props={
   profileId:number;posterPattern?:string;sources:AddonSource[];busy:boolean;active:boolean;paused:boolean;
-  scope?:Scope;includeHistory?:boolean;seriesDiscovery?:boolean;calendarOnly?:boolean;resumeOnly?:boolean;browseNavigation?:React.ReactNode;viewContinue?():void;viewQueue?():void;initialQuery?:string;searchMount?:HTMLElement|null;refreshMount?:HTMLElement|null;searchOnly?:boolean;run(work:()=>Promise<void>):Promise<void>;
+  scope?:Scope;includeHistory?:boolean;seriesDiscovery?:boolean;calendarOnly?:boolean;resumeOnly?:boolean;browseNavigation?:React.ReactNode;viewContinue?():void;viewQueue?():void;initialQuery?:string;searchMount?:HTMLElement|null;searchOnly?:boolean;run(work:()=>Promise<void>):Promise<void>;
   cardActions?(item:Item):CardContextAction[];
   openTitle(item:Item,sourceId?:number):void;openHistory?(progress:WatchProgress):void;openAddons():void;
 };
@@ -117,7 +117,7 @@ function HomeSpotlight({profileId,mediaType,feed,busy,openTitle,cardActions}:{pr
   </section>;
 }
 
-function CatalogueRows({profileId,posterPattern,targets,busy,active,paused,run,openTitle,openAddons,includeHistory,openHistory,cardActions,browseNavigation,viewContinue,viewQueue,resumeOnly=false,search,scope='all',kind='all',seriesDiscovery=false}:Omit<Props,'sources'> & {targets:Target[];search:string;kind?:Kind}){
+function CatalogueRows({profileId,posterPattern,targets,busy,active,paused,run,openTitle,openAddons,includeHistory,openHistory,cardActions,browseNavigation,viewContinue,viewQueue,catalogueAction,resumeOnly=false,search,scope='all',kind='all',seriesDiscovery=false}:Omit<Props,'sources'> & {targets:Target[];search:string;kind?:Kind;catalogueAction?:React.ReactNode}){
   const home=!!includeHistory&&!resumeOnly&&!search;
   const [homeFilter,setHomeFilter]=React.useState<'all'|'movie'|'series'>('all');
   const [homeLayout,setHomeLayout]=React.useState(()=>readWatchHomeLayout(profileId));
@@ -268,7 +268,8 @@ function CatalogueRows({profileId,posterPattern,targets,busy,active,paused,run,o
       {([['all',t`For you`],['movie',t`Movies`],['series',t`Series`]] as const).map(([value,label])=><button type="button" key={value} aria-current={homeFilter===value?'page':undefined} aria-pressed={homeFilter===value} disabled={busy} onClick={()=>setHomeFilter(value)}>{label}</button>)}
       {viewQueue&&<button type="button" disabled={busy} onClick={viewQueue}><Trans>My queue</Trans></button>}
       <button type="button" className="tsugi-home-customize" aria-expanded={customizing} disabled={busy} onClick={()=>setCustomizing(value=>!value)}><Trans>Customize</Trans></button>
-    </nav>:!search&&browseNavigation}
+      {catalogueAction}
+    </nav>:!search&&<>{browseNavigation}{catalogueAction&&<div className="tsugi-watch-catalogue-tools">{catalogueAction}</div>}</>}
     {home&&customizing&&<HomeCustomization layout={homeLayout} save={saveHomeLayout} error={layoutError} busy={busy}/>}
     {home?homeLayout.order.filter(section=>!homeLayout.hidden.includes(section)).map(section=><React.Fragment key={section}>
       {section==='resume'?resumeShelf:(homeFilter==='all'||homeFilter===section)?<HomeSpotlight profileId={profileId} mediaType={section} feed={section==='movie'?movieFeed:seriesFeed} busy={busy} openTitle={openTitle} cardActions={cardActions}/>:null}
@@ -329,7 +330,7 @@ function CatalogueRows({profileId,posterPattern,targets,busy,active,paused,run,o
   </>;
 }
 
-export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDiscovery=false,calendarOnly=false,resumeOnly=false,browseNavigation,initialQuery='',searchMount,refreshMount,searchOnly=false,...props}:Props){
+export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDiscovery=false,calendarOnly=false,resumeOnly=false,browseNavigation,initialQuery='',searchMount,searchOnly=false,...props}:Props){
   const [query,setQuery]=React.useState(initialQuery);
   const [submitted,setSubmitted]=React.useState(initialQuery);
   const [searchOpen,setSearchOpen]=React.useState(!!initialQuery);
@@ -360,14 +361,13 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
     window.addEventListener('keydown',shortcut);return ()=>window.removeEventListener('keydown',shortcut);
   },[discoverSearch,props.paused,props.active]);
   const refreshLabel=seriesDiscovery?t`Refresh schedules`:resumeOnly?t`Refresh history`:t`Refresh catalogues`;
-  const searchButton=<button type="button" data-ui="watch-search-trigger" className={railSearch?'tsugi-watch-nav-item':discoverSearch?'tsugi-discover-search-button':'tsugi-watch-search-trigger'} title={searchLabel} aria-label={searchLabel} aria-haspopup="dialog" aria-expanded={searchOpen} aria-controls={dialogId} disabled={props.busy} onClick={()=>setSearchOpen(true)}><MovieGlyph name="search"/><span>{railSearch?<Trans>Search</Trans>:discoverSearch?(scope==='all'?<Trans>Search series…</Trans>:<Trans>Search anime…</Trans>):searchLabel}</span>{discoverSearch&&<kbd><Trans>Ctrl K</Trans></kbd>}</button>;
-  const refreshButton=!searchOnly&&<button type="button" className={railSearch||discoverSearch&&refreshMount?'tsugi-watch-nav-item':'tsugi-read-action'} title={refreshLabel} aria-label={refreshLabel} disabled={props.busy} onClick={()=>setRevision(r=>r+1)}>{(railSearch||discoverSearch&&refreshMount)&&<MovieGlyph name="refresh"/>}<span>{railSearch||discoverSearch&&refreshMount?<Trans>Refresh</Trans>:refreshLabel}</span></button>;
-  const toolbar=railSearch||discoverSearch&&refreshMount?searchButton:<div className="tsugi-watch-board-toolbar">{searchButton}{refreshButton}</div>;
+  const searchButton=<button data-rail-primary={railSearch?'search':undefined} aria-keyshortcuts={railSearch||discoverSearch?'Control+k Meta+k':undefined} type="button" data-ui="watch-search-trigger" className={railSearch?'tsugi-watch-nav-item':discoverSearch?'tsugi-discover-search-button':'tsugi-watch-search-trigger'} title={searchLabel} aria-label={searchLabel} aria-haspopup="dialog" aria-expanded={searchOpen} aria-controls={dialogId} disabled={props.busy} onClick={()=>setSearchOpen(true)}><MovieGlyph name="search"/><span>{railSearch?<Trans>Search</Trans>:discoverSearch?(scope==='all'?<Trans>Search series…</Trans>:<Trans>Search anime…</Trans>):searchLabel}</span>{(railSearch||discoverSearch)&&<kbd><Trans>Ctrl K</Trans></kbd>}</button>;
+  const refreshButton=<button type="button" data-ui="watch-catalogue-refresh" className="tsugi-watch-text-action tsugi-watch-catalogue-refresh" aria-label={refreshLabel} title={refreshLabel} disabled={props.busy} onClick={()=>setRevision(r=>r+1)}><MovieGlyph name="refresh"/><span><Trans>Refresh</Trans></span></button>;
+  const toolbar=railSearch||discoverSearch?searchButton:<div className="tsugi-watch-board-toolbar">{searchButton}</div>;
   return <section className="tsugi-watch-board" data-ui="watch-catalogue-board" data-watch-home={includeHistory&&!resumeOnly&&!searchOnly||undefined} data-discovery-provider={seriesDiscovery?'tvmaze':undefined} data-search-only={searchOnly||undefined} hidden={props.paused} inert={props.paused}>
     {!props.paused&&(searchMount?createPortal(toolbar,searchMount):searchMount===undefined?toolbar:null)}
-    {!props.paused&&(railSearch||discoverSearch)&&refreshMount&&refreshButton&&createPortal(refreshButton,refreshMount)}
     {!searchOnly&&!resumeOnly&&scope==='all'&&!props.sources.some(s=>s.enabled&&s.manifest.resources.includes('stream'))&&<p className="tsugi-watch-muted"><Trans>Browse titles now. Connect streaming addons in Settings to watch them.</Trans> <button type="button" className="tsugi-read-action" disabled={props.busy} onClick={props.openAddons}><Trans>Manage addons</Trans></button></p>}
-    {!searchOnly&&seriesDiscovery?<>{calendarOnly&&browseNavigation}<SeriesDiscovery key={props.profileId+':'+revision} profileId={props.profileId} calendarOnly={calendarOnly} active={props.active&&!props.paused&&!searchOpen} busy={props.busy} posterPattern={props.posterPattern} cardActions={props.cardActions} openTitle={props.openTitle}/></>:!searchOnly&&<CatalogueRows key={JSON.stringify([props.profileId,scope,revision,homeTargets.map(row=>row.key)])} {...props} paused={props.paused||searchOpen} targets={homeTargets} search="" scope={scope} includeHistory={includeHistory} resumeOnly={resumeOnly} browseNavigation={browseNavigation}/>} 
+    {!searchOnly&&seriesDiscovery?<>{calendarOnly&&browseNavigation}<div className="tsugi-watch-catalogue-tools">{refreshButton}</div><SeriesDiscovery key={props.profileId+':'+revision} profileId={props.profileId} calendarOnly={calendarOnly} active={props.active&&!props.paused&&!searchOpen} busy={props.busy} posterPattern={props.posterPattern} cardActions={props.cardActions} openTitle={props.openTitle}/></>:!searchOnly&&<CatalogueRows key={JSON.stringify([props.profileId,scope,revision,homeTargets.map(row=>row.key)])} {...props} paused={props.paused||searchOpen} targets={homeTargets} search="" scope={scope} includeHistory={includeHistory} resumeOnly={resumeOnly} browseNavigation={browseNavigation} catalogueAction={refreshButton}/>} 
     <dialog ref={attachDialog} id={dialogId} className="tsugi-watch-search-dialog" aria-label={t`Search titles`} onKeyDown={e=>{
       // Chromium's native search input can consume Escape before the dialog
       // gets its cancel event. Own it only while focus is in this dialog.
