@@ -636,14 +636,18 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       assert.equal(await search.getAttribute('aria-haspopup'),'dialog');
       assert.equal(await search.locator('[data-movie-glyph="search"]').count(),1);
       assert.equal(await slot.locator('button').count(),1,'one scoped search action');
+      assert.equal(await search.getAttribute('aria-keyshortcuts'),'Control+k Meta+k');
+      assert.deepEqual(await rail.locator('[data-ui="watch-hub-navigation"] .tsugi-rail-label').allTextContents(),['Explore','Your library']);
       const utility=rail.locator('[data-ui="watch-rail-actions"]');
-      if(refreshLabel)await utility.getByRole('button',{name:refreshLabel,exact:true}).waitFor();
-      assert.deepEqual(await utility.locator('button').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label'))),[...(refreshLabel?[refreshLabel]:[]),'Streaming hubs','Switch profile'],'refresh, streaming hubs and profile switching form one adjacent group');
-      assert.ok(await utility.locator('button').evaluateAll(nodes=>nodes.every((node,index)=>index===0||node.getBoundingClientRect().top-nodes[index-1].getBoundingClientRect().bottom<=12)),'utility rows have ordinary rail spacing');
-      for(const label of ['Streaming hubs','Switch profile']){
-        assert.equal(await utility.getByRole('button',{name:label,exact:true}).count(),1);
-        assert.equal(await watch.getByRole('button',{name:label,exact:true}).count(),1,'single desktop action: '+label);
+      if(refreshLabel){
+        await watch.locator('[data-ui="watch-catalogue-board"]').getByRole('button',{name:refreshLabel,exact:true}).waitFor();
+        assert.equal(await rail.getByRole('button',{name:refreshLabel,exact:true}).count(),0,'refresh belongs to the catalogue toolbar');
       }
+      assert.deepEqual(await utility.locator('button').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label'))),['Streaming hubs','Settings'],'utilities are separate from browsing');
+      assert.ok(await utility.locator('button').evaluateAll(nodes=>nodes.every((node,index)=>index===0||node.getBoundingClientRect().top-nodes[index-1].getBoundingClientRect().bottom<=12)),'utility rows have ordinary rail spacing');
+      assert.equal(await utility.getByRole('button',{name:'Streaming hubs',exact:true}).count(),1);
+      assert.equal(await rail.locator('.tsugi-rail-profile').getByRole('button',{name:'Switch profile',exact:true}).count(),1);
+      for(const label of ['Streaming hubs','Switch profile'])assert.equal(await watch.getByRole('button',{name:label,exact:true}).count(),1,'single desktop action: '+label);
       await search.scrollIntoViewIfNeeded();
       assert.ok(await search.evaluate(node=>{
         const a=node.getBoundingClientRect(),b=node.closest('.tsugi-watch-shared-rail').getBoundingClientRect();
@@ -862,7 +866,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       assert.equal(await header.locator('.tsugi-watch-heading-copy>p').count(),1,label+' only profile context remains');
       const actions=watch.locator('.tsugi-watch-shared-rail [data-ui="watch-rail-actions"]');
       assert.equal(await actions.getByRole('button',{name:'Streaming hubs',exact:true}).count(),1);
-      assert.equal(await actions.getByRole('button',{name:'Switch profile',exact:true}).count(),1);
+      assert.equal(await watch.locator('.tsugi-rail-profile').getByRole('button',{name:'Switch profile',exact:true}).count(),1);
       if(label==='movie'){
         await page.setViewportSize({width:720,height:720});
         await close.scrollIntoViewIfNeeded();
@@ -877,11 +881,11 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     const discoverSelected=watch.locator('[data-ui="watch-hub-navigation"] button[aria-current="page"]');
     assert.equal(await discoverSelected.getAttribute('aria-label'),'Discover');
     assert.ok(await discoverSelected.evaluate(node=>{const style=getComputedStyle(node);return ['borderTopWidth','borderRightWidth','borderBottomWidth','borderLeftWidth'].every(key=>style[key]==='0px');}),'Discover selection has no accent edge');
-    const discoverSearch=watch.locator('[data-ui="watch-discover-search"]').getByRole('button',{name:'Search TVmaze series',exact:true});
+    const discoverSearch=watch.locator('[data-ui="watch-rail-search"]').getByRole('button',{name:'Search TVmaze series',exact:true});
     await discoverSearch.waitFor();
     assert.equal(await discoverSearch.getAttribute('aria-haspopup'),'dialog');
-    assert.equal(await watch.locator('[data-ui="watch-rail-search"] button').count(),0,'Discover search lives in its breadcrumb toolbar');
-    await watch.locator('[data-ui="watch-rail-actions"]').getByRole('button',{name:'Refresh schedules',exact:true}).waitFor();
+    assert.equal(await watch.locator('[data-ui="watch-rail-search"] button').count(),1,'Discover uses the shared primary search');
+    await watch.locator('[data-ui="watch-catalogue-board"]').getByRole('button',{name:'Refresh schedules',exact:true}).waitFor();
     const discovery=board.locator('[data-ui="series-discovery"]');
     const bento=discovery.locator('[data-ui="watch-discover-bento"]');
     await bento.locator('[data-lead]').waitFor();
@@ -1444,9 +1448,9 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     console.log('PASS: ordinary TV search opens exact episode stream selector with multiline formatter layout.');
     await watch.locator('.tsugi-watch-nav').getByRole('button',{name:'Anime Hub',exact:true}).click();
     const anime=watch.locator('[data-ui="mal-anime-library"]');
-    const animeTopSearch=watch.locator('[data-ui="watch-discover-search"]').getByRole('button',{name:'Search anime',exact:true});
+    const animeTopSearch=watch.locator('[data-ui="watch-rail-search"]').getByRole('button',{name:'Search anime',exact:true});
     await animeTopSearch.waitFor();
-    assert.equal(await watch.locator('[data-ui="watch-rail-search"] button').count(),0,'Anime has one search control in its reference masthead');
+    assert.equal(await watch.locator('[data-ui="watch-rail-search"] button').count(),1,'Anime uses the shared primary search');
     assert.equal(await animeTopSearch.getAttribute('aria-haspopup'),'dialog');
     await animeTopSearch.click();
     const animeSearchDialog=page.getByRole('dialog',{name:'Search titles',exact:true});
@@ -1816,7 +1820,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await publicAnime.getByText('Sundays · 23:00 · Asia/Tokyo',{exact:true}).waitFor();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-anime-schedule.png'),animations:'disabled'});
     await animeSections.getByRole('button',{name:'Overview',exact:true}).click();
-    await watch.locator('[data-ui="watch-discover-search"]').getByRole('button',{name:'Search anime',exact:true}).click();
+    await watch.locator('[data-ui="watch-rail-search"]').getByRole('button',{name:'Search anime',exact:true}).click();
     const animeSearch=page.getByRole('dialog',{name:'Search titles',exact:true});
     await animeSearch.getByRole('searchbox',{name:'Search across addons',exact:true}).fill('Public anime discovery fixture');
     const animeResult=animeSearch.locator('[data-ui="watch-search-results"]').getByRole('button',{name:'Public anime discovery fixture',exact:true});
@@ -2137,7 +2141,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     // Search and refresh mount through portals after the hub opens.
     const rail=watch.locator('.tsugi-watch-shared-rail');
     await rail.locator('[data-ui="watch-rail-search"]').getByRole('button',{name:'Search movies & series',exact:true}).waitFor();
-    await rail.locator('[data-ui="watch-rail-actions"]').getByRole('button',{name:'Refresh catalogues',exact:true}).waitFor();
+    await watch.locator('[data-ui="watch-catalogue-board"]').getByRole('button',{name:'Refresh catalogues',exact:true}).waitFor();
     const watchGlyphs=await rail.locator('.tsugi-watch-nav [data-movie-glyph]').evaluateAll(nodes=>nodes.map(node=>({name:node.getAttribute('data-movie-glyph'),fill:node.getAttribute('fill'),stroke:node.getAttribute('stroke')})));
     assert.deepEqual(watchGlyphs.map(g=>g.name),['home','discover','anime','calendar','tv','heart','list','history','settings','search','refresh','grid','people'],'shared rail preserves the original navigation and includes the calendar, continue watching, search and utility actions in order');
     assert.ok(watchGlyphs.every(g=>g.fill==='currentColor'&&g.stroke==='none'),'all navigation and utility icons use the same filled monochrome family');
@@ -2508,7 +2512,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     const remembered=watch.locator('[data-ui="watch-profile-badge"]');
     await remembered.waitFor();
     assert.equal(await watch.locator('[data-ui="watch-profile-picker"]').count(),0,'returning from another category retains the confirmed profile');
-    assert.equal(await remembered.innerText().then(s=>s.trim().endsWith('Default')),true);
+    assert.equal(await remembered.locator('.tsugi-rail-profile-copy > strong').innerText(),'Default');
     await remembered.click();
     await watch.locator('[data-ui="stremio-profile-management"]').waitFor();
     assert.equal(await watch.getByLabel('Active addon profile',{exact:true}).inputValue(),'1');
