@@ -1,13 +1,14 @@
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
+import { RailGlyph } from '@/components/movie-icons';
 import { readWatchAvatar,writeWatchAvatar,prepareWatchAvatar } from '@/lib/watch-profile-avatar';
 
-export function WatchProfileAvatar({profileId,name}:{profileId:number;name:string}){
+export function WatchProfileAvatar({profileId,name,rail=false}:{profileId:number;name:string;rail?:boolean}){
   const src=readWatchAvatar(profileId);
   const [failed,setFailed]=React.useState<string|null>(null);
   return <span className="tsugi-watch-avatar tsugi-watch-avatar-minimal" data-color={profileId%6} aria-hidden="true">
-    {src&&src!==failed?<img data-ui="watch-avatar-image" src={src} alt="" onError={()=>setFailed(src)}/>:Array.from(name.trim())[0]?.toUpperCase()??'?'}
+    {src&&src!==failed?<img data-ui="watch-avatar-image" src={src} alt="" onError={()=>setFailed(src)}/>:rail?<RailGlyph name="people"/>:Array.from(name.trim())[0]?.toUpperCase()??'?'}
   </span>;
 }
 

@@ -13,7 +13,7 @@ import { WatchTitleContext } from './watch-title-context';
 import { RefractSettings, RefractWatchlist } from './refract-settings';
 import { TsugiBrand } from '@/components/tsugi-brand';
 import { TsugiIcon } from '@/components/tsugi-icons';
-import { MovieGlyph } from '@/components/movie-icons';
+import { MovieGlyph , RailGlyph} from '@/components/movie-icons';
 import { MediaRow } from '@/components/media/media-row';
 import { Artwork, PosterCard } from '@/components/media/cards';
 import type { CardContextAction } from '@/components/media/card-context-menu';
@@ -697,16 +697,16 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     </section>}
     {workspace&&onPlay&&!hubChooser&&<TsugiRail area="video" disabled={busy} className="tsugi-watch-shared-rail"
       utilities={<nav className="tsugi-watch-nav tsugi-rail-local tsugi-watch-rail-actions" data-ui="watch-rail-actions">
-        <button type="button" className="tsugi-watch-nav-item" title={t`Streaming hubs`} aria-label={t`Streaming hubs`} disabled={busy} onClick={()=>void selectPane('hubs')}><MovieGlyph name="grid"/><span><Trans>Streaming hubs</Trans></span></button>
-        <button type="button" className="tsugi-watch-nav-item" title={t`Settings`} aria-label={t`Settings`} aria-current={inSettings?'page':undefined} aria-pressed={inSettings} disabled={busy} onClick={()=>void selectPane('addons')}><MovieGlyph name="settings"/><span><Trans>Settings</Trans></span></button>
+        <button type="button" className="tsugi-watch-nav-item" title={t`Streaming hubs`} aria-label={t`Streaming hubs`} disabled={busy} onClick={()=>void selectPane('hubs')}><RailGlyph name="grid"/><span><Trans>Streaming hubs</Trans></span></button>
+        <button type="button" className="tsugi-watch-nav-item" title={t`Settings`} aria-label={t`Settings`} aria-current={inSettings?'page':undefined} aria-pressed={inSettings} disabled={busy} onClick={()=>void selectPane('addons')}><RailGlyph name="settings"/><span><Trans>Settings</Trans></span></button>
       </nav>}
-      footer={<div className="tsugi-rail-profile">{activeProfile&&<button type="button" className="tsugi-watch-profile-badge" data-ui="watch-profile-badge" aria-label={t`Manage Watch profile`} title={activeProfile.name} disabled={busy} onClick={()=>void selectPane('profile')}><WatchProfileAvatar profileId={activeProfile.profileId} name={activeProfile.name}/><span className="tsugi-rail-profile-copy"><strong>{activeProfile.name}</strong></span></button>}<button type="button" className="tsugi-rail-profile-switch" title={t`Switch profile`} aria-label={t`Switch profile`} disabled={busy} onClick={()=>void backToProfiles()}><span><Trans>Switch profile</Trans></span><MovieGlyph name="people"/></button></div>}>
+      footer={<div className="tsugi-rail-profile">{activeProfile&&<button type="button" className="tsugi-watch-profile-badge" data-ui="watch-profile-badge" aria-label={t`Manage Watch profile`} title={activeProfile.name} disabled={busy} onClick={()=>void selectPane('profile')}><WatchProfileAvatar profileId={activeProfile.profileId} name={activeProfile.name} rail/><span className="tsugi-rail-profile-copy"><strong>{activeProfile.name}</strong></span></button>}<button type="button" className="tsugi-rail-profile-switch" title={t`Switch profile`} aria-label={t`Switch profile`} disabled={busy} onClick={()=>void backToProfiles()}><span><Trans>Switch profile</Trans></span><RailGlyph name="switch"/></button></div>}>
       <div ref={desktopArea?setSearchMount:undefined} className="tsugi-watch-nav tsugi-rail-local tsugi-watch-rail-search" data-ui="watch-rail-search"/>
       <nav className="tsugi-watch-nav tsugi-rail-local" aria-label={t`Watch navigation`} data-ui="watch-hub-navigation">
       {([
         [t`Explore`,[['home',t`Home`,'home'],['discover',t`Discover`,'discover'],['anime',t`Anime Hub`,'anime'],['calendar',t`Release calendar`,'calendar']]],
         [t`Your library`,[['continue',t`Continue watching`,'tv'],['favorites',t`Favorites`,'heart'],['queue',t`Queue`,'list'],['history',t`Watch history`,'history']]]
-      ] as const).map(([heading,items])=><React.Fragment key={heading}><span className="tsugi-rail-label">{heading}</span>{items.map(([id,label,icon])=><button key={id} type="button" className="tsugi-watch-nav-item" title={label} aria-label={label} aria-current={pane===id?'page':undefined} aria-pressed={pane===id} disabled={busy} onClick={()=>void selectPane(id)}><MovieGlyph name={icon}/><span>{label}</span></button>)}</React.Fragment>)}
+      ] as const).map(([heading,items])=><React.Fragment key={heading}><span className="tsugi-rail-label">{heading}</span>{items.map(([id,label,icon])=><button key={id} type="button" className="tsugi-watch-nav-item" title={label} aria-label={label} aria-current={pane===id?'page':undefined} aria-pressed={pane===id} disabled={busy} onClick={()=>void selectPane(id)}><RailGlyph name={icon}/><span>{label}</span></button>)}</React.Fragment>)}
       </nav>
     </TsugiRail>}
     <div className={workspace?'tsugi-watch-content':'contents'} data-watch-settings={workspace&&inSettings||undefined} hidden={hubChooser}>

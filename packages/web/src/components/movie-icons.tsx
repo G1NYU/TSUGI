@@ -43,3 +43,25 @@ export const MovieIcons={
   anime:glyph('anime'),addons:glyph('addons'),stremio:glyph('stremio'),nuvio:glyph('nuvio'),
   switch:glyph('switch'),back:glyph('back'),forward:glyph('forward'),
 };
+
+/** Outline navigation set reconstructed from the approved TSUGI sidebar.
+ * Keep filled MovieGlyph artwork actions outside the rail unchanged. */
+const railShapes = {
+  home:'M2.8 11 12 3l9.2 8M5 9.3V20h5v-6h4v6h5V9.3M16 5V3h3v4',
+  discover:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm4.5 4.5-2.4 6.6-6.6 2.4 2.4-6.6Z',
+  anime:'M3 21h18M5.5 21V5.5L14 2v19M14 5h4.5v16M10.5 11v2M3 18h2.5',
+  calendar:'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7 3v4m10-4v4M3 10h18M7 14h.01M12 14h.01M17 14h.01M7 17h.01M12 17h.01',
+  tv:'M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4Z',
+  heart:'M20.4 6.3a4.8 4.8 0 0 0-6.8 0L12 8l-1.6-1.7a4.8 4.8 0 0 0-6.8 6.8L12 21l8.4-7.9a4.8 4.8 0 0 0 0-6.8Z',
+  list:'M3 6h13M3 12h9M3 18h9M16 11v8l6-4Z',
+  history:'M3 12a9 9 0 1 0 2.7-6.4L3 8M3 3v5h5M12 7v5l3.5 2',
+  grid:'M8 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6Zm8 0a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM8 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6Zm8 0a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
+  settings:'M9 3h6l.6 2.7 2 .9 2.4-.8 2 3.5-1.9 2v2.4l1.9 2-2 3.5-2.4-.8-2 .9L15 22H9l-.6-2.7-2-.9-2.4.8-2-3.5 1.9-2v-2.4L2 9.3l2-3.5 2.4.8 2-.9ZM12 9a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z',
+  search:'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Zm5 11.5L21 21',
+  people:'M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM4 21v-1a8 8 0 0 1 16 0v1',
+  switch:'M9 9l3-3 3 3M9 15l3 3 3-3',
+} as const;
+export type RailGlyphName=keyof typeof railShapes;
+export function RailGlyph({name,...props}:SVGProps<SVGSVGElement>&{name:RailGlyphName}){
+  return <svg {...props} data-rail-glyph={name} aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={railShapes[name]}/>{name==='tv'&&<path d="m10 8 6 4-6 4Z" fill="currentColor" stroke="none"/>}</svg>;
+}
