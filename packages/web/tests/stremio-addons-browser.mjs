@@ -795,7 +795,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     const compactSearch=await assertWatchRailChrome('Search movies & series','Refresh catalogues');
     const compactProfile=watch.locator('[data-ui="watch-profile-badge"]');
     assert.ok(await compactProfile.isVisible(),'compact rail retains the accessible profile action');
-    assert.equal(await compactProfile.locator('span:last-child').evaluate(el=>getComputedStyle(el).display),'none','compact rail does not show a clipped profile name');
+    assert.equal(await compactProfile.locator(':scope > span:last-child').evaluate(el=>getComputedStyle(el).display),'none','compact rail does not show a clipped profile name');
     await compactSearch.click();
     const compactDialog=page.getByRole('dialog',{name:'Search titles',exact:true});
     await compactDialog.waitFor();
@@ -2109,7 +2109,9 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await watch.locator('[data-ui="watch-hub-picker"]').waitFor();
     assert.equal(await watch.locator('[data-ui="watch-profile-picker"]').count(),0);
     await watch.locator('[data-ui="watch-hub-picker"] [data-watch-destination="standalone"]').click();
-    await watch.getByRole('heading',{name:'Movies & TV',exact:true}).waitFor();
+    const firstLaunchHomeHeading=watch.locator('.tsugi-watch-home-topbar .tsugi-watch-heading-copy h3');
+    await firstLaunchHomeHeading.waitFor();
+    assert.equal(await firstLaunchHomeHeading.innerText(),'Movies & TV / Home','first-launch Watch opens the Home breadcrumb');
     // Search and refresh mount through portals after the hub opens.
     const rail=watch.locator('.tsugi-watch-shared-rail');
     await rail.locator('[data-ui="watch-rail-search"]').getByRole('button',{name:'Search movies & series',exact:true}).waitFor();

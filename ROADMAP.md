@@ -494,9 +494,9 @@ Next: complete cumulative CI; continue A1/A2 recovery and rollback, B3/B4/B5, C1
 
 ### I7a — Independent TMDB Home discovery (maintainer clarification, 2026-11-29)
 - [x] Correct shared MAL panel implicit translation IDs; original reader guard and web units passed in 46246727992 at 75d6abb; cumulative browser acceptance remains open (Anime geometry).
-- [ ] Add bounded, profile-scoped TMDB discovery feeds independent of installed addon catalogues; keep protected credentials, genuine landscape artwork and exact metadata identities.
-- [ ] Render large cinematic discovery sections by default in Movies & TV Home; retain normal portrait Stremio/addon catalogue rows below, provider order, pagination and search.
-- [ ] Add persisted per-profile Home section order and visibility controls, including restore defaults; no mutation of addon enablement, catalogue order within sources, or playback source priority.
+- [x] Add bounded, profile-scoped TMDB discovery feeds independent of installed addon catalogues; keep protected credentials, genuine landscape artwork and exact metadata identities.
+- [x] Render large cinematic discovery sections by default in Movies & TV Home; retain normal portrait Stremio/addon catalogue rows below, provider order, pagination and search.
+- [x] Add persisted per-profile Home section order and visibility controls, including restore defaults; no mutation of addon enablement, catalogue order within sources, or playback source priority.
 - [ ] Validate default/empty/no-addon/offline TMDB states, exact title-to-source flow, independent settings and profile switching/restart, keyboard and compact layouts; capture Home and Anime and complete Windows review before packaging.
 
 Implementation candidates: `37892fd`, `a87a64f`, `8029ac1`. Profile-local Home preferences, native TMDB popular feeds and independent spotlight sections are implemented in source; retain unchecked acceptance until cumulative CI and rendered/live review. No package/release marker.
@@ -506,3 +506,5 @@ I7a evidence at `61db388`: native Windows, 483/483 web tests, lint/typecheck/bui
 I7a subsequent evidence: run 46247938484 passed healthy TMDB hero, original addon fallback and recovery plus playback/source/episode navigation; 483/483 web tests and Windows native passed. Browser stopped on the related-card IMG-only assertion. Preserve actual pixel verification with the existing canvas-aware helper, check compact desktop arrows and persisted profile isolation, then rerun cumulative browser and I6/I7 captures. No release.
 
 Run 46248384784: native and 484 web unit tests passed; compact Customize and Home arrows at 1600/1024 passed. Synchronize the 720px test with the actual carousel return/resize state; no new production modification. Keep remaining browser/Anime acceptance open.
+
+Run [46248659677](https://github.com/G1NYU/TSUGI/actions/runs/46248659677) verified the three implementation items in source, unit/native and browser fixtures: all three widths, independent no-addon discovery, fallback/recovery, related artwork, exact source routing, and Anime geometry/discovery. Artifact 15305018810 contains rendered captures. Windows native/cache checks and 484 web tests passed. Later first-launch heading assertion stopped cumulative browser run; update its locator to the Home breadcrumb. Final cumulative browser and live/physical Windows review remain open, including actual restart and remaining tracker/import/settings flows. No packaging or release.
