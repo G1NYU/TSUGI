@@ -1,3 +1,7 @@
+### 2026-11-29 — Correct chooser full-bleed geometry measurement
+
+Run 46295952702 passed TypeScript, lint, web units and production web build. Browser stopped at the new chooser section-local scrollWidth check: the reference intentionally extends its header into the outer workspace padding. Reproduced that CSS geometry in local Chromium: section client 1510 / scroll 1555, root client/scroll 1600, header edges 0/1600, three equal-height cards. Measure the actual scroll container and explicit header edges, card bounds/equal heights, and footer containment instead. Retain strict overflow verification and capture the real chooser before assertions for diagnosis. No UI, workflow or unrelated test change. Restart cumulative package.
+
 ### 2026-11-29 — Production artwork URL repair
 
 Run 46295721897 passed TypeScript, ESLint and all web unit tests. Rsbuild's CSS loader attempted to resolve the public /design/launch/world-hero.webp URL as a source module. Supply the existing bundled public image via the component's CSS custom property, following the existing Watch artwork convention; keep the same design and local asset. No build config, lint or tests disabled. Restart cumulative build and capture actual screenshots.

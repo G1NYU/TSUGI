@@ -552,8 +552,17 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     assert.equal(await hubPicker.locator('[data-watch-destination="anime"]').getAttribute('aria-pressed'),'true');
     assert.ok(await hubPicker.isVisible(),'selecting artwork does not enter the hub prematurely');
     await hubPicker.locator('[data-watch-destination="standalone"]').click();
-    assert.ok(await hubPicker.evaluate(node=>{const cards=[...node.querySelectorAll('[data-watch-destination]')].map(c=>c.getBoundingClientRect());return cards.every(c=>Math.abs(c.top-cards[0].top)<2&&Math.abs(c.height-cards[0].height)<2)&&node.scrollWidth<=node.clientWidth+1;}),'three equal illustrated chooser cards without overflow');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-illustrated-hub-chooser.png'),animations:'disabled'});
+    const chooserLayout=await hubPicker.evaluate(node=>{
+      const root=node.closest('.tsugi-direct-watch'),bounds=root.getBoundingClientRect();
+      const left=bounds.left+root.clientLeft,right=left+root.clientWidth;
+      const cards=[...node.querySelectorAll('[data-watch-destination]')].map(c=>c.getBoundingClientRect().toJSON());
+      const header=node.querySelector('header').getBoundingClientRect().toJSON();
+      const footer=node.querySelector('footer').getBoundingClientRect().toJSON();
+      return {cards,header,footer,left,right,scroll:root.scrollWidth,client:root.clientWidth};
+    });
+    assert.ok(chooserLayout.cards.every(c=>Math.abs(c.top-chooserLayout.cards[0].top)<2&&Math.abs(c.height-chooserLayout.cards[0].height)<2&&c.left>=chooserLayout.left-1&&c.right<=chooserLayout.right+1),'equal illustrated chooser cards contained in the viewport: '+JSON.stringify(chooserLayout));
+    assert.ok(chooserLayout.scroll<=chooserLayout.client+1&&Math.abs(chooserLayout.header.left-chooserLayout.left)<=2&&Math.abs(chooserLayout.header.right-chooserLayout.right)<=2&&chooserLayout.footer.left>=chooserLayout.left-1&&chooserLayout.footer.right<=chooserLayout.right+1,'full-bleed chooser header and footer without actual workspace overflow: '+JSON.stringify(chooserLayout));
     await hubPicker.getByRole('button',{name:'Continue',exact:true}).click();
     const board=watch.locator('[data-ui="watch-catalogue-board"]');
     const film=board.locator('[data-ui="poster-card"][aria-label="Fixture cinema film"]');
