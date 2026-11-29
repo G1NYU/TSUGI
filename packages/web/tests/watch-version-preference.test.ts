@@ -35,6 +35,8 @@ describe('Watch preferred formats',()=>{
     const store=storage();
     store.map.set('tsugi-watch-preferred-version-v1:1','{bad');
     expect(readPreferredVersion(scope,store)).toBeNull();
+    expect(writePreferredVersion(scope,pref,store)).toBe(true);
+    expect(readPreferredVersion(scope,store)).toEqual(pref);
     expect(writePreferredVersion({...scope,itemId:'https://fixture.invalid/'},pref,store)).toBe(false);
     expect(writePreferredVersion(scope,pref,{...store,setItem:()=>{throw Error('quota');}})).toBe(false);
   });

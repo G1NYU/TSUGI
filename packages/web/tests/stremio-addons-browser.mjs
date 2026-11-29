@@ -1009,6 +1009,13 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await sizeFilter.selectOption('5-to-15');
     assert.equal(await groups.locator('[data-ui="version"]').filter({hasText:'Alternate HD fixture'}).getByRole('button',{name:'Play',exact:true}).count(),1);
     const formattedRow=groups.locator('[data-ui="version"]').filter({hasText:'Alternate HD fixture'});
+    await formattedRow.getByRole('button',{name:'Prefer format',exact:true}).click();
+    const preference=groups.locator('[data-ui="watch-preferred-version"]');
+    await preference.waitFor();
+    assert.match(await preference.innerText(),/1080p · HEVC/);
+    assert.equal(await formattedRow.getByRole('button',{name:'Prefer format',exact:true}).getAttribute('aria-pressed'),'true');
+    await preference.getByRole('button',{name:'Clear preference',exact:true}).click();
+    await preference.waitFor({state:'detached'});
     const formattedName=formattedRow.locator('[data-ui="version-name"]');
     const formattedDetail=formattedRow.locator('[data-ui="version-description"]');
     async function assertFormatterLayout(narrow){

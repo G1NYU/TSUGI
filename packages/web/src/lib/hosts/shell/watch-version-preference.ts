@@ -73,7 +73,8 @@ function readEntries(store:Store,key:string):Map<string,PreferredVersion>{
   const entries=new Map<string,PreferredVersion>();
   const raw=store.getItem(key);
   if(!raw||raw.length>65536)return entries;
-  const value:unknown=JSON.parse(raw);
+  let value:unknown;
+  try{value=JSON.parse(raw);}catch{return entries;}
   if(!Array.isArray(value)||value.length>128)return entries;
   for(const pair of value){
     if(!Array.isArray(pair)||pair.length!==2||typeof pair[0]!=='string'||pair[0].length>640)continue;
