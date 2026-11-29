@@ -70,12 +70,13 @@
 }
 :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-label:first-child { padding-top:3px; }
 :root[data-host='desktop'] .tsugi-desktop-rail :is(.tsugi-rail-local,.tsugi-rail-footer) > button[data-rail-primary='search'] {
+  display:flex; flex-wrap:nowrap; align-items:center; gap:8px; white-space:nowrap;
   min-height:42px; margin-block-end:8px; background:var(--tsugi-surface)!important;
   color:var(--tsugi-muted); font-size:13px; font-weight:500;
 }
 :root[data-host='desktop'] .tsugi-desktop-rail :is(.tsugi-rail-local,.tsugi-rail-footer) > button[data-rail-primary='search']:hover:not(:disabled) { background:var(--tsugi-panel)!important; color:var(--tsugi-ink); }
 :root[data-host='desktop'] .tsugi-desktop-rail [data-rail-primary='search'] > span { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-:root[data-host='desktop'] .tsugi-desktop-rail [data-rail-primary='search'] > kbd { margin-inline-start:auto; font:500 10px/1.2 var(--tsugi-font); color:var(--tsugi-muted); white-space:nowrap; flex:none; }
+:root[data-host='desktop'] .tsugi-desktop-rail [data-rail-primary='search'] > kbd { margin-inline-start:auto; font:500 10px/1.2 var(--tsugi-font); color:var(--tsugi-muted); white-space:nowrap; overflow-wrap:normal; word-break:normal; flex:0 0 auto; inline-size:max-content; }
 :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; padding:4px; border-radius:8px; background:transparent; }
 :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media > button { width:100%; height:34px; min-height:34px; border-radius:6px; }
 :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media > button[aria-current='page'] { background:color-mix(in srgb,var(--tsugi-accent) 15%,var(--tsugi-canvas)); color:var(--tsugi-accent); }
@@ -159,7 +160,7 @@
   :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-label { height:9px; padding:0; font-size:0; overflow:hidden; }
   :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-label:first-child { height:0; padding:0; }
   :root[data-host='desktop'] .tsugi-desktop-rail [data-rail-primary='search'] > :is(span,kbd) { display:none; }
-  :root[data-host='desktop'] .tsugi-desktop-rail :is(.tsugi-rail-local,.tsugi-rail-footer) > button[data-rail-primary='search'] { justify-content:center; padding:0; }
+  :root[data-host='desktop'] .tsugi-desktop-rail :is(.tsugi-rail-local,.tsugi-rail-footer) > button[data-rail-primary='search'] { justify-content:center; padding:0; gap:0; }
   :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-profile { flex-direction:column; }
   :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-profile > .tsugi-watch-profile-badge { flex:none; justify-content:center; padding:3px 0; }
   :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-profile-copy { display:none; }

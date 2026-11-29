@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
+import { assertPrimarySearchLine } from './shared-layout-browser.mjs';
 
 export async function verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 }, locale: 'en-GB', reducedMotion: 'reduce' });
@@ -92,6 +93,7 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     const sharedRail=sidebar().locator('[data-ui="tsugi-desktop-rail"][data-area="video"]');
     await sharedRail.waitFor({state:'visible'});
     assert.equal(await sharedRail.count(),1,'connected Movies uses the same desktop rail as other worlds');
+    await assertPrimarySearchLine(sharedRail.locator('[data-rail-primary="search"]'), 'Connected Movies');
     const menuNames = await sharedRail.locator('.tsugi-rail-local > button').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-name')));
     assert.deepEqual(menuNames.slice(0, 4), ['search', 'home', 'discover', 'anime-hub'], 'Search precedes the grouped movie destinations');
     assert.ok(!menuNames.some(name => ['music', 'read', 'vault', 'all-media'].includes(name)), 'Other media use the shared media switch, not duplicate local routes');

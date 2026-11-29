@@ -5,6 +5,22 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { assertBrushHeadingSpacing } from './brush-headings-browser.mjs';
 
+export async function assertPrimarySearchLine(search, area) {
+  assert.equal(await search.count(), 1, `${area}: one search control`);
+  assert.ok(await search.evaluate(node => {
+    const label = node.querySelector(':scope > span');
+    const hint = node.querySelector(':scope > kbd');
+    if (!label || !hint || label.textContent.trim() !== 'Search' || hint.textContent.trim() !== 'Ctrl K') return false;
+    if (innerWidth <= 760) return getComputedStyle(label).display === 'none' && getComputedStyle(hint).display === 'none';
+    const range = document.createRange();
+    range.selectNodeContents(hint);
+    const a = label.getBoundingClientRect(), b = hint.getBoundingClientRect(), c = node.getBoundingClientRect();
+    return getComputedStyle(hint).whiteSpace === 'nowrap' && range.getClientRects().length === 1 &&
+      Math.abs(a.top + a.height / 2 - b.top - b.height / 2) <= 2 &&
+      a.right <= b.left + 1 && b.right <= c.right + 1 && a.left >= c.left - 1;
+  }), `${area}: Search and Ctrl K fit on one line; compact rail stays icon-only`);
+}
+
 export async function assertUnframedGroups(groups, label, minimum = 1) {
   const sample = await groups.evaluateAll(nodes => nodes.map(node => {
     const style = getComputedStyle(node);
@@ -81,6 +97,7 @@ async function assertRailGeometry(page, scope, area) {
   if(await primary.count()){
     assert.equal(await primary.count(),1,`${area}: one primary search entry`);
     assert.equal(await primary.getAttribute('aria-keyshortcuts'),'Control+k Meta+k');
+    await assertPrimarySearchLine(primary, area);
     assert.ok(await primary.evaluate(node=>{const s=getComputedStyle(node);return s.backgroundColor!=='transparent'&&s.backgroundColor!=='rgba(0, 0, 0, 0)';}),`${area}: search has its own surface`);
   }
   assert.ok(await rail.locator('.tsugi-rail-label').count()>=2,`${area}: navigation has meaningful groups`);
@@ -259,6 +276,7 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     const books = page.locator('[data-page="books"]');
     await books.locator('.tsugi-reading-list-header').waitFor();
     await assertUnframedGroups(books.locator('.tsugi-reading-list-header'), 'Books library controls');
+    await assertPrimarySearchLine(books.locator('[data-rail-primary="search"]'), 'Books');
     await books.getByRole('button', { name: 'Manga', exact: true }).click();
     await read.waitFor({ state: 'visible' });
     await rail.getByRole('button', { name: 'App settings', exact: true }).click();

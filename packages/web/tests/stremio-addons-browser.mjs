@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
 import { mkdir,readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { assertPrimarySearchLine } from './shared-layout-browser.mjs';
 
 export function installStremioFixture(initializeStartup=true){
   if(window.top!==window)return;
@@ -637,6 +638,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       assert.equal(await search.locator('[data-movie-glyph="search"]').count(),1);
       assert.equal(await slot.locator('button').count(),1,'one scoped search action');
       assert.equal(await search.getAttribute('aria-keyshortcuts'),'Control+k Meta+k');
+      await assertPrimarySearchLine(search, 'Watch');
       assert.deepEqual(await rail.locator('[data-ui="watch-hub-navigation"] .tsugi-rail-label').allTextContents(),['Explore','Your library']);
       const utility=rail.locator('[data-ui="watch-rail-actions"]');
       if(refreshLabel){
