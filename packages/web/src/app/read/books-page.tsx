@@ -32,6 +32,7 @@ function bookDate(value: number | undefined) {
 export function BooksPage() {
   const actions = useDesktopArea();
   const picker = useRef<HTMLInputElement>(null);
+  const railSearchInput = useRef<HTMLInputElement>(null);
   const [books, setBooks] = useState<BookEntry[]>([]);
   const [active, setActive] = useState<{entry: BookEntry; file: File} | null>(null);
   const [details, setDetails] = useState<BookEntry | null>(null);
@@ -103,16 +104,16 @@ export function BooksPage() {
     (format === 'all' || book.format === format)).sort((a, b) => sort === 'title' ? a.title.localeCompare(b.title) : (b.lastReadAt || b.addedAt) - (a.lastReadAt || a.addedAt));
   function library() { setActive(null); setDetails(null); setConfirm(false); void refresh(); }
   return <main data-page="books" data-read-view={active ? 'book-reader' : details ? 'book-detail' : 'books'} className="tsugi-read-root tsugi-read-workspace yomi-workspace">
-    <TsugiRail area="read" disabled={busy} className="tsugi-reading-rail" mediaClassName="tsugi-read-media-header">
+    <TsugiRail area="read" disabled={busy} className="tsugi-reading-rail" mediaClassName="tsugi-read-media-header" utilities={<nav className="tsugi-rail-local" aria-label={t`Book tools`}><button type="button" title={t`Import books`} aria-label={t`Import books`} disabled={busy} onClick={() => picker.current?.click()}><BrushPlus aria-hidden/><Trans>Import books</Trans></button></nav>}>
       <nav className="tsugi-rail-local" aria-label={t`Reading sections`}>
-        <span className="tsugi-reading-rail-label"><Trans>Read</Trans></span>
+        {!active&&<button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" title={t`Search books`} aria-label={t`Search books`} disabled={busy} onClick={()=>railSearchInput.current?.focus()}><BrushSearch aria-hidden/><span><Trans>Search books</Trans></span><kbd aria-hidden="true">Ctrl K</kbd></button>}
+        <span className="tsugi-rail-label"><Trans>Read</Trans></span>
         {actions?.openManga && <button type="button" title={t`Manga`} aria-label={t`Manga`} disabled={busy} onClick={actions.openManga}><BrushGrid aria-hidden/><Trans>Manga</Trans></button>}
         <button type="button" title={t`Books`} aria-label={t`Books`} aria-current="page" onClick={library}><BrushBook aria-hidden/><Trans>Books</Trans></button>
-        <div className="tsugi-pixel-rule" aria-hidden="true"/>
-        <span className="tsugi-reading-rail-label"><Trans>Collection</Trans></span>
+        
+        <span className="tsugi-rail-label"><Trans>Collection</Trans></span>
         <button type="button" title={t`All books`} aria-label={t`All books`} disabled={busy} onClick={() => { library(); setFilter('all'); }}><BrushGrid aria-hidden/><Trans>All books</Trans></button>
         <button type="button" title={t`In progress`} aria-label={t`In progress`} disabled={busy} onClick={() => { library(); setFilter('reading'); }}><BrushHistory aria-hidden/><Trans>In progress</Trans></button>
-        <button type="button" title={t`Import books`} aria-label={t`Import books`} disabled={busy} onClick={() => picker.current?.click()}><BrushPlus aria-hidden/><Trans>Import books</Trans></button>
       </nav>
     </TsugiRail>
     <div className="tsugi-reading-content tsugi-books-content">
@@ -120,7 +121,7 @@ export function BooksPage() {
       {active ? <BookReader key={active.entry.id} {...active} onClose={library}/> : <>
         <header className="tsugi-reading-header">
           <div><p className="yomi-eyebrow"><Trans>Your reading space</Trans></p><h1><Trans>Books</Trans></h1>{loaded && <p className="tsugi-library-summary"><Trans>Saved titles</Trans> <strong>{books.length}</strong><span aria-hidden="true"> · </span><Trans>EPUB & PDF</Trans></p>}</div>
-          <label className="tsugi-reading-global"><BrushSearch aria-hidden/><input value={query} onChange={event => { setQuery(event.target.value); setDetails(null); }} aria-label={t`Search books`} placeholder={t`Search books`}/></label>
+          <label className="tsugi-reading-global"><BrushSearch aria-hidden/><input ref={railSearchInput} value={query} onChange={event => { setQuery(event.target.value); setDetails(null); }} aria-label={t`Search books`} placeholder={t`Search books`}/></label>
         </header>
         {!details && <LandscapeSpotlight designArea="read" localArtwork="/design/shared/hero-train.webp" title={continuing?.title || t`A room for words.`} eyebrow={continuing ? t`Continue reading` : t`Local books`} description={continuing ? t`${resumePercent}% read` : t`Keep your own EPUB and PDF collection available offline.`} actionLabel={continuing ? t`Resume reading` : t`Import books`} featuredKey={continuing?.id} featuredArtwork={continuing ? <BookCover book={continuing}/> : undefined} onNextFeatured={continuing && continuingBooks.length > 1 ? () => setSpotlightId(continuingBooks[(continuingBooks.indexOf(continuing) + 1) % continuingBooks.length].id) : undefined} onAction={() => continuing ? void open(continuing) : picker.current?.click()} disabled={busy || loading}/>}
         {loading && !busy && <p role="status" className="yomi-loading"><Trans>Loading your books…</Trans></p>}

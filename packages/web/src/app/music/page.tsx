@@ -87,6 +87,7 @@ export function MusicPage({
   const [connectError, setConnectError] = React.useState('');
   const [connecting, setConnecting] = React.useState(false);
   const [query, setQuery] = React.useState('');
+  const railSearchInput = React.useRef<HTMLInputElement>(null);
   const [searching, setSearching] = React.useState(false);
   const [searchError, setSearchError] = React.useState('');
   const [tracks, setTracks] = React.useState<EclipseTrack[]>([]);
@@ -1022,21 +1023,19 @@ export function MusicPage({
   const musicNavigation = (
     <nav className="tsugi-rail-local tsugi-music-navigation"
           aria-label={t`Music sections`}>
+          <button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" aria-label={t`Search`} title={t`Search`} aria-current={tab === 'search' ? 'page' : undefined} onClick={() => { setTab('search'); requestAnimationFrame(() => railSearchInput.current?.focus()); }}><BrushSearch /><span><Trans>Search</Trans></span><kbd aria-hidden="true">Ctrl K</kbd></button>
+          <span className="tsugi-rail-label"><Trans>Explore</Trans></span>
           <button type="button" aria-current={tab === 'discover' ? 'page' : undefined}
             title={t`Discover`} onClick={() => setTab('discover')}><BrushCompass /><Trans>Discover</Trans></button>
-          <button type="button" aria-current={tab === 'search' ? 'page' : undefined}
-            title={t`Search`} onClick={() => setTab('search')}><BrushSearch /><Trans>Search</Trans></button>
-          <span className="oto-rail-label"><Trans>Your music</Trans></span>
+          <span className="tsugi-rail-label"><Trans>Your library</Trans></span>
           <button type="button" aria-current={tab === 'library' && !['local', 'recent', SAVED_PLAYLIST_ID].includes(libraryView) ? 'page' : undefined}
             title={t`Library`} onClick={() => { setLibraryView('overview'); setTab('library'); }}><BrushMusicLibrary /><Trans>Library</Trans></button>
           <button type="button" aria-current={tab === 'library' && libraryView === SAVED_PLAYLIST_ID ? 'page' : undefined}
             title={t`Saved tracks`} onClick={() => { setLibraryView(SAVED_PLAYLIST_ID); setTab('library'); }}><BrushHeart /><Trans>Saved tracks</Trans></button>
           <button type="button" aria-current={tab === 'library' && libraryView === 'recent' ? 'page' : undefined}
             title={t`Recently played`} onClick={() => { setLibraryView('recent'); setTab('library'); }}><BrushHistory /><Trans>Recently played</Trans></button>
-          <span className="oto-rail-label"><Trans>Make it yours</Trans></span>
           <button type="button" aria-current={tab === 'library' && libraryView === 'local' ? 'page' : undefined}
             title={t`Local music`} onClick={() => { setLibraryView('local'); setTab('library'); }}><BrushFolder /><Trans>Local music</Trans></button>
-          <button type="button" className="tsugi-music-source-trigger" title={t`Music sources`} onClick={() => setSettingsOpen(true)}><BiPlug aria-hidden /><Trans>Music sources</Trans></button>
         </nav>
   );
 
@@ -1050,7 +1049,7 @@ export function MusicPage({
     </div>}
     <main data-page="music" data-music-view={tab} style={{ display: visible ? 'block' : 'none' }}
       className="tsugi-music-root tsugi-oto min-h-screen px-6 pb-36 pt-14 sm:px-[3vw]">
-      <TsugiRail area="music">{musicNavigation}</TsugiRail>
+      <TsugiRail area="music" utilities={<nav className="tsugi-rail-local" aria-label={t`Music tools`}><button type="button" className="tsugi-music-source-trigger" title={t`Music sources`} onClick={() => setSettingsOpen(true)}><BiPlug aria-hidden /><Trans>Music sources</Trans></button></nav>}>{musicNavigation}</TsugiRail>
       <div className="tsugi-music-workspace w-full">
         <header className="oto-topbar">
           <nav aria-label={t`Music location`} className="oto-breadcrumb">
@@ -1128,7 +1127,7 @@ export function MusicPage({
         {tab === 'search' && activeAddon && (
           <section aria-labelledby="music-workspace-heading" className="tsugi-music-search mb-10 space-y-4" data-empty={!query.trim() ? 'true' : undefined}>
             <form onSubmit={search} className="flex flex-col gap-3 sm:flex-row">
-              <input aria-label={t`Search music`} value={query} onChange={(e) => setQuery(e.target.value)}
+              <input ref={railSearchInput} aria-label={t`Search music`} value={query} onChange={(e) => setQuery(e.target.value)}
                 placeholder={t`Artist, album or track`}
                 className="min-w-0 flex-1 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm placeholder:text-[--muted] focus-visible:outline focus-visible:outline-2" />
               <button type="submit" disabled={searching || !query.trim()}
