@@ -458,3 +458,7 @@
   :root[data-host='desktop'] .tsugi-watch-settings-group>div{gap:2px}
   :root[data-host='desktop'] .tsugi-watch-settings-back{margin-inline-start:0}
 }
+
+/* Preserve the established compact profile form rather than inheriting the
+   wider settings content measure. */
+:root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] > .tsugi-watch-form-stack{width:min(100%,44rem);max-width:44rem;gap:20px}
