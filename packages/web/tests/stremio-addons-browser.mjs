@@ -2093,7 +2093,35 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
       const image=new Image();image.src=match[1];await image.decode();
       return {path:new URL(image.src).pathname,width:image.naturalWidth,height:image.naturalHeight};
     }),{path:'/design/launch/launch-purple.jpg',width:2048,height:1152});
+    await gate.getByRole('heading',{name:'Connect your TMDB account.',exact:true}).waitFor();
+    assert.equal(await gate.getAttribute('data-setup-stage'),'tmdb');
+    assert.equal(await gate.locator('.tsugi-required-masthead [data-ui="tsugi-brand"]').count(),1);
+    assert.deepEqual(await gate.locator('.tsugi-setup-benefits strong').allTextContents(),['Full metadata','High-quality artwork','Better recommendations']);
+    assert.equal(await gate.locator('.tsugi-required-steps li[aria-current="step"]').innerText(),'01 · TMDB');
+    assert.equal(await gate.getByLabel('TMDB v3 API key',{exact:true}).getAttribute('type'),'password');
+    assert.equal(await gate.getByRole('link',{name:'Get a TMDB API key',exact:true}).getAttribute('href'),'https://www.themoviedb.org/settings/api');
+    assert.ok(await gate.getByRole('button',{name:'Validate and save key',exact:true}).isDisabled());
+    const assertSetupGeometry=async(wide)=> {
+      const geometry=await gate.evaluate(node=>{
+        const r=node.getBoundingClientRect(),p=node.querySelector('.tsugi-required-panel').getBoundingClientRect(),a=node.querySelector('.tsugi-required-art'),art=a.getBoundingClientRect(),submit=node.querySelector('button[type="submit"]').getBoundingClientRect();
+        const masthead=node.querySelector('.tsugi-required-masthead').getBoundingClientRect(),win=document.querySelector('[data-ui="window-controls"]').getBoundingClientRect();
+        return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,client:node.clientWidth,scroll:node.scrollWidth,width:innerWidth,height:innerHeight,panel:p.toJSON(),art:art.toJSON(),submit:submit.toJSON(),masthead:masthead.toJSON(),windowControls:win.toJSON(),blur:getComputedStyle(a).filter,formFilter:getComputedStyle(node.querySelector('form')).filter,headerFilter:getComputedStyle(node.querySelector('.tsugi-required-masthead')).filter};
+      });
+      assert.ok(Math.abs(geometry.top)<=2&&Math.abs(geometry.left)<=2&&geometry.bottom>=geometry.height-1&&geometry.art.top<=0&&geometry.art.bottom>=geometry.bottom&&geometry.art.left<=geometry.left&&geometry.art.right>=geometry.right,'purple artwork fills actual viewport without bottom bar: '+JSON.stringify(geometry));
+      assert.equal(geometry.blur,'blur(28px)');
+      assert.equal(geometry.formFilter,'none');
+      assert.equal(geometry.headerFilter,'none');
+      assert.ok(geometry.panel.left>=geometry.left&&geometry.panel.right<=geometry.right+1&&geometry.panel.top>=geometry.windowControls.bottom&&geometry.scroll<=geometry.client+1,'setup panel contained and clear of window buttons');
+      if(wide)assert.ok(geometry.panel.left>=geometry.width*.42&&geometry.submit.bottom<=geometry.height-12,'reference right-aligned panel and reachable submit at desktop size: '+JSON.stringify(geometry));
+    };
+    await assertSetupGeometry(true);
     if(screenshotDir)await requiredSetup.screenshot({path:join(screenshotDir,'watch-purple-first-launch.png'),animations:'disabled'});
+    await requiredSetup.setViewportSize({width:480,height:640});
+    await assertSetupGeometry(false);
+    await gate.getByRole('button',{name:'Validate and save key',exact:true}).scrollIntoViewIfNeeded();
+    if(screenshotDir)await requiredSetup.screenshot({path:join(screenshotDir,'watch-tmdb-setup-compact.png'),animations:'disabled'});
+    await requiredSetup.setViewportSize({width:1440,height:900});
+    await requiredSetup.evaluate(()=>window.scrollTo(0,0));
     assert.equal(await requiredSetup.locator('[data-page="desktop-landing"]').count(),0);
     assert.equal(await requiredSetup.locator('[data-page="direct-watch"]').count(),0);
     await requiredSetup.keyboard.press('Escape');
@@ -2102,6 +2130,12 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await gate.getByRole('alert').waitFor();
     await gate.getByLabel('TMDB v3 API key',{exact:true}).fill('00000000000000000000000000000000');
     await gate.getByRole('button',{name:'Validate and save key',exact:true}).click();
+    await gate.getByLabel('Import provider',{exact:true}).waitFor();
+    assert.equal(await gate.getAttribute('data-setup-stage'),'sources');
+    assert.equal(await gate.locator('.tsugi-required-steps li[aria-current="step"]').innerText(),'02 · Streaming sources');
+    assert.equal(await gate.locator('.tsugi-required-steps li[data-complete]').count(),1);
+    assert.equal(await gate.locator('.tsugi-setup-benefits').count(),0);
+    if(screenshotDir)await requiredSetup.screenshot({path:join(screenshotDir,'watch-streaming-source-setup.png'),animations:'disabled'});
     await gate.getByLabel('Account email',{exact:true}).fill('fixture@example.org');
     await gate.getByLabel('Account password',{exact:true}).fill('synthetic-password');
     await gate.getByRole('button',{name:'Log in',exact:true}).click();

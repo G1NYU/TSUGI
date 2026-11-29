@@ -559,3 +559,19 @@ Feedback: Refract integration praised; retain it. AIOStreams addon convenience a
 - Require updated actual integrated captures and complete test installer before considering these corrections verified.
 
 **L1–L7 verification checkpoint:** [46297559201](https://github.com/G1NYU/TSUGI/actions/runs/46297559201) at 97f2ecc passed all automated browser, native and packaging checks. Reviewed actual CI captures (artifact 15324866212), verified portable archive 15324438844 and downloadable installer 15324862603, exact commit and EXE checksum. L6/L7 automated evidence complete; physical Windows/DPI/real-provider and taskbar acceptance plus explicit release approval remain open. See HANDOFF.md for exact hashes and limitations. No publication.
+
+
+### L8 — Live Windows screenshot corrections and restrained metadata accents (2026-11-29)
+
+- [x] Source: actual y=0 Welcome/Home/streaming chooser/Anime Overview artwork and native-control clearance; stronger 12px artwork-only card blur, 8px chooser panorama, independent 24px progressive Home lower-art blur; readable steps over bright artwork, inset personalization logo, remove duplicated resume play glyph, theme-aware secondary detail accents.
+- [ ] Verify the exact new captures and physical Windows/DPI behavior. The earlier 97f2ecc browser assertions stopped at the opaque title strip and did not establish actual window-edge fidelity.
+
+### L9 — Approved TMDB setup reference (2026-11-29)
+
+- [x] Source: retain supplied purple wallpaper, strongly blur only artwork (28px), cover full viewport including former bottom strip, top-left masthead, right-side gradient/glow configuration card, two readable setup steps, three benefit rows, protected API key form and original native validation. Keep settings form, errors, existing Stremio/Nuvio/AIOStreams choices and profile back flow functional.
+- [ ] Cumulative typecheck/lint/units/browser tests, actual rendered desktop/compact setup captures, physical Windows visual/provider acceptance, new test installer and independent artifact verification. No new artwork or public release.
+
+### M1 — Spotify account playlist import (requested, after UI test build)
+
+- [ ] Verify current official Spotify API registration, OAuth PKCE, permitted account/playlist scopes and development-mode access limitations; no password/cookie scraping, private client endpoints or Spotify audio extraction.
+- [ ] Implement reviewed playlist metadata import using the existing local Music library, retaining order, source matching, limits, skipped/unavailable entries and explicit consent. Playback uses existing authorized music sources. Verify token handling, pagination, rate limits, reconnect/disconnect and live eligible account. This feature is separate from L8/L9 and must not be claimed as included in the UI test installer.

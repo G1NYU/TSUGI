@@ -111,3 +111,17 @@
   .tsugi-required-steps{gap:12px}
   .tsugi-required-steps li+li::before{width:12px}
 }
+
+/* Fit the whole reference panel on ordinary 900px-tall desktop displays.
+ * Very short windows may scroll naturally rather than hiding the form. */
+@media(min-width:761px) and (max-height:960px){
+  .tsugi-required-setup{padding-block:72px 26px}
+  .tsugi-required-panel{gap:14px;padding:clamp(26px,2.8vw,42px)}
+  .tsugi-required-panel h2{font-size:clamp(30px,2.9vw,45px)}
+  .tsugi-required-steps{padding-block:4px 12px}
+  .tsugi-setup-benefits{gap:10px;padding-block:2px 14px}
+  .tsugi-setup-benefit-icon{width:42px;height:42px}
+  .tsugi-watch-key-form[data-illustrated]{gap:10px}
+  .tsugi-required-panel .tsugi-setup-key-field input{min-height:48px}
+  .tsugi-required-panel .tsugi-watch-key-form[data-illustrated]>button{min-height:50px}
+}
