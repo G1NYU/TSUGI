@@ -1,11 +1,13 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { CardContextMenu,type CardContextAction } from '@/components/media/card-context-menu';
+import type { CardContextAction } from '@/components/media/card-context-menu';
+import { PosterCard } from '@/components/media/cards';
+import { watchPosterSources } from '@/lib/watch-poster-pattern';
 import { loadAddonCatalog, type AddonSource, type CatalogPage } from '@/lib/hosts/shell/stremio';
 
 type Props={
-  profileId:number;sources:AddonSource[];busy:boolean;
+  profileId:number;posterPattern?:string;sources:AddonSource[];busy:boolean;
   run(work:()=>Promise<void>):Promise<void>;
   cardActions?(item:CatalogPage['items'][number]):CardContextAction[];
   openTitle(item:CatalogPage['items'][number],sourceId?:number):void;clearTitle():void;openAddons():void;
@@ -13,7 +15,7 @@ type Props={
 
 /** Catalogue names, required filters, order and pagination come from the
  * selected manifest. Never manufacture weekly rankings or anime IDs. */
-export function AnimeDiscovery({profileId,sources,busy,run,openTitle,clearTitle,openAddons,cardActions}:Props){
+export function AnimeDiscovery({profileId,posterPattern,sources,busy,run,openTitle,clearTitle,openAddons,cardActions}:Props){
   const [choice,setChoice]=React.useState('');
   const [filters,setFilters]=React.useState<Record<string,string>>({});
   const [page,setPage]=React.useState<CatalogPage|null>(null);
@@ -36,7 +38,7 @@ export function AnimeDiscovery({profileId,sources,busy,run,openTitle,clearTitle,
     else{seen.current.add(fingerprint);setPage(result);setRepeated(false);}
   }
   return <section className="tsugi-anime-discovery space-y-4" data-ui="anime-discover">
-    <h2><Trans id="Discover anime">Discover anime</Trans></h2>
+    <h2><Trans>Browse addon catalogues</Trans></h2>
     <p><Trans id="Browse real addon catalogues">Browse a catalogue from your enabled addons. Rankings, genres and seasonal selections depend on the catalogue; movie and series catalogues may contain non-anime titles.</Trans></p>
     {!catalogs.length?<div className="space-y-2"><p><Trans id="No enabled anime catalogues">No compatible catalogues are enabled.</Trans></p><button className="tsugi-read-action" disabled={busy} onClick={openAddons}><Trans id="Manage addons">Manage addons</Trans></button></div>:
       <form className="space-y-3" onSubmit={event=>{event.preventDefault();void run(()=>load(0));}}>
@@ -53,7 +55,7 @@ export function AnimeDiscovery({profileId,sources,busy,run,openTitle,clearTitle,
         <button className="tsugi-read-action" disabled={busy||!chosen||!valid}><Trans id="Load catalogue">Load catalogue</Trans></button>
       </form>}
     {page&&<><h3>{chosen?.catalog.name}</h3><p>{page.items.length} <Trans id="titles on this page">titles on this page</Trans></p>
-      <div className="tsugi-anime-grid">{page.items.map(item=><CardContextMenu key={item.id} title={item.name} disabled={busy} actions={cardActions?.(item)}><button type="button" className="tsugi-anime-title" disabled={busy} onClick={()=>openTitle(item,page.sourceId)}><strong>{item.name}</strong><small>{item.mediaType}</small></button></CardContextMenu>)}</div>
+      <div className="tsugi-anime-poster-grid">{page.items.map(item=><PosterCard key={item.id} title={item.name} image={watchPosterSources(item,posterPattern)} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item,page.sourceId)}/>)}</div>
       {!page.items.length&&<p><Trans id="No titles returned by this catalogue.">No titles returned by this catalogue.</Trans></p>}
       {repeated&&<p role="status"><Trans id="This source repeated a page. Pagination stopped.">This source repeated a page. Pagination stopped.</Trans></p>}
       {page.nextSkip!==null&&<button className="tsugi-read-action" disabled={busy} onClick={()=>void run(()=>load(page.nextSkip!))}><Trans id="Next page">Next page</Trans></button>}

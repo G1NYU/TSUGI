@@ -477,3 +477,11 @@ Next: complete cumulative CI; continue A1/A2 recovery and rollback, B3/B4/B5, C1
 - [ ] Verify Discover controls above mood tiles, Series/Anime two-tone progress and facts, episode hierarchy and stream-background blur in browser captures and Windows.
 - [ ] Integrate the new Anime Hub HTML after receiving and inspecting the actual reference; do not replace existing working hub with an invented substitute.
 - [ ] Continue visual polish and record evidence/remaining coverage before resuming G2–G6.
+
+
+### I6 — Premium Anime and shared Watch reference (2026-11-29)
+- [x] Read the new supplied Anime HTML; establish it as the governing reference for shared Watch geometry and retain extended heroes.
+- [ ] Verify redesigned Anime Overview, Discover, Seasonal, Schedule, library, tracker/import and settings in cumulative CI and rendered captures, including compact layouts and exact source/playback identity.
+- [ ] Verify shared Watch detail/actions and previous I5 visual corrections in Windows; inspect all equivalent screens and remove remaining reference drift.
+- [ ] Historical season archive and native AniList Watch import require separately verified provider/storage support; do not present sample prototype data as functional.
+- [ ] User visual acceptance before any new installer/public release; then resume remaining G-series work.

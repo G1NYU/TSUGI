@@ -3,13 +3,22 @@ import { watchPosterSources } from '@/lib/watch-poster-pattern';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { MediaRow } from '@/components/media/media-row';
-import { PosterCard } from '@/components/media/cards';
-import type { CardContextAction } from '@/components/media/card-context-menu';
+import { Artwork,PosterCard } from '@/components/media/cards';
+import { CardContextMenu,type CardContextAction } from '@/components/media/card-context-menu';
+import { MovieGlyph } from '@/components/movie-icons';
 import { publicAddonPoster, type CatalogPage } from '@/lib/hosts/shell/stremio';
 
 type Item=CatalogPage['items'][number];
+export type PublicAnimeItem=Item&{genres?:string[];format?:string;airing?:boolean;year?:number;season?:string;broadcast?:{day:string;time:string;timezone:string}};
+type Shared={posterPattern?:string;busy:boolean;openTitle(item:Item):void;cardActions?(item:Item):CardContextAction[]};
+type Overview={resume:React.ReactNode;openDiscover():void;openSeasonal():void;openSchedule():void};
+const uniqueItems=(items:PublicAnimeItem[])=>{
+  const byId=new Map<string,PublicAnimeItem>();
+  for(const item of items)if(!byId.has(item.id))byId.set(item.id,item);
+  return [...byId.values()];
+};
 type Feed='airing'|'popular'|'films'|'romance'|'upcoming';
-type FeedResult={items:Item[];expires:number};
+type FeedResult={items:PublicAnimeItem[];expires:number};
 const cache=new Map<Feed,FeedResult>();
 // eslint-disable-next-line lingui/no-unlocalized-strings -- External API rating enum.
 const safeRatings=new Set(['G - All Ages','PG - Children','PG-13 - Teens 13 or older','R - 17+ (violence & profanity)']);
@@ -24,7 +33,7 @@ function text(value:unknown,limit:number):string|undefined{
   return result&&result.length<=limit&&!Array.from(result).some(char=>{const code=char.charCodeAt(0);return code<32&&code!==9&&code!==10&&code!==13||code===127;})?result:undefined;
 }
 /** These are discovery identities, never guessed episode IDs or media URLs. */
-export function parsePublicAnime(value:unknown,films=false):Item[]{
+export function parsePublicAnime(value:unknown,films=false):PublicAnimeItem[]{
   const data=object(value).data;
   if(!Array.isArray(data)||data.length>25)throw new Error('anime-response');
   const seen=new Set<number>();
@@ -39,10 +48,17 @@ export function parsePublicAnime(value:unknown,films=false):Item[]{
     const description=text(item.synopsis,4096);
     seen.add(id);
     const malRating=typeof item.score==='number'&&Number.isFinite(item.score)&&item.score>0&&item.score<=10?item.score:undefined;
-    return [{id:'mal:'+id,mediaType:type==='Movie'?'movie':'series',name,malRating,...(poster?{poster}:{}),...(posterAlternatives.length?{posterAlternatives}:{}),...(description?{description}:{})}];
+    const genres=Array.isArray(item.genres)?[...new Set(item.genres.slice(0,20).map(genre=>text(object(genre).name,80)).filter((genre):genre is string=>!!genre))]:[];
+    const aired=object(item.aired),firstAir=object(object(aired.prop).from);
+    const rawYear=item.year??firstAir.year;
+    const year=typeof rawYear==='number'&&Number.isInteger(rawYear)&&rawYear>=1900&&rawYear<=2200?rawYear:undefined;
+    const season=typeof item.season==='string'&&['winter','spring','summer','fall'].includes(item.season)?item.season:undefined;
+    const broadcastInfo=object(item.broadcast),day=text(broadcastInfo.day,20),time=text(broadcastInfo.time,5),timezone=text(broadcastInfo.timezone,80);
+    const broadcast=day&&time&&timezone&&/^([01]\d|2[0-3]):[0-5]\d$/.test(time)?{day,time,timezone}:undefined;
+    return [{id:'mal:'+id,mediaType:type==='Movie'?'movie':'series',name,malRating,format:type,airing:typeof item.airing==='boolean'?item.airing:undefined,genres,year,season,broadcast,...(year?{releaseInfo:String(year)}:{}),...(poster?{poster}:{}),...(posterAlternatives.length?{posterAlternatives}:{}),...(description?{description}:{})}];
   });
 }
-async function load(feed:Feed,signal:AbortSignal):Promise<Item[]>{
+async function load(feed:Feed,signal:AbortSignal):Promise<PublicAnimeItem[]>{
   const hit=cache.get(feed);
   if(hit&&hit.expires>Date.now())return hit.items;
   const endpoint=feed==='airing'?'seasons/now?sfw=true&limit=25':feed==='popular'?'top/anime?filter=bypopularity&sfw=true&limit=25':feed==='films'?'top/anime?type=movie&sfw=true&limit=25':feed==='romance'?'anime?genres=22&order_by=score&sort=desc&sfw=true&limit=25':'seasons/upcoming?sfw=true&limit=25';
@@ -50,7 +66,7 @@ async function load(feed:Feed,signal:AbortSignal):Promise<Item[]>{
   if(!signal.aborted)cache.set(feed,{items,expires:Date.now()+600000});
   return items;
 }
-async function requestPublicAnime(endpoint:string,films:boolean,signal:AbortSignal):Promise<Item[]>{
+async function requestPublicAnime(endpoint:string,films:boolean,signal:AbortSignal):Promise<PublicAnimeItem[]>{
   const response=await fetch('https://api.tenrai.org/v1/'+endpoint,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.any([signal,AbortSignal.timeout(12000)])});
   if(!response.ok)throw new Error('anime-request');
   const raw=await response.text();
@@ -67,15 +83,75 @@ export function searchPublicAnime(query:string,films:boolean,signal:AbortSignal)
   if(films)params.set('type','movie');
   return requestPublicAnime('anime?'+params.toString(),films,signal);
 }
-export function PublicAnimeDiscovery({posterPattern,filmsOnly=false,seasonal=false,active,busy,openTitle,onFeatured,cardActions}:{posterPattern?:string;filmsOnly?:boolean;seasonal?:boolean;active:boolean;busy:boolean;openTitle(item:Item):void;onFeatured?(items:Item[]):void;cardActions?(item:Item):CardContextAction[]}){
-  const feeds:Feed[]=filmsOnly?['films']:seasonal?['airing','upcoming']:['airing','popular','films','romance','upcoming'];
-  const [rows,setRows]=React.useState<Partial<Record<Feed,Item[]>>>({});
+function PublicPoster({item,busy,posterPattern,openTitle,cardActions}:Shared&{item:PublicAnimeItem}){
+  return <PosterCard title={item.name} badge={item.malRating!==undefined?<><Trans>MAL</Trans> {item.malRating.toFixed(1)}</>:undefined} image={watchPosterSources(item,posterPattern)} subtitle={[item.year,item.genres?.[0]].filter(Boolean).join(' · ')||undefined} itemType={item.mediaType==='movie'?t`Movie`:t`Series`} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>;
+}
+function PublicMeta({item}:{item:PublicAnimeItem}){
+  return <div className="tsugi-discover-meta">{item.malRating!==undefined&&<span className="tsugi-discover-rating"><Trans>MAL</Trans> {item.malRating.toFixed(1)}</span>}{item.year&&<span>{item.year}</span>}{item.format&&<span>{item.format}</span>}{!!item.genres?.length&&<span>{item.genres.slice(0,2).join(' · ')}</span>}</div>;
+}
+function QueueAction({item,cardActions}:{item:PublicAnimeItem;cardActions?:Shared['cardActions']}){
+  const action=cardActions?.(item).find(entry=>entry.id==='queue');
+  return action?<button className="tsugi-discover-icon tsugi-discover-save" type="button" aria-pressed={action.selected} disabled={action.disabled} onClick={action.run} aria-label={action.label} title={action.label}><MovieGlyph name={action.selected?'list':'add'}/></button>:null;
+}
+function PublicFeature({item,index,count,label,busy,posterPattern,cardActions,openTitle,lead=false}:Shared&{item:PublicAnimeItem;index:number;count:number;label:string;lead?:boolean}){
+  return <article className="tsugi-discover-feature" data-lead={lead||undefined}>
+    <div className="tsugi-discover-art"><Artwork eager src={[item.background,...watchPosterSources(item,posterPattern)].filter((url):url is string=>!!url)} alt=""/></div>
+    <CardContextMenu title={item.name} actions={cardActions?.(item)} disabled={busy}><button type="button" className="tsugi-discover-feature-hit" disabled={busy} aria-label={item.name} onClick={()=>openTitle(item)}/></CardContextMenu>
+    <span className="tsugi-discover-edition">{label}</span><span className="tsugi-discover-number">{String(index+1).padStart(2,'0')} / {String(count).padStart(2,'0')}</span>
+    <div className="tsugi-discover-feature-copy"><PublicMeta item={item}/><h2>{item.name}</h2>{lead&&<>{item.description&&<p>{item.description}</p>}<div className="tsugi-discover-actions"><button className="tsugi-discover-button tsugi-discover-primary" type="button" disabled={busy} onClick={()=>openTitle(item)}><MovieGlyph name="tv"/><Trans>Anime details</Trans></button><QueueAction item={item} cardActions={cardActions}/></div></>}</div>
+  </article>;
+}
+function PublicTile({item,...shared}:Shared&{item:PublicAnimeItem}){
+  return <article className="tsugi-discover-tile">
+    <CardContextMenu title={item.name} actions={shared.cardActions?.(item)} disabled={shared.busy}>
+      <button type="button" className="tsugi-discover-tile-main" disabled={shared.busy} aria-label={item.name} onClick={()=>shared.openTitle(item)}>
+        <div className="tsugi-discover-tile-art"><div className="tsugi-discover-art"><Artwork src={[item.background,...watchPosterSources(item,shared.posterPattern)].filter((url):url is string=>!!url)} alt=""/></div>{item.airing&&<span className="tsugi-discover-edition"><Trans>Airing</Trans></span>}{item.malRating!==undefined&&<span className="tsugi-discover-score"><Trans>MAL</Trans> {item.malRating.toFixed(1)}</span>}</div>
+        <div className="tsugi-discover-tile-copy"><h3>{item.name}</h3><PublicMeta item={{...item,malRating:undefined}}/>{item.description&&<p>{item.description}</p>}</div>
+      </button>
+    </CardContextMenu><QueueAction item={item} cardActions={shared.cardActions}/>
+  </article>;
+}
+function AiringRows({items,schedule=false,...shared}:Shared&{items:PublicAnimeItem[];schedule?:boolean}){
+  return <div className="tsugi-anime-air-list" data-ui={schedule?'anime-schedule-rows':'anime-airing-rows'}>{items.map(item=><CardContextMenu key={item.id} title={item.name} actions={shared.cardActions?.(item)} disabled={shared.busy}><button className="tsugi-anime-air-row" type="button" aria-label={item.name} disabled={shared.busy} onClick={()=>shared.openTitle(item)}>
+    <span className="tsugi-anime-air-art"><Artwork eager src={watchPosterSources(item,shared.posterPattern)} alt=""/></span>
+    <span className="tsugi-anime-row-copy"><strong>{item.name}</strong><small>{schedule?(item.broadcast?[item.broadcast.day,item.broadcast.time,item.broadcast.timezone].join(' · '):t`Schedule not available`):[item.format,item.genres?.[0]].filter(Boolean).join(' · ')}</small></span>
+    {item.malRating!==undefined&&<span data-ui="poster-card-badge" className="tsugi-anime-row-score"><Trans>MAL</Trans> {item.malRating.toFixed(1)}</span>}
+    {!schedule&&item.airing&&<span className="tsugi-anime-air-badge"><Trans>Airing</Trans></span>}
+  </button></CardContextMenu>)}</div>;
+}
+function RankedAnime({items,onBrowse,...shared}:Shared&{items:PublicAnimeItem[];onBrowse():void}){
+  if(!items.length)return null;
+  return <section className="tsugi-anime-ranked" data-ui="anime-ranked"><header className="tsugi-discover-section-head"><h2><Trans>Popular anime</Trans></h2><button type="button" className="tsugi-watch-text-action" onClick={onBrowse}><Trans>View all</Trans><MovieGlyph name="forward"/></button></header>
+    <div className="tsugi-anime-rank-grid" data-count={Math.min(items.length,5)}>{items.slice(0,5).map((item,index)=><CardContextMenu key={item.id} title={item.name} actions={shared.cardActions?.(item)} disabled={shared.busy}><button type="button" aria-label={item.name} className="tsugi-anime-rank-card" data-rank={index+1} disabled={shared.busy} onClick={()=>shared.openTitle(item)}>
+      <div className="tsugi-anime-rank-art"><Artwork eager src={watchPosterSources(item,shared.posterPattern)} alt=""/></div><span className="tsugi-anime-rank-number" aria-hidden="true">{String(index+1).padStart(2,'0')}</span>{item.malRating!==undefined&&<span className="tsugi-anime-rank-score"><Trans>MAL</Trans> {item.malRating.toFixed(1)}</span>}<div className="tsugi-anime-rank-copy"><strong>{item.name}</strong><small>{[item.format,item.genres?.[0],item.year].filter(Boolean).join(' · ')}</small></div>
+    </button></CardContextMenu>)}</div>
+  </section>;
+}
+function seasonTitle(item?:PublicAnimeItem){
+  if(!item?.year||!item.season)return t`Current season`;
+  const season=item.season==='winter'?t`Winter`:item.season==='spring'?t`Spring`:item.season==='summer'?t`Summer`:t`Fall`;
+  const year=item.year;
+  return t`${season} ${year}`;
+}
+export function PublicAnimeDiscovery({posterPattern,filmsOnly=false,seasonal=false,active,busy,openTitle,onFeatured,cardActions,overview,schedule=false}:{posterPattern?:string;filmsOnly?:boolean;seasonal?:boolean;active:boolean;busy:boolean;openTitle(item:Item):void;onFeatured?(items:PublicAnimeItem[]):void;cardActions?(item:Item):CardContextAction[];overview?:Overview;schedule?:boolean}){
+  const feeds:Feed[]=filmsOnly?['films']:schedule?['airing']:seasonal?['airing','upcoming']:['airing','popular','films','romance','upcoming'];
+  const [rows,setRows]=React.useState<Partial<Record<Feed,PublicAnimeItem[]>>>({});
   const [errors,setErrors]=React.useState<Feed[]>([]);
   const [retry,setRetry]=React.useState(0);
+  const [genre,setGenre]=React.useState('');
+  const [sort,setSort]=React.useState<'provider'|'rating'|'newest'|'name'>('provider');
+  const [format,setFormat]=React.useState('');
+  const [status,setStatus]=React.useState<'all'|'airing'|'other'>('all');
+  const [layout,setLayout]=React.useState<'editorial'|'poster'>('editorial');
+  const [season,setSeason]=React.useState<'airing'|'upcoming'>('airing');
+  const [visible,setVisible]=React.useState(24);
+  const catalogueRef=React.useRef<HTMLElement>(null);
+  const focusCatalogue=React.useRef(false);
+  React.useEffect(()=>{setVisible(24);if(focusCatalogue.current){focusCatalogue.current=false;catalogueRef.current?.focus({preventScroll:true});catalogueRef.current?.scrollIntoView({block:'start'});}},[genre,sort,format,status,layout,season]);
   React.useEffect(()=>{
     if(!active)return;
     const controller=new AbortController();
-    const requested:Feed[]=filmsOnly?['films']:seasonal?['airing','upcoming']:['airing','popular','films','romance','upcoming'];
+    const requested:Feed[]=filmsOnly?['films']:schedule?['airing']:seasonal?['airing','upcoming']:['airing','popular','films','romance','upcoming'];
     void (async()=>{
       for(const feed of requested){
         if(controller.signal.aborted)return;
@@ -87,15 +163,60 @@ export function PublicAnimeDiscovery({posterPattern,filmsOnly=false,seasonal=fal
       }
     })();
     return()=>controller.abort();
-  },[active,filmsOnly,seasonal,retry]);
-  React.useEffect(()=>{if(active&&onFeatured&&rows.airing?.length)onFeatured(rows.airing.slice(0,4));},[active,onFeatured,rows.airing]);
-  return <section className="space-y-6" data-ui="anime-public-discovery">
-    {feeds.filter(feed=>rows[feed]?.length!==0).map(feed=><div key={feed}>
-      <MediaRow contained shape="poster" title={feed==='airing'?t`Airing now`:feed==='popular'?t`Popular anime`:feed==='films'?t`Anime films`:feed==='romance'?t`Romance anime`:t`Upcoming season`} loading={!rows[feed]&&!errors.includes(feed)}>
-        {rows[feed]?.map(item=><PosterCard key={item.id} title={item.name} badge={item.malRating!==undefined?<><Trans>MAL</Trans> {item.malRating.toFixed(1)}</>:undefined} image={watchPosterSources(item,posterPattern)} itemType={item.mediaType==='movie'?t`Movie`:t`Series`} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}
-      </MediaRow>
-      {errors.includes(feed)&&<p className="text-sm text-[--muted]"><Trans>Public anime catalogue unavailable.</Trans> <button type="button" className="tsugi-read-action" onClick={()=>{setErrors([]);setRetry(n=>n+1);}}><Trans>Retry</Trans></button></p>}
-    </div>)}
-    <p className="text-sm text-[--muted]"><Trans>Anime discovery by Tenrai / MyAnimeList. No account or addon is required to browse. Playback uses your connected sources.</Trans></p>
+  },[active,filmsOnly,seasonal,schedule,retry]);
+  React.useEffect(()=>{if(active&&onFeatured&&rows.airing!==undefined)onFeatured(rows.airing.slice(0,4));},[active,onFeatured,rows.airing]);
+  const shared={posterPattern,busy,openTitle,cardActions};
+  const pool=uniqueItems((seasonal?[season]:feeds).flatMap(feed=>rows[feed]??[]));
+  const genres=[...new Set(pool.flatMap(item=>item.genres??[]))].sort((a,b)=>a.localeCompare(b));
+  const formatsAvailable=[...new Set(pool.flatMap(item=>item.format?[item.format]:[]))];
+  const results=pool.filter(item=>(!genre||item.genres?.includes(genre))&&(!format||item.format===format)&&(status==='all'||(status==='airing'?item.airing===true:item.airing===false)));
+  if(sort==='rating')results.sort((a,b)=>(b.malRating??0)-(a.malRating??0));
+  else if(sort==='newest')results.sort((a,b)=>(b.year??0)-(a.year??0));
+  else if(sort==='name')results.sort((a,b)=>a.name.localeCompare(b.name));
+  const filtered=!!genre||!!format||status!=='all'||sort!=='provider';
+  const resultCount=results.length;
+  const knownAiring=pool.some(item=>item.airing!==undefined);
+  const pending=feeds.some(feed=>!rows[feed]&&!errors.includes(feed));
+  const editorial=uniqueItems([...(rows.airing??[]).slice(0,1),...(rows.upcoming??[]).slice(0,1),...(rows.romance??[]).slice(0,1),...(rows.popular??[]).slice(0,3)]).slice(0,3);
+  const seasonLabel=seasonTitle(rows.airing?.find(item=>item.season&&item.year));
+  const reset=()=>{setGenre('');setSort('provider');setFormat('');setStatus('all');};
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- exact provider genre identifiers, not translated filter values.
+  const moodOptions=[{genre:'Action',label:t`Adrenaline`,key:'action'},{genre:'Mystery',label:t`After hours`,key:'mystery'},{genre:'Drama',label:t`A quiet moment`,key:'drama'},{genre:'Fantasy',label:t`Other worlds`,key:'fantasy'}].flatMap(mood=>{const item=pool.find(row=>row.genres?.includes(mood.genre));return item?[{...mood,item}]:[];});
+  const controls=<div className="tsugi-discover-catalogue-actions" data-ui="anime-catalogue-controls">
+    <div className="tsugi-watch-filter-controls">
+      {!filmsOnly&&<select className="tsugi-menu-select" aria-label={t`Anime format`} value={format} onChange={e=>setFormat(e.target.value)}><option value=""><Trans>All formats</Trans></option>{formatsAvailable.map(value=><option value={value} key={value}>{value}</option>)}</select>}
+      {!seasonal&&<select className="tsugi-menu-select" aria-label={t`Anime status`} value={status} onChange={e=>setStatus(e.target.value as typeof status)}><option value="all"><Trans>All statuses</Trans></option><option value="airing"><Trans>Airing</Trans></option><option value="other"><Trans>Not airing</Trans></option></select>}
+      <select className="tsugi-menu-select" aria-label={t`Sort anime`} value={sort} onChange={e=>setSort(e.target.value as typeof sort)}><option value="provider"><Trans>Catalogue order</Trans></option><option value="rating"><Trans>Rating</Trans></option><option value="newest"><Trans>Newest</Trans></option><option value="name"><Trans>A–Z</Trans></option></select>
+    </div>
+    <div className="tsugi-watch-text-tabs" role="group" aria-label={t`Anime catalogue layout`}><button type="button" aria-pressed={layout==='editorial'} onClick={()=>setLayout('editorial')}><Trans>Editorial</Trans></button><button type="button" aria-pressed={layout==='poster'} onClick={()=>setLayout('poster')}><Trans>Posters</Trans></button></div>
+  </div>;
+  return <section className="tsugi-anime-public" data-ui="anime-public-discovery">
+    {overview?<><div className="tsugi-anime-front-middle">
+      {overview.resume}
+      <section className="tsugi-anime-air-zone"><header className="tsugi-discover-section-head"><h2><Trans>Airing now</Trans></h2><button type="button" className="tsugi-watch-text-action" onClick={overview.openSchedule}><Trans>Schedule</Trans><MovieGlyph name="forward"/></button></header>
+        <button type="button" className="tsugi-anime-season-cover" onClick={overview.openSeasonal} disabled={busy}>{rows.airing?.[0]&&<div className="tsugi-anime-season-art"><Artwork src={watchPosterSources(rows.airing[0],posterPattern)} alt=""/></div>}<span><small><Trans>Seasonal anime</Trans></small><strong>{seasonLabel}</strong></span><MovieGlyph name="forward"/></button>
+        {rows.airing?.length?<AiringRows items={rows.airing.slice(0,4)} {...shared}/>:<p className="tsugi-anime-empty" role="status">{errors.includes('airing')?<Trans>Public anime catalogue unavailable.</Trans>:rows.airing?<Trans>No airing titles returned.</Trans>:<Trans>Loading anime…</Trans>}</p>}
+      </section>
+    </div>
+    <RankedAnime items={rows.popular??[]} onBrowse={overview.openDiscover} {...shared}/>
+    {editorial.length>0&&<section className="tsugi-anime-editorial"><header className="tsugi-discover-section-head"><h2><Trans>Explore anime</Trans></h2><button type="button" className="tsugi-watch-text-action" onClick={overview.openDiscover}><Trans>View all</Trans><MovieGlyph name="forward"/></button></header><div className="tsugi-anime-editorial-grid" data-count={editorial.length}>{editorial.map((item,index)=><PublicFeature key={item.id} item={item} index={index} count={editorial.length} label={item.airing?t`Airing`:item.format??t`Anime`} {...shared}/>)}</div></section>}
+    {(['films','romance','upcoming'] as const).filter(feed=>rows[feed]?.length!==0).map(feed=><MediaRow key={feed} contained shape="poster" title={feed==='films'?t`Anime films`:feed==='romance'?t`Romance anime`:t`Upcoming season`} loading={!rows[feed]&&!errors.includes(feed)}>{rows[feed]?.map(item=><PublicPoster key={item.id} item={item} {...shared}/>)}</MediaRow>)}
+    </>:schedule?<><header className="tsugi-discover-intro"><h1><Trans>Airing schedule</Trans></h1></header><p className="tsugi-watch-muted"><Trans>Provider-reported broadcast times in their original time zones. These are not guaranteed stream release times.</Trans></p><AiringRows items={rows.airing??[]} schedule {...shared}/></>:<>
+      <header className="tsugi-discover-intro"><h1>{filmsOnly?t`Anime films`:seasonal?season==='airing'?seasonLabel:t`Upcoming season`:t`Discover anime`}</h1>{!seasonal&&<button className="tsugi-discover-button" type="button" disabled={busy||!results.length} onClick={()=>{const item=results[Math.floor(Math.random()*results.length)];if(item)openTitle(item);}}><MovieGlyph name="discover"/><Trans>Surprise me</Trans></button>}</header>
+      {!filmsOnly&&!seasonal&&!filtered&&editorial.length>0&&<section className="tsugi-discover-bento" data-ui="anime-discover-bento" data-count={editorial.length}>{editorial.map((item,index)=><PublicFeature key={item.id} item={item} index={index} count={editorial.length} lead={index===0} label={item.airing?t`Airing`:item.format??t`Anime`} {...shared}/>)}</section>}
+      {seasonal&&<div className="tsugi-anime-season-panel"><div className="tsugi-watch-text-tabs" role="group" aria-label={t`Anime season`}><button type="button" aria-pressed={season==='airing'} onClick={()=>{setSeason('airing');reset();}}><Trans>Current season</Trans></button><button type="button" aria-pressed={season==='upcoming'} onClick={()=>{setSeason('upcoming');reset();}}><Trans>Upcoming season</Trans></button></div>{controls}</div>}
+      {!seasonal&&<section className="tsugi-discover-moods"><header className="tsugi-discover-section-head tsugi-discover-browse-head">{!filmsOnly&&!filtered&&moodOptions.length>0&&<h2><Trans>Browse by mood</Trans></h2>}{controls}</header>{!filmsOnly&&!filtered&&moodOptions.length>0&&<div className="tsugi-discover-mood-grid">{moodOptions.map(({genre,label,key,item})=><button type="button" className="tsugi-discover-mood" key={key} data-mood={key} onClick={()=>{focusCatalogue.current=true;setGenre(genre);}}><div className="tsugi-discover-art"><Artwork src={watchPosterSources(item,posterPattern)} alt=""/></div><strong>{label}</strong><small>{genre}</small><MovieGlyph name="forward"/></button>)}</div>}</section>}
+      {seasonal&&<div className="tsugi-anime-stat-grid"><div><small><Trans>Anime in lineup</Trans></small><strong>{rows[season]?.length??'—'}</strong></div><div><small><Trans>Confirmed airing</Trans></small><strong>{knownAiring?pool.filter(item=>item.airing).length:'—'}</strong></div></div>}
+      <section ref={catalogueRef} tabIndex={-1} className="tsugi-discover-catalogue tsugi-anime-catalogue" data-ui="anime-catalogue">
+        <header className="tsugi-discover-section-head"><div className="tsugi-discover-catalogue-title"><h2>{seasonal?t`Season lineup`:t`Anime catalogue`}</h2><span className="tsugi-watch-muted" aria-live="polite"><Trans>{resultCount} titles</Trans></span></div>{filtered&&<button type="button" className="tsugi-watch-text-action" onClick={reset}><Trans>Clear filters</Trans></button>}</header>
+        {!!genres.length&&<nav className="tsugi-watch-text-tabs" aria-label={t`Anime genres`}><button type="button" aria-pressed={!genre} onClick={()=>setGenre('')}><Trans>All genres</Trans></button>{genres.map(value=><button key={value} type="button" aria-pressed={genre===value} onClick={()=>setGenre(value)}>{value}</button>)}</nav>}
+        <div className={layout==='poster'?'tsugi-anime-poster-grid':seasonal?'tsugi-anime-season-grid':'tsugi-anime-mosaic'} data-layout={layout}>{results.slice(0,visible).map(item=>layout==='poster'?<PublicPoster key={item.id} item={item} {...shared}/>:<PublicTile key={item.id} item={item} {...shared}/>)}</div>
+        {!results.length&&!pending&&<p className="tsugi-anime-empty"><Trans>No anime in this selection.</Trans></p>}
+        {visible<results.length&&<button type="button" className="tsugi-discover-button tsugi-discover-more" onClick={()=>setVisible(n=>n+24)}><Trans>Load more anime</Trans><MovieGlyph name="forward"/></button>}
+      </section>
+    </>}
+    {pending&&<p role="status" className="tsugi-watch-muted"><Trans>Loading anime catalogues…</Trans></p>}
+    {errors.length>0&&<p className="tsugi-watch-muted" role="status"><Trans>Some public anime catalogues are unavailable.</Trans> <button type="button" className="tsugi-watch-text-action" onClick={()=>{setErrors([]);setRetry(n=>n+1);}}><Trans>Retry</Trans></button></p>}
+    <p className="tsugi-watch-muted"><Trans>Anime discovery by Tenrai / MyAnimeList. No account or addon is required to browse. Playback uses your connected sources.</Trans></p>
   </section>;
 }

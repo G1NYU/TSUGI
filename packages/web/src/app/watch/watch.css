@@ -61,7 +61,7 @@
   }
   :root[data-host='desktop'] .tsugi-direct-watch .tsugi-anime-hub:not([hidden]) .tsugi-anime-hero{
     margin-inline:calc(-32px - var(--tsugi-page-gap,24px)) -32px;border-radius:0;
-    padding-inline:calc(32px + var(--tsugi-page-gap,24px)) 32px;min-height:clamp(330px,36vw,500px)
+    padding-inline:calc(32px + var(--tsugi-page-gap,24px)) 32px;min-height:clamp(420px,42vw,620px)
   }
 }
 @media(max-width:1023px){
