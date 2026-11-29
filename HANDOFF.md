@@ -1,3 +1,7 @@
+### 2026-11-29 — Setup wallpaper clipping refinement
+
+Before the cumulative browser job, isolated Chromium reproduced the new setup artwork's negative 32px inset contributing to the stage's scrollWidth (1472 vs 1440), despite overflow:hidden. Move overscan and blur to a pseudo-element inside an exactly viewport-sized clipped art layer. Keep the asset decoding assertion, stronger blur and strict root scrollWidth assertion; inspect the actual pseudo-element for the artwork/filter. No relaxation of geometry, source selection or security checks. Restart the requested test packaging at the corrected commit.
+
 ### 2026-11-29 — L8/L9 live Windows UI follow-up and requested TMDB configuration redesign
 
 Maintainer supplied six annotated installed-screen captures and the new TMDB setup reference. Recovered and reviewed the unpushed L8 source commits 1782ef5, 2d72c60, 54c22f6; the remaining issue was an actual opaque title border/padding rather than image size. The illustrated Home/Welcome/Watch chooser/Anime Overview now extend artwork to the window's top edge, with window drag/resize/close hit areas reserved. Strong 12px Home/chooser card blur, 8px chooser banner, 24px masked lower Home blur, legible step surface, inset personalization masthead and single resume play glyph. Selected-theme accent tint for secondary detail labels. No new artwork.

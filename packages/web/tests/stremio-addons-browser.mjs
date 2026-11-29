@@ -2088,7 +2088,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     const gate=requiredSetup.locator('[data-ui="watch-required-setup"]');
     await gate.getByLabel('TMDB v3 API key',{exact:true}).waitFor();
     assert.deepEqual(await gate.locator('.tsugi-required-art').evaluate(async node=>{
-      const match=getComputedStyle(node).backgroundImage.match(/url\(["']?([^"')]+)["']?\)/);
+      const match=getComputedStyle(node,'::before').backgroundImage.match(/url\(["']?([^"')]+)["']?\)/);
       if(!match)throw new Error('Missing setup artwork');
       const image=new Image();image.src=match[1];await image.decode();
       return {path:new URL(image.src).pathname,width:image.naturalWidth,height:image.naturalHeight};
@@ -2105,7 +2105,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
       const geometry=await gate.evaluate(node=>{
         const r=node.getBoundingClientRect(),p=node.querySelector('.tsugi-required-panel').getBoundingClientRect(),a=node.querySelector('.tsugi-required-art'),art=a.getBoundingClientRect(),submit=node.querySelector('button[type="submit"]').getBoundingClientRect();
         const masthead=node.querySelector('.tsugi-required-masthead').getBoundingClientRect(),win=document.querySelector('[data-ui="window-controls"]').getBoundingClientRect();
-        return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,client:node.clientWidth,scroll:node.scrollWidth,width:innerWidth,height:innerHeight,panel:p.toJSON(),art:art.toJSON(),submit:submit.toJSON(),masthead:masthead.toJSON(),windowControls:win.toJSON(),blur:getComputedStyle(a).filter,formFilter:getComputedStyle(node.querySelector('form')).filter,headerFilter:getComputedStyle(node.querySelector('.tsugi-required-masthead')).filter};
+        return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,client:node.clientWidth,scroll:node.scrollWidth,width:innerWidth,height:innerHeight,panel:p.toJSON(),art:art.toJSON(),submit:submit.toJSON(),masthead:masthead.toJSON(),windowControls:win.toJSON(),blur:getComputedStyle(a,'::before').filter,formFilter:getComputedStyle(node.querySelector('form')).filter,headerFilter:getComputedStyle(node.querySelector('.tsugi-required-masthead')).filter};
       });
       assert.ok(Math.abs(geometry.top)<=2&&Math.abs(geometry.left)<=2&&geometry.bottom>=geometry.height-1&&geometry.art.top<=0&&geometry.art.bottom>=geometry.bottom&&geometry.art.left<=geometry.left&&geometry.art.right>=geometry.right,'purple artwork fills actual viewport without bottom bar: '+JSON.stringify(geometry));
       assert.equal(geometry.blur,'blur(28px)');
