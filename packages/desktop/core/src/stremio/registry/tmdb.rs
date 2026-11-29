@@ -67,6 +67,20 @@ fn summary(row:&Value,kind:&str)->Option<Value>{
         "poster":image(&row["poster_path"],"w500"),"background":image(&row["backdrop_path"],"w1280"),"description":clean(&row["overview"],4096),
         "releaseInfo":date,"tmdbRating":rating(&row["vote_average"]),"identities":[tmdb_id(kind,id)]}))
 }
+// Independent fixed feeds: cinematic cards require genuine backdrops.
+fn popular_items(raw:&Value,media_type:&str)->Result<Value>{
+    let kind=match media_type{"movie"=>"movie","series"=>"tv",_=>return Err("invalid-resource")};
+    let rows=raw["results"].as_array().ok_or("tmdb-response")?;
+    let mut seen=std::collections::HashSet::new();
+    let items:Vec<_>=rows.iter().take(40).filter_map(|entry|{
+        if entry["media_type"].as_str().is_some_and(|value|value!=kind){return None;}
+        let id=number(&entry["id"])?;
+        let item=summary(entry,kind)?;
+        if !item["background"].is_string()||!seen.insert(id){return None;}
+        Some(item)
+    }).take(18).collect();
+    Ok(json!({"mediaType":media_type,"items":items}))
+}
 /// Keep recommendation order, omit self/duplicate/adult entries and entries
 /// without a valid portrait. Fall back to TMDB similar titles only if needed.
 fn related_titles(row:&Value,kind:&str,id:u64)->Vec<Value>{
@@ -168,6 +182,11 @@ impl Connection{
     fn request(&self,path:&str,query:&[(&str,String)])->Result<Value>{
         get(self.key.as_deref().ok_or("tmdb-auth")?,path,query)
     }
+    pub(super) fn popular(&self,media_type:&str)->Result<Value>{
+        let path=match media_type{"movie"=>"movie/popular","series"=>"tv/popular",_=>return Err("invalid-resource")};
+        let raw=self.request(path,&[])?;
+        popular_items(&raw,media_type)
+    }
     pub(super) fn search(&self,query:&str)->Result<Value>{
         let query=query.trim();
         if query.is_empty()||query.chars().count()>512||query.chars().any(char::is_control){return Err("invalid-resource");}
@@ -229,6 +248,29 @@ impl Connection{
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn popular_home_requires_real_backdrops_and_preserves_provider_order(){
+        let raw=json!({"results":[
+            {"id":9,"title":"First","backdrop_path":"/first.jpg"},
+            {"id":9,"title":"Duplicate","backdrop_path":"/dup.jpg"},
+            {"id":4,"title":"Portrait only","poster_path":"/poster.jpg"},
+            {"id":3,"title":"Private image","backdrop_path":"https://example.org/private.jpg"},
+            {"id":2,"title":"Adult","adult":true,"backdrop_path":"/adult.jpg"},
+            {"id":8,"title":"Wrong type","media_type":"tv","backdrop_path":"/wrong.jpg"},
+            {"id":7,"title":"Second","backdrop_path":"/second.jpg"}
+        ]});
+        let result=popular_items(&raw,"movie").unwrap();
+        assert_eq!(result["mediaType"],"movie");
+        let items=result["items"].as_array().unwrap();
+        assert_eq!(items.len(),2);
+        assert_eq!(items[0]["id"],"tmdb:movie:9");
+        assert_eq!(items[1]["background"],"https://image.tmdb.org/t/p/w1280/second.jpg");
+        assert!(popular_items(&raw,"anime").is_err());
+        assert!(popular_items(&json!({}),"movie").is_err());
+        let shows=popular_items(&json!({"results":[{"id":12,"name":"Show","backdrop_path":"/show.jpg"}]}),"series").unwrap();
+        assert_eq!(shows["items"][0]["id"],"tmdb:tv:12");
+        assert!(Connection::default().popular("series").is_err());
+    }
     #[test]
     fn watch_regions_preserve_country_and_mode_without_private_links(){
         let data=json!({"results":{"BE":{"link":"https://example.invalid/private?token=private-fixture","flatrate":[

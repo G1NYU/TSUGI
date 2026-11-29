@@ -104,6 +104,7 @@ pub enum Action {
     RefractSync,
     RefractWatchlist { media_type: String, item_id: String, add: bool },
     TmdbSearch { query:String },
+    TmdbPopular { media_type:String },
     TmdbTitle { media_type:String,item_id:String },
     TmdbSeason { tmdb_id:u64,season:u32 },
     TmdbWatchProviders { media_type:String,tmdb_id:u64 },
@@ -585,6 +586,7 @@ impl Worker {
                     return self.2.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::Catalog{source_id,media_type,catalog_id,extras}})).is_ok();
                 }
                 Action::TmdbSearch{query}=>return self.2.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbSearch{query}})).is_ok(),
+                Action::TmdbPopular{media_type}=>return self.2.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbPopular{media_type}})).is_ok(),
                 Action::TmdbTitle{media_type,item_id}=>return self.2.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbTitle{media_type,item_id}})).is_ok(),
                 Action::TmdbSeason{tmdb_id,season}=>return self.2.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbSeason{tmdb_id,season}})).is_ok(),
                 Action::TmdbWatchProviders{media_type,tmdb_id}=>return self.2.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbWatchProviders{media_type,tmdb_id}})).is_ok(),

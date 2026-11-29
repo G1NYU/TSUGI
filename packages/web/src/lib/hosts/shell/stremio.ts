@@ -47,7 +47,7 @@ type WatchCollectionAction={kind:'watch-collections'}|{kind:'watch-collection-se
 type WatchHistoryAction={kind:'watch-history'}|{kind:'watch-record';progress:WatchProgress;viewingId?:string}|({kind:'watch-remove'}&Pick<WatchProgress,'mediaType'|'itemId'|'videoId'>);
 type RefractAction={kind:'refract-threshold';percent:number|null}|{kind:'watch-complete';mediaType:string;itemId:string;videoId:string;updatedAt:number}|{kind:'refract-status'}|{kind:'refract-connect';key:string}|{kind:'refract-enable';enabled:boolean}|{kind:'refract-disconnect';discardPending:boolean}|{kind:'refract-sync'}|{kind:'refract-watchlist';mediaType:string;itemId:string;add:boolean};
 type MalAnimeAction={kind:'mal-anime-list'}|{kind:'mal-anime-import';entries:MalEntry[]}|{kind:'mal-anime-remove';malId:number}|{kind:'mal-anime-match';malId:number;sourceId:number;mediaType:string;itemId:string}|{kind:'mal-anime-unmatch';malId:number};
-type TmdbAction={kind:'tmdb-search';query:string}|{kind:'tmdb-title';mediaType:string;itemId:string}|{kind:'tmdb-season';tmdbId:number;season:number}|{kind:'tmdb-watch-providers';mediaType:string;tmdbId:number}|{kind:'tmdb-collection';collectionId:number;tmdbId:number};
+type TmdbAction={kind:'tmdb-search';query:string}|{kind:'tmdb-popular';mediaType:'movie'|'series'}|{kind:'tmdb-title';mediaType:string;itemId:string}|{kind:'tmdb-season';tmdbId:number;season:number}|{kind:'tmdb-watch-providers';mediaType:string;tmdbId:number}|{kind:'tmdb-collection';collectionId:number;tmdbId:number};
 type SetupAction={kind:'watch-setup-status'}|{kind:'tmdb-connect';key:string}|{kind:'tmdb-disconnect'};
 type Action = Mutation | CatalogAction | ImportAction | ItemAction | MdblistAction | SetupAction | TmdbAction | WatchCollectionAction | WatchHistoryAction | RefractAction | MalAnimeAction | { kind: 'list' } | { kind: 'review'; url: string } | { kind: 'cancel-review'; reviewId: number };
 export type RemoteAddonProfile={profileIndex:number;name:string;usesPrimaryAddons:boolean;locked:boolean};
@@ -248,6 +248,23 @@ function parseTmdbItem(value:unknown):MetadataItem{
 }
 function tmdbRating(value:unknown){return typeof value==='number'&&Number.isFinite(value)&&value>=0&&value<=10?value:undefined;}
 export async function searchTmdb(profileId:number,query:string){return array((await scoped(profileId,{kind:'tmdb-search',query})).items,60,parseTmdbItem);}
+/** Native Home feeds expose bounded, real backdrop items only. */
+export function parseTmdbPopular(value:unknown,mediaType:'movie'|'series'):MetadataItem[]{
+  const row=obj(value);
+  if(row.mediaType!==mediaType||!Array.isArray(row.items)||row.items.length>18)return fail();
+  const seen=new Set<string>();
+  return row.items.flatMap(value=>{
+    try{
+      const item=parseTmdbItem(value);
+      if(item.mediaType!==mediaType||!item.background?.startsWith('https://image.tmdb.org/t/p/w1280/')||seen.has(item.id))return [];
+      seen.add(item.id);
+      return [item];
+    }catch{return [];}
+  });
+}
+export async function loadTmdbPopular(profileId:number,mediaType:'movie'|'series'){
+  return parseTmdbPopular(await scoped(profileId,{kind:'tmdb-popular',mediaType}),mediaType);
+}
 export type TmdbCastMember={id:number;name:string;character?:string;portrait?:string};
 const tmdbCrewRoles=['director','writer','producer','cinematography','music','editor','creator'] as const;
 export type TmdbCrewRole=typeof tmdbCrewRoles[number];
