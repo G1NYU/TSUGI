@@ -52,7 +52,7 @@ import { WindowControls } from './components/shell/window-controls';
 import { InputSetup } from './components/shell/input-setup';
 import { CrashReportDialog } from './components/shell/crash-report';
 import { SplashEnd } from './lib/splash';
-import { DesktopAreaContext, initialDesktopArea, moviesEntryArea, readStartupArea, allowsMusicPlayback, type DesktopArea, type WatchEntryPane } from './lib/desktop-area';
+import { DesktopAreaContext, initialDesktopArea, moviesEntryArea, readStartupArea, allowsMusicPlayback, readStreamingDestination, saveStreamingDestination, readRememberedWatchProfile, saveRememberedWatchProfile, rememberedHub, validWatchProfile, type StreamingDestination, type DesktopArea, type WatchEntryPane } from './lib/desktop-area';
 import type { ResumeRow, ResumeTarget } from './lib/up-next';
 import { DesktopLandingPage } from './app/desktop-landing/page';
 import { DirectWatchPage } from './app/watch/page';
@@ -162,9 +162,10 @@ function StandaloneContent() {
   const reading = desktop && supportsReadingSection();
   const books = desktop && appBridge()?.platform === 'windows';
   const [readerReady, setReaderReady] = React.useState(supportsReading);
+  const [streamingDestination,setStreamingDestination]=React.useState<StreamingDestination|undefined>(()=>desktop?readStreamingDestination():undefined);
   const [area, setArea] = React.useState<DesktopArea>(() =>
     desktop&&appBridge()?.stremioAddons&&!hasCompletedIntroduction()?'welcome':
-      initialDesktopArea(desktop, !!currentServer(), reading || books, desktop ? readStartupArea() : 'auto')
+      initialDesktopArea(desktop, !!currentServer(), reading || books, desktop ? readStartupArea() : 'auto',streamingDestination,desktop&&!!appBridge()?.stremioAddons)
   );
   const [resumeTarget, setResumeTarget] = React.useState<ResumeTarget | null>(null);
   const [vaultComicTarget, setVaultComicTarget] = React.useState<{jobId:string} | null>(null);
@@ -189,16 +190,27 @@ function StandaloneContent() {
   const openVault = React.useCallback(() => { setResumeTarget(null); setVaultComicTarget(null); setVaultTrack(null); setArea('vault'); }, []);
   const openVaultMusic = React.useCallback((track: {id:string;title:string}) => { setResumeTarget(null); setVaultComicTarget(null); setVaultTrack(track); setArea('vault'); }, []);
   const openVideo = React.useCallback(() => { setResumeTarget(null); setVaultComicTarget(null); setReadVisited(false); setArea('video'); }, []);
-  // Watch is unmounted when another media section opens. Keep the confirmed
-  // selection in the enclosing session, not the transient Watch component.
-  const [initialWatchProfile,setInitialWatchProfile]=React.useState<number>();
-  const [watchPane,setWatchPane]=React.useState<WatchEntryPane>('hubs');
-  const [watchResumePane,setWatchResumePane]=React.useState<'hubs'|'home'|'anime'>('hubs');
+  // Restore only non-secret navigation choices. Native Watch still verifies
+  // the active profile and its required setup before revealing the hub.
+  const [initialWatchProfile,setInitialWatchProfile]=React.useState<number|undefined>(()=>desktop?readRememberedWatchProfile():undefined);
+  const [watchPane,setWatchPane]=React.useState<WatchEntryPane>(()=>rememberedHub(streamingDestination));
+  const [watchResumePane,setWatchResumePane]=React.useState<'hubs'|'home'|'anime'>(()=>rememberedHub(streamingDestination));
+  const confirmWatchProfile=React.useCallback((id:number|undefined)=>{setInitialWatchProfile(id);saveRememberedWatchProfile(id);},[]);
+  const confirmStreamingDestination=React.useCallback((destination:StreamingDestination)=>{
+    setStreamingDestination(destination);saveStreamingDestination(destination);
+  },[]);
+  const confirmHub=React.useCallback((pane:'home'|'anime')=>{
+    setWatchResumePane(pane);confirmStreamingDestination(pane);
+  },[confirmStreamingDestination]);
+  const openPreferredServer=React.useCallback(()=>{
+    if(base)confirmStreamingDestination('server');
+    openVideo();
+  },[base,confirmStreamingDestination,openVideo]);
   const openWatchPane=React.useCallback((pane:WatchEntryPane,profileId?:number)=>{if(profileId!==undefined)setInitialWatchProfile(profileId);setResumeTarget(null);setVaultComicTarget(null);setReadVisited(false);setWatchPane(pane);setArea('watch');},[]);
   const openMovies=React.useCallback((profileId?:number)=>{
-    if(moviesEntryArea(!!base,!!appBridge()?.stremioAddons)==='video')openVideo();
-    else openWatchPane(watchResumePane,typeof profileId==='number'&&Number.isSafeInteger(profileId)&&profileId>0?profileId:undefined);
-  },[base,openVideo,openWatchPane,watchResumePane]);
+    if(moviesEntryArea(!!base,!!appBridge()?.stremioAddons,streamingDestination)==='video')openPreferredServer();
+    else openWatchPane(watchResumePane,initialWatchProfile??validWatchProfile(profileId));
+  },[base,openPreferredServer,openWatchPane,watchResumePane,streamingDestination,initialWatchProfile]);
   const openServerSearch=React.useCallback((title:string)=>{openVideo();navigate(to.search(title));},[openVideo]);
   const openWelcome = React.useCallback(() => { setResumeTarget(null); setVaultComicTarget(null); setArea('welcome'); }, []);
   const openVideoDownloads = React.useCallback(() => { openVideo(); navigate(to.downloads); }, [openVideo]);
@@ -227,7 +239,8 @@ function StandaloneContent() {
     setLinked(null);
     setPicking(false);
     setBase(server.base);
-  }, []);
+    if(desktop&&appBridge()?.stremioAddons)confirmStreamingDestination('server');
+  }, [desktop,confirmStreamingDestination]);
   const leave = React.useCallback(() => {
     leaveServer();
     navigate(to.home, { replace: true });
@@ -322,7 +335,7 @@ function StandaloneContent() {
               <SplashEnd />
             </ServerInfoProvider>
           ) : desktop && area === 'watch' ? (
-            <ServerInfoProvider value={NO_SERVER_INFO}><DirectWatchPage openWelcome={openWelcome} openVideo={openVideo} initialPane={watchPane} initialProfileId={initialWatchProfile} onProfileSelected={setInitialWatchProfile} onHubSelected={setWatchResumePane} settingsOpen={globalSettings} /><SplashEnd /></ServerInfoProvider>
+            <ServerInfoProvider value={NO_SERVER_INFO}><DirectWatchPage openWelcome={openWelcome} openVideo={openPreferredServer} initialPane={watchPane} initialProfileId={initialWatchProfile} onProfileSelected={confirmWatchProfile} onHubSelected={confirmHub} settingsOpen={globalSettings} /><SplashEnd /></ServerInfoProvider>
           ) : desktop && area === 'read' && (reading || books) ? (
             <ServerInfoProvider value={NO_SERVER_INFO}>
               {readMode === 'books' ? <BooksPage /> : !readerReady && <ReadSetupPage openBooks={books ? openBooks : undefined} openWelcome={openWelcome} onReady={() => { setReaderReady(true); setReadVisited(true); }} />}

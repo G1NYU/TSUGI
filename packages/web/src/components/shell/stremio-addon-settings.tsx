@@ -72,7 +72,6 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   const [searchMount,setSearchMount]=React.useState<HTMLDivElement|null>(null);
   const [entered,setEntered]=React.useState(false);
   const [pane,setPane]=React.useState<WatchPane>(initialPane);
-  React.useEffect(()=>{if(entered&&(pane==='home'||pane==='anime'))onHubSelected?.(pane);},[entered,pane,onHubSelected]);
   const [creating,setCreating]=React.useState(false);
   const titleId=React.useId();
   const [profileState,setProfileState]=React.useState<ProfileState|null>(null);
@@ -84,6 +83,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   const [deleteId,setDeleteId]=React.useState(0);
   const [deleteName,setDeleteName]=React.useState('');
   const profileId=profileState?.activeProfileId;
+  React.useEffect(()=>{if(entered&&profileId!==undefined&&setupVerified===profileId&&(pane==='home'||pane==='anime'))onHubSelected?.(pane);},[entered,pane,profileId,setupVerified,onHubSelected]);
   const [posterRevision,setPosterRevision]=React.useState(0);
   const posterPattern=React.useMemo(()=>readPosterPattern(profileId),[profileId,posterRevision]);
   const activeProfile=profileState?.profiles.find(p=>p.profileId===profileId);
@@ -154,6 +154,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       if(!mounted.current)return;
       await reloadProfiles(state);
       if(mounted.current&&initialProfileId===state.activeProfileId){setEntered(true);onProfileSelected?.(state.activeProfileId);}
+      else if(mounted.current&&initialProfileId!==undefined)onProfileSelected?.(undefined);
     });
     return ()=>{mounted.current=false;stopStreams(true,false);const current=pending.current;pending.current=null;if(current)void cancelAddonReview(current.profileId,current.reviewId).catch(()=>{});};
   },[]);

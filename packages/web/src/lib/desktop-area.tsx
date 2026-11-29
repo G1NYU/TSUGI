@@ -53,21 +53,50 @@ export function saveStartupArea(value: StartupArea): void {
   if (isStartupArea(value)) storage.set(STARTUP_KEY,value);
 }
 
-/** Existing users keep their familiar streaming startup unless explicitly changed. */
+export type StreamingDestination = 'server' | 'home' | 'anime';
+const STREAMING_KEY = 'tsugi-streaming-destination-v1';
+const WATCH_PROFILE_KEY = 'tsugi-remembered-watch-profile-v1';
+export function validStreamingDestination(value:unknown):StreamingDestination|undefined {
+  return value==='server'||value==='home'||value==='anime'?value:undefined;
+}
+export function validWatchProfile(value:unknown):number|undefined {
+  return typeof value==='number'&&Number.isSafeInteger(value)&&value>0&&value<=0xffffffff?value:undefined;
+}
+export function readStreamingDestination(){return validStreamingDestination(storage.get<unknown>(STREAMING_KEY));}
+export function saveStreamingDestination(value:StreamingDestination){storage.set(STREAMING_KEY,value);}
+export function readRememberedWatchProfile(){return validWatchProfile(storage.get<unknown>(WATCH_PROFILE_KEY));}
+export function saveRememberedWatchProfile(value:number|undefined){
+  const id=validWatchProfile(value);
+  if(id!==undefined)storage.set(WATCH_PROFILE_KEY,id);else storage.remove(WATCH_PROFILE_KEY);
+}
+export function rememberedHub(destination:StreamingDestination|undefined):'hubs'|'home'|'anime' {
+  return destination==='home'||destination==='anime'?destination:'hubs';
+}
+
+/** Explicit startup preferences win; automatic startup restores a chosen streaming workspace. */
 export function initialDesktopArea(
   isDesktop: boolean,
   hasSavedServer: boolean,
   hasReadSection = false,
   preference: StartupArea = 'auto',
+  destination?:StreamingDestination,
+  supportsAddons=false,
 ): DesktopArea {
   if (!isDesktop) return 'video';
+  if(preference==='video')return moviesEntryArea(hasSavedServer,supportsAddons,destination);
   if (preference !== 'auto' && isStartupArea(preference) && (preference !== 'read' || hasReadSection)) return preference;
+  if(preference==='auto'&&destination){
+    if(supportsAddons&&(destination==='home'||destination==='anime'))return 'watch';
+    if(destination==='server'&&hasSavedServer)return 'video';
+  }
   return hasSavedServer && !hasReadSection ? 'video' : 'welcome';
 }
 
-/** Do not replace a configured server's proven Movies & TV workspace. */
-export function moviesEntryArea(hasSavedServer:boolean,supportsAddons:boolean):'video'|'watch' {
-  return hasSavedServer||!supportsAddons?'video':'watch';
+/** Prefer an explicitly chosen streaming workspace, without discarding saved servers. */
+export function moviesEntryArea(hasSavedServer:boolean,supportsAddons:boolean,destination?:StreamingDestination):'video'|'watch' {
+  if(!supportsAddons)return 'video';
+  if(destination==='home'||destination==='anime')return 'watch';
+  return hasSavedServer?'video':'watch';
 }
 
 /** Music is intentionally exclusive with the native video environment. */
