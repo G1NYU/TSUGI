@@ -384,6 +384,13 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     const movieImage=await readFile(new URL('../public/design/shared/hero-train.webp',import.meta.url));
     async function assertArtwork(card){
       await card.scrollIntoViewIfNeeded();
+      const image=card.locator('img[src]:not([src=""])');
+      await image.waitFor({state:'visible'});
+      assert.ok(await image.evaluate(async el=>{await el.decode();return el.naturalWidth>0&&el.naturalHeight>0;}),'actual artwork decodes');
+      await page.waitForFunction(el=>Number(getComputedStyle(el).opacity)>=0.95,await image.elementHandle());
+    }
+    async function assertRenderedArtwork(card){
+      await card.scrollIntoViewIfNeeded();
       // Artwork may paint a decoded ImageBitmap on a canvas before its
       // resized image is encoded. Test actual pixels, not the DOM tag.
       const handle=await card.elementHandle();
@@ -767,7 +774,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     const firstCount=await catalogue.locator('[data-ui="poster-card"]').count();
     await catalogue.getByRole('button',{name:'Load more series',exact:true}).click();
     assert.ok(await catalogue.locator('[data-ui="poster-card"]').count()>firstCount,'more entries available beyond the initial grid');
-    await assertArtwork(catalogue.locator('[data-ui="poster-card"]').first());
+    await assertRenderedArtwork(catalogue.locator('[data-ui="poster-card"]').first());
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-discover-posters.png'),animations:'disabled'});
     await page.setViewportSize({width:720,height:900});
     await catalogue.getByRole('button',{name:'Landscape',exact:true}).click();
