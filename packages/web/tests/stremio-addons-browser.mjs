@@ -389,6 +389,8 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     const heroImage=await readFile(new URL('../public/design/shared/hero-neon.webp',import.meta.url));
     const episodeImage=await readFile(new URL('../public/design/anime/art-train.webp',import.meta.url));
     const movieImage=await readFile(new URL('../public/design/shared/hero-train.webp',import.meta.url));
+    const spotlightImages=[heroImage,movieImage,await readFile(new URL('../public/design/watch/watch-hero.webp',import.meta.url)),await readFile(new URL('../public/design/watch/watch-movies.webp',import.meta.url))];
+    const spotlightImageIndex=new Map([[90008,0],[90022,1],[90060,2],[90061,3],[90025,1],[90021,2],[90062,3],[90063,0]]);
     async function assertArtwork(card){
       await card.scrollIntoViewIfNeeded();
       const image=card.locator('img[src]:not([src=""])');
@@ -430,8 +432,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       if(url===missingResumePoster){missingResumeRequests++;return route.fulfill({status:404,headers:{'access-control-allow-origin':'*'},body:''});}
       if(url===availableResumePoster)availableResumeRequests++;
       const spotlightId=/spotlight-([0-9]+)\.jpg$/.exec(url)?.[1];
-      const spotlightImages=[heroImage,movieImage,episodeImage,posterImage];
-      const body=spotlightId?spotlightImages[Number(spotlightId)%spotlightImages.length]:url.includes('episode')?episodeImage:url.includes('/w1280/')||url.includes('/w780/')?heroImage:url.includes('film')||url.includes('cinema')?movieImage:posterImage;
+      const body=spotlightId?spotlightImages[spotlightImageIndex.get(Number(spotlightId))??0]:url.includes('episode')?episodeImage:url.includes('/w1280/')||url.includes('/w780/')?heroImage:url.includes('film')||url.includes('cinema')?movieImage:posterImage;
       return route.fulfill({contentType:'image/webp',body,headers:{'access-control-allow-origin':'*'}});
     });
     await page.route('https://images.metahub.space/background/**',route=>{
@@ -1506,7 +1507,16 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     assert.equal(await related.locator('[data-ui="poster-card"]').count(),1,'related shelf excludes self, duplicate and malformed/wrong-kind entries');
     const relatedCard=related.getByRole('button',{name:'Related fixture series',exact:true});
     await relatedCard.scrollIntoViewIfNeeded();
-    await assertArtwork(relatedCard);
+    // Lazy artwork can remain a decoded canvas after the shared worker has
+    // painted it. Assert visible pixels, not its eventual HTML element type.
+    await assertRenderedArtwork(relatedCard).catch(async error=>{
+      const details=await relatedCard.evaluate(node=>[...node.querySelectorAll('img,canvas,[data-ui="artwork-fallback"]')].map(el=>{
+        const style=getComputedStyle(el),rect=el.getBoundingClientRect();
+        return {tag:el.tagName,kind:el.getAttribute('data-ui'),width:rect.width,height:rect.height,opacity:style.opacity,visibility:style.visibility};
+      }));
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-related-artwork-failure.png'),animations:'disabled'});
+      throw new Error('Related title artwork was not visibly rendered: '+JSON.stringify(details),{cause:error});
+    });
     await relatedCard.getByText('TMDB 7.7',{exact:true}).waitFor();
     assert.equal(await item.locator('[data-ui="watch-episode-grid"]').isVisible(),false,'recommendation tab hides the episode list');
     assert.equal(await item.locator('[data-ui="watch-detail-cast"]').isVisible(),false,'recommendation tab hides cast');
