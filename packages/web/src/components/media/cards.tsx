@@ -166,7 +166,7 @@ export function Artwork({
   }
   return (
     <>
-      {!eager && canShrink && plain !== current ? (
+      {!eager && canShrink && plain !== current && !current?.startsWith('http://tsugi-addon-art.localhost/poster/') ? (
         <ShrunkImage
           src={current}
           early={early?.src}

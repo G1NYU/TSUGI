@@ -142,7 +142,7 @@ export function WatchSetupGate({profileId,onReady,onBack}:{
           <span data-complete={state.status.accountProvider!==null||state.directReady||undefined}>02 · <Trans>Streaming sources</Trans></span>
         </div>
         {!state.status.tmdbConnected?<TmdbKeyForm profileId={state.profileId} busy={busy} run={run} onVerified={status=>{if(mounted.current)setState({...state,status});}}/>:!ready&&<div className="space-y-3" data-ui="watch-required-account">
-          <label><Trans>Import provider</Trans><select className="tsugi-menu-select w-full" value={provider} disabled={busy||importActive||!!(report?.retryImportId!==null&&report?.retryImportId!==undefined)} onChange={event=>{const value=event.target.value;if(value==='stremio'||value==='nuvio'||value==='aiostreams')setProvider(value);}}>
+          <label><Trans>Import provider</Trans><select className="tsugi-menu-select w-full" value={provider} disabled={busy||importActive||!!(report?.retryImportId!==null&&report?.retryImportId!==undefined)} onChange={event=>{const value=event.target.value;if(value==='stremio'||value==='nuvio'||value==='aiostreams'){setProvider(value);setReport(null);setAccepted(false);}}}>
             <option value="stremio"><Trans>Stremio</Trans></option><option value="nuvio"><Trans>Nuvio</Trans></option><option value="aiostreams"><Trans>AIOStreams</Trans></option>
           </select></label>
           {provider==='aiostreams'?<DirectAddonSetup key={state.profileId} profileId={state.profileId} busy={busy} run={run} onInstalled={sources=>{

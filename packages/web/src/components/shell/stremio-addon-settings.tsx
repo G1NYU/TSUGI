@@ -238,7 +238,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   function choose(next:typeof selection){setSelection(next);setFilters(new Map());clearPage();}
   function clearReview(){const previous=pending.current;pending.current=null;setReview(null);setUrl('');setConsent(false);return previous;}
   async function reloadProfiles(next?:ProfileState){
-    setSetupVerified(undefined);setProfileReady(false);setSources([]);choose(null);
+    setSetupVerified(undefined);setProfileReady(false);setProtectedPoster(null);setSources([]);choose(null);
     const result=next??await listAddonProfiles();
     if(!mounted.current)return;
     setProfileState(result);
@@ -609,7 +609,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       <TsugiBrand />
       <h3 id={titleId}><Trans>Who’s watching?</Trans></h3>
       <p><Trans>Choose your Watch profile. Your addons and source order are yours.</Trans></p>
-      {setupConnections&&<p><Trans>TMDB and a streaming account import are required. MyAnimeList, Refract and MDBList are optional.</Trans></p>}
+      {setupConnections&&<p><Trans>TMDB and a configured streaming source are required. MyAnimeList, Refract and MDBList are optional.</Trans></p>}
       {profileState&&<div className="tsugi-watch-profiles">
         {profileState.profiles.map(p=><button key={p.profileId} type="button" className="tsugi-watch-profile" data-profile-id={p.profileId} disabled={blocked} onClick={()=>void changeProfile({kind:'profile-switch',profileId:p.profileId},true)}>
           <WatchProfileAvatar profileId={p.profileId} name={p.name}/>
@@ -835,11 +835,11 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     </section>}
     {workspace&&pane==='history'&&historyActive&&profileReady&&profileId!==undefined&&<WatchHistory key={profileId} profileId={profileId} busy={busy} run={run} open={openHistory} removed={clearTitle}/>}
     {workspace&&(pane==='anime'||pane==='anime-import')&&profileReady&&profileId!==undefined&&<MalAnimeLibrary key={profileId+':'+pane} profileId={profileId} posterPattern={posterPattern} sources={sources} busy={busy} historyActive={pane==='anime'&&historyActive} setupOnly={!onPlay||pane==='anime-import'} detailOpen={!!title} searchMount={searchMount} collections={collections} run={run} cardActions={onPlay?cardActions:undefined} openTitle={(item,sourceId)=>void openTitle(item,sourceId)} openHistory={openHistory} clearTitle={clearTitle} openAddons={()=>void selectPane('addons')} openPlaybackSettings={onPlay?()=>void selectPane('playback'):undefined}/>}
-    {workspace&&pane==='artwork'&&profileReady&&profileId!==undefined&&<WatchPosterSettings key={profileId} configured={!!posterPattern} unavailable={!!nativePoster?.unavailable} onSave={async pattern=>{
+    {workspace&&pane==='artwork'&&profileReady&&profileId!==undefined&&(nativePoster?<WatchPosterSettings key={profileId} configured={!!posterPattern} unavailable={!!nativePoster?.unavailable} onSave={async pattern=>{
       const capability=await savePosterPattern(profileId,pattern);
       writePosterPattern(profileId,undefined);
-      if(mounted.current)setProtectedPoster(current=>current?.profileId===profileId||current===null?{profileId,capability}:current);
-    }}/>}
+      if(mounted.current)setProtectedPoster(current=>current?.profileId===profileId?{profileId,capability}:current);
+    }}/>:<p role="status"><Trans>Loading poster preference…</Trans></p>)}
     {workspace&&pane==='tmdb'&&profileReady&&profileId!==undefined&&<TmdbSettings key={profileId} profileId={profileId}/>}
     {workspace&&pane==='mdblist'&&profileReady&&profileId!==undefined&&<MdblistSettings key={profileId} profileId={profileId} openTitle={item=>void openTitle(item)}/>}
     {workspace&&pane==='refract'&&(historyActive||setupConnections)&&profileReady&&profileId!==undefined&&<RefractSettings key={profileId} profileId={profileId} busy={busy} run={run}/>}
