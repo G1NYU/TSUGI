@@ -2144,9 +2144,18 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     const rail=watch.locator('.tsugi-watch-shared-rail');
     await rail.locator('[data-ui="watch-rail-search"]').getByRole('button',{name:'Search movies & series',exact:true}).waitFor();
     await watch.locator('[data-ui="watch-catalogue-board"]').getByRole('button',{name:'Refresh catalogues',exact:true}).waitFor();
+    // The approved hierarchy separates primary search, browsing, utilities and the real profile.
     const watchGlyphs=await rail.locator('.tsugi-watch-nav [data-movie-glyph]').evaluateAll(nodes=>nodes.map(node=>({name:node.getAttribute('data-movie-glyph'),fill:node.getAttribute('fill'),stroke:node.getAttribute('stroke')})));
-    assert.deepEqual(watchGlyphs.map(g=>g.name),['home','discover','anime','calendar','tv','heart','list','history','settings','search','refresh','grid','people'],'shared rail preserves the original navigation and includes the calendar, continue watching, search and utility actions in order');
+    assert.deepEqual(watchGlyphs.map(g=>g.name),['search','home','discover','anime','calendar','tv','heart','list','history','grid','settings'],'primary search precedes discovery/library groups, with utilities last');
     assert.ok(watchGlyphs.every(g=>g.fill==='currentColor'&&g.stroke==='none'),'all navigation and utility icons use the same filled monochrome family');
+    const switchGlyph=rail.locator('.tsugi-rail-profile').getByRole('button',{name:'Switch profile',exact:true}).locator('[data-movie-glyph="people"]');
+    assert.equal(await switchGlyph.count(),1,'profile switch retains its own filled icon');
+    assert.equal(await switchGlyph.getAttribute('fill'),'currentColor');
+    assert.equal(await switchGlyph.getAttribute('stroke'),'none');
+    const refreshGlyph=watch.locator('[data-ui="watch-catalogue-board"]').getByRole('button',{name:'Refresh catalogues',exact:true}).locator('[data-movie-glyph="refresh"]');
+    assert.equal(await refreshGlyph.count(),1,'refresh remains reachable in the catalogue toolbar');
+    assert.equal(await refreshGlyph.getAttribute('fill'),'currentColor');
+    assert.equal(await refreshGlyph.getAttribute('stroke'),'none');
     async function watchSetting(name){
       const nav=watch.locator('[data-ui="watch-settings-navigation"]');
       if(!await nav.isVisible())await watch.locator('.tsugi-watch-nav').getByRole('button',{name:'Settings',exact:true}).click();
