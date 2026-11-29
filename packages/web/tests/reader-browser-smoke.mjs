@@ -354,12 +354,18 @@ try {
   const welcomeHero=landing.locator('[data-ui="tsugi-world-hero"] img');
   await welcomeHero.evaluate(image => image.decode());
   assert.equal(await welcomeHero.getAttribute('src'),'/design/launch/welcome-rain.webp');
-  assert.equal(await welcomeHero.evaluate(image=>getComputedStyle(image).filter),'blur(2px)','supplied rain wallpaper receives only the slight illustration finish');
+  assert.equal(await welcomeHero.evaluate(image=>getComputedStyle(image).filter),'blur(2px)','supplied rain wallpaper keeps its upper detail');
+  const assertHeroEdge=async()=>assert.ok(await landing.locator('.tsugi-world-hero').evaluate(hero=>{
+    const h=hero.getBoundingClientRect(),root=hero.closest('.tsugi-worlds').getBoundingClientRect(),top=hero.querySelector('header').getBoundingClientRect(),img=hero.querySelector('img').getBoundingClientRect(),blur=getComputedStyle(hero,'::after');
+    return Math.abs(h.top)<=2&&Math.abs(h.left-root.left)<=2&&Math.abs(h.right-root.right)<=2&&top.top>=40&&img.left<=h.left&&img.right>=h.right&&blur.filter==='blur(24px)'&&blur.maskImage.includes('linear-gradient')&&getComputedStyle(hero.querySelector('header')).filter==='none';
+  }),'Home and Welcome artwork reaches the actual window edges; bottom blur is separate from sharp controls');
+  await assertHeroEdge();
   assert.equal(await landing.locator('.tsugi-world-card').count(), 4);
   const welcomeArt=await landing.locator('.tsugi-world-hero img').evaluateAll(images=>Promise.all(images.map(async image=>{await image.decode();return image.getAttribute('src');})));
   assert.equal(welcomeArt.length,1);
   assert.equal(await landing.getByText('Your next world starts here.',{exact:true}).count(),0);
   const worldArtwork=landing.locator('.tsugi-world-card img');
+  assert.ok(await worldArtwork.evaluateAll(images=>images.length===4&&images.every(image=>getComputedStyle(image).filter.includes('blur(12px)'))),'all four first-welcome images use stronger blur');
   const expectedWorldArtwork=['video','music','read','vault'].map(area=>'/design/launch/world-'+area+'-redesign.webp');
   assert.deepEqual(await worldArtwork.evaluateAll(images=>Promise.all(images.map(async image=>{await image.decode();if(image.naturalWidth<300||image.naturalHeight<120)throw new Error('Invalid category artwork dimensions');return image.getAttribute('src');}))),expectedWorldArtwork);
   assert.ok(await landing.locator('.tsugi-world-card').evaluateAll(cards=>cards.every(card=>{
@@ -370,6 +376,10 @@ try {
   await landing.getByRole('button', { name: 'Make it yours', exact: true }).click();
   await onboarding.waitFor({ state: 'visible' });
   await onboarding.getByLabel('What should we call you?').fill('Fixture');
+  assert.ok(await onboarding.locator('.tsugi-intro-masthead').evaluate(node=>{
+    const h=node.getBoundingClientRect(),mark=node.querySelector('.tsugi-brand-wordmark').getBoundingClientRect();
+    return mark.left-h.left>=44&&mark.top-h.top>=8&&h.bottom-mark.bottom>=8;
+  }),'personalization masthead wordmark has breathing room on all sides');
   const favoriteMusic = onboarding.getByRole('button', { name: 'Music', exact: true });
   await favoriteMusic.click();
   assert.equal(await favoriteMusic.getAttribute('aria-pressed'), 'false');
@@ -398,6 +408,7 @@ try {
   await page.waitForFunction(() => document.documentElement.dataset.tsugiTheme === 'mocha' && document.documentElement.dataset.tsugiAccent === 'blue');
   assert.equal(await onboarding.isVisible(), false, 'onboarding does not reopen after completion');
   assert.equal(await landing.getAttribute('data-view'), 'home');
+  await assertHeroEdge();
   await landing.locator('.tsugi-world-grid').getByRole('button',{name:'Movies & TV',exact:true}).waitFor();
   assert.equal(await landing.locator('.tsugi-world-hero img').getAttribute('src'),'/design/launch/home-autumn.webp');
   assert.ok(!welcomeArt.includes(await landing.locator('.tsugi-world-hero img').getAttribute('src')),'distinct returning-home hero');
@@ -647,7 +658,10 @@ try {
   for(const label of ['Introduction','Up next','App settings'])assert.ok(await landing.locator('.tsugi-world-toolbar').getByRole('button',{name:label,exact:true}).isVisible());
   assert.ok(await landing.locator('[data-ui="home-continue-watching"]').isVisible(),'Home has a real resume destination even without saved history');
   const homeArtwork=landing.locator('.tsugi-world-card img');
-  assert.ok(await homeArtwork.evaluateAll(images=>images.length===4&&images.every(image=>getComputedStyle(image).filter.includes('blur(2px)'))),'all returning-home card artwork has only a slight blur');
+  assert.ok(await homeArtwork.evaluateAll(images=>images.length===4&&images.every(image=>getComputedStyle(image).filter.includes('blur(12px)'))),'all four returning-home images use the stronger artwork-only blur');
+  assert.equal(await landing.locator('.tsugi-world-resume-copy .tsugi-world-eyebrow svg').count(),0,'remove duplicate play symbol, preserve resume destination');
+  await assertHeroEdge();
+  assert.ok(await landing.locator('.tsugi-world-resume-copy .tsugi-world-eyebrow').evaluate(node=>getComputedStyle(node).color!==getComputedStyle(node.parentElement.querySelector('strong')).color),'secondary label uses a restrained accent tint');
   assert.ok(await landing.locator('.tsugi-world-card-copy,.tsugi-world-card-top').evaluateAll(nodes=>nodes.every(node=>getComputedStyle(node).filter==='none')),'category copy and icons stay sharp');
   assert.deepEqual(await homeArtwork.evaluateAll(images=>Promise.all(images.map(async image=>{await image.decode();return image.getAttribute('src');}))),expectedWorldArtwork,'each returning-home world has distinct dark artwork');
   assert.equal(await page.locator('html').getAttribute('class').then(value => value.includes('tsugi-desktop-boot')), true);

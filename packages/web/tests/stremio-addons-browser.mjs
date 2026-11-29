@@ -538,10 +538,17 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       const img=hubPicker.locator('[data-watch-destination="'+destination+'"] img');
       assert.equal(await img.getAttribute('src'),'/design/watch/chooser-'+asset+'.webp');
       await img.evaluate(node=>node.decode());
-      assert.equal(await img.evaluate(node=>getComputedStyle(node).filter),'blur(3px)');
+      assert.equal(await img.evaluate(node=>getComputedStyle(node).filter),'blur(12px)');
       assert.equal(await hubPicker.locator('[data-watch-destination="'+destination+'"] .tsugi-watch-destination-icon svg').evaluate(node=>getComputedStyle(node).filter),'none');
     }
-    assert.equal(await hubPicker.locator('header').evaluate(node=>getComputedStyle(node,'::before').filter),'blur(3px)');
+    assert.equal(await hubPicker.locator('header').evaluate(node=>getComputedStyle(node,'::before').filter),'blur(8px)');
+    assert.ok(await hubPicker.locator('.tsugi-watch-chooser-steps').evaluate(node=>{
+      const parse=s=>s.match(/[\d.]+/g).map(Number);
+      const bg=parse(getComputedStyle(node).backgroundColor);
+      const composite=bg.slice(0,3).map(c=>c*(bg[3]??1)+255*(1-(bg[3]??1)));
+      const lum=rgb=>rgb.reduce((sum,n,i)=>{const v=n/255;return sum+[.2126,.7152,.0722][i]*(v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4));},0);
+      return [...node.querySelectorAll('li')].every(li=>(lum(parse(getComputedStyle(li).color).slice(0,3))+.05)/(lum(composite)+.05)>=4.5&&getComputedStyle(li).filter==='none');
+    }),'all step labels remain readable even over a white moon');
     assert.equal(await hubPicker.locator('header').evaluate(node=>getComputedStyle(node).filter),'none');
     const banner=await hubPicker.locator('header').evaluate(node=>getComputedStyle(node).getPropertyValue('--tsugi-watch-art'));
     assert.ok(banner.includes('/design/watch/chooser-hero.webp'));
@@ -559,10 +566,10 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       const cards=[...node.querySelectorAll('[data-watch-destination]')].map(c=>c.getBoundingClientRect().toJSON());
       const header=node.querySelector('header').getBoundingClientRect().toJSON();
       const footer=node.querySelector('footer').getBoundingClientRect().toJSON();
-      return {cards,header,footer,left,right,scroll:root.scrollWidth,client:root.clientWidth};
+      return {cards,header,footer,left,right,scroll:root.scrollWidth,client:root.clientWidth,top:bounds.top,controlsTop:node.querySelector('.tsugi-watch-chooser-top').getBoundingClientRect().top};
     });
     assert.ok(chooserLayout.cards.every(c=>Math.abs(c.top-chooserLayout.cards[0].top)<2&&Math.abs(c.height-chooserLayout.cards[0].height)<2&&c.left>=chooserLayout.left-1&&c.right<=chooserLayout.right+1),'equal illustrated chooser cards contained in the viewport: '+JSON.stringify(chooserLayout));
-    assert.ok(chooserLayout.scroll<=chooserLayout.client+1&&Math.abs(chooserLayout.header.left-chooserLayout.left)<=2&&Math.abs(chooserLayout.header.right-chooserLayout.right)<=2&&chooserLayout.footer.left>=chooserLayout.left-1&&chooserLayout.footer.right<=chooserLayout.right+1,'full-bleed chooser header and footer without actual workspace overflow: '+JSON.stringify(chooserLayout));
+    assert.ok(chooserLayout.scroll<=chooserLayout.client+1&&Math.abs(chooserLayout.header.top)<=2&&chooserLayout.controlsTop>=40&&Math.abs(chooserLayout.header.left-chooserLayout.left)<=2&&Math.abs(chooserLayout.header.right-chooserLayout.right)<=2&&chooserLayout.footer.left>=chooserLayout.left-1&&chooserLayout.footer.right<=chooserLayout.right+1,'full-bleed chooser header and footer without actual workspace overflow: '+JSON.stringify(chooserLayout));
     await hubPicker.getByRole('button',{name:'Continue',exact:true}).click();
     const board=watch.locator('[data-ui="watch-catalogue-board"]');
     const film=board.locator('[data-ui="poster-card"][aria-label="Fixture cinema film"]');
@@ -1835,7 +1842,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       const h=hero.getBoundingClientRect(),top=header.getBoundingClientRect(),n=nav.getBoundingClientRect(),copy=hero.querySelector('.tsugi-anime-hero-copy').getBoundingClientRect();
       return {heroTop:h.top,stripBottom:bounds.top+root.clientTop,headerTop:top.top,headerBottom:top.bottom,navTop:n.top,navBottom:n.bottom,copyTop:copy.top,headerBackground:getComputedStyle(header).backgroundColor,heroBottom:h.bottom};
     });
-    assert.ok(Math.abs(extendedHero.heroTop-extendedHero.stripBottom)<=2&&extendedHero.heroTop<=extendedHero.headerTop&&extendedHero.headerBottom<=extendedHero.navTop+1&&extendedHero.copyTop>=extendedHero.navBottom&&extendedHero.heroBottom>extendedHero.copyTop&&extendedHero.headerBackground==='rgba(0, 0, 0, 0)','Anime overview artwork starts at the native strip and extends behind both sharp, non-overlapping chrome rows: '+JSON.stringify(extendedHero));
+    assert.ok(Math.abs(extendedHero.heroTop)<=2&&extendedHero.headerTop>=40&&extendedHero.heroTop<=extendedHero.headerTop&&extendedHero.headerBottom<=extendedHero.navTop+1&&extendedHero.copyTop>=extendedHero.navBottom&&extendedHero.heroBottom>extendedHero.copyTop&&extendedHero.headerBackground==='rgba(0, 0, 0, 0)','Anime overview artwork reaches the actual window top and extends behind both sharp, non-overlapping chrome rows: '+JSON.stringify(extendedHero));
     assert.ok(await animeSections.evaluate(node=>{const bar=node.getBoundingClientRect(),rail=document.querySelector('.tsugi-watch-shared-rail')?.getBoundingClientRect(),root=node.closest('.tsugi-direct-watch');return !!rail&&!!root&&Math.abs(bar.left-rail.right)<=2&&Math.abs(bar.right-(root.getBoundingClientRect().left+root.clientWidth))<=2;}),'Anime navigation reaches both workspace edges');
     assert.ok(await animeSections.locator('.tsugi-anime-nav-tabs button[aria-current="page"]').evaluate(node=>{const s=getComputedStyle(node);return s.borderBottomWidth==='0px'&&s.boxShadow==='none';}),'Anime section selection has no accent stripe or underline');
     await publicPoster.click({button:'right'});

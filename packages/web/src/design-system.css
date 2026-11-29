@@ -233,3 +233,17 @@
   :root[data-host='desktop'] .tsugi-desktop-rail :is(.tsugi-rail-local,.tsugi-rail-footer) > button[data-rail-primary='search'] {min-height:40px;}
   :root[data-host='desktop'] .tsugi-desktop-rail > .tsugi-rail-brand {justify-content:center;}
 }
+
+/* Details carry a quiet hint of the selected accent. Keep headings, body
+ * copy, control labels and independent warning/success states unchanged. */
+:root[data-host='desktop']{--tsugi-detail-ink:color-mix(in srgb,var(--tsugi-accent) 52%,var(--tsugi-ink))}
+:root[data-host='desktop'] .tsugi-worlds :is(.tsugi-world-eyebrow,.tsugi-world-detail,.tsugi-world-resume-copy small){
+  color:var(--tsugi-detail-ink)
+}
+:root[data-host='desktop'] .tsugi-watch-destinations .tsugi-watch-chooser-kicker,
+:root[data-host='desktop'] .tsugi-anime-hub :is(.tsugi-anime-row-score,.tsugi-anime-resume-time,.tsugi-anime-season-cover small),
+:root[data-host='desktop'] :is(.tsugi-vault-root,.tsugi-music-root,.tsugi-read-root) .tsugi-vault-overline,
+:root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-label,
+:root[data-host='desktop'] .tsugi-hub-details dt{
+  color:var(--tsugi-detail-ink)
+}
