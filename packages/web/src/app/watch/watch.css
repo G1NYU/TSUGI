@@ -128,3 +128,17 @@
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-home-topbar .tsugi-watch-heading-copy p{font-size:11px;color:var(--tsugi-muted)}
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-home-topbar .tsugi-watch-heading-copy h3>span{color:var(--tsugi-muted);margin-inline:3px}
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-home-topbar .tsugi-watch-header-brand{display:none}
+
+/* Extend the Anime navigation surface to the same edges as the artwork;
+ * preserve its content inset and avoid live backdrop sampling. */
+:root[data-host='desktop'] .tsugi-direct-watch .tsugi-anime-hub:not([hidden]) > .tsugi-anime-nav {
+  margin-inline:calc(-32px - var(--tsugi-page-gap,24px)) -32px;
+  padding-inline:calc(32px + var(--tsugi-page-gap,24px)) 32px;
+  background:var(--tsugi-canvas); border-radius:0; backdrop-filter:none;
+}
+@media(max-width:760px) {
+  :root[data-host='desktop'] .tsugi-direct-watch .tsugi-anime-hub:not([hidden]) > .tsugi-anime-nav {
+    margin-inline:calc(-16px - var(--tsugi-page-gap,14px)) -16px;
+    padding-inline:calc(16px + var(--tsugi-page-gap,14px)) 16px;
+  }
+}

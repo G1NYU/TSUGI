@@ -315,7 +315,8 @@
 .tsugi-home-featured .tsugi-watch-featured-copy>p{max-width:52ch;font-size:14px;line-height:1.55;color:var(--tsugi-ink);opacity:.88}
 .tsugi-home-featured .tsugi-watch-featured-meta{gap:8px 12px}
 .tsugi-home-featured .tsugi-watch-featured-actions{gap:8px;min-width:0}
-.tsugi-home-featured .tsugi-home-hero-primary,.tsugi-home-featured .tsugi-home-hero-secondary{min-height:42px;border:0;border-radius:5px;padding:10px 15px;font-size:13px;font-weight:650}
+.tsugi-home-featured .tsugi-home-hero-primary,.tsugi-home-featured .tsugi-home-hero-secondary{display:inline-flex;box-sizing:border-box;flex:0 0 auto;align-items:center;justify-content:center;align-self:center;height:44px;min-height:44px;max-width:100%;margin:0;border:0;border-radius:5px;padding:0 15px;font-size:13px;font-weight:650;line-height:1.2}
+.tsugi-home-featured .tsugi-watch-featured-actions>button>svg{width:16px;height:16px;flex:none}
 .tsugi-home-featured .tsugi-home-hero-primary{background:var(--tsugi-ink);color:var(--tsugi-canvas)}
 .tsugi-home-featured .tsugi-home-hero-primary:hover{filter:brightness(1.08);color:var(--tsugi-canvas)}
 .tsugi-home-featured .tsugi-home-hero-secondary{background:color-mix(in srgb,var(--tsugi-canvas) 78%,var(--tsugi-ink) 22%);color:var(--tsugi-ink)}
