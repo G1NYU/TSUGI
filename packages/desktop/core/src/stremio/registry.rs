@@ -112,6 +112,8 @@ pub enum Action {
     WatchSetupStatus,
     TmdbConnect { key: String },
     TmdbDisconnect,
+    PosterPatternStatus,
+    PosterPatternSave { pattern: Option<String> },
     MdblistStatus,
     MdblistConnect { key: String },
     MdblistDisconnect,
@@ -184,6 +186,7 @@ struct Registry {
     grant: Option<MediaGrant>,
     mdblist: mdblist::Connection,
     tmdb: tmdb::Connection,
+    poster_pattern: Option<super::artwork::Pattern>,
     account_provider: Option<accounts::Provider>,
     history: history::History,
     collections: collections::Collections,
@@ -400,6 +403,17 @@ impl Registry {
             Action::WatchSetupStatus=>Ok(self.setup_status()),
             Action::TmdbConnect{key}=>{self.tmdb.connect(key)?;Ok(self.setup_status())},
             Action::TmdbDisconnect=>{self.tmdb.disconnect();Ok(self.setup_status())},
+            Action::PosterPatternStatus=>{
+                let capability=match &self.poster_pattern{
+                    Some(pattern)=>Some(super::artwork::register_pattern(pattern).ok_or("profile-store")?),
+                    None=>None,
+                };
+                Ok(json!({"capability":capability}))
+            },
+            Action::PosterPatternSave{pattern}=>{
+                self.poster_pattern=match pattern{Some(raw)=>Some(super::artwork::Pattern::parse(&raw).ok_or("invalid-poster-pattern")?),None=>None};
+                Ok(json!({"configured":self.poster_pattern.is_some()}))
+            },
             Action::MdblistStatus=>Ok(self.mdblist.status()),
             Action::MdblistConnect{key}=>self.mdblist.connect(key),
             Action::MdblistDisconnect=>Ok(self.mdblist.disconnect()),
@@ -536,6 +550,7 @@ impl Worker {
                     // Account-sensitive changes cancel an uncommitted lookup;
                     // once a write starts they fail busy instead of racing it.
                     let scope_changed=browse::changes_scope(&action);
+                    let pattern_changed=matches!(&action,Action::ProfileSwitch{..})||matches!(&action,Action::ProfileRequest{action,..} if matches!(action.as_ref(),Action::PosterPatternSave{..}));
                     let permitted=delivery.permit(&action);
                     let result = if !permitted{Err("busy")}else{match &mut opened {
                         Ok((storage,profiles)) if profiles::is_mutation(&action) => {
@@ -558,6 +573,7 @@ impl Worker {
                         }
                     }
                     if scope_changed&&result.is_ok(){catalogues.invalidate();super::artwork::clear();}
+                    if pattern_changed&&result.is_ok(){super::artwork::clear_pattern();}
                     let (data,error) = match result {
                         Ok(data) => (Some(data),None),
                         Err(error) => (None,Some(error.to_owned())),
@@ -601,7 +617,7 @@ impl Worker {
         if matches!(&action,Action::ProfileList) ||
             matches!(&action,Action::ProfileRequest{action,..} if matches!(action.as_ref(),
                 Action::List|Action::WatchHistory|Action::WatchCollections|Action::WatchSetupStatus|
-                Action::MalAnimeList|Action::RefractStatus|Action::MdblistStatus|
+                Action::MalAnimeList|Action::RefractStatus|Action::MdblistStatus|Action::PosterPatternStatus|
                 Action::PollStreamOptions{..}|Action::CancelStreamOptions{..})){
             return self.0.try_send((request,action,slot.generation)).is_ok();
         }

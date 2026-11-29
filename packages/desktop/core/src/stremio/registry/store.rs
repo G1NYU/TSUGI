@@ -135,6 +135,30 @@ mod tests{
     }
     impl Drop for Temp{fn drop(&mut self){let _=fs::remove_dir_all(&self.0);}}
     #[test]
+    fn private_poster_template_roundtrips_without_exposing_configuration(){
+        let root=Temp::new();
+        let (store,mut profiles)=Store::open(&root.0).ok().unwrap();
+        let fixture="https://postersplus.cc/poster?imdb_id={imdb_id}&tmdb_key=fixture-secret";
+        let scoped=|action:Action|Action::ProfileRequest{profile_id:1,action:Box::new(action)};
+        let response=profiles.execute(scoped(Action::PosterPatternSave{pattern:Some(fixture.into())})).unwrap();
+        assert_eq!(response["configured"],true);
+        assert!(!response.to_string().contains("fixture-secret"));
+        store.save(&profiles).unwrap();
+        let cipher=fs::read(root.0.join("stremio").join(NAME)).unwrap();
+        assert!(!cipher.windows(b"fixture-secret".len()).any(|w|w==b"fixture-secret"));
+        drop(store);
+        let (store,mut restored)=Store::open(&root.0).ok().unwrap();
+        let response=restored.execute(scoped(Action::PosterPatternStatus)).unwrap();
+        let capability=response["capability"].as_str().unwrap();
+        assert!(capability.starts_with("http://tsugi-addon-art.localhost/poster/"));
+        assert!(!response.to_string().contains("fixture-secret"));
+        restored.execute(scoped(Action::PosterPatternSave{pattern:None})).unwrap();
+        store.save(&restored).unwrap();
+        drop(store);
+        let (_store,mut cleared)=Store::open(&root.0).ok().unwrap();
+        assert!(cleared.execute(scoped(Action::PosterPatternStatus)).unwrap()["capability"].is_null());
+    }
+    #[test]
     fn encrypted_store_roundtrip_replaces_and_preserves_corrupt_state(){
         let root=Temp::new();
         let (store,mut profiles)=Store::open(&root.0).ok().unwrap();
