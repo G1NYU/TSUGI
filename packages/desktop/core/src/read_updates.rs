@@ -155,7 +155,8 @@ fn reconcile(previous: &Baseline, current: &Snapshot) -> Result<(Baseline, Vec<C
     let mut next = Baseline::default();
     let mut pending = Vec::new();
     for (identity, chapters) in current {
-        let observed = previous.titles.contains_key(identity);
+        // An empty or not-yet-loaded catalogue is not a complete discovery baseline.
+        let observed = previous.titles.get(identity).is_some_and(|title| !title.known.is_empty());
         let mut title = previous.titles.get(identity).cloned().unwrap_or_default();
         for (key, chapter) in chapters {
             let discovered = title.known.insert(key.clone());
@@ -236,6 +237,17 @@ mod tests {
         assert!(pending.is_empty());
         current.get_mut(&title).unwrap().get_mut(&key(201)).unwrap().read = false;
         assert!(reconcile(&next, &current).unwrap().1.is_empty());
+    }
+    #[test]
+    fn first_nonempty_catalogue_is_silent_even_if_membership_was_observed_empty() {
+        let title = key(1000);
+        let mut current = Snapshot::from([(title.clone(), BTreeMap::new())]);
+        let (empty, _) = reconcile(&Baseline::default(), &current).unwrap();
+        current.get_mut(&title).unwrap().insert(key(1), chapter(1, false));
+        let (seeded, pending) = reconcile(&empty, &current).unwrap();
+        assert!(pending.is_empty());
+        current.get_mut(&title).unwrap().insert(key(2), chapter(2, false));
+        assert_eq!(reconcile(&seeded, &current).unwrap().1.len(), 1);
     }
     #[test]
     fn import_and_new_memberships_seed_without_erasing_existing_pending() {

@@ -11,7 +11,7 @@ The public identity is not a secret. Preferences remain device-local and exclude
 - Separate choices cover Movies & TV, Music, Manga and Books. On fresh setup the master switch and media choices are enabled; existing explicitly disabled choices are retained.
 - Video playback keeps priority. A visible manga or book reader takes priority over background music. Closing/hiding the reader returns to eligible playing music; paused music appears only while Music is visible.
 - Movies & TV sends title, optional episode information, paused/playback timing and a validated public IMDb ID. Music sends title, artist and timing. Paused activities retain the sanitized episode/artist alongside the static position. Manga sends title, chapter and page. Books send title and page or percentage only after the renderer confirms opening.
-- Existing optional video-browsing choices remain available under their own disclosure. They require master opt-in and video visibility; searching never sends the search query.
+- Existing optional video-browsing choices remain available under their own disclosure. They require master sharing enabled and video visibility; searching never sends the search query.
 - **Private mode** and **Clear and pause sharing** clear activity and pause sharing until private mode is explicitly turned off. Private mode persists across restarts. Disabling sharing clears activity and cancels reconnect work.
 - Clear commands bypass the normal four-second update spacing. An outstanding Windows IPC read notices a privacy-policy change at its next bounded pipe poll; closing the connection also releases the activity. The client/server IPC result still depends on the Discord desktop client.
 - Webview exit disables the current native session. Reopening requires the saved policy to be loaded again; native startup itself is always disabled. A failed preference write fails closed for the current session and shows a persistence warning.
@@ -26,8 +26,8 @@ Discord's official [RPC documentation](https://github.com/discord/discord-api-do
 
 ## Verification
 
-- `packages/web/tests/presence.test.ts`: default-off/legacy separation, ID validation, independent per-media and private policies, reader/music priority, closed metadata projection, safe timing and text bounds.
+- `packages/web/tests/presence.test.ts`: fresh setup, preserved opt-outs and malformed-settings fail-closed behavior, ID validation, independent per-media and private policies, reader/music priority, closed metadata projection, safe timing and text bounds.
 - `packages/desktop/core/src/discord.rs`: policy/payload/ID/frame/nonce tests plus the actual worker driven by a deterministic transport, including clearing a queued title during the update gap and cancelling unavailable-client retries.
-- `packages/web/tests/discord-presence-browser.mjs`: actual settings, explicit setup, status feedback, local WAV playback, visible/hidden manga-reader priority, per-media choice, clear/private mode, restart persistence and failed writes.
+- `packages/web/tests/discord-presence-browser.mjs`: actual settings, automatic setup without an application-ID field, status feedback, local WAV playback, visible/hidden manga-reader priority, per-media choice, clear/private mode, restart persistence and failed writes.
 
 Implementation files: `discord.rs`, `now_playing.rs`, `presence-model.ts`, `rich-presence.ts`, and `discord-presence-settings.tsx`; small lifecycle hooks sit in the existing video/music/manga/book components. No runtime download, workflow, stable release or public deployment is changed by this feature.

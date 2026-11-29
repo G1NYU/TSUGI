@@ -2,7 +2,7 @@
 
 ## G — Next development cycle (maintainer scope, 2026-11-28)
 
-This is additive to the existing A1–F5 roadmap, not a replacement or a request to package another EXE now. Preserve shipped features, previous acceptance evidence and outstanding older milestones. Work in independent tested slices; cumulative source CI is required, but package/release markers are reserved for an explicitly requested later build. E4 supporter access and historical chapter-update notifications (issue #2) remain deferred for now. Physical Windows/provider acceptance is a separate gate, not a substitute for automated tests.
+This is additive to the existing A1–F5 roadmap, not a replacement or a request to package another EXE now. Preserve shipped features, previous acceptance evidence and outstanding older milestones. Work in independent tested slices; cumulative source CI is required, but package/release markers are reserved for an explicitly requested later build. E4 supporter access remains deferred. The maintainer restored issue #2 (historical chapter-update notifications) to active work on 2026-11-29, along with the Vault persistence and Reader completion-race fixes. The existing public release identity and assets are intentional; leave them unchanged. Physical Windows/provider acceptance is a separate gate, not a substitute for automated tests.
 
 | Work item | Existing foundation / cross-reference | Done when |
 | --- | --- | --- |
@@ -46,7 +46,7 @@ This is additive to the existing A1–F5 roadmap, not a replacement or a request
 - [ ] Audit the existing optional Discord Rich Presence implementation and app identity, including existing Watch and cross-media activity paths; verify the current supported Discord integration contract. Reuse existing native presence handling rather than creating a competing client.
 - [ ] Make presence work consistently across standalone and server-backed video, Anime Hub, Music, and Reader; optionally support Vault activity only with separate user consent and a privacy-safe presentation. Agree per-media labels/artwork/status before adding extra activity types.
 - [ ] Show accurate title, episode/track/chapter context, artwork where supported, play/pause state and elapsed/remaining timing where appropriate. Define deterministic priority when audio continues during reading/browsing, and clear stale presence on stop, media switch, privacy mode, disconnect, disable and exit.
-- [ ] Keep default opt-out, a global enable/disable, per-media visibility, connection status and clear controls in the existing cohesive settings design. No tokens, private addon/stream URLs, private paths or unapproved personal identifiers in activity. Gracefully handle Discord absent, closed, restarted or disconnected.
+- [ ] Use the built-in registered TSUGI identity and automatic setup for fresh preferences, while preserving saved opt-outs and private mode. Keep a global enable/disable, per-media visibility, connection status and clear controls in the existing cohesive settings design. No tokens, private addon/stream URLs, private paths or unapproved personal identifiers in activity. Gracefully handle Discord absent, closed, restarted or disconnected.
 - [ ] Exercise native/bridge/browser regressions and real Windows Discord desktop-client acceptance, including reconnect, rapid media transitions, correct identity/artwork, playback timing, clearing and privacy controls. Fixture success alone is not a completed integration.
 
 ### E3 — Restore distinct Oto player layouts (automated release gates passed, 2026-11-28)
