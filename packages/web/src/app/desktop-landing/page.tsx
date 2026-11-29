@@ -94,7 +94,7 @@ export function DesktopLandingPage({ openVideo, openWatch, openMusic, openRead, 
         {worlds.map(({ id, label, detail, open }) => <button key={id} type="button" className="tsugi-world-card" data-world={id} aria-label={label} onClick={() => enter(open)}>
           <img src={worldArtwork[id]} alt="" decoding="async"/>
           <span className="tsugi-world-card-top"><TsugiMediaIcon area={id}/></span>
-          <span className="tsugi-world-card-copy"><span className="tsugi-world-card-title">{label}</span><span className="tsugi-world-detail">{detail}</span></span><span className="tsugi-world-card-arrow"><FiArrowRight aria-hidden/></span>
+          <span className="tsugi-world-card-copy"><span className="tsugi-world-card-title">{label.split(/(&)/).map((part,index)=>part==='&'?<span className="tsugi-world-title-symbol" key={index}>&amp;</span>:part)}</span><span className="tsugi-world-detail">{detail}</span></span><span className="tsugi-world-card-arrow"><FiArrowRight aria-hidden/></span>
         </button>)}
       </nav>
       {!welcome && openVault && <div className="tsugi-world-bottom">

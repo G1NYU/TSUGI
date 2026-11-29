@@ -538,10 +538,10 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       const img=hubPicker.locator('[data-watch-destination="'+destination+'"] img');
       assert.equal(await img.getAttribute('src'),'/design/watch/chooser-'+asset+'.webp');
       await img.evaluate(node=>node.decode());
-      assert.equal(await img.evaluate(node=>getComputedStyle(node).filter),'blur(2px)');
+      assert.equal(await img.evaluate(node=>getComputedStyle(node).filter),'blur(3px)');
       assert.equal(await hubPicker.locator('[data-watch-destination="'+destination+'"] .tsugi-watch-destination-icon svg').evaluate(node=>getComputedStyle(node).filter),'none');
     }
-    assert.equal(await hubPicker.locator('header').evaluate(node=>getComputedStyle(node,'::before').filter),'blur(2px)');
+    assert.equal(await hubPicker.locator('header').evaluate(node=>getComputedStyle(node,'::before').filter),'blur(3px)');
     assert.equal(await hubPicker.locator('header').evaluate(node=>getComputedStyle(node).filter),'none');
     const banner=await hubPicker.locator('header').evaluate(node=>getComputedStyle(node).getPropertyValue('--tsugi-watch-art'));
     assert.ok(banner.includes('/design/watch/chooser-hero.webp'));
@@ -1791,7 +1791,12 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await publicAnime.locator('[data-ui="anime-ranked"]').waitFor();
     assert.equal(await publicAnime.locator('.tsugi-anime-rank-card').count(),5,'ranked cards reflect actual provider popularity order');
     assert.equal(await publicAnime.locator('.tsugi-anime-front-middle [data-ui="anime-continue"]').count(),1);
-    assert.ok(await publicAnime.locator('.tsugi-anime-front-middle').evaluate(node=>getComputedStyle(node).gridTemplateColumns.split(' ').length===2),'overview shows parallel resume and airing zones');
+    assert.ok(await publicAnime.locator('.tsugi-anime-front-middle').evaluate(node=>{
+      const airing=node.querySelector('.tsugi-anime-air-zone'),resume=node.querySelector('[data-ui="anime-continue"]');
+      if(!airing||!resume)return false;
+      const a=airing.getBoundingClientRect(),r=resume.getBoundingClientRect();
+      return node.firstElementChild===airing&&getComputedStyle(node).gridTemplateColumns.split(' ').length===2&&a.right<=r.left&&Math.abs(a.top-r.top)<=2;
+    }),'Airing now occupies the left column and Continue watching the right column in visual and DOM order');
     await publicPoster.waitFor();
     await publicPoster.scrollIntoViewIfNeeded();
     await page.waitForFunction(card=>Array.from(card.querySelectorAll('img')).some(image=>image.complete&&image.naturalWidth>0),await publicPoster.elementHandle());
@@ -1825,6 +1830,12 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await watch.evaluate(node=>node.scrollTo({top:0,left:0,behavior:'instant'}));
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-anime-populated.png'),animations:'disabled'});
     const animeSections=watch.getByRole('navigation',{name:'Anime Hub sections',exact:true});
+    const extendedHero=await featuredHero.evaluate(hero=>{
+      const root=hero.closest('.tsugi-direct-watch'),bounds=root.getBoundingClientRect(),header=root.querySelector('.tsugi-discover-topbar'),nav=root.querySelector('.tsugi-anime-nav');
+      const h=hero.getBoundingClientRect(),top=header.getBoundingClientRect(),n=nav.getBoundingClientRect(),copy=hero.querySelector('.tsugi-anime-hero-copy').getBoundingClientRect();
+      return {heroTop:h.top,stripBottom:bounds.top+root.clientTop,headerTop:top.top,headerBottom:top.bottom,navTop:n.top,navBottom:n.bottom,copyTop:copy.top,headerBackground:getComputedStyle(header).backgroundColor,heroBottom:h.bottom};
+    });
+    assert.ok(Math.abs(extendedHero.heroTop-extendedHero.stripBottom)<=2&&extendedHero.heroTop<=extendedHero.headerTop&&extendedHero.headerBottom<=extendedHero.navTop+1&&extendedHero.copyTop>=extendedHero.navBottom&&extendedHero.heroBottom>extendedHero.copyTop&&extendedHero.headerBackground==='rgba(0, 0, 0, 0)','Anime overview artwork starts at the native strip and extends behind both sharp, non-overlapping chrome rows: '+JSON.stringify(extendedHero));
     assert.ok(await animeSections.evaluate(node=>{const bar=node.getBoundingClientRect(),rail=document.querySelector('.tsugi-watch-shared-rail')?.getBoundingClientRect(),root=node.closest('.tsugi-direct-watch');return !!rail&&!!root&&Math.abs(bar.left-rail.right)<=2&&Math.abs(bar.right-(root.getBoundingClientRect().left+root.clientWidth))<=2;}),'Anime navigation reaches both workspace edges');
     assert.ok(await animeSections.locator('.tsugi-anime-nav-tabs button[aria-current="page"]').evaluate(node=>{const s=getComputedStyle(node);return s.borderBottomWidth==='0px'&&s.boxShadow==='none';}),'Anime section selection has no accent stripe or underline');
     await publicPoster.click({button:'right'});
@@ -2462,6 +2473,10 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await watch.getByRole('button',{name:'All media',exact:true}).click();
     const homeResume=firstLaunch.locator('[data-ui="home-continue-watching"]');
     await homeResume.getByText('First original film',{exact:true}).waitFor();
+    assert.ok(await firstLaunch.locator('.tsugi-world-grid').evaluate(node=>{
+      const bounds=node.getBoundingClientRect(),cards=[...node.querySelectorAll('.tsugi-world-card')].map(c=>c.getBoundingClientRect());
+      return cards.length===4&&cards.every((c,i)=>c.left>=bounds.left-1&&c.right<=bounds.right+1&&(i===0||c.left>=cards[i-1].right+2));
+    }),'Home media cards remain inside their tracks with a real gap');
     assert.equal(await homeResume.getByRole('progressbar').getAttribute('value'),'37.5','Home uses actual saved playback progress');
     if(screenshotDir)await firstLaunch.screenshot({path:join(screenshotDir,'home-resume-profile.png'),animations:'disabled'});
     await homeResume.click();

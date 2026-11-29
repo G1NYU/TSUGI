@@ -73,6 +73,9 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   const [searchMount,setSearchMount]=React.useState<HTMLDivElement|null>(null);
   const [entered,setEntered]=React.useState(false);
   const [pane,setPane]=React.useState<WatchPane>(initialPane);
+  // A deep link applies to the initial entry. Explicit profile selection
+  // from the playable workspace must return to the destination chooser.
+  const profileEntryPane=React.useRef<WatchPane>(initialPane);
   const [hubChoice,setHubChoice]=React.useState<'aio'|'standalone'|'anime'>('standalone');
   const [creating,setCreating]=React.useState(false);
   const titleId=React.useId();
@@ -282,7 +285,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       setProfileName('');setDeleteId(0);setDeleteName('');
       await reloadProfiles(result);
       if(mounted.current&&(enter||onPlay&&action.kind==='profile-switch'))onProfileSelected?.(result.activeProfileId);
-      if(mounted.current&&enter){setCreating(false);setPane(initialPane);setEntered(true);}
+      if(mounted.current&&enter){setCreating(false);setPane(profileEntryPane.current);setEntered(true);}
 
     });
   }
@@ -556,6 +559,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   async function backToProfiles(){
     if(flight.current)return;
     const previous=clearReview();
+    if(workspace&&onPlay){profileEntryPane.current='hubs';setHubChoice('standalone');}
     onProfileSelected?.(undefined);setImportActive(false);choose(null);setEntered(false);setCreating(false);
     if(previous)await run(async()=>{await cancelAddonReview(previous.profileId,previous.reviewId);});
   }

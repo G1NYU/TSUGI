@@ -656,10 +656,10 @@ try {
     const grid = await landing.locator('.tsugi-world-grid').boundingBox();
     assert.ok(hero && grid && grid.y >= hero.y + hero.height, 'illustrated destinations below the hero');
     const buttons = await landing.locator('.tsugi-world-card').evaluateAll(nodes => nodes.map(node => {
-      const { y, width } = node.getBoundingClientRect();
-      return { y, width };
+      const { x, y, width } = node.getBoundingClientRect();
+      return { x, y, width };
     }));
-    assert.ok(buttons.every(button => Math.abs(button.y - buttons[0].y) < 2 && Math.abs(button.width - buttons[0].width) < 2), 'equal-width illustrated destinations on one baseline');
+    assert.ok(buttons.every((button,i) => Math.abs(button.y - buttons[0].y) < 2 && Math.abs(button.width - buttons[0].width) < 2 && button.x>=grid.x-1 && button.x+button.width<=grid.x+grid.width+1 && (i===0||button.x>=buttons[i-1].x+buttons[i-1].width+2)), 'equal-width illustrated destinations on one baseline, with non-overlapping tracks and genuine gaps');
     assert.ok(await landing.evaluate(node => node.scrollWidth <= node.clientWidth + 1), 'launcher has no horizontal overflow');
     const artBounds=await homeArtwork.evaluateAll(nodes=>nodes.map(node=>{const {width,height}=node.getBoundingClientRect();return {width,height};}));
     assert.equal(artBounds.length,4);

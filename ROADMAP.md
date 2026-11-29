@@ -549,3 +549,11 @@ Feedback: Refract integration praised; retain it. AIOStreams addon convenience a
 | L4 — All-media Home | Full-width artwork-led greeting and toolbar, four lower-left illustrated cards, real confirmed-profile resume card or truthful empty state, functional discovery and downloads. Initial welcome uses supplied rain photograph. |
 | L5 — Streaming chooser | Full-width panorama and three independent artwork cards, pressed selection, Back/Continue/settings; preserve native setup and actual server/direct/anime routes without extra mandatory configuration steps. |
 | L6 — Actual evidence | New browser geometry, asset decoding, persistence, interaction and screenshot checks plus cumulative native/web/packaging verification. Supply rendered images from the exact successful commit, not generated mockups; inspect actual Windows/DPI/live-provider behavior with maintainer. Existing K5 identity repair must remain intact. No public release until explicit acceptance. |
+
+
+### L7 — Final Anime and chooser adjustments (2026-11-29)
+
+- Existing chooser banner and all three destination artworks receive a consistent 3px CSS blur; all icons, copy, outlines and controls remain sharp. No artwork generation or replacement.
+- Anime Overview artwork extends directly from the bottom of the native window strip behind its breadcrumb and section tabs. Keep native chrome and sticky tab navigation usable, other Anime routes unchanged, and content below navigation. Airing now appears on the left, Continue watching on the right; narrow screens stack in that order.
+- Close the Home card overlap visible in CI, retain real profile-scoped resume history and ensure explicit profile switching returns to the hub picker rather than reusing a stale resume-only entry route.
+- Require updated actual integrated captures and complete test installer before considering these corrections verified.
