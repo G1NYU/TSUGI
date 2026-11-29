@@ -21,26 +21,31 @@ export const PRESENCE_KEY = 'tsugi-discord-presence-v1';
 /** Public application identity registered for TSUGI; never a token or secret. */
 export const TSUGI_DISCORD_APPLICATION_ID = '1575822403211362365';
 export function defaultPresencePreferences(): PresencePreferences {
-  return { enabled: false, applicationId: TSUGI_DISCORD_APPLICATION_ID, privateMode: false,
+  return { enabled: true, applicationId: TSUGI_DISCORD_APPLICATION_ID, privateMode: false,
     media: { video: true, music: true, manga: true, books: true } };
+}
+/** Missing storage is a fresh setup; malformed or inaccessible storage is
+ * not consent to re-enable an existing user's sharing. */
+export function safePresencePreferences(): PresencePreferences {
+  return { ...defaultPresencePreferences(), enabled: false, privateMode: true };
 }
 export function validApplicationId(value: string): boolean {
   return /^[1-9][0-9]{16,19}$/.test(value) && BigInt(value) <= 18446744073709551615n;
 }
 export function parsePresencePreferences(value: unknown): PresencePreferences {
-  const defaults = defaultPresencePreferences();
+  const defaults = safePresencePreferences();
   if (!value || typeof value !== 'object' || Array.isArray(value)) return defaults;
   const v = value as Partial<PresencePreferences>;
   if (typeof v.enabled !== 'boolean' || typeof v.privateMode !== 'boolean'
     || typeof v.applicationId !== 'string' || (v.applicationId !== '' && !validApplicationId(v.applicationId))
     || !v.media || PRESENCE_MEDIA.some(media => typeof v.media?.[media] !== 'boolean')) return defaults;
-  // Upgrade an unset identity without enabling sharing, changing privacy or
-  // replacing a user's explicitly configured application.
-  return { enabled: v.enabled && v.applicationId !== '', privateMode: v.privateMode, applicationId: v.applicationId || defaults.applicationId,
+  // Retain the stored consent and media choices, but use the registered
+  // TSUGI identity for all clients instead of requiring custom applications.
+  return { enabled: v.enabled && v.applicationId !== '', privateMode: v.privateMode, applicationId: TSUGI_DISCORD_APPLICATION_ID,
     media: Object.fromEntries(PRESENCE_MEDIA.map(media => [media, v.media![media]])) as PresencePreferences['media'] };
 }
 export function sharesPresence(preferences: PresencePreferences, media: PresenceMedia): boolean {
-  return preferences.enabled && !preferences.privateMode && validApplicationId(preferences.applicationId) && preferences.media[media];
+  return preferences.enabled && !preferences.privateMode && preferences.applicationId === TSUGI_DISCORD_APPLICATION_ID && preferences.media[media];
 }
 export function publicPresenceText(value: string): string {
   const text = Array.from(value).filter(char => char.charCodeAt(0) >= 32 && char.charCodeAt(0) !== 127).join('').trim();

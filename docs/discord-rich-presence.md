@@ -1,18 +1,16 @@
-# Optional Discord Rich Presence
+# Automatic Discord Rich Presence
 
-TSUGI shares activity only after explicit opt-in in **App settings → Discord Rich Presence**. A new installation starts off, including installations with inherited AIOStreams Discord settings. Enabling this feature does not link accounts or request a Discord token.
+TSUGI uses its registered public application identity (1575822403211362365) with the running Discord desktop client. New installations with no stored sharing preference enable Rich Presence automatically. No developer application, API key, token, bot, account linking or OAuth registration is required from users. Open App settings → Discord Rich Presence to turn sharing off, choose individual media or clear activity with Private mode.
 
-## Setup
+Existing saved opt-out, Private mode and per-media choices are preserved. Legacy custom application IDs are normalized to TSUGI's registered identity; malformed or inaccessible preferences fail closed. Native startup remains disabled until the web session supplies a policy. This is local IPC, not proof of a working live Discord client; physical acceptance remains required.
 
-The maintainer registered TSUGI's public Discord Application ID `1575822403211362365` on 2026-11-27. New installations and previously unset IDs use this identity automatically, but sharing remains off until explicitly enabled. Existing custom IDs, media choices and privacy settings are retained. Open **Settings → Desktop app → Discord Rich Presence** (or **App settings → Discord Rich Presence** without a media server), enable sharing, and use **Check connection** with the Discord desktop app running. Also enable Discord's own activity sharing if you want others to see it. No bot, client secret, token or account linking is needed. An advanced custom ID remains available; saving it turns sharing off until explicitly enabled again. The registered application's live acceptance and any artwork uploaded in the Developer Portal have not been verified.
-
-The application ID is a public identifier. It and these opt-in preferences remain device-local and are excluded from the existing portable-backup allowlist. Physical Discord acceptance requires a valid registered application and the running desktop client; mocked IPC and browser fixtures do not establish that live result.
+The public identity is not a secret. Preferences remain device-local and excluded from portable backups. See the [official Discord Rich Presence guide](https://github.com/discord/discord-api-docs/blob/main/developers/discord-social-sdk/development-guides/setting-rich-presence.mdx) for activity metadata and timing concepts; TSUGI retains its existing local IPC transport.
 
 ## Visibility and lifecycle
 
-- Separate choices cover Movies & TV, Music, Manga and Books. The master switch is off by default; individual media choices are prepared as on for the eventual explicit enable action.
+- Separate choices cover Movies & TV, Music, Manga and Books. On fresh setup the master switch and media choices are enabled; existing explicitly disabled choices are retained.
 - Video playback keeps priority. A visible manga or book reader takes priority over background music. Closing/hiding the reader returns to eligible playing music; paused music appears only while Music is visible.
-- Movies & TV sends title, optional episode information, paused/playback timing and a validated public IMDb ID. Music sends title, artist and timing. Manga sends title, chapter and page. Books send title and page or percentage only after the renderer confirms opening.
+- Movies & TV sends title, optional episode information, paused/playback timing and a validated public IMDb ID. Music sends title, artist and timing. Paused activities retain the sanitized episode/artist alongside the static position. Manga sends title, chapter and page. Books send title and page or percentage only after the renderer confirms opening.
 - Existing optional video-browsing choices remain available under their own disclosure. They require master opt-in and video visibility; searching never sends the search query.
 - **Private mode** and **Clear and pause sharing** clear activity and pause sharing until private mode is explicitly turned off. Private mode persists across restarts. Disabling sharing clears activity and cancels reconnect work.
 - Clear commands bypass the normal four-second update spacing. An outstanding Windows IPC read notices a privacy-policy change at its next bounded pipe poll; closing the connection also releases the activity. The client/server IPC result still depends on the Discord desktop client.

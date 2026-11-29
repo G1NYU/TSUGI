@@ -1,7 +1,7 @@
 import React from 'react';
 import { appBridge } from './hosts/shell/bridge';
 import {
-  defaultPresencePreferences, parsePresencePreferences, PRESENCE_KEY, selectMediaPresence,
+  defaultPresencePreferences, safePresencePreferences, parsePresencePreferences, PRESENCE_KEY, selectMediaPresence,
   type MediaPresence, type PresencePreferences,
 } from './presence-model';
 
@@ -13,8 +13,10 @@ let lastPresence: string | undefined;
 
 export function readPresencePreferences(): PresencePreferences {
   if (preferences) return preferences;
-  try { preferences = parsePresencePreferences(JSON.parse(localStorage.getItem(PRESENCE_KEY) ?? 'null')); }
-  catch { preferences = defaultPresencePreferences(); }
+  try {
+    const saved = localStorage.getItem(PRESENCE_KEY);
+    preferences = saved === null ? defaultPresencePreferences() : parsePresencePreferences(JSON.parse(saved));
+  } catch { preferences = safePresencePreferences(); }
   return preferences;
 }
 function publish(force = false) {
@@ -73,7 +75,8 @@ export function RichPresenceSession() {
     configure();
     const changed = (event: StorageEvent) => {
       if (event.key !== PRESENCE_KEY && event.key !== null) return;
-      preferences = undefined;
+      // Storage deletion in a running app must not undo a privacy decision.
+      preferences = event.newValue === null ? safePresencePreferences() : undefined;
       configure();
       for (const listener of listeners) listener();
     };

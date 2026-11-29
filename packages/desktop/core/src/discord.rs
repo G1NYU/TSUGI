@@ -117,7 +117,14 @@ pub fn start(emit: impl Fn(Outbound) + Send + 'static) {
     });
 }
 
-pub fn configure(config: Config) {
+const TSUGI_APPLICATION_ID: &str = "1575822403211362365";
+
+pub fn configure(mut config: Config) {
+    // Native startup is still disabled until the renderer loads its policy.
+    // Older clients may send a custom identity; retain consent/privacy but
+    // never connect under an unrelated Discord application.
+    if !valid_application_id(&config.application_id) { config.enabled = false; }
+    config.application_id = TSUGI_APPLICATION_ID.into();
     CLEAR_GENERATION.fetch_add(1, Ordering::SeqCst);
     send(Command::Configure(config));
 }
@@ -264,9 +271,15 @@ fn activity(p: &Presence) -> Value {
     let duration = p.duration.filter(|d| *d > 0 && *d <= 7 * 24 * 3600 * 1000);
     let subtitle = p.subtitle.as_deref().map(str::trim).filter(|s| !s.is_empty());
     let state = if p.paused && media {
-        Some(match duration {
+        let timing = match duration {
             Some(d) => format!("Paused at {} of {}", clock(p.position), clock(d)),
             None => format!("Paused at {}", clock(p.position)),
+        };
+        // Sanitize the context before composing the paused state. Keep the
+        // timing first so bounded Discord text never truncates the position.
+        Some(match subtitle {
+            Some(text) => format!("{timing} · {}", clip(text)),
+            None => timing,
         })
     } else { subtitle.map(str::to_owned) };
     let mut result = json!({
@@ -503,6 +516,16 @@ mod tests {
         let mut p = presence(Media::Music); p.paused = true;
         assert!(activity(&p).get("timestamps").is_none());
         assert!(activity(&p)["state"].as_str().unwrap().starts_with("Paused"));
+        for media in [Media::Video, Media::Music] {
+            let mut paused = presence(media);
+            paused.paused = true;
+            paused.subtitle = Some("Episode or artist".into());
+            let payload = activity(&paused);
+            assert_eq!(payload["state"], "Paused at 0:02 of 1:30 · Episode or artist");
+            assert!(payload.get("timestamps").is_none());
+            paused.subtitle = Some("https://private.test/?token=secret".into());
+            assert_eq!(activity(&paused)["state"], "Paused at 0:02 of 1:30 · Private title");
+        }
     }
     #[test]
     fn provider_urls_paths_and_extra_fields_cannot_escape_as_presence() {

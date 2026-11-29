@@ -9,18 +9,18 @@ const sample = (media: MediaPresence['media']): MediaPresence => ({
   media, title: 'Original fixture title', subtitle: 'Chapter or artist', imdb: 'tt1234567',
   position: 1000, duration: 90000, paused: false, browsing: false,
 });
-const enabled = () => ({ ...defaultPresencePreferences(), enabled: true, applicationId: '123456789012345678' });
+const enabled = () => defaultPresencePreferences();
 
-describe('optional Discord sharing', () => {
-  it('starts disabled and never inherits upstream opt-ins', () => {
+describe('automatic Discord sharing with explicit privacy controls', () => {
+  it('enables fresh setup but fails closed on malformed stored consent', () => {
     for (const value of [null, undefined, true, { playing: true }, { enabled: true }, { enabled: 'true' }]) {
       const p = parsePresencePreferences(value);
       for (const media of PRESENCE_MEDIA) expect(sharesPresence(p, media)).toBe(false);
     }
-    expect(defaultPresencePreferences().enabled).toBe(false);
-    expect(selectMediaPresence(defaultPresencePreferences(), [sample('music')])).toBeNull();
+    expect(defaultPresencePreferences().enabled).toBe(true);
+    expect(selectMediaPresence(defaultPresencePreferences(), [sample('music')])?.media).toBe('music');
   });
-  it('uses the registered TSUGI identity without enabling sharing or replacing a custom ID', () => {
+  it('uses the registered identity and preserves stored opt-out and media choices', () => {
     const defaults = defaultPresencePreferences();
     expect(defaults.applicationId).toBe('1575822403211362365');
     expect(validApplicationId(TSUGI_DISCORD_APPLICATION_ID)).toBe(true);
@@ -28,6 +28,10 @@ describe('optional Discord sharing', () => {
       applicationId: TSUGI_DISCORD_APPLICATION_ID, enabled: false, privateMode: true,
     });
     expect(parsePresencePreferences(enabled())).toEqual(enabled());
+    expect(parsePresencePreferences({ ...defaults, applicationId: '123456789012345678', enabled: false, media: { ...defaults.media, manga: false } })).toMatchObject({
+      applicationId: TSUGI_DISCORD_APPLICATION_ID, enabled: false, media: { manga: false },
+    });
+    expect(parsePresencePreferences({ ...defaults, applicationId: '123456789012345678' })).toEqual(defaults);
   });
   it('watching outranks background music but video browsing does not', () => {
     const music = sample('music'), video = sample('video'), manga = sample('manga');

@@ -47,18 +47,16 @@ export async function verifyDiscordPresenceBrowser({ browser, origin, installDes
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
     const landing = page.locator('[data-page="desktop-landing"]');
     await openSettings(landing.locator('.tsugi-world-toolbar')); await frames();
-    assert.equal((await latest('discord-configure')).config.enabled, false);
+    assert.equal((await latest('discord-configure')).config.enabled, true);
     assert.equal((await messages()).some(message => message.type === 'discord-check'), false);
     assert.equal((await latest('discord-configure')).config.applicationId, '1575822403211362365');
     assert.equal(await settings.getByRole('checkbox', { name: 'Enable Rich Presence', exact: true }).isEnabled(), true);
-    assert.equal(await settings.getByRole('checkbox', { name: 'Enable Rich Presence', exact: true }).isChecked(), false);
-    await settings.getByText('Discord application setup', { exact: true }).click();
-    assert.equal(await settings.getByRole('textbox', { name: 'Application ID', exact: true }).inputValue(), '1575822403211362365');
-    await settings.getByRole('textbox', { name: 'Application ID', exact: true }).fill('123');
-    assert.equal(await settings.getByRole('button', { name: 'Save application ID', exact: true }).isEnabled(), false);
-    await settings.getByRole('textbox', { name: 'Application ID', exact: true }).fill('123456789012345678');
-    await settings.getByRole('button', { name: 'Save application ID', exact: true }).click();
+    assert.equal(await settings.getByRole('checkbox', { name: 'Enable Rich Presence', exact: true }).isChecked(), true);
+    assert.equal(await settings.getByRole('textbox', { name: 'Application ID', exact: true }).count(), 0);
+    assert.equal(await settings.getByText('Discord application setup', { exact: true }).count(), 0);
+    await settings.getByRole('checkbox', { name: 'Enable Rich Presence', exact: true }).uncheck();
     assert.equal((await latest('discord-configure')).config.enabled, false);
+    assert.equal((await latest('presence')).presence, null);
     await settings.getByRole('checkbox', { name: 'Enable Rich Presence', exact: true }).check();
     await settings.getByRole('button', { name: 'Check connection', exact: true }).click();
     await settings.getByText('The Discord desktop app is not running.', { exact: true }).waitFor();
@@ -115,6 +113,6 @@ export async function verifyDiscordPresenceBrowser({ browser, origin, installDes
     assert.equal(await settings.getByRole('checkbox', { name: 'Private mode', exact: true }).isChecked(), true);
     assert.equal((await latest('presence')).presence, null);
     assert.deepEqual(errors, []);
-    console.log('PASS: Discord opt-in, application setup, local status, real music and manga priority, hidden Reader clearing, per-media controls, privacy, restart and failed preference writes.');
+    console.log('PASS: automatic Discord setup, fixed TSUGI identity, opt-out, local status, real music and manga priority, hidden Reader clearing, per-media controls, privacy, restart and failed preference writes.');
   } finally { await page.close(); }
 }
