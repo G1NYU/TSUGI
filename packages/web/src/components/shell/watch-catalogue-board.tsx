@@ -90,7 +90,7 @@ function HomeCustomization({layout,save,error,busy}:{layout:WatchHomeLayout;save
   const labels:Record<HomeSection,string>={resume:t`Continue watching`,movie:t`Popular movies`,series:t`Popular series`};
   return <section className="tsugi-home-customization" data-ui="watch-home-customization" aria-label={t`Home layout`}>
     <h3><Trans>Home layout</Trans></h3>
-    <label className="tsugi-home-customization-row"><span><Trans>Cinematic hero</Trans></span><input type="checkbox" checked={layout.hero} disabled={busy} onChange={event=>save({...layout,hero:event.target.checked})}/></label>
+    <div className="tsugi-home-customization-row"><label><input type="checkbox" checked={layout.hero} disabled={busy} onChange={event=>save({...layout,hero:event.target.checked})}/><span><Trans>Cinematic hero</Trans></span></label></div>
     {layout.order.map((section,index)=>{
       const label=labels[section];
       return <div key={section} className="tsugi-home-customization-row" data-home-section-control={section}>

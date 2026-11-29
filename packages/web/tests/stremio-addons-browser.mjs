@@ -693,6 +693,9 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       return r.left>=0&&r.right<=window.innerWidth+1&&node.scrollWidth<=node.clientWidth+2;
     }),'Home layout controls fit a compact window');
     const movieToggle=customization.getByRole('checkbox',{name:'Popular movies',exact:true});
+    const heroToggle=customization.getByRole('checkbox',{name:'Cinematic hero',exact:true});
+    const heroCheck=await heroToggle.boundingBox(),movieCheck=await movieToggle.boundingBox();
+    assert.ok(heroCheck&&movieCheck&&Math.abs(heroCheck.x-movieCheck.x)<2,'Home toggle checkboxes share one visual alignment');
     await movieToggle.focus();
     await movieToggle.press('Space');
     assert.equal(await movieToggle.isChecked(),true,'Home customization is keyboard operable');
@@ -790,6 +793,9 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-redesign-home.png'),animations:'disabled'});
     await page.setViewportSize({width:720,height:720});
     const compactSearch=await assertWatchRailChrome('Search movies & series','Refresh catalogues');
+    const compactProfile=watch.locator('[data-ui="watch-profile-badge"]');
+    assert.ok(await compactProfile.isVisible(),'compact rail retains the accessible profile action');
+    assert.equal(await compactProfile.locator('span:last-child').evaluate(el=>getComputedStyle(el).display),'none','compact rail does not show a clipped profile name');
     await compactSearch.click();
     const compactDialog=page.getByRole('dialog',{name:'Search titles',exact:true});
     await compactDialog.waitFor();
