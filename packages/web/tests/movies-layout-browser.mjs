@@ -98,9 +98,9 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     assert.deepEqual(menuNames.slice(0, 4), ['search', 'home', 'discover', 'anime-hub'], 'Search precedes the grouped movie destinations');
     assert.ok(!menuNames.some(name => ['music', 'read', 'vault', 'all-media'].includes(name)), 'Other media use the shared media switch, not duplicate local routes');
     for(const id of ['home','discover','search','favourites','anime-hub','addon-library','settings']) {
-      const glyph=sidebar().locator(`[data-name="${id}"] [data-movie-glyph]`);
-      assert.equal(await glyph.count(),1,`${id} has a filled vector glyph`);
-      assert.equal(await glyph.getAttribute('fill'),'currentColor');assert.equal(await glyph.getAttribute('stroke'),'none');
+      const glyph=sidebar().locator(`[data-name="${id}"] [data-rail-glyph]`);
+      assert.equal(await glyph.count(),1,`${id} has the reference outline vector glyph`);
+      assert.equal(await glyph.getAttribute('fill'),'none');assert.equal(await glyph.getAttribute('stroke'),'currentColor');
     }
     const geometry = await page.evaluate(() => {
       const side = document.querySelector('.tsugi-video-shell [data-ui="sidebar"]');

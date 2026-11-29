@@ -697,7 +697,7 @@ try {
     await img.decode();
     return { width: img.naturalWidth, height: img.naturalHeight };
   });
-  assert.deepEqual(wordmarkAsset, { width: 432, height: 285 }, 'bundled signature artwork loads without a local font');
+  assert.deepEqual(wordmarkAsset, { width: 66, height: 26 }, 'the exact sidebar reference mask loads independently of local fonts');
   await capture('01-launcher');
   await page.setViewportSize({ width: 2560, height: 1440 });
   await assertLauncherGeometry();
@@ -837,7 +837,7 @@ try {
   await rail.waitFor({ state: 'visible' });
   await assertReferenceWordmark(rail);
   const readRailGeometry = await railGeometry(rail);
-  assert.equal(readRailGeometry.width, 208);
+  assert.equal(readRailGeometry.width, 270,'expanded sidebar matches the 270px reference');
   assert.equal(readRailGeometry.border, '0px');
   assert.ok(readRailGeometry.font.startsWith('Interface'));
   assert.equal(readRailGeometry.separatorsHidden, true, 'navigation groups use spacing without separator lines');

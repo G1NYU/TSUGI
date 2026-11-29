@@ -115,6 +115,11 @@ export function installStremioFixture(initializeStartup=true){
       }
       case 'mal-anime-unmatch':profile.malMatches=(profile.malMatches??[]).filter(row=>row.malId!==a.malId);return reply({entries:profile.malAnime??[],matches:profile.malMatches});
       case 'watch-setup-status':return reply(profile.watchSetup??{tmdbConnected:true,accountProvider:'stremio'});
+      case 'poster-pattern-status':return reply({capability:profile.posterPattern?'http://tsugi-addon-art.localhost/poster/b'+String(profile.profileId).padStart(15,'0')+String(profile.posterRevision??0).padStart(16,'0'):null});
+      case 'poster-pattern-save':
+        if(a.pattern!==null&&(typeof a.pattern!=='string'||!a.pattern.startsWith('https://')||!a.pattern.includes('{imdb_id}')))return emit(null,'invalid-poster-pattern');
+        profile.posterPattern=a.pattern;profile.posterRevision=(profile.posterRevision??0)+1;
+        return reply({configured:!!profile.posterPattern});
       case 'tmdb-connect':{
         if(a.key!=='00000000000000000000000000000000')return emit(null,'tmdb-auth');
         profile.watchSetup={...(profile.watchSetup??{accountProvider:null}),tmdbConnected:true};
@@ -555,24 +560,27 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await malRow.getByRole('button',{name:'MAL airing series fixture',exact:true}).waitFor();
     assert.equal(await malRow.getByRole('button',{name:'MAL airing film fixture',exact:true}).count(),1);
     assert.equal(await malRow.locator('[data-ui="poster-card"]').first().getAttribute('aria-label'),'MAL airing series fixture');
-    const customUrl='https://btttr.cc/poster/imdb/poster-default/tt90001.jpg';
+    const customTemplate='https://postersplus.cc/poster?imdb_id={imdb_id}&access_key=fixture-poster-key';
     let customRequests=0;
-    await page.route('https://btttr.cc/**',route=>{if(route.request().url()===customUrl)customRequests++;return route.fulfill({status:404});});
+    await page.route(/^http:\/\/tsugi-addon-art\.localhost\/poster\/b[a-f0-9]{31}\//,route=>{if(route.request().url().includes('/tt90001/'))customRequests++;return route.fulfill({status:404});});
     await watch.locator('.tsugi-watch-nav').getByRole('button',{name:'Settings',exact:true}).click();
     await watch.locator('[data-ui="watch-settings-navigation"]').getByRole('button',{name:'Artwork',exact:true}).click();
     const posterSettings=watch.locator('[data-ui="watch-poster-settings"]');
     assert.equal(await posterSettings.getByRole('button',{name:/^(PostersPlus|BetterPosters)$/}).count(),0,'no generic poster preset substitutes for the user configuration');
-    const posterInput=posterSettings.getByRole('textbox',{name:'Custom poster URL pattern',exact:true});
-    await posterInput.fill('https://btttr.cc/poster/imdb/poster-default/{imdb_id}.jpg');
+    const posterInput=posterSettings.getByLabel('Custom poster URL pattern',{exact:true});
+    assert.equal(await posterInput.getAttribute('type'),'password','personal URL is masked while editing');
+    await posterInput.fill(customTemplate);
     assert.ok(await posterInput.evaluate(node=>{const s=getComputedStyle(node);const b=node.getBoundingClientRect();return b.width<=561&&b.height>=42&&s.backgroundColor!=='rgb(255, 255, 255)'&&s.backgroundColor!=='transparent';}),'poster field uses the shared dark bounded settings control');
     await posterSettings.getByRole('button',{name:'Save poster preference',exact:true}).click();
     await posterSettings.getByText('Custom posters enabled for this profile.',{exact:true}).waitFor();
-    assert.ok(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-watch-poster-pattern-v1:1')).startsWith('https://btttr.cc/')));
+    assert.equal(await posterInput.inputValue(),'','saved private configuration is not echoed');
+    assert.equal(await page.evaluate(()=>JSON.stringify(localStorage).includes('fixture-poster-key')),false,'configured poster key never enters browser storage');
+    assert.ok(await page.evaluate(template=>window.__stremioFixture.calls.some(a=>a.kind==='profile-request'&&a.profileId===1&&a.action.kind==='poster-pattern-save'&&a.action.pattern===template),customTemplate),'personal URL is saved by the scoped native bridge');
     await watch.locator('.tsugi-watch-nav').getByRole('button',{name:'Home',exact:true}).click();
     await film.waitFor();
     await film.scrollIntoViewIfNeeded();
     await page.waitForFunction(()=>Array.from(document.querySelectorAll('[data-ui="poster-card"][aria-label="Fixture cinema film"] img')).some(img=>img.complete&&img.naturalWidth>0));
-    assert.ok(customRequests>0,'public custom poster was requested');
+    assert.ok(customRequests>0,'native custom poster capability was requested');
     await assertArtwork(film);
     console.log('PASS: opt-in custom poster requests fall back to original catalogue art on provider failure.');
     const cachedResume=board.locator('[data-ui="watch-continue-shelf"] [data-ui="wide-card"]').filter({hasText:'Saved fallback fixture'});
@@ -638,7 +646,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       await search.waitFor();
       assert.equal(await search.count(),1);
       assert.equal(await search.getAttribute('aria-haspopup'),'dialog');
-      assert.equal(await search.locator('[data-movie-glyph="search"]').count(),1);
+      assert.equal(await search.locator('[data-rail-glyph="search"]').count(),1);
       assert.equal(await slot.locator('button').count(),1,'one scoped search action');
       assert.equal(await search.getAttribute('aria-keyshortcuts'),'Control+k Meta+k');
       await assertPrimarySearchLine(search, 'Watch');
@@ -1868,7 +1876,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     const button=panel.getByRole('button',{name:'Review addon',exact:true});
     await panel.getByText('No addons installed for this profile.').waitFor();
     const calls=()=>page.evaluate(()=>window.__stremioFixture.calls.filter(a=>a.kind==='profile-request').map(a=>a.action));
-    assert.deepEqual((await calls()).filter(a=>!['list','watch-setup-status'].includes(a.kind)),[],'opening settings only reads profile and setup status');
+    assert.deepEqual((await calls()).filter(a=>!['list','watch-setup-status','poster-pattern-status'].includes(a.kind)),[],'opening settings only reads profile and setup status');
     async function inspect(){
       await field.fill('https://example.invalid/private-fixture/manifest.json?token=fixture');
       assert.equal(await field.getAttribute('type'),'password');
@@ -2063,6 +2071,34 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     assert.equal(await requiredSetup.evaluate(()=>JSON.stringify(localStorage).includes('00000000000000000000000000000000')),false);
     assert.equal(await requiredSetup.evaluate(()=>JSON.stringify(localStorage).includes('synthetic-password')),false);
   }finally{await requiredSetup.close();}
+  const directSetup=await browser.newPage({viewport:{width:1440,height:900}});
+  try{
+    await directSetup.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+    await directSetup.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();window.__stremioFixture.profiles[0].watchSetup={tmdbConnected:true,accountProvider:null};'});
+    await directSetup.goto(origin);
+    const gate=directSetup.locator('[data-ui="watch-required-setup"]');
+    await gate.getByLabel('Import provider',{exact:true}).selectOption('aiostreams');
+    await gate.getByLabel('Configured manifest URL',{exact:true}).fill('https://example.invalid/private-fixture/manifest.json?token=fixture');
+    await gate.getByRole('checkbox',{name:'I trust this addon host and want Tsugi to contact it.',exact:true}).check();
+    await gate.getByRole('button',{name:'Review addon',exact:true}).click();
+    await gate.getByRole('button',{name:'Install into profile',exact:true}).click();
+    await directSetup.locator('[data-page="desktop-landing"]').waitFor();
+    assert.equal(await directSetup.evaluate(()=>window.__stremioFixture.profiles[0].sources.length),1,'direct configured addon completes setup without an account');
+    assert.equal(await directSetup.evaluate(()=>window.__stremioFixture.calls.some(a=>a.action?.kind==='import-connect')),false);
+    assert.equal(await directSetup.evaluate(()=>JSON.stringify(localStorage).includes('private-fixture')),false);
+    console.log('PASS: configured AIOStreams addon completes setup without an account.');
+  }finally{await directSetup.close();}
+  const rememberedLaunch=await browser.newPage({viewport:{width:1440,height:900}});
+  try{
+    await rememberedLaunch.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+    await rememberedLaunch.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();localStorage.setItem("tsugi-startup-area-v1",JSON.stringify("auto"));localStorage.setItem("tsugi-remembered-watch-profile-v1","1");localStorage.setItem("tsugi-streaming-destination-v1",JSON.stringify("home"));'});
+    await rememberedLaunch.goto(origin);
+    const watch=rememberedLaunch.locator('[data-page="direct-watch"]');
+    await watch.locator('[data-ui="watch-profile-badge"]').waitFor();
+    assert.equal(await watch.locator('[data-ui="watch-profile-picker"]').count(),0,'automatic startup restores a verified native profile');
+    assert.equal(await watch.locator('[data-ui="stremio-addon-settings"]').getAttribute('data-watch-pane'),'home');
+    console.log('PASS: persisted streaming workspace and profile restore on launch.');
+  }finally{await rememberedLaunch.close();}
   const firstLaunch=await browser.newPage({viewport:{width:1440,height:900}});
   try{
     await firstLaunch.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
@@ -2094,7 +2130,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await picker.getByRole('button',{name:'Default 0 addons',exact:true}).click();
     await manager.getByRole('heading',{name:'Your addon stack.',exact:true}).waitFor();
     const requests=await firstLaunch.evaluate(()=>window.__stremioFixture.calls);
-    assert.ok(requests.every(a=>['profile-list','profile-create','profile-switch'].includes(a.kind)||(a.kind==='profile-request'&&['list','watch-setup-status'].includes(a.action.kind))));
+    assert.ok(requests.every(a=>['profile-list','profile-create','profile-switch'].includes(a.kind)||(a.kind==='profile-request'&&['list','watch-setup-status','poster-pattern-status'].includes(a.action.kind))));
     await manager.locator('.tsugi-watch-settings-nav').getByRole('button',{name:'Anime',exact:true}).click();
     const setupAnime=manager.locator('[data-ui="mal-anime-library"]');
     const setupAnimePanel=setupAnime.locator('[data-ui="mal-collection"]');
@@ -2151,13 +2187,14 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await rail.locator('[data-ui="watch-rail-search"]').getByRole('button',{name:'Search movies & series',exact:true}).waitFor();
     await watch.locator('[data-ui="watch-catalogue-board"]').getByRole('button',{name:'Refresh catalogues',exact:true}).waitFor();
     // The approved hierarchy separates primary search, browsing, utilities and the real profile.
-    const watchGlyphs=await rail.locator('.tsugi-watch-nav [data-movie-glyph]').evaluateAll(nodes=>nodes.map(node=>({name:node.getAttribute('data-movie-glyph'),fill:node.getAttribute('fill'),stroke:node.getAttribute('stroke')})));
+    const watchGlyphs=await rail.locator('.tsugi-watch-nav [data-rail-glyph]').evaluateAll(nodes=>nodes.map(node=>({name:node.getAttribute('data-rail-glyph'),fill:node.getAttribute('fill'),stroke:node.getAttribute('stroke')})));
     assert.deepEqual(watchGlyphs.map(g=>g.name),['search','home','discover','anime','calendar','tv','heart','list','history','grid','settings'],'primary search precedes discovery/library groups, with utilities last');
-    assert.ok(watchGlyphs.every(g=>g.fill==='currentColor'&&g.stroke==='none'),'all navigation and utility icons use the same filled monochrome family');
-    const switchGlyph=rail.locator('.tsugi-rail-profile').getByRole('button',{name:'Switch profile',exact:true}).locator('[data-movie-glyph="people"]');
-    assert.equal(await switchGlyph.count(),1,'profile switch retains its own filled icon');
-    assert.equal(await switchGlyph.getAttribute('fill'),'currentColor');
-    assert.equal(await switchGlyph.getAttribute('stroke'),'none');
+    assert.ok(watchGlyphs.every(g=>g.fill==='none'&&g.stroke==='currentColor'),'all navigation and utility icons match the reference outline family');
+    const switchGlyph=rail.locator('.tsugi-rail-profile').getByRole('button',{name:'Switch profile',exact:true}).locator('[data-rail-glyph="switch"]');
+    assert.equal(await switchGlyph.count(),1,'profile switch uses the reference chevrons');
+    assert.equal(await switchGlyph.getAttribute('fill'),'none');
+    assert.equal(await switchGlyph.getAttribute('stroke'),'currentColor');
+    assert.equal(await rail.locator('[data-ui="watch-profile-badge"] [data-rail-glyph="people"]').count(),1,'unconfigured profile uses the reference outline avatar');
     const refreshGlyph=watch.locator('[data-ui="watch-catalogue-board"]').getByRole('button',{name:'Refresh catalogues',exact:true}).locator('[data-movie-glyph="refresh"]');
     assert.equal(await refreshGlyph.count(),1,'refresh remains reachable in the catalogue toolbar');
     assert.equal(await refreshGlyph.getAttribute('fill'),'currentColor');
