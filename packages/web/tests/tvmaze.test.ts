@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {parseTvmaze,tvmazeFeedPath,groupTvmazeShows} from '../src/lib/hosts/shell/tvmaze';
+import {parseTvmaze,tvmazeFeedPath,groupTvmazeShows,diversifyTvmazeCategories,seriesCategories} from '../src/lib/hosts/shell/tvmaze';
 
 describe('TVmaze discovery',()=>{
   const image='https://static.tvmaze.com/uploads/images/medium_portrait/1/123.jpg';
@@ -27,6 +27,19 @@ describe('TVmaze discovery',()=>{
     expect(rows.thriller.map(x=>x.id)).toEqual(['tt456']);
     expect(rows.documentaries.map(x=>x.id)).toEqual(['tt789']);
     expect(parseTvmaze([kr,kr]).map(x=>x.id)).toEqual(['tt123']);
+  });
+  it('varies adjacent category leaders without dropping or inventing titles',()=>{
+    const shared={...show,genres:['Drama','Crime','Thriller'],rating:{average:10}};
+    const drama={...show,name:'Drama only',externals:{imdb:'tt456'},genres:['Drama'],rating:{average:9}};
+    const crime={...show,name:'Crime only',externals:{imdb:'tt789'},genres:['Crime'],rating:{average:9}};
+    const thriller={...show,name:'Thriller only',externals:{imdb:'tt999'},genres:['Thriller'],rating:{average:9}};
+    const ranked=groupTvmazeShows([shared,drama,crime,thriller]);
+    const display=diversifyTvmazeCategories(ranked);
+    expect([ranked.drama[0].id,ranked.crime[0].id,ranked.thriller[0].id]).toEqual(['tt123','tt123','tt123']);
+    expect([display.drama[0].id,display.crime[0].id,display.thriller[0].id]).toEqual(['tt123','tt789','tt999']);
+    for(const category of seriesCategories)expect(display[category].map(x=>x.id).sort()).toEqual(ranked[category].map(x=>x.id).sort());
+    expect(diversifyTvmazeCategories(ranked)).toEqual(display);
+    expect(diversifyTvmazeCategories(groupTvmazeShows([shared])).crime[0].id).toBe('tt123');
   });
   it('uses fixed schedule endpoints and crosses dates correctly',()=>{
     const date=new Date(2024,11,31,12);

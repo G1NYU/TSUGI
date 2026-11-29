@@ -4,7 +4,7 @@ import { t } from '@lingui/core/macro';
 import { MediaRow } from '@/components/media/media-row';
 import { PosterCard } from '@/components/media/cards';
 import { watchPosterSources } from '@/lib/watch-poster-pattern';
-import { loadTvmazeFeed,loadTvmazeCategories,seriesCategories,type SeriesFeed,type SeriesCategory } from '@/lib/hosts/shell/tvmaze';
+import { loadTvmazeFeed,loadTvmazeCategories,diversifyTvmazeCategories,seriesCategories,type SeriesFeed,type SeriesCategory } from '@/lib/hosts/shell/tvmaze';
 import type { CatalogPage } from '@/lib/hosts/shell/stremio';
 
 type Item=CatalogPage['items'][number];
@@ -33,7 +33,7 @@ export function SeriesDiscovery({active,busy,posterPattern,openTitle}:{active:bo
     if(!active)return;
     const controller=new AbortController();
     void loadTvmazeCategories(controller.signal).then(result=>{
-      if(!controller.signal.aborted){setCategories(result.rows);setCategoryError(result.partial);}
+      if(!controller.signal.aborted){setCategories(diversifyTvmazeCategories(result.rows));setCategoryError(result.partial);}
     }).catch(()=>{if(!controller.signal.aborted)setCategoryError(true);});
     return()=>controller.abort();
   },[active,retry]);

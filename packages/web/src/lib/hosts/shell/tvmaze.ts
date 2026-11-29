@@ -63,6 +63,27 @@ function buildCategories(rows:ShowRow[]):CategoryRows{
 }
 export function groupTvmazeShows(value:unknown):CategoryRows{return buildCategories(parseRows(value));}
 
+// Display-only diversity: retain all ranked entries and exact genre membership.
+// Vary the visible leading covers across adjacent rows, leaving the rest of
+// each ranked row and provider schedules untouched.
+export function diversifyTvmazeCategories(rows:CategoryRows):CategoryRows {
+  const recent:string[][]=[];
+  const result={...rows};
+  for(const category of seriesCategories){
+    const entries=rows[category];
+    if(!entries.length)continue;
+    const seen=new Set(recent.flat());
+    const head=entries.slice(0,12);
+    const fresh=head.filter(item=>!seen.has(item.id));
+    const repeated=head.filter(item=>seen.has(item.id));
+    const ordered=[...fresh,...repeated,...entries.slice(12)];
+    result[category]=ordered;
+    recent.push(ordered.slice(0,6).map(item=>item.id));
+    if(recent.length>2)recent.shift();
+  }
+  return result;
+}
+
 function localDate(offset:number,now:Date){
   const date=new Date(now.getFullYear(),now.getMonth(),now.getDate()+offset);
   return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
