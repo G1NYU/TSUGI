@@ -173,6 +173,8 @@ function CatalogueRows({profileId,posterPattern,targets,busy,active,paused,run,o
   const featuredYear=(featuredMetadata?.releaseInfo??featured?.item.releaseInfo)?.slice(0,4);
   const featuredRating=featuredMetadata?.tmdbRating??featured?.item.tmdbRating;
   const featuredRuntime=featuredMetadata?.runtime;
+  const featuredResume=featured&&continuing.find(({progress:p})=>p.itemId===featured.item.id&&p.mediaType===featured.item.mediaType&&p.positionMs<p.durationMs)?.progress;
+  const featuredQueue=featured&&cardActions?.(featured.item).find(action=>action.id==='queue');
   return <>
     {includeHistory&&featured&&<section data-ui="hero" className="tsugi-watch-featured" aria-label={t`Featured movies and series`}>
       <BackdropFrame className="pointer-events-none tsugi-watch-featured-art">
@@ -183,7 +185,11 @@ function CatalogueRows({profileId,posterPattern,targets,busy,active,paused,run,o
         <h2>{featuredMetadata?.logo?<span className="tsugi-watch-featured-logo"><Artwork key={featuredMetadata.logo} eager src={featuredMetadata.logo} alt={featuredMetadata.name} standIn={<span className="tsugi-watch-featured-logo-fallback">{featuredMetadata.name}</span>}/></span>:featuredMetadata?.name??featured.item.name}</h2>
         <div className="tsugi-watch-featured-meta"><span>{featured.kind==='series'?t`Series`:featured.kind==='movie'?t`Movie`:t`Anime`}</span>{featuredYear&&<span>{featuredYear}</span>}{featuredRating!==undefined&&featuredRating>0&&<span className="tsugi-watch-rating"><Trans>TMDB</Trans> {featuredRating.toFixed(1)}/10</span>}{featuredRuntime&&<span><Trans>{featuredRuntime} min</Trans></span>}{!!featuredMetadata?.genres?.length&&<span>{featuredMetadata.genres.slice(0,3).join(' · ')}</span>}</div>
         {(featuredMetadata?.description||featured.item.description)&&<p className="line-clamp-3">{featuredMetadata?.description??featured.item.description}</p>}
-        <Button intent="white" className="rounded-full" disabled={busy} onClick={()=>openTitle(featured.item,featured.target.source.sourceId)}><Trans>View title</Trans></Button>
+        <div className="tsugi-watch-featured-actions">
+          {featuredResume&&openHistory&&<Button intent="white" className="rounded-full" disabled={busy} onClick={()=>openHistory(featuredResume)}><Trans>Resume</Trans></Button>}
+          {featuredResume?<button type="button" className="tsugi-watch-text-action" disabled={busy} onClick={()=>openTitle(featured.item,featured.target.source.sourceId)}><Trans>View title</Trans></button>:<Button intent="white" className="rounded-full" disabled={busy} onClick={()=>openTitle(featured.item,featured.target.source.sourceId)}><Trans>View title</Trans></Button>}
+          {featuredQueue&&<button type="button" className="tsugi-watch-text-action" disabled={featuredQueue.disabled} onClick={featuredQueue.run}><MovieGlyph name="list"/>{featuredQueue.label}</button>}
+        </div>
       </div>
         {featuredItems.length>1&&<div data-ui="watch-featured-nav" className="tsugi-watch-featured-nav" role="group" aria-label={t`Featured titles`}>
           <button type="button" className="tsugi-read-action" aria-label={t`Previous featured title`} disabled={busy} onClick={()=>setHeroKey(featuredItems[(heroIndex+featuredItems.length-1)%featuredItems.length].key)}>‹</button>

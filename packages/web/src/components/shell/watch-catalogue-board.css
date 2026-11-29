@@ -199,3 +199,11 @@
 .tsugi-watch-featured-copy h2{font-size:clamp(32px,4.5vw,66px);font-weight:750;line-height:1.05;letter-spacing:-.045em}
 .tsugi-watch-featured-copy>p{max-width:58ch;line-height:1.65}
 @media(max-width:760px){.tsugi-watch-text-tabs{gap:4px 16px}.tsugi-watch-featured-nav{align-self:flex-start;justify-content:flex-start}.tsugi-watch-discover-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,108px),1fr))}.tsugi-watch-calendar-row{gap:10px;grid-template-columns:44px minmax(0,1fr) auto}}
+
+.tsugi-watch-featured-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;min-width:0}
+.tsugi-watch-featured-actions .tsugi-watch-text-action{color:var(--tsugi-ink)}
+.tsugi-watch-featured-actions .tsugi-watch-text-action:hover{color:var(--tsugi-accent)}
+.tsugi-watch-board .tsugi-search-kind button{border:0;border-radius:0;background:transparent;color:var(--tsugi-muted);padding:10px 0;position:relative}
+.tsugi-watch-board .tsugi-search-kind{gap:18px}
+.tsugi-watch-board .tsugi-search-kind button[aria-pressed=true]{background:transparent;color:var(--tsugi-ink)}
+.tsugi-watch-board .tsugi-search-kind button[aria-pressed=true]::after{content:'';position:absolute;inset-inline:0;bottom:2px;height:2px;background:var(--tsugi-accent)}

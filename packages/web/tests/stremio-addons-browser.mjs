@@ -417,10 +417,10 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       const url=new URL(route.request().url());
       tvmazeRequests.push(url.pathname);
       if(tvmazeSearchUnavailable&&url.pathname==='/search/shows')return route.fulfill({status:503,body:'unavailable',headers:{'access-control-allow-origin':'*'}});
-      const show={id:21,name:'Family Guy',type:'Animation',genres:['Comedy'],externals:{imdb:'tt90021'},image:{medium:tvmazePoster},premiered:'1999-01-31'};
+      const show={id:21,name:'Family Guy',type:'Animation',status:'Running',rating:{average:8.2},genres:['Comedy'],externals:{imdb:'tt90021'},image:{medium:tvmazePoster},premiered:'1999-01-31'};
       // Populate long, real-shaped rows; a single-poster fixture cannot
       // reproduce grid intrinsic-width expansion or test navigation arrows.
-      const fillers=Array.from({length:24},(_,i)=>({...show,id:100+i,name:'TVmaze drama fixture '+String(i+1).padStart(2,'0'),type:'Scripted',language:'Korean',genres:['Drama','Romance'],network:{country:{code:'KR'}},externals:{imdb:'tt'+(90100+i)}}));
+      const fillers=Array.from({length:24},(_,i)=>({...show,id:100+i,name:'TVmaze drama fixture '+String(i+1).padStart(2,'0'),type:'Scripted',status:i%2===0?'Ended':'Running',rating:{average:5+i/10},language:'Korean',genres:['Drama','Romance'],network:{country:{code:'KR'}},externals:{imdb:'tt'+(90100+i)}}));
       if(url.pathname==='/shows')return route.fulfill({json:[show,
         {...show,id:22,name:'Korean drama fixture',type:'Scripted',language:'Korean',genres:['Drama','Romance'],network:{country:{code:'KR'}},externals:{imdb:'tt90022'}},
         {...show,id:23,name:'Crime and thriller fixture',type:'Scripted',genres:['Crime','Thriller','Mystery','Action'],externals:{imdb:'tt90023'}},
@@ -792,6 +792,10 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await discovery.getByRole('combobox',{name:'Sort series',exact:true}).selectOption('name');
     const sorted=await filtered.locator('[data-ui="poster-card"]').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label')));
     assert.deepEqual(sorted,[...sorted].sort((a,b)=>a.localeCompare(b)),'genre grid sorts actual titles');
+    await discovery.getByRole('combobox',{name:'Series status',exact:true}).selectOption('Ended');
+    await filtered.getByRole('button',{name:'TVmaze drama fixture 01',exact:true}).waitFor();
+    assert.equal(await filtered.getByRole('button',{name:'TVmaze drama fixture 02',exact:true}).count(),0,'status filter does not show running series in ended selection');
+    await discovery.getByRole('combobox',{name:'Series status',exact:true}).selectOption('all');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-redesign-genre-grid.png'),animations:'disabled'});
     await discovery.getByRole('combobox',{name:'Sort series',exact:true}).selectOption('provider');
     await genres.getByRole('button',{name:'All genres',exact:true}).click();

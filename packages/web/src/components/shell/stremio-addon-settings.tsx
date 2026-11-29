@@ -549,7 +549,10 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   const streamSeason=selectedVideo?.season,streamEpisode=selectedVideo?.episode;
   const titleKey=title?.id,titleKind=title?.mediaType,titleImdb=title?.imdbId;
   React.useEffect(()=>{setCinema(null);if(profileId===undefined||!titleKey||!titleKind)return;let current=true;void loadTmdbTitle(profileId,titleKind,titleImdb??titleKey).then(item=>{if(current)setCinema(item);}).catch(()=>{});return ()=>{current=false;};},[profileId,titleKey,titleKind,titleImdb]);
-  const selectedSeason=seasonChoice!==null&&seasons.includes(seasonChoice)?seasonChoice:selectedVideo?seasonOf(selectedVideo):seasons.find(s=>s!=='0'&&s!=='other')??seasons[0]??'other';
+  const preferredResume=title&&episodeHistory?.profileId===profileId?episodeHistory?.entries.find(({progress:p})=>p.mediaType===title.mediaType&&p.itemId===title.id&&!p.completed&&p.positionMs>0&&p.positionMs<p.durationMs&&videos.some(video=>video.id===p.videoId))?.progress:undefined;
+  const resumeVideo=videos.find(video=>video.id===preferredResume?.videoId);
+  const initialVideo=selectedVideo??resumeVideo;
+  const selectedSeason=seasonChoice!==null&&seasons.includes(seasonChoice)?seasonChoice:initialVideo?seasonOf(initialVideo):seasons.find(s=>s!=='0'&&s!=='other')??seasons[0]??'other';
   const cinemaId=cinema?.tmdbId,cinemaRuntime=cinema?.runtime;
   const creditLabels={director:t`Directed by`,writer:t`Writers`,producer:t`Producers`,cinematography:t`Cinematography`,music:t`Music`,editor:t`Editor`,creator:t`Created by`};
   const credits=cinema?.crewCredits??[];
@@ -571,6 +574,9 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   const activeDetailTab=detailTab==='episodes'&&!hasEpisodeTab?'details':detailTab;
   const shownEpisodes=seasonVideos.filter(video=>!historyKnown||episodeFilter==='all'||(episodeFilter==='watched'?episodeProgress(video)?.completed===true:episodeProgress(video)?.completed!==true));
   const completedEpisodes=historyKnown?videos.filter(video=>episodeProgress(video)?.completed===true).length:0;
+  const heroVideoId=videoId||(seasonChoice===null?resumeVideo?.id:undefined)||seasonVideos[0]?.id;
+  const heroProgress=title&&heroVideoId?progressFor(title,heroVideoId):null;
+  const canResumeHero=!!heroProgress&&!heroProgress.completed&&heroProgress.positionMs>0&&heroProgress.positionMs<heroProgress.durationMs;
   const titleFacts:{label:string;value:React.ReactNode}[]=[
     {label:t`Release`,value:details?.releaseInfo??cinema?.releaseInfo??title?.releaseInfo},
     {label:t`Seasons`,value:hasEpisodeTab?seasons.filter(season=>season!=='other'&&season!=='0').length||undefined:undefined},
@@ -828,7 +834,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
           {genres?.length? <p className="tsugi-watch-muted">{genres.join(' · ')}</p>:null}
           {(cinema?.description||details?.description||title.description)&&<p className="break-words">{cinema?.description??details?.description??title.description}</p>}
           {automatic&&<div className="tsugi-watch-title-actions">
-            {(videoId||seasonVideos[0])&&<button type="button" data-ui="watch-play-title" className="tsugi-read-action tsugi-series-primary" disabled={busy} onClick={()=>selectVideo(videoId||seasonVideos[0].id)}>{resumeMs>0?<Trans>Resume</Trans>:<Trans>Play</Trans>}</button>}
+            {heroVideoId&&<button type="button" data-ui="watch-play-title" className="tsugi-read-action tsugi-series-primary" disabled={busy} onClick={()=>selectVideo(heroVideoId)}><MovieGlyph name="tv"/>{canResumeHero?<Trans>Resume</Trans>:<Trans>Play</Trans>}</button>}
             {(['favorites','queue'] as const).map(collection=>{
               const saved=savedIn(collection,title);
               const item:WatchCollectionItem={id:title.id,mediaType:title.mediaType,name:details?.name??title.name,poster:cinema?.poster??details?.poster??title.poster,background:cinema?.background??details?.background??title.background};
@@ -884,8 +890,8 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       </section>}
       </div>}
       {automatic&&<div className="tsugi-watch-detail-panel" data-ui="watch-detail-information" hidden={activeDetailTab!=='details'}>
-        <h4><Trans>About the title</Trans></h4>
-        {(cinema?.description||details?.description||title.description)&&<p className="tsugi-watch-about">{cinema?.description??details?.description??title.description}</p>}
+        <h4><Trans>Metadata and availability</Trans></h4>
+        {!cinema&&<p className="tsugi-watch-muted"><Trans>No additional TMDB metadata is available.</Trans></p>}
         {cinema&&profileId!==undefined&&<WatchTitleContext key={JSON.stringify([profileId,title.mediaType,title.id,cinema.tmdbId])} profileId={profileId} cinema={cinema} posterPattern={posterPattern} busy={busy} openTitle={item=>void openTitle(item,undefined,true)}/>}
       </div>}
       </div>
