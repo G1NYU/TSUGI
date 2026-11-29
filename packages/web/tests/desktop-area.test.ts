@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { initialDesktopArea, allowsMusicPlayback, moviesEntryArea } from '../src/lib/desktop-area';
+import { initialDesktopArea, allowsMusicPlayback, moviesEntryArea, validWatchProfile, validStreamingDestination, rememberedHub } from '../src/lib/desktop-area';
 
 describe('unified Tsugi launcher', () => {
   it('retains configured server browsing and independent addon hubs',()=>{
@@ -18,6 +18,20 @@ describe('unified Tsugi launcher', () => {
     expect(initialDesktopArea(true,false,true,'read')).toBe('read');
     expect(initialDesktopArea(true,false,false,'read')).toBe('welcome');
     expect(initialDesktopArea(false,true,true,'music')).toBe('video');
+  });
+  it('restores remembered Watch and server destinations without overriding explicit startup', () => {
+    expect(initialDesktopArea(true,true,true,'auto','home',true)).toBe('watch');
+    expect(initialDesktopArea(true,false,true,'auto','anime',true)).toBe('watch');
+    expect(initialDesktopArea(true,true,true,'auto','server',true)).toBe('video');
+    expect(initialDesktopArea(true,true,true,'music','anime',true)).toBe('music');
+    expect(initialDesktopArea(true,false,true,'auto','anime',false)).toBe('welcome');
+    expect(moviesEntryArea(true,true,'anime')).toBe('watch');
+    expect(rememberedHub('anime')).toBe('anime');
+    expect(rememberedHub('server')).toBe('hubs');
+    expect(validWatchProfile(42)).toBe(42);
+    for(const value of [0,-1,1.5,'42',null,0x100000000]) expect(validWatchProfile(value)).toBeUndefined();
+    expect(validStreamingDestination('anime')).toBe('anime');
+    expect(validStreamingDestination('unknown')).toBeUndefined();
   });
   it('preserves older desktop and browser behavior outside the unified package', () => {
     expect(initialDesktopArea(true, true)).toBe('video');

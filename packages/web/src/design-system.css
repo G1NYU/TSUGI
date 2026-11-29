@@ -32,12 +32,12 @@
 :root[data-host='desktop'] :is(.tsugi-series-primary,.tsugi-vault-capture-primary) { background:var(--tsugi-accent); color:var(--tsugi-on-accent); }
 
 /* The approved sidebar reference: a 270px rail with a 10px inset rounded
-   panel, left-aligned brush brand, generous flat navigation and profile
+   panel, reference-derived italic wordmark, outline navigation and profile
    footer. Preserve the current palette and the actual four-media switch. */
 :root[data-host='desktop'] .tsugi-desktop-rail {
   isolation:isolate;
   padding:calc(var(--tsugi-window-strip) + 0px) 25px 21px;
-  gap:18px; align-items:stretch;
+  gap:15px; align-items:stretch;
   --tsugi-rail-backing:var(--tsugi-panel);
   --tsugi-rail-panel:var(--tsugi-canvas);
   --tsugi-rail-search:var(--tsugi-surface);
@@ -105,11 +105,10 @@
 :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-profile > .tsugi-watch-profile-badge { flex:1; gap:13px; min-width:0; padding:5px 0; min-height:54px; }
 :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-profile .tsugi-watch-avatar { width:40px; height:40px; font-size:16px; flex:none; border-radius:12px; background:var(--tsugi-rail-avatar);color:var(--tsugi-ink);border:0; }
 :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-profile .tsugi-watch-avatar > svg { width:20px;height:20px; }
-:root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-profile-switch > svg { width:12px;height:12px; }
 :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-profile-copy { display:grid; align-self:flex-start; padding-top:2px; gap:1px; flex:1; min-width:0; text-align:start; }
 :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-profile-copy > strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:15px; line-height:1.4; font-weight:500; }
 :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-profile-switch { position:absolute; inset-inline:53px 3px; bottom:3px; justify-content:space-between; min-height:25px; color:var(--tsugi-muted); font-size:12px; text-align:start; }
-:root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-profile-switch > svg { width:15px; height:15px; flex:none; }
+:root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-profile-switch > svg { width:12px; height:12px; flex:none; }
 :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-profile > button:hover:not(:disabled) { color:var(--tsugi-accent); }
 
 /* Bundled illustrations are decoration. Featured content keeps its real cover. */
@@ -218,6 +217,9 @@
   :root[data-host='desktop'] .tsugi-watch-shared-rail [data-rail-primary='search'] > span {white-space:normal;line-height:1.5;max-width:95px;overflow:visible;text-overflow:clip;}
   :root[data-host='desktop'] .tsugi-watch-shared-rail [data-rail-primary='search'] > svg {width:16px;height:16px;}
   :root[data-host='desktop'] .tsugi-watch-shared-rail .tsugi-rail-profile-switch {inset-inline-end:0;}
+}
+@media(min-width:761px) and (min-height:881px) {
+  :root[data-host='desktop'] .tsugi-watch-shared-rail [data-ui='watch-hub-navigation'] > .tsugi-rail-label:first-child {padding-block-start:30px;}
 }
 @media(max-width:760px) {
   :root[data-host='desktop'] .tsugi-desktop-rail :is(.tsugi-rail-local,.tsugi-rail-footer) > button[data-rail-primary='search'] {min-height:40px;}
