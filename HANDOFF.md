@@ -1,3 +1,7 @@
+## 2026-11-29 — I4 sidebar selection polish
+
+Maintainer requests removal of the orange edge on Watch sidebar selectors. Remove the legacy selected inline-start/bottom border only within the Watch rail, including compact viewport. Existing selected color/surface, ARIA state, navigation and keyboard-focus outline remain unchanged. Add browser assertions for the active Home/Anime/Discover selectors and wide/compact layouts. Settings tabs and other workspaces unchanged by this small correction.
+
 ## 2026-11-29 — I4 visual/persistence preflight refinements
 
 Discover uses existing exact-IMDb Metahub backdrop fallback (shared helper, same approved endpoint already used by Watch resume); real TVmaze portrait remains last fallback. Native TMDB enrichment remains capped at three features. Selected queue icon reflects the real profile collection and uses existing mutation; browser check adds/removes it. Schedule requests start only in Calendar or Genre shelves. Compact 1/2-card feature arrangements avoid implicit extra columns. Discover's sticky toolbar is scoped below the existing native strip and other routes retain their original header. Source CI still required; no package/release.

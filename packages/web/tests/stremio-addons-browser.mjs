@@ -586,6 +586,10 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     async function assertWatchRailChrome(searchLabel, refreshLabel) {
       const rail=watch.locator('.tsugi-watch-shared-rail');
       const header=watch.locator('.tsugi-watch-hub>header');
+      const selected=rail.locator('[data-ui="watch-hub-navigation"] button[aria-current="page"]');
+      await selected.waitFor();
+      assert.equal(await selected.getAttribute('aria-pressed'),'true','active rail navigation retains selection semantics');
+      assert.ok(await selected.evaluate(node=>{const style=getComputedStyle(node);return ['borderTopWidth','borderRightWidth','borderBottomWidth','borderLeftWidth'].every(key=>style[key]==='0px');}),'selected sidebar item has no accent stripe on any edge');
       assert.equal(await header.locator('.tsugi-watch-heading-copy>p').count(),1,'masthead retains only the profile context, not helper copy');
       assert.equal(await header.locator('button,.tsugi-watch-header-search').count(),0,'no search or actions obstruct the desktop masthead');
       const slot=rail.locator('[data-ui="watch-rail-search"]');
@@ -707,6 +711,9 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await watch.locator('.tsugi-watch-nav').getByRole('button',{name:'Discover',exact:true}).click();
     await watch.getByRole('heading',{name:'Discover',exact:true}).waitFor();
     assert.equal(await board.getAttribute('data-discovery-provider'),'tvmaze');
+    const discoverSelected=watch.locator('[data-ui="watch-hub-navigation"] button[aria-current="page"]');
+    assert.equal(await discoverSelected.getAttribute('aria-label'),'Discover');
+    assert.ok(await discoverSelected.evaluate(node=>{const style=getComputedStyle(node);return ['borderTopWidth','borderRightWidth','borderBottomWidth','borderLeftWidth'].every(key=>style[key]==='0px');}),'Discover selection has no accent edge');
     const discoverSearch=watch.locator('[data-ui="watch-discover-search"]').getByRole('button',{name:'Search TVmaze series',exact:true});
     await discoverSearch.waitFor();
     assert.equal(await discoverSearch.getAttribute('aria-haspopup'),'dialog');
