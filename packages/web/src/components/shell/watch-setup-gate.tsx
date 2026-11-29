@@ -2,8 +2,8 @@ import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { TsugiBrand } from '@/components/tsugi-brand';
-import { AddonError,connectTmdb,listAddonProfiles,loadWatchSetup,retryAddonImport,cancelAddonImport,type WatchSetupStatus,type ImportResult } from '@/lib/hosts/shell/stremio';
-import { StremioAccountImport,importFailureText } from './stremio-account-import';
+import { AddonError,connectTmdb,listAddonProfiles,loadWatchSetup,retryAddonImport,cancelAddonImport,listAddons,reviewAddon,mutateAddon,cancelAddonReview,type AddonReview,type AddonSource,type ImportProvider,type WatchSetupStatus,type ImportResult } from '@/lib/hosts/shell/stremio';
+import { StremioAccountImport,importFailureText,manifestFailureText,AddonLogo } from './stremio-account-import';
 import './watch-setup-gate.css';
 
 function errorText(reason:unknown){
@@ -11,11 +11,58 @@ function errorText(reason:unknown){
   if(code==='tmdb-auth')return t`Enter a valid TMDB v3 API key.`;
   if(code==='tmdb-rate')return t`TMDB is rate limiting requests. Try again shortly.`;
   if(code==='tmdb-network'||code==='network')return t`The service could not be reached. Check your connection and retry.`;
+  const manifestError=manifestFailureText(code);if(manifestError)return manifestError;
+  if(code==='invalid-endpoint'||code==='invalid-url')return t`Enter a valid configured addon manifest URL.`;
   if(code==='account-auth')return t`The account could not be authenticated. Check your credentials.`;
   return t`Setup could not be verified. Please retry.`;
 }
-type State={profileId:number;status:WatchSetupStatus};
-const ignoreActivity=()=>{};
+type State={profileId:number;status:WatchSetupStatus;directReady:boolean};
+function hasConfiguredAddon(sources:AddonSource[]){
+  return sources.some(source=>source.sourceId>0&&source.enabled&&!source.manifest.configurationRequired);
+}
+
+/** Use the same protected native review/install flow as manual addon settings.
+ * A configured URL is a credential; do not persist or echo it in the renderer. */
+function DirectAddonSetup({profileId,busy,run,onInstalled}:{profileId:number;busy:boolean;run(work:()=>Promise<void>):Promise<void>;onInstalled(sources:AddonSource[]):void|Promise<void>}){
+  const [url,setUrl]=React.useState(''),[consent,setConsent]=React.useState(false);
+  const [review,setReview]=React.useState<AddonReview|null>(null);
+  const mounted=React.useRef(false),pending=React.useRef<number|null>(null);
+  React.useEffect(()=>{mounted.current=true;return()=>{
+    mounted.current=false;const id=pending.current;pending.current=null;
+    if(id!==null)void cancelAddonReview(profileId,id).catch(()=>{});
+  };},[profileId]);
+  return <div className="tsugi-watch-key-form" data-ui="watch-direct-addon-setup">
+    <h4><Trans>Connect AIOStreams directly</Trans></h4>
+    <p><Trans>Configure AIOStreams on your chosen instance, then paste its configured manifest URL from Save &amp; Install. You do not need a Stremio or Nuvio account.</Trans></p>
+    <form className="space-y-3" onSubmit={event=>{event.preventDefault();const candidate=url.trim();if(!candidate||!consent||busy||review)return;setUrl('');setConsent(false);void run(async()=>{
+      const next=await reviewAddon(profileId,candidate);
+      if(!mounted.current){void cancelAddonReview(profileId,next.reviewId).catch(()=>{});return;}
+      pending.current=next.reviewId;setReview(next);
+    });}}>
+      <label><Trans>Configured manifest URL</Trans><input className="tsugi-read-input w-full min-w-0" type="password" autoComplete="off" spellCheck={false} required maxLength={16384} value={url} disabled={busy||!!review} onChange={event=>{setUrl(event.target.value);setConsent(false);}}/></label>
+      <label className="flex items-start gap-2"><input type="checkbox" checked={consent} disabled={busy||!!review} onChange={event=>setConsent(event.target.checked)}/><Trans>I trust this addon host and want Tsugi to contact it.</Trans></label>
+      <button type="submit" className="tsugi-read-action" disabled={busy||!!review||!url.trim()||!consent}><Trans>Review addon</Trans></button>
+    </form>
+    {review&&<div className="space-y-2" data-ui="watch-direct-addon-review">
+      <h4 className="flex items-center gap-3 break-words"><AddonLogo logo={review.manifest.logo}/>{review.manifest.name}</h4>
+      <p>{review.manifest.version} · {review.manifest.resources.join(', ')}</p>
+      <p>{review.manifest.catalogs.length} <Trans>catalogues</Trans></p>
+      {review.manifest.configurationRequired&&<p role="alert"><Trans>This addon needs configuration before installation.</Trans></p>}
+      {review.manifest.p2p&&<p><Trans>This addon declares peer-to-peer support. Tsugi does not enable peer-to-peer playback here.</Trans></p>}
+      {review.manifest.adult&&<p><Trans>This addon declares adult content.</Trans></p>}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="tsugi-read-action tsugi-series-primary" disabled={busy||review.manifest.configurationRequired} onClick={()=>void run(async()=>{
+          const id=review.reviewId;
+          try{const sources=await mutateAddon(profileId,{kind:'install',reviewId:id});if(mounted.current)await onInstalled(sources);}
+          finally{pending.current=null;if(mounted.current)setReview(null);void cancelAddonReview(profileId,id).catch(()=>{});}
+        })}><Trans>Install into profile</Trans></button>
+        <button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void run(async()=>{
+          await cancelAddonReview(profileId,review.reviewId);pending.current=null;if(mounted.current)setReview(null);
+        })}><Trans>Cancel review</Trans></button>
+      </div>
+    </div>}
+  </div>;
+}
 
 export function TmdbKeyForm({profileId,busy,run,onVerified,connected=false}:{
   profileId:number;busy:boolean;run(work:()=>Promise<void>):Promise<void>;onVerified(status:WatchSetupStatus):void;connected?:boolean;
@@ -52,6 +99,7 @@ export function WatchSetupGate({profileId,onReady,onBack}:{
   const [state,setState]=React.useState<State|null>(null),[loading,setLoading]=React.useState(true);
   const [busy,setBusy]=React.useState(false),[error,setError]=React.useState(''),[revision,setRevision]=React.useState(0);
   const [report,setReport]=React.useState<ImportResult|null>(null),[accepted,setAccepted]=React.useState(false);
+  const [provider,setProvider]=React.useState<ImportProvider|'aiostreams'>('stremio'),[importActive,setImportActive]=React.useState(false);
   const mounted=React.useRef(false),flight=React.useRef(false),delivered=React.useRef(false);
   const heading=React.useId();
   React.useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
@@ -60,7 +108,8 @@ export function WatchSetupGate({profileId,onReady,onBack}:{
     void(async()=>{try{
       const id=profileId??(await listAddonProfiles()).activeProfileId;
       const status=await loadWatchSetup(id);
-      if(active)setState({profileId:id,status});
+      const directReady=status.accountProvider===null&&hasConfiguredAddon(await listAddons(id));
+      if(active)setState({profileId:id,status,directReady});
     }catch(reason){if(active)setError(errorText(reason));}finally{if(active)setLoading(false);}})();
     return()=>{active=false;};
   },[profileId,revision]);
@@ -72,10 +121,10 @@ export function WatchSetupGate({profileId,onReady,onBack}:{
   async function imported(result:ImportResult){
     if(!state)return;
     const id=state.profileId,status=await loadWatchSetup(id);
-    if(mounted.current){setState({profileId:id,status});setReport(old=>({...result,historyImport:result.historyImport??old?.historyImport}));setAccepted(false);}
+    if(mounted.current){setState({profileId:id,status,directReady:status.accountProvider===null&&hasConfiguredAddon(result.sources)});setReport(old=>({...result,historyImport:result.historyImport??old?.historyImport}));setAccepted(false);}
   }
   const importedCount=report?.historyImport?.imported??0;
-  const ready=!loading&&!!state&&(profileId===undefined||state.profileId===profileId)&&state.status.tmdbConnected&&state.status.accountProvider!==null&&((!report?.rejected.length&&!report?.historyImport?.unavailable)||accepted);
+  const ready=!loading&&!!state&&(profileId===undefined||state.profileId===profileId)&&state.status.tmdbConnected&&(state.status.accountProvider!==null||state.directReady)&&((!report?.rejected.length&&!report?.historyImport?.unavailable)||accepted);
   React.useEffect(()=>{
     if(!ready||busy||!state||delivered.current)return;
     delivered.current=true;
@@ -86,14 +135,21 @@ export function WatchSetupGate({profileId,onReady,onBack}:{
     <div className="tsugi-required-panel">
       <TsugiBrand/><small><Trans>Your streaming library</Trans></small>
       <h2 id={heading}><Trans>Make your next world yours.</Trans></h2>
-      <p><Trans>Connect TMDB and import a Stremio or Nuvio account before continuing.</Trans></p>
+      <p><Trans>Connect TMDB, then import a Stremio or Nuvio account or install your configured AIOStreams addon directly.</Trans></p>
       {loading?<p role="status"><Trans>Checking your connections…</Trans></p>:state&&<>
         <div className="tsugi-required-steps" aria-label={t`Setup progress`}>
           <span data-complete={state.status.tmdbConnected||undefined}>01 · <Trans>TMDB</Trans></span>
-          <span data-complete={state.status.accountProvider!==null||undefined}>02 · <Trans>Streaming account</Trans></span>
+          <span data-complete={state.status.accountProvider!==null||state.directReady||undefined}>02 · <Trans>Streaming sources</Trans></span>
         </div>
-        {!state.status.tmdbConnected?<TmdbKeyForm profileId={state.profileId} busy={busy} run={run} onVerified={status=>{if(mounted.current)setState({profileId:state.profileId,status});}}/>:!ready&&<div className="space-y-3" data-ui="watch-required-account">
-          <StremioAccountImport profileId={state.profileId} busy={busy} run={run} onConnect={()=>{setReport(null);setAccepted(false);}} onSources={imported} onActive={ignoreActivity}/>
+        {!state.status.tmdbConnected?<TmdbKeyForm profileId={state.profileId} busy={busy} run={run} onVerified={status=>{if(mounted.current)setState({...state,status});}}/>:!ready&&<div className="space-y-3" data-ui="watch-required-account">
+          <label><Trans>Import provider</Trans><select className="tsugi-menu-select w-full" value={provider} disabled={busy||importActive||!!(report?.retryImportId!==null&&report?.retryImportId!==undefined)} onChange={event=>{const value=event.target.value;if(value==='stremio'||value==='nuvio'||value==='aiostreams')setProvider(value);}}>
+            <option value="stremio"><Trans>Stremio</Trans></option><option value="nuvio"><Trans>Nuvio</Trans></option><option value="aiostreams"><Trans>AIOStreams</Trans></option>
+          </select></label>
+          {provider==='aiostreams'?<DirectAddonSetup key={state.profileId} profileId={state.profileId} busy={busy} run={run} onInstalled={sources=>{
+            if(!hasConfiguredAddon(sources))throw new AddonError('invalid-manifest');
+            if(mounted.current)setState({...state,directReady:true});
+          }}/>:<StremioAccountImport key={state.profileId+':'+provider} fixedProvider={provider} profileId={state.profileId} busy={busy} run={run} onConnect={()=>{setReport(null);setAccepted(false);}} onSources={imported} onActive={setImportActive}/>}
+
           {report?.historyImport&&<p role="status">{report.historyImport.unavailable?<Trans>Stremio watch history is unavailable. Reconnect later to retry, or continue with your imported addons.</Trans>:<Trans>{importedCount} Continue watching entries imported from Stremio.</Trans>}</p>}
           {report&&(report.rejected.length>0||report.historyImport?.unavailable)&&<div className="space-y-2" role="status">
             {!!report.rejected.length&&<><p>{report.rejected.length} <Trans>addons could not be imported.</Trans></p>
