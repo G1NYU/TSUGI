@@ -65,3 +65,27 @@ describe('Watch catalogue search',()=>{
     expect(rankCatalogueSearch(rows,'Example')).toHaveLength(2);
   });
 });
+
+import { normalizeWatchHomeLayout,moveWatchHomeSection,toggleWatchHomeSection } from '../src/lib/hosts/shell/watch-home-layout';
+import { parseTmdbPopular } from '../src/lib/hosts/shell/stremio';
+
+describe('Independent Watch Home layout and TMDB feeds',()=>{
+  it('defaults to all sections, repairs invalid saved choices, and moves only Home sections',()=>{
+    const initial=normalizeWatchHomeLayout(null);
+    expect(initial).toEqual({order:['resume','movie','series'],hidden:[],hero:true});
+    const restored=normalizeWatchHomeLayout({order:['series','series','unknown'],hidden:['movie','movie','unknown'],hero:false});
+    expect(restored).toEqual({order:['series','resume','movie'],hidden:['movie'],hero:false});
+    expect(moveWatchHomeSection(initial,'series',-1).order).toEqual(['resume','series','movie']);
+    expect(moveWatchHomeSection(initial,'resume',-1)).toBe(initial);
+    expect(toggleWatchHomeSection(restored,'movie').hidden).toEqual([]);
+    expect(normalizeWatchHomeLayout({order:[],hidden:null,hero:0})).toEqual(initial);
+  });
+  it('keeps genuine TMDB landscape results in provider order, excluding invalid or duplicate items',()=>{
+    const movie={id:'tmdb:movie:42',mediaType:'movie',name:'Film',background:'https://image.tmdb.org/t/p/w1280/film.jpg'};
+    const series={...movie,id:'tmdb:tv:42',mediaType:'series'};
+    const result=parseTmdbPopular({mediaType:'movie',items:[movie,movie,series,{...movie,id:'tmdb:movie:43',background:undefined},{...movie,id:'tmdb:movie:44',background:'https://example.org/private.jpg'},{...movie,id:'tmdb:movie:45',name:'Next'}]},'movie');
+    expect(result.map(item=>item.id)).toEqual(['tmdb:movie:42','tmdb:movie:45']);
+    expect(()=>parseTmdbPopular({mediaType:'series',items:[movie]},'movie')).toThrow();
+    expect(()=>parseTmdbPopular({mediaType:'movie',items:Array(19).fill(movie)},'movie')).toThrow();
+  });
+});

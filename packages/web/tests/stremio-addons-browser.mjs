@@ -267,6 +267,13 @@ export function installStremioFixture(initializeStartup=true){
         const videos=!f.emptyMetadata&&a.mediaType==='series'?[{id:'tt90002:1:1',name:'Episode one',season:1,episode:1,thumbnail:'https://image.tmdb.org/t/p/w300/episode.jpg',description:'Episode overview from the provider.'},{id:'tt90002:1:2',name:'Episode two',season:1,episode:2},{id:'tt90002:0:1',name:'Special',season:0,episode:1},{id:'tt90002:2:1',name:'Second season',season:2,episode:1},{id:'tt90002:extra',name:'Unnumbered episode',season:null,episode:null}]:[];
         return reply({sourceId:a.sourceId,mediaType:a.mediaType,itemId:a.itemId,metadata:{id:a.itemId,name:a.mediaType==='series'?'Fixture anime series':'Fixture cinema film',mediaType:a.mediaType,description:'Metadata from the separate metadata addon.',poster:'https://image.tmdb.org/t/p/w500/detail.jpg',background:'https://images.metahub.space/background/medium/tt90001/img',imdbRating:8.6,releaseInfo:'2024',runtime:'57 min',genres:['Drama'],cast:['Fixture Actor'],directors:['Fixture Director'],videos}});
       }
+      case 'tmdb-popular':{
+        if(f.tmdbPopularUnavailable)return emit(null,'tmdb-network');
+        const movie=a.mediaType==='movie';
+        const ids=movie?[90008,90022]:[90025,90021];
+        const names=movie?['Fixture franchise sequel','Spotlight movie fixture']:['Related fixture series','Spotlight series fixture'];
+        return reply({mediaType:a.mediaType,items:f.boardFixture?ids.map((id,index)=>({id:'tmdb:'+(movie?'movie':'tv')+':'+id,mediaType:a.mediaType,name:names[index],background:'https://image.tmdb.org/t/p/w1280/spotlight-'+id+'.jpg',releaseInfo:'2025'})):[]});
+      }
       case 'tmdb-search':return reply({items:f.boardFixture&&a.query.toLowerCase()==='family guy'?[
         {id:'tmdb:movie:90022',mediaType:'movie',name:'Family Guy Presents: Blue Harvest',poster:'https://image.tmdb.org/t/p/w500/film-fixture.jpg',description:'Synthetic movie result.',releaseInfo:'2007'},
         {id:'tmdb:tv:90021',mediaType:'series',name:'Family Guy',poster:'https://image.tmdb.org/t/p/w500/series-fixture.jpg',background:'https://image.tmdb.org/t/p/w1280/series-fixture.jpg',description:'Synthetic series result.',releaseInfo:'1999'},
@@ -646,13 +653,53 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await leadResume.waitFor();
     assert.equal(await leadResume.count(),1,'only the first genuine resume item receives the lead treatment');
     if(screenshotDir){await page.screenshot({path:join(screenshotDir,'watch-edge-to-edge-hero.png'),animations:'disabled'});await leadResume.scrollIntoViewIfNeeded();await page.screenshot({path:join(screenshotDir,'watch-home-resume-lead.png'),animations:'disabled'});}
+    const movieSpotlight=board.locator('[data-home-spotlight="movie"]');
+    const seriesSpotlight=board.locator('[data-home-spotlight="series"]');
+    await movieSpotlight.getByRole('button',{name:'Fixture franchise sequel',exact:true}).waitFor();
+    await seriesSpotlight.getByRole('button',{name:'Related fixture series',exact:true}).waitFor();
+    assert.equal(await movieSpotlight.locator('[data-ui="poster-card"][data-shape="landscape"]').count(),2);
+    assert.equal(await film.getAttribute('data-shape'),'poster','addon catalogue artwork retains portrait shape');
+    assert.ok(await movieSpotlight.evaluate(node=>{
+      const cards=node.querySelectorAll('[data-ui="media-row-item"]');
+      const first=cards[0].getBoundingClientRect(),second=cards[1].getBoundingClientRect();
+      return first.width>second.width*1.3&&first.width>300;
+    }),'TMDB lead is genuinely larger than its landscape neighbours');
+    assert.ok(await board.evaluate(node=>node.querySelector('[data-home-spotlight="series"]').compareDocumentPosition(node.querySelector('[data-home-catalogue]'))&Node.DOCUMENT_POSITION_FOLLOWING),'regular addon shelves follow the default TMDB sections');
     const homeFilters=watch.locator('[data-ui="watch-hub-tabs"]');
+    const customize=homeFilters.getByRole('button',{name:'Customize',exact:true});
+    const customization=board.locator('[data-ui="watch-home-customization"]');
+    await customize.click();
+    await customization.getByRole('button',{name:'Move Popular series up',exact:true}).click();
+    assert.deepEqual(await board.locator('[data-home-spotlight]').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('data-home-spotlight'))),['series','movie']);
+    await customization.getByRole('checkbox',{name:'Popular movies',exact:true}).uncheck();
+    await movieSpotlight.waitFor({state:'detached'});
+    await film.waitFor();
+    await customization.getByRole('checkbox',{name:'Cinematic hero',exact:true}).uncheck();
+    await hero.waitFor({state:'detached'});
+    await customize.click();
+    await watch.getByRole('button',{name:'Refresh catalogues',exact:true}).click();
+    await seriesSpotlight.getByRole('button',{name:'Related fixture series',exact:true}).waitFor();
+    assert.equal(await movieSpotlight.count(),0,'hidden Home sections survive refresh');
+    assert.equal(await hero.count(),0);
+    await film.waitFor();
+    await customize.click();
+    await customization.getByRole('button',{name:'Restore default layout',exact:true}).click();
+    await customize.click();
+    await movieSpotlight.getByRole('button',{name:'Fixture franchise sequel',exact:true}).waitFor();
+    await seriesSpotlight.getByRole('button',{name:'Related fixture series',exact:true}).waitFor();
+    await hero.waitFor();
+    if(screenshotDir){await movieSpotlight.scrollIntoViewIfNeeded();await page.screenshot({path:join(screenshotDir,'watch-home-tmdb-spotlight.png'),animations:'disabled'});}
+    console.log('PASS: independent TMDB landscape spotlights, profile layout reorder/hide/restore and ordinary addon posters.');
     await homeFilters.getByRole('button',{name:'Movies',exact:true}).click();
     await film.waitFor();
+    assert.equal(await seriesSpotlight.count(),0);
+    await movieSpotlight.waitFor();
     assert.equal(await malRow.getByRole('button',{name:'MAL airing series fixture',exact:true}).count(),0);
     await malRow.getByRole('button',{name:'MAL airing film fixture',exact:true}).waitFor();
     assert.equal(await board.locator('[data-ui="watch-continue-shelf"]').count(),0);
     await homeFilters.getByRole('button',{name:'Series',exact:true}).click();
+    assert.equal(await movieSpotlight.count(),0);
+    await seriesSpotlight.waitFor();
     await malRow.getByRole('button',{name:'MAL airing series fixture',exact:true}).waitFor();
     assert.equal(await film.count(),0);
     assert.equal(await malRow.getByRole('button',{name:'MAL airing film fixture',exact:true}).count(),0);
@@ -1554,6 +1601,20 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     assert.ok(await destinations.locator('[data-watch-destination="anime"]').isEnabled());
     await destinations.locator('[data-watch-destination="standalone"]').click();
     await watch.getByRole('button',{name:'Public movie fixture',exact:true}).waitFor();
+    await movieSpotlight.getByRole('button',{name:'Fixture franchise sequel',exact:true}).waitFor();
+    await seriesSpotlight.getByRole('button',{name:'Related fixture series',exact:true}).waitFor();
+    assert.ok(await page.evaluate(()=>window.__stremioFixture.profiles.find(p=>p.profileId===window.__stremioFixture.activeProfileId)?.sources.length===0),'TMDB Home discovery works with no installed addons');
+    await movieSpotlight.getByRole('button',{name:'Fixture franchise sequel',exact:true}).click();
+    await item.getByRole('heading',{name:'Fixture franchise sequel',exact:true}).waitFor();
+    await watch.getByRole('button',{name:'Close title',exact:true}).click();
+    await page.evaluate(()=>{window.__stremioFixture.tmdbPopularUnavailable=true;});
+    await watch.getByRole('button',{name:'Refresh catalogues',exact:true}).click();
+    await movieSpotlight.getByText('Discovery unavailable.',{exact:true}).waitFor();
+    await watch.getByRole('button',{name:'Public movie fixture',exact:true}).waitFor();
+    await page.evaluate(()=>{window.__stremioFixture.tmdbPopularUnavailable=false;});
+    await movieSpotlight.getByRole('button',{name:'Retry',exact:true}).click();
+    await movieSpotlight.getByRole('button',{name:'Fixture franchise sequel',exact:true}).waitFor();
+    console.log('PASS: TMDB discovery works without installed addons and falls back independently on provider failure.');
     await watch.getByRole('button',{name:'Streaming hubs',exact:true}).click();
     await destinations.locator('[data-watch-destination="anime"]').click();
     const publicAnime=watch.locator('[data-ui="anime-public-discovery"]');
@@ -1581,9 +1642,10 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await publicPoster.locator('[data-ui="poster-card-badge"]').filter({hasText:'MAL 8.6'}).waitFor();
     const heroGeometry=await featuredHero.evaluate(hero=>{
       const r=hero.getBoundingClientRect(),style=getComputedStyle(hero),root=hero.closest('.tsugi-direct-watch'),rail=root.querySelector('.tsugi-watch-shared-rail'),bounds=root.getBoundingClientRect();
-      return {left:r.left,right:r.right,innerLeft:r.left+parseFloat(style.paddingLeft),innerRight:r.right-parseFloat(style.paddingRight),railRight:rail.getBoundingClientRect().right,viewportRight:bounds.left+root.clientLeft+root.clientWidth};
+      return {left:r.left,right:r.right,innerLeft:r.left+parseFloat(style.paddingLeft),innerRight:r.right-parseFloat(style.paddingRight),railRight:rail.getBoundingClientRect().right,viewportRight:bounds.left+root.clientLeft+root.clientWidth,scrollLeft:root.scrollLeft,scrollWidth:root.scrollWidth,clientWidth:root.clientWidth};
     });
     const posterRails=await watch.locator('[data-ui="media-row"][data-shape="poster"][data-contained]').evaluateAll(rows=>rows.filter(row=>row.getBoundingClientRect().width>0).map(row=>({left:row.getBoundingClientRect().left,right:row.getBoundingClientRect().right})));
+    assert.ok(Math.abs(heroGeometry.scrollLeft)<=1&&heroGeometry.scrollWidth<=heroGeometry.clientWidth+2,'Anime workspace itself must not scroll sideways: '+JSON.stringify(heroGeometry));
     assert.ok(Math.abs(heroGeometry.left-heroGeometry.railRight)<=3&&Math.abs(heroGeometry.right-heroGeometry.viewportRight)<=3,'Anime featured art reaches both workspace edges: '+JSON.stringify(heroGeometry));
     assert.ok(posterRails.length>0&&posterRails.every(row=>Math.abs(row.left-heroGeometry.innerLeft)<=2&&Math.abs(row.right-heroGeometry.innerRight)<=2),'Anime poster rails align with the inner content gutters: '+JSON.stringify({heroGeometry,posterRails}));
     await page.waitForFunction(()=>{const hero=document.querySelector('.tsugi-anime-hero[data-feature-id="mal:90004"]');const a=hero?.querySelector('img.tsugi-anime-title-art'),b=hero?.querySelector('.tsugi-anime-feature-poster img');return a?.complete&&b?.complete&&a.naturalWidth>0&&b.naturalWidth>0&&a.currentSrc===b.currentSrc;});

@@ -112,7 +112,10 @@
 
 /* Premium Anime reference: preserve the extended hero and use the same
    theme, controls and catalogue cards as Watch. Real provider titles only. */
-.tsugi-anime-public{display:grid;gap:28px;min-width:0}
+.tsugi-anime-public{display:grid;grid-template-columns:minmax(0,1fr);gap:28px;min-width:0}
+/* Carousel tracks may overflow their own scrollers, not the workspace grid.
+ * In particular, focusing an airing card must never pan the full-bleed hero. */
+.tsugi-anime-public>*,.tsugi-anime-front-middle>*,.tsugi-anime-public :is([data-ui='media-row'],.UI-Carousel__root){min-width:0;max-width:100%}
 .tsugi-anime-front-middle{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:22px;align-items:start;min-width:0}
 .tsugi-anime-front-middle>.tsugi-anime-shelf{margin:0}
 .tsugi-anime-air-zone{display:grid;gap:10px;min-width:0}
