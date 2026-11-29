@@ -1,4 +1,5 @@
-import { FiMonitor, FiDroplet } from 'react-icons/fi';
+import { FiMonitor, FiDroplet, FiSettings, FiPlayCircle, FiHeadphones, FiLink2 } from 'react-icons/fi';
+import { TsugiBrand } from '@/components/tsugi-brand';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -81,7 +82,19 @@ export function GlobalAppearance() {
   return null;
 }
 
-export function GlobalAppearanceSettings({illustrated=false}:{illustrated?:boolean}={}) {
+/** The approved Introduction frame is shared by all application settings entry points. */
+export function IllustratedSettingsMasthead({onClose}:{onClose?:()=>void}={}) {
+  return <div className="tsugi-intro-masthead"><TsugiBrand/>{onClose&&<button type="button" className="tsugi-read-action" onClick={onClose}><Trans id="Close">Close</Trans></button>}</div>;
+}
+export function IllustratedSettingsArtwork() {
+  return <div className="tsugi-intro-art" aria-hidden="true">
+    <img src="/design/launch/personalization-autumn.webp" alt="" decoding="async"/>
+    <div className="tsugi-intro-art-shade"/>
+    <div className="tsugi-world-setup-copy"><span lang="ja">あなたの世界。</span><h2><Trans>A little more you.</Trans></h2><p><Trans>The stories you return to. The sounds you carry with you.</Trans></p></div>
+    <div className="tsugi-intro-art-signature"><TsugiBrand/></div>
+  </div>;
+}
+export function GlobalAppearanceSettings({illustrated=true}:{illustrated?:boolean}={}) {
   const [theme, setTheme] = React.useState(readPlayerTheme);
   const [accent, setAccent] = React.useState(readPlayerAccent);
   const [useImported, setUseImported] = React.useState(importedColors);
@@ -126,6 +139,7 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false}:{open:b
   const [matrix,setMatrix] = React.useState<MatrixMode>(readMatrixMode);
   const bridge = appBridge();
   const dialog = React.useRef<HTMLDialogElement>(null);
+  const settingsContent = React.useRef<HTMLDivElement>(null);
   const build=buildSupportSummary({webBuild:__APP_COMMIT__,webVersion:__APP_VERSION__,bridge,infoStatus:'unavailable'});
   const repo='https://github.com/G1NYU/TSUGI';
   const revision=build.web.build?.split(' ')[0];
@@ -135,21 +149,25 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false}:{open:b
     const node = dialog.current;
     if (!node) return;
     if (open && !node.open) {
+      setStartup(readStartupArea());
       setLayout(readPlayerStage().id);
       setMatrix(readMatrixMode());
       node.showModal();
     }
     else if (!open && node.open) {node.close();setLicensesOpen(false);setAddonManager(false);}
   }, [open]);
-  React.useEffect(()=>{if(open)dialog.current?.scrollTo({top:0});},[open,addonManager]);
-  return <dialog ref={dialog} className="tsugi-global-settings tsugi-settings-chrome" data-addon-manager={addonManager||undefined} onCancel={(event) => { event.preventDefault(); onClose(); }} aria-labelledby="tsugi-app-settings-title">
-    <header><h2 id="tsugi-app-settings-title">{addonManager?<Trans>Watch addon manager</Trans>:<Trans id="App settings">App settings</Trans>}</h2><button type="button" className="tsugi-read-action" onClick={onClose}><Trans id="Close">Close</Trans></button></header>
+  React.useEffect(()=>{if(open)settingsContent.current?.scrollTo({top:0});},[open,addonManager]);
+  return <dialog ref={dialog} className="tsugi-global-settings tsugi-settings-chrome tsugi-world-setup" data-addon-manager={addonManager||undefined} onCancel={(event) => { event.preventDefault(); onClose(); }} aria-labelledby="tsugi-app-settings-title">
+    <IllustratedSettingsMasthead onClose={onClose}/>
+    <IllustratedSettingsArtwork/>
+    <div className="tsugi-intro-content" ref={settingsContent} data-ui="app-settings-content">
+    <header><div className="tsugi-onboarding-title"><div><h2 id="tsugi-app-settings-title">{addonManager?<Trans>Watch addon manager</Trans>:<Trans id="App settings">App settings</Trans>}</h2><p>{addonManager?<Trans>Choose a profile and arrange your sources.</Trans>:<Trans>Make Tsugi yours. Your preferences apply throughout the app.</Trans>}</p></div></div></header>
     {addonManager?<>
       <button type="button" className="tsugi-read-action" onClick={()=>setAddonManager(false)}><Trans>Back to app settings</Trans></button>
       {open&&bridge?.stremioAddons&&<StremioAddonSettings/>}
     </>:<>
     <section className="tsugi-app-general" aria-label={t`General preferences`}>
-      <h3><Trans>General</Trans></h3>
+      <h3><FiSettings aria-hidden/><Trans>General</Trans></h3>
       <label><Trans>Open on startup</Trans>
         <select className="tsugi-menu-select w-full" value={startup === 'read' && !hasReadSection ? 'auto' : startup} onChange={event => {
           const value = event.target.value as StartupArea;
@@ -166,9 +184,9 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false}:{open:b
       </label>
       <p><Trans>Applies the next time Tsugi opens. Each media section keeps its own source, reading, playback and transfer settings.</Trans></p>
     </section>
-    {bridge?.stremioAddons&&<section className="tsugi-app-general" aria-label={t`Watch playback preferences`}><h3><Trans>Playback</Trans></h3><FirstVersionSwitch/></section>}
+    {bridge?.stremioAddons&&<section className="tsugi-app-general" aria-label={t`Watch playback preferences`}><h3><FiPlayCircle aria-hidden/><Trans>Playback</Trans></h3><FirstVersionSwitch/></section>}
     <section className="tsugi-app-general" aria-label={t`Music playback preferences`}>
-      <h3><Trans>Music playback</Trans></h3>
+      <h3><FiHeadphones aria-hidden/><Trans>Music playback</Trans></h3>
       <label><Trans>Default player layout</Trans>
         <select className="tsugi-menu-select w-full" value={layout} onChange={event => {
           const value = event.target.value as PlayerStageId;
@@ -200,7 +218,7 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false}:{open:b
     </section>
     <GlobalAppearanceSettings />
     <DiscordPresenceSettings />
-    {bridge?.stremioAddons&&<section className="tsugi-app-general" aria-label={t`Watch connections`}><h3><Trans>Watch connections</Trans></h3><p><Trans>Installed sources are managed separately from application preferences.</Trans></p><button type="button" className="tsugi-read-action" onClick={()=>setAddonManager(true)}><Trans>Manage Watch addons</Trans></button></section>}
+    {bridge?.stremioAddons&&<section className="tsugi-app-general" aria-label={t`Watch connections`}><h3><FiLink2 aria-hidden/><Trans>Watch connections</Trans></h3><p><Trans>Installed sources are managed separately from application preferences.</Trans></p><button type="button" className="tsugi-read-action" onClick={()=>setAddonManager(true)}><Trans>Manage Watch addons</Trans></button></section>}
     <PortableArchiveSettings archive={archive} onArchive={setArchive} />
     {/* Closing or replacing an archive invalidates every unconfirmed section review. */}
     <React.Fragment key={archive?.entries.map(entry=>entry.sha256).join(':')??'standalone'}>
@@ -280,5 +298,6 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false}:{open:b
       <div id={licenseId} hidden={!licensesOpen} className="min-w-0 space-y-3">{open&&licensesOpen&&<Licenses/>}</div>
     </section>
     </>}
+    </div>
   </dialog>;
 }

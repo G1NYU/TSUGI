@@ -372,3 +372,22 @@
 .tsugi-watch-catalogue-tools{display:flex;justify-content:flex-end;margin-block:8px;min-width:0;}
 .tsugi-watch-catalogue-refresh{display:inline-flex;align-items:center;gap:6px;min-height:32px;font-size:12px;white-space:nowrap;}
 .tsugi-watch-catalogue-refresh svg{width:16px;height:16px;flex:none;}
+
+/* Calendar-only separators: preserve schedule order, keep posters/titles
+ * together to the left and the action to the right. Compact widths keep
+ * horizontal rules but drop the center rule so long titles can wrap. */
+:root[data-host='desktop'] .tsugi-watch-calendar-list{position:relative;gap:0}
+:root[data-host='desktop'] .tsugi-watch-calendar-row{
+  padding-block:10px;border-bottom:1px solid var(--tsugi-line);
+}
+:root[data-host='desktop'] .tsugi-watch-calendar-row:last-child{border-bottom:0}
+@media(min-width:1001px){
+  :root[data-host='desktop'] .tsugi-watch-calendar-list::before{
+    content:'';position:absolute;inset-block:0;inset-inline-start:50%;width:1px;
+    background:var(--tsugi-line);pointer-events:none
+  }
+  :root[data-host='desktop'] .tsugi-watch-calendar-row{
+    grid-template-columns:56px minmax(0,calc(50% - 80px)) minmax(0,1fr)
+  }
+  :root[data-host='desktop'] .tsugi-watch-calendar-row>.tsugi-watch-text-action{justify-self:end}
+}

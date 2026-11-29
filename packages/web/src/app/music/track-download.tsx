@@ -9,7 +9,6 @@ import { supportsNativeTorBox } from '@/app/vault/native-torbox';
 export function TrackDownload({track,onClose}:{track:{id:string;title:string};onClose:()=>void}) {
   const dialog=React.useRef<HTMLDialogElement>(null);
   const [cloud,setCloud]=React.useState(false);
-  const [allowed,setAllowed]=React.useState(false);
   const [busy,setBusy]=React.useState(false);
   const [notice,setNotice]=React.useState('');
   const [error,setError]=React.useState('');
@@ -23,7 +22,7 @@ export function TrackDownload({track,onClose}:{track:{id:string;title:string};on
     return ()=>{cancel.current?.();if(node?.open)node.close();};
   },[]);
   function local(){
-    if(!allowed||busy||notice)return;
+    if(busy||notice||cancel.current)return;
     setError('');
     try {
       const id='vault-'+Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
@@ -49,9 +48,8 @@ export function TrackDownload({track,onClose}:{track:{id:string;title:string};on
       {supportsNativeTorBox()&&<button type="button" className="tsugi-read-action" aria-pressed={cloud} disabled={busy} onClick={()=>setCloud(true)}><Trans>Send to TorBox</Trans></button>}
     </div>
     {cloud?<TorBoxPanel initialLink={link} compact/>:<>
-      <p><Trans>Save the available M4A audio in your Vault download folder.</Trans></p>
-      <label className="tsugi-track-permission"><input type="checkbox" checked={allowed} onChange={event=>setAllowed(event.target.checked)} disabled={busy||!!notice}/><Trans>I have permission to download this track.</Trans></label>
-      <button type="button" className="tsugi-read-action tsugi-series-primary" disabled={!allowed||busy||!!notice} onClick={local}><Trans>Download</Trans></button>
+      <p><Trans>Save the available M4A audio in your Vault download folder. Only download tracks you have permission to save.</Trans></p>
+      <button type="button" className="tsugi-read-action tsugi-series-primary" disabled={busy||!!notice} onClick={local}><Trans>Download</Trans></button>
       {busy&&<p role="status"><Trans>Adding download…</Trans></p>}
       {notice&&<p role="status">{notice}</p>}
       {error&&<p role="alert">{error}</p>}

@@ -382,7 +382,7 @@ try {
   await onboarding.getByLabel('What should we call you?').fill('Fixture');
   assert.ok(await onboarding.locator('.tsugi-intro-masthead').evaluate(node=>{
     const h=node.getBoundingClientRect(),mark=node.querySelector('.tsugi-brand-wordmark').getBoundingClientRect();
-    return mark.left-h.left>=44&&mark.top-h.top>=8&&h.bottom-mark.bottom>=8;
+    return mark.left-h.left>=44&&mark.top-h.top>=18&&h.bottom-mark.bottom>=8;
   }),'personalization masthead wordmark has breathing room on all sides');
   const favoriteMusic = onboarding.getByRole('button', { name: 'Music', exact: true });
   await favoriteMusic.click();
@@ -401,6 +401,11 @@ try {
   await page.emulateMedia({reducedMotion:'no-preference'});
   assert.equal(await onboarding.evaluate(node => getComputedStyle(node).borderRadius), '16px');
   assert.equal(await onboarding.locator('.tsugi-global-swatch i').first().evaluate(node => getComputedStyle(node).borderRadius), '50%');
+  const appearanceSignature=node=>{
+    const selectors=['.tsugi-global-appearance h3','.tsugi-global-palettes button','.tsugi-global-swatch i','.tsugi-accent-options button'];
+    return selectors.map(selector=>{const style=getComputedStyle(node.querySelector(selector));return [style.fontFamily,style.fontSize,style.fontWeight,style.borderRadius,style.minHeight,style.display];});
+  };
+  const introductionAppearance=await onboarding.evaluate(appearanceSignature);
   await onboarding.getByRole('button', { name: 'Mocha', exact: true }).click();
   await onboarding.getByRole('button', { name: 'Blue', exact: true }).click();
   await page.waitForFunction(() => document.documentElement.dataset.tsugiTheme === 'mocha' && document.documentElement.dataset.tsugiAccent === 'blue');
@@ -414,8 +419,9 @@ try {
   assert.equal(await landing.getAttribute('data-view'), 'home');
   await assertHeroEdge();
   await landing.locator('.tsugi-world-grid').getByRole('button',{name:'Movies & TV',exact:true}).waitFor();
-  assert.equal(await landing.locator('.tsugi-world-hero img').getAttribute('src'),'/design/launch/home-autumn.webp');
+  assert.equal(await landing.locator('.tsugi-world-hero img').getAttribute('src'),'/design/launch/home-ocean.jpg');
   assert.ok(!welcomeArt.includes(await landing.locator('.tsugi-world-hero img').getAttribute('src')),'distinct returning-home hero');
+  assert.ok(await landing.locator('.tsugi-world-hero img').evaluate(async image=>{await image.decode();return image.naturalWidth===2048&&image.naturalHeight===1152;}),'Home uses the supplied high-resolution original rather than a mockup crop');
   await landing.getByRole('heading', { name: 'Welcome, Fixture.', exact: true }).waitFor();
   await landing.getByRole('button', { name: 'Introduction', exact: true }).click();
   await onboarding.waitFor({ state: 'visible' });
@@ -430,7 +436,17 @@ try {
   await onboarding.waitFor({state:'hidden'});
   await page.setViewportSize({ width:1440,height:900 });
   await landing.locator('.tsugi-world-toolbar').getByRole('button', { name: 'App settings', exact: true }).click();
-  const bootSettings = page.getByRole('dialog');
+  const bootSettings = page.getByRole('dialog',{name:'App settings',exact:true});
+  assert.deepEqual(await bootSettings.evaluate(appearanceSignature),introductionAppearance,'Introduction and App settings use identical appearance controls');
+  assert.ok(await bootSettings.evaluate(node=>{
+    const body=node.querySelector('[data-ui="app-settings-content"]'),bar=node.querySelector('.tsugi-intro-masthead'),heading=body.querySelector('header'),general=body.querySelector('.tsugi-app-general');
+    const a=bar.getBoundingClientRect(),b=heading.getBoundingClientRect(),c=general.getBoundingClientRect();
+    return b.top>=a.bottom-1&&c.top>=b.bottom-1&&getComputedStyle(body).overflowY==='auto'&&body.scrollWidth<=body.clientWidth+1;
+  }),'shared illustrated settings body starts below masthead and never overlaps General');
+  await bootSettings.locator('[data-ui="app-settings-content"]').evaluate(node=>{node.scrollTop=node.scrollHeight;});
+  assert.ok(await bootSettings.getByRole('button',{name:'Close',exact:true}).isVisible(),'close stays available when settings scroll');
+  await bootSettings.locator('[data-ui="app-settings-content"]').evaluate(node=>{node.scrollTop=0;});
+  await capture('00-illustrated-app-settings');
   assert.equal(await bootSettings.getByLabel('Default visualizer').inputValue(),'wave');
   const startup = bootSettings.getByLabel('Open on startup');
   await startup.selectOption('music');
@@ -1381,8 +1397,8 @@ try {
   await selectedVaultQueue.getByRole('textbox',{name:'YouTube Music track link'}).waitFor();
   assert.equal(await selectedVaultQueue.getByRole('textbox',{name:'YouTube Music track link'}).inputValue(),'https://www.youtube.com/watch?v=abcdefghijk');
   const queueTrack=selectedVaultQueue.getByRole('button',{name:'Queue local download'});
-  assert.equal(await queueTrack.isEnabled(),false,'permission is required before export');
-  await selectedVaultQueue.getByRole('checkbox',{name:/I have permission/}).check();
+  assert.equal(await selectedVaultQueue.getByRole('checkbox',{name:/I have permission/}).count(),0,'no redundant local download permission checkbox');
+  assert.equal(await page.evaluate(()=>window.__readerFixture.vaultRequests.length),0,'prefilling a track never submits a download');
   await page.evaluate(()=>{window.__readerFixture.vaultPersistenceError='write';});
   await queueTrack.click();
   await selectedVaultQueue.getByText('Native fixture track - abcdefghijk.m4a',{exact:true}).waitFor();
@@ -1398,7 +1414,7 @@ try {
   assert.equal(await page.evaluate(()=>window.__readerFixture.vaultRequests[0].jobs[0].files[0].url),'https://www.youtube.com/watch?v=abcdefghijk');
   await selectedVaultQueue.getByRole('button',{name:'Batch links',exact:true}).click();
   await selectedVaultQueue.getByLabel('Download links (one per line)').fill('https://example.org/first.epub\nhttps://example.org/second.mp3\nhttps://youtu.be/abcdefghijk');
-  await selectedVaultQueue.getByRole('checkbox',{name:/I have permission/}).check();
+  assert.equal(await selectedVaultQueue.getByRole('checkbox',{name:/I have permission/}).count(),0,'batch intake has no permission checkbox');
   await selectedVaultQueue.getByRole('button',{name:'Add batch to queue',exact:true}).click();
   await selectedVaultQueue.getByText('second.mp3',{exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>window.__readerFixture.vaultRequests[1].jobs.length),3);
@@ -1439,7 +1455,9 @@ try {
   assert.equal(await page.evaluate(()=>window.__readerFixture.torboxOperations.includes('list')),false,'no automatic cloud inventory request');
   await capture('12-vault-torbox');
   await cloud.getByLabel('Cloud download URL').fill('https://example.org/fixture.zip');
-  await cloud.getByRole('checkbox',{name:/I have permission/}).check();
+  assert.equal(await cloud.getByRole('checkbox',{name:/I have permission/}).count(),0,'cloud intake has no redundant permission checkbox');
+  await cloud.getByText('Only submit authorized links. Sending a link shares its URL with TorBox.',{exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>window.__readerFixture.torboxOperations.includes('submit')),false,'editing a cloud URL never submits it');
   await cloud.getByRole('button',{name:'Send to TorBox',exact:true}).click();
   await cloud.getByText('Sent to TorBox. Follow the transfer in your TorBox dashboard.',{exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>window.__readerFixture.torboxLink),'https://example.org/fixture.zip');
@@ -1456,13 +1474,13 @@ try {
   await page.waitForFunction(() => window.__readerFixture.nativeMessages.some(m => m.type === 'music-audio-load'));
   await music.getByRole('button',{name:'Download track',exact:true}).click();
   const downloadDialog=page.getByRole('dialog',{name:'Download track',exact:true});
-  await downloadDialog.getByRole('checkbox',{name:/I have permission/}).check();
+  assert.equal(await downloadDialog.getByRole('checkbox',{name:/I have permission/}).count(),0,'track export has no redundant permission checkbox');
   await downloadDialog.getByRole('button',{name:'Download',exact:true}).click();
   await downloadDialog.getByText('Added to Vault. You can follow the download there.',{exact:true}).waitFor();
   await downloadDialog.getByRole('button',{name:'Send to TorBox',exact:true}).click();
   await downloadDialog.getByLabel('TorBox API key').fill('fixture-key');
   await downloadDialog.getByRole('button',{name:'Connect TorBox'}).click();
-  await downloadDialog.getByRole('checkbox',{name:/I have permission/}).check();
+  assert.equal(await downloadDialog.getByRole('checkbox',{name:/I have permission/}).count(),0,'track export has no redundant permission checkbox');
   await downloadDialog.locator('[data-ui="tsugi-torbox"]').getByRole('button',{name:'Send to TorBox',exact:true}).click();
   await downloadDialog.getByText('Sent to TorBox. Follow the transfer in your TorBox dashboard.',{exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>window.__readerFixture.torboxLink),'https://www.youtube.com/watch?v=abcdefghijk');

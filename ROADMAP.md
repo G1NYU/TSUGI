@@ -575,3 +575,8 @@ Feedback: Refract integration praised; retain it. AIOStreams addon convenience a
 
 - [ ] Verify current official Spotify API registration, OAuth PKCE, permitted account/playlist scopes and development-mode access limitations; no password/cookie scraping, private client endpoints or Spotify audio extraction.
 - [ ] Implement reviewed playlist metadata import using the existing local Music library, retaining order, source matching, limits, skipped/unavailable entries and explicit consent. Playback uses existing authorized music sources. Verify token handling, pagination, rate limits, reconnect/disconnect and live eligible account. This feature is separate from L8/L9 and must not be claimed as included in the UI test installer.
+
+### L10 — Final annotated release feedback (2026-11-29)
+
+- [x] Source: original supplied moon-and-ocean Home hero; preserve purple only on TMDB setup; smooth chooser bottom fade; shared illustrated Introduction/App settings across media with lowered wordmark and separate scrolling body; calendar center/row separators; streamline Vault/Music/TorBox download forms without removing validation.
+- [ ] Verify cumulative web/native/browser gates, inspect actual captures and validate installer integrity; maintainer physical Windows approval before public release. Spotify playlist import remains an independent roadmap item.

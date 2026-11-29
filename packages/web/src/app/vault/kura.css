@@ -81,9 +81,7 @@
 .kura-page .tsugi-vault-source-info { padding:0; font-size:10px; line-height:1.5; }
 .kura-page .tsugi-vault-source-info svg { width:15px; height:15px; color:var(--kura-sage); }
 .kura-page .tsugi-vault-submit-row { gap:13px; align-items:center; }
-.kura-page .tsugi-vault-submit-row > label { flex:1 1 220px; }
 .kura-page .tsugi-vault-submit-row > button { font-size:11px; padding-inline:14px; }
-.kura-page .kura-permission > span,.kura-page .tsugi-torbox-submit > label > span { display:flex; align-items:flex-start; gap:9px; }
 .kura-page .tsugi-vault-form input[type='checkbox'] { width:16px!important; height:16px; min-width:16px; margin-top:2px; padding:0; accent-color:var(--tsugi-accent); border-radius:4px; flex:none; }
 .kura-page .tsugi-vault-hint { font-size:10px; line-height:1.7; }
 .kura-page .tsugi-dashboard-center .tsugi-vault-queue-heading { padding-top:9px; gap:17px; border:0; scroll-margin-top:58px; }
@@ -324,7 +322,6 @@
   .kura-page .tsugi-dashboard-center .tsugi-vault-onboarding-steps { gap:9px; flex-direction:column; align-items:flex-start; }
   .kura-page .tsugi-vault-onboarding > button { justify-self:start; }
   .kura-page .tsugi-vault-submit-row > button { width:100%; }
-  .kura-page .tsugi-vault-submit-row > label { flex-basis:100%; }
   .kura-page .tsugi-vault-commandbar { align-items:flex-start; }
   .kura-page .tsugi-dashboard-center .tsugi-vault-commandbar h2 { font-size:20px; }
   .kura-page .tsugi-vault-queue-heading .tsugi-vault-commandbar .kura-eyebrow { font-size:7px; letter-spacing:.1em; }

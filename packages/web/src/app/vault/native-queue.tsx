@@ -57,7 +57,6 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
   });
   const [trackTitle,setTrackTitle] = useState(track?.title || '');
   const [mode,setMode] = useState<'file'|'youtube'>(track?'youtube':'file');
-  const [permission,setPermission] = useState(false);
   const [rows,setRows] = useState<Row[]>([]);
   const [bookEntries,setBookEntries] = useState<BookEntry[]>([]);
   const importedBookIds=useMemo(()=>new Set(bookEntries.flatMap(book=>book.vaultJobId?[book.vaultJobId]:[])),[bookEntries]);
@@ -119,15 +118,15 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
   },[supported]);
   useEffect(()=>{
     if(!pending.length||persistenceError)return;
-    if(pending.every(id=>rows.some(row=>row.id===id))) { setPending([]);setInput('');setTrackTitle('');setPermission(false); }
+    if(pending.every(id=>rows.some(row=>row.id===id))) { setPending([]);setInput('');setTrackTitle(''); }
   },[rows,pending,persistenceError]);
   useEffect(()=>{
     if(!pending.length||persistenceError)return;
-    const timer=window.setTimeout(()=>{setPending([]);setPermission(false);setError(t`Not all downloads were acknowledged. Check the queue before retrying any missing links.`);shellDownloads.list();},8000);
+    const timer=window.setTimeout(()=>{setPending([]);setError(t`Not all downloads were acknowledged. Check the queue before retrying any missing links.`);shellDownloads.list();},8000);
     return ()=>window.clearTimeout(timer);
   },[pending,persistenceError]);
   function enqueue() {
-    if(!ready||persistenceError||!permission||pendingCount)return;
+    if(!ready||persistenceError||pendingCount||!input.trim())return;
     setError('');
     try {
       const jobs=batch?vaultBatch(input,newId):[mode==='youtube'?youtubeVaultJob(input,newId(),trackTitle):vaultJob(input,newId())];
@@ -261,15 +260,15 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
         <section ref={capturePanel} tabIndex={-1} className="tsugi-vault-composer" aria-labelledby="kura-capture-heading" id="kura-link-capture">
           <header className="tsugi-vault-commandbar"><div><p className="kura-eyebrow"><Trans>LINK CAPTURE</Trans></p><h2 id="kura-capture-heading"><Trans>New download</Trans></h2></div><button type="button" className="tsugi-vault-quiet" aria-expanded={showHelp} onClick={()=>setShowHelp(v=>!v)}><Trans>How it works</Trans></button></header>
           {destination==='torbox'?<TorBoxPanel initialLink={batch?'':input} onConnectionChange={setTorboxConnected}/>:<form className="tsugi-vault-form tsugi-vault-intake" onSubmit={event=>{event.preventDefault();enqueue();}}>
-            <div className="tsugi-vault-input-header"><span className="kura-intake-destination"><BrushFolder aria-hidden/><Trans>Save to this PC</Trans></span><button type="button" className="tsugi-vault-quiet" aria-pressed={batch} disabled={!!pendingCount} onClick={()=>{setBatch(v=>!v);setPermission(false);setTrackTitle('');setInput('');}}>{batch?<Trans>Single link</Trans>:<Trans>Batch links</Trans>}</button></div>
-            {batch?<label><Trans>Download links (one per line)</Trans><textarea rows={4} maxLength={40000} value={input} disabled={!!pendingCount} onChange={event=>{setInput(event.target.value);setPermission(false);setError('');}} placeholder={t`Up to 20 links`}/></label>:<>
-              <label><span>{mode==='youtube'?<Trans>YouTube Music track link</Trans>:<Trans>Public file URL</Trans>}</span><input type="url" required value={input} disabled={!!pendingCount} placeholder={t`Paste a YouTube or direct file link`} onChange={event=>{setInput(event.target.value);setMode(detectVaultSource(event.target.value));setTrackTitle('');setPermission(false);setError('');}}/></label>
+            <div className="tsugi-vault-input-header"><span className="kura-intake-destination"><BrushFolder aria-hidden/><Trans>Save to this PC</Trans></span><button type="button" className="tsugi-vault-quiet" aria-pressed={batch} disabled={!!pendingCount} onClick={()=>{setBatch(v=>!v);setTrackTitle('');setInput('');}}>{batch?<Trans>Single link</Trans>:<Trans>Batch links</Trans>}</button></div>
+            {batch?<label><Trans>Download links (one per line)</Trans><textarea rows={4} maxLength={40000} value={input} disabled={!!pendingCount} onChange={event=>{setInput(event.target.value);setError('');}} placeholder={t`Up to 20 links`}/></label>:<>
+              <label><span>{mode==='youtube'?<Trans>YouTube Music track link</Trans>:<Trans>Public file URL</Trans>}</span><input type="url" required value={input} disabled={!!pendingCount} placeholder={t`Paste a YouTube or direct file link`} onChange={event=>{setInput(event.target.value);setMode(detectVaultSource(event.target.value));setTrackTitle('');setError('');}}/></label>
               <div className="tsugi-vault-source-info">{mode==='youtube'?<BrushDisc aria-hidden/>:<BrushFolder aria-hidden/>}<span>{trackTitle||(mode==='youtube'?t`YouTube · M4A audio`:t`Direct file · PDF, EPUB, CBZ or audio`)}</span></div>
             </>}
-            <div className="tsugi-vault-submit-row"><label className="kura-permission"><span><input type="checkbox" checked={permission} disabled={!!pendingCount} onChange={event=>setPermission(event.target.checked)}/><Trans>I have permission to download this content.</Trans></span></label>
-              <button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={!ready||!!persistenceError||!permission||!input.trim()||!!pendingCount}><BrushDownload aria-hidden/>{batch?<Trans>Add batch to queue</Trans>:<Trans>Queue local download</Trans>}</button>
+            <div className="tsugi-vault-submit-row">
+              <button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={!ready||!!persistenceError||!input.trim()||!!pendingCount}><BrushDownload aria-hidden/>{batch?<Trans>Add batch to queue</Trans>:<Trans>Queue local download</Trans>}</button>
             </div>
-            <p className="tsugi-vault-hint"><Trans>Public links are saved in your local queue. YouTube audio is limited to 64 MiB.</Trans></p>
+            <p className="tsugi-vault-hint"><Trans>Only download content you have permission to save. Public links are saved in your local queue. YouTube audio is limited to 64 MiB.</Trans></p>
           </form>}
         </section>
 

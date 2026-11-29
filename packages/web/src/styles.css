@@ -2513,7 +2513,6 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 :root[data-host='desktop'] .tsugi-track-download { width:min(520px,92vw); max-height:85vh; overflow:auto; padding:24px; }
 .tsugi-track-download > header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .tsugi-track-download-title { font-weight:600; overflow-wrap:anywhere; }
-.tsugi-track-permission { display:flex; align-items:center; gap:10px; margin-block:14px; }
 .tsugi-track-download [aria-pressed='true'] { border-color:var(--tsugi-accent); }
 .tsugi-track-download > section { padding-top:12px; }
 
@@ -2737,8 +2736,7 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 .tsugi-vault-input-header strong { font-size:13px; }
 .tsugi-vault-source-info { display:flex; gap:8px; align-items:center; color:var(--tsugi-muted); font-size:12px; }
 .tsugi-vault-source-info svg { width:17px; height:17px; }
-.tsugi-vault-submit-row label { flex:1 1 230px; }
-.tsugi-vault-submit-row button { flex:none; }
+.tsugi-vault-submit-row button { flex:none; margin-inline-start:auto; }
 .tsugi-vault-queue-heading { display:grid; gap:12px; padding-top:22px; border-top:1px solid var(--tsugi-line); }
 .tsugi-vault-transfer-settings { border-bottom:1px solid var(--tsugi-line); padding-bottom:12px; }
 .tsugi-vault-transfer-settings summary,.tsugi-torbox-account-menu summary { cursor:pointer; color:var(--tsugi-muted); font-size:13px; }

@@ -497,6 +497,13 @@
 :root[data-host='desktop'] .tsugi-watch-destinations .tsugi-watch-workspace-banner::before {
   inset:0;background:linear-gradient(90deg,color-mix(in srgb,var(--tsugi-canvas) 90%,transparent),transparent 65%),linear-gradient(0deg,var(--tsugi-canvas),transparent 53%),var(--tsugi-watch-art) right 45%/cover;
   filter:blur(8px);transform:scale(1.06);
+  mask-image:linear-gradient(to bottom,#000 0%,#000 38%,#0009 61%,transparent 94%);
+}
+/* The independent unscaled fade makes the last artwork pixels exactly the
+ * canvas color, rather than cutting a blurred overscanned layer at its edge. */
+:root[data-host='desktop'] .tsugi-watch-destinations .tsugi-watch-workspace-banner::after{
+  content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:linear-gradient(to top,var(--tsugi-canvas) 0%,var(--tsugi-canvas) 5%,color-mix(in srgb,var(--tsugi-canvas) 70%,transparent) 22%,transparent 48%);
 }
 .tsugi-watch-chooser-top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;min-height:46px}
 .tsugi-watch-chooser-top .tsugi-brand-wordmark{width:76px}

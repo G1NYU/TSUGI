@@ -203,7 +203,7 @@ async function verifySharedPaletteBrowser(page, screenshotDir) {
     assert.equal(actual.accent, accentColor, theme + ': root accent');
     assert.equal(actual.background, rgbPaletteColor(canvas), theme + ': actual settings material');
     assert.match(actual.family, /^Interface(?:,|$)/, theme + ': consistent settings typography');
-    await assertUnframedGroups(settings.locator(':scope > :is(.tsugi-app-general,.tsugi-global-appearance,.tsugi-app-about)'), theme + ': unframed settings', 3);
+    await assertUnframedGroups(settings.locator(':scope > .tsugi-intro-content > :is(.tsugi-app-general,.tsugi-global-appearance,.tsugi-app-about)'), theme + ': unframed settings', 3);
     await assertFitsViewport(page, theme + ': settings');
   };
   const signature = () => settings.evaluate(node => {
@@ -241,7 +241,7 @@ async function verifySharedPaletteBrowser(page, screenshotDir) {
   rail = await assertRailGeometry(page, page.locator('[data-page="music"]'), 'Music');
   await openSettings(rail);
   await appearance.scrollIntoViewIfNeeded();
-  assert.ok(await settings.evaluate(node => node.scrollWidth <= node.clientWidth + 1), 'narrow alternate-theme settings do not overflow horizontally');
+  assert.ok(await settings.evaluate(node => {const body=node.querySelector('[data-ui="app-settings-content"]');return node.scrollWidth<=node.clientWidth+1&&body.scrollWidth<=body.clientWidth+1;}), 'narrow alternate-theme settings do not overflow horizontally');
   if (screenshotDir) await page.screenshot({ path: join(screenshotDir, 'appearance-shared-narrow.png'), animations: 'disabled' });
   const savedTheme = paletteAuditCases.find(entry => entry[0] === saved.theme);
   const savedAccent = paletteAuditCases.find(entry => entry[3] === saved.accent);
@@ -285,7 +285,7 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     await read.waitFor({ state: 'visible' });
     await rail.getByRole('button', { name: 'App settings', exact: true }).click();
     const settings = page.getByRole('dialog', { name: 'App settings', exact: true });
-    await assertUnframedGroups(settings.locator(':scope > :is(.tsugi-app-general,.tsugi-global-appearance,.tsugi-app-about)'), 'App settings section wrappers', 3);
+    await assertUnframedGroups(settings.locator(':scope > .tsugi-intro-content > :is(.tsugi-app-general,.tsugi-global-appearance,.tsugi-app-about)'), 'App settings section wrappers', 3);
     const selectStyles=await settings.locator('.tsugi-app-general select:not([multiple],[size])').evaluateAll(nodes=>nodes.map(node=>{const s=getComputedStyle(node);return {appearance:s.appearance,border:parseFloat(s.borderTopWidth),height:node.getBoundingClientRect().height,font:s.fontFamily};}));
     assert.ok(selectStyles.length>=3&&selectStyles.every(s=>s.appearance==='auto'&&s.border>=1&&s.height>=42&&/^Interface(?:,|$)/.test(s.font)),'global settings selects retain the same native field treatment as local settings: '+JSON.stringify(selectStyles));
     if (screenshotDir) await page.screenshot({ path: join(screenshotDir, '44-app-settings-unframed.png'), animations: 'disabled' });

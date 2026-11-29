@@ -542,6 +542,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       assert.equal(await hubPicker.locator('[data-watch-destination="'+destination+'"] .tsugi-watch-destination-icon svg').evaluate(node=>getComputedStyle(node).filter),'none');
     }
     assert.equal(await hubPicker.locator('header').evaluate(node=>getComputedStyle(node,'::before').filter),'blur(8px)');
+    assert.ok(await hubPicker.locator('header').evaluate(node=>getComputedStyle(node,'::before').maskImage.includes('linear-gradient')&&getComputedStyle(node,'::after').backgroundImage.includes('linear-gradient')&&getComputedStyle(node,'::after').pointerEvents==='none'),'chooser artwork blends to the canvas with a separate bottom fade');
     assert.ok(await hubPicker.locator('.tsugi-watch-chooser-steps').evaluate(node=>{
       const parse=s=>s.match(/[\d.]+/g).map(Number);
       const bg=parse(getComputedStyle(node).backgroundColor);
@@ -835,6 +836,10 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await calendar.locator('[data-feed="streaming-today"]').getByRole('button',{name:/Family Guy/}).waitFor();
     assert.equal(await calendar.locator('[data-ui="series-discovery-category"]').count(),0);
     assert.ok(await calendar.locator('.tsugi-watch-calendar-row').first().evaluate(node=>['transparent','rgba(0, 0, 0, 0)'].includes(getComputedStyle(node).backgroundColor)),'calendar rows are unboxed');
+    assert.ok(await calendar.locator('.tsugi-watch-calendar-list').first().evaluate(node=>{
+      const rule=getComputedStyle(node,'::before'),rows=[...node.querySelectorAll('.tsugi-watch-calendar-row')];
+      return rule.width==='1px'&&rule.position==='absolute'&&rule.pointerEvents==='none'&&rule.content!=='none'&&rows.length>0&&rows.every((row,i)=>getComputedStyle(row).borderBottomWidth===(i===rows.length-1?'0px':'1px'));
+    }),'calendar has a center rule and subtle horizontal item separators');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-redesign-calendar.png'),animations:'disabled'});
     await hubTabs.getByRole('button',{name:'For you',exact:true}).click();
     await film.waitFor();

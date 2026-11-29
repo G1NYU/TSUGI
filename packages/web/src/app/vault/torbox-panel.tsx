@@ -19,7 +19,6 @@ export function TorBoxPanel({initialLink='',compact=false,manageOnly=false,onOpe
   const [key, setKey] = useState('');
   const [connected, setConnected] = useState(false);
   const [link, setLink] = useState(initialLink);
-  const [permitted, setPermitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -64,18 +63,18 @@ export function TorBoxPanel({initialLink='',compact=false,manageOnly=false,onOpe
     });
   }
   async function submit() {
-    if (!permitted) return;
+    if (busy||active.current||!connected||!link.trim()) return;
     try { torboxLink(link); }
     catch { setError(t`Enter a valid HTTPS download link without embedded credentials.`); return; }
     await run(async signal => {
       await nativeTorBox('submit',torboxLink(link));
       signal.throwIfAborted();
-      setLink(''); setPermitted(false);
+      setLink(''); 
       setNotice(t`Sent to TorBox. Follow the transfer in your TorBox dashboard.`);
     });
   }
   async function disconnect() {
-    await run(async signal=>{await nativeTorBox('disconnect');signal.throwIfAborted();setKey('');setConnected(false);setPermitted(false);});
+    await run(async signal=>{await nativeTorBox('disconnect');signal.throwIfAborted();setKey('');setConnected(false);});
   }
   if(!supportsNativeTorBox())return <p role="status"><Trans>TorBox requires the updated Windows desktop application.</Trans></p>;
   return <section data-ui="tsugi-torbox" className={compact?'tsugi-torbox-compact':'tsugi-torbox-destination'}>
@@ -88,9 +87,9 @@ export function TorBoxPanel({initialLink='',compact=false,manageOnly=false,onOpe
       <p className="tsugi-vault-hint"><Trans>Get your key from TorBox settings. Your connection lasts until Tsugi closes.</Trans></p>
       <button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={busy||!key.trim()}><Trans>Connect TorBox</Trans></button>
     </form>:manageOnly?<div className="tsugi-vault-actions"><p><Trans>Connected for this session.</Trans></p>{onOpenCloud&&<button type="button" className="tsugi-read-action" onClick={onOpenCloud}><Trans>Open cloud downloads</Trans></button>}</div>:<form className="tsugi-vault-form tsugi-torbox-submit" onSubmit={e=>{e.preventDefault();void submit();}}>
-      <label><Trans>Cloud download URL</Trans><input type="url" required value={link} placeholder="https://…" onChange={e=>{setLink(e.target.value);setPermitted(false);setNotice('');}} disabled={busy}/></label>
-      <label><span><input type="checkbox" style={{width:'auto'}} checked={permitted} onChange={e=>setPermitted(e.target.checked)} disabled={busy}/> <Trans>I have permission to download this file and send its URL to TorBox.</Trans></span></label>
-      <div className="tsugi-vault-actions"><button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={busy||!link.trim()||!permitted}><Trans>Send to TorBox</Trans></button><span className="tsugi-vault-hint"><Trans>TorBox fetches the source link. Your dashboard manages the transfer.</Trans></span></div>
+      <label><Trans>Cloud download URL</Trans><input type="url" required value={link} placeholder="https://…" onChange={e=>{setLink(e.target.value);setNotice('');}} disabled={busy}/></label>
+      <p className="tsugi-vault-hint"><Trans>Only submit authorized links. Sending a link shares its URL with TorBox.</Trans></p>
+      <div className="tsugi-vault-actions"><button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={busy||!link.trim()}><Trans>Send to TorBox</Trans></button><span className="tsugi-vault-hint"><Trans>TorBox fetches the source link. Your dashboard manages the transfer.</Trans></span></div>
     </form>}
     {busy&&<p role="status"><Trans>Contacting TorBox…</Trans></p>}
     {notice&&<p role="status" className="tsugi-vault-receipt"><BrushCheck aria-hidden/>{notice}</p>}

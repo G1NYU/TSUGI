@@ -1,11 +1,10 @@
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
-import { GlobalAppearanceSettings } from '@/components/shell/global-settings';
+import { GlobalAppearanceSettings, IllustratedSettingsMasthead, IllustratedSettingsArtwork } from '@/components/shell/global-settings';
 import { MalMangaLibrary } from '@/app/read/mal-manga-library';
 import { t } from '@lingui/core/macro';
 import { StremioAddonSettings } from '@/components/shell/stremio-addon-settings';
 import { appBridge } from '@/lib/hosts/shell/bridge';
-import { TsugiBrand } from '@/components/tsugi-brand';
 import { FiBookOpen, FiChevronRight, FiLink2, FiSliders } from 'react-icons/fi';
 import { storage } from '@/lib/storage';
 
@@ -65,13 +64,8 @@ export function FirstBootAppearance({onProfileSelected,revisit=0,watchRevisit=0,
     setOpen(false);setStep('appearance');setWatchEntry(false);setAnimeEntry(false);setMangaOpen(false);setMangaError('');
   }
   return <dialog ref={dialog} data-motion={stillArtwork?'still':undefined} className={'tsugi-global-settings tsugi-onboarding'+(step==='addons'?' tsugi-watch-setup':'')+(step==='appearance'?' tsugi-world-setup':'')} data-ui="tsugi-onboarding" aria-labelledby="tsugi-onboarding-title" onCancel={event => { event.preventDefault(); finish(); }}>
-    {step==='appearance'&&<div className="tsugi-intro-masthead"><TsugiBrand/></div>}
-    {step==='appearance'&&<div className="tsugi-intro-art" aria-hidden="true">
-      <img src="/design/launch/personalization-autumn.webp" alt="" decoding="async"/>
-      <div className="tsugi-intro-art-shade"/>
-      <div className="tsugi-world-setup-copy"><span lang="ja">あなたの世界。</span><h2><Trans>A little more you.</Trans></h2><p><Trans>The stories you return to. The sounds you carry with you.</Trans></p></div>
-      <div className="tsugi-intro-art-signature"><TsugiBrand /></div>
-    </div>}
+    {step==='appearance'&&<IllustratedSettingsMasthead/>}
+    {step==='appearance'&&<IllustratedSettingsArtwork/>}
     <div className="tsugi-intro-content">
     <header>
       <div className="tsugi-onboarding-title">

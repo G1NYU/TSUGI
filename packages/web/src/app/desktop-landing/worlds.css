@@ -79,9 +79,9 @@
 
 /* Personalization is a real split dialog with independent art and a scrollable
  * form. The native window strip remains outside; no fake window buttons. */
-:root[data-host='desktop'] .tsugi-onboarding.tsugi-world-setup:not(.tsugi-watch-setup)[open]{
+:root[data-host='desktop'] .tsugi-global-settings.tsugi-world-setup:not(.tsugi-watch-setup)[open]{
   width:min(1240px,calc(100vw - 32px));height:min(1180px,calc(100dvh - var(--tsugi-window-strip,40px) - 24px));max-height:none;
-  grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);grid-template-rows:48px minmax(0,1fr);
+  display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);grid-template-rows:48px minmax(0,1fr);
   padding:0;overflow:hidden;border-radius:16px;background:var(--tsugi-canvas);
 }
 :root[data-host='desktop'] .tsugi-world-setup .tsugi-intro-masthead{grid-column:1/-1;display:flex;align-items:center;padding:5px 28px;background:color-mix(in srgb,var(--tsugi-surface) 55%,var(--tsugi-canvas));border-bottom:1px solid var(--tsugi-line)}
@@ -153,7 +153,7 @@
  .tsugi-world-toolbar{margin-inline-start:0;justify-content:flex-start}
 }
 @media(max-width:760px){
- :root[data-host='desktop'] .tsugi-onboarding.tsugi-world-setup:not(.tsugi-watch-setup)[open]{width:calc(100vw - 20px);grid-template-columns:minmax(0,1fr);grid-template-rows:42px minmax(0,1fr)}
+ :root[data-host='desktop'] .tsugi-global-settings.tsugi-world-setup:not(.tsugi-watch-setup)[open]{width:calc(100vw - 20px);grid-template-columns:minmax(0,1fr);grid-template-rows:42px minmax(0,1fr)}
  :root[data-host='desktop'] .tsugi-world-setup .tsugi-intro-art{display:none}
  :root[data-host='desktop'] .tsugi-world-setup:not(.tsugi-watch-setup) .tsugi-intro-content{grid-column:1;grid-row:2;padding:18px}
  :root[data-host='desktop'] .tsugi-world-setup .tsugi-onboarding-actions button{flex:1 1 auto}
@@ -196,12 +196,33 @@
 }
 :root[data-host='desktop'] .tsugi-worlds .tsugi-world-card>img{filter:blur(12px);transform:scale(1.09)}
 :root[data-host='desktop'] .tsugi-worlds .tsugi-world-card:hover>img{filter:blur(12px) brightness(1.1);transform:scale(1.12)}
-:root[data-host='desktop'] .tsugi-world-setup .tsugi-intro-masthead{padding:8px 48px}
-:root[data-host='desktop'] .tsugi-onboarding.tsugi-world-setup:not(.tsugi-watch-setup)[open]{grid-template-rows:58px minmax(0,1fr)}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-intro-masthead{padding:18px 48px 8px;justify-content:space-between;min-width:0}
+:root[data-host='desktop'] .tsugi-global-settings.tsugi-world-setup:not(.tsugi-watch-setup)[open]{grid-template-rows:76px minmax(0,1fr)}
 @media(max-width:760px){
-  :root[data-host='desktop'] .tsugi-onboarding.tsugi-world-setup:not(.tsugi-watch-setup)[open]{grid-template-rows:48px minmax(0,1fr)}
-  :root[data-host='desktop'] .tsugi-world-setup .tsugi-intro-masthead{padding:6px 28px}
+  :root[data-host='desktop'] .tsugi-global-settings.tsugi-world-setup:not(.tsugi-watch-setup)[open]{grid-template-rows:62px minmax(0,1fr)}
+  :root[data-host='desktop'] .tsugi-world-setup .tsugi-intro-masthead{padding:12px 28px 6px}
 }
 @media(max-width:480px){
   :root[data-host='desktop'] .tsugi-worlds .tsugi-world-hero{min-height:calc(350px + var(--world-title-clearance))}
+}
+
+/* Introduction and App settings share the same frame, appearance controls
+ * and native inputs. Scroll only the settings body, never the masthead. */
+:root[data-host='desktop'] dialog.tsugi-settings-chrome.tsugi-world-setup[open]{
+  width:min(1240px,calc(100vw - 32px));
+}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-intro-masthead>button{
+  flex:none;min-height:42px;padding:8px 16px;border:1px solid var(--tsugi-line);border-radius:10px;
+  color:var(--tsugi-ink);background:color-mix(in srgb,var(--tsugi-surface) 65%,transparent);font-size:13px
+}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-intro-content>section{flex-shrink:0;min-width:0;background:transparent;border-radius:0}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-intro-content>header{flex-shrink:0}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-app-general :is(select,input:not([type='checkbox'],[type='radio'])){
+  min-height:42px;max-width:100%;border-radius:10px
+}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-intro-content [data-ui='tsugi-about']{min-width:0;overflow-wrap:anywhere}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-intro-content :is(.tsugi-app-general,.tsugi-global-appearance,.tsugi-app-about){margin-block:0}
+:root[data-host='desktop'] .tsugi-worlds[data-view='home']{--world-hero-position:center 48%}
+@media(max-width:760px){
+  :root[data-host='desktop'] dialog.tsugi-settings-chrome.tsugi-world-setup[open]{width:calc(100vw - 20px)}
 }

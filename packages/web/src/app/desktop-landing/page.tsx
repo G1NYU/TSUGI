@@ -72,8 +72,8 @@ export function DesktopLandingPage({ openVideo, openWatch, openMusic, openRead, 
     {openVault && <FirstBootAppearance manual revisit={introRevisit} onProfileSelected={setIntroProfile} onFinished={() => setWelcome(false)} appearanceExtra={personalization} stillArtwork={preferences.stillArtwork}/>}
     {desktopArea?.openResume && <UpNext open={upNextOpen} onClose={() => setUpNextOpen(false)}/>}
     <div className="tsugi-world-content">
-      <section className="tsugi-world-hero" data-ui="tsugi-world-hero" style={{'--tsugi-world-hero-art':welcome ? "url('/design/launch/welcome-rain.webp')" : "url('/design/launch/home-autumn.webp')"} as React.CSSProperties}>
-        <img src={welcome ? '/design/launch/welcome-rain.webp' : '/design/launch/home-autumn.webp'} alt="" decoding="async"/>
+      <section className="tsugi-world-hero" data-ui="tsugi-world-hero" style={{'--tsugi-world-hero-art':welcome ? "url('/design/launch/welcome-rain.webp')" : "url('/design/launch/home-ocean.jpg')"} as React.CSSProperties}>
+        <img src={welcome ? '/design/launch/welcome-rain.webp' : '/design/launch/home-ocean.jpg'} alt="" decoding="async"/>
         <header className="tsugi-world-topbar">
           <div className="tsugi-world-brand"><TsugiBrand/><span className="tsugi-world-breadcrumb"><Trans>Your space</Trans> / <strong><Trans>Home</Trans></strong></span></div>
           <div className="tsugi-world-toolbar">
