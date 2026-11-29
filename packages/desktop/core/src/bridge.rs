@@ -783,6 +783,8 @@ pub enum Outbound {
         folder: String,
         vault_rate_mib: u32,
         aria2_available: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        persistence_error: Option<&'static str>,
         jobs: Vec<DownloadStatus>,
     },
     /// The running download's video; `speed` in bytes a second.

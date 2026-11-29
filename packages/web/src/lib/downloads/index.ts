@@ -351,6 +351,8 @@ function onHostEvent(event: HostEvent, readded: Set<string>, paused: boolean) {
     setProgress(event.id, event.bytes, event.total ?? undefined, event.speed);
     return;
   }
+  // A failed native snapshot is not an authoritative empty queue.
+  if (event.persistence_error) return;
   setFolder(event.folder);
   const reported = new Map(event.jobs.map((j) => [j.id, j]));
   const changes: { id: string; patch: Partial<Download> }[] = [];

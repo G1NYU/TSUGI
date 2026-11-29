@@ -86,6 +86,48 @@ struct Saved {
     jobs: Vec<Job>,
 }
 
+// Missing state is a fresh queue; unreadable state is never permission to reset it.
+fn load_saved(path: &Path) -> Result<Saved, &'static str> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_file() && !meta.file_type().is_symlink() => {
+            let bytes = fs::read(path).map_err(|_| "read")?;
+            serde_json::from_slice(&bytes).map_err(|_| "read")
+        }
+        Ok(_) => Err("read"),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            // Preserve an interrupted legacy writer's recovery file as well.
+            match fs::symlink_metadata(path.with_extension("json.tmp")) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Saved::default()),
+                _ => Err("read"),
+            }
+        }
+        Err(_) => Err("read"),
+    }
+}
+
+fn save_snapshot(path: &Path, saved: &Saved) -> Result<(), &'static str> {
+    let bytes = serde_json::to_vec(saved).map_err(|_| "write")?;
+    match fs::symlink_metadata(path) {
+        Ok(meta) if !meta.is_file() || meta.file_type().is_symlink() => return Err("write"),
+        Ok(_) => (),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+        Err(_) => return Err("write"),
+    }
+    // Never truncate an earlier recovery copy or the authoritative file.
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|_| "write")?.as_nanos();
+    let temporary = path.with_extension(format!("json.{}.{stamp}.tmp", std::process::id()));
+    let mut file = OpenOptions::new().create_new(true).write(true).open(&temporary).map_err(|_| "write")?;
+    let written = file.write_all(&bytes).and_then(|_| file.sync_all());
+    drop(file);
+    let result = (|| {
+        written.map_err(|_| "write")?;
+        if fs::read(&temporary).map_err(|_| "write")? != bytes { return Err("write"); }
+        fs::rename(&temporary, path).map_err(|_| "write")
+    })();
+    if result.is_err() { let _ = fs::remove_file(&temporary); }
+    result
+}
+
 pub enum Command {
     Add(Vec<DownloadJob>),
     Pause(String),
@@ -144,10 +186,10 @@ impl Downloads {
         default_folder: PathBuf,
         emit: impl Fn(Outbound) + Send + 'static,
     ) -> Downloads {
-        let saved: Saved = fs::read(&state_file)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
+        let (saved, read_blocked) = match load_saved(&state_file) {
+            Ok(saved) => (saved, false),
+            Err(_) => (Saved::default(), true),
+        };
         let (events, received) = mpsc::channel();
         let shared = Arc::new(Mutex::new(Shared::default()));
         #[cfg(windows)]
@@ -166,6 +208,8 @@ impl Downloads {
             events: events.clone(),
             emit: Box::new(emit),
             state_file,
+            read_blocked,
+            persistence_error: None,
             shared: shared.clone(),
             agent: agent(),
         };
@@ -287,6 +331,8 @@ struct Queue {
     events: Sender<Event>,
     emit: Box<dyn Fn(Outbound) + Send>,
     state_file: PathBuf,
+    read_blocked: bool,
+    persistence_error: Option<&'static str>,
     shared: Arc<Mutex<Shared>>,
     agent: ureq::Agent,
 }
@@ -315,6 +361,12 @@ impl Queue {
     }
 
     fn command(&mut self, command: Command) {
+        // Do not start, re-add, remove, or rewrite anything until the saved
+        // queue can be loaded on a subsequent application launch.
+        if self.read_blocked {
+            self.publish_state(Some("read"));
+            return;
+        }
         match command {
             Command::Add(jobs) => {
                 for spec in jobs {
@@ -352,6 +404,12 @@ impl Queue {
                     return;
                 };
                 let job = self.jobs.remove(at);
+                // Confirm removal durably before deleting any associated files.
+                if self.save().is_err() {
+                    self.jobs.insert(at, job);
+                    self.publish_state(Some("write"));
+                    return;
+                }
                 if let Some(stop) = self.running.get(&id) {
                     stop.store(true, Ordering::Relaxed);
                     if files {
@@ -412,6 +470,16 @@ impl Queue {
 
     /// Starts what fits, saves the queue and tells the page.
     fn changed(&mut self) {
+        if self.read_blocked {
+            self.publish_state(Some("read"));
+            return;
+        }
+        // Keep pending work in memory, but do not start new transfers when
+        // the durable record could not be written. List explicitly retries.
+        if self.save().is_err() {
+            self.publish_state(Some("write"));
+            return;
+        }
         let free = (self.concurrent as usize).saturating_sub(self.running.len());
         let next: Vec<usize> = self
             .jobs
@@ -421,6 +489,7 @@ impl Queue {
             .map(|(i, _)| i)
             .take(free)
             .collect();
+        let starting = !next.is_empty();
         for i in next {
             let job = &mut self.jobs[i];
             job.state = State::Downloading;
@@ -441,12 +510,27 @@ impl Queue {
                 job.error = Some("Could not start download worker".into());
             }
         }
-        self.save();
+        let error = if starting { self.save().err() } else { None };
+        self.publish_state(error);
+    }
+
+    fn publish_state(&mut self, error: Option<&'static str>) {
+        if error != self.persistence_error {
+            self.persistence_error = error;
+            if let Some(error) = error {
+                (self.emit)(Outbound::Error { message: if error == "read" {
+                    "Saved download queue could not be read. Existing data was preserved; restart after restoring access.".into()
+                } else {
+                    "Download queue changes could not be saved. Refresh the queue to retry before restarting.".into()
+                } });
+            }
+        }
         self.share();
         (self.emit)(Outbound::DownloadState {
             folder: self.folder.to_string_lossy().into_owned(),
             vault_rate_mib: self.vault_rate_mib,
             aria2_available: self.aria2_available,
+            persistence_error: error,
             jobs: self
                 .jobs
                 .iter()
@@ -500,20 +584,14 @@ impl Queue {
         }
     }
 
-    fn save(&self) {
-        let saved = Saved {
+    fn save(&self) -> Result<(), &'static str> {
+        if self.read_blocked { return Err("read"); }
+        save_snapshot(&self.state_file, &Saved {
             folder: Some(self.folder.clone()),
             concurrent: Some(self.concurrent),
             vault_rate_mib: self.vault_rate_mib,
             jobs: self.jobs.clone(),
-        };
-        let Ok(bytes) = serde_json::to_vec(&saved) else {
-            return;
-        };
-        let temporary = self.state_file.with_extension("json.tmp");
-        if fs::write(&temporary, bytes).is_ok() {
-            let _ = fs::rename(&temporary, &self.state_file);
-        }
+        })
     }
 
     fn placed(&self, job: &Job) -> Placed {
@@ -1322,6 +1400,67 @@ mod vault_tests {
         }
         assert!(!vault_mime_allowed("cbz", "text/html"));
     }
+    fn persistence_fixture(path: PathBuf, folder: PathBuf, read_blocked: bool) -> Queue {
+        let (events, _) = mpsc::channel();
+        Queue {
+            folder, concurrent: 2, vault_rate_mib: 0, aria2_available: false,
+            jobs: Vec::new(), running: HashMap::new(), removing: HashMap::new(),
+            speeds: HashMap::new(), events, emit: Box::new(|_| {}),
+            state_file: path, read_blocked, persistence_error: None,
+            shared: Arc::new(Mutex::new(Shared::default())), agent: agent(),
+        }
+    }
+
+    #[test]
+    fn unreadable_queue_never_overwrites_original_even_after_access_returns() {
+        let dir = std::env::temp_dir().join(format!("tsugi-vault-read-fault-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("queue.json");
+        assert!(load_saved(&path).is_ok());
+        let legacy = path.with_extension("json.tmp");
+        fs::write(&legacy, b"interrupted snapshot").unwrap();
+        assert!(load_saved(&path).is_err());
+        fs::remove_file(legacy).unwrap();
+        fs::write(&path, b"malformed queue").unwrap();
+        assert!(load_saved(&path).is_err());
+        let mut queue = persistence_fixture(path.clone(), dir.clone(), true);
+        queue.command(Command::List);
+        assert_eq!(queue.persistence_error, Some("read"));
+        assert_eq!(fs::read(&path).unwrap(), b"malformed queue");
+        let original = Saved { concurrent: Some(3), ..Default::default() };
+        save_snapshot(&path, &original).unwrap();
+        let bytes = fs::read(&path).unwrap();
+        queue.command(Command::SetConcurrent(4));
+        queue.command(Command::List);
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+        assert_eq!(load_saved(&path).unwrap().concurrent, Some(3));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn queue_write_failure_blocks_start_and_can_retry_without_readding() {
+        let dir = std::env::temp_dir().join(format!("tsugi-vault-write-fault-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("missing").join("queue.json");
+        let mut queue = persistence_fixture(path.clone(), dir.clone(), false);
+        let job = spec("https://example.org/book.epub", "Vault/vault-test/book.epub");
+        queue.command(Command::Add(vec![job]));
+        assert_eq!(queue.persistence_error, Some("write"));
+        assert_eq!(queue.jobs.len(), 1);
+        assert_eq!(queue.jobs[0].state, State::Queued);
+        assert!(queue.running.is_empty());
+        queue.command(Command::Remove { id: "vault-test".into(), files: true });
+        assert_eq!(queue.jobs.len(), 1, "failed removal retains its record and files");
+        queue.command(Command::Pause("vault-test".into()));
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        queue.command(Command::List);
+        assert_eq!(queue.persistence_error, None);
+        let saved = load_saved(&path).unwrap();
+        assert_eq!(saved.jobs.len(), 1);
+        assert_eq!(saved.jobs[0].state, State::Paused);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn native_queue_runs_two_transfers_and_waits_for_a_free_slot() {
         let dir = std::env::temp_dir().join(format!("tsugi-vault-concurrent-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
@@ -1353,6 +1492,7 @@ mod vault_tests {
             folder: dir.clone(), concurrent: 2, vault_rate_mib: 0, aria2_available:false, jobs, running: HashMap::new(),
             removing: HashMap::new(), speeds: HashMap::new(), events,
             emit: Box::new(|_| {}), state_file: dir.join("queue.json"),
+            read_blocked: false, persistence_error: None,
             shared: Arc::new(Mutex::new(Shared::default())), agent: agent(),
         };
         queue.changed();

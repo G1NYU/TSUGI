@@ -63,6 +63,7 @@ export type HostEvent =
       folder: string;
       vault_rate_mib?: number;
       aria2_available?: boolean;
+      persistence_error?: 'read' | 'write';
       jobs: {
         id: string;
         state: 'queued' | 'downloading' | 'paused' | 'failed' | 'done';

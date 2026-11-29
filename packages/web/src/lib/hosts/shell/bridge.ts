@@ -195,6 +195,7 @@ export type ShellMessage =
       folder: string;
       vault_rate_mib?: number;
       aria2_available?: boolean;
+      persistence_error?: 'read' | 'write';
       jobs: Extract<HostEvent, { type: 'state' }>['jobs'];
     }
   | {
