@@ -32,7 +32,7 @@ export function HomeContinueWatching({profileId,open}:{profileId?:number;open(pr
   return <button type="button" className="tsugi-world-resume" aria-label={t`Continue watching`} onClick={()=>open(row?confirmed:undefined)} data-ui="home-continue-watching">
     <span className="tsugi-world-resume-art">{confirmed!==undefined&&row?<ResumeArt profileId={confirmed} row={row}/>:<FiPlayCircle aria-hidden/>}</span>
     <span className="tsugi-world-resume-copy">
-      <span className="tsugi-world-eyebrow"><FiPlayCircle aria-hidden/><Trans>Continue watching</Trans></span>
+      <span className="tsugi-world-eyebrow"><Trans>Continue watching</Trans></span>
       {row?<><strong>{row.progress.title}</strong><ResumeProgress row={row}/></>:<><strong><Trans>Movies &amp; TV</Trans></strong><small><Trans>Pick up from your active video profile.</Trans></small></>}
     </span>
   </button>;
