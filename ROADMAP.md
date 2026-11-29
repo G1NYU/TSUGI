@@ -491,3 +491,10 @@ Next: complete cumulative CI; continue A1/A2 recovery and rollback, B3/B4/B5, C1
 - [x] Inspect the new Home HTML and adopt its quieter extended hero, media filters, asymmetric real resume cards and catalogue rhythm.
 - [ ] Verify cumulative lint, typecheck, Home mixed-catalogue filters, resume/queue/profile interactions, compact widths, and I6 Anime regression checks; inspect rendered captures against both HTML references.
 - [ ] Resolve remaining visual gaps and complete Windows acceptance before packaging or publishing.
+
+### I7a — Independent TMDB Home discovery (maintainer clarification, 2026-11-29)
+- [ ] Correct shared MAL panel implicit translation IDs; rerun the original reader guard and cumulative CI (46244491157 failed before browser smoke).
+- [ ] Add bounded, profile-scoped TMDB discovery feeds independent of installed addon catalogues; keep protected credentials, genuine landscape artwork and exact metadata identities.
+- [ ] Render large cinematic discovery sections by default in Movies & TV Home; retain normal portrait Stremio/addon catalogue rows below, provider order, pagination and search.
+- [ ] Add persisted per-profile Home section order and visibility controls, including restore defaults; no mutation of addon enablement, catalogue order within sources, or playback source priority.
+- [ ] Validate default/empty/no-addon/offline TMDB states, exact title-to-source flow, independent settings and profile switching/restart, keyboard and compact layouts; capture Home and Anime and complete Windows review before packaging.
