@@ -545,6 +545,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   }
   const videos=details?.videos??[];
   const seasons=[...new Set(videos.map(seasonOf))].sort((a,b)=>a==='other'?1:b==='other'?-1:Number(a)-Number(b));
+  const knownSeasonCount=seasons.filter(season=>season!=='other'&&season!=='0').length;
   const selectedVideo=videos.find(v=>v.id===videoId);
   const streamSeason=selectedVideo?.season,streamEpisode=selectedVideo?.episode;
   const titleKey=title?.id,titleKind=title?.mediaType,titleImdb=title?.imdbId;
@@ -824,7 +825,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
           {cinema?.tagline&&<p className="tsugi-watch-tagline">{cinema.tagline}</p>}
           <h4 className="tsugi-watch-title-name">{cinema?.logo?<span className="tsugi-watch-title-logo-frame"><Artwork eager src={cinema.logo} alt={details?.name??title.name} standIn={<span className="tsugi-watch-featured-logo-fallback">{details?.name??title.name}</span>} className="tsugi-watch-title-logo"/></span>:details?.name??title.name}</h4>
           <div className="tsugi-watch-title-meta">
-            {hasEpisodeTab&&seasons.some(season=>season!=='other'&&season!=='0')&&<span><Trans>{seasons.filter(season=>season!=='other'&&season!=='0').length} seasons</Trans></span>}
+            {hasEpisodeTab&&knownSeasonCount>0&&<span><Trans>{knownSeasonCount} seasons</Trans></span>}
             {(details?.releaseInfo||cinema?.releaseInfo)&&<span>{details?.releaseInfo??cinema?.releaseInfo?.slice(0,4)}</span>}
             {details?.imdbRating!==undefined&&<span><Trans>IMDb</Trans> {details.imdbRating.toFixed(1)}/10</span>}
             {cinema?.tmdbRating!==undefined&&<span className="tsugi-watch-rating" data-rating-source="tmdb"><Trans>TMDB</Trans> {cinema.tmdbRating.toFixed(1)}/10</span>}

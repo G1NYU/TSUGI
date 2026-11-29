@@ -56,6 +56,7 @@ export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle
   if(sort==='rating')results.sort((a,b)=>(genreInfo[b.id]?.rating??0)-(genreInfo[a.id]?.rating??0));
   else if(sort==='newest')results.sort((a,b)=>(b.releaseInfo??'').localeCompare(a.releaseInfo??''));
   else if(sort==='name')results.sort((a,b)=>a.name.localeCompare(b.name));
+  const resultCount=results.length;
   return <section className="min-w-0 max-w-full space-y-6" data-ui="series-discovery" data-provider="tvmaze" data-calendar={calendarOnly||undefined}>
     {!calendarOnly&&<div className="tsugi-watch-discover-tools">
       <nav className="tsugi-watch-text-tabs" aria-label={t`Series genres`} data-ui="watch-genre-tabs">
@@ -63,7 +64,7 @@ export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle
         {seriesCategories.map(key=><button key={key} type="button" aria-pressed={genre===key} onClick={()=>setGenre(key)}>{categoryLabels[key]}</button>)}
       </nav>
       <div className="tsugi-watch-filter-row">
-        <span className="tsugi-watch-muted">{filtered&&categories?<Trans>{results.length} series</Trans>:<Trans>Explore series by genre</Trans>}</span>
+        <span className="tsugi-watch-muted">{filtered&&categories?<Trans>{resultCount} series</Trans>:<Trans>Explore series by genre</Trans>}</span>
         <div className="tsugi-watch-filter-controls">
           <select aria-label={t`Series status`} className="tsugi-menu-select" value={status} onChange={event=>setStatus(event.target.value as typeof status)}>
             <option value="all"><Trans>All statuses</Trans></option><option value="Running"><Trans>Running</Trans></option><option value="Ended"><Trans>Ended</Trans></option><option value="To Be Determined"><Trans>To be determined</Trans></option><option value="In Development"><Trans>In development</Trans></option>
