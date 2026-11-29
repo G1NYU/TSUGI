@@ -561,7 +561,10 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await watch.locator('.tsugi-watch-nav').getByRole('button',{name:'Settings',exact:true}).click();
     await watch.locator('[data-ui="watch-settings-navigation"]').getByRole('button',{name:'Artwork',exact:true}).click();
     const posterSettings=watch.locator('[data-ui="watch-poster-settings"]');
-    await posterSettings.getByRole('button',{name:'BetterPosters',exact:true}).click();
+    assert.equal(await posterSettings.getByRole('button',{name:/^(PostersPlus|BetterPosters)$/}).count(),0,'no generic poster preset substitutes for the user configuration');
+    const posterInput=posterSettings.getByRole('textbox',{name:'Custom poster URL pattern',exact:true});
+    await posterInput.fill('https://btttr.cc/poster/imdb/poster-default/{imdb_id}.jpg');
+    assert.ok(await posterInput.evaluate(node=>{const s=getComputedStyle(node);const b=node.getBoundingClientRect();return b.width<=561&&b.height>=42&&s.backgroundColor!=='rgb(255, 255, 255)'&&s.backgroundColor!=='transparent';}),'poster field uses the shared dark bounded settings control');
     await posterSettings.getByRole('button',{name:'Save poster preference',exact:true}).click();
     await posterSettings.getByText('Custom posters enabled for this profile.',{exact:true}).waitFor();
     assert.ok(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-watch-poster-pattern-v1:1')).startsWith('https://btttr.cc/')));
@@ -659,7 +662,9 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     }
     await assertWatchRailChrome('Search movies & series','Refresh catalogues');
     assert.equal(await hero.locator('.tsugi-watch-featured-copy>small,.tsugi-watch-featured-index').count(),0,'Home hero removes duplicate source label and carousel counter');
-    assert.ok(await hero.locator('.tsugi-watch-featured-actions>button').count()<=2,'Home hero has at most two title actions');
+    const heroActions=hero.locator('.tsugi-watch-featured-actions>button');
+    assert.ok(await heroActions.count()<=2,'Home hero has at most two title actions');
+    assert.ok(await heroActions.evaluateAll(nodes=>nodes.every(node=>{const b=node.getBoundingClientRect(),first=nodes[0].getBoundingClientRect();return Math.abs(b.height-first.height)<=1&&Math.abs(b.top-first.top)<=1&&getComputedStyle(node).borderRadius===getComputedStyle(nodes[0]).borderRadius;})),'Home hero action rectangles align at top, bottom and corners');
     assert.equal(await watch.locator('.tsugi-watch-home-topbar .tsugi-watch-heading-copy h3').innerText(),'Movies & TV / Home');
     const leadResume=board.locator('[data-home-resume] .tsugi-home-resume-lead');
     await leadResume.waitFor();
@@ -1789,6 +1794,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await watch.evaluate(node=>node.scrollTo({top:0,left:0,behavior:'instant'}));
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-anime-populated.png'),animations:'disabled'});
     const animeSections=watch.getByRole('navigation',{name:'Anime Hub sections',exact:true});
+    assert.ok(await animeSections.evaluate(node=>{const bar=node.getBoundingClientRect(),rail=document.querySelector('.tsugi-watch-shared-rail')?.getBoundingClientRect(),root=node.closest('.tsugi-direct-watch');return !!rail&&!!root&&Math.abs(bar.left-rail.right)<=2&&Math.abs(bar.right-(root.getBoundingClientRect().left+root.clientWidth))<=2;}),'Anime navigation reaches both workspace edges');
     assert.ok(await animeSections.locator('.tsugi-anime-nav-tabs button[aria-current="page"]').evaluate(node=>{const s=getComputedStyle(node);return s.borderBottomWidth==='0px'&&s.boxShadow==='none';}),'Anime section selection has no accent stripe or underline');
     await publicPoster.click({button:'right'});
     await animeMenu.getByRole('menuitem',{name:'Add to queue',exact:true}).click();
