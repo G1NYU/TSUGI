@@ -751,6 +751,14 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     assert.equal(await moods.getByRole('button').count(),4);
     const catalogue=discovery.locator('[data-ui="watch-discover-catalogue"]');
     const landscape=catalogue.locator('[data-ui="watch-discover-tile"]');
+    const catalogueHeader=catalogue.locator('[data-ui="watch-catalogue-heading"]');
+    const discoverFilters=catalogue.locator('.tsugi-watch-discover-tools');
+    await catalogueHeader.getByRole('heading',{name:'Series catalogue',exact:true}).waitFor();
+    assert.doesNotMatch(await discovery.innerText(),/Every story is a door|A little curiosity goes a long way|Choose a feeling, not just a genre|Worlds to explore/,'Discover uses functional labels, not decorative slogans');
+    assert.ok(await discoverFilters.evaluate(node=>{
+      const style=getComputedStyle(node);return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.paddingLeft==='0px'&&style.paddingRight==='0px';
+    }),'catalogue filters are integrated into the canvas, without a surrounding panel');
+    assert.notEqual(await watch.locator('.tsugi-discover-topbar').evaluate(node=>getComputedStyle(node).position),'sticky','Discover toolbar cannot obscure catalogue headings');
     await landscape.first().waitFor();
     assert.equal(await catalogue.locator('[data-layout="wide"]').count(),1);
     for(const feature of await bento.locator('.tsugi-discover-feature').all())await assertArtwork(feature);
@@ -762,6 +770,12 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await savedTile.click();
     await landscape.first().getByRole('button',{name:'Remove from queue',exact:true}).click();
     await savedTile.waitFor();
+    await catalogueHeader.evaluate(node=>node.scrollIntoView({block:'start',behavior:'instant'}));
+    assert.ok(await catalogueHeader.evaluate(node=>{
+      const scroll=node.closest('.tsugi-direct-watch');if(!scroll)return false;
+      const rect=node.getBoundingClientRect(),frame=scroll.getBoundingClientRect();
+      return rect.top>=frame.top+scroll.clientTop-1&&rect.bottom<=frame.bottom+1;
+    }),'the complete catalogue header is visible after scrolling to it');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-discover-landscape.png'),animations:'disabled'});
     await moods.getByRole('button',{name:/A quiet moment/}).click();
     await catalogue.getByRole('button',{name:'Drama',exact:true}).waitFor();
@@ -781,6 +795,9 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await bento.scrollIntoViewIfNeeded();
     assert.ok(await bento.evaluate(node=>node.getBoundingClientRect().right<=window.innerWidth+1),'editorial grid fits compact viewport');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-discover-editorial-compact.png'),animations:'disabled'});
+    await catalogueHeader.evaluate(node=>node.scrollIntoView({block:'start',behavior:'instant'}));
+    assert.ok(await discoverFilters.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'catalogue controls wrap without horizontal overflow at 720px');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-discover-catalogue-compact.png'),animations:'disabled'});
     await page.setViewportSize({width:1600,height:900});
     await catalogue.getByRole('button',{name:'Genre shelves',exact:true}).click();
     const feeds=discovery.locator('[data-ui="series-discovery-feed"]');

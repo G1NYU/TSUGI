@@ -40,9 +40,9 @@ export function DiscoverEditorial({features,info,profileId,active,busy,posterPat
   const labels:Record<TvmazeHighlight['kind'],string>={spotlight:t`The spotlight`,new:t`New & noteworthy`,late:t`The late night pick`};
   const moodLabels:Partial<Record<SeriesCategory,{title:string;subtitle:string}>>={
     action:{title:t`Adrenaline`,subtitle:t`Action & adventure`},
-    mystery:{title:t`After hours`,subtitle:t`Mysteries to unravel`},
-    drama:{title:t`A quiet moment`,subtitle:t`Human stories & drama`},
-    fantasy:{title:t`Other worlds`,subtitle:t`Fantasy & imagination`}
+    mystery:{title:t`After hours`,subtitle:t`Mystery`},
+    drama:{title:t`A quiet moment`,subtitle:t`Drama`},
+    fantasy:{title:t`Other worlds`,subtitle:t`Fantasy`}
   };
   return <>
     {!!features.length&&<section className="tsugi-discover-bento" data-ui="watch-discover-bento" data-count={features.length} aria-label={t`Featured discoveries`}>
@@ -63,7 +63,7 @@ export function DiscoverEditorial({features,info,profileId,active,busy,posterPat
       })}
     </section>}
     <section className="tsugi-discover-moods" data-ui="watch-discover-moods">
-      <header className="tsugi-discover-section-head"><div><h2><Trans>What are you in the mood for?</Trans></h2><p><Trans>Choose a feeling, not just a genre.</Trans></p></div></header>
+      <header className="tsugi-discover-section-head"><h2><Trans>Browse by mood</Trans></h2></header>
       <div className="tsugi-discover-mood-grid">
         {moods.map(({genre,item})=>{
           const label=moodLabels[genre];if(!label)return null;

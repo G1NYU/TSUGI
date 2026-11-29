@@ -64,7 +64,6 @@ export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle
   else if(sort==='newest')results.sort((a,b)=>(b.releaseInfo??'').localeCompare(a.releaseInfo??''));
   else if(sort==='name')results.sort((a,b)=>a.name.localeCompare(b.name));
   const resultCount=results.length;
-  const catalogueCount=categories?new Set(seriesCategories.flatMap(key=>categories[key].map(item=>item.id))).size:0;
   const showShelves=layout==='shelves'&&!filtered;
   const editorial=genre==='all'&&status==='all'&&layout!=='shelves';
   const moodGenres=['action','mystery','drama','fantasy'] as const;
@@ -76,39 +75,42 @@ export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle
   return <section className="min-w-0 max-w-full space-y-6" data-ui="series-discovery" data-provider="tvmaze" data-calendar={calendarOnly||undefined}>
     {!calendarOnly&&<>
       <header className="tsugi-discover-intro" data-ui="watch-discover-intro"><div>
-        <small className="tsugi-discover-kicker"><Trans>Discover / 探索</Trans></small>
-        <h1>{editorial?<Trans>Find your next world.</Trans>:resultTitle}</h1>
-        <p><Trans>A little curiosity goes a long way.</Trans></p>
+        <h1>{resultTitle}</h1>
       </div><div className="tsugi-discover-actions">
         <button type="button" className="tsugi-discover-button" disabled={busy||!resultCount} onClick={()=>{const item=results[Math.floor(Math.random()*results.length)];if(item)openTitle(item);}}><MovieGlyph name="discover"/><Trans>Surprise me</Trans></button>
-        {categories&&<div className="tsugi-discover-index"><strong>{String(catalogueCount).padStart(2,'0')}</strong><small><Trans>Worlds to explore</Trans></small></div>}
       </div></header>
       {editorial&&categories&&<DiscoverEditorial features={features} info={genreInfo} profileId={profileId} active={active} moods={moods} onMood={chooseMood} {...shared}/>}
       <section ref={catalogue} tabIndex={-1} className="tsugi-discover-catalogue" data-ui="watch-discover-catalogue" aria-label={t`Series catalogue`}>
-        <header className="tsugi-discover-section-head"><div><h2>{editorial?<Trans>The whole catalogue</Trans>:<Trans>Explore results</Trans>}</h2><p>{editorial?<Trans>Every story is a door worth opening.</Trans>:<Trans>{resultCount} matching series</Trans>}</p></div>
-          <div className="tsugi-watch-text-tabs tsugi-discover-layout" aria-label={t`Catalogue layout`}>
-            <button type="button" aria-pressed={layout==='wide'} onClick={()=>setLayout('wide')}><Trans>Landscape</Trans></button>
-            <button type="button" aria-pressed={layout==='poster'} onClick={()=>setLayout('poster')}><Trans>Posters</Trans></button>
-            <button type="button" aria-pressed={layout==='shelves'} onClick={()=>setLayout('shelves')}><Trans>Genre shelves</Trans></button>
-          </div>
-        </header>
-      <div className="tsugi-watch-discover-tools">
-      <nav className="tsugi-watch-text-tabs" aria-label={t`Series genres`} data-ui="watch-genre-tabs">
-        <button type="button" aria-pressed={genre==='all'} onClick={()=>setGenre('all')}><Trans>All genres</Trans></button>
-        {seriesCategories.map(key=><button key={key} type="button" aria-pressed={genre===key} onClick={()=>setGenre(key)}>{categoryLabels[key]}</button>)}
-      </nav>
-      <div className="tsugi-watch-filter-row">
-        <div className="tsugi-discover-count"><span className="tsugi-watch-muted">{categories?<Trans>{resultCount} series</Trans>:<Trans>Loading series…</Trans>}</span>{filtered&&<button type="button" className="tsugi-watch-text-action" onClick={reset}><Trans>Clear filters</Trans></button>}</div>
-        <div className="tsugi-watch-filter-controls">
-          <select aria-label={t`Series status`} className="tsugi-menu-select" value={status} onChange={event=>setStatus(event.target.value as typeof status)}>
-            <option value="all"><Trans>All statuses</Trans></option><option value="Running"><Trans>Running</Trans></option><option value="Ended"><Trans>Ended</Trans></option><option value="To Be Determined"><Trans>To be determined</Trans></option><option value="In Development"><Trans>In development</Trans></option>
-          </select>
-          <select aria-label={t`Sort series`} className="tsugi-menu-select" value={sort} onChange={event=>setSort(event.target.value as typeof sort)}>
-            <option value="provider"><Trans>Catalogue order</Trans></option><option value="rating"><Trans>Rating</Trans></option><option value="newest"><Trans>Newest</Trans></option><option value="name"><Trans>A–Z</Trans></option>
-          </select>
+        <div className="tsugi-watch-discover-tools">
+          <header className="tsugi-discover-section-head" data-ui="watch-catalogue-heading">
+            <div className="tsugi-discover-catalogue-title">
+              <h2><Trans>Series catalogue</Trans></h2>
+              <div className="tsugi-discover-count">
+                <span className="tsugi-watch-muted" aria-live="polite">{categories?<Trans>{resultCount} series</Trans>:<Trans>Loading series…</Trans>}</span>
+                {filtered&&<button type="button" className="tsugi-watch-text-action" onClick={reset}><Trans>Clear filters</Trans></button>}
+              </div>
+            </div>
+            <div className="tsugi-discover-catalogue-actions">
+              <div className="tsugi-watch-filter-controls" role="group" aria-label={t`Filter and sort series`}>
+                <select aria-label={t`Series status`} className="tsugi-menu-select" value={status} onChange={event=>setStatus(event.target.value as typeof status)}>
+                  <option value="all"><Trans>All statuses</Trans></option><option value="Running"><Trans>Running</Trans></option><option value="Ended"><Trans>Ended</Trans></option><option value="To Be Determined"><Trans>To be determined</Trans></option><option value="In Development"><Trans>In development</Trans></option>
+                </select>
+                <select aria-label={t`Sort series`} className="tsugi-menu-select" value={sort} onChange={event=>setSort(event.target.value as typeof sort)}>
+                  <option value="provider"><Trans>Catalogue order</Trans></option><option value="rating"><Trans>Rating</Trans></option><option value="newest"><Trans>Newest</Trans></option><option value="name"><Trans>A–Z</Trans></option>
+                </select>
+              </div>
+              <div className="tsugi-watch-text-tabs tsugi-discover-layout" role="group" aria-label={t`Catalogue layout`}>
+                <button type="button" aria-pressed={layout==='wide'} onClick={()=>setLayout('wide')}><Trans>Landscape</Trans></button>
+                <button type="button" aria-pressed={layout==='poster'} onClick={()=>setLayout('poster')}><Trans>Posters</Trans></button>
+                <button type="button" aria-pressed={layout==='shelves'} onClick={()=>setLayout('shelves')}><Trans>Genre shelves</Trans></button>
+              </div>
+            </div>
+          </header>
+          <nav className="tsugi-watch-text-tabs" aria-label={t`Series genres`} data-ui="watch-genre-tabs">
+            <button type="button" aria-pressed={genre==='all'} onClick={()=>setGenre('all')}><Trans>All genres</Trans></button>
+            {seriesCategories.map(key=><button key={key} type="button" aria-pressed={genre===key} onClick={()=>setGenre(key)}>{categoryLabels[key]}</button>)}
+          </nav>
         </div>
-      </div>
-    </div>
     {!showShelves&&categories&&<>
       <div className={layout==='wide'?'tsugi-discover-landscape-grid':'tsugi-watch-discover-grid'} data-ui="watch-filtered-series" data-layout={layout}>
         {results.slice(0,visibleCount).map((item,index)=>layout==='wide'?<DiscoverTile key={item.id} item={item} info={genreInfo[item.id]} rank={sort==='provider'?index+1:undefined} {...shared}/>:<PosterCard key={item.id} title={item.name} image={watchPosterSources(item,posterPattern)} subtitle={item.releaseInfo?.slice(0,4)} badge={(genreInfo[item.id]?.rating??0)>0?<><Trans>TVmaze</Trans> {genreInfo[item.id]?.rating.toFixed(1)}</>:undefined} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}

@@ -118,7 +118,8 @@
   :root[data-host='desktop'] .tsugi-watch-shared-rail .tsugi-rail-local > button.tsugi-watch-nav-item{min-height:36px;padding-block:7px}
 }
 
-/* Discover has a compact breadcrumb toolbar; Home/detail heroes retain their
- * full-bleed geometry and the native window strip. */
-:root[data-host='desktop'] .tsugi-direct-watch .tsugi-discover-topbar{position:sticky;top:0;align-self:start;z-index:5;margin-block-end:4px;padding-block:8px;background:var(--tsugi-canvas)}
+/* Discover's breadcrumb toolbar stays in normal document flow so it
+ * cannot cover catalogue headings while scrolling. Other routes retain
+ * their cinematic mastheads and native window clearance. */
+:root[data-host='desktop'] .tsugi-direct-watch .tsugi-discover-topbar{position:relative;align-self:start;margin-block-end:4px;padding-block:8px;background:var(--tsugi-canvas)}
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-discover-topbar h3{font-size:13px;font-weight:650}
