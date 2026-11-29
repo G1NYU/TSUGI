@@ -1,3 +1,7 @@
+### 2026-11-29 — Production artwork URL repair
+
+Run 46295721897 passed TypeScript, ESLint and all web unit tests. Rsbuild's CSS loader attempted to resolve the public /design/launch/world-hero.webp URL as a source module. Supply the existing bundled public image via the component's CSS custom property, following the existing Watch artwork convention; keep the same design and local asset. No build config, lint or tests disabled. Restart cumulative build and capture actual screenshots.
+
 ### 2026-11-29 — First L-series package validation
 
 Run 46295512504 passed core build and web TypeScript. ESLint identified the two Lingui interpolations using object properties in the new Home resume season/episode label. Bind the same values to local variables; behavior unchanged, no lint rule suppressed. Restart the cumulative test package. Separately retrieved the previous identity-corrected installer artifact 15320704751: ZIP SHA-256 005aba653ca5f74171ac262d9163752c208be8e38d934d408145f878cefa9b59 matches GitHub, CRC passes, INSTALLER-INFO commit eb3d3b1 and EXE SHA-256 c9034f3cf7c47feacae0788c4b72d11b76e45c854d8ff8a2fa8d433dfa952c37 match actual bytes. K5 installer-download verification independently satisfied despite transient GitHub re-download failure in its CI job. It predates L-series UI changes. Await new CI and rendered screenshots.
