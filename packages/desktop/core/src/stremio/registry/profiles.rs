@@ -133,6 +133,14 @@ impl Profiles {
         Ok(source)
     }
     #[cfg(windows)]
+    pub(super) fn browse_metadata_source(&self,profile_id:u32,source_id:u32,item_id:&str)->Result<Source>{
+        if profile_id!=self.active{return Err("profile-changed");}
+        let registry=&self.profiles[self.index(profile_id)?].registry;
+        let source=if source_id==0{super::public_metadata_source(item_id)?}else{registry.sources[registry.source_index(source_id)?].clone()};
+        if !source.enabled{return Err("disabled-source");}
+        Ok(source)
+    }
+    #[cfg(windows)]
     pub(super) fn browse_tmdb(&self,profile_id:u32)->Result<super::tmdb::Connection>{
         if self.active!=profile_id{return Err("profile-changed");}
         Ok(self.profiles[self.index(profile_id)?].registry.tmdb.clone())

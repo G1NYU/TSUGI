@@ -20,6 +20,7 @@ pub(super) struct BrowseRequest{
 #[cfg_attr(not(windows),allow(dead_code))]
 pub(super) enum ReadKind{
     Catalog{source_id:u32,media_type:String,catalog_id:String,extras:BTreeMap<String,String>},
+    Metadata{source_id:u32,media_type:String,item_id:String},
     TmdbSearch{query:String},
     TmdbPopular{media_type:String},
     TmdbTitle{media_type:String,item_id:String},
@@ -87,6 +88,7 @@ impl Pool{
             let profile_id=action.profile_id;
             let work:Result<Box<dyn FnOnce()->Result<Value>+Send>>=match action.kind{
                 ReadKind::Catalog{source_id,media_type,catalog_id,extras}=>profiles.and_then(|p|p.browse_source(profile_id,source_id)).map(|source|Box::new(move||source.endpoint.catalog(&source.manifest,&media_type,&catalog_id,&extras).map(|page|catalog_response(&page,source_id,&media_type,&catalog_id))) as Box<dyn FnOnce()->Result<Value>+Send>),
+                ReadKind::Metadata{source_id,media_type,item_id}=>profiles.and_then(|p|p.browse_metadata_source(profile_id,source_id,&item_id)).map(|source|Box::new(move||source.endpoint.metadata(&source.manifest,&media_type,&item_id).map(|meta|json!({"sourceId":source_id,"metadata":meta}))) as Box<dyn FnOnce()->Result<Value>+Send>),
                 ReadKind::TmdbSearch{query}=>profiles.and_then(|p|p.browse_tmdb(profile_id)).map(|tmdb|Box::new(move||tmdb.search(&query)) as Box<dyn FnOnce()->Result<Value>+Send>),
                 ReadKind::TmdbPopular{media_type}=>profiles.and_then(|p|p.browse_tmdb(profile_id)).map(|tmdb|Box::new(move||tmdb.popular(&media_type)) as Box<dyn FnOnce()->Result<Value>+Send>),
                 ReadKind::TmdbTitle{media_type,item_id}=>profiles.and_then(|p|p.browse_tmdb(profile_id)).map(|tmdb|Box::new(move||tmdb.title(&media_type,&item_id)) as Box<dyn FnOnce()->Result<Value>+Send>),

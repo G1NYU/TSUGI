@@ -78,6 +78,8 @@ pub enum Action {
     // Browsing-only reads cannot establish MAL or media review handles.
     BrowseCatalog { source_id: u32, media_type: String, catalog_id: String, extras: BTreeMap<String,String> },
     Metadata { source_id: u32, media_type: String, item_id: String },
+    // Passive title discovery cannot create or invalidate stream reviews.
+    BrowseMetadata { source_id: u32, media_type: String, item_id: String },
     ItemOptions { source_id: u32, media_type: String, video_id: String, subtitles: bool },
     AllStreamOptions { media_type: String, video_id: String, #[serde(default)] alternatives:Vec<VideoRoute> },
     BeginStreamOptions { media_type:String, video_id:String, #[serde(default)] alternatives:Vec<VideoRoute> },
@@ -526,18 +528,22 @@ impl Registry {
     }
 }
 
-pub struct Worker(mpsc::SyncSender<(String,Action,u64)>,Arc<Mutex<GrantSlot>>,mpsc::SyncSender<(String,browse::BrowseRequest)>);
+pub struct Worker(mpsc::SyncSender<(String,Action,u64)>,Arc<Mutex<GrantSlot>>,mpsc::SyncSender<(String,browse::BrowseRequest)>,mpsc::SyncSender<(String,browse::BrowseRequest)>);
 impl Worker {
     #[cfg(windows)]
     pub fn start(root: std::path::PathBuf, emit: impl Fn(Outbound) + Send + 'static) -> Self {
         let (tx,rx) = mpsc::sync_channel::<(String,Action,u64)>(2);
         let (browse_tx,browse_rx)=mpsc::sync_channel(8);
+        let (metadata_tx,metadata_rx)=mpsc::sync_channel(8);
         let slot=Arc::new(Mutex::new(GrantSlot::default()));
         let worker_slot=slot.clone();
         thread::spawn(move || {
             let mut opened = store::Store::open(&root);
             let mut delivery = refract_delivery::AutoSync::new();
             let mut catalogues=browse::Pool::new(browse_rx);
+            // Reserve independent capacity for title and TMDB reads; slow
+            // installed catalogue providers cannot occupy these slots.
+            let mut metadata=browse::Pool::new(metadata_rx);
             let mut streams=stream_progress::Pool::default();
             loop {
                 let message=match rx.recv_timeout(Duration::from_millis(100)){
@@ -572,7 +578,7 @@ impl Worker {
                             if slot.generation==generation{slot.grant=Some(grant);}
                         }
                     }
-                    if scope_changed&&result.is_ok(){catalogues.invalidate();super::artwork::clear();}
+                    if scope_changed&&result.is_ok(){catalogues.invalidate();metadata.invalidate();super::artwork::clear();}
                     if pattern_changed&&result.is_ok(){super::artwork::clear_pattern();}
                     let (data,error) = match result {
                         Ok(data) => (Some(data),None),
@@ -580,6 +586,7 @@ impl Worker {
                     };
                     emit(Outbound::StremioResult { request,data,error });
                 }
+                metadata.tick(opened.as_ref().map(|(_,profiles)|profiles).map_err(|error|*error),&emit);
                 catalogues.tick(opened.as_ref().map(|(_,profiles)|profiles).map_err(|error|*error),&emit);
                 // Delivery never calls Worker::request or executes a registry
                 // action. In particular it cannot invalidate media grants.
@@ -592,7 +599,7 @@ impl Worker {
             // before releasing the exclusive profile store handle.
             drop(delivery);
         });
-        Self(tx,slot,browse_tx)
+        Self(tx,slot,browse_tx,metadata_tx)
     }
     pub fn request(&self, request: String, action: Action) -> bool {
         if request.is_empty()||request.len()>128||!request.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'){return false;}
@@ -601,12 +608,13 @@ impl Worker {
                 Action::BrowseCatalog{source_id,media_type,catalog_id,extras}=>{
                     return self.2.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::Catalog{source_id,media_type,catalog_id,extras}})).is_ok();
                 }
-                Action::TmdbSearch{query}=>return self.2.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbSearch{query}})).is_ok(),
-                Action::TmdbPopular{media_type}=>return self.2.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbPopular{media_type}})).is_ok(),
-                Action::TmdbTitle{media_type,item_id}=>return self.2.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbTitle{media_type,item_id}})).is_ok(),
-                Action::TmdbSeason{tmdb_id,season}=>return self.2.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbSeason{tmdb_id,season}})).is_ok(),
-                Action::TmdbWatchProviders{media_type,tmdb_id}=>return self.2.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbWatchProviders{media_type,tmdb_id}})).is_ok(),
-                Action::TmdbCollection{collection_id,tmdb_id}=>return self.2.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbCollection{collection_id,tmdb_id}})).is_ok(),
+                Action::BrowseMetadata{source_id,media_type,item_id}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::Metadata{source_id,media_type,item_id}})).is_ok(),
+                Action::TmdbSearch{query}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbSearch{query}})).is_ok(),
+                Action::TmdbPopular{media_type}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbPopular{media_type}})).is_ok(),
+                Action::TmdbTitle{media_type,item_id}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbTitle{media_type,item_id}})).is_ok(),
+                Action::TmdbSeason{tmdb_id,season}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbSeason{tmdb_id,season}})).is_ok(),
+                Action::TmdbWatchProviders{media_type,tmdb_id}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbWatchProviders{media_type,tmdb_id}})).is_ok(),
+                Action::TmdbCollection{collection_id,tmdb_id}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbCollection{collection_id,tmdb_id}})).is_ok(),
                 other=>Action::ProfileRequest{profile_id,action:Box::new(other)},
             },
             other=>other,
@@ -668,9 +676,16 @@ mod tests {
         assert_eq!(registry.execute(Action::PrepareMedia{review_id:100,option_index:0,start_ms:0}),Err("expired-review"));
         let (tx,_rx)=mpsc::sync_channel(2);
         let (browse_tx,browse_rx)=mpsc::sync_channel(1);
-        let worker=Worker(tx,Arc::new(Mutex::new(GrantSlot{generation:0,grant:Some(grant.clone())})),browse_tx);
+        let (metadata_tx,metadata_rx)=mpsc::sync_channel(2);
+        let worker=Worker(tx,Arc::new(Mutex::new(GrantSlot{generation:0,grant:Some(grant.clone())})),browse_tx,metadata_tx);
         assert!(worker.request("browse-only".into(),Action::ProfileRequest{profile_id:1,action:Box::new(Action::BrowseCatalog{source_id:0,media_type:"movie".into(),catalog_id:"top".into(),extras:BTreeMap::new()})}));
         assert_eq!(browse_rx.try_recv().unwrap().0,"browse-only");
+        // A full catalogue queue cannot reject an independent TMDB/title read.
+        assert!(worker.request("catalogue-fills".into(),Action::ProfileRequest{profile_id:1,action:Box::new(Action::BrowseCatalog{source_id:0,media_type:"movie".into(),catalog_id:"top".into(),extras:BTreeMap::new()})}));
+        assert!(worker.request("tmdb-feed".into(),Action::ProfileRequest{profile_id:1,action:Box::new(Action::TmdbPopular{media_type:"movie".into()})}));
+        assert!(worker.request("passive-title".into(),Action::ProfileRequest{profile_id:1,action:Box::new(Action::BrowseMetadata{source_id:0,media_type:"movie".into(),item_id:"tt123".into()})}));
+        assert!(matches!(metadata_rx.try_recv().unwrap().1.kind,browse::ReadKind::TmdbPopular{..}));
+        assert!(matches!(metadata_rx.try_recv().unwrap().1.kind,browse::ReadKind::Metadata{..}));
         assert_eq!(worker.1.lock().unwrap().generation,0);
         assert!(worker.request("profile-read".into(),Action::ProfileList));
         assert!(worker.request("history-read".into(),Action::ProfileRequest{profile_id:1,action:Box::new(Action::WatchHistory)}));
