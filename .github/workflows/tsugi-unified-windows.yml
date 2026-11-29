@@ -481,7 +481,25 @@ jobs:
           retention-days: 7
           path: Tsugi-windows-x64-test.zip
           if-no-files-found: error
-      - uses: actions/download-artifact@v5
+      # Artifact metadata can be visible before the ZIP is downloadable.
+      # Retry the same immutable ID inside this attempt, never rebuild from stale artifacts.
+      - name: Download uploaded portable for round-trip validation
+        id: download-portable
+        uses: actions/download-artifact@v5
+        continue-on-error: true
+        with:
+          artifact-ids: ${{ steps.upload-portable.outputs.artifact-id }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+          path: roundtrip
+      - name: Allow artifact propagation before one retry
+        if: steps.download-portable.outcome == 'failure'
+        run: |
+          if (Test-Path -LiteralPath 'roundtrip') { Remove-Item -LiteralPath 'roundtrip' -Recurse -Force }
+          Start-Sleep -Seconds 30
+      - name: Retry exact portable artifact download
+        if: steps.download-portable.outcome == 'failure'
+        uses: actions/download-artifact@v5
         with:
           artifact-ids: ${{ steps.upload-portable.outputs.artifact-id }}
           github-token: ${{ github.token }}
@@ -553,7 +571,25 @@ jobs:
           retention-days: 14
           path: installer-output/
           if-no-files-found: error
-      - uses: actions/download-artifact@v5
+      # Artifact metadata can be visible before the ZIP is downloadable.
+      # Retry the same immutable ID inside this attempt, never rebuild from stale artifacts.
+      - name: Download uploaded installer for round-trip validation
+        id: download-installer
+        uses: actions/download-artifact@v5
+        continue-on-error: true
+        with:
+          artifact-ids: ${{ steps.upload-installer.outputs.artifact-id }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+          path: installer-roundtrip
+      - name: Allow artifact propagation before one retry
+        if: steps.download-installer.outcome == 'failure'
+        run: |
+          if (Test-Path -LiteralPath 'installer-roundtrip') { Remove-Item -LiteralPath 'installer-roundtrip' -Recurse -Force }
+          Start-Sleep -Seconds 30
+      - name: Retry exact installer artifact download
+        if: steps.download-installer.outcome == 'failure'
+        uses: actions/download-artifact@v5
         with:
           artifact-ids: ${{ steps.upload-installer.outputs.artifact-id }}
           github-token: ${{ github.token }}
@@ -564,7 +600,7 @@ jobs:
           $original = (Get-FileHash installer-output/Tsugi-windows-x64-setup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           $downloaded = (Get-FileHash installer-roundtrip/Tsugi-windows-x64-setup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           $info = Get-Content installer-roundtrip/INSTALLER-INFO.json -Raw | ConvertFrom-Json
-          if ($original -cne $downloaded -or $info.installer_sha256 -cne $downloaded -or $info.commit -cne $env:GITHUB_SHA -or $info.run_id -cne $env:GITHUB_RUN_ID -or $info.tag -cne 'v0.1.3') { throw 'Downloaded installer identity mismatch' }
+          if ($original -cne $downloaded -or $info.installer_sha256 -cne $downloaded -or $info.repository -cne $env:GITHUB_REPOSITORY -or $info.commit -cne $env:GITHUB_SHA -or $info.run_id -cne $env:GITHUB_RUN_ID -or $info.run_attempt -cne $env:GITHUB_RUN_ATTEMPT -or $info.architecture -cne 'windows-x64' -or $info.tag -cne 'v0.1.3') { throw 'Downloaded installer identity mismatch' }
           if ((Get-Content installer-roundtrip/SHA256SUMS.txt -Raw).Trim() -cne "$downloaded  Tsugi-windows-x64-setup.exe") { throw 'Downloaded installer checksum mismatch' }
           Write-Host "PASS: downloadable installer matches the verified install test. SHA256=$downloaded"
 
