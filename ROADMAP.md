@@ -485,3 +485,9 @@ Next: complete cumulative CI; continue A1/A2 recovery and rollback, B3/B4/B5, C1
 - [ ] Verify shared Watch detail/actions and previous I5 visual corrections in Windows; inspect all equivalent screens and remove remaining reference drift.
 - [ ] Historical season archive and native AniList Watch import require separately verified provider/storage support; do not present sample prototype data as functional.
 - [ ] User visual acceptance before any new installer/public release; then resume remaining G-series work.
+
+
+### I7 — Movies & TV Home reference (2026-11-29)
+- [x] Inspect the new Home HTML and adopt its quieter extended hero, media filters, asymmetric real resume cards and catalogue rhythm.
+- [ ] Verify cumulative lint, typecheck, Home mixed-catalogue filters, resume/queue/profile interactions, compact widths, and I6 Anime regression checks; inspect rendered captures against both HTML references.
+- [ ] Resolve remaining visual gaps and complete Windows acceptance before packaging or publishing.

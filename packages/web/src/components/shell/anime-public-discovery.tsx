@@ -129,9 +129,8 @@ function RankedAnime({items,onBrowse,...shared}:Shared&{items:PublicAnimeItem[];
 }
 function seasonTitle(item?:PublicAnimeItem){
   if(!item?.year||!item.season)return t`Current season`;
-  const season=item.season==='winter'?t`Winter`:item.season==='spring'?t`Spring`:item.season==='summer'?t`Summer`:t`Fall`;
   const year=item.year;
-  return t`${season} ${year}`;
+  return item.season==='winter'?t`Winter ${year}`:item.season==='spring'?t`Spring ${year}`:item.season==='summer'?t`Summer ${year}`:t`Fall ${year}`;
 }
 export function PublicAnimeDiscovery({posterPattern,filmsOnly=false,seasonal=false,active,busy,openTitle,onFeatured,cardActions,overview,schedule=false}:{posterPattern?:string;filmsOnly?:boolean;seasonal?:boolean;active:boolean;busy:boolean;openTitle(item:Item):void;onFeatured?(items:PublicAnimeItem[]):void;cardActions?(item:Item):CardContextAction[];overview?:Overview;schedule?:boolean}){
   const feeds:Feed[]=filmsOnly?['films']:schedule?['airing']:seasonal?['airing','upcoming']:['airing','popular','films','romance','upcoming'];

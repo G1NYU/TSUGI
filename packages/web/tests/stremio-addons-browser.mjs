@@ -639,7 +639,28 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       return search;
     }
     await assertWatchRailChrome('Search movies & series','Refresh catalogues');
-    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-edge-to-edge-hero.png'),animations:'disabled'});
+    assert.equal(await hero.locator('.tsugi-watch-featured-copy>small,.tsugi-watch-featured-index').count(),0,'Home hero removes duplicate source label and carousel counter');
+    assert.ok(await hero.locator('.tsugi-watch-featured-actions>button').count()<=2,'Home hero has at most two title actions');
+    assert.equal(await watch.locator('.tsugi-watch-home-topbar .tsugi-watch-heading-copy h3').innerText(),'Movies & TV / Home');
+    const leadResume=board.locator('[data-home-resume] .tsugi-home-resume-lead');
+    await leadResume.waitFor();
+    assert.equal(await leadResume.count(),1,'only the first genuine resume item receives the lead treatment');
+    if(screenshotDir){await page.screenshot({path:join(screenshotDir,'watch-edge-to-edge-hero.png'),animations:'disabled'});await leadResume.scrollIntoViewIfNeeded();await page.screenshot({path:join(screenshotDir,'watch-home-resume-lead.png'),animations:'disabled'});}
+    const homeFilters=watch.locator('[data-ui="watch-hub-tabs"]');
+    await homeFilters.getByRole('button',{name:'Movies',exact:true}).click();
+    await film.waitFor();
+    assert.equal(await malRow.getByRole('button',{name:'MAL airing series fixture',exact:true}).count(),0);
+    await malRow.getByRole('button',{name:'MAL airing film fixture',exact:true}).waitFor();
+    assert.equal(await board.locator('[data-ui="watch-continue-shelf"]').count(),0);
+    await homeFilters.getByRole('button',{name:'Series',exact:true}).click();
+    await malRow.getByRole('button',{name:'MAL airing series fixture',exact:true}).waitFor();
+    assert.equal(await film.count(),0);
+    assert.equal(await malRow.getByRole('button',{name:'MAL airing film fixture',exact:true}).count(),0);
+    await homeFilters.getByRole('button',{name:'For you',exact:true}).click();
+    await film.waitFor();
+    await cachedResume.waitFor();
+    await watch.evaluate(node=>node.scrollTo({top:0,behavior:'instant'}));
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-home-reference.png'),animations:'disabled'});
     const hubTabs=watch.locator('[data-ui="watch-hub-tabs"]');
     assert.equal(await hubTabs.getByRole('button',{name:'For you',exact:true}).getAttribute('aria-current'),'page');
     assert.ok(await hubTabs.locator('button').evaluateAll(nodes=>nodes.every(node=>!['transparent','rgba(0, 0, 0, 0)'].includes(getComputedStyle(node).backgroundColor)&&getComputedStyle(node).borderRadius==='5px'&&['none','normal'].includes(getComputedStyle(node,'::after').content))),'hub tabs use filled compact selections, not underlines');
@@ -1551,6 +1572,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await publicPoster.click({button:'right'});
     await animeMenu.getByRole('menuitem',{name:'Remove from queue',exact:true}).click();
     assert.ok(missingDiscoveryArtRequests>0&&discoveryArtRequests>0,'Tenrai failed large poster falls back to the same title’s valid MAL poster');
+    await publicAnime.locator('[data-ui="poster-card-title"]').first().waitFor();
     const animeFonts=await watch.locator('.tsugi-anime-hub').locator('.tsugi-anime-heading,[data-ui="media-row-title"],[data-ui="poster-card-title"]').evaluateAll(nodes=>nodes.map(el=>({family:getComputedStyle(el).fontFamily,weight:Number(getComputedStyle(el).fontWeight)})));
     assert.ok(animeFonts.length>=3);
     assert.ok(animeFonts.every(font=>/^Interface(?:,|$)/.test(font.family)&&font.weight>=600&&font.weight<=750),'Anime Hub uses the same Interface font as Movies & TV: '+JSON.stringify(animeFonts));
