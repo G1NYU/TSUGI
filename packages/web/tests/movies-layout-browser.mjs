@@ -251,6 +251,7 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
       // through the genuine hub chooser rather than mutating fixture storage.
       await watch.getByRole('button',{name:'Streaming hubs',exact:true}).click();
       await watch.locator('[data-ui="watch-hub-picker"] [data-watch-destination="aio"]').click();
+      await watch.locator('[data-ui="watch-hub-picker"]').getByRole('button',{name:'Continue',exact:true}).click();
       await visibleShell().waitFor();
       await sidebar().locator('[data-name="settings"]').click();
       await settingsPage().locator('[data-ui="settings-layout"]').waitFor();

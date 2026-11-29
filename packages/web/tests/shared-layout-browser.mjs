@@ -379,7 +379,7 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     await setupNavigation.getByRole('button', { name: 'Music', exact: true }).click();
     await music.waitFor({ state: 'visible' });
     assert.deepEqual(errors, [], 'Shared layout transitions have no runtime errors');
-    console.log('PASS: shared rails reach the top edge, preserve window drag/maximize/resize bridge actions and inset media states; masthead controls align at wide/narrow widths; Music, Read, Books and App settings headings and artwork groups have no broad background panels.');
+    console.log('PASS: shared square rails reach the top edge without an outer gap, preserve window drag/maximize/resize bridge actions and active media states; masthead controls align at wide/narrow widths; Music, Read, Books and App settings headings and artwork groups have no broad background panels.');
   } catch (error) {
     if (screenshotDir) {
       await mkdir(screenshotDir, { recursive: true });

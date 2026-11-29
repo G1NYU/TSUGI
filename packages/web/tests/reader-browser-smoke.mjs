@@ -353,19 +353,19 @@ try {
   assert.equal(await onboarding.isVisible(), false, 'first launch does not force setup');
   const welcomeHero=landing.locator('[data-ui="tsugi-world-hero"] img');
   await welcomeHero.evaluate(image => image.decode());
-  assert.equal(await welcomeHero.getAttribute('src'),'/design/launch/launch-purple.jpg');
-  assert.equal(await welcomeHero.evaluate(image=>getComputedStyle(image).filter),'blur(2px)','purple wallpaper receives only the slight illustration finish');
+  assert.equal(await welcomeHero.getAttribute('src'),'/design/launch/welcome-rain.webp');
+  assert.equal(await welcomeHero.evaluate(image=>getComputedStyle(image).filter),'blur(2px)','supplied rain wallpaper receives only the slight illustration finish');
   assert.equal(await landing.locator('.tsugi-world-card').count(), 4);
   const welcomeArt=await landing.locator('.tsugi-world-hero img').evaluateAll(images=>Promise.all(images.map(async image=>{await image.decode();return image.getAttribute('src');})));
   assert.equal(welcomeArt.length,1);
   assert.equal(await landing.getByText('Your next world starts here.',{exact:true}).count(),0);
   const worldArtwork=landing.locator('.tsugi-world-card img');
-  const expectedWorldArtwork=['video','music','read','vault'].map(area=>'/design/launch/world-'+area+'.webp');
-  assert.deepEqual(await worldArtwork.evaluateAll(images=>Promise.all(images.map(async image=>{await image.decode();if(image.naturalWidth!==960||image.naturalHeight<500)throw new Error('Invalid category artwork dimensions');return image.getAttribute('src');}))),expectedWorldArtwork);
+  const expectedWorldArtwork=['video','music','read','vault'].map(area=>'/design/launch/world-'+area+'-redesign.webp');
+  assert.deepEqual(await worldArtwork.evaluateAll(images=>Promise.all(images.map(async image=>{await image.decode();if(image.naturalWidth<300||image.naturalHeight<120)throw new Error('Invalid category artwork dimensions');return image.getAttribute('src');}))),expectedWorldArtwork);
   assert.ok(await landing.locator('.tsugi-world-card').evaluateAll(cards=>cards.every(card=>{
-    const a=card.getBoundingClientRect(),b=card.querySelector('.tsugi-world-card-copy').getBoundingClientRect();
-    return Math.abs(a.x+a.width/2-b.x-b.width/2)<2&&Math.abs(a.y+a.height/2-b.y-b.height/2)<2;
-  })),'minimal welcome card copy is centered');
+    const a=card.getBoundingClientRect(),b=card.querySelector('.tsugi-world-card-copy').getBoundingClientRect(),icon=card.querySelector('.tsugi-world-card-top').getBoundingClientRect(),arrow=card.querySelector('.tsugi-world-card-arrow').getBoundingClientRect();
+    return b.left>a.left&&b.bottom<=a.bottom&&b.top>a.top+a.height*.4&&icon.top<b.top&&arrow.right<=a.right;
+  })),'illustrated card copy is anchored at the lower left, with a separate upper icon and arrow');
   await capture('00-illustrated-welcome');
   await landing.getByRole('button', { name: 'Make it yours', exact: true }).click();
   await onboarding.waitFor({ state: 'visible' });
@@ -376,15 +376,17 @@ try {
   await favoriteMusic.click();
   assert.equal(await favoriteMusic.getAttribute('aria-pressed'), 'true');
   await onboarding.locator('.tsugi-intro-art img').evaluate(image=>image.decode());
-  assert.equal(await onboarding.locator('.tsugi-intro-art img').getAttribute('src'),'/design/launch/launch-purple.jpg');
+  assert.equal(await onboarding.locator('.tsugi-intro-art img').getAttribute('src'),'/design/launch/personalization-autumn.webp');
   assert.equal(await onboarding.locator('.tsugi-intro-art img').evaluate(image=>getComputedStyle(image).filter),'blur(2px)');
-  assert.equal(await onboarding.locator('.tsugi-world-choices img').count(),0,'no repeated card artwork during personalization');
+  assert.equal(await onboarding.locator('.tsugi-world-choices img').count(),4,'all four personalization choices have real bundled artwork');
+  await onboarding.locator('.tsugi-world-choices img').evaluateAll(images=>Promise.all(images.map(image=>image.decode())));
+  assert.ok(await onboarding.locator('.tsugi-world-choices').evaluate(node=>getComputedStyle(node).gridTemplateColumns.split(' ').length===4),'four equal illustrated personalization choices at desktop width');
   assert.ok(await onboarding.locator('.tsugi-intro-art img').evaluate(image=>image.naturalWidth>0));
   await page.emulateMedia({reducedMotion:'reduce'});
   assert.equal(await onboarding.locator('.tsugi-intro-art img').evaluate(image=>getComputedStyle(image).animationName),'none');
   await page.emulateMedia({reducedMotion:'no-preference'});
-  assert.equal(await onboarding.evaluate(node => getComputedStyle(node).borderRadius), '14px');
-  assert.equal(await onboarding.locator('.tsugi-global-swatch').first().evaluate(node => getComputedStyle(node).borderRadius), '6px');
+  assert.equal(await onboarding.evaluate(node => getComputedStyle(node).borderRadius), '16px');
+  assert.equal(await onboarding.locator('.tsugi-global-swatch i').first().evaluate(node => getComputedStyle(node).borderRadius), '50%');
   await onboarding.getByRole('button', { name: 'Mocha', exact: true }).click();
   await onboarding.getByRole('button', { name: 'Blue', exact: true }).click();
   await page.waitForFunction(() => document.documentElement.dataset.tsugiTheme === 'mocha' && document.documentElement.dataset.tsugiAccent === 'blue');
@@ -396,16 +398,16 @@ try {
   await page.waitForFunction(() => document.documentElement.dataset.tsugiTheme === 'mocha' && document.documentElement.dataset.tsugiAccent === 'blue');
   assert.equal(await onboarding.isVisible(), false, 'onboarding does not reopen after completion');
   assert.equal(await landing.getAttribute('data-view'), 'home');
-  await landing.locator('.tsugi-world-shared-rail').getByRole('button',{name:'Movies & TV',exact:true}).waitFor();
-  assert.equal(await landing.locator('.tsugi-world-hero img').getAttribute('src'),'/design/launch/world-hero.webp');
+  await landing.locator('.tsugi-world-grid').getByRole('button',{name:'Movies & TV',exact:true}).waitFor();
+  assert.equal(await landing.locator('.tsugi-world-hero img').getAttribute('src'),'/design/launch/home-autumn.webp');
   assert.ok(!welcomeArt.includes(await landing.locator('.tsugi-world-hero img').getAttribute('src')),'distinct returning-home hero');
   await landing.getByRole('heading', { name: 'Welcome, Fixture.', exact: true }).waitFor();
   await landing.getByRole('button', { name: 'Introduction', exact: true }).click();
   await onboarding.waitFor({ state: 'visible' });
   const revisitedArtwork=onboarding.locator('.tsugi-intro-art img');
   await revisitedArtwork.evaluate(image=>image.decode());
-  assert.equal(await revisitedArtwork.getAttribute('src'),'/design/launch/launch-purple.jpg','manual Introduction reuses the approved purple wallpaper');
-  assert.ok(await revisitedArtwork.evaluate(image=>image.naturalWidth>0&&image.naturalHeight>0),'purple personalization wallpaper loaded');
+  assert.equal(await revisitedArtwork.getAttribute('src'),'/design/launch/personalization-autumn.webp','manual Introduction reuses the new portrait artwork');
+  assert.ok(await revisitedArtwork.evaluate(image=>image.naturalWidth>0&&image.naturalHeight>0),'portrait personalization artwork loaded');
   await capture('00-revisited-introduction');
   await page.setViewportSize({ width:440, height:500 });
   assert.ok(await onboarding.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'compact introduction does not overflow horizontally');
@@ -640,12 +642,10 @@ try {
   console.log('PASS: opt-in schedule defers during settings, then saves verified automatic copy.');
   assert.deepEqual(await landing.locator('.tsugi-world-card').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label'))), ['Movies & TV', 'Music', 'Read', 'Vault']);
   assert.equal(await landing.locator('.tsugi-world-card .tsugi-world-card-top .tsugi-media-icon').count(), 4);
-  const homeNav=landing.locator('.tsugi-world-shared-rail .tsugi-rail-local');
-  for(const label of ['Home','Up next']){
-    const item=homeNav.getByRole('button',{name:label,exact:true});
-    assert.equal(await item.locator('span').textContent(),label);
-    assert.ok(await item.evaluate(button=>{const text=button.querySelector('span'),icon=button.querySelector('svg'),a=text.getBoundingClientRect(),b=icon.getBoundingClientRect(),r=button.getBoundingClientRect();return getComputedStyle(text).display!=='none'&&parseFloat(getComputedStyle(text).fontSize)>0&&a.width>0&&a.left>=b.right&&a.right<=r.right+1;}),'visible sidebar label next to icon: '+label);
-  }
+  assert.equal(await landing.locator('[data-ui="tsugi-desktop-rail"]').count(),0,'Home uses the full-width reference, not a media rail');
+  assert.equal(await landing.locator('.tsugi-world-topbar [data-ui="tsugi-brand"]').count(),1);
+  for(const label of ['Introduction','Up next','App settings'])assert.ok(await landing.locator('.tsugi-world-toolbar').getByRole('button',{name:label,exact:true}).isVisible());
+  assert.ok(await landing.locator('[data-ui="home-continue-watching"]').isVisible(),'Home has a real resume destination even without saved history');
   const homeArtwork=landing.locator('.tsugi-world-card img');
   assert.ok(await homeArtwork.evaluateAll(images=>images.length===4&&images.every(image=>getComputedStyle(image).filter.includes('blur(2px)'))),'all returning-home card artwork has only a slight blur');
   assert.ok(await landing.locator('.tsugi-world-card-copy,.tsugi-world-card-top').evaluateAll(nodes=>nodes.every(node=>getComputedStyle(node).filter==='none')),'category copy and icons stay sharp');
@@ -665,9 +665,9 @@ try {
     assert.equal(artBounds.length,4);
     assert.ok(artBounds.every(({width,height})=>width>0&&height>0),'all four world illustrations have visible geometry');
     assert.ok(await landing.locator('.tsugi-world-card').evaluateAll(cards=>cards.every(card=>{
-      const a=card.getBoundingClientRect(),b=card.querySelector('.tsugi-world-card-copy').getBoundingClientRect();
-      return Math.abs(a.x+a.width/2-b.x-b.width/2)<2&&Math.abs(a.y+a.height/2-b.y-b.height/2)<2;
-    })),'returning-home card copy stays centered');
+      const a=card.getBoundingClientRect(),b=card.querySelector('.tsugi-world-card-copy').getBoundingClientRect(),icon=card.querySelector('.tsugi-world-card-top').getBoundingClientRect(),arrow=card.querySelector('.tsugi-world-card-arrow').getBoundingClientRect();
+      return b.left>a.left&&b.bottom<=a.bottom&&b.top>a.top+a.height*.4&&icon.top<b.top&&arrow.right<=a.right;
+    })),'illustrated card copy is anchored at the lower left, with a separate upper icon and arrow');
     await landing.locator('.tsugi-world-hero img').evaluate(image => image.decode());
   };
   const assertReferenceWordmark = async rail => {
@@ -686,8 +686,20 @@ try {
     }
   };
   await assertLauncherGeometry();
-  await assertReferenceWordmark(landing.locator('.tsugi-world-shared-rail'));
-  const wordmarkAsset = await landing.locator('.tsugi-world-shared-rail .tsugi-rail-signature .tsugi-brand-wordmark').evaluate(async node => {
+  await capture('01-launcher');
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  await assertLauncherGeometry();
+  await capture('01-launcher-wide');
+  await page.setViewportSize({ width: 440, height: 700 });
+  assert.ok(await landing.evaluate(node => node.scrollWidth <= node.clientWidth + 1), 'compact illustrated home has no horizontal overflow');
+  assert.equal(await landing.locator('[data-ui="tsugi-desktop-rail"]').count(),0,'compact Home also keeps the reference layout');
+  await capture('01-launcher-compact');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await landing.locator('.tsugi-world-card[data-world="vault"]').click();
+  const vault = page.locator('[data-page="vault"]');
+  await vault.waitFor();
+  await assertReferenceWordmark(vault.locator('[data-ui="tsugi-desktop-rail"]'));
+  const wordmarkAsset = await vault.locator('[data-ui="tsugi-desktop-rail"] .tsugi-rail-signature .tsugi-brand-wordmark').evaluate(async node => {
     const mask = getComputedStyle(node, '::before').maskImage;
     const url = mask.match(/^url\(["']?(.*?)["']?\)$/)?.[1];
     if (!url) return null;
@@ -697,18 +709,6 @@ try {
     return { width: img.naturalWidth, height: img.naturalHeight };
   });
   assert.deepEqual(wordmarkAsset, { width: 66, height: 26 }, 'the exact sidebar reference mask loads independently of local fonts');
-  await capture('01-launcher');
-  await page.setViewportSize({ width: 2560, height: 1440 });
-  await assertLauncherGeometry();
-  await capture('01-launcher-wide');
-  await page.setViewportSize({ width: 440, height: 700 });
-  assert.ok(await landing.evaluate(node => node.scrollWidth <= node.clientWidth + 1), 'compact illustrated home has no horizontal overflow');
-  await assertReferenceWordmark(landing.locator('.tsugi-world-shared-rail'));
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await landing.locator('.tsugi-world-card[data-world="vault"]').click();
-  const vault = page.locator('[data-page="vault"]');
-  await vault.waitFor();
-  await assertReferenceWordmark(vault.locator('[data-ui="tsugi-desktop-rail"]'));
   assert.equal(await vault.locator('[data-ui="tsugi-desktop-rail"] [aria-current="page"]').getAttribute('aria-label'), 'Vault');
   assert.equal(await vault.locator('.tsugi-landscape-fallback').count(), 0);
   const glyphs=await vault.locator('[data-ui="tsugi-desktop-rail"] button[aria-label]').evaluateAll(nodes=>nodes.flatMap(node=>{

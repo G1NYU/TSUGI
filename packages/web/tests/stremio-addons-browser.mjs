@@ -536,18 +536,26 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await hubPicker.waitFor();
     for(const [destination,asset] of [['aio','aio'],['standalone','movies'],['anime','anime']]){
       const img=hubPicker.locator('[data-watch-destination="'+destination+'"] img');
-      assert.equal(await img.getAttribute('src'),'/design/watch/watch-'+asset+'.webp');
+      assert.equal(await img.getAttribute('src'),'/design/watch/chooser-'+asset+'.webp');
       await img.evaluate(node=>node.decode());
       assert.equal(await img.evaluate(node=>getComputedStyle(node).filter),'blur(2px)');
-      assert.equal(await hubPicker.locator('[data-watch-destination="'+destination+'"] svg').evaluate(node=>getComputedStyle(node).filter),'none');
+      assert.equal(await hubPicker.locator('[data-watch-destination="'+destination+'"] .tsugi-watch-destination-icon svg').evaluate(node=>getComputedStyle(node).filter),'none');
     }
     assert.equal(await hubPicker.locator('header').evaluate(node=>getComputedStyle(node,'::before').filter),'blur(2px)');
     assert.equal(await hubPicker.locator('header').evaluate(node=>getComputedStyle(node).filter),'none');
     const banner=await hubPicker.locator('header').evaluate(node=>getComputedStyle(node).getPropertyValue('--tsugi-watch-art'));
-    assert.ok(banner.includes('/design/watch/watch-hero.webp'));
-    await page.evaluate(async()=>{const img=new Image();img.src='/design/watch/watch-hero.webp';await img.decode();});
-    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-minimalist-hubs.png'),animations:'disabled'});
+    assert.ok(banner.includes('/design/watch/chooser-hero.webp'));
+    await page.evaluate(async()=>{const img=new Image();img.src='/design/watch/chooser-hero.webp';await img.decode();});
+    assert.equal(await hubPicker.locator('[aria-current="step"]').count(),1);
+    assert.equal(await hubPicker.locator('[data-watch-destination][aria-pressed="true"]').count(),1);
+    await hubPicker.locator('[data-watch-destination="anime"]').click();
+    assert.equal(await hubPicker.locator('[data-watch-destination="anime"]').getAttribute('aria-pressed'),'true');
+    assert.ok(await hubPicker.isVisible(),'selecting artwork does not enter the hub prematurely');
     await hubPicker.locator('[data-watch-destination="standalone"]').click();
+    assert.ok(await hubPicker.evaluate(node=>{const cards=[...node.querySelectorAll('[data-watch-destination]')].map(c=>c.getBoundingClientRect());return cards.every(c=>Math.abs(c.top-cards[0].top)<2&&Math.abs(c.height-cards[0].height)<2)&&node.scrollWidth<=node.clientWidth+1;}),'three equal illustrated chooser cards without overflow');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-illustrated-hub-chooser.png'),animations:'disabled'});
+    await hubPicker.locator('[data-watch-destination="standalone"]').click();
+    await hubPicker.getByRole('button',{name:'Continue',exact:true}).click();
     const board=watch.locator('[data-ui="watch-catalogue-board"]');
     const film=board.locator('[data-ui="poster-card"][aria-label="Fixture cinema film"]');
     await film.waitFor();
@@ -1597,6 +1605,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await watch.getByRole('button',{name:'Switch profile',exact:true}).click();
     await watch.locator('[data-ui="watch-profile-picker"]').getByRole('button',{name:'Stream only 1 addons',exact:true}).click();
     await watch.locator('[data-ui="watch-hub-picker"] [data-watch-destination="standalone"]').click();
+    await watch.locator('[data-ui="watch-hub-picker"]').getByRole('button',{name:'Continue',exact:true}).click();
     const legacyResume=board.locator('[data-ui="watch-continue-shelf"] [data-ui="wide-card"]').filter({hasText:'Legacy artwork fixture'});
     await legacyResume.waitFor();
     await assertArtwork(legacyResume);
@@ -1746,6 +1755,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     assert.ok(await destinations.locator('[data-watch-destination="standalone"]').isEnabled());
     assert.ok(await destinations.locator('[data-watch-destination="anime"]').isEnabled());
     await destinations.locator('[data-watch-destination="standalone"]').click();
+    await destinations.getByRole('button',{name:'Continue',exact:true}).click();
     await watch.getByRole('button',{name:'Public movie fixture',exact:true}).waitFor();
     await movieSpotlight.getByRole('button',{name:'Fixture franchise sequel',exact:true}).waitFor();
     await seriesSpotlight.getByRole('button',{name:'Related fixture series',exact:true}).waitFor();
@@ -1763,6 +1773,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     console.log('PASS: TMDB discovery works without installed addons and falls back independently on provider failure.');
     await watch.getByRole('button',{name:'Streaming hubs',exact:true}).click();
     await destinations.locator('[data-watch-destination="anime"]').click();
+    await destinations.getByRole('button',{name:'Continue',exact:true}).click();
     const publicAnime=watch.locator('[data-ui="anime-public-discovery"]');
     const publicPoster=publicAnime.locator('[data-ui="anime-airing-rows"]').getByRole('button',{name:'Public anime discovery fixture',exact:true}).first();
     await publicAnime.locator('[data-ui="anime-ranked"]').waitFor();
@@ -2180,6 +2191,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await watch.locator('[data-ui="watch-hub-picker"]').waitFor();
     assert.equal(await watch.locator('[data-ui="watch-profile-picker"]').count(),0);
     await watch.locator('[data-ui="watch-hub-picker"] [data-watch-destination="standalone"]').click();
+    await watch.locator('[data-ui="watch-hub-picker"]').getByRole('button',{name:'Continue',exact:true}).click();
     const firstLaunchHomeHeading=watch.locator('.tsugi-watch-home-topbar .tsugi-watch-heading-copy h3');
     await firstLaunchHomeHeading.waitFor();
     assert.equal(await firstLaunchHomeHeading.innerText(),'Movies & TV / Home','first-launch Watch opens the Home breadcrumb');
@@ -2462,6 +2474,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await watch.getByRole('button',{name:'Switch profile',exact:true}).click();
     await watch.locator('[data-ui="watch-profile-picker"]').getByRole('button',{name:'Cinema 0 addons',exact:true}).click();
     await watch.locator('[data-ui="watch-hub-picker"] [data-watch-destination="standalone"]').click();
+    await watch.locator('[data-ui="watch-hub-picker"]').getByRole('button',{name:'Continue',exact:true}).click();
     await watch.locator('.tsugi-watch-nav').getByRole('button',{name:'Anime Hub',exact:true}).click();
     await hubNav.getByRole('button',{name:'MyAnimeList',exact:true}).click();
     await animePanel.getByText('No imported titles yet.',{exact:true}).waitFor();
@@ -2484,6 +2497,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await watch.getByRole('button',{name:'Switch profile',exact:true}).click();
     await watch.locator('[data-ui="watch-profile-picker"]').getByRole('button',{name:'Default 1 addons',exact:true}).click();
     await watch.locator('[data-ui="watch-hub-picker"] [data-watch-destination="standalone"]').click();
+    await watch.locator('[data-ui="watch-hub-picker"]').getByRole('button',{name:'Continue',exact:true}).click();
     await watch.locator('.tsugi-watch-nav').getByRole('button',{name:'Anime Hub',exact:true}).click();
     await hubNav.getByRole('button',{name:'MyAnimeList',exact:true}).click();
     await animeFilm.waitFor();await animeSeries.waitFor();
