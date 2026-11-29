@@ -1,3 +1,4 @@
+import { FiMonitor, FiDroplet } from 'react-icons/fi';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -80,7 +81,7 @@ export function GlobalAppearance() {
   return null;
 }
 
-export function GlobalAppearanceSettings() {
+export function GlobalAppearanceSettings({illustrated=false}:{illustrated?:boolean}={}) {
   const [theme, setTheme] = React.useState(readPlayerTheme);
   const [accent, setAccent] = React.useState(readPlayerAccent);
   const [useImported, setUseImported] = React.useState(importedColors);
@@ -99,14 +100,14 @@ export function GlobalAppearanceSettings() {
     announce(id);
   }
   return <section className="tsugi-global-appearance">
-    <h3><Trans id="Appearance">Appearance</Trans></h3>
+    <h3>{illustrated&&<FiMonitor aria-hidden/>}<Trans id="Appearance">Appearance</Trans></h3>
     <p><Trans>One palette for Movies &amp; TV, Music, Read and Vault.</Trans></p>
     <div className="tsugi-global-palettes">{(Object.keys(PLAYER_PALETTES) as PlayerThemeId[]).map((id) => {
       const p = PLAYER_PALETTES[id];
       const label = id === 'sumi' ? t({ id: "Default", message: "Default" }) : id === 'mocha' ? t({ id: "Mocha", message: "Mocha" }) : id === 'matte' ? t({ id: "Matte black", message: "Matte black" }) : id === 'aio-dark' ? t({ id: "Ink", message: "Ink" }) : id === 'nightfall' ? t({ id: "Nightfall", message: "Nightfall" }) : t({ id: "Carbon", message: "Carbon" });
       return <button type="button" key={id} aria-pressed={theme === id && !(hasImported && useImported)} onClick={() => choose(id)}><span className="tsugi-global-swatch" style={{ background:p.canvas, borderColor:p.border }}><i style={{ background:p.accent }} /></span>{label}</button>;
     })}</div>
-    <h3 className="tsugi-accent-heading"><Trans id="Accent">Accent</Trans></h3>
+    <h3 className="tsugi-accent-heading">{illustrated&&<FiDroplet aria-hidden/>}<Trans id="Accent">Accent</Trans></h3>
     <div className="tsugi-accent-options">{(Object.keys(PLAYER_ACCENTS) as PlayerAccentId[]).map(id => {
       const label = id === 'coral' ? t`Coral` : id === 'silver' ? t({ id: "Silver", message: "Silver" }) : id === 'blue' ? t({ id: "Blue", message: "Blue" }) : id === 'lavender' ? t({ id: "Lavender", message: "Lavender" }) : id === 'amber' ? t({ id: "Amber", message: "Amber" }) : t({ id: "Rose", message: "Rose" });
       return <button type="button" key={id} aria-pressed={accent === id} onClick={() => { savePlayerAccent(id); announce(theme); }}><i aria-hidden style={{ background: PLAYER_ACCENTS[id] }} />{label}</button>;

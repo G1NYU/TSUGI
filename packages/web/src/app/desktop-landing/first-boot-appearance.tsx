@@ -6,6 +6,7 @@ import { t } from '@lingui/core/macro';
 import { StremioAddonSettings } from '@/components/shell/stremio-addon-settings';
 import { appBridge } from '@/lib/hosts/shell/bridge';
 import { TsugiBrand } from '@/components/tsugi-brand';
+import { FiBookOpen, FiChevronRight, FiLink2, FiSliders } from 'react-icons/fi';
 import { storage } from '@/lib/storage';
 
 const key = 'tsugi-onboarding-complete-v1';
@@ -64,8 +65,9 @@ export function FirstBootAppearance({onProfileSelected,revisit=0,watchRevisit=0,
     setOpen(false);setStep('appearance');setWatchEntry(false);setAnimeEntry(false);setMangaOpen(false);setMangaError('');
   }
   return <dialog ref={dialog} data-motion={stillArtwork?'still':undefined} className={'tsugi-global-settings tsugi-onboarding'+(step==='addons'?' tsugi-watch-setup':'')+(manual?' tsugi-world-setup':'')} data-ui="tsugi-onboarding" aria-labelledby="tsugi-onboarding-title" onCancel={event => { event.preventDefault(); finish(); }}>
+    {step==='appearance'&&<div className="tsugi-intro-masthead"><TsugiBrand/></div>}
     {step==='appearance'&&<div className="tsugi-intro-art" aria-hidden="true">
-      <img src="/design/launch/launch-purple.jpg" alt="" decoding="async"/>
+      <img src="/design/launch/personalization-autumn.webp" alt="" decoding="async"/>
       <div className="tsugi-intro-art-shade"/>
       {manual&&<div className="tsugi-world-setup-copy"><span lang="ja">あなたの世界。</span><h2><Trans>A little more you.</Trans></h2><p><Trans>The stories you return to. The sounds you carry with you.</Trans></p></div>}
       <div className="tsugi-intro-art-signature"><TsugiBrand /></div>
@@ -78,13 +80,13 @@ export function FirstBootAppearance({onProfileSelected,revisit=0,watchRevisit=0,
     </header>
     {step==='addons'&&open?<StremioAddonSettings workspace setupConnections onProfileSelected={onProfileSelected} initialPane={animeEntry?'anime':'addons'} />:step==='appearance'&&open?<>
       {appearanceExtra}
-      <GlobalAppearanceSettings />
+      <GlobalAppearanceSettings illustrated/>
       <section className="tsugi-app-general" data-ui="first-launch-connections">
-        <h3><Trans>Collections and connections</Trans></h3>
-        {supportsAddons&&<><p><Trans>Anime Hub is part of Movies &amp; TV. In addon setup, choose a Watch profile to import your MyAnimeList anime list, connect Refract with a personal key, or configure Stremio, Nuvio and MDBList. TMDB and a streaming account import are required. The other connections are optional.</Trans></p>
-        <button type="button" className="tsugi-read-action" disabled={mangaBusy} onClick={()=>{setAnimeEntry(true);setStep('addons');}}><Trans>Set up Anime and Watch connections</Trans></button></>}
+        <h3><FiLink2 aria-hidden/><Trans>Collections and connections</Trans></h3>
+        {supportsAddons&&<><p><Trans>Anime Hub is part of Movies &amp; TV. In addon setup, choose a Watch profile to import your MyAnimeList anime list, connect Refract with a personal key, or configure Stremio, Nuvio and MDBList. Set up TMDB and a streaming source for Watch. The other connections are optional.</Trans></p>
+        <button type="button" className="tsugi-read-action" disabled={mangaBusy} onClick={()=>{setAnimeEntry(true);setStep('addons');}}><FiSliders aria-hidden/><span><Trans>Set up Anime and Watch connections</Trans></span><FiChevronRight aria-hidden/></button></>}
         {supportsReader&&<><p><Trans>Bring your MyAnimeList manga collection into Reader now, and choose Mihon or Tachiyomi sources and tracker accounts later.</Trans></p>
-        <button type="button" className="tsugi-read-action" aria-expanded={mangaOpen} disabled={mangaBusy} onClick={()=>{setMangaOpen(value=>!value);setMangaError('');}}><Trans>Import manga list</Trans></button>
+        <button type="button" className="tsugi-read-action" aria-expanded={mangaOpen} disabled={mangaBusy} onClick={()=>{setMangaOpen(value=>!value);setMangaError('');}}><FiBookOpen aria-hidden/><span><Trans>Import manga list</Trans></span><FiChevronRight aria-hidden/></button>
         {mangaOpen&&<><MalMangaLibrary importOnly busy={mangaBusy} run={runManga}/>{mangaError&&<p role="alert">{mangaError}</p>}</>}
         </>}
       </section>
@@ -97,7 +99,7 @@ export function FirstBootAppearance({onProfileSelected,revisit=0,watchRevisit=0,
         <button type="button" className="tsugi-read-action" disabled={mangaBusy} onClick={()=>finish()}><Trans>Skip for now</Trans></button>
         {supportsAddons&&step==='appearance'&&manual&&<button type="button" className="tsugi-read-action" disabled={mangaBusy} onClick={()=>{setAnimeEntry(false);setStep('addons');}}><Trans>Set up addons</Trans></button>}
         {supportsAddons&&step==='appearance'&&!manual?<button type="button" className="tsugi-read-action tsugi-series-primary" disabled={mangaBusy} onClick={()=>{setAnimeEntry(false);setStep('addons');}}><Trans>Set up addons</Trans></button>:
-        <button type="button" className="tsugi-read-action tsugi-series-primary" disabled={mangaBusy} onClick={()=>finish(true)}>{watchEntry?<Trans>Continue to Movies &amp; TV</Trans>:<Trans>Enter Tsugi</Trans>}</button>}
+        <button type="button" className="tsugi-read-action tsugi-series-primary" disabled={mangaBusy} onClick={()=>finish(true)}>{watchEntry?<Trans>Continue to Movies &amp; TV</Trans>:<><Trans>Enter Tsugi</Trans><FiChevronRight aria-hidden/></>}</button>}
       </div>
     </footer>
     </div>

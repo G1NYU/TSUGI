@@ -37,8 +37,7 @@
   isolation:isolate;
   padding:calc(var(--tsugi-window-strip) + 4px) 25px 21px;
   gap:15px; align-items:stretch;
-  --tsugi-rail-backing:var(--tsugi-panel);
-  --tsugi-rail-panel:var(--tsugi-canvas);
+  --tsugi-rail-panel:color-mix(in srgb,var(--tsugi-canvas) 82%,var(--tsugi-panel));
   --tsugi-rail-search:var(--tsugi-surface);
   --tsugi-rail-avatar:color-mix(in srgb,var(--tsugi-accent) 22%,var(--tsugi-surface));
   background:var(--tsugi-rail-panel);
@@ -203,7 +202,7 @@
 /* Sampled reference surfaces for the matching Nightfall palette; alternative
  * user-selected palettes retain their own theme tokens and accent. */
 :root[data-host='desktop'][data-tsugi-theme='nightfall'] .tsugi-desktop-rail {
-  --tsugi-rail-backing:#1e1e2e;--tsugi-rail-panel:#110f16;--tsugi-rail-search:#201c27;--tsugi-rail-avatar:#423346;
+  --tsugi-rail-panel:#110f16;--tsugi-rail-search:#201c27;--tsugi-rail-avatar:#423346;
 }
 @media(min-width:761px) {
   :root[data-host='desktop'] .tsugi-watch-shared-rail [data-rail-primary='search'] {padding-inline:14px 20px;gap:14px}

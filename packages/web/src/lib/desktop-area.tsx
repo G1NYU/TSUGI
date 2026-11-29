@@ -5,7 +5,7 @@ import type { ResumeRow, ResumeTarget } from './up-next';
 /** A desktop-only mode above the AIOStreams (Jellyfin) session boundary. */
 export type DesktopArea = 'welcome' | 'video' | 'music' | 'read' | 'vault' | 'watch';
 
-export type WatchEntryPane = 'hubs' | 'home' | 'addons' | 'anime' | 'stremio' | 'nuvio';
+export type WatchEntryPane = 'hubs' | 'home' | 'addons' | 'anime' | 'stremio' | 'nuvio' | 'continue';
 
 export type DesktopAreaActions = {
   openWelcome(): void;
@@ -13,7 +13,7 @@ export type DesktopAreaActions = {
   openVideo(): void;
   openMovies?: () => void;
   openServerSearch?: (title:string) => void;
-  openWatchPane?: (pane: WatchEntryPane) => void;
+  openWatchPane?: (pane: WatchEntryPane, profileId?: number) => void;
   openSettings(): void;
   openRead?: () => void;
   openBooks?: () => void;
