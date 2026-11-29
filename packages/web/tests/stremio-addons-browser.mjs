@@ -2077,7 +2077,8 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await directSetup.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();window.__stremioFixture.profiles[0].watchSetup={tmdbConnected:true,accountProvider:null};'});
     await directSetup.goto(origin);
     const gate=directSetup.locator('[data-ui="watch-required-setup"]');
-    await gate.getByLabel('Import provider',{exact:true}).selectOption('aiostreams');
+    await gate.getByRole('combobox',{name:'Import provider',exact:true}).selectOption('aiostreams');
+    await gate.locator('[data-ui="watch-direct-addon-setup"]').waitFor({state:'visible'});
     await gate.getByLabel('Configured manifest URL',{exact:true}).fill('https://example.invalid/private-fixture/manifest.json?token=fixture');
     await gate.getByRole('checkbox',{name:'I trust this addon host and want Tsugi to contact it.',exact:true}).check();
     await gate.getByRole('button',{name:'Review addon',exact:true}).click();

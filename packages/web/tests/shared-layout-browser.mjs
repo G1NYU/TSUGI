@@ -10,13 +10,14 @@ export async function assertPrimarySearchLine(search, area) {
   assert.ok(await search.evaluate(node => {
     const label = node.querySelector(':scope > span');
     const hint = node.querySelector(':scope > kbd');
-    const expected = node.dataset.ui === 'watch-search-trigger' ? 'Search anything' : 'Search';
-    if (!label || !hint || label.textContent.trim() !== expected || hint.textContent.trim() !== 'Ctrl K') return false;
+    if (!label || !hint || label.textContent.trim() !== 'Search' || hint.textContent.trim() !== 'Ctrl K') return false;
     if (innerWidth <= 760) return getComputedStyle(label).display === 'none' && getComputedStyle(hint).display === 'none';
     const range = document.createRange();
     range.selectNodeContents(hint);
+    const labelRange = document.createRange();
+    labelRange.selectNodeContents(label);
     const a = label.getBoundingClientRect(), b = hint.getBoundingClientRect(), c = node.getBoundingClientRect();
-    return getComputedStyle(hint).whiteSpace === 'nowrap' && range.getClientRects().length === 1 &&
+    return getComputedStyle(hint).whiteSpace === 'nowrap' && range.getClientRects().length === 1 && labelRange.getClientRects().length === 1 &&
       Math.abs(a.top + a.height / 2 - b.top - b.height / 2) <= 2 &&
       a.right <= b.left + 1 && b.right <= c.right + 1 && a.left >= c.left - 1;
   }), `${area}: reference search label fits beside the single-line shortcut; compact rail stays icon-only`);
