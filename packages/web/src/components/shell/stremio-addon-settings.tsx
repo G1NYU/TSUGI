@@ -13,6 +13,7 @@ import { TsugiIcon } from '@/components/tsugi-icons';
 import { MovieGlyph } from '@/components/movie-icons';
 import { MediaRow } from '@/components/media/media-row';
 import { Artwork, PosterCard } from '@/components/media/cards';
+import type { CardContextAction } from '@/components/media/card-context-menu';
 import { TsugiRail } from './tsugi-rail';
 import { rememberWatchArtwork } from '@/lib/hosts/shell/watch-artwork';
 import { listWatchCollections,setWatchCollection,type WatchCollections,type WatchCollection,type WatchCollectionItem } from '@/lib/hosts/shell/stremio';
@@ -308,6 +309,12 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     await run(async()=>{
       const data=await setWatchCollection(profileId,collection,item,enabled);
       if(mounted.current)setCollectionState({profileId,data});
+    });
+  }
+  function cardActions(item:WatchCollectionItem):CardContextAction[]{
+    return (['favorites','queue'] as const).map(collection=>{
+      const saved=savedIn(collection,item);
+      return {id:collection,label:collection==='favorites'?(saved?t`Remove from favorites`:t`Add to favorites`):(saved?t`Remove from queue`:t`Add to queue`),disabled:busy||!collections,run:()=>void toggleCollection(collection,{id:item.id,mediaType:item.mediaType,name:item.name,poster:item.poster,background:item.background})};
     });
   }
   function contentPane(){return !!onPlay&&['home','discover','anime','favorites','queue'].includes(pane);}
@@ -669,7 +676,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       {onPlay&&<button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void selectPane('home')}><Trans>Back to streaming hub</Trans></button>}
     </nav>}
     {!workspace&&<h3 id={titleId}><Trans>Stremio addons</Trans></h3>}
-    {workspace&&onPlay&&profileReady&&profileId!==undefined&&(pane==='home'||pane==='discover')&&<WatchCatalogueBoard key={JSON.stringify([profileId,pane,boardSearch])} initialQuery={boardSearch} searchMount={searchMount} refreshMount={refreshMount} profileId={profileId} posterPattern={posterPattern} sources={sources} busy={busy} run={run} active={historyActive} paused={!!title} includeHistory={pane==='home'} seriesDiscovery={pane==='discover'} openTitle={(item,sourceId)=>void openTitle(item,sourceId)} openHistory={openHistory} openAddons={()=>void selectPane('addons')}/>}
+    {workspace&&onPlay&&profileReady&&profileId!==undefined&&(pane==='home'||pane==='discover')&&<WatchCatalogueBoard key={JSON.stringify([profileId,pane,boardSearch])} initialQuery={boardSearch} searchMount={searchMount} refreshMount={refreshMount} profileId={profileId} posterPattern={posterPattern} sources={sources} busy={busy} run={run} active={historyActive} paused={!!title} includeHistory={pane==='home'} seriesDiscovery={pane==='discover'} cardActions={cardActions} openTitle={(item,sourceId)=>void openTitle(item,sourceId)} openHistory={openHistory} openAddons={()=>void selectPane('addons')}/>}
     {workspace&&onPlay&&pane==='playback'&&<section className="min-w-0" data-ui="watch-playback-settings"><WatchPlaybackSettings/></section>}
     {show('profile')&&<>
     <p><Trans>Each local profile has its own addons, without an AIOStreams connection. Browse catalogues and select supported direct HTTPS streams in Watch.</Trans></p>
@@ -764,7 +771,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     {workspace&&(pane==='favorites'||pane==='queue')&&!title&&<section className="tsugi-watch-collection" data-ui="watch-collection">
       <h3>{pane==='favorites'?t`Favorites`:t`Your queue`}</h3>
       {!collections?<p role="status"><Trans>Loading your library…</Trans></p>:collections[pane].length===0?<p className="tsugi-watch-muted">{pane==='favorites'?t`Save the titles you love from their details page.`:t`Add movies and series to watch next from their details page.`}</p>:<div className="tsugi-watch-collection-grid">{collections[pane].map(item=><div key={JSON.stringify([item.mediaType,item.id])}>
-        <PosterCard title={item.name} image={watchPosterSources(item,posterPattern)} disabled={busy} onClick={()=>void openTitle(item)}/>
+        <PosterCard title={item.name} image={watchPosterSources(item,posterPattern)} disabled={busy} contextActions={cardActions(item)} onClick={()=>void openTitle(item)}/>
         <button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void toggleCollection(pane,item)}><Trans>Remove</Trans></button>
       </div>)}</div>}
     </section>}
@@ -828,7 +835,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       </MediaRow>:!!castNames?.length&&<section className="tsugi-watch-credits"><div><h5><Trans>Cast</Trans></h5><p>{castNames.join(', ')}</p></div></section>}
       {automatic&&!!cinema?.related?.length&&<section data-ui="watch-related-titles" className="min-w-0 pt-4">
         <MediaRow contained shape="poster" title={t`More Like This`}>
-          {cinema.related.map(item=><PosterCard key={item.id} title={item.name} image={watchPosterSources(item,posterPattern)} subtitle={item.releaseInfo?.slice(0,4)} badge={item.tmdbRating!==undefined&&item.tmdbRating>0?<><Trans>TMDB</Trans> {item.tmdbRating.toFixed(1)}</>:undefined} disabled={busy} onClick={()=>void openTitle(item,undefined,true)}/>)}
+          {cinema.related.map(item=><PosterCard key={item.id} title={item.name} image={watchPosterSources(item,posterPattern)} subtitle={item.releaseInfo?.slice(0,4)} badge={item.tmdbRating!==undefined&&item.tmdbRating>0?<><Trans>TMDB</Trans> {item.tmdbRating.toFixed(1)}</>:undefined} disabled={busy} contextActions={cardActions(item)} onClick={()=>void openTitle(item,undefined,true)}/>)}
         </MediaRow>
       </section>}
       {automatic&&cinema&&profileId!==undefined&&<WatchTitleContext key={JSON.stringify([profileId,title.mediaType,title.id,cinema.tmdbId])} profileId={profileId} cinema={cinema} posterPattern={posterPattern} busy={busy} openTitle={item=>void openTitle(item,undefined,true)}/>}

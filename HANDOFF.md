@@ -1,3 +1,7 @@
+## 2026-11-29 — H2 Watch card context actions, initial integration
+
+Use existing Radix ContextMenu primitives on actual PosterCard/WideCard native buttons (no layout wrapper or permanent controls). Home catalogue, Discover genre/schedule and saved collection/related rows expose current profile's add/remove Favorites and Queue; Home resume cards use existing completeWatch and confirmed removeWatchHistory for exact episode. Menus dismiss on Escape and use app palette. Source mutation only; no new collection/history schema. Add browser fixture for add/remove both collections and confirm removal of one resume entry with another retained. Scope expansion to Anime Hub and native search modal still separate; search modal requires top-layer-safe portal placement. CI pending; no package marker.
+
 ## 2026-11-29 — H3 TVmaze category visual diversity
 
 Display-only deterministic reorder of first 12 ranked entries, favoring titles not among first six of previous two populated category rows. No loss of provider identity, membership, or lower-ranked titles; schedules/search and carousel behavior untouched. New unit fixture covers same top-rated series belonging to three genres, alternative leading covers, unchanged membership and singleton fallback. Exact source readback and CI required; no package request.

@@ -8,6 +8,8 @@ import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
 import { MovieGlyph } from '@/components/movie-icons';
 import { Artwork, PosterCard, WideCard } from '@/components/media/cards';
+import type { CardContextAction } from '@/components/media/card-context-menu';
+import { historyCardActions } from './watch-history-actions';
 import { BackdropFrame } from '@/components/media/hero';
 import { Button } from '@aiostreams/ui/button';
 import { MediaRow } from '@/components/media/media-row';
@@ -25,6 +27,7 @@ type Row={page?:CatalogPage;error?:boolean;loading?:boolean;skip:number;pageSkip
 type Props={
   profileId:number;posterPattern?:string;sources:AddonSource[];busy:boolean;active:boolean;paused:boolean;
   scope?:Scope;includeHistory?:boolean;seriesDiscovery?:boolean;initialQuery?:string;searchMount?:HTMLElement|null;refreshMount?:HTMLElement|null;searchOnly?:boolean;run(work:()=>Promise<void>):Promise<void>;
+  cardActions?(item:Item):CardContextAction[];
   openTitle(item:Item,sourceId?:number):void;openHistory?(progress:WatchProgress):void;openAddons():void;
 };
 const BATCH=6;
@@ -68,7 +71,7 @@ export function catalogueTargets(sources:AddonSource[],scope:Scope,kind:Kind,que
   return rows;
 }
 
-function CatalogueRows({profileId,posterPattern,targets,busy,active,paused,run,openTitle,openAddons,includeHistory,openHistory,search,scope='all',kind='all',seriesDiscovery=false}:Omit<Props,'sources'> & {targets:Target[];search:string;kind?:Kind}){
+function CatalogueRows({profileId,posterPattern,targets,busy,active,paused,run,openTitle,openAddons,includeHistory,openHistory,cardActions,search,scope='all',kind='all',seriesDiscovery=false}:Omit<Props,'sources'> & {targets:Target[];search:string;kind?:Kind}){
   const [limit,setLimit]=React.useState(search?SEARCH_BATCH:BATCH);
   const [resultLimit,setResultLimit]=React.useState(RESULT_BATCH);
   const [tmdb,setTmdb]=React.useState<Item[]>([]);
@@ -190,10 +193,10 @@ function CatalogueRows({profileId,posterPattern,targets,busy,active,paused,run,o
     </section>}
     {includeHistory&&continuing.length>0&&<section className="tsugi-watch-shelf" data-ui="watch-continue-shelf">
       <MediaRow contained id={profileId+':watch-resume'} title={t({id:'Continue watching',message:'Continue watching'})} shape="wide">
-        {continuing.map(({progress:p})=>{const {numbers,percent,remainingMinutes}=watchResumePresentation(p);const season=numbers?.season,episode=numbers?.episode;
+        {continuing.map(row=>{const p=row.progress;const {numbers,percent,remainingMinutes}=watchResumePresentation(p);const season=numbers?.season,episode=numbers?.episode;
           const episodeCode=season!==undefined&&episode!==undefined?t`S${season} E${episode}`:undefined;
           const subtitle=[episodeCode,p.episodeTitle].filter(Boolean).join(' · ')||undefined;
-          return <WideCard key={JSON.stringify([p.mediaType,p.itemId,p.videoId])} onClick={()=>{if(!busy)openHistory?.(p);}} image={resumeArt(p)} title={p.title} subtitle={subtitle} progress={percent} metaOnArtwork meta={remainingMinutes!==undefined?<Trans>{remainingMinutes} min left</Trans>:undefined}/>;})}
+          return <WideCard key={JSON.stringify([p.mediaType,p.itemId,p.videoId])} onClick={()=>{if(!busy)openHistory?.(p);}} contextActions={historyCardActions(profileId,row,busy,run,next=>{if(mounted.current)setHistory(next);})} image={resumeArt(p)} title={p.title} subtitle={subtitle} progress={percent} metaOnArtwork meta={remainingMinutes!==undefined?<Trans>{remainingMinutes} min left</Trans>:undefined}/>;})}
       </MediaRow>
     </section>}
     {includeHistory&&historyFailed&&<p className="tsugi-watch-muted"><Trans>Watch history could not be loaded.</Trans> <button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>setHistoryFailed(false)}><Trans>Retry</Trans></button></p>}
@@ -234,7 +237,7 @@ function CatalogueRows({profileId,posterPattern,targets,busy,active,paused,run,o
               {row.page.nextSkip!==null&&<button type="button" className="tsugi-read-action" disabled={busy||!canRequest||row.loading} onClick={()=>void load(target,row.page!.nextSkip!)}><Trans>Next page</Trans></button>}
               {row.error&&<button type="button" className="tsugi-read-action" disabled={busy||!canRequest||row.loading} onClick={()=>void load(target,row.skip)}><Trans>Retry</Trans></button>}
           </div>}>
-            {row?.page?.items.map(item=><PosterCard key={JSON.stringify([item.mediaType,item.id])} title={item.name} image={watchPosterSources(item,posterPattern)} itemType={item.mediaType.includes('movie')?t`Movie`:item.mediaType.startsWith('anime')?t`Anime`:t`Series`} disabled={busy} onClick={()=>openTitle(item,target.source.sourceId)}/>)}
+            {row?.page?.items.map(item=><PosterCard key={JSON.stringify([item.mediaType,item.id])} title={item.name} image={watchPosterSources(item,posterPattern)} itemType={item.mediaType.includes('movie')?t`Movie`:item.mediaType.startsWith('anime')?t`Anime`:t`Series`} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item,target.source.sourceId)}/>)}
           </MediaRow>
         </section>;
       })}
@@ -278,7 +281,7 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
     {!props.paused&&(searchMount?createPortal(toolbar,searchMount):searchMount===undefined?toolbar:null)}
     {!props.paused&&railSearch&&refreshMount&&refreshButton&&createPortal(refreshButton,refreshMount)}
     {!searchOnly&&scope==='all'&&!props.sources.some(s=>s.enabled&&s.manifest.resources.includes('stream'))&&<p className="tsugi-watch-muted"><Trans>Browse titles now. Connect streaming addons in Settings to watch them.</Trans> <button type="button" className="tsugi-read-action" disabled={props.busy} onClick={props.openAddons}><Trans>Manage addons</Trans></button></p>}
-    {!searchOnly&&seriesDiscovery?<SeriesDiscovery key={props.profileId+':'+revision} active={props.active&&!props.paused&&!searchOpen} busy={props.busy} posterPattern={props.posterPattern} openTitle={props.openTitle}/>:!searchOnly&&<CatalogueRows key={JSON.stringify([props.profileId,scope,revision,homeTargets.map(row=>row.key)])} {...props} paused={props.paused||searchOpen} targets={homeTargets} search="" scope={scope} includeHistory={includeHistory}/>} 
+    {!searchOnly&&seriesDiscovery?<SeriesDiscovery key={props.profileId+':'+revision} active={props.active&&!props.paused&&!searchOpen} busy={props.busy} posterPattern={props.posterPattern} cardActions={props.cardActions} openTitle={props.openTitle}/>:!searchOnly&&<CatalogueRows key={JSON.stringify([props.profileId,scope,revision,homeTargets.map(row=>row.key)])} {...props} paused={props.paused||searchOpen} targets={homeTargets} search="" scope={scope} includeHistory={includeHistory}/>} 
     <dialog ref={dialog} id={dialogId} className="tsugi-watch-search-dialog" aria-label={t`Search titles`} onKeyDown={e=>{
       // Chromium's native search input can consume Escape before the dialog
       // gets its cancel event. Own it only while focus is in this dialog.

@@ -339,3 +339,9 @@
   background:linear-gradient(0deg,color-mix(in srgb,var(--tsugi-canvas) 60%,transparent),transparent 65%);
 }
 .tsugi-watch-destinations .tsugi-watch-destination-art img { object-position:center; }
+
+/* Compact contextual Watch actions share the application's palette; Radix
+ * provides collision-safe positioning even at the edges of a shelf. */
+.tsugi-watch-card-menu{z-index:1200;min-width:200px;max-width:min(320px,calc(100vw - 16px));background:var(--tsugi-surface);color:var(--tsugi-ink);border-color:var(--tsugi-line);border-radius:var(--tsugi-radius-control);font-family:var(--tsugi-font)}
+.tsugi-watch-card-menu-label{color:var(--tsugi-muted);overflow-wrap:anywhere}
+.tsugi-watch-card-menu [role='menuitem']:focus{background:color-mix(in srgb,var(--tsugi-accent) 14%,var(--tsugi-surface));color:var(--tsugi-ink)}

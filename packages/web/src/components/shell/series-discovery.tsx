@@ -3,13 +3,14 @@ import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
 import { MediaRow } from '@/components/media/media-row';
 import { PosterCard } from '@/components/media/cards';
+import type { CardContextAction } from '@/components/media/card-context-menu';
 import { watchPosterSources } from '@/lib/watch-poster-pattern';
 import { loadTvmazeFeed,loadTvmazeCategories,diversifyTvmazeCategories,seriesCategories,type SeriesFeed,type SeriesCategory } from '@/lib/hosts/shell/tvmaze';
 import type { CatalogPage } from '@/lib/hosts/shell/stremio';
 
 type Item=CatalogPage['items'][number];
 const feeds:SeriesFeed[]=['streaming-today','streaming-tomorrow','broadcast-us','broadcast-gb','broadcast-ca','broadcast-au'];
-export function SeriesDiscovery({active,busy,posterPattern,openTitle}:{active:boolean;busy:boolean;posterPattern?:string;openTitle(item:Item):void}){
+export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle}:{active:boolean;busy:boolean;posterPattern?:string;cardActions?(item:Item):CardContextAction[];openTitle(item:Item):void}){
   const [rows,setRows]=React.useState<Partial<Record<SeriesFeed,Item[]>>>({});
   const [errors,setErrors]=React.useState<SeriesFeed[]>([]);
   const [retry,setRetry]=React.useState(0);
@@ -48,14 +49,14 @@ export function SeriesDiscovery({active,busy,posterPattern,openTitle}:{active:bo
     <p className="tsugi-watch-muted"><Trans>Powered by <a href="https://www.tvmaze.com/" target="_blank" rel="noreferrer">TVmaze</a>.</Trans></p>
     {categories&&seriesCategories.filter(category=>categories[category].length>0).map(category=><section key={category} className="tsugi-watch-shelf" data-ui="series-discovery-category" data-category={category}>
       <MediaRow contained shape="poster" title={categoryLabels[category]}>
-        {categories[category].map(item=><PosterCard key={item.id} title={item.name} image={watchPosterSources(item,posterPattern)} itemType={t`Series`} disabled={busy} onClick={()=>openTitle(item)}/>)}
+        {categories[category].map(item=><PosterCard key={item.id} title={item.name} image={watchPosterSources(item,posterPattern)} itemType={t`Series`} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}
       </MediaRow>
     </section>)}
     {!categories&&!categoryError&&<p role="status" className="tsugi-watch-muted"><Trans>Loading genre catalogues…</Trans></p>}
     {categoryError&&<p role="status" className="tsugi-watch-muted"><Trans>Some TVmaze genre catalogues are unavailable.</Trans> <button className="tsugi-read-action" type="button" disabled={busy} onClick={()=>{setCategoryError(false);setRetry(n=>n+1);}}><Trans>Retry</Trans></button></p>}
     {feeds.map(feed=><section key={feed} className="tsugi-watch-shelf" data-ui="series-discovery-feed" data-feed={feed}>
       <MediaRow contained shape="poster" title={labels[feed]} loading={!rows[feed]&&!errors.includes(feed)}>
-        {rows[feed]?.map(item=><PosterCard key={item.id} title={item.name} image={watchPosterSources(item,posterPattern)} itemType={t`Series`} disabled={busy} onClick={()=>openTitle(item)}/>)}
+        {rows[feed]?.map(item=><PosterCard key={item.id} title={item.name} image={watchPosterSources(item,posterPattern)} itemType={t`Series`} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}
       </MediaRow>
       {errors.includes(feed)?<p className="tsugi-watch-muted"><Trans>TVmaze schedule unavailable.</Trans> <button className="tsugi-read-action" type="button" disabled={busy} onClick={()=>{setErrors([]);setRetry(n=>n+1);}}><Trans>Retry</Trans></button></p>:rows[feed]?.length===0?<p className="tsugi-watch-muted"><Trans>No mapped series in this schedule.</Trans></p>:null}
     </section>)}
