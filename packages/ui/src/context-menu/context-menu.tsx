@@ -41,9 +41,9 @@ export const ContextMenuTrigger = ContextMenuPrimitive.Trigger;
 
 export const ContextMenuContent = React.forwardRef<
   HTMLDivElement,
-  React.ComponentPropsWithoutRef<typeof ContextMenuPrimitive.Content>
->(({ className, ...rest }, ref) => (
-  <ContextMenuPrimitive.Portal>
+  React.ComponentPropsWithoutRef<typeof ContextMenuPrimitive.Content> & { portalContainer?: HTMLElement | null }
+>(({ className, portalContainer, ...rest }, ref) => (
+  <ContextMenuPrimitive.Portal container={portalContainer ?? undefined}>
     {/* Anchored to a point, partial stickiness would let it leave the screen. */}
     <ContextMenuPrimitive.Content
       ref={ref}

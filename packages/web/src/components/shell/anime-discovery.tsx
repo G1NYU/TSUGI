@@ -1,17 +1,19 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
+import { CardContextMenu,type CardContextAction } from '@/components/media/card-context-menu';
 import { loadAddonCatalog, type AddonSource, type CatalogPage } from '@/lib/hosts/shell/stremio';
 
 type Props={
   profileId:number;sources:AddonSource[];busy:boolean;
   run(work:()=>Promise<void>):Promise<void>;
+  cardActions?(item:CatalogPage['items'][number]):CardContextAction[];
   openTitle(item:CatalogPage['items'][number],sourceId?:number):void;clearTitle():void;openAddons():void;
 };
 
 /** Catalogue names, required filters, order and pagination come from the
  * selected manifest. Never manufacture weekly rankings or anime IDs. */
-export function AnimeDiscovery({profileId,sources,busy,run,openTitle,clearTitle,openAddons}:Props){
+export function AnimeDiscovery({profileId,sources,busy,run,openTitle,clearTitle,openAddons,cardActions}:Props){
   const [choice,setChoice]=React.useState('');
   const [filters,setFilters]=React.useState<Record<string,string>>({});
   const [page,setPage]=React.useState<CatalogPage|null>(null);
@@ -51,7 +53,7 @@ export function AnimeDiscovery({profileId,sources,busy,run,openTitle,clearTitle,
         <button className="tsugi-read-action" disabled={busy||!chosen||!valid}><Trans id="Load catalogue">Load catalogue</Trans></button>
       </form>}
     {page&&<><h3>{chosen?.catalog.name}</h3><p>{page.items.length} <Trans id="titles on this page">titles on this page</Trans></p>
-      <div className="tsugi-anime-grid">{page.items.map(item=><button type="button" className="tsugi-anime-title" key={item.id} disabled={busy} onClick={()=>openTitle(item,page.sourceId)}><strong>{item.name}</strong><small>{item.mediaType}</small></button>)}</div>
+      <div className="tsugi-anime-grid">{page.items.map(item=><CardContextMenu key={item.id} title={item.name} disabled={busy} actions={cardActions?.(item)}><button type="button" className="tsugi-anime-title" disabled={busy} onClick={()=>openTitle(item,page.sourceId)}><strong>{item.name}</strong><small>{item.mediaType}</small></button></CardContextMenu>)}</div>
       {!page.items.length&&<p><Trans id="No titles returned by this catalogue.">No titles returned by this catalogue.</Trans></p>}
       {repeated&&<p role="status"><Trans id="This source repeated a page. Pagination stopped.">This source repeated a page. Pagination stopped.</Trans></p>}
       {page.nextSkip!==null&&<button className="tsugi-read-action" disabled={busy} onClick={()=>void run(()=>load(page.nextSkip!))}><Trans id="Next page">Next page</Trans></button>}

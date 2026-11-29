@@ -8,7 +8,7 @@ import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
 import { MovieGlyph } from '@/components/movie-icons';
 import { Artwork, PosterCard, WideCard } from '@/components/media/cards';
-import type { CardContextAction } from '@/components/media/card-context-menu';
+import { CardContextMenu,CardContextMenuPortal,type CardContextAction } from '@/components/media/card-context-menu';
 import { historyCardActions } from './watch-history-actions';
 import { BackdropFrame } from '@/components/media/hero';
 import { Button } from '@aiostreams/ui/button';
@@ -221,14 +221,14 @@ function CatalogueRows({profileId,posterPattern,targets,busy,active,paused,run,o
         </div></div>}
       {searchGroups.filter(group=>group.items.length>0).map(group=><section key={group.key} className="tsugi-watch-search-section" data-search-kind={group.key}>
         <div className="tsugi-watch-search-heading"><h4>{group.label}</h4><span>{group.items.length}</span></div>
-        <div className="tsugi-watch-search-row">{group.items.slice(0,resultLimit).map(({key,item,target},index)=><button key={key} type="button" data-ui="watch-search-result" className="tsugi-watch-search-result" aria-label={item.name} disabled={busy} onClick={()=>openTitle(item,target.sourceId)}>
+        <div className="tsugi-watch-search-row">{group.items.slice(0,resultLimit).map(({key,item,target},index)=><CardContextMenu key={key} title={item.name} actions={cardActions?.(item)} disabled={busy}><button type="button" data-ui="watch-search-result" className="tsugi-watch-search-result" aria-label={item.name} disabled={busy} onClick={()=>openTitle(item,target.sourceId)}>
           <span className="tsugi-watch-search-result-art" aria-hidden="true"><Artwork eager={index<3} src={watchPosterSources(item,posterPattern)} alt={item.name}/></span>
           <span className="tsugi-watch-search-result-copy">
             <strong data-ui="watch-search-result-title">{item.name}</strong>
             {(item.releaseInfo||item.tmdbRating!=null)&&<small>{item.releaseInfo}{item.releaseInfo&&item.tmdbRating!=null?' · ':''}{item.tmdbRating!=null&&<>{'★ '}{item.tmdbRating.toFixed(1)}</>}</small>}
             {item.description&&<span className="tsugi-watch-search-result-description">{item.description}</span>}
           </span>
-        </button>)}</div>
+        </button></CardContextMenu>)}</div>
       </section>)}
       {searchGroups.some(group=>group.items.length>resultLimit)&&<button type="button" className="tsugi-read-action" onClick={()=>setResultLimit(n=>n+RESULT_BATCH)}><Trans>Show more results</Trans></button>}
     </section>:!targets.length?<section className="tsugi-watch-empty">
@@ -268,6 +268,8 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
   const [kind,setKind]=React.useState<Kind>(seriesDiscovery?'series':'all');
   const [revision,setRevision]=React.useState(0);
   const dialog=React.useRef<HTMLDialogElement>(null);
+  const [menuContainer,setMenuContainer]=React.useState<HTMLDialogElement|null>(null);
+  const attachDialog=React.useCallback((node:HTMLDialogElement|null)=>{dialog.current=node;setMenuContainer(node);},[]);
   const searchInput=React.useRef<HTMLInputElement>(null);
   const dialogId=React.useId();
   React.useEffect(()=>{const timer=window.setTimeout(()=>setSubmitted(query.trim()),scope==='all'?200:450);return ()=>window.clearTimeout(timer);},[query,scope]);
@@ -298,11 +300,14 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
     {!props.paused&&(railSearch||discoverSearch)&&refreshMount&&refreshButton&&createPortal(refreshButton,refreshMount)}
     {!searchOnly&&!resumeOnly&&scope==='all'&&!props.sources.some(s=>s.enabled&&s.manifest.resources.includes('stream'))&&<p className="tsugi-watch-muted"><Trans>Browse titles now. Connect streaming addons in Settings to watch them.</Trans> <button type="button" className="tsugi-read-action" disabled={props.busy} onClick={props.openAddons}><Trans>Manage addons</Trans></button></p>}
     {!searchOnly&&seriesDiscovery?<>{calendarOnly&&browseNavigation}<SeriesDiscovery key={props.profileId+':'+revision} profileId={props.profileId} calendarOnly={calendarOnly} active={props.active&&!props.paused&&!searchOpen} busy={props.busy} posterPattern={props.posterPattern} cardActions={props.cardActions} openTitle={props.openTitle}/></>:!searchOnly&&<CatalogueRows key={JSON.stringify([props.profileId,scope,revision,homeTargets.map(row=>row.key)])} {...props} paused={props.paused||searchOpen} targets={homeTargets} search="" scope={scope} includeHistory={includeHistory} resumeOnly={resumeOnly} browseNavigation={browseNavigation}/>} 
-    <dialog ref={dialog} id={dialogId} className="tsugi-watch-search-dialog" aria-label={t`Search titles`} onKeyDown={e=>{
+    <dialog ref={attachDialog} id={dialogId} className="tsugi-watch-search-dialog" aria-label={t`Search titles`} onKeyDown={e=>{
       // Chromium's native search input can consume Escape before the dialog
       // gets its cancel event. Own it only while focus is in this dialog.
-      if(e.key==='Escape'&&!e.nativeEvent.isComposing){e.preventDefault();e.stopPropagation();setSearchOpen(false);}
-    }} onCancel={e=>{e.preventDefault();setSearchOpen(false);}} onClick={e=>{if(e.target===e.currentTarget)setSearchOpen(false);}}>
+      if(e.key==='Escape'&&!e.nativeEvent.isComposing){
+        if(e.defaultPrevented||e.target instanceof Element&&e.target.closest('[data-ui="watch-card-menu"]'))return;
+        e.preventDefault();e.stopPropagation();setSearchOpen(false);
+      }
+    }} onCancel={e=>{e.preventDefault();if(!e.currentTarget.querySelector('[data-ui="watch-card-menu"][data-state="open"]'))setSearchOpen(false);}} onClick={e=>{if(e.target===e.currentTarget)setSearchOpen(false);}}>
       {searchOpen&&<div className="tsugi-watch-search-panel">
         <form className="tsugi-watch-search-bar" onSubmit={e=>{e.preventDefault();setSubmitted(query.trim());}}>
           <MovieGlyph name="search"/>
@@ -313,7 +318,7 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
         {scope==='all'&&!seriesDiscovery&&<div className="tsugi-search-kind" aria-label={t`Media type`}>
           {([{value:'all',label:t`All titles`},{value:'series',label:t`Series`},{value:'movie',label:t`Movies`},{value:'anime',label:t`Anime`}] as const).map(({value,label})=><button type="button" key={value} aria-pressed={kind===value} onClick={()=>setKind(value)}>{label}</button>)}
         </div>}
-        {submitted?<CatalogueRows key={JSON.stringify([props.profileId,scope,kind,submitted,targets.map(row=>row.key)])} {...props} openTitle={(item,sourceId)=>{setSearchOpen(false);props.openTitle(item,sourceId);}} targets={targets} search={submitted} scope={scope} kind={kind} seriesDiscovery={seriesDiscovery} includeHistory={false}/>:null}
+        {submitted&&<CardContextMenuPortal.Provider value={menuContainer}><CatalogueRows key={JSON.stringify([props.profileId,scope,kind,submitted,targets.map(row=>row.key)])} {...props} openTitle={(item,sourceId)=>{setSearchOpen(false);props.openTitle(item,sourceId);}} targets={targets} search={submitted} scope={scope} kind={kind} seriesDiscovery={seriesDiscovery} includeHistory={false}/></CardContextMenuPortal.Provider>}
       </div>}
     </dialog>
   </section>;

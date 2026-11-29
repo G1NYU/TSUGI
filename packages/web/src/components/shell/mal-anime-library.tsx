@@ -7,6 +7,8 @@ import { AnimeDiscovery } from './anime-discovery';
 import { WatchCatalogueBoard } from './watch-catalogue-board';
 import { PublicAnimeDiscovery } from './anime-public-discovery';
 import { Artwork, WideCard } from '@/components/media/cards';
+import type { CardContextAction } from '@/components/media/card-context-menu';
+import { historyCardActions } from './watch-history-actions';
 import { MediaRow } from '@/components/media/media-row';
 import { Button } from '@aiostreams/ui/button';
 import { LandscapeDecoration } from '@/components/landscape-decoration';
@@ -23,6 +25,7 @@ type View='home'|'discover'|'movies'|'seasonal'|'list'|'history'|'connections';
 type Props={
   profileId:number; posterPattern?:string; sources:AddonSource[]; busy:boolean;historyActive:boolean;setupOnly?:boolean;detailOpen?:boolean;searchMount?:HTMLElement|null;
   run(work:()=>Promise<void>):Promise<void>;
+  cardActions?(item:Item):CardContextAction[];
   openTitle(item:Item,sourceId?:number):void; openHistory(progress:WatchProgress):void;clearTitle():void; openAddons():void;
 };
 const artwork=['/design/anime/hero-kagezora.webp','/design/anime/art-neon.webp','/design/anime/art-torii.webp','/design/anime/art-train.webp'];
@@ -36,18 +39,18 @@ function Shelf({title,rows,busy,onSelect,covers}:{title:string;rows:MalEntry[];b
     </button>)}
   </div></section>;
 }
-function HistoryShelf({profileId,rows,busy,open,full=false}:{profileId:number;rows:WatchHistoryEntry[]|null;busy:boolean;open(progress:WatchProgress):void;full?:boolean}){
+function HistoryShelf({profileId,rows,busy,open,run,onChanged,full=false}:{profileId:number;rows:WatchHistoryEntry[]|null;busy:boolean;open(progress:WatchProgress):void;run(work:()=>Promise<void>):Promise<void>;onChanged(rows:WatchHistoryEntry[]):void;full?:boolean}){
   const shown=full?rows:rows?.filter(row=>!row.progress.completed).slice(0,12);
   const resumeArt=useResumeArtwork(profileId,shown?.map(row=>row.progress)??[]);
   return <section className="tsugi-anime-shelf" data-ui={full?'anime-history':'anime-continue'}>
     <h3>{full?<Trans id="Anime watch history">Anime watch history</Trans>:<Trans id="Continue watching">Continue watching</Trans>}</h3>
     {shown===null||shown===undefined?<p className="text-sm"><Trans id="Anime history unavailable">Watch history is not available yet. Reload to check your saved progress.</Trans></p>:
       !shown.length?<p className="text-sm"><Trans id="No matched anime history">Watch a matched anime to see its actual playback progress here.</Trans></p>:
-      <MediaRow contained shape="wide">{shown.map(({progress:p})=><WideCard key={JSON.stringify([p.mediaType,p.itemId,p.videoId])} image={resumeArt(p)} title={p.title} subtitle={p.episodeTitle??undefined} watched={p.completed} progress={100*p.positionMs/p.durationMs} onClick={()=>{if(!busy)open(p);}}/>)}</MediaRow>}
+      <MediaRow contained shape="wide">{shown.map(row=>{const p=row.progress;return <WideCard key={JSON.stringify([p.mediaType,p.itemId,p.videoId])} image={resumeArt(p)} title={p.title} subtitle={p.episodeTitle??undefined} watched={p.completed} progress={100*p.positionMs/p.durationMs} contextActions={historyCardActions(profileId,row,busy,run,onChanged,full)} onClick={()=>{if(!busy)open(p);}}/>;})}</MediaRow>}
   </section>;
 }
 
-export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyActive,setupOnly=false,detailOpen=false,searchMount,run,openTitle,openHistory,clearTitle,openAddons}:Props){
+export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyActive,setupOnly=false,detailOpen=false,searchMount,run,openTitle,openHistory,clearTitle,openAddons,cardActions}:Props){
   const [collection,setCollection]=React.useState<MalAnimeCollection|null>(null);
   const [history,setHistory]=React.useState<WatchHistoryEntry[]|null>(null);
   const [view,setView]=React.useState<View>(setupOnly?'list':'home');
@@ -118,7 +121,7 @@ export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyAct
         ['history',t({id:'History',message:'History'})],['connections',t({id:'Connections',message:'Connections'})]
       ] as const).filter(([id])=>!setupOnly||id==='list'||id==='connections').map(([id,label])=><button key={id} type="button" aria-current={view===id?'page':undefined} disabled={busy} onClick={()=>navigate(id)}>{label}</button>)}
     </nav>
-    {!setupOnly&&<WatchCatalogueBoard key={view==='movies'?'anime-film-search':'anime-search'} searchOnly searchMount={searchMount} profileId={profileId} posterPattern={posterPattern} sources={sources} busy={busy} active={historyActive} paused={detailOpen} scope={view==='movies'?'anime-films':'anime'} run={run} openTitle={openTitle} openAddons={openAddons}/>}
+    {!setupOnly&&<WatchCatalogueBoard key={view==='movies'?'anime-film-search':'anime-search'} searchOnly searchMount={searchMount} profileId={profileId} posterPattern={posterPattern} sources={sources} busy={busy} active={historyActive} paused={detailOpen} scope={view==='movies'?'anime-films':'anime'} run={run} cardActions={cardActions} openTitle={openTitle} openAddons={openAddons}/>}
     {view==='connections'&&<section className="space-y-4" data-ui="anime-connections">
       <h2><Trans id="Anime connections">Anime connections</Trans></h2>
       <p><Trans id="Anime connections description">Import your MyAnimeList export without signing in, or connect a Refract personal key to track compatible completed movies and individual episodes in this Watch profile.</Trans></p>
@@ -139,17 +142,17 @@ export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyAct
         {feature?.poster&&<div className="tsugi-anime-feature-poster"><Artwork key={feature.id} eager src={watchPosterSources(feature,posterPattern)} alt=""/></div>}
         {(!feature||featured.length>1)&&<div className="tsugi-anime-hero-controls"><button type="button" aria-label={t({id:'Previous bundled illustration',message:'Previous bundled illustration'})} onClick={()=>setHero(i=>(i+(featured.length||artwork.length)-1)%(featured.length||artwork.length))}>‹</button><span>{hero%Math.max(1,featured.length||artwork.length)+1} / {featured.length||artwork.length}</span><button type="button" aria-label={t({id:'Next bundled illustration',message:'Next bundled illustration'})} onClick={()=>setHero(i=>(i+1)%(featured.length||artwork.length))}>›</button></div>}
       </section>
-      <HistoryShelf profileId={profileId} rows={animeHistory} busy={busy} open={openHistory}/>
-      {!setupOnly&&!detailOpen&&<PublicAnimeDiscovery posterPattern={posterPattern} active={historyActive} busy={busy} openTitle={openTitle} onFeatured={setFeatured}/>}
+      <HistoryShelf profileId={profileId} rows={animeHistory} busy={busy} open={openHistory} run={run} onChanged={setHistory}/>
+      {!setupOnly&&!detailOpen&&<PublicAnimeDiscovery posterPattern={posterPattern} active={historyActive} busy={busy} cardActions={cardActions} openTitle={openTitle} onFeatured={setFeatured}/>}
       <Shelf title={t({id:'Watching in My List',message:'Watching in My List'})} rows={rows.filter(row=>row.status==='active')} busy={busy} onSelect={choose} covers={coverEnabled}/>
       <Shelf title={t({id:'Anime films in My List',message:'Anime films in My List'})} rows={rows.filter(row=>row.format.toLowerCase()==='movie')} busy={busy} onSelect={choose} covers={coverEnabled}/>
       <Shelf title={t({id:'Plan to watch',message:'Plan to watch'})} rows={rows.filter(row=>row.status==='planned')} busy={busy} onSelect={choose} covers={coverEnabled}/>
     </>}
-    {view==='movies'&&!setupOnly&&!detailOpen&&<PublicAnimeDiscovery posterPattern={posterPattern} filmsOnly active={historyActive} busy={busy} openTitle={openTitle}/>}
-    {view==='seasonal'&&!setupOnly&&!detailOpen&&<PublicAnimeDiscovery posterPattern={posterPattern} key="seasonal" seasonal active={historyActive} busy={busy} openTitle={openTitle}/>}
-    {view==='discover'&&!setupOnly&&!detailOpen&&<PublicAnimeDiscovery posterPattern={posterPattern} key="discover" active={historyActive} busy={busy} openTitle={openTitle}/>}
-    {view==='discover'&&<AnimeDiscovery profileId={profileId} sources={sources} busy={busy} run={run} openTitle={openTitle} clearTitle={clearTitle} openAddons={openAddons}/>}
-    {view==='history'&&<><HistoryShelf profileId={profileId} rows={animeHistory} full busy={busy} open={openHistory}/><button className="tsugi-read-action" disabled={busy} onClick={()=>void reloadHistory()}><Trans id="Reload history">Reload history</Trans></button></>}
+    {view==='movies'&&!setupOnly&&!detailOpen&&<PublicAnimeDiscovery posterPattern={posterPattern} filmsOnly active={historyActive} busy={busy} cardActions={cardActions} openTitle={openTitle}/>}
+    {view==='seasonal'&&!setupOnly&&!detailOpen&&<PublicAnimeDiscovery posterPattern={posterPattern} key="seasonal" seasonal active={historyActive} busy={busy} cardActions={cardActions} openTitle={openTitle}/>}
+    {view==='discover'&&!setupOnly&&!detailOpen&&<PublicAnimeDiscovery posterPattern={posterPattern} key="discover" active={historyActive} busy={busy} cardActions={cardActions} openTitle={openTitle}/>}
+    {view==='discover'&&<AnimeDiscovery profileId={profileId} sources={sources} busy={busy} run={run} cardActions={cardActions} openTitle={openTitle} clearTitle={clearTitle} openAddons={openAddons}/>}
+    {view==='history'&&<><HistoryShelf profileId={profileId} rows={animeHistory} full busy={busy} open={openHistory} run={run} onChanged={setHistory}/><button className="tsugi-read-action" disabled={busy} onClick={()=>void reloadHistory()}><Trans id="Reload history">Reload history</Trans></button></>}
     {!collection&&view==='list'&&<button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void reload()}><Trans id="Load anime collection">Load anime collection</Trans></button>}
     {collection&&(view==='home'||view==='list'||view==='movies')&&<MalCollectionPanel key={view} kind="anime" entries={rows} busy={busy} selectedId={selected} run={run} onSelect={setupOnly?undefined:choose} renderArtwork={coverEnabled?row=><AnimeCover malId={row.malId} enabled/>:undefined}
       formatScope={view==='movies'?'movie':undefined} isAssigned={row=>collection.matches.some(match=>match.malId===row.malId)}

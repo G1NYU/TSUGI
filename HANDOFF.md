@@ -1,3 +1,7 @@
+## 2026-11-29 — H2 Remaining Anime and modal search context actions
+
+Extend the existing Watch CardContextMenu to global and TVmaze search result buttons, Anime public/seasonal/film/addon catalogue cards and Anime history/Continue watching. Reuse profile-owned favorites, queue, exact episode history mutations, and confirmed removal; no new storage or permanent card buttons. Radix portal now accepts optional explicit container; search supplies its native dialog as the portal root (otherwise body portal is outside the modal top layer). Escape closes the menu without dismissing the search dialog; outside-search consumers keep existing Radix defaults. Existing MAL import/source review rows remain explicit matching controls, not playback cards. Added browser checks for search menu add/remove, Escape remaining in the native modal, and Anime public card queue mutation. Source CI pending; no packaging. H5 changes in 57e829e; G2–G6 and live acceptance remain.
+
 ## 2026-11-29 — I4 validation recovery and H5 YouTube startup reliability
 
 Run 46235084302 at 0093e88: native Windows passed, Discover editorial/landscape/filled controls and no-stripe assertion reached; browser smoke stopped at poster-art assertion after Load more (line 756). Reviewed actual captures from artifact 15298824836. Artwork uses either decoded IMG or decoded ImageBitmap CANVAS; old assertion accepted only IMG. Check actual decoded visible artwork or nontransparent canvas pixels, not mere presence. Rerun needed to establish whether this explains the timeout. 
