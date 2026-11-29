@@ -537,3 +537,15 @@ Maintainer plans a cumulative release after personally checking the new shared U
 | K6 — Release candidate and publication | All K1–K5 gates and existing I7b/J3 corrections, cumulative Windows/web/browser tests, exact installer checksum and build identity, current-user/Program Files installation/upgrade tests. Deliver one cumulative test installer for maintainer's real Windows UI, startup/profile and provider acceptance. Publish only that explicitly accepted artifact through the existing release approval workflow with updated release notes/version; no premature release. |
 
 Feedback: Refract integration praised; retain it. AIOStreams addon convenience and repeated hub/profile selection are the actionable requests. Windows icon symptom was self-resolved after reinstall, so verify rather than assume an active regression.
+
+
+### L — Maintainer live screenshot repair and illustrated entry redesign (2026-11-29)
+
+| Gate | Acceptance criteria |
+|---|---|
+| L1 — Sidebar and Home hero | One square uninterrupted rail, no outer gap/frame; 48px Search/40px compact, retained exact glyphs, hierarchy, profile/media controls, hero flush on both edges. Verify all shared rail consumers, keyboard reach and window controls. |
+| L2 — Vault | Save to panel and four metrics share the same top baseline below the full-width completion note; responsive stacking and real download controls unchanged. |
+| L3 — Personalization | Match supplied split reference, portrait artwork, icon-led controls, four illustrated choices, actual palette/accent selection, settings/import/navigation and narrow scrolling. |
+| L4 — All-media Home | Full-width artwork-led greeting and toolbar, four lower-left illustrated cards, real confirmed-profile resume card or truthful empty state, functional discovery and downloads. Initial welcome uses supplied rain photograph. |
+| L5 — Streaming chooser | Full-width panorama and three independent artwork cards, pressed selection, Back/Continue/settings; preserve native setup and actual server/direct/anime routes without extra mandatory configuration steps. |
+| L6 — Actual evidence | New browser geometry, asset decoding, persistence, interaction and screenshot checks plus cumulative native/web/packaging verification. Supply rendered images from the exact successful commit, not generated mockups; inspect actual Windows/DPI/live-provider behavior with maintainer. Existing K5 identity repair must remain intact. No public release until explicit acceptance. |

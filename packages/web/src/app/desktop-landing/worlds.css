@@ -6,7 +6,7 @@
   padding:var(--tsugi-window-strip,40px) 0 30px;display:block;
   font-family:var(--tsugi-font);color:var(--tsugi-ink);
 }
-.tsugi-world-content{width:100%;max-width:1900px;min-width:0;box-sizing:border-box;margin:0 auto;padding-inline:var(--world-inset)}
+.tsugi-world-content{width:100%;max-width:none;min-width:0;box-sizing:border-box;margin:0 auto;padding-inline:var(--world-inset)}
 .tsugi-world-hero{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;gap:26px;min-height:clamp(350px,42vh,510px);margin-inline:calc(-1 * var(--world-inset));padding:10px var(--world-inset) 38px;color:#f2eee6}
 .tsugi-world-hero>img{position:absolute;inset:0 0 0 auto;width:82%;height:100%;object-fit:cover;object-position:right 42%;z-index:-2}
 .tsugi-world-hero::before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,var(--tsugi-canvas) 1%,color-mix(in srgb,var(--tsugi-canvas) 91%,transparent) 18%,color-mix(in srgb,var(--tsugi-canvas) 30%,transparent) 52%,transparent 84%),linear-gradient(0deg,var(--tsugi-canvas) 0%,transparent 33%);pointer-events:none}
@@ -48,7 +48,7 @@
 .tsugi-world-card:hover{border-color:var(--world-tone);box-shadow:inset 0 -2px var(--world-tone),0 5px 26px color-mix(in srgb,var(--world-tone) 12%,transparent)}
 .tsugi-world-card:hover>img{filter:blur(var(--tsugi-artwork-blur,2px)) brightness(1.1);transform:scale(1.03)}
 .tsugi-world-card-top{position:absolute;inset:18px auto auto 22px}
-.tsugi-world-card-top svg{width:27px;height:27px;filter:drop-shadow(0 2px 4px #000)}
+.tsugi-world-card-top svg{width:27px;height:27px;filter:none}
 .tsugi-world-card-copy{display:grid;min-width:0;width:100%;gap:6px;padding-inline-end:36px}
 .tsugi-world-card-title{font-family:var(--tsugi-feature-font);font-size:clamp(25px,2.35vw,42px);font-weight:400;line-height:1.2;overflow-wrap:anywhere}
 .tsugi-world-detail{font-size:13px;line-height:1.4;overflow-wrap:anywhere}
@@ -72,7 +72,7 @@
 .tsugi-world-discovery .tsugi-world-actions{margin-top:0;justify-content:flex-end}
 .tsugi-world-discovery .tsugi-world-actions button{min-height:38px;padding:8px 15px;font-size:12px}
 .tsugi-world-footer{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;color:var(--tsugi-muted);font-size:11px;margin-top:24px}
-.tsugi-worlds button:focus-visible,.tsugi-world-setup :is(button,input,select):focus-visible{outline:2px solid var(--tsugi-focus);outline-offset:3px}
+.tsugi-worlds button:focus-visible,:root[data-host='desktop'] .tsugi-world-setup :is(button,input,select):focus-visible{outline:2px solid var(--tsugi-focus);outline-offset:3px}
 
 /* Personalization is a real split dialog with independent art and a scrollable
  * form. The native window strip remains outside; no fake window buttons. */
@@ -81,30 +81,30 @@
   grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);grid-template-rows:48px minmax(0,1fr);
   padding:0;overflow:hidden;border-radius:16px;background:var(--tsugi-canvas);
 }
-.tsugi-world-setup .tsugi-intro-masthead{grid-column:1/-1;display:flex;align-items:center;padding:5px 28px;background:color-mix(in srgb,var(--tsugi-surface) 55%,var(--tsugi-canvas));border-bottom:1px solid var(--tsugi-line)}
-.tsugi-world-setup .tsugi-intro-masthead .tsugi-brand-wordmark{width:62px}
-.tsugi-world-setup .tsugi-intro-art{grid-column:1;grid-row:2;min-height:0;height:100%;overflow:hidden}
-.tsugi-world-setup .tsugi-intro-art>img{object-position:center 36%;object-fit:cover;scale:1.01}
-.tsugi-world-setup .tsugi-intro-art-shade{background:linear-gradient(0deg,#101319 2%,#101319d9 20%,#10131930 45%,transparent 75%)}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-intro-masthead{grid-column:1/-1;display:flex;align-items:center;padding:5px 28px;background:color-mix(in srgb,var(--tsugi-surface) 55%,var(--tsugi-canvas));border-bottom:1px solid var(--tsugi-line)}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-intro-masthead .tsugi-brand-wordmark{width:62px}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-intro-art{grid-column:1;grid-row:2;min-height:0;height:100%;overflow:hidden}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-intro-art>img{object-position:center 36%;object-fit:cover;scale:1.01}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-intro-art-shade{background:linear-gradient(0deg,#101319 2%,#101319d9 20%,#10131930 45%,transparent 75%)}
 .tsugi-world-setup-copy{position:absolute;left:clamp(22px,3.4vw,46px);right:20px;bottom:clamp(84px,12vh,142px);color:#f3eee6}
 .tsugi-world-setup-copy>span{font-family:var(--tsugi-japanese);font-size:15px;letter-spacing:.18em}
 .tsugi-world-setup-copy h2{font-family:Cambria,var(--tsugi-font);font-size:clamp(32px,3.5vw,54px);font-weight:500;letter-spacing:-.035em;line-height:1.08;margin:13px 0}
 .tsugi-world-setup-copy p{font-size:13px;line-height:1.6}
 .tsugi-world-setup-copy::after{content:'';display:block;width:58px;height:3px;border-radius:2px;background:var(--tsugi-accent);margin-top:22px}
-.tsugi-world-setup .tsugi-intro-art-signature{left:clamp(22px,3.4vw,46px);bottom:28px}
-.tsugi-world-setup .tsugi-intro-art-signature .tsugi-brand-wordmark{width:74px}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-intro-art-signature{left:clamp(22px,3.4vw,46px);bottom:28px}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-intro-art-signature .tsugi-brand-wordmark{width:74px}
 :root[data-host='desktop'] .tsugi-world-setup:not(.tsugi-watch-setup) .tsugi-intro-content{
   grid-column:2;grid-row:2;min-height:0;min-width:0;display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
   padding:clamp(20px,2.5vw,38px);background:radial-gradient(ellipse at 100% 0%,color-mix(in srgb,var(--tsugi-panel) 54%,transparent),transparent 55%),var(--tsugi-canvas)
 }
-.tsugi-world-setup .tsugi-intro-content>header{position:static;padding:0 0 18px;border:0}
-.tsugi-world-setup .tsugi-onboarding-title{padding-inline-start:18px;position:relative}
-.tsugi-world-setup .tsugi-onboarding-title::before{content:'';position:absolute;left:0;top:3px;width:3px;height:29px;border-radius:2px;background:var(--tsugi-accent)}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-intro-content>header{position:static;padding:0 0 18px;border:0}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-onboarding-title{padding-inline-start:18px;position:relative}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-onboarding-title::before{content:'';position:absolute;left:0;top:3px;width:3px;height:29px;border-radius:2px;background:var(--tsugi-accent)}
 :root[data-host='desktop'] .tsugi-world-setup .tsugi-onboarding-title h2{font-family:Cambria,var(--tsugi-font);font-size:clamp(26px,2.7vw,38px);font-weight:600;line-height:1.18;letter-spacing:-.025em}
-.tsugi-world-setup .tsugi-onboarding-title p{font-size:13px;line-height:1.4;margin-top:5px}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-onboarding-title p{font-size:13px;line-height:1.4;margin-top:5px}
 .tsugi-world-personalization{display:grid;gap:9px;min-width:0;margin:0 0 16px}
 .tsugi-world-personalization>label:not(.tsugi-world-motion),.tsugi-world-personalization>strong{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;line-height:1.4;margin-top:5px}
-.tsugi-world-personalization :is(label,strong)>svg,.tsugi-world-setup .tsugi-global-appearance h3>svg,.tsugi-world-setup .tsugi-app-general h3>svg{width:21px;height:21px;flex:none}
+.tsugi-world-personalization :is(label,strong)>svg,:root[data-host='desktop'] .tsugi-world-setup .tsugi-global-appearance h3>svg,:root[data-host='desktop'] .tsugi-world-setup .tsugi-app-general h3>svg{width:21px;height:21px;flex:none}
 .tsugi-world-personalization small,.tsugi-world-personalization p{font-size:12px;font-weight:400;color:var(--tsugi-muted)}
 .tsugi-world-personalization p{line-height:1.5;margin-bottom:3px}
 .tsugi-world-personalization>input,.tsugi-world-personalization>select{width:100%;min-width:0;min-height:40px;border:1px solid var(--tsugi-line);border-radius:10px;background:color-mix(in srgb,var(--tsugi-surface) 72%,transparent);padding-inline:14px}
@@ -119,30 +119,30 @@
 .tsugi-world-choice-check>svg{width:14px;height:14px}
 .tsugi-world-motion{display:flex;align-items:center;gap:9px;min-height:24px;font-size:13px;font-weight:500}
 .tsugi-world-motion input{accent-color:var(--tsugi-accent)}
-.tsugi-world-setup .tsugi-global-appearance,.tsugi-world-setup .tsugi-app-general{padding:15px 0;border-top:1px solid var(--tsugi-line);gap:9px}
-.tsugi-world-setup :is(.tsugi-global-appearance,.tsugi-app-general) h3{display:flex;align-items:center;gap:12px;font-size:18px;font-weight:550;letter-spacing:-.02em}
-.tsugi-world-setup :is(.tsugi-global-appearance,.tsugi-app-general) p{font-size:12px;line-height:1.45}
-.tsugi-world-setup .tsugi-global-palettes{grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
-.tsugi-world-setup .tsugi-global-palettes button{gap:4px;min-height:62px;min-width:0;padding:7px 4px;border-radius:12px;text-align:center;background:color-mix(in srgb,var(--tsugi-surface) 50%,transparent);font-size:12px;overflow-wrap:anywhere}
-.tsugi-world-setup .tsugi-global-palettes button[aria-pressed='true']{background:color-mix(in srgb,var(--tsugi-accent) 13%,var(--tsugi-surface));border-color:var(--tsugi-accent)}
-.tsugi-world-setup .tsugi-global-swatch{height:27px;border:0;background:transparent!important}
-.tsugi-world-setup .tsugi-global-swatch i{width:19px;height:19px;border-radius:50%;margin-inline-end:13px;box-shadow:13px 0 0 color-mix(in srgb,currentColor 26%,transparent)}
-.tsugi-world-setup .tsugi-accent-heading{margin-top:10px}
-.tsugi-world-setup .tsugi-accent-options{display:flex;gap:7px;margin:0 0 3px}
-.tsugi-world-setup .tsugi-accent-options button{border-radius:999px;flex:1 1 auto;justify-content:center;min-height:34px;padding:6px 10px;font-size:12px}
-.tsugi-world-setup .tsugi-app-general>button.tsugi-read-action{display:flex;justify-content:flex-start;align-items:center;gap:12px;width:100%;min-height:40px;padding:8px 14px;border:1px solid var(--tsugi-line);border-radius:10px;background:color-mix(in srgb,var(--tsugi-surface) 65%,transparent);font-size:13px}
-.tsugi-world-setup .tsugi-app-general>button.tsugi-read-action>span{flex:1;text-align:start}
-.tsugi-world-setup .tsugi-app-general>button.tsugi-read-action>svg{width:19px;height:19px;flex:none}
-.tsugi-world-setup .tsugi-onboarding-footer{gap:14px;margin-top:auto;padding-top:3px}
-.tsugi-world-setup .tsugi-onboarding-footer p{font-size:12px}
-.tsugi-world-setup .tsugi-onboarding-actions{gap:10px}
-.tsugi-world-setup .tsugi-onboarding-actions button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:9px 16px;border-radius:10px;font-size:13px}
-.tsugi-world-setup .tsugi-onboarding-actions .tsugi-series-primary{background:linear-gradient(180deg,color-mix(in srgb,var(--tsugi-accent) 74%,white),var(--tsugi-accent));font-weight:650}
-.tsugi-world-setup[data-motion='still'][open] .tsugi-intro-art>img{animation:none}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-global-appearance,:root[data-host='desktop'] .tsugi-world-setup .tsugi-app-general{padding:15px 0;border-top:1px solid var(--tsugi-line);gap:9px}
+:root[data-host='desktop'] .tsugi-world-setup :is(.tsugi-global-appearance,.tsugi-app-general) h3{display:flex;align-items:center;gap:12px;font-size:18px;font-weight:550;letter-spacing:-.02em}
+:root[data-host='desktop'] .tsugi-world-setup :is(.tsugi-global-appearance,.tsugi-app-general) p{font-size:12px;line-height:1.45}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-global-palettes{grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-global-palettes button{gap:4px;min-height:62px;min-width:0;padding:7px 4px;border-radius:12px;text-align:center;background:color-mix(in srgb,var(--tsugi-surface) 50%,transparent);font-size:12px;overflow-wrap:anywhere}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-global-palettes button[aria-pressed='true']{background:color-mix(in srgb,var(--tsugi-accent) 13%,var(--tsugi-surface));border-color:var(--tsugi-accent)}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-global-swatch{height:27px;border:0;background:transparent!important}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-global-swatch i{width:19px;height:19px;border-radius:50%;margin-inline-end:13px;box-shadow:13px 0 0 color-mix(in srgb,currentColor 26%,transparent)}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-accent-heading{margin-top:10px}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-accent-options{display:flex;gap:7px;margin:0 0 3px}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-accent-options button{border-radius:999px;flex:1 1 auto;justify-content:center;min-height:34px;padding:6px 10px;font-size:12px}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-app-general>button.tsugi-read-action{display:flex;justify-content:flex-start;align-items:center;gap:12px;width:100%;min-height:40px;padding:8px 14px;border:1px solid var(--tsugi-line);border-radius:10px;background:color-mix(in srgb,var(--tsugi-surface) 65%,transparent);font-size:13px}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-app-general>button.tsugi-read-action>span{flex:1;text-align:start}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-app-general>button.tsugi-read-action>svg{width:19px;height:19px;flex:none}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-onboarding-footer{gap:14px;margin-top:auto;padding-top:3px}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-onboarding-footer p{font-size:12px}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-onboarding-actions{gap:10px}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-onboarding-actions button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:9px 16px;border-radius:10px;font-size:13px}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-onboarding-actions .tsugi-series-primary{background:linear-gradient(180deg,color-mix(in srgb,var(--tsugi-accent) 74%,white),var(--tsugi-accent));font-weight:650}
+:root[data-host='desktop'] .tsugi-world-setup[data-motion='still'][open] .tsugi-intro-art>img{animation:none}
 @media(max-width:1000px){
  .tsugi-world-card{min-height:200px}.tsugi-world-bottom{grid-template-columns:minmax(0,1fr)}
  .tsugi-world-choices{grid-template-columns:repeat(2,minmax(0,1fr))}
- .tsugi-world-setup .tsugi-global-palettes{grid-template-columns:repeat(3,minmax(0,1fr))}
+ :root[data-host='desktop'] .tsugi-world-setup .tsugi-global-palettes{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @media(max-width:800px){
  .tsugi-world-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -151,9 +151,9 @@
 }
 @media(max-width:760px){
  :root[data-host='desktop'] .tsugi-onboarding.tsugi-world-setup:not(.tsugi-watch-setup)[open]{width:calc(100vw - 20px);grid-template-columns:minmax(0,1fr);grid-template-rows:42px minmax(0,1fr)}
- .tsugi-world-setup .tsugi-intro-art{display:none}
+ :root[data-host='desktop'] .tsugi-world-setup .tsugi-intro-art{display:none}
  :root[data-host='desktop'] .tsugi-world-setup:not(.tsugi-watch-setup) .tsugi-intro-content{grid-column:1;grid-row:2;padding:18px}
- .tsugi-world-setup .tsugi-onboarding-actions button{flex:1 1 auto}
+ :root[data-host='desktop'] .tsugi-world-setup .tsugi-onboarding-actions button{flex:1 1 auto}
 }
 @media(max-width:480px){
  :root[data-host='desktop'] .tsugi-worlds{--world-inset:16px}

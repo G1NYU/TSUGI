@@ -554,7 +554,6 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await hubPicker.locator('[data-watch-destination="standalone"]').click();
     assert.ok(await hubPicker.evaluate(node=>{const cards=[...node.querySelectorAll('[data-watch-destination]')].map(c=>c.getBoundingClientRect());return cards.every(c=>Math.abs(c.top-cards[0].top)<2&&Math.abs(c.height-cards[0].height)<2)&&node.scrollWidth<=node.clientWidth+1;}),'three equal illustrated chooser cards without overflow');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-illustrated-hub-chooser.png'),animations:'disabled'});
-    await hubPicker.locator('[data-watch-destination="standalone"]').click();
     await hubPicker.getByRole('button',{name:'Continue',exact:true}).click();
     const board=watch.locator('[data-ui="watch-catalogue-board"]');
     const film=board.locator('[data-ui="poster-card"][aria-label="Fixture cinema film"]');
@@ -677,6 +676,10 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       return search;
     }
     await assertWatchRailChrome('Search movies & series','Refresh catalogues');
+    assert.ok(await hero.evaluate(node=>{
+      const r=node.getBoundingClientRect(),root=node.closest('.tsugi-direct-watch'),rail=root.querySelector('.tsugi-watch-shared-rail').getBoundingClientRect();
+      return getComputedStyle(node).borderRadius==='0px'&&Math.abs(r.left-rail.right)<=3&&Math.abs(r.right-(root.getBoundingClientRect().left+root.clientWidth))<=3;
+    }),'Movies Home hero is square and flush against the sidebar and right edge');
     assert.equal(await hero.locator('.tsugi-watch-featured-copy>small,.tsugi-watch-featured-index').count(),0,'Home hero removes duplicate source label and carousel counter');
     const heroActions=hero.locator('.tsugi-watch-featured-actions>button');
     assert.ok(await heroActions.count()<=2,'Home hero has at most two title actions');
@@ -2447,6 +2450,14 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     const record=await firstLaunch.evaluate(()=>window.__stremioFixture.profiles.find(p=>p.profileId===1).history[0].progress);
     assert.deepEqual(record,{mediaType:'movie',itemId:'tt123',videoId:'tt123',title:'First original film',episodeTitle:null,positionMs:45000,durationMs:120000,completed:false});
     assert.equal(await firstLaunch.evaluate(()=>window.__stremioFixture.profiles.find(p=>p.profileId===1).refract.pending),0);
+    await watch.getByRole('button',{name:'All media',exact:true}).click();
+    const homeResume=firstLaunch.locator('[data-ui="home-continue-watching"]');
+    await homeResume.getByText('First original film',{exact:true}).waitFor();
+    assert.equal(await homeResume.getByRole('progressbar').getAttribute('value'),'37.5','Home uses actual saved playback progress');
+    if(screenshotDir)await firstLaunch.screenshot({path:join(screenshotDir,'home-resume-profile.png'),animations:'disabled'});
+    await homeResume.click();
+    await watch.locator('[data-watch-pane="continue"]').waitFor();
+    assert.equal(await watch.locator('[data-ui="watch-profile-picker"]').count(),0,'Home resume opens the confirmed profile without asking again');
     await watch.locator('.tsugi-watch-nav').getByRole('button',{name:'Watch history',exact:true}).click();
     const history=watch.locator('[data-ui="watch-history"]');
     await history.getByRole('button',{name:'Load history',exact:true}).click();

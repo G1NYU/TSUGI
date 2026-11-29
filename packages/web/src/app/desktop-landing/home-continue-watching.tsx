@@ -1,5 +1,6 @@
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { FiPlayCircle } from 'react-icons/fi';
 import { Artwork } from '@/components/media/cards';
 import { appBridge } from '@/lib/hosts/shell/bridge';
@@ -10,7 +11,7 @@ import { watchResumePresentation } from '@/lib/hosts/shell/watch-presentation';
 
 /** The Home shortcut uses real unfinished history from the confirmed Watch
  * profile. Never show sample titles or read a different profile implicitly. */
-export function HomeContinueWatching({profileId,open}:{profileId?:number;open():void}) {
+export function HomeContinueWatching({profileId,open}:{profileId?:number;open(profileId?:number):void}) {
   const confirmed=profileId??readRememberedWatchProfile();
   const [result,setResult]=React.useState<{profileId:number;row:WatchHistoryEntry|null}|null>(null);
   React.useEffect(()=>{
@@ -28,7 +29,7 @@ export function HomeContinueWatching({profileId,open}:{profileId?:number;open():
     return()=>{live=false;};
   },[confirmed]);
   const row=result?.profileId===confirmed?result?.row:null;
-  return <button type="button" className="tsugi-world-resume" onClick={open} data-ui="home-continue-watching">
+  return <button type="button" className="tsugi-world-resume" aria-label={t`Continue watching`} onClick={()=>open(row?confirmed:undefined)} data-ui="home-continue-watching">
     <span className="tsugi-world-resume-art">{confirmed!==undefined&&row?<ResumeArt profileId={confirmed} row={row}/>:<FiPlayCircle aria-hidden/>}</span>
     <span className="tsugi-world-resume-copy">
       <span className="tsugi-world-eyebrow"><FiPlayCircle aria-hidden/><Trans>Continue watching</Trans></span>
@@ -42,5 +43,5 @@ function ResumeArt({profileId,row}:{profileId:number;row:WatchHistoryEntry}){
 }
 function ResumeProgress({row}:{row:WatchHistoryEntry}){
   const {numbers,percent,remainingMinutes}=watchResumePresentation(row.progress);
-  return <><small>{numbers?<Trans>S{numbers.season} E{numbers.episode}</Trans>:row.progress.episodeTitle}{remainingMinutes!==undefined&&<> · <Trans>{remainingMinutes} min left</Trans></>}</small>{percent!==undefined&&<progress value={percent} max={100}/>}</>;
+  return <><small>{numbers?<Trans>S{numbers.season} E{numbers.episode}</Trans>:row.progress.episodeTitle}{remainingMinutes!==undefined&&<> · <Trans>{remainingMinutes} min left</Trans></>}</small>{percent!==undefined&&<progress value={percent} max={100} aria-label={t`Saved progress`}/>}</>;
 }
