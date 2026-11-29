@@ -345,3 +345,8 @@
 .tsugi-watch-card-menu{z-index:1200;min-width:200px;max-width:min(320px,calc(100vw - 16px));background:var(--tsugi-surface);color:var(--tsugi-ink);border-color:var(--tsugi-line);border-radius:var(--tsugi-radius-control);font-family:var(--tsugi-font)}
 .tsugi-watch-card-menu-label{color:var(--tsugi-muted);overflow-wrap:anywhere}
 .tsugi-watch-card-menu [role='menuitem']:focus{background:color-mix(in srgb,var(--tsugi-accent) 14%,var(--tsugi-surface));color:var(--tsugi-ink)}
+
+.tsugi-watch-profile-picture{display:grid;gap:10px;min-width:0}
+.tsugi-watch-profile-picture-row{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.tsugi-watch-profile-picture-row>.tsugi-watch-avatar{width:72px;height:72px;flex:none;font-size:28px}
+.tsugi-watch-profile-picture-row>div{display:flex;flex-wrap:wrap;gap:8px;min-width:0}

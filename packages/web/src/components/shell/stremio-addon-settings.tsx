@@ -1,5 +1,7 @@
 import React from 'react';
 import { WatchPosterSettings } from './watch-poster-settings';
+import { WatchProfileAvatar,WatchProfilePicture } from './watch-profile-avatar';
+import { writeWatchAvatar } from '@/lib/watch-profile-avatar';
 import { readPosterPattern, writePosterPattern, watchPosterSources } from '@/lib/watch-poster-pattern';
 import { StremioAccountImport, AddonLogo, importFailureText, manifestFailureText } from './stremio-account-import';
 import { MdblistSettings } from './mdblist-settings';
@@ -77,6 +79,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   const [setupVerified,setSetupVerified]=React.useState<number>();
   const [profileName,setProfileName]=React.useState('');
   const [renameName,setRenameName]=React.useState('');
+  const [,setAvatarRevision]=React.useState(0);
   const [deleteId,setDeleteId]=React.useState(0);
   const [deleteName,setDeleteName]=React.useState('');
   const profileId=profileState?.activeProfileId;
@@ -251,6 +254,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       if(previous)await cancelAddonReview(previous.profileId,previous.reviewId).catch(()=>{});
       setSetupVerified(undefined);setProfileReady(false);setSources([]);choose(null);
       let result=await mutateAddonProfile(action);
+      if(action.kind==='profile-remove'){try{writeWatchAvatar(action.profileId,null);}catch{/* A retired native profile ID is never reassigned. */}}
       if(!mounted.current)return;
       if(enter&&action.kind==='profile-create'){
         const created=result.profiles.find(p=>!profileState.profiles.some(old=>old.profileId===p.profileId));
@@ -569,7 +573,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       {setupConnections&&<p><Trans>TMDB and a streaming account import are required. MyAnimeList, Refract and MDBList are optional.</Trans></p>}
       {profileState&&<div className="tsugi-watch-profiles">
         {profileState.profiles.map(p=><button key={p.profileId} type="button" className="tsugi-watch-profile" data-profile-id={p.profileId} disabled={blocked} onClick={()=>void changeProfile({kind:'profile-switch',profileId:p.profileId},true)}>
-          <span className="tsugi-watch-avatar tsugi-watch-avatar-minimal" data-color={p.profileId%6} aria-hidden="true">{Array.from(p.name.trim())[0]?.toUpperCase()??'?'}</span>
+          <WatchProfileAvatar profileId={p.profileId} name={p.name}/>
           <strong>{p.name}</strong><small>{p.sourceCount} <Trans>addons</Trans></small>
         </button>)}
         {profileState.profiles.length<6&&<button type="button" className="tsugi-watch-profile" disabled={blocked} onClick={()=>{setCreating(true);setProfileName('');}}>
@@ -652,7 +656,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       </div>
       <div className="flex flex-wrap gap-2 justify-center"><button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void selectPane('addons')}><MovieGlyph name="settings"/> <Trans>Watch settings</Trans></button></div>
     </section>}
-    {workspace&&onPlay&&!hubChooser&&<TsugiRail area="video" disabled={busy} className="tsugi-watch-shared-rail" footer={activeProfile&&<button type="button" className="tsugi-watch-profile-badge" data-ui="watch-profile-badge" aria-label={t`Manage Watch profile`} title={activeProfile.name} disabled={busy} onClick={()=>void selectPane('profile')}><span className="tsugi-watch-avatar tsugi-watch-avatar-minimal" data-color={activeProfile.profileId%6} aria-hidden="true">{Array.from(activeProfile.name.trim())[0]?.toUpperCase()??'?'}</span><span>{activeProfile.name}</span></button>}><nav className="tsugi-watch-nav tsugi-rail-local" aria-label={t`Watch navigation`} data-ui="watch-hub-navigation">
+    {workspace&&onPlay&&!hubChooser&&<TsugiRail area="video" disabled={busy} className="tsugi-watch-shared-rail" footer={activeProfile&&<button type="button" className="tsugi-watch-profile-badge" data-ui="watch-profile-badge" aria-label={t`Manage Watch profile`} title={activeProfile.name} disabled={busy} onClick={()=>void selectPane('profile')}><WatchProfileAvatar profileId={activeProfile.profileId} name={activeProfile.name}/><span>{activeProfile.name}</span></button>}><nav className="tsugi-watch-nav tsugi-rail-local" aria-label={t`Watch navigation`} data-ui="watch-hub-navigation">
       {([
         ['home',t`Home`,'home'],
         ['discover',t`Discover`,'discover'],
@@ -691,6 +695,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
           <label><Trans>Profile name</Trans><input aria-label={t`Profile name`} className="tsugi-read-input w-full min-w-0" autoComplete="off" required maxLength={64} value={renameName} disabled={busy} onChange={e=>setRenameName(e.target.value)}/></label>
           <button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={busy||!renameName.trim()||renameName.trim()===activeProfile.name}><Trans>Rename active profile</Trans></button>
         </form>
+        <WatchProfilePicture key={activeProfile.profileId} profileId={activeProfile.profileId} name={activeProfile.name} busy={busy} onChanged={()=>setAvatarRevision(n=>n+1)}/>
         {profileState.profiles.length<6&&<form className="tsugi-watch-profile-form" data-ui="watch-create-profile" onSubmit={e=>{e.preventDefault();if(!busy&&profileName.trim())void changeProfile({kind:'profile-create',name:profileName});}}>
           <label><Trans>New profile name</Trans><input aria-label={t`New profile name`} className="tsugi-read-input w-full min-w-0" autoComplete="off" required maxLength={64} value={profileName} disabled={busy} onChange={e=>setProfileName(e.target.value)}/></label>
           <button type="submit" className="tsugi-read-action" disabled={busy||!profileName.trim()}><Trans>Create profile</Trans></button>
