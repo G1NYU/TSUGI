@@ -500,3 +500,5 @@ Next: complete cumulative CI; continue A1/A2 recovery and rollback, B3/B4/B5, C1
 - [ ] Validate default/empty/no-addon/offline TMDB states, exact title-to-source flow, independent settings and profile switching/restart, keyboard and compact layouts; capture Home and Anime and complete Windows review before packaging.
 
 Implementation candidates: `37892fd`, `a87a64f`, `8029ac1`. Profile-local Home preferences, native TMDB popular feeds and independent spotlight sections are implemented in source; retain unchecked acceptance until cumulative CI and rendered/live review. No package/release marker.
+
+I7a evidence at `61db388`: native Windows, 483/483 web tests, lint/typecheck/build and independent Home spotlight/layout browser assertions passed. Remaining browser gate was a stale addon-hero assertion; updated test covers healthy TMDB hero plus addon outage/recovery. Keep broader I6/I7 visual, no-addon/offline, profile switching/restart and physical Windows acceptance open until verified.

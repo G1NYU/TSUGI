@@ -1005,6 +1005,27 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await watch.locator('.tsugi-watch-nav').getByRole('button',{name:'Home',exact:true}).click();
     await film.waitFor();
     const watchCarouselHero=board.locator('[data-ui="hero"]');
+    // Healthy Home discovery uses TMDB, not addon catalogue candidates.
+    await movieSpotlight.getByRole('button',{name:'Fixture franchise sequel',exact:true}).waitFor();
+    await seriesSpotlight.getByRole('button',{name:'Related fixture series',exact:true}).waitFor();
+    const tmdbSeriesSlide=watchCarouselHero.getByRole('button',{name:'Show Related fixture series',exact:true});
+    await tmdbSeriesSlide.click();
+    await watchCarouselHero.getByRole('heading',{name:'Related fixture series',exact:true}).waitFor();
+    assert.equal(await tmdbSeriesSlide.getAttribute('aria-current'),'true');
+    await assertArtwork(watchCarouselHero.locator('[data-ui="backdrop-frame"]'));
+    assert.equal(await watchCarouselHero.getByRole('button',{name:'Show Fixture anime series',exact:true}).count(),0,'healthy TMDB hero does not substitute addon slides');
+    const tmdbFilmSlide=watchCarouselHero.getByRole('button',{name:'Show Fixture franchise sequel',exact:true});
+    await tmdbFilmSlide.click();
+    await watchCarouselHero.getByRole('heading',{name:'Fixture franchise sequel',exact:true}).waitFor();
+    assert.equal(await tmdbFilmSlide.getAttribute('aria-current'),'true');
+    await assertArtwork(watchCarouselHero.locator('[data-ui="backdrop-frame"]'));
+    if(screenshotDir){await watchCarouselHero.scrollIntoViewIfNeeded();await page.screenshot({path:join(screenshotDir,'watch-tmdb-hero.png'),animations:'disabled'});}
+    // Preserve the original exact addon carousel coverage under a TMDB outage.
+    await page.evaluate(()=>{window.__stremioFixture.tmdbPopularUnavailable=true;});
+    await watch.getByRole('button',{name:'Refresh catalogues',exact:true}).click();
+    await movieSpotlight.getByText('Discovery unavailable.',{exact:true}).waitFor();
+    await seriesSpotlight.getByText('Discovery unavailable.',{exact:true}).waitFor();
+    await film.waitFor();
     const seriesSlide=watchCarouselHero.getByRole('button',{name:'Show Fixture anime series',exact:true});
     await seriesSlide.waitFor();
     await seriesSlide.click();
@@ -1016,6 +1037,14 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await filmSlide.click();
     await watchCarouselHero.getByRole('heading',{name:'Fixture cinema film',exact:true}).waitFor();
     if(screenshotDir){await mkdir(screenshotDir,{recursive:true});await board.locator('[data-ui="hero"]').scrollIntoViewIfNeeded();await page.screenshot({path:join(screenshotDir,'watch-content-board.png'),animations:'disabled'});}
+    await page.evaluate(()=>{window.__stremioFixture.tmdbPopularUnavailable=false;});
+    await movieSpotlight.getByRole('button',{name:'Retry',exact:true}).click();
+    await seriesSpotlight.getByRole('button',{name:'Retry',exact:true}).click();
+    await tmdbFilmSlide.waitFor();
+    await tmdbSeriesSlide.waitFor();
+    assert.equal(await filmSlide.count(),0,'recovery restores the independent TMDB hero');
+    await film.waitFor();
+    console.log('PASS: healthy TMDB hero movie/series navigation, exact addon fallback and recovery.');
     await film.click();
     const item=watch.locator('[data-ui="watch-item-details"]');
     const groups=page.locator('[data-ui="watch-stream-groups"]');
