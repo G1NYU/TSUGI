@@ -216,7 +216,23 @@
   :root[data-host='desktop'] .tsugi-watch-shared-rail [data-rail-primary='search'] {padding-inline:14px 20px;gap:14px}
   :root[data-host='desktop'] .tsugi-watch-shared-rail [data-rail-primary='search'] > span {white-space:nowrap;line-height:1.5;min-width:0;overflow:hidden;text-overflow:ellipsis;}
   :root[data-host='desktop'] .tsugi-watch-shared-rail [data-rail-primary='search'] > svg {width:16px;height:16px;}
-  :root[data-host='desktop'] .tsugi-watch-shared-rail .tsugi-rail-profile-switch {inset-inline-end:0;}
+  /* Two independent controls; the avatar extends into the unused left
+     column, never over the switch action. Retain the reference 54px row. */
+  :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-profile {
+    display:grid; grid-template-columns:40px minmax(0,1fr);
+    grid-template-rows:28px minmax(26px,auto); column-gap:13px; align-items:stretch;
+  }
+  :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-profile > .tsugi-watch-profile-badge {
+    grid-column:1/-1; grid-row:1; position:relative; min-height:28px;
+    padding:0; padding-inline-start:53px; gap:0; align-items:flex-end; overflow:visible;
+  }
+  :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-profile .tsugi-watch-profile-badge > .tsugi-watch-avatar {
+    position:absolute; inset-inline-start:0; top:7px;
+  }
+  :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-profile-copy {align-self:flex-end; padding-top:0;}
+  :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-profile-switch {
+    position:static; grid-column:2; grid-row:2; align-self:start; min-width:0;
+  }
 }
 @media(min-width:761px) and (min-height:881px) {
   :root[data-host='desktop'] .tsugi-watch-shared-rail [data-ui='watch-hub-navigation'] > .tsugi-rail-label:first-child {padding-block-start:30px;}

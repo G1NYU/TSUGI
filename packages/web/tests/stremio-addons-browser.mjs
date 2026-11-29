@@ -2568,6 +2568,18 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await remembered.waitFor();
     assert.equal(await watch.locator('[data-ui="watch-profile-picker"]').count(),0,'returning from another category retains the confirmed profile');
     assert.equal(await remembered.locator('.tsugi-rail-profile-copy > strong').innerText(),'Default');
+    const profileSwitch=watch.locator('.tsugi-rail-profile').getByRole('button',{name:'Switch profile',exact:true});
+    await remembered.scrollIntoViewIfNeeded();
+    await profileSwitch.scrollIntoViewIfNeeded();
+    const profileActions=await remembered.evaluate(node=>{
+      const other=node.parentElement.querySelector('.tsugi-rail-profile-switch');
+      const avatar=node.querySelector('.tsugi-watch-avatar'),name=node.querySelector('.tsugi-rail-profile-copy');
+      if(!other||!avatar||!name)return null;
+      const a=node.getBoundingClientRect(),b=other.getBoundingClientRect();
+      const hit=(element,owner)=>{const r=element.getBoundingClientRect();return r.width>0&&r.height>0&&owner.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));};
+      return {overlap:a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top,manage:hit(node,node),avatar:hit(avatar,node),name:hit(name,node),switch:hit(other,other)};
+    });
+    assert.deepEqual(profileActions,{overlap:false,manage:true,avatar:true,name:true,switch:true},'profile settings and profile switch have independent, genuinely clickable hit regions');
     await remembered.click();
     await watch.locator('[data-ui="stremio-profile-management"]').waitFor();
     assert.equal(await watch.getByLabel('Active addon profile',{exact:true}).inputValue(),'1');
