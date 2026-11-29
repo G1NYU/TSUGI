@@ -3,12 +3,29 @@ use super::{public_cdn_art,read_bounded,MAX_URL};
 use serde_json::Value;
 use std::{collections::VecDeque,sync::{Mutex,OnceLock},time::{Duration,Instant}};
 use url::{Host,Url};
+mod pattern;
+pub(super) use pattern::Pattern;
+pub use pattern::valid_request;
 
 const MAX_HANDLES:usize=4096;
 const TTL:Duration=Duration::from_secs(30*60);
 const MAX_IMAGE:usize=3*1024*1024;
 struct Entry{token:String,url:Url,origin:Url,created:Instant}
 static HANDLES:OnceLock<Mutex<VecDeque<Entry>>>=OnceLock::new();
+struct PatternEntry{token:String,pattern:Pattern}
+static PATTERN:OnceLock<Mutex<Option<PatternEntry>>>=OnceLock::new();
+fn configured()->&'static Mutex<Option<PatternEntry>>{PATTERN.get_or_init(||Mutex::new(None))}
+pub(super) fn clear_pattern(){if let Ok(mut row)=configured().lock(){*row=None;}}
+pub(super) fn register_pattern(pattern:&Pattern)->Option<String>{
+    let mut row=configured().lock().ok()?;
+    if let Some(entry)=row.as_ref().filter(|entry|entry.pattern.same(pattern)){
+        return Some(format!("http://tsugi-addon-art.localhost/poster/{}",entry.token));
+    }
+    let mut bytes=[0u8;16];getrandom::fill(&mut bytes).ok()?;
+    let token=bytes.iter().map(|b|format!("{b:02x}")).collect::<String>();
+    *row=Some(PatternEntry{token:token.clone(),pattern:pattern.clone()});
+    Some(format!("http://tsugi-addon-art.localhost/poster/{token}"))
+}
 fn entries()->&'static Mutex<VecDeque<Entry>>{HANDLES.get_or_init(||Mutex::new(VecDeque::new()))}
 
 fn allowed(origin:&Url,raw:&str)->Option<Url>{
@@ -55,13 +72,19 @@ fn raster_mime(bytes:&[u8])->Option<&'static str>{
     else if bytes.starts_with(b"RIFF")&&bytes.get(8..12)==Some(b"WEBP".as_slice()){Some("image/webp")}
     else{None}
 }
-pub fn load(token:&str)->Option<(&'static str,Vec<u8>)>{
-    if token.len()!=32||!token.bytes().all(|b|b.is_ascii_hexdigit()){return None;}
-    let (mut url,origin)={
+pub fn load(request:&str)->Option<(&'static str,Vec<u8>)>{
+    if !valid_request(request){return None;}
+    let (token,identity)=request.split_once('/').map_or((request,None),|(token,rest)|(token,Some(rest)));
+    let (mut url,origin,template)=if let Some(identity)=identity{
+        let entry=configured().lock().ok()?.as_ref().filter(|entry|entry.token==token)?.pattern.clone();
+        let parts:Vec<_>=identity.split('/').collect();
+        let (url,origin)=entry.resolve(&parts)?;
+        (url,origin,Some(entry))
+    }else{
         let mut rows=entries().lock().ok()?;
         rows.retain(|entry|entry.created.elapsed()<TTL);
         let entry=rows.iter().find(|entry|entry.token==token)?;
-        (entry.url.clone(),entry.origin.clone())
+        (entry.url.clone(),entry.origin.clone(),None)
     };
     let started=Instant::now();
     for _ in 0..3{
@@ -71,14 +94,21 @@ pub fn load(token:&str)->Option<(&'static str,Vec<u8>)>{
         let response=agent.get(url.as_str()).header("Accept","image/jpeg,image/png,image/webp").call().ok()?;
         if response.status().is_redirection(){
             let location=response.headers().get("location")?.to_str().ok()?;
-            url=allowed(&origin,url.join(location).ok()?.as_str())?;
+            let next=url.join(location).ok()?;
+            url=if let Some(pattern)=template.as_ref(){
+                // Never forward a private provider configuration to an
+                // unrelated host. Public, credential-free CDN art is safe.
+                if pattern.allows_redirect(&next)||public_cdn_art(&Value::String(next.to_string())).is_some(){next}else{return None;}
+            }else{allowed(&origin,next.as_str())?};
             continue;
         }
         if response.status()!=200{return None;}
         let bytes=read_bounded(response.into_body().into_reader(),MAX_IMAGE).ok()?;
         let mime=raster_mime(&bytes)?;
         // Never complete a stale request after its profile/source scope changed.
-        if !entries().lock().ok()?.iter().any(|entry|entry.token==token&&entry.created.elapsed()<TTL){return None;}
+        let active=if template.is_some(){configured().lock().ok()?.as_ref().is_some_and(|entry|entry.token==token)}
+            else{entries().lock().ok()?.iter().any(|entry|entry.token==token&&entry.created.elapsed()<TTL)};
+        if !active{return None;}
         return Some((mime,bytes));
     }
     None

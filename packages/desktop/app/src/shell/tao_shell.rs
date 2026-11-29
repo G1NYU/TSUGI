@@ -361,7 +361,7 @@ pub fn run(app: App) {
             #[cfg(windows)]
             if req.method()==wry::http::Method::GET && req.uri().query().is_none(){
                 if let (Some(queue),Some(token))=(&art_queue,req.uri().path().strip_prefix("/poster/")){
-                    if token.len()==32 && token.bytes().all(|b|b.is_ascii_hexdigit()){
+                    if aiostreams_desktop_core::stremio::artwork::valid_request(token){
                         match queue.try_send((token.to_owned(),responder)){
                             Ok(())=>return,
                             Err(std::sync::mpsc::TrySendError::Full((_,r))|std::sync::mpsc::TrySendError::Disconnected((_,r)))=>{respond_addon_art(r,None);return;}
