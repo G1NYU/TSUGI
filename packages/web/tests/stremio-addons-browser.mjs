@@ -712,13 +712,26 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       const next=nav.getByRole('button',{name:'Next',exact:true});
       await nav.waitFor({state:'visible'});
       await nav.scrollIntoViewIfNeeded();
-      // Bring the carousel to its start after any resize-preserved position.
-      for(let step=0;step<5&&await previous.isEnabled();step++)await previous.click();
-      await page.waitForFunction(el=>el.disabled,await previous.elementHandle());
-      await page.waitForFunction(el=>{
-        const transform=getComputedStyle(el).transform;
-        return transform==='none'||Math.abs(new DOMMatrixReadOnly(transform).m41)<.5;
-      },await movieSpotlight.locator('.UI-Carousel__innerContent').elementHandle());
+      // The preceding width returns to the fully settled start. A resize can
+      // momentarily retain the old enabled state while Embla reinitializes.
+      // Wait for actual position + disabled Previous rather than racing a click.
+      const settleStart=async()=>{
+        await page.waitForFunction(el=>{
+          const track=el.querySelector('.UI-Carousel__innerContent');
+          const previous=el.querySelector('[data-ui="media-row-nav"] button[aria-label="Previous"]');
+          if(!track||!previous?.disabled)return false;
+          const transform=getComputedStyle(track).transform;
+          return transform==='none'||Math.abs(new DOMMatrixReadOnly(transform).m41)<.5;
+        },await movieSpotlight.elementHandle(),{timeout:5000}).catch(async error=>{
+          const state=await movieSpotlight.evaluate(el=>{
+            const track=el.querySelector('.UI-Carousel__innerContent');
+            return {width:window.innerWidth,transform:track?getComputedStyle(track).transform:null,
+              buttons:[...el.querySelectorAll('[data-ui="media-row-nav"] button')].map(b=>({label:b.getAttribute('aria-label'),disabled:b.disabled}))};
+          });
+          throw new Error('TMDB spotlight did not settle at its start: '+JSON.stringify(state),{cause:error});
+        });
+      };
+      await settleStart();
       assert.equal(await next.isEnabled(),true,'overflowing TMDB row exposes Next at '+width);
       const geometry=await movieSpotlight.evaluate(el=>{
         const row=el.querySelector('[data-ui="media-row"]').getBoundingClientRect(),nav=el.querySelector('[data-ui="media-row-nav"]').getBoundingClientRect();
@@ -729,7 +742,9 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       const start=await first.evaluate(node=>node.getBoundingClientRect().left);
       await next.click();
       await page.waitForFunction(({node,start})=>node.getBoundingClientRect().left<start-20,{node:await first.elementHandle(),start});
+      await page.waitForFunction(el=>!el.disabled,await previous.elementHandle());
       await previous.click();
+      await settleStart();
       await page.waitForFunction(({node,start})=>Math.abs(node.getBoundingClientRect().left-start)<2,{node:await first.elementHandle(),start});
       if(screenshotDir){await movieSpotlight.scrollIntoViewIfNeeded();await page.screenshot({path:join(screenshotDir,width===1600?'watch-home-tmdb-spotlight.png':'watch-home-tmdb-'+width+'.png'),animations:'disabled'});}
       console.log('PASS: TMDB spotlight navigation at '+width+'px');
