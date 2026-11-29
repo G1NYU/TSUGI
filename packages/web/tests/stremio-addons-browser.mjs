@@ -68,7 +68,9 @@ export function installStremioFixture(initializeStartup=true){
       if(f.boardFixture&&raw.action?.kind==='browse-catalog'){
         f.catalogPending=(f.catalogPending??0)+1;f.catalogPeak=Math.max(f.catalogPeak??0,f.catalogPending);
         setTimeout(()=>{f.catalogPending--;sendResult();},raw.action.catalogId==='broken'?350:25);
-      }else if(raw.action?.kind==='import-apply')setTimeout(sendResult,150);
+      }else if(raw.action?.kind==='tmdb-title'&&f.holdTitleIds?.includes(raw.action.itemId))f.heldTitleResults.push(sendResult);
+      else if(raw.action?.kind==='browse-metadata'&&f.holdMetadataIds?.includes(raw.action.itemId))f.heldMetadataResults.push(sendResult);
+      else if(raw.action?.kind==='import-apply')setTimeout(sendResult,150);
       else queueMicrotask(sendResult);
     };
     const profileState=()=>({activeProfileId:f.active,profiles:f.profiles.map(p=>({profileId:p.profileId,name:p.name,sourceCount:p.sources.length}))});
@@ -246,6 +248,7 @@ export function installStremioFixture(initializeStartup=true){
         profile.sources.push({sourceId:f.pending,enabled:true,manifest});f.pending=null;return reply({sources:profile.sources});
       case 'set-enabled':profile.sources=profile.sources.map(s=>s.sourceId===a.sourceId?{...s,enabled:a.enabled}:s);return reply({sources:profile.sources});
       case 'remove':profile.sources=profile.sources.filter(s=>s.sourceId!==a.sourceId);return reply({sources:profile.sources});
+      case 'browse-metadata':
       case 'metadata':{
         const source=profile.sources.find(s=>s.sourceId===a.sourceId&&s.enabled&&s.manifest.resources.includes('meta'));
         if(a.sourceId===0&&f.boardFixture&&a.itemId==='tt90007')return reply({sourceId:0,metadata:{id:a.itemId,mediaType:'movie',name:'Fixture alias movie',description:null,videos:[{id:a.itemId,name:'Fixture alias movie',season:null,episode:null}]}});
@@ -264,6 +267,14 @@ export function installStremioFixture(initializeStartup=true){
           return reply({sourceId:0,metadata:{id:a.itemId,mediaType:'movie',name:'Fixture franchise sequel',description:'A separate franchise movie.',videos:[{id:a.itemId,name:'Fixture franchise sequel',season:null,episode:null}]}});
         }
         if(f.boardFixture&&a.itemId==='tmdb:tv:90025')return emit(null,'unsupported-resource');
+        if(f.boardFixture&&a.itemId==='tmdb:tv:90062'){
+          if(source?.sourceId!==103)return emit(null,'unsupported-resource');
+          return reply({sourceId:a.sourceId,metadata:{id:a.itemId,mediaType:'series',name:'Spotlight series three',description:null,videos:[{id:'tmdb:tv:90062:1:1',name:'Slow alternate episode',season:1,episode:1}]}});
+        }
+        if(f.boardFixture&&a.itemId==='tt90062'){
+          if(a.sourceId!==0)return emit(null,'unsupported-resource');
+          return reply({sourceId:0,metadata:{id:a.itemId,mediaType:'series',name:'Spotlight series three',description:null,videos:[{id:'tt90062:1:1',name:'Verified fast episode',season:1,episode:1}]}});
+        }
         if(f.boardFixture&&a.itemId==='tt90025'){
           if(a.sourceId!==0)return emit(null,'unsupported-resource');
           return reply({sourceId:0,metadata:{id:a.itemId,mediaType:'series',name:'Related fixture series',description:'A separate related title.',videos:[{id:'tt90025:1:1',name:'Related first episode',season:1,episode:1}]}});
@@ -286,7 +297,14 @@ export function installStremioFixture(initializeStartup=true){
         {id:'tmdb:movie:90023',mediaType:'movie',name:'Family Guy Presents: Something, Something, Something, Dark Side',poster:'https://image.tmdb.org/t/p/w500/second-film-fixture.jpg',releaseInfo:'2009'},
         {id:'tmdb:tv:90024',mediaType:'series',name:'Unrelated series',poster:'https://image.tmdb.org/t/p/w500/unrelated.jpg'}
       ]:[]});
+      case 'tmdb-identity':{
+        const match=/^tmdb:(movie|tv):([1-9][0-9]*)$/.exec(a.itemId);
+        if(!f.boardFixture||!match||a.mediaType!==(match[1]==='movie'?'movie':'series'))return emit(null,'tmdb-not-found');
+        return reply({itemId:a.itemId,mediaType:a.mediaType,imdbId:'tt'+match[2]});
+      }
       case 'tmdb-title':
+        if(f.boardFixture&&a.itemId==='tmdb:movie:90060')return reply({item:{id:a.itemId,tmdbId:90060,mediaType:'movie',name:'Spotlight movie three',imdbId:'tt90060',castMembers:[{id:99,name:'Slow optional cast'}]}});
+        if(f.boardFixture&&a.itemId==='tmdb:tv:90062')return reply({item:{id:a.itemId,tmdbId:90062,mediaType:'series',name:'Spotlight series three',imdbId:'tt90062'}});
         if(f.boardFixture&&['tmdb:tv:90021','tt90021'].includes(a.itemId))return reply({item:{id:'tmdb:tv:90021',tmdbId:90021,mediaType:'series',name:'Family Guy',imdbId:'tt90021',poster:'https://image.tmdb.org/t/p/w500/series-fixture.jpg',background:'https://image.tmdb.org/t/p/w1280/series-fixture.jpg',releaseInfo:'1999'}});
         if(f.boardFixture&&['tt90001','tmdb:movie:90001','tmdb:90001'].includes(a.itemId))return reply({item:{id:'tmdb:movie:90001',tmdbId:90001,mediaType:'movie',name:'Fixture cinema film',imdbId:'tt90001',collectionId:99001,castMembers:Array.from({length:24},(_,i)=>({id:i+1,name:i===0?'Fixture Actor':'Movie cast '+i,character:'Role '+i,portrait:'https://image.tmdb.org/t/p/w185/person.jpg'})),poster:'https://image.tmdb.org/t/p/w500/cinema.jpg',background:'https://image.tmdb.org/t/p/w1280/cinema.jpg',tmdbRating:8.1,releaseInfo:'2024'}});
         if(f.boardFixture&&['tt90008','tmdb:movie:90008'].includes(a.itemId))return reply({item:{id:'tmdb:movie:90008',tmdbId:90008,mediaType:'movie',name:'Fixture franchise sequel',imdbId:'tt90008',poster:'https://image.tmdb.org/t/p/w500/sequel.jpg',releaseInfo:'2025'}});
@@ -1407,6 +1425,48 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await page.keyboard.press('Escape');
     await groups.waitFor({state:'detached'});
     await watch.getByRole('button',{name:'Close title',exact:true}).click();
+    // Hold optional responses rather than asserting an arbitrary wall-clock
+    // threshold. Both catalogue reads are warm on this same profile.
+    await watch.getByRole('button',{name:'Refresh catalogues',exact:true}).click();
+    await movieSpotlight.getByRole('button',{name:'Spotlight movie three',exact:true}).waitFor();
+    await seriesSpotlight.getByRole('button',{name:'Spotlight series three',exact:true}).waitFor();
+    const feedCalls=await page.evaluate(()=>window.__stremioFixture.calls.filter(a=>a.kind==='profile-request'&&a.action.kind==='tmdb-popular').length);
+    await watch.locator('.tsugi-watch-nav').getByRole('button',{name:'Continue watching',exact:true}).click();
+    await watch.locator('.tsugi-watch-nav').getByRole('button',{name:'Home',exact:true}).click();
+    await movieSpotlight.getByRole('button',{name:'Spotlight movie three',exact:true}).waitFor();
+    await seriesSpotlight.getByRole('button',{name:'Spotlight series three',exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__stremioFixture.calls.filter(a=>a.kind==='profile-request'&&a.action.kind==='tmdb-popular').length),feedCalls,'returning Home reuses validated profile-local feeds');
+    await page.evaluate(()=>{const f=window.__stremioFixture;f.holdTitleIds=['tmdb:movie:90060','tmdb:tv:90062'];f.holdMetadataIds=['tmdb:tv:90062'];f.heldTitleResults=[];f.heldMetadataResults=[];});
+    await movieSpotlight.getByRole('button',{name:'Spotlight movie three',exact:true}).click();
+    await page.waitForFunction(()=>window.__stremioFixture.heldTitleResults.length===1);
+    const fastMoviePlay=item.locator('[data-ui="watch-play-title"]');
+    await page.waitForFunction(()=>document.querySelector('[data-ui="watch-play-title"]')?.disabled===false);
+    assert.equal(await item.getByText('Slow optional cast',{exact:true}).count(),0);
+    assert.ok(await item.getByRole('button',{name:'Close title',exact:true}).isEnabled(),'optional TMDB details do not disable navigation');
+    await fastMoviePlay.click();
+    await groups.getByRole('button',{name:'Play',exact:true}).first().waitFor();
+    assert.ok(await page.evaluate(()=>window.__stremioFixture.calls.some(a=>a.kind==='profile-request'&&a.action.kind==='begin-stream-options'&&a.action.videoId==='tt90060'&&a.action.alternatives?.some(r=>r.mediaType==='movie'&&r.videoId==='tmdb:movie:90060'))),'verified movie identity retains its exact alternate route before optional credits');
+    await page.keyboard.press('Escape');
+    await groups.waitFor({state:'detached'});
+    await watch.getByRole('button',{name:'Close title',exact:true}).click();
+    await seriesSpotlight.getByRole('button',{name:'Spotlight series three',exact:true}).click();
+    await page.waitForFunction(()=>window.__stremioFixture.heldMetadataResults.length>=1&&window.__stremioFixture.heldTitleResults.length===2);
+    const fastEpisode=item.locator('[data-video-id="tt90062:1:1"]');
+    await fastEpisode.waitFor();
+    assert.ok(await fastEpisode.isEnabled(),'a slow alternate metadata provider cannot hold the first verified episode');
+    await fastEpisode.click();
+    await groups.getByRole('button',{name:'Play',exact:true}).first().waitFor();
+    const fastReviews=await page.evaluate(()=>window.__stremioFixture.streamReviews.map(r=>r.id));
+    await page.evaluate(()=>{const f=window.__stremioFixture;f.holdTitleIds=[];f.holdMetadataIds=[];for(const send of f.heldTitleResults.splice(0))send();for(const send of f.heldMetadataResults.splice(0))send();});
+    await item.locator('[data-video-id="tt90062:1:1"]').waitFor({state:'attached'});
+    assert.deepEqual(await page.evaluate(()=>window.__stremioFixture.streamReviews.map(r=>r.id)),fastReviews,'passive metadata reads cannot invalidate an open stream selector');
+    assert.equal(await item.locator('[data-video-id="tmdb:tv:90062:1:1"]').count(),0,'late alias preserves the visible primary episode ID');
+    assert.equal(await item.getByText('Slow optional cast',{exact:true}).count(),0,'late response from a closed movie cannot replace the new title');
+    assert.ok(await page.evaluate(()=>window.__stremioFixture.calls.some(a=>a.kind==='profile-request'&&a.action.kind==='begin-stream-options'&&a.action.videoId==='tt90062:1:1')));
+    await page.keyboard.press('Escape');
+    await groups.waitFor({state:'detached'});
+    await watch.getByRole('button',{name:'Close title',exact:true}).click();
+    console.log('PASS: warm TMDB feeds, verified movie playback and exact episode readiness remain independent of held optional metadata and cancelled titles.');
     await watch.locator('[data-ui="watch-rail-search"]').getByRole('button',{name:'Search movies & series',exact:true}).click();
     await board.getByRole('searchbox',{name:'Search across addons',exact:true}).fill('Fixture cinema film');
     const results=board.locator('[data-ui="watch-search-results"]');
