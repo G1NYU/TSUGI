@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+// Exercise the real response parser without loading native/Lingui host runtime.
+// Any accidental native request from these pure unit tests must fail.
+vi.mock('../src/lib/hosts/shell/bridge',()=>({appBridge:()=>undefined,ask:()=>{throw new Error('unexpected native request');}}));
 import { rankCatalogueSearch, searchAliasTargets } from '../src/lib/hosts/shell/watch-search';
 
 import { chooseWatchFeatured,watchCountryFromLocales,watchResumePresentation } from '../src/lib/hosts/shell/watch-presentation';

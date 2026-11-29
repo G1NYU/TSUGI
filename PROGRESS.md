@@ -1,3 +1,7 @@
+### 2026-11-29 — I7a unit isolation correction
+
+Run 46247290192 at 00fbd84 passed native compilation, web typecheck and lint; 472 tests across 44 suites passed, but watch-search.test.ts failed during module import because the newly imported Stremio parser pulled the shell bridge and untransformed Lingui macro (missing babel-plugin-macros in Vitest). Mock only the native transport module in that test; retain the actual parser, assertions, app runtime and dependencies unchanged. Independent strict TypeScript check and 10 layout assertions passed against blob 0a395122ac18cc82b005db0e804e445fa63773c1. Reviewed prior actual Home/resume synthetic captures from artifact 15304855838; these predate the TMDB sections and cannot validate them. New cumulative CI and browser preview required; no package/release.
+
 ### 2026-11-29 — I7a independent TMDB Home and cumulative validation
 
 Maintainer approved the MAL patch and future source pushes in this conversation. `75d6abb` restores explicit Lingui IDs; run [46246727992](https://github.com/G1NYU/TSUGI/actions/runs/46246727992) passed Windows native checks, web typecheck, lint, unit tests and standalone build. Browser smoke reached Anime overview and failed workspace-edge geometry (hero left -72, expected rail edge 208; right 1312, expected 1592), indicating horizontal displacement. Preserve the geometry check; constrain the Anime overview grid tracks, children and media row width and assert root scroll/width independently. This corrective change requires a new run, not a claim of a confirmed repair.
