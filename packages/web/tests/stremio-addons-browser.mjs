@@ -2114,6 +2114,10 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
       assert.ok(geometry.panel.left>=geometry.left&&geometry.panel.right<=geometry.right+1&&geometry.panel.top>=geometry.windowControls.bottom&&geometry.scroll<=geometry.client+1,'setup panel contained and clear of window buttons');
       if(wide)assert.ok(geometry.panel.left>=geometry.width*.42&&geometry.submit.bottom<=geometry.height-12,'reference right-aligned panel and reachable submit at desktop size: '+JSON.stringify(geometry));
     };
+    // The real startup transition briefly scales the root and native-button
+    // overlay together. Measure the final geometry, not an animation frame.
+    await requiredSetup.locator('#splash').waitFor({state:'detached'});
+    await requiredSetup.locator('#root:not([data-arriving])').waitFor({state:'attached'});
     await assertSetupGeometry(true);
     if(screenshotDir)await requiredSetup.screenshot({path:join(screenshotDir,'watch-purple-first-launch.png'),animations:'disabled'});
     await requiredSetup.setViewportSize({width:480,height:640});

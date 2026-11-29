@@ -355,10 +355,14 @@ try {
   await welcomeHero.evaluate(image => image.decode());
   assert.equal(await welcomeHero.getAttribute('src'),'/design/launch/welcome-rain.webp');
   assert.equal(await welcomeHero.evaluate(image=>getComputedStyle(image).filter),'blur(2px)','supplied rain wallpaper keeps its upper detail');
-  const assertHeroEdge=async()=>assert.ok(await landing.locator('.tsugi-world-hero').evaluate(hero=>{
+  const assertHeroEdge=async()=>{
+    await page.locator('#splash').waitFor({state:'detached'});
+    await page.locator('#root:not([data-arriving])').waitFor({state:'attached'});
+    assert.ok(await landing.locator('.tsugi-world-hero').evaluate(hero=>{
     const h=hero.getBoundingClientRect(),root=hero.closest('.tsugi-worlds').getBoundingClientRect(),top=hero.querySelector('header').getBoundingClientRect(),img=hero.querySelector('img').getBoundingClientRect(),blur=getComputedStyle(hero,'::after');
     return Math.abs(h.top)<=2&&Math.abs(h.left-root.left)<=2&&Math.abs(h.right-root.right)<=2&&top.top>=40&&img.left<=h.left&&img.right>=h.right&&blur.filter==='blur(24px)'&&blur.maskImage.includes('linear-gradient')&&getComputedStyle(hero.querySelector('header')).filter==='none';
-  }),'Home and Welcome artwork reaches the actual window edges; bottom blur is separate from sharp controls');
+    }),'Home and Welcome artwork reaches the actual window edges; bottom blur is separate from sharp controls');
+  };
   await assertHeroEdge();
   assert.equal(await landing.locator('.tsugi-world-card').count(), 4);
   const welcomeArt=await landing.locator('.tsugi-world-hero img').evaluateAll(images=>Promise.all(images.map(async image=>{await image.decode();return image.getAttribute('src');})));
