@@ -682,8 +682,7 @@ try {
     if(viewport<=760)assert.ok(Math.abs(a.x+a.width/2-b.x-b.width/2)<=3,'compact brush mark stays centered');
     else {
       assert.ok(b.x-a.x>=25&&b.x-a.x<=43&&b.width>=64,'expanded brush mark follows the approved left inset');
-      const panel=await rail.evaluate(node=>{const p=getComputedStyle(node,'::before');return {radius:parseFloat(p.borderRadius),left:parseFloat(p.left),right:parseFloat(p.right)};});
-      assert.ok(panel.radius>=12&&panel.left>=7&&panel.right>=7,'expanded sidebar has the reference inset rounded panel');
+      assert.ok(await rail.evaluate(node=>getComputedStyle(node).borderRadius==='0px'&&getComputedStyle(node,'::before').content==='none'),'expanded sidebar has a flush square surface without an inset frame');
     }
   };
   await assertLauncherGeometry();

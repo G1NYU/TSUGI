@@ -88,7 +88,7 @@ async function assertRailGeometry(page, scope, area) {
   assert.ok(Math.abs(geometry.top) <= 1 && Math.abs(geometry.left) <= 1 && geometry.coversTop, `${area}: the painted rail reaches the window's top edge: ${JSON.stringify(geometry)}`);
   assert.ok(!['transparent', 'rgba(0, 0, 0, 0)', geometry.canvas].includes(geometry.background), `${area}: rail retains its own tonal surface`);
   assert.ok(geometry.brandTop >= 40 && geometry.brandBottom <= geometry.bottom, `${area}: the interactive brand stays below the window drag strip: ${JSON.stringify(geometry)}`);
-  assert.ok(await rail.evaluate(node=>{const p=getComputedStyle(node,'::before');const b=node.getBoundingClientRect();return innerWidth<=760?b.width<=60:parseFloat(p.borderRadius)>=12&&parseFloat(p.left)>=7&&parseFloat(p.right)>=7&&b.width>220;}),`${area}: inset reference panel and responsive rail width`);
+  assert.ok(await rail.evaluate(node=>{const s=getComputedStyle(node),p=getComputedStyle(node,'::before'),b=node.getBoundingClientRect();return s.borderRadius==='0px'&&p.content==='none'&&(innerWidth<=760?b.width<=60:b.width>220);}),`${area}: a single square edge-to-edge sidebar and responsive rail width`);
   assert.ok(geometry.bottom <= geometry.height + 1, `${area}: rail remains within the viewport`);
 
   const local = rail.locator('.tsugi-rail-local > button:not([data-rail-primary]):visible,.tsugi-rail-footer > button:visible');
@@ -101,6 +101,7 @@ async function assertRailGeometry(page, scope, area) {
     assert.equal(await primary.count(),1,`${area}: one primary search entry`);
     assert.equal(await primary.getAttribute('aria-keyshortcuts'),'Control+k Meta+k');
     await assertPrimarySearchLine(primary, area);
+    assert.ok(await primary.evaluate(node=>{const h=node.getBoundingClientRect().height;return h>=40&&h<=50;}),`${area}: compact search control height`);
     assert.ok(await primary.evaluate(node=>{const s=getComputedStyle(node);return s.backgroundColor!=='transparent'&&s.backgroundColor!=='rgba(0, 0, 0, 0)';}),`${area}: search has its own surface`);
   }
   assert.ok(await rail.locator('.tsugi-rail-label').count()>=2,`${area}: navigation has meaningful groups`);
@@ -332,9 +333,17 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     await rail.getByRole('button', { name: 'Vault', exact: true }).click();
     const vault = page.locator('[data-page="vault"]');
     rail = await assertRailGeometry(page, vault, 'Vault');
+    const assertVaultBaseline=async()=>assert.ok(await vault.locator('.tsugi-vault-workspace').evaluate(node=>{
+      const metrics=node.querySelector('.tsugi-dashboard-metrics').getBoundingClientRect();
+      const save=node.querySelector('.kura-destination-panel').getBoundingClientRect();
+      const note=node.querySelector('.kura-local-note').getBoundingClientRect();
+      return innerWidth>900?Math.abs(metrics.top-save.top)<=1&&note.bottom<=metrics.top:save.top>=metrics.bottom;
+    }),'Vault Save to aligns with metrics at wide widths, stacks at compact widths');
+    await assertVaultBaseline();
     for (const [width, height] of [[2048, 1124], [1440, 900], [390, 844]]) {
       await page.setViewportSize({ width, height });
       await assertVaultHeading(page);
+      await assertVaultBaseline();
       if (screenshotDir) await page.screenshot({ path: join(screenshotDir, `46-vault-heading-${width}.png`), animations: 'disabled' });
     }
     console.log('PASS: Vault brush title clears its label, adjacent line ink and description at 2048, 1440 and 390px.');

@@ -243,8 +243,8 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
       </div>
     </TsugiRail>
     {!supported ? <div className="kura-unavailable"><BrushFolder aria-hidden/><h2><Trans>Your downloads, together.</Trans></h2><p><Trans>Native Vault downloads require the Windows desktop application.</Trans></p></div> : <>
+      <p className="kura-local-note"><Trans>Completed files stay in your download folder.</Trans></p>
       <div className="tsugi-dashboard-center">
-        <p className="kura-local-note"><Trans>Completed files stay in your download folder.</Trans></p>
         <div className="tsugi-dashboard-metrics">
           <div className="kura-speed-metric"><small><Trans>Total speed</Trans></small><strong>{ready?vaultTransferRate(speed):'—'}</strong><span><Trans>Local transfers</Trans></span></div>
           <div><small><Trans>Active</Trans></small><strong>{ready?active.length:'—'}</strong><span>{queued.length} <Trans>queued</Trans></span></div>

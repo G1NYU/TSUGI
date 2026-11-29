@@ -664,7 +664,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       await search.scrollIntoViewIfNeeded();
       assert.ok(await search.evaluate(node=>{
         const a=node.getBoundingClientRect(),b=node.closest('.tsugi-watch-shared-rail').getBoundingClientRect();
-        return a.left>=b.left-1&&a.right<=b.right+1&&a.width>0&&a.height>=32&&getComputedStyle(node).borderTopWidth==='0px';
+        return a.left>=b.left-1&&a.right<=b.right+1&&a.width>0&&a.height>=40&&a.height<=50&&getComputedStyle(node).borderTopWidth==='0px'&&getComputedStyle(node.closest('.tsugi-watch-shared-rail')).borderRadius==='0px'&&getComputedStyle(node.closest('.tsugi-watch-shared-rail'),'::before').content==='none';
       }),'search is a flat, contained sidebar control');
       return search;
     }

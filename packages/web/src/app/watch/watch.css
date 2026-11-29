@@ -142,3 +142,18 @@
     padding-inline:calc(16px + var(--tsugi-page-gap,14px)) 16px;
   }
 }
+
+/* Keep the Watch home feature flush against the actual rail at every desktop
+ * width, not only above 1024px. The catalogue keeps its content gutters. */
+@media(min-width:761px) and (max-width:1023px){
+  :root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-hub[data-watch-pane='home'] .tsugi-watch-featured{
+    margin-inline:calc(-32px - var(--tsugi-page-gap,24px)) -32px;
+    padding-inline:calc(32px + var(--tsugi-page-gap,24px)) 32px;border-radius:0;
+  }
+}
+@media(max-width:760px){
+  :root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-hub[data-watch-pane='home'] .tsugi-watch-featured{
+    margin-inline:calc(-16px - var(--tsugi-page-gap,14px)) -16px;
+    padding-inline:calc(16px + var(--tsugi-page-gap,14px)) 16px;border-radius:0;
+  }
+}
