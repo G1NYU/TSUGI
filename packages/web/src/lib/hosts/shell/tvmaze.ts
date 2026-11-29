@@ -7,7 +7,7 @@ export const seriesCategories=['korean-dramas','drama','crime','thriller','comed
 export type SeriesCategory=typeof seriesCategories[number];
 type ShowRow={item:Item;genres:string[];country:string;language:string;kind:string;rating:number;status?:TvmazeStatus};
 export type TvmazeStatus='Running'|'Ended'|'To Be Determined'|'In Development';
-export type TvmazeGenreInfo={rating:number;status?:TvmazeStatus};
+export type TvmazeGenreInfo={rating:number;status?:TvmazeStatus;genres:string[]};
 type CategoryRows=Record<SeriesCategory,Item[]>;
 const origin='https://api.tvmaze.com';
 const limit=4*1024*1024;
@@ -20,6 +20,12 @@ function poster(v:unknown):string|undefined{
     const u=new URL(v);
     return u.protocol==='https:'&&u.hostname==='static.tvmaze.com'&&!u.port&&!u.username&&!u.password&&!u.hash&&!u.search&&/^\/uploads\/images\/(?:medium|original)_portrait\/[0-9]{1,8}\/[0-9]{1,12}\.(?:jpg|jpeg|png|webp)$/.test(u.pathname)?u.href:undefined;
   }catch{return undefined;}
+}
+// Provider summaries are bounded inert text, never mounted as HTML.
+function plainSummary(value:unknown):string|undefined{
+  if(typeof value!=='string'||value.length>16000)return undefined;
+  const entities:Record<string,string>={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' '};
+  return value.replace(/<[^>]*>/g,' ').replace(/&(amp|lt|gt|quot|apos|nbsp);/g,(_match,key:string)=>entities[key]).replace(/[\x00-\x1f\x7f\s]+/g,' ').trim().slice(0,1800)||undefined;
 }
 /** Preserve real external IDs. A TVmaze show or episode number is NOT an
  * addon playback identity. Only shows with an explicit IMDb mapping enter Watch. */
@@ -43,7 +49,8 @@ function parseRows(value:unknown):ShowRow[]{
     const score=object(show.rating).average;
     const rating=typeof score==='number'&&Number.isFinite(score)&&score>=0&&score<=10?score:0;
     const status:TvmazeStatus|undefined=show.status==='Running'||show.status==='Ended'||show.status==='To Be Determined'||show.status==='In Development'?show.status:undefined;
-    items.push({item:{id,imdbId:id,mediaType:'series',name,poster:art,releaseInfo:premiered},genres,country,language,kind:show.type,rating,status});
+    const description=plainSummary(show.summary);
+    items.push({item:{id,imdbId:id,mediaType:'series',name,poster:art,releaseInfo:premiered,...(description?{description}:{})},genres,country,language,kind:show.type,rating,status});
   }
   return items;
 }
@@ -84,6 +91,22 @@ export function diversifyTvmazeCategories(rows:CategoryRows):CategoryRows {
     recent.push(ordered.slice(0,6).map(item=>item.id));
     if(recent.length>2)recent.shift();
   }
+  return result;
+}
+
+export type TvmazeHighlight={kind:'spotlight'|'new'|'late';item:Item};
+/** Curate distinct real titles from the bounded provider sample. */
+export function tvmazeHighlights(rows:CategoryRows,info:Record<string,TvmazeGenreInfo>):TvmazeHighlight[]{
+  const pool=[...new Map(seriesCategories.flatMap(key=>rows[key]).map(item=>[item.id,item])).values()].filter(item=>!!item.poster);
+  const ranked=[...pool].sort((a,b)=>(info[b.id]?.rating??0)-(info[a.id]?.rating??0)||a.name.localeCompare(b.name));
+  const used=new Set<string>(),result:TvmazeHighlight[]=[];
+  const pick=(kind:TvmazeHighlight['kind'],items:Item[])=>{
+    const item=items.find(entry=>!used.has(entry.id));
+    if(item){used.add(item.id);result.push({kind,item});}
+  };
+  pick('spotlight',ranked);
+  pick('new',[...pool].filter(item=>!!item.releaseInfo).sort((a,b)=>(b.releaseInfo??'').localeCompare(a.releaseInfo??'')||a.name.localeCompare(b.name)));
+  pick('late',ranked.filter(item=>info[item.id]?.genres.some(genre=>genre==='Mystery'||genre==='Thriller'||genre==='Crime')));
   return result;
 }
 
@@ -138,7 +161,7 @@ export async function loadTvmazeCategories(signal:AbortSignal,now=new Date()):Pr
   if(!successes)throw new Error('tvmaze-request');
   const categories=buildCategories(rows),ids=new Set(Object.values(categories).flatMap(items=>items.map(item=>item.id)));
   const info:Record<string,TvmazeGenreInfo>={};
-  for(const row of rows)if(ids.has(row.item.id))info[row.item.id]={rating:row.rating,status:row.status};
+  for(const row of rows)if(ids.has(row.item.id))info[row.item.id]={rating:row.rating,status:row.status,genres:row.genres};
   return {rows:categories,info,partial};
 }
 export async function searchTvmaze(query:string,signal:AbortSignal):Promise<Item[]>{

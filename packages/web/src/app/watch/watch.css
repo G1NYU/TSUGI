@@ -117,3 +117,8 @@
   :root[data-host='desktop'] .tsugi-watch-shared-rail .tsugi-rail-local{gap:3px}
   :root[data-host='desktop'] .tsugi-watch-shared-rail .tsugi-rail-local > button.tsugi-watch-nav-item{min-height:36px;padding-block:7px}
 }
+
+/* Discover has a compact breadcrumb toolbar; Home/detail heroes retain their
+ * full-bleed geometry and the native window strip. */
+:root[data-host='desktop'] .tsugi-direct-watch .tsugi-discover-topbar{position:relative;z-index:2;margin-block-end:4px;background:var(--tsugi-canvas)}
+:root[data-host='desktop'] .tsugi-direct-watch .tsugi-discover-topbar h3{font-size:13px;font-weight:650}

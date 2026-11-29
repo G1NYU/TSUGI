@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {parseTvmaze,tvmazeFeedPath,groupTvmazeShows,diversifyTvmazeCategories,seriesCategories} from '../src/lib/hosts/shell/tvmaze';
+import {parseTvmaze,tvmazeFeedPath,groupTvmazeShows,diversifyTvmazeCategories,tvmazeHighlights,seriesCategories} from '../src/lib/hosts/shell/tvmaze';
 
 describe('TVmaze discovery',()=>{
   const image='https://static.tvmaze.com/uploads/images/medium_portrait/1/123.jpg';
@@ -40,6 +40,16 @@ describe('TVmaze discovery',()=>{
     for(const category of seriesCategories)expect(display[category].map(x=>x.id).sort()).toEqual(ranked[category].map(x=>x.id).sort());
     expect(diversifyTvmazeCategories(ranked)).toEqual(display);
     expect(diversifyTvmazeCategories(groupTvmazeShows([shared])).crime[0].id).toBe('tt123');
+  });
+  it('keeps provider summaries inert and editorial selections distinct',()=>{
+    const one={...show,summary:'<p>First &amp; foremost</p><b> A mystery.</b>',rating:{average:9},genres:['Drama','Mystery']};
+    const two={...show,name:'New show',externals:{imdb:'tt456'},premiered:'2026-03-01',genres:['Action']};
+    const three={...show,name:'Late show',externals:{imdb:'tt789'},genres:['Thriller']};
+    const rows=groupTvmazeShows([one,two,three]);
+    const info={'tt123':{rating:9,genres:one.genres},'tt456':{rating:8,genres:two.genres},'tt789':{rating:7,genres:three.genres}};
+    expect(parseTvmaze([one])[0].description).toBe('First & foremost A mystery.');
+    expect(tvmazeHighlights(rows,info).map(row=>[row.kind,row.item.id])).toEqual([['spotlight','tt123'],['new','tt456'],['late','tt789']]);
+    expect(tvmazeHighlights(groupTvmazeShows([one]),info).map(row=>row.item.id)).toEqual(['tt123']);
   });
   it('uses fixed schedule endpoints and crosses dates correctly',()=>{
     const date=new Date(2024,11,31,12);

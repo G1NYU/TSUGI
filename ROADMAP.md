@@ -15,6 +15,9 @@ This is additive to the existing A1–F5 roadmap, not a replacement or a request
 
 ### I — Streaming hub visual redesign (active priority, 2026-11-29)
 
+Latest maintainer reference supersedes the earlier Discover composition and underlined selection rule: `tsugi-series-hub-discover.html`. Use compact filled rectangular controls with existing theme tokens. Discover defaults to the editorial bento, artwork-backed moods, landscape/poster catalogue switcher, genuine filters, and a compact breadcrumb toolbar. Preserve previously validated genre shelves as an alternate layout. No demo data or simulated player. Keep Home/title full-bleed artwork, TSUGI branding, and working source/stream behavior. Capture actual app screens and pause for visual approval before H2/H5/G.
+- [ ] I4 Verify the updated Discover reference and filled selections at wide/compact sizes; review actual app captures with maintainer.
+
 Reference: maintainer's interactive `tsugi-series-hub.html`. Retain existing TSUGI tokens, Interface typography, native window strip, filled glyphs, flat rail/settings and full-bleed cinematic heroes. Reference demo catalogue, hardcoded red palette, boxed rows and simulated playback/trackers are not production data or implementation requirements. Preserve real provider identities, existing playback/stream selection and profile isolation.
 - [ ] I1 Hub navigation and featured composition: unboxed text navigation, continue-watching view, genre discovery filters, dedicated real TVmaze release calendar.
 - [ ] I2 Title details: tabbed episode/cast/details/recommendation sections, unboxed progress/information summary, actual episode status/filter, existing episode/source flow.

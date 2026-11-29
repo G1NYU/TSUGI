@@ -281,15 +281,23 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
   const targets=React.useMemo(()=>seriesDiscovery?[]:catalogueTargets(props.sources,scope,kind,submitted),[props.sources,scope,kind,submitted,seriesDiscovery]);
   const searchLabel=seriesDiscovery?t`Search TVmaze series`:scope==='all'?t`Search movies & series`:t`Search anime`;
   const railSearch=searchMount?.dataset.ui==='watch-rail-search';
+  const discoverSearch=searchMount?.dataset.ui==='watch-discover-search';
+  React.useEffect(()=>{
+    if(!discoverSearch||props.paused||!props.active)return;
+    function shortcut(event:KeyboardEvent){
+      if((event.ctrlKey||event.metaKey)&&!event.altKey&&!event.shiftKey&&event.key.toLowerCase()==='k'&&!document.querySelector('dialog[open]')){event.preventDefault();setSearchOpen(true);}
+    }
+    window.addEventListener('keydown',shortcut);return ()=>window.removeEventListener('keydown',shortcut);
+  },[discoverSearch,props.paused,props.active]);
   const refreshLabel=seriesDiscovery?t`Refresh schedules`:resumeOnly?t`Refresh history`:t`Refresh catalogues`;
-  const searchButton=<button type="button" data-ui="watch-search-trigger" className={railSearch?'tsugi-watch-nav-item':'tsugi-watch-search-trigger'} title={searchLabel} aria-label={searchLabel} aria-haspopup="dialog" aria-expanded={searchOpen} aria-controls={dialogId} disabled={props.busy} onClick={()=>setSearchOpen(true)}><MovieGlyph name="search"/><span>{railSearch?<Trans>Search</Trans>:searchLabel}</span></button>;
-  const refreshButton=!searchOnly&&<button type="button" className={railSearch?'tsugi-watch-nav-item':'tsugi-read-action'} title={refreshLabel} aria-label={refreshLabel} disabled={props.busy} onClick={()=>setRevision(r=>r+1)}>{railSearch&&<MovieGlyph name="refresh"/>}<span>{railSearch?<Trans>Refresh</Trans>:refreshLabel}</span></button>;
-  const toolbar=railSearch?searchButton:<div className="tsugi-watch-board-toolbar">{searchButton}{refreshButton}</div>;
+  const searchButton=<button type="button" data-ui="watch-search-trigger" className={railSearch?'tsugi-watch-nav-item':discoverSearch?'tsugi-discover-search-button':'tsugi-watch-search-trigger'} title={searchLabel} aria-label={searchLabel} aria-haspopup="dialog" aria-expanded={searchOpen} aria-controls={dialogId} disabled={props.busy} onClick={()=>setSearchOpen(true)}><MovieGlyph name="search"/><span>{railSearch?<Trans>Search</Trans>:discoverSearch?<Trans>Search series…</Trans>:searchLabel}</span>{discoverSearch&&<kbd><Trans>Ctrl K</Trans></kbd>}</button>;
+  const refreshButton=!searchOnly&&<button type="button" className={railSearch||discoverSearch&&refreshMount?'tsugi-watch-nav-item':'tsugi-read-action'} title={refreshLabel} aria-label={refreshLabel} disabled={props.busy} onClick={()=>setRevision(r=>r+1)}>{(railSearch||discoverSearch&&refreshMount)&&<MovieGlyph name="refresh"/>}<span>{railSearch||discoverSearch&&refreshMount?<Trans>Refresh</Trans>:refreshLabel}</span></button>;
+  const toolbar=railSearch||discoverSearch?searchButton:<div className="tsugi-watch-board-toolbar">{searchButton}{refreshButton}</div>;
   return <section className="tsugi-watch-board" data-ui="watch-catalogue-board" data-discovery-provider={seriesDiscovery?'tvmaze':undefined} data-search-only={searchOnly||undefined} hidden={props.paused} inert={props.paused}>
     {!props.paused&&(searchMount?createPortal(toolbar,searchMount):searchMount===undefined?toolbar:null)}
-    {!props.paused&&railSearch&&refreshMount&&refreshButton&&createPortal(refreshButton,refreshMount)}
+    {!props.paused&&(railSearch||discoverSearch)&&refreshMount&&refreshButton&&createPortal(refreshButton,refreshMount)}
     {!searchOnly&&!resumeOnly&&scope==='all'&&!props.sources.some(s=>s.enabled&&s.manifest.resources.includes('stream'))&&<p className="tsugi-watch-muted"><Trans>Browse titles now. Connect streaming addons in Settings to watch them.</Trans> <button type="button" className="tsugi-read-action" disabled={props.busy} onClick={props.openAddons}><Trans>Manage addons</Trans></button></p>}
-    {!searchOnly&&seriesDiscovery?<>{browseNavigation}<SeriesDiscovery key={props.profileId+':'+revision} calendarOnly={calendarOnly} active={props.active&&!props.paused&&!searchOpen} busy={props.busy} posterPattern={props.posterPattern} cardActions={props.cardActions} openTitle={props.openTitle}/></>:!searchOnly&&<CatalogueRows key={JSON.stringify([props.profileId,scope,revision,homeTargets.map(row=>row.key)])} {...props} paused={props.paused||searchOpen} targets={homeTargets} search="" scope={scope} includeHistory={includeHistory} resumeOnly={resumeOnly} browseNavigation={browseNavigation}/>} 
+    {!searchOnly&&seriesDiscovery?<>{calendarOnly&&browseNavigation}<SeriesDiscovery key={props.profileId+':'+revision} profileId={props.profileId} calendarOnly={calendarOnly} active={props.active&&!props.paused&&!searchOpen} busy={props.busy} posterPattern={props.posterPattern} cardActions={props.cardActions} openTitle={props.openTitle}/></>:!searchOnly&&<CatalogueRows key={JSON.stringify([props.profileId,scope,revision,homeTargets.map(row=>row.key)])} {...props} paused={props.paused||searchOpen} targets={homeTargets} search="" scope={scope} includeHistory={includeHistory} resumeOnly={resumeOnly} browseNavigation={browseNavigation}/>} 
     <dialog ref={dialog} id={dialogId} className="tsugi-watch-search-dialog" aria-label={t`Search titles`} onKeyDown={e=>{
       // Chromium's native search input can consume Escape before the dialog
       // gets its cancel event. Own it only while focus is in this dialog.

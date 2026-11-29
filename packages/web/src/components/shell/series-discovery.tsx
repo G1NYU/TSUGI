@@ -2,16 +2,17 @@ import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
 import { MediaRow } from '@/components/media/media-row';
+import { DiscoverEditorial,DiscoverTile } from './discover-editorial';
 import { Artwork,PosterCard } from '@/components/media/cards';
 import { MovieGlyph } from '@/components/movie-icons';
 import type { CardContextAction } from '@/components/media/card-context-menu';
 import { watchPosterSources } from '@/lib/watch-poster-pattern';
-import { loadTvmazeFeed,loadTvmazeCategories,diversifyTvmazeCategories,seriesCategories,type SeriesFeed,type SeriesCategory,type TvmazeGenreInfo,type TvmazeStatus } from '@/lib/hosts/shell/tvmaze';
+import { loadTvmazeFeed,loadTvmazeCategories,diversifyTvmazeCategories,tvmazeHighlights,seriesCategories,type SeriesFeed,type SeriesCategory,type TvmazeGenreInfo,type TvmazeStatus } from '@/lib/hosts/shell/tvmaze';
 import type { CatalogPage } from '@/lib/hosts/shell/stremio';
 
 type Item=CatalogPage['items'][number];
 const feeds:SeriesFeed[]=['streaming-today','streaming-tomorrow','broadcast-us','broadcast-gb','broadcast-ca','broadcast-au'];
-export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle,calendarOnly=false}:{active:boolean;busy:boolean;posterPattern?:string;cardActions?(item:Item):CardContextAction[];openTitle(item:Item):void;calendarOnly?:boolean}){
+export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle,profileId,calendarOnly=false}:{profileId:number;active:boolean;busy:boolean;posterPattern?:string;cardActions?(item:Item):CardContextAction[];openTitle(item:Item):void;calendarOnly?:boolean}){
   const [rows,setRows]=React.useState<Partial<Record<SeriesFeed,Item[]>>>({});
   const [errors,setErrors]=React.useState<SeriesFeed[]>([]);
   const [retry,setRetry]=React.useState(0);
@@ -21,6 +22,12 @@ export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle
   const [status,setStatus]=React.useState<TvmazeStatus|'all'>('all');
   const [sort,setSort]=React.useState<'provider'|'rating'|'newest'|'name'>('provider');
   const [genreInfo,setGenreInfo]=React.useState<Record<string,TvmazeGenreInfo>>({});
+  const [layout,setLayout]=React.useState<'wide'|'poster'|'shelves'>('wide');
+  const [visibleCount,setVisibleCount]=React.useState(24);
+  const catalogue=React.useRef<HTMLElement>(null);
+  const focusCatalogue=React.useRef(false);
+  const features=React.useMemo(()=>categories?tvmazeHighlights(categories,genreInfo):[],[categories,genreInfo]);
+  React.useEffect(()=>{setVisibleCount(24);if(focusCatalogue.current){focusCatalogue.current=false;catalogue.current?.focus({preventScroll:true});catalogue.current?.scrollIntoView({block:'start'});}},[genre,status,sort,layout]);
   React.useEffect(()=>{
     if(!active)return;
     const controller=new AbortController();
@@ -57,14 +64,41 @@ export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle
   else if(sort==='newest')results.sort((a,b)=>(b.releaseInfo??'').localeCompare(a.releaseInfo??''));
   else if(sort==='name')results.sort((a,b)=>a.name.localeCompare(b.name));
   const resultCount=results.length;
+  const catalogueCount=categories?new Set(seriesCategories.flatMap(key=>categories[key].map(item=>item.id))).size:0;
+  const showShelves=layout==='shelves'&&!filtered;
+  const editorial=genre==='all'&&status==='all'&&layout!=='shelves';
+  const moodGenres=['action','mystery','drama','fantasy'] as const;
+  const moods=moodGenres.map(key=>({genre:key,item:categories?.[key].find(item=>!!item.poster)??categories?.[key][0]}));
+  const reset=()=>{setGenre('all');setStatus('all');setSort('provider');};
+  const chooseMood=(key:SeriesCategory)=>{focusCatalogue.current=true;setGenre(key);setStatus('all');};
+  const resultTitle=genre==='all'?t`Discover series`:categoryLabels[genre];
+  const shared={busy,posterPattern,cardActions,openTitle};
   return <section className="min-w-0 max-w-full space-y-6" data-ui="series-discovery" data-provider="tvmaze" data-calendar={calendarOnly||undefined}>
-    {!calendarOnly&&<div className="tsugi-watch-discover-tools">
+    {!calendarOnly&&<>
+      <header className="tsugi-discover-intro" data-ui="watch-discover-intro"><div>
+        <small className="tsugi-discover-kicker"><Trans>Discover / 探索</Trans></small>
+        <h1>{editorial?<Trans>Find your next world.</Trans>:resultTitle}</h1>
+        <p><Trans>A little curiosity goes a long way.</Trans></p>
+      </div><div className="tsugi-discover-actions">
+        <button type="button" className="tsugi-discover-button" disabled={busy||!resultCount} onClick={()=>{const item=results[Math.floor(Math.random()*results.length)];if(item)openTitle(item);}}><MovieGlyph name="discover"/><Trans>Surprise me</Trans></button>
+        {categories&&<div className="tsugi-discover-index"><strong>{String(catalogueCount).padStart(2,'0')}</strong><small><Trans>Worlds to explore</Trans></small></div>}
+      </div></header>
+      {editorial&&categories&&<DiscoverEditorial features={features} info={genreInfo} profileId={profileId} active={active} moods={moods} onMood={chooseMood} {...shared}/>}
+      <section ref={catalogue} tabIndex={-1} className="tsugi-discover-catalogue" data-ui="watch-discover-catalogue" aria-label={t`Series catalogue`}>
+        <header className="tsugi-discover-section-head"><div><h2>{editorial?<Trans>The whole catalogue</Trans>:<Trans>Explore results</Trans>}</h2><p>{editorial?<Trans>Every story is a door worth opening.</Trans>:<Trans>{resultCount} matching series</Trans>}</p></div>
+          <div className="tsugi-watch-text-tabs tsugi-discover-layout" aria-label={t`Catalogue layout`}>
+            <button type="button" aria-pressed={layout==='wide'} onClick={()=>setLayout('wide')}><Trans>Landscape</Trans></button>
+            <button type="button" aria-pressed={layout==='poster'} onClick={()=>setLayout('poster')}><Trans>Posters</Trans></button>
+            <button type="button" aria-pressed={layout==='shelves'} onClick={()=>setLayout('shelves')}><Trans>Genre shelves</Trans></button>
+          </div>
+        </header>
+      <div className="tsugi-watch-discover-tools">
       <nav className="tsugi-watch-text-tabs" aria-label={t`Series genres`} data-ui="watch-genre-tabs">
         <button type="button" aria-pressed={genre==='all'} onClick={()=>setGenre('all')}><Trans>All genres</Trans></button>
         {seriesCategories.map(key=><button key={key} type="button" aria-pressed={genre===key} onClick={()=>setGenre(key)}>{categoryLabels[key]}</button>)}
       </nav>
       <div className="tsugi-watch-filter-row">
-        <span className="tsugi-watch-muted">{filtered&&categories?<Trans>{resultCount} series</Trans>:<Trans>Explore series by genre</Trans>}</span>
+        <div className="tsugi-discover-count"><span className="tsugi-watch-muted">{categories?<Trans>{resultCount} series</Trans>:<Trans>Loading series…</Trans>}</span>{filtered&&<button type="button" className="tsugi-watch-text-action" onClick={reset}><Trans>Clear filters</Trans></button>}</div>
         <div className="tsugi-watch-filter-controls">
           <select aria-label={t`Series status`} className="tsugi-menu-select" value={status} onChange={event=>setStatus(event.target.value as typeof status)}>
             <option value="all"><Trans>All statuses</Trans></option><option value="Running"><Trans>Running</Trans></option><option value="Ended"><Trans>Ended</Trans></option><option value="To Be Determined"><Trans>To be determined</Trans></option><option value="In Development"><Trans>In development</Trans></option>
@@ -74,19 +108,23 @@ export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle
           </select>
         </div>
       </div>
-    </div>}
-    {!calendarOnly&&filtered&&categories&&<div className="tsugi-watch-discover-grid" data-ui="watch-filtered-series">
-      {results.map(item=><PosterCard key={item.id} title={item.name} image={watchPosterSources(item,posterPattern)} subtitle={item.releaseInfo?.slice(0,4)} badge={(genreInfo[item.id]?.rating??0)>0?<><Trans>TVmaze</Trans> {genreInfo[item.id]?.rating.toFixed(1)}</>:undefined} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}
-      {!results.length&&<p role="status" className="tsugi-watch-muted"><Trans>No series in this selection.</Trans></p>}
-    </div>}
-    {!calendarOnly&&!filtered&&categories&&seriesCategories.filter(category=>categories[category].length>0).map(category=><section key={category} className="tsugi-watch-shelf" data-ui="series-discovery-category" data-category={category}>
+    </div>
+    {!showShelves&&categories&&<>
+      <div className={layout==='wide'?'tsugi-discover-landscape-grid':'tsugi-watch-discover-grid'} data-ui="watch-filtered-series" data-layout={layout}>
+        {results.slice(0,visibleCount).map((item,index)=>layout==='wide'?<DiscoverTile key={item.id} item={item} info={genreInfo[item.id]} rank={sort==='provider'?index+1:undefined} {...shared}/>:<PosterCard key={item.id} title={item.name} image={watchPosterSources(item,posterPattern)} subtitle={item.releaseInfo?.slice(0,4)} badge={(genreInfo[item.id]?.rating??0)>0?<><Trans>TVmaze</Trans> {genreInfo[item.id]?.rating.toFixed(1)}</>:undefined} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}
+        {!results.length&&<p role="status" className="tsugi-watch-muted"><Trans>No series in this selection.</Trans></p>}
+      </div>
+      {visibleCount<results.length&&<button type="button" className="tsugi-discover-button tsugi-discover-more" onClick={()=>setVisibleCount(count=>count+24)}><Trans>Load more series</Trans><MovieGlyph name="forward"/></button>}
+    </>}
+    </section></>}
+    {!calendarOnly&&showShelves&&categories&&seriesCategories.filter(category=>categories[category].length>0).map(category=><section key={category} className="tsugi-watch-shelf" data-ui="series-discovery-category" data-category={category}>
       <MediaRow contained shape="poster" title={categoryLabels[category]}>
         {categories[category].map(item=><PosterCard key={item.id} title={item.name} image={watchPosterSources(item,posterPattern)} itemType={t`Series`} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}
       </MediaRow>
     </section>)}
     {!calendarOnly&&!categories&&!categoryError&&<p role="status" className="tsugi-watch-muted"><Trans>Loading genre catalogues…</Trans></p>}
     {!calendarOnly&&categoryError&&<p role="status" className="tsugi-watch-muted"><Trans>Some TVmaze genre catalogues are unavailable.</Trans> <button className="tsugi-read-action" type="button" disabled={busy} onClick={()=>{setCategoryError(false);setRetry(n=>n+1);}}><Trans>Retry</Trans></button></p>}
-    {(calendarOnly||!filtered)&&feeds.map(feed=><section key={feed} className="tsugi-watch-shelf" data-ui="series-discovery-feed" data-feed={feed}>
+    {(calendarOnly||showShelves)&&feeds.map(feed=><section key={feed} className="tsugi-watch-shelf" data-ui="series-discovery-feed" data-feed={feed}>
       {calendarOnly?<><h3 className="tsugi-watch-calendar-heading">{labels[feed]}</h3>
         {!rows[feed]&&!errors.includes(feed)&&<p role="status" className="tsugi-watch-muted"><Trans>Loading schedule…</Trans></p>}
         <div className="tsugi-watch-calendar-list">{rows[feed]?.map(item=><button key={item.id} type="button" className="tsugi-watch-calendar-row" disabled={busy} onClick={()=>openTitle(item)}>
@@ -98,6 +136,6 @@ export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle
       </MediaRow>}
       {errors.includes(feed)?<p className="tsugi-watch-muted"><Trans>TVmaze schedule unavailable.</Trans> <button className="tsugi-read-action" type="button" disabled={busy} onClick={()=>{setErrors([]);setRetry(n=>n+1);}}><Trans>Retry</Trans></button></p>:rows[feed]?.length===0?<p className="tsugi-watch-muted"><Trans>No mapped series in this schedule.</Trans></p>:null}
     </section>)}
-    <p className="tsugi-watch-muted"><Trans>Series catalogues, schedules and search by <a href="https://www.tvmaze.com/" target="_blank" rel="noreferrer">TVmaze</a>. Only titles with a known IMDb identity are shown. Schedule listings do not guarantee a playable stream; playback uses your connected addons.</Trans></p>
+    <p className="tsugi-watch-muted"><Trans>Series catalogues, schedules and search by <a href="https://www.tvmaze.com/" target="_blank" rel="noreferrer">TVmaze</a>. Discover shows a bounded sample of the provider catalogue. Only titles with a known IMDb identity are shown. Schedule listings do not guarantee a playable stream; playback uses your connected addons.</Trans></p>
   </section>;
 }

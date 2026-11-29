@@ -412,7 +412,11 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     const tvmazeRequests=[];
     let tvmazeSearchUnavailable=false;
     const tvmazePoster='https://static.tvmaze.com/uploads/images/medium_portrait/1/90021.jpg';
-    await page.route(tvmazePoster,route=>route.fulfill({contentType:'image/webp',body:posterImage,headers:{'access-control-allow-origin':'*'}}));
+    await page.route('https://static.tvmaze.com/uploads/images/medium_portrait/1/**',route=>{
+      const url=route.request().url();
+      const body=url.endsWith('/90022.jpg')?heroImage:url.endsWith('/90023.jpg')?movieImage:url.endsWith('/90024.jpg')?episodeImage:posterImage;
+      return route.fulfill({contentType:'image/webp',body,headers:{'access-control-allow-origin':'*'}});
+    });
     await page.route('https://api.tvmaze.com/**',route=>{
       const url=new URL(route.request().url());
       tvmazeRequests.push(url.pathname);
@@ -422,8 +426,9 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       // reproduce grid intrinsic-width expansion or test navigation arrows.
       const fillers=Array.from({length:24},(_,i)=>({...show,id:100+i,name:'TVmaze drama fixture '+String(i+1).padStart(2,'0'),type:'Scripted',status:i%2===0?'Ended':'Running',rating:{average:5+i/10},language:'Korean',genres:['Drama','Romance'],network:{country:{code:'KR'}},externals:{imdb:'tt'+(90100+i)}}));
       if(url.pathname==='/shows')return route.fulfill({json:[show,
-        {...show,id:22,name:'Korean drama fixture',type:'Scripted',language:'Korean',genres:['Drama','Romance'],network:{country:{code:'KR'}},externals:{imdb:'tt90022'}},
-        {...show,id:23,name:'Crime and thriller fixture',type:'Scripted',genres:['Crime','Thriller','Mystery','Action'],externals:{imdb:'tt90023'}},
+        {...show,id:22,name:'Korean drama fixture',type:'Scripted',language:'Korean',genres:['Drama','Romance'],network:{country:{code:'KR'}},rating:{average:9.2},summary:'<p>A synthetic drama synopsis for the editorial layout.</p>',image:{medium:tvmazePoster.replace('90021','90022')},externals:{imdb:'tt90022'}},
+        {...show,id:23,name:'Crime and thriller fixture',type:'Scripted',genres:['Crime','Thriller','Mystery','Action'],image:{medium:tvmazePoster.replace('90021','90023')},externals:{imdb:'tt90023'}},
+        {...show,id:24,name:'Fantasy fixture',type:'Scripted',genres:['Fantasy'],premiered:'2025-03-01',image:{medium:tvmazePoster.replace('90021','90024')},externals:{imdb:'tt90024'}},
         ...fillers
       ],headers:{'access-control-allow-origin':'*'}});
       const web=url.pathname==='/schedule/web';
@@ -605,7 +610,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-edge-to-edge-hero.png'),animations:'disabled'});
     const hubTabs=watch.locator('[data-ui="watch-hub-tabs"]');
     assert.equal(await hubTabs.getByRole('button',{name:'For you',exact:true}).getAttribute('aria-current'),'page');
-    assert.ok(await hubTabs.locator('button').evaluateAll(nodes=>nodes.every(node=>['transparent','rgba(0, 0, 0, 0)'].includes(getComputedStyle(node).backgroundColor)&&getComputedStyle(node).borderTopWidth==='0px')),'hub tabs are flat text actions');
+    assert.ok(await hubTabs.locator('button').evaluateAll(nodes=>nodes.every(node=>!['transparent','rgba(0, 0, 0, 0)'].includes(getComputedStyle(node).backgroundColor)&&getComputedStyle(node).borderRadius==='5px'&&['none','normal'].includes(getComputedStyle(node,'::after').content))),'hub tabs use filled compact selections, not underlines');
     await board.locator('[data-ui="watch-continue-shelf"]').getByRole('button',{name:'View all',exact:true}).click();
     await watch.locator('[data-watch-pane="continue"]').waitFor();
     await cachedResume.waitFor();
@@ -696,10 +701,52 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     }
     const discoverCallsStart=await page.evaluate(()=>window.__stremioFixture.calls.length);
     await watch.locator('.tsugi-watch-nav').getByRole('button',{name:'Discover',exact:true}).click();
-    await watch.getByRole('heading',{name:'Series hub',exact:true}).waitFor();
+    await watch.getByRole('heading',{name:'Discover',exact:true}).waitFor();
     assert.equal(await board.getAttribute('data-discovery-provider'),'tvmaze');
-    await assertWatchRailChrome('Search TVmaze series','Refresh schedules');
+    const discoverSearch=watch.locator('[data-ui="watch-discover-search"]').getByRole('button',{name:'Search TVmaze series',exact:true});
+    await discoverSearch.waitFor();
+    assert.equal(await discoverSearch.getAttribute('aria-haspopup'),'dialog');
+    assert.equal(await watch.locator('[data-ui="watch-rail-search"] button').count(),0,'Discover search lives in its breadcrumb toolbar');
+    await watch.locator('[data-ui="watch-rail-actions"]').getByRole('button',{name:'Refresh schedules',exact:true}).waitFor();
     const discovery=board.locator('[data-ui="series-discovery"]');
+    const bento=discovery.locator('[data-ui="watch-discover-bento"]');
+    await bento.locator('[data-lead]').waitFor();
+    const featureNames=await bento.locator('.tsugi-discover-feature h2').allTextContents();
+    assert.equal(featureNames.length,3,'three actual editorial discoveries');
+    assert.equal(new Set(featureNames).size,3);
+    const moods=discovery.locator('[data-ui="watch-discover-moods"]');
+    await moods.waitFor();
+    assert.equal(await moods.getByRole('button').count(),4);
+    const catalogue=discovery.locator('[data-ui="watch-discover-catalogue"]');
+    const landscape=catalogue.locator('[data-ui="watch-discover-tile"]');
+    await landscape.first().waitFor();
+    assert.equal(await catalogue.locator('[data-layout="wide"]').count(),1);
+    for(const feature of await bento.locator('.tsugi-discover-feature').all())await assertArtwork(feature);
+    await watch.evaluate(node=>node.scrollTo({top:0,behavior:'instant'}));
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-discover-editorial.png'),animations:'disabled'});
+    await catalogue.scrollIntoViewIfNeeded();
+    await assertArtwork(landscape.first());
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-discover-landscape.png'),animations:'disabled'});
+    await moods.getByRole('button',{name:/A quiet moment/}).click();
+    await catalogue.getByRole('button',{name:'Drama',exact:true}).waitFor();
+    assert.equal(await catalogue.getByRole('button',{name:'Drama',exact:true}).getAttribute('aria-pressed'),'true');
+    assert.equal(await bento.count(),0,'mood opens its real filtered catalogue');
+    await catalogue.getByRole('button',{name:'Clear filters',exact:true}).click();
+    await bento.waitFor();
+    await catalogue.getByRole('button',{name:'Posters',exact:true}).click();
+    await catalogue.locator('[data-ui="poster-card"]').first().waitFor();
+    const firstCount=await catalogue.locator('[data-ui="poster-card"]').count();
+    await catalogue.getByRole('button',{name:'Load more series',exact:true}).click();
+    assert.ok(await catalogue.locator('[data-ui="poster-card"]').count()>firstCount,'more entries available beyond the initial grid');
+    await assertArtwork(catalogue.locator('[data-ui="poster-card"]').first());
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-discover-posters.png'),animations:'disabled'});
+    await page.setViewportSize({width:720,height:900});
+    await catalogue.getByRole('button',{name:'Landscape',exact:true}).click();
+    await bento.scrollIntoViewIfNeeded();
+    assert.ok(await bento.evaluate(node=>node.getBoundingClientRect().right<=window.innerWidth+1),'editorial grid fits compact viewport');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-discover-editorial-compact.png'),animations:'disabled'});
+    await page.setViewportSize({width:1600,height:900});
+    await catalogue.getByRole('button',{name:'Genre shelves',exact:true}).click();
     const feeds=discovery.locator('[data-ui="series-discovery-feed"]');
     for(const feed of ['streaming-today','streaming-tomorrow','broadcast-us','broadcast-gb','broadcast-ca','broadcast-au']){
       const row=discovery.locator('[data-ui="series-discovery-feed"][data-feed="'+feed+'"]');
@@ -804,8 +851,13 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await discovery.locator('[data-category="crime"]').getByRole('button',{name:'Crime and thriller fixture',exact:true}).waitFor();
     await discovery.locator('[data-category="thriller"]').getByRole('button',{name:'Crime and thriller fixture',exact:true}).waitFor();
     assert.ok(tvmazeRequests.includes('/schedule')&&tvmazeRequests.includes('/schedule/web')&&tvmazeRequests.includes('/shows'));
-    await watch.locator('[data-ui="watch-rail-search"]').getByRole('button',{name:'Search TVmaze series',exact:true}).click();
+    await discoverSearch.click();
     const tvmazeSearch=board.getByRole('searchbox',{name:'Search TVmaze series',exact:true});
+    await tvmazeSearch.waitFor();
+    await page.keyboard.press('Escape');
+    await tvmazeSearch.waitFor({state:'hidden'});
+    await page.keyboard.press('Control+k');
+    await tvmazeSearch.waitFor();
     tvmazeSearchUnavailable=true;
     await tvmazeSearch.fill('provider unavailable fixture');
     await board.locator('[data-ui="tvmaze-search-unavailable"]').waitFor();
