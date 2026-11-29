@@ -69,7 +69,7 @@ describe('Watch catalogue search',()=>{
   });
 });
 
-import { normalizeWatchHomeLayout,moveWatchHomeSection,toggleWatchHomeSection } from '../src/lib/hosts/shell/watch-home-layout';
+import { normalizeWatchHomeLayout,moveWatchHomeSection,toggleWatchHomeSection,readWatchHomeLayout,writeWatchHomeLayout } from '../src/lib/hosts/shell/watch-home-layout';
 import { parseTmdbPopular } from '../src/lib/hosts/shell/stremio';
 
 describe('Independent Watch Home layout and TMDB feeds',()=>{
@@ -82,6 +82,31 @@ describe('Independent Watch Home layout and TMDB feeds',()=>{
     expect(moveWatchHomeSection(initial,'resume',-1)).toBe(initial);
     expect(toggleWatchHomeSection(restored,'movie').hidden).toEqual([]);
     expect(normalizeWatchHomeLayout({order:[],hidden:null,hero:0})).toEqual(initial);
+  });
+  it('persists layouts independently across profile reads and removes only the retired profile',()=>{
+    const values=new Map<string,string>();
+    vi.stubGlobal('localStorage',{
+      getItem:(key:string)=>values.get(key)??null,
+      setItem:(key:string,value:string)=>values.set(key,value),
+      removeItem:(key:string)=>values.delete(key),
+    });
+    try{
+      const defaults=normalizeWatchHomeLayout(null);
+      const changed=toggleWatchHomeSection(moveWatchHomeSection({...defaults,hero:false},'series',-1),'movie');
+      writeWatchHomeLayout(1,changed);
+      expect(readWatchHomeLayout(1)).toEqual(changed);
+      expect(readWatchHomeLayout(2)).toEqual(defaults);
+      const other=toggleWatchHomeSection(defaults,'resume');
+      writeWatchHomeLayout(2,other);
+      expect(readWatchHomeLayout(1)).toEqual(changed);
+      expect(readWatchHomeLayout(2)).toEqual(other);
+      writeWatchHomeLayout(1,null);
+      expect(readWatchHomeLayout(1)).toEqual(defaults);
+      expect(readWatchHomeLayout(2)).toEqual(other);
+      values.set('tsugi-watch-home-layout-v1:2','invalid JSON');
+      expect(readWatchHomeLayout(2)).toEqual(defaults);
+      expect(()=>writeWatchHomeLayout(0,changed)).toThrow();
+    }finally{vi.unstubAllGlobals();}
   });
   it('keeps genuine TMDB landscape results in provider order, excluding invalid or duplicate items',()=>{
     const movie={id:'tmdb:movie:42',mediaType:'movie',name:'Film',background:'https://image.tmdb.org/t/p/w1280/film.jpg'};

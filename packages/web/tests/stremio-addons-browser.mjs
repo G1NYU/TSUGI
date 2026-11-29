@@ -270,8 +270,8 @@ export function installStremioFixture(initializeStartup=true){
       case 'tmdb-popular':{
         if(f.tmdbPopularUnavailable)return emit(null,'tmdb-network');
         const movie=a.mediaType==='movie';
-        const ids=movie?[90008,90022]:[90025,90021];
-        const names=movie?['Fixture franchise sequel','Spotlight movie fixture']:['Related fixture series','Spotlight series fixture'];
+        const ids=movie?[90008,90022,90060,90061]:[90025,90021,90062,90063];
+        const names=movie?['Fixture franchise sequel','Spotlight movie fixture','Spotlight movie three','Spotlight movie four']:['Related fixture series','Spotlight series fixture','Spotlight series three','Spotlight series four'];
         return reply({mediaType:a.mediaType,items:f.boardFixture?ids.map((id,index)=>({id:'tmdb:'+(movie?'movie':'tv')+':'+id,mediaType:a.mediaType,name:names[index],background:'https://image.tmdb.org/t/p/w1280/spotlight-'+id+'.jpg',releaseInfo:'2025'})):[]});
       }
       case 'tmdb-search':return reply({items:f.boardFixture&&a.query.toLowerCase()==='family guy'?[
@@ -429,7 +429,9 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       const url=route.request().url();
       if(url===missingResumePoster){missingResumeRequests++;return route.fulfill({status:404,headers:{'access-control-allow-origin':'*'},body:''});}
       if(url===availableResumePoster)availableResumeRequests++;
-      const body=url.includes('episode')?episodeImage:url.includes('/w1280/')||url.includes('/w780/')?heroImage:url.includes('film')||url.includes('cinema')?movieImage:posterImage;
+      const spotlightId=/spotlight-([0-9]+)\.jpg$/.exec(url)?.[1];
+      const spotlightImages=[heroImage,movieImage,episodeImage,posterImage];
+      const body=spotlightId?spotlightImages[Number(spotlightId)%spotlightImages.length]:url.includes('episode')?episodeImage:url.includes('/w1280/')||url.includes('/w780/')?heroImage:url.includes('film')||url.includes('cinema')?movieImage:posterImage;
       return route.fulfill({contentType:'image/webp',body,headers:{'access-control-allow-origin':'*'}});
     });
     await page.route('https://images.metahub.space/background/**',route=>{
@@ -657,7 +659,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     const seriesSpotlight=board.locator('[data-home-spotlight="series"]');
     await movieSpotlight.getByRole('button',{name:'Fixture franchise sequel',exact:true}).waitFor();
     await seriesSpotlight.getByRole('button',{name:'Related fixture series',exact:true}).waitFor();
-    assert.equal(await movieSpotlight.locator('[data-ui="poster-card"][data-shape="landscape"]').count(),2);
+    assert.equal(await movieSpotlight.locator('[data-ui="poster-card"][data-shape="landscape"]').count(),4);
     assert.equal(await film.getAttribute('data-shape'),'poster','addon catalogue artwork retains portrait shape');
     assert.ok(await movieSpotlight.evaluate(node=>{
       const cards=node.querySelectorAll('[data-ui="media-row-item"]');
@@ -683,12 +685,55 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     assert.equal(await hero.count(),0);
     await film.waitFor();
     await customize.click();
+    await page.setViewportSize({width:720,height:900});
+    await customization.scrollIntoViewIfNeeded();
+    assert.ok(await customization.evaluate(node=>{
+      const r=node.getBoundingClientRect();
+      return r.left>=0&&r.right<=window.innerWidth+1&&node.scrollWidth<=node.clientWidth+2;
+    }),'Home layout controls fit a compact window');
+    const movieToggle=customization.getByRole('checkbox',{name:'Popular movies',exact:true});
+    await movieToggle.focus();
+    await movieToggle.press('Space');
+    assert.equal(await movieToggle.isChecked(),true,'Home customization is keyboard operable');
+    await movieToggle.press('Space');
+    assert.equal(await movieToggle.isChecked(),false);
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-home-customize-compact.png'),animations:'disabled'});
     await customization.getByRole('button',{name:'Restore default layout',exact:true}).click();
     await customize.click();
+    await page.setViewportSize({width:1600,height:900});
     await movieSpotlight.getByRole('button',{name:'Fixture franchise sequel',exact:true}).waitFor();
     await seriesSpotlight.getByRole('button',{name:'Related fixture series',exact:true}).waitFor();
     await hero.waitFor();
-    if(screenshotDir){await movieSpotlight.scrollIntoViewIfNeeded();await page.screenshot({path:join(screenshotDir,'watch-home-tmdb-spotlight.png'),animations:'disabled'});}
+    for(const width of [1600,1024,720]){
+      await page.setViewportSize({width,height:900});
+      const nav=movieSpotlight.locator('[data-ui="media-row-nav"]');
+      const previous=nav.getByRole('button',{name:'Previous',exact:true});
+      const next=nav.getByRole('button',{name:'Next',exact:true});
+      await nav.waitFor({state:'visible'});
+      await nav.scrollIntoViewIfNeeded();
+      // Bring the carousel to its start after any resize-preserved position.
+      for(let step=0;step<5&&await previous.isEnabled();step++)await previous.click();
+      await page.waitForFunction(el=>el.disabled,await previous.elementHandle());
+      await page.waitForFunction(el=>{
+        const transform=getComputedStyle(el).transform;
+        return transform==='none'||Math.abs(new DOMMatrixReadOnly(transform).m41)<.5;
+      },await movieSpotlight.locator('.UI-Carousel__innerContent').elementHandle());
+      assert.equal(await next.isEnabled(),true,'overflowing TMDB row exposes Next at '+width);
+      const geometry=await movieSpotlight.evaluate(el=>{
+        const row=el.querySelector('[data-ui="media-row"]').getBoundingClientRect(),nav=el.querySelector('[data-ui="media-row-nav"]').getBoundingClientRect();
+        return {left:row.left,right:row.right,navLeft:nav.left,navRight:nav.right,screen:window.innerWidth};
+      });
+      assert.ok(geometry.left>=0&&geometry.right<=geometry.screen+2&&geometry.navLeft>=geometry.left-2&&geometry.navRight<=geometry.right+2,'TMDB row navigation stays inside the workspace: '+JSON.stringify(geometry));
+      const first=movieSpotlight.locator('[data-ui="media-row-item"]').first();
+      const start=await first.evaluate(node=>node.getBoundingClientRect().left);
+      await next.click();
+      await page.waitForFunction(({node,start})=>node.getBoundingClientRect().left<start-20,{node:await first.elementHandle(),start});
+      await previous.click();
+      await page.waitForFunction(({node,start})=>Math.abs(node.getBoundingClientRect().left-start)<2,{node:await first.elementHandle(),start});
+      if(screenshotDir){await movieSpotlight.scrollIntoViewIfNeeded();await page.screenshot({path:join(screenshotDir,width===1600?'watch-home-tmdb-spotlight.png':'watch-home-tmdb-'+width+'.png'),animations:'disabled'});}
+      console.log('PASS: TMDB spotlight navigation at '+width+'px');
+    }
+    await page.setViewportSize({width:1600,height:900});
     console.log('PASS: independent TMDB landscape spotlights, profile layout reorder/hide/restore and ordinary addon posters.');
     await homeFilters.getByRole('button',{name:'Movies',exact:true}).click();
     await film.waitFor();
