@@ -384,10 +384,24 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     const movieImage=await readFile(new URL('../public/design/shared/hero-train.webp',import.meta.url));
     async function assertArtwork(card){
       await card.scrollIntoViewIfNeeded();
-      const image=card.locator('img[src]:not([src=""])');
-      await image.waitFor({state:'visible'});
-      assert.ok(await image.evaluate(async el=>{await el.decode();return el.naturalWidth>0&&el.naturalHeight>0;}),'actual artwork decodes');
-      await page.waitForFunction(el=>Number(getComputedStyle(el).opacity)>=0.95,await image.elementHandle());
+      // Artwork may paint a decoded ImageBitmap on a canvas before its
+      // resized image is encoded. Test actual pixels, not the DOM tag.
+      const handle=await card.elementHandle();
+      try{
+        await page.waitForFunction(async node=>{
+          for(const el of node.querySelectorAll('img[src]:not([src=""]),canvas[data-ui="artwork"]')){
+            const bounds=el.getBoundingClientRect(),style=getComputedStyle(el);
+            if(!bounds.width||!bounds.height||style.visibility==='hidden'||Number(style.opacity)<.95)continue;
+            if(el instanceof HTMLImageElement){
+              if(el.complete&&el.naturalWidth>0&&el.naturalHeight>0){try{await el.decode();return true;}catch{}}
+            }else if(el instanceof HTMLCanvasElement&&el.width>0&&el.height>0){
+              const ctx=el.getContext('2d');
+              if(ctx&&[.25,.5,.75].some(f=>ctx.getImageData(Math.floor((el.width-1)*f),Math.floor((el.height-1)*f),1,1).data[3]>0))return true;
+            }
+          }
+          return false;
+        },handle);
+      }finally{await handle.dispose();}
     }
     const discoveryPoster='https://cdn.myanimelist.net/images/anime/1/90004.jpg';
     const missingDiscoveryPoster='https://cdn.myanimelist.net/images/anime/1/90004l.webp';

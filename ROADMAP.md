@@ -32,7 +32,7 @@ Reference: maintainer's interactive `tsugi-series-hub.html`. Retain existing TSU
 - [ ] H5 Diagnose unreliable native YouTube and browser fallback playback, including resolution/load failures, rapid switching, retry and provider session limits. Record actual live measurements separately from fixture results; do not bypass provider authentication or restrictions.
 - [ ] H6 Listening spirit: LAST, present cute anime-girl mascot candidates for maintainer approval before changing the bundled art; preserve reactive behavior, motion/privacy preferences and custom image option.
 
-Retain G2–G6 and previous maintenance fixes; H1–H5 are additive. No package or publication without a new request.
+Maintainer authorized continuing after the sidebar correction. H5 initial source corrections: bounded native startup, one same-session retry only for classified transient network failures before decoding, verified-only replay, coordinated UI watchdog. Actual live playback measurements remain required. Retain G2–G6 and previous maintenance fixes; H1–H5 are additive. No package or publication without a new request.
 
 ### Execution checklist
 

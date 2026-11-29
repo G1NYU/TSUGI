@@ -70,3 +70,7 @@ mpv callback. Physical acceptance compares first audio, replay, next-track and
 export behavior on the user's actual connection. Record extraction, first-byte,
 first-audio and transfer-completion times separately; do not present a successful
 metadata lookup or a synthetic fixture as an end-to-end speed measurement.
+
+## Startup reliability follow-up
+
+Windows YouTube startup allows at most 60 seconds for initial audio, with one restart of the same public target in the same explicitly selected session for a classified transient connection/server failure before decoding. Refusals, rate limits, sign-in/verification, unknown failures, partial decoded streams and session changes are not retried automatically. The web watchdog allows the native initial-byte and decoder-open deadlines to return their safe diagnostic. Replay is admitted only after verified transfer completion; a cancelled or incomplete progressive buffer cannot be reused. These changes retain the native streaming transport and existing export/session policy. This is a source-level reliability correction, not proof that live provider failures or startup latency have been resolved.

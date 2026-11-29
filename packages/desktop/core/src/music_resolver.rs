@@ -342,6 +342,8 @@ fn read_audio(reader: impl Read, limit: u64, received: &AtomicU64) -> Result<Vec
     Ok(bytes)
 }
 
+pub(crate) const TRANSIENT_YOUTUBE_NETWORK: &str = "Temporary YouTube network failure. Retry the track.";
+
 fn classify_error(stderr: &[u8], firefox: bool) -> &'static str {
     let error = String::from_utf8_lossy(stderr).to_ascii_lowercase();
     // A client warning can precede a different terminal failure. Prefer yt-dlp's
@@ -371,6 +373,11 @@ fn classify_error(stderr: &[u8], firefox: bool) -> &'static str {
         "YouTube refused access to this stream (HTTP 403)."
     } else if http_status("429") {
         "YouTube is rate limiting playback (HTTP 429)."
+    } else if ["500", "502", "503", "504"].iter().any(|code| http_status(code))
+        || ["connection reset by peer", "connection timed out", "read timed out", "remote end closed connection without response", "temporary failure in name resolution"]
+            .iter().any(|reason| error.contains(reason))
+    {
+        TRANSIENT_YOUTUBE_NETWORK
     } else {
         "The bundled music transport could not complete the audio transfer."
     }
@@ -1138,6 +1145,17 @@ mod tests {
         assert!(read_audio(&b"abcdef"[..], 5, &count).is_err());
         assert!(count.load(Ordering::Relaxed) <= 5);
     }
+    #[test]
+    fn transient_network_diagnostics_do_not_retry_provider_refusals() {
+        for reason in ["HTTP Error 503: Service Unavailable", "Connection reset by peer", "Read timed out"] {
+            assert_eq!(classify_error(format!("ERROR: {reason}").as_bytes(), false), TRANSIENT_YOUTUBE_NETWORK);
+        }
+        for reason in ["HTTP Error 403: Forbidden", "HTTP Error 429: Too Many Requests", "Sign in to confirm you are not a bot", "Private video", "Unsupported format"] {
+            assert_ne!(classify_error(format!("ERROR: {reason}").as_bytes(), false), TRANSIENT_YOUTUBE_NETWORK);
+        }
+        assert_ne!(classify_error(b"WARNING: Read timed out\nERROR: HTTP Error 403: Forbidden", false), TRANSIENT_YOUTUBE_NETWORK);
+    }
+
     #[test]
     fn errors_never_include_raw_provider_output() {
         assert_eq!(

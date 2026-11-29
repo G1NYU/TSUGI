@@ -607,7 +607,10 @@ export function MusicPage({
           setResolving(false);
           setPaused(true);
           setPlayError(t`Native music playback timed out.`);
-        }, source.kind === 'soundcloud' ? 125_000 : 50_000);
+        // Windows bounds initial YouTube bytes at 60s and decoder opening
+        // at another 20s. Let native diagnostics arrive before the UI watchdog
+        // cancels the request; other platforms keep their original deadline.
+        }, source.kind === 'soundcloud' ? 125_000 : bridge.platform === 'windows' ? 95_000 : 50_000);
         nativeAudio.current = { request: id, sourceId: source.id, track, recorded: false, timer };
         bridge.send({ type: 'music-audio-load', request: id, url: stream.url, volume: volumeRef.current });
       } else {

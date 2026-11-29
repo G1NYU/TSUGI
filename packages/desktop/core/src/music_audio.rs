@@ -401,6 +401,16 @@ struct Pending {
     transfer: Transfer,
     started: Instant,
     decoding: bool,
+    startup_retries: u8,
+}
+
+// Startup is bounded separately from the full transfer. Only the same public
+// YouTube target/session can be retried, before any decoder was started.
+const YOUTUBE_STARTUP_LIMIT: Duration = Duration::from_secs(60);
+fn retry_youtube_start(url: &str, decoding: bool, retries: u8, elapsed: Duration, message: &str) -> bool {
+    crate::music_resolver::is_target(url)
+        && !decoding && retries == 0 && elapsed < Duration::from_secs(45)
+        && message == crate::music_resolver::TRANSIENT_YOUTUBE_NETWORK
 }
 
 // A single, short-lived, in-memory buffer. No signed URLs, disk cache or
@@ -416,6 +426,7 @@ impl Replay {
         self.url == url
             && crate::music_resolver::is_playback_target(url)
             && now.saturating_duration_since(self.stored) < REPLAY_TTL
+            && self.source.transfer_verified()
             && self.source.failure().is_none()
     }
 }
@@ -531,6 +542,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                                 transfer,
                                 started,
                                 decoding: false,
+                                startup_retries: 0,
                             });
                         }
                         Err(message) => fail(emit, &request, message),
@@ -667,14 +679,36 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                     if session.as_ref().is_some_and(|player| player.request == item.request) { session.take(); }
                     replay = None;
                     prefetch = None;
-                    fail(emit, &item.request, message);
+                    let retry = youtube_session == crate::music_resolver::session_revision()
+                        && retry_youtube_start(&item.url, item.decoding, item.startup_retries, item.started.elapsed(), message);
+                    if retry {
+                        // Drop the failed transfer first. Never keep its partial
+                        // bytes or retry a refusal using a different session.
+                        drop(item.transfer);
+                        match Transfer::start(&item.url) {
+                            Ok(transfer) => {
+                                log::info!("native music: retrying transient initial network failure");
+                                pending = Some(Pending {
+                                    request: item.request, url: item.url, volume: item.volume,
+                                    transfer, started: item.started, decoding: false, startup_retries: 1,
+                                });
+                            }
+                            Err(error) => fail(emit, &item.request, error),
+                        }
+                    } else { fail(emit, &item.request, message); }
                 },
             }
         }
+        if pending.as_ref().is_some_and(|item| crate::music_resolver::is_target(&item.url)
+            && !item.decoding && item.started.elapsed() >= YOUTUBE_STARTUP_LIMIT)
+            && let Some(item) = pending.take()
+        {
+            fail(emit, &item.request, "YouTube Music timed out waiting for initial audio. Retry the track.");
+        }
         if let Some(player) = &mut session {
             let alive = player.update(emit);
-            if alive && player.timing_reported && !player.cache_recorded && player.failure.is_none()
-                && player.source.failure().is_none()
+            if (alive || player.finished) && player.timing_reported && !player.cache_recorded && player.failure.is_none()
+                && player.source.transfer_verified() && player.source.failure().is_none()
                 && let Some(url) = &player.cache_key
             {
                 replay = Some(Replay { url: url.clone(), source: player.source.clone(), stored: Instant::now() });
@@ -872,6 +906,39 @@ mod tests {
         assert!(!replay.usable("https://www.youtube.com/watch?v=abcdefghijl", now));
         assert!(!replay.usable(url, now + REPLAY_TTL));
         assert!(!replay.usable("file:///test", now));
+    }
+
+    #[test]
+    fn replay_requires_a_verified_complete_transfer() {
+        let now = Instant::now();
+        let url = "https://www.youtube.com/watch?v=abcdefghijk";
+        let audio = crate::music_resolver::ProgressiveAudio::new();
+        audio.append(b"test audio").unwrap();
+        let source = Source::from_progressive(audio.clone());
+        let replay = Replay { url: url.into(), source, stored: now };
+        assert!(!replay.usable(url, now));
+        audio.finish(None);
+        assert!(replay.usable(url, now));
+        let failed = crate::music_resolver::ProgressiveAudio::new();
+        failed.append(b"partial audio").unwrap();
+        failed.finish(Some("failed"));
+        let replay = Replay { url: url.into(), source: Source::from_progressive(failed), stored: now };
+        assert!(!replay.usable(url, now));
+    }
+
+    #[test]
+    fn startup_retry_is_bounded_and_excludes_refusals_and_active_decoders() {
+        let url = "https://www.youtube.com/watch?v=abcdefghijk";
+        let transient = crate::music_resolver::TRANSIENT_YOUTUBE_NETWORK;
+        let elapsed = Duration::from_secs(3);
+        assert!(retry_youtube_start(url, false, 0, elapsed, transient));
+        assert!(!retry_youtube_start(url, true, 0, elapsed, transient));
+        assert!(!retry_youtube_start(url, false, 1, elapsed, transient));
+        assert!(!retry_youtube_start(url, false, 0, Duration::from_secs(45), transient));
+        assert!(!retry_youtube_start("https://soundcloud.com/example/track", false, 0, elapsed, transient));
+        for message in ["YouTube refused access to this stream (HTTP 403).", "YouTube is rate limiting playback (HTTP 429).", "YouTube requires verification.", "cancelled"] {
+            assert!(!retry_youtube_start(url, false, 0, elapsed, message));
+        }
     }
 
     #[test]
