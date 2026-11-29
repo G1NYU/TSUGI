@@ -391,7 +391,8 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       }
     }catch(reason){if(mounted.current&&streamRequest.current===request){setStreamPending(null);setError(feedback(reason));}}
   }
-  async function resolveMetadata(item:Title,preferredSourceId?:number,allowMapping=true,current?:()=>boolean):Promise<{item:Title;metadata:AddonMetadata|null}>{
+  type ResolvedTitle={item:Title;metadata:AddonMetadata|null};
+  async function resolveMetadata(item:Title,preferredSourceId?:number,allowMapping=true,current?:()=>boolean,onPlayable?:(resolved:ResolvedTitle)=>void):Promise<ResolvedTitle>{
     const live=current??(()=>mounted.current);
     const passive=!!current;
     if(profileId===undefined||!live())return {item,metadata:null};
@@ -408,6 +409,12 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       }catch{/* Addon metadata remains usable. */}
       if(!live())return {item,metadata:null};
     }
+    // A movie's verified title ID is its default video ID in the Stremio
+    // contract. TMDB-origin films need neither cast/credits nor addon meta
+    // before requesting compatible streams. Keep both explicit identities.
+    if(passive&&isWatchMovie(item.mediaType)){
+      return {item:item.imdbId?{...item,id:item.imdbId}:item,metadata:null};
+    }
     const candidates=sources.filter(source=>source.enabled&&source.manifest.resources.includes('meta'));
     candidates.sort((a,b)=>Number(b.sourceId===preferredSourceId)-Number(a.sourceId===preferredSourceId));
     async function lookup(target:Title,publicSource:boolean,alternate=false){
@@ -416,8 +423,11 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       const ordered=alternate&&publicSource?[0,...ids]:[...ids,...(publicSource?[0]:[])];
       async function read(sourceId:number){
         if(!live())return null;
-        try{return await loadAddonMetadata(profileId!,sourceId,target.mediaType,target.id,passive);}
-        catch{return null;}
+        try{
+          const next=await loadAddonMetadata(profileId!,sourceId,target.mediaType,target.id,passive);
+          if(live()&&next.videos.length)onPlayable?.({item:target,metadata:next});
+          return next;
+        }catch{return null;}
       }
       // Preserve existing provider priority, but overlap independent exact
       // reads in small waves for TMDB-origin titles. No stream capabilities
@@ -445,7 +455,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     }
     const publicSource=(id:string)=>/^tt[0-9]{1,12}$/.test(id)||/^kitsu:[1-9][0-9]{0,9}$/.test(id);
     const hasStreams=sources.some(source=>source.enabled&&source.manifest.resources.includes('stream'));
-    const firstRoute=passive&&hasStreams?titleIdentityRoutes(item,null)[0]:undefined;
+    const firstRoute=passive?titleIdentityRoutes(item,null)[0]:undefined;
     const firstAlias=firstRoute?{...item,id:firstRoute.videoId,mediaType:firstRoute.mediaType}:undefined;
     const [exact,firstResult]=await Promise.all([
       lookup(item,publicSource(item.id)),
@@ -455,7 +465,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     let target=item,combined=exact;
     // Resolve at most three explicit alternate title identities. The
     // metadata lookup must succeed before an episode alias can be attached.
-    if(hasStreams){
+    if(hasStreams||passive){
       for(const route of titleIdentityRoutes(item,exact).slice(0,3)){
         if(!live())break;
         const alias={...item,id:route.videoId,mediaType:route.mediaType};
@@ -511,8 +521,23 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     // token discards late replies after Close, another title or profile change.
     const request={};titleRequest.current=request;setTmdbSelectionId(item.id);setTitleLoading(true);setError('');setNotice('');
     const live=()=>mounted.current&&titleRequest.current===request;
-    try{const resolved=await resolveMetadata(item,preferredSourceId,true,live);if(live())applyResolved(resolved);}
-    catch(reason){if(live())setError(feedback(reason));}
+    let primary:ResolvedTitle|undefined;
+    function publish(resolved:ResolvedTitle){
+      if(!live())return;
+      if(!primary){
+        primary=resolved;applyResolved(resolved);setTitleLoading(false);
+      }else if(primary.metadata&&resolved.metadata){
+        // Retain the visible title and exact primary episode IDs; additional
+        // providers contribute only verified alternate routes and display data.
+        const metadata=mergeAliasMetadata(primary.metadata,resolved.metadata);
+        primary={...primary,metadata};setDetails(metadata);
+      }
+    }
+    try{
+      const resolved=await resolveMetadata(item,preferredSourceId,true,live,publish);
+      if(live())publish(resolved);
+    }
+    catch(reason){if(live()&&!primary)setError(feedback(reason));}
     finally{if(live()){titleRequest.current=null;setTitleLoading(false);}}
   }
   function openHistory(entry:WatchProgress){
@@ -529,6 +554,8 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   }
   async function readMetadata(item:Title,sourceId:number){
     if(flight.current||titleLoading||profileId===undefined)return;
+    // An explicit metadata source supersedes any automatic passive lookup.
+    titleRequest.current=null;
     // A metadata request invalidates native stream reviews even on failure.
     setOptions(null);setStreamGroups(null);
     await run(async()=>{

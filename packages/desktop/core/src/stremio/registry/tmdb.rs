@@ -2,7 +2,7 @@
 //! protected Watch profile; renderer responses never contain the key.
 use super::{Result,Value,json};
 use super::super::read_bounded;
-use std::time::Duration;
+use std::{sync::OnceLock,time::Duration};
 use url::Url;
 
 const LIMIT:usize=4*1024*1024;
@@ -16,7 +16,10 @@ fn valid_configuration(v:&Value)->bool{
 fn get(key:&str,path:&str,query:&[(&str,String)])->Result<Value>{
     let mut url=Url::parse(&format!("https://api.themoviedb.org/3/{path}")).map_err(|_|"tmdb-request")?;
     url.query_pairs_mut().append_pair("api_key",key).extend_pairs(query.iter().map(|(k,v)|(*k,v.as_str())));
-    let agent:ureq::Agent=ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(12))).max_redirects(0).http_status_as_error(false).build().into();
+    // Reuse connections to this fixed origin; the per-request API key remains
+    // in the protected native worker and no credentials are cached by us.
+    static AGENT:OnceLock<ureq::Agent>=OnceLock::new();
+    let agent=AGENT.get_or_init(||ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(12))).max_redirects(0).http_status_as_error(false).build().into());
     let response=agent.get(url.as_str()).header("Accept","application/json").call().map_err(|_|"tmdb-network")?;
     match response.status().as_u16(){
         200=>{},401|403=>return Err("tmdb-auth"),404=>return Err("tmdb-not-found"),429=>return Err("tmdb-rate"),_=>return Err("tmdb-request"),
