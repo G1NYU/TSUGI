@@ -5,7 +5,9 @@ type Item=CatalogPage['items'][number];
 export type SeriesFeed='streaming-today'|'streaming-tomorrow'|'broadcast-us'|'broadcast-gb'|'broadcast-ca'|'broadcast-au';
 export const seriesCategories=['korean-dramas','drama','crime','thriller','comedy','science-fiction','fantasy','romance','action','mystery','documentaries'] as const;
 export type SeriesCategory=typeof seriesCategories[number];
-type ShowRow={item:Item;genres:string[];country:string;language:string;kind:string;rating:number};
+type ShowRow={item:Item;genres:string[];country:string;language:string;kind:string;rating:number;status?:TvmazeStatus};
+export type TvmazeStatus='Running'|'Ended'|'To Be Determined'|'In Development';
+export type TvmazeGenreInfo={rating:number;status?:TvmazeStatus};
 type CategoryRows=Record<SeriesCategory,Item[]>;
 const origin='https://api.tvmaze.com';
 const limit=4*1024*1024;
@@ -40,7 +42,8 @@ function parseRows(value:unknown):ShowRow[]{
     const genres=Array.isArray(show.genres)?show.genres.filter((g):g is string=>typeof g==='string'&&g.length<=64):[];
     const score=object(show.rating).average;
     const rating=typeof score==='number'&&Number.isFinite(score)&&score>=0&&score<=10?score:0;
-    items.push({item:{id,imdbId:id,mediaType:'series',name,poster:art,releaseInfo:premiered},genres,country,language,kind:show.type,rating});
+    const status:TvmazeStatus|undefined=show.status==='Running'||show.status==='Ended'||show.status==='To Be Determined'||show.status==='In Development'?show.status:undefined;
+    items.push({item:{id,imdbId:id,mediaType:'series',name,poster:art,releaseInfo:premiered},genres,country,language,kind:show.type,rating,status});
   }
   return items;
 }
@@ -123,7 +126,7 @@ export async function loadTvmazeFeed(feed:SeriesFeed,signal:AbortSignal):Promise
 // Share one bounded sample of the TVmaze show index across every genre shelf.
 // The public API pages by show ID, not popularity. Spaced pages include older
 // and newer titles without downloading the complete database on app startup.
-export async function loadTvmazeCategories(signal:AbortSignal,now=new Date()):Promise<{rows:CategoryRows;partial:boolean}>{
+export async function loadTvmazeCategories(signal:AbortSignal,now=new Date()):Promise<{rows:CategoryRows;info:Record<string,TvmazeGenreInfo>;partial:boolean}>{
   const paths=[...Array.from({length:3},(_,i)=>'/schedule?'+new URLSearchParams({country:'KR',date:localDate(i,now)})),
     ...[0,1,2,10,30,60,100,160].map(page=>'/shows?page='+page)];
   const rows:ShowRow[]=[];let successes=0,partial=false;
@@ -133,7 +136,10 @@ export async function loadTvmazeCategories(signal:AbortSignal,now=new Date()):Pr
     catch{if(signal.aborted)throw new Error('tvmaze-aborted');partial=true;}
   }
   if(!successes)throw new Error('tvmaze-request');
-  return {rows:buildCategories(rows),partial};
+  const categories=buildCategories(rows),ids=new Set(Object.values(categories).flatMap(items=>items.map(item=>item.id)));
+  const info:Record<string,TvmazeGenreInfo>={};
+  for(const row of rows)if(ids.has(row.item.id))info[row.item.id]={rating:row.rating,status:row.status};
+  return {rows:categories,info,partial};
 }
 export async function searchTvmaze(query:string,signal:AbortSignal):Promise<Item[]>{
   const q=query.trim().slice(0,300);

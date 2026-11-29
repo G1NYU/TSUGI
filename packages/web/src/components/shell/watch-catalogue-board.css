@@ -170,3 +170,32 @@
 .tsugi-watch-board .tsugi-watch-featured-art::after{background:linear-gradient(180deg,var(--tsugi-canvas) 0%,color-mix(in srgb,var(--tsugi-canvas) 48%,transparent) 18%,transparent 45%),linear-gradient(0deg,var(--tsugi-canvas),transparent 55%),linear-gradient(90deg,var(--tsugi-canvas),color-mix(in srgb,var(--tsugi-canvas) 62%,transparent) 40%,transparent 90%)}
 [dir='rtl'] .tsugi-watch-board .tsugi-watch-featured-art::after{background:linear-gradient(180deg,var(--tsugi-canvas) 0%,color-mix(in srgb,var(--tsugi-canvas) 48%,transparent) 18%,transparent 45%),linear-gradient(0deg,var(--tsugi-canvas),transparent 55%),linear-gradient(270deg,var(--tsugi-canvas),color-mix(in srgb,var(--tsugi-canvas) 62%,transparent) 40%,transparent 90%)}
 
+
+/* Series-hub composition. Keep the established palette, fonts and media
+ * primitives: navigation is text with an accent underline, never a filled tile. */
+.tsugi-watch-text-tabs{display:flex;align-items:center;flex-wrap:wrap;gap:8px 24px;min-width:0}
+.tsugi-watch-text-tabs button,.tsugi-watch-text-action{display:inline-flex;align-items:center;gap:7px;background:transparent;border:0;color:var(--tsugi-muted);font:inherit;font-weight:600;padding:10px 0;min-height:36px;text-align:start}
+.tsugi-watch-text-tabs button{position:relative}
+.tsugi-watch-text-tabs button:is([aria-current='page'],[aria-pressed='true']){color:var(--tsugi-ink)}
+.tsugi-watch-text-tabs button:is([aria-current='page'],[aria-pressed='true'])::after{content:'';position:absolute;inset-inline:0;bottom:2px;height:2px;background:var(--tsugi-accent)}
+.tsugi-watch-text-tabs button:hover,.tsugi-watch-text-action:hover{color:var(--tsugi-accent)}
+.tsugi-watch-text-tabs button:disabled,.tsugi-watch-text-action:disabled{opacity:.55;cursor:not-allowed}
+.tsugi-watch-text-tabs button:focus-visible,.tsugi-watch-text-action:focus-visible{outline:2px solid var(--tsugi-focus);outline-offset:3px}
+.tsugi-watch-text-action svg{width:16px;height:16px;flex:none}
+.tsugi-watch-discover-tools{display:grid;gap:16px;min-width:0}
+.tsugi-watch-filter-row,.tsugi-watch-filter-controls{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.tsugi-watch-discover-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,154px),1fr));gap:24px 16px;align-items:start;min-width:0}
+.tsugi-watch-calendar-heading{margin-block-end:12px}
+.tsugi-watch-calendar-list{display:grid;gap:10px;min-width:0}
+.tsugi-watch-calendar-row{display:grid;grid-template-columns:56px minmax(0,1fr) auto;align-items:center;gap:16px;min-width:0;padding:5px 0;text-align:start;background:transparent;color:var(--tsugi-ink);border:0}
+.tsugi-watch-calendar-art{position:relative;display:block;aspect-ratio:2/3;overflow:hidden;border-radius:var(--tsugi-radius-art);background:var(--tsugi-canvas)}
+.tsugi-watch-calendar-row strong,.tsugi-watch-calendar-row small{display:block;overflow-wrap:anywhere}
+.tsugi-watch-calendar-row:hover strong{color:var(--tsugi-accent)}
+.tsugi-watch-featured-index{font-size:12px;font-variant-numeric:tabular-nums;color:var(--tsugi-muted)}
+.tsugi-watch-featured{flex-direction:column;align-items:stretch;justify-content:flex-end;gap:16px}
+.tsugi-watch-featured-nav{align-self:flex-end;justify-content:flex-end;position:relative;z-index:1}
+.tsugi-watch-featured-nav>button{border:0;background:transparent;box-shadow:none}
+.tsugi-watch-featured-copy>small{font-weight:650;letter-spacing:.12em;text-transform:uppercase}
+.tsugi-watch-featured-copy h2{font-size:clamp(32px,4.5vw,66px);font-weight:750;line-height:1.05;letter-spacing:-.045em}
+.tsugi-watch-featured-copy>p{max-width:58ch;line-height:1.65}
+@media(max-width:760px){.tsugi-watch-text-tabs{gap:4px 16px}.tsugi-watch-featured-nav{align-self:flex-start;justify-content:flex-start}.tsugi-watch-discover-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,108px),1fr))}.tsugi-watch-calendar-row{gap:10px;grid-template-columns:44px minmax(0,1fr) auto}}

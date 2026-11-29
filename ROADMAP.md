@@ -13,6 +13,13 @@ This is additive to the existing A1–F5 roadmap, not a replacement or a request
 | G5 / E3 — Music live acceptance and cold-start performance | Three distinct Oto layouts passed automated checks and shipped; do not rebuild them. Preserve native YouTube/SoundCloud and ordinary Eclipse behavior. | Physical Windows visual acceptance; measure click-to-audio cold start, replay and next-track latency on supported live providers, then compare seek/rapid-switch and startup reliability before and after any optimization. Record provider, network/device conditions and timings; no unsupported performance claim. E4 supporter access remains deferred pending an approved integration path. |
 | G6 / A1 + A2 + C3 — Recovery, privacy and diagnostics | Scheduled backups, Cicada release notifications and reviewable support summary exist. | Recover mixed-media library after interrupted upgrade using disposable data; exact preview of redacted crash/log export and no automatic upload; app lock with safe local storage/relock/recovery and honest limits (UI access control, not file encryption). Keep release discovery separate from automatic install/rollback; do not claim either until actually implemented and tested. |
 
+### I — Streaming hub visual redesign (active priority, 2026-11-29)
+
+Reference: maintainer's interactive `tsugi-series-hub.html`. Retain existing TSUGI tokens, Interface typography, native window strip, filled glyphs, flat rail/settings and full-bleed cinematic heroes. Reference demo catalogue, hardcoded red palette, boxed rows and simulated playback/trackers are not production data or implementation requirements. Preserve real provider identities, existing playback/stream selection and profile isolation.
+- [ ] I1 Hub navigation and featured composition: unboxed text navigation, continue-watching view, genre discovery filters, dedicated real TVmaze release calendar.
+- [ ] I2 Title details: tabbed episode/cast/details/recommendation sections, unboxed progress/information summary, actual episode status/filter, existing episode/source flow.
+- [ ] I3 Verify web/Windows source and interactive browser fixtures; capture Home, Discover, calendar, title detail, cast and recommendation screens at wide/compact sizes for maintainer visual review. Keep H5 YouTube, outstanding H2 context-menu expansion and G-series work paused until this review. No new installer or release.
+
 ### Additional maintainer screenshots — 2026-11-29
 
 - [ ] H1 Move Close title directly after Play/Favorites/Queue in the detail action row; preserve browse focus and scroll, no floating or sidebar close. Suppress the active-profile selector chevron only, preserving native selection.
