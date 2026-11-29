@@ -191,11 +191,11 @@ export function PublicAnimeDiscovery({posterPattern,filmsOnly=false,seasonal=fal
   </div>;
   return <section className="tsugi-anime-public" data-ui="anime-public-discovery">
     {overview?<><div className="tsugi-anime-front-middle">
-      {overview.resume}
       <section className="tsugi-anime-air-zone"><header className="tsugi-discover-section-head"><h2><Trans>Airing now</Trans></h2><button type="button" className="tsugi-watch-text-action" onClick={overview.openSchedule}><Trans>Schedule</Trans><MovieGlyph name="forward"/></button></header>
         <button type="button" className="tsugi-anime-season-cover" onClick={overview.openSeasonal} disabled={busy}>{rows.airing?.[0]&&<div className="tsugi-anime-season-art"><Artwork src={watchPosterSources(rows.airing[0],posterPattern)} alt=""/></div>}<span><small><Trans>Seasonal anime</Trans></small><strong>{seasonLabel}</strong></span><MovieGlyph name="forward"/></button>
         {rows.airing?.length?<AiringRows items={rows.airing.slice(0,4)} {...shared}/>:<p className="tsugi-anime-empty" role="status">{errors.includes('airing')?<Trans>Public anime catalogue unavailable.</Trans>:rows.airing?<Trans>No airing titles returned.</Trans>:<Trans>Loading anime…</Trans>}</p>}
       </section>
+      {overview.resume}
     </div>
     <RankedAnime items={rows.popular??[]} onBrowse={overview.openDiscover} {...shared}/>
     {editorial.length>0&&<section className="tsugi-anime-editorial"><header className="tsugi-discover-section-head"><h2><Trans>Explore anime</Trans></h2><button type="button" className="tsugi-watch-text-action" onClick={overview.openDiscover}><Trans>View all</Trans><MovieGlyph name="forward"/></button></header><div className="tsugi-anime-editorial-grid" data-count={editorial.length}>{editorial.map((item,index)=><PublicFeature key={item.id} item={item} index={index} count={editorial.length} label={item.airing?t`Airing`:item.format??t`Anime`} {...shared}/>)}</div></section>}

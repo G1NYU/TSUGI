@@ -494,8 +494,9 @@
   margin-inline:calc(-1 * var(--chooser-inset));padding:8px var(--chooser-inset) 30px;
   border-radius:0;isolation:isolate;
 }
-.tsugi-watch-destinations .tsugi-watch-workspace-banner::before {
+:root[data-host='desktop'] .tsugi-watch-destinations .tsugi-watch-workspace-banner::before {
   inset:0 0 0 20%;background:linear-gradient(90deg,var(--tsugi-canvas),transparent 55%),linear-gradient(0deg,var(--tsugi-canvas),transparent 53%),var(--tsugi-watch-art) right 45%/cover;
+  filter:blur(3px);transform:scale(1.025);
 }
 .tsugi-watch-chooser-top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;min-height:46px}
 .tsugi-watch-chooser-top .tsugi-brand-wordmark{width:76px}
@@ -521,7 +522,9 @@
   border-color:var(--tsugi-accent);box-shadow:inset 0 -2px var(--tsugi-accent),0 12px 34px color-mix(in srgb,var(--tsugi-accent) 16%,transparent);
 }
 :root[data-host='desktop'] .tsugi-watch-destination-art{position:absolute;inset:0;z-index:-2;aspect-ratio:auto;border-radius:inherit;background:transparent}
-.tsugi-watch-destination-art img{z-index:0}
+:root[data-host='desktop'] .tsugi-watch-destinations .tsugi-watch-destination-art img{
+  z-index:0;filter:blur(3px);transform:scale(1.03);
+}
 :root[data-host='desktop'] .tsugi-watch-destination-art::after{z-index:1;background:linear-gradient(0deg,#10131bee 2%,#10131bbb 27%,#10131b16 68%,transparent)}
 :root[data-host='desktop'] .tsugi-watch-destination:is(:hover,:focus-visible) .tsugi-watch-destination-art{outline:0}
 .tsugi-watch-destination:focus-visible{outline:2px solid var(--tsugi-focus);outline-offset:3px}

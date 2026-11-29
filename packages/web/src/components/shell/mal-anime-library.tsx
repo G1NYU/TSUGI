@@ -123,7 +123,7 @@ export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyAct
   if(!collection&&setupOnly)return <section className="space-y-3" data-ui="mal-anime-library"><h2><Trans id="Anime collection">Anime collection</Trans></h2><button className="tsugi-read-action" disabled={busy} onClick={()=>void reload()}><Trans id="Load anime collection">Load anime collection</Trans></button></section>;
   const rows=collection?.entries??[];
   const importedCount=rows.length;
-  return <section className="tsugi-anime-hub space-y-5" data-ui="mal-anime-library" hidden={detailOpen} inert={detailOpen}>
+  return <section className="tsugi-anime-hub space-y-5" data-ui="mal-anime-library" data-anime-overview={view==='home'&&!setupOnly||undefined} hidden={detailOpen} inert={detailOpen}>
     <nav className="tsugi-anime-nav" aria-label={t({id:'Anime Hub sections',message:'Anime Hub sections'})}>
       <div className="tsugi-anime-nav-inner"><strong className="tsugi-anime-nav-name"><Trans>Anime</Trans></strong><div className="tsugi-anime-nav-tabs">
       {([
