@@ -836,11 +836,12 @@ try {
   const mediaNav = page.locator('.tsugi-entry-media-nav');
   await mediaNav.getByRole('button', { name: 'App settings', exact: true }).click();
   const globalDialog = page.getByRole('dialog');
-  assert.equal(await globalDialog.evaluate(node => getComputedStyle(node).borderRadius), '14px');
+  assert.equal(await globalDialog.evaluate(node => getComputedStyle(node).borderRadius), '16px', 'server entry uses the same illustrated frame as Introduction');
+  assert.deepEqual(await globalDialog.evaluate(appearanceSignature),introductionAppearance,'server entry App settings uses identical Introduction appearance controls');
   const dialogFont = await globalDialog.evaluate(node => getComputedStyle(node).fontFamily);
   assert.equal(await entry.evaluate(node => getComputedStyle(node).fontFamily), dialogFont);
   const paletteButton = globalDialog.getByRole('button', { name: 'Mocha', exact: true });
-  assert.equal(await paletteButton.evaluate(node => getComputedStyle(node).borderRadius), '8px');
+  assert.equal(await paletteButton.evaluate(node => getComputedStyle(node).borderRadius), '12px', 'shared illustrated palette tile radius');
   await paletteButton.click();
   await globalDialog.getByRole('button', { name: 'Amber', exact: true }).click();
   await page.waitForFunction(() => document.documentElement.dataset.tsugiAccent === 'amber' && document.documentElement.style.getPropertyValue('--tsugi-accent') === '#E4BA87');

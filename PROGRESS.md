@@ -1,3 +1,7 @@
+### 2026-11-29 — L10 CI follow-up
+
+Run 46310883282 passed web build/unit checks and native Windows compilation; browser gate blocked packaging on an outdated settings radius assertion. Corrected expectations to the shared illustrated design and strengthened cross-entry appearance parity. Revalidation required before installer delivery.
+
 ### 2026-11-29 — L8/L9 requested follow-up
 
 Recovered staged live screenshot corrections and added new TMDB setup reference using existing artwork; source and targeted browser assertions are ready for cumulative validation. Full viewport rather than a title-strip-adjusted stage, stronger image-only blur, restrained detail accents, improved chooser contrast and personalization spacing. Preserve existing native credential verification and account/addon flow. Build requested; do not mark accepted or publish until the new candidate is verified and maintainer confirms live Windows behavior. Spotify account playlist import (M1) is a separate subsequent task.
