@@ -796,6 +796,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await filtered.getByRole('button',{name:'TVmaze drama fixture 01',exact:true}).waitFor();
     assert.equal(await filtered.getByRole('button',{name:'TVmaze drama fixture 02',exact:true}).count(),0,'status filter does not show running series in ended selection');
     await discovery.getByRole('combobox',{name:'Series status',exact:true}).selectOption('all');
+    await assertArtwork(filtered.getByRole('button',{name:'Korean drama fixture',exact:true}));
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-redesign-genre-grid.png'),animations:'disabled'});
     await discovery.getByRole('combobox',{name:'Sort series',exact:true}).selectOption('provider');
     await genres.getByRole('button',{name:'All genres',exact:true}).click();
@@ -1735,7 +1736,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await rail.locator('[data-ui="watch-rail-search"]').getByRole('button',{name:'Search movies & series',exact:true}).waitFor();
     await rail.locator('[data-ui="watch-rail-actions"]').getByRole('button',{name:'Refresh catalogues',exact:true}).waitFor();
     const watchGlyphs=await rail.locator('.tsugi-watch-nav [data-movie-glyph]').evaluateAll(nodes=>nodes.map(node=>({name:node.getAttribute('data-movie-glyph'),fill:node.getAttribute('fill'),stroke:node.getAttribute('stroke')})));
-    assert.deepEqual(watchGlyphs.map(g=>g.name),['home','discover','anime','heart','list','history','settings','search','refresh','grid','people'],'shared rail preserves the original navigation and includes the new search and utility actions in order');
+    assert.deepEqual(watchGlyphs.map(g=>g.name),['home','discover','anime','calendar','tv','heart','list','history','settings','search','refresh','grid','people'],'shared rail preserves the original navigation and includes the calendar, continue watching, search and utility actions in order');
     assert.ok(watchGlyphs.every(g=>g.fill==='currentColor'&&g.stroke==='none'),'all navigation and utility icons use the same filled monochrome family');
     async function watchSetting(name){
       const nav=watch.locator('[data-ui="watch-settings-navigation"]');
