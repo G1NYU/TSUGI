@@ -397,6 +397,8 @@ jobs:
             if ($name -notin @('ffmpeg.exe','ffprobe.exe','source/ffmpeg-8.1.2-source.tar.gz')) { throw 'Unexpected media checksum path' }
             if ((Get-FileHash -LiteralPath (Join-Path $tools $name) -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash) { throw 'Media package checksum mismatch' }
           }
+      - name: Verify assembled unpackaged music tools and companion files
+        run: ./packages/desktop/scripts/verify-music-tools.ps1 -Directory stage/current/music-tools
       - name: Exercise native EXE reading preparation against assembled assets
         run: |
           $root = (Resolve-Path stage).Path
@@ -516,7 +518,7 @@ jobs:
             foreach ($required in @('current/media-tools/ffmpeg.exe','current/media-tools/ffprobe.exe','current/media-tools/SHA256SUMS','current/media-tools/SOURCE.txt','current/media-tools/source/ffmpeg-8.1.2-source.tar.gz','current/media-tools/source/build-media-tools.sh','current/media-tools/source/COPYING.LGPLv2.1','current/media-tools/source/LICENSE.md','current/media-tools/source/config.mak')) {
               if ($required -notin $names) { throw "Media artifact missing $required" }
             }
-            foreach ($required in @('.portable', 'current/Tsugi.exe', 'current/music-tools/yt-dlp.exe', 'current/music-tools/deno.exe', 'current/read-launcher/TsugiReadLauncher.class', 'current/read-launcher/fetch-read-tools.ps1', 'current/web/index.html', 'LICENSE', 'README-TEST.txt', 'BUILD-INFO.json')) {
+            foreach ($required in @('.portable', 'current/Tsugi.exe', 'current/music-tools/yt-dlp.exe', 'current/music-tools/deno.exe', 'current/music-tools/MUSIC-TOOLS-SHA256SUMS.txt', 'current/read-launcher/TsugiReadLauncher.class', 'current/read-launcher/fetch-read-tools.ps1', 'current/web/index.html', 'LICENSE', 'README-TEST.txt', 'BUILD-INFO.json')) {
               if ($required -notin $names) { throw "Unified artifact missing $required" }
             }
             foreach ($asset in @('yomi/hero-torii.webp','oto/hero-yuna.webp','kura/hero-kura.webp','shared/hero-neon.webp','shared/hero-train.webp','anime/hero-kagezora.webp','anime/art-neon.webp','anime/art-torii.webp','anime/art-train.webp','launch/launch-purple.jpg','launch/world-hero.webp','launch/world-video.webp','launch/world-music.webp','launch/world-read.webp','launch/world-vault.webp')) {

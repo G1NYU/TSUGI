@@ -47,6 +47,8 @@ F14 test installer and portable package passed all active gates in [46530048896]
 
 YT0/P2.3 candidate: benchmark pinned onefile versus official unpackaged Windows yt-dlp in an offline, checksum-verified paired test; compare real fixture mpv initialization/first position. One bounded exact-ID Stories duration fallback after successful missing-duration import; no weakened access/1–10h or video+audio policy. Native/browser/live diagnostic gates pending. No package or publish.
 
+YT0 measured: 46534819742 Windows native job green (332 tests), same-version onefile vs unpackaged medians 1378.8/416.4 ms version, 1513/482.6 ms extractor list. Adopt checksum-pinned official unpackaged distribution; complete companion manifest + staged/package/installed execution verification. Preserve actual progressive native playback; live first-audio measurement still required. Stories fallback admitted original references 2 and 3, repeated exact title search missed admitted original; full live test still failed. Keep 1–10h and visual-video policy.
+
 ### Post-F14 — YouTube Music improvements from YTubic
 
 Reference: [YTubic at 2d9ed2c](https://github.com/NUber-dev/YTubic/blob/2d9ed2c2d20b5baa447724532e962853f9172041/README.md). [Detailed source comparison and acceptance criteria](docs/youtube-performance.md#ytubic-reference-review-2026-11-30).

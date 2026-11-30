@@ -20,7 +20,7 @@ AIOStreams Desktop is licensed under the AGPL-3.0. It ships with:
   [KhronosGroup/Vulkan-Loader](https://github.com/KhronosGroup/Vulkan-Loader).
 - **Windows x64 Tsugi music tools** (portable development package only):
   separately invoked, unmodified upstream [yt-dlp 2026.11.23](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.11.23)
-  executable (GPL-3.0-or-later including bundled dependencies) and
+  official unpackaged Windows executable and complete companion tree (GPL-3.0-or-later including bundled dependencies) and
   [Deno v2.9.8](https://github.com/denoland/deno/releases/tag/v2.9.8) (MIT).
   Pinned downloads, licenses and source references are in
   `music-tools`, prepared by `scripts/fetch-music-tools.ps1`.

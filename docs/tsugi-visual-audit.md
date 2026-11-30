@@ -1,5 +1,9 @@
 # TSUGI visual acceptance ledger
 
+## 2026-11-30 — F14 exact post-contrast preview verification
+
+[15431367321](https://github.com/G1NYU/TSUGI/actions/runs/46530048896/artifacts/15431367321), source de0f540. Downloaded exact 81,045,689-byte archive, SHA-256 47f179e80f21e35c9b1203defbc4e16f39039d252cd506ba756047299c8f3570, all ZIP CRCs passed, 239 unique PNGs. Full-size 56-lyrics-title-desktop and 58-lyrics-title-narrow inspected: previously double-dimmed inactive lines are now readable, active line and timing/transport remain visible. Exact browser contrast assertion passed in F14; no claim of reviewing every latest capture/theme or physical device/live metadata.
+
 ## 2026-11-30 — F13 cumulative regression and lyric readability
 
 - Exact application revision `551def9d15c9134286f44dfce287a3727d1ef2e0`, [run 46527943038](https://github.com/G1NYU/TSUGI/actions/runs/46527943038): all active source jobs passed; 331 native tests (20 ignored), 518 web tests in 47 suites, typecheck/lint/production build and entire integrated browser suite. The prior reload-locator failure is resolved; real local fixture audio resumes after explicit Play, saved queue selection/count retained, opt-out clears persistence. Full transcript follow/manual browse and imported Studio queue editing/geometry regressions passed.

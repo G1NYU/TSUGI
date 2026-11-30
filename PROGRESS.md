@@ -1,3 +1,13 @@
+### 2026-11-30 — YT0 measured improvement and integration
+
+- [x] Actual paired Windows startup benchmark: onefile 1378.8 ms vs unpackaged 416.4 ms median; extractor inventory 1513 vs 482.6 ms; native decoder fixture passed.
+- [ ] Integrate and verify official unpackaged archive and all companion files through native package and installer modes, exact digests and offline tool commands; no change in yt-dlp version or runtime playback/access policy.
+- [ ] Live click-to-audio remains unmeasured; compare on physical Windows.
+- [x] Stories fallback admits exact metadata for original references 2 and 3.
+- [ ] Repeated actual title search missed reference; live smoke failed. Original reference 1 and actual picture/audio remain open.
+- [x] Final F14 lyric screenshot contrast inspected at desktop and narrow sizes; exact archive integrity verified.
+- [ ] YT1 bounded public metadata cache helper tested independently; integration pending.
+
 ### 2026-11-30 — YT0/P2.3 candidate
 
 - [x] Traced cold native load, verified official same-version unpackaged asset and upstream packaging distinction.

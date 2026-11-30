@@ -72,6 +72,7 @@ function Assert-Payload {
         $result = Start-Process -FilePath $exe -ArgumentList $probe[0] -PassThru -Wait
         if ($result.ExitCode -ne $probe[1]) { throw "Installed probe $($probe[0]) returned $($result.ExitCode), expected $($probe[1])" }
     }
+    & (Join-Path $PSScriptRoot 'verify-music-tools.ps1') -Directory (Join-Path $target 'current/music-tools')
     $entry = Get-ItemProperty -LiteralPath $registry
     if (Test-Path $otherRegistry) { throw 'Installer registered the wrong or duplicate scope' }
     if ($entry.DisplayName -notlike 'TSUGI*' -or $entry.DisplayVersion -cne $Version -or $entry.InstallLocation.TrimEnd('\') -ne $target.TrimEnd('\')) { throw 'Installed application registration mismatch' }
