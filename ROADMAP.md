@@ -15,6 +15,10 @@ Preserve the accepted Manga experience, TSUGI's existing shared buttons, type an
 - [ ] F11 Anime: replace lone Romance genre with varied genre discovery; no arbitrary single-genre preference.
 - [ ] F12 Music expansion: compare Limusic's radio/automix, persistent queue, synchronized lyrics, keyboard/context menus, mini/theater view, music library and optional Listen Together. Scope these as candidate enhancements, not promised next-release features. Preserve existing source/quality support and avoid unsupported codec claims.
 
+### F13/F14 — Final community-feedback build checkpoint
+
+[46527943038](https://github.com/G1NYU/TSUGI/actions/runs/46527943038) passed all active source gates at 551def9: 331 native, 518 web, 47 suites and full integrated browser suite. F1–F11 and F12a/b.1–b.3 implementation/fixture validation green; real provider and physical device acceptance remain open. Verified latest 239-preview archive, targeted Studio and lyrics captures, then corrected double-dimming of inactive lyrics with additional viewport contrast regression. See [visual ledger](docs/tsugi-visual-audit.md). Existing non-public package marker triggers F14; package/installer require complete automated gates and final artifact verification. Separate native mini-window and optional Listen Together are not enabled. No public release authorized.
+
 F8–F11 candidate: six primary Anime destinations; MAL/import grouped within library/settings; films accessible via Discover Movie filter and overview row; compact confirmed schedule preview and dedicated schedule; 12 equal-priority genre links backed by one selected genre request, no eager Romance row. Advanced addon discovery collapsed, existing matching/tracking retained, public filter selection retained across detail transitions. Browser fixture updated; compile/browser/visual/live Tenrai acceptance pending.
 
 Cumulative F2–F5 checkpoint: [46514117096](https://github.com/G1NYU/TSUGI/actions/runs/46514117096) at fc2fd7e Windows 331 native tests passed (including radio seed); web typecheck, lint, unit regression and production build passed. Browser smoke running at candidate preparation. No package or release.

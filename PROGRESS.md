@@ -1,3 +1,11 @@
+### 2026-11-30 — F13 integrated regression complete, F14 gated package
+
+- [x] Cumulative application source 551def9: CI 46527943038 passed all active native/web jobs, 331 native/518 web; entire browser suite passed.
+- [x] New 239-preview archive checksum/CRCs verified, latest Studio queue and lyric captures inspected full-size; corrected duplicate-title browser failure verified.
+- [ ] Final lyric contrast polish: actual narrow screenshot showed double-dimmed text; corrected with no new theme; palette math verified, exact browser contrast and latest render pending.
+- [ ] F14 non-public package/installer: existing conditional workflow marker on contrast correction; require all automated release/test gates and exact artifact checks. No publish.
+- [ ] Physical Windows/live Refract, authorized provider audio/metadata and account-specific acceptance remain separate.
+
 ### 2026-11-30 — F13 baseline screenshot audit
 
 - [x] Screened all 239 baseline PNGs from 15428957858; ZIP SHA-256/CRCs independently verified and five full-size targeted captures inspected. See visual ledger.

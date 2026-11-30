@@ -289,7 +289,7 @@
 :root[data-host='desktop'] .oto-player [data-lyrics-open='true'] .tsugi-junction-content { background:transparent; padding:0; gap:20px; }
 :root[data-host='desktop'] .oto-player [data-lyrics-open='true'] .tsugi-stage-lyrics { min-height:360px; }
 :root[data-host='desktop'] .oto-player .tsugi-stage-lyric-lines { display:grid; gap:20px; }
-:root[data-host='desktop'] .oto-player .oto-lyric-line { display:flex; align-items:baseline; gap:20px; font-size:clamp(20px,2.2vw,36px); line-height:1.3; color:var(--tsugi-muted); opacity:.63; margin:0; transition:color .2s ease,opacity .2s ease; }
+:root[data-host='desktop'] .oto-player .oto-lyric-line { display:flex; align-items:baseline; gap:20px; font-size:clamp(20px,2.2vw,36px); line-height:1.3; color:var(--tsugi-muted); opacity:1; margin:0; transition:color .2s ease; }
 :root[data-host='desktop'] .oto-player .oto-lyric-line[aria-current='true'] { color:var(--tsugi-ink); opacity:1; font-weight:600; }
 .oto-player .oto-lyric-time { width:30px; flex:none; font-size:9px; color:var(--tsugi-muted); font-variant-numeric:tabular-nums; }
 .oto-player .oto-lyric-line[aria-current='true'] .oto-lyric-time { color:var(--tsugi-accent); }

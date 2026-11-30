@@ -231,6 +231,28 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       const bounds = await stage.locator('.oto-lyrics-track').boundingBox();
       assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width, 'Lyrics title stays inside the viewport');
       assert.ok(await expanded.evaluate(node => node.scrollWidth <= innerWidth + 1), 'Lyrics mode has no horizontal overflow');
+      const contrast = await expanded.evaluate(node => {
+        const luminance = value => {
+          const rgb = value.match(/[\d.]+/g).slice(0, 3).map(Number);
+          const linear = rgb.map(channel => {
+            const n = channel / 255;
+            return n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4;
+          });
+          return linear[0] * .2126 + linear[1] * .7152 + linear[2] * .0722;
+        };
+        const bg = luminance(getComputedStyle(node).backgroundColor);
+        const ratio = color => {
+          const fg = luminance(color);
+          return (Math.max(bg, fg) + .05) / (Math.min(bg, fg) + .05);
+        };
+        return [...node.querySelectorAll('.oto-lyric-line:not([aria-current])')].map(line => ({
+          opacity: Number(getComputedStyle(line).opacity),
+          text: ratio(getComputedStyle(line).color),
+          timestamp: ratio(getComputedStyle(line.querySelector('.oto-lyric-time')).color),
+        }));
+      });
+      assert.ok(contrast.length > 0 && contrast.every(row => row.opacity === 1 && row.text >= 4.5 && row.timestamp >= 4.5),
+        'Inactive lyric text and timestamps retain readable contrast without double dimming: ' + JSON.stringify(contrast));
       if (width > 760) assert.ok(bounds.y + bounds.height <= height, 'Desktop lyrics title and artist remain visible');
       await capture(name);
       console.log('LYRICS TITLE', width, height, JSON.stringify(ink));
