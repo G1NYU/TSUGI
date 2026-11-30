@@ -157,6 +157,17 @@ jobs:
       - name: Verify disposable WebView2 disk-cache preservation
         shell: pwsh
         run: ./packages/desktop/scripts/verify-webview-cache.ps1
+      - name: Evaluate isolated Nuvio worker (synthetic fixtures only)
+        if: ${{ !cancelled() && contains(github.event.head_commit.message, '[verify nuvio worker]') }}
+        shell: pwsh
+        run: |
+          $tools = Join-Path $env:RUNNER_TEMP 'tsugi-nuvio-probe-tools'
+          ./packages/desktop/scripts/fetch-music-tools.ps1 -Destination $tools
+          Push-Location packages/desktop
+          try {
+            cargo run --locked -p aiostreams-desktop --example nuvio_worker_probe -- (Join-Path $tools 'deno.exe')
+            if ($LASTEXITCODE -ne 0) { throw 'Nuvio worker evaluation failed' }
+          } finally { Pop-Location }
       - name: Verify immutable published portable archive
         if: contains(github.event.head_commit.message, '[verify portable package]')
         shell: pwsh
