@@ -1,3 +1,9 @@
+### 2026-11-30 — Cumulative validation and next native candidate
+
+- [x] [46375242274](https://github.com/G1NYU/TSUGI/actions/runs/46375242274): full Windows and web/browser jobs passed; ten synthetic worker fixtures and cache preservation verified. No package/release.
+- [x] [46371917646](https://github.com/G1NYU/TSUGI/actions/runs/46371917646): packaged Reader runtime smoke passed; does not verify remote tracker writes.
+- [ ] P2.1c: exact four source blobs from `a43bc94b` reconciled over documentation-only branch head, source reviewed, native/unit/worker CI still required. Production network broker, consent and result routing remain open.
+
 ### 2026-11-30 — Real Windows worker gate passed
 
 - [x] Source `c82768ec019bec5b091b310fbdb0a8a339657819` Windows job 141701118855: 289 native tests passed (18 ignored), delayed-request cache regression and complete original WebView2 1/1/2 + restart preservation passed.

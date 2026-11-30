@@ -62,7 +62,7 @@ pub(super) fn display(value: Option<&Value>, max: usize) -> Option<String> {
 }
 // Provider formatters already render these strings. Preserve spacing and blank
 // lines while retaining the native display-only security boundary and byte caps.
-fn stream_display(value:Option<&Value>,max:usize)->Option<String>{
+pub(super) fn stream_display(value:Option<&Value>,max:usize)->Option<String>{
     let raw=value?.as_str()?;
     if raw.len()>max*2{return None;}
     let text=raw.replace("\r\n","\n");

@@ -185,6 +185,10 @@ mod probe {
 
     fn expect_rows(outcome: Outcome, expected: Value) -> Result<()> {
         let Outcome::Success(bytes) = outcome else { return Err("expected-success"); };
+        let admitted = aiostreams_desktop_core::stremio::nuvio_result::parse(&bytes)?;
+        if admitted.rejected() != 0 || Some(admitted.streams().len()) != expected.as_array().map(Vec::len) {
+            return Err("worker-result-not-admitted");
+        }
         let actual: Value = serde_json::from_slice(&bytes).map_err(|_| "invalid-output")?;
         if actual != json!({"version":1,"streams":expected}) { return Err("unexpected-result"); }
         Ok(())

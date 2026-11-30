@@ -10,6 +10,8 @@ use url::{Host, Url};
 pub mod registry;
 mod items;
 mod nuvio_repository;
+#[cfg(any(windows, test))]
+pub mod nuvio_result;
 #[cfg(windows)]
 pub mod artwork;
 
