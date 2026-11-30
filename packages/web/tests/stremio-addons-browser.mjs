@@ -1160,6 +1160,27 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     // Healthy Home discovery uses TMDB, not addon catalogue candidates.
     await movieSpotlight.getByRole('button',{name:'Fixture franchise sequel',exact:true}).waitFor();
     await seriesSpotlight.getByRole('button',{name:'Related fixture series',exact:true}).waitFor();
+    // Exercise the actual automatic rotation before the existing manual carousel flow.
+    await watchCarouselHero.scrollIntoViewIfNeeded();
+    await page.mouse.move(0,0);
+    await page.evaluate(()=>{if(document.activeElement instanceof HTMLElement)document.activeElement.blur();});
+    const activePip=watchCarouselHero.locator('.tsugi-watch-featured-pips button[aria-current="true"]');
+    const initialSlide=await activePip.getAttribute('aria-label');
+    await page.waitForFunction(label=>{
+      const selected=document.querySelector('[data-ui="hero"] .tsugi-watch-featured-pips button[aria-current="true"]');
+      return !!selected&&selected.getAttribute('aria-label')!==label;
+    },initialSlide,{timeout:16000});
+    const rotation=watchCarouselHero.getByRole('button',{name:'Pause featured rotation',exact:true});
+    await rotation.click();
+    assert.equal(await rotation.getAttribute('aria-pressed'),'true');
+    const heldSlide=await activePip.getAttribute('aria-label');
+    await page.mouse.move(0,0);
+    await page.evaluate(()=>{if(document.activeElement instanceof HTMLElement)document.activeElement.blur();});
+    await page.waitForTimeout(6200);
+    assert.equal(await activePip.getAttribute('aria-label'),heldSlide,'explicit pause holds the selected hero');
+    await rotation.click();
+    assert.equal(await rotation.getAttribute('aria-pressed'),'false');
+    // Manual focus holds the slide while checking its loaded metadata and artwork.
     const tmdbSeriesSlide=watchCarouselHero.getByRole('button',{name:'Show Related fixture series',exact:true});
     await tmdbSeriesSlide.click();
     await watchCarouselHero.getByRole('heading',{name:'Related fixture series',exact:true}).waitFor();
@@ -1606,6 +1627,12 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     assert.ok(await item.locator('[data-video-id]').evaluateAll(nodes=>nodes.length>=2&&getComputedStyle(nodes[0]).backgroundColor!==getComputedStyle(nodes[1]).backgroundColor),'episode rows have subtle alternating surfaces');
     assert.equal(await progressPanel.locator('progress').count(),1);
     assert.ok(await factsPanel.getByRole('heading',{name:'Series information',exact:true}).isVisible());
+    assert.ok(await factsPanel.evaluate(node=>{
+      const probe=document.createElement('span');node.append(probe);
+      probe.style.color='var(--tsugi-detail-ink)';const accent=getComputedStyle(probe).color;probe.remove();
+      const labels=[...node.querySelectorAll('dt')],values=[...node.querySelectorAll('dd')];
+      return labels.length>0&&labels.every(label=>getComputedStyle(label).color===accent)&&values.every(value=>getComputedStyle(value).color!==accent);
+    }),'metadata labels use the selected accent while values retain normal foreground');
     await item.locator('[data-ui="watch-detail-hero"]').scrollIntoViewIfNeeded();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-redesign-series-detail.png'),animations:'disabled'});
     await item.locator('[data-ui="watch-episode-grid"]').scrollIntoViewIfNeeded();

@@ -259,8 +259,8 @@
   --tsugi-action-hover:var(--tsugi-row-hover,var(--tsugi-panel));
 }
 :root[data-host='desktop'] :is(
-  button.tsugi-read-action:not([aria-pressed],[aria-current],[role='tab'],[role='switch'],.tsugi-icon-action),
-  button.UI-Button__root:not(.UI-IconButton__root,[role='tab'],[role='switch'],[aria-pressed],[aria-current],[data-intent$='-link'],[data-intent$='-basic']),
+  button.tsugi-read-action:not([aria-pressed],[aria-current],[role='tab'],[role='switch'],[role='checkbox'],.tsugi-icon-action),
+  button.UI-Button__root:not(.UI-IconButton__root,[role='tab'],[role='switch'],[role='checkbox'],[aria-pressed],[aria-current],[data-intent$='-link'],[data-intent$='-basic']),
   .tsugi-world-actions>button,.tsugi-world-toolbar>button,
   .tsugi-watch-title-actions>button,.tsugi-watch-featured-actions>button,
   .tsugi-watch-close-title
@@ -268,13 +268,13 @@
   border-radius:var(--tsugi-action-radius)!important;
 }
 :root[data-host='desktop'] :is(
-  button.tsugi-read-action:not(.tsugi-series-primary,.tsugi-vault-capture-primary,[aria-pressed],[aria-current],[role='tab'],[role='switch'],.tsugi-icon-action),
+  button.tsugi-read-action:not(.tsugi-series-primary,.tsugi-vault-capture-primary,[aria-pressed],[aria-current],[role='tab'],[role='switch'],[role='checkbox'],.tsugi-icon-action),
   button.UI-Button__root:not(.UI-IconButton__root,[aria-pressed],[aria-current],[role='tab'],[role='switch']):is([data-intent='gray-outline'],[data-intent='gray-subtle'],[data-intent='white-outline'],[data-intent='white-subtle'])
 ):not(:where(.tsugi-desktop-rail *,.tsugi-chapter-toolbar *,.tsugi-watch-featured-nav *,.tsugi-watch-text-tabs *,.tsugi-vault-tabs *,.tsugi-player-controls *,.tsugi-world-setup .tsugi-app-general>button)){
   background:var(--tsugi-action-bg);border:1px solid var(--tsugi-line);color:var(--tsugi-ink);
 }
 :root[data-host='desktop'] :is(
-  button.tsugi-read-action:not(.tsugi-series-primary,.tsugi-vault-capture-primary,[aria-pressed],[aria-current],[role='tab'],[role='switch'],.tsugi-icon-action),
+  button.tsugi-read-action:not(.tsugi-series-primary,.tsugi-vault-capture-primary,[aria-pressed],[aria-current],[role='tab'],[role='switch'],[role='checkbox'],.tsugi-icon-action),
   button.UI-Button__root:not(.UI-IconButton__root,[aria-pressed],[aria-current],[role='tab'],[role='switch']):is([data-intent='gray-outline'],[data-intent='gray-subtle'],[data-intent='white-outline'],[data-intent='white-subtle'])
 ):not(:where(.tsugi-desktop-rail *,.tsugi-chapter-toolbar *,.tsugi-watch-featured-nav *,.tsugi-watch-text-tabs *,.tsugi-vault-tabs *,.tsugi-player-controls *,.tsugi-world-setup .tsugi-app-general>button)):hover:not(:disabled,[aria-disabled='true']){
   background:var(--tsugi-action-hover);color:var(--tsugi-accent);border-color:var(--tsugi-accent)
