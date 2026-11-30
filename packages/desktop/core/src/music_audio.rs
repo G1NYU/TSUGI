@@ -185,6 +185,9 @@ struct Session {
     source: Arc<Source>,
     request: String,
     started: Instant,
+    request_started: Instant,
+    decoder_started: Instant,
+    first_audio_reported: bool,
     loaded: bool,
     position: f64,
     duration: f64,
@@ -205,7 +208,9 @@ impl Session {
         request: String,
         source: Arc<Source>,
         volume: f64,
+        request_started: Instant,
     ) -> Result<Self, String> {
+        let decoder_started = Instant::now();
         // The Arc allocation remains stable across Session moves.
         let mpv = Mpv::new(
             library,
@@ -236,6 +241,9 @@ impl Session {
             source,
             request,
             started: now,
+            request_started,
+            decoder_started,
+            first_audio_reported: false,
             loaded: false,
             position: 0.0,
             duration: 0.0,
@@ -344,7 +352,13 @@ impl Session {
             };
             if status == "playing" && !self.timing_reported {
                 self.timing_reported = true;
-                log::info!("native music: decoder ready in {} ms", self.started.elapsed().as_millis());
+                log::info!("native music: decoder ready in {} ms", self.decoder_started.elapsed().as_millis());
+            }
+            if status == "playing" && !self.first_audio_reported && self.position > 0.05 {
+                self.first_audio_reported = true;
+                // Decoder position, not a measurement of physical speaker output.
+                log::info!("native music: first advancing audio position in {} ms from native load ({} ms from decoder initialization)",
+                    self.request_started.elapsed().as_millis(), self.decoder_started.elapsed().as_millis());
             }
             report(
                 emit,
@@ -401,6 +415,7 @@ struct Pending {
     transfer: Transfer,
     started: Instant,
     decoding: bool,
+    first_byte_reported: bool,
     startup_retries: u8,
 }
 
@@ -445,6 +460,13 @@ impl Prefetch {
         self.url == url && crate::music_resolver::is_target(url)
             && now.saturating_duration_since(self.started) < PREFETCH_TTL
     }
+
+    // One deferred intent may exist while foreground audio is still arriving.
+    // A new provider transfer cannot compete with an unverified foreground spool.
+    fn can_start(&self, owner: &str, source: &Source, decoder_ready: bool) -> bool {
+        self.owner == owner && self.transfer.is_none() && self.source.is_none()
+            && decoder_ready && source.transfer_verified() && source.failure().is_none()
+    }
 }
 
 fn start_session(
@@ -453,8 +475,9 @@ fn start_session(
     request: String,
     source: Arc<Source>,
     volume: f64,
+    request_started: Instant,
 ) -> Option<Session> {
-    match Session::new(library, request.clone(), source, volume) {
+    match Session::new(library, request.clone(), source, volume, request_started) {
         Ok(player) => Some(player),
         Err(_) => {
             fail(
@@ -500,6 +523,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                 url,
                 volume,
             }) => {
+                let started = Instant::now();
                 // A fresh instance isolates queued EOF/property events from the previous track.
                 pending.take();
                 session.take();
@@ -513,7 +537,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                     if replay.as_ref().is_some_and(|item| item.usable(&url, Instant::now())) {
                         let item = replay.take().expect("checked replay");
                         log::info!("native music: reused a validated audio buffer");
-                        session = start_session(library, emit, request, item.source, volume);
+                        session = start_session(library, emit, request, item.source, volume, started);
                         if let Some(player) = &mut session {
                             player.cache_key = Some(url);
                         }
@@ -521,11 +545,10 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                     }
                     // Do not retain an unrelated buffer while receiving a new one.
                     replay = None;
-                    let started = Instant::now();
                     let mut prepared = prepared;
                     if let Some(source) = prepared.as_mut().and_then(|item| item.source.take()) {
                         log::info!("native music: used prefetched audio");
-                        session = start_session(library, emit, request, source, volume);
+                        session = start_session(library, emit, request, source, volume, started);
                         if let Some(player) = &mut session { player.cache_key = Some(url); }
                         continue;
                     }
@@ -542,6 +565,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                                 transfer,
                                 started,
                                 decoding: false,
+                                first_byte_reported: false,
                                 startup_retries: 0,
                             });
                         }
@@ -554,6 +578,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                         request,
                         Source::new(&url, Vec::new()),
                         volume,
+                        started,
                     );
                 } else {
                     fail(emit, &request, "Invalid native music stream.");
@@ -570,9 +595,10 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                         && player.timing_reported && player.failure.is_none()
                         && player.cache_key.as_deref() != Some(url.as_str()))
                     && prefetch.is_none()
-                    && let Ok(transfer) = Transfer::start(&url)
                 {
-                    prefetch = Some(Prefetch { owner: request, url, started: Instant::now(), transfer: Some(transfer), source: None });
+                    // Store the intent even if the foreground transfer is still
+                    // running. Start it below only once that transfer is verified.
+                    prefetch = Some(Prefetch { owner: request, url, started: Instant::now(), transfer: None, source: None });
                 }
             }
             Ok(Command::Control {
@@ -637,6 +663,12 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                 Err(_) => { prefetch = None; }
             }
         }
+        if let Some(item) = &mut pending
+            && !item.first_byte_reported && item.transfer.received_bytes() > 0
+        {
+            item.first_byte_reported = true;
+            log::info!("native music: first observed media bytes in {} ms from native load", item.started.elapsed().as_millis());
+        }
         let mut failed_start = false;
         if let Some(item) = &mut pending
             && !item.decoding
@@ -646,7 +678,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
             // The downloader continues producing in parallel. Decoding is no
             // longer gated on the end of the track's transfer.
             log::info!("native music: first audio buffer ready in {} ms", item.started.elapsed().as_millis());
-            session = start_session(library, emit, item.request.clone(), Source::from_progressive(audio), item.volume);
+            session = start_session(library, emit, item.request.clone(), Source::from_progressive(audio), item.volume, item.started);
             if let Some(player) = &mut session { player.cache_key = Some(item.url.clone()); }
             item.decoding = session.is_some();
             failed_start = session.is_none();
@@ -668,7 +700,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                         };
                         match source {
                             Ok(source) => {
-                                session = start_session(library, emit, item.request, source, item.volume);
+                                session = start_session(library, emit, item.request, source, item.volume, item.started);
                                 if let Some(player) = &mut session { player.cache_key = Some(item.url); }
                             }
                             Err(message) => fail(emit, &item.request, message),
@@ -690,7 +722,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                                 log::info!("native music: retrying transient initial network failure");
                                 pending = Some(Pending {
                                     request: item.request, url: item.url, volume: item.volume,
-                                    transfer, started: item.started, decoding: false, startup_retries: 1,
+                                    transfer, started: item.started, decoding: false, first_byte_reported: false, startup_retries: 1,
                                 });
                             }
                             Err(error) => fail(emit, &item.request, error),
@@ -718,6 +750,20 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                 if pending.as_ref().is_some_and(|item| item.request == player.request) { pending.take(); }
                 if !player.finished { replay = None; prefetch = None; }
                 session.take();
+            }
+        }
+        if cfg!(windows) && youtube_session == crate::music_resolver::session_revision()
+            && let Some(item) = &mut prefetch
+            && let Some(player) = &session
+            && player.failure.is_none()
+            && item.can_start(&player.request, &player.source, player.timing_reported)
+        {
+            match Transfer::start(&item.url) {
+                Ok(transfer) => {
+                    item.transfer = Some(transfer);
+                    log::info!("native music: preparing next track after verified foreground audio");
+                }
+                Err(_) => { prefetch = None; }
             }
         }
     }
@@ -949,6 +995,27 @@ mod tests {
         assert!(item.matches(url, now));
         assert!(!item.matches("https://www.youtube.com/watch?v=abcdefghijl", now));
         assert!(!item.matches(url, now + PREFETCH_TTL));
+    }
+
+    #[test]
+    fn prefetch_waits_for_the_matching_verified_foreground_and_decoder() {
+        use crate::music_resolver::ProgressiveAudio;
+        let url = "https://www.youtube.com/watch?v=abcdefghijk";
+        let mut item = Prefetch { owner: "first".into(), url: url.into(), started: Instant::now(), transfer: None, source: None };
+        let audio = ProgressiveAudio::new();
+        audio.append(b"test audio").unwrap();
+        let source = Source::from_progressive(audio.clone());
+        assert!(!item.can_start("first", &source, true), "foreground bytes still arriving");
+        audio.finish(None);
+        assert!(!item.can_start("first", &source, false), "decoder not playing");
+        assert!(!item.can_start("other", &source, true), "stale owner");
+        assert!(item.can_start("first", &source, true));
+        let failed = ProgressiveAudio::new();
+        failed.append(b"partial audio").unwrap();
+        failed.finish(Some("failed"));
+        assert!(!item.can_start("first", &Source::from_progressive(failed), true));
+        item.source = Some(source.clone());
+        assert!(!item.can_start("first", &source, true), "do not prepare a second copy");
     }
 
     #[test]

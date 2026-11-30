@@ -8,6 +8,8 @@ import { connectAddonImport,chooseNuvioImportProfile,reviewAddonImport,applyAddo
 export function manifestFailureText(code:string):string|null{
   switch(code){
     case 'invalid-manifest':return t`Invalid or unsupported manifest JSON`;
+    case 'nuvio-runtime-required':return t`This is a native Nuvio plugin repository, not a Stremio addon. TSUGI does not yet include its execution runtime.`;
+    case 'cloudstream-runtime-required':return t`This is a CloudStream extension repository, not a Stremio addon. TSUGI does not yet support CloudStream extensions.`;
     case 'manifest-identity':return t`Invalid addon identity, name, version or description`;
     case 'manifest-types':return t`Invalid content types or ID prefixes`;
     case 'manifest-resources':return t`Invalid resource declarations or resource-specific types`;
@@ -124,6 +126,7 @@ export function StremioAccountImport({profileId,busy,run,onConnect,onSources,onA
   return <div className="space-y-3" data-ui="stremio-account-import">
     <h4>{fixedProvider==='stremio'?<Trans>Connect Stremio</Trans>:fixedProvider==='nuvio'?<Trans>Connect Nuvio</Trans>:<Trans>Import from an account</Trans>}</h4>
     <p><Trans>Connect once to read your Stremio or Nuvio addon list. Tsugi does not save your account password or token, and never changes your external account. Select the addons to import into this local profile.</Trans></p>
+    {provider==='nuvio'&&<p className="tsugi-settings-note"><Trans>This imports Stremio-compatible addons only. Native Nuvio plugin repositories and CloudStream extensions require separate runtime support.</Trans></p>}
     {provider==='stremio'&&<p><Trans>Stremio import also restores supported unfinished movies and episodes to Continue watching. It does not change your remote library or replace local progress.</Trans></p>}
     {!flow&&<form className="space-y-2" onSubmit={e=>{e.preventDefault();void connect();}}>
       {!fixedProvider&&<label><Trans>Import provider</Trans><select className="tsugi-menu-select w-full" value={provider} disabled={busy} onChange={e=>{setProvider(e.target.value as ImportProvider);setEmail('');setPassword('');}}>

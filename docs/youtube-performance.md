@@ -74,3 +74,25 @@ metadata lookup or a synthetic fixture as an end-to-end speed measurement.
 ## Startup reliability follow-up
 
 Windows YouTube startup allows at most 60 seconds for initial audio, with one restart of the same public target in the same explicitly selected session for a classified transient connection/server failure before decoding. Refusals, rate limits, sign-in/verification, unknown failures, partial decoded streams and session changes are not retried automatically. The web watchdog allows the native initial-byte and decoder-open deadlines to return their safe diagnostic. Replay is admitted only after verified transfer completion; a cancelled or incomplete progressive buffer cannot be reused. These changes retain the native streaming transport and existing export/session policy. This is a source-level reliability correction, not proof that live provider failures or startup latency have been resolved.
+
+## Foreground-prioritized startup preparation (N1)
+
+The Music UI requests a deterministic next track up to 60 seconds before the
+decoded duration ends, after two seconds of playback. The native worker keeps
+at most one deferred intent and starts the speculative transfer only once the
+matching foreground source has verified its complete transfer and the decoder
+has reported playback. Pausing, seeking outside the window, shuffle/repeat-one
+or a changed next track cancels or replaces the intent before deduplication.
+Existing session revocation, target matching, expiry and replay verification
+remain mandatory. No extra provider request is made while the foreground audio
+is still downloading. The yt-dlp transport, format, cookie and export policy
+are unchanged.
+
+Native logs distinguish first observed media bytes, first playable buffer,
+decoder initialization, first advancing playback position since native Load and
+transfer completion. These are local timing diagnostics, not physical speaker
+measurements; a prefetched transfer may already have bytes when Load occurs.
+No track IDs, signed URLs or account data are added to these logs. Live Windows
+cold-start and next-track measurements are still required before claiming a
+speedup. Unit tests cover the verified-foreground predicate and timing/target
+selection; the full normal Windows and web gates are required.

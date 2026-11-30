@@ -57,8 +57,11 @@ The caller then validates and publishes the file.
 mpv reaching its current stream end is not sufficient for success: a native
 session reports completion only after the producer succeeds. Transfer failures
 therefore cannot turn truncated audio into a successful end-of-track event.
-Prefetch now waits until the final twenty seconds of the current track, leaving
-startup bandwidth for the track the user selected.
+The next-track intent may be queued in the final sixty seconds of the decoded
+duration, after two seconds of playback. Actual prefetch waits until the matching
+foreground transfer is verified and playback has started, leaving startup
+bandwidth for the current track. Pause, queue changes and seeking outside the
+window cancel the old intent; shuffle and repeat-one never prefetch.
 
 ## Session data handling
 

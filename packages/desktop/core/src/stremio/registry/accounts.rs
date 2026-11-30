@@ -355,7 +355,9 @@ impl Registry{
         }
         Ok(data)
     }
-    fn retryable_import_failure(row:&Failed)->bool{row.reason!="duplicate"&&row.reason!="configuration-required"}
+    fn retryable_import_failure(row:&Failed)->bool{
+        !matches!(row.reason,"duplicate"|"configuration-required"|"nuvio-runtime-required"|"cloudstream-runtime-required")
+    }
     pub(super) fn import_retry(&mut self,id:u32)->Result<Value>{
         let deadline=Instant::now()+IMPORT_MANIFEST_BUDGET;
         self.import_retry_with(id,&|candidate|candidate.manifest_until(deadline))
@@ -519,6 +521,37 @@ mod tests{
         let reviewed=registry.import_review(12,vec![]).unwrap();
         assert_eq!(reviewed["ready"],json!([]));
         assert_eq!(registry.import_apply(12).unwrap()["sources"][0]["sourceId"],11);
+    }
+    #[test]
+    fn runtime_required_repositories_do_not_create_retry_or_install_state(){
+        let mut registry=Registry::default();registry.sequence=10;
+        let native=candidate(1,Endpoint::parse("https://example.org/native/manifest.json").unwrap(),Some("Native"),true);
+        let external=candidate(2,Endpoint::parse("https://example.org/external/manifest.json").unwrap(),Some("External"),true);
+        let network=candidate(3,Endpoint::parse("https://example.org/ordinary/manifest.json").unwrap(),Some("Ordinary"),true);
+        let account_order=vec![native.endpoint.0.clone(),external.endpoint.0.clone(),network.endpoint.0.clone()];
+        registry.import=Some(Flow{id:10,provider:Provider::Nuvio,created:Instant::now(),history:None,stage:Stage::Reviewed{
+            rows:vec![],failed:vec![Failed{candidate:native.clone(),reason:"nuvio-runtime-required"},
+                Failed{candidate:external.clone(),reason:"cloudstream-runtime-required"},
+                Failed{candidate:network,reason:"network"}],account_order:account_order.clone()}});
+        let applied=registry.import_apply(10).unwrap();
+        assert_eq!(applied["retryImportId"],10);
+        assert!(registry.sources.is_empty());
+        let manifest=Manifest::parse(br#"{"id":"fixture","name":"Fixture","version":"1","types":["movie"],"resources":["stream"]}"#).unwrap();
+        let retried=registry.import_retry_with(10,&|row|{assert_eq!(row.id,3);Ok(manifest.clone())}).unwrap();
+        assert_eq!(retried["retryImportId"],Value::Null);
+        assert_eq!(registry.sources.len(),1);
+        assert_eq!(retried["rejected"].as_array().unwrap().len(),2);
+        assert_eq!(retried["rejected"][0]["reason"],"nuvio-runtime-required");
+        assert_eq!(retried["rejected"][1]["reason"],"cloudstream-runtime-required");
+        assert_eq!(registry.import_retry(10),Err("expired-review"));
+
+        registry.import=Some(Flow{id:12,provider:Provider::Nuvio,created:Instant::now(),history:None,stage:Stage::Reviewed{
+            rows:vec![],failed:vec![Failed{candidate:native,reason:"nuvio-runtime-required"},
+                Failed{candidate:external,reason:"cloudstream-runtime-required"}],account_order}});
+        let applied=registry.import_apply(12).unwrap();
+        assert_eq!(applied["retryImportId"],Value::Null);
+        assert_eq!(registry.sources.len(),1);
+        assert_eq!(registry.import_retry(12),Err("expired-review"));
     }
     #[test]
     fn stremio_library_http_is_read_only_and_preserves_resume(){

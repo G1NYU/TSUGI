@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { youtubeSession } from '../src/lib/music/youtube-session';
-import { shouldPrefetchNativeTrack, type YouTubeMusicRequest } from '../src/lib/music/youtube-music';
+import { nextNativeYouTubeTarget, shouldPrefetchNativeTrack, type YouTubeMusicRequest } from '../src/lib/music/youtube-music';
 
 describe('explicit native YouTube session', () => {
   it('only checks state until an explicit native mode is requested', async () => {
@@ -31,13 +31,27 @@ describe('explicit native YouTube session', () => {
 });
 
 describe('native YouTube prefetch timing', () => {
-  it('waits until the final twenty seconds so startup retains bandwidth', () => {
+  it('requests one startup window ahead, not before actual playback', () => {
     expect(shouldPrefetchNativeTrack(2, 180)).toBe(false);
-    expect(shouldPrefetchNativeTrack(159.9, 180)).toBe(false);
-    expect(shouldPrefetchNativeTrack(160, 180)).toBe(true);
+    expect(shouldPrefetchNativeTrack(119.9, 180)).toBe(false);
+    expect(shouldPrefetchNativeTrack(120, 180)).toBe(true);
     expect(shouldPrefetchNativeTrack(179, 180)).toBe(true);
+    expect(shouldPrefetchNativeTrack(2, 45)).toBe(true);
+    expect(shouldPrefetchNativeTrack(160, 180, true)).toBe(false);
+    expect(shouldPrefetchNativeTrack(160, 0)).toBe(false);
     for (const [position, duration] of [[0, 10], [1, 10], [181, 180], [20, 0], [-1, 180], [NaN, 180], [20, Infinity]]) {
       expect(shouldPrefetchNativeTrack(position, duration)).toBe(false);
     }
+  });
+
+  it('only prepares a deterministic different target, including repeat-all wrap', () => {
+    const queue = [{ id: 'abcdefghijk' }, { id: 'abcdefghijl' }];
+    expect(nextNativeYouTubeTarget(queue, 0, false, 'off')).toBe('https://www.youtube.com/watch?v=abcdefghijl');
+    expect(nextNativeYouTubeTarget(queue, 0, true, 'off')).toBeNull();
+    expect(nextNativeYouTubeTarget(queue, 0, false, 'one')).toBeNull();
+    expect(nextNativeYouTubeTarget(queue, 1, false, 'off')).toBeNull();
+    expect(nextNativeYouTubeTarget(queue, 1, false, 'all')).toBe('https://www.youtube.com/watch?v=abcdefghijk');
+    expect(nextNativeYouTubeTarget([queue[0], queue[0]], 0, false, 'off')).toBeNull();
+    expect(nextNativeYouTubeTarget([queue[0], { id: 'invalid' }], 0, false, 'off')).toBeNull();
   });
 });

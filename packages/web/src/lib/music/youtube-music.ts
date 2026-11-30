@@ -23,10 +23,11 @@ export function nextNativeYouTubeTarget(queue: readonly { id: string }[], index:
   const next = queue[index + 1] ?? (repeat === 'all' ? queue[0] : undefined);
   return next && next.id !== queue[index]?.id && videoId(next.id) ? nativeYouTubeTarget(next.id) : null;
 }
-/** Protect the foreground transfer; prepare the next track near the end. */
-export function shouldPrefetchNativeTrack(position: number, duration: number): boolean {
-  return Number.isFinite(position) && Number.isFinite(duration) && duration > 0
-    && position >= 2 && position <= duration && duration - position <= 20;
+/** Request the next track one startup window ahead. The native worker starts
+ * the transfer only after foreground audio is verified; duration is decoded media. */
+export function shouldPrefetchNativeTrack(position: number, duration: number, paused = false): boolean {
+  return !paused && Number.isFinite(position) && Number.isFinite(duration) && duration > 0
+    && position >= 2 && position <= duration && duration - position <= 60;
 }
 const browseId = (id: string): boolean => /^(?:MPRE|UC|VL|MPLA|OLAK5uy_)[\w-]{1,175}$/.test(id);
 

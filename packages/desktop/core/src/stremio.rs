@@ -9,6 +9,7 @@ use url::{Host, Url};
 
 pub mod registry;
 mod items;
+mod nuvio_repository;
 #[cfg(windows)]
 pub mod artwork;
 
@@ -91,7 +92,11 @@ impl Endpoint {
 
     fn manifest_with_timeout(&self, timeout: Duration) -> Result<Manifest> {
         let bytes = fetch_with_timeout(&self.0, MANIFEST_LIMIT, timeout)?;
-        Manifest::parse(&bytes)
+        let parsed = Manifest::parse(&bytes);
+        if parsed.as_ref().err().copied() == Some("nuvio-runtime-required") && !nuvio_repository::valid(&bytes, Some(&self.0)) {
+            return Err("invalid-manifest");
+        }
+        parsed
     }
 
     pub fn catalog(&self, manifest: &Manifest, kind: &str, id: &str, extras: &BTreeMap<String, String>) -> Result<CatalogPage> {
@@ -239,7 +244,32 @@ fn prefixes_valid(prefixes: &[String]) -> bool {
 // fields; this secondary parse is for a fixed category only.
 fn manifest_parse_error(bytes:&[u8])->&'static str{
     let Ok(root)=serde_json::from_slice::<Value>(bytes) else{return "invalid-manifest";};
+    // Repository schemas are not executable Stremio HTTP resources. Only
+    // diagnose known shapes; never download code or treat their contents as
+    // trusted. Keep the normal Stremio deserializer authoritative.
+    if let Some(rows)=root.as_array(){
+        if !rows.is_empty() && rows.iter().all(|row|
+            row.get("internalName").and_then(Value::as_str).is_some_and(|name|!name.trim().is_empty()) &&
+            row.get("url").and_then(Value::as_str).is_some_and(|url|!url.trim().is_empty())){
+            return "cloudstream-runtime-required";
+        }
+        return "invalid-manifest";
+    }
     if !root.is_object(){return "invalid-manifest";}
+    let repository_only=["id","types","resources"].iter().all(|key|root.get(*key).is_none());
+    if repository_only && root.get("name").and_then(Value::as_str).is_some_and(|name|!name.trim().is_empty()){
+        if root.get("scrapers").is_some() && root.get("pluginLists").is_some(){return "invalid-manifest";}
+        if root.get("version").and_then(Value::as_str).is_some_and(|version|!version.trim().is_empty()) &&
+            root.get("scrapers").and_then(Value::as_array).is_some_and(|rows|
+                !rows.is_empty() && rows.iter().all(|row| ["id","name","version","filename"].iter().all(|key|
+                    row.get(*key).and_then(Value::as_str).is_some_and(|value|!value.trim().is_empty())))){
+            return if nuvio_repository::valid(bytes, None) { "nuvio-runtime-required" } else { "invalid-manifest" };
+        }
+        if root.get("pluginLists").and_then(Value::as_array).is_some_and(|rows|
+            !rows.is_empty() && rows.iter().all(|row|row.as_str().is_some_and(|url|!url.trim().is_empty()))){
+            return "cloudstream-runtime-required";
+        }
+    }
     fn field<T:serde::de::DeserializeOwned>(value:&Value,name:&str,required:bool)->bool{
         value.get(name).map_or(!required,|field|serde_json::from_value::<T>(field.clone()).is_ok())
     }
@@ -732,6 +762,30 @@ mod tests {
             assert_eq!(Manifest::parse(&serde_json::to_vec(&malformed).unwrap()).err(),Some(expected));
         }
         assert_eq!(Manifest::parse(br#"{"id":"fixture","id":"duplicate","name":"Fixture","version":"1","types":["movie"],"resources":["stream"]}"#).err(),Some("invalid-manifest"));
+    }
+    #[test]
+    fn executable_repositories_are_not_stremio_addons(){
+        let native=br#"{"name":"Fixture","version":"1","scrapers":[{"id":"demo","name":"Demo","version":"1","filename":"demo.js","supportedTypes":["movie","tv"]}]}"#;
+        let external=br#"{"name":"Fixture","pluginLists":["plugins.json"]}"#;
+        let direct=br#"[{"internalName":"demo","url":"https://example.org/demo.cs3","tvTypes":["Movie"]}]"#;
+        assert_eq!(Manifest::parse(native).err(),Some("nuvio-runtime-required"));
+        assert_eq!(Manifest::parse(external).err(),Some("cloudstream-runtime-required"));
+        assert_eq!(Manifest::parse(direct).err(),Some("cloudstream-runtime-required"));
+        // Empty/ambiguous shapes remain ordinary malformed manifests.
+        assert_eq!(Manifest::parse(br#"{"name":"Fixture","version":"1","scrapers":[]}"#).err(),Some("manifest-identity"));
+        assert_eq!(Manifest::parse(br#"[{"name":"Fixture","url":"https://example.org/demo.cs3"}]"#).err(),Some("invalid-manifest"));
+        assert_eq!(Manifest::parse(br#"{"id":"fixture","name":"Fixture","version":"1","types":["movie"],"scrapers":[{"id":"demo","name":"Demo","version":"1","filename":"demo.js"}]}"#).err(),Some("manifest-resources"));
+        // Unknown extension properties must not invalidate a valid Stremio manifest.
+        assert!(Manifest::parse(br#"{"id":"fixture","name":"Fixture","version":"1","types":["movie"],"resources":["stream"],"scrapers":[{"id":"demo","name":"Demo","version":"1","filename":"demo.js"}]}"#).is_ok());
+    }
+    #[test]
+    fn nuvio_repository_diagnostics_reject_unsafe_and_ambiguous_metadata(){
+        let traversal=br#"{"name":"Fixture","version":"1","scrapers":[{"id":"demo","name":"Demo","version":"1","filename":"../demo.js"}]}"#;
+        let duplicate=br#"{"name":"Fixture","version":"1","scrapers":[{"id":"demo","name":"Demo","version":"1","filename":"one.js"},{"id":"demo","name":"Other","version":"1","filename":"two.js"}]}"#;
+        let ambiguous=br#"{"name":"Fixture","version":"1","pluginLists":["plugins.json"],"scrapers":[{"id":"demo","name":"Demo","version":"1","filename":"demo.js"}]}"#;
+        for bytes in [traversal.as_slice(),duplicate.as_slice(),ambiguous.as_slice()]{
+            assert_eq!(Manifest::parse(bytes).err(),Some("invalid-manifest"));
+        }
     }
     #[test]
     fn response_and_manifest_bounds_reject_malformed_payloads() {

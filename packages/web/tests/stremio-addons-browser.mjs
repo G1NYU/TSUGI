@@ -240,6 +240,8 @@ export function installStremioFixture(initializeStartup=true){
       case 'review':
         assertFixtureUrl(a.url);
         if(f.manifestMode==='bad-extras'){f.pending=null;return emit(null,'manifest-extras');}
+        if(f.manifestMode==='nuvio-repo'){f.pending=null;return emit(null,'nuvio-runtime-required');}
+        if(f.manifestMode==='cloudstream-repo'){f.pending=null;return emit(null,'cloudstream-runtime-required');}
         f.pending=++f.sequence;
         return reply({reviewId:f.pending,manifest:f.manifestMode==='large'?{...manifest,catalogs:[...manifest.catalogs,...Array.from({length:199},(_,index)=>({id:'fixture-'+index,mediaType:'movie',name:'Catalogue '+index,extras:[]}))]}:manifest});
       case 'cancel-review':if(f.pending===a.reviewId)f.pending=null;return reply({cancelled:true});
@@ -2045,6 +2047,19 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     assert.equal(await field.inputValue(),'');
     assert.equal(await review.count(),0);
     assert.equal((await panel.innerText()).includes('private-fixture'),false);
+    for(const [mode,message] of [
+      ['nuvio-repo','This is a native Nuvio plugin repository, not a Stremio addon. TSUGI does not yet include its execution runtime.'],
+      ['cloudstream-repo','This is a CloudStream extension repository, not a Stremio addon. TSUGI does not yet support CloudStream extensions.']
+    ]){
+      await page.evaluate(mode=>{window.__stremioFixture.manifestMode=mode;},mode);
+      await field.fill('https://example.invalid/private-fixture/manifest.json?token=fixture');
+      await panel.getByRole('checkbox').check();await button.click();
+      await panel.getByText(message,{exact:true}).waitFor();
+      assert.equal(await field.inputValue(),'');
+      assert.equal(await review.count(),0);
+      assert.equal((await calls()).some(a=>a.kind==='install'),false);
+      assert.equal((await panel.innerText()).includes('private-fixture'),false);
+    }
     await page.evaluate(()=>{window.__stremioFixture.manifestMode='large';});
     await inspect();assert.equal((await calls()).some(a=>a.kind==='install'),false);
     await review.getByText('200 catalogues',{exact:true}).waitFor();

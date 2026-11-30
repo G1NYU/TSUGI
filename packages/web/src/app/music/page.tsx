@@ -320,22 +320,18 @@ export function MusicPage({
   React.useEffect(() => {
     const current = nativeAudio.current;
     const bridge = appBridge();
-    if (!current || current.sourceId !== YOUTUBE_MUSIC_ID || bridge?.platform !== 'windows' || !playbackAllowed || resolving) return;
-    const url = nextNativeYouTubeTarget(queue, queueIndex, shuffle, repeat);
+    if (!current || current.sourceId !== YOUTUBE_MUSIC_ID || bridge?.platform !== 'windows' || !playbackAllowed) return;
+    // Compute the wanted intent before deduplication: pausing, seeking back,
+    // buffering, shuffling or changing the queue must invalidate a previous target.
+    // The native worker defers any network work until the current spool verifies.
+    const url = !resolving && shouldPrefetchNativeTrack(position, mediaDuration, paused)
+      ? nextNativeYouTubeTarget(queue, queueIndex, shuffle, repeat) : null;
     const previous = prefetchSent.current;
     if (previous?.request === current.request && previous.url === url) return;
-    // Prepare near the end so a second transfer does not compete with startup. A changed
-    // queue can still cancel a previous request while the player is paused.
-    if (url && (paused || !shouldPrefetchNativeTrack(position, duration))) {
-      if (previous?.request === current.request && previous.url) {
-        bridge.send({ type: 'music-audio-prefetch', request: current.request, url: null });
-        prefetchSent.current = null;
-      }
-      return;
-    }
+    if (!url && previous?.request !== current.request) return;
     prefetchSent.current = { request: current.request, url };
     bridge.send({ type: 'music-audio-prefetch', request: current.request, url });
-  }, [queue, queueIndex, shuffle, repeat, paused, position, duration, resolving, playbackAllowed]);
+  }, [queue, queueIndex, shuffle, repeat, paused, position, mediaDuration, resolving, playbackAllowed]);
 
   React.useEffect(() => {
     saveMusicSources(rememberSources, connections);
