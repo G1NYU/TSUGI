@@ -56,10 +56,11 @@ export function RefractServerSettings(){
     finally{if(revision.current===request)setBusy(false);}
   }
   if(!available)return null;
+  const profileName=link?.profileName, username=link?.status.username;
   return <SettingsCard name="refract-server" title={t`Refract tracking`} holds="local"
     description={t`Use the Refract account connected to your local Watch profile. Only verified movies and episodes played in this app are tracked.`}>
-    {link&&<SettingsRow label={<Trans>Watch profile: {link.profileName}</Trans>}
-      help={link.status.connected?<Trans>Refract account: {link.status.username}</Trans>:<Trans>Connect Refract in the direct Watch workspace first.</Trans>}>
+    {link&&<SettingsRow label={<Trans>Watch profile: {profileName}</Trans>}
+      help={link.status.connected?<Trans>Refract account: {username}</Trans>:<Trans>Connect Refract in the direct Watch workspace first.</Trans>}>
       <Button intent="gray-outline" disabled={busy||!link.status.connected} onClick={()=>void toggle()}>
         {link.status.bindingId?<Trans>Unlink server account</Trans>:<Trans>Link this server account</Trans>}
       </Button>
