@@ -21,6 +21,7 @@ function installStoryFixture() {
     {id:'abcdefghijp',title:'E '+('Long title '.repeat(20)),creator:'Fixture channel E',duration:14400},
   ]});
   f.position=positionMs=>emit({type:'player-state',positionMs,durationMs:7200000,paused:false});
+  f.completeVideo=(request,url='https://tsugi-story.invalid/play/1')=>emit({type:'youtube-resolved',request,url,originalLanguage:'en'});
   host.send=message=>{
     if(message.type==='youtube-music-request'&&message.operation==='stories'){
       f.searches.push({request:message.request,category:message.value});f.pending=message.request;return;
@@ -29,8 +30,8 @@ function installStoryFixture() {
       f.cancellations.push(message.request);if(f.pending===message.request)f.pending=null;return;
     }
     if(message.type==='youtube-music-request'&&message.operation==='story-play'){
-      f.resolutions.push(message.value);
-      queueMicrotask(()=>emit({type:'youtube-resolved',request:message.request,url:f.visualUnavailable?null:'https://tsugi-story.invalid/play/1',originalLanguage:'en'}));return;
+      f.resolutions.push(message.value);f.videoRequest=message.request;
+      if(!f.holdVideo)queueMicrotask(()=>f.completeVideo(message.request,f.visualUnavailable?null:'https://tsugi-story.invalid/play/1'));return;
     }
     if(message.type==='player-load'){
       f.loads.push({url:message.url,startMs:message.startMs});
@@ -172,6 +173,15 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     await page.setViewportSize({width:1440,height:900});
     const player=page.locator('[data-ui="story-player"]');
     const play=()=>exactCard(discover).getByRole('button',{name:'Play',exact:true}).click();
+    await page.evaluate(()=>{window.__storyFixture.holdVideo=true;});
+    await play();
+    await page.waitForFunction(()=>window.__storyFixture.resolutions.length===1);
+    const videoRequest=await page.evaluate(()=>window.__storyFixture.videoRequest);
+    await stories.getByRole('button',{name:'Cancel',exact:true}).click();
+    await page.waitForFunction(id=>window.__storyFixture.cancellations.includes(id),videoRequest);
+    await page.evaluate(id=>{window.__storyFixture.completeVideo(id);window.__storyFixture.holdVideo=false;},videoRequest);
+    assert.equal(await player.count(),0,'a cancelled video resolver cannot open its late reply');
+    assert.equal(await page.evaluate(()=>window.__storyFixture.loads.length),0);
     await page.evaluate(()=>{window.__storyFixture.visualUnavailable=true;});
     await play();
     await stories.getByText('A playable video with picture and sound was not available.',{exact:false}).waitFor();
@@ -181,7 +191,7 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     await page.evaluate(()=>{window.__storyFixture.visualUnavailable=false;});
     await play();
     await player.locator('[data-ui="player-controls"]:not([data-loading])').waitFor();
-    assert.deepEqual(await page.evaluate(()=>window.__storyFixture.resolutions),['abcdefghijk','abcdefghijk']);
+    assert.deepEqual(await page.evaluate(()=>window.__storyFixture.resolutions),['abcdefghijk','abcdefghijk','abcdefghijk']);
     assert.equal(await page.evaluate(()=>window.__storyFixture.loads.at(-1).url),'https://tsugi-story.invalid/play/1');
     assert.equal(await page.evaluate(()=>window.__storyFixture.loads.at(-1).startMs),0);
     await page.evaluate(()=>window.__storyFixture.position(3750000));
@@ -220,6 +230,24 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     assert.equal(await entry(books).count(),0);assert.equal(await history(),before);assert.equal(await library(),beforeLibrary);
     await menu(books).getByRole('button',{name:'Manga',exact:true}).click();
     await manga.waitFor({state:'visible'});assert.equal(await entry(manga).count(),0);
+    // Disable during a held visual resolve from the persisted library.
+    await openSettings(manga);await toggle.check();await closeSettings();
+    await entry(manga).click();await stories.waitFor({state:'visible'});
+    await tab('Library');await countCards(libraryPage,1);
+    await page.evaluate(()=>{window.__storyFixture.holdVideo=true;});
+    const resolutionsBefore=await page.evaluate(()=>window.__storyFixture.resolutions.length);
+    const loadsBefore=await page.evaluate(()=>window.__storyFixture.loads.length);
+    await exactCard(libraryPage).getByRole('button',{name:'Resume',exact:true}).click();
+    await page.waitForFunction(count=>window.__storyFixture.resolutions.length===count+1,resolutionsBefore);
+    const pendingVideo=await page.evaluate(()=>window.__storyFixture.videoRequest);
+    await openSettings(stories);await toggle.uncheck();
+    await page.waitForFunction(()=>!document.querySelector('[data-page="stories"]'));
+    await page.waitForFunction(id=>window.__storyFixture.cancellations.includes(id),pendingVideo);
+    await closeSettings();await books.waitFor({state:'visible'});
+    await page.evaluate(id=>window.__storyFixture.completeVideo(id),pendingVideo);
+    assert.equal(await player.count(),0);
+    assert.equal(await page.evaluate(()=>window.__storyFixture.loads.length),loadsBefore);
+    assert.equal(await history(),before);assert.equal(await library(),beforeLibrary);
     assert.equal(await searchCount(),3);assert.deepEqual(errors,[]);
   }finally{await page.close();}
 }

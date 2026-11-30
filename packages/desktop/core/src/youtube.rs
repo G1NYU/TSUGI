@@ -1,6 +1,7 @@
 //! A YouTube video's stream, asked of its player API as YouTube's apps ask. The
 //! links only play from the address that asked, so the app resolves them itself.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use serde_json::{Map, Value, json};
@@ -57,20 +58,24 @@ pub struct Stream {
 }
 
 pub fn resolve(video_id: &str) -> Option<Stream> {
-    resolve_kind(video_id, false)
+    resolve_kind(video_id, false, None)
 }
 
 /// Stories require the original picture and audio, never an audio-only fallback.
-pub(crate) fn resolve_visual_story(video_id: &str) -> Option<Stream> {
-    resolve_kind(video_id, true)
+pub(crate) fn resolve_visual_story(video_id: &str, cancelled: &AtomicBool) -> Option<Stream> {
+    resolve_kind(video_id, true, Some(cancelled))
 }
 
-fn resolve_kind(video_id: &str, visual: bool) -> Option<Stream> {
+fn stopped(cancelled: Option<&AtomicBool>) -> bool {
+    cancelled.is_some_and(|flag| flag.load(Ordering::Acquire))
+}
+
+fn resolve_kind(video_id: &str, visual: bool, cancelled: Option<&AtomicBool>) -> Option<Stream> {
     let valid = video_id.len() == 11
         && video_id
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
-    if !valid {
+    if !valid || stopped(cancelled) {
         return None;
     }
     let agent: ureq::Agent = ureq::Agent::config_builder()
@@ -79,20 +84,41 @@ fn resolve_kind(video_id: &str, visual: bool) -> Option<Stream> {
         .into();
     CLIENTS
         .iter()
-        .find_map(|client| match ask(&agent, client, video_id, visual) {
-            Ok(url) => url,
-            Err(e) => {
-                log::warn!("youtube {}: {e}", client.name);
-                None
+        .find_map(|client| {
+            if stopped(cancelled) { return None; }
+            match ask(&agent, client, video_id, visual, cancelled) {
+                Ok(url) if !stopped(cancelled) => url,
+                Ok(_) => None,
+                Err(e) => {
+                    if visual { log::warn!("Story video resolution failed."); }
+                    else { log::warn!("youtube {}: {e}", client.name); }
+                    None
+                }
             }
         })
 }
 
-fn ask(agent: &ureq::Agent, client: &Client, video_id: &str, visual: bool) -> Result<Option<Stream>, String> {
+/// Flat catalogue duration is only a discovery hint; recheck the exact video
+/// identity and provider duration before resolving a story playback grant.
+fn visual_story_metadata(answer: &Value, video_id: &str) -> bool {
+    let details = &answer["videoDetails"];
+    details["videoId"].as_str() == Some(video_id)
+        && details["lengthSeconds"].as_str().and_then(|value| value.parse::<u64>().ok())
+            .is_some_and(|seconds| (3600..=36000).contains(&seconds))
+        && ["isLive", "isLiveContent", "isUpcoming"].iter().all(|key| {
+            details.get(*key).is_none_or(|value| value.as_bool() == Some(false))
+        })
+        && answer["playabilityStatus"].get("liveStreamability").is_none()
+}
+
+fn ask(agent: &ureq::Agent, client: &Client, video_id: &str, visual: bool, cancelled: Option<&AtomicBool>) -> Result<Option<Stream>, String> {
     let mut visitor: Option<String> = None;
     for _ in 0..2 {
+        if stopped(cancelled) { return Ok(None); }
         let answer = player(agent, client, video_id, visitor.as_deref())?;
+        if stopped(cancelled) { return Ok(None); }
         if answer["playabilityStatus"]["status"] == "OK" {
+            if visual && !visual_story_metadata(&answer, video_id) { return Ok(None); }
             let streaming = &answer["streamingData"];
             let url = if client.hls {
                 streaming["hlsManifestUrl"].as_str()
@@ -106,8 +132,9 @@ fn ask(agent: &ureq::Agent, client: &Client, video_id: &str, visual: bool) -> Re
             let original = original_audio(streaming);
             let Some(url) = url else { return Ok(None); };
             if visual && !visual_media_url(url) { return Ok(None); }
+            if stopped(cancelled) { return Ok(None); }
             let selected = client.hls.then(|| playable(agent, url, original, visual)).flatten();
-            if visual && client.hls && selected.is_none() { return Ok(None); }
+            if stopped(cancelled) || (visual && client.hls && selected.is_none()) { return Ok(None); }
             return Ok(Some(Stream {
                 url: url.to_string(),
                 original_language: original
@@ -523,6 +550,34 @@ mod music_tests {
 #[cfg(test)]
 mod visual_story_tests {
     use super::*;
+
+    #[test]
+    fn visual_story_metadata_rechecks_identity_duration_and_live_state() {
+        let id = "abcdefghijk";
+        let make = |duration: &str| json!({"videoDetails":{"videoId":id,"lengthSeconds":duration},"playabilityStatus":{"status":"OK"}});
+        for duration in ["3600", "7200", "36000"] { assert!(visual_story_metadata(&make(duration),id)); }
+        for duration in ["3599","36001","0","-1","1.5","999999999999999999999999",""] {
+            assert!(!visual_story_metadata(&make(duration),id));
+        }
+        assert!(!visual_story_metadata(&make("7200"),"abcdefghijl"));
+        assert!(!visual_story_metadata(&Value::Null,id));
+        let mut wrong = make("7200");
+        wrong["videoDetails"]["lengthSeconds"] = json!(7200);
+        assert!(!visual_story_metadata(&wrong,id));
+        for key in ["isLive","isLiveContent","isUpcoming"] {
+            let mut live = make("7200");
+            live["videoDetails"][key] = json!(true);
+            assert!(!visual_story_metadata(&live,id));
+            live["videoDetails"][key] = json!("false");
+            assert!(!visual_story_metadata(&live,id));
+        }
+        let mut live = make("7200");
+        live["playabilityStatus"]["liveStreamability"] = json!({});
+        assert!(!visual_story_metadata(&live,id));
+        let flag = AtomicBool::new(true);
+        // Already-cancelled work must return without a network request.
+        assert!(resolve_visual_story(id,&flag).is_none());
+    }
     #[test]
     fn stories_require_muxed_picture_and_audio_on_a_provider_media_host() {
         let good = json!({"mimeType":"video/mp4; codecs=\"avc1.64001f, mp4a.40.2\"","height":720,"bitrate":2000000,"url":"https://a.googlevideo.com/combined"});

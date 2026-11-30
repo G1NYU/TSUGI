@@ -56,21 +56,57 @@ const STORY_VIDEO_TTL: Duration = Duration::from_secs(120);
 #[derive(Default)]
 struct StoryVideoGrants {
     next: u64,
-    entries: HashMap<String, (Instant, String)>,
+    entries: HashMap<String, (Instant, String, String)>,
+    pending: Option<(String, Arc<AtomicBool>)>,
 }
 
 impl StoryVideoGrants {
-    fn issue(&mut self, playable: String, now: Instant) -> Option<String> {
-        self.entries.retain(|_, (issued, _)| now.saturating_duration_since(*issued) < STORY_VIDEO_TTL);
+    fn begin(&mut self, request: &str) -> Option<Arc<AtomicBool>> {
+        if request.is_empty() || self.pending.as_ref().is_some_and(|(id, _)| id == request)
+            || self.entries.values().any(|(_, _, id)| id == request) {
+            return None;
+        }
+        if let Some((_, previous)) = self.pending.take() { previous.store(true, Ordering::Release); }
+        let cancelled = Arc::new(AtomicBool::new(false));
+        self.pending = Some((request.to_owned(), cancelled.clone()));
+        Some(cancelled)
+    }
+
+    fn cancel(&mut self, request: &str) {
+        if self.pending.as_ref().is_some_and(|(id, _)| id == request)
+            && let Some((_, flag)) = self.pending.take() {
+            flag.store(true, Ordering::Release);
+        }
+        self.entries.retain(|_, (_, _, id)| id != request);
+    }
+
+    fn cancel_all(&mut self) {
+        if let Some((_, flag)) = self.pending.take() { flag.store(true, Ordering::Release); }
+        self.entries.clear();
+    }
+
+    // None means this request no longer owns the resolver; Some(None) is a
+    // current request that could not produce a playable grant.
+    fn complete(&mut self, request: &str, cancelled: &Arc<AtomicBool>, playable: Option<String>, now: Instant) -> Option<Option<String>> {
+        if cancelled.load(Ordering::Acquire) || !self.pending.as_ref().is_some_and(|(id, flag)|
+            id == request && Arc::ptr_eq(flag, cancelled)) {
+            return None;
+        }
+        self.pending = None;
+        Some(playable.and_then(|value| self.issue(request, value, now)))
+    }
+
+    fn issue(&mut self, request: &str, playable: String, now: Instant) -> Option<String> {
+        self.entries.retain(|_, (issued, _, _)| now.saturating_duration_since(*issued) < STORY_VIDEO_TTL);
         if self.entries.len() >= STORY_VIDEO_LIMIT { self.entries.clear(); }
         self.next = self.next.checked_add(1)?;
         let key = format!("{STORY_VIDEO_PREFIX}{}", self.next);
-        self.entries.insert(key.clone(), (now, playable));
+        self.entries.insert(key.clone(), (now, playable, request.to_owned()));
         Some(key)
     }
 
     fn lookup(&self, key: &str, now: Instant) -> Option<String> {
-        let (issued, playable) = self.entries.get(key)?;
+        let (issued, playable, _) = self.entries.get(key)?;
         (now.saturating_duration_since(*issued) < STORY_VIDEO_TTL).then(|| playable.clone())
     }
 }
@@ -366,47 +402,58 @@ impl Player {
     }
 
     pub fn resolve_youtube(&self, request: String, id: String) {
-        self.resolve_youtube_kind(request, id, false);
+        let (emit, youtube) = (self.emit.clone(), self.youtube.clone());
+        if let Err(e) = std::thread::Builder::new().name("youtube".into()).spawn(move || {
+            let stream = crate::youtube::resolve(&id);
+            if let Some((url, playable)) = stream.as_ref().and_then(|s| s.playable.as_ref().map(|p|(s.url.clone(),p.clone()))) {
+                if let Ok(mut youtube) = youtube.lock() {
+                    if youtube.len() >= 64 { youtube.clear(); }
+                    youtube.insert(url, playable);
+                }
+            }
+            emit(Outbound::YoutubeResolved {
+                request,
+                url: stream.as_ref().map(|s| s.url.clone()),
+                original_language: stream.and_then(|s| s.original_language),
+            })
+        }) {
+            log::warn!("youtube: {e}");
+        }
     }
 
-    fn resolve_youtube_kind(&self, request: String, id: String, visual: bool) {
+    fn resolve_story(&self, request: String, id: String) {
         static VISUAL_IN_FLIGHT: AtomicUsize = AtomicUsize::new(0);
-        if visual && VISUAL_IN_FLIGHT.fetch_add(1, Ordering::AcqRel) >= 2 {
+        if VISUAL_IN_FLIGHT.fetch_add(1, Ordering::AcqRel) >= 2 {
             VISUAL_IN_FLIGHT.fetch_sub(1, Ordering::AcqRel);
             (self.emit)(Outbound::YoutubeResolved { request, url: None, original_language: None });
             return;
         }
-        let fallback_request = request.clone();
-        let (emit, youtube, story_videos) = (self.emit.clone(), self.youtube.clone(), self.story_videos.clone());
-        let spawned = std::thread::Builder::new()
-            .name("youtube".into())
-            .spawn(move || {
-                let mut stream = if visual { crate::youtube::resolve_visual_story(&id) } else { crate::youtube::resolve(&id) };
-                if visual {
-                    stream = stream.and_then(|mut s| {
-                        let playable = s.playable.take().unwrap_or_else(|| s.url.clone());
-                        s.url = story_videos.lock().ok()?.issue(playable, Instant::now())?;
-                        Some(s)
-                    });
-                } else if let Some((url, playable)) = stream.as_ref().and_then(|s| s.playable.as_ref().map(|p|(s.url.clone(),p.clone()))) {
-                    if let Ok(mut youtube) = youtube.lock() {
-                        if youtube.len() >= 64 { youtube.clear(); }
-                        youtube.insert(url, playable);
-                    }
-                }
-                if visual { VISUAL_IN_FLIGHT.fetch_sub(1, Ordering::AcqRel); }
-                emit(Outbound::YoutubeResolved {
-                    request,
-                    url: stream.as_ref().map(|s| s.url.clone()),
-                    original_language: stream.and_then(|s| s.original_language),
-                })
-            });
-        if let Err(e) = spawned {
-            if visual {
-                VISUAL_IN_FLIGHT.fetch_sub(1, Ordering::AcqRel);
-                (self.emit)(Outbound::YoutubeResolved { request: fallback_request, url: None, original_language: None });
+        let Some(cancelled) = self.story_videos.lock().ok().and_then(|mut grants| grants.begin(&request)) else {
+            VISUAL_IN_FLIGHT.fetch_sub(1, Ordering::AcqRel);
+            (self.emit)(Outbound::YoutubeResolved { request, url: None, original_language: None });
+            return;
+        };
+        let (emit, grants, flag, worker_request) = (self.emit.clone(), self.story_videos.clone(), cancelled.clone(), request.clone());
+        let spawned = std::thread::Builder::new().name("tsugi-story-video".into()).spawn(move || {
+            let stream = crate::youtube::resolve_visual_story(&id, &flag);
+            let (playable, original_language) = match stream {
+                Some(stream) => (Some(stream.playable.unwrap_or(stream.url)), stream.original_language),
+                None => (None, None),
+            };
+            let result = grants.lock().ok().and_then(|mut grants| grants.complete(&worker_request, &flag, playable, Instant::now()));
+            VISUAL_IN_FLIGHT.fetch_sub(1, Ordering::AcqRel);
+            if let Some(url) = result {
+                let original_language = if url.is_some() { original_language } else { None };
+                emit(Outbound::YoutubeResolved { request: worker_request, url, original_language });
             }
-            log::warn!("youtube: {e}");
+        });
+        if spawned.is_err() {
+            VISUAL_IN_FLIGHT.fetch_sub(1, Ordering::AcqRel);
+            let result = self.story_videos.lock().ok().and_then(|mut grants| grants.complete(&request, &cancelled, None, Instant::now()));
+            if result.is_some() {
+                (self.emit)(Outbound::YoutubeResolved { request, url: None, original_language: None });
+            }
+            log::warn!("Could not start the story video resolver.");
         }
     }
 
@@ -416,7 +463,7 @@ impl Player {
             return;
         }
         if operation == "story-play" {
-            if cfg!(windows) { self.resolve_youtube_kind(request, value, true); }
+            if cfg!(windows) { self.resolve_story(request, value); }
             else { (self.emit)(Outbound::YoutubeResolved { request, url: None, original_language: None }); }
             return;
         }
@@ -432,6 +479,7 @@ impl Player {
             return;
         }
         if operation == "story-stop" {
+            if value.is_empty() && let Ok(mut grants) = self.story_videos.lock() { grants.cancel(&request); }
             #[cfg(windows)]
             if value.is_empty() && let Ok(search) = self.story_search.lock()
                 && let Some(search) = &*search { search.cancel(&request); }
@@ -908,6 +956,7 @@ impl Player {
 
 impl Drop for Player {
     fn drop(&mut self) {
+        if let Ok(mut grants) = self.story_videos.lock() { grants.cancel_all(); }
         #[cfg(windows)]
         if let Ok(search) = self.soundcloud_search.get_mut() { search.take(); }
         #[cfg(windows)]
@@ -1309,15 +1358,43 @@ mod story_video_grant_tests {
     fn visual_grants_are_distinct_bounded_and_expire_without_fallback() {
         let now = Instant::now();
         let mut grants = StoryVideoGrants::default();
-        let first = grants.issue("edl://original-visual-fixture".into(), now).unwrap();
-        let second = grants.issue("https://a.googlevideo.com/visual-fixture".into(), now).unwrap();
+        let first = grants.issue("first", "edl://original-visual-fixture".into(), now).unwrap();
+        let second = grants.issue("second", "https://a.googlevideo.com/visual-fixture".into(), now).unwrap();
         assert_ne!(first, second);
         assert!(first.starts_with(STORY_VIDEO_PREFIX));
         assert_eq!(grants.lookup(&first, now).as_deref(), Some("edl://original-visual-fixture"));
         assert!(grants.lookup(&first, now + STORY_VIDEO_TTL).is_none());
         assert!(grants.lookup("https://tsugi-story.invalid/play/999", now).is_none());
-        for _ in 0..STORY_VIDEO_LIMIT { grants.issue("fixture".into(), now).unwrap(); }
+        for _ in 0..STORY_VIDEO_LIMIT { grants.issue("fixture", "fixture".into(), now).unwrap(); }
         assert!(grants.entries.len() <= STORY_VIDEO_LIMIT);
         assert!(grants.lookup(&first, now).is_none());
     }
+    #[test]
+    fn cancelling_a_story_revokes_only_its_request_and_late_grant() {
+        let now = Instant::now();
+        let mut grants = StoryVideoGrants::default();
+        let first = grants.begin("first").unwrap();
+        let second = grants.begin("second").unwrap();
+        assert!(first.load(Ordering::Acquire));
+        assert!(!second.load(Ordering::Acquire));
+        assert!(grants.complete("first", &first, Some("old".into()), now).is_none());
+        grants.cancel("first");
+        assert!(!second.load(Ordering::Acquire));
+        let url = grants.complete("second", &second, Some("new".into()), now).unwrap().unwrap();
+        assert_eq!(grants.lookup(&url, now).as_deref(), Some("new"));
+        grants.cancel("first");
+        assert!(grants.lookup(&url, now).is_some());
+        grants.cancel("second");
+        assert!(grants.lookup(&url, now).is_none());
+        let cancelled = grants.begin("third").unwrap();
+        assert!(grants.begin("third").is_none());
+        grants.cancel("third");
+        assert!(cancelled.load(Ordering::Acquire));
+        assert!(grants.complete("third", &cancelled, Some("stale".into()), now).is_none());
+        let next = grants.begin("fourth").unwrap();
+        grants.cancel_all();
+        assert!(next.load(Ordering::Acquire));
+        assert!(grants.complete("fourth", &next, Some("stale".into()), now).is_none());
+    }
+
 }

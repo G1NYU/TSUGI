@@ -45,27 +45,31 @@ export function StoriesPage() {
   const [pending,setPending] = React.useState<Story|null>(null);
   const [failed,setFailed] = React.useState<Story|null>(null);
   const generation = React.useRef(0);
+  const resolving = React.useRef<AbortController|null>(null);
   React.useEffect(()=>{
     catalogue.setEnabled(enabled);
-    return ()=>{catalogue.setEnabled(false);generation.current++;};
+    return ()=>{catalogue.setEnabled(false);generation.current++;resolving.current?.abort();resolving.current=null;};
   },[catalogue,enabled]);
   async function play(story:Story, startMs:number) {
     if (!storiesEnabledNow()) return;
     const request = ++generation.current;
+    resolving.current?.abort();
+    const controller = new AbortController();
+    resolving.current = controller;
     catalogue.cancel();
     setPending(story);setFailed(null);
     try {
-      const found = await requestStoryVideo(story.id);
+      const found = await requestStoryVideo(story.id,controller.signal);
       if (request !== generation.current || !storiesEnabledNow()) return;
       if (!found) {setFailed(story);return;}
       setPlaying({story,url:found.url,originalLanguage:found.originalLanguage,startMs});
     } catch {
       if (request===generation.current && storiesEnabledNow()) setFailed(story);
     } finally {
-      if (request===generation.current) setPending(null);
+      if (request===generation.current) {resolving.current=null;setPending(null);}
     }
   }
-  function cancelPlayback() {generation.current++;setPending(null);}
+  function cancelPlayback() {generation.current++;resolving.current?.abort();resolving.current=null;setPending(null);}
   function closePlayer() {setPlaying(null);}
   function saveStory(story:Story,saved:boolean) {
     if (!storiesEnabledNow()) return;
