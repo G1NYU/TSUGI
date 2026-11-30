@@ -24,6 +24,7 @@
     platform: __PLATFORM__,
     miniPlayer: true,
     youtubeMusic: true,
+    storyCatalogue: __PLATFORM__ === 'windows',
     soundcloudMusic: __PLATFORM__ === 'windows',
     nativeMusicAudio: true,
     torbox: __PLATFORM__ === 'windows',

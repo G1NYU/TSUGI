@@ -17,6 +17,7 @@ export type DesktopAreaActions = {
   openSettings(): void;
   openRead?: () => void;
   openBooks?: () => void;
+  openStories?: () => void;
   openManga?: () => void;
   openVaultComic?: (jobId: string) => void;
   vaultComicTarget?: { jobId: string } | null;

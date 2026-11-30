@@ -3,7 +3,7 @@ import { t } from '@lingui/core/macro';
 import { toast } from 'sonner';
 import { Trans } from '@lingui/react/macro';
 import { TsugiRail } from '@/components/shell/tsugi-rail';
-import { BrushBook, BrushPlus, BrushSearch, BrushRefresh, BrushHistory, BrushGrid, BrushRight, BrushBack } from '@/components/tsugi-icons';
+import { BrushBook, BrushPlus, BrushSearch, BrushRefresh, BrushHistory, BrushGrid, BrushRight, BrushBack, BrushPlay } from '@/components/tsugi-icons';
 import { LandscapeSpotlight } from '@/components/landscape-spotlight';
 import { LandscapeDecoration } from '@/components/landscape-decoration';
 import { BrushHeading } from '@/components/brush-heading';
@@ -110,6 +110,7 @@ export function BooksPage() {
         <span className="tsugi-rail-label"><Trans>Read</Trans></span>
         {actions?.openManga && <button type="button" title={t`Manga`} aria-label={t`Manga`} disabled={busy} onClick={actions.openManga}><BrushGrid aria-hidden/><Trans>Manga</Trans></button>}
         <button type="button" title={t`Books`} aria-label={t`Books`} aria-current="page" onClick={library}><BrushBook aria-hidden/><Trans>Books</Trans></button>
+        {actions?.openStories && <button type="button" disabled={busy || !!active} onClick={actions.openStories} title={t`AI Slop Stories`}><BrushPlay aria-hidden/><Trans>AI Slop Stories</Trans></button>
         
         <span className="tsugi-rail-label"><Trans>Collection</Trans></span>
         <button type="button" title={t`All books`} aria-label={t`All books`} disabled={busy} onClick={() => { library(); setFilter('all'); }}><BrushGrid aria-hidden/><Trans>All books</Trans></button>

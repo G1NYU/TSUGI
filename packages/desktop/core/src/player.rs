@@ -234,6 +234,8 @@ pub struct Player {
     music_audio: Mutex<Option<crate::music_audio::MusicAudio>>,
     #[cfg(windows)]
     soundcloud_search: Mutex<Option<crate::soundcloud::Searches>>,
+    #[cfg(windows)]
+    story_search: Mutex<Option<crate::story_catalogue::Searches>>,
     emit: Emit,
 }
 
@@ -326,6 +328,8 @@ impl Player {
             music_audio: Mutex::default(),
             #[cfg(windows)]
             soundcloud_search: Mutex::default(),
+            #[cfg(windows)]
+            story_search: Mutex::default(),
             emit,
         })
     }
@@ -360,6 +364,23 @@ impl Player {
     pub fn youtube_music_request(&self, request: String, operation: String, value: String) {
         static IN_FLIGHT: AtomicUsize = AtomicUsize::new(0);
         if request.len() > 100 || value.len() > 800 || operation.len() > 10 {
+            return;
+        }
+        if operation == "stories" {
+            #[cfg(windows)]
+            if let Ok(mut search) = self.story_search.lock() {
+                if search.is_none() { *search = crate::story_catalogue::Searches::new(self.emit.clone()).ok(); }
+                if let Some(search) = &*search
+                    && search.start(request.clone(), value.clone()) { return; }
+            }
+            (self.emit)(Outbound::YoutubeMusicResult { request, data: None,
+                error: Some("Story search is unavailable.".into()) });
+            return;
+        }
+        if operation == "story-stop" {
+            #[cfg(windows)]
+            if value.is_empty() && let Ok(search) = self.story_search.lock()
+                && let Some(search) = &*search { search.cancel(&request); }
             return;
         }
         if operation == "session" {
@@ -826,6 +847,8 @@ impl Drop for Player {
     fn drop(&mut self) {
         #[cfg(windows)]
         if let Ok(search) = self.soundcloud_search.get_mut() { search.take(); }
+        #[cfg(windows)]
+        if let Ok(search) = self.story_search.get_mut() { search.take(); }
         // Stop the independent music engine before tearing down video playback.
         if let Ok(audio) = self.music_audio.get_mut() {
             audio.take();

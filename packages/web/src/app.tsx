@@ -62,6 +62,8 @@ import { MusicPage } from './app/music/page';
 import { VaultPage } from './app/vault/page';
 import { ReadPage, ReadSetupPage } from './app/read/page';
 import { BooksPage } from './app/read/books-page';
+import { StoriesPage } from './app/read/stories-page';
+import { storiesEnabledNow, useStoriesEnabled } from './app/read/story-preferences';
 import { appBridge } from './lib/hosts/shell/bridge';
 import { supportsReading, supportsReadingSection } from './lib/hosts/shell/reading';
 import { RichPresenceSession } from './lib/rich-presence';
@@ -175,7 +177,14 @@ function StandaloneContent() {
   const [globalSettings, setGlobalSettings] = React.useState(false);
   const [readVisited, setReadVisited] = React.useState(area === 'read');
   const openSettings = React.useCallback(() => setGlobalSettings(true), []);
-  const [readMode, setReadMode] = React.useState<'manga' | 'books'>(reading ? 'manga' : 'books');
+  const storiesEnabled = useStoriesEnabled();
+  const [readMode, setReadMode] = React.useState<'manga' | 'books' | 'stories'>(reading ? 'manga' : 'books');
+  const readPane = readMode === 'stories' && !storiesEnabled ? (books ? 'books' : 'manga') : readMode;
+  React.useEffect(() => { if (readMode !== readPane) setReadMode(readPane); }, [readMode, readPane]);
+  const openStories = React.useCallback(() => {
+    if (!storiesEnabledNow()) return;
+    setResumeTarget(null); setVaultComicTarget(null); setReadMode('stories'); setArea('read');
+  }, []);
   const openRead = React.useCallback(() => { setResumeTarget(null); setVaultComicTarget(null); setReadVisited(true); setArea('read'); }, []);
   const openBooks = React.useCallback(() => { setResumeTarget(null); setVaultComicTarget(null); setReadMode('books'); setArea('read'); }, []);
   const openManga = React.useCallback(() => { setResumeTarget(null); setVaultComicTarget(null); setReadMode('manga'); setReadVisited(true); setArea('read'); }, []);
@@ -222,8 +231,8 @@ function StandaloneContent() {
     setResumeTarget({...target});
   }, [books, reading, readerReady, openBooks, openManga, openMusic]);
   const areaActions = React.useMemo(
-    () => ({ openWelcome, openMusic, openVideo, openMovies, openServerSearch, openWatchPane: appBridge()?.stremioAddons ? openWatchPane : undefined, openSettings, openResume, resumeTarget, consumeResume, vaultComicTarget, consumeVaultComic, musicResumeRows, readerReady, openVault, openVaultMusic, openLocalMusic, openLocalAudio, openVideoDownloads, openRead: reading || books ? openRead : undefined, openBooks: books ? openBooks : undefined, openManga: reading ? openManga : undefined, openVaultComic: reading ? openVaultComic : undefined }),
-    [openWelcome, openMusic, openVideo, openMovies, openServerSearch, openWatchPane, openSettings, openResume, resumeTarget, consumeResume, vaultComicTarget, consumeVaultComic, musicResumeRows, readerReady, openVault, openVaultMusic, openLocalMusic, openLocalAudio, openVideoDownloads, openRead, reading, books, openBooks, openManga, openVaultComic]
+    () => ({ openWelcome, openMusic, openVideo, openMovies, openServerSearch, openWatchPane: appBridge()?.stremioAddons ? openWatchPane : undefined, openSettings, openResume, resumeTarget, consumeResume, vaultComicTarget, consumeVaultComic, musicResumeRows, readerReady, openVault, openVaultMusic, openLocalMusic, openLocalAudio, openVideoDownloads, openRead: reading || books ? openRead : undefined, openBooks: books ? openBooks : undefined, openStories: (reading || books) && storiesEnabled ? openStories : undefined, openManga: reading ? openManga : undefined, openVaultComic: reading ? openVaultComic : undefined }),
+    [openWelcome, openMusic, openVideo, openMovies, openServerSearch, openWatchPane, openSettings, openResume, resumeTarget, consumeResume, vaultComicTarget, consumeVaultComic, musicResumeRows, readerReady, openVault, openVaultMusic, openLocalMusic, openLocalAudio, openVideoDownloads, openRead, reading, books, openBooks, openManga, openVaultComic, storiesEnabled, openStories]
   );
   // Who's watching, asked across the saved servers.
   const [picking, setPicking] = React.useState(() => {
@@ -338,7 +347,7 @@ function StandaloneContent() {
             <ServerInfoProvider value={NO_SERVER_INFO}><DirectWatchPage openWelcome={openWelcome} openVideo={openPreferredServer} initialPane={watchPane} initialProfileId={initialWatchProfile} onProfileSelected={confirmWatchProfile} onHubSelected={confirmHub} settingsOpen={globalSettings} /><SplashEnd /></ServerInfoProvider>
           ) : desktop && area === 'read' && (reading || books) ? (
             <ServerInfoProvider value={NO_SERVER_INFO}>
-              {readMode === 'books' ? <BooksPage /> : !readerReady && <ReadSetupPage openBooks={books ? openBooks : undefined} openWelcome={openWelcome} onReady={() => { setReaderReady(true); setReadVisited(true); }} />}
+              {readPane === 'stories' ? <StoriesPage /> : readPane === 'books' ? <BooksPage /> : !readerReady && <ReadSetupPage openBooks={books ? openBooks : undefined} openWelcome={openWelcome} onReady={() => { setReaderReady(true); setReadVisited(true); }} />}
               <SplashEnd />
             </ServerInfoProvider>
           ) : desktop && area === 'vault' ? (
@@ -370,14 +379,14 @@ function StandaloneContent() {
       </AnimatePresence>
       {desktop && reading && readerReady && (area === 'read' || (readVisited && (area === 'music' || area === 'welcome' || area === 'vault'))) && (
         <ServerInfoProvider value={NO_SERVER_INFO}>
-          <div hidden={area !== 'read' || readMode !== 'manga'} inert={area !== 'read' || readMode !== 'manga'}><ReadPage visible={area === 'read' && readMode === 'manga'} /></div>
+          <div hidden={area !== 'read' || readPane !== 'manga'} inert={area !== 'read' || readPane !== 'manga'}><ReadPage visible={area === 'read' && readPane === 'manga'} /></div>
         </ServerInfoProvider>
       )}
       {desktop && (
         <ServerInfoProvider value={NO_SERVER_INFO}>
           <MusicPage
             visible={area === 'music'}
-            playbackAllowed={allowsMusicPlayback(area)}
+            playbackAllowed={allowsMusicPlayback(area) && !(area === 'read' && readPane === 'stories')}
             reading={area === 'read' || area === 'vault'}
             libraryRequest={musicLibraryRequest}
             vaultAudio={vaultAudio}

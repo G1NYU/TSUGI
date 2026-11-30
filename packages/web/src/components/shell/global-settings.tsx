@@ -23,6 +23,7 @@ import { TsugiReleaseSettings } from './tsugi-release-settings';
 import { DiscordPresenceSettings } from './discord-presence-settings';
 import { StremioAddonSettings } from './stremio-addon-settings';
 import { FirstVersionSwitch } from '@/app/settings/_components/first-version-switch';
+import { StoryOptInSettings } from '@/app/read/story-preferences';
 import { SupportSummarySettings } from './support-summary-settings';
 import { Licenses } from '@/app/settings/_components/licenses';
 import { TsugiIcon } from '@/components/tsugi-icons';
@@ -216,6 +217,7 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false}:{open:b
       </label>
       <p><Trans>Choose how the expanded player opens. Imported layouts retain their own composition.</Trans></p>
     </section>
+    {hasReadSection && bridge?.storyCatalogue && <StoryOptInSettings />}
     <GlobalAppearanceSettings />
     <DiscordPresenceSettings />
     {bridge?.stremioAddons&&<section className="tsugi-app-general" aria-label={t`Watch connections`}><h3><FiLink2 aria-hidden/><Trans>Watch connections</Trans></h3><p><Trans>Installed sources are managed separately from application preferences.</Trans></p><button type="button" className="tsugi-read-action" onClick={()=>setAddonManager(true)}><Trans>Manage Watch addons</Trans></button></section>}

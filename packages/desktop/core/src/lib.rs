@@ -15,6 +15,8 @@ pub mod music_audio;
 mod music_resolver;
 mod music_stream;
 mod soundcloud;
+#[cfg(any(windows, test))]
+mod story_catalogue;
 pub mod now_playing;
 pub mod playback;
 pub mod player;

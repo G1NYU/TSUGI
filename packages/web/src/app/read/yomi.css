@@ -675,3 +675,11 @@
   border-radius: 50%;
   background: var(--tsugi-accent, #ef7e67);
 }
+
+/* Stories use the same row surfaces and action treatment as the Reader.
+ * Keep a long title/creator and its independent play action contained. */
+:root[data-host='desktop'] .tsugi-story-result{min-width:0;flex-wrap:wrap;gap:12px;padding:14px 12px}
+.tsugi-story-result-copy{flex-basis:220px;max-width:100%}
+.tsugi-story-thumbnail{width:min(112px,30%)}
+.tsugi-story-result > .tsugi-read-action{margin-inline-start:auto}
+@media(max-width:650px){.tsugi-story-result-copy{flex-basis:100%;gap:10px}.tsugi-story-thumbnail{width:min(80px,30%)}}
