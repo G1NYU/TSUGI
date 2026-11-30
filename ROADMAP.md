@@ -2,6 +2,8 @@
 
 ## P — Final screenshot corrections before further features (2026-11-30)
 
+**2026-11-30 latest checkpoint:** approved cumulative source [0029750](https://github.com/G1NYU/TSUGI/commit/0029750a7c48836822e7c3e7f3b7f035f93544fe) applied. [Unified CI 46371917704](https://github.com/G1NYU/TSUGI/actions/runs/46371917704) Windows native check and 287 tests (18 ignored), web typecheck/lint/regression/build passed. Browser and [Reader runtime 46371917646](https://github.com/G1NYU/TSUGI/actions/runs/46371917646) remain active. Supplied HTML Stories layout and session-bound Reader completion are integrated, not yet fully accepted. Follow-up source `ca674c255f9512d46be8443ae000b21b3dc844e6` is reviewed but detached: cancellation and revocation of visual resolve requests, duration/identity checks and fresh request identity across reloads; 117 injected-transport checks passed, native/browser CI pending. P2.1 plugin runtime, P2.2 actual startup measurements, P2.3 real provider playback, P2.4 durable verified delivery and P3 final acceptance still open. See HANDOFF.md. No EXE or release changes.
+
 Maintainer supplied the annotated installed screenshots and explicitly prioritized UI fixes and double-click/button consistency before the Nuvio compatibility and N1–N3 development work. Preserve accepted L11 installer and functional behavior. No package/publication request.
 
 ### P1 — UI correction checklist

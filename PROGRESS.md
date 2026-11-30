@@ -1,3 +1,11 @@
+### 2026-11-30 — Approved cumulative source applied
+
+- [x] Exact `0029750a7c48836822e7c3e7f3b7f035f93544fe` pushed under explicit maintainer approval; four commits, 27 changed files, no packaging/publication changes.
+- [x] [Unified CI 46371917704](https://github.com/G1NYU/TSUGI/actions/runs/46371917704): Windows native compilation and 287 core tests passed (18 ignored), web typecheck/lint/regression/build passed. Includes Reader progress acknowledgment and Nuvio metadata validation.
+- [ ] Integrated browser smoke and [Read runtime smoke 46371917646](https://github.com/G1NYU/TSUGI/actions/runs/46371917646) remain active; do not cancel for a speculative rerun. New actual Stories screenshots not yet retrieved.
+- [x] Reviewed follow-up cancellation/revocation, exact visual metadata/duration checks and renderer-reload request identity; detached `ca674c255f9512d46be8443ae000b21b3dc844e6`, exact transport blob `4a25445e338e04a2e5fb7f293680cd6508ed018f`, 117 local injected-transport assertions passed. Integrated native and browser tests added; not yet applied or CI-verified.
+- [ ] Remaining P2/P3 acceptance: isolated Nuvio JS execution and host broker, real startup timings, live YouTube story picture+sound/seek/resume, account-bound durable tracking and verified remote readback, full current visual/functional review. No package/release.
+
 ### 2026-11-30 — HTML Stories redesign integrated for review
 
 - [x] Exact uploaded design reference inspected; eight original illustrations matched to Git asset blobs. Shared shell, actual native video, opt-in and 1–10 hour bounds preserved.
