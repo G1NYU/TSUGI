@@ -21,14 +21,14 @@ export function PlaybackQueue({ p, onSelect, onClose }: {
       {p.queue.map((item, at) => {
         const current = at === p.index;
         const duration = item.duration;
-        return <li key={item.id + ':' + at} data-current={current}>
+        return <li key={item.queueSourceId + ':' + item.id + ':' + at} data-current={current}>
           <button type="button" className="tsugi-queue-track" aria-current={current ? 'true' : undefined} disabled={p.loading}
             onClick={event => { p.onQueue(at); onSelect?.(event); }}>
             <span className="tsugi-mini-queue-number">{at + 1}</span>
             {item.artworkURL ? <MusicArtwork source={item.artworkURL} target={160} loading="lazy" className="tsugi-queue-art" /> : <span className="tsugi-queue-art"><BrushDisc aria-hidden /></span>}
             <span className="min-w-0">
               <strong className="block truncate">{item.title}</strong>
-              <small className="block truncate">{item.artist}</small>
+              <small className="block truncate">{[item.artist,p.queueSourceName?.(item.queueSourceId)].filter(Boolean).join(' · ')}</small>
               <small className="block">{current ? <Trans>Now playing</Trans> : at < p.index ? <Trans>Played</Trans> : <Trans>Up next</Trans>}</small>
             </span>
             {typeof duration === 'number' && Number.isFinite(duration) && duration > 0 && <span className="tsugi-queue-duration tabular-nums">{Math.floor(duration / 60)}:{String(Math.floor(duration % 60)).padStart(2, '0')}</span>}

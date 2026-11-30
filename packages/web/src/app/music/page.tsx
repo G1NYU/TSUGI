@@ -1,5 +1,7 @@
 import { BrushDisc as BiDisc, BrushSearch as BiSearch, BrushPlug as BiPlug, BrushClose as FiX, BrushPlus as FiPlus, BrushPlay as FiPlay, BrushPause as FiPause, BrushPrevious as FiSkipBack, BrushNext as FiSkipForward } from '@/components/tsugi-icons';
 import React from 'react';
+import { toast } from 'sonner';
+import { QueueTrackMenu } from './queue-track-menu';
 import { useMediaPresence } from '@/lib/rich-presence';
 import './oto.css';
 import { t } from '@lingui/core/macro';
@@ -25,7 +27,7 @@ import { appBridge, type ShellMessage } from '@/lib/hosts/shell/bridge';
 import { MusicPlayer, type RepeatMode } from './player';
 import { MusicArtwork } from './music-artwork';
 import { YouTubeSessionSettings } from './youtube-session-settings';
-import { moveUpcoming, removeUpcoming, clearUpcoming } from '@/lib/music/queue';
+import { moveUpcoming, removeUpcoming, clearUpcoming, queueTracks, enqueueTracks, nextQueueIndex, consumeQueuePriority, type QueueEntry, type QueueMode } from '@/lib/music/queue';
 import { MusicLibrary } from './library';
 import { useRememberedMusicFolder } from './use-remembered-folder';
 import { listVaultAudio, getVaultAudioFile, removeVaultAudio, VAULT_AUDIO_CHANGED, type VaultAudioEntry } from '@/lib/music/vault-audio';
@@ -145,7 +147,7 @@ export function MusicPage({
   const [streamUrl, setStreamUrl] = React.useState('');
   const [playError, setPlayError] = React.useState('');
   const [resolving, setResolving] = React.useState(false);
-  const [queue, setQueue] = React.useState<EclipseTrack[]>([]);
+  const [queue, setQueue] = React.useState<QueueEntry<EclipseTrack>[]>([]);
   const [queueIndex, setQueueIndex] = React.useState(-1);
   const [paused, setPaused] = React.useState(true);
   const [position, setPosition] = React.useState(0);
@@ -325,7 +327,7 @@ export function MusicPage({
     // buffering, shuffling or changing the queue must invalidate a previous target.
     // The native worker defers any network work until the current spool verifies.
     const url = !resolving && shouldPrefetchNativeTrack(position, mediaDuration, paused)
-      ? nextNativeYouTubeTarget(queue, queueIndex, shuffle, repeat) : null;
+      ? nextNativeYouTubeTarget(queue, queueIndex, shuffle, repeat, current.sourceId) : null;
     const previous = prefetchSent.current;
     if (previous?.request === current.request && previous.url === url) return;
     if (!url && previous?.request !== current.request) return;
@@ -563,7 +565,7 @@ export function MusicPage({
     stopNativeAudio(advance);
     clearBrowserAudio();
     releaseFolderURL();
-    if (!fromQueue) setQueue(tracks);
+    if (!fromQueue) setQueue(queueTracks(source.id,tracks));
     setQueueIndex(at);
     setPlaying(track);
     setEqError('');
@@ -626,7 +628,7 @@ export function MusicPage({
 
   const playCollection: PlayCollection = (source, songs, at) => {
     if (!songs[at]) return;
-    setQueue(songs);
+    setQueue(queueTracks(source.id,songs));
     void play(songs[at], at, source, true);
   };
 
@@ -696,7 +698,7 @@ export function MusicPage({
     releaseFolderURL();
     if (!fromQueue) {
       const list = saved ? savedAudioTracks : file ? folderTracks : sessionTracks;
-      setQueue(list);
+      setQueue(queueTracks(LOCAL_SOURCE,list));
       setQueueIndex(Math.max(0, list.findIndex(item => item.id === track.id)));
     } else setQueueIndex(at);
     setPlaying(track);
@@ -760,10 +762,40 @@ export function MusicPage({
     setSaveNotice(t`Collection saved to your library.`);
     return true;
   }
+  function queueMusic(sourceId:string,items:EclipseTrack[],mode:QueueMode) {
+    if(!items.length||!playbackAllowedRef.current)return;
+    if(queue.length+items.length>1000){toast.error(t`The playback queue is full.`);return;}
+    if(sourceId!==LOCAL_SOURCE&&!connections.some(source=>source.id===sourceId)){toast.error(t`Connect the original music source to queue this track.`);return;}
+    setQueue(current=>enqueueTracks(current,queueIndex,queueTracks(sourceId,items),mode));
+    toast.success(mode==='next'?t`Added to play next.`:t`Added to playback queue.`);
+  }
+  function queueSavedTrack(track:SavedMusicTrack,mode:QueueMode) {
+    if(track.sourceId&&track.sourceId!==LOCAL_SOURCE){queueMusic(track.sourceId,[track],mode);return;}
+    const local=localTracks.find(item=>item.id===track.id);
+    if(local){queueMusic(LOCAL_SOURCE,[local],mode);return;}
+    toast.error(t`Find a playable match for this track before adding it to the queue.`);
+  }
+  function playQueueAt(at:number) {
+    const entry=queue[at];
+    if(!entry||!playbackAllowedRef.current)return;
+    const {queueSourceId,...track}=entry;
+    delete track.playNext;
+    if(queueSourceId===LOCAL_SOURCE){
+      if(!localTracks.some(item=>item.id===track.id)||(folder.busy&&folderFiles.has(track.id))){toast.error(t`This local file is no longer available. Reopen it from your device.`);return;}
+      setQueue(items=>consumeQueuePriority(items,at));
+      void playLocalTrack(track,at,true);
+      return;
+    }
+    const source=connections.find(item=>item.id===queueSourceId);
+    if(!source){toast.error(t`Connect the original music source to play this track.`);return;}
+    setQueue(items=>consumeQueuePriority(items,at));
+    void play(track,at,source,true);
+  }
   const collectionSaving = {
     isTrackSaved, isCollectionSaved,
     onToggleTrack: (source: MusicConnection, track: EclipseTrack) => toggleTrackInLibrary(source.id, track),
     onSaveCollection: saveCollectionInLibrary,
+    onQueue: (source:MusicConnection,tracks:EclipseTrack[],mode:QueueMode)=>queueMusic(source.id,tracks,mode),
   };
   function togglePlayingFavorite() {
     if (playing && playingSourceId && playingSourceId !== LOCAL_SOURCE) toggleTrackInLibrary(playingSourceId, playing);
@@ -791,7 +823,7 @@ export function MusicPage({
     const normalized = (text: string) => text.toLocaleLowerCase().replace(/[^a-z0-9]/g, '');
     const selected = exactSource ? entry : null;
     if (selected) {
-      setQueue([selected]);
+      setQueue(queueTracks(source.id,[selected]));
       void play(selected, 0, source, true);
       return;
     }
@@ -808,7 +840,7 @@ export function MusicPage({
         setLibraryError(t`No matching playable track was found in the active music source.`);
         return;
       }
-      setQueue([match]);
+      setQueue(queueTracks(source.id,[match]));
       void play(match, 0, source, true);
     } catch {
       if (request === generation.current && !controller.signal.aborted)
@@ -881,15 +913,14 @@ export function MusicPage({
       return;
     }
     setLibraryError('');
-    setQueue([entry.track]);
+    setQueue(queueTracks(source.id,[entry.track]));
     void play(entry.track, 0, source, true);
   }, [visible, playbackAllowed, desktopArea?.resumeTarget]);
 
   function next(auto = false) {
-    const local = playingSourceId === LOCAL_SOURCE;
     const source = connections.find((item) => item.id === playingSourceId);
-    if ((!source && !local) || !queue.length) return;
-    if (auto && repeat === 'one') {
+    if (!queue.length) return;
+    if (auto && repeat === 'one' && playing) {
       if (source && nativeMusicKind(source.kind) && playing) {
         void play(playing, queueIndex, source, true);
         return;
@@ -905,29 +936,16 @@ export function MusicPage({
       }
       return;
     }
-    let at = queueIndex + 1;
-    if (shuffle && queue.length > 1) {
-      const candidate = Math.floor(Math.random() * (queue.length - 1));
-      at = candidate >= queueIndex ? candidate + 1 : candidate;
-    } else if (at >= queue.length) {
-      if (repeat !== 'all') {
-        if (auto) setPaused(true);
-        return;
-      }
-      at = 0;
-    }
-    if (local) void playLocalTrack(queue[at], at, true);
-    else if (source) void play(queue[at], at, source, true);
+    const at=nextQueueIndex(queue,queueIndex,shuffle,repeat);
+    if(at<0){if(auto)setPaused(true);return;}
+    playQueueAt(at);
   }
 
   function previous() {
     if (position > 3) return seek(0);
-    const local = playingSourceId === LOCAL_SOURCE;
-    const source = connections.find((item) => item.id === playingSourceId);
-    if ((!source && !local) || !queue.length) return;
+    if(queueIndex<0||!queue.length)return;
     const at = queueIndex > 0 ? queueIndex - 1 : repeat === 'all' ? queue.length - 1 : 0;
-    if (local) void playLocalTrack(queue[at], at, true);
-    else if (source) void play(queue[at], at, source, true);
+    playQueueAt(at);
   }
 
   function changeVolume(value: number) {
@@ -977,6 +995,8 @@ export function MusicPage({
       setResolving(false);
       setPlayError('');
       setExpanded(false);
+    } else {
+      setQueue(items=>items.filter((entry,index)=>index<=queueIndex||entry.queueSourceId!==id));
     }
   }
 
@@ -1068,7 +1088,7 @@ export function MusicPage({
           onPlayRecent={(entry) => {
             const source = connections.find((item) => item.id === entry.sourceId);
             if (!source) return;
-            setQueue([entry.track]);
+            setQueue(queueTracks(source.id,[entry.track]));
             void play(entry.track, 0, source, true);
           }}
           onConfigure={() => setSettingsOpen(true)} onLibrary={() => setTab('library')} onSearch={() => setTab('search')} />}
@@ -1084,16 +1104,17 @@ export function MusicPage({
                 const source=connections.find(item=>item.id===entries[0]?.sourceId);
                 if(source&&entries.every(entry=>entry.sourceId===source.id)){playCollection(source,entries,0);return;}
                 const local=entries.flatMap(entry=>{const item=localTracks.find(track=>track.id===entry.id);return item?[item]:[];});
-                if(local.length===entries.length&&local.length){setQueue(local);void playLocalTrack(local[0],0,true);return;}
+                if(local.length===entries.length&&local.length){setQueue(queueTracks(LOCAL_SOURCE,local));void playLocalTrack(local[0],0,true);return;}
                 setLibraryError(t`Play all requires tracks from the same connected source or local files. Filter by source first.`);
               }}
               activeTrackId={playing?.id} onPlayRecent={(entry) => {
                 const source = connections.find(item => item.id === entry.sourceId);
                 if (!source) { setLibraryError(t`Connect the original music source to play this track.`); return; }
-                setQueue([entry.track]);
+                setQueue(queueTracks(source.id,[entry.track]));
                 void play(entry.track, 0, source, true);
               }}
               onPlay={(entry) => { void playSavedTrack(entry); }}
+              onQueueTrack={queueSavedTrack}
               playing={playing && playingSourceId !== LOCAL_SOURCE
                 ? savedTrack(playing, playingSourceId) : null}
               localTracks={[...sessionTracks,...savedAudioTracks]}
@@ -1107,7 +1128,7 @@ export function MusicPage({
               onPlayLocal={(track) => { void playLocalTrack(track, 0); }}
               onPlayLocalCollection={(entries) => {
                 const playable=entries.flatMap(entry=>{const track=localTracks.find(item=>item.id===entry.id);return track?[track]:[];});
-                if(playable.length){setQueue(playable);void playLocalTrack(playable[0],0,true);}
+                if(playable.length){setQueue(queueTracks(LOCAL_SOURCE,playable));void playLocalTrack(playable[0],0,true);}
               }} />
           </>
         )}
@@ -1175,6 +1196,7 @@ export function MusicPage({
                     </span>
                     {typeof track.duration === 'number' && <span className="tsugi-track-duration">{Math.floor(track.duration / 60)}:{String(Math.floor(track.duration % 60)).padStart(2, '0')}</span>}
                   </button>
+                  {activeSource && <QueueTrackMenu onQueue={mode=>queueMusic(activeSource.id,[track],mode)} />}
                   {activeSource?.id === YOUTUBE_MUSIC_ID && desktopArea?.openVaultMusic && <button type="button" className="tsugi-icon-action shrink-0" onClick={() => desktopArea.openVaultMusic?.({ id: track.id, title: track.title })} aria-label={t`Send track to Vault`} title={t`Send track to Vault`}><BrushDownload aria-hidden/></button>}
                   <button type="button" className="tsugi-icon-action shrink-0 tsugi-save-track" disabled={!activeSource} onClick={() => activeSource && toggleTrackInLibrary(activeSource.id,track)}
                     aria-pressed={!!activeSource && isTrackSaved(activeSource,track)} aria-label={t`Save track to library`} title={activeSource && isTrackSaved(activeSource,track) ? t`Remove from saved tracks` : t`Save track to library`}>
@@ -1300,7 +1322,7 @@ export function MusicPage({
         sourceId: playingSourceId,
         sourceName: playingSourceId === LOCAL_SOURCE ? t`Local audio` :
           connections.find((item) => item.id === playingSourceId)?.manifest.name ?? '',
-        queue, index: queueIndex, paused, loading: resolving, error: playError,
+        queue, queueSourceName:id=>id===LOCAL_SOURCE?t`Local audio`:connections.find(source=>source.id===id)?.manifest.name??t`Disconnected source`, index: queueIndex, paused, loading: resolving, error: playError,
         position, duration, mediaDuration, volume, quality, expanded, shuffle, repeat,
         audioProfile, eqEnabled, eqAvailable: (playingSourceId === LOCAL_SOURCE && browserPlayback?.mode !== 'direct') || (nativeMusicSourceId(playingSourceId) && appBridge()?.platform === 'windows' && !!appBridge()?.nativeMusicAudio), eqError,
         analyser: eqGraph.current?.element === audioRef.current ? matrixAnalyser : null,
@@ -1320,11 +1342,7 @@ export function MusicPage({
         onMoveQueue: (at,direction) => { if (!resolving) setQueue(items => moveUpcoming(items,queueIndex,at,direction)); },
         onRemoveQueue: at => { if (!resolving) setQueue(items => removeUpcoming(items,queueIndex,at)); },
         onClearUpcoming: () => { if (!resolving) setQueue(items => clearUpcoming(items,queueIndex)); },
-        onQueue: (at) => {
-          const source = connections.find((item) => item.id === playingSourceId);
-          if (playingSourceId === LOCAL_SOURCE && queue[at]) void playLocalTrack(queue[at],at,true);
-          else if (source && queue[at]) void play(queue[at], at, source, true);
-        },
+        onQueue: playQueueAt,
       }} />
     </main>
       {playing && streamUrl && browserPlayback && (

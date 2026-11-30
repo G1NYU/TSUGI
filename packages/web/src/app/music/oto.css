@@ -572,3 +572,13 @@
 @media (prefers-reduced-motion:reduce) {
   .tsugi-dot-seeker[data-seek-motion='on'] .tsugi-dot-played,.tsugi-listening-spirit { transform:none; }
 }
+
+/* Queue actions use the existing row controls and player chrome. */
+:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-music-detail-track { grid-template-columns:minmax(0,1fr) 80px; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-hub-remote-columns { grid-template-columns:26px minmax(0,1.7fr) minmax(0,1fr) minmax(64px,.6fr) 52px 70px; }
+.tsugi-collection-queue-tools { display:flex; align-items:center; justify-content:space-evenly; min-width:0; }
+.tsugi-collection-queue-tools > button { flex:none; width:36px; }
+.tsugi-idle-queue { display:flex; align-items:center; justify-content:space-between; min-height:88px; padding:12px 24px; gap:12px; }
+@media(max-width:760px){
+  :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-hub-remote-columns { grid-template-columns:22px minmax(0,1fr) 44px 70px; }
+}

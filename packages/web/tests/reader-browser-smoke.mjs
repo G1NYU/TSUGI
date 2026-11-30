@@ -1563,8 +1563,18 @@ try {
   await downloadDialog.getByRole('button',{name:'Close',exact:true}).click();
   const nativeRequest = await page.evaluate(() => window.__readerFixture.nativeRequest);
   assert.ok(nativeRequest);
+  const searchTrack=music.locator('.tsugi-search-track-line').filter({hasText:'Native fixture track'});
+  const beforeQueueLoads=await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length);
+  await searchTrack.getByRole('button',{name:'Queue actions',exact:true}).click();
+  await page.getByRole('menuitem',{name:'Add to queue',exact:true}).click();
+  await searchTrack.getByRole('button',{name:'Queue actions',exact:true}).click();
+  await page.getByRole('menuitem',{name:'Play next',exact:true}).click();
+  assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length),beforeQueueLoads,'queue edits do not restart playback');
   const miniQueue = music.locator('[data-ui="mini-queue"]');
   await miniQueue.locator('summary').click();
+  await miniQueue.getByText('Native fixture track',{exact:true}).nth(2).waitFor();
+  assert.equal(await miniQueue.locator('button[aria-current="true"]').count(),1);
+  await miniQueue.getByRole('button',{name:'Clear upcoming',exact:true}).click();
   await miniQueue.locator('button[aria-current="true"]').filter({ hasText: 'Native fixture track' }).waitFor();
   assert.ok(await miniQueue.locator('.tsugi-queue-art').count() >= 1);
   await capture('08-mini-queue');

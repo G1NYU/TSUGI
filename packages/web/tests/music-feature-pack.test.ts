@@ -5,6 +5,7 @@ import { NOCTURNE_STAGE } from '../src/lib/music/nocturne-stage';
 import { JUNCTION_STAGE } from '../src/lib/music/junction-stage';
 import { artworkCandidates, expandedArtwork, artworkAcceptable, artworkPixelTarget, ArtworkChoiceCache } from '../src/lib/music/artwork';
 import { nativeYouTubeTarget, nextNativeYouTubeTarget, parseYouTubeMusicResults } from '../src/lib/music/youtube-music';
+import {queueTracks,enqueueTracks,nextQueueIndex,consumeQueuePriority,moveUpcoming,removeUpcoming,clearUpcoming} from '../src/lib/music/queue';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -215,5 +216,40 @@ describe('Windows native playback admission', () => {
   it('constructs only canonical public targets for the native resolver', () => {
     expect(nativeYouTubeTarget('abcdefghijk')).toBe('https://www.youtube.com/watch?v=abcdefghijk');
     for (const id of ['abc','abcdefghij/','abcdefghijk&list=x','https://example.test']) expect(()=>nativeYouTubeTarget(id)).toThrow();
+  });
+});
+
+describe('Source-owned listening queue',()=>{
+  const base=queueTracks('youtube',[{id:'abcdefghijk'},{id:'abcdefghijl'}]);
+  const other=queueTracks('soundcloud',[{id:'abcdefghijk'},{id:'abcdefghilm'}]);
+  it('appends distinct source identities without replacing the active track',()=>{
+    const added=enqueueTracks(base,0,other,'append');
+    expect(added[0]).toBe(base[0]);
+    expect(added.map(t=>[t.queueSourceId,t.id])).toEqual([['youtube','abcdefghijk'],['youtube','abcdefghijl'],['soundcloud','abcdefghijk'],['soundcloud','abcdefghilm']]);
+    expect(base).toHaveLength(2);
+    expect(enqueueTracks(Array(1000).fill(base[0]),0,other,'append')).toHaveLength(1000);
+  });
+  it('inserts Play next immediately and prioritizes it over shuffle once',()=>{
+    const added=enqueueTracks(base,0,other,'next');
+    expect(nextQueueIndex(added,0,true,'off',()=>0.99)).toBe(1);
+    expect(nextQueueIndex(added,0,false,'off')).toBe(1);
+    expect(consumeQueuePriority(added,1)[1].playNext).toBeUndefined();
+    expect(added[1].playNext).toBe(true);
+    expect(nextQueueIndex(base,1,false,'off')).toBe(-1);
+    expect(nextQueueIndex(base,1,false,'all')).toBe(0);
+  });
+  it('keeps an idle queue editable and protects active and played entries',()=>{
+    const idle=enqueueTracks([],-1,other,'append');
+    expect(nextQueueIndex(idle,-1,true,'off')).toBe(0);
+    expect(moveUpcoming(idle,-1,0,1).map(t=>t.id)).toEqual(['abcdefghilm','abcdefghijk']);
+    expect(removeUpcoming(idle,-1,0)).toHaveLength(1);
+    expect(clearUpcoming(idle,-1)).toEqual([]);
+    expect(moveUpcoming(base,0,0,1)).toBe(base);
+    expect(removeUpcoming(base,0,0)).toBe(base);
+    expect(clearUpcoming(base,0)).toEqual([base[0]]);
+  });
+  it('never prefetches another provider even when its ID looks like YouTube',()=>{
+    expect(nextNativeYouTubeTarget(base,0,false,'off','youtube')).toBe(nativeYouTubeTarget(base[1].id));
+    expect(nextNativeYouTubeTarget([base[0],other[1]],0,false,'off','youtube')).toBeNull();
   });
 });

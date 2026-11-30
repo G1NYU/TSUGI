@@ -6,6 +6,7 @@ import { Trans } from '@lingui/react/macro';
 import { BrushDownload, BrushSettings } from '@/components/tsugi-icons';
 import { TrackDownload } from './track-download';
 import type { EclipseTrack } from '@/lib/music/eclipse';
+import type { QueueEntry } from '@/lib/music/queue';
 import { parsePlayerTemplate } from '@/lib/music/player-template';
 import { readPlayerStage, savePlayerStage, readMatrixMode, saveMatrixMode, type PlayerStageId } from '@/lib/music/player-layout';
 import { EclipseStudioStage } from './studio-player';
@@ -29,7 +30,8 @@ export type MusicPlayerProps = {
   track: EclipseTrack | null;
   sourceId?: string;
   sourceName: string;
-  queue: EclipseTrack[];
+  queue: QueueEntry<EclipseTrack>[];
+  queueSourceName?(id:string):string;
   index: number;
   paused: boolean;
   loading: boolean;
@@ -235,7 +237,15 @@ export function MusicPlayer({ p }: { p: MusicPlayerProps }) {
   }, [p.expanded, p.onExpanded, settingsOpen, downloadTrack]);
 
   const track = p.track;
-  if (!track) return null;
+  if (!track) return p.visible!==false&&p.queue.length>0?<section aria-label={t`Music player`} className="tsugi-mini-player oto-mini-player fixed inset-x-0 bottom-0 z-30" style={{backgroundColor:palette.surface,borderColor:palette.border}}>
+    <div className="tsugi-idle-queue">
+      <button type="button" className="tsugi-read-action" onClick={()=>p.onQueue(0)}><BiPlay aria-hidden/><Trans>Play queue</Trans></button>
+      <details className="tsugi-mini-queue" data-ui="mini-queue">
+        <summary className="tsugi-control" aria-label={t`Playback queue`}><FiList aria-hidden/><span className="tsugi-mini-queue-count">{p.queue.length}</span></summary>
+        <div className="tsugi-mini-queue-panel"><PlaybackQueue p={p} onSelect={event=>event.currentTarget.closest('details')?.removeAttribute('open')}/></div>
+      </details>
+    </div>
+  </section>:null;
   return (
     <PlayerVisualsProvider value={{prefs:visualSettings.prefs,urls:visualSettings.urls}}>
       {!p.expanded && <section ref={motionRoot} aria-label={t`Music player`}

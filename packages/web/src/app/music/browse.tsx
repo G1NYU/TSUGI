@@ -15,6 +15,9 @@ import type { TrendingRecording } from '@/lib/music/discovery';
 import { MusicCharts } from './charts';
 import { MusicArtwork } from './music-artwork';
 import type { RecentMusicPlay } from '@/lib/music/history';
+import type { QueueMode } from '@/lib/music/queue';
+import { QueueTrackMenu } from './queue-track-menu';
+import { CardContextMenu } from '@/components/media/card-context-menu';
 
 export type PlayCollection = (source: MusicConnection, songs: EclipseTrack[], at: number) => void;
 type CollectionSaving = {
@@ -22,6 +25,7 @@ type CollectionSaving = {
   isCollectionSaved(source: MusicConnection, item: EclipseCatalogItem): boolean;
   onToggleTrack(source: MusicConnection, track: EclipseTrack): boolean;
   onSaveCollection(source: MusicConnection, item: EclipseCatalogItem, title: string, tracks: EclipseTrack[]): boolean;
+  onQueue(source:MusicConnection,tracks:EclipseTrack[],mode:QueueMode):void;
 };
 
 type Shelf = {
@@ -113,6 +117,8 @@ export function MusicCollection({
               <button type="button" onClick={() => { onPlay(source, detail.tracks, 0); onClose(); }}
                 className="tsugi-music-detail-play inline-flex items-center gap-2 rounded-full bg-violet-200 px-5 py-2.5 font-semibold text-[#171420]"><BiPlay aria-hidden/><Trans>Play all</Trans></button>
               <button type="button" className="tsugi-read-action" onClick={()=>{const tracks=[...detail.tracks];for(let i=tracks.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[tracks[i],tracks[j]]=[tracks[j],tracks[i]];}onPlay(source,tracks,0);onClose();}}><Trans>Shuffle</Trans></button>
+              <button type="button" className="tsugi-read-action" onClick={()=>saving.onQueue(source,detail.tracks,'append')}><Trans>Add to queue</Trans></button>
+              <button type="button" className="tsugi-read-action" onClick={()=>saving.onQueue(source,detail.tracks,'next')}><Trans>Play next</Trans></button>
               {current.type !== 'track' && <button type="button" className="tsugi-read-action tsugi-save-track" disabled={collectionSaved} aria-pressed={collectionSaved} onClick={()=>setSaveNotice(saving.onSaveCollection(source,current,detail.title||current.title,detail.tracks)?t`Collection saved to your library.`:t`Could not save this collection. Check storage and library limits.`)}>{collectionSaved?<FiCheck aria-hidden/>:<FiPlus aria-hidden/>}{collectionSaved?t`Saved to library`:t`Save collection to library`}</button>}
             </div>}
           </div>
@@ -140,7 +146,8 @@ export function MusicCollection({
                 <span className="tsugi-hub-remote-album" title={track.album}>{track.album||current.title}</span><span className="tsugi-hub-source"><span>{source.manifest.name}</span></span>
                 <span className="tsugi-track-duration">{typeof track.duration==='number'?Math.floor(track.duration/60)+':'+String(Math.floor(track.duration%60)).padStart(2,'0'):'—'}</span>
               </button>
-              <button type="button" className="tsugi-icon-action tsugi-save-track" aria-label={t`Save track to library`} aria-pressed={saving.isTrackSaved(source,track)} title={saving.isTrackSaved(source,track)?t`Remove from saved tracks`:t`Save track to library`} onClick={()=>setSaveNotice(saving.onToggleTrack(source,track)?t`Saved tracks updated.`:t`Could not update saved tracks. Check storage and library limits.`)}>{saving.isTrackSaved(source,track)?<FiCheck aria-hidden/>:<FiPlus aria-hidden/>}</button>
+              <div className="tsugi-collection-queue-tools"><QueueTrackMenu onQueue={mode=>saving.onQueue(source,[track],mode)}/>
+              <button type="button" className="tsugi-icon-action tsugi-save-track" aria-label={t`Save track to library`} aria-pressed={saving.isTrackSaved(source,track)} title={saving.isTrackSaved(source,track)?t`Remove from saved tracks`:t`Save track to library`} onClick={()=>setSaveNotice(saving.onToggleTrack(source,track)?t`Saved tracks updated.`:t`Could not update saved tracks. Check storage and library limits.`)}>{saving.isTrackSaved(source,track)?<FiCheck aria-hidden/>:<FiPlus aria-hidden/>}</button></div>
               </div>
             ))}
             </div>
@@ -257,6 +264,7 @@ export function MusicDiscover({
           {featured?.type === 'track' ? <FiPlay aria-hidden /> : source ? <FiMusic aria-hidden /> : <FiPlus aria-hidden />}
           {featured ? featured.type === 'track' ? <Trans>Play</Trans> : <Trans>Explore</Trans> : source ? <Trans>Search music</Trans> : <Trans>Connect a music source</Trans>}
         </button>
+        {source&&featured?.type==='track'&&<QueueTrackMenu onQueue={mode=>saving.onQueue(source,[catalogTrack(featured)],mode)}/>}
         <button type="button" className="tsugi-read-action oto-feature-secondary" onClick={onLibrary}><Trans>Open library</Trans><FiArrowRight aria-hidden /></button>
       </div>
     </div>
@@ -299,7 +307,7 @@ export function MusicDiscover({
           </div>
           <div className="tsugi-recent-music-grid">
             {recentFromSource.slice(0, 12).map((item) => (
-              <button type="button" key={item.sourceId + ':' + item.track.id}
+              <CardContextMenu key={item.sourceId + ':' + item.track.id} title={item.track.title} actions={[{id:'queue',label:t`Add to queue`,run:()=>saving.onQueue(source,[item.track],'append')},{id:'next',label:t`Play next`,run:()=>saving.onQueue(source,[item.track],'next')}]}><button type="button"
                 onClick={() => onPlayRecent(item)} className="tsugi-recent-music-card">
                 <Cover src={item.track.artworkURL} size="small" />
                 <span className="min-w-0 flex-1">
@@ -307,7 +315,7 @@ export function MusicDiscover({
                   {item.track.artist && <span className="block truncate text-xs text-[--tsugi-muted]">{item.track.artist}</span>}
                 </span>
                 <FiPlay aria-hidden />
-              </button>
+              </button></CardContextMenu>
             ))}
           </div>
         </section>
@@ -335,13 +343,13 @@ export function MusicDiscover({
           {row.items.length > 0 && (
             <div className="tsugi-music-shelf flex snap-x gap-5 overflow-x-auto pb-6">
               {row.items.map((item, index) => (
-                <button key={item.id + ':' + index} type="button"
+                <CardContextMenu key={item.id + ':' + index} title={item.title} actions={item.type==='track'?[{id:'queue',label:t`Add to queue`,run:()=>saving.onQueue(source,[catalogTrack(item)],'append')},{id:'next',label:t`Play next`,run:()=>saving.onQueue(source,[catalogTrack(item)],'next')}]:undefined}><button type="button"
                   onClick={() => openCatalogItem(row, item)}
                   className="tsugi-music-tile group w-40 shrink-0 snap-start text-left sm:w-48">
                   <Cover src={item.artworkURL} />
                   <span className="mt-3 block truncate text-sm font-medium">{item.title}</span>
                   <span className="mt-1 block truncate text-xs text-[--tsugi-muted]">{item.artist ?? item.album ?? ''}</span>
-                </button>
+                </button></CardContextMenu>
               ))}
             </div>
           )}

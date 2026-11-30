@@ -18,10 +18,10 @@ export function nativeYouTubeTarget(id: string): string {
   return 'https://www.youtube.com/watch?v=' + id;
 }
 /** Only predict a deterministic next item. Never prefetch shuffle or repeat-one. */
-export function nextNativeYouTubeTarget(queue: readonly { id: string }[], index: number, shuffle: boolean, repeat: 'off' | 'all' | 'one'): string | null {
+export function nextNativeYouTubeTarget(queue: readonly { id: string; queueSourceId?: string }[], index: number, shuffle: boolean, repeat: 'off' | 'all' | 'one', sourceId?: string): string | null {
   if (shuffle || repeat === 'one' || index < 0 || index >= queue.length || queue.length < 2) return null;
   const next = queue[index + 1] ?? (repeat === 'all' ? queue[0] : undefined);
-  return next && next.id !== queue[index]?.id && videoId(next.id) ? nativeYouTubeTarget(next.id) : null;
+  return next && (!sourceId || (queue[index]?.queueSourceId === sourceId && next.queueSourceId === sourceId)) && next.id !== queue[index]?.id && videoId(next.id) ? nativeYouTubeTarget(next.id) : null;
 }
 /** Request the next track one startup window ahead. The native worker starts
  * the transfer only after foreground audio is verified; duration is decoded media. */

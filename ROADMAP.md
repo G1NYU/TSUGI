@@ -15,6 +15,8 @@ Preserve the accepted Manga experience, TSUGI's existing shared buttons, type an
 - [ ] F11 Anime: replace lone Romance genre with varied genre discovery; no arbitrary single-genre preference.
 - [ ] F12 Music expansion: compare Limusic's radio/automix, persistent queue, synchronized lyrics, keyboard/context menus, mini/theater view, music library and optional Listen Together. Scope these as candidate enhancements, not promised next-release features. Preserve existing source/quality support and avoid unsupported codec claims.
 
+F3/F4 candidate: source-aware runtime queue, Add to queue and Play next controls on search/collections/discovery/library, idle queue and exact-source transport/prefetch. Isolated queue logic passed strict TypeScript and 21 assertions; cumulative CI/browser and physical provider acceptance pending. See HANDOFF.md.
+
 F1/F6/F7 second validation: [46502605393](https://github.com/G1NYU/TSUGI/actions/runs/46502605393) passed Windows (328 native), typecheck/lint, 498 web units (including all five F1 regressions), build and the PDF fullscreen/keyboard/resume path. EPUB right-key chapter assertion timed out; exact rendered page-turn diagnostic prepared, full rerun pending.
 
 F1/F6/F7 verification checkpoint: [46496347529](https://github.com/G1NYU/TSUGI/actions/runs/46496347529) passed Windows, typecheck/lint, 493 units and build; browser failed Books fullscreen nominal-width assertion. Isolated Chromium confirmed reserved scrollbar mismatch. Corrected fixed-viewport assertion and registered F1 preference tests in CI; full rerun pending.
