@@ -1,3 +1,8 @@
+### 2026-11-30 — Reader automatic tracking integrated
+
+- [x] [46379505266](https://github.com/G1NYU/TSUGI/actions/runs/46379505266): 308 native tests, eleven actual synthetic worker cases, full web/browser green. [46379505399](https://github.com/G1NYU/TSUGI/actions/runs/46379505399) packaged Reader smoke green.
+- [ ] P2.4b: encrypted native queue, session-bound completion, separately verified account and title UI, background delivery, retry/block/revocation integrated; new native, browser and packaged runtime gates pending. No real provider writes. P3 acceptance matrix in docs/p3-acceptance.md.
+
 ### 2026-11-30 — Native review/provider green; durable queue candidate
 
 - [x] Windows job 141714933347: 308 native tests, eleven worker cases including revocation, all P2.1e and P2.4a fixture tests passed.

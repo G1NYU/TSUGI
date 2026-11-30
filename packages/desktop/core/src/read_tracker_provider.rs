@@ -1,7 +1,7 @@
-//! Direct, account-bound Reader tracker delivery development slice.
-//! Not wired to Reader completion, credential persistence or the UI yet.
-//! No credential extraction from Suwayomi, title guessing or provider writes
-//! in tests. Local actor must serialize deliveries and persist exact jobs.
+//! Direct, account-bound Reader tracker delivery and Windows queue actor.
+//! Explicit opt-in only: no credential extraction from Suwayomi, title guessing
+//! or live provider writes in tests. The Reader actor serializes deliveries
+//! and persists exact account/binding revisions.
 #[cfg(windows)]
 #[path = "read_tracker_queue.rs"]
 mod queue;
