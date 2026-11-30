@@ -1,3 +1,9 @@
+### 2026-11-30 — P2.4b integrated source gates complete
+
+- [x] Unified 46381146410 and packaged Reader 46381146353 green; 314 native tests, full browser, 76 broker tests and 13 packaged-server cases.
+- [x] Artifact 15360155045: 236 PNGs, ZIP CRC verified, two new tracking captures inspected at full size.
+- [ ] P2.1f/g duplex worker and AppContainer fixtures plus same-account token renewal: cumulative candidate prepared, next CI required. P2.1 production Deno/consent/playback, P2.2/3/4 live acceptance and P3 physical review remain open.
+
 ### 2026-11-30 — Packaged Reader gate passed; AppContainer test prepared
 
 - [x] [46381146353](https://github.com/G1NYU/TSUGI/actions/runs/46381146353): 76 broker tests, one ignored, 13 packaged-server scenarios, zero failures. Actual local completion proof exercised; live remote writes remain untested.

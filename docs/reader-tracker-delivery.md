@@ -20,3 +20,6 @@ Same-account access-token renewal re-verifies the provider's exact account, requ
 ## Packaged-runtime checkpoint
 
 [46381146353](https://github.com/G1NYU/TSUGI/actions/runs/46381146353) passed at `884c4dc`: 76 native broker tests (one ignored) and 13 actual packaged-server scenarios with zero failures, including the new local completion verification. Integrated browser, same-account token renewal CI and real provider authorization/delivery remain outstanding.
+
+
+[Integrated CI 46381146410](https://github.com/G1NYU/TSUGI/actions/runs/46381146410) passed full browser smoke as well as Windows. New automatic account/link previews were inspected (artifact 15360155045). P2.4b integrated source gates are green; renewal follow-up and live provider tests remain separate.
