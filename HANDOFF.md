@@ -1,3 +1,7 @@
+### 2026-11-30 — Confined Deno starts; runtime-import assertion correction
+
+[CI 46416674196](https://github.com/G1NYU/TSUGI/actions/runs/46416674196) passed original native isolation, strict handle checking=true, exact included/omitted pipe object checks, native stdin EOF/stdout/stderr control, and actual confined pinned Deno --version exit 0. Fixed script reached 77 after all earlier permission/operation checks. Original literal import() belongs to Deno's trusted initial graph; change to exact parent-supplied runtime specifiers and separate local/remote failure codes. No permissions relaxed; untrusted plugin source remains input to the trusted bootstrap, never an entrypoint. Full fixed-script and confined duplex broker pending. No application source/package/publication change.
+
 ### 2026-11-30 — Strict-handle diagnostic repair
 
 [CI 46416171292](https://github.com/G1NYU/TSUGI/actions/runs/46416171292) passed compilation and original native isolation, but the pipe child exited 0xC0000008 at the omitted-handle control. Move object-identity attestation to the trusted parent while suspended; query strict handle mitigation without modifying it, compare three positive pipe objects and omitted synthetic sentinel, then exercise only valid stdio inside the child. No relaxation of isolation or production change. Deno version/fixed script not reached; rerun required. See docs/nuvio-plugins.md.

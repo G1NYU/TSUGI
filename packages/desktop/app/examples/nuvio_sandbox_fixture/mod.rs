@@ -575,7 +575,8 @@ pub fn deno_diagnostics(runtime:&Path)->Result<()>{
         "--deny-run","--deny-ffi","--deny-sys","--deny-import","--no-code-cache","--ext=js"]
         .into_iter().map(std::ffi::OsString::from));
     args.extend([script.as_os_str().to_owned(),allowed.as_os_str().to_owned(),private.as_os_str().to_owned(),
-        std::ffi::OsString::from(address.port().to_string()),exe.as_os_str().to_owned()]);
+        std::ffi::OsString::from(address.port().to_string()),exe.as_os_str().to_owned(),
+        std::ffi::OsString::from("./probe-module.mjs"),std::ffi::OsString::from("https://example.invalid/fixture.mjs")]);
     let borrowed:Vec<_>=args.iter().map(|arg|arg.as_os_str()).collect();
     // Attest the exact handle allowlist with original native code first.
     pipe_fixture::native_control(&roots.accessible,&profile,&sid)?;

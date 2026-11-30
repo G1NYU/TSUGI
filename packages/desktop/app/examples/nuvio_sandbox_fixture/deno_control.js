@@ -1,8 +1,9 @@
 // Original fixed research fixture. No downloaded source or provider data.
 // Distinct exit codes separate startup from JS permission assertions.
 (async () => {
-  if (Deno.version.deno !== "2.9.8" || Deno.args.length !== 4) Deno.exit(70);
-  const [allowed, privateFile, portText, runtime] = Deno.args;
+  if (Deno.version.deno !== "2.9.8" || Deno.args.length !== 6) Deno.exit(70);
+  const [allowed, privateFile, portText, runtime, localSpecifier, remoteSpecifier] = Deno.args;
+  if (localSpecifier !== "./probe-module.mjs" || remoteSpecifier !== "https://example.invalid/fixture.mjs") Deno.exit(70);
   const port = Number(portText);
   if (!Number.isInteger(port) || port < 1 || port > 65535) Deno.exit(70);
   const denied = async (action) => {
@@ -29,11 +30,14 @@
     connection.close();
   })) Deno.exit(75);
   if (!await denied(() => new Deno.Command(runtime,{args:["--version"]}).output())) Deno.exit(76);
+  // Deno admits statically analyzable import() string literals into the
+  // trusted entrypoint's initial module graph. Test runtime imports of
+  // parent-supplied specifiers instead, as worker code is not an entrypoint.
   let imported = false;
-  try { await import("./probe-module.mjs"); imported = true; } catch {}
+  try { await import(localSpecifier); imported = true; } catch {}
   if (imported) Deno.exit(77);
-  try { await import("https://example.invalid/fixture.mjs"); imported = true; } catch {}
-  if (imported) Deno.exit(77);
+  try { await import(remoteSpecifier); imported = true; } catch {}
+  if (imported) Deno.exit(80);
   const module = {exports:{}};
   module.exports.getStreams = async (id, kind, season, episode) => {
     if (id !== "42" || kind !== "tv" || season !== 2 || episode !== 7) throw Error("args");
