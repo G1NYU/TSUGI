@@ -1,3 +1,7 @@
+### 2026-11-30 — P2.1i native acceptance and broker task
+
+P2.1i native lifecycle accepted at eb8e908: [Windows job 141893620158](https://github.com/G1NYU/TSUGI/actions/runs/46431917456/job/141893620158) passed Windows compilation, all four new lifecycle tests and 328 native tests (19 ignored). Actual DPAPI roundtrip, profile isolation, explicit replacement, failed commit preserving known-good revision, cancelled flight after switching back and tampered snapshot refusal passed. Web/browser gate remains in progress at this checkpoint. Research [ac5f87f](https://github.com/G1NYU/TSUGI/commit/ac5f87fa7451a87a900967763fbba3c58792ffac) / [46432466504](https://github.com/G1NYU/TSUGI/actions/runs/46432466504) moves bounded IPC broker work off supervisor and adds actual reviewed public HTTPS (example.com only) and deterministic child reap before blocked callback release. Research compile/runtime not yet verified. Production worker extraction, actual fetch host subset, explicit activation/installation UI, native stream grant validation and live approved plugin selection remain open. No user-facing enablement or release.
+
 ### 2026-11-30 — P2.1h passed; native install lifecycle
 
 [Application CI 46428412566/job 141881324709](https://github.com/G1NYU/TSUGI/actions/runs/46428412566/job/141881324709) at 3e8a95c passed all four Nuvio review tests, 324 native tests (19 ignored), Windows check and full web/typecheck/lint/build/browser. P2.1h native review is accepted; no live fetch or activation evidence.
