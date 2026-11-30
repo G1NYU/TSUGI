@@ -18,6 +18,7 @@ fn main() {
 
 #[cfg(windows)]
 mod probe {
+    use aiostreams_desktop_core::stremio::nuvio_review::{Invocation, Review, Target};
     use serde_json::{Value, json};
     use std::{
         env, fs,
@@ -120,11 +121,23 @@ mod probe {
     // In particular, this example never follows a child-created path.
 
     #[derive(Debug, PartialEq, Eq)]
-    enum Outcome { Success(Vec<u8>), Refused, Timeout, OutputLimit }
+    enum Outcome { Success(Vec<u8>), Refused, Revoked, Timeout, OutputLimit }
 
     fn execute(runtime: &Path, root: &Path, code: &str, tmdb: &str, kind: &str, season: Option<u32>, episode: Option<u32>) -> Result<Outcome> {
-        if code.len() > 32_768 { return Err("fixture-source-limit"); }
-        let args = json!({"code":code, "tmdbId":tmdb, "mediaType":kind, "season":season, "episode":episode});
+        execute_with_revocation(runtime, root, code, tmdb, kind, season, episode, None)
+    }
+
+    fn execute_with_revocation(runtime: &Path, root: &Path, code: &str, tmdb: &str, kind: &str,
+        season: Option<u32>, episode: Option<u32>, revoke_after: Option<Duration>) -> Result<Outcome> {
+        // The only approvals in this example are for original hard-coded
+        // synthetic fixtures. This is not a production consent flow.
+        let identity = Invocation::new(1, "https://example.invalid/repo/manifest.json",
+            "synthetic", "1", Target::new(tmdb, kind, season, episode)?)?;
+        let (review, revoke) = Review::from_native_review(identity.clone(), code, &[])?;
+        let permit = review.start(&identity, code.to_owned())?;
+        let target = permit.target(&identity)?;
+        let args = json!({"code":permit.source(&identity)?, "tmdbId":target.tmdb_id(),
+            "mediaType":target.media_type(), "season":target.season(), "episode":target.episode()});
         let source = format!("const fixture = {args};\n{BOOTSTRAP}");
         if source.len() > LIMIT { return Err("fixture-input-limit"); }
 
@@ -152,6 +165,12 @@ mod probe {
             let _ = child.kill(); let _ = child.wait();
             return Err("attach-job");
         }
+        if revoke.is_revoked() {
+            drop(job);
+            let _ = child.kill();
+            child.wait().map_err(|_| "reap-runtime")?;
+            return Ok(Outcome::Revoked);
+        }
         let mut input = child.stdin.take().expect("piped stdin");
         let output = child.stdout.take().expect("piped stdout");
         let writer = thread::spawn(move || input.write_all(source.as_bytes()));
@@ -159,8 +178,15 @@ mod probe {
             let mut bytes = Vec::new();
             output.take(LIMIT as u64 + 1).read_to_end(&mut bytes).map(|_| bytes)
         });
-        let deadline = Instant::now() + WALL;
+        let supervised_at = Instant::now();
+        let deadline = supervised_at + WALL;
         let result = loop {
+            // The optional timer is exclusively a synthetic cancellation
+            // fixture; a production actor would own this revocation handle.
+            if revoke_after.is_some_and(|after| supervised_at.elapsed() >= after) {
+                revoke.revoke();
+            }
+            if revoke.is_revoked() { break Ok(Outcome::Revoked); }
             if Instant::now() >= deadline { break Ok(Outcome::Timeout); }
             match child.try_wait() {
                 Ok(Some(status)) => break Ok(if status.success() { Outcome::Success(Vec::new()) } else { Outcome::Refused }),
@@ -177,7 +203,10 @@ mod probe {
         let bytes = reader.join().map_err(|_| "reader-panic")?.map_err(|_| "read-output")?;
         if bytes.len() > LIMIT { return Ok(Outcome::OutputLimit); }
         match result? {
-            Outcome::Success(_) if wrote.is_ok() => Ok(Outcome::Success(bytes)),
+            Outcome::Success(_) if wrote.is_ok() => {
+                permit.admit(&identity, &bytes)?;
+                Ok(Outcome::Success(bytes))
+            },
             Outcome::Success(_) => Err("incomplete-input"),
             other => Ok(other),
         }
@@ -281,6 +310,12 @@ mod probe {
             return Err("worker-memory-limit");
         }
         println!("PASS bounded memory stress refusal");
+        let waiting = "module.exports.getStreams = async () => { await new Promise(resolve => setTimeout(resolve, 5000)); return []; };";
+        if execute_with_revocation(&runtime,&root.0,waiting,"603","movie",None,None,
+            Some(Duration::from_millis(150)))? != Outcome::Revoked {
+            return Err("worker-revocation");
+        }
+        println!("PASS revoked permit terminates and reaps child");
         expect_rows(execute(&runtime,&root.0,MOVIE,"603","movie",None,None)?,
             json!([{"title":"Synthetic movie","url":"https://media.example.invalid/fixture.mp4","quality":"1080p"}]))?;
         println!("PASS clean fresh worker after refusal");

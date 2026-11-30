@@ -15,6 +15,8 @@ pub mod nuvio_result;
 #[cfg(any(windows, test))]
 pub mod nuvio_broker;
 #[cfg(windows)]
+pub mod nuvio_review;
+#[cfg(windows)]
 pub mod artwork;
 
 const MAX_URL: usize = 16 * 1024;

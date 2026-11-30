@@ -27,7 +27,7 @@ const MAX_SESSION: Duration = Duration::from_secs(30);
 const MAX_CALL: Duration = Duration::from_secs(8);
 type Result<T> = std::result::Result<T, &'static str>;
 
-fn https_url(raw: &str) -> Option<Url> {
+pub(super) fn https_url(raw: &str) -> Option<Url> {
     if raw.is_empty() || raw.len() > MAX_URL || raw.contains('\\')
         || raw.chars().any(|c| c.is_control() || c.is_whitespace()) {
         return None;

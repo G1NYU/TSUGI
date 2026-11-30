@@ -1,3 +1,9 @@
+### 2026-11-30 — P2.1c green; P2.1d integrated
+
+- [x] [46376922823](https://github.com/G1NYU/TSUGI/actions/runs/46376922823): Windows and web/browser jobs passed; 293 native tests (18 ignored), four admission tests, ten Deno worker fixtures and cache preservation verified.
+- [x] P2.1d native development gate: `e4f6352` pushed; [Windows job 141710578027](https://github.com/G1NYU/TSUGI/actions/runs/46378173541/job/141710578027) passed five broker regressions, 298 native tests (18 ignored), cache preservation and ten worker scenarios. Browser/live transport and production integration remain open.
+- [ ] P2.1e: exact native one-use review permit, SHA-256 source and profile/repository/version/target binding, monotonic revocation, synthetic worker integration; five native tests and an additional real child-revocation fixture prepared; actual compilation/worker rerun pending. No production consent, IPC or activation.
+
 ### 2026-11-30 — Native broker development slice
 
 - [x] Approved P2.1c source `b589cc5` fast-forwarded; branch readback passed. CI 46376922823 pending at preparation.
