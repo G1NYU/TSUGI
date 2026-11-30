@@ -616,9 +616,9 @@ fn execute(
             result["index"] = json!(index);
             Ok(result)
         }
-        ReadAction::Progress { chapter_id, index, finished } => {
-            let (_, _, pages) = chapter.as_ref().filter(|(id, _, _)| *id == chapter_id)
-                .ok_or("Open the reading chapter first.")?;
+        ReadAction::Progress { chapter_id, session, index, finished } => {
+            let (_, _, pages) = chapter.as_ref().filter(|(id, current, _)| *id == chapter_id && *current == session)
+                .ok_or("Reading session changed. Open the chapter again.")?;
             reader.save_progress(pages, index, finished)
         }
     }

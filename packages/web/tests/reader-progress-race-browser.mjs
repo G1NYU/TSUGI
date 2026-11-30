@@ -47,18 +47,41 @@ export async function verifyReaderProgressRaceBrowser({browser,origin,installDes
       await shown(2);
       await page.waitForFunction(()=>typeof window.__readerFixture.completeProgress==='function');
       const session=await page.evaluate(()=>window.__readerFixture.activeChapter.session);
+      // Same chapter ID, older session: cannot save or complete the active read.
+      const stale=await page.evaluate(async session=>{
+        const host=window.aiostreamsApp;
+        return await new Promise(resolve=>{
+          const unsubscribe=host.subscribe(message=>{
+            if(message.type==='read-result'&&message.request==='stale-progress-probe'){
+              unsubscribe();resolve(message.error);
+            }
+          });
+          host.send({type:'read-request',request:'stale-progress-probe',action:{kind:'progress',chapterId:12,session:session+'-old',index:3,finished:true}});
+        });
+      },session);
+      assert.equal(stale,'Reading session changed. Open the chapter again.');
+      assert.ok(await page.evaluate(()=>!window.__readerFixture.progress.some(a=>a.session?.endsWith('-old'))));
+      if(finish)await page.evaluate(()=>{window.__readerFixture.failProgressAckOnce=true;});
       await reader.getByRole('button',{name:'Next page',exact:true}).click();
       await shown(3);
       await reader.getByRole('button',{name:finish?'Finish chapter':'Chapters',exact:true}).click();
       assert.equal(await page.evaluate(()=>window.__readerFixture.activeChapter.session),session);
       await page.evaluate(()=>window.__readerFixture.completeProgress());
+      if(finish){
+        await reader.getByRole('alert').filter({hasText:'Reading progress was not confirmed. Retry the save.'}).waitFor();
+        assert.equal(await page.evaluate(()=>window.__readerFixture.activeChapter.session),session);
+        assert.ok(await page.evaluate(()=>!window.__readerFixture.progress.some(a=>a.chapterId===12&&a.finished)));
+        // Only a genuine completion acknowledgement may release the chapter.
+        await reader.getByRole('button',{name:'Finish chapter',exact:true}).click();
+      }
       await reader.waitFor({state:'hidden'});
       const evidence=await page.evaluate(session=>{
         const state=window.__readerFixture;
-        const save=state.requests.findIndex(a=>a.kind==='progress'&&a.chapterId===12&&a.index===3);
+        const save=state.requests.findIndex(a=>a.kind==='progress'&&a.chapterId===12&&a.session===session&&a.index===3);
         const close=state.requests.findIndex(a=>a.kind==='close-chapter'&&a.session===session);
         return {last:state.progress.filter(a=>a.chapterId===12).at(-1),save,close,active:state.activeChapter};
       },session);
+      assert.equal(evidence.last?.session,session);
       assert.equal(evidence.last?.index,3);
       assert.equal(evidence.last?.finished,finish);
       assert.ok(evidence.save>=0&&evidence.close>evidence.save,'latest progress confirmed before release');

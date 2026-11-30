@@ -281,8 +281,13 @@ try {
             data = { path: state.lastPath, ...(a.kind === 'page' ? { index: a.index } : {}) };
             break;
           case 'progress':
-            if (state.activeChapter?.id !== a.chapterId) { error = 'Open the reading chapter first.'; break; }
+            if (state.activeChapter?.id !== a.chapterId || state.activeChapter?.session !== a.session) { error = 'Reading session changed. Open the chapter again.'; break; }
             data = { chapter: { id: a.chapterId, lastPageRead: a.index, isRead: a.finished } };
+            if (state.failProgressAckOnce && a.finished) {
+              state.failProgressAckOnce = false;
+              data.chapter.isRead = false;
+              break;
+            }
             if (state.deferProgressIndex === a.index && !a.finished) {
               state.deferProgressIndex = undefined;
               const result = data;

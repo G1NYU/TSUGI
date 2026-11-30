@@ -231,8 +231,12 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
           (saved.current !== progress || wantFinish) && (exiting || wantFinish || Date.now() - focusedAt.current >= 550);
         if (shouldSave) {
           try {
-            await readRequest({ kind: 'progress', chapterId: chapter.id, index: progress, finished: wantFinish });
+            const result = await readRequest<{ chapter?: { id?: number; lastPageRead?: number; isRead?: boolean } }>({ kind: 'progress', chapterId: chapter.id, session, index: progress, finished: wantFinish });
             if (!alive()) return;
+            if (result?.chapter?.id !== chapter.id || result.chapter.lastPageRead !== progress ||
+                typeof result.chapter.isRead !== 'boolean' || (wantFinish && !result.chapter.isRead)) {
+              throw new Error(t({ id: "Reading progress was not confirmed. Retry the save.", message: "Reading progress was not confirmed. Retry the save." }));
+            }
             saved.current = progress;
             // Only the request that actually marked completion can consume
             // that intent; a page-only save must not clear a newer finish.

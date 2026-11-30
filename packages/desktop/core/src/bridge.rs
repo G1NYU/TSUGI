@@ -157,7 +157,7 @@ pub enum ReadAction {
     ApplyMihonImport { review_id: String },
     CancelMihonImport { review_id: String },
     Page { chapter_id: i32, index: usize },
-    Progress { chapter_id: i32, index: usize, finished: bool },
+    Progress { chapter_id: i32, session: String, index: usize, finished: bool },
     DownloadCleanupCandidates { offset: u32 },
     ReviewDownloadCleanup { ids: Vec<i32> },
     ApplyDownloadCleanup { review_id: String },

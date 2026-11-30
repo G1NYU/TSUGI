@@ -39,7 +39,7 @@ export type ReadAction =
   | { kind: 'apply-image-cache-cleanup' | 'cancel-image-cache-cleanup'; reviewId: string }
   | { kind: 'set-library'; id: number; inLibrary: boolean }
   | { kind: 'page'; chapterId: number; index: number }
-  | { kind: 'progress'; chapterId: number; index: number; finished: boolean }
+  | { kind: 'progress'; chapterId: number; session: string; index: number; finished: boolean }
   | { kind: 'chapter-flags'; ids: number[]; read?: boolean; bookmarked?: boolean }
   | { kind: 'tracker-login' | 'tracker-logout'; id: number }
   | { kind: 'track-records' | 'tracker-sync'; mangaId: number }

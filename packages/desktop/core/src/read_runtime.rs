@@ -2123,14 +2123,29 @@ impl ReadRuntime {
         if finished {
             patch["isRead"] = Value::Bool(true);
         }
-        self.client.mutation(
+        let result = self.client.mutation(
             "mutation TsugiProgress($input: UpdateChapterInput!) { updateChapter(input: $input) { chapter { id isRead lastPageRead } } }",
             "updateChapter",
             json!({ "id": chapter.chapter_id, "patch": patch }),
-        )
+        )?;
+        confirm_reading_progress(&result, chapter.chapter_id, index, finished)?;
+        Ok(result)
     }
 }
 
+/// A successful GraphQL request alone is not proof of chapter completion.
+/// Require the exact chapter, saved page and confirmed read state.
+fn confirm_reading_progress(result: &Value, chapter_id: i32, index: usize, finished: bool) -> Result<(), &'static str> {
+    let chapter = &result["chapter"];
+    if chapter["id"].as_i64() != Some(i64::from(chapter_id))
+        || chapter["lastPageRead"].as_u64() != Some(index as u64)
+        || chapter["isRead"].as_bool().is_none()
+        || (finished && chapter["isRead"] != true)
+    {
+        return Err("Reading progress was not confirmed. Retry the save.");
+    }
+    Ok(())
+}
 
 fn backup_text(value: &Value, max: usize) -> Result<&str, &'static str> {
     value.as_str().filter(|v| !v.trim().is_empty() && v.chars().count() <= max &&
@@ -2321,6 +2336,24 @@ mod tests {
             "categories": {"nodes": [{"id": 1, "name": "Reading"}], "totalCount": 1},
             "chapters": {"nodes": [{"id": 9, "url": "https://private.example/chapter-token", "name": "Chapter 1",
                 "pageCount": 20, "lastPageRead": 2, "isRead": false, "isBookmarked": false, "lastReadAt": "12"}], "totalCount": 1}})
+    }
+
+    #[test]
+    fn reading_save_requires_exact_chapter_page_and_completion() {
+        let good = json!({"chapter":{"id":11,"lastPageRead":3,"isRead":true}});
+        assert!(confirm_reading_progress(&good,11,3,true).is_ok());
+        assert!(confirm_reading_progress(&good,11,3,false).is_ok());
+        for bad in [
+            json!(null),
+            json!({"chapter":{"id":12,"lastPageRead":3,"isRead":true}}),
+            json!({"chapter":{"id":11,"lastPageRead":2,"isRead":true}}),
+            json!({"chapter":{"id":11,"lastPageRead":3,"isRead":false}}),
+            json!({"chapter":{"id":11,"lastPageRead":3}}),
+            json!({"chapter":{"id":11,"lastPageRead":"3","isRead":true}}),
+        ] {
+            assert!(confirm_reading_progress(&bad,11,3,true).is_err(), "{bad}");
+        }
+        assert!(confirm_reading_progress(&json!({"chapter":{"id":11,"lastPageRead":1,"isRead":false}}),11,1,false).is_ok());
     }
 
     #[test]
