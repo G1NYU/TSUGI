@@ -47,6 +47,35 @@ const DISPLAY_NAMES: u64 = 1005;
 const READ_AHEAD_EVERY: Duration = Duration::from_secs(15);
 const READ_AHEAD_STEPS: usize = 500;
 
+const STORY_VIDEO_PREFIX: &str = "https://tsugi-story.invalid/play/";
+const STORY_VIDEO_LIMIT: usize = 16;
+const STORY_VIDEO_TTL: Duration = Duration::from_secs(120);
+
+/// The renderer only sees an opaque playback address. Expired or missing
+/// story grants must never fall through to an unchecked manifest or network URL.
+#[derive(Default)]
+struct StoryVideoGrants {
+    next: u64,
+    entries: HashMap<String, (Instant, String)>,
+}
+
+impl StoryVideoGrants {
+    fn issue(&mut self, playable: String, now: Instant) -> Option<String> {
+        self.entries.retain(|_, (issued, _)| now.saturating_duration_since(*issued) < STORY_VIDEO_TTL);
+        if self.entries.len() >= STORY_VIDEO_LIMIT { self.entries.clear(); }
+        self.next = self.next.checked_add(1)?;
+        let key = format!("{STORY_VIDEO_PREFIX}{}", self.next);
+        self.entries.insert(key.clone(), (now, playable));
+        Some(key)
+    }
+
+    fn lookup(&self, key: &str, now: Instant) -> Option<String> {
+        let (issued, playable) = self.entries.get(key)?;
+        (now.saturating_duration_since(*issued) < STORY_VIDEO_TTL).then(|| playable.clone())
+    }
+}
+
+
 enum Request {
     Command(Vec<String>),
     SetProp(String, String),
@@ -230,6 +259,7 @@ pub struct Player {
     auto_cache: Option<u64>,
     /// What mpv plays for each YouTube address handed to the page.
     youtube: Arc<Mutex<HashMap<String, String>>>,
+    story_videos: Arc<Mutex<StoryVideoGrants>>,
     music_library: PathBuf,
     music_audio: Mutex<Option<crate::music_audio::MusicAudio>>,
     #[cfg(windows)]
@@ -324,6 +354,7 @@ impl Player {
             styled: Mutex::default(),
             auto_cache,
             youtube: Arc::default(),
+            story_videos: Arc::default(),
             music_library: library.to_path_buf(),
             music_audio: Mutex::default(),
             #[cfg(windows)]
@@ -346,17 +377,21 @@ impl Player {
             return;
         }
         let fallback_request = request.clone();
-        let (emit, youtube) = (self.emit.clone(), self.youtube.clone());
+        let (emit, youtube, story_videos) = (self.emit.clone(), self.youtube.clone(), self.story_videos.clone());
         let spawned = std::thread::Builder::new()
             .name("youtube".into())
             .spawn(move || {
                 let mut stream = if visual { crate::youtube::resolve_visual_story(&id) } else { crate::youtube::resolve(&id) };
-                if let Some((url, playable)) = stream.as_ref().and_then(|s| s.playable.as_ref().map(|p|(s.url.clone(),p.clone()))) {
+                if visual {
+                    stream = stream.and_then(|mut s| {
+                        let playable = s.playable.take().unwrap_or_else(|| s.url.clone());
+                        s.url = story_videos.lock().ok()?.issue(playable, Instant::now())?;
+                        Some(s)
+                    });
+                } else if let Some((url, playable)) = stream.as_ref().and_then(|s| s.playable.as_ref().map(|p|(s.url.clone(),p.clone()))) {
                     if let Ok(mut youtube) = youtube.lock() {
                         if youtube.len() >= 64 { youtube.clear(); }
                         youtube.insert(url, playable);
-                    } else if visual {
-                        stream = None;
                     }
                 }
                 if visual { VISUAL_IN_FLIGHT.fetch_sub(1, Ordering::AcqRel); }
@@ -584,7 +619,15 @@ impl Player {
     pub fn load(&self, load: &Load, local: &dyn Fn(&str) -> bool) -> Result<(), String> {
         let mut file = Loadfile::new(load, local)?;
         log::info!("load media (address and options omitted)");
-        if let Some(playable) = self
+        let story = load.url.starts_with(STORY_VIDEO_PREFIX);
+        if story {
+            if load.append || !load.headers.is_empty() || load.live {
+                return Err("Invalid story playback request.".into());
+            }
+            file.url = self.story_videos.lock().ok()
+                .and_then(|grants| grants.lookup(&load.url, Instant::now()))
+                .ok_or("Story video expired. Open the story again.")?;
+        } else if let Some(playable) = self
             .youtube
             .lock()
             .ok()
@@ -595,7 +638,8 @@ impl Player {
         if !load.append
             && let Ok(mut reference) = self.reference.lock()
         {
-            reference.file = Some(Indexed {
+            // No subtitle index request may fetch a synthetic story address.
+            reference.file = (!story).then(|| Indexed {
                 url: load.url.clone(),
                 headers: load.headers.clone().into_iter().collect(),
                 lines: None,
@@ -1255,5 +1299,25 @@ fn pump(
                 emit(message);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod story_video_grant_tests {
+    use super::*;
+    #[test]
+    fn visual_grants_are_distinct_bounded_and_expire_without_fallback() {
+        let now = Instant::now();
+        let mut grants = StoryVideoGrants::default();
+        let first = grants.issue("edl://original-visual-fixture".into(), now).unwrap();
+        let second = grants.issue("https://a.googlevideo.com/visual-fixture".into(), now).unwrap();
+        assert_ne!(first, second);
+        assert!(first.starts_with(STORY_VIDEO_PREFIX));
+        assert_eq!(grants.lookup(&first, now).as_deref(), Some("edl://original-visual-fixture"));
+        assert!(grants.lookup(&first, now + STORY_VIDEO_TTL).is_none());
+        assert!(grants.lookup("https://tsugi-story.invalid/play/999", now).is_none());
+        for _ in 0..STORY_VIDEO_LIMIT { grants.issue("fixture".into(), now).unwrap(); }
+        assert!(grants.entries.len() <= STORY_VIDEO_LIMIT);
+        assert!(grants.lookup(&first, now).is_none());
     }
 }

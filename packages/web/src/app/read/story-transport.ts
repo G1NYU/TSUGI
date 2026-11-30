@@ -51,5 +51,6 @@ export async function requestStoryVideo(id: string): Promise<{url:string; origin
   const result = await ask({type:'youtube-music-request',request,operation:'story-play',value:id},'youtube-resolved',{
     timeoutMs:55_000,matches:message=>message.request===request,
   });
-  return storiesEnabledNow() && result.url ? {url:result.url,originalLanguage:result.originalLanguage} : null;
+  return storiesEnabledNow() && result.url && /^https:\/\/tsugi-story\.invalid\/play\/[1-9]\d*$/.test(result.url)
+    ? {url:result.url,originalLanguage:result.originalLanguage} : null;
 }

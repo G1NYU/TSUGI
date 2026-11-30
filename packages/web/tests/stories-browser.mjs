@@ -25,7 +25,7 @@ function installStoryFixture() {
     }
     if(message.type==='youtube-music-request'&&message.operation==='story-play'){
       f.resolutions.push(message.value);
-      queueMicrotask(()=>emit({type:'youtube-resolved',request:message.request,url:f.visualUnavailable?null:'https://a.googlevideo.com/story-fixture',originalLanguage:'en'}));return;
+      queueMicrotask(()=>emit({type:'youtube-resolved',request:message.request,url:f.visualUnavailable?null:'https://tsugi-story.invalid/play/1',originalLanguage:'en'}));return;
     }
     if(message.type==='player-load'){
       f.loads.push({url:message.url,startMs:message.startMs});
@@ -103,7 +103,7 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     await play();
     await player.locator('[data-ui="player-controls"]:not([data-loading])').waitFor();
     assert.deepEqual(await page.evaluate(()=>window.__storyFixture.resolutions),['abcdefghijk','abcdefghijk']);
-    assert.equal(await page.evaluate(()=>window.__storyFixture.loads.at(-1).url),'https://a.googlevideo.com/story-fixture');
+    assert.equal(await page.evaluate(()=>window.__storyFixture.loads.at(-1).url),'https://tsugi-story.invalid/play/1');
     assert.equal(await page.evaluate(()=>window.__storyFixture.loads.at(-1).startMs),0);
     await page.evaluate(()=>window.__storyFixture.position(3750000));
     // The existing player Back action is shared with direct Watch.
