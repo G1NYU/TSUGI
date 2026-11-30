@@ -561,18 +561,21 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     }
     assert.equal(await hubPicker.locator('header').evaluate(node=>getComputedStyle(node,'::before').filter),'blur(8px)');
     assert.ok(await hubPicker.locator('header').evaluate(node=>getComputedStyle(node,'::before').maskImage.includes('linear-gradient')&&getComputedStyle(node,'::after').backgroundImage.includes('linear-gradient')&&getComputedStyle(node,'::after').pointerEvents==='none'),'chooser artwork blends to the canvas with a separate bottom fade');
-    assert.ok(await hubPicker.locator('.tsugi-watch-chooser-steps').evaluate(node=>{
-      const parse=s=>s.match(/[\d.]+/g).map(Number);
-      const bg=parse(getComputedStyle(node).backgroundColor);
-      const composite=bg.slice(0,3).map(c=>c*(bg[3]??1)+255*(1-(bg[3]??1)));
-      const lum=rgb=>rgb.reduce((sum,n,i)=>{const v=n/255;return sum+[.2126,.7152,.0722][i]*(v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4));},0);
-      return [...node.querySelectorAll('li')].every(li=>(lum(parse(getComputedStyle(li).color).slice(0,3))+.05)/(lum(composite)+.05)>=4.5&&getComputedStyle(li).filter==='none');
-    }),'all step labels remain readable even over a white moon');
+    assert.equal(await hubPicker.locator('.tsugi-watch-chooser-steps').count(),0,'remove misleading progress steps');
+    const chooserLabel=hubPicker.locator('.tsugi-watch-chooser-label');
+    assert.equal(await chooserLabel.innerText(),'Streaming hub');
+    assert.equal(await chooserLabel.evaluate(node=>getComputedStyle(node).borderRadius),'999px');
+    assert.ok(await hubPicker.locator('.tsugi-watch-destination-art').evaluateAll(nodes=>nodes.length===3&&nodes.every(node=>{
+      const grain=getComputedStyle(node,'::before');
+      return grain.backgroundImage.includes('data:image/svg+xml')&&Number(grain.opacity)>0&&Number(grain.opacity)<.15&&grain.pointerEvents==='none';
+    })),'subtle grain affects only the artwork');
+    assert.equal(await hubPicker.locator('[data-watch-destination][aria-pressed="true"]').evaluate(node=>getComputedStyle(node).boxShadow),'none');
+    assert.ok(await hubPicker.locator('footer button,.tsugi-watch-chooser-settings button').evaluateAll(nodes=>nodes.length===3&&nodes.every(node=>getComputedStyle(node).borderRadius==='999px')),'shared action capsule geometry');
     assert.equal(await hubPicker.locator('header').evaluate(node=>getComputedStyle(node).filter),'none');
     const banner=await hubPicker.locator('header').evaluate(node=>getComputedStyle(node).getPropertyValue('--tsugi-watch-art'));
     assert.ok(banner.includes('/design/watch/chooser-hero.webp'));
     await page.evaluate(async()=>{const img=new Image();img.src='/design/watch/chooser-hero.webp';await img.decode();});
-    assert.equal(await hubPicker.locator('[aria-current="step"]').count(),1);
+    assert.equal(await hubPicker.locator('[aria-current="step"]').count(),0);
     assert.equal(await hubPicker.locator('[data-watch-destination][aria-pressed="true"]').count(),1);
     await hubPicker.locator('[data-watch-destination="anime"]').click();
     assert.equal(await hubPicker.locator('[data-watch-destination="anime"]').getAttribute('aria-pressed'),'true');
@@ -589,7 +592,8 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     });
     assert.ok(chooserLayout.cards.every(c=>Math.abs(c.top-chooserLayout.cards[0].top)<2&&Math.abs(c.height-chooserLayout.cards[0].height)<2&&c.left>=chooserLayout.left-1&&c.right<=chooserLayout.right+1),'equal illustrated chooser cards contained in the viewport: '+JSON.stringify(chooserLayout));
     assert.ok(chooserLayout.scroll<=chooserLayout.client+1&&Math.abs(chooserLayout.header.top)<=2&&chooserLayout.controlsTop>=40&&Math.abs(chooserLayout.header.left-chooserLayout.left)<=2&&Math.abs(chooserLayout.header.right-chooserLayout.right)<=2&&chooserLayout.footer.left>=chooserLayout.left-1&&chooserLayout.footer.right<=chooserLayout.right+1,'full-bleed chooser header and footer without actual workspace overflow: '+JSON.stringify(chooserLayout));
-    await hubPicker.getByRole('button',{name:'Continue',exact:true}).click();
+    await hubPicker.locator('[data-watch-destination="standalone"]').dblclick();
+    await hubPicker.waitFor({state:'hidden'});
     const board=watch.locator('[data-ui="watch-catalogue-board"]');
     const film=board.locator('[data-ui="poster-card"][aria-label="Fixture cinema film"]');
     await film.waitFor();
@@ -1856,8 +1860,8 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await movieSpotlight.getByRole('button',{name:'Fixture franchise sequel',exact:true}).waitFor();
     console.log('PASS: TMDB discovery works without installed addons and falls back independently on provider failure.');
     await watch.getByRole('button',{name:'Streaming hubs',exact:true}).click();
-    await destinations.locator('[data-watch-destination="anime"]').click();
-    await destinations.getByRole('button',{name:'Continue',exact:true}).click();
+    await destinations.locator('[data-watch-destination="anime"]').dblclick();
+    await destinations.waitFor({state:'hidden'});
     const publicAnime=watch.locator('[data-ui="anime-public-discovery"]');
     const publicPoster=publicAnime.locator('[data-ui="anime-airing-rows"]').getByRole('button',{name:'Public anime discovery fixture',exact:true}).first();
     await publicAnime.locator('[data-ui="anime-ranked"]').waitFor();

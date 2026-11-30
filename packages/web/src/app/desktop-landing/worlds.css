@@ -19,7 +19,7 @@
 .tsugi-world-breadcrumb{padding-inline-start:24px;border-inline-start:1px solid #ffffff25;font-size:14px;color:#dedbd8}
 .tsugi-world-breadcrumb strong{color:#f4f0e7}
 .tsugi-world-toolbar{justify-content:flex-end;margin-inline-start:auto;gap:10px}
-.tsugi-world-toolbar button{display:flex;align-items:center;justify-content:center;gap:9px;min-height:40px;padding:9px 17px;border:1px solid #ffffff18;border-radius:999px;background:#17191cbb;color:#f4f0e7;font-size:13px;font-weight:500}
+.tsugi-world-toolbar button{display:flex;align-items:center;justify-content:center;gap:var(--tsugi-action-gap,9px);min-height:var(--tsugi-action-height,40px);padding:9px 17px;border:1px solid #ffffff18;border-radius:var(--tsugi-action-radius,999px);background:#17191cbb;color:#f4f0e7;font-size:13px;font-weight:500}
 .tsugi-world-toolbar button:hover{background:#2b2d31}
 .tsugi-world-toolbar svg{width:18px;height:18px;flex:none}
 .tsugi-world-hero-copy{min-width:0;max-width:780px;padding:14px 0 18px}
@@ -139,7 +139,7 @@
 :root[data-host='desktop'] .tsugi-world-setup .tsugi-onboarding-footer{gap:14px;margin-top:auto;padding-top:3px}
 :root[data-host='desktop'] .tsugi-world-setup .tsugi-onboarding-footer p{font-size:12px}
 :root[data-host='desktop'] .tsugi-world-setup .tsugi-onboarding-actions{gap:10px}
-:root[data-host='desktop'] .tsugi-world-setup .tsugi-onboarding-actions button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:9px 16px;border-radius:10px;font-size:13px}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-onboarding-actions button{display:flex;align-items:center;justify-content:center;gap:var(--tsugi-action-gap,9px);min-height:var(--tsugi-action-height,40px);padding:9px 17px;border-radius:var(--tsugi-action-radius,999px);font-size:13px}
 :root[data-host='desktop'] .tsugi-world-setup .tsugi-onboarding-actions .tsugi-series-primary{background:linear-gradient(180deg,color-mix(in srgb,var(--tsugi-accent) 74%,white),var(--tsugi-accent));font-weight:650}
 :root[data-host='desktop'] .tsugi-world-setup[data-motion='still'][open] .tsugi-intro-art>img{animation:none}
 @media(max-width:1000px){

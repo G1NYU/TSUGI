@@ -829,7 +829,7 @@ try {
   const entryBounds = await entry.boundingBox();
   assert.ok(connectionForm.width <= 440, 'server setup remains readable on a wide window');
   assert.ok(Math.abs(connectionForm.x + connectionForm.width / 2 - entryBounds.x - entryBounds.width / 2) <= 2, 'server setup is centered inside the usable window without a sideways offset: ' + JSON.stringify({ connectionForm, entryBounds }));
-  assert.equal(await entry.getByRole('button', { name: 'Connect', exact: true }).evaluate((node) => getComputedStyle(node).borderRadius), '8px');
+  assert.equal(await entry.getByRole('button', { name: 'Connect', exact: true }).evaluate((node) => getComputedStyle(node).borderRadius), '999px', 'desktop action capsule');
   assert.equal(await entry.evaluate((node) => getComputedStyle(node).backgroundColor), 'rgb(12, 13, 16)');
   assert.equal(await entry.locator('.tsugi-auth-brand').count(), 0, 'desktop setup has no redundant foreground wordmark');
   await capture('02-movie-setup');
