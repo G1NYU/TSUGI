@@ -13,6 +13,7 @@ import { EclipseStudioStage } from './studio-player';
 import { JunctionPlayer } from './junction-player';
 import { MusicArtwork } from './music-artwork';
 import { PlaybackQueue } from './playback-queue';
+import type { AutoMixState } from './automix-control';
 import { PlayerSettings } from './player-settings';
 import type { MatrixMode } from './pixel-matrix';
 import { DotSeeker } from './wave-seeker';
@@ -47,6 +48,7 @@ export type MusicPlayerProps = {
   visible?: boolean;
   shuffle: boolean;
   repeat: RepeatMode;
+  automix?: AutoMixState;
   audioProfile: AudioProfile;
   eqEnabled: boolean;
   eqAvailable: boolean;

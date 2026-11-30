@@ -18,6 +18,8 @@ import type { RecentMusicPlay } from '@/lib/music/history';
 import type { QueueMode } from '@/lib/music/queue';
 import { QueueTrackMenu } from './queue-track-menu';
 import { CardContextMenu } from '@/components/media/card-context-menu';
+import { AutoMixControl, type AutoMixState } from './automix-control';
+import type { SuggestionState } from './use-music-suggestions';
 
 export type PlayCollection = (source: MusicConnection, songs: EclipseTrack[], at: number) => void;
 type CollectionSaving = {
@@ -176,8 +178,38 @@ export function MusicCollection({
   );
 }
 
+/** Source-owned suggestions use the existing track card and queue action vocabulary. */
+export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue}:{
+  source:MusicConnection;seed:EclipseTrack;state:SuggestionState;automix?:AutoMixState;
+  onPlay:PlayCollection;onQueue:(sourceId:string,tracks:EclipseTrack[],mode:QueueMode)=>void;
+}){
+  const seedTitle=seed.title,sourceName=source.manifest.name;
+  return <section aria-label={t`Listening suggestions`} data-ui="music-suggestions">
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="min-w-0">
+        <h3 className="text-2xl font-semibold">{state.kind==='radio'?<Trans>Track radio</Trans>:<Trans>More from this artist</Trans>}</h3>
+        <p className="mt-1 truncate text-sm text-[--tsugi-muted]"><Trans>Based on {seedTitle}</Trans> · {sourceName}</p>
+      </div>
+      {automix&&<AutoMixControl state={automix}/>}
+    </div>
+    {state.loading?<p role="status" className="text-sm text-[--tsugi-muted]"><Trans>Finding tracks…</Trans></p>:
+      state.error?<p role="status" className="text-sm text-[--tsugi-muted]"><Trans>Suggestions are temporarily unavailable.</Trans></p>:
+      !state.tracks.length?<p className="text-sm text-[--tsugi-muted]"><Trans>No other tracks were found on this source.</Trans></p>:
+      <div className="tsugi-recent-music-grid">
+        {state.tracks.slice(0,12).map((track,index)=><CardContextMenu key={track.id} title={track.title} actions={[
+          {id:'queue',label:t`Add to queue`,run:()=>onQueue(source.id,[track],'append')},
+          {id:'next',label:t`Play next`,run:()=>onQueue(source.id,[track],'next')},
+        ]}><button type="button" className="tsugi-recent-music-card" onClick={()=>onPlay(source,state.tracks,index)}>
+          <Cover src={track.artworkURL} size="small"/>
+          <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{track.title}</span><span className="block truncate text-xs text-[--tsugi-muted]">{track.artist}</span></span>
+          <FiPlay aria-hidden/>
+        </button></CardContextMenu>)}
+      </div>}
+  </section>;
+}
+
 export function MusicDiscover({
-  source, onPlay, onFind, recent, onPlayRecent, onConfigure, onLibrary, onSearch, saving,
+  source, onPlay, onFind, recent, onPlayRecent, onConfigure, onLibrary, onSearch, saving, recommendations,
 }: {
   source: MusicConnection | undefined;
   onPlay: PlayCollection;
@@ -188,6 +220,7 @@ export function MusicDiscover({
   onConfigure(): void;
   onLibrary(): void;
   onSearch(): void;
+  recommendations?: React.ReactNode;
 }) {
   const [shelves, setShelves] = React.useState<Shelf[]>([]);
   const [loading, setLoading] = React.useState(false);
@@ -298,6 +331,7 @@ export function MusicDiscover({
       {error && <p role="alert" className="text-sm text-amber-200">{error}</p>}
 
       {featureHero}
+      {recommendations}
 
       {recentFromSource.length > 0 && (
         <section aria-label={t`Recently played`}>

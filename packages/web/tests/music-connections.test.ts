@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readMusicSources, remembersMusicSources, saveMusicSources, youtubeMusicConnection, soundcloudMusicConnection, SOUNDCLOUD_MUSIC_ID } from '../src/lib/music/connections';
 
-import { parseYouTubeMusicHome, youtubeMusicProvider } from '../src/lib/music/youtube-music';
+import { parseYouTubeMusicHome, parseYouTubeMusicRadio, youtubeMusicProvider } from '../src/lib/music/youtube-music';
 import { parseSoundCloudTracks, publicSoundCloudId, nativeSoundCloudTarget, soundcloudMusicProvider } from '../src/lib/music/soundcloud';
 import { providerFor } from '../src/lib/music/providers';
 
@@ -195,6 +195,36 @@ describe('built-in public SoundCloud source', () => {
     expect(await provider.catalogs()).toEqual([]);
     abort.abort();
     await expect(provider.search('fixture', abort.signal)).rejects.toMatchObject({ name: 'AbortError' });
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('YouTube Music radio',()=>{
+  const text=(s:string)=>({runs:[{text:s}]});
+  const track=(id:string,title:string)=>({videoId:id,title:text(title),longBylineText:text('Fixture artist'),lengthText:text('3:45'),
+    navigationEndpoint:{watchEndpoint:{videoId:id,watchEndpointMusicSupportedConfigs:{watchEndpointMusicConfig:{musicVideoType:'MUSIC_VIDEO_TYPE_ATV'}}}},
+    thumbnail:{thumbnails:[{url:'https://lh3.googleusercontent.com/fixture=w120-h120',width:120,height:120}]}});
+  const row=(id:string,title:string)=>({playlistPanelVideoRenderer:track(id,title)});
+  const radio=(rows:unknown[])=>({contents:{singleColumnMusicWatchNextResultsRenderer:{tabbedRenderer:{watchNextTabbedResultsRenderer:{tabs:[{tabRenderer:{content:{musicQueueRenderer:{content:{playlistPanelRenderer:{contents:rows}}}}}}]}}}}});
+  const data=radio([
+    row('abcdefghijk','Seed'),row('abcdefghijl','First'),row('abcdefghijl','Duplicate'),
+    {playlistPanelVideoWrapperRenderer:{primaryRenderer:row('abcdefghijm','Wrapped primary'),counterpart:[{counterpartRenderer:row('abcdefghijn','Not primary')}]}},
+    {playlistPanelVideoRenderer:{...track('abcdefghijo','Unavailable'),unplayableText:text('Unavailable')}},
+    {playlistPanelVideoRenderer:{...track('abcdefghijp','Wrong endpoint'),navigationEndpoint:{watchEndpoint:{videoId:'abcdefghijq'}}}},
+    row('invalid','Invalid'),{menuRenderer:row('abcdefghijr','Unrelated menu')},
+  ]);
+  it('accepts only actual playable primary queue rows and preserves identity',()=>{
+    expect(parseYouTubeMusicRadio(data).map(t=>[t.id,t.title])).toEqual([['abcdefghijk','Seed'],['abcdefghijl','First'],['abcdefghijm','Wrapped primary']]);
+    expect(parseYouTubeMusicRadio(data)[1]).toMatchObject({duration:225,recordingType:'song',artist:'Fixture artist'});
+    expect(parseYouTubeMusicRadio({playlistPanelRenderer:{contents:[row('abcdefghijl','Wrong path')]}})).toEqual([]);
+  });
+  it('sends an exact validated video seed through the native radio operation',async()=>{
+    const request=vi.fn(async()=>data);
+    const provider=youtubeMusicProvider(request);
+    const signal=new AbortController().signal;
+    await expect(provider.radio!({id:'abcdefghijk',title:'Seed',artist:'Fixture artist'},signal)).resolves.toHaveLength(3);
+    expect(request).toHaveBeenCalledWith('radio','abcdefghijk',signal);
+    await expect(provider.radio!({id:'https://example.test',title:'Bad',artist:''},signal)).rejects.toThrow();
     expect(request).toHaveBeenCalledTimes(1);
   });
 });

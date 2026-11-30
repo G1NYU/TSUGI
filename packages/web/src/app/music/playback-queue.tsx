@@ -5,6 +5,7 @@ import type React from 'react';
 import type { MusicPlayerProps } from './player';
 import { MusicArtwork } from './music-artwork';
 import { QueueControls, ClearUpcoming } from './queue-controls';
+import { AutoMixControl } from './automix-control';
 
 export function PlaybackQueue({ p, onSelect, onClose }: {
   p: MusicPlayerProps;
@@ -17,6 +18,7 @@ export function PlaybackQueue({ p, onSelect, onClose }: {
       <ClearUpcoming p={p} />
       {onClose && <button type="button" aria-label={t`Close queue`} className="tsugi-control flex size-9 items-center justify-center" onClick={onClose}><BrushClose aria-hidden /></button>}
     </div>
+    {p.automix&&<div className="mb-3"><AutoMixControl state={p.automix}/></div>}
     <ol className="tsugi-queue-list">
       {p.queue.map((item, at) => {
         const current = at === p.index;

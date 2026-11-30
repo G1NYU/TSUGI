@@ -1,4 +1,5 @@
 import React from 'react';
+import { AutoMixControl } from './automix-control';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { BiArrowBack, BiDisc, BiPause, BiPlay, BiSkipNext, BiSkipPrevious,
@@ -224,6 +225,7 @@ export function EclipseStudioStage({
               <button type="button" aria-label={t`Close queue`} onClick={() => setQueueOpen(false)}
                 className="rounded-none p-2 hover:bg-white/10"><BiX aria-hidden /></button>
             </div>
+            {p.automix&&<div className="mb-3"><AutoMixControl state={p.automix}/></div>}
             <ol className="space-y-1">
               {p.queue.map((item, index) => (
                 <li key={item.id + ':' + index}>

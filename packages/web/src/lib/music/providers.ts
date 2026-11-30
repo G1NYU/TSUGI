@@ -16,6 +16,8 @@ export interface MusicProvider {
   catalogs(signal?: AbortSignal): Promise<EclipseCatalogDefinition[]>;
   catalog(definition: EclipseCatalogDefinition, skip?: number, signal?: AbortSignal): Promise<EclipseCatalogItem[]>;
   detail(item: EclipseCatalogItem, signal?: AbortSignal): Promise<EclipseDetail>;
+  /** A provider-issued track radio, when explicitly supported. */
+  radio?(track: EclipseTrack, signal?: AbortSignal): Promise<EclipseTrack[]>;
   resolve(track: EclipseTrack, signal?: AbortSignal): Promise<EclipseStream>;
 }
 

@@ -43,7 +43,9 @@ import {
 import { TsugiRail } from '@/components/shell/tsugi-rail';
 import { BrushCompass, BrushSearch, BrushMusicLibrary, BrushDownload, BrushHistory, BrushFolder, BrushHeart, BrushRight } from '@/components/tsugi-icons';
 import { useDesktopArea } from '@/lib/desktop-area';
-import { MusicCollection, MusicDiscover, type PlayCollection } from './browse';
+import { MusicCollection, MusicDiscover, MusicRecommendations, type PlayCollection } from './browse';
+import { useMusicSuggestions } from './use-music-suggestions';
+import { radioContinuation } from '@/lib/music/suggestions';
 import type { TrendingRecording } from '@/lib/music/discovery';
 import { musicResumeRows, type ResumeRow } from '@/lib/up-next';
 import { makeRecentPlay, mergeRecentPlays, readRecentPlays, storeRecentPlays, type RecentMusicPlay } from '@/lib/music/history';
@@ -173,6 +175,18 @@ export function MusicPage({
   const [expanded, setExpanded] = React.useState(false);
   const [shuffle, setShuffle] = React.useState(false);
   const [repeat, setRepeat] = React.useState<RepeatMode>('off');
+  // Session opt-in, bound to the original radio-capable source.
+  const [autoMixSource, setAutoMixSource] = React.useState<string | null>(null);
+  const [radioEnd,setRadioEnd]=React.useState<{request:number;sourceId:string;seedId:string}|null>(null);
+  const playingSource = connections.find(source => source.id === playingSourceId);
+  const suggestionSource = playing ? playingSource : activeSource;
+  const suggestionSeed = playing ?? recent.find(entry=>entry.sourceId===suggestionSource?.id)?.track ?? null;
+  const autoMix = !!playingSource && playingSource.kind==='youtube-music' && autoMixSource===playingSource.id;
+  const prefetchRadio=autoMix&&!shuffle&&repeat==='off'&&queueIndex===queue.length-1;
+  const suggestions = useMusicSuggestions(suggestionSource,suggestionSeed,playbackAllowed&&!resolving&&((visible&&tab==='discover')||prefetchRadio));
+  const automixControl = playing&&playingSource?.kind==='youtube-music' ? {
+    enabled:autoMix, onChange:(enabled:boolean)=>setAutoMixSource(enabled?playingSource.id:null),
+  } : undefined;
   const audioRef = React.useRef<HTMLAudioElement>(null);
   const playbackRequest = React.useRef(0);
   const nativeAudio = React.useRef<{ request: string; sourceId: string; track: EclipseTrack; recorded: boolean; timer?: ReturnType<typeof setTimeout> } | null>(null);
@@ -937,9 +951,32 @@ export function MusicPage({
       return;
     }
     const at=nextQueueIndex(queue,queueIndex,shuffle,repeat);
-    if(at<0){if(auto)setPaused(true);return;}
+    if(at<0){
+      if(auto){
+        setPaused(true);
+        if(autoMix&&source&&playing)setRadioEnd({request:playbackRequest.current,sourceId:source.id,seedId:playing.id});
+      }
+      return;
+    }
     playQueueAt(at);
   }
+
+  // Consume the natural-end intent after React has committed pending manual
+  // queue edits. A manual addition in the same batch always wins over radio;
+  // a new playback session or disabled opt-in invalidates the intent.
+  React.useEffect(()=>{
+    if(!radioEnd)return;
+    setRadioEnd(null);
+    if(!autoMix||!playingSource||!playing||resolving||!playbackAllowedRef.current||
+      playbackRequest.current!==radioEnd.request||playingSource.id!==radioEnd.sourceId||playing.id!==radioEnd.seedId)return;
+    const manual=nextQueueIndex(queue,queueIndex,shuffle,repeat);
+    if(manual>=0){playQueueAt(manual);return;}
+    if(suggestions?.kind!=='radio'||suggestions.sourceId!==playingSource.id||suggestions.seedId!==playing.id)return;
+    const extra=radioContinuation(queue,queueIndex,playingSource.id,playing.id,suggestions.tracks,{automatic:true,enabled:autoMix,shuffle,repeat});
+    if(!extra.length)return;
+    setQueue([...queue,...extra]);
+    void play(extra[0],queue.length,playingSource,true);
+  },[radioEnd]);
 
   function previous() {
     if (position > 3) return seek(0);
@@ -971,6 +1008,7 @@ export function MusicPage({
   }
 
   function removeSource(id: string) {
+    if(autoMixSource===id)setAutoMixSource(null);
     cancelSearch();
     setSearching(false);
     ++generation.current;
@@ -1091,7 +1129,8 @@ export function MusicPage({
             setQueue(queueTracks(source.id,[entry.track]));
             void play(entry.track, 0, source, true);
           }}
-          onConfigure={() => setSettingsOpen(true)} onLibrary={() => setTab('library')} onSearch={() => setTab('search')} />}
+          onConfigure={() => setSettingsOpen(true)} onLibrary={() => setTab('library')} onSearch={() => setTab('search')}
+          recommendations={suggestionSource&&suggestionSeed&&suggestions&&<MusicRecommendations source={suggestionSource} seed={suggestionSeed} state={suggestions} automix={automixControl} onPlay={playCollection} onQueue={queueMusic}/>}/>}
 
         {tab === 'library' && (
           <>
@@ -1338,10 +1377,10 @@ export function MusicPage({
         onAudioProfile: setAudioProfile, onEqEnabled: setEqEnabled,
         onExpanded: setExpanded, onToggle: toggle, onNext: next,
         onPrevious: previous, onSeek: seek, onVolume: changeVolume,
-        onShuffle: setShuffle, onRepeat: setRepeat,
+        onShuffle: setShuffle, onRepeat: setRepeat, automix:automixControl,
         onMoveQueue: (at,direction) => { if (!resolving) setQueue(items => moveUpcoming(items,queueIndex,at,direction)); },
         onRemoveQueue: at => { if (!resolving) setQueue(items => removeUpcoming(items,queueIndex,at)); },
-        onClearUpcoming: () => { if (!resolving) setQueue(items => clearUpcoming(items,queueIndex)); },
+        onClearUpcoming: () => { if (!resolving) { setQueue(items => clearUpcoming(items,queueIndex)); setAutoMixSource(null); } },
         onQueue: playQueueAt,
       }} />
     </main>

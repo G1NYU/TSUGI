@@ -8,7 +8,7 @@ function installYouTubeSessionFixture() {
   if (window.top !== window) return;
   localStorage.setItem('tsugi-onboarding-complete-v1', 'true');
   localStorage.setItem('tsugi-startup-area-v1', JSON.stringify('music'));
-  const fixture = window.__youtubeSessionFixture = { mode: 'anonymous', requests: [], failNext: false };
+  const fixture = window.__youtubeSessionFixture = { mode: 'anonymous', requests: [], radioRequests: [], failNext: false };
   const host = window.aiostreamsApp, listeners = new Set();
   const send = host.send.bind(host), subscribe = host.subscribe.bind(host);
   host.subscribe = listener => {
@@ -16,7 +16,18 @@ function installYouTubeSessionFixture() {
     const remove = subscribe(listener);
     return () => { listeners.delete(listener); remove(); };
   };
+  fixture.finishTrack=()=>{
+    const request=window.__readerFixture.nativeRequest;
+    for(const listener of listeners)listener({type:'music-audio-state',request,status:'ended',position:180,duration:180,error:null});
+  };
   host.send = message => {
+    if(message.type==='youtube-music-request'&&message.operation==='radio'){
+      fixture.radioRequests.push(message.value);
+      const row=(id,title)=>({playlistPanelVideoRenderer:{videoId:id,title:{runs:[{text:title}]},longBylineText:{runs:[{text:'Radio artist'}]},lengthText:{runs:[{text:'3:00'}]},navigationEndpoint:{watchEndpoint:{videoId:id}}}});
+      const data={contents:{singleColumnMusicWatchNextResultsRenderer:{tabbedRenderer:{watchNextTabbedResultsRenderer:{tabs:[{tabRenderer:{content:{musicQueueRenderer:{content:{playlistPanelRenderer:{contents:[row(message.value,'Current seed'),row('abcdefghijl','Radio fixture first'),row('abcdefghijm','Radio fixture second')]}}}}}}]}}}}};
+      queueMicrotask(()=>{for(const listener of listeners)listener({type:'youtube-music-result',request:message.request,data,error:null});});
+      return;
+    }
     if (message.type !== 'youtube-music-request' || message.operation !== 'session') return send(message);
     fixture.requests.push({ operation: message.operation, value: message.value });
     let error = null;
@@ -88,7 +99,54 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
     await music.waitFor(); await open(); await anonymous().waitFor();
     assert.ok((await requests()).length > 0);
     assert.ok((await requests()).every(request => request.value === 'status'), 'a fresh native-process fixture defaults to anonymous even with prior app storage');
+    // Real player/queue UI against the native transport and watch-queue fixtures.
+    await page.setViewportSize({width:1440,height:1000});
+    await settings.getByRole('button',{name:'Close',exact:true}).click();
+    await music.getByRole('button',{name:'Music sources',exact:true}).click();
+    await music.getByRole('button',{name:'Connect YouTube Music',exact:true}).click();
+    const search=music.getByRole('textbox',{name:'Search music',exact:true});
+    await search.fill('fixture');await search.press('Enter');
+    const seed=music.locator('[data-ui="music-track-row"]').filter({hasText:'Native fixture track'});
+    await seed.click();
+    const loads=()=>page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').map(m=>m.url));
+    await page.waitForFunction(()=>window.__readerFixture.nativeMessages.some(m=>m.type==='music-audio-load'));
+    const rail=music.locator('[data-ui="tsugi-desktop-rail"]');
+    await rail.getByRole('button',{name:'Discover',exact:true}).click();
+    const suggestions=music.locator('[data-ui="music-suggestions"]');
+    await suggestions.getByText('Radio fixture first',{exact:true}).waitFor();
+    assert.equal(await suggestions.getByText('Current seed',{exact:true}).count(),0);
+    const automix=suggestions.getByRole('button',{name:/Automix/});
+    assert.equal(await automix.getAttribute('aria-pressed'),'false');
+    const before=await loads();
+    await page.evaluate(()=>window.__youtubeSessionFixture.finishTrack());
+    await music.locator('.tsugi-mini-player').getByRole('button',{name:'Play',exact:true}).waitFor();
+    assert.deepEqual(await loads(),before,'radio does not continue without opt-in');
+    await rail.getByRole('button',{name:'Search',exact:true}).click();
+    await seed.click();
+    await page.waitForFunction(n=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length===n,before.length+1);
+    await rail.getByRole('button',{name:'Discover',exact:true}).click();
+    await suggestions.getByText('Radio fixture first',{exact:true}).waitFor();
+    await automix.click();
+    assert.equal(await automix.getAttribute('aria-pressed'),'true');
+    await rail.getByRole('button',{name:'Search',exact:true}).click();
+    await music.locator('.tsugi-search-track-line').filter({hasText:'Native fixture track'}).getByRole('button',{name:'Queue actions',exact:true}).click();
+    await page.getByRole('menuitem',{name:'Play next',exact:true}).click();
+    await rail.getByRole('button',{name:'Discover',exact:true}).click();
+    await suggestions.getByText('Radio fixture first',{exact:true}).waitFor();
+    await page.evaluate(()=>window.__youtubeSessionFixture.finishTrack());
+    await page.waitForFunction(n=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length===n,before.length+2);
+    assert.equal((await loads()).at(-1),'https://www.youtube.com/watch?v=abcdefghijk','explicit next beats radio');
+    await suggestions.getByText('Radio fixture first',{exact:true}).waitFor();
+    await page.evaluate(()=>window.__youtubeSessionFixture.finishTrack());
+    await page.waitForFunction(()=>window.__readerFixture.nativeMessages.some(m=>m.type==='music-audio-load'&&m.url==='https://www.youtube.com/watch?v=abcdefghijl'));
+    assert.equal((await loads()).at(-1),'https://www.youtube.com/watch?v=abcdefghijl');
+    await music.locator('[data-ui="mini-queue"] summary').click();
+    await music.locator('[data-ui="mini-queue"]').getByText('Radio fixture second',{exact:true}).waitFor();
+    assert.ok((await page.evaluate(()=>window.__youtubeSessionFixture.radioRequests)).every(id=>['abcdefghijk','abcdefghijl'].includes(id)));
+    await music.locator('[data-ui="mini-queue"]').getByRole('button',{name:'Clear upcoming',exact:true}).click();
+    assert.equal(await automix.getAttribute('aria-pressed'),'false','clear upcoming also stops automatic refill');
     assert.deepEqual(errors, []);
+    console.log('PASS: actual Music UI keeps opt-in radio behind manual queue entries, source identity and repeat/shuffle policy.');
     console.log('PASS: YouTube session requires explicit opt-in, supports revoke/recheck, excludes private replies from storage, and fits narrow screens');
   } finally { await page.close(); }
 }

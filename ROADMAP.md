@@ -15,6 +15,10 @@ Preserve the accepted Manga experience, TSUGI's existing shared buttons, type an
 - [ ] F11 Anime: replace lone Romance genre with varied genre discovery; no arbitrary single-genre preference.
 - [ ] F12 Music expansion: compare Limusic's radio/automix, persistent queue, synchronized lyrics, keyboard/context menus, mini/theater view, music library and optional Listen Together. Scope these as candidate enhancements, not promised next-release features. Preserve existing source/quality support and avoid unsupported codec claims.
 
+F5 source candidate: same-source current/recent listening recommendations, actual YouTube Music radio, explicit opt-in session Automix in Discover/queue, manual queue precedence and bounded tail append; exact helper passed strict TypeScript + 20 assertions. Provider/native/browser fixtures added; cumulative CI and real provider acceptance pending. Search-only sources expose same-artist recommendations only.
+
+F2 validation: [46511797229](https://github.com/G1NYU/TSUGI/actions/runs/46511797229) Windows passed (330 native, both new Refract tests), web typecheck passed; two Lingui label errors corrected in 446d3b87c3a95ae381aa92114e1c18f6d0466dd8. Downstream tests/browser and live delivery still pending.
+
 F2 source candidate: explicit server-account link to native Refract profile, exact packed external identity/numbering, stable viewing UUID and durable deduplication; native and identity regressions added. Exact helper strict TypeScript + 27 assertions passed locally. Full CI, actual linked playback and live delivery pending. [46504975543](https://github.com/G1NYU/TSUGI/actions/runs/46504975543) passed Windows (328 native), typecheck/lint and 501/502 web units; old idle-clear expectation corrected separately in 24466408e53cff687f6fcee75c8ed0e3f07958e8. Build/browser gates pending. No package or release.
 
 F3/F4 candidate: source-aware runtime queue, Add to queue and Play next controls on search/collections/discovery/library, idle queue and exact-source transport/prefetch. Isolated queue logic passed strict TypeScript and 21 assertions; cumulative CI/browser and physical provider acceptance pending. See HANDOFF.md.

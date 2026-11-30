@@ -162,6 +162,14 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     await music.getByRole('button',{name:'Play queue',exact:true}).waitFor({state:'hidden'});
     const firstRequest = await play('CORS audio fixture');
     assert.equal(await audio.getAttribute('crossorigin'), 'anonymous');
+    await music.getByRole('button',{name:'Discover',exact:true}).click();
+    const suggestions=music.locator('[data-ui="music-suggestions"]');
+    await suggestions.getByRole('heading',{name:'More from this artist',exact:true}).waitFor();
+    await suggestions.getByText('Direct audio fixture',{exact:true}).waitFor();
+    assert.equal(await suggestions.getByText('CORS audio fixture',{exact:true}).count(),0,'artist suggestions exclude the current track');
+    assert.equal(await suggestions.getByRole('button',{name:/Automix/}).count(),0,'search-only addons do not advertise radio');
+    assert.equal(await audio.getAttribute('data-audio-request'),firstRequest,'suggestions never interrupt active audio');
+    await music.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Search',exact:true}).click();
     await expand();
     await expanded.getByText('Audio-reactive dot wave', { exact: true }).waitFor();
     await signal();

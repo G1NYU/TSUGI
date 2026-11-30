@@ -6,6 +6,7 @@ import { JUNCTION_STAGE } from '../src/lib/music/junction-stage';
 import { artworkCandidates, expandedArtwork, artworkAcceptable, artworkPixelTarget, ArtworkChoiceCache } from '../src/lib/music/artwork';
 import { nativeYouTubeTarget, nextNativeYouTubeTarget, parseYouTubeMusicResults } from '../src/lib/music/youtube-music';
 import {queueTracks,enqueueTracks,nextQueueIndex,consumeQueuePriority,moveUpcoming,removeUpcoming,clearUpcoming} from '../src/lib/music/queue';
+import {fetchMusicSuggestions,radioContinuation} from '../src/lib/music/suggestions';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -251,5 +252,43 @@ describe('Source-owned listening queue',()=>{
   it('never prefetches another provider even when its ID looks like YouTube',()=>{
     expect(nextNativeYouTubeTarget(base,0,false,'off','youtube')).toBe(nativeYouTubeTarget(base[1].id));
     expect(nextNativeYouTubeTarget([base[0],other[1]],0,false,'off','youtube')).toBeNull();
+  });
+});
+
+describe('Same-source listening suggestions and opt-in radio continuation',()=>{
+  const seed={id:'seed',title:'Seed',artist:'Fixture Artist'};
+  const a={id:'a',title:'First',artist:'  fixture   artist '};
+  const b={id:'b',title:'Second',artist:'Another artist'};
+  const empty={albums:[],artists:[],playlists:[]};
+  it('only treats exact same-artist search results as manual suggestions, deduping the seed',async()=>{
+    const search=vi.fn(async()=>({...empty,tracks:[seed,a,a,b]}));
+    await expect(fetchMusicSuggestions({search},seed)).resolves.toEqual({kind:'artist',tracks:[a]});
+    expect(search).toHaveBeenCalledWith(seed.artist,undefined);
+    await expect(fetchMusicSuggestions({search},{...seed,artist:''})).resolves.toEqual({kind:'artist',tracks:[]});
+    expect(search).toHaveBeenCalledTimes(1);
+  });
+  it('uses the provider radio instead of pretending search results are related',async()=>{
+    const radio=vi.fn(async()=>[seed,a,b,b]);
+    const search=vi.fn(async()=>({...empty,tracks:[]}));
+    const signal=new AbortController().signal;
+    await expect(fetchMusicSuggestions({search,radio},seed,signal)).resolves.toEqual({kind:'radio',tracks:[a,b]});
+    expect(radio).toHaveBeenCalledWith(seed,signal);
+    expect(search).not.toHaveBeenCalled();
+    const abort=new AbortController();abort.abort();
+    await expect(fetchMusicSuggestions({search,radio},seed,abort.signal)).rejects.toMatchObject({name:'AbortError'});
+  });
+  it('never extends a user queue except on an opted-in natural tail completion',()=>{
+    const queue=queueTracks('yt',[a,seed]), options={automatic:true,enabled:true,shuffle:false,repeat:'off' as const};
+    expect(radioContinuation(queue,1,'yt',seed.id,[seed,a,b,b],options)).toEqual(queueTracks('yt',[b]));
+    expect(radioContinuation(queue,0,'yt',a.id,[b],options)).toEqual([]);
+    expect(radioContinuation(queue,1,'other',seed.id,[b],options)).toEqual([]);
+    expect(radioContinuation(queue,1,'yt','old-seed',[b],options)).toEqual([]);
+    for(const override of [{automatic:false},{enabled:false},{shuffle:true},{repeat:'one' as const},{repeat:'all' as const}]) {
+      expect(radioContinuation(queue,1,'yt',seed.id,[b],{...options,...override})).toEqual([]);
+    }
+    const mixed=[...queueTracks('other',[b]),...queue];
+    expect(radioContinuation(mixed,2,'yt',seed.id,[b],options)).toEqual(queueTracks('yt',[b]));
+    expect(radioContinuation(queue,1,'yt',seed.id,Array.from({length:20},(_,i)=>({...b,id:'new'+i})),options)).toHaveLength(8);
+    expect(radioContinuation([...Array(998).fill(queue[0]),queue[1]],998,'yt',seed.id,[b,a],options)).toHaveLength(1);
   });
 });

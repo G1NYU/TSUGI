@@ -3,7 +3,7 @@ import { safeHttpsUrl, type EclipseCatalogDefinition, type EclipseCatalogItem, t
 import type { MusicProvider } from './providers';
 
 type ObjectValue = Record<string, unknown>;
-type Operation = 'search' | 'browse' | 'audio' | 'home' | 'session';
+type Operation = 'search' | 'browse' | 'audio' | 'home' | 'session' | 'radio';
 export type YouTubeMusicRequest = (operation: Operation, value: string, signal?: AbortSignal) => Promise<unknown>;
 
 const obj = (value: unknown): ObjectValue =>
@@ -135,6 +135,44 @@ export function parseYouTubeMusicResults(root: unknown): EclipseSearchResults {
   return result;
 }
 
+/** Only the provider's actual watch queue and its primary rows are radio
+ * candidates. Ignore alternate versions, menus, lyrics and related-tab data. */
+export function parseYouTubeMusicRadio(root: unknown): EclipseTrack[] {
+  const next = obj(obj(obj(root).contents).singleColumnMusicWatchNextResultsRenderer);
+  const tabs = arr(obj(obj(next.tabbedRenderer).watchNextTabbedResultsRenderer).tabs);
+  const panels = tabs.map(tab => {
+    const content = obj(obj(obj(tab).tabRenderer).content);
+    return obj(obj(obj(content.musicQueueRenderer).content).playlistPanelRenderer);
+  }).filter(panel => Array.isArray(panel.contents));
+  if (panels.length !== 1) return [];
+  const tracks: EclipseTrack[] = [];
+  const seen = new Set<string>();
+  for (const raw of arr(panels[0].contents).slice(0, 100)) {
+    const node = obj(raw);
+    const wrapped = obj(obj(node.playlistPanelVideoWrapperRenderer).primaryRenderer);
+    const row = obj(node.playlistPanelVideoRenderer ?? wrapped.playlistPanelVideoRenderer);
+    const id = str(row.videoId), title = text(row.title);
+    const watch = obj(obj(row.navigationEndpoint).watchEndpoint);
+    if (!videoId(id) || !title || title.length > 512 || row.unplayableText != null || row.isPlayable === false ||
+      (watch.videoId != null && watch.videoId !== id) || seen.has(id)) continue;
+    const byline = runs(row.longBylineText ?? row.shortBylineText);
+    const names = byline.filter(run => kind(str(endpoint(run).browseId)) === 'artist').map(run => str(run.text).trim()).filter(Boolean);
+    const artist = [...new Set(names)].join(', ') || byline.map(run => str(run.text)).join('').split(/[•·]/)[0].trim();
+    const album = byline.find(run => kind(str(endpoint(run).browseId)) === 'album');
+    const artworkURL = thumbnail({thumbnail:{musicThumbnailRenderer:{thumbnail:row.thumbnail}}});
+    const length = text(row.lengthText);
+    const seconds = /^\d{1,2}:\d{2}(?::\d{2})?$/.test(length)
+      ? length.split(':').reduce((total, part) => total * 60 + Number(part), 0) : undefined;
+    const config = obj(obj(watch.watchEndpointMusicSupportedConfigs).watchEndpointMusicConfig);
+    const recordingType = config.musicVideoType === 'MUSIC_VIDEO_TYPE_ATV' ? 'song' :
+      config.musicVideoType === 'MUSIC_VIDEO_TYPE_OMV' ? 'video' : undefined;
+    seen.add(id);
+    tracks.push({ id, title, artist, artworkURL, album: str(album?.text) || undefined, duration: seconds, recordingType });
+    if (tracks.length >= 30) break;
+  }
+  return tracks;
+}
+
 export function parseYouTubeMusicDetail(root: unknown, item: EclipseCatalogItem): EclipseDetail {
   const result = parseYouTubeMusicResults(root);
   return {
@@ -198,6 +236,10 @@ export function youtubeMusicProvider(request: YouTubeMusicRequest): MusicProvide
     async detail(item, signal) {
       if (item.type === 'track' || !browseId(item.id)) throw new Error('Invalid YouTube Music collection.');
       return parseYouTubeMusicDetail(await request('browse', item.id, signal), item);
+    },
+    async radio(track, signal) {
+      if (!videoId(track.id)) throw new Error('Invalid YouTube Music radio seed.');
+      return parseYouTubeMusicRadio(await request('radio', track.id, signal));
     },
     async resolve(track, signal) {
       if (!videoId(track.id)) throw new Error('Invalid YouTube Music track.');

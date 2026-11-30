@@ -361,9 +361,23 @@ pub fn music_request(operation: &str, value: &str) -> Result<Value, &'static str
         "browse" if music_browse_id(value) => {
             music_metadata(&agent, "browse", json!({ "browseId": value }))
         }
+        "radio" if music_video_id(value) => music_metadata(&agent, "next", music_radio_body(value)),
         "audio" if music_video_id(value) => music_audio(&agent, value),
         _ => Err("Invalid YouTube Music request."),
     }
+}
+
+// Same public anonymous watch-queue request as the existing WEB_REMIX
+// metadata client. No account data or arbitrary playlist ID is accepted.
+fn music_radio_body(video_id: &str) -> Value {
+    json!({
+        "videoId": video_id,
+        "playlistId": format!("RDAMVM{video_id}"),
+        "enablePersistentPlaylistPanel": true,
+        "isAudioOnly": true,
+        "tunerSettingValue": "AUTOMIX_SETTING_NORMAL",
+        "params": "wAEB"
+    })
 }
 
 fn music_video_id(id: &str) -> bool {
@@ -517,6 +531,21 @@ mod music_tests {
         );
         assert!(music_playability(&json!({"status": "UNPLAYABLE"})).is_err());
         assert!(music_playability(&Value::Null).is_err());
+    }
+
+    #[test]
+    fn music_radio_uses_only_the_exact_video_seed() {
+        let id = "abcdefghijk";
+        assert!(music_video_id(id));
+        let body = music_radio_body(id);
+        assert_eq!(body["videoId"], id);
+        assert_eq!(body["playlistId"], "RDAMVMabcdefghijk");
+        assert_eq!(body["isAudioOnly"], true);
+        assert_eq!(body["params"], "wAEB");
+        for bad in ["https://example.invalid", "abc", "abcdefghij/", "RDAMVMabcdefghijk"] {
+            assert!(!music_video_id(bad));
+            assert_eq!(music_request("radio", bad), Err("Invalid YouTube Music request."));
+        }
     }
 
     #[test]
