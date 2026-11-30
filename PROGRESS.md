@@ -1,3 +1,9 @@
+### 2026-11-30 — YTubic reference comparison
+
+- [x] Inspected exact upstream 2d9ed2c and compared TSUGI de0f540 playback, search, collection/radio, lyrics and cache paths. Source-based review, not measured speedup. See youtube-performance.md.
+- [ ] YT1–YT5 recorded as post-F14 candidates; no runtime changes during active package run.
+- [ ] F14 exact 46530048896 packaging/installer and newest preview verification; physical provider acceptance separate.
+
 ### 2026-11-30 — F13 integrated regression complete, F14 gated package
 
 - [x] Cumulative application source 551def9: CI 46527943038 passed all active native/web jobs, 331 native/518 web; entire browser suite passed.

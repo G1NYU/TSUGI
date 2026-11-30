@@ -37,6 +37,18 @@ F1/F6/F7 verification checkpoint: [46496347529](https://github.com/G1NYU/TSUGI/a
 
 Nuvio checkpoint: Windows and browser run [46433724722](https://github.com/G1NYU/TSUGI/actions/runs/46433724722) passed at bd92833; 328 native tests, actual application-core confined runtime smoke (live GET, exact offline episode, oversized frame refusal/recovery). Verified archive-extracted Deno 2.9.8 SHA-256 `924397800533d3eb0ed0c889b20ad70e18b970d93acd8135bc043f425e528266`. Packaged digest enforcement, activation, real provider compatibility, UI and stream grants still pending. No installer/release change.
 
+### Post-F14 — YouTube Music improvements from YTubic
+
+Reference: [YTubic at 2d9ed2c](https://github.com/NUber-dev/YTubic/blob/2d9ed2c2d20b5baa447724532e962853f9172041/README.md). [Detailed source comparison and acceptance criteria](docs/youtube-performance.md#ytubic-reference-review-2026-11-30).
+
+- [ ] YT1: measure actual cold/warm native playback and metadata request counts; add bounded session-only decoded anonymous metadata cache with independent cancellation and explicit refresh.
+- [ ] YT2: typed song/video/album/artist/playlist filters and top result; exact provider IDs and user-triggered enrichment, shared TSUGI UI.
+- [ ] YT3: bounded collection and radio continuation with validated session/source/seed identity, loop termination, manual queue precedence and opt-in Automix.
+- [ ] YT4: recording-aware multiple authorized lyric sources and safe plain fallback; preserve measured-duration/timing rules.
+- [ ] YT5: evaluate native crossfade, floating window, authorized opt-in audio cache and verified downloader update/rollback independently. Do not replace native progressive mpv with YTubic's completed-file HTTP path.
+
+No new runtime implementation committed during the active F14 package build. Keep stable release untouched.
+
 # Tsugi — Music and application polish roadmap
 
 ## P — Final screenshot corrections before further features (2026-11-30)
