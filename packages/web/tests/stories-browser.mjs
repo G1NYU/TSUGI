@@ -125,7 +125,9 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     await assertThemeSurfaces();
     await countCards(discover,6);
     const longTitle=discover.locator('[data-story-id="abcdefghijp"] h3');
-    assert.equal(await longTitle.getAttribute('title'),await longTitle.innerText(),'clamped heading retains full original title');
+    const originalTitle='E '+('Long title '.repeat(20));
+    assert.equal(await longTitle.getAttribute('title'),originalTitle,'title attribute retains full original title');
+    assert.equal(await longTitle.textContent(),originalTitle,'clamped heading retains full original DOM text');
     assert.equal(await longTitle.evaluate(el=>getComputedStyle(el).webkitLineClamp),'3');
     const search=stories.getByRole('searchbox',{name:'Filter stories',exact:true});
     await page.keyboard.press('Control+k');

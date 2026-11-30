@@ -1,3 +1,9 @@
+### 2026-11-30 — Full browser regression diagnosis
+
+- [x] Approved source web regressions: 491 tests / 46 suites; native 287; compile/lint/build passed. All other independent browser checks passed; one Stories assertion failed on trailing whitespace from `innerText`.
+- [x] Local Chromium reproduced exact failing comparison. Correct assertion verifies both original fixture title attribute and exact DOM textContent, preserves clamp and geometry checks. Reviewed actual empty overview (artifact 15355352082, 225 verified ZIP entries).
+- [ ] Cumulative cancellation/duration/identity correction + test fix require native/full browser rerun. Current Reader runtime smoke remains active; no package/release.
+
 ### 2026-11-30 — Approved cumulative source applied
 
 - [x] Exact `0029750a7c48836822e7c3e7f3b7f035f93544fe` pushed under explicit maintainer approval; four commits, 27 changed files, no packaging/publication changes.
