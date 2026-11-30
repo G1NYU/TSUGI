@@ -35,3 +35,7 @@ Once a matching test artifact is explicitly requested and built, run physical ac
 ### Responsive Stories correction verified
 
 Source b807279 / [46402199792](https://github.com/G1NYU/TSUGI/actions/runs/46402199792) passed all active gates (320 native, 493 web), including actual browser assertions for readable empty hint and separate compact actions. Preview 15370692958 digest and all CRCs verified; 238 unique PNGs; 440 and 900px captures inspected full size. Added opt-in live native metadata smoke, using the existing exact search/import transport and original first reference. Diagnostic results must distinguish provider availability from fixture success. Metadata success does not establish playback, and physical Windows user testing remains open.
+
+### First live Stories diagnostic failed
+
+[46406481662/job 141806045949](https://github.com/G1NYU/TSUGI/actions/runs/46406481662/job/141806045949) native deterministic 320 passed; actual ignored live metadata test ran and failed at original-reference import admission (zero rows). Search was not reached. Continue-on-error marks the CI step nonblocking, not a successful live test. Expanded test logs only bounded admission predicates and checks two further original references plus independent actual title search/import; it still fails if no original reference qualifies. No runtime behavior change or claim of live success.

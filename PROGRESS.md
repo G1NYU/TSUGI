@@ -1,3 +1,9 @@
+### 2026-11-30 — Live Stories admission gap
+
+- [x] 46406481662 native deterministic suite passed (320 tests, 19 ignored).
+- [ ] Actual live test failed at first original reference admission (zero rows); CI's diagnostic continue-on-error step is not a live pass.
+- [ ] Expanded opt-in diagnostics: exact rejection predicates, three original references, independent live explicit search/import. Production behavior unchanged; no acceptance until actual logs verify it.
+
 ### 2026-11-30 — Current Nuvio native gate
 
 - [x] E0599 fixed; 46405974718 native diagnostic compilation passed.
