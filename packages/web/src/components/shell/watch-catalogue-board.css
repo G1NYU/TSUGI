@@ -376,18 +376,25 @@
 /* Calendar-only separators: preserve schedule order, keep posters/titles
  * together to the left and the action to the right. Compact widths keep
  * horizontal rules but drop the center rule so long titles can wrap. */
-:root[data-host='desktop'] .tsugi-watch-calendar-list{position:relative;gap:0}
+:root[data-host='desktop'] .tsugi-watch-calendar-list{position:relative;gap:4px}
 :root[data-host='desktop'] .tsugi-watch-calendar-row{
-  padding-block:10px;border-bottom:1px solid var(--tsugi-line);
+  padding:10px 12px;border-radius:9px;background:var(--tsugi-row);border-bottom:1px solid var(--tsugi-line);
 }
+:root[data-host='desktop'] .tsugi-watch-calendar-row:nth-child(even){background:var(--tsugi-row-alt)}
+:root[data-host='desktop'] .tsugi-watch-calendar-row:is(:hover,:focus-visible):not(:disabled){background:var(--tsugi-row-hover)}
 :root[data-host='desktop'] .tsugi-watch-calendar-row:last-child{border-bottom:0}
 @media(min-width:1001px){
   :root[data-host='desktop'] .tsugi-watch-calendar-list::before{
     content:'';position:absolute;inset-block:0;inset-inline-start:50%;width:1px;
-    background:var(--tsugi-line);pointer-events:none
+    background:var(--tsugi-line);pointer-events:none;z-index:1
   }
   :root[data-host='desktop'] .tsugi-watch-calendar-row{
     grid-template-columns:56px minmax(0,calc(50% - 80px)) minmax(0,1fr)
   }
   :root[data-host='desktop'] .tsugi-watch-calendar-row>.tsugi-watch-text-action{justify-self:end}
 }
+
+.tsugi-featured-autoplay{display:inline-grid;place-items:center;background:transparent;border:0;color:var(--tsugi-muted);border-radius:50%;box-shadow:none}
+.tsugi-featured-autoplay svg{width:16px;height:16px}
+.tsugi-featured-autoplay:is(:hover,[aria-pressed='true']){color:var(--tsugi-accent)}
+.tsugi-featured-autoplay:focus-visible{outline:2px solid var(--tsugi-focus);outline-offset:2px}

@@ -857,7 +857,15 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     const calendar=board.locator('[data-ui="series-discovery"][data-calendar]');
     await calendar.locator('[data-feed="streaming-today"]').getByRole('button',{name:/Family Guy/}).waitFor();
     assert.equal(await calendar.locator('[data-ui="series-discovery-category"]').count(),0);
-    assert.ok(await calendar.locator('.tsugi-watch-calendar-row').first().evaluate(node=>['transparent','rgba(0, 0, 0, 0)'].includes(getComputedStyle(node).backgroundColor)),'calendar rows are unboxed');
+    await page.mouse.move(0,0);
+    assert.ok(await calendar.locator('.tsugi-watch-calendar-list').first().evaluate(node=>{
+      const probe=document.createElement('span');
+      node.append(probe);
+      probe.style.background='var(--tsugi-row)';const base=getComputedStyle(probe).backgroundColor;
+      probe.style.background='var(--tsugi-row-alt)';const alternate=getComputedStyle(probe).backgroundColor;probe.remove();
+      const rows=[...node.querySelectorAll('.tsugi-watch-calendar-row')];
+      return rows.length>=2&&base!==alternate&&rows.every((row,i)=>getComputedStyle(row).backgroundColor===(i%2?alternate:base));
+    }),'calendar rows use the same alternating palette tokens as Music');
     assert.ok(await calendar.locator('.tsugi-watch-calendar-list').first().evaluate(node=>{
       const rule=getComputedStyle(node,'::before'),rows=[...node.querySelectorAll('.tsugi-watch-calendar-row')];
       return rule.width==='1px'&&rule.position==='absolute'&&rule.pointerEvents==='none'&&rule.content!=='none'&&rows.length>0&&rows.every((row,i)=>getComputedStyle(row).borderBottomWidth===(i===rows.length-1?'0px':'1px'));
@@ -1790,6 +1798,12 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     const playbackSettings=watch.locator('[data-ui="watch-playback-settings"]');
     await playbackSettings.locator('[data-ui="settings-tab"]').first().waitFor({state:'visible'});
     assert.ok(await playbackSettings.locator('[data-ui="settings-tab-group"],[data-ui="settings-tab"],[data-ui="settings-card-body"],[data-ui="settings-card-item"],[data-ui="settings-header-icon"]').evaluateAll(nodes=>nodes.length>=3&&nodes.every(node=>{const s=getComputedStyle(node);return ['transparent','rgba(0, 0, 0, 0)'].includes(s.backgroundColor)&&s.backgroundImage==='none'&&s.boxShadow==='none'&&parseFloat(s.borderTopWidth)===0&&parseFloat(s.borderBottomWidth)===0;})),'Watch playback settings use the same unboxed styling as connected Movies');
+    assert.ok(await playbackSettings.locator('[data-ui="settings-layout"]').evaluate(node=>{
+      const index=node.querySelector('[data-ui="settings-index"]'),content=node.querySelector('[data-ui="settings-content"]'),search=node.querySelector('[data-ui="settings-search"]');
+      if(!index||!content||!search)return false;
+      const a=index.getBoundingClientRect(),b=content.getBoundingClientRect(),c=search.getBoundingClientRect();
+      return getComputedStyle(node).display==='grid'&&a.right+24<=b.left&&c.left>=a.left-1&&c.right<=a.right+1&&parseFloat(getComputedStyle(search).paddingInlineStart)>=40&&node.scrollWidth<=node.clientWidth+1;
+    }),'playback settings search is contained, icon inset restored, and index and content do not overlap');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-playback-settings-flat.png'),animations:'disabled'});
     const autoPlay=watch.getByRole('switch',{name:'Auto-play the first version',exact:true});
     assert.equal(await autoPlay.getAttribute('aria-checked'),'false');

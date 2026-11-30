@@ -282,3 +282,12 @@
 :root[data-host='desktop'] :is(.tsugi-world-toolbar>button,.tsugi-world-actions>button,.tsugi-watch-title-actions>button,.tsugi-watch-featured-actions>button):focus-visible{
   outline:2px solid var(--tsugi-focus);outline-offset:3px
 }
+
+/* Quiet hierarchy in matching detail and settings labels; prose and numeric
+ * values remain readable and independent warnings/selected states stay intact. */
+:root[data-host='desktop'] :is(.tsugi-watch-title-facts dt,.tsugi-watch-credits h5,.tsugi-watch-settings-group-label,.tsugi-watch-progress-label strong,[data-ui='settings-card-title'],[data-ui='settings-header-description']){
+  color:var(--tsugi-detail-ink)
+}
+:root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] :is(.tsugi-settings-note,[data-ui='settings-card-title'],[data-ui='settings-header-description']){
+  color:var(--tsugi-detail-ink);font-weight:600
+}

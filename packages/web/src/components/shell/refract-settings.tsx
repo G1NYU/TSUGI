@@ -63,7 +63,8 @@ export function RefractSettings({profileId,busy,run}:CommonProps){
   return <section className="space-y-3" data-ui="watch-refract">
     <h4><Trans>Refract</Trans></h4>
     <p><Trans>Connect your own personal Refract API key. The key is protected by your Windows account and used only for this local Watch profile.</Trans></p>
-    <p><Trans>In Refract, open Integrations, then Access and connected apps. Create a personal key with profile:read, library:write and history:write permissions. API access depends on your Refract membership.</Trans></p>
+    <p><Trans>In Refract, open Integrations, then Access and connected apps. Create a personal key with profile:read, library:write and history:write permissions.</Trans></p>
+    <p className="tsugi-settings-note"><Trans>Personal API keys are free when API access is available for your account.</Trans></p>
     <a href="https://getrefract.app/developers/authentication.html" target="_blank" rel="noreferrer"><Trans>Refract key guide</Trans></a>
     {status&&<form className="space-y-2" onSubmit={connect}>
       <label><Trans>Refract API key</Trans><input className="tsugi-read-input w-full" type="password" autoComplete="off" maxLength={512} value={key} onChange={e=>setKey(e.target.value)} disabled={busy}/></label>

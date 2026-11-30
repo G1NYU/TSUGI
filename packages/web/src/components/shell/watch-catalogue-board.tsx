@@ -1,4 +1,6 @@
 import React from 'react';
+import { useReducedMotion } from 'motion/react';
+import { FiPause, FiPlay } from 'react-icons/fi';
 import { watchPosterSources } from '@/lib/watch-poster-pattern';
 import { createPortal } from 'react-dom';
 import { searchPublicAnime } from './anime-public-discovery';
@@ -196,6 +198,13 @@ function CatalogueRows({profileId,posterPattern,targets,busy,active,paused,run,o
   },[active,paused,busy,stopped,rows,limit,targets,includeHistory,history,historyFailed,profileId,run,search]);
 
   const [heroKey,setHeroKey]=React.useState<string>();
+  const [heroAutoPaused,setHeroAutoPaused]=React.useState(false);
+  const [heroHovered,setHeroHovered]=React.useState(false);
+  const [heroFocused,setHeroFocused]=React.useState(false);
+  const [heroVisible,setHeroVisible]=React.useState(true);
+  const [documentVisible,setDocumentVisible]=React.useState(()=>!document.hidden);
+  const heroRef=React.useRef<HTMLElement|null>(null);
+  const reducedMotion=useReducedMotion();
   const popularItems=[...(movieFeed.result?.items??[]),...(seriesFeed.result?.items??[])];
   const featuredItems=home&&homeLayout.hero?chooseWatchFeatured<{sourceId?:number}>(popularItems.length
     ?popularItems.map(item=>({target:{},item,sourceId:0}))
@@ -203,6 +212,25 @@ function CatalogueRows({profileId,posterPattern,targets,busy,active,paused,run,o
   const heroIndex=Math.max(0,featuredItems.findIndex(row=>row.key===heroKey));
   const featured=featuredItems[heroIndex],displayedKey=featured?.key;
   React.useEffect(()=>{if(displayedKey&&displayedKey!==heroKey)setHeroKey(displayedKey);},[displayedKey,heroKey]);
+  React.useEffect(()=>{
+    const update=()=>setDocumentVisible(!document.hidden);
+    document.addEventListener('visibilitychange',update);
+    return ()=>document.removeEventListener('visibilitychange',update);
+  },[]);
+  const hasHero=!!featured;
+  React.useEffect(()=>{
+    const element=heroRef.current;
+    if(!element||typeof IntersectionObserver==='undefined')return;
+    const observer=new IntersectionObserver(entries=>setHeroVisible(entries.some(entry=>entry.isIntersecting&&entry.intersectionRatio>=.2)),{threshold:[0,.2]});
+    observer.observe(element);
+    return ()=>observer.disconnect();
+  },[hasHero]);
+  const nextHeroKey=featuredItems.length>1?featuredItems[(heroIndex+1)%featuredItems.length].key:undefined;
+  React.useEffect(()=>{
+    if(!home||!active||paused||busy||customizing||reducedMotion||heroAutoPaused||heroHovered||heroFocused||!heroVisible||!documentVisible||!nextHeroKey||nextHeroKey===displayedKey)return;
+    const timer=window.setTimeout(()=>setHeroKey(nextHeroKey),6000);
+    return ()=>window.clearTimeout(timer);
+  },[home,active,paused,busy,customizing,reducedMotion,heroAutoPaused,heroHovered,heroFocused,heroVisible,documentVisible,displayedKey,nextHeroKey]);
   const featuredId=featured?.item.id,featuredType=featured?.item.mediaType;
   const featureKey=JSON.stringify([profileId,featuredId,featuredType]);
   const featuredMetadata=featuredResolved?.key===featureKey?featuredResolved.title:null;
@@ -246,7 +274,9 @@ function CatalogueRows({profileId,posterPattern,targets,busy,active,paused,run,o
       </MediaRow>
     </section>:null;
   return <>
-    {home&&featured&&<section data-ui="hero" className="tsugi-watch-featured tsugi-home-featured" aria-label={t`Featured movies and series`}>
+    {home&&featured&&<section ref={heroRef} data-ui="hero" className="tsugi-watch-featured tsugi-home-featured" aria-label={t`Featured movies and series`}
+      onPointerEnter={()=>setHeroHovered(true)} onPointerLeave={()=>setHeroHovered(false)}
+      onFocusCapture={()=>setHeroFocused(true)} onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget))setHeroFocused(false);}}>
       <BackdropFrame className="pointer-events-none tsugi-watch-featured-art">
         <Artwork key={featured.key} eager src={[featuredMetadata?.background,featured.item.background,featuredMetadata?.poster,featured.item.poster,...(featured.item.posterAlternatives??[])].filter((value):value is string=>!!value)} alt="" className={featuredMetadata?.background||featured.item.background?'tsugi-watch-featured-backdrop':'tsugi-watch-featured-poster'}/>
       </BackdropFrame>
@@ -262,6 +292,7 @@ function CatalogueRows({profileId,posterPattern,targets,busy,active,paused,run,o
           <button type="button" className="tsugi-read-action" aria-label={t`Previous featured title`} disabled={busy} onClick={()=>setHeroKey(featuredItems[(heroIndex+featuredItems.length-1)%featuredItems.length].key)}>‹</button>
           <div className="tsugi-watch-featured-pips">{featuredItems.map((entry,index)=>{const name=entry.item.name;return <button type="button" key={entry.key} title={name} aria-label={t`Show ${name}`} aria-current={index===heroIndex?'true':undefined} disabled={busy} onClick={()=>setHeroKey(entry.key)}><span aria-hidden="true"/></button>;})}</div>
           <button type="button" className="tsugi-read-action" aria-label={t`Next featured title`} disabled={busy} onClick={()=>setHeroKey(featuredItems[(heroIndex+1)%featuredItems.length].key)}>›</button>
+          {!reducedMotion&&<button type="button" className="tsugi-featured-autoplay" aria-label={t`Pause featured rotation`} aria-pressed={heroAutoPaused} title={heroAutoPaused?t`Resume featured rotation`:t`Pause featured rotation`} onClick={()=>setHeroAutoPaused(value=>!value)}>{heroAutoPaused?<FiPlay aria-hidden/>:<FiPause aria-hidden/>}</button>}
         </div>}
     </section>}
     {home?<nav className="tsugi-watch-text-tabs tsugi-home-tabs" data-ui="watch-hub-tabs" aria-label={t`Browse Watch`}>
