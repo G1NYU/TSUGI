@@ -335,21 +335,31 @@ impl Player {
     }
 
     pub fn resolve_youtube(&self, request: String, id: String) {
+        self.resolve_youtube_kind(request, id, false);
+    }
+
+    fn resolve_youtube_kind(&self, request: String, id: String, visual: bool) {
+        static VISUAL_IN_FLIGHT: AtomicUsize = AtomicUsize::new(0);
+        if visual && VISUAL_IN_FLIGHT.fetch_add(1, Ordering::AcqRel) >= 2 {
+            VISUAL_IN_FLIGHT.fetch_sub(1, Ordering::AcqRel);
+            (self.emit)(Outbound::YoutubeResolved { request, url: None, original_language: None });
+            return;
+        }
+        let fallback_request = request.clone();
         let (emit, youtube) = (self.emit.clone(), self.youtube.clone());
         let spawned = std::thread::Builder::new()
             .name("youtube".into())
             .spawn(move || {
-                let stream = crate::youtube::resolve(&id);
-                if let Some(s) = &stream
-                    && let Some(playable) = &s.playable
-                    && let Ok(mut youtube) = youtube.lock()
-                {
-                    // Its links expire within hours anyway.
-                    if youtube.len() >= 64 {
-                        youtube.clear();
+                let mut stream = if visual { crate::youtube::resolve_visual_story(&id) } else { crate::youtube::resolve(&id) };
+                if let Some((url, playable)) = stream.as_ref().and_then(|s| s.playable.as_ref().map(|p|(s.url.clone(),p.clone()))) {
+                    if let Ok(mut youtube) = youtube.lock() {
+                        if youtube.len() >= 64 { youtube.clear(); }
+                        youtube.insert(url, playable);
+                    } else if visual {
+                        stream = None;
                     }
-                    youtube.insert(s.url.clone(), playable.clone());
                 }
+                if visual { VISUAL_IN_FLIGHT.fetch_sub(1, Ordering::AcqRel); }
                 emit(Outbound::YoutubeResolved {
                     request,
                     url: stream.as_ref().map(|s| s.url.clone()),
@@ -357,6 +367,10 @@ impl Player {
                 })
             });
         if let Err(e) = spawned {
+            if visual {
+                VISUAL_IN_FLIGHT.fetch_sub(1, Ordering::AcqRel);
+                (self.emit)(Outbound::YoutubeResolved { request: fallback_request, url: None, original_language: None });
+            }
             log::warn!("youtube: {e}");
         }
     }
@@ -364,6 +378,11 @@ impl Player {
     pub fn youtube_music_request(&self, request: String, operation: String, value: String) {
         static IN_FLIGHT: AtomicUsize = AtomicUsize::new(0);
         if request.len() > 100 || value.len() > 800 || operation.len() > 10 {
+            return;
+        }
+        if operation == "story-play" {
+            if cfg!(windows) { self.resolve_youtube_kind(request, value, true); }
+            else { (self.emit)(Outbound::YoutubeResolved { request, url: None, original_language: None }); }
             return;
         }
         if operation == "stories" {

@@ -57,6 +57,15 @@ pub struct Stream {
 }
 
 pub fn resolve(video_id: &str) -> Option<Stream> {
+    resolve_kind(video_id, false)
+}
+
+/// Stories require the original picture and audio, never an audio-only fallback.
+pub(crate) fn resolve_visual_story(video_id: &str) -> Option<Stream> {
+    resolve_kind(video_id, true)
+}
+
+fn resolve_kind(video_id: &str, visual: bool) -> Option<Stream> {
     let valid = video_id.len() == 11
         && video_id
             .bytes()
@@ -70,7 +79,7 @@ pub fn resolve(video_id: &str) -> Option<Stream> {
         .into();
     CLIENTS
         .iter()
-        .find_map(|client| match ask(&agent, client, video_id) {
+        .find_map(|client| match ask(&agent, client, video_id, visual) {
             Ok(url) => url,
             Err(e) => {
                 log::warn!("youtube {}: {e}", client.name);
@@ -79,7 +88,7 @@ pub fn resolve(video_id: &str) -> Option<Stream> {
         })
 }
 
-fn ask(agent: &ureq::Agent, client: &Client, video_id: &str) -> Result<Option<Stream>, String> {
+fn ask(agent: &ureq::Agent, client: &Client, video_id: &str, visual: bool) -> Result<Option<Stream>, String> {
     let mut visitor: Option<String> = None;
     for _ in 0..2 {
         let answer = player(agent, client, video_id, visitor.as_deref())?;
@@ -87,18 +96,24 @@ fn ask(agent: &ureq::Agent, client: &Client, video_id: &str) -> Result<Option<St
             let streaming = &answer["streamingData"];
             let url = if client.hls {
                 streaming["hlsManifestUrl"].as_str()
+            } else if visual {
+                direct_visual_video(streaming)
             } else {
                 streaming["formats"]
                     .as_array()
                     .and_then(|formats| formats.iter().find_map(|f| f["url"].as_str()))
             };
             let original = original_audio(streaming);
-            return Ok(url.map(|url| Stream {
+            let Some(url) = url else { return Ok(None); };
+            if visual && !visual_media_url(url) { return Ok(None); }
+            let selected = client.hls.then(|| playable(agent, url, original, visual)).flatten();
+            if visual && client.hls && selected.is_none() { return Ok(None); }
+            return Ok(Some(Stream {
                 url: url.to_string(),
                 original_language: original
                     .and_then(|id| id.split('.').next())
                     .map(String::from),
-                playable: client.hls.then(|| playable(agent, url, original)).flatten(),
+                playable: selected,
             }));
         }
         // Without a visitor id YouTube refuses, but hands one out for the next ask.
@@ -108,6 +123,41 @@ fn ask(agent: &ureq::Agent, client: &Client, video_id: &str) -> Result<Option<St
         }
     }
     Ok(None)
+}
+
+fn visual_media_url(raw: &str) -> bool {
+    url::Url::parse(raw).ok().is_some_and(|url| {
+        url.scheme() == "https" && url.username().is_empty() && url.password().is_none()
+            && url.port_or_known_default() == Some(443) && url.fragment().is_none()
+            && url.host_str().is_some_and(|host| host == "googlevideo.com" || host.ends_with(".googlevideo.com"))
+    })
+}
+
+fn visual_codecs(codecs: &str) -> bool {
+    codecs.split(',').map(str::trim).any(|codec| {
+        ["avc1", "avc3", "hvc1", "hev1", "vp8", "vp9", "vp09", "av01"]
+            .iter().any(|prefix| codec == *prefix || codec.strip_prefix(*prefix).is_some_and(|suffix| suffix.starts_with('.')))
+    }) && codecs.split(',').map(str::trim).any(|codec| {
+        ["mp4a", "opus", "vorbis", "ac-3", "ec-3"]
+            .iter().any(|prefix| codec == *prefix || codec.strip_prefix(*prefix).is_some_and(|suffix| suffix.starts_with('.')))
+    })
+}
+
+fn direct_visual_video(streaming: &Value) -> Option<&str> {
+    streaming["formats"].as_array()?.iter().filter_map(|format| {
+        let mime = format["mimeType"].as_str()?;
+        let (kind, parameters) = mime.split_once(';')?;
+        let codecs = parameters.split(';').find_map(|part| {
+            part.trim().strip_prefix("codecs=\"")?.strip_suffix('"')
+        })?;
+        let height = format["height"].as_u64()?;
+        let url = format["url"].as_str()?;
+        if !kind.starts_with("video/") || height == 0 || !visual_codecs(codecs)
+            || !visual_media_url(url) || format["audioTrack"]["audioIsDefault"] == false {
+            return None;
+        }
+        Some(((height, format["bitrate"].as_u64().unwrap_or(0)), url))
+    }).max_by_key(|(score, _)| *score).map(|(_, url)| url)
 }
 
 /// The original audio's id, such as `en-US.4`, which a manifest with dubs doesn't mark.
@@ -120,14 +170,14 @@ fn original_audio(streaming: &Value) -> Option<&str> {
         .as_str()
 }
 
-fn playable(agent: &ureq::Agent, url: &str, original: Option<&str>) -> Option<String> {
+fn playable(agent: &ureq::Agent, url: &str, original: Option<&str>, visual: bool) -> Option<String> {
     let master = agent
         .get(url)
         .call()
         .and_then(|mut response| response.body_mut().read_to_string())
         .inspect_err(|e| log::warn!("youtube playlist: {e}"))
         .ok()?;
-    one_variant(&master, original)
+    one_variant(&master, original, visual)
 }
 
 type Attributes<'a> = Vec<(&'a str, &'a str)>;
@@ -155,7 +205,7 @@ fn edl_value(value: &str) -> String {
 
 /// The largest H.264 variant of `master` with its group's audio as an EDL, each
 /// audio opened only once mpv picks it by language.
-fn one_variant(master: &str, original: Option<&str>) -> Option<String> {
+fn one_variant(master: &str, original: Option<&str>, visual: bool) -> Option<String> {
     let mut audio = Vec::new();
     let mut best: Option<((u32, u64), Attributes, &str)> = None;
     let mut lines = master.lines();
@@ -175,7 +225,9 @@ fn one_variant(master: &str, original: Option<&str>) -> Option<String> {
                 .and_then(|b| b.parse().ok())
                 .unwrap_or(0);
             let h264 = get(&variant, "CODECS").is_some_and(|c| c.starts_with("avc1"));
-            if h264
+            let visual_ok = !visual || (height > 0 && visual_media_url(uri)
+                && get(&variant, "CODECS").is_some_and(visual_codecs));
+            if h264 && visual_ok
                 && best
                     .as_ref()
                     .is_none_or(|(size, ..)| (height, bandwidth) > *size)
@@ -193,7 +245,8 @@ fn one_variant(master: &str, original: Option<&str>) -> Option<String> {
     }
     let mut tracks: Vec<_> = audio
         .iter()
-        .filter(|media| get(media, "GROUP-ID") == Some(group) && get(media, "URI").is_some())
+        .filter(|media| get(media, "GROUP-ID") == Some(group)
+            && get(media, "URI").is_some_and(|uri| !visual || visual_media_url(uri)))
         .collect();
     if let Some(original) = original {
         tracks.sort_by_key(|media| get(media, "YT-EXT-AUDIO-CONTENT-ID") != Some(original));
@@ -464,5 +517,38 @@ mod music_tests {
         assert_eq!(result["url"], "https://b.googlevideo.com/b");
         assert_eq!(result["quality"], "160 kbps");
         assert!(direct_music_audio(&json!({"adaptiveFormats": []})).is_none());
+    }
+}
+
+#[cfg(test)]
+mod visual_story_tests {
+    use super::*;
+    #[test]
+    fn stories_require_muxed_picture_and_audio_on_a_provider_media_host() {
+        let good = json!({"mimeType":"video/mp4; codecs=\"avc1.64001f, mp4a.40.2\"","height":720,"bitrate":2000000,"url":"https://a.googlevideo.com/combined"});
+        let audio = json!({"mimeType":"audio/mp4; codecs=\"mp4a.40.2\"","height":2160,"bitrate":9999999,"url":"https://a.googlevideo.com/audio"});
+        let silent = json!({"mimeType":"video/mp4; codecs=\"avc1.640033\"","height":2160,"url":"https://a.googlevideo.com/silent"});
+        let mut external = good.clone();
+        external["url"] = json!("https://googlevideo.com.evil.invalid/media");
+        let mut dub = good.clone();
+        dub["audioTrack"] = json!({"audioIsDefault":false});
+        assert!(direct_visual_video(&json!({"formats":[audio.clone(),silent.clone(),external.clone(),dub.clone()]})).is_none());
+        assert_eq!(direct_visual_video(&json!({"formats":[audio,silent,external,dub,good]})), Some("https://a.googlevideo.com/combined"));
+        assert!(!visual_codecs("avc1.640033"));
+        assert!(!visual_codecs("mp4a.40.2"));
+        assert!(!visual_codecs("avc1fake,mp4afake"));
+    }
+    #[test]
+    fn story_hls_refuses_audio_only_silent_and_untrusted_audio_groups() {
+        let audio = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100000,CODECS=\"mp4a.40.2\"\nhttps://a.googlevideo.com/audio\n";
+        let silent = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=1920x1080,CODECS=\"avc1.640033\"\nhttps://a.googlevideo.com/video\n";
+        let combined = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=1920x1080,CODECS=\"avc1.640033,mp4a.40.2\"\nhttps://a.googlevideo.com/video\n";
+        assert!(one_variant(audio,None,true).is_none());
+        assert!(one_variant(silent,None,true).is_none());
+        assert_eq!(one_variant(combined,None,true).as_deref(),Some("https://a.googlevideo.com/video"));
+        let split = "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",NAME=\"Original\",URI=\"https://a.googlevideo.com/audio\"\n#EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=1920x1080,CODECS=\"avc1.640033,mp4a.40.2\",AUDIO=\"aud\"\nhttps://a.googlevideo.com/video\n";
+        let actual = one_variant(split,None,true).unwrap();
+        assert!(actual.starts_with("edl://") && actual.contains("https://a.googlevideo.com/video") && actual.contains("https://a.googlevideo.com/audio"));
+        assert!(one_variant(&split.replace("a.googlevideo.com/audio","evil.invalid/audio"),None,true).is_none());
     }
 }
