@@ -1,0 +1,78 @@
+name: Nuvio isolation launch research
+
+on:
+  push:
+    branches: [research/nuvio-appcontainer-p2]
+    paths:
+      - '.github/workflows/tsugi-nuvio-isolation-research.yml'
+      - 'packages/desktop/app/examples/nuvio_sandbox_fixture/**'
+      - 'packages/desktop/app/examples/nuvio_worker_probe.rs'
+      - 'packages/desktop/app/Cargo.toml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tsugi-nuvio-isolation-research
+  cancel-in-progress: true
+
+jobs:
+  launch-diagnostics:
+    if: github.ref == 'refs/heads/research/nuvio-appcontainer-p2'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Fetch pinned libmpv for native example
+        shell: pwsh
+        run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Build original native probe
+        working-directory: packages/desktop
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $messages = cargo build --locked -p aiostreams-desktop --example nuvio_worker_probe --message-format=json
+          if ($LASTEXITCODE -ne 0) { throw 'Native diagnostic compilation failed' }
+          $probe = $messages | ForEach-Object { try { $_ | ConvertFrom-Json -ErrorAction Stop } catch {} } |
+            Where-Object { $_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'nuvio_worker_probe' -and $_.executable } |
+            Select-Object -Last 1
+          if (-not $probe -or -not (Test-Path -LiteralPath $probe.executable -PathType Leaf)) { throw 'Diagnostic executable missing' }
+          "TSUGI_DIAGNOSTIC_EXE=$($probe.executable)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Build and inspect KERNEL32-only entrypoint control
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or -not $vs) { throw 'MSVC installation missing' }
+          $devShell = Join-Path $vs 'Common7/Tools/Microsoft.VisualStudio.DevShell.dll'
+          Import-Module $devShell
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
+          $exe = $env:TSUGI_DIAGNOSTIC_EXE
+          $folder = Split-Path -Parent $exe
+          $source = Join-Path $env:GITHUB_WORKSPACE 'packages/desktop/app/examples/nuvio_sandbox_fixture/kernel_control.c'
+          $obj = Join-Path $env:RUNNER_TEMP 'nuvio_kernel_control.obj'
+          $control = Join-Path $folder 'nuvio_kernel_control.exe'
+          & cl.exe /nologo /c /GS- /Zl "/Fo$obj" $source
+          if ($LASTEXITCODE -ne 0) { throw 'Kernel-only control compile failed' }
+          & link.exe /nologo /NODEFAULTLIB /ENTRY:probe_main /SUBSYSTEM:CONSOLE /MACHINE:X64 "/OUT:$control" $obj kernel32.lib
+          if ($LASTEXITCODE -ne 0) { throw 'Kernel-only control link failed' }
+          $imports = & dumpbin.exe /dependents $control
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect control imports' }
+          $imports | Write-Host
+          $dlls = @($imports | ForEach-Object { if ($_ -match '^\s+([\w.-]+\.dll)\s*$') { $Matches[1].ToUpperInvariant() } })
+          if ($dlls.Count -ne 1 -or $dlls[0] -cne 'KERNEL32.DLL') { throw 'Control imports are not KERNEL32-only' }
+          & dumpbin.exe /dependents $exe
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect full fixture imports' }
+          Write-Host "Runner session ID: $((Get-Process -Id $PID).SessionId)"
+      - name: Compare original confined and ordinary launch controls
+        shell: pwsh
+        run: |
+          & $env:TSUGI_DIAGNOSTIC_EXE --sandbox-launch-diagnostics
+          if ($LASTEXITCODE -ne 0) { throw 'Native AppContainer isolation remains unverified; inspect exact launch outcomes' }

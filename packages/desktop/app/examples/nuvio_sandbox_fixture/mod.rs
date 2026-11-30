@@ -252,7 +252,44 @@ pub fn child(args:&[std::ffi::OsString])->i32{
     0
 }
 
-pub fn run()->Result<()>{
+pub fn run()->Result<()>{run_inner(None)}
+
+// Launch diagnostics are only available in this development example. The
+// control executable is built from the checked-in original C fixture by CI,
+// placed beside this example, and never included in TSUGI packages.
+pub fn launch_diagnostics()->Result<()>{
+    use std::os::windows::fs::MetadataExt;
+    let exe=env::current_exe().map_err(|_|"sandbox-self")?;
+    let control=exe.with_file_name("nuvio_kernel_control.exe");
+    let metadata=fs::symlink_metadata(&control).map_err(|_|"sandbox-control-missing")?;
+    if !metadata.is_file()||metadata.file_attributes()&0x400!=0||metadata.len()==0||metadata.len()>65536{
+        return Err("sandbox-control-file");
+    }
+    run_inner(Some(&control))
+}
+
+fn stage(source:&Path,destination:&Path)->Result<()>{
+    let mut input=fs::File::open(source).map_err(|_|"sandbox-stage-source")?;
+    let mut output=fs::OpenOptions::new().write(true).create_new(true).open(destination).map_err(|_|"sandbox-stage")?;
+    io::copy(&mut input,&mut output).map_err(|_|"sandbox-stage")?;
+    output.sync_all().map_err(|_|"sandbox-stage")?;
+    Ok(())
+}
+
+fn run_contained(exe:&Path,dir:&Path,private:&Path,allowed:&Path,port:u16,profile:&Profile,sid:&str)->Result<u32>{
+    let job=super::probe::Job::new()?;
+    let mut process=launch(exe,dir,private,allowed,port,profile,sid)?;
+    verify_container(process.process.as_raw_handle(),sid)?;
+    job.attach_handle(process.process.as_raw_handle())?;
+    if unsafe{ResumeThread(process.thread.as_raw_handle())}!=1{return Err(winerr("sandbox-resume"));}
+    if unsafe{WaitForSingleObject(process.process.as_raw_handle(),12000)}!=WAIT_OBJECT_0{return Err("sandbox-timeout");}
+    process.finished=true;
+    let mut code=0;
+    if unsafe{GetExitCodeProcess(process.process.as_raw_handle(),&mut code)}==0{return Err(winerr("sandbox-exit"));}
+    Ok(code)
+}
+
+fn run_inner(control:Option<&Path>)->Result<()>{
     let stamp=SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_|"sandbox-clock")?.as_nanos();
     let tag=format!("{}-{stamp}",std::process::id());
     let mut profile=Profile::new(&format!("Tsugi.Nuvio.Probe.{tag}"))?;
@@ -266,10 +303,7 @@ pub fn run()->Result<()>{
     let roots=Roots{accessible,private};
     let exe=roots.accessible.join("synthetic-probe.exe");
     let source=env::current_exe().map_err(|_|"sandbox-self")?;
-    let mut input=fs::File::open(source).map_err(|_|"sandbox-self")?;
-    let mut output=fs::OpenOptions::new().write(true).create_new(true).open(&exe).map_err(|_|"sandbox-stage")?;
-    io::copy(&mut input,&mut output).map_err(|_|"sandbox-stage")?;
-    output.sync_all().map_err(|_|"sandbox-stage")?;drop(output);
+    stage(&source,&exe)?;
     let allowed=roots.accessible.join("allowed.txt");
     let private=roots.private.join("sentinel.txt");
     fs::write(&allowed,b"synthetic allowed input").map_err(|_|"sandbox-fixture")?;
@@ -280,18 +314,35 @@ pub fn run()->Result<()>{
     let connection=TcpStream::connect_timeout(&address,Duration::from_secs(2)).map_err(|_|"sandbox-listener-control")?;
     listener.accept().map_err(|_|"sandbox-listener-control")?;
     drop(connection);
-    let job=super::probe::Job::new()?;
-    let mut process=launch(&exe,&roots.accessible,&private,&allowed,address.port(),&profile,&sid)?;
-    verify_container(process.process.as_raw_handle(),&sid)?;
-    job.attach_handle(process.process.as_raw_handle())?;
-    if unsafe{ResumeThread(process.thread.as_raw_handle())}!=1{return Err(winerr("sandbox-resume"));}
-    if unsafe{WaitForSingleObject(process.process.as_raw_handle(),12000)}!=WAIT_OBJECT_0{return Err("sandbox-timeout");}
-    process.finished=true;
-    let mut code=0;
-    if unsafe{GetExitCodeProcess(process.process.as_raw_handle(),&mut code)}==0{return Err(winerr("sandbox-exit"));}
-    if code!=0{eprintln!("AppContainer native fixture stage {code}");return Err("sandbox-child-refused");}
+    let mut control_passed=true;
+    if let Some(control)=control {
+        // Positive launch control with a tiny KERNEL32-only original image.
+        // No new privileges, capabilities, ACL or desktop exceptions. This
+        // measures entrypoint reachability, not security acceptance.
+        let staged=roots.accessible.join("kernel-control.exe");
+        stage(control,&staged)?;
+        let plain=std::process::Command::new(&staged).current_dir(&roots.accessible).env_clear().status()
+            .map_err(|_|"sandbox-control-plain-launch")?;
+        let plain_code=plain.code();
+        eprintln!("AppContainer kernel control ordinary exit {plain_code:?}");
+        let contained=run_contained(&staged,&roots.accessible,&private,&allowed,address.port(),&profile,&sid);
+        match contained {
+            Ok(code)=>{eprintln!("AppContainer kernel control contained exit {code:#010x}");control_passed=plain_code==Some(53)&&code==53;}
+            Err(stage)=>{eprintln!("AppContainer kernel control contained refusal {stage}");control_passed=false;}
+        }
+        // The exact staged full fixture must reach its token-check stage
+        // when unconfined; it deliberately refuses at 93 before any I/O.
+        let plain=std::process::Command::new(&exe).arg("--sandbox-child").arg(&sid)
+            .arg(&allowed).arg(&private).arg(address.port().to_string())
+            .current_dir(&roots.accessible).status().map_err(|_|"sandbox-full-plain-launch")?;
+        eprintln!("AppContainer full fixture ordinary exit {:?}",plain.code());
+        control_passed=control_passed&&plain.code()==Some(93);
+    }
+    let code=run_contained(&exe,&roots.accessible,&private,&allowed,address.port(),&profile,&sid)?;
+    if code!=0{eprintln!("AppContainer native fixture stage {code} ({code:#010x})");return Err("sandbox-child-refused");}
+    if !control_passed{return Err("sandbox-launch-control");}
     if fs::read(&private).ok().as_deref()!=Some(SENTINEL){return Err("sandbox-private-modified");}
-    drop(process);drop(job);drop(listener);drop(roots);
+    drop(listener);drop(roots);
     profile.cleanup()?;
     println!("PASS native no-capability AppContainer token, private file and loopback refusal, child creation refusal");
     Ok(())

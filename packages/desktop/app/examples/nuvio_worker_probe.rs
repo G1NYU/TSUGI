@@ -15,6 +15,13 @@ mod nuvio_sandbox_fixture;
 #[cfg(windows)]
 fn main() {
     let args:Vec<_>=std::env::args_os().skip(1).collect();
+    if args.len()==1&&args[0].to_str()==Some("--sandbox-launch-diagnostics") {
+        if let Err(error)=nuvio_sandbox_fixture::launch_diagnostics(){
+            eprintln!("Nuvio sandbox launch diagnostic failed: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     if args.first().and_then(|a|a.to_str())==Some("--sandbox-child") {
         std::process::exit(nuvio_sandbox_fixture::child(&args[1..]));
     }
