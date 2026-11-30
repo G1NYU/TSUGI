@@ -1,3 +1,9 @@
+### 2026-11-30 — Native broker development slice
+
+- [x] Approved P2.1c source `b589cc5` fast-forwarded; branch readback passed. CI 46376922823 pending at preparation.
+- [ ] P2.1d: restricted native HTTPS GET admission/transport and five regression tests prepared; Rust/Windows CI pending. No downloaded plugin execution or live transport acceptance.
+- [ ] Native-owned revision/profile/title binding, OS isolation, broker IPC, result-to-playback integration, P2.2–P3.
+
 ### 2026-11-30 — Cumulative validation and next native candidate
 
 - [x] [46375242274](https://github.com/G1NYU/TSUGI/actions/runs/46375242274): full Windows and web/browser jobs passed; ten synthetic worker fixtures and cache preservation verified. No package/release.

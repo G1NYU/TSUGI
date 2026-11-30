@@ -12,6 +12,8 @@ mod items;
 mod nuvio_repository;
 #[cfg(any(windows, test))]
 pub mod nuvio_result;
+#[cfg(any(windows, test))]
+pub mod nuvio_broker;
 #[cfg(windows)]
 pub mod artwork;
 
