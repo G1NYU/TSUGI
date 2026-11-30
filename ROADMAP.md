@@ -37,6 +37,14 @@ F1/F6/F7 verification checkpoint: [46496347529](https://github.com/G1NYU/TSUGI/a
 
 Nuvio checkpoint: Windows and browser run [46433724722](https://github.com/G1NYU/TSUGI/actions/runs/46433724722) passed at bd92833; 328 native tests, actual application-core confined runtime smoke (live GET, exact offline episode, oversized frame refusal/recovery). Verified archive-extracted Deno 2.9.8 SHA-256 `924397800533d3eb0ed0c889b20ad70e18b970d93acd8135bc043f425e528266`. Packaged digest enforcement, activation, real provider compatibility, UI and stream grants still pending. No installer/release change.
 
+### Immediate follow-up — actual playback startup and Stories import
+
+F14 test installer and portable package passed all active gates in [46530048896](https://github.com/G1NYU/TSUGI/actions/runs/46530048896). Exact independent installer digest/identity verified in HANDOFF.md. This is a test build, not a new public release or full live-service acceptance.
+
+- [ ] **YT0 (highest priority):** benchmark click-to-first-audio, first-byte/buffer/decoder timings, cold and warm track transitions. Compare WebM-first format, pinned extractor/JS process startup, bounded safe cache and decoder initialization separately. No claims of speedup without measurements; preserve native progressive playback, source identity, session and cancellation.
+- [ ] **P2.3 live Stories import repair:** actual search admitted 70 candidates; all four attempted exact imports had missing duration in the last live diagnostic. Diagnose exact metadata acquisition and verify actual original references and picture plus sound before closing. Retain strict 1–10h filter, exact public identity, opt-in and no audio-only substitution.
+- [ ] Physical acceptance: real Refract tracking across hubs, real provider music and original Stories playback. Keep optional floating player/Listen Together deferred.
+
 ### Post-F14 — YouTube Music improvements from YTubic
 
 Reference: [YTubic at 2d9ed2c](https://github.com/NUber-dev/YTubic/blob/2d9ed2c2d20b5baa447724532e962853f9172041/README.md). [Detailed source comparison and acceptance criteria](docs/youtube-performance.md#ytubic-reference-review-2026-11-30).

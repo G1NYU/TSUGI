@@ -1,3 +1,10 @@
+### 2026-11-30 — F14 build and new critical gates
+
+- [x] Exact F14 source de0f540, all active jobs 46530048896 passed; independent installer outer/inner SHA-256, CRCs, exact identity and both installation modes verified. No publish.
+- [ ] Exact final post-contrast UI captures and physical/live acceptance.
+- [ ] YT0 prioritize actual track startup; baseline/format/cache/decoder measurements before claiming improvements.
+- [ ] P2.3 live Stories import missing duration; actual search admitted 70 results but all four exact imports refused. Diagnose without weakening eligibility.
+
 ### 2026-11-30 — YTubic reference comparison
 
 - [x] Inspected exact upstream 2d9ed2c and compared TSUGI de0f540 playback, search, collection/radio, lyrics and cache paths. Source-based review, not measured speedup. See youtube-performance.md.
