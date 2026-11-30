@@ -14,6 +14,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use aiostreams_desktop_core::bridge::{Outbound, ReadAction};
 use aiostreams_desktop_core::downloads::Downloads;
+use aiostreams_desktop_core::read_tracker_provider::{TrackerActor, provider_from_id};
 use aiostreams_desktop_core::read_runtime::{CatalogueMode, ChapterPages, DownloadCleanupReview, ImageCacheCleanupReview, LocalImportReview, MihonImportReview, SourcePreferencesReview, ReadJob, ReadOperation, ReadRuntime};
 use serde_json::{Value, json};
 
@@ -172,7 +173,8 @@ impl Worker {
         let emit: Emit = Arc::new(emit);
         let (stopped, images, reply) = (stop.clone(), cache.clone(), emit.clone());
         let thread = thread::spawn(move || {
-            let mut reader = None;
+            let mut reader: Option<ReadRuntime> = None;
+            let mut automatic: Option<TrackerActor> = None;
             let mut chapter = None;
             let mut cleanup = None;
             let mut image_cleanup = None;
@@ -183,7 +185,10 @@ impl Worker {
             while !stopped.load(Ordering::Acquire) {
                 let (request, action) = match rx.recv_timeout(Duration::from_millis(100)) {
                     Ok(item) => item,
-                    Err(RecvTimeoutError::Timeout) => continue,
+                    Err(RecvTimeoutError::Timeout) => {
+                        if let (Some(actor),Some(reader))=(automatic.as_mut(),reader.as_ref()) { actor.tick(reader); }
+                        continue;
+                    },
                     Err(RecvTimeoutError::Disconnected) => break,
                 };
                 if stopped.load(Ordering::Acquire) { break; }
@@ -194,17 +199,22 @@ impl Worker {
                     }
                     if reader.is_none() {
                         reader = Some(ReadRuntime::start(&runtime, &data)?);
+                        automatic = match TrackerActor::open(&data) {
+                            Ok(actor)=>Some(actor),
+                            Err(_)=>{ log::warn!("Automatic tracking store unavailable; ordinary reading remains available."); None }
+                        };
                     }
                     if preparing {
                         return Ok(json!({"ready": true}));
                     }
-                    execute(reader.as_mut().unwrap(), &mut chapter, &mut cleanup, &mut image_cleanup, &mut preferences, &mut local_import, &mut mihon_import, &images, &mut serial, owner, &stopped, &downloads, action)
+                    execute(reader.as_mut().unwrap(), &mut automatic, &mut chapter, &mut cleanup, &mut image_cleanup, &mut preferences, &mut local_import, &mut mihon_import, &images, &mut serial, owner, &stopped, &downloads, action)
                 })();
                 if !stopped.load(Ordering::Acquire) {
                     answer(&reply, request, result);
                 }
             }
             drop(local_import.take());
+            drop(automatic.take());
             if let Some(mut reader) = reader {
                 if let Err(error) = reader.shutdown() {
                     log::warn!("Reading shutdown: {error}");
@@ -322,6 +332,7 @@ fn stage_image(cache: &Cache, serial: &mut u64, image: aiostreams_desktop_core::
 
 fn execute(
     reader: &mut ReadRuntime,
+    automatic: &mut Option<TrackerActor>,
     chapter: &mut Option<(i32, String, ChapterPages)>,
     cleanup: &mut Option<DownloadCleanupReview>,
     image_cleanup: &mut Option<ImageCacheCleanupReview>,
@@ -335,7 +346,45 @@ fn execute(
     downloads: &Downloads,
     action: ReadAction,
 ) -> Result<Value, &'static str> {
+    // Conflicting local mutations cannot pass an already authorized remote
+    // write. Revoke lookup first; never silently reuse a changed local link.
+    if matches!(&action, ReadAction::TrackerLogin{..}|ReadAction::TrackerLogout{..}|
+        ReadAction::TrackerBind{..}|ReadAction::TrackerUnbind{..}|ReadAction::CopyTrackerBinding{..}|
+        ReadAction::TrackerSync{..}|ReadAction::SetLibrary{..}|ReadAction::ChapterFlags{..}|
+        ReadAction::RestoreMangaProgress{..}|ReadAction::ApplyMihonImport{..}|ReadAction::ApplyLocalImport{..}|
+        ReadAction::UpdateExtension{..}|ReadAction::UninstallExtension{..}|ReadAction::ApplySourcePreference{..}) {
+        if let Some(actor)=automatic.as_ref() { actor.guard_change()?; }
+    }
+    const AUTO_UNAVAILABLE:&str="Automatic tracking storage is unavailable. Existing reading and manual tracking remain available.";
     match action {
+        ReadAction::AutoTrackerStatus { manga_id } => Ok(automatic.as_ref().ok_or(AUTO_UNAVAILABLE)?.status(manga_id)),
+        ReadAction::AutoTrackerConnect { id, token } => {
+            let provider=provider_from_id(id)?;
+            if stopped.load(Ordering::Acquire) { return Err("Reading is closing."); }
+            automatic.as_mut().ok_or(AUTO_UNAVAILABLE)?.connect(provider,token.into_inner(),|message|
+                confirm(owner,"Tsugi automatic tracker",message)&&!stopped.load(Ordering::Acquire))
+        }
+        ReadAction::AutoTrackerEnable { id, enabled } => {
+            let provider=provider_from_id(id)?;
+            if enabled && !confirm(owner,"Tsugi automatic tracking","Enable automatic progress updates for explicitly linked manga on this verified account? Pending updates will resume. Only confirmed whole chapters are sent.") { return Err("Automatic tracking unchanged."); }
+            if stopped.load(Ordering::Acquire) { return Err("Reading is closing."); }
+            automatic.as_mut().ok_or(AUTO_UNAVAILABLE)?.enable(provider,enabled)
+        }
+        ReadAction::AutoTrackerDisconnect { id } => {
+            let provider=provider_from_id(id)?;
+            if !confirm(owner,"Tsugi automatic tracker","Disconnect this automatic tracker and discard its pending automatic updates and bindings? Existing remote entries and manual Reader tracking are retained.") { return Err("Automatic tracker disconnect cancelled."); }
+            if stopped.load(Ordering::Acquire) { return Err("Reading is closing."); }
+            automatic.as_mut().ok_or(AUTO_UNAVAILABLE)?.disconnect(provider)
+        }
+        ReadAction::AutoTrackerBind { manga_id, record_id, id } => {
+            automatic.as_mut().ok_or(AUTO_UNAVAILABLE)?.bind(reader,manga_id,record_id,provider_from_id(id)?,|message|
+                confirm(owner,"Tsugi automatic manga tracking",message)&&!stopped.load(Ordering::Acquire))
+        }
+        ReadAction::AutoTrackerUnbind { manga_id, record_id } => {
+            if !confirm(owner,"Tsugi automatic tracker","Remove this automatic binding and its pending updates? The remote list entry and manual binding are retained.") { return Err("Automatic tracker unlink cancelled."); }
+            automatic.as_mut().ok_or(AUTO_UNAVAILABLE)?.unbind(manga_id,record_id)
+        }
+        ReadAction::AutoTrackerRetry { id } => automatic.as_mut().ok_or(AUTO_UNAVAILABLE)?.retry(provider_from_id(id)?),
         ReadAction::Prepare => Err("Invalid reading setup state."),
         ReadAction::ReviewMihonImport { input } => {
             *mihon_import = None;
@@ -619,7 +668,11 @@ fn execute(
         ReadAction::Progress { chapter_id, session, index, finished } => {
             let (_, _, pages) = chapter.as_ref().filter(|(id, current, _)| *id == chapter_id && *current == session)
                 .ok_or("Reading session changed. Open the chapter again.")?;
-            reader.save_progress(pages, index, finished)
+            let result=reader.save_progress(pages, index, finished)?;
+            if finished && let Some(actor)=automatic.as_mut() {
+                actor.completed(reader,pages,index).map_err(|_|"Chapter saved locally, but automatic tracking could not queue it. Retry the completion.")?;
+            }
+            Ok(result)
         }
     }
 }

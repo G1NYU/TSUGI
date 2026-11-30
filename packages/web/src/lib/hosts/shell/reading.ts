@@ -46,7 +46,13 @@ export type ReadAction =
   | { kind: 'tracker-search'; id: number; query: string }
   | { kind: 'tracker-bind'; mangaId: number; id: number; remoteId: string }
   | { kind:'copy-tracker-binding'; originalId:number; replacementId:number; originalIdentity:string; replacementIdentity:string; recordId:number; trackerId:number; remoteId:string }
-  | { kind: 'tracker-unbind'; mangaId: number; recordId: number };
+  | { kind: 'tracker-unbind'; mangaId: number; recordId: number }
+  | { kind: 'auto-tracker-status'; mangaId?: number }
+  | { kind: 'auto-tracker-connect'; id: number; token: string }
+  | { kind: 'auto-tracker-enable'; id: number; enabled: boolean }
+  | { kind: 'auto-tracker-disconnect' | 'auto-tracker-retry'; id: number }
+  | { kind: 'auto-tracker-bind'; mangaId: number; recordId: number; id: number }
+  | { kind: 'auto-tracker-unbind'; mangaId: number; recordId: number };
 
 export function supportsReadingSection(): boolean {
   const bridge = appBridge();

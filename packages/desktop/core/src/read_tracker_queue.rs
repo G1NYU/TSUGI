@@ -103,6 +103,7 @@ impl State {
         self.connections.iter().find(|c| c.account.provider == provider).ok_or("Connect this automatic tracker first.")
     }
     fn enqueue(&mut self, completed: &crate::read_runtime::TrackerCompletion) -> Result<bool> {
+        if completed.manga_id<=0||completed.chapter_id<=0||!valid_chapter(completed.chapter)||!nonzero(&completed.manga) { return Err(STORE_ERROR); }
         let mut changed = false;
         for link in self.links.iter().filter(|l| l.manga_id == completed.manga_id && l.binding.manga == completed.manga) {
             if !self.connections.iter().any(|c| c.enabled && c.account == link.binding.account) { continue; }
@@ -388,7 +389,8 @@ impl TrackerActor {
         let Some(job)=self.store.state.jobs.iter().find(|j|!j.blocked&&j.retry_at<=now&&
             self.store.state.connections.iter().any(|c|c.enabled&&c.account==j.link.binding.account)).cloned() else { return; };
         let valid=reader.tracker_local_match(job.link.manga_id,job.link.record_id,provider_id(job.link.binding.provider()))
-            .is_ok_and(|m|m.manga==job.link.binding.manga&&m.remote_id==job.link.binding.remote_id);
+            .is_ok_and(|m|m.manga==job.link.binding.manga&&m.remote_id==job.link.binding.remote_id)
+            && reader.tracker_pending_chapter(job.link.manga_id,job.link.binding.manga,job.chapter_id,job.chapter).unwrap_or(false);
         if !valid {
             let mut next=self.store.state.clone();
             next.finish(&job,Err("tracker-local-changed"),now);

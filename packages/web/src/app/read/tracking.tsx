@@ -2,6 +2,7 @@ import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
 import { readRequest } from '@/lib/hosts/shell/reading';
+import { AutomaticMangaTracking } from './auto-tracking';
 
 export type Tracker = { id: number; name: string; isLoggedIn: boolean; supportsReadingDates: boolean; supportsPrivateTracking: boolean };
 type Record = { id: number; trackerId: number; title: string; lastChapterRead: number; totalChapters: number; displayScore?: string };
@@ -37,6 +38,7 @@ export function MangaTracking({ mangaId, title, busy, run, openAccounts }: Props
     {loaded && records.map((record) => <div className="tsugi-read-row" key={record.id}><span><strong className="block">{record.title}</strong><small className="text-[--tsugi-muted]">{accounts.find((account) => account.id === record.trackerId)?.name} · {record.lastChapterRead}{record.totalChapters > 0 ? ' / ' + record.totalChapters : ''}</small></span><button className="tsugi-read-action" disabled={busy} onClick={() => void run(async () => { await readRequest({ kind: 'tracker-unbind', mangaId, recordId: record.id }); await refresh(); })}><Trans id="Unlink">Unlink</Trans></button></div>)}
     {records.length > 0 && <button className="tsugi-read-action" disabled={busy} onClick={() => void run(async () => { setNotice(''); await readRequest({ kind: 'tracker-sync', mangaId }); await refresh(); setNotice(t({ id: "Sync requested. The displayed progress is the reading engine’s last known tracker state.", message: "Sync requested. The displayed progress is the reading engine’s last known tracker state." })); })}><Trans id="Sync completed chapters">Sync completed chapters</Trans></button>}
     {notice && <p role="status" className="text-sm text-[--tsugi-muted]">{notice}</p>}
+    {loaded && <AutomaticMangaTracking mangaId={mangaId} records={records} busy={busy} run={run} />}
     {loaded && !available.length && !records.length && <p className="text-sm text-[--tsugi-muted]"><Trans id="Connect a supported tracker account to link this manga.">Connect a supported tracker account to link this manga.</Trans></p>}
     {!!available.length && <><form className="tsugi-reading-filters" onSubmit={(event) => { event.preventDefault(); void run(search); }}>
       <select className="tsugi-read-input" aria-label={t({ id: "Tracker service", message: "Tracker service" })} value={provider} disabled={busy} onChange={(event) => { setProvider(Number(event.target.value)); setMatches(null); setSelected(null); }}>{available.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select>

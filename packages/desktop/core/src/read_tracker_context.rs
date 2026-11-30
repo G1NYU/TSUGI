@@ -50,6 +50,14 @@ impl ReadRuntime {
         Ok(TrackerLocalMatch{manga:identity,local_title:backup_text(&manga["title"],500)?.into(),
             remote_id:remote_id(&row["remoteId"]).ok_or(INVALID)?,remote_title:backup_text(&row["title"],500)?.into()})
     }
+    pub(crate) fn tracker_pending_chapter(&self,manga_id:i32,identity:[u8;32],chapter_id:i32,chapter:u32)->Result<bool,&'static str> {
+        let cached=self.cached_manga(manga_id)?;
+        let manga=&cached["manga"];
+        if manga["id"]!=manga_id||manga["inLibrary"]!=true||identity_bytes(manga["readerIdentity"].as_str().unwrap_or_default())?!=identity {return Ok(false);}
+        let mut rows=cached["chapters"].as_array().ok_or("Local chapters could not be verified.")?.iter().filter(|c|c["id"]==chapter_id);
+        let Some(row)=rows.next()else{return Ok(false);};
+        Ok(rows.next().is_none()&&row["mangaId"]==manga_id&&row["isRead"]==true&&whole_chapter(&row["chapterNumber"])==Some(chapter))
+    }
     /// Only called after the existing exact session + final-page mutation
     /// succeeds. Native re-read proves the same cached chapter and manga;
     /// fractional/special chapter numbers are never guessed or rounded.

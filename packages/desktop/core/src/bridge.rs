@@ -103,8 +103,18 @@ pub struct MihonImportChapter {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MihonImportTracker { pub tracker_id: i32, pub remote_id: String }
 
-/// Fixed reading operations; the page cannot send arbitrary GraphQL,
-/// local paths, upstream URLs for pages, or authentication credentials.
+/// A separately entered direct-provider OAuth access token. Never log it,
+/// echo it in responses or use it as a Reader engine credential.
+#[derive(Deserialize)]
+#[serde(transparent)]
+pub struct TrackerAccessToken(String);
+impl std::fmt::Debug for TrackerAccessToken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { f.write_str("[redacted]") }
+}
+impl TrackerAccessToken { pub fn into_inner(self) -> String { self.0 } }
+
+/// Fixed reading operations; no arbitrary GraphQL, local paths or upstream
+/// page URLs. The dedicated direct tracker connection accepts only a token.
 #[derive(Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum ReadAction {
@@ -177,12 +187,30 @@ pub enum ReadAction {
         record_id: i32, tracker_id: i32, remote_id: String,
     },
     TrackerSync { manga_id: i32 },
+    AutoTrackerStatus { manga_id: Option<i32> },
+    AutoTrackerConnect { id: i32, token: TrackerAccessToken },
+    AutoTrackerEnable { id: i32, enabled: bool },
+    AutoTrackerDisconnect { id: i32 },
+    AutoTrackerBind { manga_id: i32, record_id: i32, id: i32 },
+    AutoTrackerUnbind { manga_id: i32, record_id: i32 },
+    AutoTrackerRetry { id: i32 },
     ChapterFlags { ids: Vec<i32>, read: Option<bool>, bookmarked: Option<bool> },
 }
 
 #[cfg(test)]
 mod reading_metadata_tests {
     use super::*;
+
+    #[test]
+    fn automatic_tracker_bridge_redacts_credentials_and_refuses_extra_authority() {
+        let action: ReadAction=serde_json::from_value(serde_json::json!({"kind":"auto-tracker-connect","id":1,"token":"synthetic-only-credential"})).unwrap();
+        assert!(!format!("{action:?}").contains("synthetic-only-credential"));
+        for invalid in [serde_json::json!({"kind":"auto-tracker-connect","id":1,"token":"fixture","url":"https://example.invalid"}),
+            serde_json::json!({"kind":"auto-tracker-bind","id":1,"mangaId":2,"recordId":3,"remoteId":4}),
+            serde_json::json!({"kind":"auto-tracker-enable","id":1,"enabled":true,"chapter":5})] {
+            assert!(serde_json::from_value::<ReadAction>(invalid).is_err());
+        }
+    }
 
     #[test]
     fn image_cache_cleanup_bridge_accepts_only_review_capabilities() {
@@ -530,6 +558,9 @@ pub fn parse(body: &str) -> Option<Inbound> {
             log::warn!("ignored a malformed managed backup request");
         } else if kind == "stremio-request" {
             log::warn!("ignored a malformed Stremio addon request");
+        } else if kind == "read-request" {
+            // A malformed serde field may include submitted credential text.
+            log::warn!("ignored a malformed reading request");
         } else if error.starts_with("unknown variant") {
             log::warn!("ignored {kind} messages, which this version doesn't know");
         } else {
