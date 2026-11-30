@@ -1,4 +1,4 @@
-import { appBridge } from '@/lib/hosts/shell/bridge';
+import { appBridge, ask } from '@/lib/hosts/shell/bridge';
 import { storiesEnabledNow } from './story-preferences';
 import type { StoryCategory } from './story-state';
 
@@ -42,4 +42,14 @@ export function requestStoryCatalogue(category: StoryCategory, signal: AbortSign
     try { bridge.send({type:'youtube-music-request', request, operation:'stories', value:category}); }
     catch { if (finish(true)) reject(Error('story-search-failed')); }
   });
+}
+
+/** Explicit visual-story resolver, never the YouTube Music audio operation. */
+export async function requestStoryVideo(id: string): Promise<{url:string; originalLanguage?:string}|null> {
+  if (!appBridge()?.storyCatalogue || !storiesEnabledNow() || !/^[A-Za-z0-9_-]{11}$/.test(id)) return null;
+  const request = 'story-video-' + ++sequence;
+  const result = await ask({type:'youtube-music-request',request,operation:'story-play',value:id},'youtube-resolved',{
+    timeoutMs:55_000,matches:message=>message.request===request,
+  });
+  return storiesEnabledNow() && result.url ? {url:result.url,originalLanguage:result.originalLanguage} : null;
 }

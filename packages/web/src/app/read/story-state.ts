@@ -1,5 +1,5 @@
 /** Public story metadata only. Discovery and playback transport are injected. */
-export const STORY_CATEGORIES = ['reincarnation', 'kingdom-building', 'stone-age'] as const;
+export const STORY_CATEGORIES = ['reincarnation', 'kingdom-building', 'stone-age', 'apocalypse', 'system-progression', 'visual-stories'] as const;
 export type StoryCategory = typeof STORY_CATEGORIES[number];
 export type Story = { id: string; title: string; creator: string; duration: number };
 export type StoryCheckpoint = Story & { positionMs: number; durationMs: number; updatedAt: number };

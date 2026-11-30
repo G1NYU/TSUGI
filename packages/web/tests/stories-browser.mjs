@@ -23,9 +23,9 @@ function installStoryFixture() {
     if(message.type==='youtube-music-request'&&message.operation==='story-stop'){
       f.cancellations.push(message.request);if(f.pending===message.request)f.pending=null;return;
     }
-    if(message.type==='youtube-resolve'){
-      f.resolutions.push(message.id);
-      queueMicrotask(()=>emit({type:'youtube-resolved',request:message.request,url:'https://www.youtube.com/watch?v='+message.id,originalLanguage:'en'}));return;
+    if(message.type==='youtube-music-request'&&message.operation==='story-play'){
+      f.resolutions.push(message.value);
+      queueMicrotask(()=>emit({type:'youtube-resolved',request:message.request,url:f.visualUnavailable?null:'https://a.googlevideo.com/story-fixture',originalLanguage:'en'}));return;
     }
     if(message.type==='player-load'){
       f.loads.push({url:message.url,startMs:message.startMs});
@@ -91,10 +91,19 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-'+width+'.png'),animations:'disabled'});
     }
     await page.setViewportSize({width:1440,height:900});
-    await stories.locator('[data-ui="story-result"]').getByRole('button',{name:'Play',exact:true}).click();
     const player=page.locator('[data-ui="story-player"]');
+    const play=()=>stories.locator('[data-ui="story-result"]').getByRole('button',{name:'Play',exact:true}).click();
+    await page.evaluate(()=>{window.__storyFixture.visualUnavailable=true;});
+    await play();
+    await stories.getByText('A playable video with picture and sound was not available.',{exact:false}).waitFor();
+    assert.equal(await player.count(),0,'unavailable visual format never opens audio-only playback');
+    assert.equal(await page.evaluate(()=>window.__storyFixture.loads.length),0);
+    assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(message=>message.type==='music-audio-load').length),0);
+    await page.evaluate(()=>{window.__storyFixture.visualUnavailable=false;});
+    await play();
     await player.locator('[data-ui="player-controls"]:not([data-loading])').waitFor();
-    assert.deepEqual(await page.evaluate(()=>window.__storyFixture.resolutions),['abcdefghijk']);
+    assert.deepEqual(await page.evaluate(()=>window.__storyFixture.resolutions),['abcdefghijk','abcdefghijk']);
+    assert.equal(await page.evaluate(()=>window.__storyFixture.loads.at(-1).url),'https://a.googlevideo.com/story-fixture');
     assert.equal(await page.evaluate(()=>window.__storyFixture.loads.at(-1).startMs),0);
     await page.evaluate(()=>window.__storyFixture.position(3750000));
     // The existing player Back action is shared with direct Watch.

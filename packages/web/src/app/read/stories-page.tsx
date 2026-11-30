@@ -4,7 +4,6 @@ import { Trans } from '@lingui/react/macro';
 import { TsugiRail } from '@/components/shell/tsugi-rail';
 import { BrushBook, BrushGrid, BrushPlay, BrushRefresh, BrushBack, BrushHistory } from '@/components/tsugi-icons';
 import { useDesktopArea } from '@/lib/desktop-area';
-import { currentHost } from '@/lib/hosts';
 import { appEngine } from '@/lib/hosts/shell/player';
 import { usePlayer } from '@/lib/playback/use-player';
 import { usePlayerPage, PageSubtitle, PlayerStats } from '@/app/player/page';
@@ -16,7 +15,7 @@ import type { PlayerController } from '@/lib/playback/controller';
 import { settings, useSetting } from '@/lib/settings';
 import { useLatest } from '@/hooks/use-latest';
 import { storiesEnabledNow, useStoriesEnabled } from './story-preferences';
-import { requestStoryCatalogue } from './story-transport';
+import { requestStoryCatalogue, requestStoryVideo } from './story-transport';
 import { StoryCatalogue, parseStoryHistory, saveStoryCheckpoint, STORIES_HISTORY_KEY, STORY_CATEGORIES, type Story, type StoryCategory, type StoryCheckpoint } from './story-state';
 import './yomi.css';
 
@@ -25,6 +24,9 @@ const categoryLabel = (category: StoryCategory) => {
     case 'reincarnation': return t`Reincarnation`;
     case 'kingdom-building': return t`Kingdom building`;
     case 'stone-age': return t`Stone age`;
+    case 'apocalypse': return t`Apocalypse & survival`;
+    case 'system-progression': return t`Systems & progression`;
+    case 'visual-stories': return t`Visual stories & recaps`;
   }
 };
 function storyTime(seconds: number) {
@@ -60,7 +62,7 @@ export function StoriesPage() {
     catalogue.cancel();
     setPending(story);setFailed(null);
     try {
-      const found = await currentHost().resolveYouTube?.(story.id);
+      const found = await requestStoryVideo(story.id);
       if (request !== generation.current || !storiesEnabledNow()) return;
       if (!found) {setFailed(story);return;}
       setPlaying({story,url:found.url,originalLanguage:found.originalLanguage,startMs});
@@ -101,18 +103,18 @@ export function StoriesPage() {
     </TsugiRail>
     <div className="tsugi-reading-content">
       <header className="tsugi-reading-header">
-        <div><p className="yomi-eyebrow"><Trans>Your reading space</Trans></p><h1><Trans>AI Slop Stories</Trans></h1><p className="tsugi-library-summary"><Trans>One-to-ten-hour stories from YouTube.</Trans></p></div>
+        <div><p className="yomi-eyebrow"><Trans>Your reading space</Trans></p><h1><Trans>AI Slop Stories</Trans></h1><p className="tsugi-library-summary"><Trans>Long-form illustrated stories, recaps and animated adventures from YouTube.</Trans></p></div>
       </header>
       {history.failed&&<p role="alert" className="tsugi-read-error"><Trans>Story history could not be confirmed. Existing saved data has not been replaced.</Trans></p>}
       {resumes.length>0&&<section className="mb-8" data-ui="story-resume">
-        <div className="yomi-section-heading"><h2><BrushHistory aria-hidden/><Trans>Continue listening</Trans></h2></div>
+        <div className="yomi-section-heading"><h2><BrushHistory aria-hidden/><Trans>Continue watching</Trans></h2></div>
         {rows(resumes)}
       </section>}
       <section data-ui="story-discover" className="space-y-4">
         <div className="yomi-section-heading"><h2><Trans>Discover stories</Trans></h2>
           <button type="button" className="tsugi-read-action" disabled={!!pending} onClick={()=>void catalogue.refresh(state.category)}><BrushRefresh aria-hidden/><Trans>Refresh</Trans></button>
         </div>
-        <p className="text-sm text-[--tsugi-muted]"><Trans>Choose a theme to search public YouTube results. The creator and title identify each source; results are not manually reviewed.</Trans></p>
+        <p className="text-sm text-[--tsugi-muted]"><Trans>Choose a theme to discover one-to-ten-hour visual stories. Titles and creators come from YouTube; genre matches are suggestions, not verified AI authorship.</Trans></p>
         <nav className="tsugi-read-subnav" aria-label={t`Story themes`}>
           {STORY_CATEGORIES.map(category=><button type="button" key={category} aria-current={state.category===category?'page':undefined} disabled={!!pending} onClick={()=>void catalogue.refresh(category)}>{categoryLabel(category)}</button>)}
         </nav>
@@ -121,7 +123,7 @@ export function StoriesPage() {
         {state.status==='error'&&<p role="alert" className="tsugi-read-error"><Trans>YouTube could not complete this search. Refresh to try again.</Trans></p>}
         {state.status==='ready'&&!state.rows.length&&<p role="status"><Trans>No matching long-form stories were returned.</Trans></p>}
         {pending&&<div className="flex flex-wrap items-center gap-3" role="status"><Trans>Opening story…</Trans><strong>{pending.title}</strong><button className="tsugi-read-action" onClick={cancelPlayback}><Trans>Cancel</Trans></button></div>}
-        {failed&&<div className="space-y-2" role="alert"><p><Trans>This story could not play in the app.</Trans> {failed.title}</p><button type="button" className="tsugi-read-action" onClick={()=>window.open(storyUrl(failed.id),'_blank','noopener')}><Trans>Open on YouTube</Trans></button></div>}
+        {failed&&<div className="space-y-2" role="alert"><p><Trans>A playable video with picture and sound was not available.</Trans> {failed.title}</p><button type="button" className="tsugi-read-action" onClick={()=>window.open(storyUrl(failed.id),'_blank','noopener')}><Trans>Open on YouTube</Trans></button></div>}
         {rows(state.rows)}
       </section>
     </div>

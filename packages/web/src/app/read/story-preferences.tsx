@@ -36,10 +36,10 @@ export function StoryOptInSettings() {
   return <section className="tsugi-app-general" aria-label={t`Story preferences`} data-ui="story-opt-in">
     <h3><BrushBook aria-hidden/><Trans>AI Slop Stories</Trans></h3>
     <label className="tsugi-reader-setting-toggle">
-      <span><strong><Trans>Show AI Slop Stories</Trans></strong><small><Trans>Discover long-form YouTube stories from Books and Manga. Searches run only when you request them.</Trans></small></span>
+      <span><strong><Trans>Show AI Slop Stories</Trans></strong><small><Trans>Watch long-form YouTube stories with their original pictures, animation and narration from Books and Manga. Searches run only when you request them.</Trans></small></span>
       <input type="checkbox" checked={enabled} onChange={event=>update(event.target.checked)} />
     </label>
-    <p><Trans>Off by default. Turning this off closes the story hub and stops its active search or playback without removing saved listening positions.</Trans></p>
+    <p><Trans>Off by default. Turning this off closes the story hub and stops its active search or playback without removing saved viewing positions.</Trans></p>
     {error && <p role="alert"><Trans>Could not confirm the story preference was saved.</Trans></p>}
   </section>;
 }

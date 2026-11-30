@@ -683,3 +683,6 @@
 .tsugi-story-thumbnail{width:min(112px,30%)}
 .tsugi-story-result > .tsugi-read-action{margin-inline-start:auto}
 @media(max-width:650px){.tsugi-story-result-copy{flex-basis:100%;gap:10px}.tsugi-story-thumbnail{width:min(80px,30%)}}
+
+/* More visual-fiction themes must wrap rather than widen the Reader. */
+:root[data-host='desktop'] [data-page='stories'] .tsugi-read-subnav{flex-wrap:wrap;min-width:0}
