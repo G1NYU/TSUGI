@@ -1,5 +1,10 @@
 # TSUGI visual acceptance ledger
 
+## 2026-11-30 — Playback settings search cascade
+
+- Source `0e12018` corrected episode row radius; [CI 46355411579](https://github.com/G1NYU/TSUGI/actions/runs/46355411579) advanced through alternating backgrounds and 6px geometry, then failed the unchanged embedded settings layout assertion. The generic input selector has greater specificity than the search selector; observed 14px start padding obscures the search icon.
+- Exact detached candidate `467b818` adds the input selector to the scoped search rule, restoring 42px inset in isolated Chromium at 1600x900, 1350x640 and 1920x1080. Index/content gap 40.5–48px, overflow zero, generic inputs remain 14px. This was a reconstruction of the actual relevant CSS and component wrapper, not a complete application screenshot. Full app browser gate, actual player-cat and responsive visual review remain open; no P3 acceptance or packaging.
+
 ## 2026-11-28 — Artwork integration and history UI lint repair
 
 - Prior cumulative CI [46131295365](https://github.com/G1NYU/TSUGI/actions/runs/46131295365): Windows native compile/test passed (256 passed, zero failed, 18 ignored); web typecheck passed, but Lingui lint rejected two object-property expressions in history import messages. Bind the count to a local variable in both views, preserving the same wording and behavior.
