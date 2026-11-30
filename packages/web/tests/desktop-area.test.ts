@@ -61,7 +61,9 @@ describe('Music upcoming queue',()=>{
     expect(removeUpcoming(queue,1,3)).toEqual(['past','active','next']);
     expect(removeUpcoming(queue,1,1)).toBe(queue);
     expect(clearUpcoming(queue,1)).toEqual(['past','active']);
-    expect(clearUpcoming(queue,-1)).toBe(queue);
+    expect(clearUpcoming(queue,-1)).toEqual([]); // idle: all tracks are upcoming
+    expect(clearUpcoming(queue,-2)).toBe(queue);
+    expect(clearUpcoming(queue,queue.length)).toBe(queue);
   });
 });
 describe('Vault transfer guards',()=>{
