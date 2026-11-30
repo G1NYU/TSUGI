@@ -1,3 +1,9 @@
+### 2026-11-30 — Packaged Reader gate passed; AppContainer test prepared
+
+- [x] [46381146353](https://github.com/G1NYU/TSUGI/actions/runs/46381146353): 76 broker tests, one ignored, 13 packaged-server scenarios, zero failures. Actual local completion proof exercised; live remote writes remain untested.
+- [ ] P2.1g original native synthetic-only AppContainer isolation fixture prepared; compile/run on Windows required. Deno isolation, production supervisor/consent, real plugin playback remain open.
+- [ ] Current integrated browser gate; then cumulative IPC, renewal and AppContainer CI. P3 physical and provider acceptance remain open.
+
 ### 2026-11-30 — P2.4b native gate passed; next review candidate
 
 - [x] [Windows job 141720280141](https://github.com/G1NYU/TSUGI/actions/runs/46381146410/job/141720280141): native compile, 314 tests / 18 ignored / zero failed; all six new tracking tests, cache and eleven Deno cases passed.

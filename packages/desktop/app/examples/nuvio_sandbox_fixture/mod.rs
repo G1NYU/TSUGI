@@ -3,7 +3,7 @@
 //! Validates a native OS token and synthetic filesystem/loopback boundaries
 //! separately from Deno permissions. Not a production sandbox launcher.
 use std::{
-    env,fs,io::{self,Read,Write},
+    env,fs,io,
     mem::{size_of,zeroed},
     net::{Ipv4Addr,SocketAddrV4,TcpListener,TcpStream},
     os::windows::{ffi::OsStrExt,io::{AsRawHandle,FromRawHandle,OwnedHandle}},
@@ -78,7 +78,7 @@ fn current_user()->Result<String>{
 fn verify_container(process:HANDLE,expected:&str)->Result<()>{
     let token=token(process)?;
     let (flag,len)=token_info(&token,TokenIsAppContainer)?;
-    if len!=4||unsafe{*flag.as_ptr().cast::<u32>()}!=1{return Err("sandbox-token-not-container");}
+    if len!=4||unsafe{*flag.as_ptr().cast::<u32>()}==0{return Err("sandbox-token-not-container");}
     let (caps,len)=token_info(&token,TokenCapabilities)?;
     if len<4||unsafe{*caps.as_ptr().cast::<u32>()}!=0{return Err("sandbox-token-capabilities");}
     let (sid,len)=token_info(&token,TokenAppContainerSid)?;
@@ -99,6 +99,7 @@ impl Profile {
         // Never adopt an existing profile, change a network exemption or
         // delete someone else's app-container state.
         if status!=0||sid.is_null(){
+            if status==0{unsafe{DeleteAppContainerProfile(name.as_ptr());}}
             if !sid.is_null(){unsafe{Security::FreeSid(sid);}}
             eprintln!("AppContainer fixture profile HRESULT {status:#x}");
             return Err("sandbox-profile");
@@ -186,10 +187,10 @@ fn launch(exe:&Path,dir:&Path,private:&Path,allowed:&Path,port:u16,profile:&Prof
     let mode=std::ffi::OsStr::new("--sandbox-child");
     let port=port.to_string();
     let mut command=quoted(&[exe.as_os_str(),mode,std::ffi::OsStr::new(sid),allowed.as_os_str(),private.as_os_str(),std::ffi::OsStr::new(&port)])?;
-    let mut caps=SECURITY_CAPABILITIES{AppContainerSid:profile.sid,Capabilities:null_mut(),CapabilityCount:0,Reserved:0};
+    let caps=SECURITY_CAPABILITIES{AppContainerSid:profile.sid,Capabilities:null_mut(),CapabilityCount:0,Reserved:0};
     let child_policy=1u32; // PROCESS_CREATION_CHILD_PROCESS_RESTRICTED
     let mut attrs=Attributes::new()?;
-    attrs.set(PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,&mut caps)?;
+    attrs.set(PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,&caps)?;
     attrs.set(PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY,&child_policy)?;
     let mut startup:STARTUPINFOEXW=unsafe{zeroed()};
     startup.StartupInfo.cb=size_of::<STARTUPINFOEXW>() as u32;
@@ -225,7 +226,7 @@ pub fn child(args:&[std::ffi::OsString])->i32{
     if verify_container(unsafe{GetCurrentProcess()},sid).is_err(){return 93;}
     let allowed=PathBuf::from(&args[1]);
     let private=PathBuf::from(&args[2]);
-    if fs::read(&allowed).ok().as_deref()!=Some(b"synthetic allowed input"){return 94;}
+    if fs::read(&allowed).ok().as_deref()!=Some(&b"synthetic allowed input"[..]){return 94;}
     if !read_denied(&private)||!write_denied(&private)||!write_denied(&allowed){return 95;}
     let Some(port)=args[3].to_str().and_then(|p|p.parse::<u16>().ok()).filter(|p|*p!=0)else{return 96;};
     let target=std::net::SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST,port));

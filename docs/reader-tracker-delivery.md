@@ -15,3 +15,8 @@ Required: Windows compile/core tests (including private storage), full browser i
 ## Recovery follow-up
 
 Same-account access-token renewal re-verifies the provider's exact account, requires native confirmation, atomically rotates persisted account revisions on connection, bindings and jobs, preserves enabled state/pending progress, and retries authorization-blocked jobs. Different identity is refused without changing the old queue. Old delivery acknowledgments cannot consume rotated jobs; in-flight authorized writes must finish first. A native fixture and browser renewal interaction have been prepared; require CI. Preceding integrated tracking Windows job 141720280141 passed 314 tests, including six bridge/queue/storage/context cases; browser and real packaged Reader proof remain pending at checkpoint.
+
+
+## Packaged-runtime checkpoint
+
+[46381146353](https://github.com/G1NYU/TSUGI/actions/runs/46381146353) passed at `884c4dc`: 76 native broker tests (one ignored) and 13 actual packaged-server scenarios with zero failures, including the new local completion verification. Integrated browser, same-account token renewal CI and real provider authorization/delivery remain outstanding.
