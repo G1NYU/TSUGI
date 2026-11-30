@@ -29,6 +29,9 @@ fn main() {
         }
         return;
     }
+    if args.first().and_then(|a|a.to_str())==Some("--sandbox-pipe-child") {
+        std::process::exit(nuvio_sandbox_fixture::pipe_child(&args[1..]));
+    }
     if args.first().and_then(|a|a.to_str())==Some("--sandbox-child") {
         std::process::exit(nuvio_sandbox_fixture::child(&args[1..]));
     }

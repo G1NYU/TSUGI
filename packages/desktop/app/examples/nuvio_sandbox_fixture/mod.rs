@@ -1,5 +1,5 @@
 //! Original disposable AppContainer boundary fixture. Never launches a
-//! downloaded script, accesses application data, or inherits caller handles.
+//! downloaded script, accesses application data, or inherits ambient caller handles.
 //! Validates a native OS token and synthetic filesystem/loopback boundaries
 //! and a separate fixed Deno startup/permission probe. Not a production launcher.
 use std::{
@@ -28,8 +28,11 @@ use windows_sys::Win32::{
         WaitForSingleObject,TerminateProcess,STARTUPINFOEXW,PROCESS_INFORMATION,
         CREATE_SUSPENDED,CREATE_NO_WINDOW,DETACHED_PROCESS,CREATE_UNICODE_ENVIRONMENT,EXTENDED_STARTUPINFO_PRESENT,
         PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY,
+        PROC_THREAD_ATTRIBUTE_HANDLE_LIST,STARTF_USESTDHANDLES,
     },
 };
+mod pipe_fixture;
+
 type Result<T>=std::result::Result<T,&'static str>;
 const SENTINEL:&[u8]=b"original synthetic private sentinel";
 fn wide(value:&std::ffi::OsStr)->Vec<u16>{value.encode_wide().chain(Some(0)).collect()}
@@ -189,12 +192,12 @@ fn directory_with_access(path:&Path,user:&str,app:Option<&str>,cache:bool)->Resu
 
 struct Attributes { storage:Vec<usize> }
 impl Attributes {
-    fn new()->Result<Self>{
+    fn new(count:u32)->Result<Self>{
         let mut len=0usize;
-        let first=unsafe{InitializeProcThreadAttributeList(null_mut(),2,0,&mut len)};
+        let first=unsafe{InitializeProcThreadAttributeList(null_mut(),count,0,&mut len)};
         if first!=0||unsafe{GetLastError()}!=ERROR_INSUFFICIENT_BUFFER||len==0||len>65536{return Err(winerr("sandbox-attribute-size"));}
         let mut storage=vec![0usize;len.div_ceil(size_of::<usize>())];
-        if unsafe{InitializeProcThreadAttributeList(storage.as_mut_ptr().cast(),2,0,&mut len)}==0{return Err(winerr("sandbox-attribute-list"));}
+        if unsafe{InitializeProcThreadAttributeList(storage.as_mut_ptr().cast(),count,0,&mut len)}==0{return Err(winerr("sandbox-attribute-list"));}
         Ok(Self{storage})
     }
     fn raw(&mut self)->Threading::LPPROC_THREAD_ATTRIBUTE_LIST{self.storage.as_mut_ptr().cast()}
@@ -241,18 +244,28 @@ impl ConsoleMode {
 fn launch(exe:&Path,dir:&Path,private:&Path,allowed:&Path,port:u16,profile:&Profile,sid:&str,mode:ConsoleMode)->Result<Process>{
     let child_arg=std::ffi::OsStr::new("--sandbox-child");
     let port=port.to_string();
-    launch_command(exe,dir,&[exe.as_os_str(),child_arg,std::ffi::OsStr::new(sid),allowed.as_os_str(),private.as_os_str(),std::ffi::OsStr::new(&port)],profile,mode,None)
+    launch_command(exe,dir,&[exe.as_os_str(),child_arg,std::ffi::OsStr::new(sid),allowed.as_os_str(),private.as_os_str(),std::ffi::OsStr::new(&port)],profile,mode,None,None)
 }
 
-fn launch_command(exe:&Path,dir:&Path,args:&[&std::ffi::OsStr],profile:&Profile,mode:ConsoleMode,cache:Option<&Path>)->Result<Process>{
+fn launch_command(exe:&Path,dir:&Path,args:&[&std::ffi::OsStr],profile:&Profile,mode:ConsoleMode,cache:Option<&Path>,stdio:Option<&[HANDLE;3]>)->Result<Process>{
     let mut command=quoted(args)?;
     let caps=SECURITY_CAPABILITIES{AppContainerSid:profile.sid,Capabilities:null_mut(),CapabilityCount:0,Reserved:0};
     let child_policy=1u32; // PROCESS_CREATION_CHILD_PROCESS_RESTRICTED
-    let mut attrs=Attributes::new()?;
+    let mut attrs=Attributes::new(if stdio.is_some(){3}else{2})?;
     attrs.set(PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,&caps)?;
     attrs.set(PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY,&child_policy)?;
+    if let Some(handles)=stdio{
+        pipe_fixture::verify_child_handles(handles)?;
+        attrs.set(PROC_THREAD_ATTRIBUTE_HANDLE_LIST,handles)?;
+    }
     let mut startup:STARTUPINFOEXW=unsafe{zeroed()};
     startup.StartupInfo.cb=size_of::<STARTUPINFOEXW>() as u32;
+    if let Some(handles)=stdio{
+        startup.StartupInfo.dwFlags|=STARTF_USESTDHANDLES;
+        startup.StartupInfo.hStdInput=handles[0];
+        startup.StartupInfo.hStdOutput=handles[1];
+        startup.StartupInfo.hStdError=handles[2];
+    }
     startup.lpAttributeList=attrs.raw();
     let mut info:PROCESS_INFORMATION=unsafe{zeroed()};
     // AppContainer setup resolves LOCALAPPDATA\\Packages during CreateProcessW.
@@ -281,9 +294,11 @@ fn launch_command(exe:&Path,dir:&Path,args:&[&std::ffi::OsStr],profile:&Profile,
         environment.push(0);
     }
     environment.push(0);
-    // No inherited handles or ambient environment. The child is suspended
-    // until its token and Job Object have been verified by the parent.
-    let ok=unsafe{CreateProcessW(wide(exe.as_os_str()).as_ptr(),command.as_mut_ptr(),null(),null(),0,
+    // The original probe inherits nothing. The diagnostic path inherits
+    // exactly the three explicit pipe handles, never ambient handles or env.
+    // The child is suspended until its token and Job Object are checked.
+    let inherit=if stdio.is_some(){1}else{0};
+    let ok=unsafe{CreateProcessW(wide(exe.as_os_str()).as_ptr(),command.as_mut_ptr(),null(),null(),inherit,
         CREATE_SUSPENDED|mode.flags()|CREATE_UNICODE_ENVIRONMENT|EXTENDED_STARTUPINFO_PRESENT,
         environment.as_ptr().cast(),wide(dir.as_os_str()).as_ptr(),&startup.StartupInfo,&mut info)};
     if ok==0{return Err(winerr("sandbox-create-process"));}
@@ -340,6 +355,8 @@ pub fn child(args:&[std::ffi::OsString])->i32{
 }
 
 pub fn run()->Result<()>{run_inner(None)}
+
+pub fn pipe_child(args:&[std::ffi::OsString])->i32{pipe_fixture::child(args)}
 
 // Launch diagnostics are only available in this development example. The
 // control executable is built from the checked-in original C fixture by CI,
@@ -560,11 +577,15 @@ pub fn deno_diagnostics(runtime:&Path)->Result<()>{
     args.extend([script.as_os_str().to_owned(),allowed.as_os_str().to_owned(),private.as_os_str().to_owned(),
         std::ffi::OsString::from(address.port().to_string()),exe.as_os_str().to_owned()]);
     let borrowed:Vec<_>=args.iter().map(|arg|arg.as_os_str()).collect();
-    let job=super::probe::Job::new()?;
-    let process=launch_command(&exe,&roots.accessible,&borrowed,&profile,ConsoleMode::Detached,Some(&cache))?;
-    let result=wait_contained(process,&job,&sid);
-    // Close the job before inspecting the controls, including on failure.
-    drop(job);
+    // Attest the exact handle allowlist with original native code first.
+    pipe_fixture::native_control(&roots.accessible,&profile,&sid)?;
+    let version_arg=std::ffi::OsStr::new("--version");
+    let version=pipe_fixture::capture(&exe,&roots.accessible,&[exe.as_os_str(),version_arg],&profile,&sid,Some(&cache))?;
+    pipe_fixture::report("version",&version,&roots,runtime);
+    if version.exit!=0||!version.stdout.starts_with(b"deno 2.9.8"){
+        return Err("sandbox-deno-version");
+    }
+    let result=pipe_fixture::capture(&exe,&roots.accessible,&borrowed,&profile,&sid,Some(&cache));
     listener_empty(&listener)?;
     listener_control(&listener,&address)?;
     verify_no_loopback_exemption(profile.sid)?;
@@ -572,9 +593,9 @@ pub fn deno_diagnostics(runtime:&Path)->Result<()>{
         fs::read(&allowed).ok().as_deref()!=Some(&b"synthetic allowed input"[..]){
         return Err("sandbox-deno-sentinel-modified");
     }
-    let code=result?;
-    println!("Confined Deno fixed control exit {code} ({code:#010x})");
-    if code!=53{return Err("sandbox-deno-control");}
+    let captured=result?;
+    pipe_fixture::report("fixed control",&captured,&roots,runtime);
+    if captured.exit!=53{return Err("sandbox-deno-control");}
     drop(listener);drop(roots);
     profile.cleanup()?;
     println!("PASS pinned Deno startup, exact no-capability token, fixed script, denied permissions and synthetic operations");
