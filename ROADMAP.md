@@ -2,6 +2,8 @@
 
 ## P — Final screenshot corrections before further features (2026-11-30)
 
+- [ ] P2.3 follow-up (post-v0.1.3): real YouTube title/creator search, expanded bounded theme discovery, exact single-video URL import to the saved library. State tests passed on the detached candidate; native/browser, rendered UI and live provider acceptance remain pending. Retain 1–10 hour range and current visual playback safeguards.
+
 **Current release checkpoint (supersedes historical status notes below):** maintainer accepted and published [v0.1.3](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.3), exact package commit `b3ae2b5`, with all active package jobs green and independent installer identity/checksum verification. [Publication workflow 46391991353](https://github.com/G1NYU/TSUGI/actions/runs/46391991353) succeeded; prior v0.1.2 preserved. P2.1 downloaded plugin execution remains disabled pending production isolation/consent/playback. Live provider acceptance remains open; publication of enabled features is not full P3 closure. See `HANDOFF.md` and `docs/p3-acceptance.md`.
 
 **Latest cumulative checkpoint:** [46375242274](https://github.com/G1NYU/TSUGI/actions/runs/46375242274) Windows and web/browser jobs passed, including 289 native tests (18 ignored), WebView2 preservation and ten pinned Deno worker fixtures. [Reader runtime smoke 46371917646](https://github.com/G1NYU/TSUGI/actions/runs/46371917646) passed. P2.1c reconciled from `a43bc94b` against documentation-only head; source CI pending. No package/publication; P2.1 production isolation/broker, P2.2 live timings, P2.3 live playback, P2.4 remote tracking and P3 acceptance remain open.

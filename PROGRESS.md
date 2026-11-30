@@ -1,3 +1,11 @@
+### 2026-11-30 — Stories search/import follow-up
+
+- [x] Isolated exact released root cause: local-only filter, 30 candidate ceiling and genre heuristics.
+- [x] Prepared bounded explicit native YouTube search, 100 candidate scan, exact single-video import, library UI and regression fixtures in source commits `db6e939` and `68778ad`.
+- [x] Exact state blob matched; strict TypeScript compilation and 41 focused state assertions passed.
+- [ ] Approval and push to development branch; native/workspace, complete web/browser CI, visual review and live YouTube acceptance. No new package or public release requested.
+- [ ] P2.1 Nuvio native isolation and production plugin activation/playback. Do not enable downloaded code.
+
 ### 2026-11-30 — v0.1.3 released
 
 - [x] Maintainer-approved [public release v0.1.3](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.3), [publication CI 46391991353](https://github.com/G1NYU/TSUGI/actions/runs/46391991353) succeeded.
