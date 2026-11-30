@@ -24,7 +24,7 @@ use windows_sys::Win32::{
         self,CreateProcessW,GetCurrentProcess,OpenProcessToken,GetExitCodeProcess,ResumeThread,
         InitializeProcThreadAttributeList,UpdateProcThreadAttribute,DeleteProcThreadAttributeList,
         WaitForSingleObject,TerminateProcess,STARTUPINFOEXW,PROCESS_INFORMATION,
-        CREATE_SUSPENDED,CREATE_NO_WINDOW,CREATE_UNICODE_ENVIRONMENT,EXTENDED_STARTUPINFO_PRESENT,
+        CREATE_SUSPENDED,CREATE_NO_WINDOW,DETACHED_PROCESS,CREATE_UNICODE_ENVIRONMENT,EXTENDED_STARTUPINFO_PRESENT,
         PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY,
     },
 };
@@ -183,7 +183,18 @@ fn quoted(args:&[&std::ffi::OsStr])->Result<Vec<u16>>{
     command.push(0);
     Ok(command)
 }
-fn launch(exe:&Path,dir:&Path,private:&Path,allowed:&Path,port:u16,profile:&Profile,sid:&str)->Result<Process>{
+#[derive(Clone,Copy)]
+enum ConsoleMode { NoWindow, Detached }
+impl ConsoleMode {
+    fn flags(self)->u32 {
+        match self { Self::NoWindow=>CREATE_NO_WINDOW, Self::Detached=>DETACHED_PROCESS }
+    }
+    fn label(self)->&'static str {
+        match self { Self::NoWindow=>"no-window", Self::Detached=>"detached" }
+    }
+}
+
+fn launch(exe:&Path,dir:&Path,private:&Path,allowed:&Path,port:u16,profile:&Profile,sid:&str,mode:ConsoleMode)->Result<Process>{
     let mode=std::ffi::OsStr::new("--sandbox-child");
     let port=port.to_string();
     let mut command=quoted(&[exe.as_os_str(),mode,std::ffi::OsStr::new(sid),allowed.as_os_str(),private.as_os_str(),std::ffi::OsStr::new(&port)])?;
@@ -213,7 +224,7 @@ fn launch(exe:&Path,dir:&Path,private:&Path,allowed:&Path,port:u16,profile:&Prof
     // No inherited handles or ambient environment. The child is suspended
     // until its token and Job Object have been verified by the parent.
     let ok=unsafe{CreateProcessW(wide(exe.as_os_str()).as_ptr(),command.as_mut_ptr(),null(),null(),0,
-        CREATE_SUSPENDED|CREATE_NO_WINDOW|CREATE_UNICODE_ENVIRONMENT|EXTENDED_STARTUPINFO_PRESENT,
+        CREATE_SUSPENDED|mode.flags()|CREATE_UNICODE_ENVIRONMENT|EXTENDED_STARTUPINFO_PRESENT,
         environment.as_ptr().cast(),wide(dir.as_os_str()).as_ptr(),&startup.StartupInfo,&mut info)};
     if ok==0{return Err(winerr("sandbox-create-process"));}
     let process=unsafe{OwnedHandle::from_raw_handle(info.hProcess)};
@@ -276,9 +287,9 @@ fn stage(source:&Path,destination:&Path)->Result<()>{
     Ok(())
 }
 
-fn run_contained(exe:&Path,dir:&Path,private:&Path,allowed:&Path,port:u16,profile:&Profile,sid:&str)->Result<u32>{
+fn run_contained(exe:&Path,dir:&Path,private:&Path,allowed:&Path,port:u16,profile:&Profile,sid:&str,mode:ConsoleMode)->Result<u32>{
     let job=super::probe::Job::new()?;
-    let mut process=launch(exe,dir,private,allowed,port,profile,sid)?;
+    let mut process=launch(exe,dir,private,allowed,port,profile,sid,mode)?;
     verify_container(process.process.as_raw_handle(),sid)?;
     job.attach_handle(process.process.as_raw_handle())?;
     if unsafe{ResumeThread(process.thread.as_raw_handle())}!=1{return Err(winerr("sandbox-resume"));}
@@ -314,33 +325,46 @@ fn run_inner(control:Option<&Path>)->Result<()>{
     let connection=TcpStream::connect_timeout(&address,Duration::from_secs(2)).map_err(|_|"sandbox-listener-control")?;
     listener.accept().map_err(|_|"sandbox-listener-control")?;
     drop(connection);
-    let mut control_passed=true;
     if let Some(control)=control {
-        // Positive launch control with a tiny KERNEL32-only original image.
-        // No new privileges, capabilities, ACL or desktop exceptions. This
-        // measures entrypoint reachability, not security acceptance.
+        // Positive controls run only original fixed fixtures. Compare exactly
+        // one launch variable without granting any new access. Detached mode
+        // does not join the caller's console or request a new console.
         let staged=roots.accessible.join("kernel-control.exe");
         stage(control,&staged)?;
         let plain=std::process::Command::new(&staged).current_dir(&roots.accessible).env_clear().status()
             .map_err(|_|"sandbox-control-plain-launch")?;
-        let plain_code=plain.code();
-        eprintln!("AppContainer kernel control ordinary exit {plain_code:?}");
-        let contained=run_contained(&staged,&roots.accessible,&private,&allowed,address.port(),&profile,&sid);
-        match contained {
-            Ok(code)=>{eprintln!("AppContainer kernel control contained exit {code:#010x}");control_passed=plain_code==Some(53)&&code==53;}
-            Err(stage)=>{eprintln!("AppContainer kernel control contained refusal {stage}");control_passed=false;}
-        }
-        // The exact staged full fixture must reach its token-check stage
-        // when unconfined; it deliberately refuses at 93 before any I/O.
-        let plain=std::process::Command::new(&exe).arg("--sandbox-child").arg(&sid)
+        eprintln!("AppContainer kernel control ordinary exit {:?}",plain.code());
+        let plain_full=std::process::Command::new(&exe).arg("--sandbox-child").arg(&sid)
             .arg(&allowed).arg(&private).arg(address.port().to_string())
             .current_dir(&roots.accessible).status().map_err(|_|"sandbox-full-plain-launch")?;
-        eprintln!("AppContainer full fixture ordinary exit {:?}",plain.code());
-        control_passed=control_passed&&plain.code()==Some(93);
+        eprintln!("AppContainer full fixture ordinary exit {:?}",plain_full.code());
+        if plain.code()!=Some(53)||plain_full.code()!=Some(93){return Err("sandbox-launch-control");}
+        let mut passed=false;
+        for mode in [ConsoleMode::NoWindow,ConsoleMode::Detached] {
+            let minimal=run_contained(&staged,&roots.accessible,&private,&allowed,address.port(),&profile,&sid,mode);
+            match minimal {
+                Ok(code)=>eprintln!("AppContainer {} kernel control exit {code:#010x}",mode.label()),
+                Err(stage)=>eprintln!("AppContainer {} kernel control refusal {stage}",mode.label()),
+            }
+            let full=run_contained(&exe,&roots.accessible,&private,&allowed,address.port(),&profile,&sid,mode);
+            match full {
+                Ok(code)=>eprintln!("AppContainer {} full fixture exit {code:#010x}",mode.label()),
+                Err(stage)=>eprintln!("AppContainer {} full fixture refusal {stage}",mode.label()),
+            }
+            // Both positive launch and all original security predicates must
+            // pass in the same mode. Never count a partial or ordinary run.
+            if matches!(minimal,Ok(53))&&matches!(full,Ok(0)){
+                println!("PASS AppContainer {} launch and full denial fixture",mode.label());
+                passed=true;
+            }
+            if fs::read(&private).ok().as_deref()!=Some(SENTINEL){return Err("sandbox-private-modified");}
+        }
+        if !passed{return Err("sandbox-child-refused");}
+    }else{
+        // Non-diagnostic path is unchanged until a mode is proven by CI.
+        let code=run_contained(&exe,&roots.accessible,&private,&allowed,address.port(),&profile,&sid,ConsoleMode::NoWindow)?;
+        if code!=0{eprintln!("AppContainer native fixture stage {code} ({code:#010x})");return Err("sandbox-child-refused");}
     }
-    let code=run_contained(&exe,&roots.accessible,&private,&allowed,address.port(),&profile,&sid)?;
-    if code!=0{eprintln!("AppContainer native fixture stage {code} ({code:#010x})");return Err("sandbox-child-refused");}
-    if !control_passed{return Err("sandbox-launch-control");}
     if fs::read(&private).ok().as_deref()!=Some(SENTINEL){return Err("sandbox-private-modified");}
     drop(listener);drop(roots);
     profile.cleanup()?;
