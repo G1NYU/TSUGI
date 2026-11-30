@@ -16,6 +16,8 @@ pub mod nuvio_result;
 pub mod nuvio_broker;
 #[cfg(windows)]
 pub mod nuvio_review;
+#[cfg(any(windows, test))]
+pub mod nuvio_ipc;
 #[cfg(windows)]
 pub mod artwork;
 
