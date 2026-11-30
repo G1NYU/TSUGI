@@ -1,3 +1,9 @@
+### 2026-11-30 — Confined Deno and duplex checkpoint
+
+- [x] Actual confined Deno 2.9.8 fixed control passed [46417219433](https://github.com/G1NYU/TSUGI/actions/runs/46417219433) at f67e64a: exact zero-capability AppContainer, strict handle mitigation, isolated standard pipes, omitted handle absent, version exit 0 and fixed-script exit 53. The prior 77 result was a literal import() fixture in the trusted initial graph, corrected to runtime-computed local/remote import checks without relaxing permissions. Native loopback acceptance remains a policy-attested timeout, not explicit WSAEACCES. Research [d77db8a](https://github.com/G1NYU/TSUGI/commit/d77db8a7976c2fc75337311b73902781f5573bbf) adds six confined synthetic duplex scenarios and shared bounded supervisor; [46417699370](https://github.com/G1NYU/TSUGI/actions/runs/46417699370) is in progress. No production runtime authorization, downloaded plugin execution, live HTTP success, repository approval/install or stream grants. Stories live duration acquisition remains open; retain 1–10h policy. v0.1.3 unchanged.
+- [ ] Actual confined duplex worker acceptance; inspect run before proceeding.
+- [ ] Production lifecycle, consent, install and native stream selection; live provider and Stories metadata acceptance.
+
 ### 2026-11-30 — Nuvio confinement recovery checkpoint
 
 - [x] P2.1g original native detached OS fixture accepted in 46407440625; repeated green in 46415583582 and 46416171292. Loopback policy-attested timeout, explicit child refusal; no production authorization.
