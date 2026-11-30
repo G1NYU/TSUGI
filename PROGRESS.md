@@ -1,8 +1,14 @@
+### 2026-11-30 — v0.1.3 released
+
+- [x] Maintainer-approved [public release v0.1.3](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.3), [publication CI 46391991353](https://github.com/G1NYU/TSUGI/actions/runs/46391991353) succeeded.
+- [x] Verified latest-release API, public status, exact source tag and uploaded installer/checksum asset digests; prior v0.1.2 preserved.
+- [ ] P2.1 production Nuvio execution and P3 remaining live-provider acceptance. Release did not waive these engineering gates or enable downloaded plugin execution.
+
 ### 2026-11-30 — v0.1.3 accepted for publication
 
 - [x] Unified package 46388178041: Windows release-mode, portable, current-user/all-users setup, upgrade/uninstall and checksum round-trip passed.
 - [x] Independently downloaded exact installer 15361724724; ZIP CRC, executable and identity verified; setup SHA-256 `8747c8e4734679b3a3aac993afdc4cf805c75eac3b2959b2e8a45185c6d7fc24`.
-- [ ] Maintainer-approved public v0.1.3: publish exact tested installer and checksum, verify release/tag/assets; no runtime rebuild. Remaining Nuvio integration and live provider gates remain open.
+- [x] Maintainer-approved public v0.1.3: exact tested installer and checksum published; release/tag/assets verified; no runtime rebuild. Remaining Nuvio integration and live provider gates remain open.
 
 ### 2026-11-30 — Test-package checkpoint
 
