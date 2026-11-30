@@ -137,7 +137,7 @@ mod probe {
             .env("TMP", root)
             .args(["run", "--no-config", "--no-lock", "--no-npm", "--no-remote", "--cached-only",
                 "--no-prompt", "--deny-read", "--deny-write", "--deny-net", "--deny-env",
-                "--deny-run", "--deny-ffi", "--deny-sys", "--deny-import", "--no-code-cache", "-"])
+                "--deny-run", "--deny-ffi", "--deny-sys", "--deny-import", "--no-code-cache", "--ext=js", "-"])
             .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
             .creation_flags(0x08000000); // CREATE_NO_WINDOW
         // Windows runtime initialization may need the OS location. Do not
@@ -262,7 +262,7 @@ mod probe {
             if execute(&runtime,&root.0,code,"603","movie",None,None)? != Outcome::Refused { return Err(name); }
             println!("PASS {name} refusal");
         }
-        let spam = "Deno.stdout.writeSync(new Uint8Array(70000)); module.exports.getStreams = () => [];";
+        let spam = "for(let i=0;i<32;i++) Deno.stdout.writeSync(new Uint8Array(4096)); module.exports.getStreams = () => [];";
         if execute(&runtime,&root.0,spam,"603","movie",None,None)? != Outcome::OutputLimit { return Err("stdout-limit"); }
         println!("PASS supervisor output bound");
         let runaway = "module.exports.getStreams = () => { while (true) {} };";

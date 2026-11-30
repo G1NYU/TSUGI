@@ -1,3 +1,11 @@
+### 2026-11-30 — Current automated gates and next worker slice
+
+- [x] Source `0861874`: 491 web tests / 46 suites, production build/lint/typecheck and full browser smoke passed; 289 native tests passed (18 ignored), including Stories cancellation and exact video metadata tests.
+- [x] Actual 234-image ZIP verified, all ten new Stories captures screened (three full-size plus remaining review; artifact 15356176191). Live provider acceptance remains separate.
+- [ ] Windows disposable WebView2 probe failed after restart; test-only inherited nonblocking socket correction and delayed-first-byte regression prepared; original 1/1/2 and protected-state checks retained. Actual Windows rerun required.
+- [x] P2.1a metadata preflight validated; P2.1b synthetic Deno worker evaluation implemented in standalone example, exact JS passed 12 Node-stub scenarios. Real Windows/Deno isolation/resource tests pending; no plugin execution UI.
+- [ ] P2.1 broker, result and profile integration; P2.2 live performance; P2.3 live picture/sound/seek; P2.4 durable account-bound provider delivery; P3 final acceptance. No package/release.
+
 ### 2026-11-30 — Follow-up pushed / Reader smoke completed
 
 - [x] Source `086187427213c2337a35bcf2f3198898358e4d1d` applied and verified, with the approved scoped resolver fixes and reproduced title-assertion correction.

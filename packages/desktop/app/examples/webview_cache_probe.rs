@@ -88,11 +88,16 @@ mod probe {
     }
 
     fn serve_one(mut stream: TcpStream, hits: &AtomicUsize) -> std::io::Result<()> {
+        // Winsock accept inherits the listening socket's properties. The
+        // listener is nonblocking for shutdown, but each accepted HTTP
+        // connection needs blocking reads/writes with the existing timeouts.
+        // Otherwise a delayed first byte may become WSAEWOULDBLOCK.
+        stream.set_nonblocking(false)?;
         stream.set_read_timeout(Some(Duration::from_secs(2)))?;
         stream.set_write_timeout(Some(Duration::from_secs(2)))?;
         let mut request = Vec::new();
         let mut reader = BufReader::new(&mut stream).take(32768);
-        reader.read_until(b'\n', &mut request)?;
+        if reader.read_until(b'\n', &mut request)? == 0 { return Ok(()); }
         if request.len() > 8192 { return Ok(()); }
         let line = std::str::from_utf8(&request).unwrap_or("");
         let mut parts = line.split_ascii_whitespace();
@@ -112,11 +117,55 @@ mod probe {
         loop {
             let mut header = Vec::new();
             let n = reader.read_until(b'\n', &mut header)?;
-            if n == 0 || header == b"\r\n" || header == b"\n" { break; }
+            if n == 0 {
+                return Err(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "incomplete fixture HTTP headers"));
+            }
+            if header == b"\r\n" || header == b"\n" { break; }
         }
         drop(reader);
         write!(stream, "HTTP/1.1 {status}\r\nContent-Type: {mime}\r\nCache-Control: {cache}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len())?;
         stream.write_all(body.as_bytes())
+    }
+
+    // Establish the actual Windows accept/read boundary independently of
+    // WebView2: accept before the client sends its request, then require a
+    // complete response and exactly one request. No real profile is involved.
+    fn verify_delayed_request() -> Result<()> {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+        listener.set_nonblocking(true)?;
+        let mut client = TcpStream::connect_timeout(&listener.local_addr()?, Duration::from_secs(2))?;
+        client.set_read_timeout(Some(Duration::from_secs(3)))?;
+        client.set_write_timeout(Some(Duration::from_secs(2)))?;
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let stream = loop {
+            match listener.accept() {
+                Ok((stream, _)) => break stream,
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock && Instant::now() < deadline =>
+                    thread::sleep(Duration::from_millis(10)),
+                Err(error) => return Err(error.into()),
+            }
+        };
+        let sender = thread::spawn(move || -> std::io::Result<Vec<u8>> {
+            thread::sleep(Duration::from_millis(100));
+            client.write_all(b"GET /asset HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")?;
+            let mut bytes = Vec::new();
+            client.take(512 * 1024).read_to_end(&mut bytes)?;
+            Ok(bytes)
+        });
+        let hits = AtomicUsize::new(0);
+        let served = serve_one(stream, &hits);
+        let response = sender.join().map_err(|_| "delayed fixture client panicked")??;
+        served?;
+        let expected = "tsugi-disk-cache-fixture\n".repeat(4096);
+        let headers = response.windows(4).position(|part| part == b"\r\n\r\n")
+            .ok_or("delayed fixture response lacked HTTP headers")?;
+        if !response.starts_with(b"HTTP/1.1 200 OK\r\n")
+            || &response[headers + 4..] != expected.as_bytes()
+            || hits.load(Ordering::SeqCst) != 1 {
+            return Err("delayed fixture HTTP response mismatch".into());
+        }
+        println!("PASS WebView2 loopback server delayed first-byte request");
+        Ok(())
     }
 
     // Hold a process handle rather than assuming a host exit flushes the profile.
@@ -290,6 +339,7 @@ mod probe {
             return child(token, port.parse()?, phase);
         }
         if !args.is_empty() { return Err("this fixture accepts no external profile path".into()); }
+        verify_delayed_request()?;
         let token = format!("{:032x}", SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
             ^ ((std::process::id() as u128) << 64));
         let root = root_for(&token)?;
@@ -306,10 +356,23 @@ mod probe {
             let stop = stop.clone();
             move || while !stop.load(Ordering::SeqCst) {
                 match listener.accept() {
-                    Ok((stream, _)) => { let _ = serve_one(stream, &hits); }
+                    Ok((stream, _)) => {
+                        if let Err(error) = serve_one(stream, &hits) {
+                            eprintln!("Fixture HTTP connection: {:?} (OS {:?})", error.kind(), error.raw_os_error());
+                        }
+                    }
                     Err(error) if error.kind() == std::io::ErrorKind::WouldBlock =>
                         thread::sleep(Duration::from_millis(10)),
-                    Err(_) => break,
+                    // A client can abandon a queued connection during a
+                    // browser restart; that does not invalidate the listener.
+                    Err(error) if matches!(error.kind(), std::io::ErrorKind::Interrupted
+                        | std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::ConnectionAborted) => {
+                        eprintln!("Fixture HTTP accept interrupted: {:?}", error.kind());
+                    }
+                    Err(error) => {
+                        eprintln!("Fixture HTTP listener: {:?} (OS {:?})", error.kind(), error.raw_os_error());
+                        break;
+                    }
                 }
             }
         });
