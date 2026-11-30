@@ -1625,6 +1625,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     }),'progress and series information have separate two-tone surfaces without accent borders');
     assert.ok(await item.locator('.tsugi-watch-episode-toolbar').evaluate(node=>node.contains(node.querySelector('h4'))&&node.querySelectorAll('select').length===2&&node.scrollWidth<=node.clientWidth+1),'season and episode filters share the episode heading');
     assert.ok(await item.locator('[data-video-id]').evaluateAll(nodes=>nodes.length>=2&&getComputedStyle(nodes[0]).backgroundColor!==getComputedStyle(nodes[1]).backgroundColor),'episode rows have subtle alternating surfaces');
+    assert.ok(await item.locator('[data-video-id]').evaluateAll(nodes=>nodes.every(node=>{const style=getComputedStyle(node);return style.borderRadius==='6px'&&style.borderTopWidth==='0px';})),'episode rows retain their list geometry rather than action capsules');
     assert.equal(await progressPanel.locator('progress').count(),1);
     assert.ok(await factsPanel.getByRole('heading',{name:'Series information',exact:true}).isVisible());
     assert.ok(await factsPanel.evaluate(node=>{

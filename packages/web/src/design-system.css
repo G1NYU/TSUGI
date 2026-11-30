@@ -249,8 +249,8 @@
 }
 
 /* Desktop action capsules follow the illustrated Home toolbar. Inputs, tabs,
- * palette choices, switches, icon buttons and player/rail chrome keep their
- * own geometry. Preserve explicit primary and destructive intent colors. */
+ * palette choices, switches, icon buttons, episode rows and player/rail
+ * chrome keep their own geometry. Preserve explicit primary and destructive intent colors. */
 :root[data-host='desktop']{
   --tsugi-action-radius:999px;
   --tsugi-action-height:40px;
@@ -264,19 +264,19 @@
   .tsugi-world-actions>button,.tsugi-world-toolbar>button,
   .tsugi-watch-title-actions>button,.tsugi-watch-featured-actions>button,
   .tsugi-watch-close-title
-):not(:where(.tsugi-desktop-rail *,.tsugi-chapter-toolbar *,.tsugi-watch-featured-nav *,.tsugi-watch-text-tabs *,.tsugi-vault-tabs *,.tsugi-player-controls *)){
+):not(:where(.tsugi-watch-episode,.tsugi-vault-icon-action,.tsugi-desktop-rail *,.tsugi-chapter-toolbar *,.tsugi-watch-featured-nav *,.tsugi-watch-text-tabs *,.tsugi-vault-tabs *,.tsugi-player-controls *)){
   border-radius:var(--tsugi-action-radius)!important;
 }
 :root[data-host='desktop'] :is(
   button.tsugi-read-action:not(.tsugi-series-primary,.tsugi-vault-capture-primary,[aria-pressed],[aria-current],[role='tab'],[role='switch'],[role='checkbox'],.tsugi-icon-action),
   button.UI-Button__root:not(.UI-IconButton__root,[aria-pressed],[aria-current],[role='tab'],[role='switch']):is([data-intent='gray-outline'],[data-intent='gray-subtle'],[data-intent='white-outline'],[data-intent='white-subtle'])
-):not(:where(.tsugi-desktop-rail *,.tsugi-chapter-toolbar *,.tsugi-watch-featured-nav *,.tsugi-watch-text-tabs *,.tsugi-vault-tabs *,.tsugi-player-controls *,.tsugi-world-setup .tsugi-app-general>button)){
+):not(:where(.tsugi-watch-episode,.tsugi-vault-icon-action,.tsugi-desktop-rail *,.tsugi-chapter-toolbar *,.tsugi-watch-featured-nav *,.tsugi-watch-text-tabs *,.tsugi-vault-tabs *,.tsugi-player-controls *,.tsugi-world-setup .tsugi-app-general>button)){
   background:var(--tsugi-action-bg);border:1px solid var(--tsugi-line);color:var(--tsugi-ink);
 }
 :root[data-host='desktop'] :is(
   button.tsugi-read-action:not(.tsugi-series-primary,.tsugi-vault-capture-primary,[aria-pressed],[aria-current],[role='tab'],[role='switch'],[role='checkbox'],.tsugi-icon-action),
   button.UI-Button__root:not(.UI-IconButton__root,[aria-pressed],[aria-current],[role='tab'],[role='switch']):is([data-intent='gray-outline'],[data-intent='gray-subtle'],[data-intent='white-outline'],[data-intent='white-subtle'])
-):not(:where(.tsugi-desktop-rail *,.tsugi-chapter-toolbar *,.tsugi-watch-featured-nav *,.tsugi-watch-text-tabs *,.tsugi-vault-tabs *,.tsugi-player-controls *,.tsugi-world-setup .tsugi-app-general>button)):hover:not(:disabled,[aria-disabled='true']){
+):not(:where(.tsugi-watch-episode,.tsugi-vault-icon-action,.tsugi-desktop-rail *,.tsugi-chapter-toolbar *,.tsugi-watch-featured-nav *,.tsugi-watch-text-tabs *,.tsugi-vault-tabs *,.tsugi-player-controls *,.tsugi-world-setup .tsugi-app-general>button)):hover:not(:disabled,[aria-disabled='true']){
   background:var(--tsugi-action-hover);color:var(--tsugi-accent);border-color:var(--tsugi-accent)
 }
 :root[data-host='desktop'] :is(.tsugi-world-toolbar>button,.tsugi-world-actions>button,.tsugi-watch-title-actions>button,.tsugi-watch-featured-actions>button):focus-visible{
