@@ -84,9 +84,23 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     await page.evaluate(id=>window.__storyFixture.complete(id),second);
     await stories.getByText('Original long story fixture',{exact:true}).waitFor();
     assert.equal(await stories.getByText('Stale fixture result',{exact:true}).count(),0);
+    const themeButtons=stories.locator('.tsugi-read-subnav > button');
+    const assertThemeSurfaces=async()=>{
+      await page.mouse.move(0,0);
+      const themes=await themeButtons.evaluateAll(buttons=>buttons.map(button=>({
+        current:button.getAttribute('aria-current')==='page',
+        background:getComputedStyle(button).backgroundColor
+      })));
+      assert.equal(themes.length,6);
+      assert.equal(themes.filter(theme=>theme.current).length,1);
+      assert.ok(themes.filter(theme=>!theme.current).every(theme=>theme.background==='rgba(0, 0, 0, 0)'),'inactive story themes must not inherit alternating row backgrounds');
+      assert.notEqual(themes.find(theme=>theme.current).background,'rgba(0, 0, 0, 0)','selected theme retains a visible surface');
+    };
+    await assertThemeSurfaces();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-wide.png'),animations:'disabled'});
     for(const width of [900,440]){
       await page.setViewportSize({width,height:650});
+      await assertThemeSurfaces();
       assert.ok(await stories.locator('[data-ui="story-result"]').evaluateAll(rows=>rows.every(row=>row.scrollWidth<=row.clientWidth+1)),'story rows stay contained at '+width+'px');
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-'+width+'.png'),animations:'disabled'});
     }
