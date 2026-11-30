@@ -1,5 +1,27 @@
 # Tsugi — Music and application polish roadmap
 
+## P — Final screenshot corrections before further features (2026-11-30)
+
+Maintainer supplied the annotated installed screenshots and explicitly prioritized UI fixes and double-click/button consistency before the Nuvio compatibility and N1–N3 development work. Preserve accepted L11 installer and functional behavior. No package/publication request.
+
+### P1 — UI correction checklist
+- [ ] P1.1 Streaming destination picker: single click selects, double-click confirms the exact clicked destination through the same guarded Continue path; retain keyboard and touch navigation, Back, real setup gates and disabled server handling. Remove redundant Configuration/Finish steps (not actual setup gates). No selected-card outer glow; subtle frosted decorative artwork, sharp text/icons and unchanged supplied imagery.
+- [ ] P1.2 Shared action buttons: use the illustrated Home Introduction / Up next / App settings capsule treatment as the standard for ordinary action buttons, including Back/Continue. Reuse shared tokens across desktop media, preserve primary/destructive hierarchy and distinct tabs, switches, icon-only, palette, playback and rail controls. Check shared and locally overridden styles.
+- [ ] P1.3 Movies & TV Home: automatic featured hero rotation with a short readable interval, explicit manual controls, pause when interacting/backgrounded or reduced motion requested. Preserve identity, actual artwork and safe metadata loading.
+- [ ] P1.4 Watch settings: remove overlap between search/index and selected section header; widen the embedded settings layout appropriately, readable control/help spacing, flat navigation, accent headings/help labels from the selected palette. Check wide/compact geometry and no new horizontal overflow.
+- [ ] P1.5 Refract: correct paid-access implication. Personal-key access is free per maintainer; official API docs still describe staged member availability, so do not imply that all accounts can already create a key. Preserve exact scope instructions and credential storage.
+- [ ] P1.6 Calendar: alternating base/lighter rows using the exact Music shared row tokens, distinct hover/focus, preserve center/row separators where appropriate, schedule order and title action. 
+- [ ] P1.7 Detail/metadata: shared theme-derived subtle accent for corresponding information labels, credits and settings section labels, not all body text. Preserve readable values and warning/selection semantics. Review other matching surfaces rather than introducing new tile styles.
+- [ ] P1.8 Regression checks and actual rendered screenshot review at wide, compact and short window sizes across affected pages; no completion claim without evidence.
+
+### P2 — Remaining requested work in order
+- [ ] P2.1 Nuvio repository compatibility: inspect nuvioplugins.com, NuvioDesktop/NuvioTV plugin execution and repository schema, and TSUGI's actual Nuvio import/stream runtime. Distinguish Stremio manifests from executable Nuvio or CloudStream plugins. Expose a dedicated Nuvio plugin/repository section only after compatible execution, validation, isolation and permission model are established; never install unsupported code through the Stremio manifest flow.
+- [ ] P2.2 N1 / G5 YouTube startup and track transitions; pending reviewed candidate must be reconciled with the UI branch before push.
+- [ ] P2.3 N2 / D1 AI Slop Stories, disabled by default; no entry or requests without opt-in; long-form transport and resume.
+- [ ] P2.4 N3 / G2 automatic Reader tracking, using AnymeX reference and existing explicit account/title binding; monotonic verified remote writes and durable retry queue.
+- [ ] P3 Final cohesive visual and functional regression review; physical acceptance separate from fixture tests. Package only when requested.
+
+
 ## N — Accepted baseline and next development cycle (2026-11-30)
 
 Maintainer confirmed the L11 Windows build from `5380cc848454e5b496dd7a70ac7aabc41f740333` is satisfactory. Preserve that installer, approved visual identity and all existing media workflows. The requested order below supersedes the older next-cycle ordering; M1 and other G/H items remain recorded but are not current priorities. No package or publication request in this cycle.
