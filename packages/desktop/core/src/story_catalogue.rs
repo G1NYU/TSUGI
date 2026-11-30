@@ -342,4 +342,53 @@ mod tests {
         assert_eq!(parse_rows(&bytes(&[metadata]),request).unwrap(),json!([]));
     }
 
+    /// Opt-in external metadata smoke only. Ordinary CI is deterministic.
+    /// Run with the pinned yt-dlp next to the native test executable.
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "requires live anonymous YouTube access and bundled music tools"]
+    fn live_story_search_and_import_metadata() {
+        use crate::music_resolver::Transfer;
+        use std::{thread, time::Duration};
+
+        fn request(intent: &str) -> Value {
+            let mut transfer = Transfer::start_story_search(intent)
+                .expect("Could not launch the pinned Stories metadata resolver");
+            let bytes = loop {
+                match transfer.poll() {
+                    Ok(Some(bytes)) => break bytes,
+                    Ok(None) => thread::sleep(Duration::from_millis(40)),
+                    Err(error) => panic!("Live Stories metadata resolver failed: {error}"),
+                }
+            };
+            drop(transfer);
+            parse_rows(&bytes, intent).expect("Live Stories metadata did not match the admission contract")
+        }
+
+        // Maintainer-supplied original public story reference; metadata only.
+        // Do not replace it with a generated fixture when the provider fails.
+        let id = REFERENCE_VIDEO_IDS.lines().next().expect("Story reference missing");
+        let imported = request(&format!("import:{id}"));
+        let rows = imported.as_array().expect("Imported catalogue is not an array");
+        assert_eq!(rows.len(), 1, "Reference unavailable or outside the 1-10 hour window");
+        assert_eq!(rows[0]["id"], id);
+        let title = rows[0]["title"].as_str().expect("Imported title missing");
+        let duration = rows[0]["duration"].as_u64().expect("Imported duration missing");
+        assert!((3600..=36000).contains(&duration));
+        println!("PASS live anonymous single-video metadata import and exact identity");
+        // Use the imported title literally. Only truncate if the provider
+        // title exceeds the existing explicit-query length budget.
+        let query: String = if title.encode_utf16().count() <= 240 {
+            title.to_owned()
+        } else {
+            title.chars().take(120).collect()
+        };
+        let found = request(&format!("search:{query}"));
+        let results = found.as_array().expect("Search catalogue is not an array");
+        assert!(results.iter().any(|row| row["id"].as_str() == Some(id)),
+            "YouTube did not return the imported reference within the bounded title search");
+        assert!(results.iter().all(|row| row["duration"].as_u64().is_some_and(|d| (3600..=36000).contains(&d))));
+        println!("PASS live explicit YouTube title search found the exact imported video");
+    }
+
 }

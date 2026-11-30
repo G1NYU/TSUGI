@@ -2,6 +2,8 @@
 
 ## P — Final screenshot corrections before further features (2026-11-30)
 
+**Current Stories checkpoint:** responsive [CI 46402199792](https://github.com/G1NYU/TSUGI/actions/runs/46402199792) passed all active jobs, 320 native/493 web tests and full browser; preview 15370692958 verified and 440/900 screenshots confirm readable search. P2.3 live metadata smoke added as opt-in diagnostic, playback remains open. Nuvio E0599 shadowed parameter repaired at 354e6cc, [46405974718](https://github.com/G1NYU/TSUGI/actions/runs/46405974718) checks actual confinement; do not mark P2.1 complete.
+
 **Stories checkpoint:** [46395285622](https://github.com/G1NYU/TSUGI/actions/runs/46395285622) all active gates passed at `1aa2c17` (320 native tests, 46 web suites, integrated browser). Preview 15367816308 verified; narrow search placeholder correction prepared with explicit compact geometry assertions. Live provider acceptance pending. Nuvio isolated [research 46402019389](https://github.com/G1NYU/TSUGI/actions/runs/46402019389) compares detached-console startup after both previous confined controls exited 0xC0000142; downloaded plugin execution remains disabled.
 
 **Post-release checkpoint:** Stories query/import source `1aa2c17` pushed; [46395285622](https://github.com/G1NYU/TSUGI/actions/runs/46395285622) native 320 tests, web typecheck/lint/regression/build passed; browser running. Nuvio isolation research-only diagnostic `ed87543`, [46395611305](https://github.com/G1NYU/TSUGI/actions/runs/46395611305), separates minimal console launch from the full fixture; production isolation/activation remain open. Public v0.1.3 unchanged.

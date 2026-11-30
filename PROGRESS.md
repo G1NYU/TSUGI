@@ -1,3 +1,11 @@
+### 2026-11-30 — Stories live metadata and Nuvio launch checkpoint
+
+- [x] Responsive Stories source b807279: 320 native tests, 493 web tests, 46 suites and browser CI 46402199792 passed.
+- [x] Preview 15370692958 verified digest, CRC, 238 PNG inventory; full-size 440/900 captures confirm correction.
+- [ ] Opt-in ignored live Stories search/import metadata smoke: exact provider identity and 1–10 hour limits; real provider and Windows playback remain open.
+- [x] Nuvio E0599 compiler cause identified and exact shadowing repair 354e6cc pushed.
+- [ ] Research run 46405974718: await actual native launch/denial outcomes before production integration.
+
 ### 2026-11-30 — Latest validation checkpoints
 
 - [x] Compact Stories layout correction `b807279` pushed, scoped diff checked; [46402199792](https://github.com/G1NYU/TSUGI/actions/runs/46402199792) native success, integrated browser in_progress.

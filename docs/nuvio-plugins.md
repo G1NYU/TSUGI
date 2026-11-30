@@ -83,3 +83,7 @@ The LOCALAPPDATA correction advanced the actual Windows probe from CreateProcess
 ### Latest research blocker: missing compiler diagnostic
 
 [46402019389](https://github.com/G1NYU/TSUGI/actions/runs/46402019389) stopped at native compile; no runtime result for detached mode. Research [fb670e8](https://github.com/G1NYU/TSUGI/commit/fb670e861cec0d183cdc5eefaf3da37d300c8fca) corrects Cargo diagnostic visibility without changing launcher code; [46402564390](https://github.com/G1NYU/TSUGI/actions/runs/46402564390) started. Do not misrepresent the failed compile as evidence against the detached-mode hypothesis. Inspect exact compiler error, preserve original security conditions, and proceed only from verified results.
+
+### Compiler error resolved in source
+
+[46402564390](https://github.com/G1NYU/TSUGI/actions/runs/46402564390) emitted exact Rust E0599: OsStr mode shadowed ConsoleMode. Research-only [354e6cc](https://github.com/G1NYU/TSUGI/commit/354e6cc70007ecb17763b59a933c018537caa4e7) renames only the child-argument local, leaving original command line and token/Job/ACL unchanged. [46405974718](https://github.com/G1NYU/TSUGI/actions/runs/46405974718) reruns both launch modes. Runtime success not yet established.
