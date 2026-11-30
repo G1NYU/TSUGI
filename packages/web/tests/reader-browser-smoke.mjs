@@ -1827,7 +1827,20 @@ try {
   const frame=page.frames().find(f=>f.url().startsWith('http://localhost:4179/tsugi-books/index.html'));
   assert.ok(frame);
   assert.equal(await frame.evaluate(()=>typeof window.aiostreamsApp),'undefined','desktop bridge absent from ebook origin');
-  await bookReader.getByRole('button',{name:'Next page',exact:true}).click();
+  await bookReader.getByRole('button',{name:'Fullscreen',exact:true}).click();
+  await bookReader.locator('button[aria-label="Exit fullscreen"]').waitFor();
+  assert.equal(await bookReader.getAttribute('data-fullscreen'),'true');
+  assert.ok(await bookReader.evaluate(el=>{const r=el.getBoundingClientRect();return Math.abs(r.width-innerWidth)<2&&Math.abs(r.height-innerHeight)<2;}),'book fullscreen fills the viewport');
+  await bookFrame.locator('canvas').click();
+  await page.keyboard.press('ArrowRight');
+  await bookReader.locator('[data-ui="book-progress"]').getByText('100%',{exact:true}).waitFor();
+  await page.keyboard.press('ArrowLeft');
+  await bookReader.locator('[data-ui="book-progress"]').getByText('50%',{exact:true}).waitFor();
+  await page.keyboard.press('Escape');
+  await bookReader.getByRole('button',{name:'Fullscreen',exact:true}).waitFor();
+  assert.equal(await bookReader.getAttribute('data-fullscreen'),'false');
+  await bookReader.evaluate(el=>el.focus());
+  await page.keyboard.press('ArrowRight');
   await bookReader.locator('[data-ui="book-progress"]').getByText('100%',{exact:true}).waitFor();
   await capture('12-book-pdf');
   await bookReader.getByRole('button',{name:'Back to books',exact:true}).click();
@@ -1844,8 +1857,18 @@ try {
   assert.ok(epubFrame);
   await epubFrame.waitForFunction(()=>document.querySelector('foliate-view')?.renderer?.getContents?.().some(item=>item.doc?.body?.textContent.includes('Original words for the first chapter.')));
   assert.equal(await epubFrame.evaluate(()=>document.querySelector('foliate-view').renderer.getContents().some(item=>item.doc?.body?.hasAttribute('data-unsafe-script-ran'))),false);
+  // Foliate may preload another chapter, so assert the actual relocated
+  // index rather than merely the existence of its document.
+  await epubFrame.waitForFunction(()=>document.querySelector('foliate-view')?.lastLocation?.section?.current===0);
+  await epubFrame.evaluate(()=>{
+    const doc=document.querySelector('foliate-view').renderer.getContents().find(item=>item.doc?.body?.textContent.includes('Original words for the first chapter.')).doc;
+    doc.body.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true,cancelable:true}));
+  });
+  await epubFrame.waitForFunction(()=>document.querySelector('foliate-view')?.lastLocation?.section?.current===1);
+  await bookReader.getByRole('combobox',{name:'Contents',exact:true}).selectOption({label:'Chapter one'});
+  await epubFrame.waitForFunction(()=>document.querySelector('foliate-view')?.lastLocation?.section?.current===0);
   await bookReader.getByRole('combobox',{name:'Contents',exact:true}).selectOption({label:'Chapter two'});
-  await epubFrame.waitForFunction(()=>document.querySelector('foliate-view')?.renderer?.getContents?.().some(item=>item.doc?.body?.textContent.includes('Original words for the second chapter.')));
+  await epubFrame.waitForFunction(()=>document.querySelector('foliate-view')?.lastLocation?.section?.current===1);
   await bookReader.getByRole('combobox',{name:'Paper',exact:true}).selectOption('paper');
   await capture('13-book-epub');
   await bookReader.getByRole('button',{name:'Back to books',exact:true}).click();

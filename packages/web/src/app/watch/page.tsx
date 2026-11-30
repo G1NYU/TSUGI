@@ -17,7 +17,7 @@ import { useShowPicks, useShowTrackPicks, withShowPick } from '@/lib/playback/sh
 import { usePlayingAnimeFlag } from '@/lib/playback/upscaling';
 import { PlayerControls } from '@/features/player/controls';
 import { AddonVersionList } from '@/features/versions/addon-versions';
-import { choosePreferredVersion,readPreferredVersion } from '@/lib/hosts/shell/watch-version-preference';
+import { choosePreferredVersion,readContinuityPreference } from '@/lib/hosts/shell/watch-version-preference';
 import { leaveFullscreen } from '@/lib/playback/fullscreen';
 import { usePlayer } from '@/lib/playback/use-player';
 import { usePlayhead } from '@/lib/playback/playhead';
@@ -184,7 +184,7 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
     catch{if(mounted.current)setError(true);}
     finally{flight.current=false;if(mounted.current)setBusy(false);}
   }
-  function openVersions(video:AddonVideo|null=null,auto=false){
+  function openVersions(video:AddonVideo|null=null,auto=false,followSelection=false){
     if(flight.current||closing.current)return;
     stopVersions();showDialog('versions');setTarget(video);setGroups(null);setStreamPending(-1);
     const request:{queryId?:number;cancelled:boolean}={cancelled:false};streamRequest.current=request;
@@ -200,11 +200,11 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
           setGroups(sorted);setStreamPending(snapshot.done?null:snapshot.pendingSourceIds.length);
           if(snapshot.done){
             const choices=sorted.flatMap(group=>group.options?group.options.rows.flatMap((row,index)=>row.supported?[{result:group.options!,index}]:[]):[]);
-            if(auto&&video&&!flight.current){
-              const preference=readPreferredVersion(playback);
-              const chosen=preference?choosePreferredVersion(sorted,preference):(choices.length===1||fallbackFirst)?choices[0]:undefined;
-              if(chosen){stopVersions(false);await run(()=>switchTo(chosen.result,chosen.index,video,true));}
-              else if(preference)setNotice(t`Preferred format is unavailable or ambiguous. Choose a stream.`);
+            if((auto||followSelection)&&video&&!flight.current){
+              const preference=readContinuityPreference(playback);
+              const chosen=preference?choosePreferredVersion(sorted,preference):auto&&(choices.length===1||fallbackFirst)?choices[0]:undefined;
+              if(chosen){stopVersions(false);await run(()=>switchTo(chosen.result,chosen.index,video,auto));}
+              else if(preference)setNotice(t`Remembered stream is unavailable or ambiguous. Choose a stream.`);
             }
             break;
           }
@@ -293,7 +293,7 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
         <p role={failure?'alert':'status'}>{leaving?<Trans>Saving Watch progress…</Trans>:ended?<Trans>Playback ended.</Trans>:state.error??<Trans>Playback did not start. Choose another version.</Trans>}</p>
         {!leaving&&<div className="flex flex-wrap justify-center gap-2">
           <Button intent="white" disabled={busy} onClick={()=>openVersions()}><Trans>Versions</Trans></Button>
-          {next&&<Button intent="gray-outline" disabled={busy} onClick={()=>openVersions(next)}><Trans>Next episode</Trans></Button>}
+          {next&&<Button intent="gray-outline" disabled={busy} onClick={()=>openVersions(next,false,true)}><Trans>Next episode</Trans></Button>}
           <Button intent="gray-outline" disabled={busy} onClick={()=>void leave()}><Trans>Back</Trans></Button>
         </div>}
       </div>
@@ -301,7 +301,7 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
       showAtOpen skipping={skipping} offeringNext={shown} dialogOpen={!!dialog} onVersions={()=>openVersions()}
       onAddonSubtitles={playback.subtitleSources.length?openSubtitles:undefined}
       onOpenEpisodes={playback.videos.length>1?()=>showDialog('episodes'):undefined}
-      onPrevious={previous?()=>openVersions(previous):undefined} onNext={next?()=>openVersions(next):undefined}/>}
+      onPrevious={previous?()=>openVersions(previous):undefined} onNext={next?()=>openVersions(next,false,true):undefined}/>}
     {shown&&nextItem&&<NextEpisodeCard next={nextItem} listed={false} image={null} heading={t`Next episode`} counting={counting} leftMs={leftMs} seconds={Math.max(1,Math.ceil(leftMs/1000))} countdown={countdown} autoplay={autoplay} onPlay={()=>{setDismissed(true);openVersions(next!,true);}} onHide={()=>setDismissed(true)}/>}
     {historyBusy&&<span className="sr-only" role="status"><Trans>Saving Watch progress…</Trans></span>}
     <Drawer data-ui="dialog" data-name={dialog??'versions'} title={dialog==='subtitles'?t`Addon subtitles`:dialog==='episodes'?t`Episodes`:t`Versions`}

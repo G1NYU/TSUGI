@@ -26,7 +26,7 @@ import { useDesktopArea, type WatchEntryPane } from '@/lib/desktop-area';
 import { settings, useSetting } from '@/lib/settings';
 import { WatchPlaybackSettings } from '@/app/settings/page';
 import { AddonVersionList } from '@/features/versions/addon-versions';
-import { choosePreferredVersion,readPreferredVersion } from '@/lib/hosts/shell/watch-version-preference';
+import { choosePreferredVersion,readContinuityPreference } from '@/lib/hosts/shell/watch-version-preference';
 import { isWatchMovie, titleIdentityRoutes, mergeAliasMetadata, watchVideoRoutes } from '@/lib/hosts/shell/watch-identities';
 import './stremio-workspace.css';
 import { t } from '@lingui/core/macro';
@@ -375,13 +375,13 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
         setStreamGroups(groups);setStreamPending(snapshot.done?null:snapshot.pendingSourceIds.length);
         if(snapshot.done){
           if(autoStart&&autoPlayFirst&&onPlay&&!flight.current){
-            const preference=readPreferredVersion({profileId,mediaType:item.mediaType,itemId:item.id});
+            const preference=readContinuityPreference({profileId,mediaType:item.mediaType,itemId:item.id});
             const first=groups.find(group=>group.options?.rows.some(row=>row.supported))?.options;
             const chosen=preference?choosePreferredVersion(groups,preference):first?{result:first,index:first.rows.findIndex(row=>row.supported)}:undefined;
             if(chosen){
               const startMs=entry&&!entry.completed&&entry.positionMs<entry.durationMs?entry.positionMs:0;
               await run(()=>launchStream(item,video,resolvedMetadata,chosen.result,chosen.index,startMs,entry?.episodeTitle??null));
-            }else if(preference)setNotice(t`Preferred format is unavailable or ambiguous. Choose a stream.`);
+            }else if(preference)setNotice(t`Remembered stream is unavailable or ambiguous. Choose a stream.`);
           }
           return;
         }

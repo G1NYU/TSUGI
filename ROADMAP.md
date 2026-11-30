@@ -1,3 +1,22 @@
+## F — Community feedback for the next update (2026-11-30)
+
+Preserve the accepted Manga experience, TSUGI's existing shared buttons, type and palette, and all Nuvio work. This is additive to the existing roadmap, not a reset. Feedback from a hands-on beta tester; omit unrelated conversation.
+
+- [ ] F1 Watch: remember the last selected provider/technical format per profile and series, including next episode and reopen. Existing explicit format pins take priority; no stale URLs or native handles; missing/ambiguous matches prompt instead of choosing another provider. First implementation and tests submitted.
+- [ ] F2 Refract: connect the separate AIOStreams server hub to the same native tracking model as direct Watch, with verified media identity, account/profile scope, session deduplication and real delivery checks.
+- [ ] F3 Music: Add to queue from track search, albums/playlists, discovery and library. Preserve currently playing track and position; account for source identity and queue order.
+- [ ] F4 Music: Play next inserts immediately after current track; queue idle state, source switching, shuffle/repeat, local files and existing player variants must remain coherent.
+- [ ] F5 Music: related tracks, artist/title discovery, provider-supported radio/automix and opt-in continuation without replacing user queue or switching source silently.
+- [ ] F6 Books: fullscreen PDF/EPUB reader with visible exit, native window/full reading viewport, Escape, cleanup on close. First implementation and browser checks submitted.
+- [ ] F7 Books: left/right page keys in parent, isolated PDF viewer and nested script-disabled EPUB chapter; respect reading direction, editable controls and saved progress. First implementation and browser checks submitted.
+- [ ] F8 Anime: reduce menu/submenu clutter, prioritize common actions; keep Harbor-inspired TSUGI identity.
+- [ ] F9 Anime: remove redundant Anime Films top navigation, retain discoverable films row or explicit discovery filter.
+- [ ] F10 Anime: avoid duplicated Airing Now and Schedule surfaces; keep dedicated schedule and intentional useful compact preview only if justified.
+- [ ] F11 Anime: replace lone Romance genre with varied genre discovery; no arbitrary single-genre preference.
+- [ ] F12 Music expansion: compare Limusic's radio/automix, persistent queue, synchronized lyrics, keyboard/context menus, mini/theater view, music library and optional Listen Together. Scope these as candidate enhancements, not promised next-release features. Preserve existing source/quality support and avoid unsupported codec claims.
+
+Nuvio checkpoint: Windows and browser run [46433724722](https://github.com/G1NYU/TSUGI/actions/runs/46433724722) passed at bd92833; 328 native tests, actual application-core confined runtime smoke (live GET, exact offline episode, oversized frame refusal/recovery). Verified archive-extracted Deno 2.9.8 SHA-256 `924397800533d3eb0ed0c889b20ad70e18b970d93acd8135bc043f425e528266`. Packaged digest enforcement, activation, real provider compatibility, UI and stream grants still pending. No installer/release change.
+
 # Tsugi — Music and application polish roadmap
 
 ## P — Final screenshot corrections before further features (2026-11-30)

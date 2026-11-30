@@ -8,6 +8,37 @@ const allowedParent = location.origin === 'http://tsugi-books.localhost'
 const send = (type, data = {}) => parent.postMessage({channel:'tsugi-ebook', type, ...data}, allowedParent);
 let view, pdf, page = 1, rendering, sequence = 0, opened = false;
 let font = 18, flow = 'paginated', tone = 'dark', wantsCover = true;
+let ready = false, navigating = false;
+const attached = new WeakSet();
+function installKeys(doc) {
+  if (!doc || attached.has(doc)) return;
+  attached.add(doc);
+  doc.addEventListener('keydown', event => {
+    const element = event.target;
+    if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+        element?.closest?.('input,textarea,select,button,[contenteditable]:not([contenteditable="false"]),[role="textbox"]')) return;
+    if (event.key === 'Escape') { send('exit-fullscreen'); return; }
+    if (!ready || !['ArrowLeft','ArrowRight'].includes(event.key)) return;
+    event.preventDefault();
+    void navigate(event.key === 'ArrowLeft' ? 'left' : 'right').catch(()=>send('error'));
+  });
+}
+async function navigate(direction) {
+  if (!ready || navigating) return;
+  navigating = true;
+  try {
+    if (pdf) {
+      const delta = direction === 'left' || direction === 'prev' ? -1 : 1;
+      const next = Math.min(pdf.numPages,Math.max(1,page+delta));
+      if (next !== page) { page=next; await renderPDF(); }
+    } else if (view?.renderer) {
+      if (direction === 'left') await view.goLeft();
+      else if (direction === 'right') await view.goRight();
+      else if (direction === 'prev') await view.prev();
+      else await view.next();
+    }
+  } finally { navigating=false; }
+}
 const finite = (n,min,max,fallback) => typeof n === 'number' && Number.isFinite(n) ? Math.max(min,Math.min(max,n)) : fallback;
 const clean = value => typeof value === 'string' ? value.slice(0,1000) : '';
 function applyStyle() {
@@ -94,6 +125,7 @@ async function open(message) {
     if(pdf.numPages<1||pdf.numPages>20000)throw Error('Unsupported page count');
     page=Math.trunc(finite(message.position,1,pdf.numPages,1)); stage.classList.add('pdf');
     await renderPDF();
+    ready=true;
     send('opened',{title:file.name.replace(/\.pdf$/i,''),format:'pdf',pages:pdf.numPages,toc:[]});
   } else if (/\.epub$/i.test(file.name) && bytes[0]===80 && bytes[1]===75 && bytes[2]===3 && bytes[3]===4) {
     const engine=await import('./engine/view.js');
@@ -102,6 +134,9 @@ async function open(message) {
     if(!book?.sections?.length||book.sections.length>5000)throw Error('Unsupported EPUB');
     view=document.createElement('foliate-view');
     view.addEventListener('external-link',event=>event.preventDefault());
+    // Foliate emits each loaded chapter document; key events do not bubble
+    // out of its nested, script-disabled EPUB iframe.
+    view.addEventListener('load',event=>installKeys(event.detail?.doc));
     view.addEventListener('relocate',event=>{
       const detail=event.detail||{};
       if(typeof detail.cfi==='string'&&detail.cfi.length<=4000)
@@ -111,6 +146,8 @@ async function open(message) {
     await view.open(book);
     applyStyle();
     await view.init({lastLocation:typeof message.position==='string'&&message.position.startsWith('epubcfi(')?message.position:null,showTextStart:true});
+    ready=true;
+    for (const {doc} of view.renderer.getContents?.()??[]) installKeys(doc);
     const raw=book.metadata?.title;
     const title=typeof raw==='string'?raw:raw&&typeof raw==='object'?Object.values(raw).find(v=>typeof v==='string'):'';
     send('opened',{title:clean(title)||file.name.replace(/\.epub$/i,''),format:'epub',toc:flatten(book.toc)});
@@ -121,12 +158,7 @@ async function handle(message) {
   switch(message.type) {
     case 'hello':send('ready');break;
     case 'open':await open(message);break;
-    case 'next':
-      if(pdf){if(page<pdf.numPages){page++;await renderPDF();}}
-      else if(view?.renderer)await view.next();break;
-    case 'prev':
-      if(pdf){if(page>1){page--;await renderPDF();}}
-      else if(view?.renderer)await view.prev();break;
+    case 'next':case 'prev':case 'left':case 'right':await navigate(message.type);break;
     case 'go':
       if(view?.renderer && typeof message.target==='string' && message.target.length<=4000)await view.goTo(message.target);
       else if(pdf && typeof message.target==='number'){page=Math.trunc(finite(message.target,1,pdf.numPages,page));await renderPDF();}
@@ -135,6 +167,7 @@ async function handle(message) {
   }
 }
 if(window.parent!==window && allowedParent) {
+  installKeys(document);
   window.addEventListener('message',event=>{
     if(event.origin!==allowedParent||event.source!==parent||event.data?.channel!=='tsugi-ebook')return;
     void handle(event.data).catch(()=>send('error'));

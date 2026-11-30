@@ -1,3 +1,7 @@
+### 2026-11-30 — Community feedback implementation
+
+- [ ] Community feedback F1/F6/F7: ordinary manual series stream selection records normalized provider/quality/codec/edition, never URL or review handle, separately from explicit pin; unique eligible match used by next-episode autoplay/manual next and existing automatic reopen, ambiguous/missing matches prompt. The book reader now has fullscreen using existing native bridge (browser fallback section fullscreen) and shared arrow-key navigation in parent/isolated document/nested Foliate EPUB load document; direction uses pinned Foliate view.goLeft/goRight, no new script access. Browser regression expanded for PDF fullscreen/keyboard/resume and EPUB nested chapter keyboard. F2–F5 and F8–F12 open. Limusic repository https://github.com/SimoHypers/limusic reviewed at feature level; further source-specific inspection before music implementation. Foliate reference https://github.com/readest/foliate-js/blob/de8c86324b51c231bbbdfa9faf18e84175f563cc/view.js#L352-L362 and #L615-L619. Existing Nuvio core acceptance passed 46433724722; no runtime activation or release change. Source candidate checks only; CI and actual desktop window acceptance outstanding.
+
 ### 2026-11-30 — P2.1k native runtime extraction
 
 - [x] Research live HTTPS and asynchronous supervisor passed 46432466504.

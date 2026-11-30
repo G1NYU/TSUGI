@@ -475,6 +475,15 @@
 .yomi-book-reader .tsugi-book-preferences .tsugi-read-input { background:var(--tsugi-panel); }
 .yomi-book-reader .tsugi-book-preferences input[type='range'] { accent-color:var(--tsugi-accent); max-width:160px; }
 .yomi-book-reader iframe { min-height:460px; height:calc(100dvh - 210px); border:0; border-radius:12px; }
+.yomi-book-reader[data-fullscreen='true'],.yomi-book-reader:fullscreen {
+  position:fixed; inset:0; z-index:100; width:100%; height:100dvh; min-height:0;
+  display:flex; flex-direction:column; padding:16px var(--tsugi-page-gap,32px);
+  background:var(--tsugi-canvas); overflow:auto;
+}
+.yomi-book-reader[data-fullscreen='true'] iframe,.yomi-book-reader:fullscreen iframe {
+  flex:1 1 0; width:100%; min-height:0; height:auto;
+}
+.yomi-book-reader[data-fullscreen='true'] :is(.tsugi-book-toolbar,.tsugi-book-preferences) { flex-shrink:0; }
 .yomi-setup { max-width:none; }
 .yomi-setup > .yomi-banner { width:100%; max-width:1100px; }
 .yomi-setup > section:not(.yomi-banner) { width:100%; max-width:1100px; padding:26px; border-radius:14px; background:var(--tsugi-surface); }

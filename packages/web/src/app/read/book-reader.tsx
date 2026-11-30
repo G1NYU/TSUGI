@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { BrushBack, BrushLeft, BrushRight } from '@/components/tsugi-icons';
+import { BrushBack, BrushLeft, BrushRight, BrushExpand, BrushShrink } from '@/components/tsugi-icons';
+import { appBridge } from '@/lib/hosts/shell/bridge';
 import { storage } from '@/lib/storage';
 import { useMediaPresence } from '@/lib/rich-presence';
 import { updateBook, validBookProgress, type BookEntry } from './book-library';
@@ -33,6 +34,9 @@ function tocItems(input: unknown): TocItem[] {
 export function BookReader({ entry, file, onClose }: { entry: BookEntry; file: File; onClose: () => void }) {
   const origin = isolatedOrigin();
   const frame = useRef<HTMLIFrameElement>(null);
+  const reader = useRef<HTMLElement>(null);
+  const full = useRef(false);
+  const [fullscreen, setFullscreen] = useState(false);
   const sent = useRef(false);
   const writing = useRef<Promise<void>>(Promise.resolve());
   const [appearance, setAppearance] = useState(initialAppearance);
@@ -52,6 +56,56 @@ export function BookReader({ entry, file, onClose }: { entry: BookEntry; file: F
   const send = useCallback((type: string, data: Record<string, unknown> = {}) => {
     if (origin) frame.current?.contentWindow?.postMessage({ channel: 'tsugi-ebook', type, ...data }, origin);
   }, [origin]);
+  const exitFullscreen = useCallback(() => {
+    if (!full.current) return;
+    full.current = false; setFullscreen(false);
+    const bridge = appBridge();
+    if (bridge) bridge.send({ type: 'fullscreen', value: false });
+    else if (document.fullscreenElement === reader.current) void document.exitFullscreen().catch(() => {});
+  }, []);
+  const toggleFullscreen = useCallback(async () => {
+    if (full.current) { exitFullscreen(); return; }
+    const node = reader.current;
+    if (!node) return;
+    try {
+      const bridge = appBridge();
+      if (bridge) bridge.send({ type: 'fullscreen', value: true });
+      else if (node.requestFullscreen) await node.requestFullscreen();
+      else return;
+      full.current = true; setFullscreen(true);
+    } catch { /* Denied fullscreen leaves the book and progress untouched. */ }
+  }, [exitFullscreen]);
+  useEffect(() => {
+    const node = reader.current;
+    const sync = () => { if (!appBridge() && full.current && document.fullscreenElement !== node) { full.current = false; setFullscreen(false); } };
+    const stop = appBridge()?.subscribe(message => {
+      if (message.type === 'fullscreen' && !message.value && full.current) { full.current = false; setFullscreen(false); }
+    });
+    document.addEventListener('fullscreenchange', sync);
+    return () => {
+      stop?.(); document.removeEventListener('fullscreenchange', sync);
+      if (full.current) {
+        full.current = false;
+        const bridge = appBridge();
+        if (bridge) bridge.send({ type: 'fullscreen', value: false });
+        else if (document.fullscreenElement === node) void document.exitFullscreen().catch(() => {});
+      }
+    };
+  }, []);
+  useEffect(() => {
+    const keydown = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (event.key === 'Escape' && full.current) { event.preventDefault(); exitFullscreen(); return; }
+      if (target instanceof Element && target.closest('input,textarea,select,button,[contenteditable]:not([contenteditable="false"]),[role="textbox"]')) return;
+      if (!ready || closing || error) return;
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault(); send(event.key === 'ArrowLeft' ? 'left' : 'right');
+      }
+    };
+    window.addEventListener('keydown', keydown);
+    return () => window.removeEventListener('keydown', keydown);
+  }, [ready, closing, error, send, exitFullscreen]);
   const persist = useCallback((patch: Parameters<typeof updateBook>[1]) => {
     writing.current = writing.current.catch(() => {}).then(() => updateBook(entry.id, patch)).catch(() => {
       setError(t`Could not save local reading progress.`);
@@ -68,6 +122,7 @@ export function BookReader({ entry, file, onClose }: { entry: BookEntry; file: F
       if (event.origin !== origin || event.source !== frame.current?.contentWindow || event.data?.channel !== 'tsugi-ebook') return;
       const message = event.data;
       if (message.type === 'ready') init();
+      if (message.type === 'exit-fullscreen') exitFullscreen();
       if (message.type === 'error') setError(t`This ebook could not be opened or rendered.`);
       if (message.type === 'opened' && message.format === entry.format) {
         setReady(true);
@@ -88,7 +143,7 @@ export function BookReader({ entry, file, onClose }: { entry: BookEntry; file: F
     };
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
-  }, [entry.format, init, origin, persist]);
+  }, [entry.format, init, origin, persist, exitFullscreen]);
   useEffect(() => {
     if (ready || error || !origin) return;
     const timer = window.setTimeout(() => setError(t`The isolated ebook engine did not respond.`), 30000);
@@ -99,16 +154,18 @@ export function BookReader({ entry, file, onClose }: { entry: BookEntry; file: F
   }
   async function close() {
     setClosing(true);
+    exitFullscreen();
     await writing.current;
     onClose();
   }
-  return <section className="tsugi-book-reader yomi-book-reader" data-ui="tsugi-book-reader">
+  return <section ref={reader} className="tsugi-book-reader yomi-book-reader" data-ui="tsugi-book-reader" data-fullscreen={fullscreen} tabIndex={-1}>
     <header className="tsugi-chapter-toolbar tsugi-book-toolbar">
       <button type="button" className="tsugi-read-action" disabled={closing} onClick={() => void close()}><BrushBack aria-hidden/><Trans>Back to books</Trans></button>
       <strong className="truncate">{title}</strong>
       <span data-ui="book-progress">{Math.round(fraction * 100)}%</span>
       <button type="button" className="tsugi-read-action" aria-label={t`Previous page`} disabled={!ready || closing} onClick={() => send('prev')}><BrushLeft aria-hidden/></button>
       <button type="button" className="tsugi-read-action" aria-label={t`Next page`} disabled={!ready || closing} onClick={() => send('next')}><BrushRight aria-hidden/></button>
+      <button type="button" className="tsugi-read-action" aria-label={fullscreen?t`Exit fullscreen`:t`Fullscreen`} title={fullscreen?t`Exit fullscreen`:t`Fullscreen`} aria-pressed={fullscreen} disabled={closing} onClick={() => void toggleFullscreen()}>{fullscreen?<BrushShrink aria-hidden/>:<BrushExpand aria-hidden/>}</button>
     </header>
     <div className="tsugi-book-preferences">
       {entry.format === 'epub' ? <>

@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {choosePreferredVersion,preferredFormat,readPreferredVersion,writePreferredVersion} from '../src/lib/hosts/shell/watch-version-preference';
+import {choosePreferredVersion,preferredFormat,readPreferredVersion,writePreferredVersion,rememberSelectedVersion,readContinuityPreference,readRememberedVersion,clearContinuityPreference} from '../src/lib/hosts/shell/watch-version-preference';
 import type {AddonOption,AddonStreamGroup} from '../src/lib/hosts/shell/stremio';
 
 const row=(name:string,supported=true):AddonOption=>({name,supported,reason:supported?'direct-https':'unsupported-transport',language:null});
@@ -30,6 +30,33 @@ describe('Watch preferred formats',()=>{
     expect([...store.map.values()].join('')).not.toContain('https://');
     expect(writePreferredVersion(scope,null,store)).toBe(true);
     expect(readPreferredVersion(scope,store)).toBeNull();
+  });
+  it('remembers ordinary selection across episodes and never falls back to another source when ambiguous',()=>{
+    const store=storage();
+    expect(rememberSelectedVersion(scope,2,row('Episode one 1080p HEVC WEB-DL'),store)).toBe(true);
+    const remembered=readContinuityPreference(scope,store)!;
+    expect(remembered).toEqual(pref);
+    const groups=[group(1,[row('1080p HEVC WEB-DL')]),group(2,[row('720p HEVC WEB-DL'),row('Episode two 1080p HEVC WEB-DL')])];
+    expect(choosePreferredVersion(groups,remembered)).toEqual({result:groups[1].options,index:1});
+    expect(choosePreferredVersion([groups[0]],remembered)).toBeUndefined();
+    expect(choosePreferredVersion([group(2,[row('1080p HEVC WEB-DL'),row('1080p HEVC WEB-DL')])],remembered)).toBeUndefined();
+    expect(readContinuityPreference({...scope,profileId:2},store)).toBeNull();
+    expect(readContinuityPreference({...scope,itemId:'tt654321'},store)).toBeNull();
+  });
+  it('remembers a provider even with unknown format, and preserves explicit pins',()=>{
+    const store=storage();
+    expect(rememberSelectedVersion(scope,2,row('https://fixture.invalid/private'),store)).toBe(true);
+    expect(readRememberedVersion(scope,store)).toEqual({sourceId:2});
+    const groups=[group(1,[row('720p')]),group(2,[row('Direct HTTPS'),row('1080p',false)])];
+    expect(choosePreferredVersion(groups,readContinuityPreference(scope,store)!)).toEqual({result:groups[1].options,index:0});
+    expect(writePreferredVersion(scope,pref,store)).toBe(true);
+    expect(rememberSelectedVersion(scope,1,row('720p'),store)).toBe(true);
+    expect(readContinuityPreference(scope,store)).toEqual(pref);
+    expect(rememberSelectedVersion({...scope,mediaType:'movie'},2,row('720p'),store)).toBe(false);
+    expect(rememberSelectedVersion(scope,3,row('720p',false),store)).toBe(false);
+    expect([...store.map.values()].join('')).not.toContain('https://');
+    expect(clearContinuityPreference(scope,store)).toBe(true);
+    expect(readContinuityPreference(scope,store)).toBeNull();
   });
   it('fails closed on corrupt state, unavailable storage and invalid identities',()=>{
     const store=storage();
