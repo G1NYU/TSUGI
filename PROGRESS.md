@@ -1,3 +1,5 @@
+- [ ] Build readiness: corrected cumulative source CI, then explicit test-package request; physical acceptance requires the matching runnable artifact. No published release change. Nuvio production plugin execution remains open.
+
 ### 2026-11-30 — 318 native tests green; isolate AppContainer launch failure
 
 - [x] `eb5f580`: native workspace check, 318 tests, 15 actual Deno cases, cache preservation passed. Same-account token renewal and duplex IPC unit gates passed.

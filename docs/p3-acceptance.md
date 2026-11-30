@@ -12,3 +12,18 @@ Scope: the feature/tsugi-read-runtime branch through P3; no new installer or rel
 | P3 final audit | Preliminary full browser capture screening and automated regressions passed for predecessor. | Review latest integrated screenshots, close above implementation/acceptance gaps and perform physical Windows validation. No claim of final completion. |
 
 Links: [Unified CI](https://github.com/G1NYU/TSUGI/actions/runs/46379505266), [packaged Reader smoke](https://github.com/G1NYU/TSUGI/actions/runs/46379505399), [actual preview artifact](https://github.com/G1NYU/TSUGI/actions/runs/46378173541/artifacts/15357034731), [Reader tracker contract](reader-tracker-delivery.md), [Nuvio contract](nuvio-plugins.md).
+
+## Build-readiness and next physical test
+
+Maintainer requested reaching a compile-ready point. Source readiness requires a clean cumulative native/workspace check, native unit tests, web typecheck/lint/production build and complete integrated browser run. The currently failing experimental AppContainer probe is being repaired, not bypassed. Before enabling Nuvio repository scripts, require actual Deno AppContainer isolation, restricted broker IPC and production consent/result-to-playback tests; a successful test build of the other features is not evidence of that implementation. No new installer has been compiled in this cycle yet. The existing non-publication `[package tsugi]` path or supported manual workflow dispatch runs release-mode Rust compilation, native media checks, portable archive and installer (current-user and Program Files) verification. The publication workflow is independently gated by `.github/tsugi-approved-installer.json` and `[publish tsugi installer]`; leave both untouched.
+
+Once a matching test artifact is explicitly requested and built, run physical acceptance in a separate fresh portable folder, preserving the existing accepted installation and data. Record exact build SHA, first failing action and sanitized observations; do not copy tokens, raw provider URLs or private logs into reports.
+
+| Test | Acceptance evidence |
+|---|---|
+| P1 | At normal and compact desktop widths, verify destination double-click, shared buttons, hero rotation, calendar rows, sidebar/settings spacing and listening cat in mini/expanded players; preserve focus and keyboard use. |
+| P2.2 | On an authorized YouTube track, record cold first audible audio, replay and next-track transition; also rapid skip/pause/seek and a single-track M4A export. Compare native local timings using [YouTube performance guide](youtube-performance.md). |
+| P2.3 | Enable Stories in Reader, find an authorized 1–10 hour YouTube story, verify actual picture plus audio, seek and resume after restart, then opt out and verify the entry points and active feature work disappear. No audio-only substitution. |
+| P2.4 | Use a disposable legitimate MAL or AniList access token and an explicitly linked title. Confirm off by default, enable, finish a whole chapter, verify actual remote progress independently; test offline retry/restart, same-account renewal and pause/unlink. Never send a real token to ChatGPT or paste it into GitHub. |
+| P2.1 | Keep downloaded repository code disabled pending remaining production integration and isolation; existing Stremio-compatible Nuvio account import is not affected. |
+| P3 | Repeat [Watch live acceptance](watch-live-acceptance.md) on enabled paths and record UI/functional failures. Do not promote a test installer to stable merely because fixture CI passed. |
