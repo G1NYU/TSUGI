@@ -1,5 +1,9 @@
 # TSUGI visual acceptance ledger
 
+## 2026-11-30 — P1 cumulative gate passed
+
+- [CI 46358273788](https://github.com/G1NYU/TSUGI/actions/runs/46358273788), source `0f9d1a5`: green browser smoke, web checks and Windows native checks. Inspected actual playback-settings-flat (search icon inset/index separation), release calendar (alternating row tones), episode list, illustrated chooser, mini player, wide Junction and short Nocturne captures from [artifact 15349801697](https://github.com/G1NYU/TSUGI/actions/runs/46358273788/artifacts/15349801697), 224 PNGs total, archive digest verified. Listening-cat responsive headphones silhouette, audio motion, paused state and custom/reduced-motion tests passed in browser suite. Cat-specific screenshot was not captured by that fixture. No claim of inspecting every capture or actual Windows device acceptance. P3 remains open until feature gates and full audit complete.
+
 ## 2026-11-30 — Playback settings search cascade
 
 - Source `0e12018` corrected episode row radius; [CI 46355411579](https://github.com/G1NYU/TSUGI/actions/runs/46355411579) advanced through alternating backgrounds and 6px geometry, then failed the unchanged embedded settings layout assertion. The generic input selector has greater specificity than the search selector; observed 14px start padding obscures the search icon.
