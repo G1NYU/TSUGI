@@ -1,3 +1,10 @@
+### 2026-11-30 — External acceptance in progress
+
+- [x] Detached native startup, exact token and file-denial checks reached. 46406721989 loopback timed out; ordinary listener and empty queue controls passed.
+- [ ] [46407440625](https://github.com/G1NYU/TSUGI/actions/runs/46407440625), 7791cfa: read-only exemption policy and independent child-denial fixture; native compile/execute and Deno confinement still required.
+- [ ] [46407128075](https://github.com/G1NYU/TSUGI/actions/runs/46407128075), 88d2835: expanded live Stories metadata diagnosis after actual first-reference rejection. Inspect ignored test log, not just nonblocking job color.
+- [ ] P2.1 production Nuvio integration and P3 live Windows acceptance; v0.1.3 untouched.
+
 ### 2026-11-30 — Live Stories admission gap
 
 - [x] 46406481662 native deterministic suite passed (320 tests, 19 ignored).
