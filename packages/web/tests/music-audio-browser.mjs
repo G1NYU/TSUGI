@@ -277,6 +277,36 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
       const media=document.querySelector('[data-ui="tsugi-audio-engine"]');
       return media?.dataset.audioRequest!==previous&&media?.dataset.audioMode!=='local'&&!media.paused&&media.currentTime>.1;
     },localRequest);
+    // Persist the exact selected source/position only after opting in, then exercise a real reload.
+    await music.getByRole('button', { name: 'Music sources', exact: true }).click();
+    await sourceSettings.getByRole('checkbox', { name: /Remember my music sources/ }).check();
+    await sourceSettings.getByRole('button', { name: 'Close', exact: true }).click();
+    await expand();
+    await expanded.getByRole('button', { name: 'Pause', exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('[data-ui="tsugi-audio-engine"]')?.paused);
+    await seek(30);
+    await page.waitForFunction(() => {
+      const snapshot = JSON.parse(localStorage.getItem('tsugi-music-queue-v1') || 'null');
+      return snapshot?.position >= 29.9 && snapshot?.queue[snapshot.index]?.id === 'opaque';
+    });
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('tsugi-music-queue-v1')));
+    assert.equal(saved.queue.some(row => row.id.startsWith('local:')), false, 'temporary imports never survive reload');
+    assert.equal(JSON.stringify(saved).includes('https://'), false, 'queue has no stream or artwork URL');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await music.waitFor({ state: 'visible' });
+    const restoredPlayer = music.getByRole('region', { name: 'Music player', exact: true });
+    await restoredPlayer.getByRole('button', { name: 'Play', exact: true }).waitFor();
+    assert.equal(await audio.count(), 0, 'restored player never opens an audio element until explicitly played');
+    await restoredPlayer.getByText('Direct audio fixture', { exact: true }).waitFor();
+    await restoredPlayer.getByRole('button', { name: 'Play', exact: true }).click();
+    await page.waitForFunction(() => {
+      const media = document.querySelector('[data-ui="tsugi-audio-engine"]');
+      return media && !media.paused && media.currentTime >= 29.8;
+    });
+    await music.getByRole('button', { name: 'Music sources', exact: true }).click();
+    await sourceSettings.getByRole('checkbox', { name: /Remember my music sources/ }).uncheck();
+    await page.waitForFunction(() => localStorage.getItem('tsugi-music-queue-v1') === null);
+    await sourceSettings.getByRole('button', { name: 'Close', exact: true }).click();
     assert.deepEqual(errors, []);
     console.log('PASS: real Eclipse CORS audio drives PCM waveform; same-URL replay, pause/seek, one direct fallback, rejected graph resume and Read continuity preserve playback.');
   } catch (error) {

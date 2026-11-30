@@ -18,6 +18,8 @@ import {
   type MusicConnection,
 } from '@/lib/music/connections';
 import { providerFor } from '@/lib/music/providers';
+import { storage } from '@/lib/storage';
+import { LOCAL_QUEUE_SOURCE, MUSIC_QUEUE_KEY, musicQueueSnapshot } from '@/lib/music/queue-persistence';
 import { stableMediaDuration } from '@/lib/music/lyrics';
 import { nativeYouTubeTarget, nextNativeYouTubeTarget, shouldPrefetchNativeTrack } from '@/lib/music/youtube-music';
 import { supportsYouTubeMusic } from '@/lib/hosts/shell/youtube-music';
@@ -83,11 +85,14 @@ export function MusicPage({
   const [manifestInput, setManifestInput] = React.useState('');
   const [connections, setConnections] = React.useState<MusicConnection[]>(readMusicSources);
   const [rememberSources, setRememberSources] = React.useState(remembersMusicSources);
+  const [restoredQueue] = React.useState(() => musicQueueSnapshot(rememberSources ? storage.get<unknown>(MUSIC_QUEUE_KEY) : null, new Set(connections.map(source => source.id))));
+  // No resolution or playback is initiated until a user explicitly plays the restored item.
+  const resumeOnPlay = React.useRef<number | null>(restoredQueue.index >= 0 ? restoredQueue.position : null);
   const [selectedId, setSelectedId] = React.useState(() => readMusicSources()[0]?.id ?? '');
   const activeSource = connections.find((source) => source.id === selectedId);
   const activeAddon = activeSource?.manifest ?? null;
   const connectedName = activeAddon?.name ?? '';
-  const [playingSourceId, setPlayingSourceId] = React.useState('');
+  const [playingSourceId, setPlayingSourceId] = React.useState(restoredQueue.queue[restoredQueue.index]?.queueSourceId ?? '');
   const [connectError, setConnectError] = React.useState('');
   const [connecting, setConnecting] = React.useState(false);
   const [query, setQuery] = React.useState('');
@@ -137,7 +142,7 @@ export function MusicPage({
   const folderURL = React.useRef<string | null>(null);
   const playbackAllowedRef = React.useRef(playbackAllowed);
   playbackAllowedRef.current = playbackAllowed;
-  const LOCAL_SOURCE = 'tsugi-local';
+  const LOCAL_SOURCE = LOCAL_QUEUE_SOURCE;
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [sourcePane, setSourcePane] = React.useState<'connected' | 'store'>('connected');
   const [storeRevision, setStoreRevision] = React.useState(0);
@@ -145,15 +150,18 @@ export function MusicPage({
 
   const [recent, setRecent] = React.useState<RecentMusicPlay[]>(readRecentPlays);
   const settingsCloseRef = React.useRef<HTMLButtonElement>(null);
-  const [playing, setPlaying] = React.useState<EclipseTrack | null>(null);
+  const [playing, setPlaying] = React.useState<EclipseTrack | null>(restoredQueue.queue[restoredQueue.index] ?? null);
   const [streamUrl, setStreamUrl] = React.useState('');
   const [playError, setPlayError] = React.useState('');
   const [resolving, setResolving] = React.useState(false);
-  const [queue, setQueue] = React.useState<QueueEntry<EclipseTrack>[]>([]);
-  const [queueIndex, setQueueIndex] = React.useState(-1);
+  const [queue, setQueue] = React.useState<QueueEntry<EclipseTrack>[]>(restoredQueue.queue);
+  const [queueIndex, setQueueIndex] = React.useState(restoredQueue.index);
   const [paused, setPaused] = React.useState(true);
-  const [position, setPosition] = React.useState(0);
-  const [duration, setDuration] = React.useState(0);
+  const [position, setPosition] = React.useState(restoredQueue.position);
+  const [duration, setDuration] = React.useState(restoredQueue.queue[restoredQueue.index]?.duration ?? 0);
+  const queuePosition = React.useRef(position);
+  queuePosition.current = position;
+  const queueCheckpoint = Math.floor(position / 5);
   const [mediaDuration, setMediaDuration] = React.useState(0);
   const [quality, setQuality] = React.useState('');
   useMediaPresence(playing && playbackAllowed && !resolving && !playError && (!paused || visible) ? {
@@ -173,8 +181,8 @@ export function MusicPage({
   const [nativeMeterAvailable, setNativeMeterAvailable] = React.useState(false);
   const nativeMeter = React.useRef<{ level: number; at: number } | null>(null);
   const [expanded, setExpanded] = React.useState(false);
-  const [shuffle, setShuffle] = React.useState(false);
-  const [repeat, setRepeat] = React.useState<RepeatMode>('off');
+  const [shuffle, setShuffle] = React.useState(restoredQueue.shuffle);
+  const [repeat, setRepeat] = React.useState<RepeatMode>(restoredQueue.repeat);
   // Session opt-in, bound to the original radio-capable source.
   const [autoMixSource, setAutoMixSource] = React.useState<string | null>(null);
   const [radioEnd,setRadioEnd]=React.useState<{request:number;sourceId:string;seedId:string}|null>(null);
@@ -189,7 +197,7 @@ export function MusicPage({
   } : undefined;
   const audioRef = React.useRef<HTMLAudioElement>(null);
   const playbackRequest = React.useRef(0);
-  const nativeAudio = React.useRef<{ request: string; sourceId: string; track: EclipseTrack; recorded: boolean; timer?: ReturnType<typeof setTimeout> } | null>(null);
+  const nativeAudio = React.useRef<{ request: string; sourceId: string; track: EclipseTrack; recorded: boolean; resumeAt?: number; timer?: ReturnType<typeof setTimeout> } | null>(null);
   const prefetchSent = React.useRef<{ request: string; url: string | null } | null>(null);
   const nativeEvent = React.useRef<(message: Extract<ShellMessage, { type: 'music-audio-state' }>) => void>(() => {});
   const volumeRef = React.useRef(volume);
@@ -232,8 +240,8 @@ export function MusicPage({
     setStreamUrl('');
   }
 
-  function startBrowserAudio(url: string, request: number, mode: 'local' | 'cors') {
-    browserSession.current = { request, mode, shouldPlay: true, resumeAt: null };
+  function startBrowserAudio(url: string, request: number, mode: 'local' | 'cors', resumeAt = 0) {
+    browserSession.current = { request, mode, shouldPlay: true, resumeAt: resumeAt > 0 ? resumeAt : null };
     setBrowserPlayback({ request, mode, ready: false, autoPlay: true });
     setStreamUrl(url);
   }
@@ -247,7 +255,7 @@ export function MusicPage({
   function fallbackBrowserAudio(element: HTMLAudioElement): boolean {
     const session = currentBrowserSession(element);
     if (!session || session.mode === 'direct') return false;
-    const resumeAt = Number.isFinite(element.currentTime) ? Math.max(0, element.currentTime) : null;
+    const resumeAt = session.resumeAt ?? (Number.isFinite(element.currentTime) ? Math.max(0, element.currentTime) : null);
     // A media element stays owned by its AudioContext even after disconnection.
     // A different React key creates an untouched element for direct playback.
     browserSession.current = { ...session, mode: 'direct', resumeAt };
@@ -356,6 +364,16 @@ export function MusicPage({
   React.useEffect(() => {
     storeRecentPlays(recent, rememberSources);
   }, [recent, rememberSources]);
+
+  React.useEffect(() => {
+    if (!rememberSources) { storage.remove(MUSIC_QUEUE_KEY); return; }
+    const sources = new Set(connections.map(source => source.id));
+    const persist = () => storage.set(MUSIC_QUEUE_KEY, musicQueueSnapshot({ version: 1, queue, index: queueIndex,
+      position: queuePosition.current, shuffle, repeat }, sources));
+    persist();
+    window.addEventListener('pagehide', persist);
+    return () => window.removeEventListener('pagehide', persist);
+  }, [rememberSources, connections, queue, queueIndex, shuffle, repeat, queueCheckpoint, paused]);
 
   function persistLibrary(next: typeof playlists): boolean {
     if (!saveMusicLibrary(next)) {
@@ -569,7 +587,8 @@ export function MusicPage({
     }
   }
 
-  async function play(track: EclipseTrack, at: number, source: MusicConnection, fromQueue = false) {
+  async function play(track: EclipseTrack, at: number, source: MusicConnection, fromQueue = false, resumeAt = 0) {
+    resumeOnPlay.current = null;
     const request = ++playbackRequest.current;
     if (searchAbort.current) { ++generation.current; cancelSearch(); }
     const validNative = source.kind === 'youtube-music' ? /^[\w-]{11}$/.test(track.id)
@@ -589,7 +608,7 @@ export function MusicPage({
     setSearching(false);
     setStreamUrl('');
     setPlayError('');
-    setPosition(0);
+    setPosition(resumeAt);
     setDuration(track.duration ?? 0);
     setPaused(true);
     setQuality('');
@@ -624,10 +643,11 @@ export function MusicPage({
         // at another 20s. Let native diagnostics arrive before the UI watchdog
         // cancels the request; other platforms keep their original deadline.
         }, source.kind === 'soundcloud' ? 125_000 : bridge.platform === 'windows' ? 95_000 : 50_000);
-        nativeAudio.current = { request: id, sourceId: source.id, track, recorded: false, timer };
+        nativeAudio.current = { request: id, sourceId: source.id, track, recorded: false, timer,
+          ...(resumeAt > 0 ? { resumeAt } : {}) };
         bridge.send({ type: 'music-audio-load', request: id, url: stream.url, volume: volumeRef.current });
       } else {
-        startBrowserAudio(stream.url, request, 'cors');
+        startBrowserAudio(stream.url, request, 'cors', resumeAt);
         setRecent((current) => mergeRecentPlays(current, makeRecentPlay(source.id, track, Date.now())));
       }
     } catch (error) {
@@ -697,7 +717,7 @@ export function MusicPage({
     setExpanded(false);
   }
 
-  async function playLocalTrack(track: EclipseTrack, at: number, fromQueue = false) {
+  async function playLocalTrack(track: EclipseTrack, at: number, fromQueue = false, resumeAt = 0) {
     const sessionUrl = localURLs.current.get(track.id);
     const file = folderFiles.get(track.id);
     const saved=savedAudio.find(entry=>entry.id===track.id);
@@ -706,6 +726,7 @@ export function MusicPage({
       setLibraryError(t`This local file is no longer available. Reopen it from your device.`);
       return;
     }
+    resumeOnPlay.current = null;
     const request = ++playbackRequest.current;
     stopNativeAudio();
     clearBrowserAudio();
@@ -720,8 +741,8 @@ export function MusicPage({
     setStreamUrl('');
     setLibraryError('');
     setPlayError('');
-    setPosition(0);
-    setDuration(0);
+    setPosition(resumeAt);
+    setDuration(track.duration ?? 0);
     setPaused(true);
     setResolving(!!(file||saved));
     setQuality(t`Local`);
@@ -737,8 +758,8 @@ export function MusicPage({
           return;
         }
         folderURL.current = URL.createObjectURL(selected);
-        startBrowserAudio(folderURL.current, request, 'local');
-      } else if (sessionUrl) startBrowserAudio(sessionUrl, request, 'local');
+        startBrowserAudio(folderURL.current, request, 'local', resumeAt);
+      } else if (sessionUrl) startBrowserAudio(sessionUrl, request, 'local', resumeAt);
     } catch {
       if (request === playbackRequest.current)
         setPlayError(t`This local file is no longer available. Reopen it from your device.`);
@@ -794,16 +815,17 @@ export function MusicPage({
     if(!entry||!playbackAllowedRef.current)return;
     const {queueSourceId,...track}=entry;
     delete track.playNext;
+    const resumeAt = at === queueIndex && playing?.id === entry.id && playingSourceId === queueSourceId ? resumeOnPlay.current ?? 0 : 0;
     if(queueSourceId===LOCAL_SOURCE){
       if(!localTracks.some(item=>item.id===track.id)||(folder.busy&&folderFiles.has(track.id))){toast.error(t`This local file is no longer available. Reopen it from your device.`);return;}
       setQueue(items=>consumeQueuePriority(items,at));
-      void playLocalTrack(track,at,true);
+      void playLocalTrack(track,at,true,resumeAt);
       return;
     }
     const source=connections.find(item=>item.id===queueSourceId);
     if(!source){toast.error(t`Connect the original music source to play this track.`);return;}
     setQueue(items=>consumeQueuePriority(items,at));
-    void play(track,at,source,true);
+    void play(track,at,source,true,resumeAt);
   }
   const collectionSaving = {
     isTrackSaved, isCollectionSaved,
@@ -865,6 +887,12 @@ export function MusicPage({
   }
 
   function seek(seconds: number) {
+    if (resumeOnPlay.current !== null && Number.isFinite(seconds)) {
+      const at = Math.max(0, Math.min(seconds, duration || 86400));
+      resumeOnPlay.current = at;
+      setPosition(at);
+      return;
+    }
     if (nativeAudio.current && Number.isFinite(seconds)) {
       if (!resolving) nativeControl('seek', Math.max(0, Math.min(seconds, duration || seconds)));
       return;
@@ -877,6 +905,8 @@ export function MusicPage({
   }
 
   function toggle() {
+    if (!playbackAllowedRef.current || resolving) return;
+    if (resumeOnPlay.current !== null && playing && queueIndex >= 0) { playQueueAt(queueIndex); return; }
     if (nativeAudio.current) {
       if (!resolving) nativeControl('pause', paused ? 0 : 1);
       return;
@@ -1022,6 +1052,7 @@ export function MusicPage({
       setQuery('');
     }
     if (playingSourceId === id) {
+      resumeOnPlay.current = null;
       ++playbackRequest.current;
       stopNativeAudio();
       clearBrowserAudio();
@@ -1059,7 +1090,11 @@ export function MusicPage({
       setDuration(message.duration);
       setMediaDuration(previous => stableMediaDuration(previous, message.duration));
     }
-    if (Number.isFinite(message.position)) setPosition(Math.max(0, message.position));
+    if (current.resumeAt !== undefined && (message.status === 'playing' || message.status === 'paused') && Number.isFinite(message.duration) && message.duration > 0) {
+      const at = Math.min(current.resumeAt, message.duration);
+      current.resumeAt = undefined;
+      nativeControl('seek', at);
+    } else if (current.resumeAt === undefined && Number.isFinite(message.position)) setPosition(Math.max(0, message.position));
     setResolving(message.status === 'loading');
     setPaused(message.status !== 'playing');
     if (message.status === 'playing' && !current.recorded) {
@@ -1318,6 +1353,7 @@ export function MusicPage({
                   <input type="checkbox" checked={rememberSources} onChange={event => setRememberSources(event.target.checked)} className="mt-0.5" />
                   <span><Trans>Remember my music sources on this device (stored locally without encryption).</Trans></span>
                 </label>
+                <p className="text-xs text-[--tsugi-muted]"><Trans>Also remembers the playback queue and position on this device. Playback resumes only when you choose Play.</Trans></p>
               </section>
             </> : <section aria-labelledby="music-store-heading" className="tsugi-source-section">
               <div className="flex items-center justify-between gap-4">
@@ -1417,7 +1453,8 @@ export function MusicPage({
             if (!session.shouldPlay || !playbackAllowedRef.current) audio.pause();
           }}
           onTimeUpdate={(event) => {
-            if (currentBrowserSession(event.currentTarget)) setPosition(event.currentTarget.currentTime);
+            const session = currentBrowserSession(event.currentTarget);
+            if (session && session.resumeAt === null) setPosition(event.currentTarget.currentTime);
           }}
           onPlay={(event) => {
             const audio = event.currentTarget;

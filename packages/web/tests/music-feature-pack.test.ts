@@ -7,6 +7,7 @@ import { artworkCandidates, expandedArtwork, artworkAcceptable, artworkPixelTarg
 import { nativeYouTubeTarget, nextNativeYouTubeTarget, parseYouTubeMusicResults } from '../src/lib/music/youtube-music';
 import {queueTracks,enqueueTracks,nextQueueIndex,consumeQueuePriority,moveUpcoming,removeUpcoming,clearUpcoming} from '../src/lib/music/queue';
 import {fetchMusicSuggestions,radioContinuation} from '../src/lib/music/suggestions';
+import { LOCAL_QUEUE_SOURCE, musicQueueSnapshot } from '../src/lib/music/queue-persistence';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -290,5 +291,42 @@ describe('Same-source listening suggestions and opt-in radio continuation',()=>{
     expect(radioContinuation(mixed,2,'yt',seed.id,[b],options)).toEqual(queueTracks('yt',[b]));
     expect(radioContinuation(queue,1,'yt',seed.id,Array.from({length:20},(_,i)=>({...b,id:'new'+i})),options)).toHaveLength(8);
     expect(radioContinuation([...Array(998).fill(queue[0]),queue[1]],998,'yt',seed.id,[b,a],options)).toHaveLength(1);
+  });
+});
+
+describe('device-local music queue restoration', () => {
+  const source = 'eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9';
+  const other = 'f9cf487e-67c9-4e29-a626-6db1cd1e1ec2';
+  const sources = new Set([source, other]);
+  const track = { queueSourceId: source, id: 'song', title: 'Track', artist: 'Artist', duration: 120,
+    streamURL: 'https://private.example/stream?token=secret', artworkURL: 'https://private.example/artwork' };
+  const local = { ...track, queueSourceId: LOCAL_QUEUE_SOURCE, id: 'local:temporary' };
+  const vault = { ...track, queueSourceId: LOCAL_QUEUE_SOURCE, id: 'vault-audio:' + 'a'.repeat(64) };
+  it('restores exact duplicate occurrence, source ownership, priority and position without URLs', () => {
+    const saved = musicQueueSnapshot({ version: 1, queue: [local, track, { ...track, queueSourceId: other, playNext: true }, vault, track],
+      index: 4, position: 23.5, shuffle: true, repeat: 'all' }, sources);
+    expect(saved.queue.map(row => row.queueSourceId)).toEqual([source, other, LOCAL_QUEUE_SOURCE, source]);
+    expect(saved.index).toBe(3);
+    expect(saved.position).toBe(23.5);
+    expect(saved.shuffle).toBe(true);
+    expect(saved.repeat).toBe('all');
+    expect(saved.queue[1].playNext).toBe(true);
+    expect(saved.queue[2].id).toBe(vault.id);
+    expect(JSON.stringify(saved)).not.toContain('https://');
+    expect(musicQueueSnapshot(saved, sources)).toEqual(saved);
+  });
+  it('filters disconnected, transient and malformed identities and resets an excluded current item', () => {
+    const saved = musicQueueSnapshot({ version: 1, queue: [track, local, { ...track, queueSourceId: other },
+      { ...track, id: 'https://secret.example' }, { ...track, title: 'bearer secret' }], index: 1, position: 20 }, new Set([source]));
+    expect(saved.queue).toHaveLength(1);
+    expect(saved.index).toBe(-1);
+    expect(saved.position).toBe(0);
+    expect(saved.repeat).toBe('off');
+    expect(musicQueueSnapshot({ version: 2, queue: [track] }, sources).queue).toEqual([]);
+  });
+  it('bounds queues and treats invalid or completed positions as the beginning', () => {
+    const raw = { version: 1, queue: Array(1001).fill(track), index: 0 };
+    expect(musicQueueSnapshot(raw, sources).queue).toHaveLength(1000);
+    for (const position of [NaN, Infinity, -5, 120]) expect(musicQueueSnapshot({ ...raw, position }, sources).position).toBe(0);
   });
 });

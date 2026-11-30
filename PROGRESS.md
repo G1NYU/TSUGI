@@ -1,3 +1,9 @@
+### 2026-11-30 — Community feedback F12a recovery
+
+- [x] [46515767493](https://github.com/G1NYU/TSUGI/actions/runs/46515767493) at ffa5d11: cumulative Windows and web/browser gates passed for F1–F11; live provider/device acceptance still separate.
+- [ ] F12a metadata-only queue snapshot, paused restoration and explicit playback resume candidate; isolated helper checked (28 assertions). Awaiting branch update, cumulative CI, browser reload regression and native Windows seek acceptance. No installer/release change.
+- [ ] F12b player enhancements following Limusic; next independent keyboard transport and lyrics review.
+
 ### 2026-11-30 — F8–F11 Anime navigation and genre candidate
 
 Approved commits 446d3b8 (Refract localization) and fc2fd7e (Music recommendations / radio) fast-forwarded to feature/tsugi-read-runtime. [Run 46514117096](https://github.com/G1NYU/TSUGI/actions/runs/46514117096) at fc2fd7e: Windows passed 331 native tests (20 ignored), including exact radio video-seed request. Web core build, typecheck, lint, pinned EPUB preparation, desktop/music regression tests and standalone production build passed. Full browser smoke was still running when this candidate was assembled. Live Refract and real YouTube playback remain device/provider acceptance gates.

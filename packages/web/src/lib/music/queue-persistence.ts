@@ -1,0 +1,62 @@
+/* eslint-disable lingui/no-unlocalized-strings -- storage schema and provider identifiers */
+export const MUSIC_QUEUE_KEY = 'tsugi-music-queue-v1';
+export const LOCAL_QUEUE_SOURCE = 'tsugi-local';
+const MAX_ENTRIES = 1000;
+const MAX_SECONDS = 86400;
+export type PersistedQueueTrack = {
+  queueSourceId: string; id: string; title: string; artist: string;
+  album?: string; duration?: number; isrc?: string; recordingType?: 'song' | 'video'; playNext?: true;
+};
+export type MusicQueueSnapshot = {
+  version: 1; queue: PersistedQueueTrack[]; index: number; position: number;
+  shuffle: boolean; repeat: 'off' | 'all' | 'one';
+};
+const object = (value: unknown): Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+const text = (value: unknown, limit: number): string | undefined =>
+  typeof value === 'string' && value.length <= limit && !/[\x00-\x1f\x7f]|:\/\/|(?:^|\s)(?:blob:|data:|bearer\s)/i.test(value) ? value : undefined;
+const seconds = (value: unknown): number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.min(MAX_SECONDS, value) : 0;
+
+function project(value: unknown, sources: ReadonlySet<string>): PersistedQueueTrack | null {
+  const row = object(value);
+  const source = row.queueSourceId;
+  const id = row.id;
+  if (typeof source !== 'string' || typeof id !== 'string') return null;
+  // Only permanent content-addressed Vault copies survive a local session.
+  if (source === LOCAL_QUEUE_SOURCE ? !/^vault-audio:[a-f0-9]{64}$/.test(id) :
+    !sources.has(source) || !/^[a-f\d-]{32,40}$/i.test(source) || !/^[A-Za-z0-9_.:-]{1,350}$/.test(id)) return null;
+  const title = text(row.title, 220);
+  const artist = text(row.artist, 220);
+  if (!title?.trim() || artist === undefined) return null;
+  const track: PersistedQueueTrack = { queueSourceId: source, id, title, artist };
+  const album = text(row.album, 220), isrc = text(row.isrc, 40);
+  if (album) track.album = album;
+  if (isrc && /^[A-Za-z0-9-]+$/.test(isrc)) track.isrc = isrc;
+  if (seconds(row.duration) > 0) track.duration = seconds(row.duration);
+  if (row.recordingType === 'song' || row.recordingType === 'video') track.recordingType = row.recordingType;
+  if (row.playNext === true) track.playNext = true;
+  // Never copy artwork, stream URLs, provider manifests, or extra fields.
+  return track;
+}
+
+/** Project an untrusted snapshot or live queue to device-local metadata only.
+ * Filtering preserves order and remaps the exact selected occurrence, even for duplicates. */
+export function musicQueueSnapshot(value: unknown, sources: ReadonlySet<string>): MusicQueueSnapshot {
+  const raw = object(value);
+  const queue: PersistedQueueTrack[] = [];
+  let index = -1;
+  if (raw.version === 1 && Array.isArray(raw.queue)) {
+    raw.queue.slice(0, MAX_ENTRIES).forEach((value, at) => {
+      const track = project(value, sources);
+      if (!track) return;
+      if (at === raw.index) index = queue.length;
+      queue.push(track);
+    });
+  }
+  let position = index < 0 ? 0 : seconds(raw.position);
+  const duration = queue[index]?.duration;
+  if (duration && position >= duration - 0.25) position = 0;
+  return { version: 1, queue, index, position, shuffle: raw.version === 1 && raw.shuffle === true,
+    repeat: raw.version === 1 && (raw.repeat === 'all' || raw.repeat === 'one') ? raw.repeat : 'off' };
+}
