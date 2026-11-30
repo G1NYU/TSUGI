@@ -675,20 +675,3 @@
   border-radius: 50%;
   background: var(--tsugi-accent, #ef7e67);
 }
-
-/* Stories use the same row surfaces and action treatment as the Reader.
- * Keep a long title/creator and its independent play action contained. */
-:root[data-host='desktop'] .tsugi-story-result{min-width:0;flex-wrap:wrap;gap:12px;padding:14px 12px}
-.tsugi-story-result-copy{flex-basis:220px;max-width:100%}
-.tsugi-story-thumbnail{width:min(112px,30%)}
-.tsugi-story-result > .tsugi-read-action{margin-inline-start:auto}
-@media(max-width:650px){.tsugi-story-result-copy{flex-basis:100%;gap:10px}.tsugi-story-thumbnail{width:min(80px,30%)}}
-
-/* More visual-fiction themes must wrap rather than widen the Reader. */
-:root[data-host='desktop'] [data-page='stories'] .tsugi-read-subnav{flex-wrap:wrap;min-width:0}
-
-/* Theme filters are horizontal choices, not alternating data rows. Keep the
- * Reader's flat inactive state and shared selected/interaction surfaces. */
-:root[data-host='desktop'] .yomi-workspace[data-page='stories'] .tsugi-read-subnav > button:not([aria-current='page']) { background:transparent; color:var(--tsugi-muted); }
-:root[data-host='desktop'] .yomi-workspace[data-page='stories'] .tsugi-read-subnav > button:not([aria-current='page']):is(:hover,:focus-visible):not(:disabled) { background:var(--tsugi-surface); color:var(--tsugi-ink); }
-:root[data-host='desktop'] .yomi-workspace[data-page='stories'] .tsugi-read-subnav > button[aria-current='page'] { background:var(--tsugi-panel); color:var(--tsugi-ink); }

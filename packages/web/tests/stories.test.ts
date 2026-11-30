@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseStoryCatalogue, parseStoryHistory, readStoriesEnabled, writeStoriesEnabled, saveStoryCheckpoint, StoryCatalogue, STORIES_ENABLED_KEY, STORIES_HISTORY_KEY } from '../src/app/read/story-state';
+import { parseStoryCatalogue, parseStoryHistory, readStoriesEnabled, writeStoriesEnabled, saveStoryCheckpoint, StoryCatalogue, STORIES_ENABLED_KEY, STORIES_HISTORY_KEY, STORIES_LIBRARY_KEY, parseStoryLibrary, setStorySaved } from '../src/app/read/story-state';
 
 const row = { id: 'abcdefghijk', title: 'A story', creator: 'Creator', duration: 7200 };
 function store() {
@@ -53,5 +53,48 @@ describe('opt-in long-form stories state', () => {
     writeStoriesEnabled(storage,false);
     expect(saveStoryCheckpoint(storage,row,{...measured,updatedAt:12})[0].positionMs).toBe(1000);
     expect(parseStoryHistory(storage.getItem(STORIES_HISTORY_KEY))).toHaveLength(1);
+  });
+});
+
+describe('explicit story library', () => {
+  it('stores exact public metadata separately from playback history and survives opt-out', () => {
+    const storage = store();
+    expect(setStorySaved(storage,row,true)).toEqual([]);
+    expect(storage.getItem(STORIES_LIBRARY_KEY)).toBeNull();
+    writeStoriesEnabled(storage,true);
+    const item = {...row, privateUrl:'not saved'};
+    expect(setStorySaved(storage,item,true)).toEqual([row]);
+    expect(setStorySaved(storage,row,true)).toEqual([row]);
+    expect(storage.getItem(STORIES_HISTORY_KEY)).toBeNull();
+    const other = {...row,id:'abcdefghijl',duration:36000};
+    expect(setStorySaved(storage,other,true)).toEqual([other,row]);
+    expect(setStorySaved(storage,row,false)).toEqual([other]);
+    const before = storage.getItem(STORIES_LIBRARY_KEY);
+    writeStoriesEnabled(storage,false);
+    expect(setStorySaved(storage,other,false)).toEqual([other]);
+    expect(storage.getItem(STORIES_LIBRARY_KEY)).toBe(before);
+    writeStoriesEnabled(storage,true);
+    expect(parseStoryLibrary(storage.getItem(STORIES_LIBRARY_KEY))).toEqual([other]);
+  });
+  it('rejects malformed, duplicated, oversized and out-of-range data without replacing existing rows', () => {
+    const storage = store();
+    writeStoriesEnabled(storage,true);
+    const old = JSON.stringify({version:1,rows:[row]});
+    storage.setItem(STORIES_LIBRARY_KEY,old);
+    for(const duration of [3599,36001,NaN]) {
+      expect(()=>setStorySaved(storage,{...row,duration},true)).toThrow();
+      expect(storage.getItem(STORIES_LIBRARY_KEY)).toBe(old);
+    }
+    for(const invalid of ['invalid',JSON.stringify({version:1,rows:[row,row]}),JSON.stringify({version:1,rows:[{...row,duration:3599}]}),'x'.repeat(512*1024+1)]) {
+      storage.setItem(STORIES_LIBRARY_KEY,invalid);
+      expect(()=>setStorySaved(storage,row,true)).toThrow();
+      expect(storage.getItem(STORIES_LIBRARY_KEY)).toBe(invalid);
+    }
+    const many = Array.from({length:256},(_,i)=>({...row,id:'v'+String(i).padStart(10,'0')}));
+    const full = JSON.stringify({version:1,rows:many});
+    storage.setItem(STORIES_LIBRARY_KEY,full);
+    expect(()=>setStorySaved(storage,row,true)).toThrow();
+    expect(storage.getItem(STORIES_LIBRARY_KEY)).toBe(full);
+    expect(setStorySaved(storage,many[0],false)).toHaveLength(255);
   });
 });

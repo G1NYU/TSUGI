@@ -14,6 +14,11 @@ function installStoryFixture() {
   host.subscribe=listener=>{listeners.add(listener);const remove=subscribe(listener);return()=>{listeners.delete(listener);remove();};};
   f.complete=(request,title='Original long story fixture')=>emit({type:'youtube-music-result',request,error:null,data:[
     {id:'abcdefghijk',title,creator:'Original fixture creator',duration:7200},
+    {id:'abcdefghijl',title:'A one-hour illustrated story',creator:'Fixture channel A',duration:3600},
+    {id:'abcdefghijm',title:'B kingdom-building marathon',creator:'Fixture channel B',duration:10800},
+    {id:'abcdefghijn',title:'C six-hour survival adventure',creator:'Fixture channel C',duration:21600},
+    {id:'abcdefghijo',title:'D ten-hour visual story',creator:'Fixture channel D',duration:36000},
+    {id:'abcdefghijp',title:'E '+('Long title '.repeat(20)),creator:'Fixture channel E',duration:14400},
   ]});
   f.position=positionMs=>emit({type:'player-state',positionMs,durationMs:7200000,paused:false});
   host.send=message=>{
@@ -65,6 +70,17 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     const refresh=()=>stories.getByRole('button',{name:'Refresh',exact:true}).click();
     const request=()=>page.evaluate(()=>window.__storyFixture.searches.at(-1).request);
     const history=()=>page.evaluate(()=>localStorage.getItem('tsugi-ai-stories-history-v1'));
+    const library=()=>page.evaluate(()=>localStorage.getItem('tsugi-ai-stories-library-v1'));
+    const section=()=>stories.getByRole('navigation',{name:'Story sections',exact:true});
+    const tab=name=>section().getByRole('button',{name,exact:true}).click();
+    const discover=stories.locator('[data-ui="story-discover"]');
+    const cards=scope=>scope.locator('[data-ui="story-result"]');
+    const exactCard=scope=>scope.locator('[data-story-id="abcdefghijk"]');
+    const countCards=async(scope,count)=>{await page.waitForFunction(({ui,count})=>document.querySelectorAll('[data-ui="'+ui+'"] [data-ui="story-result"]').length===count,{ui:await scope.getAttribute('data-ui'),count});};
+    const assertContained=async()=>{
+      assert.ok(await stories.locator('.tsugi-reading-content').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'hub must not horizontally overflow');
+      assert.ok(await stories.locator('[data-ui="story-result"],.tsugi-story-hero,.tsugi-story-library-feature,.tsugi-story-moods > button,.tsugi-story-resume-card').evaluateAll(rows=>rows.every(row=>row.scrollWidth<=row.clientWidth+1)),'story surfaces must stay contained');
+    };
     await manga.waitFor({state:'visible'});
     assert.equal(await entry(manga).count(),0);
     assert.equal(await searchCount(),0);
@@ -74,6 +90,15 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     await toggle.check();await closeSettings();
     await entry(books).click();await stories.waitFor({state:'visible'});
     assert.equal(await searchCount(),0,'opening the enabled hub does not perform a request');
+    await stories.locator('[data-ui="story-overview-hero"]').waitFor();
+    assert.equal(await stories.locator('[data-ui="story-theme-tiles"] button').count(),6);
+    const art=await page.evaluate(async()=>{
+      const names=['reader','red-moon','archive','shrine','blue-night','library','autumn','landscape'];
+      return await Promise.all(names.map(async name=>{const img=new Image();img.src='/design/stories/'+name+'.jpg';await img.decode();return [img.naturalWidth,img.naturalHeight];}));
+    });
+    assert.deepEqual(art,Array.from({length:8},()=>[1450,816]),'exact bundled reference illustrations decode');
+    await assertContained();
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-overview-empty.png'),animations:'disabled'});
     await refresh();await page.waitForFunction(()=>window.__storyFixture.searches.length===1);
     const first=await request();
     await stories.getByRole('button',{name:'Stone age',exact:true}).click();
@@ -84,7 +109,7 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     await page.evaluate(id=>window.__storyFixture.complete(id),second);
     await stories.getByText('Original long story fixture',{exact:true}).waitFor();
     assert.equal(await stories.getByText('Stale fixture result',{exact:true}).count(),0);
-    const themeButtons=stories.locator('.tsugi-read-subnav > button');
+    const themeButtons=stories.locator('.tsugi-story-themes > button');
     const assertThemeSurfaces=async()=>{
       await page.mouse.move(0,0);
       const themes=await themeButtons.evaluateAll(buttons=>buttons.map(button=>({
@@ -97,16 +122,51 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
       assert.notEqual(themes.find(theme=>theme.current).background,'rgba(0, 0, 0, 0)','selected theme retains a visible surface');
     };
     await assertThemeSurfaces();
+    await countCards(discover,6);
+    const search=stories.getByRole('searchbox',{name:'Filter stories',exact:true});
+    await page.keyboard.press('Control+k');
+    assert.equal(await search.evaluate(el=>document.activeElement===el),true);
+    await search.fill('Fixture channel D');await countCards(discover,1);
+    assert.equal(await cards(discover).first().getAttribute('data-story-id'),'abcdefghijo');
+    await search.clear();await countCards(discover,6);
+    const duration=stories.getByRole('combobox',{name:'Duration',exact:true});
+    await duration.selectOption('long');await countCards(discover,2);
+    await stories.getByRole('combobox',{name:'Sort stories',exact:true}).selectOption('duration');
+    assert.equal(await cards(discover).first().getAttribute('data-story-id'),'abcdefghijo');
+    await duration.selectOption('all');await countCards(discover,6);
+    await stories.getByRole('combobox',{name:'Sort stories',exact:true}).selectOption('source');
+    const save=exactCard(discover).getByRole('button',{name:'Save story',exact:true});
+    await save.click();assert.equal(await save.getAttribute('aria-pressed'),'true');
+    assert.deepEqual(JSON.parse(await library()).rows.map(row=>row.id),['abcdefghijk']);
+    await tab('Library');
+    const libraryPage=stories.locator('[data-ui="story-library"]');
+    await countCards(libraryPage,1);
+    await exactCard(libraryPage).getByRole('button',{name:'Save story',exact:true}).click();await countCards(libraryPage,0);
+    assert.deepEqual(JSON.parse(await library()).rows,[]);
+    await tab('Discover');await countCards(discover,6);
+    await save.click();
+    await tab('Overview');await stories.locator('[data-ui="story-overview-hero"]').waitFor();
+    assert.equal(await stories.locator('.tsugi-story-library-feature strong').innerText(),'1');
+    await assertContained();
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-overview-populated.png'),animations:'disabled'});
+    await tab('Discover');await countCards(discover,6);
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-wide.png'),animations:'disabled'});
     for(const width of [900,440]){
       await page.setViewportSize({width,height:650});
       await assertThemeSurfaces();
-      assert.ok(await stories.locator('[data-ui="story-result"]').evaluateAll(rows=>rows.every(row=>row.scrollWidth<=row.clientWidth+1)),'story rows stay contained at '+width+'px');
+      for(const layout of ['List','Compact','Cards']){
+        await discover.getByRole('button',{name:layout,exact:true}).click();
+        assert.equal(await discover.locator('.tsugi-story-grid').getAttribute('data-layout'),layout.toLowerCase());
+        await assertContained();
+      }
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-'+width+'.png'),animations:'disabled'});
+      await tab('Overview');await assertContained();
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-overview-'+width+'.png'),animations:'disabled'});
+      await tab('Discover');await countCards(discover,6);
     }
     await page.setViewportSize({width:1440,height:900});
     const player=page.locator('[data-ui="story-player"]');
-    const play=()=>stories.locator('[data-ui="story-result"]').getByRole('button',{name:'Play',exact:true}).click();
+    const play=()=>exactCard(discover).getByRole('button',{name:'Play',exact:true}).click();
     await page.evaluate(()=>{window.__storyFixture.visualUnavailable=true;});
     await play();
     await stories.getByText('A playable video with picture and sound was not available.',{exact:false}).waitFor();
@@ -125,6 +185,14 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     await stories.waitFor({state:'visible'});
     await stories.locator('[data-ui="story-resume"]').waitFor();
     const saved=await history();assert.equal(JSON.parse(saved).rows[0].positionMs,3750000);
+    assert.equal(await stories.locator('[data-ui="story-resume"] progress').getAttribute('value'),'3750000');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-resume.png'),animations:'disabled'});
+    await tab('History');
+    const historyPage=stories.locator('[data-ui="story-history"]');
+    await countCards(historyPage,1);
+    assert.equal(await exactCard(historyPage).getByRole('button',{name:'Resume',exact:true}).count(),1);
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-history.png'),animations:'disabled'});
+    await tab('Overview');
     await stories.locator('[data-ui="story-resume"]').getByRole('button',{name:'Resume',exact:true}).click();
     await player.locator('[data-ui="player-controls"]:not([data-loading])').waitFor();
     assert.equal(await page.evaluate(()=>window.__storyFixture.loads.at(-1).startMs),3750000,'long-form resume reaches the native video engine in milliseconds');
@@ -133,7 +201,10 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     await menu(stories).getByRole('button',{name:'Manga',exact:true}).click();
     await entry(manga).click();await stories.waitFor({state:'visible'});
     await stories.locator('[data-ui="story-resume"]').waitFor();
-    const before=await history();
+    const before=await history(),beforeLibrary=await library();
+    await tab('Library');await countCards(libraryPage,1);
+    assert.equal(await exactCard(libraryPage).getByRole('button',{name:'Save story',exact:true}).getAttribute('aria-pressed'),'true');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-library.png'),animations:'disabled'});
     await refresh();await page.waitForFunction(()=>window.__storyFixture.searches.length===3);
     const third=await request();
     await openSettings(stories);await toggle.uncheck();
@@ -141,7 +212,7 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     await closeSettings();await books.waitFor({state:'visible'});
     assert.ok(await page.evaluate(id=>window.__storyFixture.cancellations.includes(id),third));
     await page.evaluate(id=>window.__storyFixture.complete(id,'Disabled stale fixture'),third);
-    assert.equal(await entry(books).count(),0);assert.equal(await history(),before);
+    assert.equal(await entry(books).count(),0);assert.equal(await history(),before);assert.equal(await library(),beforeLibrary);
     await menu(books).getByRole('button',{name:'Manga',exact:true}).click();
     await manga.waitFor({state:'visible'});assert.equal(await entry(manga).count(),0);
     assert.equal(await searchCount(),3);assert.deepEqual(errors,[]);

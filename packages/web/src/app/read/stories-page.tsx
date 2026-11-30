@@ -2,7 +2,7 @@ import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { TsugiRail } from '@/components/shell/tsugi-rail';
-import { BrushBook, BrushGrid, BrushPlay, BrushRefresh, BrushBack, BrushHistory } from '@/components/tsugi-icons';
+import { BrushBook, BrushGrid, BrushPlay, BrushBack, BrushSearch } from '@/components/tsugi-icons';
 import { useDesktopArea } from '@/lib/desktop-area';
 import { appEngine } from '@/lib/hosts/shell/player';
 import { usePlayer } from '@/lib/playback/use-player';
@@ -16,28 +16,19 @@ import { settings, useSetting } from '@/lib/settings';
 import { useLatest } from '@/hooks/use-latest';
 import { storiesEnabledNow, useStoriesEnabled } from './story-preferences';
 import { requestStoryCatalogue, requestStoryVideo } from './story-transport';
-import { StoryCatalogue, parseStoryHistory, saveStoryCheckpoint, STORIES_HISTORY_KEY, STORY_CATEGORIES, type Story, type StoryCategory, type StoryCheckpoint } from './story-state';
+import { StoryCatalogue, parseStoryHistory, saveStoryCheckpoint, STORIES_HISTORY_KEY, parseStoryLibrary, setStorySaved, STORIES_LIBRARY_KEY, type Story, type StoryCheckpoint } from './story-state';
+import { StoriesHub } from './stories-hub';
 import './yomi.css';
 
-const categoryLabel = (category: StoryCategory) => {
-  switch (category) {
-    case 'reincarnation': return t({ id: "Reincarnation", message: "Reincarnation" });
-    case 'kingdom-building': return t({ id: "Kingdom building", message: "Kingdom building" });
-    case 'stone-age': return t({ id: "Stone age", message: "Stone age" });
-    case 'apocalypse': return t({ id: "Apocalypse & survival", message: "Apocalypse & survival" });
-    case 'system-progression': return t({ id: "Systems & progression", message: "Systems & progression" });
-    case 'visual-stories': return t({ id: "Visual stories & recaps", message: "Visual stories & recaps" });
-  }
-};
-function storyTime(seconds: number) {
-  return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, Math.floor(seconds) % 60]
-    .map((part,index)=>index ? String(part).padStart(2,'0') : String(part)).join(':');
-}
 function storyUrl(id: string) {
   return 'https://www.youtube.com/watch?v=' + id;
 }
 function loadHistory(): {rows:StoryCheckpoint[]; failed:boolean} {
   try { return {rows:parseStoryHistory(localStorage.getItem(STORIES_HISTORY_KEY)),failed:false}; }
+  catch { return {rows:[],failed:true}; }
+}
+function loadLibrary(): {rows:Story[]; failed:boolean} {
+  try { return {rows:parseStoryLibrary(localStorage.getItem(STORIES_LIBRARY_KEY)),failed:false}; }
   catch { return {rows:[],failed:true}; }
 }
 type Playing = {story:Story; url:string; originalLanguage?:string; startMs:number};
@@ -48,6 +39,8 @@ export function StoriesPage() {
   const [catalogue] = React.useState(()=>new StoryCatalogue(requestStoryCatalogue));
   const state = React.useSyncExternalStore(catalogue.subscribe,catalogue.getSnapshot,catalogue.getSnapshot);
   const [history,setHistory] = React.useState(loadHistory);
+  const [library,setLibrary] = React.useState(loadLibrary);
+  const contentRef = React.useRef<HTMLDivElement>(null);
   const [playing,setPlaying] = React.useState<Playing|null>(null);
   const [pending,setPending] = React.useState<Story|null>(null);
   const [failed,setFailed] = React.useState<Story|null>(null);
@@ -74,58 +67,29 @@ export function StoriesPage() {
   }
   function cancelPlayback() {generation.current++;setPending(null);}
   function closePlayer() {setPlaying(null);}
+  function saveStory(story:Story,saved:boolean) {
+    if (!storiesEnabledNow()) return;
+    try { setLibrary({rows:setStorySaved(localStorage,story,saved),failed:false}); }
+    catch { setLibrary(previous=>({...previous,failed:true})); }
+  }
   if (!enabled) return null;
   if (playing) return <StoryNativePlayer key={playing.story.id} playing={playing} close={closePlayer} onSaved={rows=>setHistory({rows,failed:false})} onSaveError={()=>setHistory(previous=>({...previous,failed:true}))}/>;
-  const resumes=history.rows.filter(row=>row.positionMs>=1000 && row.positionMs<row.durationMs-2000);
-  const rows=(items:Story[])=>items.map(story=>{
-    const saved=history.rows.find(row=>row.id===story.id);
-    const resume=saved && saved.positionMs>=1000 && saved.positionMs<saved.durationMs-2000 ? saved.positionMs : 0;
-    return <div className="tsugi-read-row tsugi-story-result" key={story.id} data-ui="story-result">
-      <span className="tsugi-story-result-copy flex min-w-0 flex-1 items-center gap-4">
-        <img loading="lazy" referrerPolicy="no-referrer" src={'https://i.ytimg.com/vi/'+story.id+'/hqdefault.jpg'} alt="" className="tsugi-story-thumbnail shrink-0 rounded-md object-cover aspect-video"/>
-        <span className="min-w-0">
-          <strong className="block [overflow-wrap:anywhere]">{story.title}</strong>
-          <small className="block text-[--tsugi-muted] [overflow-wrap:anywhere]">{story.creator} · <Trans id="YouTube">YouTube</Trans> · {storyTime(story.duration)}</small>
-          {resume>0 && <small className="block text-[--tsugi-muted]"><Trans id="Continue from">Continue from</Trans> {storyTime(resume/1000)}</small>}
-        </span>
-      </span>
-      <button className="tsugi-read-action shrink-0" type="button" disabled={!!pending} onClick={()=>void play(story,resume)}><BrushPlay aria-hidden/>{resume?<Trans id="Resume">Resume</Trans>:<Trans id="Play">Play</Trans>}</button>
-    </div>;
-  });
   return <main data-page="stories" data-read-view="stories" className="tsugi-read-root tsugi-read-workspace yomi-workspace">
     <TsugiRail area="read" className="tsugi-reading-rail" mediaClassName="tsugi-read-media-header">
       <nav className="tsugi-rail-local" aria-label={t({ id: "Reading sections", message: "Reading sections" })}>
+        <button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" title={t({ id: "Filter stories", message: "Filter stories" })} aria-label={t({ id: "Filter stories", message: "Filter stories" })} disabled={!!pending} onClick={()=>contentRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus()}><BrushSearch aria-hidden/><span><Trans id="Search">Search</Trans></span><kbd aria-hidden="true"><Trans id="Ctrl K">Ctrl K</Trans></kbd></button>
         <span className="tsugi-rail-label"><Trans id="Read">Read</Trans></span>
         {actions?.openManga && <button type="button" onClick={actions.openManga}><BrushGrid aria-hidden/><Trans id="Manga">Manga</Trans></button>}
         {actions?.openBooks && <button type="button" onClick={actions.openBooks}><BrushBook aria-hidden/><Trans id="Books">Books</Trans></button>}
         <button type="button" aria-current="page"><BrushPlay aria-hidden/><Trans id="AI Slop Stories">AI Slop Stories</Trans></button>
       </nav>
     </TsugiRail>
-    <div className="tsugi-reading-content">
-      <header className="tsugi-reading-header">
-        <div><p className="yomi-eyebrow"><Trans id="Your reading space">Your reading space</Trans></p><h1><Trans id="AI Slop Stories">AI Slop Stories</Trans></h1><p className="tsugi-library-summary"><Trans id="Long-form illustrated stories, recaps and animated adventures from YouTube.">Long-form illustrated stories, recaps and animated adventures from YouTube.</Trans></p></div>
-      </header>
-      {history.failed&&<p role="alert" className="tsugi-read-error"><Trans id="Story history could not be confirmed. Existing saved data has not been replaced.">Story history could not be confirmed. Existing saved data has not been replaced.</Trans></p>}
-      {resumes.length>0&&<section className="mb-8" data-ui="story-resume">
-        <div className="yomi-section-heading"><h2><BrushHistory aria-hidden/><Trans id="Continue watching">Continue watching</Trans></h2></div>
-        {rows(resumes)}
-      </section>}
-      <section data-ui="story-discover" className="space-y-4">
-        <div className="yomi-section-heading"><h2><Trans id="Discover stories">Discover stories</Trans></h2>
-          <button type="button" className="tsugi-read-action" disabled={!!pending} onClick={()=>void catalogue.refresh(state.category)}><BrushRefresh aria-hidden/><Trans id="Refresh">Refresh</Trans></button>
-        </div>
-        <p className="text-sm text-[--tsugi-muted]"><Trans id="Choose a theme to discover one-to-ten-hour visual stories. Titles and creators come from YouTube; genre matches are suggestions, not verified AI authorship.">Choose a theme to discover one-to-ten-hour visual stories. Titles and creators come from YouTube; genre matches are suggestions, not verified AI authorship.</Trans></p>
-        <nav className="tsugi-read-subnav" aria-label={t({ id: "Story themes", message: "Story themes" })}>
-          {STORY_CATEGORIES.map(category=><button type="button" key={category} aria-current={state.category===category?'page':undefined} disabled={!!pending} onClick={()=>void catalogue.refresh(category)}>{categoryLabel(category)}</button>)}
-        </nav>
-        {state.status==='idle'&&!state.rows.length&&<p className="text-[--tsugi-muted]"><Trans id="Choose a theme or refresh to find stories.">Choose a theme or refresh to find stories.</Trans></p>}
-        {state.status==='loading'&&<div className="flex items-center gap-3" role="status"><Trans id="Finding stories…">Finding stories…</Trans><button className="tsugi-read-action" onClick={()=>catalogue.cancel()}><Trans id="Cancel">Cancel</Trans></button></div>}
-        {state.status==='error'&&<p role="alert" className="tsugi-read-error"><Trans id="YouTube could not complete this search. Refresh to try again.">YouTube could not complete this search. Refresh to try again.</Trans></p>}
-        {state.status==='ready'&&!state.rows.length&&<p role="status"><Trans id="No matching long-form stories were returned.">No matching long-form stories were returned.</Trans></p>}
-        {pending&&<div className="flex flex-wrap items-center gap-3" role="status"><Trans id="Opening story…">Opening story…</Trans><strong>{pending.title}</strong><button className="tsugi-read-action" onClick={cancelPlayback}><Trans id="Cancel">Cancel</Trans></button></div>}
-        {failed&&<div className="space-y-2" role="alert"><p><Trans id="A playable video with picture and sound was not available.">A playable video with picture and sound was not available.</Trans> {failed.title}</p><button type="button" className="tsugi-read-action" onClick={()=>window.open(storyUrl(failed.id),'_blank','noopener')}><Trans id="Open on YouTube">Open on YouTube</Trans></button></div>}
-        {rows(state.rows)}
-      </section>
+    <div ref={contentRef} className="tsugi-reading-content">
+      <StoriesHub state={state} history={history.rows} saved={library.rows} pending={pending} failed={failed}
+        historyFailed={history.failed} libraryFailed={library.failed}
+        onRefresh={category=>void catalogue.refresh(category)} onCancelDiscovery={()=>catalogue.cancel()}
+        onCancelPlayback={cancelPlayback} onPlay={(story,startMs)=>void play(story,startMs)}
+        onSave={saveStory} onOpenSettings={()=>actions?.openSettings()}/>
     </div>
   </main>;
 }

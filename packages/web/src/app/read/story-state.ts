@@ -115,3 +115,26 @@ export class StoryCatalogue {
     }
   }
 }
+
+export const STORIES_LIBRARY_KEY = 'tsugi-ai-stories-library-v1';
+/** A separate, bounded store of explicitly saved public video metadata. */
+export function parseStoryLibrary(raw: string | null): Story[] {
+  if (raw === null) return [];
+  if (raw.length > MAX_HISTORY_BYTES || new TextEncoder().encode(raw).length > MAX_HISTORY_BYTES) throw Error('invalid-story-library');
+  const root = record(JSON.parse(raw));
+  if (root.version !== 1 || !Array.isArray(root.rows) || root.rows.length > MAX_HISTORY) throw Error('invalid-story-library');
+  const rows = root.rows.map(story);
+  if (new Set(rows.map(row => row.id)).size !== rows.length) throw Error('invalid-story-library');
+  return rows;
+}
+export function setStorySaved(store: Store, active: Story, saved: boolean): Story[] {
+  const rows = parseStoryLibrary(store.getItem(STORIES_LIBRARY_KEY));
+  if (!readStoriesEnabled(store)) return rows;
+  const item = story(active);
+  const updated = saved ? [item, ...rows.filter(row => row.id !== item.id)] : rows.filter(row => row.id !== item.id);
+  const raw = JSON.stringify({version: 1, rows: updated});
+  parseStoryLibrary(raw);
+  store.setItem(STORIES_LIBRARY_KEY, raw);
+  if (store.getItem(STORIES_LIBRARY_KEY) !== raw) throw Error('story-library-write');
+  return updated;
+}
