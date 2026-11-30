@@ -51,13 +51,13 @@ function StoryCard({ story, checkpoint, saved, disabled, onPlay, onSave }: {stor
       </button>
       <button type="button" className="tsugi-story-save" disabled={disabled} aria-pressed={saved} aria-label={t({ id: 'Save story', message: 'Save story' })} aria-describedby={headingId} title={saved ? t({ id: 'Remove from library', message: 'Remove from library' }) : t({ id: 'Save to library', message: 'Save to library' })} onClick={onSave}>{saved ? <BrushCheck aria-hidden/> : <BrushBookmark aria-hidden/>}</button>
     </div>
-    <div className="tsugi-story-card-copy"><h3 id={headingId}>{story.title}</h3><p>{story.creator} · <Trans id="YouTube">YouTube</Trans></p>{checkpoint && <StoryProgress checkpoint={checkpoint}/>}</div>
+    <div className="tsugi-story-card-copy"><h3 id={headingId} title={story.title}>{story.title}</h3><p>{story.creator} · <Trans id="YouTube">YouTube</Trans></p>{checkpoint && <StoryProgress checkpoint={checkpoint}/>}</div>
   </article>;
 }
 function ResumeCard({ story, disabled, onPlay }: {story: StoryCheckpoint; disabled: boolean; onPlay(): void}) {
   const headingId = React.useId();
   return <article className="tsugi-story-resume-card">
-    <StoryThumbnail key={story.id} story={story}/><div className="tsugi-story-resume-copy"><span className="yomi-eyebrow"><Trans id="YouTube">YouTube</Trans></span><h3 id={headingId}>{story.title}</h3><StoryProgress checkpoint={story}/><small>{storyTime((story.durationMs-story.positionMs)/1000)} <Trans id="remaining">remaining</Trans></small></div>
+    <StoryThumbnail key={story.id} story={story}/><div className="tsugi-story-resume-copy"><span className="yomi-eyebrow"><Trans id="YouTube">YouTube</Trans></span><h3 id={headingId} title={story.title}>{story.title}</h3><StoryProgress checkpoint={story}/><small>{storyTime((story.durationMs-story.positionMs)/1000)} <Trans id="remaining">remaining</Trans></small></div>
     <button className="tsugi-read-action" type="button" disabled={disabled} onClick={onPlay} aria-label={t({ id: 'Resume', message: 'Resume' })} aria-describedby={headingId}><BrushPlay aria-hidden/></button>
   </article>;
 }
@@ -94,11 +94,11 @@ export function StoriesHub({state, history, saved, pending, failed, historyFaile
   return <div className="tsugi-stories-hub" data-story-view={view}>
     <header className="tsugi-story-top"><div className="tsugi-story-breadcrumb"><span><Trans id="Reader">Reader</Trans> / </span><h1><Trans id="AI Slop Stories">AI Slop Stories</Trans></h1></div>
       <div className="tsugi-story-top-actions"><label className="tsugi-reading-global"><BrushSearch aria-hidden/><input type="search" value={query} disabled={disabled} onChange={event=>{if(view==='overview')setView('discover');setQuery(event.target.value);}} placeholder={t({ id: 'Filter stories', message: 'Filter stories' })} aria-label={t({ id: 'Filter stories', message: 'Filter stories' })}/></label>
-      <button type="button" className="tsugi-read-action tsugi-series-primary" disabled={disabled} onClick={()=>{setView('discover');onRefresh(state.category);}}><BrushRefresh aria-hidden/><Trans id="Refresh">Refresh</Trans></button></div>
+      <button type="button" className="tsugi-read-action tsugi-series-primary" disabled={disabled} onClick={()=>{if(view!=='discover')navigate('discover');onRefresh(state.category);}}><BrushRefresh aria-hidden/><Trans id="Refresh">Refresh</Trans></button></div>
     </header>
     <nav className="tsugi-story-tabs" aria-label={t({ id: 'Story sections', message: 'Story sections' })}>{tabs.map(tab=><button type="button" key={tab.id} aria-current={view===tab.id?'page':undefined} disabled={disabled} onClick={()=>navigate(tab.id)}>{tab.label}</button>)}<button type="button" disabled={disabled} onClick={onOpenSettings}><Trans id="Settings">Settings</Trans></button><span><Trans id="YouTube">YouTube</Trans> · <Trans id="1–10 hours">1–10 hours</Trans></span></nav>
     {historyFailed && <p role="alert" className="tsugi-read-error"><Trans id="Story history could not be confirmed. Existing saved data has not been replaced.">Story history could not be confirmed. Existing saved data has not been replaced.</Trans></p>}
-    {libraryFailed && <p role="alert" className="tsugi-read-error"><Trans id="Story library could not be confirmed. Existing saved data has not been replaced.">Story library could not be confirmed. Existing saved data has not been replaced.</Trans></p>}
+    {libraryFailed && <p role="alert" className="tsugi-read-error"><Trans id="Story library could not be confirmed. Try again.">Story library could not be confirmed. Try again.</Trans></p>}
     {pending && <div className="tsugi-story-notice" role="status"><Trans id="Opening story…">Opening story…</Trans> <strong>{pending.title}</strong><button type="button" className="tsugi-read-action" onClick={onCancelPlayback}><Trans id="Cancel">Cancel</Trans></button></div>}
     {failed && <div className="tsugi-story-notice" role="alert"><p><Trans id="A playable video with picture and sound was not available.">A playable video with picture and sound was not available.</Trans> {failed.title}</p><button type="button" className="tsugi-read-action" onClick={()=>window.open('https://www.youtube.com/watch?v='+failed.id,'_blank','noopener')}><Trans id="Open on YouTube">Open on YouTube</Trans></button></div>}
     {view==='overview' ? <>

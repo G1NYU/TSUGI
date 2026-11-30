@@ -123,6 +123,9 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     };
     await assertThemeSurfaces();
     await countCards(discover,6);
+    const longTitle=discover.locator('[data-story-id="abcdefghijp"] h3');
+    assert.equal(await longTitle.getAttribute('title'),await longTitle.innerText(),'clamped heading retains full original title');
+    assert.equal(await longTitle.evaluate(el=>getComputedStyle(el).webkitLineClamp),'3');
     const search=stories.getByRole('searchbox',{name:'Filter stories',exact:true});
     await page.keyboard.press('Control+k');
     assert.equal(await search.evaluate(el=>document.activeElement===el),true);
@@ -154,9 +157,11 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     for(const width of [900,440]){
       await page.setViewportSize({width,height:650});
       await assertThemeSurfaces();
+      if(width===440)assert.equal(await themeButtons.first().locator('..').evaluate(el=>getComputedStyle(el).overflowX),'auto');
       for(const layout of ['List','Compact','Cards']){
         await discover.getByRole('button',{name:layout,exact:true}).click();
         assert.equal(await discover.locator('.tsugi-story-grid').getAttribute('data-layout'),layout.toLowerCase());
+        assert.equal(await longTitle.evaluate(el=>getComputedStyle(el).webkitLineClamp),layout==='List'?'none':'3');
         await assertContained();
       }
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-'+width+'.png'),animations:'disabled'});

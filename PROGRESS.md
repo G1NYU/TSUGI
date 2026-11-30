@@ -1,3 +1,9 @@
+### 2026-11-30 — HTML Stories redesign integrated for review
+
+- [x] Exact uploaded design reference inspected; eight original illustrations matched to Git asset blobs. Shared shell, actual native video, opt-in and 1–10 hour bounds preserved.
+- [x] Integrated overview, discover, saved library, history, search/filter/sort, card/list/compact, settings handoff and exact resume. `5c9006a` plus final polish. 50 isolated state assertions and 45 React/Chromium fixture checks passed; exact tested hub/CSS and state hashes recorded in HANDOFF.md.
+- [ ] Full React 19 app lint/typecheck/build/browser/native CI and actual application screenshots require authorized branch update. No prototype-only controls, demo records or audio-only video substitutes. Live playback, P2.1/P2.2/P2.4 and P3 remain open. No package/release change.
+
 ### 2026-11-30 — Green Stories source gate / P3 theme repair prepared
 
 - [x] Stories source `dfc54ef`: [Unified Windows CI 46363010135](https://github.com/G1NYU/TSUGI/actions/runs/46363010135) native, web and browser checks passed. No package or live provider probe.
