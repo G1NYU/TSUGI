@@ -1,10 +1,11 @@
 //! Research-only, bounded diagnostic standard streams. Child gets precisely
 //! stdin/stdout/stderr pipe ends; parent ends are explicitly non-inheritable.
-//! Original native control verifies an extra inheritable handle is excluded.
+//! Parent attests actual inherited objects before any child code resumes.
 use super::*;
 use std::{io::{Read,Write},thread};
 use windows_sys::Win32::{
-    Foundation::{GetHandleInformation,SetHandleInformation,HANDLE_FLAG_INHERIT,ERROR_INVALID_HANDLE},
+    Foundation::{GetHandleInformation,SetHandleInformation,HANDLE_FLAG_INHERIT,ERROR_INVALID_HANDLE,
+        DuplicateHandle,CompareObjectHandles,DUPLICATE_SAME_ACCESS},
     System::Pipes::CreatePipe,
 };
 
@@ -63,6 +64,51 @@ impl Pipes{
     }
 }
 
+// The trusted parent checks the suspended process's actual handle table.
+// Never make the confined child reference a deliberately invalid handle:
+// strict handle mitigation can terminate it with STATUS_INVALID_HANDLE.
+fn duplicate_from(process:HANDLE,raw:HANDLE)->Result<Option<OwnedHandle>>{
+    let mut copy=null_mut();
+    let ok=unsafe{DuplicateHandle(process,raw,GetCurrentProcess(),&mut copy,0,0,DUPLICATE_SAME_ACCESS)};
+    if ok==0{
+        let error=unsafe{GetLastError()};
+        if error==ERROR_INVALID_HANDLE{return Ok(None);}
+        eprintln!("AppContainer pipe handle inspection Win32 {error}");
+        return Err("sandbox-pipe-inspect");
+    }
+    if copy.is_null(){return Err("sandbox-pipe-inspect-null");}
+    Ok(Some(unsafe{OwnedHandle::from_raw_handle(copy)}))
+}
+fn attest_handles(process:HANDLE,handles:&[HANDLE;3],omitted:Option<HANDLE>)->Result<()>{
+    let mut flags=0u32;
+    let ok=unsafe{Threading::GetProcessMitigationPolicy(process,Threading::ProcessStrictHandleCheckPolicy,
+        (&mut flags as *mut u32).cast(),size_of::<u32>())};
+    if ok!=0{println!("Suspended child strict handle check enabled: {}",flags&1!=0);}
+    else{eprintln!("Strict handle policy query Win32 {}",unsafe{GetLastError()});}
+    // Positive controls: each exact listed value must identify the same
+    // kernel object, not merely some handle allocated at that number.
+    for &raw in handles{
+        let copy=duplicate_from(process,raw)?.ok_or("sandbox-pipe-missing-inherited")?;
+        if unsafe{CompareObjectHandles(raw,copy.as_raw_handle())}==0{
+            return Err("sandbox-pipe-inherited-object");
+        }
+    }
+    if let Some(raw)=omitted{
+        if let Some(copy)=duplicate_from(process,raw)?{
+            if unsafe{CompareObjectHandles(raw,copy.as_raw_handle())}!=0{
+                return Err("sandbox-pipe-ambient-inherited");
+            }
+            // Inheritance preserves the handle value; a different object
+            // at that value is not an inherited reference to the sentinel.
+            println!("Omitted handle value refers to a different kernel object");
+        }else{
+            println!("Omitted inheritable handle absent from suspended child");
+        }
+    }
+    println!("PASS exact listed pipe object identities in suspended child");
+    Ok(())
+}
+
 pub(super) struct Capture{pub(super) exit:u32,pub(super) stdout:Vec<u8>,pub(super) stderr:Vec<u8>}
 fn collect(input:fs::File)->Result<Vec<u8>>{
     let mut bytes=Vec::new();
@@ -71,11 +117,13 @@ fn collect(input:fs::File)->Result<Vec<u8>>{
     Ok(bytes)
 }
 pub(super) fn capture(exe:&Path,dir:&Path,args:&[&std::ffi::OsStr],
-    profile:&Profile,sid:&str,cache:Option<&Path>)->Result<Capture>{
+    profile:&Profile,sid:&str,cache:Option<&Path>,omitted:Option<HANDLE>)->Result<Capture>{
     let pipes=Pipes::new()?;
     let handles=pipes.child_handles();
     let job=super::super::probe::Job::new()?;
     let process=launch_command(exe,dir,args,profile,ConsoleMode::Detached,cache,Some(&handles))?;
+    verify_container(process.process.as_raw_handle(),sid)?;
+    attest_handles(process.process.as_raw_handle(),&handles,omitted)?;
     let (input,stdout,stderr)=pipes.into_parent();
     // Diagnostics are fixed code, require EOF, and accept no caller input.
     drop(input);
@@ -92,15 +140,11 @@ pub(super) fn capture(exe:&Path,dir:&Path,args:&[&std::ffi::OsStr],
 }
 
 pub(super) fn child(args:&[std::ffi::OsString])->i32{
-    if args.len()!=2{return 81;}
+    if args.len()!=1{return 81;}
     let Some(sid)=args[0].to_str()else{return 82;};
     if verify_container(unsafe{GetCurrentProcess()},sid).is_err(){return 83;}
-    let Some(raw)=args[1].to_str().and_then(|s|s.parse::<usize>().ok()).filter(|v|*v!=0)else{return 84;};
-    let mut flags=0u32;
-    // Fail closed if the numeric value is valid (even if reused for another
-    // object), rather than assuming the omitted handle was not inherited.
-    if unsafe{GetHandleInformation(raw as HANDLE,&mut flags)}!=0||
-        unsafe{GetLastError()}!=ERROR_INVALID_HANDLE{return 85;}
+    // Only valid stdio operations happen in the child; the parent already
+    // attested the three inherited and the omitted sentinel objects.
     let mut byte=[0u8;1];
     if !matches!(io::stdin().read(&mut byte),Ok(0)){return 86;}
     if io::stdout().write_all(b"synthetic stdout").and_then(|_|io::stdout().flush()).is_err(){return 87;}
@@ -111,16 +155,14 @@ pub(super) fn native_control(dir:&Path,profile:&Profile,sid:&str)->Result<()>{
     let exe=dir.join("synthetic-pipe-probe.exe");
     stage(&env::current_exe().map_err(|_|"sandbox-self")?,&exe)?;
     // Both ends are inheritable, but neither is in the explicit handle
-    // list. The child must find the specific sentinel handle invalid.
+    // list. The parent checks the actual suspended child handle table.
     let (sentinel,_unused)=pipe_pair()?;
     if !inheritable(sentinel.as_raw_handle())?{return Err("sandbox-pipe-sentinel-control");}
-    let raw=(sentinel.as_raw_handle() as usize).to_string();
-    let args=[exe.as_os_str(),std::ffi::OsStr::new("--sandbox-pipe-child"),
-        std::ffi::OsStr::new(sid),std::ffi::OsStr::new(&raw)];
-    let result=capture(&exe,dir,&args,profile,sid,None)?;
+    let args=[exe.as_os_str(),std::ffi::OsStr::new("--sandbox-pipe-child"),std::ffi::OsStr::new(sid)];
+    let result=capture(&exe,dir,&args,profile,sid,None,Some(sentinel.as_raw_handle()))?;
     if !inheritable(sentinel.as_raw_handle())?{return Err("sandbox-pipe-sentinel-control");}
     println!("Native exact standard-handle fixture exit {}",result.exit);
-    if result.exit!=53||result.stdout!=b"synthetic stdout"||result.stderr!=b"synthetic stderr"{
+    if result.exit!=53||result.stdout.as_slice()!=b"synthetic stdout"||result.stderr.as_slice()!=b"synthetic stderr"{
         return Err("sandbox-pipe-allowlist");
     }
     println!("PASS isolated stdin EOF, stdout, stderr and omitted inheritable handle");

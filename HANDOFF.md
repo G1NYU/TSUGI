@@ -1,3 +1,7 @@
+### 2026-11-30 — Strict-handle diagnostic repair
+
+[CI 46416171292](https://github.com/G1NYU/TSUGI/actions/runs/46416171292) passed compilation and original native isolation, but the pipe child exited 0xC0000008 at the omitted-handle control. Move object-identity attestation to the trusted parent while suspended; query strict handle mitigation without modifying it, compare three positive pipe objects and omitted synthetic sentinel, then exercise only valid stdio inside the child. No relaxation of isolation or production change. Deno version/fixed script not reached; rerun required. See docs/nuvio-plugins.md.
+
 ### 2026-11-30 — Confined Deno compiled; startup diagnostics required
 
 [Windows 46415583582](https://github.com/G1NYU/TSUGI/actions/runs/46415583582) passed native compilation/isolation again and pinned Deno fetch; confined Deno exit 1 (not a JS fixture stage). Add exact three-pipe handle allowlist, native omitted-handle control, bounded scrubbed stdout/stderr and confined --version vs same script. No permission relaxation, new dependency version, production execution, package or release. Windows acceptance pending. Local Node validated exact prior Deno script blob syntax and 12 simulated outcomes, not actual OS/runtime isolation.

@@ -580,12 +580,12 @@ pub fn deno_diagnostics(runtime:&Path)->Result<()>{
     // Attest the exact handle allowlist with original native code first.
     pipe_fixture::native_control(&roots.accessible,&profile,&sid)?;
     let version_arg=std::ffi::OsStr::new("--version");
-    let version=pipe_fixture::capture(&exe,&roots.accessible,&[exe.as_os_str(),version_arg],&profile,&sid,Some(&cache))?;
+    let version=pipe_fixture::capture(&exe,&roots.accessible,&[exe.as_os_str(),version_arg],&profile,&sid,Some(&cache),None)?;
     pipe_fixture::report("version",&version,&roots,runtime);
     if version.exit!=0||!version.stdout.starts_with(b"deno 2.9.8"){
         return Err("sandbox-deno-version");
     }
-    let result=pipe_fixture::capture(&exe,&roots.accessible,&borrowed,&profile,&sid,Some(&cache));
+    let result=pipe_fixture::capture(&exe,&roots.accessible,&borrowed,&profile,&sid,Some(&cache),None);
     listener_empty(&listener)?;
     listener_control(&listener,&address)?;
     verify_no_loopback_exemption(profile.sid)?;
