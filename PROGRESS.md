@@ -1,3 +1,9 @@
+### 2026-11-30 — Test-package checkpoint
+
+- [x] [46385559844](https://github.com/G1NYU/TSUGI/actions/runs/46385559844), `36c9f2e`: complete cumulative native and web/browser gates passed, including 318 native tests, synthetic worker and WebView2 cache preservation.
+- [x] [Preview 15360877945](https://github.com/G1NYU/TSUGI/actions/runs/46385559844/artifacts/15360877945): verified 236 unique PNGs, matching SHA-256 and ZIP CRC; six contact sheets screened, two automatic tracker captures inspected full size.
+- [ ] Windows test installer and portable archive: trigger existing packaging gate without changing validated runtime source or publication approval. Verify package-specific native/media checks, installer both install modes and round-trip identity. No stable release. P2.1 production isolation/integration and P3 real Windows/provider tests remain open.
+
 ### 2026-11-30 — Source compilation green; isolation research separated
 
 - [x] Corrected Windows job 141732082386: 318 native tests, 15 actual Deno worker scenarios, WebView2 cache passed.

@@ -22,7 +22,8 @@ on:
   # Manual dispatch requires the workflow to be available on the default branch.
   # For a feature-branch test installer, the existing [package tsugi] push
   # marker enables packaging without invoking the separate publication workflow.
-  # Home/Anime test candidate requested after source validation run 46249217148 passed.
+  # P1 and P2.2–P2.4 test candidate: cumulative source gate 46385559844 passed.
+  # This comment records the approved test-package checkpoint; job logic is unchanged.
   workflow_dispatch:
 
 permissions:
