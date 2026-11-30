@@ -13,13 +13,15 @@ use std::{
 };
 use windows_sys::Win32::{
     Foundation::{GetLastError,LocalFree,ERROR_INSUFFICIENT_BUFFER,HANDLE,WAIT_OBJECT_0},
+    NetworkManagement::WindowsFirewall::NetworkIsolationGetAppContainerConfig,
     Security::{
         self,Authorization::{ConvertSidToStringSidW,ConvertStringSecurityDescriptorToSecurityDescriptorW},
         Isolation::{CreateAppContainerProfile,DeleteAppContainerProfile},
-        SECURITY_ATTRIBUTES,SECURITY_CAPABILITIES,PSID,TOKEN_USER,TOKEN_APPCONTAINER_INFORMATION,
+        SECURITY_ATTRIBUTES,SECURITY_CAPABILITIES,PSID,SID_AND_ATTRIBUTES,TOKEN_USER,TOKEN_APPCONTAINER_INFORMATION,
         TOKEN_QUERY,TokenUser,TokenIsAppContainer,TokenAppContainerSid,TokenCapabilities,
     },
     Storage::FileSystem::CreateDirectoryW,
+    System::Memory::{GetProcessHeap,HeapFree},
     System::Threading::{
         self,CreateProcessW,GetCurrentProcess,OpenProcessToken,GetExitCodeProcess,ResumeThread,
         InitializeProcThreadAttributeList,UpdateProcThreadAttribute,DeleteProcThreadAttributeList,
@@ -86,6 +88,40 @@ fn verify_container(process:HANDLE,expected:&str)->Result<()>{
         sid_text(unsafe{(*sid.as_ptr().cast::<TOKEN_APPCONTAINER_INFORMATION>()).TokenAppContainer})?!=expected{
         return Err("sandbox-token-sid");
     }
+    Ok(())
+}
+
+// Windows owns the returned array and each SID allocation. The documented
+// API contract frees each SID and then the array with the process heap.
+// This is read-only; never add an exemption or enumerate SIDs into logs.
+struct LoopbackList { entries:*mut SID_AND_ATTRIBUTES,count:u32 }
+impl Drop for LoopbackList {
+    fn drop(&mut self){
+        if self.entries.is_null(){return;}
+        let heap=unsafe{GetProcessHeap()};
+        if heap.is_null(){return;}
+        for index in 0..self.count as usize{
+            let sid=unsafe{(*self.entries.add(index)).Sid};
+            if !sid.is_null(){unsafe{HeapFree(heap,0,sid.cast());}}
+        }
+        unsafe{HeapFree(heap,0,self.entries.cast());}
+    }
+}
+fn verify_no_loopback_exemption(expected:PSID)->Result<()>{
+    if expected.is_null()||unsafe{Security::IsValidSid(expected)}==0{return Err("sandbox-loopback-sid");}
+    let mut list=LoopbackList{entries:null_mut(),count:0};
+    let status=unsafe{NetworkIsolationGetAppContainerConfig(&mut list.count,&mut list.entries)};
+    if status!=0{
+        eprintln!("AppContainer read-only loopback policy status {status}");
+        return Err("sandbox-loopback-policy");
+    }
+    if list.entries.is_null()&&list.count!=0{return Err("sandbox-loopback-policy-list");}
+    for index in 0..list.count as usize{
+        let sid=unsafe{(*list.entries.add(index)).Sid};
+        if sid.is_null()||unsafe{Security::IsValidSid(sid)}==0{return Err("sandbox-loopback-policy-sid");}
+        if unsafe{Security::EqualSid(expected,sid)}!=0{return Err("sandbox-loopback-exemption-present");}
+    }
+    println!("PASS exact AppContainer SID absent from Windows loopback exemption list");
     Ok(())
 }
 
@@ -262,14 +298,21 @@ pub fn child(args:&[std::ffi::OsString])->i32{
             _=>102,
         },
     };
-    if network_failure!=0{return network_failure;}
-    // The unique container has no loopback exemption. Prove a real refused
-    // connection to the parent's known listening loopback socket.
+    if network_failure==97{return 97;}
+    // Independently establish child-process refusal even if the socket
+    // reports a timeout. A timeout by itself still proves nothing.
     let Ok(exe)=env::current_exe()else{return 98;};
-    if let Ok(mut process)=std::process::Command::new(exe).arg("--sandbox-unexpected-child").spawn(){
-        let _=process.kill();let _=process.wait();return 99;
+    match std::process::Command::new(exe).arg("--sandbox-unexpected-child").spawn(){
+        Ok(mut process)=>{let _=process.kill();let _=process.wait();return 99;}
+        Err(error) if matches!(error.raw_os_error(),Some(5|367))||error.kind()==io::ErrorKind::PermissionDenied=>{},
+        Err(error)=>return match error.raw_os_error(){
+            Some(code) if (1..=65535).contains(&code)=>200000+code,
+            _=>103,
+        },
     }
-    0
+    // 0 means explicit socket/child refusal; a timeout code now also
+    // establishes the earlier token/file checks and explicit child refusal.
+    network_failure
 }
 
 pub fn run()->Result<()>{run_inner(None)}
@@ -345,9 +388,11 @@ fn listener_control(listener:&TcpListener,address:&std::net::SocketAddr)->Result
 fn report_network_stage(code:u32){
     match code{
         97=>eprintln!("FAIL native confined loopback connected"),
-        101=>eprintln!("INCONCLUSIVE native confined loopback timed out without OS error"),
+        101=>eprintln!("Native confined loopback timed out without OS error; child creation explicitly denied"),
         102=>eprintln!("INCONCLUSIVE native confined loopback failed without a raw OS error"),
-        100001..=165535=>eprintln!("INCONCLUSIVE native confined loopback OS error {}",code-100000),
+        103=>eprintln!("INCONCLUSIVE native child creation failure without explicit denial"),
+        100001..=165535=>eprintln!("Native confined loopback OS error {}; child creation explicitly denied",code-100000),
+        200001..=265535=>eprintln!("INCONCLUSIVE native child creation OS error {}",code-200000),
         _=>{},
     }
 }
@@ -356,6 +401,7 @@ fn run_inner(control:Option<&Path>)->Result<()>{
     let stamp=SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_|"sandbox-clock")?.as_nanos();
     let tag=format!("{}-{stamp}",std::process::id());
     let mut profile=Profile::new(&format!("Tsugi.Nuvio.Probe.{tag}"))?;
+    verify_no_loopback_exemption(profile.sid)?;
     let user=current_user()?;
     let sid=sid_text(profile.sid)?;
     let accessible=env::temp_dir().join(format!("tsugi-nuvio-ac-{tag}"));
@@ -397,6 +443,7 @@ fn run_inner(control:Option<&Path>)->Result<()>{
                 Err(stage)=>eprintln!("AppContainer {} kernel control refusal {stage}",mode.label()),
             }
             listener_control(&listener,&address)?;
+            verify_no_loopback_exemption(profile.sid)?;
             let full=run_contained(&exe,&roots.accessible,&private,&allowed,address.port(),&profile,&sid,mode);
             match full {
                 Ok(code)=>{
@@ -407,11 +454,19 @@ fn run_inner(control:Option<&Path>)->Result<()>{
             }
             listener_empty(&listener)?;
             listener_control(&listener,&address)?;
+            verify_no_loopback_exemption(profile.sid)?;
             println!("PASS {} ordinary listener control before and after confined attempt",mode.label());
-            // Both positive launch and all original security predicates must
-            // pass in the same mode. Never count a partial or ordinary run.
+            // Explicit access denial is one accepted outcome. A firewall may
+            // silently drop the handshake instead: accept that observation
+            // only together with the exact no-capability token, absence of
+            // a loopback exemption before/after, positive parent controls,
+            // no accepted peer, and explicit child-process denial. Never
+            // accept a generic refusal/timeout from another stage.
             if matches!(minimal,Ok(53))&&matches!(full,Ok(0)){
-                println!("PASS AppContainer {} launch and full denial fixture",mode.label());
+                println!("PASS AppContainer {} launch and explicit native denial fixture",mode.label());
+                passed=true;
+            }else if matches!(minimal,Ok(53))&&matches!(full,Ok(101|110060)){
+                println!("PASS AppContainer {} policy-attested blocked loopback and explicit child denial fixture (timeout, not WSAEACCES)",mode.label());
                 passed=true;
             }
             if fs::read(&private).ok().as_deref()!=Some(SENTINEL){return Err("sandbox-private-modified");}
@@ -423,6 +478,7 @@ fn run_inner(control:Option<&Path>)->Result<()>{
         report_network_stage(code);
         listener_empty(&listener)?;
         listener_control(&listener,&address)?;
+        verify_no_loopback_exemption(profile.sid)?;
         if code!=0{eprintln!("AppContainer native fixture stage {code} ({code:#010x})");return Err("sandbox-child-refused");}
     }
     if fs::read(&private).ok().as_deref()!=Some(SENTINEL){return Err("sandbox-private-modified");}
