@@ -17,3 +17,7 @@ Status: compatibility verified from source, native repository execution **not im
 5. Test benign fixtures, malformed and oversized manifests, runaway scripts, attempted local access, stale results, profile switching, invalid media/headers and cancellation. Verify Windows portability, native stream selection and live compatible repository support before marking P2.1 complete. CloudStream compatibility remains separately unimplemented.
 
 This is an implementation design decision, not a claim of existing support.
+
+## P2.1a implementation checkpoint
+
+Detached code `701123545210983e27eded56a652d9f50e415f31` and `102dfe9ffbe4f42d83c2465489103241bc62c53d` classify native Nuvio and CloudStream repository shapes only on failed Stremio manifest parsing, under the existing 512 KiB limit. No repository URLs, scraper files or external lists are followed, no execution, and no new install endpoint. Fixed error codes survive the native-to-web bridge and show a useful message in manual review, setup and account import. Unsupported-runtime rows are nonretryable until separately supported; transient network failures still retry. Regression fixtures cover known shapes, ambiguous/malformed documents and valid Stremio with unknown extension properties. This is format discrimination, not full repository validation or plugin support. Tests prepared; native and browser checks require CI. Next actual feature gate remains isolated worker and compatible host APIs; do not present a fake install section.

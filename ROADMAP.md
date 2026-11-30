@@ -17,9 +17,12 @@ Maintainer supplied the annotated installed screenshots and explicitly prioritiz
 
 **Validation checkpoint:** approved P1.1–P1.7 code pushed at [076a9e9](https://github.com/G1NYU/TSUGI/commit/076a9e982c73c8d0434a0701c6510a100d72f28e). [Run 46353448531](https://github.com/G1NYU/TSUGI/actions/runs/46353448531): web typecheck, lint, regressions and standalone production build passed; Windows native job passed; browser smoke failed at the alternating episode-row assertion. Original shared action capsule rule matched non-selected episode rows. Isolated Chromium reproduction and repair passed; exact review candidate `3b589398a90f427f74ee3404c74835a3ec556390` includes selector exclusions, stronger row regression test and cat mascot. Full browser rerun still required after approval. Do not mark P1.8/P1.9 complete or package.
 
+**Follow-up validation:** `07b1574b138ef9b5eb3e4872eccd6cdde3cf1a13` pushed, with episode list preserved and listening cat. [CI 46354242261](https://github.com/G1NYU/TSUGI/actions/runs/46354242261): Windows-check success; web typecheck/lint/regression/build passed; browser smoke failure at checkpoint. No installer changes; visual acceptance remains open.
+
 ### P2 — Remaining requested work in order
 - [ ] P2.1 Nuvio repository compatibility: inspect nuvioplugins.com, NuvioDesktop/NuvioTV plugin execution and repository schema, and TSUGI's actual Nuvio import/stream runtime. Distinguish Stremio manifests from executable Nuvio or CloudStream plugins. Expose a dedicated Nuvio plugin/repository section only after compatible execution, validation, isolation and permission model are established; never install unsupported code through the Stremio manifest flow.
-- [ ] P2.2 N1 / G5 YouTube startup and track transitions; pending reviewed candidate must be reconciled with the UI branch before push.
+  - [ ] P2.1a Repository-format detection and precise unsupported-runtime feedback/retry boundary prepared (7011235, 102dfe9); source review only, not execution support.
+- [ ] P2.2 N1 / G5 YouTube startup and track transitions; reviewed six-file candidate reconciled conflict-free into 3349e42; approval and full CI pending. Cold-start measurement remains open.
 - [ ] P2.3 N2 / D1 AI Slop Stories, disabled by default; no entry or requests without opt-in; long-form transport and resume.
 - [ ] P2.4 N3 / G2 automatic Reader tracking, using AnymeX reference and existing explicit account/title binding; monotonic verified remote writes and durable retry queue.
 - [ ] P3 Final cohesive visual and functional regression review; physical acceptance separate from fixture tests. Package only when requested.
