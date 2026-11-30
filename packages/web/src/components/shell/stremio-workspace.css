@@ -395,6 +395,8 @@
 .tsugi-watch-episode-count small{font-size:13px;font-weight:500;color:var(--tsugi-muted);margin-inline-start:3px}
 .tsugi-watch-detail .tsugi-watch-episode-list{gap:6px}
 .tsugi-watch-detail .tsugi-watch-episode{padding:10px 12px;gap:16px;min-width:0;border:0;border-radius:6px;background:color-mix(in srgb,var(--tsugi-surface) 72%,var(--tsugi-canvas));box-shadow:none}
+/* Explicit row geometry takes precedence over the generic desktop control radius. */
+:root[data-host='desktop'] .tsugi-watch-detail .tsugi-watch-episode{border-radius:6px}
 .tsugi-watch-detail .tsugi-watch-episode:nth-child(even){background:var(--tsugi-surface)}
 .tsugi-watch-detail .tsugi-watch-episode:is(:hover,:focus-visible,[aria-current='true']){background:color-mix(in srgb,var(--tsugi-accent) 9%,var(--tsugi-surface));border:0}
 .tsugi-watch-detail .tsugi-watch-episode:is(:hover,:focus-visible) .tsugi-watch-episode-action,.tsugi-watch-detail .tsugi-watch-episode-action[data-completed]{color:var(--tsugi-accent)}
