@@ -74,7 +74,7 @@ pub(crate) fn parse_rows(bytes: &[u8]) -> Result<Value, &'static str> {
         if !item.is_object() { return Err("Invalid story catalogue response."); }
         if item["is_live"] == true || matches!(item["live_status"].as_str(), Some("is_live" | "is_upcoming" | "post_live")) { continue; }
         let Some(id) = item["id"].as_str().filter(|id| id.len() == 11 &&
-            id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, '-' | '_'))) else { continue; };
+            id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))) else { continue; };
         // A flat YouTube search result names its extractor in ie_key. Do not
         // turn another provider's identifier into a guessed YouTube video.
         if item["ie_key"].as_str() != Some("Youtube") { continue; }
