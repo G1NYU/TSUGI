@@ -641,10 +641,11 @@ pub fn deno_diagnostics(runtime:&Path)->Result<()>{
 
 // Research-only: fixed trusted duplex bootstrap and original synthetic
 // code sent only after token, handle identities and Job are established.
-// No real provider, downloaded code, credentials or media grants.
-pub(super) fn execute_confined_ipc(runtime:&Path,code:&str,revoke_on_reply:bool)->Result<super::probe::Outcome>{
+// Optional public IANA example GET; no media provider, downloaded code,
+// credentials or media grants.
+pub(super) fn execute_confined_ipc(runtime:&Path,code:&str,mode:super::probe::IpcMode)->Result<super::probe::Outcome>{
     validate_runtime(runtime)?;
-    let request=super::probe::ipc_request(code)?;
+    let request=super::probe::ipc_request(code,mode)?;
     let stamp=SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_|"sandbox-clock")?.as_nanos();
     let tag=format!("{}-{stamp}",std::process::id());
     let mut profile=Profile::new(&format!("Tsugi.Nuvio.DuplexProbe.{tag}"))?;
@@ -677,7 +678,7 @@ pub(super) fn execute_confined_ipc(runtime:&Path,code:&str,revoke_on_reply:bool)
     let duplex=pipe_fixture::spawn_duplex(&exe,&roots.accessible,&borrowed,&profile,&sid,&cache)?;
     let pipe_fixture::Duplex{process,job,input,output,stderr}=duplex;
     let errors=std::thread::spawn(move||pipe_fixture::collect(stderr));
-    let result=super::probe::supervise_ipc(super::probe::IpcProcess::Confined(process),job,input,output,request,revoke_on_reply);
+    let result=super::probe::supervise_ipc(super::probe::IpcProcess::Confined(process),job,input,output,request,mode);
     let error_bytes=errors.join().map_err(|_|"sandbox-ipc-stderr")??;
     if !error_bytes.is_empty(){println!("Confined synthetic duplex stderr {} bytes",error_bytes.len());}
     verify_no_loopback_exemption(profile.sid)?;

@@ -97,3 +97,8 @@ jobs:
         run: |
           & $env:TSUGI_DIAGNOSTIC_EXE --sandbox-ipc-diagnostics $env:TSUGI_CONFINED_DENO
           if ($LASTEXITCODE -ne 0) { throw 'Confined duplex worker acceptance not established' }
+      - name: Verify actual reviewed public HTTPS through confined broker
+        shell: pwsh
+        run: |
+          & $env:TSUGI_DIAGNOSTIC_EXE --sandbox-live-broker-diagnostics $env:TSUGI_CONFINED_DENO
+          if ($LASTEXITCODE -ne 0) { throw 'Confined live HTTPS broker acceptance not established' }

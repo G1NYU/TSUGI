@@ -36,6 +36,13 @@ fn main() {
         }
         return;
     }
+    if args.len()==2&&args[0].to_str()==Some("--sandbox-live-broker-diagnostics") {
+        if let Err(error)=probe::run_confined_live(std::path::Path::new(&args[1])){
+            eprintln!("Nuvio confined live broker diagnostic failed: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     if args.first().and_then(|a|a.to_str())==Some("--sandbox-pipe-child") {
         std::process::exit(nuvio_sandbox_fixture::pipe_child(&args[1..]));
     }
@@ -250,14 +257,16 @@ mod probe {
         }
     }
 
-    // Duplex evaluation is synthetic only. The successful response is the
-    // fixed local fixture; every other request passes through the actual
-    // reviewed broker. No live DNS/network success, provider data or code.
+    // Original hard-coded scripts only. Live mode authorizes the single
+    // public IANA example origin, never a downloaded script or media provider.
+    #[derive(Clone,Copy,PartialEq,Eq)]
+    pub(super) enum IpcMode { Synthetic, CancelDuringBroker, Live }
     pub(super) struct IpcRequest{identity:Invocation,permit:Permit,revoke:Revocation,start:Vec<u8>}
-    pub(super) fn ipc_request(code:&str)->Result<IpcRequest>{
+    pub(super) fn ipc_request(code:&str,mode:IpcMode)->Result<IpcRequest>{
         let identity=Invocation::new(1,"https://example.invalid/repo/manifest.json","synthetic-ipc","1",
             Target::new("603","movie",None,None)?)?;
-        let (review,revoke)=Review::from_native_review(identity.clone(),code,&["https://fixture.example.invalid"])?;
+        let origin=if mode==IpcMode::Live{"https://example.com"}else{"https://fixture.example.invalid"};
+        let (review,revoke)=Review::from_native_review(identity.clone(),code,&[origin])?;
         let permit=review.start(&identity,code.to_owned())?;
         let target=permit.target(&identity)?;
         let start=serde_json::to_vec(&json!({"version":1,"kind":"start","code":permit.source(&identity)?,
@@ -283,7 +292,7 @@ mod probe {
     }
 
     fn execute_ipc(runtime:&Path,root:&Path,bootstrap:&Path,code:&str)->Result<Outcome>{
-        let request=ipc_request(code)?;
+        let request=ipc_request(code,IpcMode::Synthetic)?;
         let mut command=Command::new(runtime);
         command.current_dir(root).env_clear().env("DENO_DIR",root.join("cache")).env("DENO_NO_UPDATE_CHECK","1")
             .env("TEMP",root).env("TMP",root)
@@ -300,20 +309,27 @@ mod probe {
         }
         let input=child.stdin.take().expect("piped stdin");
         let output=child.stdout.take().expect("piped stdout");
-        supervise_ipc(IpcProcess::Ordinary(child),job,input,output,request,false)
+        supervise_ipc(IpcProcess::Ordinary(child),job,input,output,request,IpcMode::Synthetic)
     }
 
-    // Shared bounded supervisor. This still handles original synthetic
-    // fixtures only; production network I/O must not block revocation.
+    // A single serial broker task owns the exact permit and protocol state.
+    // The supervisor stays responsive to revocation/deadline even while
+    // native HTTP/DNS is blocked. It kills/reaps before waiting for that
+    // task. This research entry point never evaluates downloaded code.
     pub(super) fn supervise_ipc<I:Write+Send+'static,O:Read+Send+'static>(mut child:IpcProcess,job:Job,
-        mut input:I,mut output:O,request:IpcRequest,revoke_on_reply:bool)->Result<Outcome>{
+        mut input:I,mut output:O,request:IpcRequest,mode:IpcMode)->Result<Outcome>{
         use aiostreams_desktop_core::stremio::nuvio_ipc::{self,Session,Step};
-        use std::sync::mpsc::{self,RecvTimeoutError,TrySendError};
+        use std::sync::mpsc::{self,RecvTimeoutError,TryRecvError};
         let IpcRequest{identity,mut permit,revoke,start}=request;
-        // One bounded mailbox in each direction. The supervisor never
-        // blocks on a child pipe write or read, even if a fixture misbehaves.
         let (outgoing,to_child)=mpsc::sync_channel::<Vec<u8>>(1);
         let (from_child,incoming)=mpsc::sync_channel(1);
+        let (to_broker,commands)=mpsc::sync_channel::<Vec<u8>>(1);
+        let (from_broker,responses)=mpsc::sync_channel::<Result<Step>>(1);
+        // Original deterministic cancellation control. The broker callback
+        // announces entry, then cannot return until the parent reaps the
+        // child and releases this barrier. No external timing assumption.
+        let (started_tx,started_rx)=mpsc::sync_channel::<()>(1);
+        let (release_tx,release_rx)=mpsc::sync_channel::<()>(1);
         let writer=thread::spawn(move||->Result<()>{
             for frame in to_child {nuvio_ipc::write_frame(&mut input,&frame)?;}
             Ok(())
@@ -325,40 +341,79 @@ mod probe {
                 if from_child.send(result).is_err()||end{break;}
             }
         });
-        let mut session=Session::new();
+        let broker=thread::spawn(move||{
+            let mut session=Session::new();
+            for frame in commands{
+                let step=session.handle(&frame,|url|{
+                    if mode!=IpcMode::Live&&url=="https://fixture.example.invalid/data" {
+                        permit.target(&identity)?;
+                        if mode==IpcMode::CancelDuringBroker{
+                            started_tx.send(()).map_err(|_|"ipc-test-barrier")?;
+                            release_rx.recv_timeout(Duration::from_secs(10)).map_err(|_|"ipc-test-barrier")?;
+                            // Revocation must discard the result before reply.
+                            permit.target(&identity)?;
+                        }
+                        Ok(b"synthetic broker body".to_vec())
+                    }else{
+                        let result=permit.get(&identity,url);
+                        if mode==IpcMode::Live{
+                            match &result{
+                                Ok(body)=>println!("Live restricted broker accepted {} bytes",body.len()),
+                                Err(error)=>println!("Live restricted broker refused: {error}"),
+                            }
+                        }
+                        result
+                    }
+                });
+                match step{
+                    Ok(Step::Reply(reply))=>{
+                        if from_broker.send(Ok(Step::Reply(reply))).is_err(){return;}
+                    },
+                    Ok(Step::Result(payload))=>{
+                        // Consume the exact permit on the broker task; final
+                        // publication still requires clean child exit/reap.
+                        let admitted=permit.admit(&identity,&payload).map(|_|Step::Result(payload));
+                        let _=from_broker.send(admitted);
+                        return;
+                    },
+                    Err(error)=>{let _=from_broker.send(Err(error));return;},
+                }
+            }
+        });
         let mut final_payload=None;
         let mut eof=false;
+        let mut busy=false;
+        let mut barrier_entered=false;
         let deadline=Instant::now()+WALL;
         let result=if outgoing.try_send(start).is_err(){Err("ipc-start")}else{loop{
             if revoke.is_revoked(){break Ok(Outcome::Revoked);}
             if Instant::now()>=deadline{break Ok(Outcome::Timeout);}
+            if mode==IpcMode::CancelDuringBroker{
+                match started_rx.try_recv(){
+                    Ok(()) if busy=>{barrier_entered=true;revoke.revoke();break Ok(Outcome::Revoked);},
+                    Ok(())=>break Err("ipc-test-barrier"),
+                    Err(TryRecvError::Empty)=>(),
+                    Err(TryRecvError::Disconnected)=>break Err("ipc-test-barrier"),
+                }
+            }
+            if busy{
+                match responses.try_recv(){
+                    Ok(Ok(Step::Reply(reply)))=>{
+                        busy=false;
+                        if outgoing.try_send(reply).is_err(){break Ok(Outcome::Refused);}
+                    },
+                    Ok(Ok(Step::Result(payload)))=>{busy=false;final_payload=Some(payload);},
+                    Ok(Err(_))|Err(TryRecvError::Disconnected)=>break Ok(Outcome::Refused),
+                    Err(TryRecvError::Empty)=>(),
+                }
+            }
             match incoming.recv_timeout(Duration::from_millis(20)){
                 Ok(Ok(Some(frame)))=>{
-                    let step=session.handle(&frame,|url|{
-                        if url=="https://fixture.example.invalid/data" {
-                            // Synthetic fixture only. Recheck review scope;
-                            // never make a real request to this reserved domain.
-                            permit.target(&identity)?;
-                            Ok(b"synthetic broker body".to_vec())
-                        }else{
-                            // The only other test URLs are unapproved or
-                            // forbidden; actual broker refuses before DNS.
-                            permit.get(&identity,url)
-                        }
-                    });
-                    match step{
-                        Ok(Step::Reply(reply))=>{
-                            // Original synthetic revocation test waits for an actual child
-                            // request, then revokes before releasing its broker response.
-                            if revoke_on_reply{revoke.revoke();break Ok(Outcome::Revoked);}
-                            match outgoing.try_send(reply){
-                                Ok(())=>(),
-                                Err(TrySendError::Full(_))|Err(TrySendError::Disconnected(_))=>break Ok(Outcome::Refused),
-                            }
-                        },
-                        Ok(Step::Result(payload))=>{final_payload=Some(payload);},
-                        Err(_)=>break Ok(Outcome::Refused),
-                    }
+                    // No second command before the first broker response,
+                    // and no frames after a final result.
+                    if busy||final_payload.is_some(){break Ok(Outcome::Refused);}
+                    if to_broker.try_send(frame).is_err(){break Ok(Outcome::Refused);}
+                    busy=true;
                 },
                 Ok(Ok(None))=>eof=true,
                 Ok(Err("ipc-frame-limit"))=>break Ok(Outcome::OutputLimit),
@@ -367,7 +422,7 @@ mod probe {
                 Err(RecvTimeoutError::Disconnected) if eof=>thread::sleep(Duration::from_millis(20)),
                 Err(RecvTimeoutError::Disconnected)=>break Ok(Outcome::Refused),
             }
-            if eof{
+            if eof&&!busy{
                 match child.try_success(){
                     Ok(Some(true))=>{
                         break Ok(match final_payload.take(){Some(bytes)=>Outcome::Success(bytes),None=>Outcome::Refused});
@@ -378,16 +433,27 @@ mod probe {
                 }
             }
         }};
-        // Drop the channels before joining so neither bounded mailbox can
-        // strand a thread. Kill/reap on every exit before accepting results.
-        drop(incoming);drop(outgoing);drop(job);
-        child.terminate_reap()?;
+        if !matches!(&result,Ok(Outcome::Success(_))){revoke.revoke();}
+        // Drop bounded mailboxes, then terminate/reap the child before
+        // joining an outstanding broker task. Do not start another task
+        // while a cancelled DNS/HTTP call is still returning.
+        drop(incoming);drop(outgoing);drop(to_broker);drop(job);
+        let reaped=child.terminate_reap();
+        let held_at_reap=barrier_entered&&matches!(responses.try_recv(),Err(TryRecvError::Empty));
+        let _=release_tx.try_send(());
+        drop(release_tx);drop(responses);
         let wrote=writer.join().map_err(|_|"ipc-writer")?;
         reader.join().map_err(|_|"ipc-reader")?;
+        broker.join().map_err(|_|"ipc-broker-task")?;
+        reaped?;
+        if mode==IpcMode::CancelDuringBroker{
+            if !held_at_reap{return Err("ipc-test-barrier-not-held");}
+            println!("PASS child reaped before outstanding broker callback released");
+        }
         match result?{
             Outcome::Success(bytes)=>{
                 wrote?;
-                permit.admit(&identity,&bytes)?;
+                if revoke.is_revoked(){return Ok(Outcome::Revoked);}
                 Ok(Outcome::Success(bytes))
             },
             other=>Ok(other),
@@ -403,6 +469,17 @@ mod probe {
         if (!denied) throw Error("refusal");
       }
       return [{title:"Synthetic duplex",url:"https://media.example.invalid/duplex.mp4"}];
+    };"#;
+    const IPC_LIVE:&str=r#"module.exports.getStreams = async (id,kind) => {
+      if (id !== "603" || kind !== "movie") throw Error("args");
+      const body=await getText("https://example.com/");
+      if (!body.includes("Example Domain")) throw Error("body");
+      for (const url of ["https://example.org/","https://127.0.0.1/"]) {
+        let denied=false;
+        try { await getText(url); } catch { denied=true; }
+        if (!denied) throw Error("refusal");
+      }
+      return [{title:"Public HTTPS broker control",url:"https://media.example.invalid/fixture.mp4"}];
     };"#;
     const IPC_REPLAY:&str=r#"module.exports.getStreams = async () => {
       await getText("https://fixture.example.invalid/data");
@@ -472,19 +549,26 @@ mod probe {
     pub(super) fn run_confined_ipc(runtime:&Path)->Result<()>{
         use super::nuvio_sandbox_fixture::execute_confined_ipc;
         let expected=json!([{"title":"Synthetic duplex","url":"https://media.example.invalid/duplex.mp4"}]);
-        expect_rows(execute_confined_ipc(runtime,IPC_GET,false)?,expected.clone())?;
+        expect_rows(execute_confined_ipc(runtime,IPC_GET,IpcMode::Synthetic)?,expected.clone())?;
         println!("PASS confined duplex synthetic text, actual broker refusals and exact result");
-        expect_rows(execute_confined_ipc(runtime,PERMISSIONS,false)?,
+        expect_rows(execute_confined_ipc(runtime,PERMISSIONS,IpcMode::Synthetic)?,
             json!([{"title":"Permission probe","url":"https://media.example.invalid/fixture.mp4"}]))?;
         println!("PASS confined dynamically evaluated plugin permission and import refusals");
-        if execute_confined_ipc(runtime,IPC_REPLAY,false)?!=Outcome::Refused{return Err("confined-ipc-replay");}
+        if execute_confined_ipc(runtime,IPC_REPLAY,IpcMode::Synthetic)?!=Outcome::Refused{return Err("confined-ipc-replay");}
         println!("PASS confined replay refusal and child reap");
-        if execute_confined_ipc(runtime,IPC_OVERSIZE,false)?!=Outcome::OutputLimit{return Err("confined-ipc-oversize");}
+        if execute_confined_ipc(runtime,IPC_OVERSIZE,IpcMode::Synthetic)?!=Outcome::OutputLimit{return Err("confined-ipc-oversize");}
         println!("PASS confined oversize frame rejected before allocation");
-        if execute_confined_ipc(runtime,IPC_GET,true)?!=Outcome::Revoked{return Err("confined-ipc-revoke");}
-        println!("PASS confined revocation after actual broker request");
-        expect_rows(execute_confined_ipc(runtime,IPC_GET,false)?,expected)?;
+        if execute_confined_ipc(runtime,IPC_GET,IpcMode::CancelDuringBroker)?!=Outcome::Revoked{return Err("confined-ipc-revoke");}
+        println!("PASS confined revocation while broker request is outstanding");
+        expect_rows(execute_confined_ipc(runtime,IPC_GET,IpcMode::Synthetic)?,expected)?;
         println!("PASS clean confined worker after refusals and revocation");
+        Ok(())
+    }
+
+    pub(super) fn run_confined_live(runtime:&Path)->Result<()>{
+        expect_rows(super::nuvio_sandbox_fixture::execute_confined_ipc(runtime,IPC_LIVE,IpcMode::Live)?,
+            json!([{"title":"Public HTTPS broker control","url":"https://media.example.invalid/fixture.mp4"}]))?;
+        println!("PASS actual public HTTPS through confined broker and unapproved/private URL refusals");
         Ok(())
     }
 
