@@ -1830,7 +1830,17 @@ try {
   await bookReader.getByRole('button',{name:'Fullscreen',exact:true}).click();
   await bookReader.locator('button[aria-label="Exit fullscreen"]').waitFor();
   assert.equal(await bookReader.getAttribute('data-fullscreen'),'true');
-  assert.ok(await bookReader.evaluate(el=>{const r=el.getBoundingClientRect();return Math.abs(r.width-innerWidth)<2&&Math.abs(r.height-innerHeight)<2;}),'book fullscreen fills the viewport');
+  // The root always reserves a scrollbar in this shell. Measure the actual
+  // fixed viewport independently, rather than the nominal window.innerWidth.
+  const bookFullscreenGeometry=await bookReader.evaluate(el=>{
+    const probe=document.createElement('div');
+    Object.assign(probe.style,{position:'fixed',inset:'0',visibility:'hidden',pointerEvents:'none'});
+    document.body.appendChild(probe);
+    const reader=el.getBoundingClientRect().toJSON(),viewport=probe.getBoundingClientRect().toJSON();
+    probe.remove();
+    return {reader,viewport};
+  });
+  assert.ok(['x','y','width','height'].every(key=>Math.abs(bookFullscreenGeometry.reader[key]-bookFullscreenGeometry.viewport[key])<2),'book fullscreen fills the fixed viewport: '+JSON.stringify(bookFullscreenGeometry));
   await bookFrame.locator('canvas').click();
   await page.keyboard.press('ArrowRight');
   await bookReader.locator('[data-ui="book-progress"]').getByText('100%',{exact:true}).waitFor();

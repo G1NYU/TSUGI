@@ -15,6 +15,8 @@ Preserve the accepted Manga experience, TSUGI's existing shared buttons, type an
 - [ ] F11 Anime: replace lone Romance genre with varied genre discovery; no arbitrary single-genre preference.
 - [ ] F12 Music expansion: compare Limusic's radio/automix, persistent queue, synchronized lyrics, keyboard/context menus, mini/theater view, music library and optional Listen Together. Scope these as candidate enhancements, not promised next-release features. Preserve existing source/quality support and avoid unsupported codec claims.
 
+F1/F6/F7 verification checkpoint: [46496347529](https://github.com/G1NYU/TSUGI/actions/runs/46496347529) passed Windows, typecheck/lint, 493 units and build; browser failed Books fullscreen nominal-width assertion. Isolated Chromium confirmed reserved scrollbar mismatch. Corrected fixed-viewport assertion and registered F1 preference tests in CI; full rerun pending.
+
 Nuvio checkpoint: Windows and browser run [46433724722](https://github.com/G1NYU/TSUGI/actions/runs/46433724722) passed at bd92833; 328 native tests, actual application-core confined runtime smoke (live GET, exact offline episode, oversized frame refusal/recovery). Verified archive-extracted Deno 2.9.8 SHA-256 `924397800533d3eb0ed0c889b20ad70e18b970d93acd8135bc043f425e528266`. Packaged digest enforcement, activation, real provider compatibility, UI and stream grants still pending. No installer/release change.
 
 # Tsugi — Music and application polish roadmap
