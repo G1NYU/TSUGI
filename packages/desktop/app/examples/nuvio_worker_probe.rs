@@ -10,7 +10,17 @@ fn main() {
 }
 
 #[cfg(windows)]
+mod nuvio_sandbox_fixture;
+
+#[cfg(windows)]
 fn main() {
+    let args:Vec<_>=std::env::args_os().skip(1).collect();
+    if args.first().and_then(|a|a.to_str())==Some("--sandbox-child") {
+        std::process::exit(nuvio_sandbox_fixture::child(&args[1..]));
+    }
+    if args.first().and_then(|a|a.to_str())==Some("--sandbox-unexpected-child") {
+        std::process::exit(100);
+    }
     if let Err(error) = probe::run() {
         eprintln!("Nuvio worker probe failed: {error}");
         std::process::exit(1);
@@ -71,9 +81,9 @@ mod probe {
         fn AssignProcessToJobObject(job: *mut std::ffi::c_void, process: *mut std::ffi::c_void) -> i32;
     }
 
-    struct Job(OwnedHandle);
+    pub(super) struct Job(OwnedHandle);
     impl Job {
-        fn new() -> Result<Self> {
+        pub(super) fn new() -> Result<Self> {
             const PROCESS_TIME: u32 = 0x2;
             const ACTIVE_PROCESS: u32 = 0x8;
             const PROCESS_MEMORY: u32 = 0x100;
@@ -96,7 +106,10 @@ mod probe {
             Ok(job)
         }
         fn attach(&self, child: &Child) -> Result<()> {
-            if unsafe { AssignProcessToJobObject(self.0.as_raw_handle(), child.as_raw_handle()) } == 0 {
+            self.attach_handle(child.as_raw_handle())
+        }
+        pub(super) fn attach_handle(&self, handle:std::os::windows::io::RawHandle) -> Result<()> {
+            if unsafe { AssignProcessToJobObject(self.0.as_raw_handle(), handle) } == 0 {
                 return Err("attach-job");
             }
             Ok(())
@@ -467,6 +480,7 @@ mod probe {
         expect_rows(execute_ipc(&runtime,&root.0,&bootstrap,IPC_GET)?,
             json!([{"title":"Synthetic duplex","url":"https://media.example.invalid/duplex.mp4"}]))?;
         println!("PASS clean duplex worker after refusal");
+        super::nuvio_sandbox_fixture::run()?;
         Ok(())
     }
 }
