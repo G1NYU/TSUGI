@@ -1,3 +1,10 @@
+### 2026-11-30 — Latest validation checkpoints
+
+- [x] Compact Stories layout correction `b807279` pushed, scoped diff checked; [46402199792](https://github.com/G1NYU/TSUGI/actions/runs/46402199792) native success, integrated browser in_progress.
+- [x] All 12 previous Stories screenshots screened, including full-size query/import and compact capture checks.
+- [ ] New compact screenshot inspection and live YouTube acceptance.
+- [ ] Nuvio detached probe compiled unsuccessfully in 46402019389; exact compiler diagnostics absent. Logging-only correction `fb670e8` pushed and [46402564390](https://github.com/G1NYU/TSUGI/actions/runs/46402564390) started. Fix actual error, then rerun the original full isolation gates.
+
 ### 2026-11-30 — Full Stories regression green; follow-up
 
 - [x] 46395285622: full browser and source validation, 320 native tests, 46 web suites passed.
