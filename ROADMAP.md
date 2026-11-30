@@ -15,6 +15,10 @@ Preserve the accepted Manga experience, TSUGI's existing shared buttons, type an
 - [ ] F11 Anime: replace lone Romance genre with varied genre discovery; no arbitrary single-genre preference.
 - [ ] F12 Music expansion: compare Limusic's radio/automix, persistent queue, synchronized lyrics, keyboard/context menus, mini/theater view, music library and optional Listen Together. Scope these as candidate enhancements, not promised next-release features. Preserve existing source/quality support and avoid unsupported codec claims.
 
+F8–F11 candidate: six primary Anime destinations; MAL/import grouped within library/settings; films accessible via Discover Movie filter and overview row; compact confirmed schedule preview and dedicated schedule; 12 equal-priority genre links backed by one selected genre request, no eager Romance row. Advanced addon discovery collapsed, existing matching/tracking retained, public filter selection retained across detail transitions. Browser fixture updated; compile/browser/visual/live Tenrai acceptance pending.
+
+Cumulative F2–F5 checkpoint: [46514117096](https://github.com/G1NYU/TSUGI/actions/runs/46514117096) at fc2fd7e Windows 331 native tests passed (including radio seed); web typecheck, lint, unit regression and production build passed. Browser smoke running at candidate preparation. No package or release.
+
 F5 source candidate: same-source current/recent listening recommendations, actual YouTube Music radio, explicit opt-in session Automix in Discover/queue, manual queue precedence and bounded tail append; exact helper passed strict TypeScript + 20 assertions. Provider/native/browser fixtures added; cumulative CI and real provider acceptance pending. Search-only sources expose same-artist recommendations only.
 
 F2 validation: [46511797229](https://github.com/G1NYU/TSUGI/actions/runs/46511797229) Windows passed (330 native, both new Refract tests), web typecheck passed; two Lingui label errors corrected in 446d3b87c3a95ae381aa92114e1c18f6d0466dd8. Downstream tests/browser and live delivery still pending.
