@@ -18,6 +18,9 @@ pub mod nuvio_broker;
 pub mod nuvio_review;
 #[cfg(windows)]
 pub mod nuvio_install;
+#[cfg(windows)]
+#[allow(dead_code)] // compiled native runtime candidate; activation remains closed
+mod nuvio_runtime;
 #[cfg(any(windows, test))]
 pub mod nuvio_ipc;
 #[cfg(windows)]

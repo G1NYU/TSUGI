@@ -169,6 +169,20 @@ jobs:
             cargo run --locked -p aiostreams-desktop --example nuvio_worker_probe -- (Join-Path $tools 'deno.exe')
             if ($LASTEXITCODE -ne 0) { throw 'Nuvio worker evaluation failed' }
           } finally { Pop-Location }
+      - name: Verify reusable native Nuvio runtime with pinned archive and original fixtures
+        if: contains(github.event.head_commit.message, '[verify nuvio runtime]')
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $archive = Join-Path $env:RUNNER_TEMP 'tsugi-nuvio-runtime-2.9.8.zip'
+          Invoke-WebRequest 'https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-pc-windows-msvc.zip' -OutFile $archive
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'cba84b26e0df5ae7f74fc66b86a95b866872a86292ebd84fa1e959927edd93bf') { throw 'Pinned Deno archive checksum mismatch' }
+          $env:TSUGI_NUVIO_ARCHIVE = $archive
+          Push-Location packages/desktop
+          try {
+            cargo test --locked -p aiostreams-desktop-core --lib stremio::nuvio_runtime::tests::native_runtime_acceptance -- --ignored --nocapture --test-threads=1
+            if ($LASTEXITCODE -ne 0) { throw 'Reusable confined native runtime acceptance failed' }
+          } finally { Pop-Location; Remove-Item -LiteralPath $archive -ErrorAction SilentlyContinue }
       - name: Live Stories title search and exact video import metadata (no downloads or account)
         if: contains(github.event.head_commit.message, '[live stories smoke]')
         continue-on-error: true

@@ -148,6 +148,7 @@ pub struct Permit {
     revocation: Revocation,
 }
 impl Permit {
+    pub(super) fn revocation(&self)->Revocation{self.revocation.clone()}
     fn ensure_current(&self, current: &Invocation) -> Result<()> {
         if self.revocation.is_revoked() { return Err("review-revoked"); }
         if self.started.elapsed() >= EXECUTION_LIFETIME {
