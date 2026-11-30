@@ -11,28 +11,28 @@ const MAX_SCRAPERS: usize = 128;
 const MAX_FILENAME: usize = 2048;
 
 #[derive(Deserialize)]
-struct Repository {
-    name: String,
-    version: String,
+pub(super) struct Repository {
+    pub(super) name: String,
+    pub(super) version: String,
     description: Option<String>,
     author: Option<String>,
-    scrapers: Vec<Scraper>,
+    pub(super) scrapers: Vec<Scraper>,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Scraper {
-    id: String,
-    name: String,
-    version: String,
+pub(super) struct Scraper {
+    pub(super) id: String,
+    pub(super) name: String,
+    pub(super) version: String,
     filename: String,
     description: Option<String>,
-    supported_types: Option<Vec<String>>,
-    supported_platforms: Option<Vec<String>>,
-    disabled_platforms: Option<Vec<String>>,
+    pub(super) supported_types: Option<Vec<String>>,
+    pub(super) supported_platforms: Option<Vec<String>>,
+    pub(super) disabled_platforms: Option<Vec<String>>,
     content_language: Option<Vec<String>>,
-    enabled: Option<bool>,
-    has_settings: Option<bool>,
+    pub(super) enabled: Option<bool>,
+    pub(super) has_settings: Option<bool>,
 }
 
 fn optional_text(value: &Option<String>, max: usize) -> bool {
@@ -97,6 +97,13 @@ fn resolve_script(location: ScriptLocation<'_>, manifest: &Url) -> Option<Url> {
     }
 }
 
+impl Scraper {
+    #[cfg(windows)]
+    pub(super) fn source_url(&self, manifest: &Url) -> Option<Url> {
+        resolve_script(script_location(&self.filename)?, manifest)
+    }
+}
+
 fn source_valid(filename: &str, manifest: Option<&Url>) -> bool {
     let Some(location) = script_location(filename) else { return false; };
     manifest.is_none_or(|base| resolve_script(location, base).is_some())
@@ -105,15 +112,19 @@ fn source_valid(filename: &str, manifest: Option<&Url>) -> bool {
 /// The diagnostic path can validate without an endpoint. A real manifest
 /// request must also resolve every filename relative to its actual URL.
 pub(super) fn valid(bytes: &[u8], manifest: Option<&Url>) -> bool {
-    if bytes.is_empty() || bytes.len() > MANIFEST_LIMIT { return false; }
-    let Ok(repo) = serde_json::from_slice::<Repository>(bytes) else { return false; };
+    parse_validated(bytes, manifest).is_some()
+}
+
+pub(super) fn parse_validated(bytes: &[u8], manifest: Option<&Url>) -> Option<Repository> {
+    if bytes.is_empty() || bytes.len() > MANIFEST_LIMIT { return None; }
+    let repo = serde_json::from_slice::<Repository>(bytes).ok()?;
     if !text_valid(&repo.name, 256) || !text_valid(&repo.version, 64)
         || !optional_text(&repo.description, 4096) || !optional_text(&repo.author, 256)
         || repo.scrapers.is_empty() || repo.scrapers.len() > MAX_SCRAPERS {
-        return false;
+        return None;
     }
     let mut ids = BTreeSet::new();
-    repo.scrapers.iter().all(|row| {
+    let valid = repo.scrapers.iter().all(|row| {
         // Source enablement is metadata only; TSUGI must never auto-enable it.
         let _ = (row.enabled, row.has_settings);
         text_valid(&row.id, 128) && row.id.bytes().all(|b| b.is_ascii_alphanumeric()
@@ -124,7 +135,8 @@ pub(super) fn valid(bytes: &[u8], manifest: Option<&Url>) -> bool {
             && tags_valid(&row.supported_types) && tags_valid(&row.supported_platforms)
             && tags_valid(&row.disabled_platforms) && tags_valid(&row.content_language)
             && source_valid(&row.filename, manifest)
-    })
+    });
+    valid.then_some(repo)
 }
 
 #[cfg(test)]

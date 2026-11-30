@@ -79,7 +79,7 @@ impl Invocation {
     pub fn target(&self) -> &Target { &self.target }
 }
 
-fn fingerprint(source: &str) -> Result<[u8; 32]> {
+pub(super) fn fingerprint(source: &str) -> Result<[u8; 32]> {
     if source.is_empty() || source.len() > MAX_SOURCE { return Err("review-source-limit"); }
     Ok(Sha256::digest(source.as_bytes()).into())
 }
