@@ -1,3 +1,12 @@
+### 2026-11-30 — Nuvio confinement recovery checkpoint
+
+- [x] P2.1g original native detached OS fixture accepted in 46407440625; repeated green in 46415583582 and 46416171292. Loopback policy-attested timeout, explicit child refusal; no production authorization.
+- [x] Research source 4684e10 compiled; exact fixed JS syntax and 12 simulated exit outcomes checked locally.
+- [ ] Confined Deno actual startup: 46415583582 exit 1; 46416171292 pipe control 0xc0000008. Research [962eefb / 46416674196](https://github.com/G1NYU/TSUGI/actions/runs/46416674196) attests actual pipe objects before resume, no mitigation changes. Inspect actual result.
+- [ ] Confined duplex broker, repository approval/activation, native stream selection and live compatibility. Disabled pending gates.
+- [ ] Stories live metadata: 46407128075 deterministic source checks green; actual live smoke failed due missing durations, not mismatched video identity. Keep policy intact.
+- [ ] No new installer, release or application source change.
+
 ### 2026-11-30 — External acceptance in progress
 
 - [x] Detached native startup, exact token and file-denial checks reached. 46406721989 loopback timed out; ordinary listener and empty queue controls passed.
