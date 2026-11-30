@@ -2,6 +2,8 @@
 
 ## P — Final screenshot corrections before further features (2026-11-30)
 
+**Stories checkpoint:** [46395285622](https://github.com/G1NYU/TSUGI/actions/runs/46395285622) all active gates passed at `1aa2c17` (320 native tests, 46 web suites, integrated browser). Preview 15367816308 verified; narrow search placeholder correction prepared with explicit compact geometry assertions. Live provider acceptance pending. Nuvio isolated [research 46402019389](https://github.com/G1NYU/TSUGI/actions/runs/46402019389) compares detached-console startup after both previous confined controls exited 0xC0000142; downloaded plugin execution remains disabled.
+
 **Post-release checkpoint:** Stories query/import source `1aa2c17` pushed; [46395285622](https://github.com/G1NYU/TSUGI/actions/runs/46395285622) native 320 tests, web typecheck/lint/regression/build passed; browser running. Nuvio isolation research-only diagnostic `ed87543`, [46395611305](https://github.com/G1NYU/TSUGI/actions/runs/46395611305), separates minimal console launch from the full fixture; production isolation/activation remain open. Public v0.1.3 unchanged.
 
 - [ ] P2.3 follow-up (post-v0.1.3): real YouTube title/creator search, expanded bounded theme discovery, exact single-video URL import to the saved library. State tests passed on the detached candidate; native/browser, rendered UI and live provider acceptance remain pending. Retain 1–10 hour range and current visual playback safeguards.

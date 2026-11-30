@@ -193,7 +193,23 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     for(const width of [900,440]){
       await page.setViewportSize({width,height:650});
       await assertThemeSurfaces();
-      if(width===440)assert.equal(await themeButtons.first().locator('..').evaluate(el=>getComputedStyle(el).overflowX),'auto');
+      if(width===440){
+        assert.equal(await themeButtons.first().locator('..').evaluate(el=>getComputedStyle(el).overflowX),'auto');
+        const searchGeometry=await search.evaluate(input=>{
+          const field=input.closest('label');
+          const form=field.closest('form');
+          const r=field.getBoundingClientRect(),f=form.getBoundingClientRect();
+          return {fieldWidth:r.width,formWidth:f.width,fieldBottom:r.bottom,buttonTops:[...form.querySelectorAll('button')].map(button=>button.getBoundingClientRect().top)};
+        });
+        assert.ok(searchGeometry.fieldWidth>=searchGeometry.formWidth-2,'compact Stories search uses the full available width');
+        assert.ok(searchGeometry.buttonTops.every(top=>top>=searchGeometry.fieldBottom),'all action buttons sit below the compact search field');
+      }
+      const readableSearch=await search.evaluate(input=>{
+        const style=getComputedStyle(input),canvas=document.createElement('canvas'),context=canvas.getContext('2d');
+        context.font=[style.fontWeight,style.fontSize,style.fontFamily].join(' ');
+        return input.clientWidth>=context.measureText(input.placeholder).width+4;
+      });
+      assert.ok(readableSearch,'empty Stories search hint fits at each compact width');
       for(const layout of ['List','Compact','Cards']){
         await discover.getByRole('button',{name:layout,exact:true}).click();
         assert.equal(await discover.locator('.tsugi-story-grid').getAttribute('data-layout'),layout.toLowerCase());

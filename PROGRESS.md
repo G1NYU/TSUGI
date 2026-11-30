@@ -1,3 +1,11 @@
+### 2026-11-30 — Full Stories regression green; follow-up
+
+- [x] 46395285622: full browser and source validation, 320 native tests, 46 web suites passed.
+- [x] Preview artifact 15367816308 verified by SHA-256, all ZIP CRCs, 238 unique PNGs; targeted four Stories captures inspected at full size.
+- [ ] Compact search hint correction and new geometry/placeholder browser assertions; rerun and inspect screenshots before packaging.
+- [ ] Nuvio 46395611305: both confined launch controls failed 0xC0000142; ordinary controls passed. Research-only c0ef79f / 46402019389 compares detached startup with original flags, no permission relaxation.
+- [ ] Live YouTube/Windows acceptance, Nuvio production isolation/consent/playback, and remaining P3 gates.
+
 ### 2026-11-30 — Stories CI and Nuvio research
 
 - [x] Approved Stories source pushed at `1aa2c17`; exact branch verified.
