@@ -24,6 +24,7 @@ import type { AudioProfile } from '@/lib/music/audio-profiles';
 import { notifyEclipseAppearance } from '@/lib/music/eclipse-appearance';
 import type { PlayerPalette } from '@/lib/music/player-theme';
 import { resolveGlobalPalette } from '@/components/shell/global-settings';
+import { playerShortcut } from '@/lib/music/player-shortcuts';
 
 export type RepeatMode = 'off' | 'all' | 'one';
 
@@ -238,6 +239,40 @@ export function MusicPlayer({ p }: { p: MusicPlayerProps }) {
     return () => document.removeEventListener('keydown', onKey);
   }, [p.expanded, p.onExpanded, settingsOpen, downloadTrack]);
 
+  // One transport listener for every expanded layout, never for a hidden workspace.
+  const latestPlayer = React.useRef(p);
+  latestPlayer.current = p;
+  React.useEffect(() => {
+    if (!visible || !p.expanded || settingsOpen || downloadTrack) return;
+    const root = motionRoot.current;
+    if (!root) return;
+    if (!root.contains(document.activeElement)) root.focus({ preventScroll: true });
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target || (target !== document.body && target !== document.documentElement && !root.contains(target))) return;
+      const dialog = target.closest('[role=dialog],[role=alertdialog]');
+      if (dialog && dialog !== root) return;
+      const ownsKeys = !!target.closest('input,textarea,select,[contenteditable],[role=slider],[role=spinbutton],[role=menu],[role=listbox],[role=tablist],[role=radiogroup]');
+      const ownsSpace = !!target.closest('button,a[href],summary,[role=button],[role=link],[role=checkbox],[role=switch],[role=radio]');
+      const action = playerShortcut(event, ownsKeys, ownsSpace);
+      const current = latestPlayer.current;
+      if (!action || current.loading || current.visible === false || !current.expanded || !current.track) return;
+      if ((action === 'seek-back' || action === 'seek-forward') && (!Number.isFinite(current.duration) || current.duration <= 0)) return;
+      event.preventDefault();
+      switch (action) {
+        case 'toggle': current.onToggle(); break;
+        case 'previous': current.onPrevious(); break;
+        case 'next': current.onNext(); break;
+        case 'seek-back': current.onSeek(Math.max(0, current.position - 10)); break;
+        case 'seek-forward': current.onSeek(Math.min(current.duration, current.position + 10)); break;
+        case 'volume-up': current.onVolume(Math.min(1, current.volume + .05)); break;
+        case 'volume-down': current.onVolume(Math.max(0, current.volume - .05)); break;
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [visible, p.expanded, settingsOpen, downloadTrack]);
+
   const track = p.track;
   if (!track) return p.visible!==false&&p.queue.length>0?<section aria-label={t`Music player`} className="tsugi-mini-player oto-mini-player fixed inset-x-0 bottom-0 z-30" style={{backgroundColor:palette.surface,borderColor:palette.border}}>
     <div className="tsugi-idle-queue">
@@ -296,7 +331,7 @@ export function MusicPlayer({ p }: { p: MusicPlayerProps }) {
         )}
       </section>}
       {p.expanded && (
-        <section ref={motionRoot} role="dialog" aria-modal="true" aria-label={t`Now playing`}
+        <section ref={motionRoot} role="dialog" aria-modal="true" aria-label={t`Now playing`} tabIndex={-1}
           data-stage={stageId} className="tsugi-player-dialog oto-player fixed inset-0 z-50 overflow-y-auto"
           style={{backgroundColor:palette.canvas}}>
           {stageId === 'imported' && <div aria-hidden className="tsugi-player-ambient" />}

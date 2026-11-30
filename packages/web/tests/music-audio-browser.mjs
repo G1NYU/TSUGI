@@ -178,8 +178,32 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     await page.waitForFunction(() => document.querySelector('[data-ui="tsugi-audio-engine"]').paused);
     await seek(12);
     await page.waitForFunction(() => Math.abs(document.querySelector('[data-ui="tsugi-audio-engine"]').currentTime - 12) < .1);
-    await expanded.getByRole('button', { name: 'Play', exact: true }).click();
-    await page.waitForFunction(() => document.querySelector('[data-ui="tsugi-audio-engine"]').currentTime > 12.2);
+    // Expanded keyboard transport operates on the same real audio element.
+    await expanded.evaluate(element => element.focus());
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(() => Math.abs(document.querySelector('[data-ui="tsugi-audio-engine"]').currentTime - 22) < .1);
+    await page.keyboard.press('ArrowLeft');
+    await page.waitForFunction(() => Math.abs(document.querySelector('[data-ui="tsugi-audio-engine"]').currentTime - 12) < .1);
+    const volumeSlider = expanded.getByRole('slider', { name: 'Volume', exact: true });
+    const volumeBefore = Number(await volumeSlider.inputValue());
+    await page.keyboard.press('ArrowDown');
+    await page.waitForFunction(value => Math.abs(document.querySelector('[data-ui="tsugi-audio-engine"]').volume - value) < .011, Math.max(0, volumeBefore - .05));
+    await page.keyboard.press('ArrowUp');
+    await page.waitForFunction(value => Math.abs(document.querySelector('[data-ui="tsugi-audio-engine"]').volume - value) < .011, Math.min(1, Math.max(0, volumeBefore - .05) + .05));
+    const seekSlider = expanded.getByRole('slider', { name: 'Seek position', exact: true });
+    await seekSlider.focus();
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(() => Math.abs(document.querySelector('[data-ui="tsugi-audio-engine"]').currentTime - 12.1) < .05);
+    await expanded.getByRole('button', { name: 'Player settings', exact: true }).click();
+    const playerSettings = expanded.getByRole('dialog', { name: 'Player settings', exact: true });
+    await playerSettings.getByRole('heading', { name: 'Keyboard shortcuts', exact: true }).waitFor();
+    await playerSettings.getByRole('button', { name: 'Close', exact: true }).focus();
+    await page.keyboard.press('ArrowRight');
+    assert.ok(Math.abs(await audio.evaluate(media => media.currentTime) - 12.1) < .05, 'settings never receive music seek commands');
+    await playerSettings.getByRole('button', { name: 'Close', exact: true }).click();
+    await expanded.evaluate(element => element.focus());
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => document.querySelector('[data-ui="tsugi-audio-engine"]').currentTime > 12.3);
     await signal();
     if (screenshotDir) {
       await mkdir(screenshotDir, { recursive: true });

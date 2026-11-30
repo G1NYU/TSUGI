@@ -132,6 +132,17 @@ export function PlayerSettings({
           {eqError && <p role="alert" className="mt-3 text-xs text-amber-200">{eqError}</p>}
         </section>
 
+        <section className="mb-9 border-t border-[--tsugi-line] pt-8" aria-label={t`Keyboard shortcuts`}>
+          <h3 className="mb-5 text-lg font-semibold"><Trans>Keyboard shortcuts</Trans></h3>
+          <dl className="space-y-3 text-sm">
+            <div className="flex items-center justify-between gap-4"><dt><Trans>Play or pause</Trans></dt><dd><kbd className="text-[--tsugi-muted]"><Trans>Space</Trans></kbd></dd></div>
+            <div className="flex items-center justify-between gap-4"><dt><Trans>Seek by ten seconds</Trans></dt><dd><kbd className="text-[--tsugi-muted]"><Trans>← / →</Trans></kbd></dd></div>
+            <div className="flex items-center justify-between gap-4"><dt><Trans>Adjust volume</Trans></dt><dd><kbd className="text-[--tsugi-muted]"><Trans>↓ / ↑</Trans></kbd></dd></div>
+            <div className="flex items-center justify-between gap-4"><dt><Trans>Previous or next track</Trans></dt><dd><kbd className="text-[--tsugi-muted]"><Trans>Shift + ← / →</Trans></kbd></dd></div>
+          </dl>
+          <p className="mt-4 text-xs leading-5 text-[--tsugi-muted]"><Trans>Available in the expanded player. Focused fields, menus and buttons keep their normal keyboard controls.</Trans></p>
+        </section>
+
         <label className="tsugi-primary-action inline-flex cursor-pointer items-center gap-2 text-sm">
           <Trans>Import Studio layout</Trans>
           <input type="file" accept=".eclipseplayer,application/json" className="sr-only"

@@ -1,3 +1,9 @@
+### 2026-11-30 — F12b1 scoped keyboard transport
+
+- [ ] F12a source candidate f615c64 — exact queue helper accepted in isolation (28 assertions); full integration/browser/native seek outstanding.
+- [ ] F12b1 scoped shared expanded transport and shortcut help; exact helper accepted in isolation (23 assertions); integrated test and visual acceptance pending.
+- [ ] F12b2 synchronized lyrics follow/manual browse UX, additional expanded-player work and final cumulative package gate.
+
 ### 2026-11-30 — Community feedback F12a recovery
 
 - [x] [46515767493](https://github.com/G1NYU/TSUGI/actions/runs/46515767493) at ffa5d11: cumulative Windows and web/browser gates passed for F1–F11; live provider/device acceptance still separate.

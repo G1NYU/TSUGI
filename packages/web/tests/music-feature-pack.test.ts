@@ -8,6 +8,7 @@ import { nativeYouTubeTarget, nextNativeYouTubeTarget, parseYouTubeMusicResults 
 import {queueTracks,enqueueTracks,nextQueueIndex,consumeQueuePriority,moveUpcoming,removeUpcoming,clearUpcoming} from '../src/lib/music/queue';
 import {fetchMusicSuggestions,radioContinuation} from '../src/lib/music/suggestions';
 import { LOCAL_QUEUE_SOURCE, musicQueueSnapshot } from '../src/lib/music/queue-persistence';
+import { playerShortcut } from '../src/lib/music/player-shortcuts';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -328,5 +329,36 @@ describe('device-local music queue restoration', () => {
     const raw = { version: 1, queue: Array(1001).fill(track), index: 0 };
     expect(musicQueueSnapshot(raw, sources).queue).toHaveLength(1000);
     for (const position of [NaN, Infinity, -5, 120]) expect(musicQueueSnapshot({ ...raw, position }, sources).position).toBe(0);
+  });
+});
+
+describe('expanded Music player keyboard commands', () => {
+  const key = (key: string, extra: Partial<KeyboardEvent> = {}) => ({
+    key, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, repeat: false,
+    isComposing: false, defaultPrevented: false, ...extra,
+  });
+  it('maps transport, seeking, volume and explicit track changes', () => {
+    expect(playerShortcut(key(' '), false, false)).toBe('toggle');
+    expect(playerShortcut(key('ArrowLeft'), false, false)).toBe('seek-back');
+    expect(playerShortcut(key('ArrowRight'), false, false)).toBe('seek-forward');
+    expect(playerShortcut(key('ArrowDown'), false, false)).toBe('volume-down');
+    expect(playerShortcut(key('ArrowUp'), false, false)).toBe('volume-up');
+    expect(playerShortcut(key('ArrowLeft', { shiftKey: true }), false, false)).toBe('previous');
+    expect(playerShortcut(key('ArrowRight', { shiftKey: true }), false, false)).toBe('next');
+    expect(playerShortcut(key('ArrowUp', { shiftKey: true }), false, false)).toBeNull();
+    expect(playerShortcut(key('Escape'), false, false)).toBeNull();
+  });
+  it('preserves input, focused button Space, IME and system shortcuts', () => {
+    expect(playerShortcut(key('ArrowLeft'), true, false)).toBeNull();
+    expect(playerShortcut(key(' '), false, true)).toBeNull();
+    expect(playerShortcut(key('ArrowLeft'), false, true)).toBe('seek-back');
+    for (const extra of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }, { isComposing: true }, { defaultPrevented: true }]) {
+      expect(playerShortcut(key('ArrowRight', extra), false, false)).toBeNull();
+    }
+  });
+  it('repeats continuous adjustments but not discrete playback or track changes', () => {
+    expect(playerShortcut(key('ArrowRight', { repeat: true }), false, false)).toBe('seek-forward');
+    expect(playerShortcut(key(' ', { repeat: true }), false, false)).toBeNull();
+    expect(playerShortcut(key('ArrowRight', { repeat: true, shiftKey: true }), false, false)).toBeNull();
   });
 });
