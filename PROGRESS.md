@@ -1,3 +1,11 @@
+### 2026-11-30 — P2.1d full gate passed
+
+- [x] [46378173541](https://github.com/G1NYU/TSUGI/actions/runs/46378173541) Windows and web/browser jobs successful. P2.1d five broker tests and ten Deno synthetic cases passed. P2.1e/P2.4a source validation next; production/live gates remain open.
+
+### 2026-11-30 — P2.4 provider adapter prepared independently
+
+- [ ] Native direct account/entry review, progress-only MAL/AniList operations, exact fresh readback and cancellation-before-write; five injected transport tests prepared. No real account or mutation, no native completion/queue/UI integration, compile CI required. See docs/reader-tracker-delivery.md.
+
 ### 2026-11-30 — P2.1c green; P2.1d integrated
 
 - [x] [46376922823](https://github.com/G1NYU/TSUGI/actions/runs/46376922823): Windows and web/browser jobs passed; 293 native tests (18 ignored), four admission tests, ten Deno worker fixtures and cache preservation verified.

@@ -22,6 +22,8 @@ pub mod playback;
 pub mod player;
 #[cfg(windows)]
 pub mod read_runtime;
+#[cfg(any(windows, test))]
+pub mod read_tracker_provider;
 #[cfg(windows)]
 pub mod read_checkpoint;
 pub mod render;
