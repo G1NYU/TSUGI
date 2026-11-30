@@ -20,6 +20,7 @@ import { settings, useSetting } from '@/lib/settings';
 import { useServerInfo } from '@/lib/jellyfin/server-info';
 import { UserAvatar } from '@/components/user-avatar';
 import { SettingsCard, SettingsRow } from './_components/settings-card';
+import { RefractServerSettings } from './_components/refract-server-settings';
 
 export function AccountSection() {
   const { client, user, switchUser, signOut, changeServer } = useSession();
@@ -138,6 +139,7 @@ export function AccountSection() {
           />
         </SettingsCard>
       )}
+      <RefractServerSettings />
       <ConfirmationDialog {...confirmSignOut} />
       <QuickConnectDialog
         open={approving}

@@ -39,6 +39,7 @@ import {
   useYouTubeStream,
 } from '@/lib/playback/stream';
 import { PlaybackReporter } from '@/lib/playback/reporter';
+import { useServerRefract } from '@/lib/playback/server-refract';
 import { currentHost } from '@/lib/hosts';
 import { appBridge, appLog } from '@/lib/hosts/shell/bridge';
 import { useFeature } from '@/lib/jellyfin/server-info';
@@ -149,6 +150,7 @@ interface PlayerProps {
   item: BaseItemDto;
   source: SourceInfo;
   playSessionId: string | null;
+  viewingId?: string;
   startMs: number;
   prefs: PlaybackPrefs;
   launched?: PlayerOptions['launched'];
@@ -200,12 +202,14 @@ export function PlayerPage({
   startMs,
   playlist,
   mini,
+  viewingId,
 }: {
   itemId: string;
   sourceId: string;
   startMs: number;
   playlist?: string;
   mini: boolean;
+  viewingId?: string;
 }) {
   const download = useDownloadOf(itemId);
   // A finished download plays its own file, with or without the server.
@@ -344,6 +348,7 @@ export function PlayerPage({
           <Player
             key={restart?.n}
             {...playing}
+            viewingId={viewingId}
             startMs={restart?.at ?? startMs}
             playlist={playlist}
             onCovered={setCovered}
@@ -781,6 +786,7 @@ function Player({
   item,
   source,
   playSessionId,
+  viewingId,
   startMs,
   prefs,
   launched,
@@ -814,6 +820,7 @@ function Player({
   });
   usePlayingAnime(item);
   const close = React.useRef<() => void>(undefined);
+  const refractComplete = React.useRef<() => void>(undefined);
   const ended = useEnded(item, mini, () => close.current?.());
   const { connect } = ended;
   const playlistItemId = usePartyBinding(item.Id!);
@@ -848,6 +855,7 @@ function Player({
     else stop();
   };
   const onEnded = React.useCallback(() => {
+    refractComplete.current?.();
     if (!playlistItemId) return ended.onEnded();
     const state = party.state();
     const more = !!state && state.queue.length > state.playingIndex + 1;
@@ -976,6 +984,7 @@ function Player({
     player: controls,
     offeringNext: !!next.element,
   });
+  refractComplete.current = useServerRefract(player,item,viewingId,!source.IsInfiniteStream&&!launched);
   useReporting(player, { item, source, playSessionId });
   const act = useNowPlaying(item, player, {
     onStop: stop,

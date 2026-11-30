@@ -498,6 +498,7 @@ export function WebLayout() {
           startMs={playback.startMs}
           playlist={playback.playlist}
           mini={playback.mini}
+          viewingId={playback.viewingId}
         />
       )}
       <PartyHost />

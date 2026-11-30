@@ -14,7 +14,12 @@ export interface Playback {
 }
 
 /** `docked` when it plays in a page's preview, which Back from the player returns to. */
-let current: (Playback & { mini: boolean; docked?: boolean }) | null = null;
+let current: (Playback & { mini: boolean; docked?: boolean; viewingId?: string }) | null = null;
+/** Source changes and mini-player transitions are one viewing, not rewatches. */
+function viewingIdFor(next: Playback): string | undefined {
+  if (current?.itemId === next.itemId && current.playlist === next.playlist) return current.viewingId;
+  return globalThis.crypto?.randomUUID?.();
+}
 /** A channel zapped to in the player keeps the preview Back returns to. */
 let zapping = false;
 /** What leaving the player's page does, when the player itself chose. */
@@ -60,7 +65,7 @@ export function openPlayback(next: Playback): void {
     if (current.mini) set({ ...current, mini: false });
     return;
   }
-  set({ ...next, mini: false, docked: zapping || undefined });
+  set({ ...next, mini: false, docked: zapping || undefined, viewingId: viewingIdFor(next) });
   zapping = false;
 }
 
@@ -122,7 +127,7 @@ export function listVersionsFromPlayer(path: string): void {
 export function playDocked(next: Playback): void {
   if (current?.docked && current.itemId === next.itemId)
     return expandPlayback();
-  set({ ...next, mini: true, docked: true });
+  set({ ...next, mini: true, docked: true, viewingId: viewingIdFor(next) });
 }
 
 export function zapTo(next: Playback): void {
@@ -136,5 +141,5 @@ export function playOn(next: Playback): void {
     navigate(to.play(next.itemId, next.sourceId, next.startMs, next.playlist), {
       replace: true,
     });
-  else set({ ...next, mini: true, docked: current?.docked });
+  else set({ ...next, mini: true, docked: current?.docked, viewingId: viewingIdFor(next) });
 }

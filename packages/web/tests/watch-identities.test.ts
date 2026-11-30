@@ -60,3 +60,33 @@ describe('public Watch poster patterns',()=>{
     expect(customPosterUrl('https://postersplus.cc/poster?tmdb_id={tmdb_id}&type={type}',{id:'tmdb:movie:123',mediaType:'series'})).toBeUndefined();
   });
 });
+
+import {serverWatchIdentity,serverWatchProgress,serverRefractScope} from '../src/lib/playback/server-refract-identity';
+describe('Exact AIOStreams server Refract identities',()=>{
+  const packed=(kind:number,provider:number,media:number,number:number,season=65535,episode=65535)=>
+    'a1'+kind.toString(16)+provider.toString(16)+media.toString(16).padStart(2,'0')+number.toString(16).padStart(12,'0')+season.toString(16).padStart(4,'0')+episode.toString(16).padStart(4,'0')+'000000';
+  const movie={Id:packed(1,1,1,1234567),Type:'Movie',Name:'Fixture'};
+  const ep={Id:packed(4,2,2,42,1,2),Type:'Episode',Name:'Second',SeriesId:packed(2,2,2,42),SeriesName:'Series',ParentIndexNumber:1,IndexNumber:2};
+  it('uses the exact provider numbering and matching packed parent',()=>{
+    expect(serverWatchIdentity(movie)?.itemId).toBe('tt1234567');
+    expect(serverWatchIdentity({...movie,Id:packed(1,2,1,42)})?.itemId).toBe('tmdb:movie:42');
+    expect(serverWatchIdentity(ep)?.videoId).toBe('tmdb:tv:42:1:2');
+    expect(serverWatchIdentity({...ep,Id:packed(4,3,2,42,0,2),SeriesId:packed(2,3,2,42),ParentIndexNumber:0})?.videoId).toBe('tvdb:42:0:2');
+    for(const bad of [{...ep,IndexNumber:3},{...ep,SeriesId:packed(2,2,2,99)},{...ep,Id:packed(4,4,3,42,1,2)},{...ep,Id:'b2'+'0'.repeat(30)},{...ep,Type:'Series'},{...ep,Id:packed(4,2,2,42,65535,2)},{...movie,Id:packed(1,3,1,42)},{...movie,Id:packed(1,2,1,0)},{...movie,Type:'Trailer'},{...movie,Id:'a1'+'0'.repeat(29)+'1'}])expect(serverWatchIdentity(bad)).toBeNull();
+  });
+  it('bounds actual progress and only projects completion when told',()=>{
+    const identity=serverWatchIdentity(ep)!;
+    expect(serverWatchProgress(identity,7200,60000)?.positionMs).toBe(7200);
+    expect(serverWatchProgress(identity,59999,60000,true)?.positionMs).toBe(60000);
+    expect(serverWatchProgress(identity,70000,60000)?.positionMs).toBe(60000);
+    for(const [p,d] of [[NaN,60000],[1000,Infinity],[500,60000],[1000,0],[1000,604800001]])expect(serverWatchProgress(identity,p,d)).toBeNull();
+  });
+  it('hashes the exact server/account pair without passing its address or user identifier to native storage',async()=>{
+    const a=await serverRefractScope('https://fixture.invalid/config','alice');
+    expect(a).toMatch(/^[a-f0-9]{64}$/);
+    expect(await serverRefractScope('https://fixture.invalid/config','alice')).toBe(a);
+    expect(await serverRefractScope('https://fixture.invalid/config','bob')).not.toBe(a);
+    expect(await serverRefractScope('https://fixture.invalid/other','alice')).not.toBe(a);
+    expect(await serverRefractScope('https://fixture.invalid/config',null)).toBeNull();
+  });
+});

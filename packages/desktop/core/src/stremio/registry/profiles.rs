@@ -78,13 +78,13 @@ fn name_valid(name: &str) -> bool {
 }
 fn source_action(action: &Action) -> bool {
     matches!(action,Action::List|Action::Review{..}|Action::Install{..}|Action::CancelReview{..}|
-        Action::SetEnabled{..}|Action::Move{..}|Action::Remove{..}|Action::Catalog{..}|Action::Metadata{..}|Action::ItemOptions{..}|Action::AllStreamOptions{..}|Action::BeginStreamOptions{..}|Action::PollStreamOptions{..}|Action::CancelStreamOptions{..}|Action::RetryStreamOptions{..}|Action::PrepareMedia{..}|Action::MalAnimeList|Action::MalAnimeImport{..}|Action::MalAnimeRemove{..}|Action::MalAnimeMatch{..}|Action::MalAnimeUnmatch{..}|Action::WatchCollections|Action::WatchHistory|Action::WatchCollectionSet{..}|Action::WatchRecord{..}|Action::WatchComplete{..}|Action::WatchRemove{..}|Action::RefractStatus|Action::RefractConnect{..}|Action::RefractThreshold{..}|Action::RefractEnable{..}|Action::RefractDisconnect{..}|Action::RefractSync|Action::RefractWatchlist{..}|Action::WatchSetupStatus|Action::TmdbConnect{..}|Action::TmdbDisconnect|Action::PosterPatternStatus|Action::PosterPatternSave{..}|Action::MdblistStatus|Action::MdblistConnect{..}|Action::MdblistDisconnect|Action::MdblistLists|Action::MdblistPage{..}|
+        Action::SetEnabled{..}|Action::Move{..}|Action::Remove{..}|Action::Catalog{..}|Action::Metadata{..}|Action::ItemOptions{..}|Action::AllStreamOptions{..}|Action::BeginStreamOptions{..}|Action::PollStreamOptions{..}|Action::CancelStreamOptions{..}|Action::RetryStreamOptions{..}|Action::PrepareMedia{..}|Action::MalAnimeList|Action::MalAnimeImport{..}|Action::MalAnimeRemove{..}|Action::MalAnimeMatch{..}|Action::MalAnimeUnmatch{..}|Action::WatchCollections|Action::WatchHistory|Action::WatchCollectionSet{..}|Action::WatchRecord{..}|Action::WatchComplete{..}|Action::WatchRemove{..}|Action::RefractStatus|Action::RefractServerStatus{..}|Action::RefractServerLink{..}|Action::RefractServerRecord{..}|Action::RefractConnect{..}|Action::RefractThreshold{..}|Action::RefractEnable{..}|Action::RefractDisconnect{..}|Action::RefractSync|Action::RefractWatchlist{..}|Action::WatchSetupStatus|Action::TmdbConnect{..}|Action::TmdbDisconnect|Action::PosterPatternStatus|Action::PosterPatternSave{..}|Action::MdblistStatus|Action::MdblistConnect{..}|Action::MdblistDisconnect|Action::MdblistLists|Action::MdblistPage{..}|
         Action::ImportConnect{..}|Action::ImportNuvioProfile{..}|Action::ImportReview{..}|Action::ImportApply{..}|Action::ImportRetry{..}|Action::ImportCancel{..})
 }
 pub(super) fn is_mutation(action: &Action) -> bool {
     match action {
         Action::ProfileCreate{..}|Action::ProfileRename{..}|Action::ProfileSwitch{..}|Action::ProfileRemove{..} => true,
-        Action::ProfileRequest{action,..} => matches!(action.as_ref(),Action::Install{..}|Action::SetEnabled{..}|Action::Move{..}|Action::Remove{..}|Action::ImportApply{..}|Action::ImportRetry{..}|Action::TmdbConnect{..}|Action::TmdbDisconnect|Action::PosterPatternSave{..}|Action::MdblistConnect{..}|Action::MdblistDisconnect|Action::MalAnimeImport{..}|Action::MalAnimeRemove{..}|Action::MalAnimeMatch{..}|Action::MalAnimeUnmatch{..}|Action::WatchCollectionSet{..}|Action::WatchRecord{..}|Action::WatchComplete{..}|Action::WatchRemove{..}|Action::RefractConnect{..}|Action::RefractThreshold{..}|Action::RefractEnable{..}|Action::RefractDisconnect{..}|Action::RefractWatchlist{..}),
+        Action::ProfileRequest{action,..} => matches!(action.as_ref(),Action::Install{..}|Action::SetEnabled{..}|Action::Move{..}|Action::Remove{..}|Action::ImportApply{..}|Action::ImportRetry{..}|Action::TmdbConnect{..}|Action::TmdbDisconnect|Action::PosterPatternSave{..}|Action::MdblistConnect{..}|Action::MdblistDisconnect|Action::MalAnimeImport{..}|Action::MalAnimeRemove{..}|Action::MalAnimeMatch{..}|Action::MalAnimeUnmatch{..}|Action::WatchCollectionSet{..}|Action::WatchRecord{..}|Action::WatchComplete{..}|Action::WatchRemove{..}|Action::RefractConnect{..}|Action::RefractThreshold{..}|Action::RefractEnable{..}|Action::RefractDisconnect{..}|Action::RefractWatchlist{..}|Action::RefractServerLink{..}|Action::RefractServerRecord{..}),
         _ => false,
     }
 }
@@ -221,6 +221,11 @@ impl Profiles {
             Action::ProfileRequest{profile_id,action} => {
                 if self.active!=profile_id {return Err("profile-changed");}
                 if !source_action(&action) {return Err("profile-required");}
+                // One signed-in server account must not silently report to two
+                // local profiles. The user must unlink the original first.
+                if let Action::RefractServerLink{scope,enabled:true}=action.as_ref(){
+                    if self.profiles.iter().any(|p|p.id!=profile_id&&p.registry.refract.has_server_scope(scope)){return Err("refract-conflict");}
+                }
                 let index=self.index(profile_id)?;
                 let registry=&mut self.profiles[index].registry;
                 registry.sequence=self.sequence;
@@ -542,6 +547,29 @@ mod tests {
         let mut old:Value=serde_json::from_slice(&bytes).unwrap();
         for row in old["profiles"].as_array_mut().unwrap(){row.as_object_mut().unwrap().remove("refract");}
         assert!(Profiles::decode(&serde_json::to_vec(&old).unwrap()).is_ok());
+    }
+    #[cfg(windows)]
+    #[test]
+    fn server_refract_link_never_crosses_profiles_or_local_history(){
+        let mut p=Profiles::default();
+        let saved=serde_json::from_value::<super::super::refract::Saved>(json!({"key":"rfk_fixture-only","member_id":"fixture","username":"Fixture","enabled":true,"jobs":[],"sent":0,"skipped":0,"retry_at":0,"last_error":null})).unwrap();
+        p.profiles[0].registry.refract=super::super::refract::Connection::restored(Some(saved.clone())).unwrap();
+        let scope="a".repeat(64);
+        let first=p.execute(scoped(1,Action::RefractServerLink{scope:scope.clone(),enabled:true})).unwrap();
+        let binding=first["bindingId"].as_str().unwrap().to_owned();
+        let record=||Action::RefractServerRecord{scope:scope.clone(),binding_id:binding.clone(),viewing_id:"00000000-0000-4000-8000-000000000001".into(),progress:super::super::WatchProgress{media_type:"movie".into(),item_id:"tt123".into(),video_id:"tt123".into(),title:"Fixture".into(),episode_title:None,position_ms:120_000,duration_ms:120_000,completed:true}};
+        assert!(is_mutation(&scoped(1,record())));
+        p.execute(scoped(1,record())).unwrap();
+        assert_eq!(p.execute(scoped(1,Action::WatchHistory)).unwrap()["history"],json!([]));
+        assert_eq!(p.execute(scoped(1,Action::RefractStatus)).unwrap()["pending"],1);
+        p.execute(Action::ProfileCreate{name:"Other".into()}).unwrap();
+        let other=p.profiles.last().unwrap().id;
+        p.profiles.last_mut().unwrap().registry.refract=super::super::refract::Connection::restored(Some(saved)).unwrap();
+        p.execute(Action::ProfileSwitch{profile_id:other}).unwrap();
+        assert_eq!(p.execute(scoped(1,record())),Err("profile-changed"));
+        assert_eq!(p.execute(scoped(other,Action::RefractServerLink{scope:scope.clone(),enabled:true})),Err("refract-conflict"));
+        assert_eq!(p.execute(scoped(other,record())),Err("refract-conflict"));
+        assert_eq!(p.execute(scoped(other,Action::RefractStatus)).unwrap()["pending"],0);
     }
     #[test]
     fn default_profile_rename_preserves_identity_and_saved_registry(){

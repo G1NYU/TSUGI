@@ -25,7 +25,7 @@ pub struct Progress {
     pub completed:bool,
 }
 impl Progress {
-    fn valid(&self)->bool{
+    pub(super) fn valid(&self)->bool{
         type_valid(&self.media_type)&&id_valid(&self.item_id)&&id_valid(&self.video_id)&&
         text_valid(&self.title,512)&&self.episode_title.as_ref().is_none_or(|s|text_valid(s,512))&&
         self.duration_ms>0&&self.duration_ms<=MAX_MS&&self.position_ms<=self.duration_ms&&

@@ -10,6 +10,13 @@ This feature is under validation, not part of the existing stable release.
 
 [Authentication](https://getrefract.app/developers/authentication.html): personal keys are intended for members' own code; Refract recommends OAuth for apps serving other members. This is local user-managed mode, not registered OAuth.
 
+## AIOStreams server workspace (development)
+1. Connect your personal Refract key in direct Watch and enable completed-watch tracking on the intended local profile.
+2. Open the AIOStreams server workspace, sign into your own account, then open Settings → Account → Refract tracking. Verify the displayed active TSUGI profile and Refract account and select Link this server account. No second key is required. If the server itself already sends Refract events, disable that duplicate integration before linking.
+3. The native connection must be linked explicitly for each server/account. A local profile can link up to eight accounts; the same server/account cannot be linked to two local profiles. Only the linked profile may submit a viewing. Unlink from that account or disconnect Refract to revoke the connection. Replacing a key for the same Refract account preserves links.
+4. Playback observed by TSUGI's own player uses the existing completion/early-logging preference and durable Refract queue, without altering server history or direct-Watch local resume history. External players, live streams, unknown/hashed IDs, ambiguous episode numbering, and other unsupported identities are not submitted. Exact packed IMDb, TMDB and TVDB identities are checked against the title and episode's explicit parent and numbering. The link is captured per viewing; changing a source or minimizing does not create another viewing. Account/profile changes do not redirect an in-flight write.
+5. The native protected store receives only a SHA-256 digest of the server/account pair, a revocable binding identifier, and bounded viewing receipts. It never receives the server address, access token or raw user ID through this integration. The receipt limit is 512 per connection; movie idempotency and episode state-setting also apply. The actual provider delivery and physical playback still require acceptance testing.
+
 ## Privacy and scope
 - Native Windows DPAPI-protected profile storage holds the key and queue; the renderer receives only the username and bounded status. No credential in portable exports or logs.
 - Only exact IMDb, canonical TMDB movie/show and TVDB show identities qualify. Episodes require matching show-prefixed season and episode IDs. No guessed titles or anime numbering. Unmatched items are counted.

@@ -45,7 +45,7 @@ export type WatchCollection='favorites'|'queue';
 export type WatchCollections=Record<WatchCollection,WatchCollectionItem[]>;
 type WatchCollectionAction={kind:'watch-collections'}|{kind:'watch-collection-set';collection:WatchCollection;item:WatchCollectionItem;enabled:boolean};
 type WatchHistoryAction={kind:'watch-history'}|{kind:'watch-record';progress:WatchProgress;viewingId?:string}|({kind:'watch-remove'}&Pick<WatchProgress,'mediaType'|'itemId'|'videoId'>);
-type RefractAction={kind:'refract-threshold';percent:number|null}|{kind:'watch-complete';mediaType:string;itemId:string;videoId:string;updatedAt:number}|{kind:'refract-status'}|{kind:'refract-connect';key:string}|{kind:'refract-enable';enabled:boolean}|{kind:'refract-disconnect';discardPending:boolean}|{kind:'refract-sync'}|{kind:'refract-watchlist';mediaType:string;itemId:string;add:boolean};
+type RefractAction={kind:'refract-server-status';scope:string}|{kind:'refract-server-link';scope:string;enabled:boolean}|{kind:'refract-server-record';scope:string;bindingId:string;progress:WatchProgress;viewingId:string}|{kind:'refract-threshold';percent:number|null}|{kind:'watch-complete';mediaType:string;itemId:string;videoId:string;updatedAt:number}|{kind:'refract-status'}|{kind:'refract-connect';key:string}|{kind:'refract-enable';enabled:boolean}|{kind:'refract-disconnect';discardPending:boolean}|{kind:'refract-sync'}|{kind:'refract-watchlist';mediaType:string;itemId:string;add:boolean};
 type MalAnimeAction={kind:'mal-anime-list'}|{kind:'mal-anime-import';entries:MalEntry[]}|{kind:'mal-anime-remove';malId:number}|{kind:'mal-anime-match';malId:number;sourceId:number;mediaType:string;itemId:string}|{kind:'mal-anime-unmatch';malId:number};
 type TmdbAction={kind:'tmdb-search';query:string}|{kind:'tmdb-popular';mediaType:'movie'|'series'}|{kind:'tmdb-title'|'tmdb-identity';mediaType:string;itemId:string}|{kind:'tmdb-season';tmdbId:number;season:number}|{kind:'tmdb-watch-providers';mediaType:string;tmdbId:number}|{kind:'tmdb-collection';collectionId:number;tmdbId:number};
 type SetupAction={kind:'watch-setup-status'}|{kind:'tmdb-connect';key:string}|{kind:'tmdb-disconnect'}|{kind:'poster-pattern-status'}|{kind:'poster-pattern-save';pattern:string|null};
@@ -113,7 +113,7 @@ const codes=new Set(['invalid-endpoint','invalid-manifest','nuvio-runtime-requir
 async function request(action: NativeAction): Promise<unknown> {
   if(!appBridge()?.stremioAddons)throw new AddonError('unsupported');
   const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
-  const reply=await ask({type:'stremio-request',request:id,action},'stremio-result',{timeoutMs:action.kind==='profile-request'&&['import-review','import-retry','all-stream-options'].includes(action.action.kind)?360_000:action.kind==='profile-request'&&action.action.kind.startsWith('watch-')?12_000:85_000,matches:m=>m.request===id})
+  const reply=await ask({type:'stremio-request',request:id,action},'stremio-result',{timeoutMs:action.kind==='profile-request'&&['import-review','import-retry','all-stream-options'].includes(action.action.kind)?360_000:action.kind==='profile-request'&&(action.action.kind.startsWith('watch-')||action.action.kind==='refract-server-record')?12_000:85_000,matches:m=>m.request===id})
     .catch(()=>{throw new AddonError('network');});
   if(reply.error!==null)throw new AddonError(codes.has(reply.error)?reply.error:'request');
   return reply.data;
@@ -687,6 +687,18 @@ export function refractState(v:unknown):RefractStatus{
   return {threshold,connected,username,enabled,pending,sent,skipped,retryAt,lastError};
 }
 export async function refractStatus(profileId:number){return refractState(await scoped(profileId,{kind:'refract-status'}));}
+export type RefractServerStatus=RefractStatus&{bindingId:string|null};
+function refractServerState(data:unknown):RefractServerStatus{
+  const row=obj(data),status=refractState(row);
+  const bindingId=row.bindingId===null?null:str(row.bindingId,36);
+  if(bindingId!==null&&(!status.connected||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(bindingId)))return fail();
+  return {...status,bindingId};
+}
+export async function refractServerStatus(profileId:number,scope:string){return refractServerState(await scoped(profileId,{kind:'refract-server-status',scope}));}
+export async function refractServerLink(profileId:number,scope:string,enabled:boolean){return refractServerState(await scoped(profileId,{kind:'refract-server-link',scope,enabled}));}
+export async function recordRefractServer(profileId:number,scope:string,bindingId:string,progress:WatchProgress,viewingId:string){
+  return bool((await scoped(profileId,{kind:'refract-server-record',scope,bindingId,progress,viewingId})).recorded);
+}
 export async function refractConnect(profileId:number,key:string){return refractState(await scoped(profileId,{kind:'refract-connect',key}));}
 export async function setRefractThreshold(profileId:number,percent:number|null){return refractState(await scoped(profileId,{kind:'refract-threshold',percent}));}
 export async function completeWatch(profileId:number,row:WatchHistoryEntry){
