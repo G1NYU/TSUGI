@@ -1,3 +1,10 @@
+### 2026-11-30 — Real Windows worker gate passed
+
+- [x] Source `c82768ec019bec5b091b310fbdb0a8a339657819` Windows job 141701118855: 289 native tests passed (18 ignored), delayed-request cache regression and complete original WebView2 1/1/2 + restart preservation passed.
+- [x] P2.1b synthetic pinned Deno 2.9.8 Windows worker evaluation: ten scenarios passed, including denied operations, exact movie/TV invocation, bounded output, runaway and memory stress refusal, recovery. Not full OS isolation or real plugin support.
+- [ ] P2.1c native result admission `a43bc94b2ac3f91bed43877e867f7c96a7d49ff8` prepared and verified byte-for-byte; full native compilation/tests and actual worker integration pending. Preserve current browser run 46375242274.
+- [ ] Restricted broker, exact revision/profile/title binding, production integration and live compatible plugin acceptance; P2.2/P2.3/P2.4 live/feature gates and P3 remain open. No EXE/release.
+
 ### 2026-11-30 — Current automated gates and next worker slice
 
 - [x] Source `0861874`: 491 web tests / 46 suites, production build/lint/typecheck and full browser smoke passed; 289 native tests passed (18 ignored), including Stories cancellation and exact video metadata tests.
