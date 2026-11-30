@@ -24,6 +24,8 @@ mod profiles;
 mod store;
 #[cfg(windows)]
 mod refract_delivery;
+#[cfg(windows)]
+mod nuvio_lifecycle;
 
 const MAX_SOURCES: usize = 128;
 const MAX_STREAM_ROUTES:usize=3;
@@ -52,9 +54,22 @@ const REVIEW_TTL: Duration = Duration::from_secs(300);
 #[derive(Clone,Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
 pub struct VideoRoute{media_type:String,video_id:String}
+/// Separate review/install protocol; it never enters the Stremio manifest
+/// path or the media-grant path. Activation is not exposed.
+#[derive(Deserialize)]
+#[serde(tag="kind", rename_all="kebab-case", rename_all_fields="camelCase", deny_unknown_fields)]
+pub enum NuvioAction {
+    List,
+    Review { url:String },
+    Select { review_id:u32, scraper_id:String, confirmed_origin:String },
+    Install { review_id:u32, sha256:String, origins:Vec<String>, replace_id:Option<u32> },
+    Cancel,
+    Remove { plugin_id:u32 },
+}
 #[derive(Deserialize)]
 #[serde(tag="kind", rename_all="kebab-case", rename_all_fields="camelCase", deny_unknown_fields)]
 pub enum Action {
+    Nuvio { action:NuvioAction },
     ProfileList,
     ProfileCreate { name: String },
     ProfileRename { profile_id: u32, name: String },
@@ -180,6 +195,8 @@ struct MalCatalogReview { source_id:u32, items:Vec<(String,String,String)>, crea
 struct Registry {
     sequence: u32,
     sources: Vec<Source>,
+    #[cfg(windows)]
+    nuvio_plugins:super::nuvio_install::Installations,
     pending: Option<Reviewed>,
     import: Option<accounts::Flow>,
     media_review: Option<MediaReview>,
@@ -541,6 +558,7 @@ impl Worker {
         thread::spawn(move || {
             let mut opened = store::Store::open(&root);
             let mut delivery = refract_delivery::AutoSync::new();
+            let mut nuvio=nuvio_lifecycle::Lifecycle::default();
             let mut catalogues=browse::Pool::new(browse_rx);
             // Reserve independent capacity for title and TMDB reads; slow
             // installed catalogue providers cannot occupy these slots.
@@ -554,6 +572,12 @@ impl Worker {
                 };
                 if let Ok((_,profiles))=&mut opened{profiles.expire_all();}
                 if let Some((request,action,generation))=message{
+                    match nuvio_lifecycle::split(action){
+                    Ok((profile_id,command))=>match &mut opened{
+                        Ok((storage,profiles))=>nuvio.request(&request,profile_id,command,storage,profiles,&emit),
+                        Err(error)=>nuvio_lifecycle::respond(&emit,&request,profile_id,Err(*error)),
+                    },
+                    Err(action)=>{
                     // Account-sensitive changes cancel an uncommitted lookup;
                     // once a write starts they fail busy instead of racing it.
                     let scope_changed=browse::changes_scope(&action);
@@ -586,7 +610,12 @@ impl Worker {
                         Err(error) => (None,Some(error.to_owned())),
                     };
                     emit(Outbound::StremioResult { request,data,error });
+                    }
+                    }
                 }
+                // No repository fetch can block the profile actor. Discard
+                // stages and in-flight replies on every active-scope change.
+                nuvio.tick(opened.as_ref().ok().map(|(_,profiles)|profiles.active_id()),&emit);
                 metadata.tick(opened.as_ref().map(|(_,profiles)|profiles).map_err(|error|*error),&emit);
                 catalogues.tick(opened.as_ref().map(|(_,profiles)|profiles).map_err(|error|*error),&emit);
                 // Delivery never calls Worker::request or executes a registry
@@ -628,7 +657,7 @@ impl Worker {
             matches!(&action,Action::ProfileRequest{action,..} if matches!(action.as_ref(),
                 Action::List|Action::WatchHistory|Action::WatchCollections|Action::WatchSetupStatus|
                 Action::MalAnimeList|Action::RefractStatus|Action::MdblistStatus|Action::PosterPatternStatus|
-                Action::PollStreamOptions{..}|Action::CancelStreamOptions{..})){
+                Action::PollStreamOptions{..}|Action::CancelStreamOptions{..}|Action::Nuvio{..})){
             return self.0.try_send((request,action,slot.generation)).is_ok();
         }
         // A newer stateful request immediately invalidates a pending handoff, even

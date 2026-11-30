@@ -1,19 +1,20 @@
-//! Native, review-only Nuvio repository/source acquisition.
-//! Never executes code, persists an activation, or accepts renderer-supplied
-//! code. The future profile actor owns these non-cloneable, transient stages
-//! and must establish actual user consent before calling approval methods.
-//! No background refresh, redirect, account credentials or media grants.
+//! Native Nuvio repository/source acquisition and disabled revision storage.
+//! The profile actor owns the transient stages and commits approved bytes to
+//! its existing protected snapshot. Never execute, auto-enable, fetch updates,
+//! accept renderer-supplied code, or expose source bytes in display summaries.
 use super::{
     nuvio_broker::{self, Broker},
     nuvio_repository::{self, Scraper},
     nuvio_review::{fingerprint, Invocation, Permit, Review, Revocation, Target},
     Result,
 };
-use serde::Serialize;
-use std::{num::NonZeroU32, sync::atomic::{AtomicBool, Ordering}, time::{Duration, Instant}};
+use serde::{Deserialize, Serialize};
+use std::{collections::BTreeSet, num::NonZeroU32, sync::atomic::{AtomicBool, Ordering}, time::{Duration, Instant}};
 use url::Url;
 
 const STAGE_TTL: Duration = Duration::from_secs(300);
+const MAX_INSTALLED: usize = 24;
+const MAX_SAVED_BYTES: usize = 768 * 1024;
 
 fn live(cancelled: &AtomicBool) -> Result<()> {
     if cancelled.load(Ordering::Acquire) { Err("nuvio-install-cancelled") } else { Ok(()) }
@@ -117,6 +118,7 @@ impl RepositoryReview {
         }).collect();
         Ok(Self { profile, manifest, name: repo.name, version: repo.version, candidates, created })
     }
+    pub(super) fn expired(&self) -> bool { self.created.elapsed() >= STAGE_TTL }
     pub fn summary(&self) -> RepositorySummary<'_> {
         RepositorySummary { name: &self.name, version: &self.version,
             scrapers: self.candidates.iter().map(|row| &row.summary).collect() }
@@ -141,15 +143,17 @@ impl RepositoryReview {
         let source = String::from_utf8(bytes).map_err(|_| "nuvio-install-source")?;
         let digest = fingerprint(&source)?;
         if source.trim().is_empty() || source.contains('\0') { return Err("nuvio-install-source"); }
-        Ok(PreparedRevision { profile: self.profile, manifest: self.manifest, repository_version: self.version,
-            summary: row.summary, source, digest, created: Instant::now() })
+        Ok(PreparedRevision { profile: self.profile, manifest: self.manifest, repository_name: self.name,
+            repository_version: self.version, source_url: url, summary: row.summary, source, digest, created: Instant::now() })
     }
 }
 
 pub struct PreparedRevision {
     profile: NonZeroU32,
     manifest: Url,
+    repository_name: String,
     repository_version: String,
+    source_url: Url,
     summary: ScraperSummary,
     source: String,
     digest: [u8; 32],
@@ -159,9 +163,10 @@ fn hex(digest: &[u8; 32]) -> String {
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }
 impl PreparedRevision {
+    pub(super) fn expired(&self) -> bool { self.created.elapsed() >= STAGE_TTL }
     /// No raw JS, private endpoint path, headers or secrets cross this view.
     pub fn summary(&self) -> serde_json::Value {
-        serde_json::json!({"repositoryVersion":self.repository_version,
+        serde_json::json!({"repositoryName":self.repository_name,"repositoryVersion":self.repository_version,
             "scraper":self.summary,"sha256":hex(&self.digest),"sourceBytes":self.source.len(),
             "activationAvailable":false})
     }
@@ -177,9 +182,8 @@ impl PreparedRevision {
     }
 }
 
-/// Volatile reviewed bytes, not an enabled installed plugin. This remains
-/// native-only until actor-owned lifecycle, protected persistence, consent
-/// and live sandbox/broker integration are independently accepted.
+/// Volatile reviewed bytes. Only the native actor can consume them into a
+/// disabled installed revision. The production execution gate is still shut.
 pub struct ApprovedRevision {
     staged: PreparedRevision,
     origins: Vec<String>,
@@ -200,6 +204,148 @@ impl ApprovedRevision {
         let permit = review.start(&scope, self.staged.source.clone())?;
         Ok((scope, permit, revoke))
     }
+}
+
+
+impl ApprovedRevision {
+    fn into_saved(self, active: u32, plugin_id: u32, cancelled: &AtomicBool) -> Result<SavedRevision> {
+        current(self.staged.profile, active, self.staged.created, cancelled)?;
+        let stage = self.staged;
+        let row = SavedRevision {
+            plugin_id, profile_id: active,
+            manifest: stage.manifest.as_str().to_owned(),
+            repository_name: stage.repository_name, repository_version: stage.repository_version,
+            scraper_id: stage.summary.id, name: stage.summary.name, version: stage.summary.version,
+            source_url: stage.source_url.as_str().to_owned(),
+            supported_types: stage.summary.supported_types.into_iter().map(str::to_owned).collect(),
+            has_settings: stage.summary.has_settings,
+            origins: self.origins, sha256: hex(&stage.digest), source: stage.source,
+        };
+        row.validate(active)?;
+        Ok(row)
+    }
+}
+
+/// Native snapshot field only. Do not serialize this type into a response,
+/// portable export, log, or worker input. There is deliberately no enabled
+/// field or method that constructs a runtime permit from stored state yet.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SavedRevision {
+    plugin_id: u32,
+    profile_id: u32,
+    manifest: String,
+    repository_name: String,
+    repository_version: String,
+    scraper_id: String,
+    name: String,
+    version: String,
+    source_url: String,
+    supported_types: Vec<String>,
+    has_settings: bool,
+    origins: Vec<String>,
+    sha256: String,
+    source: String,
+}
+impl SavedRevision {
+    pub(super) fn id(&self) -> u32 { self.plugin_id }
+    fn validate(&self, active: u32) -> Result<()> {
+        if self.plugin_id == 0 || self.profile_id != active || active == 0
+            || !super::text_valid(&self.repository_name, 256)
+            || !super::text_valid(&self.repository_version, 64)
+            || !super::text_valid(&self.name, 256)
+            || self.source.trim().is_empty() || self.source.contains('\0')
+            || hex(&fingerprint(&self.source)?) != self.sha256
+            || self.supported_types.is_empty() || self.supported_types.len() > 2
+            || self.supported_types.iter().any(|kind| !matches!(kind.as_str(), "movie" | "tv"))
+            || self.supported_types.iter().collect::<BTreeSet<_>>().len() != self.supported_types.len()
+        { return Err("nuvio-install-revision"); }
+        manifest_url(&self.manifest)?;
+        canonical(&self.source_url)?;
+        // Reuse the exact invocation revision grammar. The placeholder target
+        // is validated and discarded; this never constructs a permit.
+        Invocation::new(active, &self.manifest, &self.scraper_id, &self.version,
+            Target::new("1", "movie", None, None)?)?;
+        let origins: Vec<_> = self.origins.iter().map(String::as_str).collect();
+        if !origins.is_empty() { Broker::from_reviewed_origins(&origins)?; }
+        Ok(())
+    }
+    fn summary(&self) -> serde_json::Value {
+        // Already validated on admission and restore. No endpoint paths,
+        // query values, source text or arbitrary provider headers leave.
+        serde_json::json!({
+            "pluginId":self.plugin_id, "repositoryName":self.repository_name,
+            "repositoryVersion":self.repository_version, "scraperId":self.scraper_id,
+            "name":self.name, "version":self.version, "sha256":self.sha256,
+            "sourceBytes":self.source.len(), "supportedTypes":self.supported_types,
+            "sourceOrigin":canonical(&self.source_url).ok().map(|url|url.origin().ascii_serialization()),
+            "repositoryOrigin":manifest_url(&self.manifest).ok().map(|url|url.origin().ascii_serialization()),
+            "approvedOrigins":self.origins, "hasSettings":self.has_settings, "enabled":false
+        })
+    }
+}
+
+/// Small, profile-local disabled collection. The actor clones the snapshot
+/// and commits to memory only after the encrypted store succeeds.
+#[derive(Clone, Default)]
+pub(super) struct Installations {
+    rows: Vec<SavedRevision>,
+}
+impl Installations {
+    pub(super) fn saved(&self) -> Vec<SavedRevision> { self.rows.clone() }
+    pub(super) fn restore(profile: u32, rows: Vec<SavedRevision>) -> Result<Self> {
+        if rows.len() > MAX_INSTALLED { return Err("nuvio-install-limit"); }
+        let mut ids = BTreeSet::new();
+        let mut identities = BTreeSet::new();
+        for row in &rows {
+            row.validate(profile)?;
+            if !ids.insert(row.plugin_id) || !identities.insert((row.manifest.as_str(), row.scraper_id.as_str())) {
+                return Err("nuvio-install-duplicate");
+            }
+        }
+        // Bound escaped JSON too, not just individual raw scripts. Six
+        // profiles cannot consume the existing 16 MiB snapshot by themselves.
+        if serde_json::to_vec(&rows).map_err(|_|"nuvio-install-revision")?.len() > MAX_SAVED_BYTES {
+            return Err("nuvio-install-limit");
+        }
+        Ok(Self { rows })
+    }
+    pub(super) fn list(&self) -> serde_json::Value {
+        serde_json::json!({"plugins":self.rows.iter().map(SavedRevision::summary).collect::<Vec<_>>(),
+            "activationAvailable":false})
+    }
+    pub(super) fn install(&mut self, profile: u32, plugin_id: u32, revision: ApprovedRevision,
+        replace_id: Option<u32>, cancelled: &AtomicBool) -> Result<serde_json::Value> {
+        let row = revision.into_saved(profile, plugin_id, cancelled)?;
+        let old = self.rows.iter().position(|old|old.manifest == row.manifest && old.scraper_id == row.scraper_id);
+        let mut next = self.rows.clone();
+        match (old, replace_id) {
+            (None, None) => next.push(row),
+            (Some(index), Some(id)) if self.rows[index].plugin_id == id => next[index] = row,
+            (Some(_), None) => return Err("nuvio-install-duplicate"),
+            _ => return Err("nuvio-install-replacement"),
+        }
+        *self = Self::restore(profile, next)?;
+        Ok(self.list())
+    }
+    pub(super) fn remove(&mut self, id: u32) -> Result<serde_json::Value> {
+        let index = self.rows.iter().position(|row|row.plugin_id == id).ok_or("nuvio-install-selection")?;
+        self.rows.remove(index);
+        Ok(self.list())
+    }
+}
+
+#[cfg(test)]
+pub(super) fn fixture_prepared(profile: u32, version: &str, code: &str) -> PreparedRevision {
+    let cancel = AtomicBool::new(false);
+    let bytes = serde_json::to_vec(&serde_json::json!({
+        "name":"Synthetic repository","version":"1","scrapers":[
+            {"id":"fixture","name":"Synthetic scraper","version":version,"filename":"private-fixture.js"}
+        ]
+    })).unwrap();
+    RepositoryReview::fetch_with(profile, "https://example.org/repository/manifest.json", &cancel,
+        |_,_|Ok(bytes)).unwrap()
+        .stage_with(profile,"fixture","https://example.org",&cancel,|_,_|Ok(code.as_bytes().to_vec())).unwrap()
 }
 
 #[cfg(test)]

@@ -41,6 +41,9 @@ struct SavedProfile {
     id: u32,
     name: String,
     sources: Vec<SavedSource>,
+    #[cfg(windows)]
+    #[serde(default,skip_serializing_if="Vec::is_empty")]
+    nuvio_plugins: Vec<super::super::nuvio_install::SavedRevision>,
     #[serde(default)]
     mdblist_key: Option<String>,
     #[serde(default,skip_serializing_if="Option::is_none")]
@@ -102,6 +105,29 @@ impl Profiles {
             "profileId":p.id,"name":p.name,"sourceCount":p.registry.sources.len()
         })).collect();
         json!({"activeProfileId":self.active,"profiles":profiles})
+    }
+    #[cfg(windows)]
+    pub(super) fn active_id(&self)->u32{self.active}
+    #[cfg(windows)]
+    pub(super) fn nuvio_list(&self,profile_id:u32)->Result<Value>{
+        if self.active!=profile_id{return Err("profile-changed");}
+        Ok(self.profiles[self.index(profile_id)?].registry.nuvio_plugins.list())
+    }
+    #[cfg(windows)]
+    pub(super) fn nuvio_install(&mut self,profile_id:u32,revision:super::super::nuvio_install::ApprovedRevision,
+        replace_id:Option<u32>,cancelled:&std::sync::atomic::AtomicBool)->Result<Value>{
+        if self.active!=profile_id{return Err("profile-changed");}
+        let index=self.index(profile_id)?;
+        let id=self.sequence.checked_add(1).ok_or("nuvio-install-limit")?;
+        let data=self.profiles[index].registry.nuvio_plugins.install(profile_id,id,revision,replace_id,cancelled)?;
+        self.sequence=id;
+        Ok(data)
+    }
+    #[cfg(windows)]
+    pub(super) fn nuvio_remove(&mut self,profile_id:u32,plugin_id:u32)->Result<Value>{
+        if self.active!=profile_id{return Err("profile-changed");}
+        let index=self.index(profile_id)?;
+        self.profiles[index].registry.nuvio_plugins.remove(plugin_id)
     }
     pub(super) fn take_grant(&mut self)->Option<super::MediaGrant>{
         let index=self.index(self.active).ok()?;
@@ -220,6 +246,8 @@ impl Profiles {
                 refract:p.registry.refract.saved(),
                 mal_anime:p.registry.mal_anime.saved(),
                 mal_anime_matches:p.registry.mal_anime.saved_matches(),
+                #[cfg(windows)]
+                nuvio_plugins:p.registry.nuvio_plugins.saved(),
                 sources:p.registry.sources.iter().map(|s|SavedSource{
                     id:s.id,endpoint:s.endpoint.0.as_str().to_owned(),enabled:s.enabled,manifest:s.manifest.clone()
                 }).collect()
@@ -255,7 +283,14 @@ impl Profiles {
                 sources.push(Source{id:source.id,endpoint,manifest,enabled:source.enabled});
             }
             if profile.mal_anime_matches.iter().any(|row|!sources.iter().any(|source|source.id==row.source_id)){return Err("profile-store");}
-            profiles.push(Profile{id:profile.id,name:profile.name,registry:Registry{sequence:saved.sequence,sources,mdblist:super::mdblist::Connection::restored(profile.mdblist_key)?,tmdb:super::tmdb::Connection::restored(profile.tmdb_key)?,poster_pattern:match profile.poster_pattern{Some(raw)=>Some(super::super::artwork::Pattern::parse(&raw).ok_or("profile-store")?),None=>None},account_provider:profile.account_provider,history:super::history::History::restore(profile.history)?,collections:profile.collections.restored()?,refract:super::refract::Connection::restored(profile.refract)?,mal_anime:super::mal_anime::Collection::restored(profile.mal_anime,profile.mal_anime_matches)?,..Registry::default()}});
+            #[cfg(windows)]
+            let nuvio_plugins={
+                for row in &profile.nuvio_plugins{
+                    if row.id()==0||row.id()>saved.sequence||!ids.insert(row.id()){return Err("profile-store");}
+                }
+                super::super::nuvio_install::Installations::restore(profile.id,profile.nuvio_plugins).map_err(|_|"profile-store")?
+            };
+            profiles.push(Profile{id:profile.id,name:profile.name,registry:Registry{sequence:saved.sequence,sources,#[cfg(windows)] nuvio_plugins,mdblist:super::mdblist::Connection::restored(profile.mdblist_key)?,tmdb:super::tmdb::Connection::restored(profile.tmdb_key)?,poster_pattern:match profile.poster_pattern{Some(raw)=>Some(super::super::artwork::Pattern::parse(&raw).ok_or("profile-store")?),None=>None},account_provider:profile.account_provider,history:super::history::History::restore(profile.history)?,collections:profile.collections.restored()?,refract:super::refract::Connection::restored(profile.refract)?,mal_anime:super::mal_anime::Collection::restored(profile.mal_anime,profile.mal_anime_matches)?,..Registry::default()}});
         }
         if !profiles.iter().any(|p|p.id==saved.active){return Err("profile-store");}
         Ok(Self{active:saved.active,sequence:saved.sequence,profiles})
