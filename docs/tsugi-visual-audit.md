@@ -1,5 +1,9 @@
 # TSUGI visual acceptance ledger
 
+## 2026-11-30 — P2 baseline cross-media screening
+
+[CI 46359255123](https://github.com/G1NYU/TSUGI/actions/runs/46359255123) / [artifact 15349044512](https://github.com/G1NYU/TSUGI/actions/runs/46359255123/artifacts/15349044512), source `dadc9d6`, SHA-256 `1a3c55f9f6cb7dd9b2e5a895f380aaa3f350fd14046e4d6fb7d0b64b872e0809`. All 224 PNGs screened in ten contact sheets (24 per sheet maximum), including onboarding/launcher, Watch search/home/Discover/details/calendar/profile/settings/stream selectors, Reader/Books/library/settings/downloads/migration, Music three layouts/lyrics/queue, Vault/imports and appearance/theme states. Full-size checks: `watch-stream-formatter-narrow.png` long fixture release name wraps and action stays inside row; `watch-rail-search-compact.png` hero/navigation controls contained; `03-reader-global-search-narrow.png` search action and result content contained. This does not establish live posters, full pixel-level coverage, Stories or physical Windows acceptance. P3 remains open.
+
 ## 2026-11-30 — P1 cumulative gate passed
 
 - [CI 46358273788](https://github.com/G1NYU/TSUGI/actions/runs/46358273788), source `0f9d1a5`: green browser smoke, web checks and Windows native checks. Inspected actual playback-settings-flat (search icon inset/index separation), release calendar (alternating row tones), episode list, illustrated chooser, mini player, wide Junction and short Nocturne captures from [artifact 15349801697](https://github.com/G1NYU/TSUGI/actions/runs/46358273788/artifacts/15349801697), 224 PNGs total, archive digest verified. Listening-cat responsive headphones silhouette, audio motion, paused state and custom/reduced-motion tests passed in browser suite. Cat-specific screenshot was not captured by that fixture. No claim of inspecting every capture or actual Windows device acceptance. P3 remains open until feature gates and full audit complete.
