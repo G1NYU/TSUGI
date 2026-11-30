@@ -1,3 +1,10 @@
+### 2026-11-30 — F13 baseline screenshot audit
+
+- [x] Screened all 239 baseline PNGs from 15428957858; ZIP SHA-256/CRCs independently verified and five full-size targeted captures inspected. See visual ledger.
+- [x] Exact earlier queue-restoration locator defect isolated and corrected at 551def9; Windows on 46527943038 passed.
+- [ ] Current integrated browser gate, exact latest transcript/Studio screenshots, cumulative regression and physical Windows/live acceptance.
+- [ ] F14 non-public test installer/portable artifact; no publication requested or triggered.
+
 ### 2026-11-30 — F12 browser recovery
 
 - [x] F12b.2 and F12b.3 approved and advanced to 3e7db24.
