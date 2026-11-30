@@ -252,7 +252,7 @@ export function MusicPlayer({ p }: { p: MusicPlayerProps }) {
       if (!target || (target !== document.body && target !== document.documentElement && !root.contains(target))) return;
       const dialog = target.closest('[role=dialog],[role=alertdialog]');
       if (dialog && dialog !== root) return;
-      const ownsKeys = !!target.closest('input,textarea,select,[contenteditable],[role=slider],[role=spinbutton],[role=menu],[role=listbox],[role=tablist],[role=radiogroup]');
+      const ownsKeys = !!target.closest('input,textarea,select,[contenteditable],[role=slider],[role=spinbutton],[role=menu],[role=listbox],[role=tablist],[role=radiogroup],[data-ui="lyric-scroll"]');
       const ownsSpace = !!target.closest('button,a[href],summary,[role=button],[role=link],[role=checkbox],[role=switch],[role=radio]');
       const action = playerShortcut(event, ownsKeys, ownsSpace);
       const current = latestPlayer.current;

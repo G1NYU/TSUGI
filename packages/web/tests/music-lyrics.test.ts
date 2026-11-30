@@ -5,6 +5,7 @@ import { catalogTrack } from '../src/lib/music/eclipse';
 import { savedTrack } from '../src/lib/music/library';
 import { makeRecentPlay } from '../src/lib/music/history';
 import { YOUTUBE_MUSIC_ID } from '../src/lib/music/connections';
+import { lyricFollowTop, lyricBrowseTop } from '../src/lib/music/lyric-follow';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -149,5 +150,29 @@ describe('Recording-aware lyric timing', () => {
     expect(catalogTrack(home[0].items[0]).recordingType).toBe('video');
     expect(isVideoRecording({...track,id:'abcdefghijk',artworkURL:'https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg?sqp=synthetic&rs=synthetic'})).toBe(true);
     expect(isVideoRecording({...track,id:'abcdefghijk',artworkURL:'https://i.ytimg.com.example.test/vi/abcdefghijk/hqdefault.jpg'})).toBe(false);
+  });
+});
+
+describe('lyric-only scrolling', () => {
+  it('positions an active row within the lyric viewport and clamps the boundaries', () => {
+    expect(lyricFollowTop(0, 40, 300, 1500)).toBe(0);
+    expect(lyricFollowTop(420, 40, 300, 1500)).toBe(320);
+    expect(lyricFollowTop(1480, 20, 300, 1500)).toBe(1200);
+    expect(lyricFollowTop(50, 20, 300, 200)).toBe(0);
+    expect(lyricFollowTop(NaN, 20, 300, 1500)).toBe(0);
+    expect(lyricFollowTop(100, 20, 0, 1500)).toBe(0);
+    expect(lyricFollowTop(-1, 20, 300, 1500)).toBe(0);
+  });
+  it('owns navigation keys without changing audio or swallowing unrelated keys', () => {
+    expect(lyricBrowseTop('ArrowDown', 100, 300, 1500)).toBe(148);
+    expect(lyricBrowseTop('ArrowUp', 100, 300, 1500)).toBe(52);
+    expect(lyricBrowseTop('PageDown', 100, 300, 1500)).toBe(355);
+    expect(lyricBrowseTop('PageUp', 400, 300, 1500)).toBe(145);
+    expect(lyricBrowseTop('Home', 100, 300, 1500)).toBe(0);
+    expect(lyricBrowseTop('End', 100, 300, 1500)).toBe(1200);
+    expect(lyricBrowseTop('ArrowDown', 1190, 300, 1500)).toBe(1200);
+    expect(lyricBrowseTop('ArrowLeft', 100, 300, 1500)).toBeUndefined();
+    expect(lyricBrowseTop(' ', 100, 300, 1500)).toBeUndefined();
+    expect(lyricBrowseTop('End', 100, 0, 1500)).toBeUndefined();
   });
 });

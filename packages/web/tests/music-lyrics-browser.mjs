@@ -66,7 +66,11 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
     }
     response.writeHead(200,{...headers,'content-length':wav.length});response.end(wav);
   });
-  const lrc='[00:10.00]First original line\n[00:20.00]Second original line\n[00:30.00]Third original line';
+  const lrc=['[00:10.00]First original line','[00:20.00]Second original line','[00:30.00]Third original line',
+    ...Array.from({length:14},(_,index)=>{
+      const seconds=40+index*10;
+      return '['+String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0')+'.00]Later original line '+(index+1);
+    })].join('\n');
   try {
     await new Promise((resolve,reject)=>{mediaServer.once('error',reject);mediaServer.listen(0,'127.0.0.1',resolve);});
     const mediaLoopback='http://127.0.0.1:'+mediaServer.address().port;
@@ -117,6 +121,29 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
     await page.waitForFunction(()=>window.__lyricsFixture.seeks.at(-1)===23);
     await expanded.locator('.oto-lyric-line[aria-current="true"]').filter({hasText:'Second original line'}).waitFor();
     assert.equal(await expanded.locator('.oto-lyric-line[aria-current="true"] .oto-lyric-time').textContent(),'0:23');
+    const lyricScroll=expanded.locator('[data-ui="lyric-scroll"]');
+    assert.equal(await lyricScroll.locator('.oto-lyric-line').count(),17,'complete transcript is available even before later lines play');
+    const seeksBeforeBrowse=await page.evaluate(()=>window.__lyricsFixture.seeks.length);
+    await page.evaluate(()=>window.__lyricsFixture.emit(135,188,'paused'));
+    await lyricScroll.locator('[aria-current="true"]').filter({hasText:'Later original line 10'}).waitFor();
+    await page.waitForFunction(()=>document.querySelector('[data-ui="lyric-scroll"]')?.scrollTop>100);
+    await lyricScroll.focus();
+    await page.keyboard.press('Home');
+    await expanded.getByRole('button',{name:'Return to current line',exact:true}).waitFor();
+    assert.equal(await lyricScroll.evaluate(node=>node.scrollTop),0,'manual Home browses the transcript');
+    await page.evaluate(()=>window.__lyricsFixture.emit(153,188,'paused'));
+    await lyricScroll.locator('[aria-current="true"]').filter({hasText:'Later original line 12'}).waitFor();
+    assert.equal(await lyricScroll.evaluate(node=>node.scrollTop),0,'manual browsing suppresses automatic scrolling but not active highlighting');
+    assert.equal(await page.evaluate(()=>window.__lyricsFixture.seeks.length),seeksBeforeBrowse,'browsing never seeks native audio');
+    await expanded.getByRole('button',{name:'Return to current line',exact:true}).click();
+    await page.waitForFunction(()=>{
+      const view=document.querySelector('[data-ui="lyric-scroll"]'), line=view?.querySelector('[aria-current="true"]');
+      if(!view||!line||view.scrollTop<=100)return false;
+      const a=view.getBoundingClientRect(),b=line.getBoundingClientRect();
+      return b.top>=a.top-1&&b.bottom<=a.bottom+1;
+    });
+    await page.evaluate(()=>window.__lyricsFixture.emit(23,188,'paused'));
+    await lyricScroll.locator('[aria-current="true"]').filter({hasText:'Second original line'}).waitFor();
     await expanded.getByRole('button',{name:'Lyrics earlier',exact:true}).click();assert.equal(await offset(),'+2.50 s');
     await expanded.getByRole('button',{name:'Lyrics later',exact:true}).click();assert.equal(await offset(),'+3.00 s');
     await expanded.getByRole('button',{name:'Reset timing',exact:true}).click();await unconfirmed().waitFor();

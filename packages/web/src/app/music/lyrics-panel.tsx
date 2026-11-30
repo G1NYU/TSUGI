@@ -1,7 +1,8 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { lyricAt, lyricSeekTime } from '@/lib/music/lyrics';
+import { lyricAt, lyricSeekTime, type TrackLyrics } from '@/lib/music/lyrics';
+import { lyricFollowTop, lyricBrowseTop } from '@/lib/music/lyric-follow';
 import type { TrackLyricsState } from './use-track-lyrics';
 import './lyrics.css';
 
@@ -13,9 +14,6 @@ export function LyricsPanel({ state, position, duration, onSeek }: {
   if (state.error) return <p role="status" className="text-sm">{state.error}</p>;
   const lyrics = state.lyrics;
   if (!lyrics) return <p className="text-sm"><Trans>No matching lyrics found.</Trans></p>;
-  const index = state.synchronized ? lyricAt(lyrics.synced, position, state.offset) : -1;
-  const start = Math.max(0, index - 2);
-  const lines = state.aligning ? lyrics.synced : lyrics.synced.slice(start, start + 8);
   return <>
     {lyrics.synced.length > 0 && <div className="tsugi-lyrics-timing">
       {!state.synchronized && <p role="status">{lyrics.timingReason === 'video'
@@ -40,17 +38,75 @@ export function LyricsPanel({ state, position, duration, onSeek }: {
         {state.alignmentError && <p role="alert">{state.alignmentError}</p>}
       </div>}
     </div>}
-    {state.aligning || state.synchronized ? <div className={'tsugi-stage-lyric-lines space-y-2' + (state.aligning ? ' tsugi-lyric-align' : '')} aria-label={state.aligning ? t`Choose the line being sung` : t`Lyrics`}>
-      {lines.map((line, at) => {
+    {state.aligning || state.synchronized
+      ? <TimedLyrics key={state.key} lyrics={lyrics} state={state} position={position} duration={duration} onSeek={onSeek} />
+      : <div data-ui="lyric-scroll" role="region" tabIndex={0} aria-label={t`Lyrics`} className="tsugi-stage-plain-lyrics text-sm">
+        {lyrics.plain.map((line, at) => <p key={at}>{line}</p>)}
+      </div>}
+  </>;
+}
+
+/** Full recording-scoped transcript; manual browsing never moves the audio clock. */
+function TimedLyrics({ lyrics, state, position, duration, onSeek }: {
+  lyrics: TrackLyrics; state: TrackLyricsState; position: number; duration: number; onSeek(value: number): void;
+}) {
+  const box = React.useRef<HTMLDivElement>(null);
+  const [following, setFollowing] = React.useState(true);
+  const index = state.synchronized && !state.aligning ? lyricAt(lyrics.synced, position, state.offset) : -1;
+  const follow = following && !state.aligning;
+  const place = React.useCallback(() => {
+    const viewport = box.current;
+    if (!viewport || !follow) return;
+    if (index < 0) { viewport.scrollTop = 0; return; }
+    const line = viewport.querySelector<HTMLElement>('[aria-current="true"]');
+    if (!line) return;
+    const rect = line.getBoundingClientRect();
+    const top = rect.top - viewport.getBoundingClientRect().top - viewport.clientTop + viewport.scrollTop;
+    viewport.scrollTop = lyricFollowTop(Math.max(0, top), rect.height, viewport.clientHeight, viewport.scrollHeight);
+  }, [follow, index]);
+  React.useLayoutEffect(() => {
+    place();
+    const viewport = box.current;
+    if (!viewport || !follow || typeof ResizeObserver === 'undefined') return;
+    const resize = new ResizeObserver(place);
+    resize.observe(viewport);
+    return () => resize.disconnect();
+  }, [place, follow]);
+  const browse = () => { if (!state.aligning) setFollowing(false); };
+  return <>
+    {!state.aligning && <div className="tsugi-lyrics-follow-controls">
+      <button type="button" className="tsugi-read-action" onClick={() => setFollowing(value => !value)}>
+        {following ? <Trans>Pause lyric following</Trans> : <Trans>Return to current line</Trans>}
+      </button>
+    </div>}
+    <div ref={box} data-ui="lyric-scroll" data-following={follow} role="region" tabIndex={0}
+      className={'tsugi-stage-lyric-lines space-y-2' + (state.aligning ? ' tsugi-lyric-align' : '')}
+      aria-label={state.aligning ? t`Choose the line being sung` : t`Lyrics`}
+      onWheel={browse} onTouchMove={browse}
+      onPointerDown={event => { if (event.target === event.currentTarget || event.pointerType === 'touch') browse(); }}
+      onFocusCapture={event => { if (event.target !== event.currentTarget && event.target.matches(':focus-visible')) browse(); }}
+      onKeyDown={event => {
+        if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        const viewport = event.currentTarget;
+        const next = lyricBrowseTop(event.key, viewport.scrollTop, viewport.clientHeight, viewport.scrollHeight);
+        if (next === undefined) return;
+        event.preventDefault();
+        browse();
+        viewport.scrollTop = next;
+      }}>
+      {lyrics.synced.map((line, at) => {
         const time = lyricSeekTime(line, state.offset, duration);
         return <button key={line.at + ':' + at} type="button"
-          onClick={() => state.aligning ? state.align(line.at, position) : onSeek(time)}
-          aria-current={!state.aligning && start + at === index ? 'true' : undefined}
+          onClick={() => {
+            if (state.aligning) state.align(line.at, position);
+            else { setFollowing(true); onSeek(time); }
+          }}
+          aria-current={at === index ? 'true' : undefined}
           className="oto-lyric-line block text-start">
           {!state.aligning && <span className="oto-lyric-time" aria-hidden="true">{Math.floor(time / 60)}:{String(Math.floor(time % 60)).padStart(2, '0')}</span>}
           {line.text}
         </button>;
       })}
-    </div> : <div className="tsugi-stage-plain-lyrics text-sm">{lyrics.plain.map((line, at) => <p key={at}>{line}</p>)}</div>}
+    </div>
   </>;
 }

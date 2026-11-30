@@ -1,3 +1,9 @@
+### 2026-11-30 — F12b.2 lyric follow/manual browse
+
+- [ ] F12a and F12b.1 advanced to 4bbdf56, [46523317493](https://github.com/G1NYU/TSUGI/actions/runs/46523317493) cumulative verification running.
+- [ ] F12b.2 full source-owned synchronized transcript and independent manual scrolling; helper compiled and 23 isolated assertions passed, integration/browser/visual acceptance pending.
+- [ ] F12b.3 remaining player enhancements and cumulative visual/regression/Windows packaging gates.
+
 ### 2026-11-30 — F12b1 scoped keyboard transport
 
 - [ ] F12a source candidate f615c64 — exact queue helper accepted in isolation (28 assertions); full integration/browser/native seek outstanding.
