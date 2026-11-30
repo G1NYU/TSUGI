@@ -1,3 +1,9 @@
+### 2026-11-30 — Source compilation green; isolation research separated
+
+- [x] Corrected Windows job 141732082386: 318 native tests, 15 actual Deno worker scenarios, WebView2 cache passed.
+- [x] Native AppContainer work preserved on `research/nuvio-appcontainer-p2` at `a1857b4`; launch now succeeds, child initialization fails 0xC0000142. Research isolation gate OPEN, not a pass.
+- [ ] Application build checkpoint: retain exact validated source from before the native-only experimental fixture, full cumulative CI required; no executable repository plugins advertised. Test packaging and live acceptance separate.
+
 - [ ] Build readiness: corrected cumulative source CI, then explicit test-package request; physical acceptance requires the matching runnable artifact. No published release change. Nuvio production plugin execution remains open.
 
 ### 2026-11-30 — 318 native tests green; isolate AppContainer launch failure

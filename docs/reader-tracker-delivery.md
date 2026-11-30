@@ -23,3 +23,6 @@ Same-account access-token renewal re-verifies the provider's exact account, requ
 
 
 [Integrated CI 46381146410](https://github.com/G1NYU/TSUGI/actions/runs/46381146410) passed full browser smoke as well as Windows. New automatic account/link previews were inspected (artifact 15360155045). P2.4b integrated source gates are green; renewal follow-up and live provider tests remain separate.
+
+
+Same-account token-renewal native fixture passed in both 318-test Windows jobs 141726722529 and 141732082386. Application checkpoint retains that source exactly; full renewed browser run and live provider acceptance remain required.
