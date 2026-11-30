@@ -267,6 +267,37 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await capture('60-lyrics-title-deep-descender');
     await stage.getByRole('button', { name: 'Lyrics', exact: true }).click();
     console.log('PASS: lyrics title ink clears its source and artist on desktop, short and narrow windows; long and changed titles use the shared Interface font.');
+    // The imported Studio overlay uses the same editable source-owned queue.
+    await stage.getByRole('button',{name:'Queue',exact:true}).click();
+    const nativeQueue=stage.getByRole('region',{name:'Playback queue',exact:true});
+    await nativeQueue.locator('.tsugi-queue-track').filter({hasText:tracks[0].title}).click();
+    await stage.getByRole('heading',{name:tracks[0].title,exact:true}).waitFor();
+    await page.waitForFunction(()=>{const media=document.querySelector('[data-ui="tsugi-audio-engine"]');return media&&!media.paused&&media.readyState>=2;});
+    await nativeQueue.getByRole('button',{name:'Close queue',exact:true}).click();
+    await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
+    const settings=expanded.getByRole('dialog',{name:'Player settings',exact:true});
+    const template={schemaVersion:4,formFactor:'desktop',name:'Original queue stage',layers:[
+      {id:'title',kind:'songTitle',visible:true,transform:{x:.5,y:.12,width:.7,height:.1}},
+      {id:'queue',kind:'queue',visible:true,transform:{x:.5,y:.5,width:.18,height:.12}},
+    ]};
+    await settings.locator('input[accept=".eclipseplayer,application/json"]').setInputFiles({name:'original-queue.eclipseplayer',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(template))});
+    const studio=expanded.locator('[data-ui="tsugi-studio-viewport"]');
+    await studio.getByRole('button',{name:'Queue',exact:true}).click();
+    const studioQueue=studio.getByRole('complementary',{name:'Playback queue',exact:true});
+    const request=await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request');
+    await studioQueue.locator('li').filter({hasText:tracks[2].title}).getByRole('button',{name:'Move earlier',exact:true}).click();
+    assert.deepEqual(await studioQueue.locator('.tsugi-queue-track strong').allTextContents(),[tracks[0].title,tracks[2].title,tracks[1].title]);
+    await studioQueue.locator('li').filter({hasText:tracks[1].title}).getByRole('button',{name:'Remove from queue',exact:true}).click();
+    assert.deepEqual(await studioQueue.locator('.tsugi-queue-track strong').allTextContents(),[tracks[0].title,tracks[2].title]);
+    await page.setViewportSize({width:440,height:900});
+    const studioBounds=await studioQueue.boundingBox();
+    assert.ok(studioBounds.x>=0&&studioBounds.x+studioBounds.width<=440&&studioBounds.y>=0&&studioBounds.y+studioBounds.height<=900,'Studio queue remains inside narrow viewport');
+    assert.ok(await studioQueue.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'Studio queue controls fit without horizontal overflow');
+    await capture('61-studio-shared-queue-narrow');
+    await studioQueue.getByRole('button',{name:'Clear upcoming',exact:true}).click();
+    assert.deepEqual(await studioQueue.locator('.tsugi-queue-track strong').allTextContents(),[tracks[0].title]);
+    assert.equal(await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request'),request,'queue edits preserve active playback');
+    await studioQueue.getByRole('button',{name:'Close queue',exact:true}).click();
     await expanded.getByRole('button', { name: 'Minimise player', exact: true }).click();
     await music.getByRole('region', { name: 'Music player', exact: true }).waitFor();
     assert.deepEqual(errors, [], 'Player layout changes raise no browser errors');

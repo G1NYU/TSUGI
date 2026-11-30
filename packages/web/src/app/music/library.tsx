@@ -8,7 +8,7 @@ import { MusicArtwork } from './music-artwork';
 import { BrushHeading } from '@/components/brush-heading';
 import type { RecentMusicPlay } from '@/lib/music/history';
 import type { QueueMode } from '@/lib/music/queue';
-import { QueueTrackMenu } from './queue-track-menu';
+import { QueueTrackMenu, QueueTrackContext } from './queue-track-menu';
 import type { MusicPlaylist, SavedMusicTrack } from '@/lib/music/library';
 import type { useRememberedMusicFolder } from './use-remembered-folder';
 import {
@@ -170,6 +170,7 @@ export function MusicLibrary({
 
   function trackRow(track: SavedMusicTrack, key: string, play: () => void, removable = false, disabled = false, index=0) {
     return <li key={key} className="tsugi-collection-row" data-active={activeTrackId === track.id ? 'true' : 'false'}>
+      <QueueTrackContext title={track.title} disabled={disabled} onQueue={onQueueTrack ? mode=>onQueueTrack(track,mode) : undefined}>
       <button type="button" className="tsugi-collection-play" onClick={play} disabled={disabled}>
         <span className="tsugi-hub-track-number">{activeTrackId===track.id?<FiPlay aria-hidden/>:index+1}</span>
         <span className="tsugi-collection-title oto-track-identity">
@@ -180,7 +181,7 @@ export function MusicLibrary({
         <span className="tsugi-hub-source"><span>{sourceName(track)}</span></span>
         <span className="tsugi-track-duration">{typeof track.duration === 'number' ? Math.floor(track.duration / 60) + ':' + String(Math.floor(track.duration % 60)).padStart(2, '0') : '—'}</span>
         <FiPlay aria-hidden className="tsugi-collection-play-icon" />
-      </button>
+      </button></QueueTrackContext>
       {onQueueTrack&&<QueueTrackMenu disabled={disabled} onQueue={mode=>onQueueTrack(track,mode)}/>}
       {!removable&&localView&&track.id.startsWith('vault-audio:')&&onRemoveVaultAudio&&<button type="button" className="tsugi-icon-action" aria-label={t`Remove saved audio copy`} title={t`Remove saved audio copy`} disabled={activeTrackId===track.id||busy} onClick={()=>{setRemoveError(false);setRemoveAudio(track);}}><FiTrash2 aria-hidden/></button>}
       {removable && <button type="button" className="tsugi-icon-action" onClick={() => removeTrack(track)} aria-label={t`Remove track from playlist`}><FiTrash2 aria-hidden /></button>}

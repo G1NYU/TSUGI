@@ -16,7 +16,7 @@ import { MusicCharts } from './charts';
 import { MusicArtwork } from './music-artwork';
 import type { RecentMusicPlay } from '@/lib/music/history';
 import type { QueueMode } from '@/lib/music/queue';
-import { QueueTrackMenu } from './queue-track-menu';
+import { QueueTrackMenu, QueueTrackContext } from './queue-track-menu';
 import { CardContextMenu } from '@/components/media/card-context-menu';
 import { AutoMixControl, type AutoMixState } from './automix-control';
 import type { SuggestionState } from './use-music-suggestions';
@@ -87,7 +87,7 @@ export function MusicCollection({
   React.useEffect(() => {
     if (!selected) return;
     const handler = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('[role=menu][data-state=open]')) onClose();
     };
     document.addEventListener('keydown', handler);
     return () => document.removeEventListener('keydown', handler);
@@ -139,6 +139,7 @@ export function MusicCollection({
             <div className="tsugi-music-detail-track-grid">
             {visibleTracks.map(({track,at}) => (
               <div key={track.id + ':' + at} className="tsugi-music-detail-track">
+              <QueueTrackContext title={track.title} onQueue={mode=>saving.onQueue(source,[track],mode)}>
               <button type="button" onClick={() => { onPlay(source, detail.tracks, at); onClose(); }} className="tsugi-remote-track-play text-left">
                 <span className="w-6 text-right text-xs text-white/35">{at + 1}</span>
                 <span className="min-w-0 flex-1">
@@ -147,7 +148,7 @@ export function MusicCollection({
                 </span>
                 <span className="tsugi-hub-remote-album" title={track.album}>{track.album||current.title}</span><span className="tsugi-hub-source"><span>{source.manifest.name}</span></span>
                 <span className="tsugi-track-duration">{typeof track.duration==='number'?Math.floor(track.duration/60)+':'+String(Math.floor(track.duration%60)).padStart(2,'0'):'—'}</span>
-              </button>
+              </button></QueueTrackContext>
               <div className="tsugi-collection-queue-tools"><QueueTrackMenu onQueue={mode=>saving.onQueue(source,[track],mode)}/>
               <button type="button" className="tsugi-icon-action tsugi-save-track" aria-label={t`Save track to library`} aria-pressed={saving.isTrackSaved(source,track)} title={saving.isTrackSaved(source,track)?t`Remove from saved tracks`:t`Save track to library`} onClick={()=>setSaveNotice(saving.onToggleTrack(source,track)?t`Saved tracks updated.`:t`Could not update saved tracks. Check storage and library limits.`)}>{saving.isTrackSaved(source,track)?<FiCheck aria-hidden/>:<FiPlus aria-hidden/>}</button></div>
               </div>

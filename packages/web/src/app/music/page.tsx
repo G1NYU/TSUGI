@@ -1,7 +1,7 @@
 import { BrushDisc as BiDisc, BrushSearch as BiSearch, BrushPlug as BiPlug, BrushClose as FiX, BrushPlus as FiPlus, BrushPlay as FiPlay, BrushPause as FiPause, BrushPrevious as FiSkipBack, BrushNext as FiSkipForward } from '@/components/tsugi-icons';
 import React from 'react';
 import { toast } from 'sonner';
-import { QueueTrackMenu } from './queue-track-menu';
+import { QueueTrackMenu, QueueTrackContext } from './queue-track-menu';
 import { useMediaPresence } from '@/lib/rich-presence';
 import './oto.css';
 import { t } from '@lingui/core/macro';
@@ -1257,6 +1257,7 @@ export function MusicPage({
             <ul className="tsugi-search-track-list">
               {tracks.map((track, at) => (
                 <li key={track.id} className="tsugi-search-track-line" data-active={playing?.id === track.id && playingSourceId === activeSource?.id ? 'true' : 'false'}>
+                  <QueueTrackContext title={track.title} onQueue={activeSource ? mode=>queueMusic(activeSource.id,[track],mode) : undefined}>
                   <button type="button" onClick={() => activeSource && void play(track, at, activeSource)}
                     data-ui="music-track-row" className="flex min-w-0 flex-1 items-center gap-4 px-4 py-3 text-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">
                     {track.artworkURL
@@ -1269,7 +1270,7 @@ export function MusicPage({
                       </span>
                     </span>
                     {typeof track.duration === 'number' && <span className="tsugi-track-duration">{Math.floor(track.duration / 60)}:{String(Math.floor(track.duration % 60)).padStart(2, '0')}</span>}
-                  </button>
+                  </button></QueueTrackContext>
                   {activeSource && <QueueTrackMenu onQueue={mode=>queueMusic(activeSource.id,[track],mode)} />}
                   {activeSource?.id === YOUTUBE_MUSIC_ID && desktopArea?.openVaultMusic && <button type="button" className="tsugi-icon-action shrink-0" onClick={() => desktopArea.openVaultMusic?.({ id: track.id, title: track.title })} aria-label={t`Send track to Vault`} title={t`Send track to Vault`}><BrushDownload aria-hidden/></button>}
                   <button type="button" className="tsugi-icon-action shrink-0 tsugi-save-track" disabled={!activeSource} onClick={() => activeSource && toggleTrackInLibrary(activeSource.id,track)}

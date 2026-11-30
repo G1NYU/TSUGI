@@ -582,3 +582,12 @@
 @media(max-width:760px){
   :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-hub-remote-columns { grid-template-columns:22px minmax(0,1fr) 44px 70px; }
 }
+
+/* Imported Studio is an overlay inside the same player, not a second queue implementation. */
+.tsugi-studio-queue { width:min(460px,92%); min-width:0; overscroll-behavior:contain; }
+.tsugi-studio-queue .tsugi-queue-heading { flex-wrap:wrap; }
+.tsugi-studio-queue .tsugi-queue-heading h2 { overflow-wrap:anywhere; }
+@media (max-width:480px) {
+  :root[data-host='desktop'] .oto-player .tsugi-studio-queue .tsugi-queue-heading h2 { font-size:18px; }
+  :root[data-host='desktop'] .oto-player .tsugi-studio-queue .tsugi-queue-list .tsugi-queue-track { min-height:56px; padding:6px; gap:5px; }
+}

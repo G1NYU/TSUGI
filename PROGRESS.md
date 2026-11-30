@@ -1,3 +1,9 @@
+### 2026-11-30 — F12b.3 player context and queue parity
+
+- [ ] F12b.3 right-click source-owned queue actions in search, remote collection and local/saved library; Studio shared editable queue; source diff review complete, browser tests prepared.
+- [ ] Optional Limusic comparisons: existing dock/immersive layouts and music library already cover local workflows; separate native mini-window and Listen Together require distinct future scope and validation.
+- [ ] Cumulative CI, visual regression and Windows package gate remain.
+
 ### 2026-11-30 — F12b.2 lyric follow/manual browse
 
 - [ ] F12a and F12b.1 advanced to 4bbdf56, [46523317493](https://github.com/G1NYU/TSUGI/actions/runs/46523317493) cumulative verification running.

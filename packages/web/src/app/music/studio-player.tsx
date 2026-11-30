@@ -1,10 +1,10 @@
 import React from 'react';
-import { AutoMixControl } from './automix-control';
+import { PlaybackQueue } from './playback-queue';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { BiArrowBack, BiDisc, BiPause, BiPlay, BiSkipNext, BiSkipPrevious,
   BiShuffle, BiRepeat, BiListUl, BiVolumeFull, BiDotsHorizontalRounded,
-  BiHeart, BiX, BiMessageSquareDetail } from 'react-icons/bi';
+  BiHeart, BiMessageSquareDetail } from 'react-icons/bi';
 import type { MusicPlayerProps } from './player';
 import type { EclipsePlayerTemplate, PlayerLayer } from '@/lib/music/player-template';
 import type { PlayerPalette } from '@/lib/music/player-theme';
@@ -218,28 +218,9 @@ export function EclipseStudioStage({
           </div>
         ))}
         {queueOpen && (
-          <aside aria-label={t`Up next`}
-            className="tsugi-junction-secondary absolute inset-y-[10%] right-[4%] z-20 w-[min(390px,39%)] overflow-y-auto p-4" style={{backgroundColor:palette.panel,borderColor:palette.border,color:palette.foreground}}>
-            <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-sm font-bold"><Trans>Up next</Trans> · {p.queue.length}</h3>
-              <button type="button" aria-label={t`Close queue`} onClick={() => setQueueOpen(false)}
-                className="rounded-none p-2 hover:bg-white/10"><BiX aria-hidden /></button>
-            </div>
-            {p.automix&&<div className="mb-3"><AutoMixControl state={p.automix}/></div>}
-            <ol className="space-y-1">
-              {p.queue.map((item, index) => (
-                <li key={item.id + ':' + index}>
-                  <button type="button" onClick={() => p.onQueue(index)}
-                    aria-current={index === p.index ? 'true' : undefined}
-                    className={index === p.index
-                      ? 'w-full rounded-none bg-white/15 px-3 py-2 text-left text-xs'
-                      : 'w-full rounded-none px-3 py-2 text-left text-xs hover:bg-white/10'}>
-                    <span className="block truncate font-semibold">{item.title}</span>
-                    <span className="block truncate text-white/50">{item.artist}</span>
-                  </button>
-                </li>
-              ))}
-            </ol>
+          <aside aria-label={t`Playback queue`}
+            className="tsugi-junction-secondary tsugi-studio-queue absolute inset-y-[10%] right-[4%] z-20 overflow-y-auto p-4" style={{backgroundColor:palette.panel,borderColor:palette.border,color:palette.foreground}}>
+            <PlaybackQueue p={p} onClose={()=>setQueueOpen(false)} />
           </aside>
         )}
         {optionsOpen && (

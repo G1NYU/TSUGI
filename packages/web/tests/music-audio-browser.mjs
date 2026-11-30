@@ -158,6 +158,13 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     const idleQueue=music.locator('[data-ui="mini-queue"]');
     await idleQueue.locator('summary').click();
     await idleQueue.getByText('CORS audio fixture',{exact:true}).waitFor();
+    await idleQueue.locator('summary').click();
+    await music.locator('[data-ui="music-track-row"]').filter({hasText:'Direct audio fixture'}).click({button:'right'});
+    await page.getByRole('menuitem',{name:'Play next',exact:true}).click();
+    assert.equal(await audio.count(),0,'right-click queue action does not start audio');
+    await idleQueue.locator('summary').click();
+    await idleQueue.getByText('Direct audio fixture',{exact:true}).waitFor();
+    assert.equal(await idleQueue.locator('.tsugi-queue-track strong').first().textContent(),'Direct audio fixture','right-click Play next keeps exact priority');
     await idleQueue.getByRole('button',{name:'Clear upcoming',exact:true}).click();
     await music.getByRole('button',{name:'Play queue',exact:true}).waitFor({state:'hidden'});
     const firstRequest = await play('CORS audio fixture');
@@ -279,7 +286,7 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     const library=music.locator('[data-ui="tsugi-library"]');
     await library.locator('input[aria-label="Open local audio"]').setInputFiles({name:'Queue local fixture.wav',mimeType:'audio/wav',buffer:wav});
     const localRow=library.locator('.tsugi-collection-row').filter({hasText:'Queue local fixture'});
-    await localRow.getByRole('button',{name:'Queue actions',exact:true}).click();
+    await localRow.locator('.tsugi-collection-play').click({button:'right'});
     await page.getByRole('menuitem',{name:'Play next',exact:true}).click();
     assert.equal(await audio.getAttribute('data-audio-request'),finalRequest,'Play next preserves current remote session');
     const shuffle=music.getByRole('button',{name:'Shuffle',exact:true});
