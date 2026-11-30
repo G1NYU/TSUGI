@@ -1,3 +1,10 @@
+### 2026-11-30 — P2.4b native gate passed; next review candidate
+
+- [x] [Windows job 141720280141](https://github.com/G1NYU/TSUGI/actions/runs/46381146410/job/141720280141): native compile, 314 tests / 18 ignored / zero failed; all six new tracking tests, cache and eleven Deno cases passed.
+- [ ] Integrated browser and packaged Reader for 884c4dc still active at checkpoint; no live provider test.
+- [ ] P2.1f framed duplex worker protocol, actual synthetic process and broker refusals, four new Windows fixture scenarios; seven exact JS Node stub scenarios passed. Native CI and actual Deno rerun pending; production isolation and integration still mandatory.
+- [ ] Same-account token renewal preserving pending jobs; native/browser fixtures prepared, CI required. P3 acceptance matrix updated; physical Windows/provider acceptance open.
+
 ### 2026-11-30 — Reader automatic tracking integrated
 
 - [x] [46379505266](https://github.com/G1NYU/TSUGI/actions/runs/46379505266): 308 native tests, eleven actual synthetic worker cases, full web/browser green. [46379505399](https://github.com/G1NYU/TSUGI/actions/runs/46379505399) packaged Reader smoke green.
