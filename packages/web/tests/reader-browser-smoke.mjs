@@ -80,6 +80,17 @@ try {
       Object.assign(replacementChapters[0], { scanlator: 'Original', isRead: false, lastPageRead: 0, pageCount: 4 });
     };
     const nodes = (items) => ({ nodes: items, totalCount: items.length });
+    state.autoAccounts = [];
+    state.autoLinks = [];
+    const automaticStatus = mangaId => ({
+      accounts: state.autoAccounts.map(row => ({...row,
+        pending: state.autoLinks.filter(link => link.id === row.id && link.pendingChapter != null).length,
+        blocked: state.autoLinks.filter(link => link.id === row.id && link.blocked).length,
+      })),
+      links: state.autoLinks.filter(link => link.mangaId === mangaId),
+      pending: state.autoLinks.filter(link => link.pendingChapter != null).length,
+      storageError: false, busy: false,
+    });
     const emit = (message) => queueMicrotask(() => { for (const listener of listeners) listener(message); });
     state.emitLink = url => emit({ type: 'link', url });
     window.aiostreamsApp = {
@@ -163,7 +174,7 @@ try {
         }
         if (message.type !== 'read-request') return;
         const a = message.action;
-        state.requests.push(a);
+        state.requests.push(a.kind === 'auto-tracker-connect' ? { kind: a.kind, id: a.id } : a);
         let data;
         let error = null;
         switch (a.kind) {
@@ -233,6 +244,29 @@ try {
           case 'trackers': data = nodes([{ id: 1, name: 'MyAnimeList', isLoggedIn: !!state.trackerConnected, supportsReadingDates: true, supportsPrivateTracking: false }]); break;
           case 'tracker-login': state.trackerConnected = true; data = { isLoggedIn: true }; break;
           case 'tracker-logout': state.trackerConnected = false; data = { isLoggedIn: false }; break;
+          case 'auto-tracker-status': data = automaticStatus(a.mangaId); break;
+          case 'auto-tracker-connect':
+            if (a.id !== 1 || a.token !== 'synthetic-only-browser-token') throw Error('Unexpected automatic account fixture');
+            state.autoAccounts = [{ id: 1, accountId: 71, enabled: false }];
+            data = automaticStatus(); break;
+          case 'auto-tracker-enable':
+            if (!state.autoAccounts.some(row => row.id === a.id)) throw Error('Automatic account not connected');
+            state.autoAccounts.find(row => row.id === a.id).enabled = a.enabled;
+            data = automaticStatus(); break;
+          case 'auto-tracker-disconnect':
+            state.autoAccounts = state.autoAccounts.filter(row => row.id !== a.id);
+            state.autoLinks = state.autoLinks.filter(row => row.id !== a.id);
+            data = automaticStatus(); break;
+          case 'auto-tracker-bind':
+            if (a.id !== 1 || a.mangaId !== 1 || a.recordId !== state.trackRecord?.id || !state.autoAccounts.some(row => row.id === a.id)) throw Error('Unexpected automatic binding');
+            state.autoLinks = [{ mangaId: 1, recordId: 91, id: 1, remoteId: 44, accountId: 71, pendingChapter: null, blocked: false, error: null }];
+            data = automaticStatus(a.mangaId); break;
+          case 'auto-tracker-unbind':
+            state.autoLinks = state.autoLinks.filter(row => row.mangaId !== a.mangaId || row.recordId !== a.recordId);
+            data = automaticStatus(a.mangaId); break;
+          case 'auto-tracker-retry':
+            for (const row of state.autoLinks.filter(row => row.id === a.id)) { row.blocked = false; row.error = null; }
+            data = automaticStatus(); break;
           case 'track-records': data = nodes(state.migrationPages
             ? (a.mangaId===1 ? [{id:91,trackerId:1,remoteId:'44',title:'Original tracker match'}] : [])
             : (state.trackRecord ? [state.trackRecord] : [])); break;
@@ -1000,6 +1034,20 @@ try {
   await page.getByText('MyAnimeList', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
   await page.getByRole('button', { name: 'Disconnect', exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => window.__readerFixture.requests.some(a => a.kind.startsWith('auto-tracker-'))), false, 'manual tracking never activates automatic delivery');
+  const automaticAccounts = page.locator('[data-ui="automatic-tracker-accounts"]');
+  await automaticAccounts.getByRole('button', { name: 'Manage automatic tracking', exact: true }).click();
+  await automaticAccounts.getByLabel('Tracker OAuth access token').fill('synthetic-only-browser-token');
+  await automaticAccounts.getByRole('button', { name: 'Verify automatic tracker', exact: true }).click();
+  await automaticAccounts.getByText(/Automatic updates off/).waitFor();
+  assert.equal(await automaticAccounts.getByLabel('Tracker OAuth access token').inputValue(), '');
+  await automaticAccounts.getByRole('button', { name: 'Enable automatic updates', exact: true }).click();
+  await automaticAccounts.getByText(/Automatic updates on/).waitFor();
+  await automaticAccounts.getByRole('button', { name: 'Pause automatic updates', exact: true }).click();
+  await automaticAccounts.getByText(/Automatic updates off/).waitFor();
+  await automaticAccounts.getByRole('button', { name: 'Enable automatic updates', exact: true }).click();
+  await automaticAccounts.getByText(/Automatic updates on/).waitFor();
+  await capture('03-reader-automatic-accounts');
   await rail.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: /Browse Manage manga sources/ }).click();
   await page.getByRole('button', { name: /Sources Manage extension sources/ }).click();
@@ -1152,6 +1200,20 @@ try {
   await page.getByRole('button', { name: 'Link selected series', exact: true }).click();
   await page.getByRole('button', { name: 'Sync completed chapters', exact: true }).click();
   await page.getByText(/Sync requested/).waitFor();
+  const automaticLinks = page.locator('[data-ui="automatic-manga-tracking"]');
+  assert.equal(await page.evaluate(() => window.__readerFixture.requests.some(a => a.kind === 'auto-tracker-bind')), false);
+  await automaticLinks.getByRole('button', { name: 'Load automatic tracking', exact: true }).click();
+  await automaticLinks.getByRole('button', { name: 'Link for automatic updates', exact: true }).click();
+  await automaticLinks.getByText(/Remote manga ID 44/).waitFor();
+  assert.ok(await page.evaluate(() => window.__readerFixture.requests.some(a => a.kind === 'auto-tracker-bind' && a.id === 1 && a.recordId === 91 && a.mangaId === 1)));
+  await page.evaluate(() => Object.assign(window.__readerFixture.autoLinks[0], { pendingChapter: 2, blocked: true, error: 'tracker-auth' }));
+  await automaticLinks.getByRole('button', { name: 'Refresh automatic links', exact: true }).click();
+  await automaticLinks.getByText(/Pending chapter 2/).waitFor();
+  await automaticLinks.getByText('Authorization expired or was refused.', { exact: true }).waitFor();
+  await capture('04-reader-automatic-link');
+  await automaticLinks.getByRole('button', { name: 'Remove automatic link', exact: true }).click();
+  await automaticLinks.getByRole('button', { name: 'Link for automatic updates', exact: true }).waitFor();
+  assert.ok(await page.evaluate(() => window.__readerFixture.trackRecord?.id === 91), 'automatic unlink preserves manual match');
   await page.getByRole('button', { name: 'Unlink', exact: true }).click();
   await page.getByRole('button', { name: 'Search tracker', exact: true }).waitFor();
   await page.getByRole('button', { name: /Start or resume reading/ }).click();

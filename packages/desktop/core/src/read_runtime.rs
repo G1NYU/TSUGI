@@ -2978,6 +2978,18 @@ mod tests {
         assert!(response.body.get("errors").is_none_or(Value::is_null));
         let cached = managed.cached_manga(manga_id).expect("cached manga without source refresh");
         assert_eq!(cached["chapters"][0]["lastPageRead"], 1);
+        // Validate the actual local chapter identity used for automatic delivery.
+        assert!(managed.tracker_completed_chapter(&pages, 0).is_err());
+        let completion = managed.tracker_completed_chapter(&pages, 1).expect("verified completed local chapter").expect("whole chapter");
+        assert_eq!(completion.manga_id, manga_id);
+        assert_eq!(completion.chapter_id, id);
+        assert_eq!(completion.chapter, 1);
+        assert!(managed.tracker_pending_chapter(manga_id, completion.manga, id, completion.chapter).unwrap());
+        assert!(!managed.tracker_pending_chapter(manga_id, completion.manga, id, 2).unwrap());
+        assert!(managed.tracker_local_match(manga_id, 123, 1).is_err());
+        managed.update_chapter_flags(&[id], Some(false), None).expect("mark unread before delivery");
+        assert!(!managed.tracker_pending_chapter(manga_id, completion.manga, id, completion.chapter).unwrap());
+        managed.save_progress(&pages, 1, true).expect("restore completed progress after verification");
         assert!(managed.save_category(None, "default").is_err());
         let category = managed.save_category(None, "Fixture shelf").expect("create native category");
         let category_id = category["category"]["id"].as_i64().unwrap() as i32;
