@@ -1,5 +1,6 @@
 //! Development-only Nuvio worker evaluation. No downloaded scripts, real
-//! credentials, app profiles, media URLs or network broker are used here.
+//! credentials, app profiles, real media URLs or successful network requests.
+//! Duplex fixtures exercise the actual broker refusals with synthetic data.
 //! Deno permissions and a Job Object are prerequisites, not proof of an
 //! adversarial OS sandbox. This example is not wired to the desktop bridge.
 #[cfg(not(windows))]
@@ -212,6 +213,141 @@ mod probe {
         }
     }
 
+    // Duplex evaluation is synthetic only. The successful response is the
+    // fixed local fixture; every other request passes through the actual
+    // reviewed broker. No live DNS/network success, provider data or code.
+    fn execute_ipc(runtime:&Path,root:&Path,bootstrap:&Path,code:&str)->Result<Outcome>{
+        use aiostreams_desktop_core::stremio::nuvio_ipc::{self,Session,Step};
+        use std::sync::mpsc::{self,RecvTimeoutError,TrySendError};
+        let identity=Invocation::new(1,"https://example.invalid/repo/manifest.json","synthetic-ipc","1",
+            Target::new("603","movie",None,None)?)?;
+        let (review,revoke)=Review::from_native_review(identity.clone(),code,&["https://fixture.example.invalid"])?;
+        let mut permit=review.start(&identity,code.to_owned())?;
+        let target=permit.target(&identity)?;
+        let start=serde_json::to_vec(&json!({"version":1,"kind":"start","code":permit.source(&identity)?,
+            "tmdbId":target.tmdb_id(),"mediaType":target.media_type(),"season":target.season(),"episode":target.episode()}))
+            .map_err(|_|"ipc-start")?;
+
+        let mut command=Command::new(runtime);
+        command.current_dir(root).env_clear().env("DENO_DIR",root.join("cache")).env("DENO_NO_UPDATE_CHECK","1")
+            .env("TEMP",root).env("TMP",root)
+            .args(["run","--no-config","--no-lock","--no-npm","--no-remote","--cached-only",
+                "--no-prompt","--deny-read","--deny-write","--deny-net","--deny-env","--deny-run",
+                "--deny-ffi","--deny-sys","--deny-import","--no-code-cache","--ext=js"])
+            .arg(bootstrap).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
+            .creation_flags(0x08000000);
+        if let Some(system)=env::var_os("SystemRoot"){command.env("SystemRoot",system);}
+        let job=Job::new()?;
+        let mut child=command.spawn().map_err(|_|"ipc-spawn")?;
+        if job.attach(&child).is_err(){
+            let _=child.kill();let _=child.wait();return Err("ipc-attach");
+        }
+        let mut input=child.stdin.take().expect("piped stdin");
+        let mut output=child.stdout.take().expect("piped stdout");
+        // One bounded mailbox in each direction. The supervisor never
+        // blocks on a child pipe write or read, even if a fixture misbehaves.
+        let (outgoing,to_child)=mpsc::sync_channel::<Vec<u8>>(1);
+        let (from_child,incoming)=mpsc::sync_channel(1);
+        let writer=thread::spawn(move||->Result<()>{
+            for frame in to_child {nuvio_ipc::write_frame(&mut input,&frame)?;}
+            Ok(())
+        });
+        let reader=thread::spawn(move||{
+            loop {
+                let result=nuvio_ipc::read_frame(&mut output);
+                let end=!matches!(&result,Ok(Some(_)));
+                if from_child.send(result).is_err()||end{break;}
+            }
+        });
+        let mut session=Session::new();
+        let mut final_payload=None;
+        let mut eof=false;
+        let deadline=Instant::now()+WALL;
+        let result=if outgoing.try_send(start).is_err(){Err("ipc-start")}else{loop{
+            if revoke.is_revoked(){break Ok(Outcome::Revoked);}
+            if Instant::now()>=deadline{break Ok(Outcome::Timeout);}
+            match incoming.recv_timeout(Duration::from_millis(20)){
+                Ok(Ok(Some(frame)))=>{
+                    let step=session.handle(&frame,|url|{
+                        if url=="https://fixture.example.invalid/data" {
+                            // Synthetic fixture only. Recheck review scope;
+                            // never make a real request to this reserved domain.
+                            permit.target(&identity)?;
+                            Ok(b"synthetic broker body".to_vec())
+                        }else{
+                            // The only other test URLs are unapproved or
+                            // forbidden; actual broker refuses before DNS.
+                            permit.get(&identity,url)
+                        }
+                    });
+                    match step{
+                        Ok(Step::Reply(reply))=>{
+                            match outgoing.try_send(reply){
+                                Ok(())=>(),
+                                Err(TrySendError::Full(_))|Err(TrySendError::Disconnected(_))=>break Ok(Outcome::Refused),
+                            }
+                        },
+                        Ok(Step::Result(payload))=>{final_payload=Some(payload);},
+                        Err(_)=>break Ok(Outcome::Refused),
+                    }
+                },
+                Ok(Ok(None))=>eof=true,
+                Ok(Err("ipc-frame-limit"))=>break Ok(Outcome::OutputLimit),
+                Ok(Err(_))=>break Ok(Outcome::Refused),
+                Err(RecvTimeoutError::Timeout)=>(),
+                Err(RecvTimeoutError::Disconnected) if eof=>thread::sleep(Duration::from_millis(20)),
+                Err(RecvTimeoutError::Disconnected)=>break Ok(Outcome::Refused),
+            }
+            if eof{
+                match child.try_wait(){
+                    Ok(Some(status)) if status.success()=>{
+                        break Ok(match final_payload.take(){Some(bytes)=>Outcome::Success(bytes),None=>Outcome::Refused});
+                    },
+                    Ok(Some(_))=>break Ok(Outcome::Refused),
+                    Ok(None)=>(),
+                    Err(_)=>break Err("ipc-wait"),
+                }
+            }
+        }};
+        // Drop the channels before joining so neither bounded mailbox can
+        // strand a thread. Kill/reap on every exit before accepting results.
+        drop(incoming);drop(outgoing);drop(job);
+        let _=child.kill();child.wait().map_err(|_|"ipc-reap")?;
+        let wrote=writer.join().map_err(|_|"ipc-writer")?;
+        reader.join().map_err(|_|"ipc-reader")?;
+        match result?{
+            Outcome::Success(bytes)=>{
+                wrote?;
+                permit.admit(&identity,&bytes)?;
+                Ok(Outcome::Success(bytes))
+            },
+            other=>Ok(other),
+        }
+    }
+
+    const IPC_GET:&str=r#"module.exports.getStreams = async (id,kind) => {
+      if (id !== "603" || kind !== "movie") throw Error("args");
+      if (await getText("https://fixture.example.invalid/data") !== "synthetic broker body") throw Error("body");
+      for (const url of ["https://other.example.invalid/data","https://127.0.0.1/"]) {
+        let denied=false;
+        try { await getText(url); } catch { denied=true; }
+        if (!denied) throw Error("refusal");
+      }
+      return [{title:"Synthetic duplex",url:"https://media.example.invalid/duplex.mp4"}];
+    };"#;
+    const IPC_REPLAY:&str=r#"module.exports.getStreams = async () => {
+      await getText("https://fixture.example.invalid/data");
+      const bytes=new TextEncoder().encode(JSON.stringify({version:1,kind:"get",id:1,url:"https://fixture.example.invalid/data"}));
+      const header=new Uint8Array(4);new DataView(header.buffer).setUint32(0,bytes.length);
+      Deno.stdout.writeSync(header);Deno.stdout.writeSync(bytes);
+      await new Promise(resolve=>setTimeout(resolve,5000));
+      return [];
+    };"#;
+    const IPC_OVERSIZE:&str=r#"module.exports.getStreams = () => {
+      const header=new Uint8Array(4);new DataView(header.buffer).setUint32(0,512*1024+1);
+      Deno.stdout.writeSync(header);return [];
+    };"#;
+
     fn expect_rows(outcome: Outcome, expected: Value) -> Result<()> {
         let Outcome::Success(bytes) = outcome else { return Err("expected-success"); };
         let admitted = aiostreams_desktop_core::stremio::nuvio_result::parse(&bytes)?;
@@ -319,6 +455,18 @@ mod probe {
         expect_rows(execute(&runtime,&root.0,MOVIE,"603","movie",None,None)?,
             json!([{"title":"Synthetic movie","url":"https://media.example.invalid/fixture.mp4","quality":"1080p"}]))?;
         println!("PASS clean fresh worker after refusal");
+        let bootstrap=root.0.join("synthetic-duplex.js");
+        fs::write(&bootstrap,include_str!("nuvio_worker_ipc_fixture.js")).map_err(|_|"ipc-bootstrap")?;
+        expect_rows(execute_ipc(&runtime,&root.0,&bootstrap,IPC_GET)?,
+            json!([{"title":"Synthetic duplex","url":"https://media.example.invalid/duplex.mp4"}]))?;
+        println!("PASS duplex synthetic text and actual broker refusals");
+        if execute_ipc(&runtime,&root.0,&bootstrap,IPC_REPLAY)?!=Outcome::Refused{return Err("ipc-replay");}
+        println!("PASS duplex replay refusal and child reap");
+        if execute_ipc(&runtime,&root.0,&bootstrap,IPC_OVERSIZE)?!=Outcome::OutputLimit{return Err("ipc-oversize");}
+        println!("PASS duplex oversize frame rejected before allocation");
+        expect_rows(execute_ipc(&runtime,&root.0,&bootstrap,IPC_GET)?,
+            json!([{"title":"Synthetic duplex","url":"https://media.example.invalid/duplex.mp4"}]))?;
+        println!("PASS clean duplex worker after refusal");
         Ok(())
     }
 }
