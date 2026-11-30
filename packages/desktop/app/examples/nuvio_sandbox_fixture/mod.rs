@@ -251,9 +251,18 @@ pub fn child(args:&[std::ffi::OsString])->i32{
     if !read_denied(&private)||!write_denied(&private)||!write_denied(&allowed){return 95;}
     let Some(port)=args[3].to_str().and_then(|p|p.parse::<u16>().ok()).filter(|p|*p!=0)else{return 96;};
     let target=std::net::SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST,port));
-    if !matches!(TcpStream::connect_timeout(&target,Duration::from_secs(2)),Err(e) if e.raw_os_error()==Some(10013)){
-        return 97;
-    }
+    // Explicit access denial is required. A timeout, refusal or other I/O
+    // failure is diagnostic evidence only; never silently count it as a pass.
+    let network_failure=match TcpStream::connect_timeout(&target,Duration::from_secs(2)){
+        Ok(_)=>97,
+        Err(e) if e.raw_os_error()==Some(10013)||e.kind()==io::ErrorKind::PermissionDenied=>0,
+        Err(e)=>match e.raw_os_error(){
+            Some(code) if (1..=65535).contains(&code)=>100000+code,
+            _ if e.kind()==io::ErrorKind::TimedOut=>101,
+            _=>102,
+        },
+    };
+    if network_failure!=0{return network_failure;}
     // The unique container has no loopback exemption. Prove a real refused
     // connection to the parent's known listening loopback socket.
     let Ok(exe)=env::current_exe()else{return 98;};
@@ -300,6 +309,49 @@ fn run_contained(exe:&Path,dir:&Path,private:&Path,allowed:&Path,port:u16,profil
     Ok(code)
 }
 
+// Check the exact same listener immediately before and after each attempt.
+// A successful ordinary TCP handshake and accept are both required. No
+// incoming connection from the confined probe may remain in the queue.
+fn listener_empty(listener:&TcpListener)->Result<()>{
+    listener.set_nonblocking(true).map_err(|_|"sandbox-listener-mode")?;
+    match listener.accept(){
+        Err(error) if error.kind()==io::ErrorKind::WouldBlock=>Ok(()),
+        Ok(_)=>Err("sandbox-unexpected-loopback-connection"),
+        Err(_)=>Err("sandbox-listener-observation"),
+    }
+}
+fn listener_control(listener:&TcpListener,address:&std::net::SocketAddr)->Result<()>{
+    listener_empty(listener)?;
+    let connection=TcpStream::connect_timeout(address,Duration::from_secs(2))
+        .map_err(|_|"sandbox-listener-control-connect")?;
+    // Bounded accept, with exact peer identity. Do not wait forever or
+    // accidentally accept a connection from an unrelated process.
+    let peer=connection.local_addr().map_err(|_|"sandbox-listener-control-peer")?;
+    let deadline=std::time::Instant::now()+Duration::from_secs(2);
+    loop{
+        match listener.accept(){
+            Ok((_socket,remote)) if remote==peer=>break,
+            Ok(_)=>return Err("sandbox-listener-unexpected-peer"),
+            Err(error) if error.kind()==io::ErrorKind::WouldBlock&&std::time::Instant::now()<deadline=>{
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Err(_)=>return Err("sandbox-listener-control-accept"),
+        }
+    }
+    drop(connection);
+    listener_empty(listener)?;
+    Ok(())
+}
+fn report_network_stage(code:u32){
+    match code{
+        97=>eprintln!("FAIL native confined loopback connected"),
+        101=>eprintln!("INCONCLUSIVE native confined loopback timed out without OS error"),
+        102=>eprintln!("INCONCLUSIVE native confined loopback failed without a raw OS error"),
+        100001..=165535=>eprintln!("INCONCLUSIVE native confined loopback OS error {}",code-100000),
+        _=>{},
+    }
+}
+
 fn run_inner(control:Option<&Path>)->Result<()>{
     let stamp=SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_|"sandbox-clock")?.as_nanos();
     let tag=format!("{}-{stamp}",std::process::id());
@@ -322,9 +374,7 @@ fn run_inner(control:Option<&Path>)->Result<()>{
     if fs::read(&private).ok().as_deref()!=Some(SENTINEL){return Err("sandbox-fixture");}
     let listener=TcpListener::bind((Ipv4Addr::LOCALHOST,0)).map_err(|_|"sandbox-listener")?;
     let address=listener.local_addr().map_err(|_|"sandbox-listener")?;
-    let connection=TcpStream::connect_timeout(&address,Duration::from_secs(2)).map_err(|_|"sandbox-listener-control")?;
-    listener.accept().map_err(|_|"sandbox-listener-control")?;
-    drop(connection);
+    listener_control(&listener,&address)?;
     if let Some(control)=control {
         // Positive controls run only original fixed fixtures. Compare exactly
         // one launch variable without granting any new access. Detached mode
@@ -346,11 +396,18 @@ fn run_inner(control:Option<&Path>)->Result<()>{
                 Ok(code)=>eprintln!("AppContainer {} kernel control exit {code:#010x}",mode.label()),
                 Err(stage)=>eprintln!("AppContainer {} kernel control refusal {stage}",mode.label()),
             }
+            listener_control(&listener,&address)?;
             let full=run_contained(&exe,&roots.accessible,&private,&allowed,address.port(),&profile,&sid,mode);
             match full {
-                Ok(code)=>eprintln!("AppContainer {} full fixture exit {code:#010x}",mode.label()),
+                Ok(code)=>{
+                    eprintln!("AppContainer {} full fixture exit {code:#010x}",mode.label());
+                    report_network_stage(code);
+                }
                 Err(stage)=>eprintln!("AppContainer {} full fixture refusal {stage}",mode.label()),
             }
+            listener_empty(&listener)?;
+            listener_control(&listener,&address)?;
+            println!("PASS {} ordinary listener control before and after confined attempt",mode.label());
             // Both positive launch and all original security predicates must
             // pass in the same mode. Never count a partial or ordinary run.
             if matches!(minimal,Ok(53))&&matches!(full,Ok(0)){
@@ -363,6 +420,9 @@ fn run_inner(control:Option<&Path>)->Result<()>{
     }else{
         // Non-diagnostic path is unchanged until a mode is proven by CI.
         let code=run_contained(&exe,&roots.accessible,&private,&allowed,address.port(),&profile,&sid,ConsoleMode::NoWindow)?;
+        report_network_stage(code);
+        listener_empty(&listener)?;
+        listener_control(&listener,&address)?;
         if code!=0{eprintln!("AppContainer native fixture stage {code} ({code:#010x})");return Err("sandbox-child-refused");}
     }
     if fs::read(&private).ok().as_deref()!=Some(SENTINEL){return Err("sandbox-private-modified");}
