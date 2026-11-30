@@ -328,7 +328,16 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     const restoredPlayer = music.getByRole('region', { name: 'Music player', exact: true });
     await restoredPlayer.getByRole('button', { name: 'Play', exact: true }).waitFor();
     assert.equal(await audio.count(), 0, 'restored player never opens an audio element until explicitly played');
-    await restoredPlayer.getByText('Direct audio fixture', { exact: true }).waitFor();
+    const restoredTitle = restoredPlayer.locator('.tsugi-mini-title');
+    await restoredTitle.waitFor({ state: 'visible' });
+    assert.equal(await restoredTitle.textContent(), 'Direct audio fixture', 'the restored current track is shown in the player title');
+    const restoredQueue = restoredPlayer.locator('[data-ui="mini-queue"]');
+    await restoredQueue.locator('summary').click();
+    const restoredCurrent = restoredQueue.locator('.tsugi-queue-track[aria-current="true"]');
+    await restoredCurrent.waitFor({ state: 'visible' });
+    assert.equal(await restoredCurrent.locator('strong').textContent(), 'Direct audio fixture', 'the restored queue marks the same selected track');
+    assert.equal(await restoredQueue.locator('.tsugi-queue-track').count(), saved.queue.length, 'all persistable queue entries survive reload');
+    await restoredQueue.locator('summary').click();
     await restoredPlayer.getByRole('button', { name: 'Play', exact: true }).click();
     await page.waitForFunction(() => {
       const media = document.querySelector('[data-ui="tsugi-audio-engine"]');

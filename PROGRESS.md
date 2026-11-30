@@ -1,3 +1,10 @@
+### 2026-11-30 — F12 browser recovery
+
+- [x] F12b.2 and F12b.3 approved and advanced to 3e7db24.
+- [x] Previous CI 46523317493 Windows/native, web typecheck/lint/unit/build passed; remaining independent browser groups passed.
+- [ ] F12a reload regression: actual duplicate-title selector failure corrected with independent title, selected queue row and length assertions; resume and opt-out still must execute.
+- [ ] F13 cumulative CI/visual audit and F14 package/installer gates.
+
 ### 2026-11-30 — F12b.3 player context and queue parity
 
 - [ ] F12b.3 right-click source-owned queue actions in search, remote collection and local/saved library; Studio shared editable queue; source diff review complete, browser tests prepared.
