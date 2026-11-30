@@ -37,9 +37,13 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $messages = cargo build --locked -p aiostreams-desktop --example nuvio_worker_probe --message-format=json
-          if ($LASTEXITCODE -ne 0) { throw 'Native diagnostic compilation failed' }
-          $probe = $messages | ForEach-Object { try { $_ | ConvertFrom-Json -ErrorAction Stop } catch {} } |
+          $messages = cargo build --locked -p aiostreams-desktop --example nuvio_worker_probe --message-format=json-render-diagnostics
+          $buildExit = $LASTEXITCODE
+          $parsed = @($messages | ForEach-Object { try { $_ | ConvertFrom-Json -ErrorAction Stop } catch {} })
+          $parsed | Where-Object { $_.reason -eq 'compiler-message' -and $_.message.rendered } |
+            ForEach-Object { Write-Host $_.message.rendered }
+          if ($buildExit -ne 0) { throw "Native diagnostic compilation failed (exit $buildExit)" }
+          $probe = $parsed |
             Where-Object { $_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'nuvio_worker_probe' -and $_.executable } |
             Select-Object -Last 1
           if (-not $probe -or -not (Test-Path -LiteralPath $probe.executable -PathType Leaf)) { throw 'Diagnostic executable missing' }
