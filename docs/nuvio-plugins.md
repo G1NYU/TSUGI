@@ -87,3 +87,7 @@ The LOCALAPPDATA correction advanced the actual Windows probe from CreateProcess
 ### Compiler error resolved in source
 
 [46402564390](https://github.com/G1NYU/TSUGI/actions/runs/46402564390) emitted exact Rust E0599: OsStr mode shadowed ConsoleMode. Research-only [354e6cc](https://github.com/G1NYU/TSUGI/commit/354e6cc70007ecb17763b59a933c018537caa4e7) renames only the child-argument local, leaving original command line and token/Job/ACL unchanged. [46405974718](https://github.com/G1NYU/TSUGI/actions/runs/46405974718) reruns both launch modes. Runtime success not yet established.
+
+### Detached native startup verified (not full confinement)
+
+[46405974718](https://github.com/G1NYU/TSUGI/actions/runs/46405974718) compiled and ran: detached tiny control exit 53; full native exit 97 (0x61), reached after exact token and file-denial checks. Both no-window variants still exited 0xc0000142. Stage 97 conflates connection success and all non-WSAEACCES errors; child-creation assertion not reached. [6b8818f](https://github.com/G1NYU/TSUGI/commit/6b8818f29dcaf2dfe7c21ac7102479049532f8bc) on the research branch classifies raw error/timeout/success and verifies exact reachable parent listener before and after the isolated attempt, preserving explicit-denial semantics and all other gates. [46406721989](https://github.com/G1NYU/TSUGI/actions/runs/46406721989) running. Timeout alone cannot pass; production execution remains disabled.

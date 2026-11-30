@@ -1,3 +1,12 @@
+### 2026-11-30 — Current Nuvio native gate
+
+- [x] E0599 fixed; 46405974718 native diagnostic compilation passed.
+- [x] Detached kernel control and full native entrypoint reached; token and file denial predicates passed before stage 97.
+- [ ] 6b8818f / [46406721989](https://github.com/G1NYU/TSUGI/actions/runs/46406721989): exact loopback failure classification, positive listener controls, original child-process refusal and full acceptance.
+- [ ] Confined pinned Deno and production runtime/consent/stream integration.
+- [ ] [46406481662](https://github.com/G1NYU/TSUGI/actions/runs/46406481662): opt-in Stories live title/import metadata probe; inspect actual result (diagnostic nonblocking).
+- [ ] Physical playback/other provider acceptance. Public v0.1.3 unchanged.
+
 ### 2026-11-30 — Stories live metadata and Nuvio launch checkpoint
 
 - [x] Responsive Stories source b807279: 320 native tests, 493 web tests, 46 suites and browser CI 46402199792 passed.
