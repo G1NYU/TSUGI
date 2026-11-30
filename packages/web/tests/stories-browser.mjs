@@ -20,6 +20,7 @@ function installStoryFixture() {
     {id:'abcdefghijo',title:'D ten-hour visual story',creator:'Fixture channel D',duration:36000},
     {id:'abcdefghijp',title:'E '+('Long title '.repeat(20)),creator:'Fixture channel E',duration:14400},
   ]});
+  f.completeSingle=(request,id,title)=>emit({type:'youtube-music-result',request,error:null,data:[{id,title,creator:'Fixture creator',duration:7200}]});
   f.position=positionMs=>emit({type:'player-state',positionMs,durationMs:7200000,paused:false});
   f.completeVideo=(request,url='https://tsugi-story.invalid/play/1')=>emit({type:'youtube-resolved',request,url,originalLanguage:'en'});
   host.send=message=>{
@@ -129,12 +130,44 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     assert.equal(await longTitle.getAttribute('title'),originalTitle,'title attribute retains full original title');
     assert.equal(await longTitle.textContent(),originalTitle,'clamped heading retains full original DOM text');
     assert.equal(await longTitle.evaluate(el=>getComputedStyle(el).webkitLineClamp),'3');
-    const search=stories.getByRole('searchbox',{name:'Filter stories',exact:true});
+    const search=stories.getByRole('searchbox',{name:'Search YouTube stories',exact:true});
     await page.keyboard.press('Control+k');
     assert.equal(await search.evaluate(el=>document.activeElement===el),true);
-    await search.fill('Fixture channel D');await countCards(discover,1);
-    assert.equal(await cards(discover).first().getAttribute('data-story-id'),'abcdefghijo');
-    await search.clear();await countCards(discover,6);
+    const beforeQuery=await searchCount();
+    await search.fill('The Wandering Emperor Chapter 37');
+    assert.equal(await searchCount(),beforeQuery,'typing does not start a network request');
+    await search.press('Enter');
+    await page.waitForFunction(count=>window.__storyFixture.searches.length===count+1,beforeQuery);
+    assert.equal(await page.evaluate(()=>window.__storyFixture.searches.at(-1).category),'search:The Wandering Emperor Chapter 37');
+    const titleRequest=await request();
+    await search.fill('The Wandering Emperor Chapter 38');await search.press('Enter');
+    await page.waitForFunction(count=>window.__storyFixture.searches.length===count+2,beforeQuery);
+    assert.ok(await page.evaluate(id=>window.__storyFixture.cancellations.includes(id),titleRequest));
+    await page.evaluate(id=>window.__storyFixture.completeSingle(id,'abcdefghijs','Stale chapter'),titleRequest);
+    await page.evaluate(id=>window.__storyFixture.completeSingle(id,'abcdefghijt','The Wandering Emperor Chapter 38'),await request());
+    await countCards(discover,1);
+    assert.equal(await cards(discover).first().getAttribute('data-story-id'),'abcdefghijt');
+    assert.equal(await stories.getByText('Stale chapter',{exact:true}).count(),0);
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-youtube-search.png'),animations:'disabled'});
+    await search.fill('https://youtube.com.evil.test/watch?v=abcdefghijk');
+    await stories.getByRole('button',{name:'Import video',exact:true}).click();
+    await stories.getByText('Paste a valid HTTPS YouTube video link.',{exact:true}).waitFor();
+    assert.equal(await searchCount(),beforeQuery+2);
+    await search.fill('https://youtu.be/abcdefghijt?si=tracking&list=discard');
+    await stories.getByRole('button',{name:'Import video',exact:true}).click();
+    await page.waitForFunction(count=>window.__storyFixture.searches.length===count+3,beforeQuery);
+    assert.equal(await page.evaluate(()=>window.__storyFixture.searches.at(-1).category),'import:abcdefghijt');
+    await page.evaluate(id=>window.__storyFixture.completeSingle(id,'abcdefghijt','The Wandering Emperor Chapter 38'),await request());
+    await stories.getByText('Video added to your library.',{exact:true}).waitFor();
+    assert.deepEqual(JSON.parse(await library()).rows.map(row=>row.id),['abcdefghijt']);
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-youtube-import.png'),animations:'disabled'});
+    await tab('Library');await countCards(stories.locator('[data-ui="story-library"]'),1);
+    await cards(stories.locator('[data-ui="story-library"]')).first().getByRole('button',{name:'Save story',exact:true}).click();
+    await countCards(stories.locator('[data-ui="story-library"]'),0);
+    await tab('Discover');await stories.getByRole('button',{name:'Stone age',exact:true}).click();
+    await page.waitForFunction(count=>window.__storyFixture.searches.length===count+4,beforeQuery);
+    await page.evaluate(id=>window.__storyFixture.complete(id),await request());
+    await countCards(discover,6);
     const duration=stories.getByRole('combobox',{name:'Duration',exact:true});
     await duration.selectOption('long');await countCards(discover,2);
     await stories.getByRole('combobox',{name:'Sort stories',exact:true}).selectOption('duration');
@@ -222,7 +255,7 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     await tab('Library');await countCards(libraryPage,1);
     assert.equal(await exactCard(libraryPage).getByRole('button',{name:'Save story',exact:true}).getAttribute('aria-pressed'),'true');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-library.png'),animations:'disabled'});
-    await refresh();await page.waitForFunction(()=>window.__storyFixture.searches.length===3);
+    await refresh();await page.waitForFunction(()=>window.__storyFixture.searches.length===7);
     const third=await request();
     await openSettings(stories);await toggle.uncheck();
     await page.waitForFunction(()=>!document.querySelector('[data-page="stories"]'));
@@ -250,6 +283,6 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     assert.equal(await player.count(),0);
     assert.equal(await page.evaluate(()=>window.__storyFixture.loads.length),loadsBefore);
     assert.equal(await history(),before);assert.equal(await library(),beforeLibrary);
-    assert.equal(await searchCount(),3);assert.deepEqual(errors,[]);
+    assert.equal(await searchCount(),7);assert.deepEqual(errors,[]);
   }finally{await page.close();}
 }

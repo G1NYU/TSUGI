@@ -6,7 +6,8 @@
 .tsugi-story-breadcrumb>span { color:var(--tsugi-muted); font-size:12px; }
 .tsugi-story-breadcrumb h1 { font-size:20px; font-weight:650; margin:0; }
 .tsugi-story-top-actions,.tsugi-story-actions { display:flex; align-items:center; flex-wrap:wrap; gap:9px; min-width:0; }
-:root[data-host='desktop'] .yomi-workspace .tsugi-story-top-actions .tsugi-reading-global { width:clamp(140px,20vw,260px); }
+:root[data-host='desktop'] .yomi-workspace .tsugi-story-top-actions .tsugi-reading-global { width:clamp(200px,25vw,360px); min-width:0; }
+.tsugi-story-query { color:var(--tsugi-muted); font-size:13px; margin:0 0 12px; overflow-wrap:anywhere; }
 .tsugi-story-tabs,.tsugi-story-themes { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:16px; }
 .tsugi-story-tabs>span { margin-inline-start:auto; font-size:11px; color:var(--tsugi-muted); padding:8px; }
 .tsugi-story-tabs>button,.tsugi-story-themes>button,.tsugi-story-layout>button { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:38px; padding:9px 14px; border:0; border-radius:var(--tsugi-radius-control,8px); background:transparent; color:var(--tsugi-muted); font-size:13px; font-weight:600; }
@@ -85,6 +86,7 @@
 .tsugi-story-notice { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
 .tsugi-stories-hub button:disabled { opacity:.5; cursor:not-allowed; }
 @media(max-width:1150px) { .tsugi-story-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } .tsugi-story-grid[data-layout='compact'] { grid-template-columns:repeat(4,minmax(0,1fr)); } .tsugi-story-resume-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .tsugi-story-hero-grid { grid-template-columns:minmax(0,1.8fr) minmax(0,1fr); } }
+@media(max-width:1150px) { .tsugi-story-top { flex-wrap:wrap; } }
 @media(max-width:900px) { .tsugi-story-top { flex-wrap:wrap; } .tsugi-story-moods { grid-template-columns:repeat(2,minmax(0,1fr)); } .tsugi-story-hero-grid { grid-template-columns:minmax(0,1fr); } .tsugi-story-library-feature { min-height:190px; } .tsugi-story-resume-grid { grid-template-columns:minmax(0,1fr); } .tsugi-story-resume-card>.tsugi-story-art { flex-basis:min(30%,145px); } }
 @media(max-width:650px) { .tsugi-story-top-actions { width:100%; } :root[data-host='desktop'] .yomi-workspace .tsugi-story-top-actions .tsugi-reading-global { flex:1 1 120px; width:auto; } .tsugi-story-tabs>button,.tsugi-story-themes>button { padding:8px 10px; font-size:12px; } .tsugi-story-tabs>span { display:none; } .tsugi-story-hero { min-height:310px; } .tsugi-story-hero-copy { padding:22px; } .tsugi-story-moods>button { min-height:120px; padding:12px; } .tsugi-story-grid,.tsugi-story-grid[data-layout='compact'],.tsugi-story-grid[data-layout='editorial'] { grid-template-columns:repeat(2,minmax(0,1fr)); } .tsugi-story-grid[data-layout='editorial'] .tsugi-story-card:first-child { grid-column:1/-1; } .tsugi-story-grid[data-layout='list'] { grid-template-columns:minmax(0,1fr); } .tsugi-story-layout { margin-inline-start:0; } .tsugi-story-poster-play { min-height:85px; } .tsugi-story-save { top:5px; inset-inline-end:5px; min-height:28px; min-width:28px; } }
 

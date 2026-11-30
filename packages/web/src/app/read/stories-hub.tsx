@@ -2,7 +2,7 @@ import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { BrushBookmark, BrushCheck, BrushGrid, BrushList, BrushPlay, BrushRefresh, BrushSearch } from '@/components/tsugi-icons';
-import { STORY_CATEGORIES, type Story, type StoryCategory, type StoryCheckpoint, type StorySnapshot } from './story-state';
+import { STORY_CATEGORIES, storySearchQuery, storyVideoId, type Story, type StoryCategory, type StoryCheckpoint, type StorySnapshot } from './story-state';
 import './stories-hub.css';
 
 const categoryLabel = (category: StoryCategory) => {
@@ -30,7 +30,7 @@ type Layout = 'cards' | 'list' | 'compact';
 type Props = {
   state: StorySnapshot; history: StoryCheckpoint[]; saved: Story[]; pending: Story | null;
   historyFailed: boolean; libraryFailed: boolean; failed: Story | null;
-  onRefresh(category: StoryCategory): void; onCancelDiscovery(): void; onCancelPlayback(): void;
+  onRefresh(category: StoryCategory): void; onSearch(query: string): void; onImport(id: string): void; onCancelDiscovery(): void; onCancelPlayback(): void;
   onPlay(story: Story, startMs: number): void; onSave(story: Story, saved: boolean): void;
   onOpenSettings(): void;
 };
@@ -61,9 +61,10 @@ function ResumeCard({ story, disabled, onPlay }: {story: StoryCheckpoint; disabl
     <button className="tsugi-read-action" type="button" disabled={disabled} onClick={onPlay} aria-label={t({ id: 'Resume', message: 'Resume' })} aria-describedby={headingId}><BrushPlay aria-hidden/></button>
   </article>;
 }
-export function StoriesHub({state, history, saved, pending, failed, historyFailed, libraryFailed, onRefresh, onCancelDiscovery, onCancelPlayback, onPlay, onSave, onOpenSettings}: Props) {
+export function StoriesHub({state, history, saved, pending, failed, historyFailed, libraryFailed, onRefresh, onSearch, onImport, onCancelDiscovery, onCancelPlayback, onPlay, onSave, onOpenSettings}: Props) {
   const [view, setView] = React.useState<View>('overview');
   const [query, setQuery] = React.useState('');
+  const [inputError, setInputError] = React.useState<'link' | 'query' | null>(null);
   const [layout, setLayout] = React.useState<Layout>('cards');
   const [duration, setDuration] = React.useState<'all' | 'short' | 'medium' | 'long'>('all');
   const [sort, setSort] = React.useState<'source' | 'title' | 'duration'>('source');
@@ -73,12 +74,35 @@ export function StoriesHub({state, history, saved, pending, failed, historyFaile
   const savedIds = new Set(saved.map(row => row.id));
   function navigate(next: View) {
     if (next !== 'discover') onCancelDiscovery();
-    setView(next); setQuery(''); setDuration('all'); setSort('source');
+    setView(next); setQuery(''); setInputError(null); setDuration('all'); setSort('source');
   }
-  function discover(category: StoryCategory) { setView('discover'); setQuery(''); setDuration('all'); onRefresh(category); }
+  function discover(category: StoryCategory) { setView('discover'); setQuery(''); setInputError(null); setDuration('all'); setSort('source'); onRefresh(category); }
+  function importLink() {
+    if (disabled) return;
+    const id = storyVideoId(query);
+    if (!id) { setInputError('link'); return; }
+    setInputError(null); setQuery(''); setView('discover'); setDuration('all'); setSort('source'); onImport(id);
+  }
+  function searchYouTube(event: React.FormEvent) {
+    event.preventDefault();
+    if (disabled) return;
+    if (storyVideoId(query) || /^(?:[a-z][a-z0-9+.-]*:\/\/|(?:www\.|m\.)?youtube\.com\/|youtu\.be\/)/i.test(query.trim())) { importLink(); return; }
+    const value = storySearchQuery(query);
+    if (!value) { setInputError('query'); return; }
+    setInputError(null); setView('discover'); setDuration('all'); setSort('source'); onSearch(value);
+  }
+  function refreshCurrent() {
+    setInputError(null); setView('discover'); setDuration('all'); setSort('source');
+    if (state.request.startsWith('search:')) { setQuery(state.request.slice(7)); onSearch(state.request.slice(7)); }
+    else if (state.request.startsWith('import:')) { setQuery(''); onImport(state.request.slice(7)); }
+    else { setQuery(''); onRefresh(state.category); }
+  }
   function play(story: Story) { onPlay(story,resumePosition(byId.get(story.id))); }
   const base = view === 'library' ? saved : view === 'history' ? history : state.rows;
-  const term = query.trim().toLocaleLowerCase();
+  const term = view === 'library' || view === 'history' ? query.trim().toLocaleLowerCase() : '';
+  const explicitSearch = state.request.startsWith('search:');
+  const importing = state.request.startsWith('import:');
+  const searchedTitle = explicitSearch ? state.request.slice(7) : '';
   const rows = base.filter(story => (!term || (story.title+' '+story.creator).toLocaleLowerCase().includes(term)) && (duration === 'all' || (duration === 'short' ? story.duration < 10800 : duration === 'medium' ? story.duration >= 10800 && story.duration < 21600 : story.duration >= 21600)));
   if (sort === 'title') rows.sort((a,b) => a.title.localeCompare(b.title));
   if (sort === 'duration') rows.sort((a,b) => b.duration-a.duration);
@@ -93,10 +117,13 @@ export function StoriesHub({state, history, saved, pending, failed, historyFaile
   ];
   return <div className="tsugi-stories-hub" data-story-view={view}>
     <header className="tsugi-story-top"><div className="tsugi-story-breadcrumb"><span><Trans id="Reader">Reader</Trans> / </span><h1><Trans id="AI Slop Stories">AI Slop Stories</Trans></h1></div>
-      <div className="tsugi-story-top-actions"><label className="tsugi-reading-global"><BrushSearch aria-hidden/><input type="search" value={query} disabled={disabled} onChange={event=>{if(view==='overview')setView('discover');setQuery(event.target.value);}} placeholder={t({ id: 'Filter stories', message: 'Filter stories' })} aria-label={t({ id: 'Filter stories', message: 'Filter stories' })}/></label>
-      <button type="button" className="tsugi-read-action tsugi-series-primary" disabled={disabled} onClick={()=>{if(view!=='discover')navigate('discover');onRefresh(state.category);}}><BrushRefresh aria-hidden/><Trans id="Refresh">Refresh</Trans></button></div>
+      <form className="tsugi-story-top-actions" onSubmit={searchYouTube}><label className="tsugi-reading-global"><BrushSearch aria-hidden/><input type="search" value={query} maxLength={2048} disabled={disabled} onChange={event=>{setQuery(event.target.value);setInputError(null);}} placeholder={view==='library'||view==='history'?t({id:'Filter saved stories or search YouTube',message:'Filter saved stories or search YouTube'}):t({id:'Search YouTube or paste a video link',message:'Search YouTube or paste a video link'})} aria-label={t({id:'Search YouTube stories',message:'Search YouTube stories'})}/></label>
+      <button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={disabled||!query.trim()} aria-label={t({id:'Search YouTube',message:'Search YouTube'})}><Trans id="Search">Search</Trans></button>
+      <button type="button" className="tsugi-read-action" disabled={disabled} onClick={importLink}><Trans id="Import video">Import video</Trans></button>
+      <button type="button" className="tsugi-read-action" disabled={disabled} onClick={refreshCurrent}><BrushRefresh aria-hidden/><Trans id="Refresh">Refresh</Trans></button></form>
     </header>
     <nav className="tsugi-story-tabs" aria-label={t({ id: 'Story sections', message: 'Story sections' })}>{tabs.map(tab=><button type="button" key={tab.id} aria-current={view===tab.id?'page':undefined} disabled={disabled} onClick={()=>navigate(tab.id)}>{tab.label}</button>)}<button type="button" disabled={disabled} onClick={onOpenSettings}><Trans id="Settings">Settings</Trans></button><span><Trans id="YouTube">YouTube</Trans> · <Trans id="1–10 hours">1–10 hours</Trans></span></nav>
+    {inputError && <p role="alert" className="tsugi-read-error">{inputError==='link'?<Trans id="Paste a valid HTTPS YouTube video link.">Paste a valid HTTPS YouTube video link.</Trans>:<Trans id="Enter a story title or creator (up to 240 characters).">Enter a story title or creator (up to 240 characters).</Trans>}</p>}
     {historyFailed && <p role="alert" className="tsugi-read-error"><Trans id="Story history could not be confirmed. Existing saved data has not been replaced.">Story history could not be confirmed. Existing saved data has not been replaced.</Trans></p>}
     {libraryFailed && <p role="alert" className="tsugi-read-error"><Trans id="Story library could not be confirmed. Try again.">Story library could not be confirmed. Try again.</Trans></p>}
     {pending && <div className="tsugi-story-notice" role="status"><Trans id="Opening story…">Opening story…</Trans> <strong>{pending.title}</strong><button type="button" className="tsugi-read-action" onClick={onCancelPlayback}><Trans id="Cancel">Cancel</Trans></button></div>}
@@ -108,15 +135,17 @@ export function StoriesHub({state, history, saved, pending, failed, historyFaile
       </div>
       <section className="tsugi-story-section" data-ui="story-continue"><header><div><h2><Trans id="Continue watching">Continue watching</Trans></h2><p><Trans id="Pick up where you left off.">Pick up where you left off.</Trans></p></div><button type="button" className="tsugi-read-action" disabled={disabled} onClick={()=>navigate('history')}><Trans id="View history">View history</Trans></button></header>{resumes.length ? <div className="tsugi-story-resume-grid" data-ui="story-resume">{resumes.slice(0,3).map(story=><ResumeCard key={story.id} story={story} disabled={disabled} onPlay={()=>play(story)}/>)}</div> : <p className="tsugi-story-empty"><Trans id="No stories in progress.">No stories in progress.</Trans></p>}</section>
       <section className="tsugi-story-section"><header><div><h2><Trans id="Discover by theme">Discover by theme</Trans></h2><p><Trans id="Choose a theme to find one-to-ten-hour videos.">Choose a theme to find one-to-ten-hour videos.</Trans></p></div><button className="tsugi-read-action" type="button" disabled={disabled} onClick={()=>navigate('discover')}><Trans id="Explore all">Explore all</Trans></button></header><div className="tsugi-story-moods" data-ui="story-theme-tiles">{STORY_CATEGORIES.map(category=><button type="button" key={category} disabled={disabled} style={{backgroundImage:'url('+illustration(themeArtwork[category])+')'}} onClick={()=>discover(category)}><span>{categoryLabel(category)}</span></button>)}</div></section>
-      {featuredRows.length>0 && <section className="tsugi-story-section"><header><div><h2>{longStories.length ? <Trans id="For the long haul">For the long haul</Trans> : <Trans id="Discover stories">Discover stories</Trans>}</h2><p>{categoryLabel(state.category)} · <Trans id="YouTube">YouTube</Trans></p></div><button type="button" className="tsugi-read-action" disabled={disabled} onClick={()=>navigate('discover')}><Trans id="View all">View all</Trans></button></header>{cardGrid(featuredRows,'editorial')}</section>}
+      {featuredRows.length>0 && <section className="tsugi-story-section"><header><div><h2>{longStories.length ? <Trans id="For the long haul">For the long haul</Trans> : <Trans id="Discover stories">Discover stories</Trans>}</h2><p>{explicitSearch?searchedTitle:importing?t({id:"Imported video",message:"Imported video"}):categoryLabel(state.category)} · <Trans id="YouTube">YouTube</Trans></p></div><button type="button" className="tsugi-read-action" disabled={disabled} onClick={()=>navigate('discover')}><Trans id="View all">View all</Trans></button></header>{cardGrid(featuredRows,'editorial')}</section>}
       {saved.length>0 && <section className="tsugi-story-section"><header><h2><Trans id="Your saved stories">Your saved stories</Trans></h2><button type="button" className="tsugi-read-action" disabled={disabled} onClick={()=>navigate('library')}><Trans id="Open library">Open library</Trans></button></header>{cardGrid(saved.slice(0,4),'cards')}</section>}
     </> : <section className="tsugi-story-section tsugi-story-results" data-ui={view==='discover'?'story-discover':view==='library'?'story-library':'story-history'}>
       <header><div><h2>{tabs.find(tab=>tab.id===view)?.label}</h2><p>{view==='discover'?<Trans id="Long-form YouTube videos. Theme matches are suggestions, not verified AI authorship.">Long-form YouTube videos. Theme matches are suggestions, not verified AI authorship.</Trans>:view==='library'?<Trans id="Stories saved to your local library.">Stories saved to your local library.</Trans>:<Trans id="Your measured video playback history.">Your measured video playback history.</Trans>}</p></div></header>
-      {view==='discover' && <nav className="tsugi-story-themes" aria-label={t({ id: 'Story themes', message: 'Story themes' })}>{STORY_CATEGORIES.map(category=><button type="button" key={category} aria-current={state.category===category?'page':undefined} disabled={disabled} onClick={()=>discover(category)}>{categoryLabel(category)}</button>)}</nav>}
+      {view==='discover' && <nav className="tsugi-story-themes" aria-label={t({ id: 'Story themes', message: 'Story themes' })}>{STORY_CATEGORIES.map(category=><button type="button" key={category} aria-current={!explicitSearch&&!importing&&state.category===category?'page':undefined} disabled={disabled} onClick={()=>discover(category)}>{categoryLabel(category)}</button>)}</nav>}
       <div className="tsugi-story-toolbar"><select className="tsugi-read-input" disabled={disabled} aria-label={t({ id: 'Duration', message: 'Duration' })} value={duration} onChange={event=>setDuration(event.target.value as typeof duration)}><option value="all"><Trans id="All durations">All durations</Trans></option><option value="short"><Trans id="1–3 hours">1–3 hours</Trans></option><option value="medium"><Trans id="3–6 hours">3–6 hours</Trans></option><option value="long"><Trans id="6–10 hours">6–10 hours</Trans></option></select><select className="tsugi-read-input" disabled={disabled} aria-label={t({ id: 'Sort stories', message: 'Sort stories' })} value={sort} onChange={event=>setSort(event.target.value as typeof sort)}><option value="source"><Trans id="Original order">Original order</Trans></option><option value="title"><Trans id="Title">Title</Trans></option><option value="duration"><Trans id="Longest first">Longest first</Trans></option></select><div className="tsugi-story-layout" aria-label={t({ id: 'Story layout', message: 'Story layout' })}><button type="button" disabled={disabled} aria-pressed={layout==='cards'} onClick={()=>setLayout('cards')}><BrushGrid aria-hidden/><Trans id="Cards">Cards</Trans></button><button type="button" disabled={disabled} aria-pressed={layout==='list'} onClick={()=>setLayout('list')}><BrushList aria-hidden/><Trans id="List">List</Trans></button><button type="button" disabled={disabled} aria-pressed={layout==='compact'} onClick={()=>setLayout('compact')}><Trans id="Compact">Compact</Trans></button></div></div>
-      {view==='discover' && state.status==='loading' && <div className="tsugi-story-notice" role="status"><Trans id="Finding stories…">Finding stories…</Trans><button type="button" className="tsugi-read-action" onClick={onCancelDiscovery}><Trans id="Cancel">Cancel</Trans></button></div>}
-      {view==='discover' && state.status==='error' && <p role="alert" className="tsugi-read-error"><Trans id="YouTube could not complete this search. Refresh to try again.">YouTube could not complete this search. Refresh to try again.</Trans></p>}
-      {rows.length ? cardGrid(rows) : <p className="tsugi-story-empty" role="status">{view==='discover' && state.status==='idle' ? <Trans id="Choose a theme or refresh to find stories.">Choose a theme or refresh to find stories.</Trans> : view==='discover' && state.status==='loading' ? <Trans id="Waiting for YouTube results.">Waiting for YouTube results.</Trans> : view==='discover' && state.status==='error' ? <Trans id="No stories available.">No stories available.</Trans> : view==='library' && !saved.length ? <Trans id="Save a story to add it to your library.">Save a story to add it to your library.</Trans> : view==='history' && !history.length ? <Trans id="No playback history yet.">No playback history yet.</Trans> : <Trans id="No matching stories.">No matching stories.</Trans>}</p>}
+      {view==='discover' && explicitSearch && <p className="tsugi-story-query"><Trans id="YouTube search: {searchedTitle}">YouTube search: {searchedTitle}</Trans></p>}
+      {view==='discover' && importing && state.status==='ready' && state.rows[0] && savedIds.has(state.rows[0].id) && <p role="status" className="tsugi-story-query"><Trans id="Video added to your library.">Video added to your library.</Trans></p>}
+      {view==='discover' && state.status==='loading' && <div className="tsugi-story-notice" role="status">{importing?<Trans id="Checking video details…">Checking video details…</Trans>:<Trans id="Finding stories…">Finding stories…</Trans>}<button type="button" className="tsugi-read-action" onClick={onCancelDiscovery}><Trans id="Cancel">Cancel</Trans></button></div>}
+      {view==='discover' && state.status==='error' && <p role="alert" className="tsugi-read-error">{importing?<Trans id="Could not import this video. It must be an accessible YouTube video lasting 1–10 hours.">Could not import this video. It must be an accessible YouTube video lasting 1–10 hours.</Trans>:<Trans id="YouTube could not complete this search. Refresh to try again.">YouTube could not complete this search. Refresh to try again.</Trans>}</p>}
+      {rows.length ? cardGrid(rows) : <p className="tsugi-story-empty" role="status">{view==='discover' && state.status==='idle' ? <Trans id="Search YouTube by title or creator, choose a theme, or import a video link.">Search YouTube by title or creator, choose a theme, or import a video link.</Trans> : view==='discover' && state.status==='loading' ? <Trans id="Waiting for YouTube results.">Waiting for YouTube results.</Trans> : view==='discover' && state.status==='error' ? <Trans id="No stories available.">No stories available.</Trans> : view==='library' && !saved.length ? <Trans id="Save a story to add it to your library.">Save a story to add it to your library.</Trans> : view==='history' && !history.length ? <Trans id="No playback history yet.">No playback history yet.</Trans> : view==='discover' && explicitSearch ? <Trans id="No matching 1–10 hour videos. Try a different title or paste a video link.">No matching 1–10 hour videos. Try a different title or paste a video link.</Trans> : <Trans id="No matching stories.">No matching stories.</Trans>}</p>}
     </section>}
   </div>;
 }

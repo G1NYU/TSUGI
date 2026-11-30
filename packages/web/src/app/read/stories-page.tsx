@@ -76,12 +76,19 @@ export function StoriesPage() {
     try { setLibrary({rows:setStorySaved(localStorage,story,saved),failed:false}); }
     catch { setLibrary(previous=>({...previous,failed:true})); }
   }
+  async function importStory(id: string) {
+    const imported = await catalogue.importVideo(id);
+    const current = catalogue.getSnapshot();
+    if (imported && storiesEnabledNow() && current.request === `import:${id}` && current.status === 'ready' && current.rows[0]?.id === id) {
+      saveStory(current.rows[0],true);
+    }
+  }
   if (!enabled) return null;
   if (playing) return <StoryNativePlayer key={playing.story.id} playing={playing} close={closePlayer} onSaved={rows=>setHistory({rows,failed:false})} onSaveError={()=>setHistory(previous=>({...previous,failed:true}))}/>;
   return <main data-page="stories" data-read-view="stories" className="tsugi-read-root tsugi-read-workspace yomi-workspace">
     <TsugiRail area="read" className="tsugi-reading-rail" mediaClassName="tsugi-read-media-header">
       <nav className="tsugi-rail-local" aria-label={t({ id: "Reading sections", message: "Reading sections" })}>
-        <button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" title={t({ id: "Filter stories", message: "Filter stories" })} aria-label={t({ id: "Filter stories", message: "Filter stories" })} disabled={!!pending} onClick={()=>contentRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus()}><BrushSearch aria-hidden/><span><Trans id="Search">Search</Trans></span><kbd aria-hidden="true"><Trans id="Ctrl K">Ctrl K</Trans></kbd></button>
+        <button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" title={t({ id: "Search YouTube stories", message: "Search YouTube stories" })} aria-label={t({ id: "Search YouTube stories", message: "Search YouTube stories" })} disabled={!!pending} onClick={()=>contentRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus()}><BrushSearch aria-hidden/><span><Trans id="Search">Search</Trans></span><kbd aria-hidden="true"><Trans id="Ctrl K">Ctrl K</Trans></kbd></button>
         <span className="tsugi-rail-label"><Trans id="Read">Read</Trans></span>
         {actions?.openManga && <button type="button" onClick={actions.openManga}><BrushGrid aria-hidden/><Trans id="Manga">Manga</Trans></button>}
         {actions?.openBooks && <button type="button" onClick={actions.openBooks}><BrushBook aria-hidden/><Trans id="Books">Books</Trans></button>}
@@ -91,7 +98,7 @@ export function StoriesPage() {
     <div ref={contentRef} className="tsugi-reading-content">
       <StoriesHub state={state} history={history.rows} saved={library.rows} pending={pending} failed={failed}
         historyFailed={history.failed} libraryFailed={library.failed}
-        onRefresh={category=>void catalogue.refresh(category)} onCancelDiscovery={()=>catalogue.cancel()}
+        onRefresh={category=>void catalogue.refresh(category)} onSearch={query=>void catalogue.search(query)} onImport={id=>void importStory(id)} onCancelDiscovery={()=>catalogue.cancel()}
         onCancelPlayback={cancelPlayback} onPlay={(story,startMs)=>void play(story,startMs)}
         onSave={saveStory} onOpenSettings={()=>actions?.openSettings()}/>
     </div>

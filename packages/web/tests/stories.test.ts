@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseStoryCatalogue, parseStoryHistory, readStoriesEnabled, writeStoriesEnabled, saveStoryCheckpoint, StoryCatalogue, STORIES_ENABLED_KEY, STORIES_HISTORY_KEY, STORIES_LIBRARY_KEY, parseStoryLibrary, setStorySaved } from '../src/app/read/story-state';
+import { parseStoryCatalogue, storySearchQuery, storyVideoId, parseStoryHistory, readStoriesEnabled, writeStoriesEnabled, saveStoryCheckpoint, StoryCatalogue, STORIES_ENABLED_KEY, STORIES_HISTORY_KEY, STORIES_LIBRARY_KEY, parseStoryLibrary, setStorySaved } from '../src/app/read/story-state';
 
 const row = { id: 'abcdefghijk', title: 'A story', creator: 'Creator', duration: 7200 };
 function store() {
@@ -17,7 +17,7 @@ describe('opt-in long-form stories state', () => {
     expect(parseStoryCatalogue([{ ...row, url: 'ignored' }])).toEqual([row]);
     for (const duration of [3599, 36001, NaN, 3600.5]) expect(() => parseStoryCatalogue([{...row, duration}])).toThrow();
     expect(() => parseStoryCatalogue([row,row])).toThrow();
-    expect(() => parseStoryCatalogue(Array(31).fill(row))).toThrow();
+    expect(() => parseStoryCatalogue(Array(101).fill(row))).toThrow();
     expect(() => parseStoryCatalogue([{...row,id:'https://example.org'}])).toThrow();
   });
   it('never fetches while disabled and ignores replaced or cancelled results', async () => {
@@ -41,6 +41,40 @@ describe('opt-in long-form stories state', () => {
     calls[2].resolve([row]);
     expect(await third).toBe(false);
     expect(catalogue.getSnapshot().rows).toEqual([]);
+  });
+  it('submits exact title requests and imports only the expected video, cancelling stale results', async () => {
+    const calls: { target: string; signal: AbortSignal; resolve(value: unknown): void }[] = [];
+    const catalogue = new StoryCatalogue((target,signal)=>new Promise(resolve=>calls.push({target,signal,resolve})));
+    expect(await catalogue.search('Emperor Chapter 37')).toBe(false);
+    expect(await catalogue.importVideo(row.id)).toBe(false);
+    expect(calls).toHaveLength(0);
+    catalogue.setEnabled(true);
+    const first = catalogue.search('  Emperor Chapter 37  ');
+    expect(calls[0].target).toBe('search:Emperor Chapter 37');
+    const imported = catalogue.importVideo(row.id);
+    expect(calls[0].signal.aborted).toBe(true);
+    expect(calls[1].target).toBe('import:'+row.id);
+    calls[0].resolve([row]);expect(await first).toBe(false);
+    calls[1].resolve([{...row,id:'abcdefghijl'}]);expect(await imported).toBe(false);
+    expect(catalogue.getSnapshot().status).toBe('error');
+    const retry = catalogue.importVideo(row.id);calls[2].resolve([row]);
+    expect(await retry).toBe(true);expect(catalogue.getSnapshot().rows).toEqual([row]);
+    const stale = catalogue.importVideo(row.id);catalogue.setEnabled(false);
+    calls[3].resolve([row]);expect(await stale).toBe(false);expect(catalogue.getSnapshot().rows).toEqual([]);
+  });
+  it('normalizes a single YouTube URL without retaining arbitrary addresses or query parameters', () => {
+    for(const url of [
+      'https://www.youtube.com/watch?v=abcdefghijk&t=42&list=playlist',
+      'https://youtu.be/abcdefghijk?si=tracking',
+      'https://m.youtube.com/watch?v=abcdefghijk',
+      'https://www.youtube.com/live/abcdefghijk',
+    ]) expect(storyVideoId(url)).toBe(row.id);
+    for(const url of ['http://youtu.be/abcdefghijk','https://youtube.com.evil.test/watch?v=abcdefghijk',
+      'https://www.youtube.com@evil.test/watch?v=abcdefghijk','https://www.youtube.com:444/watch?v=abcdefghijk',
+      'https://youtube.com/watch?v=abcdefghijk&v=abcdefghijl','https://www.youtube.com/playlist?list=abcdefghijk',
+      'https://youtu.be/abcdefghijk/extra','file:///abcdefghijk','abcdefghijk']) expect(storyVideoId(url)).toBeNull();
+    expect(storySearchQuery('  Chapter 37  ')).toBe('Chapter 37');
+    for(const value of ['', '   ', 'x'.repeat(241), 'bad\nquery']) expect(storySearchQuery(value)).toBeNull();
   });
   it('preserves history when disabled and accepts only the current measured identity', () => {
     const storage = store();
