@@ -102,6 +102,34 @@ impl State {
     fn connection(&self, provider: Provider) -> Result<&SavedConnection> {
         self.connections.iter().find(|c| c.account.provider == provider).ok_or("Connect this automatic tracker first.")
     }
+    fn renew(&mut self, connection: Connection) -> Result<()> {
+        let index=self.connections.iter().position(|c|c.account.provider==connection.account.provider)
+            .ok_or("Connect this automatic tracker first.")?;
+        let previous=self.connections[index].account.clone();
+        if connection.account.id!=previous.id {
+            return Err("This token belongs to a different account. Disconnect the previous account explicitly to change it.");
+        }
+        if connection.account.revision==previous.revision||!connection.account.valid()||!token_valid(&connection.token) {
+            return Err(STORE_ERROR);
+        }
+        // Existing title consent remains bound to the same provider/account
+        // and entry. Rotate the account revision on every persisted link/job;
+        // old in-flight deliveries cannot acknowledge these new revisions.
+        let enabled=self.connections[index].enabled;
+        self.connections[index]=SavedConnection{account:connection.account.clone(),token:connection.token,enabled};
+        for link in &mut self.links {
+            if link.binding.account==previous {link.binding.account=connection.account.clone();}
+        }
+        for job in &mut self.jobs {
+            if job.link.binding.account==previous {
+                job.link.binding.account=connection.account.clone();
+                if job.error.as_deref()==Some("tracker-auth"){
+                    job.attempts=0;job.retry_at=0;job.blocked=false;job.error=None;
+                }
+            }
+        }
+        Ok(())
+    }
     fn enqueue(&mut self, completed: &crate::read_runtime::TrackerCompletion) -> Result<bool> {
         if completed.manga_id<=0||completed.chapter_id<=0||!valid_chapter(completed.chapter)||!nonzero(&completed.manga) { return Err(STORE_ERROR); }
         let mut changed = false;
@@ -293,16 +321,26 @@ impl TrackerActor {
     }
     pub fn connect(&mut self, provider: Provider, token: String, approve: impl FnOnce(&str)->bool) -> Result<Value> {
         self.guard_change()?;
-        if self.store.state.connections.iter().any(|c|c.account.provider==provider) {
-            return Err("Disconnect the previous automatic tracker before connecting again.");
-        }
         let connection = Connection::verify(provider,token,revision()?)?;
-        let message = format!("Store a separate {} access token for verified automatic tracking?\n\nAccount ID: {}\n\nAutomatic updates remain off until you enable them and link individual manga.",
-            provider_name(provider),connection.account.id);
+        let previous=self.store.state.connections.iter().find(|c|c.account.provider==provider);
+        let renewal=previous.is_some();
+        if previous.is_some_and(|c|c.account.id!=connection.account.id) {
+            return Err("This token belongs to a different account. Disconnect the previous account explicitly to change it.");
+        }
+        let message=if renewal{
+            format!("Renew the {} access token for the same verified account?\n\nAccount ID: {}\n\nKeep existing automatic links, pending updates and enabled state. Authorization-blocked jobs will be eligible for verification and retry.",
+                provider_name(provider),connection.account.id)
+        }else{
+            format!("Store a separate {} access token for verified automatic tracking?\n\nAccount ID: {}\n\nAutomatic updates remain off until you enable them and link individual manga.",
+                provider_name(provider),connection.account.id)
+        };
         if !approve(&message) { return Err("Automatic tracker connection cancelled."); }
-        let mut next = self.store.state.clone();
-        next.connections.push(SavedConnection { account:connection.account,token:connection.token,enabled:false });
+        let mut next=self.store.state.clone();
+        if renewal{next.renew(connection)?;}else{
+            next.connections.push(SavedConnection{account:connection.account,token:connection.token,enabled:false});
+        }
         self.store.commit(next)?;
+        self.next_at=Instant::now();
         Ok(self.status(None))
     }
     pub fn enable(&mut self, provider: Provider, enabled: bool) -> Result<Value> {
@@ -455,6 +493,26 @@ mod tests {
         assert!(!s.finish(&old,Err("tracker-cancelled"),1000));
         assert!(s.valid());
         s.links.clear(); assert!(!s.valid());
+    }
+    #[test]
+    fn same_account_renewal_preserves_queue_and_refuses_different_identity() {
+        let mut s=state();s.enqueue(&completion(7)).unwrap();
+        let old=s.jobs[0].clone();
+        s.finish(&old,Err("tracker-auth"),0);
+        let replacement=|id|Connection{account:Account{provider:Provider::Mal,id,revision:[4;16]},
+            token:"synthetic-only-renewed-token".into()};
+        assert!(s.renew(replacement(8)).is_err());
+        assert!(s.jobs[0].blocked);
+        assert_eq!(s.jobs[0].link.binding.account.id,7);
+        s.renew(replacement(7)).unwrap();
+        assert!(s.valid());
+        assert_eq!(s.jobs[0].chapter,7);
+        assert_eq!(s.jobs[0].link.binding.account.revision,[4;16]);
+        assert!(!s.jobs[0].blocked);
+        assert!(s.connections[0].enabled);
+        assert!(!s.finish(&old,Ok(Outcome::Verified),0));
+        assert_eq!(s.jobs.len(),1);
+        assert!(s.renew(replacement(7)).is_err());
     }
     #[test]
     fn encrypted_roundtrip_exclusive_lock_and_corrupt_snapshot_preserved() {

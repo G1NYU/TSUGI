@@ -30,8 +30,7 @@ export function AutomaticTrackerAccounts({ busy, run }: Controls) {
   const [provider, setProvider] = React.useState(1);
   const token = React.useRef<HTMLInputElement>(null);
   const change = (action: ReadAction) => run(async () => { setStatus(await statusRequest(action)); });
-  const available = providers.filter(p => !status?.accounts.some(a => a.id === p.id));
-  const selected = available.some(p => p.id === provider) ? provider : available[0]?.id;
+  const renewal = status?.accounts.some(a => a.id === provider) === true;
   return <section className="my-5 space-y-3 border-t border-[--tsugi-line] pt-5" data-ui="automatic-tracker-accounts">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h3 className="text-lg font-semibold"><Trans id="Automatic chapter tracking">Automatic chapter tracking</Trans></h3>
@@ -49,19 +48,20 @@ export function AutomaticTrackerAccounts({ busy, run }: Controls) {
           <button className="tsugi-read-action" disabled={busy} onClick={() => void change({ kind: 'auto-tracker-disconnect', id: account.id })}><Trans id="Disconnect automatic tracker">Disconnect automatic tracker</Trans></button>
         </div>
       </div>)}
-      {available.length > 0 && selected !== undefined && <form className="space-y-2" onSubmit={event => {
+      <form className="space-y-2" onSubmit={event => {
         event.preventDefault();
         const accessToken = token.current?.value.trim() || '';
         if (token.current) token.current.value = '';
-        if (accessToken) void change({ kind: 'auto-tracker-connect', id: selected, token: accessToken });
+        if (accessToken) void change({ kind: 'auto-tracker-connect', id: provider, token: accessToken });
       }}>
         <p className="text-sm text-[--tsugi-muted]"><Trans id="Use a legitimate user OAuth access token for the selected provider, not a client ID. The token is stored by the Windows native app and is not included in portable backups.">Use a legitimate user OAuth access token for the selected provider, not a client ID. The token is stored by the Windows native app and is not included in portable backups.</Trans></p>
+        {renewal && <p className="text-sm text-[--tsugi-muted]"><Trans id="Renew access for the same verified account without discarding its pending updates. Disconnect explicitly to change accounts.">Renew access for the same verified account without discarding its pending updates. Disconnect explicitly to change accounts.</Trans></p>}
         <div className="tsugi-reading-filters">
-          <select className="tsugi-read-input" aria-label={t({ id: "Automatic tracker provider", message: "Automatic tracker provider" })} value={selected} disabled={busy} onChange={event => { if (token.current) token.current.value = ''; setProvider(Number(event.target.value)); }}>{available.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+          <select className="tsugi-read-input" aria-label={t({ id: "Automatic tracker provider", message: "Automatic tracker provider" })} value={provider} disabled={busy} onChange={event => { if (token.current) token.current.value = ''; setProvider(Number(event.target.value)); }}>{providers.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
           <input className="tsugi-read-input grow" ref={token} type="password" required maxLength={8192} autoComplete="new-password" spellCheck={false} disabled={busy} aria-label={t({ id: "Tracker OAuth access token", message: "Tracker OAuth access token" })} />
-          <button className="tsugi-read-action" disabled={busy}><Trans id="Verify automatic tracker">Verify automatic tracker</Trans></button>
+          <button className="tsugi-read-action" disabled={busy}>{renewal ? t({id:"Renew automatic tracker",message:"Renew automatic tracker"}) : t({id:"Verify automatic tracker",message:"Verify automatic tracker"})}</button>
         </div>
-      </form>}
+      </form>
     </>}
   </section>;
 }

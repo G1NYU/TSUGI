@@ -246,8 +246,10 @@ try {
           case 'tracker-logout': state.trackerConnected = false; data = { isLoggedIn: false }; break;
           case 'auto-tracker-status': data = automaticStatus(a.mangaId); break;
           case 'auto-tracker-connect':
-            if (a.id !== 1 || a.token !== 'synthetic-only-browser-token') throw Error('Unexpected automatic account fixture');
-            state.autoAccounts = [{ id: 1, accountId: 71, enabled: false }];
+            if (a.id !== 1 || !['synthetic-only-browser-token','synthetic-only-renewed-browser-token'].includes(a.token)) throw Error('Unexpected automatic account fixture');
+            if (a.token === 'synthetic-only-renewed-browser-token') {
+              if (!state.autoAccounts.some(row => row.id === a.id)) throw Error('Renewal without a verified account');
+            } else state.autoAccounts = [{ id: 1, accountId: 71, enabled: false }];
             data = automaticStatus(); break;
           case 'auto-tracker-enable':
             if (!state.autoAccounts.some(row => row.id === a.id)) throw Error('Automatic account not connected');
@@ -1047,6 +1049,11 @@ try {
   await automaticAccounts.getByText(/Automatic updates off/).waitFor();
   await automaticAccounts.getByRole('button', { name: 'Enable automatic updates', exact: true }).click();
   await automaticAccounts.getByText(/Automatic updates on/).waitFor();
+  await automaticAccounts.getByLabel('Tracker OAuth access token').fill('synthetic-only-renewed-browser-token');
+  await automaticAccounts.getByRole('button', { name: 'Renew automatic tracker', exact: true }).click();
+  await page.waitForFunction(() => window.__readerFixture.requests.filter(a => a.kind === 'auto-tracker-connect').length === 2);
+  await automaticAccounts.getByText(/Automatic updates on/).waitFor();
+  assert.equal(await automaticAccounts.getByLabel('Tracker OAuth access token').inputValue(), '');
   await capture('03-reader-automatic-accounts');
   await rail.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: /Browse Manage manga sources/ }).click();
