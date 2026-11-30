@@ -78,3 +78,7 @@ The prior full native child exited 0xC0000142 before main. [Microsoft MXC issue 
 ### Detached-mode diagnostic compilation failure
 
 [46402019389 / job 141790624803](https://github.com/G1NYU/TSUGI/actions/runs/46402019389/job/141790624803) stopped before launch. Cargo reported one previous compiler error, but the workflow captured JSON stdout without emitting the rendered diagnostic. The exact compiler cause is not recoverable from that log. Do not infer a runtime result. Keep the candidate native source identical; use Cargo's json-render-diagnostics message format and print any remaining compiler-message rendered entries before propagating the original exit code. This is an observability correction, not a speculative Rust or isolation-policy change. Rerun and address the actual diagnostic.
+
+### Compiler error isolated and repaired
+
+[46402564390 / job 141792512235](https://github.com/G1NYU/TSUGI/actions/runs/46402564390/job/141792512235) now emits the exact Rust E0599 at mod.rs:227: the local OsStr binding named mode shadowed the ConsoleMode parameter, so mode.flags() resolved to the child argument rather than the enum. Rename only the local command-line binding to child_arg, retaining the exact same argument string and creation flag selection. No token, ACL, network, Job, environment or handle change. Rerun the diagnostic and distinguish compilation from actual confined execution.

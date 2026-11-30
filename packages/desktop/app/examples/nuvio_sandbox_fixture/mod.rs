@@ -195,9 +195,9 @@ impl ConsoleMode {
 }
 
 fn launch(exe:&Path,dir:&Path,private:&Path,allowed:&Path,port:u16,profile:&Profile,sid:&str,mode:ConsoleMode)->Result<Process>{
-    let mode=std::ffi::OsStr::new("--sandbox-child");
+    let child_arg=std::ffi::OsStr::new("--sandbox-child");
     let port=port.to_string();
-    let mut command=quoted(&[exe.as_os_str(),mode,std::ffi::OsStr::new(sid),allowed.as_os_str(),private.as_os_str(),std::ffi::OsStr::new(&port)])?;
+    let mut command=quoted(&[exe.as_os_str(),child_arg,std::ffi::OsStr::new(sid),allowed.as_os_str(),private.as_os_str(),std::ffi::OsStr::new(&port)])?;
     let caps=SECURITY_CAPABILITIES{AppContainerSid:profile.sid,Capabilities:null_mut(),CapabilityCount:0,Reserved:0};
     let child_policy=1u32; // PROCESS_CREATION_CHILD_PROCESS_RESTRICTED
     let mut attrs=Attributes::new()?;
