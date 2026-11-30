@@ -45,6 +45,8 @@ F14 test installer and portable package passed all active gates in [46530048896]
 - [ ] **P2.3 live Stories import repair:** actual search admitted 70 candidates; all four attempted exact imports had missing duration in the last live diagnostic. Diagnose exact metadata acquisition and verify actual original references and picture plus sound before closing. Retain strict 1–10h filter, exact public identity, opt-in and no audio-only substitution.
 - [ ] Physical acceptance: real Refract tracking across hubs, real provider music and original Stories playback. Keep optional floating player/Listen Together deferred.
 
+YT0/P2.3 candidate: benchmark pinned onefile versus official unpackaged Windows yt-dlp in an offline, checksum-verified paired test; compare real fixture mpv initialization/first position. One bounded exact-ID Stories duration fallback after successful missing-duration import; no weakened access/1–10h or video+audio policy. Native/browser/live diagnostic gates pending. No package or publish.
+
 ### Post-F14 — YouTube Music improvements from YTubic
 
 Reference: [YTubic at 2d9ed2c](https://github.com/NUber-dev/YTubic/blob/2d9ed2c2d20b5baa447724532e962853f9172041/README.md). [Detailed source comparison and acceptance criteria](docs/youtube-performance.md#ytubic-reference-review-2026-11-30).

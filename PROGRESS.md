@@ -1,3 +1,10 @@
+### 2026-11-30 — YT0/P2.3 candidate
+
+- [x] Traced cold native load, verified official same-version unpackaged asset and upstream packaging distinction.
+- [ ] Offline paired process/extractor and native decoder timing on Windows, then select measured optimization.
+- [ ] Stories one exact-video missing-duration fallback implemented; strict fixture and actual original-reference metadata test pending. No claim of live video acceptance.
+- [ ] Physical Windows actual startup/real story playback and Refract remain open. Verified F14 test installer unaffected.
+
 ### 2026-11-30 — F14 build and new critical gates
 
 - [x] Exact F14 source de0f540, all active jobs 46530048896 passed; independent installer outer/inner SHA-256, CRCs, exact identity and both installation modes verified. No publish.

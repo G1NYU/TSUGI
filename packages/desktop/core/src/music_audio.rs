@@ -791,6 +791,7 @@ mod tests {
             }
             audio.append(&bytes[..initial]).unwrap();
             let source = Source::from_progressive(audio.clone());
+            let decoder_init = Instant::now();
             let mpv = Mpv::new(library, &[
                 ("config", "no"), ("idle", "yes"), ("keep-open", "no"),
                 ("force-window", "no"), ("vid", "no"), ("vo", "null"),
@@ -798,6 +799,7 @@ mod tests {
                 ("load-scripts", "no"), ("input-default-bindings", "no"),
                 ("network-timeout", "12"), ("tls-verify", "yes"),
             ]).expect("load real mpv for progressive playback");
+            println!("STARTUP FIXTURE: {name} decoder initialization {} ms", decoder_init.elapsed().as_millis());
             // SAFETY: source remains alive until this mpv instance is dropped.
             unsafe { music_stream::register(&mpv, &source).unwrap(); }
             let result = (|| -> Result<(), String> {

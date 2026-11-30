@@ -134,13 +134,89 @@ fn parse_rows(bytes: &[u8], request: &str) -> Result<Value, &'static str> {
     Ok(Value::Array(rows))
 }
 
+
+/// An exact, successful detail lookup occasionally omits duration even though
+/// the public search renderer has it. Do not retry failed/restricted lookups
+/// or override a known duration. Only request metadata for the same identity.
+struct ImportDurationProbe {
+    id: String,
+    title: String,
+    creator: String,
+    request: String,
+}
+enum InitialCatalogue {
+    Complete(Value),
+    MissingImportDuration(ImportDurationProbe),
+}
+
+fn initial_catalogue(bytes: &[u8], request: &str) -> Result<InitialCatalogue, &'static str> {
+    let rows = parse_rows(bytes, request)?;
+    let StoryRequest::Import(expected) = parse_request(request)? else {
+        return Ok(InitialCatalogue::Complete(rows));
+    };
+    if rows.as_array().is_some_and(|rows| !rows.is_empty()) {
+        return Ok(InitialCatalogue::Complete(rows));
+    }
+    // parse_rows already enforces the single-record, size and ID/extractor
+    // contract. Repeat the admission predicates so this fallback is strictly
+    // limited to an absent/null duration, not a rejected or invalid value.
+    let mut records = bytes.split(|&byte| byte == b'\n')
+        .filter(|line| !line.iter().all(u8::is_ascii_whitespace));
+    let Some(line) = records.next() else { return Ok(InitialCatalogue::Complete(rows)); };
+    let item: Value = serde_json::from_slice(line).map_err(|_| "Invalid story catalogue response.")?;
+    if records.next().is_some()
+        || item["id"].as_str() != Some(expected)
+        || item["extractor_key"].as_str() != Some("Youtube")
+        || !item["duration"].is_null()
+        || item["is_live"] == true
+        || matches!(item["live_status"].as_str(), Some("is_live" | "is_upcoming" | "post_live"))
+        || matches!(item["availability"].as_str(), Some("private" | "needs_auth" | "premium_only" | "subscriber_only"))
+    { return Ok(InitialCatalogue::Complete(rows)); }
+    let Some(title) = label(&item["title"], 300) else { return Ok(InitialCatalogue::Complete(rows)); };
+    let Some(creator) = label(&item["channel"], 200).or_else(|| label(&item["uploader"], 200))
+        else { return Ok(InitialCatalogue::Complete(rows)); };
+    // Use the exact provider-returned title, bounded in UTF-16 as for the
+    // user search. Never hand a provider-supplied URL or flag to the tool.
+    let mut query = String::new();
+    let mut units = 0;
+    for ch in title.chars() {
+        if units + ch.len_utf16() > 240 { break; }
+        units += ch.len_utf16();
+        query.push(ch);
+    }
+    let request = format!("search:{}", query.trim());
+    search_target(&request)?;
+    Ok(InitialCatalogue::MissingImportDuration(ImportDurationProbe {
+        id: expected.to_owned(), title: title.to_owned(), creator: creator.to_owned(), request,
+    }))
+}
+
+impl ImportDurationProbe {
+    fn complete(&self, bytes: &[u8]) -> Result<Value, &'static str> {
+        // Use the same public search admission checks, including the 1–10h
+        // window. Independently refuse duplicate exact IDs (even if one would
+        // otherwise be filtered out). Other search hits cannot supply duration.
+        let rows = parse_rows(bytes, &self.request)?;
+        let mut exact_count = 0;
+        for line in bytes.split(|&byte| byte == b'\n').filter(|line| !line.iter().all(u8::is_ascii_whitespace)) {
+            let item: Value = serde_json::from_slice(line).map_err(|_| "Invalid story catalogue response.")?;
+            if item["id"].as_str() == Some(self.id.as_str()) { exact_count += 1; }
+        }
+        if exact_count != 1 { return Ok(json!([])); }
+        let Some(row) = rows.as_array().and_then(|rows| rows.iter().find(|row| row["id"].as_str() == Some(self.id.as_str())))
+            else { return Ok(json!([])); };
+        let duration = row["duration"].as_u64().ok_or("Invalid story duration.")?;
+        Ok(json!([{"id":self.id,"title":self.title,"creator":self.creator,"duration":duration}]))
+    }
+}
+
 #[cfg(windows)]
 mod worker {
     use super::*;
     use crate::{bridge::Outbound, music_resolver::Transfer, player::Emit};
     use std::sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}};
     use std::thread::{self, JoinHandle};
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     #[derive(Clone, PartialEq, Eq)]
     struct Intent { request: String, category: String }
@@ -168,29 +244,59 @@ mod worker {
             let quit = Arc::new(AtomicBool::new(false));
             let (slot, stopped) = (desired.clone(), quit.clone());
             let worker = thread::Builder::new().name("tsugi-story-catalogue".into()).spawn(move || {
-                let mut active: Option<(Intent, Transfer)> = None;
+                let mut active: Option<(Intent, Transfer, Instant, Option<ImportDurationProbe>)> = None;
                 while !stopped.load(Ordering::Acquire) {
                     let next = match slot.lock() { Ok(slot) => slot.clone(), Err(_) => return };
-                    if active.as_ref().map(|(intent, _)| intent) != next.as_ref() {
+                    if active.as_ref().map(|(intent, _, _, _)| intent) != next.as_ref() {
                         active.take(); // terminate the previous owned subprocess
                         if let Some(intent) = next {
                             if stopped.load(Ordering::Acquire) { break; }
                             // Recheck after dropping an earlier process; a disabled
                             // or replaced request must not launch from a stale slot.
                             if slot.lock().ok().is_some_and(|s| s.as_ref() == Some(&intent)) {
+                                let deadline = Instant::now() + Duration::from_secs(30);
                                 match Transfer::start_story_search(&intent.category) {
-                                    Ok(transfer) => active = Some((intent, transfer)),
+                                    Ok(transfer) => active = Some((intent, transfer, deadline, None)),
                                     Err(error) => deliver(&emit, &slot, &intent, Err(error)),
                                 }
                             }
                         }
                     }
-                    if let Some((_, transfer)) = &mut active
+                    if active.as_ref().is_some_and(|(_, _, deadline, _)| Instant::now() >= *deadline) {
+                        if let Some((intent, transfer, _, _)) = active.take() {
+                            drop(transfer);
+                            deliver(&emit, &slot, &intent, Err("Story search timed out."));
+                        }
+                    }
+                    if let Some((_, transfer, _, _)) = &mut active
                         && let Some(outcome) = transfer.poll().transpose()
                     {
-                        let (intent, transfer) = active.take().expect("active story search");
+                        let (intent, transfer, deadline, probe) = active.take().expect("active story search");
                         drop(transfer);
-                        deliver(&emit, &slot, &intent, outcome.and_then(|bytes| parse_rows(&bytes, &intent.category)));
+                        let result = outcome.and_then(|bytes| {
+                            if let Some(probe) = probe {
+                                probe.complete(&bytes).map(InitialCatalogue::Complete)
+                            } else { initial_catalogue(&bytes, &intent.category) }
+                        });
+                        match result {
+                            Ok(InitialCatalogue::Complete(rows)) => deliver(&emit, &slot, &intent, Ok(rows)),
+                            Err(error) => deliver(&emit, &slot, &intent, Err(error)),
+                            Ok(InitialCatalogue::MissingImportDuration(probe)) => {
+                                // A single fallback shares the original deadline
+                                // and desired intent. Cancel/replace/disable still
+                                // drops the matching owned subprocess.
+                                if stopped.load(Ordering::Acquire) { break; }
+                                if !slot.lock().ok().is_some_and(|s| s.as_ref() == Some(&intent)) { continue; }
+                                if Instant::now() >= deadline {
+                                    deliver(&emit, &slot, &intent, Err("Story search timed out."));
+                                    continue;
+                                }
+                                match Transfer::start_story_search(&probe.request) {
+                                    Ok(transfer) => active = Some((intent, transfer, deadline, Some(probe))),
+                                    Err(error) => deliver(&emit, &slot, &intent, Err(error)),
+                                }
+                            }
+                        }
                     }
                     thread::sleep(Duration::from_millis(40));
                 }
@@ -343,6 +449,57 @@ mod tests {
     }
 
 
+
+    #[test]
+    fn exact_missing_import_duration_can_use_only_the_same_public_search_row() {
+        let request = "import:abcdefghijk";
+        let mut detail = row("abcdefghijk", 7200.0);
+        detail["extractor_key"] = json!("Youtube");
+        detail["duration"] = Value::Null;
+        detail["title"] = json!("Original exact story title");
+        detail["availability"] = json!("public");
+        let probe = match initial_catalogue(&bytes(&[detail.clone()]), request).unwrap() {
+            InitialCatalogue::MissingImportDuration(probe) => probe,
+            _ => panic!("missing duration must request one bounded exact-title probe"),
+        };
+        assert_eq!(probe.request, "search:Original exact story title");
+        let matching = row("abcdefghijk", 7200.0);
+        let other = row("abcdefghijl", 10800.0);
+        let result = probe.complete(&bytes(&[other.clone(), matching.clone()])).unwrap();
+        assert_eq!(result, json!([{"id":"abcdefghijk","title":"Original exact story title","creator":"Example creator","duration":7200}]));
+        assert_eq!(probe.complete(&bytes(&[other])).unwrap(), json!([]));
+        assert_eq!(probe.complete(&bytes(&[matching.clone(), row("abcdefghijk", 9000.0)])).unwrap(), json!([]));
+        for duration in [3599.0, 36001.0] {
+            assert_eq!(probe.complete(&bytes(&[row("abcdefghijk", duration)])).unwrap(), json!([]));
+        }
+        for (field, invalid) in [("availability",json!("private")),("live_status",json!("is_upcoming")),
+            ("ie_key",json!("Other")),("duration",Value::Null),("is_live",json!(true))]
+        {
+            let mut denied = matching.clone();
+            denied[field] = invalid;
+            assert_eq!(probe.complete(&bytes(&[denied])).unwrap(), json!([]));
+        }
+        // A detail result with any known duration, malformed metadata, access
+        // restriction, or wrong identity never takes the alternate path.
+        for (field, invalid) in [("duration",json!(3599)),("duration",json!(36001)),
+            ("duration",json!("7200")),("availability",json!("needs_auth")),("is_live",json!(true)),
+            ("live_status",json!("post_live")),("title",json!("")),("channel",json!(""))]
+        {
+            let mut denied = detail.clone();
+            denied[field] = invalid;
+            assert!(matches!(initial_catalogue(&bytes(&[denied]), request).unwrap(), InitialCatalogue::Complete(_)));
+        }
+        assert!(initial_catalogue(&bytes(&[detail.clone()]), "import:abcdefghijl").is_err());
+        assert!(initial_catalogue(&bytes(&[detail.clone(),detail.clone()]), request).is_err());
+        detail["title"] = json!("界".repeat(300));
+        let long = match initial_catalogue(&bytes(&[detail]),request).unwrap() {
+            InitialCatalogue::MissingImportDuration(probe) => probe,
+            _ => panic!("bounded long title must remain searchable"),
+        };
+        assert_eq!(long.request.strip_prefix("search:").unwrap().encode_utf16().count(), 240);
+        assert!(search_target(&long.request).is_ok());
+    }
+
     /// Opt-in external metadata smoke only. Ordinary CI is deterministic.
     /// Report rejection predicates, not raw provider responses or URLs.
     #[cfg(windows)]
@@ -350,17 +507,23 @@ mod tests {
     #[ignore = "requires live anonymous YouTube access and bundled music tools"]
     fn live_story_search_and_import_metadata() {
         use crate::music_resolver::Transfer;
-        use std::{thread, time::Duration};
+        use std::{thread, time::{Duration, Instant}};
 
-        fn request(intent: &str) -> Result<Value, &'static str> {
+        fn fetch(intent: &str, deadline: Instant) -> Result<Vec<u8>, &'static str> {
+            if Instant::now() >= deadline { return Err("Story search timed out."); }
             let mut transfer = Transfer::start_story_search(intent)?;
-            let bytes = loop {
+            loop {
+                if Instant::now() >= deadline { return Err("Story search timed out."); }
                 match transfer.poll()? {
-                    Some(bytes) => break bytes,
+                    Some(bytes) => return Ok(bytes),
                     None => thread::sleep(Duration::from_millis(40)),
                 }
-            };
-            drop(transfer);
+            }
+        }
+
+        fn request(intent: &str) -> Result<Value, &'static str> {
+            let deadline = Instant::now() + Duration::from_secs(30);
+            let bytes = fetch(intent, deadline)?;
             if let Some(expected) = intent.strip_prefix("import:") {
                 let mut count = 0usize;
                 for line in bytes.split(|&b| b == b'\n').filter(|line| !line.iter().all(u8::is_ascii_whitespace)) {
@@ -382,7 +545,15 @@ mod tests {
                 }
                 println!("Live import metadata record count: {count}");
             }
-            parse_rows(&bytes, intent)
+            match initial_catalogue(&bytes, intent)? {
+                InitialCatalogue::Complete(rows) => Ok(rows),
+                InitialCatalogue::MissingImportDuration(probe) => {
+                    println!("Exact detail duration absent; checking the public search renderer for the same video.");
+                    let rows = probe.complete(&fetch(&probe.request, deadline)?)?;
+                    println!("Exact fallback admitted {} rows", rows.as_array().map_or(0, Vec::len));
+                    Ok(rows)
+                }
+            }
         }
 
         // The original first maintainer reference remains in the probe,
