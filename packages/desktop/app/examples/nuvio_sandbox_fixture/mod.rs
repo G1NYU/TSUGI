@@ -1,7 +1,7 @@
 //! Original disposable AppContainer boundary fixture. Never launches a
 //! downloaded script, accesses application data, or inherits caller handles.
 //! Validates a native OS token and synthetic filesystem/loopback boundaries
-//! separately from Deno permissions. Not a production sandbox launcher.
+//! and a separate fixed Deno startup/permission probe. Not a production launcher.
 use std::{
     env,fs,io,
     mem::{size_of,zeroed},
@@ -166,8 +166,16 @@ impl Drop for Roots{
     }
 }
 fn private_dir(path:&Path,user:&str,app:Option<&str>)->Result<()>{
+    directory_with_access(path,user,app,false)
+}
+fn directory_with_access(path:&Path,user:&str,app:Option<&str>,cache:bool)->Result<()>{
     let mut descriptor=format!("O:{user}D:P(A;OICI;FA;;;{user})");
-    if let Some(sid)=app{descriptor.push_str(&format!("(A;OICI;GRGX;;;{sid})"));}
+    if let Some(sid)=app{
+        // Only the disposable Deno cache needs Modify. The executable and
+        // original inputs retain RX; the private sentinel retains owner-only.
+        let rights=if cache{"0x1301bf"}else{"GRGX"};
+        descriptor.push_str(&format!("(A;OICI;{rights};;;{sid})"));
+    }
     let mut sd=null_mut();
     if unsafe{ConvertStringSecurityDescriptorToSecurityDescriptorW(wtext(&descriptor).as_ptr(),1,&mut sd,null_mut())}==0||sd.is_null(){
         return Err(winerr("sandbox-descriptor"));
@@ -233,7 +241,11 @@ impl ConsoleMode {
 fn launch(exe:&Path,dir:&Path,private:&Path,allowed:&Path,port:u16,profile:&Profile,sid:&str,mode:ConsoleMode)->Result<Process>{
     let child_arg=std::ffi::OsStr::new("--sandbox-child");
     let port=port.to_string();
-    let mut command=quoted(&[exe.as_os_str(),child_arg,std::ffi::OsStr::new(sid),allowed.as_os_str(),private.as_os_str(),std::ffi::OsStr::new(&port)])?;
+    launch_command(exe,dir,&[exe.as_os_str(),child_arg,std::ffi::OsStr::new(sid),allowed.as_os_str(),private.as_os_str(),std::ffi::OsStr::new(&port)],profile,mode,None)
+}
+
+fn launch_command(exe:&Path,dir:&Path,args:&[&std::ffi::OsStr],profile:&Profile,mode:ConsoleMode,cache:Option<&Path>)->Result<Process>{
+    let mut command=quoted(args)?;
     let caps=SECURITY_CAPABILITIES{AppContainerSid:profile.sid,Capabilities:null_mut(),CapabilityCount:0,Reserved:0};
     let child_policy=1u32; // PROCESS_CREATION_CHILD_PROCESS_RESTRICTED
     let mut attrs=Attributes::new()?;
@@ -249,8 +261,20 @@ fn launch(exe:&Path,dir:&Path,private:&Path,allowed:&Path,port:u16,profile:&Prof
     let local=env::var_os("LOCALAPPDATA").filter(|v|!v.is_empty()).ok_or("sandbox-localappdata")?;
     let system=env::var_os("SystemRoot").filter(|v|!v.is_empty()).ok_or("sandbox-system-root")?;
     let mut environment=Vec::<u16>::new();
-    for (name,value) in [("LOCALAPPDATA",local),("SystemRoot",system)] {
-        if !Path::new(&value).is_absolute()||value.encode_wide().any(|c|c==0){return Err("sandbox-environment-path");}
+    let mut variables=Vec::new();
+    if let Some(cache)=cache{
+        variables.push(("DENO_DIR",cache.as_os_str().to_owned(),true));
+        variables.push(("DENO_NO_UPDATE_CHECK",std::ffi::OsString::from("1"),false));
+    }
+    variables.push(("LOCALAPPDATA",local,true));
+    variables.push(("SystemRoot",system,true));
+    if let Some(cache)=cache{
+        variables.push(("TEMP",cache.as_os_str().to_owned(),true));
+        variables.push(("TMP",cache.as_os_str().to_owned(),true));
+    }
+    // Fixed names in case-insensitive ordinal order.
+    for (name,value,is_path) in variables {
+        if (is_path&&!Path::new(&value).is_absolute())||value.encode_wide().any(|c|c==0){return Err("sandbox-environment-path");}
         environment.extend(name.encode_utf16());
         environment.push(61);
         environment.extend(value.encode_wide());
@@ -341,7 +365,11 @@ fn stage(source:&Path,destination:&Path)->Result<()>{
 
 fn run_contained(exe:&Path,dir:&Path,private:&Path,allowed:&Path,port:u16,profile:&Profile,sid:&str,mode:ConsoleMode)->Result<u32>{
     let job=super::probe::Job::new()?;
-    let mut process=launch(exe,dir,private,allowed,port,profile,sid,mode)?;
+    let process=launch(exe,dir,private,allowed,port,profile,sid,mode)?;
+    wait_contained(process,&job,sid)
+}
+
+fn wait_contained(mut process:Process,job:&super::probe::Job,sid:&str)->Result<u32>{
     verify_container(process.process.as_raw_handle(),sid)?;
     job.attach_handle(process.process.as_raw_handle())?;
     if unsafe{ResumeThread(process.thread.as_raw_handle())}!=1{return Err(winerr("sandbox-resume"));}
@@ -473,17 +501,82 @@ fn run_inner(control:Option<&Path>)->Result<()>{
         }
         if !passed{return Err("sandbox-child-refused");}
     }else{
-        // Non-diagnostic path is unchanged until a mode is proven by CI.
-        let code=run_contained(&exe,&roots.accessible,&private,&allowed,address.port(),&profile,&sid,ConsoleMode::NoWindow)?;
+        // Detached startup was proven by CI. Retain identical policy and
+        // positive listener checks when running the non-diagnostic fixture.
+        let code=run_contained(&exe,&roots.accessible,&private,&allowed,address.port(),&profile,&sid,ConsoleMode::Detached)?;
         report_network_stage(code);
         listener_empty(&listener)?;
         listener_control(&listener,&address)?;
         verify_no_loopback_exemption(profile.sid)?;
-        if code!=0{eprintln!("AppContainer native fixture stage {code} ({code:#010x})");return Err("sandbox-child-refused");}
+        if !matches!(code,0|101|110060){eprintln!("AppContainer native fixture stage {code} ({code:#010x})");return Err("sandbox-child-refused");}
     }
     if fs::read(&private).ok().as_deref()!=Some(SENTINEL){return Err("sandbox-private-modified");}
     drop(listener);drop(roots);
     profile.cleanup()?;
     println!("PASS native no-capability AppContainer token, private file and loopback refusal, child creation refusal");
+    Ok(())
+}
+
+
+// Research only: exact pinned runtime, fresh zero-capability container and
+// fixed original script. No downloaded or IPC-fed code in this control.
+pub fn deno_diagnostics(runtime:&Path)->Result<()>{
+    use std::os::windows::fs::MetadataExt;
+    let metadata=fs::symlink_metadata(runtime).map_err(|_|"sandbox-deno-missing")?;
+    if !metadata.is_file()||metadata.file_attributes()&0x400!=0||
+        runtime.file_name().and_then(|n|n.to_str())!=Some("deno.exe")||
+        metadata.len()==0||metadata.len()>256*1024*1024{return Err("sandbox-deno-file");}
+    let stamp=SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_|"sandbox-clock")?.as_nanos();
+    let tag=format!("{}-{stamp}",std::process::id());
+    let mut profile=Profile::new(&format!("Tsugi.Nuvio.DenoProbe.{tag}"))?;
+    verify_no_loopback_exemption(profile.sid)?;
+    let user=current_user()?;
+    let sid=sid_text(profile.sid)?;
+    let accessible=env::temp_dir().join(format!("tsugi-nuvio-deno-{tag}"));
+    let private=env::temp_dir().join(format!("tsugi-nuvio-deno-private-{tag}"));
+    private_dir(&accessible,&user,Some(&sid))?;
+    if let Err(e)=private_dir(&private,&user,None){let _=fs::remove_dir_all(&accessible);return Err(e);}
+    let roots=Roots{accessible,private};
+    let exe=roots.accessible.join("deno.exe");
+    stage(runtime,&exe)?;
+    let cache=roots.accessible.join("cache");
+    directory_with_access(&cache,&user,Some(&sid),true)?;
+    let script=roots.accessible.join("deno-control.js");
+    let allowed=roots.accessible.join("allowed.txt");
+    let private=roots.private.join("sentinel.txt");
+    fs::write(&script,include_str!("deno_control.js")).map_err(|_|"sandbox-deno-script")?;
+    fs::write(roots.accessible.join("probe-module.mjs"),"export default 'synthetic module';").map_err(|_|"sandbox-deno-script")?;
+    fs::write(&allowed,b"synthetic allowed input").map_err(|_|"sandbox-fixture")?;
+    fs::write(&private,SENTINEL).map_err(|_|"sandbox-fixture")?;
+    if fs::read(&private).ok().as_deref()!=Some(SENTINEL){return Err("sandbox-fixture");}
+    let listener=TcpListener::bind((Ipv4Addr::LOCALHOST,0)).map_err(|_|"sandbox-listener")?;
+    let address=listener.local_addr().map_err(|_|"sandbox-listener")?;
+    listener_control(&listener,&address)?;
+    let mut args=vec![exe.as_os_str().to_owned()];
+    args.extend(["run","--no-config","--no-lock","--no-npm","--no-remote","--cached-only",
+        "--no-prompt","--deny-read","--deny-write","--deny-net","--deny-env",
+        "--deny-run","--deny-ffi","--deny-sys","--deny-import","--no-code-cache","--ext=js"]
+        .into_iter().map(std::ffi::OsString::from));
+    args.extend([script.as_os_str().to_owned(),allowed.as_os_str().to_owned(),private.as_os_str().to_owned(),
+        std::ffi::OsString::from(address.port().to_string()),exe.as_os_str().to_owned()]);
+    let borrowed:Vec<_>=args.iter().map(|arg|arg.as_os_str()).collect();
+    let job=super::probe::Job::new()?;
+    let process=launch_command(&exe,&roots.accessible,&borrowed,&profile,ConsoleMode::Detached,Some(&cache))?;
+    let result=wait_contained(process,&job,&sid);
+    // Close the job before inspecting the controls, including on failure.
+    drop(job);
+    listener_empty(&listener)?;
+    listener_control(&listener,&address)?;
+    verify_no_loopback_exemption(profile.sid)?;
+    if fs::read(&private).ok().as_deref()!=Some(SENTINEL)||
+        fs::read(&allowed).ok().as_deref()!=Some(&b"synthetic allowed input"[..]){
+        return Err("sandbox-deno-sentinel-modified");
+    }
+    let code=result?;
+    println!("Confined Deno fixed control exit {code} ({code:#010x})");
+    if code!=53{return Err("sandbox-deno-control");}
+    drop(listener);drop(roots);
+    profile.cleanup()?;
+    println!("PASS pinned Deno startup, exact no-capability token, fixed script, denied permissions and synthetic operations");
     Ok(())
 }

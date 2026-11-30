@@ -1,3 +1,7 @@
+### 2026-11-30 — P2.1g native isolation passed; confined Deno candidate
+
+[Research CI 46407440625/job 141809330409](https://github.com/G1NYU/TSUGI/actions/runs/46407440625/job/141809330409) passed detached control, exact zero-capability token, private-file/read-only input, no loopback exemption before/after, positive listener controls and explicit child refusal. Detached full exit 101 was a controlled timeout, not WSAEACCES. Added research-only fixed Deno 2.9.8 startup, permissions and positional-argument control using the same suspended detached AppContainer and Job. Only fresh disposable cache has scoped Modify access; no inherited handles, direct network grants, downloaded code, package or release change. CI must pass before confined duplex IPC and actual plugin installation/playback. See docs/nuvio-plugins.md. Windows Rust/PowerShell/Deno execution unavailable locally; source review only pending CI.
+
 ### Build boundary
 
 The current objective is a clean, compilable test candidate with existing enabled functionality, not an unverified public release. Inspect the corrected cumulative gates, preserve experimental Nuvio execution disabled and use the existing package pipeline only for an explicitly requested test installer. The acceptance matrix now includes concrete local tests for live media/tracking and the non-publication packaging path.

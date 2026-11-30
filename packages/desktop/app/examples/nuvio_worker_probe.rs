@@ -22,6 +22,13 @@ fn main() {
         }
         return;
     }
+    if args.len()==2&&args[0].to_str()==Some("--sandbox-deno-diagnostics") {
+        if let Err(error)=nuvio_sandbox_fixture::deno_diagnostics(std::path::Path::new(&args[1])){
+            eprintln!("Nuvio confined Deno diagnostic failed: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     if args.first().and_then(|a|a.to_str())==Some("--sandbox-child") {
         std::process::exit(nuvio_sandbox_fixture::child(&args[1..]));
     }

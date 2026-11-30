@@ -80,3 +80,15 @@ jobs:
         run: |
           & $env:TSUGI_DIAGNOSTIC_EXE --sandbox-launch-diagnostics
           if ($LASTEXITCODE -ne 0) { throw 'Native AppContainer isolation remains unverified; inspect exact launch outcomes' }
+      - name: Fetch pinned Deno for confined synthetic control
+        shell: pwsh
+        run: |
+          $tools = Join-Path $env:RUNNER_TEMP 'tsugi-nuvio-confined-tools'
+          ./packages/desktop/scripts/fetch-music-tools.ps1 -Destination $tools
+          if (-not (Test-Path -LiteralPath (Join-Path $tools 'deno.exe') -PathType Leaf)) { throw 'Pinned Deno missing' }
+          "TSUGI_CONFINED_DENO=$(Join-Path $tools 'deno.exe')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Verify pinned Deno under detached no-capability AppContainer
+        shell: pwsh
+        run: |
+          & $env:TSUGI_DIAGNOSTIC_EXE --sandbox-deno-diagnostics $env:TSUGI_CONFINED_DENO
+          if ($LASTEXITCODE -ne 0) { throw 'Confined Deno startup or fixed permission control remains unverified' }
