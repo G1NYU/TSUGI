@@ -574,7 +574,7 @@
 :root[data-host='desktop'] [data-ui='watch-playback-settings'] :is([data-ui='settings-index'],[data-ui='settings-content']){
   min-width:0;width:100%
 }
-:root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] [data-ui='settings-search']{
+:root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] input[data-ui='settings-search']{
   width:100%;min-width:0;padding-inline-start:42px
 }
 :root[data-host='desktop'] [data-ui='watch-playback-settings'] [data-ui='settings-content']{max-width:820px}
