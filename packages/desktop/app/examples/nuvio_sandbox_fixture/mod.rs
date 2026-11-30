@@ -196,10 +196,20 @@ fn launch(exe:&Path,dir:&Path,private:&Path,allowed:&Path,port:u16,profile:&Prof
     startup.StartupInfo.cb=size_of::<STARTUPINFOEXW>() as u32;
     startup.lpAttributeList=attrs.raw();
     let mut info:PROCESS_INFORMATION=unsafe{zeroed()};
-    let system=env::var_os("SystemRoot").ok_or("sandbox-system-root")?;
-    let mut environment="SystemRoot=".encode_utf16().collect::<Vec<_>>();
-    environment.extend(system.encode_wide());
-    environment.extend([0,0]);
+    // AppContainer setup resolves LOCALAPPDATA\\Packages during CreateProcessW.
+    // Keep the block minimal: never inherit the caller's environment or secrets.
+    // Windows reroutes LOCALAPPDATA/TEMP/TMP to the new container profile.
+    let local=env::var_os("LOCALAPPDATA").filter(|v|!v.is_empty()).ok_or("sandbox-localappdata")?;
+    let system=env::var_os("SystemRoot").filter(|v|!v.is_empty()).ok_or("sandbox-system-root")?;
+    let mut environment=Vec::<u16>::new();
+    for (name,value) in [("LOCALAPPDATA",local),("SystemRoot",system)] {
+        if !Path::new(&value).is_absolute()||value.encode_wide().any(|c|c==0){return Err("sandbox-environment-path");}
+        environment.extend(name.encode_utf16());
+        environment.push(61);
+        environment.extend(value.encode_wide());
+        environment.push(0);
+    }
+    environment.push(0);
     // No inherited handles or ambient environment. The child is suspended
     // until its token and Job Object have been verified by the parent.
     let ok=unsafe{CreateProcessW(wide(exe.as_os_str()).as_ptr(),command.as_mut_ptr(),null(),null(),0,

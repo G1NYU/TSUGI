@@ -1,3 +1,9 @@
+### 2026-11-30 — 318 native tests green; isolate AppContainer launch failure
+
+- [x] `eb5f580`: native workspace check, 318 tests, 15 actual Deno cases, cache preservation passed. Same-account token renewal and duplex IPC unit gates passed.
+- [ ] AppContainer fixture: Win32 203 launch failure diagnosed; minimal LOCALAPPDATA/SystemRoot block repair prepared. Actual Windows rerun mandatory; no isolation claim yet.
+- [ ] Finish compile readiness and integrated browser gate; keep unfinished production Nuvio disabled. No release publication.
+
 ### 2026-11-30 — P2.4b integrated source gates complete
 
 - [x] Unified 46381146410 and packaged Reader 46381146353 green; 314 native tests, full browser, 76 broker tests and 13 packaged-server cases.
