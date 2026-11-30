@@ -1,6 +1,6 @@
 # P3 — Visual and functional acceptance (2026-11-30)
 
-Scope: the feature/tsugi-read-runtime branch through P3; no new installer or release. The previous accepted L11 installer remains untouched. A green fixture run is not live acceptance.
+Scope: the feature/tsugi-read-runtime branch through P3. The maintainer accepted the v0.1.3 test build and explicitly requested publication on 2026-11-30. The [exact package run 46388178041](https://github.com/G1NYU/TSUGI/actions/runs/46388178041) passed all active jobs, including both install modes and artifact round-trip; the installer digest and build identity were independently verified. The prior L11/v0.1.2 release remains untouched. A public release of enabled features is not a declaration of full P3 or live-provider acceptance.
 
 | Gate | Verified evidence | Still required |
 |---|---|---|

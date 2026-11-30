@@ -1,3 +1,9 @@
+### 2026-11-30 — v0.1.3 accepted for publication
+
+- [x] Unified package 46388178041: Windows release-mode, portable, current-user/all-users setup, upgrade/uninstall and checksum round-trip passed.
+- [x] Independently downloaded exact installer 15361724724; ZIP CRC, executable and identity verified; setup SHA-256 `8747c8e4734679b3a3aac993afdc4cf805c75eac3b2959b2e8a45185c6d7fc24`.
+- [ ] Maintainer-approved public v0.1.3: publish exact tested installer and checksum, verify release/tag/assets; no runtime rebuild. Remaining Nuvio integration and live provider gates remain open.
+
 ### 2026-11-30 — Test-package checkpoint
 
 - [x] [46385559844](https://github.com/G1NYU/TSUGI/actions/runs/46385559844), `36c9f2e`: complete cumulative native and web/browser gates passed, including 318 native tests, synthetic worker and WebView2 cache preservation.
