@@ -1,3 +1,11 @@
+### 2026-11-30 — Stories CI and Nuvio research
+
+- [x] Approved Stories source pushed at `1aa2c17`; exact branch verified.
+- [x] Windows native CI 46395285622 passed 320 tests and cache gate; web typecheck/lint/regression/build passed.
+- [ ] Integrated browser smoke running; screenshot review and live YouTube acceptance remain open.
+- [x] Research-only launch diagnostic `ed87543` pushed; [CI 46395611305](https://github.com/G1NYU/TSUGI/actions/runs/46395611305) started. Production Nuvio isolation/integration not completed.
+- [ ] Evaluate actual diagnostics, preserve all denial gates, then test actual Deno confinement and stream integration.
+
 ### 2026-11-30 — Stories search/import follow-up
 
 - [x] Isolated exact released root cause: local-only filter, 30 candidate ceiling and genre heuristics.
