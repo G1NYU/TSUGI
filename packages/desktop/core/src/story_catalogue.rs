@@ -5,12 +5,41 @@ use std::{collections::HashSet, path::Path, process::Command};
 
 const MAX_ROWS: usize = 30;
 const MAX_BYTES: usize = 2 * 1024 * 1024;
+const REFERENCE_VIDEO_IDS: &str = include_str!("story_reference_ids.txt");
+
+fn reference_video(id: &str) -> bool {
+    REFERENCE_VIDEO_IDS.lines().any(|reference| reference == id)
+}
+
+/// Positive title evidence of narrative/visual-fiction tropes. This is a
+/// discovery heuristic, not an AI-authorship or frame-analysis classifier.
+/// The actual resolver separately requires picture and audio.
+fn story_title_matches(id: &str, title: &str) -> bool {
+    if reference_video(id) { return true; }
+    let title = title.to_lowercase();
+    let unrelated = ["how to make", "how to create", "how to generate",
+        "ai video generator", "ai animation tutorial", "ai story tutorial",
+        "prompt engineering", "relaxing music", "sleep music", "ambient music",
+        "audiobook tutorial", "audiobook production", "full course"];
+    if unrelated.iter().any(|term| title.contains(*term)) { return false; }
+    let signals = ["manhwa", "manhua", "manga recap", "anime recap", "novel recap",
+        "webnovel", "web novel", "reincarnat", "transmigrat", "isekai", "reborn",
+        "kingdom build", "empire build", "built an empire", "stone age", "prehistoric",
+        "apocalypse", "survival game", "cultivation", "leveling", "levelling", "litrpg",
+        "lit rpg", "system awak", "cheat system", "motion comic", "animated story",
+        "illustrated story", "ai story", "ai-generated story", "ai anime", "ai animation",
+        "fantasy story", "full story", "story compilation", "story recap"];
+    signals.iter().any(|term| title.contains(*term))
+}
 
 pub(crate) fn search_target(category: &str) -> Result<&'static str, &'static str> {
     match category {
-        "reincarnation" => Ok("ytsearch30:AI reincarnation fantasy story full audiobook"),
-        "kingdom-building" => Ok("ytsearch30:AI kingdom building fantasy story full audiobook"),
-        "stone-age" => Ok("ytsearch30:AI prehistoric stone age survival story full audiobook"),
+        "reincarnation" => Ok("ytsearch30:reincarnated reborn isekai full story manhwa recap"),
+        "kingdom-building" => Ok("ytsearch30:kingdom building empire lord territory full story manhwa recap"),
+        "stone-age" => Ok("ytsearch30:stone age prehistoric survival illustrated full story"),
+        "apocalypse" => Ok("ytsearch30:zombie apocalypse survival game full story manhwa recap"),
+        "system-progression" => Ok("ytsearch30:system leveling cultivation progression fantasy manhwa full story"),
+        "visual-stories" => Ok("ytsearch30:AI animated illustrated fantasy story manhwa manhua recap full compilation"),
         _ => Err("Unknown story category."),
     }
 }
@@ -50,12 +79,16 @@ pub(crate) fn parse_rows(bytes: &[u8]) -> Result<Value, &'static str> {
         // turn another provider's identifier into a guessed YouTube video.
         if item["ie_key"].as_str() != Some("Youtube") { continue; }
         let Some(title) = label(&item["title"], 300) else { continue; };
+        if !story_title_matches(id, title) { continue; }
         let Some(creator) = label(&item["channel"], 200).or_else(|| label(&item["uploader"], 200)) else { continue; };
         let Some(duration) = item["duration"].as_f64().filter(|d| d.is_finite() && *d >= 3600.0 && *d <= 36000.0) else { continue; };
         if ids.insert(id.to_owned()) {
             rows.push(json!({"id": id, "title": title, "creator": creator, "duration": duration.round() as u64}));
         }
     }
+    // Keep provider order within each group; reference IDs rank first
+    // when the search actually returns them with valid public metadata.
+    rows.sort_by_key(|row| !row["id"].as_str().is_some_and(reference_video));
     Ok(Value::Array(rows))
 }
 
@@ -147,7 +180,7 @@ pub(crate) use worker::Searches;
 mod tests {
     use super::*;
     fn row(id: &str, duration: f64) -> Value {
-        json!({"id": id, "ie_key":"Youtube","title":"Example story","channel":"Example creator",
+        json!({"id": id, "ie_key":"Youtube","title":"Example illustrated story","channel":"Example creator",
             "duration":duration,"url":"https://example.invalid/private","description":"untrusted"})
     }
     fn bytes(rows: &[Value]) -> Vec<u8> {
@@ -162,14 +195,40 @@ mod tests {
         other["ie_key"] = json!("Other");
         let parsed = parse_rows(&bytes(&[valid.clone(), valid, upcoming, other,
             row("abcdefghijn",3599.0),row("abcdefghijo",36001.0)])).unwrap();
-        assert_eq!(parsed,json!([{"id":"abcdefghijk","title":"Example story","creator":"Example creator","duration":7200}]));
+        assert_eq!(parsed,json!([{"id":"abcdefghijk","title":"Example illustrated story","creator":"Example creator","duration":7200}]));
         assert!(parse_rows(&bytes(&vec![row("abcdefghijk",7200.0);31])).is_err());
         assert!(parse_rows(b"not json").is_err());
         assert!(parse_rows(&vec![b' ';MAX_BYTES+1]).is_err());
     }
     #[test]
+    fn reference_examples_and_visual_narrative_signals_drive_discovery() {
+        let refs: Vec<_> = REFERENCE_VIDEO_IDS.lines().collect();
+        assert_eq!(refs.len(), 41);
+        assert_eq!(refs.iter().copied().collect::<HashSet<_>>().len(), 41);
+        assert!(refs.iter().all(|id|id.len()==11 && id.bytes().all(|b|b.is_ascii_alphanumeric() || matches!(b,b'-'|b'_'))));
+        assert!(story_title_matches("oPvh1TMswr8", "Title without genre metadata"));
+        assert!(story_title_matches("vaTqngvMjy0", "Title without genre metadata"));
+        for title in ["I Built an Empire | Manhwa Recap", "Reincarnated as a Farmer",
+            "After 10 Years in a Zombie Apocalypse", "AI animated story compilation"] {
+            assert!(story_title_matches("abcdefghijk",title), "{title}");
+        }
+        for title in ["How to make an AI animated story", "AI video generator full course",
+            "10 hours of relaxing music", "Unrelated long documentary"] {
+            assert!(!story_title_matches("abcdefghijk",title), "{title}");
+        }
+        let mut reference = row("oPvh1TMswr8", 7200.0);
+        reference["title"] = json!("Title without genre metadata");
+        let mut irrelevant = row("abcdefghijl", 7200.0);
+        irrelevant["title"] = json!("AI animation tutorial");
+        let result = parse_rows(&bytes(&[row("abcdefghijk",7200.0),irrelevant,reference.clone()])).unwrap();
+        assert_eq!(result.as_array().unwrap().len(),2);
+        assert_eq!(result[0]["id"],"oPvh1TMswr8");
+        reference["duration"] = json!(3599.0);
+        assert_eq!(parse_rows(&bytes(&[reference])).unwrap(),json!([]));
+    }
+    #[test]
     fn fixed_categories_never_accept_an_address_or_command() {
-        for category in ["reincarnation","kingdom-building","stone-age"] {
+        for category in ["reincarnation","kingdom-building","stone-age","apocalypse","system-progression","visual-stories"] {
             let target = search_target(category).unwrap();
             let command = search_command(Path::new("yt-dlp.exe"),Path::new("."),target);
             let args = command.get_args().map(|v|v.to_string_lossy().into_owned()).collect::<Vec<_>>();
