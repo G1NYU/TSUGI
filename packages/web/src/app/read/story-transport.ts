@@ -1,6 +1,6 @@
 import { appBridge } from '@/lib/hosts/shell/bridge';
 import { storiesEnabledNow } from './story-preferences';
-import type { StoryCategory } from './story-state';
+import type { StoryRequest } from './story-state';
 
 // A renderer reload can reset a local counter while native grants are still alive.
 // Use a fresh request identity for each operation, including across reloads.
@@ -10,7 +10,7 @@ function requestId(prefix: string): string {
 }
 /** The same request identity is used to stop the native catalogue worker.
  * The request is metadata-only and never selects or downloads a stream. */
-export function requestStoryCatalogue(category: StoryCategory, signal: AbortSignal): Promise<unknown> {
+export function requestStoryCatalogue(target: StoryRequest, signal: AbortSignal): Promise<unknown> {
   const bridge = appBridge();
   if (!bridge?.storyCatalogue || !storiesEnabledNow() || signal.aborted)
     return Promise.reject(new DOMException('', 'AbortError'));
@@ -44,7 +44,7 @@ export function requestStoryCatalogue(category: StoryCategory, signal: AbortSign
     });
     signal.addEventListener('abort', abort, {once:true});
     if (signal.aborted || !storiesEnabledNow()) { abort(); return; }
-    try { bridge.send({type:'youtube-music-request', request, operation:'stories', value:category}); }
+    try { bridge.send({type:'youtube-music-request', request, operation:'stories', value:target}); }
     catch { if (finish(true)) reject(Error('story-search-failed')); }
   });
 }

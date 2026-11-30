@@ -1,13 +1,34 @@
 /** Public story metadata only. Discovery and playback transport are injected. */
 export const STORY_CATEGORIES = ['reincarnation', 'kingdom-building', 'stone-age', 'apocalypse', 'system-progression', 'visual-stories'] as const;
 export type StoryCategory = typeof STORY_CATEGORIES[number];
+export type StoryRequest = StoryCategory | `search:${string}` | `import:${string}`;
+const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
+export function storySearchQuery(value: string): string | null {
+  const query = value.trim();
+  return query && query.length <= 240 && !/[\u0000-\u001f\u007f-\u009f]/.test(query) ? query : null;
+}
+/** Extract one exact video ID; tracking and playlist parameters are discarded. */
+export function storyVideoId(value: string): string | null {
+  if (value.length > 2048 || /[\u0000-\u001f\u007f-\u009f]/.test(value)) return null;
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
+    let id: string | null = null;
+    if (url.hostname === 'youtu.be') id = /^\/([A-Za-z0-9_-]{11})\/?$/.exec(url.pathname)?.[1] ?? null;
+    else if (['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com'].includes(url.hostname)) {
+      if (url.pathname === '/watch' && url.searchParams.getAll('v').length === 1) id = url.searchParams.get('v');
+      else id = /^\/(?:shorts|live|embed)\/([A-Za-z0-9_-]{11})\/?$/.exec(url.pathname)?.[1] ?? null;
+    }
+    return id && VIDEO_ID.test(id) ? id : null;
+  } catch { return null; }
+}
 export type Story = { id: string; title: string; creator: string; duration: number };
 export type StoryCheckpoint = Story & { positionMs: number; durationMs: number; updatedAt: number };
 export const STORIES_ENABLED_KEY = 'tsugi-ai-stories-enabled-v1';
 export const STORIES_HISTORY_KEY = 'tsugi-ai-stories-history-v1';
 const MIN_DURATION = 3600;
 const MAX_DURATION = 36000;
-const MAX_RESULTS = 30;
+const MAX_RESULTS = 100;
 const MAX_HISTORY = 256;
 const MAX_HISTORY_BYTES = 512 * 1024;
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
@@ -72,15 +93,15 @@ export function saveStoryCheckpoint(store: Store, active: Story, measurement: { 
   if (store.getItem(STORIES_HISTORY_KEY) !== raw) throw Error('story-history-write');
   return updated;
 }
-export type StorySnapshot = { enabled: boolean; category: StoryCategory; status: 'idle' | 'loading' | 'ready' | 'error'; rows: Story[] };
+export type StorySnapshot = { enabled: boolean; category: StoryCategory; request: StoryRequest; status: 'idle' | 'loading' | 'ready' | 'error'; rows: Story[] };
 /** A single explicit refresh, cancelled on disable, navigation or replacement.
  * Transport must honor AbortSignal; late results are independently discarded. */
 export class StoryCatalogue {
-  private state: StorySnapshot = { enabled: false, category: 'reincarnation', status: 'idle', rows: [] };
+  private state: StorySnapshot = { enabled: false, category: 'reincarnation', request: 'reincarnation', status: 'idle', rows: [] };
   private active: AbortController | null = null;
   private generation = 0;
   private listeners = new Set<() => void>();
-  constructor(private readonly discover: (category: StoryCategory, signal: AbortSignal) => Promise<unknown>) {}
+  constructor(private readonly discover: (request: StoryRequest, signal: AbortSignal) => Promise<unknown>) {}
   getSnapshot = () => this.state;
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   private publish(next: StorySnapshot) { this.state = next; for (const listener of this.listeners) listener(); }
@@ -94,18 +115,30 @@ export class StoryCatalogue {
     this.invalidate();
     if (this.state.status === 'loading') this.publish({ ...this.state, status: this.state.rows.length ? 'ready' : 'idle' });
   }
-  async refresh(category: StoryCategory): Promise<boolean> {
-    if (!this.state.enabled || !STORY_CATEGORIES.includes(category)) return false;
+  refresh(category: StoryCategory): Promise<boolean> {
+    if (!STORY_CATEGORIES.includes(category)) return Promise.resolve(false);
+    return this.load(category, category);
+  }
+  search(value: string): Promise<boolean> {
+    const query = storySearchQuery(value);
+    return query ? this.load(`search:${query}`, this.state.category) : Promise.resolve(false);
+  }
+  importVideo(id: string): Promise<boolean> {
+    return VIDEO_ID.test(id) ? this.load(`import:${id}`, this.state.category) : Promise.resolve(false);
+  }
+  private async load(target: StoryRequest, category: StoryCategory): Promise<boolean> {
+    if (!this.state.enabled) return false;
     this.invalidate();
     const generation = this.generation, request = new AbortController();
     this.active = request;
-    this.publish({ enabled: true, category, status: 'loading', rows: this.state.category === category ? this.state.rows : [] });
+    this.publish({ enabled: true, category, request: target, status: 'loading', rows: !target.startsWith('import:') && this.state.request === target ? this.state.rows : [] });
     try {
       if (request.signal.aborted || generation !== this.generation || !this.state.enabled) return false;
-      const rows = parseStoryCatalogue(await this.discover(category, request.signal));
+      const rows = parseStoryCatalogue(await this.discover(target, request.signal));
       if (request.signal.aborted || generation !== this.generation || !this.state.enabled) return false;
+      if (target.startsWith('import:') && (rows.length !== 1 || rows[0]?.id !== target.slice(7))) throw Error('invalid-story-import');
       this.active = null;
-      this.publish({ enabled: true, category, status: 'ready', rows });
+      this.publish({ enabled: true, category, request: target, status: 'ready', rows });
       return true;
     } catch {
       if (generation !== this.generation || request.signal.aborted || !this.state.enabled) return false;

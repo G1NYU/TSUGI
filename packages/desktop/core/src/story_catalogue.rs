@@ -1,9 +1,9 @@
 //! Bounded, anonymous YouTube discovery for the opt-in Reader story hub.
-//! Only fixed search categories, never a renderer-supplied URL or extractor flag.
+//! Fixed themes, literal YouTube search queries, and exact single-video IDs; no arbitrary URLs or extractor flags.
 use serde_json::{Value, json};
 use std::{collections::HashSet, path::Path, process::Command};
 
-const MAX_ROWS: usize = 30;
+const MAX_ROWS: usize = 100;
 const MAX_BYTES: usize = 2 * 1024 * 1024;
 const REFERENCE_VIDEO_IDS: &str = include_str!("story_reference_ids.txt");
 
@@ -32,16 +32,41 @@ fn story_title_matches(id: &str, title: &str) -> bool {
     signals.iter().any(|term| title.contains(*term))
 }
 
-pub(crate) fn search_target(category: &str) -> Result<&'static str, &'static str> {
-    match category {
-        "reincarnation" => Ok("ytsearch30:reincarnated reborn isekai full story manhwa recap"),
-        "kingdom-building" => Ok("ytsearch30:kingdom building empire lord territory full story manhwa recap"),
-        "stone-age" => Ok("ytsearch30:stone age prehistoric survival illustrated full story"),
-        "apocalypse" => Ok("ytsearch30:zombie apocalypse survival game full story manhwa recap"),
-        "system-progression" => Ok("ytsearch30:system leveling cultivation progression fantasy manhwa full story"),
-        "visual-stories" => Ok("ytsearch30:AI animated illustrated fantasy story manhwa manhua recap full compilation"),
-        _ => Err("Unknown story category."),
+#[derive(Clone, Copy)]
+enum StoryRequest<'a> { Theme(&'static str), Search(&'a str), Import(&'a str) }
+
+fn video_id(id: &str) -> bool {
+    id.len() == 11 && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+}
+
+fn parse_request(value: &str) -> Result<StoryRequest<'_>, &'static str> {
+    if let Some(query) = value.strip_prefix("search:") {
+        let query = query.trim();
+        if query.is_empty() || query.encode_utf16().count() > 240 || query.chars().any(char::is_control) {
+            return Err("Invalid story search.");
+        }
+        return Ok(StoryRequest::Search(query));
     }
+    if let Some(id) = value.strip_prefix("import:") {
+        return if video_id(id) { Ok(StoryRequest::Import(id)) } else { Err("Invalid YouTube video ID.") };
+    }
+    let theme = match value {
+        "reincarnation" => "reincarnated reborn isekai full story manhwa recap",
+        "kingdom-building" => "kingdom building empire lord territory full story manhwa recap",
+        "stone-age" => "stone age prehistoric survival illustrated full story",
+        "apocalypse" => "zombie apocalypse survival game full story manhwa recap",
+        "system-progression" => "system leveling cultivation progression fantasy manhwa full story",
+        "visual-stories" => "AI animated illustrated fantasy story manhwa manhua recap full compilation",
+        _ => return Err("Unknown story category."),
+    };
+    Ok(StoryRequest::Theme(theme))
+}
+
+pub(crate) fn search_target(value: &str) -> Result<String, &'static str> {
+    Ok(match parse_request(value)? {
+        StoryRequest::Theme(query) | StoryRequest::Search(query) => format!("ytsearch{MAX_ROWS}:{query}"),
+        StoryRequest::Import(id) => format!("https://www.youtube.com/watch?v={id}"),
+    })
 }
 
 pub(crate) fn search_command(resolver: &Path, directory: &Path, target: &str) -> Command {
@@ -50,9 +75,16 @@ pub(crate) fn search_command(resolver: &Path, directory: &Path, target: &str) ->
         "--ignore-config", "--no-plugin-dirs", "--no-cache-dir", "--no-cookies",
         "--no-cookies-from-browser", "--no-js-runtimes", "--socket-timeout", "8",
         "--retries", "0", "--extractor-retries", "0", "--encoding", "utf-8",
-        "--use-extractors", "youtube:search,youtube", "--flat-playlist", "--lazy-playlist",
-        "--playlist-end", "30", "--skip-download", "--dump-json", "--quiet", "--", target,
+        "--use-extractors", "youtube:search,youtube", "--skip-download", "--quiet",
     ]);
+    if target.starts_with("https://www.youtube.com/watch?v=") {
+        // Resolve only the canonical single-video metadata. No downloads or playlists.
+        command.args(["--no-playlist", "--ignore-no-formats-error", "--print",
+            "%(.{id,title,channel,uploader,duration,extractor_key,live_status,is_live,availability})j"]);
+    } else {
+        command.args(["--flat-playlist", "--lazy-playlist", "--playlist-end", "100", "--dump-json"]);
+    }
+    command.args(["--", target]);
     command
 }
 
@@ -62,24 +94,34 @@ fn label(value: &Value, limit: usize) -> Option<&str> {
         !value.chars().any(char::is_control)).then_some(value)
 }
 
-pub(crate) fn parse_rows(bytes: &[u8]) -> Result<Value, &'static str> {
+fn parse_rows(bytes: &[u8], request: &str) -> Result<Value, &'static str> {
+    let request = parse_request(request)?;
+    let is_theme = matches!(request, StoryRequest::Theme(_));
+    let max_rows = if matches!(request, StoryRequest::Import(_)) { 1 } else { MAX_ROWS };
     if bytes.len() > MAX_BYTES { return Err("Story catalogue exceeded its size limit."); }
     let mut rows = Vec::new();
     let mut ids = HashSet::new();
     let mut count = 0;
     for line in bytes.split(|&b| b == b'\n').filter(|line| !line.iter().all(u8::is_ascii_whitespace)) {
         count += 1;
-        if count > MAX_ROWS || line.len() > 256 * 1024 { return Err("Story catalogue exceeded its row limit."); }
+        if count > max_rows || line.len() > 256 * 1024 { return Err("Story catalogue exceeded its row limit."); }
         let item: Value = serde_json::from_slice(line).map_err(|_| "Invalid story catalogue response.")?;
         if !item.is_object() { return Err("Invalid story catalogue response."); }
         if item["is_live"] == true || matches!(item["live_status"].as_str(), Some("is_live" | "is_upcoming" | "post_live")) { continue; }
-        let Some(id) = item["id"].as_str().filter(|id| id.len() == 11 &&
-            id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))) else { continue; };
-        // A flat YouTube search result names its extractor in ie_key. Do not
-        // turn another provider's identifier into a guessed YouTube video.
-        if item["ie_key"].as_str() != Some("Youtube") { continue; }
+        let Some(id) = item["id"].as_str().filter(|id| video_id(id)) else { continue; };
+        // Flat search entries use ie_key; resolved video metadata uses extractor_key.
+        match request {
+            StoryRequest::Import(expected) => {
+                if id != expected || item["extractor_key"].as_str() != Some("Youtube") {
+                    return Err("YouTube returned a different video.");
+                }
+            }
+            _ => { if item["ie_key"].as_str() != Some("Youtube") { continue; } }
+        }
+        if matches!(item["availability"].as_str(), Some("private" | "needs_auth" | "premium_only" | "subscriber_only")) { continue; }
         let Some(title) = label(&item["title"], 300) else { continue; };
-        if !story_title_matches(id, title) { continue; }
+        // Apply keyword heuristics only to curated themes, never user-directed queries.
+        if is_theme && !story_title_matches(id, title) { continue; }
         let Some(creator) = label(&item["channel"], 200).or_else(|| label(&item["uploader"], 200)) else { continue; };
         let Some(duration) = item["duration"].as_f64().filter(|d| d.is_finite() && *d >= 3600.0 && *d <= 36000.0) else { continue; };
         if ids.insert(id.to_owned()) {
@@ -88,7 +130,7 @@ pub(crate) fn parse_rows(bytes: &[u8]) -> Result<Value, &'static str> {
     }
     // Keep provider order within each group; reference IDs rank first
     // when the search actually returns them with valid public metadata.
-    rows.sort_by_key(|row| !row["id"].as_str().is_some_and(reference_video));
+    if is_theme { rows.sort_by_key(|row| !row["id"].as_str().is_some_and(reference_video)); }
     Ok(Value::Array(rows))
 }
 
@@ -148,7 +190,7 @@ mod worker {
                     {
                         let (intent, transfer) = active.take().expect("active story search");
                         drop(transfer);
-                        deliver(&emit, &slot, &intent, outcome.and_then(|bytes| parse_rows(&bytes)));
+                        deliver(&emit, &slot, &intent, outcome.and_then(|bytes| parse_rows(&bytes, &intent.category)));
                     }
                     thread::sleep(Duration::from_millis(40));
                 }
@@ -194,11 +236,11 @@ mod tests {
         let mut other = row("abcdefghijm", 7200.0);
         other["ie_key"] = json!("Other");
         let parsed = parse_rows(&bytes(&[valid.clone(), valid, upcoming, other,
-            row("abcdefghijn",3599.0),row("abcdefghijo",36001.0)])).unwrap();
+            row("abcdefghijn",3599.0),row("abcdefghijo",36001.0)]), "visual-stories").unwrap();
         assert_eq!(parsed,json!([{"id":"abcdefghijk","title":"Example illustrated story","creator":"Example creator","duration":7200}]));
-        assert!(parse_rows(&bytes(&vec![row("abcdefghijk",7200.0);31])).is_err());
-        assert!(parse_rows(b"not json").is_err());
-        assert!(parse_rows(&vec![b' ';MAX_BYTES+1]).is_err());
+        assert!(parse_rows(&bytes(&vec![row("abcdefghijk",7200.0);101]), "visual-stories").is_err());
+        assert!(parse_rows(b"not json", "visual-stories").is_err());
+        assert!(parse_rows(&vec![b' ';MAX_BYTES+1], "visual-stories").is_err());
     }
     #[test]
     fn reference_examples_and_visual_narrative_signals_drive_discovery() {
@@ -220,26 +262,84 @@ mod tests {
         reference["title"] = json!("Title without genre metadata");
         let mut irrelevant = row("abcdefghijl", 7200.0);
         irrelevant["title"] = json!("AI animation tutorial");
-        let result = parse_rows(&bytes(&[row("abcdefghijk",7200.0),irrelevant,reference.clone()])).unwrap();
+        let result = parse_rows(&bytes(&[row("abcdefghijk",7200.0),irrelevant,reference.clone()]), "visual-stories").unwrap();
         assert_eq!(result.as_array().unwrap().len(),2);
         assert_eq!(result[0]["id"],"oPvh1TMswr8");
         reference["duration"] = json!(3599.0);
-        assert_eq!(parse_rows(&bytes(&[reference])).unwrap(),json!([]));
+        assert_eq!(parse_rows(&bytes(&[reference]), "visual-stories").unwrap(),json!([]));
     }
     #[test]
     fn fixed_categories_never_accept_an_address_or_command() {
         for category in ["reincarnation","kingdom-building","stone-age","apocalypse","system-progression","visual-stories"] {
             let target = search_target(category).unwrap();
-            let command = search_command(Path::new("yt-dlp.exe"),Path::new("."),target);
+            let command = search_command(Path::new("yt-dlp.exe"),Path::new("."),&target);
             let args = command.get_args().map(|v|v.to_string_lossy().into_owned()).collect::<Vec<_>>();
             assert!(args.iter().any(|arg|arg=="--skip-download"));
             assert!(args.iter().any(|arg|arg=="--no-cookies-from-browser"));
             assert!(args.iter().any(|arg|arg=="--no-plugin-dirs"));
-            assert_eq!(args.last().map(String::as_str),Some(target));
-            assert!(target.starts_with("ytsearch30:"));
+            assert_eq!(args.last().map(String::as_str),Some(target.as_str()));
+            assert!(target.starts_with("ytsearch100:"));
         }
         for invalid in ["","https://example.org","--exec","reincarnation\nfoo"] {
             assert!(search_target(invalid).is_err());
         }
     }
+    #[test]
+    fn explicit_query_preserves_provider_order_and_chapter_titles() {
+        let query = "search:The Wandering Emperor Chapter 37";
+        assert_eq!(search_target(query).unwrap(), "ytsearch100:The Wandering Emperor Chapter 37");
+        let mut chapter = row("abcdefghijk", 7200.0);
+        chapter["title"] = json!("The Wandering Emperor Chapter 37");
+        let mut next = row("oPvh1TMswr8", 7200.0);
+        next["title"] = json!("Chapter 38");
+        let parsed = parse_rows(&bytes(&[chapter.clone(), next, row("abcdefghijl",3599.0)]),query).unwrap();
+        assert_eq!(parsed[0]["id"], "abcdefghijk");
+        assert_eq!(parsed[1]["id"], "oPvh1TMswr8");
+        assert_eq!(parsed.as_array().unwrap().len(),2);
+        assert_eq!(parse_rows(&bytes(&[chapter]),"visual-stories").unwrap(),json!([]));
+        for bad in ["search:", "search:  ", "search:chapter\n--exec", "import:../../etc/passwd", "import:https://example.org"] {
+            assert!(search_target(bad).is_err());
+        }
+        assert!(search_target(&format!("search:{}", "x".repeat(241))).is_err());
+        let target = search_target("search:--exec https://example.org").unwrap();
+        let command = search_command(Path::new("yt-dlp.exe"), Path::new("."), &target);
+        let args = command.get_args().map(|v| v.to_string_lossy().into_owned()).collect::<Vec<_>>();
+        assert_eq!(&args[args.len()-2..], &["--".to_owned(),target]);
+        assert!(!args.iter().any(|arg| arg == "--exec"));
+        let mut candidates = (0..45).map(|i| row(&format!("v{i:010}"),3599.0)).collect::<Vec<_>>();
+        candidates.push(row("abcdefghijk",7200.0));
+        assert_eq!(parse_rows(&bytes(&candidates),query).unwrap().as_array().unwrap().len(),1);
+    }
+
+    #[test]
+    fn import_requires_exact_single_youtube_video_metadata() {
+        let request = "import:abcdefghijk";
+        let target = search_target(request).unwrap();
+        assert_eq!(target,"https://www.youtube.com/watch?v=abcdefghijk");
+        let command = search_command(Path::new("yt-dlp.exe"),Path::new("."),&target);
+        let args = command.get_args().map(|v| v.to_string_lossy().into_owned()).collect::<Vec<_>>();
+        for required in ["--no-playlist","--skip-download","--no-cookies","--print"] {
+            assert!(args.iter().any(|arg| arg==required));
+        }
+        assert!(!args.iter().any(|arg| arg=="--dump-json" || arg=="--flat-playlist"));
+        let mut metadata = row("abcdefghijk",7200.0);
+        metadata.as_object_mut().unwrap().remove("ie_key");
+        metadata["extractor_key"] = json!("Youtube");
+        metadata["title"] = json!("The Wandering Emperor Chapter 37");
+        metadata["availability"] = json!("public");
+        let parsed = parse_rows(&bytes(&[metadata.clone()]),request).unwrap();
+        assert_eq!(parsed[0]["id"],"abcdefghijk");
+        assert!(parsed[0].get("url").is_none());
+        assert!(parse_rows(&bytes(&[metadata.clone(),metadata.clone()]),request).is_err());
+        assert!(parse_rows(&bytes(&[metadata.clone()]),"import:abcdefghijl").is_err());
+        let mut foreign = metadata.clone(); foreign["extractor_key"] = json!("Other");
+        assert!(parse_rows(&bytes(&[foreign]),request).is_err());
+        for duration in [3599.0,36001.0] {
+            let mut invalid = metadata.clone(); invalid["duration"] = json!(duration);
+            assert_eq!(parse_rows(&bytes(&[invalid]),request).unwrap(),json!([]));
+        }
+        metadata["availability"] = json!("needs_auth");
+        assert_eq!(parse_rows(&bytes(&[metadata]),request).unwrap(),json!([]));
+    }
+
 }

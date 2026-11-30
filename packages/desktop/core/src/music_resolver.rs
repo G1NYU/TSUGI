@@ -418,7 +418,7 @@ impl Transfer {
     #[cfg(windows)]
     pub(crate) fn start_story_search(category: &str) -> Result<Self, &'static str> {
         let target = crate::story_catalogue::search_target(category)?;
-        Self::start_with(target, "", Duration::from_secs(30), TransferOutput::StorySearch, 0)
+        Self::start_with(&target, "", Duration::from_secs(30), TransferOutput::StorySearch, 0)
     }
 
     // An explicit authorized Vault export, distinct from the playback format.
