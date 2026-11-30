@@ -1,3 +1,10 @@
+### 2026-11-30 — Follow-up pushed / Reader smoke completed
+
+- [x] Source `086187427213c2337a35bcf2f3198898358e4d1d` applied and verified, with the approved scoped resolver fixes and reproduced title-assertion correction.
+- [x] [Reader runtime smoke 46371917646](https://github.com/G1NYU/TSUGI/actions/runs/46371917646): 75 native broker tests passed, 1 ignored; 13 packaged-server tests passed.
+- [ ] [Unified cumulative CI 46373410609](https://github.com/G1NYU/TSUGI/actions/runs/46373410609) running; inspect full browser and native logs and new actual Stories screenshots before further source update.
+- [ ] P2/P3 remaining feature and live acceptance gates unchanged; no EXE or release change.
+
 ### 2026-11-30 — Full browser regression diagnosis
 
 - [x] Approved source web regressions: 491 tests / 46 suites; native 287; compile/lint/build passed. All other independent browser checks passed; one Stories assertion failed on trailing whitespace from `innerText`.
