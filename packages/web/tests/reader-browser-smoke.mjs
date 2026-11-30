@@ -1860,6 +1860,9 @@ try {
   await bookReader.getByRole('spinbutton',{name:'Page',exact:false}).waitFor();
   assert.equal(await bookReader.getByRole('spinbutton').inputValue(),'2');
   await bookReader.getByRole('button',{name:'Back to books',exact:true}).click();
+  // A short two-chapter fixture can occupy a two-column desktop spread.
+  // Exercise physical page turns in a single-column reading viewport.
+  await page.setViewportSize({width:700,height:900});
   await books.locator('.tsugi-manga-card').filter({hasText:'Tsugi EPUB Fixture'}).click();
   await books.getByRole('button',{name:'Read book',exact:true}).click();
   await bookReader.getByRole('combobox',{name:'Contents',exact:true}).waitFor({timeout:30000});
@@ -1867,19 +1870,41 @@ try {
   assert.ok(epubFrame);
   await epubFrame.waitForFunction(()=>document.querySelector('foliate-view')?.renderer?.getContents?.().some(item=>item.doc?.body?.textContent.includes('Original words for the first chapter.')));
   assert.equal(await epubFrame.evaluate(()=>document.querySelector('foliate-view').renderer.getContents().some(item=>item.doc?.body?.hasAttribute('data-unsafe-script-ran'))),false);
-  // Foliate may preload another chapter, so assert the actual relocated
-  // index rather than merely the existence of its document.
-  await epubFrame.waitForFunction(()=>document.querySelector('foliate-view')?.lastLocation?.section?.current===0);
-  await epubFrame.evaluate(()=>{
-    const doc=document.querySelector('foliate-view').renderer.getContents().find(item=>item.doc?.body?.textContent.includes('Original words for the first chapter.')).doc;
-    doc.body.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true,cancelable:true}));
+  // Foliate's public getPageTurnKey(delta) describes the exact rendered
+  // page, including its spine index and spread offset; a turn need not
+  // cross a chapter boundary. Wait for the loaded single-column layout.
+  await epubFrame.waitForFunction(()=>{
+    const view=document.querySelector('foliate-view');
+    return view?.lastLocation?.section?.current===0&&view.renderer?.columnCount===1&&view.renderer.getPageTurnKey?.(1)!=null;
   });
-  await epubFrame.waitForFunction(()=>document.querySelector('foliate-view')?.lastLocation?.section?.current===1);
+  async function pressEpubPage(key,delta){
+    const geometry=await epubFrame.evaluate(async ({key,delta})=>{
+      const view=document.querySelector('foliate-view'),renderer=view.renderer;
+      const before=renderer.getPageTurnKey(),expected=renderer.getPageTurnKey(delta);
+      const doc=renderer.getContents().find(item=>item.index===view.lastLocation.section.current)?.doc;
+      const method=delta===1?'goRight':'goLeft',original=view[method];
+      let calls=0,completion;
+      view[method]=function(){calls++;completion=original.call(this);return completion;};
+      let handled=false;
+      try{
+        const event=new doc.defaultView.KeyboardEvent('keydown',{key,bubbles:true,cancelable:true});
+        handled=!doc.body.dispatchEvent(event);
+        await completion;
+      }finally{delete view[method];}
+      return {before,expected,after:renderer.getPageTurnKey(),calls,handled};
+    },{key,delta});
+    assert.ok(geometry.handled&&geometry.calls===1&&geometry.expected!==null&&geometry.expected!==geometry.before&&geometry.after===geometry.expected,'nested EPUB key turns the exact rendered page: '+JSON.stringify(geometry));
+    return geometry;
+  }
+  const forward=await pressEpubPage('ArrowRight',1);
+  const backward=await pressEpubPage('ArrowLeft',-1);
+  assert.equal(backward.after,forward.before,'left key returns to the original page');
   await bookReader.getByRole('combobox',{name:'Contents',exact:true}).selectOption({label:'Chapter one'});
   await epubFrame.waitForFunction(()=>document.querySelector('foliate-view')?.lastLocation?.section?.current===0);
   await bookReader.getByRole('combobox',{name:'Contents',exact:true}).selectOption({label:'Chapter two'});
   await epubFrame.waitForFunction(()=>document.querySelector('foliate-view')?.lastLocation?.section?.current===1);
   await bookReader.getByRole('combobox',{name:'Paper',exact:true}).selectOption('paper');
+  await page.setViewportSize({width:1440,height:900});
   await capture('13-book-epub');
   await bookReader.getByRole('button',{name:'Back to books',exact:true}).click();
   // Reload the actual application, re-enter Read/Books, and check saved file

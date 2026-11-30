@@ -15,6 +15,8 @@ Preserve the accepted Manga experience, TSUGI's existing shared buttons, type an
 - [ ] F11 Anime: replace lone Romance genre with varied genre discovery; no arbitrary single-genre preference.
 - [ ] F12 Music expansion: compare Limusic's radio/automix, persistent queue, synchronized lyrics, keyboard/context menus, mini/theater view, music library and optional Listen Together. Scope these as candidate enhancements, not promised next-release features. Preserve existing source/quality support and avoid unsupported codec claims.
 
+F1/F6/F7 second validation: [46502605393](https://github.com/G1NYU/TSUGI/actions/runs/46502605393) passed Windows (328 native), typecheck/lint, 498 web units (including all five F1 regressions), build and the PDF fullscreen/keyboard/resume path. EPUB right-key chapter assertion timed out; exact rendered page-turn diagnostic prepared, full rerun pending.
+
 F1/F6/F7 verification checkpoint: [46496347529](https://github.com/G1NYU/TSUGI/actions/runs/46496347529) passed Windows, typecheck/lint, 493 units and build; browser failed Books fullscreen nominal-width assertion. Isolated Chromium confirmed reserved scrollbar mismatch. Corrected fixed-viewport assertion and registered F1 preference tests in CI; full rerun pending.
 
 Nuvio checkpoint: Windows and browser run [46433724722](https://github.com/G1NYU/TSUGI/actions/runs/46433724722) passed at bd92833; 328 native tests, actual application-core confined runtime smoke (live GET, exact offline episode, oversized frame refusal/recovery). Verified archive-extracted Deno 2.9.8 SHA-256 `924397800533d3eb0ed0c889b20ad70e18b970d93acd8135bc043f425e528266`. Packaged digest enforcement, activation, real provider compatibility, UI and stream grants still pending. No installer/release change.
