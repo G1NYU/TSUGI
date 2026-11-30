@@ -1,3 +1,7 @@
+### 2026-11-30 — P2.4b durable Reader delivery actor prepared
+
+Windows job 141714933347 for `3194b5f` passed **308 native tests**, including all five P2.1e and five P2.4a tests, and eleven actual worker fixtures (revoked child termination included). Latest browser artifact 15357034731 from green CI 46378173541 verified ZIP CRC, 234 PNGs, SHA-256 0fccd01ed170ec2c56e2bd344f2c14b6c0267ef06c1c8a84801c597b3315cd8f; all contact-sheet screened, targeted full-size calendar/settings/stream formatter reviewed. Synthetic data, physical acceptance still open. P2.4b prepares encrypted native queue, verified local completion context and bounded single-flight actor; no renderer or production completion invocation yet. Connect next through native worker and existing Reader settings/tracking UI, then run native/browser/packaged Reader gates. No release or live provider write.
+
 ### 2026-11-30 — P2.1d cumulative CI green
 
 [CI 46378173541](https://github.com/G1NYU/TSUGI/actions/runs/46378173541) completed both Windows and web/browser jobs successfully; 298 native tests (18 ignored), all five broker cases, ten worker cases and cache preservation. [Current browser previews](https://github.com/G1NYU/TSUGI/actions/runs/46378173541/artifacts/15357034731) available; not yet visually inspected in this turn. P2.1e and P2.4a code prepared on cumulative head, worker marker carried on the final commit to run the actual synthetic process fixtures as well as native/web CI. No production plugin activation or automatic tracker writes, no packaging or release.

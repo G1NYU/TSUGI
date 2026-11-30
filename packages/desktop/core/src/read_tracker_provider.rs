@@ -2,6 +2,11 @@
 //! Not wired to Reader completion, credential persistence or the UI yet.
 //! No credential extraction from Suwayomi, title guessing or provider writes
 //! in tests. Local actor must serialize deliveries and persist exact jobs.
+#[cfg(windows)]
+#[path = "read_tracker_queue.rs"]
+mod queue;
+#[cfg(windows)]
+pub use queue::{TrackerActor, provider_from_id};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{

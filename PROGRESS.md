@@ -1,3 +1,9 @@
+### 2026-11-30 — Native review/provider green; durable queue candidate
+
+- [x] Windows job 141714933347: 308 native tests, eleven worker cases including revocation, all P2.1e and P2.4a fixture tests passed.
+- [x] P3 preliminary browser visual screening: artifact 15357034731, 234 PNGs, CRC clean; targeted full-size calendar/settings/formatter. Real media and native visual acceptance remain open.
+- [ ] P2.4b encrypted queue/actor and native local completion context prepared, source CI pending; existing manual flow unchanged. Worker/bridge/UI integration next.
+
 ### 2026-11-30 — P2.1d full gate passed
 
 - [x] [46378173541](https://github.com/G1NYU/TSUGI/actions/runs/46378173541) Windows and web/browser jobs successful. P2.1d five broker tests and ten Deno synthetic cases passed. P2.1e/P2.4a source validation next; production/live gates remain open.

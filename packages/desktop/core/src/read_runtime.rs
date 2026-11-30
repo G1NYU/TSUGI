@@ -49,6 +49,10 @@ pub use local_import::LocalImportReview;
 mod mihon_import;
 pub use mihon_import::MihonImportReview;
 
+#[path = "read_tracker_context.rs"]
+mod tracker_context;
+pub(crate) use tracker_context::TrackerCompletion;
+
 #[cfg(test)]
 #[path = "read_feed_tests.rs"]
 mod feed_tests;
@@ -959,10 +963,13 @@ pub struct PageImage {
 
 pub struct ChapterPages {
     chapter_id: i32,
+    manga_id: i32,
     paths: Vec<PagePath>,
 }
 
 impl ChapterPages {
+    pub fn manga_id(&self) -> i32 { self.manga_id }
+
     pub fn len(&self) -> usize {
         self.paths.len()
     }
@@ -2072,7 +2079,7 @@ impl ReadRuntime {
         let paths = pages.iter().enumerate().map(|(index, value)| {
             PagePath::parse(value.as_str().ok_or("Invalid reading page path.")?, manga_id, index)
         }).collect::<Result<Vec<_>, _>>()?;
-        Ok(ChapterPages { chapter_id: id, paths })
+        Ok(ChapterPages { chapter_id: id, manga_id, paths })
     }
 
     /// Fetch only the fixed, authenticated upstream manga-thumbnail endpoint.
