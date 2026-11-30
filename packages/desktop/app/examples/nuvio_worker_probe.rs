@@ -29,6 +29,13 @@ fn main() {
         }
         return;
     }
+    if args.len()==2&&args[0].to_str()==Some("--sandbox-ipc-diagnostics") {
+        if let Err(error)=probe::run_confined_ipc(std::path::Path::new(&args[1])){
+            eprintln!("Nuvio confined duplex diagnostic failed: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     if args.first().and_then(|a|a.to_str())==Some("--sandbox-pipe-child") {
         std::process::exit(nuvio_sandbox_fixture::pipe_child(&args[1..]));
     }
@@ -46,7 +53,7 @@ fn main() {
 
 #[cfg(windows)]
 mod probe {
-    use aiostreams_desktop_core::stremio::nuvio_review::{Invocation, Review, Target};
+    use aiostreams_desktop_core::stremio::nuvio_review::{Invocation, Permit, Review, Revocation, Target};
     use serde_json::{Value, json};
     use std::{
         env, fs,
@@ -152,7 +159,7 @@ mod probe {
     // In particular, this example never follows a child-created path.
 
     #[derive(Debug, PartialEq, Eq)]
-    enum Outcome { Success(Vec<u8>), Refused, Revoked, Timeout, OutputLimit }
+    pub(super) enum Outcome { Success(Vec<u8>), Refused, Revoked, Timeout, OutputLimit }
 
     fn execute(runtime: &Path, root: &Path, code: &str, tmdb: &str, kind: &str, season: Option<u32>, episode: Option<u32>) -> Result<Outcome> {
         execute_with_revocation(runtime, root, code, tmdb, kind, season, episode, None)
@@ -246,18 +253,37 @@ mod probe {
     // Duplex evaluation is synthetic only. The successful response is the
     // fixed local fixture; every other request passes through the actual
     // reviewed broker. No live DNS/network success, provider data or code.
-    fn execute_ipc(runtime:&Path,root:&Path,bootstrap:&Path,code:&str)->Result<Outcome>{
-        use aiostreams_desktop_core::stremio::nuvio_ipc::{self,Session,Step};
-        use std::sync::mpsc::{self,RecvTimeoutError,TrySendError};
+    pub(super) struct IpcRequest{identity:Invocation,permit:Permit,revoke:Revocation,start:Vec<u8>}
+    pub(super) fn ipc_request(code:&str)->Result<IpcRequest>{
         let identity=Invocation::new(1,"https://example.invalid/repo/manifest.json","synthetic-ipc","1",
             Target::new("603","movie",None,None)?)?;
         let (review,revoke)=Review::from_native_review(identity.clone(),code,&["https://fixture.example.invalid"])?;
-        let mut permit=review.start(&identity,code.to_owned())?;
+        let permit=review.start(&identity,code.to_owned())?;
         let target=permit.target(&identity)?;
         let start=serde_json::to_vec(&json!({"version":1,"kind":"start","code":permit.source(&identity)?,
             "tmdbId":target.tmdb_id(),"mediaType":target.media_type(),"season":target.season(),"episode":target.episode()}))
             .map_err(|_|"ipc-start")?;
+        Ok(IpcRequest{identity,permit,revoke,start})
+    }
 
+    pub(super) enum IpcProcess{Ordinary(Child),Confined(super::nuvio_sandbox_fixture::Process)}
+    impl IpcProcess{
+        fn try_success(&mut self)->Result<Option<bool>>{
+            match self{
+                Self::Ordinary(child)=>child.try_wait().map(|value|value.map(|status|status.success())).map_err(|_|"ipc-wait"),
+                Self::Confined(child)=>child.try_success(),
+            }
+        }
+        fn terminate_reap(&mut self)->Result<()>{
+            match self{
+                Self::Ordinary(child)=>{let _=child.kill();child.wait().map(|_|()).map_err(|_|"ipc-reap")},
+                Self::Confined(child)=>child.terminate_reap(),
+            }
+        }
+    }
+
+    fn execute_ipc(runtime:&Path,root:&Path,bootstrap:&Path,code:&str)->Result<Outcome>{
+        let request=ipc_request(code)?;
         let mut command=Command::new(runtime);
         command.current_dir(root).env_clear().env("DENO_DIR",root.join("cache")).env("DENO_NO_UPDATE_CHECK","1")
             .env("TEMP",root).env("TMP",root)
@@ -272,8 +298,18 @@ mod probe {
         if job.attach(&child).is_err(){
             let _=child.kill();let _=child.wait();return Err("ipc-attach");
         }
-        let mut input=child.stdin.take().expect("piped stdin");
-        let mut output=child.stdout.take().expect("piped stdout");
+        let input=child.stdin.take().expect("piped stdin");
+        let output=child.stdout.take().expect("piped stdout");
+        supervise_ipc(IpcProcess::Ordinary(child),job,input,output,request,false)
+    }
+
+    // Shared bounded supervisor. This still handles original synthetic
+    // fixtures only; production network I/O must not block revocation.
+    pub(super) fn supervise_ipc<I:Write+Send+'static,O:Read+Send+'static>(mut child:IpcProcess,job:Job,
+        mut input:I,mut output:O,request:IpcRequest,revoke_on_reply:bool)->Result<Outcome>{
+        use aiostreams_desktop_core::stremio::nuvio_ipc::{self,Session,Step};
+        use std::sync::mpsc::{self,RecvTimeoutError,TrySendError};
+        let IpcRequest{identity,mut permit,revoke,start}=request;
         // One bounded mailbox in each direction. The supervisor never
         // blocks on a child pipe write or read, even if a fixture misbehaves.
         let (outgoing,to_child)=mpsc::sync_channel::<Vec<u8>>(1);
@@ -312,6 +348,9 @@ mod probe {
                     });
                     match step{
                         Ok(Step::Reply(reply))=>{
+                            // Original synthetic revocation test waits for an actual child
+                            // request, then revokes before releasing its broker response.
+                            if revoke_on_reply{revoke.revoke();break Ok(Outcome::Revoked);}
                             match outgoing.try_send(reply){
                                 Ok(())=>(),
                                 Err(TrySendError::Full(_))|Err(TrySendError::Disconnected(_))=>break Ok(Outcome::Refused),
@@ -329,8 +368,8 @@ mod probe {
                 Err(RecvTimeoutError::Disconnected)=>break Ok(Outcome::Refused),
             }
             if eof{
-                match child.try_wait(){
-                    Ok(Some(status)) if status.success()=>{
+                match child.try_success(){
+                    Ok(Some(true))=>{
                         break Ok(match final_payload.take(){Some(bytes)=>Outcome::Success(bytes),None=>Outcome::Refused});
                     },
                     Ok(Some(_))=>break Ok(Outcome::Refused),
@@ -342,7 +381,7 @@ mod probe {
         // Drop the channels before joining so neither bounded mailbox can
         // strand a thread. Kill/reap on every exit before accepting results.
         drop(incoming);drop(outgoing);drop(job);
-        let _=child.kill();child.wait().map_err(|_|"ipc-reap")?;
+        child.terminate_reap()?;
         let wrote=writer.join().map_err(|_|"ipc-writer")?;
         reader.join().map_err(|_|"ipc-reader")?;
         match result?{
@@ -429,6 +468,25 @@ mod probe {
       if (imported) throw Error("remote module escaped");
       return [{title:"Permission probe",url:"https://media.example.invalid/fixture.mp4"}];
     };"#;
+
+    pub(super) fn run_confined_ipc(runtime:&Path)->Result<()>{
+        use super::nuvio_sandbox_fixture::execute_confined_ipc;
+        let expected=json!([{"title":"Synthetic duplex","url":"https://media.example.invalid/duplex.mp4"}]);
+        expect_rows(execute_confined_ipc(runtime,IPC_GET,false)?,expected.clone())?;
+        println!("PASS confined duplex synthetic text, actual broker refusals and exact result");
+        expect_rows(execute_confined_ipc(runtime,PERMISSIONS,false)?,
+            json!([{"title":"Permission probe","url":"https://media.example.invalid/fixture.mp4"}]))?;
+        println!("PASS confined dynamically evaluated plugin permission and import refusals");
+        if execute_confined_ipc(runtime,IPC_REPLAY,false)?!=Outcome::Refused{return Err("confined-ipc-replay");}
+        println!("PASS confined replay refusal and child reap");
+        if execute_confined_ipc(runtime,IPC_OVERSIZE,false)?!=Outcome::OutputLimit{return Err("confined-ipc-oversize");}
+        println!("PASS confined oversize frame rejected before allocation");
+        if execute_confined_ipc(runtime,IPC_GET,true)?!=Outcome::Revoked{return Err("confined-ipc-revoke");}
+        println!("PASS confined revocation after actual broker request");
+        expect_rows(execute_confined_ipc(runtime,IPC_GET,false)?,expected)?;
+        println!("PASS clean confined worker after refusals and revocation");
+        Ok(())
+    }
 
     pub fn run() -> Result<()> {
         let args: Vec<_> = env::args_os().skip(1).collect();

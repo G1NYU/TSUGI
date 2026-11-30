@@ -92,3 +92,8 @@ jobs:
         run: |
           & $env:TSUGI_DIAGNOSTIC_EXE --sandbox-deno-diagnostics $env:TSUGI_CONFINED_DENO
           if ($LASTEXITCODE -ne 0) { throw 'Confined Deno startup or fixed permission control remains unverified' }
+      - name: Verify confined duplex worker with original synthetic fixtures
+        shell: pwsh
+        run: |
+          & $env:TSUGI_DIAGNOSTIC_EXE --sandbox-ipc-diagnostics $env:TSUGI_CONFINED_DENO
+          if ($LASTEXITCODE -ne 0) { throw 'Confined duplex worker acceptance not established' }

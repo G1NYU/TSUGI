@@ -1,3 +1,7 @@
+### 2026-11-30 — Next confined duplex candidate (research)
+
+Reuse the existing synthetic framed supervisor for actual suspended AppContainer workers after exact token/handle/Job checks. Six original scenarios: synthetic broker text and actual refusals, evaluated permission/import probe, replay, oversized frame, revocation after actual request, clean recovery. Keep all permission and process restrictions, fixed bootstrap and separate stderr bound. No live HTTP success, repository download, production user consent, stream grant, package or release. Apply only after corrected fixed-script run 46417219433 succeeds; actual Windows compile/execute required. See docs/nuvio-plugins.md.
+
 ### 2026-11-30 — Confined Deno starts; runtime-import assertion correction
 
 [CI 46416674196](https://github.com/G1NYU/TSUGI/actions/runs/46416674196) passed original native isolation, strict handle checking=true, exact included/omitted pipe object checks, native stdin EOF/stdout/stderr control, and actual confined pinned Deno --version exit 0. Fixed script reached 77 after all earlier permission/operation checks. Original literal import() belongs to Deno's trusted initial graph; change to exact parent-supplied runtime specifiers and separate local/remote failure codes. No permissions relaxed; untrusted plugin source remains input to the trusted bootstrap, never an entrypoint. Full fixed-script and confined duplex broker pending. No application source/package/publication change.

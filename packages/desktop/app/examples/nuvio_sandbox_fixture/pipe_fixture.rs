@@ -110,7 +110,7 @@ fn attest_handles(process:HANDLE,handles:&[HANDLE;3],omitted:Option<HANDLE>)->Re
 }
 
 pub(super) struct Capture{pub(super) exit:u32,pub(super) stdout:Vec<u8>,pub(super) stderr:Vec<u8>}
-fn collect(input:fs::File)->Result<Vec<u8>>{
+pub(super) fn collect(input:fs::File)->Result<Vec<u8>>{
     let mut bytes=Vec::new();
     input.take(LIMIT as u64+1).read_to_end(&mut bytes).map_err(|_|"sandbox-pipe-read")?;
     if bytes.len()>LIMIT{return Err("sandbox-pipe-output-limit");}
@@ -137,6 +137,28 @@ pub(super) fn capture(exe:&Path,dir:&Path,args:&[&std::ffi::OsStr],
     let stdout=reader.join().map_err(|_|"sandbox-pipe-reader")?;
     let stderr=errors.join().map_err(|_|"sandbox-pipe-stderr")?;
     Ok(Capture{exit:exit?,stdout:stdout?,stderr:stderr?})
+}
+
+pub(super) struct Duplex{
+    pub(super) process:Process,
+    pub(super) job:super::super::probe::Job,
+    pub(super) input:fs::File,
+    pub(super) output:fs::File,
+    pub(super) stderr:fs::File,
+}
+pub(super) fn spawn_duplex(exe:&Path,dir:&Path,args:&[&std::ffi::OsStr],
+    profile:&Profile,sid:&str,cache:&Path)->Result<Duplex>{
+    let pipes=Pipes::new()?;
+    let handles=pipes.child_handles();
+    let job=super::super::probe::Job::new()?;
+    let process=launch_command(exe,dir,args,profile,ConsoleMode::Detached,Some(cache),Some(&handles))?;
+    verify_container(process.process.as_raw_handle(),sid)?;
+    attest_handles(process.process.as_raw_handle(),&handles,None)?;
+    let (input,output,stderr)=pipes.into_parent();
+    // Fixed bootstrap waits on the first bounded frame. Source is sent
+    // only by the supervisor after this exact-token/Job resume succeeds.
+    resume_contained(&process,&job,sid)?;
+    Ok(Duplex{process,job,input,output,stderr})
 }
 
 pub(super) fn child(args:&[std::ffi::OsString])->i32{

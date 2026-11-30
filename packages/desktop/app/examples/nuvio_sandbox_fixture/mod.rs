@@ -12,7 +12,7 @@ use std::{
     time::{Duration,SystemTime,UNIX_EPOCH},
 };
 use windows_sys::Win32::{
-    Foundation::{GetLastError,LocalFree,ERROR_INSUFFICIENT_BUFFER,HANDLE,WAIT_OBJECT_0},
+    Foundation::{GetLastError,LocalFree,ERROR_INSUFFICIENT_BUFFER,HANDLE,WAIT_OBJECT_0,WAIT_TIMEOUT},
     NetworkManagement::WindowsFirewall::NetworkIsolationGetAppContainerConfig,
     Security::{
         self,Authorization::{ConvertSidToStringSidW,ConvertStringSecurityDescriptorToSecurityDescriptorW},
@@ -209,7 +209,33 @@ impl Attributes {
     }
 }
 impl Drop for Attributes{fn drop(&mut self){unsafe{DeleteProcThreadAttributeList(self.raw());}}}
-struct Process { process:OwnedHandle,thread:OwnedHandle,finished:bool }
+pub(super) struct Process { process:OwnedHandle,thread:OwnedHandle,finished:bool }
+impl Process{
+    pub(super) fn try_success(&mut self)->Result<Option<bool>>{
+        match unsafe{WaitForSingleObject(self.process.as_raw_handle(),0)}{
+            WAIT_OBJECT_0=>{
+                let mut code=0;
+                if unsafe{GetExitCodeProcess(self.process.as_raw_handle(),&mut code)}==0{return Err(winerr("sandbox-ipc-exit"));}
+                self.finished=true;
+                Ok(Some(code==0))
+            },
+            WAIT_TIMEOUT=>Ok(None),
+            _=>Err(winerr("sandbox-ipc-wait")),
+        }
+    }
+    pub(super) fn terminate_reap(&mut self)->Result<()>{
+        if !self.finished{
+            // Job close normally terminates it; explicit termination also
+            // handles an already signaled child without trusting its output.
+            unsafe{TerminateProcess(self.process.as_raw_handle(),1);}
+            if unsafe{WaitForSingleObject(self.process.as_raw_handle(),5000)}!=WAIT_OBJECT_0{
+                return Err("sandbox-ipc-reap");
+            }
+            self.finished=true;
+        }
+        Ok(())
+    }
+}
 impl Drop for Process{
     fn drop(&mut self){
         if !self.finished{
@@ -386,10 +412,15 @@ fn run_contained(exe:&Path,dir:&Path,private:&Path,allowed:&Path,port:u16,profil
     wait_contained(process,&job,sid)
 }
 
-fn wait_contained(mut process:Process,job:&super::probe::Job,sid:&str)->Result<u32>{
+fn resume_contained(process:&Process,job:&super::probe::Job,sid:&str)->Result<()>{
     verify_container(process.process.as_raw_handle(),sid)?;
     job.attach_handle(process.process.as_raw_handle())?;
     if unsafe{ResumeThread(process.thread.as_raw_handle())}!=1{return Err(winerr("sandbox-resume"));}
+    Ok(())
+}
+
+fn wait_contained(mut process:Process,job:&super::probe::Job,sid:&str)->Result<u32>{
+    resume_contained(&process,job,sid)?;
     if unsafe{WaitForSingleObject(process.process.as_raw_handle(),12000)}!=WAIT_OBJECT_0{return Err("sandbox-timeout");}
     process.finished=true;
     let mut code=0;
@@ -537,12 +568,17 @@ fn run_inner(control:Option<&Path>)->Result<()>{
 
 // Research only: exact pinned runtime, fresh zero-capability container and
 // fixed original script. No downloaded or IPC-fed code in this control.
-pub fn deno_diagnostics(runtime:&Path)->Result<()>{
+fn validate_runtime(runtime:&Path)->Result<()>{
     use std::os::windows::fs::MetadataExt;
     let metadata=fs::symlink_metadata(runtime).map_err(|_|"sandbox-deno-missing")?;
     if !metadata.is_file()||metadata.file_attributes()&0x400!=0||
         runtime.file_name().and_then(|n|n.to_str())!=Some("deno.exe")||
         metadata.len()==0||metadata.len()>256*1024*1024{return Err("sandbox-deno-file");}
+    Ok(())
+}
+
+pub fn deno_diagnostics(runtime:&Path)->Result<()>{
+    validate_runtime(runtime)?;
     let stamp=SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_|"sandbox-clock")?.as_nanos();
     let tag=format!("{}-{stamp}",std::process::id());
     let mut profile=Profile::new(&format!("Tsugi.Nuvio.DenoProbe.{tag}"))?;
@@ -601,4 +637,55 @@ pub fn deno_diagnostics(runtime:&Path)->Result<()>{
     profile.cleanup()?;
     println!("PASS pinned Deno startup, exact no-capability token, fixed script, denied permissions and synthetic operations");
     Ok(())
+}
+
+// Research-only: fixed trusted duplex bootstrap and original synthetic
+// code sent only after token, handle identities and Job are established.
+// No real provider, downloaded code, credentials or media grants.
+pub(super) fn execute_confined_ipc(runtime:&Path,code:&str,revoke_on_reply:bool)->Result<super::probe::Outcome>{
+    validate_runtime(runtime)?;
+    let request=super::probe::ipc_request(code)?;
+    let stamp=SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_|"sandbox-clock")?.as_nanos();
+    let tag=format!("{}-{stamp}",std::process::id());
+    let mut profile=Profile::new(&format!("Tsugi.Nuvio.DuplexProbe.{tag}"))?;
+    verify_no_loopback_exemption(profile.sid)?;
+    let user=current_user()?;
+    let sid=sid_text(profile.sid)?;
+    let accessible=env::temp_dir().join(format!("tsugi-nuvio-duplex-{tag}"));
+    let private=env::temp_dir().join(format!("tsugi-nuvio-duplex-private-{tag}"));
+    private_dir(&accessible,&user,Some(&sid))?;
+    if let Err(e)=private_dir(&private,&user,None){let _=fs::remove_dir_all(&accessible);return Err(e);}
+    let roots=Roots{accessible,private};
+    let exe=roots.accessible.join("deno.exe");
+    stage(runtime,&exe)?;
+    let cache=roots.accessible.join("cache");
+    directory_with_access(&cache,&user,Some(&sid),true)?;
+    let bootstrap=roots.accessible.join("synthetic-duplex.js");
+    fs::write(&bootstrap,include_str!("../nuvio_worker_ipc_fixture.js")).map_err(|_|"sandbox-ipc-bootstrap")?;
+    let allowed=roots.accessible.join("probe-read.txt");
+    let private=roots.private.join("sentinel.txt");
+    fs::write(&allowed,b"synthetic read sentinel").map_err(|_|"sandbox-fixture")?;
+    fs::write(&private,SENTINEL).map_err(|_|"sandbox-fixture")?;
+    fs::write(roots.accessible.join("probe-module.mjs"),"export default 'synthetic module sentinel';").map_err(|_|"sandbox-fixture")?;
+    let mut args=vec![exe.as_os_str().to_owned()];
+    args.extend(["run","--no-config","--no-lock","--no-npm","--no-remote","--cached-only",
+        "--no-prompt","--deny-read","--deny-write","--deny-net","--deny-env",
+        "--deny-run","--deny-ffi","--deny-sys","--deny-import","--no-code-cache","--ext=js"]
+        .into_iter().map(std::ffi::OsString::from));
+    args.push(bootstrap.as_os_str().to_owned());
+    let borrowed:Vec<_>=args.iter().map(|arg|arg.as_os_str()).collect();
+    let duplex=pipe_fixture::spawn_duplex(&exe,&roots.accessible,&borrowed,&profile,&sid,&cache)?;
+    let pipe_fixture::Duplex{process,job,input,output,stderr}=duplex;
+    let errors=std::thread::spawn(move||pipe_fixture::collect(stderr));
+    let result=super::probe::supervise_ipc(super::probe::IpcProcess::Confined(process),job,input,output,request,revoke_on_reply);
+    let error_bytes=errors.join().map_err(|_|"sandbox-ipc-stderr")??;
+    if !error_bytes.is_empty(){println!("Confined synthetic duplex stderr {} bytes",error_bytes.len());}
+    verify_no_loopback_exemption(profile.sid)?;
+    if fs::read(&private).ok().as_deref()!=Some(SENTINEL)||
+        fs::read(&allowed).ok().as_deref()!=Some(&b"synthetic read sentinel"[..])||
+        roots.accessible.join("probe-write.txt").exists(){
+        return Err("sandbox-ipc-sentinel-modified");
+    }
+    drop(roots);profile.cleanup()?;
+    result
 }
