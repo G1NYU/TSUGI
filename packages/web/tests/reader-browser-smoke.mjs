@@ -786,9 +786,9 @@ try {
     const [a, b] = await Promise.all([rail.boundingBox(), wordmark.boundingBox()]);
     const viewport=await page.evaluate(()=>innerWidth);
     assert.ok(a&&b&&b.width>0,'bundled rail brand has visible geometry');
-    if(viewport<=760 || await rail.getAttribute('data-area')==='music')assert.ok(Math.abs(a.x+a.width/2-b.x-b.width/2)<=3,'compact rail and approved Music brand stay centered');
-    else {
-      assert.ok(b.x-a.x>=25&&b.x-a.x<=43&&b.width>=64,'expanded brush mark follows the approved left inset');
+    assert.ok(Math.abs(a.x+a.width/2-b.x-b.width/2)<=2,'every media rail centers the same approved wordmark');
+    assert.ok(Math.abs(b.width-(viewport<=760?40:66))<=1,'shared wordmark retains its responsive reference size');
+    if(viewport>760) {
       assert.ok(await rail.evaluate(node=>getComputedStyle(node).borderRadius==='0px'&&getComputedStyle(node,'::before').content==='none'),'expanded sidebar has a flush square surface without an inset frame');
     }
   };

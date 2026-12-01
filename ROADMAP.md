@@ -6,7 +6,7 @@
 - [ ] U9.4 — Restore visible extended streaming hero exception to opaque titlebar, retain normal strip for non-hero pages and native control clearance.
 - [ ] U9.5 — Integrated source/browser/native gate, actual rendered comparison and corrected cumulative installer. No public release before acceptance.
 
-**Candidate:** U9.1–4 source and regression assertions prepared against dc6e76e. Full integrated CI and actual visual review remain outstanding.
+**Candidate:** U9.1–4 source pushed as b33c439. CI 46712629764 passed Windows/source and Watch browser checks, then failed on an obsolete Reader left-inset assertion. Corrected the test to enforce the centered shared wordmark (66px desktop / 40px compact); cumulative browser rerun and actual visual review remain outstanding. No installer or public release yet.
 
 ## U — Approved Unslop redesign (2026-12-01)
 
