@@ -67,10 +67,14 @@
 .tsugi-watch-form-stack :is(input:not([type='checkbox']),select) { min-width:0; max-width:100%; }
 .tsugi-watch-form-stack details > div { margin-top:16px; }
 .tsugi-watch-form-stack > button, .tsugi-watch-form-stack details button { justify-self:start; max-width:100%; }
-.tsugi-watch-addon-row { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:16px; min-width:0; padding:12px 0; background:transparent; border:0; }
-.tsugi-watch-addon-row > div:first-child { flex:1 1 180px; min-width:0; }
-.tsugi-watch-addon-row small { color:var(--tsugi-muted); margin-top:4px; }
-.tsugi-watch-addon-row > div:last-child { max-width:100%; }
+.tsugi-watch-addon-row { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px 16px; min-width:0; padding:12px 0; background:transparent; border:0; }
+/* Keep the addon identity intact; wrap the action group instead of crushing names. */
+.tsugi-watch-addon-identity { display:flex; align-items:center; gap:12px; flex:1 1 220px; min-inline-size:min(100%,220px); }
+.tsugi-watch-addon-copy { flex:1; min-width:0; overflow-wrap:anywhere; }
+.tsugi-watch-addon-copy > span { display:block; font-size:14px; font-weight:500; line-height:1.45; }
+.tsugi-watch-addon-copy > small { display:block; color:var(--tsugi-muted); font-size:var(--tsugi-meta-size,12px); line-height:1.5; margin-top:4px; font-variant-numeric:tabular-nums; }
+.tsugi-watch-addon-actions { display:flex; flex:0 1 auto; flex-wrap:wrap; gap:8px; min-width:0; max-width:100%; }
+.tsugi-watch-addon-actions > button { min-width:0; max-width:100%; white-space:normal; overflow-wrap:anywhere; }
 .tsugi-watch-refresh { align-self:start; justify-self:start; max-width:100%; width:max-content; }
 .tsugi-watch-workspace-banner .tsugi-read-action { flex:none; }
 .tsugi-watch-nav { display:flex; flex-direction:column; align-self:start; gap:4px; }

@@ -2232,6 +2232,20 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await installedLogo.scrollIntoViewIfNeeded();
     assert.ok(await installedLogo.evaluate(async img=>{await img.decode();return img.naturalWidth>0;}));
     assert.equal(await page.evaluate(()=>window.__stremioFixture.visibleImportReview),false,'neither account import exposes an intermediate review confirmation');
+    const originalAddonViewport=page.viewportSize();
+    for(const width of [1280,900,440]){
+      await page.setViewportSize({width,height:originalAddonViewport.height});
+      await imported.scrollIntoViewIfNeeded();
+      const layout=await imported.evaluate(node=>{
+        const box=node.getBoundingClientRect(),identity=node.querySelector('.tsugi-watch-addon-identity'),copy=identity.querySelector('.tsugi-watch-addon-copy'),logo=identity.querySelector('[data-ui="addon-logo"]'),actions=node.querySelector('.tsugi-watch-addon-actions');
+        const i=identity.getBoundingClientRect(),c=copy.getBoundingClientRect(),l=logo.getBoundingClientRect(),a=actions.getBoundingClientRect();
+        return {width:box.width,identity:i.width,copy:c.width,logo:l.width,gap:c.left-l.right,actionsBelow:a.top>=i.bottom-1,actionsBeside:a.left>=i.right-1,contained:node.scrollWidth<=node.clientWidth+1&&actions.scrollWidth<=actions.clientWidth+1&&copy.scrollWidth<=copy.clientWidth+1,controls:actions.querySelectorAll('button').length};
+      });
+      assert.ok(layout.identity>=Math.min(220,layout.width)-1&&layout.copy>=Math.min(160,Math.max(0,layout.identity-48))-1&&layout.logo===36&&layout.gap>=11&&layout.contained&&(layout.actionsBelow||layout.actionsBeside)&&layout.controls===5,'addon identity stays readable and actions remain contained at '+width+'px: '+JSON.stringify(layout));
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-installed-addon-layout-'+width+'.png'),animations:'disabled'});
+    }
+    await page.setViewportSize(originalAddonViewport);
+    await imported.scrollIntoViewIfNeeded();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-installed-addon-logos.png'),animations:'disabled'});
     await panel.locator('[data-stremio-source-id]').first().filter({hasText:'Nuvio audio fixture'}).waitFor();
     const accountFilm=panel.locator('[data-stremio-source-id]').filter({hasText:'Account film addon'});

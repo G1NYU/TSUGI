@@ -101,6 +101,7 @@ async function assertRailGeometry(page, scope, area) {
     const tools=shortcuts?.getBoundingClientRect();
     return rect.y===0&&Math.abs(rect.height-36)<=1&&style.boxShadow!=='none'&&style.pointerEvents==='none'&&tools&&(!native||tools.right<=native.left+1);
   }),area+': shared title-strip line, drag area and native control clearance');
+  if(await strip.getAttribute('data-ui')==='tsugi-workspace-titlebar')assert.ok(await strip.evaluate(node=>getComputedStyle(node).backgroundColor===getComputedStyle(document.documentElement).backgroundColor),area+': ordinary title strip masks scrolling content with the active canvas colour');
 
   const local = rail.locator('.tsugi-rail-local > button:not([data-rail-primary]):visible,.tsugi-rail-footer > button:visible');
   assert.ok(await local.evaluateAll(nodes=>nodes.length>0&&nodes.every(node=>{

@@ -910,9 +910,11 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     <button type="button" className="tsugi-read-action tsugi-watch-refresh" disabled={busy} onClick={()=>void refreshProfiles()}><Trans>Refresh installed addons</Trans></button>
     {profileReady&&!sources.length&&<p><Trans>No addons installed for this profile.</Trans></p>}
     {sources.map((s,index)=><div key={s.sourceId} data-stremio-source-id={s.sourceId} className="tsugi-watch-addon-row">
-      <AddonLogo logo={s.manifest.logo}/>
-      <div className="min-w-0 flex-1"><span className="break-words">{s.manifest.name}</span><small className="block">{s.manifest.version} · {s.enabled?t`Enabled`:t`Disabled`}</small></div>
-      <div className="flex flex-wrap gap-2">
+      <div className="tsugi-watch-addon-identity">
+        <AddonLogo logo={s.manifest.logo}/>
+        <div className="tsugi-watch-addon-copy"><span>{s.manifest.name}</span><small>{s.manifest.version} · {s.enabled?t`Enabled`:t`Disabled`}</small></div>
+      </div>
+      <div className="tsugi-watch-addon-actions">
         <button type="button" className="tsugi-read-action" disabled={busy||!s.enabled||!s.manifest.catalogs.length} onClick={()=>choose({sourceId:s.sourceId,catalogIndex:0})}><Trans>Browse catalogues</Trans></button>
         <button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void change({kind:'set-enabled',sourceId:s.sourceId,enabled:!s.enabled})}>{s.enabled?t`Disable`:t`Enable`}</button>
         <button type="button" className="tsugi-read-action" disabled={busy||index===0} onClick={()=>void change({kind:'move',sourceId:s.sourceId,position:index-1})}><Trans>Move up</Trans></button>
