@@ -40,10 +40,21 @@ export function LyricsPanel({ state, position, duration, onSeek }: {
     </div>}
     {state.aligning || state.synchronized
       ? <TimedLyrics key={state.key} lyrics={lyrics} state={state} position={position} duration={duration} onSeek={onSeek} />
-      : <div data-ui="lyric-scroll" role="region" tabIndex={0} aria-label={t`Lyrics`} className="tsugi-stage-plain-lyrics text-sm">
-        {lyrics.plain.map((line, at) => <p key={at}>{line}</p>)}
-      </div>}
+      : <PlainLyrics key={state.key} lyrics={lyrics} state={state} />}
   </>;
+}
+
+function PlainLyrics({ lyrics, state }: { lyrics: TrackLyrics; state: TrackLyricsState }) {
+  const box = React.useRef<HTMLDivElement>(null);
+  const { browseScroll, key } = state;
+  React.useLayoutEffect(() => {
+    const memory = browseScroll.current;
+    if (box.current && memory?.key === key && memory.mode === 'plain') box.current.scrollTop = memory.top;
+  }, [browseScroll, key]);
+  return <div ref={box} data-ui="lyric-scroll" role="region" tabIndex={0} aria-label={t`Lyrics`} className="tsugi-stage-plain-lyrics text-sm"
+    onScroll={event => { if (key) browseScroll.current = { key, mode: 'plain', top: event.currentTarget.scrollTop }; }}>
+    {lyrics.plain.map((line, at) => <p key={at}>{line}</p>)}
+  </div>;
 }
 
 /** Full recording-scoped transcript; manual browsing never moves the audio clock. */
@@ -51,7 +62,18 @@ function TimedLyrics({ lyrics, state, position, duration, onSeek }: {
   lyrics: TrackLyrics; state: TrackLyricsState; position: number; duration: number; onSeek(value: number): void;
 }) {
   const box = React.useRef<HTMLDivElement>(null);
-  const [following, setFollowing] = React.useState(true);
+  const { following, setFollowing, browseScroll, key, aligning } = state;
+  // A manually browsed recording restores its position on reopening. Automatic
+  // follow instead aligns to the current confirmed audio clock.
+  React.useLayoutEffect(() => {
+    const memory = browseScroll.current;
+    if (!following && !aligning && box.current && memory?.key === key && memory.mode === 'timed') {
+      box.current.scrollTop = memory.top;
+    }
+  }, [following, aligning, browseScroll, key]);
+  const remember = (top: number) => {
+    if (key && !aligning) browseScroll.current = { key, mode: 'timed', top };
+  };
   const index = state.synchronized && !state.aligning ? lyricAt(lyrics.synced, position, state.offset) : -1;
   const follow = following && !state.aligning;
   const place = React.useCallback(() => {
@@ -72,16 +94,21 @@ function TimedLyrics({ lyrics, state, position, duration, onSeek }: {
     resize.observe(viewport);
     return () => resize.disconnect();
   }, [place, follow]);
-  const browse = () => { if (!state.aligning) setFollowing(false); };
+  const browse = () => {
+    if (aligning) return;
+    if (box.current) remember(box.current.scrollTop);
+    if (following) setFollowing(false);
+  };
   return <>
     {!state.aligning && <div className="tsugi-lyrics-follow-controls">
-      <button type="button" className="tsugi-read-action" onClick={() => setFollowing(value => !value)}>
+      <button type="button" className="tsugi-read-action" onClick={() => following ? browse() : setFollowing(true)}>
         {following ? <Trans>Pause lyric following</Trans> : <Trans>Return to current line</Trans>}
       </button>
     </div>}
     <div ref={box} data-ui="lyric-scroll" data-following={follow} role="region" tabIndex={0}
       className={'tsugi-stage-lyric-lines space-y-2' + (state.aligning ? ' tsugi-lyric-align' : '')}
       aria-label={state.aligning ? t`Choose the line being sung` : t`Lyrics`}
+      onScroll={event => { if (!following) remember(event.currentTarget.scrollTop); }}
       onWheel={browse} onTouchMove={browse}
       onPointerDown={event => { if (event.target === event.currentTarget || event.pointerType === 'touch') browse(); }}
       onFocusCapture={event => { if (event.target !== event.currentTarget && event.target.matches(':focus-visible')) browse(); }}
@@ -93,6 +120,7 @@ function TimedLyrics({ lyrics, state, position, duration, onSeek }: {
         event.preventDefault();
         browse();
         viewport.scrollTop = next;
+        remember(viewport.scrollTop);
       }}>
       {lyrics.synced.map((line, at) => {
         const time = lyricSeekTime(line, state.offset, duration);

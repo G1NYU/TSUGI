@@ -13,6 +13,7 @@ import { PlayingArtwork } from './music-artwork';
 import { lyricAt } from '@/lib/music/lyrics';
 import { useTrackLyrics } from './use-track-lyrics';
 import { LyricsPanel } from './lyrics-panel';
+import { usePanelViewport } from './panel-motion';
 import { storage } from '@/lib/storage';
 
 /** Render only known player controls, never foreign HTML or remote scripts. */
@@ -38,6 +39,8 @@ export function EclipseStudioStage({
   const [optionsOpen, setOptionsOpen] = React.useState(false);
   const [lyricsOpen, setLyricsOpen] = React.useState(false);
   const [timingPanel, setTimingPanel] = React.useState(false);
+  const queueViewport = usePanelViewport<HTMLElement>(queueOpen ? 'queue' : null);
+  const timingViewport = usePanelViewport<HTMLElement>(lyricsOpen && timingPanel ? 'timing' : null);
   const lyricsState = useTrackLyrics(song, p.sourceId ?? p.sourceName, p.mediaDuration, lyricsOpen);
   const { lyrics, busy: lyricsBusy, error: lyricsError } = lyricsState;
   const [favorite, setFavorite] = React.useState(false);
@@ -218,7 +221,7 @@ export function EclipseStudioStage({
           </div>
         ))}
         {queueOpen && (
-          <aside aria-label={t`Playback queue`}
+          <aside {...queueViewport} aria-label={t`Playback queue`}
             className="tsugi-junction-secondary tsugi-studio-queue absolute inset-y-[10%] right-[4%] z-20 overflow-y-auto p-4" style={{backgroundColor:palette.panel,borderColor:palette.border,color:palette.foreground}}>
             <PlaybackQueue p={p} onClose={()=>setQueueOpen(false)} />
           </aside>
@@ -236,7 +239,7 @@ export function EclipseStudioStage({
               className="block w-full rounded-none px-3 py-2 text-left text-xs hover:bg-white/10"><Trans>Close menu</Trans></button>
           </section>
         )}
-        {lyricsOpen && timingPanel && <aside className="tsugi-studio-lyrics-timing" aria-label={t`Lyrics timing`}>
+        {lyricsOpen && timingPanel && <aside {...timingViewport} className="tsugi-studio-lyrics-timing" aria-label={t`Lyrics timing`}>
           <button type="button" onClick={() => setTimingPanel(false)}><Trans>Close lyrics timing</Trans></button>
           <LyricsPanel state={lyricsState} position={p.position} duration={p.duration} onSeek={p.onSeek} />
         </aside>}

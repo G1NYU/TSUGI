@@ -8,6 +8,8 @@ const corrections = new LyricTimingStore();
 export function useTrackLyrics(track: EclipseTrack | null, source: string, duration: number, enabled: boolean) {
   const requestKey = JSON.stringify([source, track?.id, track?.title, track?.artist, track?.album, track?.recordingType, duration]);
   const [result, setResult] = React.useState<{ key: string; lyrics: TrackLyrics | null; busy: boolean; error: string } | null>(null);
+  const [browsing, setBrowsing] = React.useState<{ key: string; following: boolean } | null>(null);
+  const browseScroll = React.useRef<{ key: string; mode: 'plain' | 'timed'; top: number } | null>(null);
   const [controls, setControls] = React.useState<{ key: string; open: boolean; aligning: boolean } | null>(null);
   const [, update] = React.useState(0);
   const [alignmentError, setAlignmentError] = React.useState<{ key: string; text: string } | null>(null);
@@ -37,6 +39,9 @@ export function useTrackLyrics(track: EclipseTrack | null, source: string, durat
   };
   return {
     lyrics, key, offset, manual: correction !== undefined,
+    following: browsing?.key !== key || browsing.following,
+    setFollowing: (value: boolean) => { if (key) setBrowsing({ key, following: value }); },
+    browseScroll,
     synchronized: !!lyrics?.synced.length && (lyrics.timingReason === null || correction !== undefined),
     busy: enabled && (!current || current.busy), error: current?.error ?? '',
     timingOpen: !!open, aligning: !!aligning,

@@ -75,13 +75,12 @@ export function usePresentationMotion(
       Object.assign(canvas.style, {
         position: 'fixed', pointerEvents: 'none', zIndex: '55', margin: '0',
         left: rect.left + 'px', top: rect.top + 'px', width: rect.width + 'px', height: rect.height + 'px',
-        borderRadius: getComputedStyle(target).borderRadius, transformOrigin: 'top left',
+        borderRadius: getComputedStyle(target).borderRadius, transformOrigin: '0% 0%',
       });
       // Only a visual overlay: no duplicate controls, focus target or extra image request.
       document.body.appendChild(canvas);
       try {
         flight = canvas.animate([
-          // eslint-disable-next-line lingui/no-unlocalized-strings -- CSS transform syntax, not visible text.
           { transform: 'translate(' + (start.left - rect.left) + 'px,' + (start.top - rect.top) + 'px) scale(' + start.width / rect.width + ',' + start.height / rect.height + ')', opacity: 1, easing: EASE },
           { transform: 'none', opacity: 1, offset: .78 },
           { transform: 'none', opacity: 0 },

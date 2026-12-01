@@ -10,6 +10,7 @@ import { TsugiBrand } from '@/components/tsugi-brand';
 import { TrackDownload } from './track-download';
 import { LyricsPanel } from './lyrics-panel';
 import { useTrackLyrics } from './use-track-lyrics';
+import { usePanelViewport } from './panel-motion';
 import type { EclipseTrack } from '@/lib/music/eclipse';
 import type { QueueEntry } from '@/lib/music/queue';
 import { parsePlayerTemplate } from '@/lib/music/player-template';
@@ -160,6 +161,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
   const dockTrigger = React.useRef<HTMLButtonElement>(null);
   const toolbarDockTrigger = React.useRef<HTMLButtonElement>(null);
   const toolbarSettingsTrigger = React.useRef<HTMLButtonElement>(null);
+  const expandedSettingsTrigger = React.useRef<HTMLButtonElement>(null);
   const dockPanel = React.useRef<HTMLElement>(null);
   const pendingDockFocus = React.useRef(false);
   const expandedOpener = React.useRef<string | null>(null);
@@ -186,6 +188,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
   const visible = p.visible !== false && !!p.track;
   const dockVisible = visible && dockAvailable && !p.expanded && dockMode !== 'closed';
   const dockNow = dockVisible && dockMode === 'now';
+  const dockViewport = usePanelViewport<HTMLDivElement>(dockVisible ? dockMode : null, !dockNow);
   const dockLyrics = useTrackLyrics(p.track, p.sourceId ?? p.sourceName, p.mediaDuration, dockVisible && dockMode !== 'queue');
   const presentation = !visible ? 'hidden' : p.expanded ? 'expanded:' + stageId : dockNow ? 'dock' : 'mini';
   const trackIdentity = JSON.stringify([p.sourceId, p.track?.id, p.track?.artworkURL]);
@@ -292,7 +295,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
 
   const closeSettings = React.useCallback(() => {
     setSettingsOpen(false);
-    if (!p.expanded) requestAnimationFrame(() => toolbarSettingsTrigger.current?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => (p.expanded ? expandedSettingsTrigger : toolbarSettingsTrigger).current?.focus({ preventScroll: true }));
   }, [p.expanded]);
   React.useEffect(() => {
     if (p.visible === false || !dockAvailable) setSettingsOpen(false);
@@ -458,7 +461,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
           </nav>
           <button type="button" className={buttonClass} aria-label={t`Close listening panel`} onClick={() => changeDock('closed')}><BrushClose aria-hidden /></button>
         </header>
-        <div className="tsugi-dock-body">
+        <div className="tsugi-dock-body" {...dockViewport}>
           {dockNow && <>
             <div className="tsugi-dock-cover relative isolate"><Artwork track={track} large fade /><ListeningSpirit /></div>
             <div className="tsugi-dock-title">
@@ -501,7 +504,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
               <div className="oto-reference-hud-right">
                 <TsugiBrand className="oto-reference-brand" />
                 {p.canDownload && <button type="button" className={buttonClass} aria-label={t`Download track`} title={t`Download track`} onClick={() => setDownloadTrack({id:track.id,title:track.title})}><BrushDownload aria-hidden className="text-xl" /></button>}
-                <button type="button" className={buttonClass} aria-label={t`Player settings`} onClick={() => setSettingsOpen(true)}><BrushSettings aria-hidden className="text-xl" /></button>
+                <button ref={expandedSettingsTrigger} type="button" className={buttonClass} aria-label={t`Player settings`} onClick={() => setSettingsOpen(true)}><BrushSettings aria-hidden className="text-xl" /></button>
               </div>
             </header> : <header className="tsugi-player-hud relative z-40 flex min-h-12 items-center justify-between gap-6">
               <button type="button" className={buttonClass}
@@ -518,7 +521,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
               )}
               <div className="flex items-center gap-2">{p.canDownload&&<button type="button" className={buttonClass} aria-label={t`Download track`} title={t`Download track`} onClick={()=>setDownloadTrack({id:track.id,title:track.title})}><BrushDownload aria-hidden className="text-xl"/></button>}
               <button type="button" className={buttonClass}
-                aria-label={t`Player settings`} onClick={() => setSettingsOpen(true)}>
+                ref={expandedSettingsTrigger} aria-label={t`Player settings`} onClick={() => setSettingsOpen(true)}>
                 <BrushSettings aria-hidden className="text-xl" />
               </button></div>
             </header>}

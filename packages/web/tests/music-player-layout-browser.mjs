@@ -137,7 +137,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         const lyricHeaders = { ...headers, 'access-control-allow-headers': 'Lrclib-Client', 'access-control-allow-methods': 'GET, OPTIONS' };
         if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: lyricHeaders });
         const track = tracks.find(item => item.title === url.searchParams.get('track_name')) || tracks[0];
-        const row = { id: tracks.indexOf(track) + 1, trackName: track.title, artistName: track.artist, albumName: track.album || '', duration: 120, syncedLyrics: '[00:00.00]An original line for layout testing\n[00:12.00]A second original line\n[00:24.00]A third original line' };
+        const row = { id: tracks.indexOf(track) + 1, trackName: track.title, artistName: track.artist, albumName: track.album || '', duration: 120, syncedLyrics: ['[00:00.00]An original line for layout testing','[00:12.00]A second original line','[00:24.00]A third original line',...Array.from({length:24},(_,i)=>{const at=28+i*3;return '['+String(Math.floor(at/60)).padStart(2,'0')+':'+String(at%60).padStart(2,'0')+'.00]Original transcript line '+(i+4);})].join('\n') };
         return route.fulfill({ headers: lyricHeaders, json: url.pathname === '/api/get' ? row : [row] });
       }
       if (url.origin === origin) return route.continue();
@@ -352,6 +352,24 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await page.waitForFunction(()=>{const path=document.querySelector('.oto-reference-stage [data-ui="seek-wave"]');return path&&path.getAttribute('d')!=='M0 6 L1000 6';});
     await expanded.getByRole('button',{name:'Pause',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('.oto-reference-stage [data-ui="seek-wave"]')?.getAttribute('d')==='M0 6 L1000 6');
+    // Real native range input, no CSS time interpolation or synthetic waveform.
+    const seekRange=expanded.getByRole('slider',{name:'Seek position',exact:true});
+    await seekRange.press('Home');
+    await page.waitForFunction(()=>document.querySelector('[data-ui="tsugi-audio-engine"]').currentTime<.2);
+    const seekRect=await seekRange.boundingBox();
+    assert.ok(seekRect&&seekRect.width>24);
+    await seekRange.click({position:{x:seekRect.width*.5,y:seekRect.height/2}});
+    await page.waitForFunction(()=>Math.abs(document.querySelector('[data-ui="tsugi-audio-engine"]').currentTime-60)<3);
+    const seekBefore=Number(await seekRange.inputValue());
+    await seekRange.press('ArrowRight');
+    await page.waitForFunction(before=>document.querySelector('[data-ui="tsugi-audio-engine"]').currentTime>=before+.05,seekBefore);
+    const progress=await seekRange.evaluate(node=>({value:Number(node.value),max:Number(node.max),width:parseFloat(node.parentElement.querySelector('.tsugi-dot-played').style.width),
+      transition:getComputedStyle(node.parentElement.querySelector('.tsugi-dot-played')).transitionDuration,
+      animation:getComputedStyle(node.parentElement.querySelector('.tsugi-dot-played')).animationName}));
+    assert.ok(Math.abs(progress.width-progress.value/progress.max*100)<.1,'seek fill represents the actual range value');
+    assert.equal(progress.animation,'none','seek progress has no synthetic animation');
+    await seekRange.press('Home');
+    await page.waitForFunction(()=>document.querySelector('[data-ui="tsugi-audio-engine"]').currentTime<.2);
     await expanded.getByRole('button',{name:'Play',exact:true}).click();
     await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
     await accentSettings.waitFor();
@@ -504,6 +522,22 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await queue.getByRole('button', { name: 'Close queue', exact: true }).click();
     await stage.getByRole('button', { name: 'Lyrics', exact: true }).click();
     await stage.getByRole('button', { name: /An original line/ }).waitFor();
+    const lyricScroll=stage.locator('[data-ui="lyric-scroll"]');
+    await stage.getByRole('button',{name:'Pause lyric following',exact:true}).click();
+    await lyricScroll.focus();
+    await lyricScroll.press('End');
+    await page.waitForFunction(()=>document.querySelector('[data-ui="lyric-scroll"]').scrollTop>0);
+    const browsedTop=await lyricScroll.evaluate(node=>node.scrollTop);
+    await lyricScroll.press('Escape');
+    await stage.getByRole('region',{name:'Track lyrics',exact:true}).waitFor({state:'hidden'});
+    assert.ok(await stage.getByRole('button',{name:'Lyrics',exact:true}).evaluate(node=>node===document.activeElement),'closing lyric drawer restores focus without minimizing');
+    await stage.getByRole('button',{name:'Lyrics',exact:true}).click();
+    await stage.getByRole('button',{name:'Return to current line',exact:true}).waitFor();
+    await page.waitForFunction(top=>Math.abs(document.querySelector('[data-ui="lyric-scroll"]')?.scrollTop-top)<2,browsedTop);
+    await stage.getByRole('button',{name:'Return to current line',exact:true}).click();
+    assert.equal(await lyricScroll.getAttribute('data-following'),'true','reopening restores browsing and explicit follow resumes current position');
+    assert.equal(await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request'),accentRequest,'lyric panel operations keep the active stream');
+    console.log('PASS: lyric drawer browsing position, explicit follow and Escape focus restoration.');
     for (const [width, height, name] of [[2048, 1124, '56-lyrics-title-desktop'], [1440, 680, '57-lyrics-title-short'], [440, 900, '58-lyrics-title-narrow']]) {
       await page.setViewportSize({ width, height });
       const ink = await titleSpacing('.oto-lyrics-track h2');

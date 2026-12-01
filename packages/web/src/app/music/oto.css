@@ -1027,3 +1027,17 @@
   :root[data-host='desktop'] .tsugi-oto .oto-mini-player.tsugi-mini-player,
   :root[data-host='desktop'] .tsugi-oto .tsugi-listening-dock { background:var(--tsugi-canvas); }
 }
+
+/* Mounted panel reveal only: keep actual layout, click targets and focus stable.
+   Dismissal is immediate; reduced-motion users get no reveal. */
+@media (prefers-reduced-motion:no-preference) {
+  :is(.tsugi-oto,.oto-player,.oto-workspace-player-settings) .tsugi-settings-sheet,
+  .oto-mini-player details[open] .tsugi-mini-queue-panel,
+  [data-ui='tsugi-studio-stage'] > section.tsugi-junction-secondary {
+    animation: tsugi-music-panel-reveal 160ms cubic-bezier(.22,1,.36,1) both;
+  }
+}
+@keyframes tsugi-music-panel-reveal {
+  from { opacity:.84; }
+  to { opacity:1; }
+}

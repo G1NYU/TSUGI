@@ -173,6 +173,8 @@ export function MusicPage({
 
   const [recent, setRecent] = React.useState<RecentMusicPlay[]>(readRecentPlays);
   const settingsCloseRef = React.useRef<HTMLButtonElement>(null);
+  const settingsTriggerRef = React.useRef<HTMLButtonElement>(null);
+  const wasSettingsOpen = React.useRef(false);
   const [playing, setPlaying] = React.useState<EclipseTrack | null>(restoredQueue.queue[restoredQueue.index] ?? null);
   const [streamUrl, setStreamUrl] = React.useState('');
   const [playError, setPlayError] = React.useState('');
@@ -521,12 +523,17 @@ export function MusicPage({
     };
   }, []);
 
+  React.useLayoutEffect(() => {
+    if (wasSettingsOpen.current && !settingsOpen && visible) settingsTriggerRef.current?.focus({ preventScroll: true });
+    wasSettingsOpen.current = settingsOpen;
+  }, [settingsOpen, visible]);
+
   React.useEffect(() => {
     if (!settingsOpen || !visible) return;
-    settingsCloseRef.current?.focus();
+    settingsCloseRef.current?.focus({ preventScroll: true });
     setSourcePane('connected');
     const dismiss = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSettingsOpen(false);
+      if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); setSettingsOpen(false); }
     };
     document.addEventListener('keydown', dismiss);
     return () => document.removeEventListener('keydown', dismiss);
@@ -1355,7 +1362,7 @@ export function MusicPage({
     </div>}
     <main ref={musicRoot} data-page="music" data-music-view={tab} data-music-artwork-accent={!expanded && !!artworkAppearance.accent || undefined} style={{ display: visible ? 'block' : 'none', ...artworkAccentVariables(expanded ? null : artworkAppearance.accent) }}
       className="tsugi-music-root tsugi-oto min-h-screen px-6 pb-36 pt-14 sm:px-[3vw]">
-      <TsugiRail area="music" utilities={<nav className="tsugi-rail-local" aria-label={t`Music tools`}><button type="button" className="tsugi-music-source-trigger" title={t`Music sources`} onClick={() => setSettingsOpen(true)}><BiPlug aria-hidden /><Trans>Music sources</Trans></button></nav>}>{musicNavigation}</TsugiRail>
+      <TsugiRail area="music" utilities={<nav className="tsugi-rail-local" aria-label={t`Music tools`}><button ref={settingsTriggerRef} type="button" className="tsugi-music-source-trigger" title={t`Music sources`} onClick={() => setSettingsOpen(true)}><BiPlug aria-hidden /><Trans>Music sources</Trans></button></nav>}>{musicNavigation}</TsugiRail>
       {visible && playbackAllowed && !expanded && playing?.artworkURL && <div data-ui="music-workspace-backdrop" aria-hidden="true" className="oto-workspace-backdrop">
         <PlayingArtwork source={playing.artworkURL} target={544} projection readable={artworkAppearance.enabled} className="oto-workspace-art" />
       </div>}
