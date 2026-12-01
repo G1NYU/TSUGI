@@ -3,7 +3,7 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { requestYouTubeMusic } from '@/lib/hosts/shell/youtube-music';
 import { nativeYouTubeTarget } from '@/lib/music/youtube-music';
-import { youtubeSession, type YouTubeSessionMode } from '@/lib/music/youtube-session';
+import { recentAudioCache, youtubeSession, type YouTubeSessionMode } from '@/lib/music/youtube-session';
 
 export function YouTubeSessionSettings({ trackId, onChanged }: { trackId?: string; onChanged(): void }) {
   const [mode, setMode] = React.useState<YouTubeSessionMode | null>(null);
@@ -61,5 +61,45 @@ export function YouTubeSessionSettings({ trackId, onChanged }: { trackId?: strin
       <p>{error}</p>
       <button type="button" className="tsugi-library-action mt-2" disabled={busy} onClick={() => { setMode(null); setRevision(value => value + 1); }}><Trans>Check session again</Trans></button>
     </div>}
+  </section>;
+}
+
+
+/** Same source-section layout and controls as the existing session settings. */
+export function RecentAudioSettings() {
+  const [enabled, setEnabled] = React.useState<boolean | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState('');
+  const [revision, setRevision] = React.useState(0);
+  const mounted = React.useRef(false);
+  React.useEffect(() => {
+    mounted.current = true;
+    const controller = new AbortController();
+    recentAudioCache(requestYouTubeMusic, 'status', controller.signal).then(value => {
+      if (!controller.signal.aborted) setEnabled(value);
+    }).catch(() => {
+      if (!controller.signal.aborted) setError(t`Could not read the recent audio cache setting.`);
+    });
+    return () => { mounted.current = false; controller.abort(); };
+  }, [revision]);
+  async function change(next: boolean) {
+    if (busy || enabled === null) return;
+    setBusy(true); setError('');
+    try {
+      const value = await recentAudioCache(requestYouTubeMusic, next ? 'enable' : 'disable');
+      if (mounted.current) setEnabled(value);
+    } catch {
+      if (mounted.current) { setEnabled(null); setError(t`Could not change the cache setting. Check its status before trying again.`); }
+    } finally { if (mounted.current) setBusy(false); }
+  }
+  return <section aria-labelledby="recent-audio-heading" className="tsugi-source-section">
+    <h3 id="recent-audio-heading"><Trans>Recent audio cache</Trans></h3>
+    <p className="text-sm text-[--tsugi-muted]"><Trans>Keep up to three recently played YouTube Music tracks in memory for faster replay (up to 64 MiB and two minutes). No extra downloads, disk files or saved preference. Only use this for audio you are permitted to retain.</Trans></p>
+    <label className="flex items-start gap-3 text-xs text-[--tsugi-muted]">
+      <input type="checkbox" className="mt-0.5" checked={enabled === true} disabled={busy || enabled === null} onChange={event => void change(event.target.checked)} />
+      <span><Trans>Keep recent audio in memory for this session</Trans></span>
+    </label>
+    {busy && <p role="status" className="text-sm text-[--tsugi-muted]"><Trans>Changing cache setting…</Trans></p>}
+    {error && <div role="alert" className="text-sm text-red-300"><p>{error}</p><button type="button" className="tsugi-library-action mt-2" onClick={() => {setError('');setEnabled(null);setRevision(value => value + 1);}}><Trans>Check cache setting again</Trans></button></div>}
   </section>;
 }

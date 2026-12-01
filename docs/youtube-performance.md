@@ -167,3 +167,11 @@ Exact new helper blob cb8b03346fe8b3237cdc0a090e37b2313990aec7 compiled isolated
 - [ ] YT4 (after promoted YT5 work): recording-aware multiple authorized lyric sources and safe plain fallback; preserve measured-duration/timing rules.
 
 YT6 source gate 46574547964 had two browser harness failures, not demonstrated live provider failure: a null transition predicate and an absent FFmpeg executable. Use original checksum-verified AAC fixture and keep all playback assertions. See HANDOFF.md for exact log and fixture provenance. No YT5 implementation or binary claimed at this checkpoint.
+
+
+### 2026-12-01 — YT5a native recent-audio candidate
+
+Reference [YTubic cache cleanup](https://github.com/NUber-dev/YTubic/blob/2d9ed2c2d20b5baa447724532e962853f9172041/src/lib/cache-cleanup.ts) protects the currently playing track and skips cleanup on incomplete library; TSUGI intentionally retains only short-lived in-memory replay buffers, not YTubic's persisted cache. Reviewed [YTubic crossfade driver](https://github.com/NUber-dev/YTubic/blob/2d9ed2c2d20b5baa447724532e962853f9172041/src/lib/audio-engine.ts#L202-L300) for the next slice: exact standby identity, verified readiness, bounded equal-power overlap and one adopted playback state. TSUGI's native mpv worker owns its decoder; do not transplant browser-element or account/access logic.
+
+YT5a candidate: process-only native `cache` operation (status/enable/disable/clear, default off). Retain only displaced, verified, actually played canonical YTM buffers under the current session revision; max three entries, 64 MiB total allocated capacity, existing two-minute expiry. No signed URL, disk file, raw cookie, extra network request or saved preference. Existing immediate replay remains separate; exact recent replay wins over resolver, and prefetch skips retained target. Clear on stop, authorization revision, cache revision, error, source change/removal. Explicit source-settings checkbox reuses existing TSUGI label/layout; boolean-only reply and close/reopen browser fixture. Native tests cover policy, exact IDs, bounds, capacity, failed/unverified transfer, expiry and clear. Local environment lacks Rust compiler/full checkout; source inspection and isolated web protocol test only until cumulative CI. No claim of live first-audio acceleration, crossfade, floating window or installer.
+

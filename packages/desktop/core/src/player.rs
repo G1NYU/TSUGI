@@ -485,6 +485,17 @@ impl Player {
                 && let Some(search) = &*search { search.cancel(&request); }
             return;
         }
+        if operation == "cache" {
+            let result = if cfg!(windows) {
+                crate::music_audio::recent_audio_request(&value).map(|enabled| serde_json::json!({ "enabled": enabled }))
+            } else { Err("Recent audio caching is supported on Windows only.") };
+            let (data, error) = match result {
+                Ok(data) => (Some(data), None),
+                Err(error) => (None, Some(error.to_string())),
+            };
+            (self.emit)(Outbound::YoutubeMusicResult { request, data, error });
+            return;
+        }
         if operation == "session" {
             let result = if cfg!(windows) {
                 crate::music_resolver::session_request(&value).map(|(mode, _changed)| {

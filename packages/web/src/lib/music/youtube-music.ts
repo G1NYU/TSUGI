@@ -4,7 +4,7 @@ import type { MusicProvider } from './providers';
 import type { YouTubeMetadataCache } from './youtube-metadata-cache';
 
 type ObjectValue = Record<string, unknown>;
-type Operation = 'search' | 'search-by' | 'browse' | 'audio' | 'home' | 'session' | 'radio';
+type Operation = 'search' | 'search-by' | 'browse' | 'audio' | 'home' | 'session' | 'radio' | 'cache';
 export const YOUTUBE_SEARCH_FILTERS = ['all','songs','videos','albums','artists','playlists'] as const;
 export type YouTubeSearchFilter = typeof YOUTUBE_SEARCH_FILTERS[number];
 export type YouTubeMusicRequest = (operation: Operation, value: string, signal?: AbortSignal) => Promise<unknown>;

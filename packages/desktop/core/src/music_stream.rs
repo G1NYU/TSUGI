@@ -77,6 +77,12 @@ impl Source {
         self.progressive.as_ref().is_none_or(|audio| audio.verified())
     }
 
+    pub(crate) fn retained_buffer_bytes(&self) -> Option<usize> {
+        if self.failure().is_some() { return None; }
+        if let Some(audio) = &self.progressive { return audio.retained_buffer_bytes(); }
+        self.buffered.as_ref().map(Vec::capacity)
+    }
+
     fn fetch(&self, start: u64, total: Option<u64>) -> Result<Chunk, &'static str> {
         if self.failure().is_some() {
             return Err("The media reader has stopped.");
