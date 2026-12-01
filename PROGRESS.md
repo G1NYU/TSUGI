@@ -1,3 +1,9 @@
+### 2026-12-01 — Native designs pushed
+
+- [x] [295bfa0](https://github.com/G1NYU/TSUGI/commit/295bfa05799bb6341d9c540ff149142c044e55b8) direct native Gallery/Junction/Nocturne renderer and CSS, quick layout selection, lyrics/queue desk, bottom transport, real library shortcuts and flat library rows. Exact nine-file diff and source readback verified; native TSX syntax passed locally.
+- [x] Prior CI 46593020131 actual log isolated stale collection dialog role as the sole failure; new candidate corrects role and obsolete visual assertions while preserving functional regression checks. Prior run passed real controlled Eclipse CORS/HLS and collection/dock continuity.
+- [ ] New [46595513212](https://github.com/G1NYU/TSUGI/actions/runs/46595513212) cumulative gate running. Source pushed, not yet validated or visually accepted. Exact matched screenshots, remaining fidelity issues, optional artwork accents and physical/live acceptance outstanding. No installer/release.
+
 ### 2026-12-01 — Prevent recurring visual fidelity failures
 
 - [x] Identified root cause: legacy composition and geometry-test contract, mismatched screenshot state, premature visual claims. Maintainer reaffirmed exact approved HTML and expanded-player direction.
