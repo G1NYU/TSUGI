@@ -63,6 +63,7 @@ YT2 source candidate: typed native search-by allowlist, six shared TSUGI control
   - First-page membership defect reproduced: adjacent suggestion rows were admitted into playlist tracks. Scoped direct-row decoder and cache-path regression prepared (isolated strict TS/10 assertions); not pushed. After YT2 browser gate, integrate and test before native cursor/UI work. Eclipse public addon contract reviewed; updated private resolver and real desktop audio timing remain unverified.
 - [ ] YT4: recording-aware multiple authorized lyric sources and safe plain fallback; preserve measured-duration/timing rules.
 - [ ] YT5: evaluate native crossfade, floating window, authorized opt-in audio cache and verified downloader update/rollback independently. Do not replace native progressive mpv with YTubic's completed-file HTTP path.
+- [ ] YT6 (prioritize before YT3.2): Eclipse community YTM HLS compatibility. Public registry v2.9.8 Ricky addon advertises HLS; TSUGI previously rejected it. Scoped browser HLS.js candidate and fixture submitted; full CI and actual permitted desktop playback/CORS/latency pending. iOS-only v2.0.0 and Eclipse-only authenticated addons remain excluded. No credential workarounds.
 
 No new runtime implementation committed during the active F14 package build. Keep stable release untouched.
 

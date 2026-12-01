@@ -6,6 +6,7 @@ import {
 } from '../src/lib/music/eclipse';
 
 import { providerFor } from '../src/lib/music/providers';
+import { addonHlsRequest } from '../src/lib/music/eclipse-hls';
 import { parseYouTubeMusicDetail, parseYouTubeMusicResults, youtubeMusicProvider } from '../src/lib/music/youtube-music';
 import { YouTubeMetadataCache } from '../src/lib/music/youtube-metadata-cache';
 import type { MusicConnection } from '../src/lib/music/connections';
@@ -83,13 +84,40 @@ describe('Eclipse public addon compatibility', () => {
     expect(() => parseTracks({ tracks: {} })).toThrow('invalid search results');
   });
 
-  it('rejects HLS and DASH, even for direct stream URLs', async () => {
+  it('recognizes explicit HLS and direct manifest URLs but still rejects DASH and unknown adaptive formats', async () => {
     expect(parseStream({ url: 'https://audio.example/a.flac' }).url).toBe('https://audio.example/a.flac');
-    expect(() => parseStream({ url: 'https://audio.example/a.m3u8', manifest: 'hls' })).toThrow('HLS or DASH');
-    expect(() => parseStream({ url: 'https://audio.example/a.mpd' })).toThrow('HLS or DASH');
+    expect(parseStream({ url: 'https://audio.example/a.m3u8', manifest: 'hls' }).manifest).toBe('hls');
+    expect(parseStream({ url: 'https://audio.example/stream', format: 'application/vnd.apple.mpegurl' }).manifest).toBe('hls');
+    expect(parseStream({ url: 'https://audio.example/stream', manifest: 'HLS' }).manifest).toBe('hls');
+    expect(() => parseStream({ url: 'https://audio.example/a.mpd', manifest: 'hls' })).toThrow('unsupported adaptive');
+    expect(() => parseStream({ url: 'https://audio.example/a.m3u8', manifest: 'unknown' })).toThrow('unsupported adaptive');
+    expect(() => parseStream({ url: 'https://audio.example/a', format: 'application/dash+xml' })).toThrow('unsupported adaptive');
+    expect(() => parseStream({ url: 'http://audio.example/a.m3u8' })).toThrow('secure playable');
     await expect(resolveTrack('https://provider.example/fake/manifest.json',
       { id: 'a', title: 'Track', artist: 'Artist', streamURL: 'https://audio.example/a.m3u8' }
-    )).rejects.toThrow('HLS or DASH');
+    )).resolves.toMatchObject({ manifest: 'hls' });
+  });
+
+  it('keeps HLS resource loading on the issued HTTPS origin, with abort and only valid byte-range headers', () => {
+    const root = 'https://audio.example/manifest.m3u8';
+    const controller = new AbortController();
+    const request = addonHlsRequest(root, 'https://audio.example/a.ts', {
+      credentials: 'include', redirect: 'follow', signal: controller.signal,
+      headers: { Range: 'bytes=0-23', Authorization: 'synthetic', Cookie: 'synthetic' },
+    });
+    expect(request.credentials).toBe('omit');
+    expect(request.redirect).toBe('error');
+    expect(request.referrerPolicy).toBe('no-referrer');
+    expect(request.cache).toBe('no-store');
+    expect([...request.headers]).toEqual([['range', 'bytes=0-23']]);
+    controller.abort();
+    expect(request.signal.aborted).toBe(true);
+    for (const target of ['http://audio.example/a.ts', 'https://outside.example/a.ts',
+      'https://audio.example:444/a.ts', 'https://user:password@audio.example/a.ts',
+      'https://audio.example/a.ts#fragment', 'file:///tmp/test']) {
+      expect(() => addonHlsRequest(root, target)).toThrow('Unsupported addon HLS resource');
+    }
+    expect(() => addonHlsRequest(root, 'https://audio.example/a.ts', {headers:{Range:'bytes=1-2,4-5'}})).toThrow('byte range');
   });
 
   it('uses the documented endpoints without sending session cookies', async () => {

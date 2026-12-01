@@ -18,6 +18,7 @@ import {
   type MusicConnection,
 } from '@/lib/music/connections';
 import { providerFor, clearYouTubeMusicMetadata } from '@/lib/music/providers';
+import { mountAddonHls } from '@/lib/music/eclipse-hls';
 import { storage } from '@/lib/storage';
 import { LOCAL_QUEUE_SOURCE, MUSIC_QUEUE_KEY, musicQueueSnapshot } from '@/lib/music/queue-persistence';
 import { stableMediaDuration } from '@/lib/music/lyrics';
@@ -53,7 +54,9 @@ import { musicResumeRows, type ResumeRow } from '@/lib/up-next';
 import { makeRecentPlay, mergeRecentPlays, readRecentPlays, storeRecentPlays, type RecentMusicPlay } from '@/lib/music/history';
 
 const SAVED_PLAYLIST_ID = 'tsugi-saved-tracks';
-type BrowserAudioMode = 'local' | 'cors' | 'direct';
+type BrowserAudioMode = 'local' | 'cors' | 'direct' | 'hls' | 'hls-direct';
+const isHlsAudioMode = (mode?: BrowserAudioMode) => mode === 'hls' || mode === 'hls-direct';
+const bypassBrowserGraph = (mode?: BrowserAudioMode) => mode === 'direct' || mode === 'hls-direct';
 type BrowserPlayback = { request: number; mode: BrowserAudioMode; ready: boolean; autoPlay: boolean };
 type BrowserSession = { request: number; mode: BrowserAudioMode; shouldPlay: boolean; resumeAt: number | null };
 
@@ -180,6 +183,7 @@ export function MusicPage({
   const [matrixAnalyser, setMatrixAnalyser] = React.useState<AnalyserNode | null>(null);
   const [browserPlayback, setBrowserPlayback] = React.useState<BrowserPlayback | null>(null);
   const browserSession = React.useRef<BrowserSession | null>(null);
+  const hlsCleanup = React.useRef<(() => void) | null>(null);
   const [matrixWanted, setMatrixWanted] = React.useState(false);
   const [nativeMeterAvailable, setNativeMeterAvailable] = React.useState(false);
   const nativeMeter = React.useRef<{ level: number; at: number } | null>(null);
@@ -232,9 +236,16 @@ export function MusicPage({
     void graph.context.close().catch(() => {});
   }
 
+  function stopBrowserHls() {
+    const stop = hlsCleanup.current;
+    hlsCleanup.current = null;
+    stop?.();
+  }
+
   function clearBrowserAudio() {
     setMediaDuration(0);
     browserSession.current = null;
+    stopBrowserHls();
     const element = audioRef.current;
     if (element) { element.pause(); element.removeAttribute('src'); element.load(); }
     disposeBrowserGraph();
@@ -243,7 +254,7 @@ export function MusicPage({
     setStreamUrl('');
   }
 
-  function startBrowserAudio(url: string, request: number, mode: 'local' | 'cors', resumeAt = 0) {
+  function startBrowserAudio(url: string, request: number, mode: 'local' | 'cors' | 'hls', resumeAt = 0) {
     browserSession.current = { request, mode, shouldPlay: true, resumeAt: resumeAt > 0 ? resumeAt : null };
     setBrowserPlayback({ request, mode, ready: false, autoPlay: true });
     setStreamUrl(url);
@@ -257,17 +268,20 @@ export function MusicPage({
 
   function fallbackBrowserAudio(element: HTMLAudioElement): boolean {
     const session = currentBrowserSession(element);
-    if (!session || session.mode === 'direct') return false;
+    if (!session || bypassBrowserGraph(session.mode)) return false;
     const resumeAt = session.resumeAt ?? (Number.isFinite(element.currentTime) ? Math.max(0, element.currentTime) : null);
     // A media element stays owned by its AudioContext even after disconnection.
     // A different React key creates an untouched element for direct playback.
-    browserSession.current = { ...session, mode: 'direct', resumeAt };
+    const mode = isHlsAudioMode(session.mode) ? 'hls-direct' : 'direct';
+    browserSession.current = { ...session, mode, resumeAt };
+    stopBrowserHls();
     element.pause();
     element.removeAttribute('src');
     element.load();
     disposeBrowserGraph();
     setMatrixAnalyser(null);
-    setBrowserPlayback({ request: session.request, mode: 'direct', ready: false, autoPlay: session.shouldPlay });
+    if (isHlsAudioMode(mode)) setResolving(true);
+    setBrowserPlayback({ request: session.request, mode, ready: false, autoPlay: session.shouldPlay });
     setPlayError('');
     return true;
   }
@@ -399,14 +413,32 @@ export function MusicPage({
     if (!matrixWanted) { nativeMeter.current = null; setNativeMeterAvailable(false); }
   }, [playing, resolving, playbackAllowed, audioProfile, eqEnabled, matrixWanted]);
 
+  const browserMode = browserPlayback?.mode, browserRequest = browserPlayback?.request;
+  React.useEffect(() => {
+    const element = audioRef.current;
+    if (!element || !streamUrl || !isHlsAudioMode(browserMode) || !currentBrowserSession(element)) return;
+    const stop = mountAddonHls(streamUrl, element, () => {
+      if (!currentBrowserSession(element)) return;
+      element.pause();
+      setResolving(false);
+      setPaused(true);
+      setPlayError(t`The addon HLS stream could not be played. Check its availability and desktop compatibility.`);
+    });
+    hlsCleanup.current = stop;
+    return () => {
+      if (hlsCleanup.current === stop) hlsCleanup.current = null;
+      stop();
+    };
+  }, [streamUrl, browserMode, browserRequest]);
+
   React.useEffect(() => {
     const element = audioRef.current;
     const active = eqGraph.current;
-    if (active && (active.element !== element || browserPlayback?.mode === 'direct')) {
+    if (active && (active.element !== element || bypassBrowserGraph(browserPlayback?.mode))) {
       disposeBrowserGraph();
       setMatrixAnalyser(null);
     }
-    if (!element || !streamUrl || !browserPlayback?.ready || browserPlayback.mode === 'direct') return;
+    if (!element || !streamUrl || !browserPlayback?.ready || bypassBrowserGraph(browserPlayback.mode)) return;
     const local = browserPlayback.mode === 'local';
     if (!(local && eqEnabled) && !matrixWanted && !eqGraph.current) return;
     try {
@@ -425,6 +457,7 @@ export function MusicPage({
   React.useEffect(() => {
     return () => {
       browserSession.current = null;
+      stopBrowserHls();
       disposeBrowserGraph();
     };
   }, []);
@@ -670,7 +703,8 @@ export function MusicPage({
           ...(resumeAt > 0 ? { resumeAt } : {}) };
         bridge.send({ type: 'music-audio-load', request: id, url: stream.url, volume: volumeRef.current });
       } else {
-        startBrowserAudio(stream.url, request, 'cors', resumeAt);
+        const mode = 'manifest' in stream && stream.manifest === 'hls' ? 'hls' : 'cors';
+        startBrowserAudio(stream.url, request, mode, resumeAt);
         setRecent((current) => mergeRecentPlays(current, makeRecentPlay(source.id, track, Date.now())));
       }
     } catch (error) {
@@ -679,7 +713,7 @@ export function MusicPage({
         setPlayError(error instanceof Error ? error.message : t`The browser audio engine could not play this stream.`);
       }
     } finally {
-      if (request === playbackRequest.current && !nativeAudio.current) setResolving(false);
+      if (request === playbackRequest.current && !nativeAudio.current && !isHlsAudioMode(browserSession.current?.mode)) setResolving(false);
     }
   }
 
@@ -935,6 +969,10 @@ export function MusicPage({
       return;
     }
     const source = connections.find(item => item.id === playingSourceId);
+    if (playing && source && playError && isHlsAudioMode(browserSession.current?.mode)) {
+      void play(playing, queueIndex, source, true, position);
+      return;
+    }
     if (playing && nativeMusicKind(source?.kind) && source && !resolving) {
       void play(playing, queueIndex, source, true);
       return;
@@ -1487,7 +1525,7 @@ export function MusicPage({
         <audio data-ui="tsugi-audio-engine" data-audio-mode={browserPlayback.mode} data-audio-request={browserPlayback.request}
           ref={audioRef} key={browserPlayback.request + ':' + browserPlayback.mode}
           crossOrigin={browserPlayback.mode === 'cors' ? 'anonymous' : undefined}
-          autoPlay={browserPlayback.autoPlay} preload="metadata" src={streamUrl}
+          autoPlay={browserPlayback.autoPlay} preload="metadata" src={isHlsAudioMode(browserPlayback.mode) ? undefined : streamUrl}
           onLoadedMetadata={(event) => {
             const audio = event.currentTarget;
             const session = currentBrowserSession(audio);
@@ -1511,6 +1549,7 @@ export function MusicPage({
             const session = currentBrowserSession(audio);
             if (!session) return;
             restoreBrowserPosition(audio, session);
+            if (isHlsAudioMode(session.mode)) setResolving(false);
             setBrowserPlayback(previous => previous?.request === session.request && previous.mode === session.mode && !previous.ready
               ? { ...previous, ready: true } : previous);
             if (!session.shouldPlay || !playbackAllowedRef.current) audio.pause();
@@ -1538,6 +1577,13 @@ export function MusicPage({
             const session = currentBrowserSession(audio);
             if (!session) return;
             if (session.mode === 'cors' && fallbackBrowserAudio(audio)) return;
+            if (isHlsAudioMode(session.mode)) {
+              stopBrowserHls();
+              setResolving(false);
+              setPaused(true);
+              setPlayError(t`The addon HLS stream could not be played. Check its availability and desktop compatibility.`);
+              return;
+            }
             setPlayError(t`The browser audio engine could not play this stream.`);
           }} />
       )}

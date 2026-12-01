@@ -1,3 +1,11 @@
+### 2026-12-01 — YT3.1 and YT6
+
+- [x] YT1/YT2 cumulative source gate 46571217802 completed successfully.
+- [x] YT3.1 approved correction pushed at de5c62c; isolated strict TS source-slice 10 assertions rerun. Windows and web static/unit/build passed in 46573569784; browser pending at review.
+- [x] Read live Eclipse public registry and Ricky v2.9.8 HLS setup. Confirmed explicit iOS-only restriction on other YTM source.
+- [ ] HLS scoped browser transport candidate, exact helper strict TS/16 isolated policy assertions, provider parser and actual synthetic AAC browser test prepared. Full CI/live Windows acceptance pending.
+- [ ] YT3.2 native collection/radio cursor and UI; YT4 lyrics; live startup, Stories and Refract acceptance.
+
 ### 2026-12-01 — Cumulative YT1/YT2 regression
 
 - [x] 46570758483 application typecheck, lint, unit tests and production build passed.

@@ -298,25 +298,21 @@ export function parseTracks(value: unknown): EclipseTrack[] {
   });
 }
 
-function isAdaptiveStream(url: string): boolean {
-  const path = new URL(url).pathname.toLowerCase();
-  return path.endsWith('.m3u8') || path.endsWith('.mpd');
-}
-
 export function parseStream(value: unknown): EclipseStream {
   if (!record(value)) throw new Error('The addon returned an invalid stream response.');
   const url = safeHttpsUrl(value.url);
   if (!url) throw new Error('The addon did not provide a secure playable URL.');
-  const manifest = asString(value.manifest);
-  if ((manifest && manifest !== 'none') || isAdaptiveStream(url)) {
-    throw new Error('This stream uses HLS or DASH. Native engine support is required before playback.');
+  const manifest = asString(value.manifest)?.toLowerCase();
+  const format = asString(value.format);
+  const hint = format?.toLowerCase();
+  const path = new URL(url).pathname.toLowerCase();
+  if ((manifest && manifest !== 'none' && manifest !== 'hls') ||
+    path.endsWith('.mpd') || hint === 'dash' || hint === 'application/dash+xml') {
+    throw new Error('This addon uses an unsupported adaptive stream format.');
   }
-  return {
-    url,
-    format: asString(value.format),
-    manifest,
-    quality: asString(value.quality),
-  };
+  const hls = manifest === 'hls' || path.endsWith('.m3u8') || hint === 'hls' ||
+    hint === 'application/vnd.apple.mpegurl' || hint === 'application/x-mpegurl';
+  return { url, format, manifest: hls ? 'hls' : manifest, quality: asString(value.quality) };
 }
 
 async function getJson(url: string, signal?: AbortSignal): Promise<unknown> {
