@@ -51,6 +51,9 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
       put('tsugi-startup-area-v1','music');
       put('tsugi-onboarding-complete-v1',true);
       put('tsugi-matrix-mode-v1','off');
+      // Explicitly compare the stationary reference state, independent of the
+      // default-on, separately tested measured seek waveform.
+      put('tsugi-player-visuals-v1',{seekMotion:false,mascot:'off'});
       put('tsugi-desktop-player-stage-v1',{id:'default',imported:null});
       put('tsugi-player-header-visible-v1',true);
       put('tsugi-music-artwork-accent-v1',true);

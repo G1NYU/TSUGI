@@ -555,7 +555,6 @@
    or using a synthesized spectrum. The custom mascot uses local object URLs. */
 /* The previous timed dot-flow was not based on measured audio. */
 .tsugi-dot-seeker[data-seek-motion] .tsugi-dot-played[data-playing='true'] { animation:none; }
-.tsugi-dot-seeker[data-seek-motion='on'] .tsugi-dot-played { transform:none; }
 .tsugi-listening-spirit {
   position:absolute; right:4px; bottom:4px; z-index:1;
   width:clamp(44px,7vw,90px); aspect-ratio:1;
@@ -568,7 +567,7 @@
 .tsugi-listening-spirit > svg,.tsugi-listening-spirit > img { display:block; width:100%; height:100%; object-fit:contain; }
 .oto-mini-player .tsugi-listening-spirit { width:26px; right:-4px; bottom:-3px; }
 @media (prefers-reduced-motion:reduce) {
-  .tsugi-dot-seeker[data-seek-motion='on'] .tsugi-dot-played,.tsugi-listening-spirit { transform:none; }
+  .tsugi-listening-spirit { transform:none; }
 }
 
 /* Queue actions use the existing row controls and player chrome. */
@@ -683,12 +682,20 @@
 .tsugi-listening-dock .oto-timeline > span:last-child { text-align:end; }
 /* Keep a thin continuous native seek line and thumb. The optional wave is a
    separate decorative stroke driven only by measured playback energy. */
-:is(.oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-motion='off'] .tsugi-dot-track { height:4px; border-radius:4px; background:currentColor; mask:none; -webkit-mask:none; }
-:is(.oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-motion='off'] .tsugi-dot-input { opacity:1; appearance:none; background:transparent; }
-:is(.oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-motion='off'] .tsugi-dot-input::-webkit-slider-runnable-track { height:4px; background:transparent; }
-:is(.oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-motion='off'] .tsugi-dot-input::-webkit-slider-thumb { appearance:none; width:12px; height:12px; margin-top:-4px; border:0; border-radius:50%; background:var(--tsugi-ink); }
-:is(.oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-motion='off'] .tsugi-dot-input::-moz-range-track { height:4px; background:transparent; }
-:is(.oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-motion='off'] .tsugi-dot-input::-moz-range-thumb { width:12px; height:12px; border:0; border-radius:50%; background:var(--tsugi-ink); }
+:is(.oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-motion] .tsugi-dot-track { height:2px; top:50%; transform:translateY(-50%); border-radius:4px; background:currentColor; mask:none; -webkit-mask:none; }
+:is(.oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-motion] .tsugi-dot-input { opacity:1; appearance:none; background:transparent; }
+:is(.oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-motion] .tsugi-dot-input::-webkit-slider-runnable-track { height:4px; background:transparent; }
+:is(.oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-motion] .tsugi-dot-input::-webkit-slider-thumb { appearance:none; width:12px; height:12px; margin-top:-4px; border:0; border-radius:50%; background:var(--tsugi-ink); }
+:is(.oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-motion] .tsugi-dot-input::-moz-range-track { height:4px; background:transparent; }
+:is(.oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-motion] .tsugi-dot-input::-moz-range-thumb { width:12px; height:12px; border:0; border-radius:50%; background:var(--tsugi-ink); }
+:is(.oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-motion='on'] .tsugi-dot-played {
+  height:12px; background:none; top:50%; transform:translateY(-50%);
+}
+.tsugi-seek-wave { display:block; width:100%; height:12px; overflow:visible; pointer-events:none; }
+@media(prefers-reduced-motion:reduce) {
+  :is(.oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-motion='on'] .tsugi-dot-played { height:2px; background:currentColor; }
+  .tsugi-seek-wave { display:none; }
+}
 
 /* Collection details are browsing content, not a player modal. Keep the
    shared rail and sole playback session available throughout the visit. */

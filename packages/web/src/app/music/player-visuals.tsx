@@ -1,12 +1,12 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { nativeMotionLevel, pcmMotionLevel, prepareMascot, readMascot, readPlayerVisuals, savePlayerVisuals,
+import { nativeMotionLevel, pcmMotionLevel, seekWavePath, prepareMascot, readMascot, readPlayerVisuals, savePlayerVisuals,
   writeMascot, type MascotRecord, type NativeMotionSample, type PlayerVisuals } from '@/lib/music/player-visuals';
 
 type MascotUrls = {image:string;poster:string};
 const VisualsContext = React.createContext<{prefs:PlayerVisuals;urls:MascotUrls|null}>({
-  prefs:{seekMotion:false,mascot:'off'},urls:null,
+  prefs:{seekMotion:true,mascot:'off'},urls:null,
 });
 export const PlayerVisualsProvider = VisualsContext.Provider;
 export function useVisuals() { return React.useContext(VisualsContext); }
@@ -37,10 +37,14 @@ export function usePlayerMotion(ref: React.RefObject<HTMLElement|null>, enabled:
     if (!root) return;
     const samples = analyser ? new Uint8Array(analyser.fftSize) : null;
     let frame = 0, last = -Infinity;
-    const paint = (level: number) => {
+    const paint = (level: number, phase = 0) => {
       const moving = level > .012;
       root.style.setProperty('--tsugi-audio-energy',moving ? level.toFixed(4) : '0');
       root.dataset.audioMotion = moving ? 'reactive' : 'still';
+      for (const path of root.querySelectorAll<SVGPathElement>('[data-ui="seek-wave"]')) {
+        const width = path.ownerSVGElement?.getBoundingClientRect().width ?? 0;
+        path.setAttribute('d', seekWavePath(width, moving ? level : 0, phase));
+      }
       for (const image of root.querySelectorAll<HTMLImageElement>('img[data-motion-art]')) {
         const next = moving ? image.dataset.motionArt : image.dataset.staticArt;
         if (next && image.getAttribute('src') !== next) image.setAttribute('src',next);
@@ -57,7 +61,7 @@ export function usePlayerMotion(ref: React.RefObject<HTMLElement|null>, enabled:
             level = pcmMotionLevel(samples);
           } else if (nativeMeter) level = nativeMotionLevel(nativeMeter.current,performance.now());
         }
-        paint(level);
+        paint(level, now / 220);
         last = now;
       }
       frame = requestAnimationFrame(tick);
