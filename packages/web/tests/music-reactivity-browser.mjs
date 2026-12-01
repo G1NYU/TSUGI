@@ -15,7 +15,9 @@ function fixture() {
   localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('music'));
   localStorage.setItem('tsugi-matrix-mode-v1',JSON.stringify('off'));
   // Exercise explicit opt-in independently of the plain reference default.
-  localStorage.setItem('tsugi-player-visuals-v1',JSON.stringify({seekMotion:true,mascot:'off'}));
+  // Init scripts also run on reload; never overwrite the custom mascot just saved.
+  if (localStorage.getItem('tsugi-player-visuals-v1') === null)
+    localStorage.setItem('tsugi-player-visuals-v1',JSON.stringify({seekMotion:true,mascot:'off'}));
   const host=window.aiostreamsApp, listeners=new Set(), subscribe=host.subscribe.bind(host);
   host.subscribe=listener=>{
     listeners.add(listener);
@@ -95,7 +97,9 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
     await state('.oto-mini-player','still');
     assert.equal(await page.evaluate(()=>document.querySelector('[data-ui="tsugi-audio-engine"]')?.paused),false);
 
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1'))),{seekMotion:true,mascot:'custom'},'custom mascot is saved before reload');
     await page.reload({waitUntil:'domcontentloaded'});
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1'))),{seekMotion:true,mascot:'custom'},'initialization preserves the saved custom mascot after reload');
     await music.getByRole('button',{name:'Music sources',exact:true}).click();
     await music.getByRole('button',{name:'Connect YouTube Music',exact:true}).click();
     await music.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Search',exact:true}).click();
