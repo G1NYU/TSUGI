@@ -317,11 +317,11 @@
 :root[data-host='desktop'] :is(.oto-player,.oto-workspace-player-settings) .tsugi-settings-sheet > :is(label,section,div.border-t) { border:0; border-radius:0; background:transparent; padding:20px 0; margin-bottom:18px; }
 :root[data-host='desktop'] :is(.oto-player,.oto-workspace-player-settings) .tsugi-settings-sheet .tsugi-menu-select { min-height:42px; border:0; border-radius:7px; padding:10px 12px; background:var(--tsugi-panel); }
 :root[data-host='desktop'] :is(.oto-player,.oto-workspace-player-settings) .tsugi-settings-sheet h3 { font-size:18px; }
-.oto-player .oto-eq-preview { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; padding:18px 0 22px; }
-.oto-player .oto-eq-preview > div { display:flex; align-items:center; flex-direction:column; gap:9px; }
-.oto-player .oto-eq-preview meter { width:100%; height:7px; accent-color:var(--tsugi-accent); }
-.oto-player .oto-eq-preview dt { color:var(--tsugi-muted); font-size:10px; }
-.oto-player .oto-eq-preview dd { font-size:12px; font-variant-numeric:tabular-nums; }
+:is(.oto-player,.oto-workspace-player-settings) .oto-eq-preview { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; padding:18px 0 22px; }
+:is(.oto-player,.oto-workspace-player-settings) .oto-eq-preview > div { display:flex; align-items:center; flex-direction:column; gap:9px; }
+:is(.oto-player,.oto-workspace-player-settings) .oto-eq-preview meter { width:100%; height:7px; accent-color:var(--tsugi-accent); }
+:is(.oto-player,.oto-workspace-player-settings) .oto-eq-preview dt { color:var(--tsugi-muted); font-size:10px; }
+:is(.oto-player,.oto-workspace-player-settings) .oto-eq-preview dd { font-size:12px; font-variant-numeric:tabular-nums; }
 
 @media(min-width:1800px) {
   :root[data-host='desktop'] .tsugi-oto .tsugi-music-shelf { grid-auto-columns:calc((100% - 120px) / 7); }
@@ -1012,7 +1012,7 @@
   display:flex; align-items:center; justify-content:space-between; gap:8px;
   padding:4px 156px 0 16px; min-width:0; pointer-events:none;
   background:color-mix(in srgb,var(--tsugi-canvas) 84%,transparent);
-  border-bottom:1px solid var(--oto-reference-divider);
+  box-shadow:inset 0 -1px 0 var(--oto-reference-divider);
 }
 :root[data-host='desktop'][data-platform='macos'] .tsugi-oto .oto-workspace-titlebar { padding-right:12px; padding-left:84px; }
 .oto-workspace-titlebar-left,.oto-workspace-shortcuts {

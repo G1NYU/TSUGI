@@ -329,7 +329,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
     </header>
   );
   const playerSettings = (
-    <PlayerSettings onClose={closeSettings}
+    <PlayerSettings onClose={closeSettings} importError={importError}
               stage={stageId} onStage={changeStage}
               importedName={importedTemplate?.name || (importedTemplate ? t`Imported Studio layout` : undefined)}
               audioProfile={p.audioProfile} onAudioProfile={p.onAudioProfile}
@@ -491,7 +491,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
                 <BrushSettings aria-hidden className="text-xl" />
               </button></div>
             </header>}
-            {importError && <p role="alert" className="mt-4 text-sm text-amber-200">{importError}</p>}
+            {!settingsOpen && importError && <p role="alert" className="mt-4 text-sm text-amber-200">{importError}</p>}
             {template ? (
               <div className="flex min-h-0 flex-1 flex-col items-center justify-center py-4">
                 <EclipseStudioStage p={p} template={template} palette={palette}

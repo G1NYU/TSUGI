@@ -9,7 +9,7 @@ import { GlobalAppearanceSettings } from '@/components/shell/global-settings';
 import { PlayerVisualSettings, type VisualSettingsState } from './player-visuals';
 
 export function PlayerSettings({
-  onClose, stage, onStage, importedName,
+  onClose, stage, onStage, importedName, importError,
   showHeader, onShowHeader, studioContained, onStudioContained, onImport, matrixMode, onMatrixMode,
   audioProfile, onAudioProfile, eqEnabled, eqAvailable, onEqEnabled, eqError, visualSettings,
   artworkAccentEnabled, onArtworkAccentEnabled,
@@ -18,6 +18,7 @@ export function PlayerSettings({
   stage: PlayerStageId;
   onStage(value: PlayerStageId): void;
   importedName?: string;
+  importError?: string;
   matrixMode: MatrixMode;
   onMatrixMode(value: MatrixMode): void;
   showHeader: boolean;
@@ -155,6 +156,7 @@ export function PlayerSettings({
           <input type="file" accept=".eclipseplayer,application/json" className="sr-only"
             onChange={onImport} />
         </label>
+        {importError && <p role="alert" className="mt-3 text-xs text-amber-200">{importError}</p>}
       </aside>
     </div>
   );

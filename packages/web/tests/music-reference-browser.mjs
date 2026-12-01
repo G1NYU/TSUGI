@@ -153,6 +153,12 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
     const windowButtons = await page.locator('[data-ui="window-controls"]').boundingBox();
     if(windowButtons)assert.ok(titleStrip.x+titleStrip.width<=windowButtons.x,'shortcut group does not cover native window buttons');
     assert.ok(titleStrip.y>=4 && titleStrip.height<=36,'shortcuts clear the native resize edge');
+    await page.setViewportSize({width:440,height:900});
+    const narrowStrip=await toolbar.boundingBox();
+    const narrowWindow=await page.locator('[data-ui="window-controls"]').boundingBox();
+    assert.ok(narrowStrip.x>=0&&narrowStrip.y>=4&&narrowStrip.x+narrowStrip.width<=440,'all shortcuts fit the narrow title strip');
+    if(narrowWindow)assert.ok(narrowStrip.x+narrowStrip.width<=narrowWindow.x,'narrow shortcuts do not cover window controls');
+    await page.setViewportSize(viewport);
     // Match real queue/order/favourites to the untouched reference renderer.
     await reference.evaluate(position=>{
       state.queueIds=tracks.map((_,i)=>i);state.queueAt=0;state.index=0;
@@ -195,7 +201,12 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
     assert.equal(await dock.locator('.tsugi-dot-seeker').getAttribute('data-seek-motion'),'off','reference starts with the continuous seek line');
     await capture('artist-now',browseSelectors,approvedBrowse);
     checkBrowse('artist-now');
-    await collection.locator('.tsugi-collection-release-grid').getByRole('button',{name:fixture.albums[0].name,exact:false}).click();
+    const albumButton = collection.locator('.tsugi-collection-release-grid').getByRole('button',{name:fixture.albums[0].name,exact:false});
+    await albumButton.click();
+    await collection.getByRole('heading',{name:fixture.albums[0].name,exact:true}).waitFor();
+    await music.getByRole('button',{name:'Back in Music',exact:true}).click();
+    await collection.getByRole('heading',{name:fixture.artist,exact:true}).waitFor();
+    await albumButton.click();
     await collection.getByRole('heading',{name:fixture.albums[0].name,exact:true}).waitFor();
     await reference.evaluate(()=>{state.browseView='album';state.browseAlbum=0;render()});
     for(const mode of ['Queue','Lyrics']){
