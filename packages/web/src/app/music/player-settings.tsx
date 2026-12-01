@@ -79,7 +79,7 @@ export function PlayerSettings({
           <select aria-label={t`Player layout`} value={stage}
             onChange={(event) => onStage(event.target.value as PlayerStageId)}
             className="tsugi-menu-select w-full">
-            <option value="default">{t`Default`}</option>
+            <option value="default">{t`Gallery`}</option>
             <option value="junction">{t`Junction`}</option>
             <option value="nocturne">{t`Nocturne`}</option>
             {importedName && <option value="imported">{importedName}</option>}

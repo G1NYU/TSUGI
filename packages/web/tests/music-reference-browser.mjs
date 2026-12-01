@@ -246,7 +246,12 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
     const expanded=music.getByRole('dialog',{name:'Now playing'});
     const actualExpanded={art:'.oto-reference-cover',title:'.oto-reference-meta .tsugi-track-title',composition:'.oto-reference-composition',header:'.oto-reference-hud'};
     for(const [layout,label,selector] of [['default','Gallery','.gallery'],['junction','Junction','.junction'],['nocturne','Nocturne','.nocturne']]){
-      await expanded.getByRole('button',{name:label,exact:true}).click();
+      assert.equal(await expanded.getByRole('navigation',{name:'Player layouts',exact:true}).count(),0,'the historical reference selector is intentionally superseded');
+      await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
+      const layoutSettings=expanded.getByRole('dialog',{name:'Player settings',exact:true});
+      await layoutSettings.getByRole('combobox',{name:'Player layout'}).selectOption(layout);
+      await layoutSettings.getByRole('button',{name:'Close',exact:true}).click();
+      await page.waitForFunction(value=>document.querySelector('.oto-player [data-ui="tsugi-junction"]')?.dataset.layout===value,layout);
       await reference.evaluate(layout=>{state.mini=false;state.mode=layout;state.panel=null;render()},layout);
       if(layout==='junction')await expanded.getByRole('button',{name:fixture.lyrics[2].line,exact:false}).waitFor();
       await capture(label.toLowerCase(),actualExpanded,{art:selector+' .cover',title:selector+' h1',composition:selector,header:'.bar'});

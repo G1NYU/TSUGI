@@ -492,7 +492,9 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     const chooseLayout = async layout => {
       await expanded.getByRole('button', { name: 'Player settings', exact: true }).click();
       const settings = expanded.getByRole('dialog', { name: 'Player settings' });
-      await settings.getByRole('combobox', { name: 'Player layout' }).selectOption(layout);
+      const picker = settings.getByRole('combobox', { name: 'Player layout' });
+      await picker.selectOption(layout);
+      assert.equal(await picker.inputValue(),layout,'settings reflects the selected layout');
       await settings.getByRole('button', { name: 'Close', exact: true }).click();
       await stage.locator('.tsugi-junction-art').waitFor();
       await page.waitForFunction(layout => document.querySelector('.oto-player [data-ui="tsugi-junction"]')?.dataset.layout === layout, layout);
@@ -500,13 +502,16 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     const activeAudio = await page.locator('[data-ui="tsugi-audio-engine"]').elementHandle();
     assert.ok(activeAudio, 'An active Eclipse audio element exists before changing layouts');
     const audioRequest = await activeAudio.getAttribute('data-audio-request');
-    const layoutNav = expanded.getByRole('navigation',{name:'Player layouts',exact:true});
+    assert.equal(await expanded.getByRole('navigation',{name:'Player layouts',exact:true}).count(),0,'no duplicate layout navigation in the listening header');
+    assert.equal(await expanded.getByRole('button',{name:'Player settings',exact:true}).count(),1,'one settings entry in the expanded player');
+    await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
+    const layoutSettings=expanded.getByRole('dialog',{name:'Player settings',exact:true});
+    assert.deepEqual(await layoutSettings.getByRole('combobox',{name:'Player layout'}).locator('option').allTextContents(),['Gallery','Junction','Nocturne'],'settings exposes all three native layouts');
+    await layoutSettings.getByRole('button',{name:'Close',exact:true}).click();
     for (const layout of ['default', 'junction', 'nocturne']) {
       const positionBefore = await activeAudio.evaluate(media => media.currentTime);
-      const layoutButton = layoutNav.getByRole('button',{name:{default:'Gallery',junction:'Junction',nocturne:'Nocturne'}[layout],exact:true});
-      await layoutButton.click();
-      await page.waitForFunction(layout => document.querySelector('.oto-player [data-ui="tsugi-junction"]')?.dataset.layout === layout, layout);
-      assert.equal(await layoutButton.getAttribute('aria-pressed'),'true','direct layout switch reflects the active composition');
+      await chooseLayout(layout);
+      assert.equal(await expanded.getByRole('navigation',{name:'Player layouts',exact:true}).count(),0,'layout switch does not restore the duplicate header selector');
       const backdrop = stage.locator('[data-ui="tsugi-album-backdrop"]');
       assert.equal(await backdrop.count(), 1, `${layout}: one artwork backdrop`);
       await page.waitForFunction(() => { const img = document.querySelector('[data-ui="tsugi-album-backdrop"] img'); return img?.complete && img.naturalWidth > 0; });

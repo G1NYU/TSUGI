@@ -1,5 +1,13 @@
 # TSUGI mandatory visual standard
 
+## Latest maintainer correction — shared desktop rail and extended heroes (2026-12-01)
+
+- All desktop `TsugiRail` consumers use the same Media sections icon-only grid: four equal columns at desktop widths, one at the compact breakpoint, identical button height, icon family, gaps and selection treatment. The shared wordmark is centered at the same top inset and size; the contextual section name is centered beneath it and omitted at compact widths. No Music-only brand/media geometry or alternate label. Distinct content, profile utilities, contextual navigation and intentional player clearance are preserved.
+- Gallery/Junction/Nocturne and imported Studio layout selection belongs in Player settings only. Remove the duplicate expanded-player header selector; leave the real audio, art, composition, transport, settings action and minimize action intact.
+- Watch Home uses common regular landscape widths and top-aligned art across Continue watching, Next episodes and both Popular shelves. Continue watching and Popular retain one larger lead of shared width; Next episodes stays a regular-card-only row.
+- A truly full-bleed streaming hero is an explicit exception to the opaque generic workspace title strip: art extends to the actual window top, with a translucent native-control scrim and safe interactive clearance. Do not blanket-hide the strip on ordinary pages or when the hero is disabled/hidden/inset. Preserve native window drag, resize and controls and the existing shared rail.
+- Latest explicit screenshot corrections supersede these specific historical HTML elements; do not modify the historical reference fixture to make comparisons pass. Verify actual integrated geometry and playback before packaging.
+
 **U8 pre-release directive (2026-12-01).** Original TSUGI music transport glyphs and unboxed play/pause, never a circular play/pause background. Follow U8.1–U8.8 in the roadmap. The user authorizes targeted glyph and motion refinement only; the approved Music HTML composition, album projection, artwork blur, layout geometry and playback semantics stay binding. Respect reduced motion, accessibility and existing native/CI gates. No stable publication until U8 and physical acceptance.
 
 ## Proactive visual identity and design maturity — 2026-12-01

@@ -1,5 +1,9 @@
 # TSUGI Music — approved HTML is the visual acceptance target
 
+## Latest approved exceptions — 2026-12-01
+
+The physical Windows feedback explicitly supersedes the reference's always-visible expanded-player layout selector and Music-specific sidebar switcher. Use the existing Player settings selector for Gallery, Junction, Nocturne and Studio; preserve all saved IDs and actual audio continuity. Use the shared centered TSUGI wordmark and Media sections icon grid from `TsugiRail`, with no Music-local override. The reference artifact stays immutable; all other approved compositions, U8 unboxed glyphs, artwork and blur remain binding. Compare the actual rendered application at matched sizes and record these intentional differences.
+
 Approved 2026-12-01 and explicitly reaffirmed after the first real dock screenshots. Original reference file: `tsugi-music-workspace-preview.html`, SHA-256 `970a134624b991ad2e32d13aa37c2faf56595b26901082d2ff83e7bd2694e3b3`. Reference images: `tsugi-workspace-artist.png`, `tsugi-workspace-album-queue.png`, `tsugi-workspace-album-lyrics.png`, `tsugi-workspace-focus-lyrics.png`, and the approved three native atmosphere previews. Use the actual HTML/CSS and its responsive states, not this summary as a replacement if the original is available. If unavailable, recover the original artifact before claiming parity. Generated sample content is not production data.
 
 ## Governing design

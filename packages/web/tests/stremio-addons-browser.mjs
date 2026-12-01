@@ -690,12 +690,20 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     assert.ok(await hero.evaluate(node=>{
       const r=node.getBoundingClientRect(),root=node.closest('.tsugi-direct-watch'),rail=root.querySelector('.tsugi-watch-shared-rail');
       const bounds=root.getBoundingClientRect(),side=rail.getBoundingClientRect();
-      return Math.abs(r.left-side.right)<=3&&Math.abs(r.right-(bounds.left+root.clientLeft+root.clientWidth))<=3&&r.top>=0;
-    }),'home feature reaches the rail and content edges');
+      const header=root.querySelector('.tsugi-watch-hub>header').getBoundingClientRect();
+      return Math.abs(r.left-side.right)<=3&&Math.abs(r.right-(bounds.left+root.clientLeft+root.clientWidth))<=3&&Math.abs(r.top)<=3&&header.top>=40&&parseFloat(getComputedStyle(root).borderTopWidth)===0;
+    }),'Home hero reaches the actual window top, rail and content edges while masthead controls clear native drag');
+    assert.equal(await watch.locator('[data-ui="tsugi-workspace-titlebar"]').isVisible(),false,'cinematic Home has no opaque generic titlebar');
     assert.equal(await board.locator('[data-ui="watch-catalogue-shelf"]>small').count(),0);
     async function assertWatchRailChrome(searchLabel, refreshLabel) {
       const rail=watch.locator('.tsugi-watch-shared-rail');
       const header=watch.locator('.tsugi-watch-hub>header');
+      assert.ok(await rail.evaluate(node=>{
+        const box=node.getBoundingClientRect(),mark=node.querySelector('.tsugi-rail-signature .tsugi-brand-wordmark').getBoundingClientRect(),media=node.querySelector('.tsugi-rail-media'),style=getComputedStyle(media);
+        return Math.abs(mark.left+mark.width/2-box.left-box.width/2)<=2&&mark.top>=40&&
+          style.display==='grid'&&style.gridTemplateColumns.split(' ').length===(innerWidth<=760?1:4)&&
+          [...media.querySelectorAll('button')].every(button=>Math.abs(button.getBoundingClientRect().height-34)<=1&&!button.querySelector('span')&&button.getAttribute('aria-label'));
+      }),'Watch uses the common centered wordmark and icon-only media switcher');
       const selected=rail.locator('[data-ui="watch-hub-navigation"] button[aria-current="page"]');
       await selected.waitFor();
       assert.equal(await selected.getAttribute('aria-pressed'),'true','active rail navigation retains selection semantics');
@@ -766,6 +774,8 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await film.waitFor();
     await customization.getByRole('checkbox',{name:'Cinematic hero',exact:true}).uncheck();
     await hero.waitFor({state:'detached'});
+    await watch.locator('[data-ui="tsugi-workspace-titlebar"]').waitFor({state:'visible'});
+    assert.ok(await watch.evaluate(root=>parseFloat(getComputedStyle(root).borderTopWidth)>=40),'disabling the cinematic hero restores normal window clearance');
     await customize.click();
     await watch.getByRole('button',{name:'Refresh catalogues',exact:true}).click();
     await seriesSpotlight.getByRole('button',{name:'Related fixture series',exact:true}).waitFor();
@@ -938,7 +948,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
         const c=close.getBoundingClientRect(),h=header.getBoundingClientRect(),b=copy.getBoundingClientRect();
         const hit=document.elementFromPoint(c.x+c.width/2,c.y+c.height/2);
         return {left:r.left,railRight:side.right,right:r.right,rootRight:bounds.left+root.clientLeft+root.clientWidth,
-          top:r.top,rootTop:bounds.top+root.clientTop,rootScroll:root.scrollTop,headerBottom:h.bottom,closeTop:c.top,closeBottom:c.bottom,
+          top:r.top,rootTop:bounds.top+root.clientTop,rootScroll:root.scrollTop,headerTop:h.top,headerBottom:h.bottom,strip:parseFloat(getComputedStyle(root).borderTopWidth),closeTop:c.top,closeBottom:c.bottom,
           copyTop:b.top,hit:hit?.outerHTML.slice(0,200),closeReachable:close.contains(hit),
           closeLeft:c.left,closeRight:c.right,closeInCopy:copy.contains(close),
           radius:getComputedStyle(node).borderRadius,blur:getComputedStyle(node.querySelector('.tsugi-watch-title-blur-layer img')).filter,backdropBlur:getComputedStyle(node.querySelector('.tsugi-watch-title-backdrop'),'::before').backdropFilter};
@@ -948,7 +958,8 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       assert.equal(layout.radius,'0px',label+' square full-bleed art');
       assert.ok(Math.abs(layout.left-layout.railRight)<=3,label+' hero begins at rail edge: '+JSON.stringify(layout));
       assert.ok(Math.abs(layout.right-layout.rootRight)<=3,label+' hero reaches right edge: '+JSON.stringify(layout));
-      assert.ok(Math.abs(layout.top-layout.rootTop)<=3,label+' hero begins beneath native title strip: '+JSON.stringify(layout));
+      assert.ok(Math.abs(layout.top)<=3&&layout.strip===0&&layout.headerTop>=40,label+' cinematic hero begins at actual window top, with masthead below the drag strip: '+JSON.stringify(layout));
+      assert.equal(await watch.locator('[data-ui="tsugi-workspace-titlebar"]').isVisible(),false,label+' detail artwork is not covered by the generic titlebar');
       assert.ok(layout.headerBottom<=layout.copyTop,label+' masthead and title copy remain separate: '+JSON.stringify(layout));
       assert.ok(layout.closeInCopy&&layout.closeLeft>=layout.left&&layout.closeRight<=layout.right+1&&layout.closeReachable,label+' close is reachable beside title actions: '+JSON.stringify(layout));
       assert.equal(layout.blur,'blur(12px)',label+' bottom blur is applied directly to the art');
@@ -1264,7 +1275,8 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     assert.ok(await narrowHero.evaluate(node=>{const r=node.getBoundingClientRect();return r.left>=0&&r.right<=window.innerWidth+1&&node.scrollWidth<=node.clientWidth+1;}),'narrow title hero does not overflow');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-detail-movie-narrow.png'),animations:'disabled'});
     await page.setViewportSize({width:1600,height:900});
-    assert.ok(await page.evaluate(()=>!!document.elementFromPoint(Math.floor(window.innerWidth/2),20)?.closest('[data-page="direct-watch"]')),'Watch scroll region preserves its opaque window strip');
+    assert.ok(await watch.evaluate(root=>parseFloat(getComputedStyle(root).borderTopWidth)===0),'restoring the wide cinematic detail restores the artwork overlap');
+    assert.equal(await watch.locator('[data-ui="tsugi-workspace-titlebar"]').isVisible(),false,'detail keeps the full-bleed exception after resizing');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-movie-details.png'),animations:'disabled'});
     assert.equal(await groups.count(),0);
     const availability=item.locator('[data-ui="watch-availability"]');
@@ -1454,8 +1466,9 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await player.hover();
     await player.getByRole('button',{name:'Back',exact:true}).click();
     await player.waitFor({state:'detached'});
-    assert.ok(await watch.evaluate(root=>parseFloat(getComputedStyle(root).borderTopWidth)>=40),'opaque browsing strip restored after playback');
-    console.log('PASS: direct player fills windowed/fullscreen viewport without opaque top strip; browsing chrome returns.');
+    assert.ok(await watch.evaluate(root=>parseFloat(getComputedStyle(root).borderTopWidth)===0),'returning to cinematic details restores the hero exception');
+    assert.equal(await watch.locator('[data-ui="tsugi-workspace-titlebar"]').isVisible(),false,'return to the visible cinematic title does not cover artwork');
+    console.log('PASS: direct player fills windowed/fullscreen viewport without opaque top strip; cinematic browsing exception returns.');
     await watch.getByRole('button',{name:'Close title',exact:true}).click();
     const resumedCard=board.locator('[data-ui="watch-continue-shelf"] [data-ui="wide-card"]').filter({hasText:'Fixture cinema film'});
     await resumedCard.waitFor();
@@ -1497,7 +1510,25 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     assert.equal(await nextShelf.locator('[data-ui="wide-card"]').count(),2,'no movies, fabricated finale successor or duplicate title');
     const previousEpisode=board.locator('[data-ui="watch-continue-shelf"] [data-ui="wide-card"]').filter({hasText:'Fixture anime series'});
     await previousEpisode.locator('[data-ui="wide-card-time"]').filter({hasText:'2 min left'}).waitFor();
-    assert.ok(await nextShelf.evaluate(node=>Array.from(node.querySelectorAll('[data-ui="wide-card-image"]')).every(card=>card.getBoundingClientRect().width<=209)),'secondary shelf uses compact, equal landscape cards');
+    const alignedHomeShelves=async()=>{
+      await nextShelf.evaluate(async node=>{await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));});
+      const rows=await board.evaluate(root=>[...root.querySelectorAll('[data-home-resume],[data-home-spotlight],.tsugi-home-next-episodes')].map(row=>{
+        const slides=[...row.querySelectorAll('[data-ui="media-row-item"]')].filter(el=>el.querySelector('[data-ui="wide-card-image"],[data-ui="poster-card-image"]'));
+        return {kind:row.matches('.tsugi-home-next-episodes')?'next':row.matches('[data-home-resume]')?'resume':row.getAttribute('data-home-spotlight'),
+          left:row.getBoundingClientRect().left,slides:slides.map(slide=>{const box=slide.getBoundingClientRect(),art=slide.querySelector('[data-ui="wide-card-image"],[data-ui="poster-card-image"]').getBoundingClientRect();return {width:box.width,top:art.top,artWidth:art.width,artHeight:art.height};})};
+      }));
+      const next=rows.find(row=>row.kind==='next'),reference=next.slides[0];
+      assert.ok(rows.some(row=>row.kind==='resume'&&row.slides.length>=2)&&rows.some(row=>row.kind==='movie'&&row.slides.length>=2),'fixture includes both kinds of lead shelf');
+      for(const row of rows.filter(row=>row.slides.length)){
+        const first=row.slides[0],regular=row.kind==='next'?row.slides:row.slides.slice(1);
+        assert.ok(Math.abs(row.left-next.left)<=2,row.kind+' shares shelf gutter');
+        assert.ok(regular.every(card=>Math.abs(card.width-reference.width)<=2&&Math.abs(card.top-first.top)<=2),row.kind+' regular card width and artwork top align: '+JSON.stringify(rows));
+        if(row.kind!=='next')assert.ok(first.width>reference.width*1.1,row.kind+' retains a larger lead card');
+      }
+      const leads=rows.filter(row=>row.kind!=='next'&&row.slides.length).map(row=>row.slides[0].width);
+      assert.ok(leads.every(width=>Math.abs(width-leads[0])<=2),'lead cards use the same size');
+    };
+    await alignedHomeShelves();
     assert.ok(await nextShelf.evaluate(node=>node.previousElementSibling?.matches('[data-ui="watch-continue-shelf"]')),'default next-episode shelf follows Continue watching');
     const passiveCalls=await page.evaluate(start=>window.__stremioFixture.calls.slice(start).filter(call=>call.kind==='profile-request'),nextSeed.calls);
     assert.ok(passiveCalls.some(call=>call.profileId===nextSeed.profileId&&call.action.kind==='browse-metadata'&&call.action.itemId==='tt90002'));
@@ -1507,6 +1538,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await page.setViewportSize({width:720,height:900});
     await nextShelf.scrollIntoViewIfNeeded();
     assert.ok(await nextShelf.evaluate(node=>node.getBoundingClientRect().right<=window.innerWidth+1&&node.scrollWidth<=node.clientWidth+2),'compact shelf stays inside the window');
+    await alignedHomeShelves();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-home-next-episodes-compact.png'),animations:'disabled'});
     await page.setViewportSize({width:1600,height:900});
     await homeFilters.getByRole('button',{name:'Movies',exact:true}).click();
@@ -2050,6 +2082,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       return {heroTop:h.top,stripBottom:bounds.top+root.clientTop,headerTop:top.top,headerBottom:top.bottom,navTop:n.top,navBottom:n.bottom,copyTop:copy.top,headerBackground:getComputedStyle(header).backgroundColor,heroBottom:h.bottom};
     });
     assert.ok(Math.abs(extendedHero.heroTop)<=2&&extendedHero.headerTop>=40&&extendedHero.heroTop<=extendedHero.headerTop&&extendedHero.headerBottom<=extendedHero.navTop+1&&extendedHero.copyTop>=extendedHero.navBottom&&extendedHero.heroBottom>extendedHero.copyTop&&extendedHero.headerBackground==='rgba(0, 0, 0, 0)','Anime overview artwork reaches the actual window top and extends behind both sharp, non-overlapping chrome rows: '+JSON.stringify(extendedHero));
+    assert.equal(await watch.locator('[data-ui="tsugi-workspace-titlebar"]').isVisible(),false,'Anime Overview also keeps the full-bleed exception');
     assert.ok(await animeSections.evaluate(node=>{const bar=node.getBoundingClientRect(),rail=document.querySelector('.tsugi-watch-shared-rail')?.getBoundingClientRect(),root=node.closest('.tsugi-direct-watch');return !!rail&&!!root&&Math.abs(bar.left-rail.right)<=2&&Math.abs(bar.right-(root.getBoundingClientRect().left+root.clientWidth))<=2;}),'Anime navigation reaches both workspace edges');
     assert.ok(await animeSections.locator('.tsugi-anime-nav-tabs button[aria-current="page"]').evaluate(node=>{const s=getComputedStyle(node);return s.borderBottomWidth==='0px'&&s.boxShadow==='none';}),'Anime section selection has no accent stripe or underline');
     await publicPoster.click({button:'right'});

@@ -496,11 +496,6 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
                 <button type="button" className={buttonClass} aria-label={t`Minimise player`} onClick={() => changeExpanded(false)}><FiChevronDown aria-hidden className="text-xl" /></button>
                 {showHeader && <span className="oto-player-context"><Trans>Now playing</Trans></span>}
               </div>
-              <nav className="oto-reference-layouts" aria-label={t`Player layouts`}>
-                <button type="button" aria-pressed={stageId === 'default'} onClick={() => changeStage('default')}><Trans>Gallery</Trans></button>
-                <button type="button" aria-pressed={stageId === 'junction'} onClick={() => changeStage('junction')}><Trans>Junction</Trans></button>
-                <button type="button" aria-pressed={stageId === 'nocturne'} onClick={() => changeStage('nocturne')}><Trans>Nocturne</Trans></button>
-              </nav>
               <div className="oto-reference-hud-right">
                 <TsugiBrand className="oto-reference-brand" />
                 {p.canDownload && <button type="button" className={buttonClass} aria-label={t`Download track`} title={t`Download track`} onClick={() => setDownloadTrack({id:track.id,title:track.title})}><BrushDownload aria-hidden className="text-xl" /></button>}

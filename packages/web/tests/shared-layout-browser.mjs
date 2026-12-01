@@ -131,6 +131,17 @@ async function assertRailGeometry(page, scope, area) {
   assert.ok(await rail.locator('.tsugi-rail-label').count()>=2,`${area}: navigation has meaningful groups`);
   assert.ok(await rail.locator('.tsugi-rail-label').evaluateAll(nodes=>innerWidth<=760||nodes.filter(node=>node.getClientRects().length).every(node=>{const s=getComputedStyle(node);return s.textTransform==='none'&&parseFloat(s.fontSize)>=11&&Number(s.fontWeight)===500;})),`${area}: expanded rail group labels retain readable sentence-case medium typography`);
   const media = rail.locator('.tsugi-rail-media');
+  assert.equal(await rail.locator('.tsugi-rail-bottom > .tsugi-rail-label').textContent(),'Media sections',area+': uniform switcher label');
+  assert.ok(await rail.evaluate(node=>{
+    const box=node.getBoundingClientRect(),mark=node.querySelector('.tsugi-rail-signature .tsugi-brand-wordmark').getBoundingClientRect();
+    const nav=node.querySelector('.tsugi-rail-media'),style=getComputedStyle(nav);
+    const buttons=[...nav.querySelectorAll('button')],sizes=buttons.map(button=>button.getBoundingClientRect());
+    return Math.abs(mark.left+mark.width/2-box.left-box.width/2)<=2&&mark.top>=40&&
+      Math.abs(mark.width-(innerWidth<=760?40:66))<=1&&
+      style.display==='grid'&&style.gridTemplateColumns.split(' ').length===(innerWidth<=760?1:4)&&
+      buttons.every((button,i)=>!button.querySelector('span')&&!!button.getAttribute('aria-label')&&
+        Math.abs(sizes[i].height-34)<=1&&Math.abs(sizes[i].width-sizes[0].width)<=1);
+  }),area+': centered shared wordmark and identical compact icon-only media controls');
   const buttons = media.getByRole('button');
   assert.equal(await media.locator('[aria-current="page"]').getAttribute('aria-label'), area, `${area}: current media remains clear`);
   for (const button of await buttons.all()) {
@@ -258,10 +269,20 @@ async function verifySharedPaletteBrowser(page, screenshotDir) {
   assert.ok(await page.evaluate(async () => (await document.fonts.load('500 14px Interface', 'App settings')).some(face => face.family === 'Interface' && face.status === 'loaded')), 'the settings Interface face is actually loaded');
   await closeSettings();
   const railReference = await rail.evaluate(node => getComputedStyle(node).backgroundColor);
+  const chromeSignature=rail=>rail.evaluate(node=>{
+    const outer=node.getBoundingClientRect(),brand=node.querySelector('.tsugi-rail-signature .tsugi-brand-wordmark').getBoundingClientRect();
+    const nav=node.querySelector('.tsugi-rail-media'),button=nav.querySelector('button'),icon=button.querySelector('svg');
+    const ns=getComputedStyle(nav),bs=getComputedStyle(button),is=getComputedStyle(icon);
+    return {wordmark:[Math.round(brand.left-outer.left),Math.round(brand.top-outer.top),Math.round(brand.width),Math.round(brand.height)],
+      nav:[ns.display,ns.gridTemplateColumns.split(' ').length,ns.gap,ns.padding],
+      button:[bs.height,bs.padding,bs.borderRadius,bs.justifyContent,is.width,is.height]};
+  });
+  const railChromeReference=await chromeSignature(rail);
   for (const [area, route] of [['Read', 'read'], ['Vault', 'vault'], ['Music', 'music']]) {
     await rail.getByRole('button', { name: area, exact: true }).click();
     rail = await assertRailGeometry(page, page.locator('[data-page="' + route + '"]'), area);
     assert.equal(await rail.evaluate(node => getComputedStyle(node).backgroundColor), railReference, area + ': shared rail material');
+    assert.deepEqual(await chromeSignature(rail),railChromeReference,area+': same media switcher and wordmark geometry as Music');
     await openSettings(rail);
     assert.deepEqual(await signature(), reference, area + ': equivalent settings field and dialog styling');
     assert.deepEqual(await page.evaluate(() => [document.documentElement.dataset.tsugiTheme, document.documentElement.dataset.tsugiAccent]), [alternate[0], alternate[3]], area + ': palette and accent survive navigation');

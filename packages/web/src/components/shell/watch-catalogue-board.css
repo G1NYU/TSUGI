@@ -168,8 +168,8 @@
 
 /* Fade the cinematic hero into the actual page canvas, not a framed card. */
 .tsugi-watch-board .tsugi-watch-featured{background:var(--tsugi-canvas)}
-.tsugi-watch-board .tsugi-watch-featured-art::after{background:linear-gradient(180deg,var(--tsugi-canvas) 0%,color-mix(in srgb,var(--tsugi-canvas) 48%,transparent) 18%,transparent 45%),linear-gradient(0deg,var(--tsugi-canvas),transparent 55%),linear-gradient(90deg,var(--tsugi-canvas),color-mix(in srgb,var(--tsugi-canvas) 62%,transparent) 40%,transparent 90%)}
-[dir='rtl'] .tsugi-watch-board .tsugi-watch-featured-art::after{background:linear-gradient(180deg,var(--tsugi-canvas) 0%,color-mix(in srgb,var(--tsugi-canvas) 48%,transparent) 18%,transparent 45%),linear-gradient(0deg,var(--tsugi-canvas),transparent 55%),linear-gradient(270deg,var(--tsugi-canvas),color-mix(in srgb,var(--tsugi-canvas) 62%,transparent) 40%,transparent 90%)}
+.tsugi-watch-board .tsugi-watch-featured-art::after{background:linear-gradient(180deg,var(--tsugi-watch-hero-top-shade,var(--tsugi-canvas)) 0%,color-mix(in srgb,var(--tsugi-canvas) 48%,transparent) 18%,transparent 45%),linear-gradient(0deg,var(--tsugi-canvas),transparent 55%),linear-gradient(90deg,var(--tsugi-canvas),color-mix(in srgb,var(--tsugi-canvas) 62%,transparent) 40%,transparent 90%)}
+[dir='rtl'] .tsugi-watch-board .tsugi-watch-featured-art::after{background:linear-gradient(180deg,var(--tsugi-watch-hero-top-shade,var(--tsugi-canvas)) 0%,color-mix(in srgb,var(--tsugi-canvas) 48%,transparent) 18%,transparent 45%),linear-gradient(0deg,var(--tsugi-canvas),transparent 55%),linear-gradient(270deg,var(--tsugi-canvas),color-mix(in srgb,var(--tsugi-canvas) 62%,transparent) 40%,transparent 90%)}
 
 
 /* Latest maintainer reference: compact filled Watch selections.
@@ -309,7 +309,7 @@
 /* Movies Home reference: cinematic, quiet, and driven by real catalogue data.
  * Keep search and profile actions in the existing rail. Scope the larger
  * resume lead and source captions to Home rather than changing shared cards. */
-.tsugi-watch-board[data-watch-home]{gap:clamp(22px,2.5vw,36px)}
+.tsugi-watch-board[data-watch-home]{gap:clamp(22px,2.5vw,36px);--tsugi-home-card-width:clamp(215px,20vw,300px);--tsugi-home-lead-width:clamp(300px,31vw,460px)}
 .tsugi-home-featured{gap:14px}
 .tsugi-home-featured .tsugi-watch-featured-copy{max-width:min(530px,100%);gap:12px}
 .tsugi-home-featured .tsugi-watch-featured-copy>p{max-width:52ch;font-size:14px;line-height:1.55;color:var(--tsugi-ink);opacity:.88}
@@ -331,16 +331,16 @@
 .tsugi-home-source{display:inline-block;vertical-align:middle;margin-inline-start:9px;max-width:13ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;font-weight:650;letter-spacing:0;line-height:1.4;padding:3px 6px;border-radius:3px;background:color-mix(in srgb,var(--tsugi-surface) 87%,var(--tsugi-ink) 13%);color:var(--tsugi-muted)}
 .tsugi-watch-board [data-home-catalogue] [data-ui='media-row-item']{flex-basis:clamp(145px,12vw,194px)}
 .tsugi-watch-board [data-home-catalogue] [data-ui='poster-card'] [data-focus-frame]{border-radius:6px}
-.tsugi-watch-board [data-home-resume] [data-ui='media-row-item']{flex-basis:clamp(215px,20vw,300px);max-width:100%;align-self:flex-start}
-.tsugi-watch-board [data-home-resume] [data-ui='media-row-item']:first-child{flex-basis:clamp(300px,31vw,460px)}
-.tsugi-watch-board [data-home-resume] [data-ui='wide-card-image']{border-radius:6px}
+.tsugi-watch-board[data-watch-home] :is([data-home-resume],[data-home-spotlight],.tsugi-home-next-episodes) [data-ui='media-row-item']{flex-basis:var(--tsugi-home-card-width);max-width:100%;align-self:flex-start}
+.tsugi-watch-board[data-watch-home] :is([data-home-resume],[data-home-spotlight]) [data-ui='media-row-item']:first-child{flex-basis:var(--tsugi-home-lead-width)}
+.tsugi-watch-board[data-watch-home] :is([data-home-resume],.tsugi-home-next-episodes) [data-ui='wide-card-image']{border-radius:6px}
 .tsugi-home-resume-lead [data-ui='wide-card-image']::after{content:'';position:absolute;inset:0;background:linear-gradient(0deg,#08090be8 0%,#08090b80 27%,transparent 70%);pointer-events:none}
 .tsugi-home-resume-lead [data-ui='wide-card-text']{position:absolute;inset:auto 14px 18px;z-index:3;pointer-events:none;color:#fff}
 .tsugi-home-resume-lead [data-ui='wide-card-title']{font-size:clamp(17px,1.7vw,24px)!important;font-weight:700!important;line-height:1.18}
 .tsugi-home-resume-lead [data-ui='wide-card-subtitle']{color:#e4e2e2!important;font-size:12px!important}
 .tsugi-home-resume-lead [data-ui='wide-card-play']{z-index:1;background:transparent}
 .tsugi-home-resume-lead [data-ui='progress-bar']{z-index:2}
-@media(max-width:760px){.tsugi-watch-board[data-watch-home]{gap:24px}.tsugi-home-featured .tsugi-watch-featured-copy{max-width:100%}.tsugi-watch-board [data-home-resume] [data-ui='media-row-item']:first-child{flex-basis:min(86%,340px)}.tsugi-watch-board [data-home-resume] [data-ui='media-row-item']{flex-basis:clamp(190px,42vw,260px)}.tsugi-home-featured .tsugi-watch-featured-nav{align-self:flex-start}.tsugi-home-featured .tsugi-watch-featured-pips>button{min-width:23px}.tsugi-home-source{max-width:10ch}}
+@media(max-width:760px){.tsugi-watch-board[data-watch-home]{gap:24px;--tsugi-home-card-width:clamp(190px,42vw,260px);--tsugi-home-lead-width:min(86%,340px)}.tsugi-home-featured .tsugi-watch-featured-copy{max-width:100%}.tsugi-home-featured .tsugi-watch-featured-nav{align-self:flex-start}.tsugi-home-featured .tsugi-watch-featured-pips>button{min-width:23px}.tsugi-home-source{max-width:10ch}}
 
 /* Independent TMDB Home spotlights: one landscape lead and compact neighbours.
  * Regular provider posters retain their own geometry and ordering. */
@@ -354,8 +354,6 @@
 .tsugi-home-customization>button{justify-self:start}
 .tsugi-home-spotlight-error{display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:var(--tsugi-muted)}
 .tsugi-home-spotlight-error h3{font-size:18px;font-weight:650;color:var(--tsugi-ink)}
-.tsugi-watch-board [data-home-spotlight] [data-ui='media-row-item']{flex-basis:clamp(200px,21vw,305px);max-width:100%;align-self:center}
-.tsugi-watch-board [data-home-spotlight] [data-ui='media-row-item']:first-child{flex-basis:clamp(330px,37vw,535px)}
 .tsugi-home-spotlight [data-ui='poster-card']{position:relative}
 .tsugi-home-spotlight [data-ui='poster-card-image']{border-radius:6px}
 .tsugi-home-spotlight [data-ui='poster-card-image']::after{content:'';position:absolute;inset:0;background:linear-gradient(0deg,#08090bdc,transparent 58%);pointer-events:none}
@@ -363,7 +361,7 @@
 .tsugi-home-spotlight [data-ui='poster-card-title']{font-size:clamp(16px,1.4vw,20px)!important;font-weight:700!important;line-height:1.2}
 .tsugi-home-spotlight [data-ui='media-row-item']:first-child [data-ui='poster-card-title']{font-size:clamp(20px,2vw,29px)!important}
 .tsugi-home-spotlight [data-ui='poster-card-subtitle']{color:#e4e2e2!important;font-size:12px!important}
-@media(max-width:760px){.tsugi-watch-board [data-home-spotlight] [data-ui='media-row-item']{flex-basis:min(70%,260px)}.tsugi-watch-board [data-home-spotlight] [data-ui='media-row-item']:first-child{flex-basis:min(86%,340px)}.tsugi-home-customization-actions{margin-inline-start:auto}}
+@media(max-width:760px){.tsugi-home-customization-actions{margin-inline-start:auto}}
 
 /* Pagination is an auxiliary text action, subordinate to the row title and arrows. */
 .tsugi-watch-board .tsugi-watch-page-action{font-size:12px;min-height:30px;padding:4px 7px;border-radius:4px;background:transparent;border:0;box-shadow:none;white-space:nowrap}
@@ -399,10 +397,3 @@
 .tsugi-featured-autoplay:is(:hover,[aria-pressed='true']){color:var(--tsugi-accent)}
 .tsugi-featured-autoplay:focus-visible{outline:2px solid var(--tsugi-focus);outline-offset:2px}
 
-/* Secondary history shelf: equal, compact landscape cards with the normal
- * media-row arrows, artwork fallback, keyboard focus and palette. No lead
- * card or additional chrome; omit the shelf entirely when it has no rows. */
-.tsugi-watch-board .tsugi-home-next-episodes [data-ui='media-row-item']{flex-basis:clamp(168px,14vw,208px);max-width:100%;align-self:flex-start}
-.tsugi-watch-board .tsugi-home-next-episodes [data-ui='wide-card-image']{border-radius:6px}
-.tsugi-watch-board .tsugi-home-next-episodes [data-ui='wide-card-title']{font-size:14px;line-height:20px}
-.tsugi-watch-board .tsugi-home-next-episodes [data-ui='wide-card-subtitle']{font-size:12px;line-height:16px}

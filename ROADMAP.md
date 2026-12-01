@@ -1,3 +1,13 @@
+## U9 — Post-installer visual corrections (maintainer screenshots, 2026-12-01)
+
+- [ ] U9.1 — Settings-only Gallery/Junction/Nocturne/Studio selection; remove duplicate expanded-player header selector and preserve active playback.
+- [ ] U9.2 — One shared Media sections grid, centered wordmark and context, no Music-specific switcher or brand override; compare Watch, Anime, AIO, Music, Reader/Books/Stories and Vault.
+- [ ] U9.3 — Align Home resume/Next episodes/Popular shelves using common regular and lead widths, top-aligned art, same gutters; Next episodes has no oversized lead.
+- [ ] U9.4 — Restore visible extended streaming hero exception to opaque titlebar, retain normal strip for non-hero pages and native control clearance.
+- [ ] U9.5 — Integrated source/browser/native gate, actual rendered comparison and corrected cumulative installer. No public release before acceptance.
+
+**Candidate:** U9.1–4 source and regression assertions prepared against dc6e76e. Full integrated CI and actual visual review remain outstanding.
+
 ## U — Approved Unslop redesign (2026-12-01)
 
 ## U7 — Proactive visual identity and design maturity (maintainer priority)
@@ -35,8 +45,8 @@ New, high-priority continuing quality milestone after the current v0.1.4 visual 
 
 ## F — Community follow-up: compact Next episodes (pre-installer)
 
-- [ ] Add independent compact Watch Home Next episodes shelf below Continue watching, with profile-local hide/reorder, exact metadata, credits-end and completed eligibility, no fabricated successor or progress mutation, existing stream selection, responsive geometry and keyboard. Source implemented; 39 isolated decision/layout checks passed. Cumulative actual browser/installer gate and visual review pending.
-- [ ] Package the cumulative U8 + Next episodes candidate using existing gated workflow; verify portable ZIP, installed app for current/all users, artifact identity and setup checksum. Physical Windows test by maintainer and explicit publication remain separate.
+- [x] Add independent Watch Home Next episodes shelf below Continue watching. Source, exact metadata/credits eligibility, profile customization, keyboard and integrated browser checks passed on dc6e76e; post-installer geometry refinements tracked below.
+- [x] Package cumulative U8 + Next episodes candidate: [46704265124](https://github.com/G1NYU/TSUGI/actions/runs/46704265124) passed all required jobs, portable integrity and both installer scopes. Physical feedback requires the next visual correction gate; publication remains held.
 
 ## 2026-12-01 — U7 palette override repair and U8 approval
 

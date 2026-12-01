@@ -39,24 +39,24 @@
 :root[data-host='desktop'] .tsugi-direct-watch :is(button,input,select,textarea){font-family:var(--tsugi-font);}
 
 /* The home masthead overlays the full-bleed featured artwork, but the native
- * drag/title-bar strip and fixed media rail keep their existing hit areas. */
+ * native drag/buttons retain their existing hit areas over the artwork. */
 @media(min-width:1024px){
   :root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-hub[data-watch-pane='home']:has(.tsugi-watch-board:not([hidden]) .tsugi-watch-featured)>header{grid-row:1;z-index:2;align-self:start}
   :root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-hub[data-watch-pane='home']:has(.tsugi-watch-board:not([hidden]) .tsugi-watch-featured)>.tsugi-watch-content{grid-row:1}
-  :root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-hub[data-watch-pane='home'] .tsugi-watch-board:not([hidden]) .tsugi-watch-featured{margin-inline:calc(-32px - var(--tsugi-page-gap,24px)) -32px;margin-block-start:-24px;padding-inline:calc(32px + var(--tsugi-page-gap,24px)) 32px;padding-block-start:clamp(84px,9vw,126px);border-radius:0;min-height:clamp(420px,44vw,640px)}
+  :root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-hub[data-watch-pane='home'] .tsugi-watch-board:not([hidden]) .tsugi-watch-featured{margin-inline:calc(-32px - var(--tsugi-page-gap,24px)) -32px;margin-block-start:calc(-24px - var(--tsugi-watch-hero-overlap,0px));padding-inline:calc(32px + var(--tsugi-page-gap,24px)) 32px;padding-block-start:calc(clamp(84px,9vw,126px) + var(--tsugi-watch-hero-overlap,0px));border-radius:0;min-height:calc(clamp(420px,44vw,640px) + var(--tsugi-watch-hero-overlap,0px))}
 }
 
 /* One cinematic detail layout for movies, series, anime and every browse
- * entry point. Reuse the Home gutters; the native title strip remains opaque. */
+ * entry point. Reuse the Home gutters and the same conditional hero overlap. */
 @media(min-width:1024px){
   :root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-hub:has(>.tsugi-watch-content .tsugi-watch-detail .tsugi-watch-title-hero[data-has-backdrop])>header{grid-row:1;z-index:2;align-self:start}
   :root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-hub:has(>.tsugi-watch-content .tsugi-watch-detail .tsugi-watch-title-hero[data-has-backdrop])>.tsugi-watch-content{grid-row:1}
   :root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-detail .tsugi-watch-title-hero[data-has-backdrop]{
     /* The detail stack adds a measured 20px above the hero. Extend only the
      * artwork upward, leaving the masthead and the lower metadata baseline. */
-    margin-inline:calc(-32px - var(--tsugi-page-gap,24px)) -32px;margin-block-start:-44px;
-    padding-inline:calc(32px + var(--tsugi-page-gap,24px)) 32px;padding-block-start:calc(clamp(180px,17vw,240px) + 20px);
-    padding-block-end:36px;border-radius:0;min-height:calc(clamp(460px,44vw,660px) + 20px);
+    margin-inline:calc(-32px - var(--tsugi-page-gap,24px)) -32px;margin-block-start:calc(-44px - var(--tsugi-watch-hero-overlap,0px));
+    padding-inline:calc(32px + var(--tsugi-page-gap,24px)) 32px;padding-block-start:calc(clamp(180px,17vw,240px) + 20px + var(--tsugi-watch-hero-overlap,0px));
+    padding-block-end:36px;border-radius:0;min-height:calc(clamp(460px,44vw,660px) + 20px + var(--tsugi-watch-hero-overlap,0px));
   }
   :root[data-host='desktop'] .tsugi-direct-watch .tsugi-anime-hub:not([hidden]) .tsugi-anime-hero{
     margin-inline:calc(-32px - var(--tsugi-page-gap,24px)) -32px;border-radius:0;
@@ -72,9 +72,9 @@
 .tsugi-watch-title-blur-layer{z-index:1;mask-image:linear-gradient(transparent 55%,#000 96%);overflow:hidden}
 .tsugi-watch-title-blur-layer img{filter:blur(12px);scale:1.04}
 .tsugi-direct-watch .tsugi-watch-detail .tsugi-watch-title-backdrop::after{
-  z-index:2;background:linear-gradient(180deg,var(--tsugi-canvas) 0%,color-mix(in srgb,var(--tsugi-canvas) 60%,transparent) 17%,transparent 45%),linear-gradient(0deg,var(--tsugi-canvas) 0%,transparent 64%),linear-gradient(90deg,var(--tsugi-canvas),color-mix(in srgb,var(--tsugi-canvas) 70%,transparent) 28%,transparent 95%)
+  z-index:2;background:linear-gradient(180deg,var(--tsugi-watch-hero-top-shade,var(--tsugi-canvas)) 0%,color-mix(in srgb,var(--tsugi-canvas) 60%,transparent) 17%,transparent 45%),linear-gradient(0deg,var(--tsugi-canvas) 0%,transparent 64%),linear-gradient(90deg,var(--tsugi-canvas),color-mix(in srgb,var(--tsugi-canvas) 70%,transparent) 28%,transparent 95%)
 }
-[dir='rtl'] .tsugi-direct-watch .tsugi-watch-detail .tsugi-watch-title-backdrop::after{background:linear-gradient(180deg,var(--tsugi-canvas) 0%,color-mix(in srgb,var(--tsugi-canvas) 60%,transparent) 17%,transparent 45%),linear-gradient(0deg,var(--tsugi-canvas) 0%,transparent 64%),linear-gradient(270deg,var(--tsugi-canvas),color-mix(in srgb,var(--tsugi-canvas) 70%,transparent) 28%,transparent 95%)}
+[dir='rtl'] .tsugi-direct-watch .tsugi-watch-detail .tsugi-watch-title-backdrop::after{background:linear-gradient(180deg,var(--tsugi-watch-hero-top-shade,var(--tsugi-canvas)) 0%,color-mix(in srgb,var(--tsugi-canvas) 60%,transparent) 17%,transparent 45%),linear-gradient(0deg,var(--tsugi-canvas) 0%,transparent 64%),linear-gradient(270deg,var(--tsugi-canvas),color-mix(in srgb,var(--tsugi-canvas) 70%,transparent) 28%,transparent 95%)}
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-anime-hero::before{background:linear-gradient(0deg,var(--tsugi-canvas),transparent 60%),linear-gradient(90deg,color-mix(in srgb,var(--tsugi-canvas) 92%,transparent),transparent)}
 
 /* Fit the profile chooser below native chrome and its own back header. Keep
@@ -228,3 +228,26 @@
   border-block-start:0;padding:0;scroll-padding-block-start:40px;
 }
 :root[data-host='desktop'] .tsugi-direct-watch:has(>div:not([hidden])>.tsugi-required-setup)>div>header:first-child{display:none}
+
+/* Cinematic streaming pages are the exception to the opaque workspace bar.
+ * The former strip is part of the hero, not an extra row: retain the
+ * masthead and content baselines, extend only the artwork, and keep the
+ * native drag/resize/buttons above a non-interactive translucent scrim.
+ * Narrow inset heroes, disabled Home hero, non-art details, settings,
+ * library, Discover and the calendar retain their ordinary opaque strip. */
+@media(min-width:1024px){
+  :root[data-host='desktop'] .tsugi-direct-watch:has(>div:not([hidden])>.tsugi-watch-hub[data-watch-pane='home']>.tsugi-watch-content:not([hidden])>.tsugi-watch-board[data-watch-home]:not([hidden])>.tsugi-home-featured:first-child,>div:not([hidden])>.tsugi-watch-hub>.tsugi-watch-content:not([hidden])>.tsugi-watch-detail>.tsugi-watch-title-hero[data-has-backdrop]){
+    --tsugi-hero-strip:max(40px,var(--tsugi-window-strip,40px));
+    --tsugi-watch-hero-overlap:var(--tsugi-hero-strip);
+    --tsugi-watch-hero-top-shade:color-mix(in srgb,var(--tsugi-canvas) 52%,transparent);
+    border-block-start:0;padding-block-start:calc(24px + var(--tsugi-hero-strip));scroll-padding-block-start:calc(var(--tsugi-hero-strip) + 8px);
+  }
+  :root[data-host='desktop'] .tsugi-direct-watch:has(>div:not([hidden])>.tsugi-watch-hub[data-watch-pane='home']>.tsugi-watch-content:not([hidden])>.tsugi-watch-board[data-watch-home]:not([hidden])>.tsugi-home-featured:first-child,>div:not([hidden])>.tsugi-watch-hub>.tsugi-watch-content:not([hidden])>.tsugi-watch-detail>.tsugi-watch-title-hero[data-has-backdrop]) .tsugi-workspace-titlebar{display:none}
+  :root[data-host='desktop'] .tsugi-direct-watch:has(>div:not([hidden])>.tsugi-watch-hub[data-watch-pane='home']>.tsugi-watch-content:not([hidden])>.tsugi-watch-board[data-watch-home]:not([hidden])>.tsugi-home-featured:first-child,>div:not([hidden])>.tsugi-watch-hub>.tsugi-watch-content:not([hidden])>.tsugi-watch-detail>.tsugi-watch-title-hero[data-has-backdrop])::after{
+    content:'';position:fixed;inset:0 0 auto;height:var(--tsugi-hero-strip);z-index:20;
+    pointer-events:none;background:linear-gradient(180deg,#1013197a,transparent);
+  }
+}
+/* Anime Overview already extends the artwork to the actual window edge.
+ * Do not cover it with the generic title-strip exception added later. */
+:root[data-host='desktop'] .tsugi-direct-watch:has(>div:not([hidden])>.tsugi-watch-hub[data-watch-pane='anime']>.tsugi-watch-content:not([hidden])>.tsugi-anime-hub[data-anime-overview]:not([hidden])) .tsugi-workspace-titlebar{display:none}

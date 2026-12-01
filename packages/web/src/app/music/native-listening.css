@@ -2,13 +2,10 @@
    Unslop by Damir Sokolovsky (@heydamir), CC BY 4.0.
    Only native compositions; the imported Studio renderer is independent. */
 :root[data-host='desktop'] .oto-player[data-stage]:not([data-stage='imported']) .tsugi-player-shell { padding:var(--tsugi-window-strip,36px) 0 0; min-height:100dvh; }
-:root[data-host='desktop'] .oto-player[data-stage]:not([data-stage='imported']) .oto-reference-hud { display:grid; grid-template-columns:1fr auto 1fr; min-height:72px; padding:0 40px; gap:24px; flex:none; }
+:root[data-host='desktop'] .oto-player[data-stage]:not([data-stage='imported']) .oto-reference-hud { display:grid; grid-template-columns:minmax(0,1fr) auto; min-height:72px; padding:0 40px; gap:24px; flex:none; }
 .oto-reference-hud-left,.oto-reference-hud-right { display:flex; align-items:center; gap:12px; min-width:0; }
 .oto-reference-hud-right { justify-content:flex-end; }
 :root[data-host='desktop'] .oto-player[data-stage] .oto-reference-hud-left .oto-player-context { position:static; transform:none; max-width:none; text-align:start; font-size:13px; overflow:hidden; }
-.oto-reference-layouts { display:flex; align-items:center; gap:4px; padding:4px; border:1px solid var(--tsugi-line); border-radius:8px; background:color-mix(in srgb,var(--tsugi-canvas) 86%,transparent); }
-.oto-reference-layouts button { padding:8px 12px; color:var(--tsugi-muted); border-radius:6px; white-space:nowrap; font-size:12px; }
-.oto-reference-layouts button[aria-pressed='true'] { background:var(--tsugi-panel); color:var(--tsugi-ink); }
 .oto-reference-brand { white-space:nowrap; }
 :root[data-host='desktop'] .oto-reference-brand .tsugi-brand-wordmark { width:84px; }
 @media (max-width:900px) { :root[data-host='desktop'] .oto-reference-brand .tsugi-brand-wordmark { width:66px; } }
@@ -154,10 +151,8 @@
   :root[data-host='desktop'] .oto-player[data-stage] .oto-reference-copy .tsugi-track-title { font-size:clamp(32px,5vw,56px); }
 }
 @media(max-width:620px) {
-  :root[data-host='desktop'] .oto-player[data-stage]:not([data-stage='imported']) .oto-reference-hud { grid-template-columns:auto minmax(0,1fr) auto; min-height:64px; padding:12px 16px; gap:8px; }
+  :root[data-host='desktop'] .oto-player[data-stage]:not([data-stage='imported']) .oto-reference-hud { grid-template-columns:minmax(0,1fr) auto; min-height:64px; padding:12px 16px; gap:8px; }
   .oto-reference-brand { display:none; }
-  .oto-reference-layouts { justify-content:center; gap:0; padding:2px; }
-  .oto-reference-layouts button { padding:6px 5px; font-size:11px; }
   .oto-reference-hud-right { gap:4px; }
   .oto-reference-hud-right .tsugi-control { width:32px; }
   .oto-reference-body { padding:16px 20px; }
@@ -185,7 +180,7 @@
 @media(prefers-reduced-transparency:reduce) {
   /* The static composited photograph is not a translucent UI control. Keep
      the requested artwork visible, but make controls and drawers opaque. */
-  .oto-reference-dock,.oto-reference-layouts,.oto-reference-drawer { background:var(--tsugi-canvas); }
+  .oto-reference-dock,.oto-reference-drawer { background:var(--tsugi-canvas); }
 }
 
 /* Reference stage sits above the real artwork backdrop, not a second opaque surface. */
