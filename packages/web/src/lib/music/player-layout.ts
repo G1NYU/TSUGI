@@ -34,6 +34,6 @@ export type MatrixMode = 'off' | 'minimal' | 'immersive' | 'wave';
 const MATRIX_KEY = 'tsugi-matrix-mode-v1';
 export function readMatrixMode(): MatrixMode {
   const value = storage.get<unknown>(MATRIX_KEY);
-  return value === 'off' || value === 'minimal' || value === 'immersive' || value === 'wave' ? value : 'wave';
+  return value === 'off' || value === 'minimal' || value === 'immersive' || value === 'wave' ? value : 'off';
 }
 export function saveMatrixMode(value: MatrixMode): void { storage.set(MATRIX_KEY, value); }

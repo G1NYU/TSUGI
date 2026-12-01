@@ -1484,7 +1484,12 @@ try {
   const trackBounds = await detail.getByRole('region', { name: 'Collection tracks' }).boundingBox();
   assert.ok(trackBounds.width>1000&&trackBounds.width<=1440,'collection tracks use the available wide canvas');
   assert.equal(await detail.locator('.tsugi-hub-collection').evaluate(node=>getComputedStyle(node).display),'block');
+  const collectionInfo = detail.locator('.oto-reference-collection-info');
+  assert.equal(await collectionInfo.evaluate(node => node.open), false, 'source and collection information is collapsed by default');
+  await collectionInfo.locator('summary').click();
   await assertWorkspaceSurfaces(detail.locator('.tsugi-hub-collection'), '.tsugi-hub-inspector','--tsugi-surface',1);
+  await collectionInfo.locator('summary').click();
+  assert.equal(await collectionInfo.locator('.tsugi-hub-inspector').isVisible(), false, 'metadata does not occupy the listening workspace');
   assert.equal(await detail.locator('.tsugi-hub-remote-columns').getByText('Artist',{exact:true}).count(),1);
   assert.equal(await detail.getByText('Current source',{exact:true}).count(),1,'collection source identity remains accessible in metadata');
   const trackGrid=detail.locator('.tsugi-music-detail-track-grid');

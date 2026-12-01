@@ -165,7 +165,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
     storage.get<boolean>('tsugi-studio-contained-v1') === true
   );
   const [showHeader, setShowHeader] = React.useState(() =>
-    storage.get<boolean>('tsugi-player-header-visible-v1') === true
+    storage.get<boolean>('tsugi-player-header-visible-v1') !== false
   );
   const [matrixMode, setMatrixMode] = React.useState<MatrixMode>(readMatrixMode);
   const template = stageId === 'imported' ? importedTemplate : null;

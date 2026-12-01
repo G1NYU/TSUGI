@@ -69,7 +69,12 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         return route.fulfill({ status: 404, headers });
       }
       if (url.href === art) return route.fulfill({ headers, contentType: 'image/svg+xml', body: cover });
-      if (url.href === restrictedArt) return route.fulfill({ headers: { 'cache-control': 'no-store' }, contentType: 'image/svg+xml', body: cover });
+      if (url.href === restrictedArt) {
+        // Model the denied readable fetch explicitly: route.fulfill can bypass CORS enforcement.
+        const requestHeaders = await route.request().allHeaders();
+        if (requestHeaders.origin || requestHeaders['sec-fetch-mode'] === 'cors') return route.abort('failed');
+        return route.fulfill({ headers: { 'cache-control': 'no-store' }, contentType: 'image/svg+xml', body: cover });
+      }
       if (url.origin === mediaOrigin && url.pathname === '/tone.wav') return route.fulfill({ headers, contentType: 'audio/wav', body: wav });
       if (url.hostname === 'lrclib.net') {
         const lyricHeaders = { ...headers, 'access-control-allow-headers': 'Lrclib-Client', 'access-control-allow-methods': 'GET, OPTIONS' };

@@ -94,7 +94,9 @@ async function assertRailGeometry(page, scope, area) {
   const local = rail.locator('.tsugi-rail-local > button:not([data-rail-primary]):visible,.tsugi-rail-footer > button:visible');
   assert.ok(await local.evaluateAll(nodes=>nodes.length>0&&nodes.every(node=>{
     const s=getComputedStyle(node);
-    return ['transparent','rgba(0, 0, 0, 0)'].includes(s.backgroundColor)&&s.backgroundImage==='none'&&s.boxShadow==='none';
+    const selectedMusic = node.closest('[data-area="music"]') && node.getAttribute('aria-current') === 'page';
+    const transparent = ['transparent','rgba(0, 0, 0, 0)'].includes(s.backgroundColor);
+    return (selectedMusic ? !transparent : transparent)&&s.backgroundImage==='none'&&s.boxShadow==='none';
   })),`${area}: local rail labels and icons remain unboxed, including the active destination`);
   const primary = rail.locator('[data-rail-primary="search"]');
   if(await primary.count()){

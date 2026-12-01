@@ -1,9 +1,9 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { BiArrowBack, BiDisc, BiPlay } from 'react-icons/bi';
+import { BiDisc, BiPlay } from 'react-icons/bi';
 import { FiPlay, FiPlus, FiCheck, FiArrowRight, FiChevronLeft, FiChevronRight, FiFolder, FiMusic } from 'react-icons/fi';
-import { BrushPlug, BrushRefresh } from '@/components/tsugi-icons';
+import { BrushPlug, BrushRefresh, BrushHeart, BrushShuffle, BrushNext, BrushPlus } from '@/components/tsugi-icons';
 import { BrushHeading } from '@/components/brush-heading';
 import {
   catalogTrack,
@@ -71,6 +71,9 @@ export function MusicCollection({
   const [detailRevision, setDetailRevision] = React.useState(0);
   const refreshDetail = React.useRef<{source: MusicConnection; item: EclipseCatalogItem} | null>(null);
   const detail = loaded?.source === source && loaded.item === current ? loaded.detail : null;
+  const artistReleases = React.useRef<{source: MusicConnection; item: EclipseCatalogItem; albums: EclipseCatalogItem[]} | null>(null);
+  const previousArtist = artistReleases.current;
+  const releases = detail?.albums.length ? detail.albums : nested && previousArtist?.source === source && previousArtist.item === selected ? previousArtist.albums : [];
 
   React.useLayoutEffect(() => {
     const region = collectionRegion.current;
@@ -88,7 +91,10 @@ export function MusicCollection({
     const fresh = refreshDetail.current?.source === source && refreshDetail.current.item === current;
     refreshDetail.current = null;
     providerFor(source).detail(current, controller.signal, fresh).then((result) => {
-      if (!controller.signal.aborted) setLoaded({ source, item: current, detail: result });
+      if (!controller.signal.aborted) {
+        if (current.type === 'artist') artistReleases.current = { source, item: current, albums: result.albums };
+        setLoaded({ source, item: current, detail: result });
+      }
     }).catch(() => {
       if (!controller.signal.aborted) setError(t`This collection is unavailable from the addon.`);
     }).finally(() => {
@@ -114,33 +120,39 @@ export function MusicCollection({
       className="tsugi-music-detail fixed inset-0 z-20 overflow-y-auto">
       <div className="tsugi-music-detail-canvas tsugi-hub-collection min-h-screen w-full px-6 pb-32 pt-14 sm:px-[3vw]">
         <div className="tsugi-hub-collection-main">
-        <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <button type="button" onClick={goBack}
-            className="tsugi-music-detail-back mb-9 inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-white/65 hover:bg-white/10">
-            <BiArrowBack aria-hidden /> {nested ? <Trans>Back to artist</Trans> : <Trans>Back to music</Trans>}
+        <div className="oto-reference-crumb">
+          <button type="button" onClick={goBack} aria-label={nested ? t`Back to artist` : t`Back to music`}
+            className="tsugi-music-detail-back">
+            <Trans>Music</Trans>
           </button>
+          <FiChevronRight aria-hidden />
+          <span>{current.type === 'artist' ? <Trans>Artist</Trans> : current.type === 'album' ? <Trans>Album</Trans> : <Trans>Playlist</Trans>}</span>
           {source.kind === 'youtube-music' && <button type="button" className="tsugi-read-action" disabled={loading}
             onClick={() => { refreshDetail.current = {source, item: current}; setDetailRevision(value => value + 1); }}>
             <BrushRefresh aria-hidden /><Trans>Refresh collection</Trans>
           </button>}
         </div>
-        <header data-kind={current.type} className="tsugi-music-detail-hero mb-9 flex flex-wrap items-end gap-7">
-          <div className="w-44 sm:w-56 tsugi-collection-portrait"><Cover src={detail?.artworkURL || current.artworkURL} /></div>
+        <header data-kind={current.type} className="tsugi-music-detail-hero">
+          <div className="tsugi-collection-portrait"><Cover src={detail?.artworkURL || current.artworkURL} /></div>
           <div className="min-w-0 flex-1">
-            <p className="tsugi-music-detail-kicker mb-2 text-xs">
+            <p className="tsugi-music-detail-kicker">
               {current.type === 'artist' ? <Trans>Artist</Trans> : current.type === 'album' ? <Trans>Album</Trans> : <Trans>Playlist</Trans>}
             </p>
-            <h1 className="text-3xl font-semibold sm:text-5xl">{detail?.title ?? current.title}</h1>
-            <p className="mt-3 text-white/50">{detail?.artist ?? current.artist ?? source.manifest.name}</p>
-            {detail?.description && <p className="mt-3 max-w-2xl text-sm text-white/45">{detail.description}</p>}
-            {detail && detail.tracks.length > 0 && <p className="tsugi-music-detail-count mt-3 text-sm">{detail.tracks.length} <Trans>tracks</Trans>{current.year && <span> · {current.year}</span>} · {source.manifest.name}</p>}
-            {detail && detail.tracks.length > 0 && <div className="tsugi-collection-actions mt-5">
+            <h1>{detail?.title ?? current.title}</h1>
+            <p className="oto-reference-collection-meta">
+              {current.type !== 'artist' && (detail?.artist || current.artist) && <>{detail?.artist || current.artist} · </>}
+              {current.year && <>{current.year} · </>}
+              {detail && <>{detail.tracks.length} <Trans>tracks</Trans> · </>}
+              {current.type === 'artist' && !!detail?.albums.length && <>{detail.albums.length} <Trans>albums</Trans> · </>}
+              {source.manifest.name}
+            </p>
+            {detail && detail.tracks.length > 0 && <div className="tsugi-collection-actions oto-reference-collection-actions">
               <button type="button" onClick={() => onPlay(source, detail.tracks, 0)}
-                className="tsugi-music-detail-play inline-flex items-center gap-2 rounded-full bg-violet-200 px-5 py-2.5 font-semibold text-[#171420]"><BiPlay aria-hidden/><Trans>Play all</Trans></button>
-              <button type="button" className="tsugi-read-action" onClick={()=>{const tracks=[...detail.tracks];for(let i=tracks.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[tracks[i],tracks[j]]=[tracks[j],tracks[i]];}onPlay(source,tracks,0);}}><Trans>Shuffle</Trans></button>
-              <button type="button" className="tsugi-read-action" onClick={()=>saving.onQueue(source,detail.tracks,'append')}><Trans>Add to queue</Trans></button>
-              <button type="button" className="tsugi-read-action" onClick={()=>saving.onQueue(source,detail.tracks,'next')}><Trans>Play next</Trans></button>
-              {current.type !== 'track' && <button type="button" className="tsugi-read-action tsugi-save-track" disabled={collectionSaved} aria-pressed={collectionSaved} onClick={()=>setSaveNotice(saving.onSaveCollection(source,current,detail.title||current.title,detail.tracks)?t`Collection saved to your library.`:t`Could not save this collection. Check storage and library limits.`)}>{collectionSaved?<FiCheck aria-hidden/>:<FiPlus aria-hidden/>}{collectionSaved?t`Saved to library`:t`Save collection to library`}</button>}
+                className="oto-reference-collection-play" aria-label={t`Play all`}><BiPlay aria-hidden/><Trans>Play</Trans></button>
+              <button type="button" className="oto-reference-collection-shuffle" onClick={()=>{const tracks=[...detail.tracks];for(let i=tracks.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[tracks[i],tracks[j]]=[tracks[j],tracks[i]];}onPlay(source,tracks,0);}}><BrushShuffle aria-hidden/><Trans>Shuffle</Trans></button>
+              <button type="button" className="oto-reference-collection-icon" title={t`Add to queue`} aria-label={t`Add to queue`} onClick={()=>saving.onQueue(source,detail.tracks,'append')}><BrushPlus aria-hidden/></button>
+              <button type="button" className="oto-reference-collection-icon" title={t`Play next`} aria-label={t`Play next`} onClick={()=>saving.onQueue(source,detail.tracks,'next')}><BrushNext aria-hidden/></button>
+              {current.type !== 'track' && <button type="button" className="oto-reference-collection-icon tsugi-save-track" title={collectionSaved?t`Saved to library`:t`Save collection to library`} aria-label={collectionSaved?t`Saved to library`:t`Save collection to library`} disabled={collectionSaved} aria-pressed={collectionSaved} onClick={()=>setSaveNotice(saving.onSaveCollection(source,current,detail.title||current.title,detail.tracks)?t`Collection saved to your library.`:t`Could not save this collection. Check storage and library limits.`)}><BrushHeart aria-hidden fill={collectionSaved?'currentColor':'none'}/></button>}
             </div>}
           </div>
         </header>
@@ -148,10 +160,10 @@ export function MusicCollection({
         {loading && <p role="status" className="text-sm text-white/50"><Trans>Loading music…</Trans></p>}
         {error && <p role="alert" className="text-sm text-amber-200">{error}</p>}
         {detail && detail.tracks.length > 0 && (
-          <section aria-label={t`Collection tracks`} className="tsugi-music-detail-tracks space-y-2">
+          <section aria-label={t`Collection tracks`} className="tsugi-music-detail-tracks">
             <div className="tsugi-library-section-head">
-              <h2 className="text-xl font-semibold">{current.type === 'artist' ? <Trans>Top songs</Trans> : <Trans>Tracks</Trans>} <small className="tsugi-library-muted">{visibleTrackCount}</small></h2>
-              <input className="tsugi-read-input tsugi-detail-search" value={trackFilter} onChange={event=>setTrackFilter(event.target.value)} aria-label={t`Find collection tracks`} placeholder={t`Find tracks in collection`}/>
+              <h2 className="text-xl font-semibold">{current.type === 'artist' ? <Trans>Top songs</Trans> : <Trans>Tracks</Trans>}</h2>
+              <input className="tsugi-read-input tsugi-detail-search" value={trackFilter} onChange={event=>setTrackFilter(event.target.value)} aria-label={t`Find collection tracks`} placeholder={t`Find tracks`}/>
             </div>
             {visibleTracks.length===0&&<p className="tsugi-library-muted"><Trans>No matching tracks.</Trans></p>}
             <div className="tsugi-hub-remote-columns"><span>#</span><span><Trans>Title</Trans></span><span><Trans>Artist</Trans></span><span><Trans>Album</Trans></span><span><Trans>Time</Trans></span><span aria-hidden/></div>
@@ -181,11 +193,11 @@ export function MusicCollection({
             </button>}
           </section>
         )}
-        {detail && detail.albums.length > 0 && (
-          <section className="tsugi-music-detail-albums mt-12">
-            <h2 className="mb-4 text-xl font-semibold"><Trans>Albums</Trans></h2>
+        {detail && releases.length > 0 && (
+          <section className="tsugi-music-detail-albums">
+            <div className="tsugi-library-section-head"><h2><Trans>Albums</Trans></h2><span className="oto-reference-collection-meta">{releases.length} <Trans>releases</Trans></span></div>
             <div className="tsugi-collection-release-grid">
-              {detail.albums.map((album) => (
+              {releases.map((album) => (
                 <button key={album.id} type="button" onClick={() => setNested(album)}
                   className="min-w-0 text-left hover:brightness-110">
                   <Cover src={album.artworkURL} />
@@ -199,7 +211,9 @@ export function MusicCollection({
         {detail && !detail.tracks.length && !detail.albums.length && (
           <p className="text-white/50"><Trans>No tracks available from this addon.</Trans></p>
         )}
-        </div><aside className="tsugi-dashboard-right tsugi-hub-inspector"><section className="tsugi-dashboard-panel"><h3><Trans>Collection details</Trans></h3><dl className="tsugi-hub-details"><div><dt><Trans>Title</Trans></dt><dd>{detail?.title||current.title}</dd></div><div><dt><Trans>Artist</Trans></dt><dd>{detail?.artist||current.artist||'—'}</dd></div>{current.year&&<div><dt><Trans>Year</Trans></dt><dd>{current.year}</dd></div>}<div><dt><Trans>Tracks</Trans></dt><dd>{detail?.tracks.length??'—'}</dd></div></dl></section><section className="tsugi-dashboard-panel"><h3><Trans>Sources & plugins</Trans></h3><div className="tsugi-dashboard-service"><span>{source.manifest.name}</span><small><Trans>Current source</Trans></small></div></section></aside>
+        <details className="oto-reference-collection-info"><summary><Trans>Collection details & sources</Trans></summary>
+        {detail?.description && <p className="oto-reference-collection-meta">{detail.description}</p>}
+        <aside className="tsugi-dashboard-right tsugi-hub-inspector"><section className="tsugi-dashboard-panel"><h3><Trans>Collection details</Trans></h3><dl className="tsugi-hub-details"><div><dt><Trans>Title</Trans></dt><dd>{detail?.title||current.title}</dd></div><div><dt><Trans>Artist</Trans></dt><dd>{detail?.artist||current.artist||'—'}</dd></div>{current.year&&<div><dt><Trans>Year</Trans></dt><dd>{current.year}</dd></div>}<div><dt><Trans>Tracks</Trans></dt><dd>{detail?.tracks.length??'—'}</dd></div></dl></section><section className="tsugi-dashboard-panel"><h3><Trans>Sources & plugins</Trans></h3><div className="tsugi-dashboard-service"><span>{source.manifest.name}</span><small><Trans>Current source</Trans></small></div></section></aside></details></div>
       </div>
     </section>
   );
