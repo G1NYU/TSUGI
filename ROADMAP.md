@@ -1,3 +1,25 @@
+## U — Approved Unslop redesign (2026-12-01)
+
+The maintainer validated the three album-art player compositions and the four reference-driven Music workspace views and authorized implementation. This is additive to the existing roadmap; retain all F/P/YT/Nuvio/Vault items and their acceptance gates. Continue to apply the mandatory [TSUGI visual standard](docs/tsugi-visual-standard.md) and Unslop methodology (Damir Sokolovsky, @heydamir, CC BY 4.0). Preserve Interface typography, approved 270/232/58px rail, shared action controls, saved themes, source ownership, real metadata, existing media features and native security boundaries.
+
+- [ ] **U1 — Shared visual system:** align spacing, type, icons, settings and controls without replacing approved geometry or palettes; inspect equivalent surfaces and actual rendered states.
+- [ ] **U2 — Music:** approved complete redesign. Track individual implementation and actual app acceptance separately:
+  - [ ] U2.1 Album-driven backgrounds across Default/Gallery, Junction and Nocturne. Source [9551076](https://github.com/G1NYU/TSUGI/commit/9551076d16f5a8802964092d5d4b8bea27eeca8b) pushed; native, typecheck, lint, units and build passed. [CI 46588006095](https://github.com/G1NYU/TSUGI/actions/runs/46588006095) browser failed at legacy test assertion line 1696 (expects Nocturne-only backdrop). Test-only correction prepared, not pushed. Require all native backdrops to decode, readable controls, no artwork fallback regression or audio restart, imported Studio excluded.
+  - [ ] U2.2 Port approved Gallery, Junction and Nocturne compositions; preserve three stage IDs, cat, actual analysis, controls, adaptive geometry and optional imported Studio.
+  - [ ] U2.3 Docked Now playing panel, one transport, full-size cover, same track/source/position through view transitions, safe compact overlay and keyboard focus. Five-file candidate prepared against 9551076; awaiting concrete patch approval and app CI. Opt-in initially; suspend while existing collection/source modal is open.
+  - [ ] U2.4 Grouped History (earlier in this queue), Now playing and Up next. Existing queue index and source identity, edit/reorder/remove/clear, AutoMix and idle state. Grouped rendering included in U2.3 candidate, isolated JSX assertions passed, full application checks outstanding.
+  - [ ] U2.5 Docked and fullscreen lyrics: confirmed timing, current line, manual following and offset, plain/unsupported fallback, no duplicate lyric request. Reused LyricsPanel in U2.3 candidate; focused Junction composition and live synchronization verification outstanding.
+  - [ ] U2.6 Artist/album/library workspace: real compact metadata and rows, expandable artist tracks, source-aware active row, retained collection while playback starts, move existing collection/source info to appropriate context; no fake play counts. Integrate panel into collection details, preserve navigation and all library operations.
+  - [ ] U2.7 Optional Music-scoped artwork accent with contrast-safe theme fallback, no unapproved global preference changes or privileged image requests.
+  - [ ] U2.8 Full provider regression (Eclipse direct/CORS/HLS and imported layouts, native YouTube/SoundCloud, local/Vault audio, queue, lyrics, audio analysis, settings, cross-hub continuity), full browser gate and screenshot review.
+  - [ ] U2.9 Physical Windows/WebView2 resize, DPI, theme and authorized live source acceptance; verify installer only after cumulative checks. No public release authorized here.
+- [ ] **U3 — Reader & Books:** functional headings, library density, settings hierarchy; preserve reading/tracking workflows.
+- [ ] **U4 — Vault:** prioritize link input, transfers and download controls; preserve approved art and all native functionality.
+- [ ] **U5 — Watch & Stories:** refine secondary controls and metadata hierarchy without altering approved cinematic compositions.
+- [ ] **U6 — Whole-app acceptance:** screen/state/theme/viewport evidence, interaction regression, actual Windows validation, update visual ledger.
+
+Next gate: fix the known outdated browser expectation, obtain a green cumulative backdrop run, then integrate the exact dock candidate and validate before moving to collection/workspace composition. Prototype checks do not constitute production acceptance.
+
 ## F — Community feedback for the next update (2026-11-30)
 
 Preserve the accepted Manga experience, TSUGI's existing shared buttons, type and palette, and all Nuvio work. This is additive to the existing roadmap, not a reset. Feedback from a hands-on beta tester; omit unrelated conversation.

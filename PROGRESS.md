@@ -1,3 +1,12 @@
+### 2026-12-01 — Unslop U2 Music implementation checkpoint
+
+- [x] Maintainer validated reference-driven Music workspace and three artwork-driven fullscreen prototypes (mock playback only).
+- [x] U2.1 source pushed [9551076](https://github.com/G1NYU/TSUGI/commit/9551076d16f5a8802964092d5d4b8bea27eeca8b); [46588006095](https://github.com/G1NYU/TSUGI/actions/runs/46588006095) native and web typecheck/lint/unit/build passed.
+- [ ] U2.1 integrated browser failed at legacy Nocturne-only assertion reader-browser-smoke.mjs:1696 (0 !== 1). Read actual [job log](https://github.com/G1NYU/TSUGI/actions/runs/46588006095/job/142438542218), prepared test-only correction checking one decoded new backdrop in every native layout. Corrective push and green full rerun outstanding.
+- [x] Prepared U2.3 dock with Now playing, Lyrics and Queue; one primary transport, grouped queue (U2.4 initial), reused lyrics (U2.5 initial), compact overlay and focus; 11 exact source ranges verified, isolated TSX/CSS/browser syntax and actual queue JSX assertions passed.
+- [ ] Dock candidate not pushed; full application typecheck, browser, screenshot and real Eclipse/provider validation required. Local clone DNS blocked. Concrete patch and acceptance details in HANDOFF.md.
+- [ ] U2.2 final expanded compositions, U2.6 full artist/album/library integration, U2.7 optional artwork accent, U2.8 full regression, U2.9 physical Windows. Then resume U1 and U3–U6 as recorded in ROADMAP.md. No new installer or release.
+
 ### 2026-12-01 — Cumulative validation green
 
 - [x] YT3.1/YT6 cumulative controlled source and browser gate 46576148194 passed (333 native, 528 web; actual synthetic AAC HLS and direct playback).
