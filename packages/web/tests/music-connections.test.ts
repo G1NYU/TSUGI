@@ -4,6 +4,7 @@ import { readMusicSources, remembersMusicSources, saveMusicSources, youtubeMusic
 import { parseYouTubeMusicHome, parseYouTubeMusicRadio, youtubeMusicProvider } from '../src/lib/music/youtube-music';
 import { parseSoundCloudTracks, publicSoundCloudId, nativeSoundCloudTarget, soundcloudMusicProvider } from '../src/lib/music/soundcloud';
 import { providerFor } from '../src/lib/music/providers';
+import { YouTubeMetadataCache } from '../src/lib/music/youtube-metadata-cache';
 
 const values = new Map<string, string>();
 vi.stubGlobal('localStorage', {
@@ -226,5 +227,129 @@ describe('YouTube Music radio',()=>{
     expect(request).toHaveBeenCalledWith('radio','abcdefghijk',signal);
     await expect(provider.radio!({id:'https://example.test',title:'Bad',artist:''},signal)).rejects.toThrow();
     expect(request).toHaveBeenCalledTimes(1);
+  });
+});
+
+
+describe('anonymous YouTube metadata session cache', () => {
+  const song = (title: string, artwork = 'https://lh3.googleusercontent.com/fixture=w120-h120') => ({
+    musicResponsiveListItemRenderer: {
+      playlistItemData: { videoId: 'abcdefghijk' },
+      flexColumns: [{ musicResponsiveListItemFlexColumnRenderer: { text: { runs: [{ text: title }] } } }],
+      thumbnail: { musicThumbnailRenderer: { thumbnail: { thumbnails: [{ url: artwork }] } } },
+      raw_private: 'PRIVATE_FIXTURE', streamURL: 'https://example.test/secret',
+    },
+  });
+  const result = (title: string) => [song(title)];
+  it('reuses decoded results across provider instances, expires search and refreshes explicitly', async () => {
+    let time = 0;
+    let count = 0;
+    const cache = new YouTubeMetadataCache(32, 1024 * 1024, 256 * 1024, () => time);
+    const request = vi.fn(async () => result('Version ' + ++count));
+    const a = youtubeMusicProvider(request, cache);
+    const b = youtubeMusicProvider(request, cache);
+    const first = await a.search(' query ');
+    first.tracks[0].title = 'mutated';
+    expect((await b.search('query')).tracks[0].title).toBe('Version 1');
+    expect(JSON.stringify(await b.search('query'))).not.toContain('PRIVATE_FIXTURE');
+    expect(request).toHaveBeenCalledTimes(1);
+    expect((await b.search('query', undefined, undefined, true)).tracks[0].title).toBe('Version 2');
+    time = 30_001;
+    expect((await a.search('query')).tracks[0].title).toBe('Version 3');
+    expect((await a.search('Query')).tracks[0].title).toBe('Version 4');
+    expect(request).toHaveBeenCalledTimes(4);
+  });
+  it('shares a flight without sharing cancellation or mutable result objects', async () => {
+    const cache = new YouTubeMetadataCache();
+    let finish!: (value: unknown) => void;
+    let inner: AbortSignal | undefined;
+    const request = vi.fn((_operation, _value, signal) => {
+      inner = signal;
+      return new Promise<unknown>(resolve => { finish = resolve; });
+    });
+    const abort = new AbortController();
+    const a = youtubeMusicProvider(request, cache).search('fixture', abort.signal);
+    const b = youtubeMusicProvider(request, cache).search('fixture');
+    const c = youtubeMusicProvider(request, cache).search('fixture');
+    await Promise.resolve();
+    expect(request).toHaveBeenCalledTimes(1);
+    abort.abort();
+    await expect(a).rejects.toMatchObject({name:'AbortError'});
+    expect(inner?.aborted).toBe(false);
+    finish(result('Shared'));
+    const [one, two] = await Promise.all([b,c]);
+    one.tracks[0].title = 'changed';
+    expect(two.tracks[0].title).toBe('Shared');
+  });
+  it('abandons empty, failed, unsafe, cancelled and superseded responses', async () => {
+    const cache = new YouTubeMetadataCache();
+    const request = vi.fn()
+      .mockResolvedValueOnce([])
+      .mockRejectedValueOnce(Error('temporary'))
+      .mockResolvedValueOnce([song('Uncacheable','https://example.test/artwork?token=private')])
+      .mockResolvedValueOnce(result('Fresh'));
+    const p = youtubeMusicProvider(request, cache);
+    await expect(p.search('q')).resolves.toMatchObject({tracks:[]});
+    await expect(p.search('q')).rejects.toThrow('temporary');
+    await expect(p.search('q')).resolves.toMatchObject({tracks:[{title:'Uncacheable'}]});
+    await expect(p.search('q')).resolves.toMatchObject({tracks:[{title:'Fresh'}]});
+    expect(request).toHaveBeenCalledTimes(4);
+    let resolveOld!: (value: unknown) => void;
+    let resolveNew!: (value: unknown) => void;
+    const delayed = vi.fn()
+      .mockImplementationOnce(() => new Promise(resolve => { resolveOld = resolve; }))
+      .mockImplementationOnce(() => new Promise(resolve => { resolveNew = resolve; }));
+    const provider = youtubeMusicProvider(delayed, cache);
+    const old = provider.search('different');
+    await Promise.resolve();
+    const fresh = provider.search('different', undefined, undefined, true);
+    await Promise.resolve();
+    resolveNew(result('New')); await fresh;
+    resolveOld(result('Old')); await old;
+    expect((await provider.search('different')).tracks[0].title).toBe('New');
+    const abort = new AbortController();
+    let resolveCancelled!: (value: unknown) => void;
+    const cancelled = vi.fn()
+      .mockImplementationOnce(() => new Promise(resolve => { resolveCancelled = resolve; }))
+      .mockResolvedValueOnce(result('After cancellation'));
+    const c = youtubeMusicProvider(cancelled, cache);
+    const abandoned = c.search('cancel', abort.signal);
+    await Promise.resolve();
+    abort.abort();
+    await expect(abandoned).rejects.toMatchObject({name:'AbortError'});
+    resolveCancelled(result('Abandoned')); await Promise.resolve();
+    expect((await c.search('cancel')).tracks[0].title).toBe('After cancellation');
+    cache.clear();
+    expect(cancelled).toHaveBeenCalledTimes(2);
+  });
+  it('bounds cache count and bytes, and never caches playback or radio', async () => {
+    const cache = new YouTubeMetadataCache(1, 2000, 1000);
+    const request = vi.fn(async (operation: string) => operation === 'audio'
+      ? {url:'https://www.youtube.com/watch?v=abcdefghijk'} : result('Song'));
+    const p = youtubeMusicProvider(request, cache);
+    await p.search('a'); await p.search('b'); await p.search('a');
+    expect(request.mock.calls.filter(call => call[0] === 'search')).toHaveLength(3);
+    const track = {id:'abcdefghijk', title:'Song', artist:'Artist'};
+    await p.resolve(track); await p.resolve(track);
+    await p.radio!(track); await p.radio!(track);
+    expect(request.mock.calls.filter(call => call[0] === 'audio')).toHaveLength(2);
+    expect(request.mock.calls.filter(call => call[0] === 'radio')).toHaveLength(2);
+    const tiny = youtubeMusicProvider(request, new YouTubeMetadataCache(4, 200, 80));
+    await tiny.search('too-large'); await tiny.search('too-large');
+    expect(request.mock.calls.filter(call => call[0] === 'search')).toHaveLength(5);
+  });
+  it('caches collection data rather than the caller-provided title and artwork', async () => {
+    const cache = new YouTubeMetadataCache();
+    const request = vi.fn(async () => result('Song'));
+    const a = youtubeMusicProvider(request, cache);
+    const item = {id:'MPREfixture', type:'album' as const, title:'First label'};
+    const first = await a.detail(item);
+    const second = await youtubeMusicProvider(request, cache).detail({...item,title:'Second label'});
+    expect(first.tracks[0].album).toBe('First label');
+    expect(second.tracks[0].album).toBe('Second label');
+    expect(request).toHaveBeenCalledTimes(1);
+    cache.clear();
+    await a.detail(item);
+    expect(request).toHaveBeenCalledTimes(2);
   });
 });

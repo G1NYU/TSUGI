@@ -17,7 +17,7 @@ import {
   soundcloudMusicConnection, SOUNDCLOUD_MUSIC_ID, nativeMusicKind, nativeMusicSourceId,
   type MusicConnection,
 } from '@/lib/music/connections';
-import { providerFor } from '@/lib/music/providers';
+import { providerFor, clearYouTubeMusicMetadata } from '@/lib/music/providers';
 import { storage } from '@/lib/storage';
 import { LOCAL_QUEUE_SOURCE, MUSIC_QUEUE_KEY, musicQueueSnapshot } from '@/lib/music/queue-persistence';
 import { stableMediaDuration } from '@/lib/music/lyrics';
@@ -43,7 +43,7 @@ import {
   savedTrack, type SavedMusicTrack,
 } from '@/lib/music/library';
 import { TsugiRail } from '@/components/shell/tsugi-rail';
-import { BrushCompass, BrushSearch, BrushMusicLibrary, BrushDownload, BrushHistory, BrushFolder, BrushHeart, BrushRight } from '@/components/tsugi-icons';
+import { BrushCompass, BrushSearch, BrushMusicLibrary, BrushDownload, BrushHistory, BrushFolder, BrushHeart, BrushRight, BrushRefresh } from '@/components/tsugi-icons';
 import { useDesktopArea } from '@/lib/desktop-area';
 import { MusicCollection, MusicDiscover, MusicRecommendations, type PlayCollection } from './browse';
 import { useMusicSuggestions } from './use-music-suggestions';
@@ -532,7 +532,7 @@ export function MusicPage({
     setSettingsOpen(false);
   }
 
-  async function search(event: React.FormEvent) {
+  async function search(event: React.SyntheticEvent, refresh = false) {
     event.preventDefault();
     if (!activeSource || !query.trim()) return;
     const { controller, request } = beginSearch();
@@ -545,7 +545,7 @@ export function MusicPage({
     try {
       const result = await providerFor(activeSource).search(query.trim(), controller.signal, partial => {
         if (request === generation.current && !controller.signal.aborted) setTracks(partial.tracks);
-      });
+      }, refresh);
       if (request === generation.current) {
         setTracks(result.tracks);
         setCollections([...result.albums, ...result.artists, ...result.playlists]);
@@ -1038,6 +1038,7 @@ export function MusicPage({
   }
 
   function removeSource(id: string) {
+    if (id === YOUTUBE_MUSIC_ID) clearYouTubeMusicMetadata();
     if(autoMixSource===id)setAutoMixSource(null);
     cancelSearch();
     setSearching(false);
@@ -1217,7 +1218,7 @@ export function MusicPage({
         </section>}
         {tab === 'search' && activeAddon && (
           <section aria-labelledby="music-workspace-heading" className="tsugi-music-search mb-10 space-y-4" data-empty={!query.trim() ? 'true' : undefined}>
-            <form onSubmit={search} className="flex flex-col gap-3 sm:flex-row">
+            <form onSubmit={event => void search(event)} className="flex flex-col gap-3 sm:flex-row">
               <input ref={railSearchInput} aria-label={t`Search music`} value={query} onChange={(e) => setQuery(e.target.value)}
                 placeholder={t`Artist, album or track`}
                 className="min-w-0 flex-1 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm placeholder:text-[--muted] focus-visible:outline focus-visible:outline-2" />
@@ -1225,6 +1226,8 @@ export function MusicPage({
                 className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-6 py-3 text-sm disabled:opacity-50">
                 <BiSearch aria-hidden />{searching ? <Trans>Searching…</Trans> : <Trans>Search</Trans>}
               </button>
+              {activeSource?.kind === 'youtube-music' && <button type="button" className="tsugi-read-action" disabled={searching || !query.trim()}
+                onClick={event => void search(event, true)}><BrushRefresh aria-hidden /><Trans>Refresh results</Trans></button>}
               {searching && activeSource?.kind === 'soundcloud' && <button type="button" className="tsugi-read-action" onClick={() => {
                 ++generation.current; cancelSearch(); setSearching(false);
               }}><Trans>Cancel search</Trans></button>}

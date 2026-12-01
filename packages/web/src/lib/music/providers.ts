@@ -1,4 +1,5 @@
-import type { MusicConnection, MusicProviderKind } from './connections';
+import { YOUTUBE_MUSIC_ID, type MusicConnection, type MusicProviderKind } from './connections';
+import { YouTubeMetadataCache } from './youtube-metadata-cache';
 import {
   loadAddon, loadCatalog, loadDetail, resolveTrack, searchAddonAll,
   type EclipseCatalogDefinition, type EclipseCatalogItem, type EclipseDetail,
@@ -12,10 +13,10 @@ import { soundcloudMusicProvider } from './soundcloud';
  * different transport while keeping its track IDs and credentials isolated. */
 export interface MusicProvider {
   readonly kind: MusicProviderKind;
-  search(query: string, signal?: AbortSignal, onPartial?: (result: EclipseSearchResults) => void): Promise<EclipseSearchResults>;
-  catalogs(signal?: AbortSignal): Promise<EclipseCatalogDefinition[]>;
+  search(query: string, signal?: AbortSignal, onPartial?: (result: EclipseSearchResults) => void, refresh?: boolean): Promise<EclipseSearchResults>;
+  catalogs(signal?: AbortSignal, refresh?: boolean): Promise<EclipseCatalogDefinition[]>;
   catalog(definition: EclipseCatalogDefinition, skip?: number, signal?: AbortSignal): Promise<EclipseCatalogItem[]>;
-  detail(item: EclipseCatalogItem, signal?: AbortSignal): Promise<EclipseDetail>;
+  detail(item: EclipseCatalogItem, signal?: AbortSignal, refresh?: boolean): Promise<EclipseDetail>;
   /** A provider-issued track radio, when explicitly supported. */
   radio?(track: EclipseTrack, signal?: AbortSignal): Promise<EclipseTrack[]>;
   resolve(track: EclipseTrack, signal?: AbortSignal): Promise<EclipseStream>;
@@ -35,16 +36,19 @@ const eclipseProvider: ProviderFactory = ({ url }) => ({
   resolve: (track, signal) => resolveTrack(url, track, signal),
 });
 
+const youtubeMetadata = new YouTubeMetadataCache();
+export function clearYouTubeMusicMetadata(): void { youtubeMetadata.clear(); }
+
 const factories: Record<MusicProviderKind, ProviderFactory> = {
   eclipse: eclipseProvider,
   soundcloud: () => soundcloudMusicProvider(async (query, signal, onTracks) => {
     const { requestSoundCloudSearch } = await import('../hosts/shell/soundcloud-music');
     return requestSoundCloudSearch(query, signal, onTracks);
   }),
-  'youtube-music': () => youtubeMusicProvider(async (operation, value, signal) => {
+  'youtube-music': connection => youtubeMusicProvider(async (operation, value, signal) => {
     const { requestYouTubeMusic } = await import('../hosts/shell/youtube-music');
     return requestYouTubeMusic(operation, value, signal);
-  }),
+  }, connection.id === YOUTUBE_MUSIC_ID ? youtubeMetadata : undefined),
 };
 
 /** Missing kind means an existing Eclipse connection, not a guessed provider.

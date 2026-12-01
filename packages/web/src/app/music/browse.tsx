@@ -3,7 +3,7 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { BiArrowBack, BiDisc, BiPlay } from 'react-icons/bi';
 import { FiPlay, FiPlus, FiCheck, FiArrowRight, FiChevronLeft, FiChevronRight, FiFolder, FiMusic } from 'react-icons/fi';
-import { BrushPlug } from '@/components/tsugi-icons';
+import { BrushPlug, BrushRefresh } from '@/components/tsugi-icons';
 import { BrushHeading } from '@/components/brush-heading';
 import {
   catalogTrack,
@@ -63,6 +63,8 @@ export function MusicCollection({
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState('');
   const current = nested ?? selected;
+  const [detailRevision, setDetailRevision] = React.useState(0);
+  const refreshDetail = React.useRef<{source: MusicConnection; item: EclipseCatalogItem} | null>(null);
   const detail = loaded?.source === source && loaded.item === current ? loaded.detail : null;
 
   React.useEffect(() => setNested(null), [selected, source.id]);
@@ -74,7 +76,9 @@ export function MusicCollection({
     setSaveNotice('');
     setError('');
     setLoading(true);
-    providerFor(source).detail(current, controller.signal).then((result) => {
+    const fresh = refreshDetail.current?.source === source && refreshDetail.current.item === current;
+    refreshDetail.current = null;
+    providerFor(source).detail(current, controller.signal, fresh).then((result) => {
       if (!controller.signal.aborted) setLoaded({ source, item: current, detail: result });
     }).catch(() => {
       if (!controller.signal.aborted) setError(t`This collection is unavailable from the addon.`);
@@ -82,7 +86,7 @@ export function MusicCollection({
       if (!controller.signal.aborted) setLoading(false);
     });
     return () => controller.abort();
-  }, [current, source]);
+  }, [current, source, detailRevision]);
 
   React.useEffect(() => {
     if (!selected) return;
@@ -101,10 +105,16 @@ export function MusicCollection({
       className="tsugi-player-dialog tsugi-music-detail fixed inset-0 z-40 overflow-y-auto">
       <div className="tsugi-music-detail-canvas tsugi-hub-collection min-h-screen w-full px-6 pb-32 pt-14 sm:px-[3vw]">
         <div className="tsugi-hub-collection-main">
-        <button type="button" onClick={nested ? () => setNested(null) : onClose}
-          className="tsugi-music-detail-back mb-9 inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-white/65 hover:bg-white/10">
-          <BiArrowBack aria-hidden /> <Trans>Back to music</Trans>
-        </button>
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
+          <button type="button" onClick={nested ? () => setNested(null) : onClose}
+            className="tsugi-music-detail-back mb-9 inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-white/65 hover:bg-white/10">
+            <BiArrowBack aria-hidden /> <Trans>Back to music</Trans>
+          </button>
+          {source.kind === 'youtube-music' && <button type="button" className="tsugi-read-action" disabled={loading}
+            onClick={() => { refreshDetail.current = {source, item: current}; setDetailRevision(value => value + 1); }}>
+            <BrushRefresh aria-hidden /><Trans>Refresh collection</Trans>
+          </button>}
+        </div>
         <header className="tsugi-music-detail-hero mb-9 flex flex-wrap items-end gap-7">
           <div className="w-44 sm:w-56"><Cover src={current.artworkURL} /></div>
           <div className="min-w-0 flex-1">
@@ -229,6 +239,8 @@ export function MusicDiscover({
   const [selected, setSelected] = React.useState<EclipseCatalogItem | null>(null);
   const [hasCatalog, setHasCatalog] = React.useState(false);
   const [spotlight, setSpotlight] = React.useState(0);
+  const [homeRevision, setHomeRevision] = React.useState(0);
+  const refreshHome = React.useRef<MusicConnection | null>(null);
 
   React.useEffect(() => {
     if (!source) {
@@ -242,11 +254,13 @@ export function MusicDiscover({
     setSelected(null);
     setError('');
     setLoading(true);
+    const fresh = refreshHome.current === source;
+    refreshHome.current = null;
     async function refresh() {
       if (!source) return;
       try {
         const provider = providerFor(source);
-        const catalogs = await provider.catalogs(controller.signal);
+        const catalogs = await provider.catalogs(controller.signal, fresh);
         if (controller.signal.aborted) return;
         setHasCatalog(catalogs.length > 0);
         const rows = await Promise.all(catalogs.map(async (catalog): Promise<Shelf> => {
@@ -265,7 +279,7 @@ export function MusicDiscover({
     }
     void refresh();
     return () => controller.abort();
-  }, [source]);
+  }, [source, homeRevision]);
 
   function openCatalogItem(row: Shelf, item: EclipseCatalogItem) {
     if (!source) return;
@@ -324,8 +338,12 @@ export function MusicDiscover({
 
   return (
     <section aria-label={t`Music discovery`} className="tsugi-hub tsugi-discovery-workspace">
-      <header className="tsugi-discovery-source oto-source-status">
+      <header className="tsugi-discovery-source oto-source-status flex flex-wrap items-center justify-between gap-3">
         <span><Trans>Browsing</Trans> <strong>{source.manifest.name}</strong></span>
+        {source.kind === 'youtube-music' && <button type="button" className="tsugi-read-action" disabled={loading}
+          onClick={() => { refreshHome.current = source; setHomeRevision(value => value + 1); }}>
+          <BrushRefresh aria-hidden /><Trans>Refresh music</Trans>
+        </button>}
       </header>
 
       {loading && <p role="status" className="text-sm text-[--tsugi-muted]"><Trans>Loading music…</Trans></p>}

@@ -1,6 +1,7 @@
 /* eslint-disable lingui/no-unlocalized-strings -- provider protocol and remote metadata */
 import { safeHttpsUrl, type EclipseCatalogDefinition, type EclipseCatalogItem, type EclipseDetail, type EclipseSearchResults, type EclipseTrack } from './eclipse';
 import type { MusicProvider } from './providers';
+import type { YouTubeMetadataCache } from './youtube-metadata-cache';
 
 type ObjectValue = Record<string, unknown>;
 type Operation = 'search' | 'browse' | 'audio' | 'home' | 'session' | 'radio';
@@ -174,7 +175,10 @@ export function parseYouTubeMusicRadio(root: unknown): EclipseTrack[] {
 }
 
 export function parseYouTubeMusicDetail(root: unknown, item: EclipseCatalogItem): EclipseDetail {
-  const result = parseYouTubeMusicResults(root);
+  return detailFromResults(parseYouTubeMusicResults(root), item);
+}
+
+function detailFromResults(result: EclipseSearchResults, item: EclipseCatalogItem): EclipseDetail {
   return {
     id: item.id, title: item.title, artist: item.artist, artworkURL: item.artworkURL,
     tracks: result.tracks.map(track => ({ ...track, artist: track.artist || item.artist || item.title,
@@ -216,26 +220,38 @@ export function parseYouTubeMusicHome(root: unknown): HomeShelf[] {
   return shelves;
 }
 
-export function youtubeMusicProvider(request: YouTubeMusicRequest): MusicProvider {
+const hasResults = (result: EclipseSearchResults) =>
+  result.tracks.length + result.albums.length + result.artists.length + result.playlists.length > 0;
+
+export function youtubeMusicProvider(request: YouTubeMusicRequest, cache?: YouTubeMetadataCache): MusicProvider {
+  // Native metadata always uses the anonymous public WEB_REMIX path. Cache
+  // only the decoded result; session choice and audio are separate operations.
+  const metadata = <T>(operation: 'search' | 'browse' | 'home', value: string,
+    decode: (raw: unknown) => T, usable: (result: T) => boolean, signal?: AbortSignal, refresh = false): Promise<T> =>
+    cache
+      ? cache.read(JSON.stringify([operation, value]), operation === 'search' ? 30_000 : 300_000,
+        async inner => decode(await request(operation, value, inner)), usable, signal, refresh)
+      : request(operation, value, signal).then(decode);
   // The discovery page calls catalogs() and then catalog() on this same
   // provider. Fetch once, rather than issuing parallel remote browse requests.
   let home: HomeShelf[] = [];
   return {
     kind: 'youtube-music',
-    async search(query, signal) {
-      return parseYouTubeMusicResults(await request('search', query.trim().slice(0, 200), signal));
+    async search(query, signal, _partial, refresh) {
+      return metadata('search', query.trim().slice(0, 200), parseYouTubeMusicResults, hasResults, signal, refresh);
     },
-    async catalogs(signal) {
-      home = parseYouTubeMusicHome(await request('home', '', signal));
+    async catalogs(signal, refresh) {
+      home = await metadata('home', '', parseYouTubeMusicHome, shelves => shelves.length > 0, signal, refresh);
       return home.map(shelf => shelf.definition);
     },
     async catalog(definition, skip = 0) {
       if (skip > 0) return [];
       return home.find(shelf => shelf.definition.id === definition.id && shelf.definition.type === definition.type)?.items ?? [];
     },
-    async detail(item, signal) {
+    async detail(item, signal, refresh) {
       if (item.type === 'track' || !browseId(item.id)) throw new Error('Invalid YouTube Music collection.');
-      return parseYouTubeMusicDetail(await request('browse', item.id, signal), item);
+      const result = await metadata('browse', item.id, parseYouTubeMusicResults, hasResults, signal, refresh);
+      return detailFromResults(result, item);
     },
     async radio(track, signal) {
       if (!videoId(track.id)) throw new Error('Invalid YouTube Music radio seed.');

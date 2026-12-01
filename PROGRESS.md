@@ -1,3 +1,10 @@
+### 2026-12-01 — YT0 package and YT1
+
+- [x] Exact YT0 test build 46535930708 all jobs green; independently verified installer outer/inner hashes, manifest and identity; installed 149-tool-file verification passed.
+- [ ] Physical first audible audio and original Stories playback.
+- [ ] YT1 shared decoded metadata cache and explicit refresh implemented; source, unit, browser and visual acceptance pending.
+- [ ] YT2 typed search filters/top result, YT3 pagination, YT4 lyrics, YT5 evaluation.
+
 ### 2026-11-30 — YT0 measured improvement and integration
 
 - [x] Actual paired Windows startup benchmark: onefile 1378.8 ms vs unpackaged 416.4 ms median; extractor inventory 1513 vs 482.6 ms; native decoder fixture passed.

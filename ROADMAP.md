@@ -49,6 +49,8 @@ YT0/P2.3 candidate: benchmark pinned onefile versus official unpackaged Windows 
 
 YT0 measured: 46534819742 Windows native job green (332 tests), same-version onefile vs unpackaged medians 1378.8/416.4 ms version, 1513/482.6 ms extractor list. Adopt checksum-pinned official unpackaged distribution; complete companion manifest + staged/package/installed execution verification. Preserve actual progressive native playback; live first-audio measurement still required. Stories fallback admitted original references 2 and 3, repeated exact title search missed admitted original; full live test still failed. Keep 1–10h and visual-video policy.
 
+YT0 package checkpoint: [46535930708](https://github.com/G1NYU/TSUGI/actions/runs/46535930708) all active gates passed at 9a3e55b; 149 music-tool files verified after install/upgrade in both modes, installer independently verified. Live first audible sound remains open. YT1 cache/refresh implementation and fixture request-count checks prepared; CI pending. No public release.
+
 ### Post-F14 — YouTube Music improvements from YTubic
 
 Reference: [YTubic at 2d9ed2c](https://github.com/NUber-dev/YTubic/blob/2d9ed2c2d20b5baa447724532e962853f9172041/README.md). [Detailed source comparison and acceptance criteria](docs/youtube-performance.md#ytubic-reference-review-2026-11-30).

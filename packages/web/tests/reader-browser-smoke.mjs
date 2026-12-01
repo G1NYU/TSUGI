@@ -73,7 +73,7 @@ try {
     const replacement = { id: '3', sourceId: '67890', readerIdentity: '3'.padStart(64,'0'), title: 'Tsugi Original Fixture', author: 'Tsugi', inLibrary: false, categories: { nodes: [] } };
     const replacementChapters = [{ id: 31, name: 'Chapter 1', chapterNumber: 1, isRead: false, isBookmarked: false, lastPageRead: 0, pageCount: 4 }];
     const batchTitle = { id: '4', sourceId: '67890', title: 'Batch Fixture', author: 'Tsugi', inLibrary: false, categories: { nodes: [] } };
-    const state = window.__readerFixture = { requests: [], lastPath: '', serial: 0, installed: false, stores: [], progress: [], nativeMessages: [], nativeRequest: null, vaultJobs: [], vaultRequests: [], categories: [], categorySequence: 0, updateChecks: 0 };
+    const state = window.__readerFixture = { requests: [], lastPath: '', serial: 0, installed: false, stores: [], progress: [], nativeMessages: [], nativeRequest: null, musicMetadataRequests: [], vaultJobs: [], vaultRequests: [], categories: [], categorySequence: 0, updateChecks: 0 };
     state.enableMigrationPages = () => {
       state.migrationPages = true;
       Object.assign(chapters[0], { isRead: false, lastPageRead: 2, pageCount: 4 });
@@ -138,6 +138,7 @@ try {
           emit({type:'download-state',folder:'Fixture downloads',jobs:state.vaultJobs,vault_rate_mib:state.vaultRate??0,aria2_available:true,persistence_error:state.vaultPersistenceError});return;
         }
         if (message.type === 'youtube-music-request') {
+          state.musicMetadataRequests.push({operation:message.operation,value:message.value});
           const fixturePlaylist = { musicTwoRowItemRenderer: {
             title: { runs: [{ text: 'Fixture playlist' }] },
             navigationEndpoint: { browseEndpoint: { browseId: 'VLfixtureplaylist' } },
@@ -1463,6 +1464,29 @@ try {
   await capture('11-music-collection-redesign');
   await detail.getByRole('button', { name: 'Back to music', exact: true }).click();
   await detail.waitFor({ state: 'detached' });
+  const metadataCount = (operation, value) => page.evaluate(([op,v])=>window.__readerFixture.musicMetadataRequests.filter(m=>m.operation===op&&(v===undefined||m.value===v)).length,[operation,value]);
+  const browseBefore = await metadataCount('browse','VLfixtureplaylist');
+  await music.getByRole('button',{name:/Fixture playlist/}).click();
+  await detail.getByRole('button',{name:'Play all',exact:true}).waitFor();
+  assert.equal(await metadataCount('browse','VLfixtureplaylist'),browseBefore,'reopened collection uses decoded session cache');
+  await detail.getByRole('button',{name:'Refresh collection',exact:true}).click();
+  await detail.getByRole('button',{name:'Play all',exact:true}).waitFor();
+  assert.equal(await metadataCount('browse','VLfixtureplaylist'),browseBefore+1,'explicit collection refresh contacts provider once');
+  await detail.getByRole('button',{name:'Back to music',exact:true}).click();
+  await detail.waitFor({state:'detached'});
+  const homeBefore=await metadataCount('home','');
+  await music.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Discover',exact:true}).click();
+  await music.locator('.tsugi-catalog-lane').filter({hasText:'Fixture recommendations'}).waitFor();
+  assert.equal(await metadataCount('home',''),homeBefore,'Discover reopens without another home request');
+  await music.getByRole('button',{name:'Refresh music',exact:true}).click();
+  await music.locator('.tsugi-catalog-lane').filter({hasText:'Fixture recommendations'}).waitFor();
+  assert.equal(await metadataCount('home',''),homeBefore+1,'explicit Discover refresh contacts provider once');
+  await music.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Search',exact:true}).click();
+  const searchBefore=await metadataCount('search','Native fixture track');
+  await music.getByRole('button',{name:'Refresh results',exact:true}).click();
+  await music.locator('[data-ui="music-track-row"]').filter({hasText:'Native fixture track'}).waitFor();
+  assert.equal(await metadataCount('search','Native fixture track'),searchBefore+1,'explicit search refresh contacts provider once');
+  console.log('PASS: decoded YouTube metadata cache skips repeated collection/home requests and explicit refresh bypasses cache.');
   const bulkSave=music.getByRole('button',{name:'Save all tracks',exact:true});
   await bulkSave.click();
   assert.equal(await bulkSave.isDisabled(),true);
