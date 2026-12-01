@@ -1,3 +1,8 @@
+## 2026-12-01 — Reader translation regression gate correction
+
+- [CI 46653072686](https://github.com/G1NYU/TSUGI/actions/runs/46653072686) at `fe41eb3` passed full typecheck and ESLint, then failed one of 536 web tests (535 passed; 46 of 47 suites passed). Existing `reader-utils.test.ts` requires explicit human-readable translation IDs across Reader and Stories surfaces. The newly added workspace settings label and Stories title used shorthand macros; both now use explicit IDs with the same English message. No test change or visual alteration. Re-evaluated the exact source assertions for all ten guarded files against the corrected candidate; all passed. Full Vitest/browser/installer run remains required.
+- Approved Music HTML blob remains identical to `27a59b3`. Preserve feature freeze, the existing CI package gates and actual Windows visual acceptance before stable release. Do not publish from this test packaging run.
+
 ## 2026-12-01 — Release candidate lint gate correction
 
 - [Run 46649814172](https://github.com/G1NYU/TSUGI/actions/runs/46649814172) at `fad8c0c` failed web lint: `tsugi-rail.tsx:62` (`lingui/no-expression-in-message`) and `player-visuals.ts:7` (`lingui/no-unlocalized-strings`). Typecheck, native Windows build/tests and bundled media validation passed; integrated browser checks and installer were skipped. Native-stage artifact alone is not an installer.

@@ -86,7 +86,7 @@ export function StoriesPage() {
   if (!enabled) return null;
   if (playing) return <StoryNativePlayer key={playing.story.id} playing={playing} close={closePlayer} onSaved={rows=>setHistory({rows,failed:false})} onSaveError={()=>setHistory(previous=>({...previous,failed:true}))}/>;
   return <main data-page="stories" data-read-view="stories" className="tsugi-read-root tsugi-read-workspace yomi-workspace">
-    <TsugiRail area="read" workspaceTitle={t`AI Slop Stories`} className="tsugi-reading-rail" mediaClassName="tsugi-read-media-header">
+    <TsugiRail area="read" workspaceTitle={t({ id: 'AI Slop Stories', message: 'AI Slop Stories' })} className="tsugi-reading-rail" mediaClassName="tsugi-read-media-header">
       <nav className="tsugi-rail-local" aria-label={t({ id: "Reading sections", message: "Reading sections" })}>
         <button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" title={t({ id: "Search YouTube stories", message: "Search YouTube stories" })} aria-label={t({ id: "Search YouTube stories", message: "Search YouTube stories" })} disabled={!!pending} onClick={()=>contentRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus()}><BrushSearch aria-hidden/><span><Trans id="Search">Search</Trans></span><kbd aria-hidden="true"><Trans id="Ctrl K">Ctrl K</Trans></kbd></button>
         <span className="tsugi-rail-label"><Trans id="Read">Read</Trans></span>
