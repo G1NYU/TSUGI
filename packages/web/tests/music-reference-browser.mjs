@@ -97,6 +97,17 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
     });
     await page.goto(origin,{waitUntil:'domcontentloaded'});
     const music=page.locator('[data-page="music"]');
+    const toolbar=music.getByRole('navigation',{name:'Music player shortcuts',exact:true});
+    await toolbar.waitFor();
+    assert.equal(await toolbar.getByRole('button').count(),5,'all five approved title-strip shortcuts');
+    const toolbarSettings=toolbar.getByRole('button',{name:'Open player settings',exact:true});
+    await toolbarSettings.click();
+    const settings=music.getByRole('dialog',{name:'Player settings',exact:true});
+    await settings.waitFor();
+    assert.equal(await music.locator('.oto-player').count(),0,'settings are directly available without an active track or expanded player');
+    await page.keyboard.press('Escape');
+    await settings.waitFor({state:'hidden'});
+    await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Open player settings');
     await music.getByRole('button',{name:'Music sources',exact:true}).click();
     const sources=music.getByRole('dialog',{name:'Music sources',exact:true});
     await sources.getByRole('textbox',{name:'Eclipse addon manifest URL'}).fill(source+'/manifest.json');
@@ -111,7 +122,7 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
     const audio=page.locator('[data-ui="tsugi-audio-engine"]');
     await page.waitForFunction(()=>{const a=document.querySelector('[data-ui="tsugi-audio-engine"]');return a&&!a.paused&&a.currentTime>.1&&!a.error});
     const request=await audio.getAttribute('data-audio-request');
-    await music.getByRole('button',{name:'Open listening panel',exact:true}).click();
+    await toolbar.getByRole('button',{name:'Toggle listening panel',exact:true}).click();
     const dock=music.locator('[data-ui="music-listening-dock"]');
     // Seek through the app control so its persisted playback state and the
     // real audio clock agree; wait for the media's range before seeking.
@@ -123,6 +134,25 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
     await page.waitForFunction(()=>{const a=document.querySelector('[data-ui="tsugi-audio-engine"]');return a?.paused&&!a.seeking});
     const position=await audio.evaluate(a=>a.currentTime);
     assert.ok(Math.abs(position-82)<2,'real audio paused at the requested reference position');
+    // Exercise every top-bar mode against the same real decoder session.
+    await toolbar.getByRole('button',{name:'Show lyrics',exact:true}).click();
+    assert.equal(await dock.getAttribute('data-mode'),'lyrics');
+    await toolbar.getByRole('button',{name:'Show queue',exact:true}).click();
+    assert.equal(await dock.getAttribute('data-mode'),'queue');
+    await toolbar.getByRole('button',{name:'Toggle listening panel',exact:true}).click();
+    await dock.waitFor({state:'hidden'});
+    await toolbar.getByRole('button',{name:'Toggle listening panel',exact:true}).click();
+    assert.equal(await dock.getAttribute('data-mode'),'now');
+    await toolbarSettings.click();
+    await settings.waitFor();
+    assert.equal(await music.locator('.oto-player').count(),0,'top-bar gear keeps the collection workspace open');
+    await page.keyboard.press('Escape');
+    await settings.waitFor({state:'hidden'});
+    assert.equal(await audio.getAttribute('data-audio-request'),request,'title-strip actions retain the active audio request');
+    const titleStrip = await toolbar.boundingBox();
+    const windowButtons = await page.locator('[data-ui="window-controls"]').boundingBox();
+    if(windowButtons)assert.ok(titleStrip.x+titleStrip.width<=windowButtons.x,'shortcut group does not cover native window buttons');
+    assert.ok(titleStrip.y>=4 && titleStrip.height<=36,'shortcuts clear the native resize edge');
     // Match real queue/order/favourites to the untouched reference renderer.
     await reference.evaluate(position=>{
       state.queueIds=tracks.map((_,i)=>i);state.queueAt=0;state.index=0;
@@ -135,8 +165,8 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
       const rect=node.getBoundingClientRect(),s=getComputedStyle(node);
       return [name,{x:rect.x,y:rect.y,width:rect.width,height:rect.height,radius:s.borderRadius,fontSize:s.fontSize,lineHeight:s.lineHeight}];
     })),selectors);
-    const browseSelectors = {rail:'.tsugi-desktop-rail',hero:'.tsugi-music-detail-hero',art:'.tsugi-collection-portrait',title:'.tsugi-music-detail-hero h1',play:'.oto-reference-collection-play',row:'.tsugi-music-detail-track',panel:'.tsugi-listening-dock'};
-    const approvedBrowse = {rail:'.ws-sidebar',hero:'.ws-hero',art:'.ws-hero-art',title:'.ws-hero h1',play:'.ws-action.primary',row:'.ws-track-row',panel:'.ws-panel'};
+    const browseSelectors = {shortcuts:'.oto-workspace-shortcuts',rail:'.tsugi-desktop-rail',hero:'.tsugi-music-detail-hero',art:'.tsugi-collection-portrait',title:'.tsugi-music-detail-hero h1',play:'.oto-reference-collection-play',row:'.tsugi-music-detail-track',panel:'.tsugi-listening-dock'};
+    const approvedBrowse = {shortcuts:'.ws-window-right',rail:'.ws-sidebar',hero:'.ws-hero',art:'.ws-hero-art',title:'.ws-hero h1',play:'.ws-action.primary',row:'.ws-track-row',panel:'.ws-panel'};
     const capture = async (name,actualSelectors,referenceSelectors)=>{
       await Promise.all([page.evaluate(()=>document.fonts.ready),reference.evaluate(()=>document.fonts.ready)]);
       await page.waitForFunction(()=>Array.from(document.querySelectorAll('.tsugi-collection-portrait img,.oto-reference-cover img,img.oto-reference-cover,.tsugi-dock-cover img')).every(img=>img.complete&&img.naturalWidth>0));
@@ -153,6 +183,7 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
     };
     const checkBrowse=name=>{
       const {actual,approved}=metrics[name];
+      closeTo(actual.shortcuts.width,approved.shortcuts.width,1,name+' title-strip shortcuts');
       closeTo(actual.rail.width,approved.rail.width,1,name+' sidebar');
       closeTo(actual.art.width,approved.art.width,1,name+' hero art');
       closeTo(actual.panel.width,approved.panel.width,1,name+' listening panel');
@@ -177,7 +208,8 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
       assert.equal(await audio.getAttribute('data-audio-request'),request,'browsing keeps the audio session');
     }
     await dock.getByRole('button',{name:'Now playing',exact:true}).click();
-    await dock.getByRole('button',{name:'Expand player',exact:true}).click();
+    await toolbar.getByRole('button',{name:'Expand full player',exact:true}).click();
+    await toolbar.waitFor({state:'hidden'});
     const expanded=music.getByRole('dialog',{name:'Now playing'});
     const actualExpanded={art:'.oto-reference-cover',title:'.oto-reference-meta .tsugi-track-title',composition:'.oto-reference-composition',header:'.oto-reference-hud'};
     for(const [layout,label,selector] of [['default','Gallery','.gallery'],['junction','Junction','.junction'],['nocturne','Nocturne','.nocturne']]){

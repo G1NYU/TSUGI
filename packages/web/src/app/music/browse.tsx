@@ -48,7 +48,7 @@ function Cover({ src, size = 'full' }: { src?: string; size?: 'full' | 'small' }
 
 /** Each collection is loaded through the addon that supplied its item id. */
 export function MusicCollection({
-  source, selected, onClose, onPlay, saving, playing, playingSourceId, visible,
+  source, selected, onClose, onPlay, saving, playing, playingSourceId, visible, backRef,
 }: {
   source: MusicConnection;
   selected: EclipseCatalogItem;
@@ -56,6 +56,7 @@ export function MusicCollection({
   playingSourceId: string;
   visible: boolean;
   onClose(): void;
+  backRef?: React.MutableRefObject<(() => void) | null>;
   onPlay: PlayCollection;
   saving: CollectionSaving;
 }) {
@@ -103,7 +104,12 @@ export function MusicCollection({
     return () => controller.abort();
   }, [current, source, detailRevision]);
 
-  const goBack = () => { if (nested) setNested(null); else onClose(); };
+  const goBack = React.useCallback(() => { if (nested) setNested(null); else onClose(); }, [nested, onClose]);
+  React.useLayoutEffect(() => {
+    if (!backRef || !visible) return;
+    backRef.current = goBack;
+    return () => { if (backRef.current === goBack) backRef.current = null; };
+  }, [backRef, visible, goBack]);
   const isPlaying = (track: EclipseTrack) => playingSourceId === source.id && playing?.id === track.id;
 
   const collectionSaved = saving.isCollectionSaved(source,current);

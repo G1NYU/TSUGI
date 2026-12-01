@@ -205,6 +205,7 @@ export function MusicPage({
   const nativeMeter = React.useRef<{ level: number; at: number } | null>(null);
   const [expanded, setExpanded] = React.useState(false);
   const musicRoot = React.useRef<HTMLElement>(null);
+  const collectionBack = React.useRef<(() => void) | null>(null);
   const artworkAppearance = useMusicArtworkAccent(musicRoot, visible && playbackAllowed, playing?.artworkURL, expanded);
   const [shuffle, setShuffle] = React.useState(restoredQueue.shuffle);
   const [repeat, setRepeat] = React.useState<RepeatMode>(restoredQueue.repeat);
@@ -1537,9 +1538,9 @@ export function MusicPage({
       {activeSource && selectedCollection && (
         <MusicCollection key={JSON.stringify([activeSource.id, selectedCollection.type, selectedCollection.id])}
           source={activeSource} selected={selectedCollection} playing={playing} playingSourceId={playingSourceId}
-          visible={visible && !expanded && !settingsOpen} onClose={closeCollection} onPlay={playCollection} saving={collectionSaving} />
+          visible={visible && !expanded && !settingsOpen} backRef={collectionBack} onClose={closeCollection} onPlay={playCollection} saving={collectionSaving} />
       )}
-      <MusicPlayer dockAvailable={!settingsOpen} artworkAccent={artworkAppearance.accent} artworkAccentEnabled={artworkAppearance.enabled} onArtworkAccentEnabled={artworkAppearance.changeEnabled} p={{
+      <MusicPlayer onBack={activeSource && selectedCollection ? () => collectionBack.current?.() : tab !== 'discover' ? () => setTab('discover') : undefined} dockAvailable={!settingsOpen} artworkAccent={artworkAppearance.accent} artworkAccentEnabled={artworkAppearance.enabled} onArtworkAccentEnabled={artworkAppearance.changeEnabled} p={{
         visible: visible && playbackAllowed,
         track: playing,
         sourceId: playingSourceId,

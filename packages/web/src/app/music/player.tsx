@@ -3,7 +3,7 @@ import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 
-import { BrushClose, BrushDownload, BrushSettings } from '@/components/tsugi-icons';
+import { BrushClose, BrushDownload, BrushSettings, BrushLeft, BrushLyrics, TsugiIcon } from '@/components/tsugi-icons';
 import { TsugiBrand } from '@/components/tsugi-brand';
 import { TrackDownload } from './track-download';
 import { LyricsPanel } from './lyrics-panel';
@@ -145,12 +145,15 @@ export function Timeline({ p, palette, showDuration = false }: { p: MusicPlayerP
 
 type ListeningDockMode = 'closed' | 'now' | 'lyrics' | 'queue';
 
-export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAccentEnabled, onArtworkAccentEnabled }: {
+export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAccentEnabled, onArtworkAccentEnabled, onBack }: {
   p: MusicPlayerProps; dockAvailable?: boolean; artworkAccent: ArtworkAccent | null;
   artworkAccentEnabled: boolean; onArtworkAccentEnabled(value: boolean): void;
+  onBack?: () => void;
 }) {
   const [dockMode, setDockMode] = React.useState<ListeningDockMode>('closed');
   const dockTrigger = React.useRef<HTMLButtonElement>(null);
+  const toolbarDockTrigger = React.useRef<HTMLButtonElement>(null);
+  const toolbarSettingsTrigger = React.useRef<HTMLButtonElement>(null);
   const dockPanel = React.useRef<HTMLElement>(null);
   const pendingDockFocus = React.useRef(false);
   const [initialStage] = React.useState(readPlayerStage);
@@ -183,7 +186,8 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
   React.useLayoutEffect(() => {
     if (!pendingDockFocus.current) return;
     pendingDockFocus.current = false;
-    const target = dockVisible ? (dockNow ? motionRoot.current : dockPanel.current) : dockTrigger.current;
+    const target = dockVisible ? (dockNow ? motionRoot.current : dockPanel.current) :
+      (dockTrigger.current ?? toolbarDockTrigger.current);
     target?.focus({ preventScroll: true });
   }, [dockVisible, dockNow]);
   const nativeLayout = !p.expanded || stageId !== 'imported';
@@ -255,17 +259,23 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
     }
   }
 
+  const closeSettings = React.useCallback(() => {
+    setSettingsOpen(false);
+    if (!p.expanded) requestAnimationFrame(() => toolbarSettingsTrigger.current?.focus({ preventScroll: true }));
+  }, [p.expanded]);
   React.useEffect(() => {
-    if (!p.expanded) return;
+    if (p.visible === false || !dockAvailable) setSettingsOpen(false);
+  }, [p.visible, dockAvailable]);
+  React.useEffect(() => {
+    if (!p.expanded && !settingsOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (downloadTrack) return;
-      if (settingsOpen) setSettingsOpen(false);
+      if (e.key !== 'Escape' || e.defaultPrevented || downloadTrack) return;
+      if (settingsOpen) { e.preventDefault(); closeSettings(); }
       else p.onExpanded(false);
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [p.expanded, p.onExpanded, settingsOpen, downloadTrack]);
+  }, [p.expanded, p.onExpanded, settingsOpen, downloadTrack, closeSettings]);
 
   // One transport listener for every expanded layout, never for a hidden workspace.
   const latestPlayer = React.useRef(p);
@@ -301,8 +311,47 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
     return () => document.removeEventListener('keydown', onKey);
   }, [visible, p.expanded, settingsOpen, downloadTrack]);
 
+  // Reference workspace shortcuts live in the existing desktop drag strip.
+  // Distinct accessible labels preserve the existing mini/dock control entry points.
+  const workspaceToolbar = p.visible !== false && dockAvailable && !p.expanded && (
+    <header data-ui="music-workspace-topbar" className="oto-workspace-titlebar">
+      <div className="oto-workspace-titlebar-left">
+        {onBack && <button type="button" className="oto-workspace-shortcut" aria-label={t`Back in Music`} title={t`Back`} onClick={onBack}><BrushLeft aria-hidden /></button>}
+        <span><Trans>TSUGI · Music</Trans></span>
+      </div>
+      <nav className="oto-workspace-shortcuts" aria-label={t`Music player shortcuts`}>
+        <button ref={toolbarDockTrigger} type="button" className="oto-workspace-shortcut" title={t`Toggle listening panel`} aria-label={t`Toggle listening panel`} aria-expanded={dockVisible} disabled={!p.track} onClick={() => changeDock(dockVisible ? 'closed' : 'now')}><TsugiIcon name="panel" /></button>
+        <button type="button" className="oto-workspace-shortcut" title={t`Show lyrics`} aria-label={t`Show lyrics`} aria-pressed={dockVisible && dockMode === 'lyrics'} disabled={!p.track} onClick={() => changeDock(dockVisible && dockMode === 'lyrics' ? 'closed' : 'lyrics')}><BrushLyrics aria-hidden /></button>
+        <button type="button" className="oto-workspace-shortcut" title={t`Show queue`} aria-label={t`Show queue`} aria-pressed={dockVisible && dockMode === 'queue'} disabled={!p.track} onClick={() => changeDock(dockVisible && dockMode === 'queue' ? 'closed' : 'queue')}><TsugiIcon name="queue" /></button>
+        <button type="button" className="oto-workspace-shortcut" title={t`Expand player`} aria-label={t`Expand full player`} disabled={!p.track} onClick={() => p.onExpanded(true)}><TsugiIcon name="up" /></button>
+        <button ref={toolbarSettingsTrigger} type="button" className="oto-workspace-shortcut" title={t`Player settings`} aria-label={t`Open player settings`} aria-haspopup="dialog" aria-expanded={settingsOpen} onClick={() => setSettingsOpen(true)}><BrushSettings aria-hidden /></button>
+      </nav>
+    </header>
+  );
+  const playerSettings = (
+    <PlayerSettings onClose={closeSettings}
+              stage={stageId} onStage={changeStage}
+              importedName={importedTemplate?.name || (importedTemplate ? t`Imported Studio layout` : undefined)}
+              audioProfile={p.audioProfile} onAudioProfile={p.onAudioProfile}
+              eqEnabled={p.eqEnabled} eqAvailable={p.eqAvailable}
+              onEqEnabled={p.onEqEnabled} eqError={p.eqError}
+              matrixMode={matrixMode} onMatrixMode={(value) => { setMatrixMode(value); saveMatrixMode(value); }}
+              visualSettings={visualSettings}
+              artworkAccentEnabled={artworkAccentEnabled} onArtworkAccentEnabled={onArtworkAccentEnabled}
+              showHeader={showHeader}
+              studioContained={studioContained}
+              onStudioContained={(value) => {
+                setStudioContained(value);
+                storage.set('tsugi-studio-contained-v1', value);
+              }}
+              onShowHeader={(value) => {
+                setShowHeader(value);
+                storage.set('tsugi-player-header-visible-v1', value);
+              }}
+              onImport={(event) => { void importLayout(event); }} />
+  );
   const track = p.track;
-  if (!track) return p.visible!==false&&p.queue.length>0?<section aria-label={t`Music player`} className="tsugi-mini-player oto-mini-player fixed inset-x-0 bottom-0 z-30" style={{backgroundColor:palette.surface,borderColor:palette.border}}>
+  if (!track) return <>{workspaceToolbar}{p.visible !== false && p.queue.length > 0 && <section aria-label={t`Music player`} className="tsugi-mini-player oto-mini-player fixed inset-x-0 bottom-0 z-30" style={{backgroundColor:palette.surface,borderColor:palette.border}}>
     <div className="tsugi-idle-queue">
       <button type="button" className="tsugi-read-action" onClick={()=>p.onQueue(0)}><BiPlay aria-hidden/><Trans>Play queue</Trans></button>
       <details className="tsugi-mini-queue" data-ui="mini-queue">
@@ -310,9 +359,11 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
         <div className="tsugi-mini-queue-panel"><PlaybackQueue p={p} onSelect={event=>event.currentTarget.closest('details')?.removeAttribute('open')}/></div>
       </details>
     </div>
-  </section>:null;
+  </section>}{settingsOpen && p.visible !== false && dockAvailable && <div className="oto-workspace-player-settings">{playerSettings}</div>}</>;
   return (
     <PlayerVisualsProvider value={{prefs:visualSettings.prefs,urls:visualSettings.urls}}>
+      {workspaceToolbar}
+      {!p.expanded && settingsOpen && p.visible !== false && dockAvailable && <div className="oto-workspace-player-settings">{playerSettings}</div>}
       {!p.expanded && !dockNow && <section ref={motionRoot} aria-label={t`Music player`}
         className="tsugi-mini-player oto-mini-player fixed inset-x-0 bottom-0 z-30"
         style={{backgroundColor: palette.surface, borderColor: palette.border}}>
@@ -453,28 +504,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
               </div>
             ) : <JunctionPlayer key={stageId} p={p} palette={palette} matrixMode={matrixMode} readArtworkAccent={artworkAccentEnabled} layout={stageId === 'imported' ? 'default' : stageId} />}
           </div>
-          {settingsOpen && (
-            <PlayerSettings onClose={() => setSettingsOpen(false)}
-              stage={stageId} onStage={changeStage}
-              importedName={importedTemplate?.name || (importedTemplate ? t`Imported Studio layout` : undefined)}
-              audioProfile={p.audioProfile} onAudioProfile={p.onAudioProfile}
-              eqEnabled={p.eqEnabled} eqAvailable={p.eqAvailable}
-              onEqEnabled={p.onEqEnabled} eqError={p.eqError}
-              matrixMode={matrixMode} onMatrixMode={(value) => { setMatrixMode(value); saveMatrixMode(value); }}
-              visualSettings={visualSettings}
-              artworkAccentEnabled={artworkAccentEnabled} onArtworkAccentEnabled={onArtworkAccentEnabled}
-              showHeader={showHeader}
-              studioContained={studioContained}
-              onStudioContained={(value) => {
-                setStudioContained(value);
-                storage.set('tsugi-studio-contained-v1', value);
-              }}
-              onShowHeader={(value) => {
-                setShowHeader(value);
-                storage.set('tsugi-player-header-visible-v1', value);
-              }}
-              onImport={(event) => { void importLayout(event); }} />
-          )}
+          {settingsOpen && playerSettings}
         </section>
       )}
       {downloadTrack&&<TrackDownload track={downloadTrack} onClose={()=>setDownloadTrack(null)}/>}
