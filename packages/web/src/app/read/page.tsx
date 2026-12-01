@@ -76,7 +76,7 @@ function activityDate(value?: number | string) {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 type BrowseTab = 'sources' | 'extensions' | 'search' | 'feed';
-type SettingsPage = 'browse' | 'sources' | 'repositories' | 'reader' | 'trackers' | null;
+type SettingsPage = 'repositories' | 'reader' | 'trackers' | null;
 type SearchGroup = { source: Source; result?: Catalogue; error?: string };
 type Mode = 'popular' | 'latest' | 'search';
 
@@ -357,7 +357,8 @@ export function ReadPage({ visible }: {
     else if (next === 'sources') void run(loadSources);
   }
   function openSettings(next: SettingsPage) {
-    setSettingsPage(next); setError('');
+    setReader(null); setDetails(null); setTab('settings'); setSettingsPage(next); setError('');
+    content.current?.scrollTo(0, 0);
     if (next === 'reader') setReaderPreferences(readReaderPreferences());
     if (next === 'trackers') void run(async () => setTrackers(await readRequest<Nodes<Tracker>>({ kind: 'trackers' })));
     if (next === 'repositories') void run(loadStores);
@@ -663,13 +664,11 @@ export function ReadPage({ visible }: {
       </div>
     </section> : tab === 'downloads' ? <ReaderDownloads downloads={downloads} disabled={busy} /> : tab === 'settings' ? (
       <section className="tsugi-read-settings">
-        <nav className="mb-6 flex flex-wrap items-center gap-2 text-sm text-[--tsugi-muted]" aria-label={t({ id: "Settings path", message: "Settings path" })}>
-          <button disabled={busy} onClick={() => openSettings(null)}><Trans id="Settings">Settings</Trans></button>
-          {settingsPage === 'reader' || settingsPage === 'trackers' ? <><FiChevronRight aria-hidden /><span>{settingsPage === 'reader' ? t({ id: "Reader", message: "Reader" }) : t({ id: "Trackers", message: "Trackers" })}</span></> : settingsPage && <><FiChevronRight aria-hidden /><button disabled={busy} onClick={() => openSettings('browse')}><Trans id="Browse">Browse</Trans></button></>}
-          {(settingsPage === 'sources' || settingsPage === 'repositories') && <><FiChevronRight aria-hidden /><button disabled={busy} onClick={() => openSettings('sources')}><Trans id="Sources">Sources</Trans></button></>}
-          {settingsPage === 'repositories' && <><FiChevronRight aria-hidden /><span><Trans id="Extension repositories">Extension repositories</Trans></span></>}
-        </nav>
-        {settingsPage === null ? <div className="tsugi-reading-settings-index">{settingRow(t({ id: "Browse", message: "Browse" }), t({ id: "Manage manga sources and extensions.", message: "Manage manga sources and extensions." }), 'browse')}{settingRow(t({ id: "Reader", message: "Reader" }), t({ id: "Set the default reading layout, appearance and controls.", message: "Set the default reading layout, appearance and controls." }), 'reader')}{settingRow(t({ id: "Trackers", message: "Trackers" }), t({ id: "See tracking services available in the reading engine.", message: "See tracking services available in the reading engine." }), 'trackers')}</div>
+        {settingsPage !== null && <nav className="yomi-settings-nav" aria-label={t({ id: "Reader settings sections", message: "Reader settings sections" })}>
+          <button type="button" disabled={busy} onClick={() => openSettings(null)}><Trans id="Overview">Overview</Trans></button>
+          {([{ id: 'repositories', label: t({ id: "Extension repositories", message: "Extension repositories" }) }, { id: 'reader', label: t({ id: "Reader", message: "Reader" }) }, { id: 'trackers', label: t({ id: "Trackers", message: "Trackers" }) }] as const).map(({ id, label }) => <button key={id} type="button" disabled={busy} aria-current={settingsPage === id ? 'page' : undefined} onClick={() => openSettings(id)}>{label}</button>)}
+        </nav>}
+        {settingsPage === null ? <div className="tsugi-reading-settings-index">{settingRow(t({ id: "Extension repositories", message: "Extension repositories" }), t({ id: "Add or remove trusted extension stores.", message: "Add or remove trusted extension stores." }), 'repositories')}{settingRow(t({ id: "Reader", message: "Reader" }), t({ id: "Set the default reading layout, appearance and controls.", message: "Set the default reading layout, appearance and controls." }), 'reader')}{settingRow(t({ id: "Trackers", message: "Trackers" }), t({ id: "See tracking services available in the reading engine.", message: "See tracking services available in the reading engine." }), 'trackers')}</div>
           : settingsPage === 'trackers' ? <section className="tsugi-reading-settings-index">
               <h2 className="text-xl font-semibold"><Trans id="Trackers">Trackers</Trans></h2>
               <p className="text-sm text-[--tsugi-muted]"><Trans id="Connect MyAnimeList or AniList in your browser. Link individual manga from their detail pages. Other providers are listed but not yet enabled for login.">Connect MyAnimeList or AniList in your browser. Link individual manga from their detail pages. Other providers are listed but not yet enabled for login.</Trans></p>
@@ -679,8 +678,6 @@ export function ReadPage({ visible }: {
               <AutomaticTrackerAccounts busy={busy} run={run} />
             </section>
           : settingsPage === 'reader' ? <><ReaderSettings value={readerPreferences} onChange={(value) => { setReaderPreferences(value); saveReaderPreferences(value); }} /><div className="tsugi-reader-settings-content mt-8 border-t border-[--tsugi-line] pt-6"><h3 className="text-lg font-semibold"><Trans id="Library artwork">Library artwork</Trans></h3><label className="tsugi-reader-setting-toggle"><span><strong><Trans id="Find missing library covers">Find missing library covers</Trans></strong><small><Trans id="Search Jikan for the titles of saved manga only when their source cover is missing or fails. Existing covers always take priority.">Search Jikan for the titles of saved manga only when their source cover is missing or fails. Existing covers always take priority.</Trans></small></span><input type="checkbox" checked={coverFallback} onChange={event => { saveCoverFallback(event.target.checked); setCoverFallback(event.target.checked); }} /></label></div></>
-          : settingsPage === 'browse' ? settingRow(t({ id: "Sources", message: "Sources" }), t({ id: "Manage extension sources and repositories.", message: "Manage extension sources and repositories." }), 'sources')
-          : settingsPage === 'sources' ? settingRow(t({ id: "Extension repositories", message: "Extension repositories" }), t({ id: "Add or remove trusted extension stores.", message: "Add or remove trusted extension stores." }), 'repositories')
           : <div className="yomi-repository-settings" data-ui="reader-repositories">
             <header>
               <h2 className="text-xl font-semibold"><Trans id="Extension repositories">Extension repositories</Trans></h2>
@@ -786,6 +783,7 @@ export function ReadPage({ visible }: {
         {browseTab === 'feed' ? <SourceFeed feed={feed} busy={busy} onRequest={() => setError('')} renderManga={(items, select) => mangaGrid(items, item => select(item as FeedManga))} onOpen={item => { void run(async () => { await showManga(item); }); }} /> : browseTab === 'extensions' ? <section data-ui="extension-browser">
           <div className="mb-5 flex flex-wrap items-center gap-3">
             <h2 className="mr-auto text-xl font-semibold"><Trans id="Extensions">Extensions</Trans></h2>
+            <button type="button" className="tsugi-read-action" disabled={busy} onClick={() => openSettings('repositories')}><Trans id="Manage repositories">Manage repositories</Trans></button>
             <button className="tsugi-read-action" disabled={busy} onClick={() => void run(async () => { await readRequest({ kind: 'refresh-extensions' }); await loadExtensions(); })}><Trans id="Check extension updates">Check extension updates</Trans></button>
           </div>
           <form className="tsugi-reading-filters mb-4" onSubmit={(event) => { event.preventDefault(); void run(() => loadExtensions(0, filter.trim())); }}>
@@ -810,7 +808,7 @@ export function ReadPage({ visible }: {
           {extensionUpdateNotices.length > 0 && <section className="mb-4" aria-label={t({ id: "Extension update results", message: "Extension update results" })} aria-live="polite">
             {extensionUpdateNotices.map(notice => <div key={notice.package} className="tsugi-read-row"><span><strong className="block">{notice.name}</strong><span className="block text-sm">{notice.status === 'rolled-back' && <Trans id="Previous state restored. ">Previous state restored. </Trans>}{notice.message}</span></span></div>)}
           </section>}
-          {!stores.length && !busy && <button className="tsugi-read-action" onClick={() => { setTab('settings'); openSettings('repositories'); }}><Trans id="Add an extension repository">Add an extension repository</Trans></button>}
+          {!stores.length && !busy && <button className="tsugi-read-action" onClick={() => openSettings('repositories')}><Trans id="Add an extension repository">Add an extension repository</Trans></button>}
           {extensions && !extensions.nodes.length && !busy && <p className="py-6 text-[--tsugi-muted]"><Trans id="No matching extensions.">No matching extensions.</Trans></p>}
           {extensions?.nodes.map((extension) => <div key={extension.pkgName} data-extension-package={extension.pkgName} className="tsugi-read-row flex-wrap">
             {extension.isInstalled && extension.hasUpdate && !extension.isObsolete && <input type="checkbox" aria-label={extensionUpdateLabel(extension.name)} disabled={busy} checked={selectedExtensions.includes(extension.pkgName)} onChange={event => setSelectedExtensions(previous => event.target.checked ? [...previous, extension.pkgName] : previous.filter(pkg => pkg !== extension.pkgName))} />}

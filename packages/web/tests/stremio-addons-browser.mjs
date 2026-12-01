@@ -2371,8 +2371,10 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await manager.getByRole('heading',{name:'Connect Nuvio',exact:true}).waitFor();
     await manager.getByRole('button',{name:'Add addon',exact:true}).click();
     await manager.getByLabel('Configured manifest URL').waitFor();
-    await manager.getByRole('button',{name:'Source order',exact:true}).click();
-    await manager.getByRole('heading',{name:'Source order',exact:true}).waitFor();
+    await manager.getByRole('navigation',{name:'Watch settings',exact:true}).getByRole('button',{name:'Your addons',exact:true}).click();
+    await manager.getByRole('heading',{name:'Installed addons',exact:true}).waitFor();
+    assert.equal(await manager.getByRole('button',{name:'Source order',exact:true}).count(),0,'source priority is managed in the installed addon list');
+    await manager.getByText('Sources are tried in this order. Use the arrows to change their priority.',{exact:true}).waitFor();
     await manager.getByRole('button',{name:'Switch profile',exact:true}).click();
     await picker.getByRole('button',{name:'Cinema 0 addons',exact:true}).waitFor();
     await picker.getByRole('button',{name:'Default 0 addons',exact:true}).click();

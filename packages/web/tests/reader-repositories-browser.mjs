@@ -109,9 +109,12 @@ export async function verifyReaderRepositoriesBrowser({ browser, origin, install
       await capture('reader-settings-index-'+width);
     }
     await page.setViewportSize({width:2048,height:1124});
-    await read.getByRole('button', { name: /Browse Manage manga sources and extensions/ }).click();
-    await read.getByRole('button', { name: /Sources Manage extension sources and repositories/ }).click();
     await read.getByRole('button', { name: /Extension repositories Add or remove trusted extension stores/ }).click();
+    await settings.waitFor();
+    const sectionNav=read.getByRole('navigation',{name:'Reader settings sections',exact:true});
+    assert.equal(await sectionNav.getByRole('button',{name:'Extension repositories',exact:true}).getAttribute('aria-current'),'page');
+    await sectionNav.getByRole('button',{name:'Reader',exact:true}).click();
+    await sectionNav.getByRole('button',{name:'Extension repositories',exact:true}).click();
     await settings.getByText(originalUrl, { exact: true }).waitFor();
     await settings.getByText('Only install extensions from publishers you trust. Extensions run with your Windows account permissions; their signatures are not independently verified.', { exact: true }).waitFor();
     assert.equal(await add.isDisabled(), true);
@@ -162,6 +165,9 @@ export async function verifyReaderRepositoriesBrowser({ browser, origin, install
     const changes = await page.evaluate(() => window.__readerFixture.requests.filter(action => ['add-store', 'remove-store'].includes(action.kind)));
     assert.deepEqual(changes.map(action => action.kind), ['add-store', 'add-store', 'remove-store', 'remove-store']);
     assert.deepEqual(changes.filter(action => action.kind === 'remove-store').map(action => action.index), [originalUrl, longUrl]);
+    await read.locator('.tsugi-reading-rail').getByRole('button',{name:'Extensions',exact:true}).click();
+    await read.locator('[data-ui="extension-browser"]').getByRole('button',{name:'Manage repositories',exact:true}).click();
+    await settings.waitFor();
     await settings.getByRole('button', { name: 'Return to Browse', exact: true }).click();
     await read.locator('[data-ui="source-browser"]').waitFor();
     assert.deepEqual(errors, []);

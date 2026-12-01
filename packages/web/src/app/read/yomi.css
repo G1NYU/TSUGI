@@ -415,6 +415,10 @@
 .yomi-workspace [data-ui='reader-downloads'] [data-ui='download-queue-state'] { padding:12px 16px; border-radius:8px; background:var(--tsugi-surface); }
 .yomi-workspace [data-ui='reader-downloads'] progress { height:4px; }
 .yomi-workspace .yomi-settings-summary { max-width:60ch; margin-top:8px; color:var(--tsugi-muted); font-size:13px; line-height:1.5; }
+.yomi-settings-nav { display:flex; flex-wrap:wrap; gap:4px 8px; padding-block-end:16px; margin-block-end:16px; border-bottom:1px solid var(--tsugi-line); }
+.yomi-settings-nav button { min-height:36px; padding:8px 12px; border:1px solid transparent; border-radius:var(--tsugi-radius-control,8px); background:transparent; color:var(--tsugi-muted); font:500 13px/1.5 var(--tsugi-font); }
+.yomi-settings-nav button[aria-current='page'] { color:var(--tsugi-ink); background:var(--tsugi-surface); border-color:var(--tsugi-line); }
+.yomi-settings-nav button:hover:not(:disabled) { color:var(--tsugi-ink); background:var(--tsugi-wash); }
 :root[data-host='desktop'] .yomi-workspace .tsugi-read-settings { max-width:1100px; }
 :root[data-host='desktop'] .yomi-workspace .tsugi-reading-settings-index { gap:0; }
 :root[data-host='desktop'] .yomi-workspace .tsugi-read-settings .tsugi-read-row { min-height:64px; padding:12px 8px; margin-bottom:0; border:0; border-bottom:1px solid var(--tsugi-line); border-radius:0; font-size:14px; gap:12px; }

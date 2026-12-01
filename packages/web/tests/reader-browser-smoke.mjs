@@ -1092,8 +1092,6 @@ try {
   assert.equal(await automaticAccounts.getByLabel('Tracker OAuth access token').inputValue(), '');
   await capture('03-reader-automatic-accounts');
   await rail.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('button', { name: /Browse Manage manga sources/ }).click();
-  await page.getByRole('button', { name: /Sources Manage extension sources/ }).click();
   await page.getByRole('button', { name: /Extension repositories Add or remove/ }).click();
   await page.getByText("Paste the HTTPS extension repository index URL you use with Mihon, Komikku or another compatible Tachiyomi fork. Adding a repository lists its extensions; install the ones you want from Extensions.",{exact:true}).waitFor();
   await page.getByRole('textbox', { name: 'Repository index URL' }).fill('https://example.test/index.pb');
@@ -1686,8 +1684,8 @@ try {
   assert.equal(await expanded.locator('.oto-reference-hud [data-ui="tsugi-brand"]').count(), 1, 'approved native player has a single TSUGI signature');
   assert.equal(await expanded.locator('.oto-reference-brand .tsugi-brand-wordmark').evaluate(node=>getComputedStyle(node,'::before').maskImage),launcherWordmarkMask,'expanded Music uses the exact shared TSUGI wordmark');
   await expanded.locator('canvas[data-mode="wave"]').waitFor();
-  await expanded.locator('img[src*="tsugi-fixture=w544-h544"]').waitFor();
-  await page.waitForFunction(() => [...document.querySelectorAll('.tsugi-player-dialog img')].some(img => img.src.includes('tsugi-fixture=w544-h544') && img.complete && img.naturalWidth === 544 && img.naturalHeight === 544));
+  await expanded.locator('.oto-reference-cover img[src*="tsugi-fixture=w544-h544"],img.oto-reference-cover[src*="tsugi-fixture=w544-h544"]').waitFor();
+  await page.waitForFunction(() => [...document.querySelectorAll('.tsugi-player-dialog .oto-reference-cover img,.tsugi-player-dialog img.oto-reference-cover')].some(img => img.src.includes('tsugi-fixture=w544-h544') && img.complete && img.naturalWidth === 544 && img.naturalHeight === 544));
   assert.ok(artworkRequests.some(url => url.endsWith('=w1024-h1024')), 'expanded player requests a larger original');
   for (const layout of ['default', 'junction', 'nocturne']) {
     await expanded.getByRole('button', { name: 'Player settings', exact: true }).click();

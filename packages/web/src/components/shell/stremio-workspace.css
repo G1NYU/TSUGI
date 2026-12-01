@@ -270,7 +270,8 @@
 :root[data-host='desktop'] .tsugi-watch-hub:has(.tsugi-watch-shared-rail)>.tsugi-watch-content{padding-inline:0}
 
 /* A settings banner is contextual chrome, not another catalogue hero. */
-:root[data-host='desktop'] .tsugi-watch-hub:has(>.tsugi-watch-content[data-watch-settings])>.tsugi-watch-workspace-banner{min-height:136px;padding:20px 24px;align-items:center}
+:root[data-host='desktop'] .tsugi-watch-hub:has(>.tsugi-watch-content[data-watch-settings])>.tsugi-watch-workspace-banner{min-height:72px;padding:16px 24px;align-items:center;background:transparent;border-radius:0}
+:root[data-host='desktop'] .tsugi-watch-hub:has(>.tsugi-watch-content[data-watch-settings])>.tsugi-watch-workspace-banner::before{display:none}
 @media(max-width:760px){
   :root[data-host='desktop'] .tsugi-watch-hub:has(>.tsugi-watch-content[data-watch-settings])>.tsugi-watch-workspace-banner{padding:16px;align-items:flex-start}
   :root[data-host='desktop'] .tsugi-watch-settings-nav{flex-wrap:nowrap;max-width:100%;min-width:0;overflow-x:auto;scrollbar-width:thin;padding:4px 3px 12px;gap:8px}
@@ -419,8 +420,8 @@
 /* Watch settings: the same quiet, unboxed sections and real fields as the
  * other TSUGI worlds. Group tabs by purpose, leave the hero/catalogue alone. */
 :root[data-host='desktop'] .tsugi-watch-settings-nav{
-  display:flex; flex-wrap:wrap; align-items:flex-end; gap:18px 24px;
-  padding:6px 0 20px; border:0; min-width:0; max-width:100%; overflow:visible;
+  display:flex; flex-wrap:wrap; align-items:flex-end; gap:16px 24px;
+  padding:4px 0 16px; border:0; border-bottom:1px solid var(--tsugi-line); min-width:0; max-width:100%; overflow:visible;
 }
 :root[data-host='desktop'] .tsugi-watch-settings-group{display:grid;gap:5px;min-width:0;max-width:100%}
 :root[data-host='desktop'] .tsugi-watch-settings-group-label{

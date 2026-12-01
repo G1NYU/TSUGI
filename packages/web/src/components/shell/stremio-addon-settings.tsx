@@ -64,7 +64,7 @@ function feedback(reason: unknown) {
     default: return t`The request could not be confirmed. Refresh the installed list before retrying an installation or change.`;
   }
 }
-type WatchPane = 'hubs'|'home'|'discover'|'calendar'|'continue'|'playback'|'addons'|'stremio'|'nuvio'|'manual'|'order'|'profile'|'artwork'|'mdblist'|'tmdb'|'history'|'favorites'|'queue'|'refract'|'anime'|'anime-import';
+type WatchPane = 'hubs'|'home'|'discover'|'calendar'|'continue'|'playback'|'addons'|'stremio'|'nuvio'|'manual'|'profile'|'artwork'|'mdblist'|'tmdb'|'history'|'favorites'|'queue'|'refract'|'anime'|'anime-import';
 
 export function StremioAddonSettings({workspace=false,initialProfileId,onProfileSelected,onHubSelected,onPlay,returnedPlayback,historyActive=false,setupConnections=false,initialPane='addons',openServer}:{initialProfileId?:number;onProfileSelected?:(id:number|undefined)=>void;onHubSelected?:(pane:'home'|'anime')=>void;workspace?:boolean;openServer?:()=>void;onPlay?:(playback:WatchPlayback)=>void;returnedPlayback?:WatchPlayback|null;historyActive?:boolean;setupConnections?:boolean;initialPane?:WatchEntryPane}={}){
   const desktopArea=useDesktopArea();
@@ -76,6 +76,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   // A deep link applies to the initial entry. Explicit profile selection
   // from the playable workspace must return to the destination chooser.
   const profileEntryPane=React.useRef<WatchPane>(initialPane);
+  const settingsReturnPane=React.useRef<WatchPane>('home');
   const [hubChoice,setHubChoice]=React.useState<'aio'|'standalone'|'anime'>('standalone');
   const [creating,setCreating]=React.useState(false);
   const titleId=React.useId();
@@ -630,6 +631,8 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     if(flight.current||pane===next)return;
     const previous=clearReview();
     if(next==='profile')setRenameName(activeProfile?.name??'');
+    const browsingPanes:WatchPane[]=['home','discover','calendar','continue','anime','history','favorites','queue'];
+    if(browsingPanes.includes(pane)&&!browsingPanes.includes(next)&&next!=='hubs')settingsReturnPane.current=pane;
     if(next==='hubs'&&(pane==='anime'||pane==='home'))setHubChoice(pane==='anime'?'anime':'standalone');
     setImportActive(false);choose(null);setBoardSearch('');setPane(next);
     if(previous)await run(async()=>{await cancelAddonReview(previous.profileId,previous.reviewId);});
@@ -642,7 +645,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   async function backToProfiles(){
     if(flight.current)return;
     const previous=clearReview();
-    if(workspace&&onPlay){profileEntryPane.current='hubs';setHubChoice('standalone');}
+    if(workspace&&onPlay){profileEntryPane.current='hubs';settingsReturnPane.current='home';setHubChoice('standalone');}
     onProfileSelected?.(undefined);setImportActive(false);choose(null);setEntered(false);setCreating(false);
     if(previous)await run(async()=>{await cancelAddonReview(previous.profileId,previous.reviewId);});
   }
@@ -746,7 +749,6 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     ['stremio',t`Stremio import`,'stremio'],
     ['nuvio',t`Nuvio import`,'nuvio'],
     ['manual',t`Add addon`,'add'],
-    ['order',t`Source order`,'order'],
     ['tmdb',t`TMDB`,'mdblist'],
     ['artwork',t`Artwork`,'settings'],
     ['mdblist',t`MDBList`,'mdblist'],
@@ -829,14 +831,14 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     <div className={workspace?'tsugi-watch-content':'contents'} data-watch-settings={workspace&&inSettings||undefined} hidden={hubChooser}>
     {workspace&&(!onPlay||inSettings)&&<nav className="tsugi-watch-settings-nav" aria-label={t`Watch settings`} data-ui="watch-settings-navigation">
       {([
-        [t`Sources`,['addons','stremio','nuvio','manual','order']],
+        [t`Sources`,['addons','stremio','nuvio','manual']],
         [t`Connections`,['tmdb','mdblist','anime-import','refract','anime']],
         [t`Preferences`,['artwork','playback','profile']]
       ] as const).map(([label,ids])=>{
         const tabs=(!onPlay&&setupConnections?[...settingsTabs,['anime',t`Anime`,'anime'] as const]:settingsTabs).filter(([id])=>(ids as readonly string[]).includes(id));
         return tabs.length>0&&<div className="tsugi-watch-settings-group" key={label}><span className="tsugi-watch-settings-group-label">{label}</span><div>{tabs.map(([id,name,icon])=><button key={id} type="button" className="tsugi-watch-nav-item" aria-pressed={pane===id} disabled={busy} onClick={()=>void selectPane(id)}><MovieGlyph name={icon}/><span>{name}</span></button>)}</div></div>;
       })}
-      {onPlay&&<button type="button" className="tsugi-watch-settings-back tsugi-watch-nav-item" disabled={busy} onClick={()=>void selectPane('home')}><MovieGlyph name="back"/><span><Trans>Back to streaming hub</Trans></span></button>}
+      {onPlay&&<button type="button" className="tsugi-watch-settings-back tsugi-watch-nav-item" disabled={busy} onClick={()=>void selectPane(settingsReturnPane.current)}><MovieGlyph name="back"/><span><Trans>Back to streaming hub</Trans></span></button>}
     </nav>}
     {!workspace&&<h3 id={titleId}><Trans>Stremio addons</Trans></h3>}
     {workspace&&onPlay&&profileReady&&profileId!==undefined&&['home','discover','calendar','continue'].includes(pane)&&<WatchCatalogueBoard key={JSON.stringify([profileId,pane,boardSearch])} initialQuery={boardSearch} searchMount={searchMount} profileId={profileId} posterPattern={posterPattern} sources={sources} busy={busy} run={run} active={historyActive} paused={!!title} includeHistory={pane==='home'||pane==='continue'} resumeOnly={pane==='continue'} seriesDiscovery={pane==='discover'||pane==='calendar'} calendarOnly={pane==='calendar'} browseNavigation={hubNavigation} viewContinue={()=>void selectPane('continue')} viewQueue={()=>void selectPane('queue')} cardActions={cardActions} openTitle={(item,sourceId)=>void openTitle(item,sourceId)} openHistory={openHistory} openAddons={()=>void selectPane('addons')}/>}
@@ -895,14 +897,9 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       </div>
     </div>}
     </>}
-    {show('addons','order')&&<>
-    <h4>{workspace&&pane==='order'?<Trans>Source order</Trans>:<Trans>Installed addons</Trans>}</h4>
-    {workspace&&pane==='addons'&&<div className="flex flex-wrap gap-2">
-      <button type="button" className="tsugi-read-action tsugi-series-primary" disabled={busy} onClick={()=>void selectPane('manual')}><Trans>Add addon</Trans></button>
-      <button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void selectPane('stremio')}><Trans>Import from Stremio</Trans></button>
-      <button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void selectPane('nuvio')}><Trans>Import from Nuvio</Trans></button>
-    </div>}
-    {workspace&&pane==='order'&&<p><Trans>Sources are tried in this order. Use the arrows to change their priority.</Trans></p>}
+    {show('addons')&&<>
+    <h4><Trans>Installed addons</Trans></h4>
+    {workspace&&<p><Trans>Sources are tried in this order. Use the arrows to change their priority.</Trans></p>}
     <button type="button" className="tsugi-read-action tsugi-watch-refresh" disabled={busy} onClick={()=>void refreshProfiles()}><Trans>Refresh installed addons</Trans></button>
     {profileReady&&!sources.length&&<p><Trans>No addons installed for this profile.</Trans></p>}
     {sources.map((s,index)=><div key={s.sourceId} data-stremio-source-id={s.sourceId} className="tsugi-watch-addon-row">
