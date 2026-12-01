@@ -118,6 +118,7 @@ async function assertRailGeometry(page, scope, area) {
     assert.ok(await primary.evaluate(node=>{const s=getComputedStyle(node);return s.backgroundColor!=='transparent'&&s.backgroundColor!=='rgba(0, 0, 0, 0)';}),`${area}: search has its own surface`);
   }
   assert.ok(await rail.locator('.tsugi-rail-label').count()>=2,`${area}: navigation has meaningful groups`);
+  assert.ok(await rail.locator('.tsugi-rail-label').evaluateAll(nodes=>innerWidth<=760||nodes.filter(node=>node.getClientRects().length).every(node=>{const s=getComputedStyle(node);return s.textTransform==='none'&&parseFloat(s.fontSize)>=11&&Number(s.fontWeight)===500;})),`${area}: expanded rail group labels retain readable sentence-case medium typography`);
   const media = rail.locator('.tsugi-rail-media');
   const buttons = media.getByRole('button');
   assert.equal(await media.locator('[aria-current="page"]').getAttribute('aria-label'), area, `${area}: current media remains clear`);

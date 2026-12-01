@@ -951,7 +951,7 @@ try {
   await assertReferenceWordmark(rail);
   const readRailGeometry = await railGeometry(rail);
   assert.equal(readRailGeometry.width, 270,'expanded sidebar matches the 270px reference');
-  assert.equal(readRailGeometry.border, '0px');
+  assert.equal(readRailGeometry.border, '1px','ordinary Reader workspace retains the shared sidebar hairline');
   assert.ok(readRailGeometry.font.startsWith('Interface'));
   assert.equal(readRailGeometry.separatorsHidden, true, 'navigation groups use spacing without separator lines');
   assert.equal(await rail.locator('.tsugi-rail-context').textContent(),'Read');
