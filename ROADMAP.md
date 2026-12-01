@@ -14,6 +14,8 @@
 
 **Package gate update:** 46727284847 passed all source/native gates and corrected artwork navigation; one real audio browser test timed out resuming via Space after Player settings. Isolated Chromium reproduced deferred focus stealing; restore focus during the closing commit and verify immediate/next-paint focus, real playback and unchanged request. Repeat existing gated packaging; full current-commit acceptance is still open.
 
+**Package gate update:** 46731443681 passed Windows/FFmpeg but stopped at the Home shelf geometry assertion while actual staggered WAAPI card entrances were still active. Await two consecutive settled animation frames with a 3s bound; retain exact 2px tolerance and all functional checks. Twenty isolated Chromium checks passed, including deliberate incorrect geometry rejection. Earlier Music keyboard repair was not reached; repeat fully gated package. Acceptance remains open.
+
 ## U — Approved Unslop redesign (2026-12-01)
 
 ## U7 — Proactive visual identity and design maturity (maintainer priority)

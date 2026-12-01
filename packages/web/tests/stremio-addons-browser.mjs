@@ -1511,12 +1511,28 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     const previousEpisode=board.locator('[data-ui="watch-continue-shelf"] [data-ui="wide-card"]').filter({hasText:'Fixture anime series'});
     await previousEpisode.locator('[data-ui="wide-card-time"]').filter({hasText:'2 min left'}).waitFor();
     const alignedHomeShelves=async()=>{
-      await nextShelf.evaluate(async node=>{await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));});
-      const rows=await board.evaluate(root=>[...root.querySelectorAll('[data-home-resume],[data-home-spotlight],.tsugi-home-next-episodes')].map(row=>{
-        const slides=[...row.querySelectorAll('[data-ui="media-row-item"]')].filter(el=>el.querySelector('[data-ui="wide-card-image"],[data-ui="poster-card-image"]'));
-        return {kind:row.matches('.tsugi-home-next-episodes')?'next':row.matches('[data-home-resume]')?'resume':row.getAttribute('data-home-spotlight'),
-          left:row.getBoundingClientRect().left,slides:slides.map(slide=>{const box=slide.getBoundingClientRect(),art=slide.querySelector('[data-ui="wide-card-image"],[data-ui="poster-card-image"]').getBoundingClientRect();return {width:box.width,top:art.top,artWidth:art.width,artHeight:art.height};})};
-      }));
+      const rows=await board.evaluate(async root=>{
+        const shelfSelector='[data-home-resume],[data-home-spotlight],.tsugi-home-next-episodes';
+        const rows=()=>[...root.querySelectorAll(shelfSelector)];
+        const slides=row=>[...row.querySelectorAll('[data-ui="media-row-item"]')].filter(el=>el.querySelector('[data-ui="wide-card-image"],[data-ui="poster-card-image"]'));
+        // MediaRow's on-screen card wrappers animate from translateY(8px)
+        // for 300ms with staggered starts. Measure the settled composition,
+        // not an arbitrary frame of its entrance animation.
+        const deadline=performance.now()+3000;
+        let idleFrames=0;
+        while(performance.now()<deadline){
+          await new Promise(resolve=>requestAnimationFrame(resolve));
+          const moving=rows().flatMap(slides).some(slide=>
+            (slide.firstElementChild?.getAnimations()??[]).some(animation=>
+              animation.pending||animation.playState==='running'||animation.playState==='paused'));
+          idleFrames=moving?0:idleFrames+1;
+          if(idleFrames>=2)return rows().map(row=>({
+            kind:row.matches('.tsugi-home-next-episodes')?'next':row.matches('[data-home-resume]')?'resume':row.getAttribute('data-home-spotlight'),
+            left:row.getBoundingClientRect().left,slides:slides(row).map(slide=>{const box=slide.getBoundingClientRect(),art=slide.querySelector('[data-ui="wide-card-image"],[data-ui="poster-card-image"]').getBoundingClientRect();return {width:box.width,top:art.top,artWidth:art.width,artHeight:art.height};})
+          }));
+        }
+        throw new Error('Home shelf entrance animations did not settle');
+      });
       const next=rows.find(row=>row.kind==='next'),reference=next.slides[0];
       assert.ok(rows.some(row=>row.kind==='resume'&&row.slides.length>=2)&&rows.some(row=>row.kind==='movie'&&row.slides.length>=2),'fixture includes both kinds of lead shelf');
       for(const row of rows.filter(row=>row.slides.length)){
