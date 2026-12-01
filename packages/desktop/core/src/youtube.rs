@@ -358,6 +358,7 @@ pub fn music_request(operation: &str, value: &str) -> Result<Value, &'static str
         "search" if !value.trim().is_empty() && value.chars().count() <= 200 => {
             music_metadata(&agent, "search", json!({ "query": value.trim() }))
         }
+        "search-by" => music_metadata(&agent, "search", music_search_body(value)?),
         "browse" if music_browse_id(value) => {
             music_metadata(&agent, "browse", json!({ "browseId": value }))
         }
@@ -365,6 +366,26 @@ pub fn music_request(operation: &str, value: &str) -> Result<Value, &'static str
         "audio" if music_video_id(value) => music_audio(&agent, value),
         _ => Err("Invalid YouTube Music request."),
     }
+}
+
+// Typed public search filters; the renderer never supplies arbitrary params,
+// URLs or request bodies. Keep the existing anonymous WEB_REMIX context.
+fn music_search_body(value: &str) -> Result<Value, &'static str> {
+    let invalid = "Invalid YouTube Music search filter.";
+    let (filter, query) = value.split_once('\n').ok_or(invalid)?;
+    let query = query.trim();
+    if query.is_empty() || query.chars().count() > 200 || query.chars().any(char::is_control) {
+        return Err(invalid);
+    }
+    let params = match filter {
+        "songs" => "EgWKAQIIAWoQEAkQBRAKEAMQBBAQEBUQEQ==",
+        "videos" => "EgWKAQIQAWoQEAkQBRAKEAMQBBAQEBUQEQ==",
+        "albums" => "EgWKAQIYAWoQEAkQBRAKEAMQBBAQEBUQEQ==",
+        "artists" => "EgWKAQIgAWoQEAkQBRAKEAMQBBAQEBUQEQ==",
+        "playlists" => "EgWKAQIoAWoQEAkQBRAKEAMQBBAQEBUQEQ==",
+        _ => return Err(invalid),
+    };
+    Ok(json!({ "query": query, "params": params }))
 }
 
 // Same public anonymous watch-queue request as the existing WEB_REMIX
@@ -531,6 +552,27 @@ mod music_tests {
         );
         assert!(music_playability(&json!({"status": "UNPLAYABLE"})).is_err());
         assert!(music_playability(&Value::Null).is_err());
+    }
+
+    #[test]
+    fn music_search_filters_are_closed_and_never_accept_external_parameters() {
+        let filters = [
+            ("songs", "EgWKAQIIAWoQEAkQBRAKEAMQBBAQEBUQEQ=="),
+            ("videos", "EgWKAQIQAWoQEAkQBRAKEAMQBBAQEBUQEQ=="),
+            ("albums", "EgWKAQIYAWoQEAkQBRAKEAMQBBAQEBUQEQ=="),
+            ("artists", "EgWKAQIgAWoQEAkQBRAKEAMQBBAQEBUQEQ=="),
+            ("playlists", "EgWKAQIoAWoQEAkQBRAKEAMQBBAQEBUQEQ=="),
+        ];
+        for (filter, params) in filters {
+            assert_eq!(music_search_body(&format!("{filter}\n  演奏  ")).unwrap(),
+                json!({"query":"演奏","params":params}));
+        }
+        for bad in ["songs", "all\nquery", "https://example.test\nquery", "songs\n", "songs\nq\nextra",
+            "songs\nq\u{0000}", "arbitrary-params\nquery"] {
+            assert!(music_search_body(bad).is_err());
+            assert!(music_request("search-by", bad).is_err());
+        }
+        assert!(music_search_body(&format!("songs\n{}", "x".repeat(201))).is_err());
     }
 
     #[test]

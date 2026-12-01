@@ -57,6 +57,8 @@ Reference: [YTubic at 2d9ed2c](https://github.com/NUber-dev/YTubic/blob/2d9ed2c2
 
 - [ ] YT1: measure actual cold/warm native playback and metadata request counts; add bounded session-only decoded anonymous metadata cache with independent cancellation and explicit refresh.
 - [ ] YT2: typed song/video/album/artist/playlist filters and top result; exact provider IDs and user-triggered enrichment, shared TSUGI UI.
+YT2 source candidate: typed native search-by allowlist, six shared TSUGI controls, sole explicit provider-promoted top identity, exact row/queue actions, filter-scoped cache and native/parser/browser regression fixtures; CI and live acceptance pending.
+
 - [ ] YT3: bounded collection and radio continuation with validated session/source/seed identity, loop termination, manual queue precedence and opt-in Automix.
 - [ ] YT4: recording-aware multiple authorized lyric sources and safe plain fallback; preserve measured-duration/timing rules.
 - [ ] YT5: evaluate native crossfade, floating window, authorized opt-in audio cache and verified downloader update/rollback independently. Do not replace native progressive mpv with YTubic's completed-file HTTP path.

@@ -4,7 +4,9 @@ import type { MusicProvider } from './providers';
 import type { YouTubeMetadataCache } from './youtube-metadata-cache';
 
 type ObjectValue = Record<string, unknown>;
-type Operation = 'search' | 'browse' | 'audio' | 'home' | 'session' | 'radio';
+type Operation = 'search' | 'search-by' | 'browse' | 'audio' | 'home' | 'session' | 'radio';
+export const YOUTUBE_SEARCH_FILTERS = ['all','songs','videos','albums','artists','playlists'] as const;
+export type YouTubeSearchFilter = typeof YOUTUBE_SEARCH_FILTERS[number];
 export type YouTubeMusicRequest = (operation: Operation, value: string, signal?: AbortSignal) => Promise<unknown>;
 
 const obj = (value: unknown): ObjectValue =>
@@ -112,17 +114,21 @@ function decodeRow(row: ObjectValue): { track?: EclipseTrack; item?: EclipseCata
     str(obj(obj(titleRuns[0]?.navigationEndpoint).watchEndpoint).videoId);
   if (!videoId(id)) return {};
   const album = subtitle.find(run => kind(str(endpoint(run).browseId)) === 'album');
-  const label = subtitle.map(run => str(run.text).trim().toLowerCase());
-  const recordingType = label.includes('video') ? 'video' : label.includes('song') ? 'song' : undefined;
+  const label = subtitle.flatMap(run => str(run.text).split(/[•·]/)).map(part => part.trim().toLowerCase());
+  const watch = obj(navigation.watchEndpoint ?? obj(titleRuns[0]?.navigationEndpoint).watchEndpoint);
+  const videoType = obj(obj(watch.watchEndpointMusicSupportedConfigs).watchEndpointMusicConfig).musicVideoType;
+  const recordingType = label.includes('video') || videoType === 'MUSIC_VIDEO_TYPE_OMV' ? 'video'
+    : label.includes('song') || videoType === 'MUSIC_VIDEO_TYPE_ATV' ? 'song' : undefined;
   return { track: { id, title, artist, artworkURL, album: str(album?.text) || undefined, duration: duration(row, subtitle),
     ...(recordingType ? { recordingType } : {}) } };
 }
 
 /** Only item-level endpoints determine identity. Do not select unrelated menu IDs. */
-export function parseYouTubeMusicResults(root: unknown): EclipseSearchResults {
+export function parseYouTubeMusicResults(root: unknown, includeCards = true): EclipseSearchResults {
   const result: EclipseSearchResults = { tracks: [], albums: [], artists: [], playlists: [] };
   const seen = new Set<string>();
-  const rows = [...nodes(root, 'musicResponsiveListItemRenderer'), ...nodes(root, 'musicTwoRowItemRenderer'), ...nodes(root, 'musicCardShelfRenderer')];
+  const rows = [...nodes(root, 'musicResponsiveListItemRenderer'), ...nodes(root, 'musicTwoRowItemRenderer'),
+    ...(includeCards ? nodes(root, 'musicCardShelfRenderer') : [])];
   for (const row of rows) {
     const { track, item } = decodeRow(row);
     const id = track ? 'track:' + track.id : item ? item.type + ':' + item.id : '';
@@ -132,6 +138,71 @@ export function parseYouTubeMusicResults(root: unknown): EclipseSearchResults {
     else if (item?.type === 'album') result.albums.push(item);
     else if (item?.type === 'artist') result.artists.push(item);
     else if (item?.type === 'playlist') result.playlists.push(item);
+  }
+  return result;
+}
+
+// A top result must be the one direct provider-promoted card, not an
+// unrelated card nested inside a menu, recommendation or continuation.
+function explicitSearchTop(root: unknown): {track?: EclipseTrack; item?: EclipseCatalogItem} {
+  const contents = obj(obj(root).contents);
+  const tabs = arr(obj(contents.tabbedSearchResultsRenderer).tabs);
+  const list = obj(obj(obj(tabs[0]).tabRenderer).content ?? contents);
+  const sections = arr(obj(list.sectionListRenderer).contents);
+  const cards = sections.map(section => obj(obj(section).musicCardShelfRenderer))
+    .filter(card => Object.keys(card).length > 0);
+  if (cards.length !== 1) return {};
+  const card = cards[0];
+  const titleEndpoint = obj(runs(card.title)[0]?.navigationEndpoint);
+  const tap = obj(card.onTap);
+  const identity = (ep: ObjectValue) => {
+    const video = str(obj(ep.watchEndpoint).videoId), browse = str(obj(ep.browseEndpoint).browseId);
+    if (video && browse) return '';
+    return videoId(video) ? 'track:' + video : kind(browse) ? kind(browse) + ':' + browse : '';
+  };
+  const declared = [tap, titleEndpoint].filter(ep => Object.keys(ep).length > 0);
+  const keys = declared.map(identity);
+  if (!keys.length || keys.some(key => !key || key !== keys[0])) return {};
+  const row = decodeRow({...card, navigationEndpoint: declared[0]});
+  const found = row.track ? 'track:' + row.track.id : row.item ? row.item.type + ':' + row.item.id : '';
+  return found === keys[0] ? row : {};
+}
+
+export function parseYouTubeMusicSearch(root: unknown, filter: YouTubeSearchFilter = 'all'): EclipseSearchResults {
+  // Cards need explicit search-level identity validation. Ordinary rows are
+  // decoded separately so a conflicting/nested card cannot become a track.
+  const result = parseYouTubeMusicResults(root, false);
+  if (filter !== 'all') {
+    const selected: EclipseSearchResults = {tracks:[], albums:[], artists:[], playlists:[]};
+    if (filter === 'songs' || filter === 'videos') {
+      const recordingType = filter === 'songs' ? 'song' : 'video';
+      // The provider-side filter supplies the category for unlabeled rows;
+      // explicitly contradictory rows must not be relabeled.
+      selected.tracks = result.tracks.filter(track => !track.recordingType || track.recordingType === recordingType)
+        .map(track => ({...track, recordingType}));
+    } else if (filter === 'albums' || filter === 'artists' || filter === 'playlists') {
+      selected[filter] = result[filter];
+    }
+    return selected;
+  }
+  const {track, item} = explicitSearchTop(root);
+  if (track) {
+    const previous = result.tracks.find(row => row.id === track.id);
+    // Retain richer metadata from a matching item row, not a different ID.
+    result.tracks = [{
+      ...track, artist: previous?.artist || track.artist, artworkURL: previous?.artworkURL ?? track.artworkURL,
+      album: previous?.album ?? track.album, duration: previous?.duration ?? track.duration,
+      // Never downgrade an explicitly identified video to a song on conflict.
+      recordingType: track.recordingType === 'video' || previous?.recordingType === 'video'
+        ? 'video' : track.recordingType ?? previous?.recordingType,
+    }, ...result.tracks.filter(row => row.id !== track.id)];
+    result.topResult = {type:'track',id:track.id};
+  } else if (item && item.type !== 'track') {
+    const group = item.type === 'album' ? 'albums' : item.type === 'artist' ? 'artists' : 'playlists';
+    const previous = result[group].find(row => row.id === item.id);
+    result[group] = [{...item, artist: previous?.artist || item.artist, artworkURL: previous?.artworkURL ?? item.artworkURL},
+      ...result[group].filter(row => row.id !== item.id)];
+    result.topResult = {type:item.type,id:item.id};
   }
   return result;
 }
@@ -226,10 +297,10 @@ const hasResults = (result: EclipseSearchResults) =>
 export function youtubeMusicProvider(request: YouTubeMusicRequest, cache?: YouTubeMetadataCache): MusicProvider {
   // Native metadata always uses the anonymous public WEB_REMIX path. Cache
   // only the decoded result; session choice and audio are separate operations.
-  const metadata = <T>(operation: 'search' | 'browse' | 'home', value: string,
+  const metadata = <T>(operation: 'search' | 'search-by' | 'browse' | 'home', value: string,
     decode: (raw: unknown) => T, usable: (result: T) => boolean, signal?: AbortSignal, refresh = false): Promise<T> =>
     cache
-      ? cache.read(JSON.stringify([operation, value]), operation === 'search' ? 30_000 : 300_000,
+      ? cache.read(JSON.stringify([operation, value]), operation === 'search' || operation === 'search-by' ? 30_000 : 300_000,
         async inner => decode(await request(operation, value, inner)), usable, signal, refresh)
       : request(operation, value, signal).then(decode);
   // The discovery page calls catalogs() and then catalog() on this same
@@ -237,8 +308,11 @@ export function youtubeMusicProvider(request: YouTubeMusicRequest, cache?: YouTu
   let home: HomeShelf[] = [];
   return {
     kind: 'youtube-music',
-    async search(query, signal, _partial, refresh) {
-      return metadata('search', query.trim().slice(0, 200), parseYouTubeMusicResults, hasResults, signal, refresh);
+    async search(query, signal, _partial, refresh, filter = 'all') {
+      if (!YOUTUBE_SEARCH_FILTERS.includes(filter)) throw Error('Invalid YouTube Music search filter.');
+      const term = query.trim().slice(0, 200);
+      if (filter === 'all') return metadata('search', term, raw => parseYouTubeMusicSearch(raw), hasResults, signal, refresh);
+      return metadata('search-by', filter + '\n' + term, raw => parseYouTubeMusicSearch(raw, filter), hasResults, signal, refresh);
     },
     async catalogs(signal, refresh) {
       home = await metadata('home', '', parseYouTubeMusicHome, shelves => shelves.length > 0, signal, refresh);

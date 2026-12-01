@@ -137,3 +137,7 @@ Compare official pinned [onefile and unpackaged Windows assets](https://github.c
 ### YT1 decoded metadata cache (2026-12-01)
 
 [YT0 package 46535930708](https://github.com/G1NYU/TSUGI/actions/runs/46535930708) all gates passed; exact installer independently verified. YT1 follows YTubic's query-level cache freshness, not its disk persistence: shared canonical anonymous provider cache stores only decoded nonempty display rows, 30s search / 5min browse/home, LRU 32 entries / 2MiB / 256KiB per entry, independent reader cancellation and refresh-generation protection. Up to eight active flights; no raw data, signed URL, account, audio or radio caching. Explicit Discover/collection/search refresh bypasses and replaces only on successful eligible response. Unit fixtures and integrated browser request counters measure reuse, refresh, scope and cancellation; CI results pending.
+
+### YT2 typed search
+
+Reference [YTubic typed filters/top-result behavior](https://github.com/NUber-dev/YTubic/blob/2d9ed2c2d20b5baa447724532e962853f9172041/src/lib/innertube/search.ts#L17-L278). Independently implemented fixed native filter parameters, no arbitrary client request body, provider-filtered categories, exact direct sole promoted card, duplicate-free rendering and unchanged queue actions. Existing mixed search stays on original operation; filtered search uses separate cache key and same 30s TTL. Native and integrated browser acceptance pending.

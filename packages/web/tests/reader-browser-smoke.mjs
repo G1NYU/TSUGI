@@ -149,6 +149,25 @@ try {
             flexColumns: [{ musicResponsiveListItemFlexColumnRenderer: { text: { runs: [{ text: 'Native fixture track' }] } } }],
             thumbnail: { musicThumbnailRenderer: { thumbnail: { thumbnails: [{ url: 'https://lh3.googleusercontent.com/tsugi-fixture=w120-h120', width: 120, height: 120 }] } } },
           } };
+          if (message.operation === 'search-by') {
+            const [filter] = message.value.split('\n');
+            const track = {musicResponsiveListItemRenderer:{...fixtureTrack.musicResponsiveListItemRenderer,
+              playlistItemData:{videoId:filter==='videos'?'abcdefghijl':'abcdefghijk'},
+              flexColumns:[{musicResponsiveListItemFlexColumnRenderer:{text:{runs:[{text:filter==='videos'?'Native fixture video':'Native fixture track'}]}}}},
+                {musicResponsiveListItemFlexColumnRenderer:{text:{runs:[{text:filter==='videos'?'Video':'Song'}]}}}}]}};
+            const item=(id,title)=>({musicTwoRowItemRenderer:{title:{runs:[{text:title}]},navigationEndpoint:{browseEndpoint:{browseId:id}}}});
+            const data = filter==='songs'||filter==='videos'?[track]:filter==='playlists'?[fixturePlaylist]:
+              filter==='albums'?[item('MPREfixture','Fixture album')]:filter==='artists'?[item('UCfixture','Fixture artist')]:[];
+            emit({type:'youtube-music-result',request:message.request,data,error:null});
+            return;
+          }
+          if (message.operation === 'search' && message.value === 'Top fixture') {
+            const card={musicCardShelfRenderer:{title:{runs:[{text:'Native fixture track'}]},subtitle:{runs:[{text:'Song'}]},
+              onTap:{watchEndpoint:{videoId:'abcdefghijk'}}}};
+            const data={contents:{sectionListRenderer:{contents:[card,{musicShelfRenderer:{contents:[fixtureTrack,fixturePlaylist]}}]}}};
+            emit({type:'youtube-music-result',request:message.request,data,error:null});
+            return;
+          }
           const data = message.operation === 'search' ? [fixtureTrack, fixturePlaylist] : message.operation === 'browse' ? Array.from({length:12},(_,i)=>({musicResponsiveListItemRenderer:{...fixtureTrack.musicResponsiveListItemRenderer,playlistItemData:{videoId:'abcdefghij'+i.toString(36)},flexColumns:[{musicResponsiveListItemFlexColumnRenderer:{text:{runs:[{text:'Collection track '+(i+1)}]}}}]}})) : message.operation === 'home' ? { musicCarouselShelfRenderer: {
             header: { musicCarouselShelfBasicHeaderRenderer: { title: { runs: [{ text: 'Fixture recommendations' }] } } },
             contents: [{ musicResponsiveListItemRenderer: {

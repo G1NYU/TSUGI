@@ -38,6 +38,8 @@ export type EclipseSearchResults = {
   albums: EclipseCatalogItem[];
   artists: EclipseCatalogItem[];
   playlists: EclipseCatalogItem[];
+  /** A promoted entity explicitly identified by the provider's search response. */
+  topResult?: { type: EclipseItemType; id: string };
 };
 
 export type EclipseDetail = {

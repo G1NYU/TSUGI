@@ -5,7 +5,7 @@ import {
   type EclipseCatalogDefinition, type EclipseCatalogItem, type EclipseDetail,
   type EclipseSearchResults, type EclipseStream, type EclipseTrack,
 } from './eclipse';
-import { youtubeMusicProvider } from './youtube-music';
+import { youtubeMusicProvider, type YouTubeSearchFilter } from './youtube-music';
 import { soundcloudMusicProvider } from './soundcloud';
 
 /** Shared metadata and resolved-audio contract. The UI never constructs a provider's
@@ -13,7 +13,7 @@ import { soundcloudMusicProvider } from './soundcloud';
  * different transport while keeping its track IDs and credentials isolated. */
 export interface MusicProvider {
   readonly kind: MusicProviderKind;
-  search(query: string, signal?: AbortSignal, onPartial?: (result: EclipseSearchResults) => void, refresh?: boolean): Promise<EclipseSearchResults>;
+  search(query: string, signal?: AbortSignal, onPartial?: (result: EclipseSearchResults) => void, refresh?: boolean, filter?: YouTubeSearchFilter): Promise<EclipseSearchResults>;
   catalogs(signal?: AbortSignal, refresh?: boolean): Promise<EclipseCatalogDefinition[]>;
   catalog(definition: EclipseCatalogDefinition, skip?: number, signal?: AbortSignal): Promise<EclipseCatalogItem[]>;
   detail(item: EclipseCatalogItem, signal?: AbortSignal, refresh?: boolean): Promise<EclipseDetail>;

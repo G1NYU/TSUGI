@@ -1,3 +1,11 @@
+- [x] YT2 exact provider/cache isolated strict TS and 21 assertions passed; full native/application/browser gates pending.
+
+### 2026-12-01 — YT2 typed search candidate
+
+- [x] Traced YTubic provider-side filters/top card, TSUGI anonymous broker and search action path.
+- [ ] Native fixed filter allowlist, decoded typed result and top card, cache filter isolation, shared search controls and fixture validation submitted. Actual CI/live acceptance pending.
+- [ ] YT3 safe collection/radio pagination; YT4 recording-aware lyrics; YT5 evaluation.
+
 ### 2026-12-01 — YT0 package and YT1
 
 - [x] Exact YT0 test build 46535930708 all jobs green; independently verified installer outer/inner hashes, manifest and identity; installed 149-tool-file verification passed.

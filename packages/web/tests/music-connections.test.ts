@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readMusicSources, remembersMusicSources, saveMusicSources, youtubeMusicConnection, soundcloudMusicConnection, SOUNDCLOUD_MUSIC_ID } from '../src/lib/music/connections';
 
-import { parseYouTubeMusicHome, parseYouTubeMusicRadio, youtubeMusicProvider } from '../src/lib/music/youtube-music';
+import { parseYouTubeMusicHome, parseYouTubeMusicRadio, parseYouTubeMusicSearch, youtubeMusicProvider } from '../src/lib/music/youtube-music';
 import { parseSoundCloudTracks, publicSoundCloudId, nativeSoundCloudTarget, soundcloudMusicProvider } from '../src/lib/music/soundcloud';
 import { providerFor } from '../src/lib/music/providers';
 import { YouTubeMetadataCache } from '../src/lib/music/youtube-metadata-cache';
@@ -351,5 +351,67 @@ describe('anonymous YouTube metadata session cache', () => {
     cache.clear();
     await a.detail(item);
     expect(request).toHaveBeenCalledTimes(2);
+  });
+});
+
+
+describe('typed YouTube Music search and provider-promoted result', () => {
+  const row = (id: string, title: string, label?: string) => ({
+    musicResponsiveListItemRenderer: {
+      playlistItemData:{videoId:id},
+      flexColumns:[
+        {musicResponsiveListItemFlexColumnRenderer:{text:{runs:[{text:title}]}}},
+        {musicResponsiveListItemFlexColumnRenderer:{text:{runs:label?[{text:label+' • Fixture artist'}]:[]}}},
+      ],
+    },
+  });
+  const collection = (id: string, title: string) => ({
+    musicTwoRowItemRenderer:{title:{runs:[{text:title}]},navigationEndpoint:{browseEndpoint:{browseId:id}}},
+  });
+  const card = {title:{runs:[{text:'Promoted song'}]},subtitle:{runs:[{text:'Song • Fixture artist'}]},
+    onTap:{watchEndpoint:{videoId:'abcdefghijk'}}};
+  const fixture = (top: object = card) => ({contents:{tabbedSearchResultsRenderer:{tabs:[{tabRenderer:{content:{sectionListRenderer:{contents:[
+    {musicCardShelfRenderer:top},
+    {musicShelfRenderer:{contents:[row('abcdefghijk','Promoted song','Song'),row('abcdefghijl','Music video','Video'),
+      row('abcdefghijm','Unlabeled'),collection('MPREfixture','Album'),collection('UCfixture','Artist'),collection('VLfixture','Playlist')]}},
+  ]}}}}]}}});
+  it('promotes only the exact direct provider card and does not duplicate its track', () => {
+    const result = parseYouTubeMusicSearch(fixture());
+    expect(result.topResult).toEqual({type:'track',id:'abcdefghijk'});
+    expect(result.tracks.map(track=>track.id)).toEqual(['abcdefghijk','abcdefghijl','abcdefghijm']);
+    expect(result.tracks[0].recordingType).toBe('song');
+    const artist = {title:{runs:[{text:'Artist'}]},onTap:{browseEndpoint:{browseId:'UCfixture'}}};
+    expect(parseYouTubeMusicSearch(fixture(artist)).topResult).toEqual({type:'artist',id:'UCfixture'});
+    const conflict = {...card,title:{runs:[{text:'Promoted song',navigationEndpoint:{watchEndpoint:{videoId:'abcdefghijl'}}}]}};
+    expect(parseYouTubeMusicSearch(fixture(conflict)).topResult).toBeUndefined();
+    const nested = parseYouTubeMusicSearch({contents:{unrelatedMenu:{musicCardShelfRenderer:{
+      ...card,title:{runs:[{text:'Nested',navigationEndpoint:{watchEndpoint:{videoId:'abcdefghijk'}}}]}}}}});
+    expect(nested.topResult).toBeUndefined();
+    expect(nested.tracks).toEqual([]);
+    const conflictingType = {...card,subtitle:{runs:[{text:'Video'}]}};
+    expect(parseYouTubeMusicSearch(fixture(conflictingType)).tracks[0].recordingType).toBe('video');
+    expect(parseYouTubeMusicSearch(fixture({...card,onTap:{watchEndpoint:{videoId:'invalid'}}})).topResult).toBeUndefined();
+  });
+  it('preserves typed identities and excludes contradictory rows from each filter', () => {
+    expect(parseYouTubeMusicSearch(fixture(),'songs').tracks.map(t=>[t.id,t.recordingType])).toEqual([['abcdefghijk','song'],['abcdefghijm','song']]);
+    expect(parseYouTubeMusicSearch(fixture(),'videos').tracks.map(t=>[t.id,t.recordingType])).toEqual([['abcdefghijl','video'],['abcdefghijm','video']]);
+    for (const [filter,id] of [['albums','MPREfixture'],['artists','UCfixture'],['playlists','VLfixture']] as const) {
+      const result = parseYouTubeMusicSearch(fixture(),filter);
+      expect(result[filter].map(item=>item.id)).toEqual([id]);
+      expect(result.tracks).toEqual([]);
+      expect(result.topResult).toBeUndefined();
+    }
+  });
+  it('uses the native typed operation and isolates cached filters from the mixed query', async () => {
+    const request = vi.fn(async () => fixture());
+    const cache = new YouTubeMetadataCache();
+    const provider = youtubeMusicProvider(request,cache);
+    await provider.search('fixture');
+    await provider.search('fixture',undefined,undefined,false,'songs');
+    await provider.search('fixture',undefined,undefined,false,'videos');
+    await provider.search('fixture',undefined,undefined,false,'songs');
+    expect(request.mock.calls.map(call=>call.slice(0,2))).toEqual([['search','fixture'],['search-by','songs\nfixture'],['search-by','videos\nfixture']]);
+    await expect(provider.search('fixture',undefined,undefined,false,'anything' as 'songs')).rejects.toThrow('Invalid YouTube');
+    expect(request).toHaveBeenCalledTimes(3);
   });
 });
