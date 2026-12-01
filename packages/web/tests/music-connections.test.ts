@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readMusicSources, remembersMusicSources, saveMusicSources, youtubeMusicConnection, soundcloudMusicConnection, SOUNDCLOUD_MUSIC_ID } from '../src/lib/music/connections';
 
-import { parseYouTubeMusicHome, parseYouTubeMusicRadio, parseYouTubeMusicSearch, youtubeMusicProvider } from '../src/lib/music/youtube-music';
+import { parseYouTubeMusicHome, parseYouTubeMusicRadio, parseYouTubeMusicSearch, youtubeMusicProvider, nativeCrossfadeIndex, nativeCrossfadeSeconds, matchesNativeCrossfadeOffer, type NativeCrossfadeIntent } from '../src/lib/music/youtube-music';
 import { parseSoundCloudTracks, publicSoundCloudId, nativeSoundCloudTarget, soundcloudMusicProvider } from '../src/lib/music/soundcloud';
 import { providerFor } from '../src/lib/music/providers';
 import { YouTubeMetadataCache } from '../src/lib/music/youtube-metadata-cache';
@@ -24,6 +24,39 @@ const example = {
 
 afterEach(() => {
   values.clear();
+});
+
+describe('native crossfade intent', () => {
+  const source = 'youtube';
+  const a = { id: 'abcdefghijk', queueSourceId: source };
+  const b = { id: 'abcdefghijl', queueSourceId: source };
+  const c = { id: 'abcdefghijm', queueSourceId: source, playNext: true };
+  const url = 'https://www.youtube.com/watch?v=abcdefghijl';
+  it('only arms the distinct next same-source queue entry', () => {
+    expect(nativeCrossfadeIndex([a,b], 0, false, 'off', source, a.id)).toBe(1);
+    expect(nativeCrossfadeIndex([a,c,b], 0, false, 'off', source, a.id)).toBe(1);
+    expect(nativeCrossfadeIndex([a,b], 0, false, 'all', source, a.id)).toBe(1);
+    expect(nativeCrossfadeIndex([a,b], 1, false, 'all', source, b.id)).toBe(-1);
+    expect(nativeCrossfadeIndex([a,b], 0, true, 'off', source, a.id)).toBe(-1);
+    expect(nativeCrossfadeIndex([a,b], 0, false, 'one', source, a.id)).toBe(-1);
+    expect(nativeCrossfadeIndex([a,a], 0, false, 'off', source, a.id)).toBe(-1);
+    expect(nativeCrossfadeIndex([a,{...b,queueSourceId:'other'}], 0, false, 'off', source, a.id)).toBe(-1);
+    expect(nativeCrossfadeIndex([a,b], 0, false, 'off', source, b.id)).toBe(-1);
+    expect(nativeCrossfadeIndex([a,{...b,id:'invalid'}], 0, false, 'off', source, a.id)).toBe(-1);
+    expect(nativeCrossfadeIndex([a,b], -1, false, 'off', source, a.id)).toBe(-1);
+  });
+  it('accepts only closed durations and the exact still-armed offer', () => {
+    expect([0,1,2,3,4,5,8,9,NaN,Infinity].map(nativeCrossfadeSeconds)).toEqual([0,0,0,3,0,5,8,0,0,0]);
+    const intent: NativeCrossfadeIntent = {request:'old',url,seconds:3,epoch:1};
+    const offer = {request:'old',url,seconds:3,epoch:1};
+    expect(matchesNativeCrossfadeOffer(intent,offer)).toBe(true);
+    expect(matchesNativeCrossfadeOffer(intent,{...offer,epoch:2})).toBe(false);
+    expect(matchesNativeCrossfadeOffer(intent,{...offer,request:'stale'})).toBe(false);
+    expect(matchesNativeCrossfadeOffer(intent,{...offer,url:'https://www.youtube.com/watch?v=abcdefghijm'})).toBe(false);
+    expect(matchesNativeCrossfadeOffer(intent,{...offer,seconds:5})).toBe(false);
+    expect(matchesNativeCrossfadeOffer({...intent,seconds:0,epoch:0},offer)).toBe(false);
+    expect(matchesNativeCrossfadeOffer(null,offer)).toBe(false);
+  });
 });
 
 describe('remembered music sources', () => {

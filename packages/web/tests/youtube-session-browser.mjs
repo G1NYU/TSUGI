@@ -10,6 +10,10 @@ function installYouTubeSessionFixture() {
   localStorage.setItem('tsugi-startup-area-v1', JSON.stringify('music'));
   const fixture = window.__youtubeSessionFixture = { mode: 'anonymous', requests: [], radioRequests: [], failNext: false };
   const host = window.aiostreamsApp, listeners = new Set();
+  host.nativeMusicCrossfade = true;
+  fixture.crossfadeMessages = [];
+  fixture.emit = message => { for (const listener of listeners) listener(message); };
+  fixture.progress = (position,status='playing') => fixture.emit({type:'music-audio-state',request:window.__readerFixture.nativeRequest,status,position,duration:180,error:null});
   const send = host.send.bind(host), subscribe = host.subscribe.bind(host);
   host.subscribe = listener => {
     listeners.add(listener);
@@ -21,6 +25,7 @@ function installYouTubeSessionFixture() {
     for(const listener of listeners)listener({type:'music-audio-state',request,status:'ended',position:180,duration:180,error:null});
   };
   host.send = message => {
+    if (message.type==='music-audio-prefetch') { fixture.crossfadeMessages.push(message); return; }
     if(message.type==='youtube-music-request'&&message.operation==='radio'){
       fixture.radioRequests.push(message.value);
       const row=(id,title)=>({playlistPanelVideoRenderer:{videoId:id,title:{runs:[{text:title}]},longBylineText:{runs:[{text:'Radio artist'}]},lengthText:{runs:[{text:'3:00'}]},navigationEndpoint:{watchEndpoint:{videoId:id}}}});
@@ -194,7 +199,64 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
     assert.ok((await page.evaluate(()=>window.__youtubeSessionFixture.radioRequests)).every(id=>['abcdefghijk','abcdefghijl'].includes(id)));
     await music.locator('[data-ui="mini-queue"]').getByRole('button',{name:'Clear upcoming',exact:true}).click();
     assert.equal(await automix.getAttribute('aria-pressed'),'false','clear upcoming also stops automatic refill');
+
+    // Build an exact deterministic queue from a real collection. The fixture
+    // models native messages only; actual decoder overlap is tested in Rust.
+    await rail.getByRole('button',{name:'Search',exact:true}).click();
+    await search.fill('fixture'); await search.press('Enter');
+    await music.getByRole('button',{name:/Fixture playlist/}).click();
+    const collection=music.getByRole('region',{name:'Music collection',exact:true});
+    await collection.locator('.tsugi-remote-track-play').first().click();
+    const crossfadeSettings=music.getByRole('dialog',{name:'Player settings',exact:true});
+    const openCrossfade=async()=>{
+      await music.getByRole('button',{name:'Open player settings',exact:true}).click();
+      await crossfadeSettings.getByRole('combobox',{name:'Crossfade duration'}).waitFor();
+    };
+    const closeCrossfade=()=>crossfadeSettings.getByRole('button',{name:'Close',exact:true}).click();
+    await openCrossfade();
+    const seconds=crossfadeSettings.getByRole('combobox',{name:'Crossfade duration'});
+    assert.equal(await seconds.inputValue(),'0','crossfade is off by default');
+    await seconds.selectOption('3');
+    if(screenshotDir) await page.screenshot({path:join(screenshotDir,'music-crossfade-settings.png'),animations:'disabled'});
+    await closeCrossfade();
+    await page.evaluate(()=>window.__youtubeSessionFixture.progress(177));
+    const arm = async (after=0) => {
+      await page.waitForFunction(epoch=>window.__youtubeSessionFixture.crossfadeMessages.some(m=>m.crossfadeSeconds===3&&m.fadeEpoch>epoch),after);
+      return page.evaluate(()=>window.__youtubeSessionFixture.crossfadeMessages.filter(m=>m.crossfadeSeconds===3).at(-1));
+    };
+    const firstOffer=await arm();
+    assert.equal(firstOffer.url,'https://www.youtube.com/watch?v=abcdefghij1');
+    const beforeFade=await loads();
+    const event=offer=>({type:'music-audio-crossfade-ready',request:offer.request,url:offer.url,seconds:offer.crossfadeSeconds,epoch:offer.fadeEpoch});
+    const sendOffer=offer=>page.evaluate(message=>window.__youtubeSessionFixture.emit(message),offer);
+    await sendOffer({...event(firstOffer),epoch:firstOffer.fadeEpoch+1});
+    await sendOffer({...event(firstOffer),url:'https://www.youtube.com/watch?v=abcdefghij2'});
+    assert.deepEqual(await loads(),beforeFade,'wrong epoch and wrong track do not advance');
+    await openCrossfade();
+    await seconds.selectOption('0');
+    await closeCrossfade();
+    await sendOffer(event(firstOffer));
+    assert.deepEqual(await loads(),beforeFade,'turning off revokes a queued offer');
+    await openCrossfade(); await seconds.selectOption('3'); await closeCrossfade();
+    const secondOffer=await arm(firstOffer.fadeEpoch);
+    assert.ok(secondOffer.fadeEpoch>firstOffer.fadeEpoch);
+    await sendOffer(event(firstOffer));
+    assert.deepEqual(await loads(),beforeFade,'stale offer cannot be reused after rearming');
+    await sendOffer(event(secondOffer));
+    await page.waitForFunction(n=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length===n,beforeFade.length+1);
+    const handoff=await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').at(-1));
+    assert.equal(handoff.url,secondOffer.url);
+    assert.equal(handoff.fadeFrom,secondOffer.request);
+    assert.equal(handoff.fadeEpoch,secondOffer.fadeEpoch);
+    assert.equal(await page.evaluate(request=>window.__readerFixture.nativeMessages.some(m=>m.type==='music-audio-control'&&m.request===request&&['advance','stop'].includes(m.action)),secondOffer.request),false,'outgoing decoder was not stopped before adoption');
+    await sendOffer(event(secondOffer));
+    await sendOffer({type:'music-audio-state',request:secondOffer.request,status:'ended',position:180,duration:180,error:null});
+    await collection.locator('.tsugi-remote-track-play[aria-current="true"]').filter({hasText:'Collection track 2'}).waitFor();
+    assert.equal((await loads()).length,beforeFade.length+1,'duplicate offers and stale EOF cannot advance twice');
+    await openCrossfade(); await seconds.selectOption('0'); await closeCrossfade();
+    assert.ok(await page.evaluate(()=>window.__readerFixture.nativeMessages.some(m=>m.type==='music-audio-control'&&m.action==='fade-off')));
     assert.deepEqual(errors, []);
+    console.log('PASS: native crossfade UI defaults off, exact queue and offer epoch, opt-out, stale/duplicate offer and EOF rejection, single handoff without stopping the outgoing decoder.');
     console.log('PASS: actual Music UI keeps opt-in radio behind manual queue entries, source identity and repeat/shuffle policy.');
     console.log('PASS: YouTube session requires explicit opt-in, supports revoke/recheck, excludes private replies from storage, and fits narrow screens');
     console.log('PASS: recent audio cache defaults off, explicit enable/disable and source settings reopen follow native process state without a persisted preference.');

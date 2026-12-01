@@ -741,6 +741,19 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                     // A session change can arrive while the actor waits for a
                     // command. Do not adopt a buffer prepared under the old authorization.
                     let prepared = if same_session { prepared } else { None };
+                    // An automatic handoff may consume only the verified offer's
+                    // buffer. If revocation cleared that offer, never resolve a
+                    // fresh stream under a different authorization session.
+                    if let Some(owner) = &fade_from
+                        && (fade_epoch == 0 || prepared.as_ref().is_none_or(|item|
+                            item.owner != *owner || item.fade_epoch != fade_epoch || item.crossfade_seconds == 0
+                            || item.source.as_ref().is_none_or(|source| !source.transfer_verified() || source.failure().is_some())))
+                    {
+                        fail(emit, &request, "Native crossfade offer expired. Play the track again.");
+                        replay = None;
+                        history.clear();
+                        continue;
+                    }
                     let cache_allowed = cache_revision & 1 == 1
                         && cache_revision == RECENT_AUDIO.load(Ordering::Acquire)
                         && same_session && crate::music_resolver::is_target(&url);
@@ -1243,6 +1256,7 @@ mod tests {
         assert_eq!(next.flag("pause"), Some(true));
         assert_eq!(next.number("volume"), Some(0.0));
         next.control("pause", 0.0).unwrap();
+        let previous_position = old.number("time-pos").unwrap();
         let mut tail = FadeTail { player: old, started: Instant::now(), seconds: 1.0, volume: 0.8 };
         let deadline = Instant::now() + Duration::from_secs(4);
         let mut overlap = false;
@@ -1252,6 +1266,7 @@ mod tests {
             if !tail.tick(&next, &silent).unwrap() { completed = true; break; }
             if tail.player.number("volume").is_some_and(|v| v > 2.0 && v < 79.0)
                 && next.number("volume").is_some_and(|v| v > 2.0 && v < 79.0)
+                && tail.player.number("time-pos").is_some_and(|v| v > previous_position + 0.05)
                 && next.number("time-pos").is_some_and(|v| v > 0.05)
             { overlap = true; }
             std::thread::sleep(Duration::from_millis(20));
