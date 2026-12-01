@@ -1,4 +1,5 @@
-import { BrushDisc as BiDisc, BrushPause as BiPause, BrushPlay as BiPlay, BrushDown as FiChevronDown, BrushHeart as FiHeart, BrushList as FiList, BrushExpand as FiMaximize2, BrushRepeat as FiRepeat, BrushShuffle as FiShuffle, BrushPrevious as FiSkipBack, BrushNext as FiSkipForward } from '@/components/tsugi-icons';
+import { BrushDisc as BiDisc, BrushPlay as BiPlay, BrushDown as FiChevronDown, BrushHeart as FiHeart, BrushList as FiList, BrushExpand as FiMaximize2 } from '@/components/tsugi-icons';
+import { TransportGlyph } from './transport-glyph';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -106,29 +107,28 @@ function Artwork({ track, large = false }: { track: EclipseTrack; large?: boolea
 }
 
 export function Transport({ p, palette, large = false }: { p: MusicPlayerProps; palette: PlayerPalette; large?: boolean }) {
+  const transportButton = `${buttonClass} tsugi-transport-button`;
   return (
-    <div className={`oto-transport flex items-center justify-center ${large ? 'gap-3' : 'gap-1'}`}>
+    <div className={`oto-transport flex items-center justify-center ${large ? 'gap-3' : 'gap-1'}`}
+      style={{'--transport-ink':palette.foreground,'--transport-muted':palette.muted,'--transport-accent':palette.accent} as React.CSSProperties}>
       <button type="button" onClick={() => p.onShuffle(!p.shuffle)} aria-label={t`Shuffle`}
-        aria-pressed={p.shuffle} className={buttonClass}>
-        <FiShuffle aria-hidden className={large ? 'text-lg' : 'text-base'} />
+        aria-pressed={p.shuffle} data-transport-action="shuffle" className={transportButton}>
+        <TransportGlyph action="shuffle" className={large ? 'text-2xl' : 'text-xl'} />
       </button>
       <button type="button" onClick={p.onPrevious} aria-label={t`Previous track`}
-        className={buttonClass}><FiSkipBack aria-hidden className={large ? 'text-2xl' : 'text-lg'} /></button>
+        data-transport-action="previous" className={transportButton}><TransportGlyph action="previous" className={large ? 'text-2xl' : 'text-xl'} /></button>
       <button type="button" disabled={p.loading} onClick={p.onToggle}
-        aria-label={p.paused ? t`Play` : t`Pause`}
-        className={`tsugi-play-toggle inline-flex ${large ? 'size-[66px]' : 'size-11'} items-center justify-center disabled:opacity-50`}
-        style={{backgroundColor:palette.accent,color:palette.accentText}}>
-        {p.paused
-          ? <BiPlay aria-hidden className={large ? 'text-4xl' : 'text-2xl'} />
-          : <BiPause aria-hidden className={large ? 'text-4xl' : 'text-2xl'} />}
+        aria-label={p.paused ? t`Play` : t`Pause`} data-transport-action="toggle"
+        className={`tsugi-transport-button tsugi-play-toggle inline-flex ${large ? 'size-[66px]' : 'size-11'} items-center justify-center disabled:opacity-50`}>
+        <TransportGlyph action="toggle" paused={p.paused} className={large ? 'text-4xl' : 'text-3xl'} />
       </button>
       <button type="button" onClick={() => p.onNext()} aria-label={t`Next track`}
-        className={buttonClass}><FiSkipForward aria-hidden className={large ? 'text-2xl' : 'text-lg'} /></button>
+        data-transport-action="next" className={transportButton}><TransportGlyph action="next" className={large ? 'text-2xl' : 'text-xl'} /></button>
       <button type="button" onClick={() => p.onRepeat(p.repeat === 'off' ? 'all' : p.repeat === 'all' ? 'one' : 'off')}
-        aria-pressed={p.repeat !== 'off'} aria-label={t`Repeat`}
-        className={`${buttonClass} relative`}>
-        <FiRepeat aria-hidden className={large ? 'text-lg' : 'text-base'} />
-        {p.repeat === 'one' && <span className="absolute -bottom-0.5 text-[9px] font-bold">1</span>}
+        aria-pressed={p.repeat !== 'off'} aria-label={t`Repeat`} data-transport-action="repeat"
+        aria-description={p.repeat === 'one' ? t`Repeat one` : p.repeat === 'all' ? t`Repeat all` : t`Repeat off`}
+        className={transportButton}>
+        <TransportGlyph action="repeat" repeatOne={p.repeat === 'one'} className={large ? 'text-2xl' : 'text-xl'} />
       </button>
     </div>
   );

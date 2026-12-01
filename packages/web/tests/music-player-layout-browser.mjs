@@ -4,6 +4,33 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
+async function assertTransportIdentity(surface, label) {
+  const transport = surface.locator('.oto-transport');
+  assert.equal(await transport.count(), 1, label + ': exactly one transport');
+  const buttons = transport.locator('button[data-transport-action]');
+  const metrics = await buttons.evaluateAll(nodes => nodes.map(button => {
+    const rect = button.getBoundingClientRect(), style = getComputedStyle(button);
+    const svg = button.querySelector('svg.tsugi-transport-glyph');
+    return {action:button.dataset.transportAction, width:rect.width, height:rect.height,
+      background:style.backgroundColor, image:style.backgroundImage, shadow:style.boxShadow,
+      viewBox:svg?.getAttribute('viewBox'), hidden:svg?.getAttribute('aria-hidden')};
+  }));
+  assert.deepEqual(metrics.map(m=>m.action), ['shuffle','previous','toggle','next','repeat'], label + ': shared glyph family');
+  for(const m of metrics) {
+    assert.ok(m.width>=24 && m.height>=24, label + ': accessible target ' + m.action);
+    assert.equal(m.background,'rgba(0, 0, 0, 0)',label + ': transparent ' + m.action);
+    assert.equal(m.image,'none'); assert.equal(m.shadow,'none');
+    assert.equal(m.viewBox,'0 0 24 24'); assert.equal(m.hidden,'true');
+  }
+  const toggle=transport.locator('[data-transport-action="toggle"]');
+  await toggle.hover();
+  assert.equal(await toggle.evaluate(node=>getComputedStyle(node).backgroundColor),'rgba(0, 0, 0, 0)',label + ': no hover disc');
+  await toggle.press('Tab');
+  await toggle.focus();
+  assert.ok(await toggle.evaluate(node=>{const s=getComputedStyle(node);return s.outlineStyle!=='none' && parseFloat(s.outlineWidth)>=2;}),label + ': visible focus');
+  await toggle.evaluate(node=>node.blur());
+}
+
 // Compare compositor output, not merely image decoding and computed opacity.
 async function assertPaintedProjection(page, image, label) {
   await image.waitFor({state:'visible'});
@@ -211,6 +238,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await dock.waitFor();
     assert.equal(await music.locator('.oto-mini-player').count(), 0, 'Now playing dock owns the sole primary transport');
     assert.equal(await dock.getByRole('slider', { name:'Seek position', exact:true }).count(), 1);
+    await assertTransportIdentity(dock, 'listening dock');
     await assertDockContinuity(dockPosition);
     await capture('49-dock-now-playing');
     for (const mode of ['Lyrics','Queue','Now playing']) {
@@ -386,15 +414,38 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         assert.ok(box.scrollWidth<=width+1 && Math.abs(box.art.width-box.art.height)<1,layout+': responsive square artwork without horizontal clipping');
         assert.ok(box.art.x>=0 && box.art.right<=width+1 && box.transport.x>=0 && box.transport.right<=width+1,layout+': artwork and controls horizontally visible');
         if(width>620) assert.ok(box.transport.bottom<=height+1 && box.timeline.bottom<=height+1,layout+': desktop transport remains in view');
+        await assertTransportIdentity(stage, layout+' '+width+'x'+height);
         await capture('51-reference-'+layout+'-'+width+'x'+height);
       }
     }
     await chooseLayout('default');
     await titleSpacing();
     console.log('PASS: approved Gallery, Junction and Nocturne responsive compositions; unchanged active Eclipse audio session.');
-    await stage.getByRole('button', { name: 'Pause', exact: true }).click();
+    const identityToggle=stage.locator('[data-transport-action="toggle"]');
+    const identityToggleNode=await identityToggle.elementHandle();
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await identityToggle.press('Enter');
     await page.waitForFunction(() => document.querySelector('[data-ui="tsugi-audio-engine"]').paused);
-    await stage.getByRole('button', { name: 'Play', exact: true }).click();
+    await stage.getByRole('button', { name: 'Play', exact: true }).waitFor();
+    assert.equal(await identityToggle.locator('svg').getAttribute('data-paused'),'true');
+    assert.ok(await identityToggleNode.evaluate(node=>node.isConnected),'same play/pause button across state change');
+    assert.equal(await identityToggle.locator('.tsugi-transport-play').evaluate(node=>getComputedStyle(node).transitionDuration),'0s');
+    await identityToggle.press('Enter');
+    await stage.getByRole('button', { name: 'Pause', exact: true }).waitFor();
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await identityToggleNode.dispose();
+    const identityRepeat=stage.locator('[data-transport-action="repeat"]');
+    const identityRepeatBefore=await identityRepeat.locator('svg').getAttribute('data-repeat-one');
+    const identityPressedBefore=await identityRepeat.getAttribute('aria-pressed');
+    await identityRepeat.click(); await identityRepeat.click(); await identityRepeat.click();
+    assert.equal(await identityRepeat.getAttribute('aria-pressed'),identityPressedBefore,'repeat cycles back to original state');
+    assert.equal(await identityRepeat.locator('svg').getAttribute('data-repeat-one'),identityRepeatBefore);
+    const identityShuffle=stage.locator('[data-transport-action="shuffle"]');
+    const identityShuffleBefore=await identityShuffle.getAttribute('aria-pressed');
+    await identityShuffle.click();
+    assert.notEqual(await identityShuffle.getAttribute('aria-pressed'),identityShuffleBefore);
+    await identityShuffle.click();
+    assert.equal(await identityShuffle.getAttribute('aria-pressed'),identityShuffleBefore);
     await stage.getByRole('button', { name: 'Queue', exact: true }).click();
     const queue = stage.getByRole('region', { name: 'Playback queue', exact: true });
     await queue.waitFor();
@@ -525,6 +576,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await studioQueue.getByRole('button',{name:'Close queue',exact:true}).click();
     await expanded.getByRole('button', { name: 'Minimise player', exact: true }).click();
     await music.getByRole('region', { name: 'Music player', exact: true }).waitFor();
+    await assertTransportIdentity(music.getByRole('region', {name:'Music player',exact:true}), 'mini player');
     assert.deepEqual(errors, [], 'Player layout changes raise no browser errors');
     console.log('PASS: narrow player scrolls safely; audio waveform, pause/play, queue, lyric seeking and minimise remain functional.');
   } catch (error) {

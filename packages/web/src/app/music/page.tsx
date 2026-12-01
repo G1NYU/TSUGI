@@ -1,4 +1,5 @@
-import { BrushDisc as BiDisc, BrushSearch as BiSearch, BrushPlug as BiPlug, BrushClose as FiX, BrushPlus as FiPlus, BrushPlay as FiPlay, BrushPause as FiPause, BrushPrevious as FiSkipBack, BrushNext as FiSkipForward } from '@/components/tsugi-icons';
+import { BrushDisc as BiDisc, BrushSearch as BiSearch, BrushPlug as BiPlug, BrushClose as FiX, BrushPlus as FiPlus } from '@/components/tsugi-icons';
+import { TransportGlyph } from './transport-glyph';
 import React from 'react';
 import { toast } from 'sonner';
 import { QueueTrackMenu, QueueTrackContext } from './queue-track-menu';
@@ -1348,9 +1349,9 @@ export function MusicPage({
     <>
     {reading && playing && <div className="tsugi-reading-music" data-ui="reading-music-controls">
       <div className="tsugi-reading-track"><strong className="truncate" title={playing.title}>{playing.title}</strong>{playing.artist && <small className="truncate">{playing.artist}</small>}</div>
-      <button type="button" disabled={resolving} onClick={previous} aria-label={t({ id: "Previous track", message: "Previous track" })}><FiSkipBack aria-hidden /></button>
-      <button type="button" disabled={resolving} onClick={toggle} aria-label={paused ? t({ id: "Play", message: "Play" }) : t({ id: "Pause", message: "Pause" })}>{paused ? <FiPlay aria-hidden /> : <FiPause aria-hidden />}</button>
-      <button type="button" disabled={resolving} onClick={() => next()} aria-label={t({ id: "Next track", message: "Next track" })}><FiSkipForward aria-hidden /></button>
+      <button type="button" disabled={resolving} onClick={previous} aria-label={t({ id: "Previous track", message: "Previous track" })} className="tsugi-transport-button" data-transport-action="previous"><TransportGlyph action="previous" /></button>
+      <button type="button" disabled={resolving} onClick={toggle} aria-label={paused ? t({ id: "Play", message: "Play" }) : t({ id: "Pause", message: "Pause" })} className="tsugi-transport-button" data-transport-action="toggle"><TransportGlyph action="toggle" paused={paused} /></button>
+      <button type="button" disabled={resolving} onClick={() => next()} aria-label={t({ id: "Next track", message: "Next track" })} className="tsugi-transport-button" data-transport-action="next"><TransportGlyph action="next" /></button>
     </div>}
     <main ref={musicRoot} data-page="music" data-music-view={tab} data-music-artwork-accent={!expanded && !!artworkAppearance.accent || undefined} style={{ display: visible ? 'block' : 'none', ...artworkAccentVariables(expanded ? null : artworkAppearance.accent) }}
       className="tsugi-music-root tsugi-oto min-h-screen px-6 pb-36 pt-14 sm:px-[3vw]">

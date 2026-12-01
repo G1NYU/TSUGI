@@ -2,9 +2,9 @@ import React from 'react';
 import { PlaybackQueue } from './playback-queue';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { BiArrowBack, BiDisc, BiPause, BiPlay, BiSkipNext, BiSkipPrevious,
-  BiShuffle, BiRepeat, BiListUl, BiVolumeFull, BiDotsHorizontalRounded,
+import { BiArrowBack, BiDisc, BiListUl, BiVolumeFull, BiDotsHorizontalRounded,
   BiHeart, BiMessageSquareDetail } from 'react-icons/bi';
+import { TransportGlyph } from './transport-glyph';
 import type { MusicPlayerProps } from './player';
 import type { EclipsePlayerTemplate, PlayerLayer } from '@/lib/music/player-template';
 import type { PlayerPalette } from '@/lib/music/player-theme';
@@ -83,16 +83,16 @@ export function EclipseStudioStage({
         return <span className="block truncate text-xs">{[p.sourceName, song.album, p.quality].filter(Boolean).join(' · ')}</span>;
       case 'shuffle':
         return <button type="button" aria-label={t`Shuffle`} aria-pressed={p.shuffle}
-          className="flex size-full items-center justify-center rounded-none hover:bg-white/10"
+          data-transport-action="shuffle" className="tsugi-transport-button flex size-full items-center justify-center rounded-none"
           onClick={() => p.onShuffle(!p.shuffle)}>
-          <BiShuffle aria-hidden className="size-3/4" />
+          <TransportGlyph action="shuffle" className="size-3/4" />
         </button>;
       case 'repeat':
         return <button type="button" aria-label={t`Repeat`} aria-pressed={p.repeat !== 'off'}
-          className="flex size-full items-center justify-center rounded-none hover:bg-white/10"
+          aria-description={p.repeat === 'one' ? t`Repeat one` : p.repeat === 'all' ? t`Repeat all` : t`Repeat off`}
+          data-transport-action="repeat" className="tsugi-transport-button flex size-full items-center justify-center rounded-none"
           onClick={() => p.onRepeat(p.repeat === 'off' ? 'all' : p.repeat === 'all' ? 'one' : 'off')}>
-          <BiRepeat aria-hidden className="size-3/4" />
-          {p.repeat === 'one' && <span className="text-xs">1</span>}
+          <TransportGlyph action="repeat" repeatOne={p.repeat === 'one'} className="size-3/4" />
         </button>;
       case 'volumeKnob':
         return <label className="flex w-full items-center gap-1" aria-label={t`Volume`}>
@@ -170,19 +170,19 @@ export function EclipseStudioStage({
           className="w-full cursor-pointer" style={{ accentColor: palette.accent }} />;
       case 'playPause':
         return <button type="button" disabled={p.loading} onClick={p.onToggle}
-          aria-label={p.paused ? t`Play` : t`Pause`}
-          className="flex size-full items-center justify-center rounded-none hover:bg-white/10">
-          {p.paused ? <BiPlay aria-hidden className="size-3/4" /> : <BiPause aria-hidden className="size-3/4" />}
+          aria-label={p.paused ? t`Play` : t`Pause`} data-transport-action="toggle"
+          className="tsugi-transport-button flex size-full items-center justify-center rounded-none">
+          <TransportGlyph action="toggle" paused={p.paused} className="size-3/4" />
         </button>;
       case 'previous':
-        return <button type="button" onClick={p.onPrevious} aria-label={t`Previous track`}
-          className="flex size-full items-center justify-center rounded-none hover:bg-white/10">
-          <BiSkipPrevious aria-hidden className="size-3/4" />
+        return <button type="button" onClick={p.onPrevious} aria-label={t`Previous track`} data-transport-action="previous"
+          className="tsugi-transport-button flex size-full items-center justify-center rounded-none">
+          <TransportGlyph action="previous" className="size-3/4" />
         </button>;
       case 'next':
-        return <button type="button" onClick={() => p.onNext()} aria-label={t`Next track`}
-          className="flex size-full items-center justify-center rounded-none hover:bg-white/10">
-          <BiSkipNext aria-hidden className="size-3/4" />
+        return <button type="button" onClick={() => p.onNext()} aria-label={t`Next track`} data-transport-action="next"
+          className="tsugi-transport-button flex size-full items-center justify-center rounded-none">
+          <TransportGlyph action="next" className="size-3/4" />
         </button>;
       case 'close':
         return <button type="button" onClick={() => p.onExpanded(false)} aria-label={t`Close player`}

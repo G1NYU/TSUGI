@@ -12,6 +12,8 @@ New, high-priority continuing quality milestone after the current v0.1.4 visual 
 
 ## U8 — Music Motion + Transport Identity (pre-release, maintainer approved)
 
+**U8.1–3 source candidate:** original tapered Music-only glyphs, unboxed transport and finite state transitions prepared; retain checklist items open until integrated browser evidence and maintainer visual review. No packaging or publication.
+
 **Release hold:** finish U7 validation, then complete U8 before the next installer candidate. The original approved Music workspace HTML and expanded-player compositions remain binding for geometry, art, blur, hierarchy and functionality. The maintainer explicitly authorizes a targeted departure for transport iconography, unboxed play/pause and purposeful motion. No circle behind the play/pause glyph, including hover/pressed states. Do not copy Sonora's icons or redraw unrelated UI. [Motion inspiration](https://www.reddit.com/r/SideProject/comments/1welyz0/sonora_native_crossplatform_music_player_with/) (post accessible, moving demo not yet verified); uploaded transport crop is inspiration for individuality only. Unslop by Damir Sokolovsky (@heydamir), CC BY 4.0; preserve existing TSUGI identity.
 
 - [ ] U8.1 — Original transport glyph family: design optically balanced custom play/pause/previous/next/shuffle/repeat (off/all/one) in one SVG family, deriving gently tapered terminals from TSUGI brush identity. Review actual reference sources and compare glyphs at intended sizes on the six palettes. Preserve recognizable functions; not a tracing of the supplied icons. Record the approved exception to reference HTML icon geometry, without changing the historical artifact.

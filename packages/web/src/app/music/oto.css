@@ -234,7 +234,7 @@
 :root[data-host='desktop'] .oto-mini-player .tsugi-mini-transport { grid-row:auto; grid-column:auto; display:flex; flex-direction:column; justify-self:center; gap:2px; max-width:550px; width:100%; }
 :root[data-host='desktop'] .oto-mini-player .oto-transport { gap:18px; height:37px; }
 :root[data-host='desktop'] .oto-mini-player .tsugi-mini-transport .tsugi-control { width:30px; height:30px; color:var(--tsugi-muted); }
-:root[data-host='desktop'] .oto-mini-player .tsugi-mini-transport .tsugi-play-toggle { width:34px; height:34px; border-radius:50%; background:var(--tsugi-ink)!important; color:var(--tsugi-canvas)!important; }
+:root[data-host='desktop'] .oto-mini-player .tsugi-mini-transport .tsugi-play-toggle { width:34px; height:34px; }
 :root[data-host='desktop'] .oto-mini-player .oto-timeline { gap:10px; font-size:9px; }
 :root[data-host='desktop'] .oto-mini-player .oto-timeline > span { width:30px; }
 :root[data-host='desktop'] .oto-mini-player .tsugi-dot-seeker { height:18px; }
@@ -268,7 +268,7 @@
 :root[data-host='desktop'] .oto-player .tsugi-matrix-label { color:var(--tsugi-muted); font-size:9px; letter-spacing:.1em; margin-top:8px; }
 :root[data-host='desktop'] .oto-player .tsugi-stage-lyrics { min-height:0; margin:0; padding:6px 0; }
 :root[data-host='desktop'] .oto-player .tsugi-stage-lyrics > button { font-size:12px; color:var(--tsugi-muted); }
-:root[data-host='desktop'] .oto-player .tsugi-play-toggle { width:68px; height:68px; border-radius:50%; }
+:root[data-host='desktop'] .oto-player .tsugi-play-toggle { width:68px; height:68px; }
 :root[data-host='desktop'] .oto-player .oto-transport { gap:20px; }
 :root[data-host='desktop'] .oto-player .oto-timeline { font-size:10px; }
 :root[data-host='desktop'] .oto-player .tsugi-stage-actions { padding-top:0; }
@@ -619,7 +619,7 @@
 .tsugi-listening-dock .tsugi-control { width:36px; height:36px; flex:none; }
 .tsugi-listening-dock .tsugi-control[aria-pressed='true'] { color:var(--tsugi-accent); }
 .tsugi-listening-dock .oto-transport { gap:4px; margin:4px 0 8px; }
-.tsugi-listening-dock .oto-transport .tsugi-play-toggle { width:48px; height:48px; background:var(--tsugi-ink)!important; color:var(--tsugi-canvas)!important; }
+.tsugi-listening-dock .oto-transport .tsugi-play-toggle { width:48px; height:48px; }
 .tsugi-listening-dock .tsugi-dock-header > .tsugi-control,.tsugi-listening-dock .tsugi-dock-tools .tsugi-control { width:32px; height:32px; }
 .tsugi-listening-dock .tsugi-volume { gap:8px; }
 .tsugi-listening-dock .oto-timeline { gap:8px; font-size:11px; }

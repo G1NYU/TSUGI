@@ -991,13 +991,10 @@ html[data-blur-spoilers]:not([data-tv])
 .tsugi-control:active { transform:scale(.94); }
 .tsugi-control[aria-pressed='true'] { color:var(--tsugi-accent); }
 .tsugi-play-toggle {
-  border-radius:50%;
-  background:var(--tsugi-accent);
-  color:var(--tsugi-canvas);
-  transition:filter .15s ease, transform .15s ease;
+  border-radius:var(--tsugi-radius-control,6px);
+  background:transparent;
+  color:var(--tsugi-ink);
 }
-.tsugi-play-toggle:hover { filter:brightness(1.08); }
-.tsugi-play-toggle:active { transform:scale(.96); }
 .tsugi-dot-seeker:focus-within {
   outline:2px solid var(--tsugi-accent);
   outline-offset:2px;
@@ -2017,7 +2014,7 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 :root[data-host='desktop'] .tsugi-global-palettes button { border-radius:var(--tsugi-radius-control); }
 :root[data-host='desktop'] :not(.playing) .tsugi-mini-player .tsugi-mini-track > :is(img,span:first-child) { border-radius:var(--tsugi-radius-art); }
 :root[data-host='desktop'] .tsugi-mini-player .tsugi-control { border-radius:var(--tsugi-radius-control); }
-:root[data-host='desktop'] .tsugi-mini-player .tsugi-play-toggle { border-radius:50%; }
+:root[data-host='desktop'] .tsugi-mini-player .tsugi-play-toggle { border-radius:var(--tsugi-radius-control,6px); }
 :root[data-host='desktop'] .tsugi-read-action.tsugi-series-primary { border-radius:var(--tsugi-radius-control); }
 :root[data-host='desktop']:not(.playing) [data-ui='shell'] [data-ui='item-poster'] { border-radius:var(--tsugi-radius-art); }
 :root[data-host='desktop']:not(.playing) [data-ui='shell'] :is([data-ui='settings-card-body'],[data-ui='settings-tab-group'],[data-ui='settings-panel']) { border-radius:var(--tsugi-radius-panel); }

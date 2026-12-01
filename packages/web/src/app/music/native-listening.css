@@ -33,7 +33,7 @@
 .oto-reference-stage .oto-reference-icon svg { width:20px; height:20px; }
 :root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .oto-reference-icon:is([aria-pressed='true'],[aria-expanded='true']) { color:var(--tsugi-accent); }
 :root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .oto-transport { gap:8px; }
-:root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .tsugi-play-toggle { width:56px; height:56px; border-radius:50%; background:var(--tsugi-ink)!important; color:var(--tsugi-canvas)!important; }
+:root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .tsugi-play-toggle { width:56px; height:56px; }
 :root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .oto-timeline { gap:12px; font-size:12px; }
 .oto-reference-stage .oto-timeline > span { width:36px; }
 .oto-reference-stage .oto-timeline > span:last-child { text-align:end; }
