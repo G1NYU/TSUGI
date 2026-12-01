@@ -5,12 +5,13 @@ import { FiBookOpen, FiColumns, FiFile, FiLayers, FiMinus, FiPlus, FiX } from 'r
 import { READER_DEFAULTS, type ReaderPreferences } from './reader-preferences';
 import { findReaderSettings } from './reader-settings-search';
 
-type Props = { value: ReaderPreferences; onChange(value: ReaderPreferences): void; onClose?: () => void;
+type Props = { value: ReaderPreferences; onChange(value: ReaderPreferences): void; onClose?: () => void; initialQuery?: string;
   titleScope?: { enabled: boolean; onChange(enabled: boolean): void } };
-export function ReaderSettings({ value, onChange, onClose, titleScope }: Props) {
+export function ReaderSettings({ value, onChange, onClose, titleScope, initialQuery = '' }: Props) {
   const [section, setSection] = React.useState<'pages' | 'look' | 'controls'>('pages');
-  const [query, setQuery] = React.useState('');
+  const [query, setQuery] = React.useState(initialQuery);
   const search = React.useRef<HTMLInputElement>(null);
+  React.useEffect(() => { if (initialQuery) search.current?.focus(); }, [initialQuery]);
   const change = (patch: Partial<ReaderPreferences>) => onChange({ ...value, ...patch });
   const tabs = [{ id: 'pages' as const, label: t({ id: "Pages", message: "Pages" }) }, { id: 'look' as const, label: t({ id: "Appearance", message: "Appearance" }) }, { id: 'controls' as const, label: t({ id: "Controls", message: "Controls" }) }];
   const modes = [{ id: 'scroll' as const, label: t({ id: "Scroll", message: "Scroll" }), hint: t({ id: "Long strip", message: "Long strip" }), Icon: FiLayers }, { id: 'single' as const, label: t({ id: "Single", message: "Single" }), hint: t({ id: "One page", message: "One page" }), Icon: FiFile }, { id: 'spread' as const, label: t({ id: "Spread", message: "Spread" }), hint: t({ id: "Two pages", message: "Two pages" }), Icon: FiColumns }];

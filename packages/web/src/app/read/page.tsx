@@ -87,6 +87,7 @@ export function ReadPage({ visible }: {
   const [tab, setTab] = React.useState<Tab>('library');
   const [browseTab, setBrowseTab] = React.useState<BrowseTab>('sources');
   const [settingsPage, setSettingsPage] = React.useState<SettingsPage>(null);
+  const [settingsQuery, setSettingsQuery] = React.useState('');
   const [globalQuery, setGlobalQuery] = React.useState('');
   const railSearchInput = React.useRef<HTMLInputElement>(null);
   const [globalTerm, setGlobalTerm] = React.useState('');
@@ -345,7 +346,7 @@ export function ReadPage({ visible }: {
     setReader(null); setDetails(null); setTab(next);
     setError('');
     content.current?.scrollTo(0, 0);
-    if (next === 'settings') { setSettingsPage(null); return; }
+    if (next === 'settings') { setSettingsPage(null); setSettingsQuery(''); return; }
     if (next === 'downloads') return;
     if (next === 'browse') { setBrowseTab('sources'); setSource(''); setBrowse(null); }
     void run(next === 'migrate' || next === 'batch' ? async () => { await loadLibrary(); await loadSources(); } : next === 'library' || next === 'categories' ? loadLibrary : next === 'history' ? loadHistory : next === 'updates' ? loadUpdates : loadSources);
@@ -356,8 +357,8 @@ export function ReadPage({ visible }: {
     if (next === 'extensions') void run(() => loadExtensions());
     else if (next === 'sources') void run(loadSources);
   }
-  function openSettings(next: SettingsPage) {
-    setReader(null); setDetails(null); setTab('settings'); setSettingsPage(next); setError('');
+  function openSettings(next: SettingsPage, initialQuery = '') {
+    setReader(null); setDetails(null); setTab('settings'); setSettingsPage(next); setSettingsQuery(initialQuery); setError('');
     content.current?.scrollTo(0, 0);
     if (next === 'reader') setReaderPreferences(readReaderPreferences());
     if (next === 'trackers') void run(async () => setTrackers(await readRequest<Nodes<Tracker>>({ kind: 'trackers' })));
@@ -591,7 +592,9 @@ export function ReadPage({ visible }: {
           {!details && tab === 'settings' && <p className="yomi-settings-summary"><Trans id="Set up your sources, reading layout and connected trackers.">Set up your sources, reading layout and connected trackers.</Trans></p>}
           {!details && tab === 'library' && libraryView !== 'mal' && library && <p className="tsugi-library-summary"><Trans id="Saved titles">Saved titles</Trans> <strong>{allLibrary.length}</strong><span aria-hidden="true"> · </span><Trans id="Unread chapters">Unread chapters</Trans> <strong>{allLibrary.reduce((sum, manga) => sum + (manga.unreadCount || 0), 0)}</strong></p>}
         </div>
-        {!(tab === 'browse' && browseTab === 'search' && !details) && <form className="tsugi-reading-global" onSubmit={(event) => { event.preventDefault(); if (!globalQuery.trim() || busy) return; setDetails(null); setTab('browse'); setBrowseTab('search'); void run(searchAll); }}>
+        {tab === 'settings' ? settingsPage === null && <form className="tsugi-reading-global" onSubmit={(event) => { event.preventDefault(); if (!settingsQuery.trim() || busy) return; openSettings('reader', settingsQuery.trim()); }}>
+          <FiSearch aria-hidden /><input type="text" role="searchbox" value={settingsQuery} onChange={(event) => setSettingsQuery(event.target.value)} maxLength={120} disabled={busy} placeholder={t({ id: 'Search reader settings', message: 'Search reader settings' })} aria-label={t({ id: 'Search reader settings', message: 'Search reader settings' })} /><button disabled={busy || !settingsQuery.trim()} aria-label={t({ id: 'Search', message: 'Search' })}><FiChevronRight aria-hidden /></button>
+        </form> : !(tab === 'browse' && browseTab === 'search' && !details) && <form className="tsugi-reading-global" onSubmit={(event) => { event.preventDefault(); if (!globalQuery.trim() || busy) return; setDetails(null); setTab('browse'); setBrowseTab('search'); void run(searchAll); }}>
           <FiSearch aria-hidden /><input value={globalQuery} onChange={(event) => setGlobalQuery(event.target.value)} maxLength={200} placeholder={t({ id: "Search all installed sources", message: "Search all installed sources" })} aria-label={t({ id: "Global manga search", message: "Global manga search" })} /><button disabled={busy || !globalQuery.trim()} aria-label={t({ id: "Search", message: "Search" })}><FiChevronRight aria-hidden /></button>
         </form>}
       </header>
@@ -677,7 +680,7 @@ export function ReadPage({ visible }: {
               <button className="tsugi-read-action self-start" disabled={busy} onClick={() => openSettings('trackers')}><Trans id="Refresh trackers">Refresh trackers</Trans></button>
               <AutomaticTrackerAccounts busy={busy} run={run} />
             </section>
-          : settingsPage === 'reader' ? <><ReaderSettings value={readerPreferences} onChange={(value) => { setReaderPreferences(value); saveReaderPreferences(value); }} /><div className="tsugi-reader-settings-content mt-8 border-t border-[--tsugi-line] pt-6"><h3 className="text-lg font-semibold"><Trans id="Library artwork">Library artwork</Trans></h3><label className="tsugi-reader-setting-toggle"><span><strong><Trans id="Find missing library covers">Find missing library covers</Trans></strong><small><Trans id="Search Jikan for the titles of saved manga only when their source cover is missing or fails. Existing covers always take priority.">Search Jikan for the titles of saved manga only when their source cover is missing or fails. Existing covers always take priority.</Trans></small></span><input type="checkbox" checked={coverFallback} onChange={event => { saveCoverFallback(event.target.checked); setCoverFallback(event.target.checked); }} /></label></div></>
+          : settingsPage === 'reader' ? <><ReaderSettings value={readerPreferences} initialQuery={settingsQuery} onChange={(value) => { setReaderPreferences(value); saveReaderPreferences(value); }} /><div className="tsugi-reader-settings-content mt-8 border-t border-[--tsugi-line] pt-6"><h3 className="text-lg font-semibold"><Trans id="Library artwork">Library artwork</Trans></h3><label className="tsugi-reader-setting-toggle"><span><strong><Trans id="Find missing library covers">Find missing library covers</Trans></strong><small><Trans id="Search Jikan for the titles of saved manga only when their source cover is missing or fails. Existing covers always take priority.">Search Jikan for the titles of saved manga only when their source cover is missing or fails. Existing covers always take priority.</Trans></small></span><input type="checkbox" checked={coverFallback} onChange={event => { saveCoverFallback(event.target.checked); setCoverFallback(event.target.checked); }} /></label></div></>
           : <div className="yomi-repository-settings" data-ui="reader-repositories">
             <header>
               <h2 className="text-xl font-semibold"><Trans id="Extension repositories">Extension repositories</Trans></h2>
