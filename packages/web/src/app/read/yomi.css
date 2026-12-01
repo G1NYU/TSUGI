@@ -21,11 +21,11 @@
 .yomi-eyebrow {
   margin:0 0 10px;
   color:var(--tsugi-accent);
-  font-size:10px;
-  font-weight:600;
-  line-height:1.5;
-  letter-spacing:.18em;
-  text-transform:uppercase;
+  font-size:var(--tsugi-meta-size,12px);
+  font-weight:500;
+  line-height:var(--tsugi-meta-leading,1.5);
+  letter-spacing:0;
+  text-transform:none;
 }
 :root[data-host='desktop'] .yomi-workspace .tsugi-library-summary {
   margin-top:8px;
@@ -254,7 +254,7 @@
 .yomi-workspace .tsugi-reading-resume-card > span { display:grid; flex:1; min-width:0; gap:6px; padding-block:14px; }
 .yomi-workspace .tsugi-reading-resume-card strong { font-size:13px; line-height:1.35; font-weight:550; }
 .yomi-workspace .tsugi-reading-resume-card small { font-size:10px; }
-.yomi-workspace .tsugi-reading-resume-card .yomi-resume-kicker { color:var(--tsugi-muted); font-size:8px; letter-spacing:.15em; text-transform:uppercase; }
+.yomi-workspace .tsugi-reading-resume-card .yomi-resume-kicker { color:var(--tsugi-muted); font-size:var(--tsugi-meta-size,12px); letter-spacing:0; text-transform:none; }
 .yomi-workspace .tsugi-reading-resume-card > svg { width:22px; height:22px; flex:none; padding:4px; border-radius:50%; background:var(--tsugi-panel); }
 :root[data-host='desktop'] .yomi-workspace .tsugi-reading-resume-progress progress { height:3px; }
 :root[data-host='desktop'] .yomi-workspace .tsugi-library-controls { margin:6px 0 24px; padding:0; border:0; background:transparent; }
@@ -315,7 +315,7 @@
 .yomi-series-summary p { color:var(--tsugi-muted); font-size:12px; line-height:1.9; overflow-wrap:anywhere; }
 .yomi-series-synopsis .tsugi-library-action { color:var(--tsugi-accent); font-size:12px; }
 .yomi-facts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; margin-top:24px; }
-.yomi-facts dt { margin-bottom:6px; color:var(--tsugi-muted); font-size:9px; line-height:1.5; letter-spacing:.13em; text-transform:uppercase; }
+.yomi-facts dt { margin-bottom:4px; color:var(--tsugi-muted); font-size:var(--tsugi-meta-size,12px); line-height:var(--tsugi-meta-leading,1.5); letter-spacing:0; text-transform:none; }
 .yomi-facts dd { font-size:12px; line-height:1.5; overflow-wrap:anywhere; }
 .yomi-facts .yomi-fact-wide { grid-column:1/-1; }
 .yomi-workspace .tsugi-series-chapters .tsugi-reading-list-header { align-items:flex-start; }

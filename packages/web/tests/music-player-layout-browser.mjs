@@ -130,11 +130,28 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       return art && art.complete && art.naturalWidth > 0;
     });
     await capture('48-artist-listening-workspace');
-    await page.setViewportSize({width:2048,height:1124});
     await collection.getByRole('button', { name: /Original Collection Album/ }).click();
     await collection.getByRole('heading', { name: 'Original Collection Album', exact: true }).waitFor();
     await collection.getByRole('button', { name: 'Play all', exact: true }).waitFor();
     assert.equal(await collection.locator('.tsugi-remote-track-play[aria-current="true"]').count(), 1);
+    await capture('48-album-now-1440x900');
+    for (const mode of ['Queue','Lyrics']) {
+      const position = await collectionAudio.evaluate(media=>media.currentTime);
+      await collectionDock.getByRole('button',{name:mode,exact:true}).click();
+      if(mode==='Queue') {
+        await collectionDock.getByRole('heading',{name:'Now playing',exact:true}).waitFor();
+        await collectionDock.getByRole('heading',{name:'Up next',exact:true}).waitFor();
+      } else {
+        await collectionDock.getByRole('button',{name:/A second original line/}).waitFor();
+      }
+      assert.equal(await music.getByRole('slider',{name:'Seek position',exact:true}).count(),1,'one primary transport in the album workspace');
+      const [albumRect,panelRect] = await Promise.all([collection.boundingBox(),collectionDock.boundingBox()]);
+      assert.ok(albumRect && panelRect && Math.abs(panelRect.width-320)<=1 && albumRect.x+albumRect.width<=panelRect.x+1,'1440px album and dock remain separate');
+      assert.ok(await collectionAudio.evaluate((media,expected)=>media===document.querySelector('[data-ui="tsugi-audio-engine"]') && media.dataset.audioRequest===expected.request && !media.paused && media.currentTime+.25>=expected.position,{request:collectionRequest,position}), 'album dock tabs preserve playback and position');
+      await capture('48-album-'+mode.toLowerCase()+'-1440x900');
+    }
+    await collectionDock.getByRole('button',{name:'Now playing',exact:true}).click();
+    await page.setViewportSize({width:2048,height:1124});
     await capture('48-album-listening-workspace');
     await collection.getByRole('button', { name: 'Back to artist', exact: true }).click();
     await collection.getByRole('button', { name: 'Show all 6 tracks', exact: true }).waitFor();
@@ -231,9 +248,13 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     const activeAudio = await page.locator('[data-ui="tsugi-audio-engine"]').elementHandle();
     assert.ok(activeAudio, 'An active Eclipse audio element exists before changing layouts');
     const audioRequest = await activeAudio.getAttribute('data-audio-request');
+    const layoutNav = expanded.getByRole('navigation',{name:'Player layouts',exact:true});
     for (const layout of ['default', 'junction', 'nocturne']) {
       const positionBefore = await activeAudio.evaluate(media => media.currentTime);
-      await chooseLayout(layout);
+      const layoutButton = layoutNav.getByRole('button',{name:{default:'Gallery',junction:'Junction',nocturne:'Nocturne'}[layout],exact:true});
+      await layoutButton.click();
+      await page.waitForFunction(layout => document.querySelector('.oto-player [data-ui="tsugi-junction"]')?.dataset.layout === layout, layout);
+      assert.equal(await layoutButton.getAttribute('aria-pressed'),'true','direct layout switch reflects the active composition');
       const backdrop = stage.locator('[data-ui="tsugi-album-backdrop"]');
       assert.equal(await backdrop.count(), 1, `${layout}: one artwork backdrop`);
       await page.waitForFunction(() => { const img = document.querySelector('[data-ui="tsugi-album-backdrop"] img'); return img?.complete && img.naturalWidth > 0; });

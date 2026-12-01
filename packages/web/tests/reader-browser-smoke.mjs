@@ -780,6 +780,7 @@ try {
     await signature.waitFor({ state: 'visible' });
     assert.equal(await signature.locator('svg').count(), 0, 'sidebar has no brush seal');
     const wordmark = signature.locator('.tsugi-brand-wordmark');
+    assert.equal(await wordmark.evaluate(node => getComputedStyle(node,'::before').maskImage),launcherWordmarkMask,'media rail and Home use the same wordmark mask');
     await wordmark.waitFor({ state: 'visible' });
     const [a, b] = await Promise.all([rail.boundingBox(), wordmark.boundingBox()]);
     const viewport=await page.evaluate(()=>innerWidth);
@@ -791,6 +792,8 @@ try {
     }
   };
   await assertLauncherGeometry();
+  const launcherWordmarkMask = await landing.locator('.tsugi-world-brand .tsugi-brand-wordmark').evaluate(node => getComputedStyle(node,'::before').maskImage);
+  assert.notEqual(launcherWordmarkMask,'none','Home renders the bundled wordmark');
   await capture('01-launcher');
   await page.setViewportSize({ width: 2560, height: 1440 });
   await assertLauncherGeometry();
@@ -834,6 +837,10 @@ try {
   const vaultShell=vault.locator('.tsugi-vault-workspace');
   assert.equal(await vaultShell.evaluate(node=>getComputedStyle(node).gridTemplateColumns.split(' ').length),2);
   assert.equal(await vaultShell.locator('.tsugi-dashboard-metrics > div').count(),4);
+  assert.ok(await vaultShell.locator('.tsugi-dashboard-metrics > div').evaluateAll(nodes=>nodes.every(node=>{
+    const s=getComputedStyle(node); const value=node.querySelector('strong');
+    return s.backgroundColor==='rgba(0, 0, 0, 0)' && s.borderRadius==='0px' && parseFloat(s.borderBottomWidth)>=1 && value && getComputedStyle(value).fontVariantNumeric.includes('tabular-nums');
+  })),'Vault statistics use flat surfaces, thin rules and aligned numerals');
   assert.equal(await vaultShell.locator('.tsugi-dashboard-right').getByRole('heading',{name:'Save to',exact:true}).count(),1);
   // Compare rendered colors, not raw CSS variable text: the column must
   // match the media rail across theme changes while selected rows retain contrast.
@@ -1341,9 +1348,21 @@ try {
   if (await musicSettings.isVisible()) await musicSettings.getByRole('button', { name: 'Close', exact: true }).click();
   await music.getByRole('button', { name: 'Library', exact: true }).click();
   await music.getByRole('heading',{name:'Your music, organized.',exact:true}).waitFor();
-  assert.equal(await music.locator('.tsugi-library-shell').evaluate(node=>getComputedStyle(node).gridTemplateColumns.split(' ').length),2);
+  const libraryShell = music.locator('.tsugi-library-shell');
   await music.locator('.tsugi-hub-inspector').getByRole('heading',{name:'Your music sources',exact:true}).waitFor();
-  await assertWorkspaceSurfaces(music.locator('.tsugi-library-shell'), '.tsugi-library-sidebar,.tsugi-hub-inspector','--tsugi-surface');
+  const libraryLayout = await libraryShell.evaluate(node => {
+    const main = node.querySelector('.tsugi-library-main');
+    const management = node.querySelector('.tsugi-library-sidebar');
+    const inspector = node.querySelector('.tsugi-hub-inspector');
+    return { columns:getComputedStyle(node).gridTemplateColumns.split(' ').length,
+      mainBottom:main.getBoundingClientRect().bottom, managementTop:management.getBoundingClientRect().top,
+      managementBottom:management.getBoundingClientRect().bottom, inspectorTop:inspector.getBoundingClientRect().top,
+      managementBackground:getComputedStyle(management).backgroundColor };
+  });
+  assert.equal(libraryLayout.columns,1,'approved Music library uses one content column');
+  assert.ok(libraryLayout.mainBottom <= libraryLayout.managementTop + 1 && libraryLayout.managementBottom <= libraryLayout.inspectorTop + 1,'collection content precedes playlist/folder management and source metadata: '+JSON.stringify(libraryLayout));
+  assert.ok(['transparent','rgba(0, 0, 0, 0)'].includes(libraryLayout.managementBackground),'playlist management is unframed');
+  await assertWorkspaceSurfaces(libraryShell,'.tsugi-hub-inspector','--tsugi-surface',1);
   assert.equal(await music.locator('.tsugi-atmosphere[data-placement="library"]').count(),0);
   const libraryNavFits = await music.locator('.tsugi-library-sidebar').evaluate(sidebar => {
     const edge = sidebar.getBoundingClientRect();
@@ -1354,6 +1373,15 @@ try {
   });
   assert.ok(libraryNavFits, 'collection navigation stays inside its sidebar');
   await capture('06-music-library-overview');
+  const libraryRail = music.getByRole('navigation',{name:'Music sections'});
+  for (const [label,view] of [['Songs','songs'],['Albums','albums'],['Artists','artists']]) {
+    const link = libraryRail.getByRole('button',{name:label,exact:true});
+    await link.click();
+    await libraryShell.locator(`.tsugi-library-main[data-library-view="${view}"]`).waitFor();
+    assert.equal(await link.getAttribute('aria-current'),'page','rail collection navigation reflects the active view');
+  }
+  await libraryRail.getByRole('button',{name:'Library',exact:true}).click();
+  await libraryShell.locator('.tsugi-library-main[data-library-view="overview"]').waitFor();
   await music.getByRole('group',{name:'Filter music source'}).getByRole('button',{name:'Local',exact:true}).click();
   assert.equal(await music.getByRole('group',{name:'Filter music source'}).getByRole('button',{name:'Local',exact:true}).getAttribute('aria-pressed'),'true','Overview source selection survives synchronized sidebar navigation');
   await music.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Library',exact:true}).click();
@@ -1653,6 +1681,7 @@ try {
   const expanded = music.getByRole('dialog', { name: 'Now playing', exact: true });
   await expanded.waitFor();
   assert.equal(await expanded.locator('.oto-reference-hud [data-ui="tsugi-brand"]').count(), 1, 'approved native player has a single TSUGI signature');
+  assert.equal(await expanded.locator('.oto-reference-brand .tsugi-brand-wordmark').evaluate(node=>getComputedStyle(node,'::before').maskImage),launcherWordmarkMask,'expanded Music uses the exact shared TSUGI wordmark');
   await expanded.locator('canvas[data-mode="wave"]').waitFor();
   await expanded.locator('img[src*="tsugi-fixture=w544-h544"]').waitFor();
   await page.waitForFunction(() => [...document.querySelectorAll('.tsugi-player-dialog img')].some(img => img.src.includes('tsugi-fixture=w544-h544') && img.complete && img.naturalWidth === 544 && img.naturalHeight === 544));

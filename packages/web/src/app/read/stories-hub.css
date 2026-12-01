@@ -20,7 +20,7 @@
 .tsugi-story-hero::before,.tsugi-story-library-feature::before,.tsugi-story-moods>button::before { content:''; position:absolute; inset:0; z-index:-1; pointer-events:none; }
 .tsugi-story-hero::before { background:linear-gradient(90deg,#121215f7 0%,#121215dc 25%,#12121555 70%,#12121512),linear-gradient(0deg,#101012b3,transparent 65%); }
 .tsugi-story-hero-copy { padding:clamp(22px,3vw,38px); max-width:min(550px,100%); }
-.tsugi-story-art-kicker { color:#ead3b9; font-size:11px; font-weight:700; letter-spacing:.16em; text-transform:uppercase; }
+.tsugi-story-art-kicker { color:#ead3b9; font-size:var(--tsugi-meta-size,12px); font-weight:500; letter-spacing:0; text-transform:none; }
 .tsugi-story-hero h2 { margin:12px 0; font-size:clamp(38px,4.2vw,64px); font-weight:700; line-height:1.1; letter-spacing:-.045em; max-width:8.5em; overflow-wrap:anywhere; }
 .tsugi-story-hero p,.tsugi-story-library-feature p { color:#ded8d3; font-size:13px; line-height:1.55; margin:12px 0 23px; max-width:390px; }
 .tsugi-story-library-feature { display:flex; flex-direction:column; justify-content:space-between; gap:20px; padding:24px; background-color:#202126; }
@@ -38,7 +38,7 @@
 .tsugi-story-resume-copy { flex:1; min-width:0; }
 .tsugi-story-resume-copy h3 { margin:4px 0; font-size:14px; font-weight:650; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .tsugi-story-resume-copy small { color:var(--tsugi-muted); font-size:11px; }
-.tsugi-story-resume-copy .yomi-eyebrow { margin:0; font-size:9px; }
+.tsugi-story-resume-copy .yomi-eyebrow { margin:0; font-size:var(--tsugi-meta-size,12px); }
 .tsugi-story-resume-card>button { flex:none; padding-inline:9px; }
 .tsugi-story-progress { display:block; appearance:none; width:100%; height:3px; border:0; border-radius:4px; overflow:hidden; background:var(--tsugi-line); margin:9px 0 5px; color:var(--tsugi-accent); }
 .tsugi-story-progress::-webkit-progress-bar { background:var(--tsugi-line); }

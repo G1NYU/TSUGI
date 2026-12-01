@@ -30,7 +30,7 @@
 .tsugi-world-hero-copy>p{font-size:clamp(14px,1.35vw,20px);letter-spacing:.15em;color:#dedbd8;line-height:1.5}
 .tsugi-world-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:23px}
 .tsugi-world-actions button{display:inline-flex;align-items:center;justify-content:center;gap:12px;min-height:44px;padding:11px 22px;border-radius:999px;font-size:13px;font-weight:600;white-space:normal;text-align:start}
-.tsugi-world-primary{background:linear-gradient(180deg,color-mix(in srgb,var(--tsugi-accent) 72%,white),var(--tsugi-accent));color:var(--tsugi-on-accent);box-shadow:0 4px 22px color-mix(in srgb,var(--tsugi-accent) 14%,transparent)}
+.tsugi-world-primary{background:var(--tsugi-accent);color:var(--tsugi-on-accent);box-shadow:none}
 .tsugi-world-primary:hover{filter:brightness(1.08)}
 .tsugi-world-secondary{background:#17191cd9;color:#f4f0e7;border:1px solid #ffffff20}
 .tsugi-world-quiet{color:var(--tsugi-ink);background:transparent}
@@ -45,7 +45,7 @@
 .tsugi-world-card[data-world='vault']{--world-tone:#5da879}
 .tsugi-world-card>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;filter:blur(var(--tsugi-artwork-blur,2px));transition:filter .18s,transform .18s}
 .tsugi-world-card::before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,#0d1117 2%,#0d1117c4 20%,#0d111722 65%,transparent);pointer-events:none}
-.tsugi-world-card:hover{border-color:var(--world-tone);box-shadow:inset 0 -2px var(--world-tone),0 5px 26px color-mix(in srgb,var(--world-tone) 12%,transparent)}
+.tsugi-world-card:hover{border-color:var(--world-tone);box-shadow:inset 0 -2px var(--world-tone)}
 .tsugi-world-card:hover>img{filter:blur(var(--tsugi-artwork-blur,2px)) brightness(1.1);transform:scale(1.03)}
 .tsugi-world-card-top{position:absolute;inset:18px auto auto 22px}
 .tsugi-world-card-top svg{width:27px;height:27px;filter:none}

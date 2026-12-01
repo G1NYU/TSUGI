@@ -291,7 +291,7 @@
 
 /* Watch metadata uses the same gutters and type hierarchy as the hero. */
 .tsugi-watch-credits{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:20px 32px;border:0;padding-block:16px}
-.tsugi-watch-credits h5{font-size:11px;font-weight:650;text-transform:uppercase;letter-spacing:.09em;color:var(--tsugi-muted);margin-bottom:5px}
+.tsugi-watch-credits h5{font-size:var(--tsugi-meta-size,12px);font-weight:500;text-transform:none;letter-spacing:0;color:var(--tsugi-muted);margin-bottom:4px}
 .tsugi-watch-credits p{font-size:14px;line-height:1.6}
 .tsugi-watch-cast-card{min-width:0;display:grid;align-content:start;gap:5px;font-size:13px}
 .tsugi-watch-cast-portrait{position:relative;aspect-ratio:2/3;overflow:hidden;border-radius:var(--tsugi-radius-art);background:var(--tsugi-surface)}
@@ -387,7 +387,7 @@
 .tsugi-watch-detail-recovery{display:grid;justify-items:start;gap:2px;padding-inline:12px}
 .tsugi-watch-detail-aside>.tsugi-watch-provider-details{padding-inline:12px}
 .tsugi-watch-detail-recovery button{white-space:normal;overflow-wrap:anywhere}
-.tsugi-watch-detail-kicker{font-size:11px;font-weight:650;letter-spacing:.14em;text-transform:uppercase;color:var(--tsugi-accent)}
+.tsugi-watch-detail-kicker{font-size:var(--tsugi-meta-size,12px);font-weight:500;letter-spacing:0;text-transform:none;color:var(--tsugi-accent)}
 .tsugi-watch-episode-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;min-width:0;margin-block-end:4px}
 .tsugi-watch-episode-toolbar .tsugi-watch-filter-controls{justify-content:flex-start;gap:8px;min-width:0}
 .tsugi-watch-episode-toolbar .tsugi-menu-select{min-height:36px;max-width:100%}
@@ -424,7 +424,7 @@
 }
 :root[data-host='desktop'] .tsugi-watch-settings-group{display:grid;gap:5px;min-width:0;max-width:100%}
 :root[data-host='desktop'] .tsugi-watch-settings-group-label{
-  color:var(--tsugi-muted);font:500 11px/1.45 var(--tsugi-font);letter-spacing:.055em;text-transform:uppercase;padding-inline:8px
+  color:var(--tsugi-muted);font:500 var(--tsugi-meta-size,12px)/1.5 var(--tsugi-font);letter-spacing:0;text-transform:none;padding-inline:8px
 }
 :root[data-host='desktop'] .tsugi-watch-settings-group>div{display:flex;flex-wrap:wrap;align-items:center;gap:2px 5px;min-width:0}
 :root[data-host='desktop'] .tsugi-watch-settings-nav .tsugi-watch-nav-item{

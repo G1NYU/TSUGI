@@ -10,6 +10,8 @@
 .oto-reference-layouts button { padding:8px 12px; color:var(--tsugi-muted); border-radius:6px; white-space:nowrap; font-size:12px; }
 .oto-reference-layouts button[aria-pressed='true'] { background:var(--tsugi-panel); color:var(--tsugi-ink); }
 .oto-reference-brand { white-space:nowrap; }
+:root[data-host='desktop'] .oto-reference-brand .tsugi-brand-wordmark { width:84px; }
+@media (max-width:900px) { :root[data-host='desktop'] .oto-reference-brand .tsugi-brand-wordmark { width:66px; } }
 .oto-reference-stage { position:relative; isolation:isolate; display:flex; flex:1; flex-direction:column; width:100%; min-width:0; min-height:0; }
 .oto-reference-body { flex:1; min-height:0; display:grid; place-items:center; padding:24px 48px 32px; }
 .oto-reference-composition { width:100%; min-width:0; display:grid; align-items:center; }

@@ -28,7 +28,7 @@
   background:linear-gradient(90deg,#110d13f5 0%,#110d13de 27%,#110d135c 62%,#110d131a),linear-gradient(0deg,#110d1399,transparent 40%);
 }
 .tsugi-anime-hero-copy { padding:clamp(20px,3vw,36px);width:min(560px,67%);padding-bottom:56px; }
-.tsugi-anime-eyebrow{color:var(--tsugi-accent);font-size:11px;letter-spacing:.16em;text-transform:uppercase;font-weight:750}
+.tsugi-anime-eyebrow{color:var(--tsugi-accent);font-size:var(--tsugi-meta-size,12px);letter-spacing:0;text-transform:none;font-weight:500}
 :root[data-host='desktop'] .tsugi-anime-hero .tsugi-anime-heading {font-family:var(--tsugi-font);font-weight:650;font-size:clamp(1.5rem,4vw,3rem);letter-spacing:-.035em;line-height:1.15;margin:10px 0;overflow-wrap:anywhere;}
 .tsugi-anime-hero p {color:#f3ebe0;max-width:47ch;margin:10px 0;}
 .tsugi-anime-hero-meta{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;color:#ddd9dc;font-size:13px}

@@ -17,6 +17,8 @@
   --tsugi-rail-icon:19px;
   --tsugi-rail-gap:3px;
   --tsugi-page-gap:32px;
+  --tsugi-meta-size:12px;
+  --tsugi-meta-leading:1.5;
   --tsugi-radius-panel:14px;
   --tsugi-radius-control:8px;
   --tsugi-player-height:88px;
@@ -51,9 +53,9 @@
 }
 :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-signature { justify-content:flex-start; width:100%; }
 :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-signature .tsugi-brand-wordmark { width:66px; aspect-ratio:66 / 26; }
-/* The sidebar wordmark is an opacity mask sampled from the user's reference
-   image (66 x 26). Keep the existing brush branding everywhere else. */
-:root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-signature .tsugi-brand-wordmark::before {
+/* The approved 66 x 26 wordmark is the single desktop UI signature.
+   Use the same exact silhouette in rails, Home, settings and native players. */
+:root[data-host='desktop'] :is(.tsugi-brand-wordmark,.tsugi-index .tsugi-index-wordmark)::before {
   mask:url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEIAAAAaCAYAAAADiYpyAAAEQUlEQVR42t2Yb2iXVRTHP86F5dKi/2WtkZqULTcF+4cF1UqwHGXRf6N/FBJRveiF9KKgIJBC7E0vIlAojCBY9qKESnApNWpaMxuVM2tLV7baFGdbfnvheehwuM/z28/54mEHHrjPvefce8/3nvu9514kMcG/qZLW66gMS3oipVfDUXkG0DF83wGnU25pAZZZeQrweEopA2LRMQ7yA7C/5ED8Cgy6/76UUi1wFnABcCi0nWDtmQxbFHj5jPLLV8C9wFMWwS+llCZJyuvgfeA2K/8EXJuH5kSQmpz604DZ7n/HRAahCIizgRnu//OEzlTgWeDHQKDDwFbgmhBdWft2oC4B/LdO592ced0MfAIMhTFHjAc6Q+jXAz1Ob00eELU59ZcDp1h51LZGBGEtcEfCdgrQ5ECO0fU9cLAC8FtD+5nAG8DtBX5Ms3H3uPrzjQMz2VYtEJc4RwZsa3h5MoDwhZHSNGChEe0vY3QyAv8P0B1AaAOucnW9RtSDwDlAKzA5Eb2X2qIBHAC+rhaIK1z5N+dUJktc+VNgaVjlercyRU6mgP/DjuVMXg8grAJedOO12vip6PV+7AP6qwHiXGBmhVCuq8A9e8boZGrCvcY7ADc6JwFWA88F24ucH/3GQZlc5sq7igg/RZZnWLgVhXKnK18PvBPAG4uTecB3ufL9wElW7gFeS/S/KKf/+uDHl9WeGs2214tCeTWw2/0vNSJaWYWTmVxoepl0ONurXf2mxBaNRNyVQ5RHgJ3VAtHkynmhvANYDLS7upOBl4FXC6KrI9HXdWabZa9djiQ9ybYnbOcHoDtyiHIQ+KZaIBZUCOVMui0sHzTAMnnEbYfGHCczmQE87P77w2kz2bWNJubgt07sPxJ+XzVA1NtXFMpR1gEP2ESwE2KOlc8DJln5T5uQz0VWAhcHkt09xmTwBncFiCBGoqx4OYxAxASkI5FINSf6+cut2BHgX8fofj9nYTzdsrwVBSS81zjKX6czmWv203NAbLBFyIumK4GPLBe5NXV8Nrt9lQrlJmAjcNhS3d8tk2xxW6DPnTSeX04E1ttkZxoht9vKnWo6O8O23AXMc9tgoY09xyLtsI0fQYxyi7V3Ay8Ab9mxnpH1tvhS87b+l58lNYT2R1UshyQ95vQXSNqfo/uhpPvs1UiSRiQtC+PdI2k0YTsqaY2kg65uebDdkLBrkzRb0j5XNyCpMT5pdTqFzYknrRZJWyQNhQEOSPpA0ryEzd2Sep3uXknPS6qzyWcyJKkpYb882PdIeigsyoCkxmA3V9J2pzMi6Wlre8XVr5JU+B5RdtlgIQ+wBbgpkQGP+xpedlls6Xcma8cDQpmBaLDsNZW2LwHeNPLFnt/axjtgWbfGXXZ/qbGErtMeVuYDs5zeEHAn8PF4B6wtaUT4G+us4LzPM1YcDxDKDMQ6u3S1WqrtE6Ne4D17kvv7eA34H9oKkHKfpaAlAAAAAElFTkSuQmCC') center / contain no-repeat;
   -webkit-mask:url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEIAAAAaCAYAAAADiYpyAAAEQUlEQVR42t2Yb2iXVRTHP86F5dKi/2WtkZqULTcF+4cF1UqwHGXRf6N/FBJRveiF9KKgIJBC7E0vIlAojCBY9qKESnApNWpaMxuVM2tLV7baFGdbfnvheehwuM/z28/54mEHHrjPvefce8/3nvu9514kMcG/qZLW66gMS3oipVfDUXkG0DF83wGnU25pAZZZeQrweEopA2LRMQ7yA7C/5ED8Cgy6/76UUi1wFnABcCi0nWDtmQxbFHj5jPLLV8C9wFMWwS+llCZJyuvgfeA2K/8EXJuH5kSQmpz604DZ7n/HRAahCIizgRnu//OEzlTgWeDHQKDDwFbgmhBdWft2oC4B/LdO592ced0MfAIMhTFHjAc6Q+jXAz1Ob00eELU59ZcDp1h51LZGBGEtcEfCdgrQ5ECO0fU9cLAC8FtD+5nAG8DtBX5Ms3H3uPrzjQMz2VYtEJc4RwZsa3h5MoDwhZHSNGChEe0vY3QyAv8P0B1AaAOucnW9RtSDwDlAKzA5Eb2X2qIBHAC+rhaIK1z5N+dUJktc+VNgaVjlercyRU6mgP/DjuVMXg8grAJedOO12vip6PV+7AP6qwHiXGBmhVCuq8A9e8boZGrCvcY7ADc6JwFWA88F24ucH/3GQZlc5sq7igg/RZZnWLgVhXKnK18PvBPAG4uTecB3ufL9wElW7gFeS/S/KKf/+uDHl9WeGs2214tCeTWw2/0vNSJaWYWTmVxoepl0ONurXf2mxBaNRNyVQ5RHgJ3VAtHkynmhvANYDLS7upOBl4FXC6KrI9HXdWabZa9djiQ9ybYnbOcHoDtyiHIQ+KZaIBZUCOVMui0sHzTAMnnEbYfGHCczmQE87P77w2kz2bWNJubgt07sPxJ+XzVA1NtXFMpR1gEP2ESwE2KOlc8DJln5T5uQz0VWAhcHkt09xmTwBncFiCBGoqx4OYxAxASkI5FINSf6+cut2BHgX8fofj9nYTzdsrwVBSS81zjKX6czmWv203NAbLBFyIumK4GPLBe5NXV8Nrt9lQrlJmAjcNhS3d8tk2xxW6DPnTSeX04E1ttkZxoht9vKnWo6O8O23AXMc9tgoY09xyLtsI0fQYxyi7V3Ay8Ab9mxnpH1tvhS87b+l58lNYT2R1UshyQ95vQXSNqfo/uhpPvs1UiSRiQtC+PdI2k0YTsqaY2kg65uebDdkLBrkzRb0j5XNyCpMT5pdTqFzYknrRZJWyQNhQEOSPpA0ryEzd2Sep3uXknPS6qzyWcyJKkpYb882PdIeigsyoCkxmA3V9J2pzMi6Wlre8XVr5JU+B5RdtlgIQ+wBbgpkQGP+xpedlls6Xcma8cDQpmBaLDsNZW2LwHeNPLFnt/axjtgWbfGXXZ/qbGErtMeVuYDs5zeEHAn8PF4B6wtaUT4G+us4LzPM1YcDxDKDMQ6u3S1WqrtE6Ne4D17kvv7eA34H9oKkHKfpaAlAAAAAElFTkSuQmCC') center / contain no-repeat;
 }

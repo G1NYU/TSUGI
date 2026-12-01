@@ -2211,17 +2211,14 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
   :root[data-host='desktop'] .tsugi-index .tsugi-index-wordmark { font-size:clamp(2.75rem,6vw,4.5rem); }
 }
 
-/* Signature artwork rendered from the user's original Amanojaku face.
-   Bundled alpha mask, inherits palette, keeps accessible text and uses no
-   external font request or system installation. Only branding is affected. */
+/* Shared approved TSUGI wordmark. The canonical mask is defined once in
+   design-system.css; only the display scale varies between placements. */
 :root[data-host='desktop'] :is(.tsugi-brand-wordmark,.tsugi-index .tsugi-index-wordmark) {
   position:relative; display:inline-block; flex:none; overflow:hidden;
-  width:46px; aspect-ratio:432 / 285; font-size:0; line-height:0; color:transparent;
+  width:66px; aspect-ratio:66 / 26; font-size:0; line-height:0; color:transparent;
 }
 :root[data-host='desktop'] :is(.tsugi-brand-wordmark,.tsugi-index .tsugi-index-wordmark)::before {
   content:''; display:block; position:absolute; inset:0; background:var(--tsugi-ink);
-  -webkit-mask:url('./tsugi-wordmark.png') center / contain no-repeat;
-  mask:url('./tsugi-wordmark.png') center / contain no-repeat;
 }
 :root[data-host='desktop'] .tsugi-media-navigation .tsugi-entry-home .tsugi-brand-wordmark {
   font-size:0; width:42px;
