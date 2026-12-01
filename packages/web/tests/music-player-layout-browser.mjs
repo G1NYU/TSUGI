@@ -30,6 +30,9 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     { id: 'without', title: 'Without Me', artist: 'Original Artist', duration: 120, artworkURL: art },
     { id: 'next', title: 'Following The Evening Light Beyond the Distant Horizon (Album Version)', artist: 'Original Artist', duration: 120, artworkURL: art },
   ];
+  const artistItem = { id: 'fixture-artist', type: 'artist', title: 'Original Artist Collection', artworkURL: art };
+  const albumItem = { id: 'fixture-album', type: 'album', title: 'Original Collection Album', artist: 'Original Artist', artworkURL: art, year: '2026' };
+  const artistTracks = [...tracks, ...[1, 2, 3].map(n => ({ ...tracks[0], id: 'artist-extra-' + n, title: 'Additional original track ' + n }))];
   const wav = originalTone();
   const cover = '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><rect width="1024" height="1024" fill="#4b5968"/><circle cx="740" cy="254" r="135" fill="#e9b68c"/><path d="M0 700L310 340L650 760L1024 430V1024H0Z" fill="#243d48"/><path d="M0 860L460 610L1024 900V1024H0Z" fill="#152b34"/></svg>';
   const capture = async name => {
@@ -58,7 +61,9 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       const headers = { 'access-control-allow-origin': '*', 'cache-control': 'no-store' };
       if (url.origin === source) {
         if (url.pathname === '/manifest.json') return route.fulfill({ headers, json: { id: 'original.player-layout', name: 'Original music source', version: '1', resources: ['search', 'stream'] } });
-        if (url.pathname === '/search') return route.fulfill({ headers, json: { tracks } });
+        if (url.pathname === '/search') return route.fulfill({ headers, json: { tracks, artists: [artistItem] } });
+        if (url.pathname === '/artist/fixture-artist') return route.fulfill({ headers, json: { ...artistItem, topTracks: artistTracks, albums: [albumItem] } });
+        if (url.pathname === '/album/fixture-album') return route.fulfill({ headers, json: { ...albumItem, tracks } });
         if (url.pathname.startsWith('/stream/')) return route.fulfill({ headers, json: { url: `${mediaOrigin}/tone.wav`, format: 'WAV' } });
         return route.fulfill({ status: 404, headers });
       }
@@ -83,6 +88,44 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await sources.waitFor({ state: 'hidden' });
     await music.getByRole('textbox', { name: 'Search music', exact: true }).fill('original');
     await music.locator('.tsugi-music-search form').getByRole('button', { name: 'Search', exact: true }).click();
+    await music.getByRole('button', { name: /Original Artist Collection/ }).click();
+    const collection = music.getByRole('region', { name: 'Music collection', exact: true });
+    const collectionRows = collection.locator('.tsugi-music-detail-track');
+    await collection.getByRole('button', { name: 'Show all 6 tracks', exact: true }).waitFor();
+    assert.equal(await collectionRows.count(), 5);
+    await collection.getByRole('button', { name: 'Show all 6 tracks', exact: true }).click();
+    assert.equal(await collectionRows.count(), 6);
+    await collection.getByRole('textbox', { name: 'Find collection tracks' }).fill('Additional original track 3');
+    assert.equal(await collectionRows.count(), 1);
+    await collection.getByRole('textbox', { name: 'Find collection tracks' }).fill('');
+    await collection.getByRole('button', { name: 'Show fewer tracks', exact: true }).click();
+    assert.equal(await collectionRows.count(), 5);
+    await collectionRows.first().locator('.tsugi-remote-track-play').click();
+    await page.waitForFunction(() => { const media = document.querySelector('[data-ui="tsugi-audio-engine"]'); return media && !media.paused && media.currentTime > .1 && !media.error; });
+    assert.equal(await collection.locator('.tsugi-remote-track-play[aria-current="true"]').count(), 1);
+    const collectionAudio = await page.locator('[data-ui="tsugi-audio-engine"]').elementHandle();
+    assert.ok(collectionAudio);
+    const collectionRequest = await collectionAudio.getAttribute('data-audio-request');
+    await music.getByRole('button', { name: 'Open listening panel', exact: true }).click();
+    const collectionDock = music.locator('[data-ui="music-listening-dock"]');
+    await collectionDock.waitFor();
+    const [collectionRect, dockRect] = await Promise.all([collection.boundingBox(), collectionDock.boundingBox()]);
+    assert.ok(collectionRect && dockRect && collectionRect.x + collectionRect.width <= dockRect.x + 1, 'wide collection and dock must not overlap');
+    await capture('48-artist-listening-workspace');
+    await collection.getByRole('button', { name: /Original Collection Album/ }).click();
+    await collection.getByRole('heading', { name: 'Original Collection Album', exact: true }).waitFor();
+    await collection.getByRole('button', { name: 'Play all', exact: true }).waitFor();
+    assert.equal(await collection.locator('.tsugi-remote-track-play[aria-current="true"]').count(), 1);
+    await capture('48-album-listening-workspace');
+    await collection.getByRole('button', { name: 'Back to artist', exact: true }).click();
+    await collection.getByRole('button', { name: 'Show all 6 tracks', exact: true }).waitFor();
+    await collectionDock.getByRole('button', { name: 'Close listening panel', exact: true }).click();
+    await collection.getByRole('button', { name: 'Back to music', exact: true }).click();
+    await collection.waitFor({ state: 'detached' });
+    assert.equal(await music.getByRole('textbox', { name: 'Search music', exact: true }).inputValue(), 'original');
+    assert.ok(await collectionAudio.evaluate((media, request) => media === document.querySelector('[data-ui="tsugi-audio-engine"]') && media.dataset.audioRequest === request && !media.paused && media.currentTime > .1, collectionRequest), 'collection and dock navigation preserves the audio session');
+    await collectionAudio.dispose();
+    console.log('PASS: artist preview, full track filtering, album round trip and docked browsing preserve actual audio playback.');
     await music.locator('[data-ui="music-track-row"]').filter({ hasText: tracks[0].title }).click();
     await page.waitForFunction(() => { const media = document.querySelector('[data-ui="tsugi-audio-engine"]'); return media && !media.paused && media.currentTime > .1 && !media.error; });
     const dockAudio = await page.locator('[data-ui="tsugi-audio-engine"]').elementHandle();

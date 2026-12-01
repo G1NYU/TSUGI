@@ -692,3 +692,7 @@
   .tsugi-oto .tsugi-remote-track-play .oto-track-identity { gap:8px; }
   .tsugi-oto .tsugi-remote-track-play .oto-row-art { width:28px; height:28px; }
 }
+
+/* Match provider collection density in the existing library rows. */
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-collection-row .tsugi-collection-play { min-height:52px; padding-block:4px; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-collection-play .oto-row-art { width:36px; height:36px; }
