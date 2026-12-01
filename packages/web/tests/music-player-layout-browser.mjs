@@ -193,6 +193,16 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         await dock.getByRole('heading', {name:'Now playing',exact:true}).waitFor();
         await dock.getByRole('heading', {name:'Up next',exact:true}).waitFor();
         assert.equal(await dock.locator('.tsugi-queue-track[aria-current="true"] strong').textContent(), tracks[0].title);
+        await dock.getByRole('heading', {name:'History',exact:true}).waitFor();
+        const editable = dock.locator('.tsugi-queue-list > li').filter({has:dock.locator('.tsugi-queue-controls')});
+        assert.ok(await editable.count()>0,'reference dock retains editable upcoming tracks');
+        const geometry = await editable.evaluateAll(rows=>rows.map(row=>{
+          const track=row.querySelector('.tsugi-queue-track'), controls=row.querySelector('.tsugi-queue-controls');
+          const a=row.getBoundingClientRect(),b=track.getBoundingClientRect(),c=controls.getBoundingClientRect();
+          return {height:a.height,aligned:Math.abs((b.y+b.height/2)-(c.y+c.height/2))<=2,contained:b.right<=c.left+1&&c.right<=a.right+1&&c.left>=a.left};
+        }));
+        assert.ok(geometry.every(row=>row.height<=56&&row.height>=48&&row.aligned&&row.contained),'compact queue edits stay inline with each reference row: '+JSON.stringify(geometry));
+        for(const name of ['Move earlier','Move later','Remove from queue'])assert.ok(await editable.first().getByRole('button',{name,exact:true}).isVisible(),name+' remains accessible');
       }
       await assertDockContinuity(dockPosition);
       await capture('49-dock-' + mode.toLowerCase().replace(' ','-'));

@@ -388,7 +388,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
             <p className="tsugi-dock-source">{[track.album,p.sourceName,p.quality].filter(Boolean).join(' · ')}</p>
             {(p.loading || p.error) && <p role={p.error ? 'alert' : 'status'} className="text-sm text-amber-200">{p.error || <Trans>Resolving audio…</Trans>}</p>}
           </>}
-          {dockMode === 'queue' ? <PlaybackQueue p={p} grouped /> : <section className="tsugi-dock-lyrics" aria-label={t`Track lyrics`}>
+          {dockMode === 'queue' ? <PlaybackQueue p={p} grouped compact /> : <section className="tsugi-dock-lyrics" aria-label={t`Track lyrics`}>
             {dockMode === 'lyrics' && <div className="tsugi-dock-lyric-track"><Artwork track={track} /><div className="min-w-0"><h2>{track.title}</h2><p>{track.artist}</p></div></div>}
             <LyricsPanel state={dockLyrics} position={p.position} duration={p.duration} onSeek={p.onSeek} />
           </section>}

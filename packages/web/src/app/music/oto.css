@@ -955,3 +955,51 @@
 @media(prefers-reduced-transparency:reduce) {
   :root[data-host='desktop'] .tsugi-oto:has(> .oto-workspace-backdrop) .tsugi-desktop-rail[data-area='music'] { background:var(--tsugi-rail-panel); }
 }
+
+/* Exact reference queue density, scoped to the listening workspace.
+   Keep the third live queue edit action, unlike the two-button demo. */
+:root[data-host='desktop'] .tsugi-oto .tsugi-listening-dock[data-mode='queue'] .tsugi-queue-heading {
+  gap:8px; padding:0; margin:0; font-size:12px;
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-listening-dock[data-mode='queue'] .tsugi-queue-clear {
+  padding:6px 8px; border:1px solid var(--oto-reference-divider); border-radius:5px;
+  color:var(--oto-reference-secondary); font-size:11px;
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-listening-dock[data-mode='queue'] .tsugi-queue-group {
+  gap:8px;
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-listening-dock[data-mode='queue'] .tsugi-queue-list > li {
+  display:flex; flex-wrap:nowrap; align-items:center; gap:0; padding:8px 4px; min-height:48px;
+  background:transparent; border-radius:5px;
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-listening-dock[data-mode='queue'] .tsugi-queue-list > li:is(:hover,:focus-within) {
+  background:color-mix(in srgb,var(--tsugi-ink) 5%,transparent);
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-listening-dock[data-mode='queue'] .tsugi-queue-list > li[data-current='true'] {
+  background:color-mix(in srgb,var(--tsugi-accent) 10%,transparent);
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-listening-dock[data-mode='queue'] .tsugi-queue-list > li > .tsugi-queue-track {
+  display:flex; flex:1 1 0; align-items:center; gap:10px; padding:0; min-height:36px;
+  width:auto; color:var(--tsugi-ink);
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-listening-dock[data-mode='queue'] .tsugi-queue-track .tsugi-queue-art {
+  width:36px; height:36px; border-radius:4px; flex:none;
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-listening-dock[data-mode='queue'] .tsugi-queue-track > span.min-w-0 {
+  min-width:0; flex:1; display:grid; gap:4px;
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-listening-dock[data-mode='queue'] .tsugi-queue-track strong {
+  font-size:12px; font-weight:500; line-height:1.2;
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-listening-dock[data-mode='queue'] .tsugi-queue-track small {
+  font-size:11px; line-height:1.2; color:var(--oto-reference-secondary);
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-listening-dock[data-mode='queue'] .tsugi-queue-controls {
+  flex:none; gap:0; padding:0; margin:0;
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-listening-dock[data-mode='queue'] .tsugi-queue-controls button {
+  width:24px; height:32px; min-height:0;
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-listening-dock[data-mode='queue'] .tsugi-queue-controls svg {
+  width:14px; height:14px;
+}
