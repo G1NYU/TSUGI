@@ -29,6 +29,8 @@ import { publicSoundCloudId } from '@/lib/music/soundcloud';
 import { appBridge, type ShellMessage } from '@/lib/hosts/shell/bridge';
 import { MusicPlayer, type RepeatMode } from './player';
 import { MusicArtwork } from './music-artwork';
+import { artworkAccentVariables } from '@/lib/music/artwork-accent';
+import { useMusicArtworkAccent } from './use-artwork-accent';
 import { RecentAudioSettings, YouTubeSessionSettings } from './youtube-session-settings';
 import { moveUpcoming, removeUpcoming, clearUpcoming, queueTracks, enqueueTracks, nextQueueIndex, consumeQueuePriority, type QueueEntry, type QueueMode } from '@/lib/music/queue';
 import { MusicLibrary } from './library';
@@ -202,6 +204,8 @@ export function MusicPage({
   const [nativeMeterAvailable, setNativeMeterAvailable] = React.useState(false);
   const nativeMeter = React.useRef<{ level: number; at: number } | null>(null);
   const [expanded, setExpanded] = React.useState(false);
+  const musicRoot = React.useRef<HTMLElement>(null);
+  const artworkAppearance = useMusicArtworkAccent(musicRoot, visible && playbackAllowed, playing?.artworkURL, expanded);
   const [shuffle, setShuffle] = React.useState(restoredQueue.shuffle);
   const [repeat, setRepeat] = React.useState<RepeatMode>(restoredQueue.repeat);
   // Session opt-in, bound to the original radio-capable source.
@@ -1295,11 +1299,11 @@ export function MusicPage({
       <button type="button" disabled={resolving} onClick={toggle} aria-label={paused ? t({ id: "Play", message: "Play" }) : t({ id: "Pause", message: "Pause" })}>{paused ? <FiPlay aria-hidden /> : <FiPause aria-hidden />}</button>
       <button type="button" disabled={resolving} onClick={() => next()} aria-label={t({ id: "Next track", message: "Next track" })}><FiSkipForward aria-hidden /></button>
     </div>}
-    <main data-page="music" data-music-view={tab} style={{ display: visible ? 'block' : 'none' }}
+    <main ref={musicRoot} data-page="music" data-music-view={tab} data-music-artwork-accent={!expanded && !!artworkAppearance.accent || undefined} style={{ display: visible ? 'block' : 'none', ...artworkAccentVariables(expanded ? null : artworkAppearance.accent) }}
       className="tsugi-music-root tsugi-oto min-h-screen px-6 pb-36 pt-14 sm:px-[3vw]">
       <TsugiRail area="music" utilities={<nav className="tsugi-rail-local" aria-label={t`Music tools`}><button type="button" className="tsugi-music-source-trigger" title={t`Music sources`} onClick={() => setSettingsOpen(true)}><BiPlug aria-hidden /><Trans>Music sources</Trans></button></nav>}>{musicNavigation}</TsugiRail>
       {visible && playbackAllowed && !expanded && playing?.artworkURL && <div data-ui="music-workspace-backdrop" aria-hidden="true" className="oto-workspace-backdrop">
-        <MusicArtwork source={playing.artworkURL} target={1024} className="oto-workspace-art" />
+        <MusicArtwork source={playing.artworkURL} target={1024} readable={artworkAppearance.enabled} className="oto-workspace-art" />
       </div>}
       <div className="tsugi-music-workspace w-full" hidden={!!activeSource && !!selectedCollection}>
         <header className="oto-topbar">
@@ -1536,7 +1540,7 @@ export function MusicPage({
           source={activeSource} selected={selectedCollection} playing={playing} playingSourceId={playingSourceId}
           visible={visible && !expanded && !settingsOpen} onClose={closeCollection} onPlay={playCollection} saving={collectionSaving} />
       )}
-      <MusicPlayer dockAvailable={!settingsOpen} p={{
+      <MusicPlayer dockAvailable={!settingsOpen} artworkAccent={artworkAppearance.accent} artworkAccentEnabled={artworkAppearance.enabled} onArtworkAccentEnabled={artworkAppearance.changeEnabled} p={{
         visible: visible && playbackAllowed,
         track: playing,
         sourceId: playingSourceId,

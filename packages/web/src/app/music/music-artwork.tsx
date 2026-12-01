@@ -6,15 +6,15 @@ const choices = new ArtworkChoiceCache();
 
 /** Choose resolution by rendered context; retry a same-image variant on a
  * failed or implausibly small decode. Local and signed images remain intact. */
-export function MusicArtwork({ source, className, target = 1024, loading = 'eager', responsive = false }: {
-  source: string; className: string; target?: number; loading?: 'eager' | 'lazy'; responsive?: boolean;
+export function MusicArtwork({ source, className, target = 1024, loading = 'eager', responsive = false, readable = false }: {
+  source: string; className: string; target?: number; loading?: 'eager' | 'lazy'; responsive?: boolean; readable?: boolean;
 }) {
-  if (responsive) return <ResponsiveArtwork key={source} source={source} className={className} target={target} loading={loading} />;
-  return <ArtworkImage key={source + ':' + target} source={source} className={className} target={target} loading={loading} />;
+  if (responsive) return <ResponsiveArtwork key={source + ':' + readable} source={source} className={className} target={target} loading={loading} readable={readable} />;
+  return <ArtworkImage key={source + ':' + target + ':' + readable} source={source} className={className} target={target} loading={loading} readable={readable} />;
 }
 
-function ResponsiveArtwork({ source, className, target, loading }: {
-  source: string; className: string; target: number; loading: 'eager' | 'lazy';
+function ResponsiveArtwork({ source, className, target, loading, readable }: {
+  source: string; className: string; target: number; loading: 'eager' | 'lazy'; readable: boolean;
 }) {
   const [element, setElement] = React.useState<HTMLImageElement | HTMLSpanElement | null>(null);
   const [pixels, setPixels] = React.useState(target);
@@ -36,11 +36,11 @@ function ResponsiveArtwork({ source, className, target, loading }: {
     return () => { observer.disconnect(); window.removeEventListener('resize', measure); };
   }, [element, measure]);
   return <ArtworkImage key={pixels} source={source} className={className} target={pixels} loading={loading}
-    elementRef={setElement} onDecoded={measure} />;
+    elementRef={setElement} onDecoded={measure} readable={readable} />;
 }
 
-function ArtworkImage({ source, className, target, loading, elementRef, onDecoded }: {
-  source: string; className: string; target: number; loading: 'eager' | 'lazy';
+function ArtworkImage({ source, className, target, loading, elementRef, onDecoded, readable }: {
+  source: string; className: string; target: number; loading: 'eager' | 'lazy'; readable: boolean;
   elementRef?: React.RefCallback<HTMLImageElement | HTMLSpanElement>; onDecoded?: () => void;
 }) {
   const [candidates] = React.useState(() => {
@@ -49,13 +49,17 @@ function ArtworkImage({ source, className, target, loading, elementRef, onDecode
     return remembered && all.includes(remembered) ? [remembered, ...all.filter(url => url !== remembered)] : all;
   });
   const [attempt, setAttempt] = React.useState(0);
+  const [readBlocked, setReadBlocked] = React.useState(false);
   const [best, setBest] = React.useState<{ url: string; size: number } | null>(null);
   const exhausted = attempt >= candidates.length;
   const current = candidates[attempt] ?? best?.url;
   const retry = () => setAttempt(value => value === attempt ? value + 1 : value);
   if (!current) return <span ref={elementRef} aria-hidden className={className + ' grid place-items-center'} style={{background:'var(--tsugi-surface)',color:'var(--tsugi-muted)'}}><BrushDisc className="size-1/3" /></span>;
-  return <img key={current} ref={elementRef} src={current} alt="" draggable={false} referrerPolicy="no-referrer"
-    loading={loading} decoding="async" className={className} onError={() => exhausted ? setBest(null) : retry()}
+  // Opt-in artwork sampling uses anonymous CORS on the existing image only.
+  // If the host refuses, retry the same candidate as the ordinary artwork.
+  const crossOrigin = readable && !readBlocked && /^https:\/\//i.test(current) ? 'anonymous' : undefined;
+  return <img key={current + ':' + (crossOrigin ?? '')} ref={elementRef} crossOrigin={crossOrigin} src={current} alt="" draggable={false} referrerPolicy="no-referrer"
+    loading={loading} decoding="async" className={className} onError={() => crossOrigin ? setReadBlocked(true) : exhausted ? setBest(null) : retry()}
     onLoad={event => {
       onDecoded?.();
       if (exhausted) return;

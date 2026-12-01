@@ -25,9 +25,10 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
   const source = 'https://original-player.example';
   const mediaOrigin = 'https://original-player-media.example';
   const art = `${mediaOrigin}/cover.svg`;
+  const restrictedArt = `${mediaOrigin}/restricted-cover.svg`;
   const tracks = [
     { id: 'horizon', title: 'Where Is The Horizon', artist: 'Original Artist', album: 'Original Album', duration: 120, artworkURL: art },
-    { id: 'without', title: 'Without Me', artist: 'Original Artist', duration: 120, artworkURL: art },
+    { id: 'without', title: 'Without Me', artist: 'Original Artist', duration: 120, artworkURL: restrictedArt },
     { id: 'next', title: 'Following The Evening Light Beyond the Distant Horizon (Album Version)', artist: 'Original Artist', duration: 120, artworkURL: art },
   ];
   const artistItem = { id: 'fixture-artist', type: 'artist', title: 'Original Artist Collection', artworkURL: art };
@@ -67,7 +68,8 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         if (url.pathname.startsWith('/stream/')) return route.fulfill({ headers, json: { url: `${mediaOrigin}/tone.wav`, format: 'WAV' } });
         return route.fulfill({ status: 404, headers });
       }
-      if (url.href === art) return route.fulfill({ contentType: 'image/svg+xml', body: cover });
+      if (url.href === art) return route.fulfill({ headers, contentType: 'image/svg+xml', body: cover });
+      if (url.href === restrictedArt) return route.fulfill({ headers: { 'cache-control': 'no-store' }, contentType: 'image/svg+xml', body: cover });
       if (url.origin === mediaOrigin && url.pathname === '/tone.wav') return route.fulfill({ headers, contentType: 'audio/wav', body: wav });
       if (url.hostname === 'lrclib.net') {
         const lyricHeaders = { ...headers, 'access-control-allow-headers': 'Lrclib-Client', 'access-control-allow-methods': 'GET, OPTIONS' };
@@ -216,6 +218,30 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await expanded.getByText('Audio-reactive dot wave', { exact: true }).waitFor();
     await page.waitForFunction(() => window.__playerLayoutAnalysers.some(analyser => { const samples = new Uint8Array(analyser.fftSize); analyser.getByteTimeDomainData(samples); return analyser.context.state === 'running' && samples.some(value => Math.abs(value - 128) > 3); }));
     await page.evaluate(() => document.fonts.ready);
+    const globalAccent = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--tsugi-accent').trim());
+    const accentRequest = await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request');
+    await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
+    const accentSettings=expanded.getByRole('dialog',{name:'Player settings',exact:true});
+    const artworkToggle=accentSettings.getByRole('checkbox',{name:/Artwork accent/});
+    assert.equal(await artworkToggle.isChecked(),false,'artwork accents are opt-in');
+    await artworkToggle.check();
+    await accentSettings.getByRole('button',{name:'Close',exact:true}).click();
+    await page.waitForFunction(() => !!document.querySelector('.oto-player[data-music-artwork-accent="true"]'));
+    const sampledAccent=await expanded.evaluate(node=>getComputedStyle(node).getPropertyValue('--tsugi-accent').trim());
+    assert.notEqual(sampledAccent,globalAccent);
+    assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--tsugi-accent').trim()),globalAccent,'Music does not change the root palette');
+    await capture('50-artwork-accent-opt-in');
+    await expanded.getByRole('button',{name:'Minimise player',exact:true}).click();
+    await page.waitForFunction(()=>!!document.querySelector('[data-page="music"][data-music-artwork-accent="true"]'));
+    assert.equal(await music.evaluate(node=>getComputedStyle(node).getPropertyValue('--tsugi-accent').trim()),sampledAccent,'browsing inherits the same cover hue');
+    await music.getByRole('button',{name:'Expand player',exact:true}).click();
+    await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
+    assert.equal(await artworkToggle.isChecked(),true);
+    await artworkToggle.uncheck();
+    await accentSettings.getByRole('button',{name:'Close',exact:true}).click();
+    assert.equal(await expanded.getAttribute('data-music-artwork-accent'),null);
+    assert.equal(await expanded.evaluate(node=>getComputedStyle(node).getPropertyValue('--tsugi-accent').trim()),globalAccent);
+    assert.equal(await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request'),accentRequest,'appearance changes preserve playback');
     const geometry = () => expanded.evaluate(node => {
       const rect = selector => { const el = node.querySelector(selector); if (!el) return null; const r = el.getBoundingClientRect(); return { x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom }; };
       const composition = node.querySelector('.oto-reference-composition');
@@ -353,10 +379,24 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     }
     await stage.getByRole('button', { name: /A second original line/ }).click();
     await page.waitForFunction(() => document.querySelector('[data-ui="tsugi-audio-engine"]').currentTime >= 12);
-    await stage.getByRole('button', { name: 'Lyrics', exact: true }).click();
+    await stage.getByRole('button', { name: 'Close lyrics', exact: true }).click();
     await page.setViewportSize({ width: 2048, height: 1124 });
     await stage.getByRole('button', { name: 'Next track', exact: true }).click();
     await stage.getByRole('heading', { name: tracks[1].title, exact: true }).waitFor();
+    await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
+    const requestedRestricted=page.waitForRequest(request=>request.url()===restrictedArt);
+    await artworkToggle.check();
+    await requestedRestricted;
+    await accentSettings.getByRole('button',{name:'Close',exact:true}).click();
+    await page.waitForFunction(url=>{
+      const img=document.querySelector('[data-ui="tsugi-album-backdrop"] img');
+      return img?.currentSrc===url && img.complete && img.naturalWidth>0 && img.crossOrigin===null;
+    },restrictedArt);
+    assert.equal(await expanded.getAttribute('data-music-artwork-accent'),null,'restricted artwork keeps the chosen palette');
+    assert.equal(await expanded.evaluate(node=>getComputedStyle(node).getPropertyValue('--tsugi-accent').trim()),globalAccent);
+    await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
+    await artworkToggle.uncheck();
+    await accentSettings.getByRole('button',{name:'Close',exact:true}).click();
     const shortTitle = await titleSpacing();
     assert.equal(shortTitle.lines, 1, 'Short sans-serif title remains one line');
     await capture('54-player-single-line-title');
@@ -371,7 +411,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     assert.ok(translated.lines > 1 && !translated.clipped, 'Long changed title wraps rather than overflowing');
     await lyricTitle.evaluate((node, title) => { node.firstChild.textContent = title; }, tracks[1].title);
     await titleSpacing('.oto-lyrics-track h2');
-    await stage.getByRole('button', { name: 'Lyrics', exact: true }).click();
+    await stage.getByRole('button', { name: 'Close lyrics', exact: true }).click();
     await stage.getByRole('button', { name: 'Next track', exact: true }).click();
     await stage.getByRole('heading', { name: tracks[2].title, exact: true }).waitFor();
     const deepTitle = await titleSpacing();
@@ -381,7 +421,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await stage.getByRole('button', { name: /An original line/ }).waitFor();
     await titleSpacing('.oto-lyrics-track h2');
     await capture('60-lyrics-title-deep-descender');
-    await stage.getByRole('button', { name: 'Lyrics', exact: true }).click();
+    await stage.getByRole('button', { name: 'Close lyrics', exact: true }).click();
     console.log('PASS: lyrics title ink clears its source and artist on desktop, short and narrow windows; long and changed titles use the shared Interface font.');
     // The imported Studio overlay uses the same editable source-owned queue.
     await stage.getByRole('button',{name:'Queue',exact:true}).click();

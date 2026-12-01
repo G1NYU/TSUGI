@@ -26,6 +26,7 @@ import { storage } from '@/lib/storage';
 import type { AudioProfile } from '@/lib/music/audio-profiles';
 import { notifyEclipseAppearance } from '@/lib/music/eclipse-appearance';
 import type { PlayerPalette } from '@/lib/music/player-theme';
+import { artworkAccentVariables, type ArtworkAccent } from '@/lib/music/artwork-accent';
 import { resolveGlobalPalette } from '@/components/shell/global-settings';
 import { playerShortcut } from '@/lib/music/player-shortcuts';
 
@@ -144,7 +145,10 @@ export function Timeline({ p, palette, showDuration = false }: { p: MusicPlayerP
 
 type ListeningDockMode = 'closed' | 'now' | 'lyrics' | 'queue';
 
-export function MusicPlayer({ p, dockAvailable = true }: { p: MusicPlayerProps; dockAvailable?: boolean }) {
+export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAccentEnabled, onArtworkAccentEnabled }: {
+  p: MusicPlayerProps; dockAvailable?: boolean; artworkAccent: ArtworkAccent | null;
+  artworkAccentEnabled: boolean; onArtworkAccentEnabled(value: boolean): void;
+}) {
   const [dockMode, setDockMode] = React.useState<ListeningDockMode>('closed');
   const dockTrigger = React.useRef<HTMLButtonElement>(null);
   const dockPanel = React.useRef<HTMLElement>(null);
@@ -154,7 +158,7 @@ export function MusicPlayer({ p, dockAvailable = true }: { p: MusicPlayerProps; 
   const [importedTemplate, setImportedTemplate] = React.useState(initialStage.template);
   const [importedJson, setImportedJson] = React.useState<unknown>(initialStage.imported);
   const [importError, setImportError] = React.useState('');
-  const [palette, setPalette] = React.useState(resolveGlobalPalette);
+  const [basePalette, setPalette] = React.useState(resolveGlobalPalette);
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [downloadTrack,setDownloadTrack] = React.useState<{id:string;title:string}|null>(null);
   const [studioContained, setStudioContained] = React.useState(() =>
@@ -183,6 +187,8 @@ export function MusicPlayer({ p, dockAvailable = true }: { p: MusicPlayerProps; 
     target?.focus({ preventScroll: true });
   }, [dockVisible, dockNow]);
   const nativeLayout = !p.expanded || stageId !== 'imported';
+  const activeArtworkAccent = nativeLayout ? artworkAccent : null;
+  const palette = activeArtworkAccent ? { ...basePalette, ...activeArtworkAccent } : basePalette;
   const matrixActive = visible && p.expanded && stageId !== 'imported' && matrixMode !== 'off';
   const mascotVisible = visualSettings.prefs.mascot === 'builtin' ||
     (visualSettings.prefs.mascot === 'custom' && !!visualSettings.urls);
@@ -396,8 +402,8 @@ export function MusicPlayer({ p, dockAvailable = true }: { p: MusicPlayerProps; 
       </aside>}
       {p.expanded && (
         <section ref={motionRoot} role="dialog" aria-modal="true" aria-label={t`Now playing`} tabIndex={-1}
-          data-stage={stageId} className="tsugi-player-dialog oto-player fixed inset-0 z-50 overflow-y-auto"
-          style={{backgroundColor:palette.canvas}}>
+          data-stage={stageId} data-music-artwork-accent={!!activeArtworkAccent || undefined} className="tsugi-player-dialog oto-player fixed inset-0 z-50 overflow-y-auto"
+          style={{backgroundColor:palette.canvas,...artworkAccentVariables(activeArtworkAccent)}}>
           {stageId === 'imported' && <div aria-hidden className="tsugi-player-ambient" />}
           <div className="tsugi-player-shell flex min-h-dvh w-full flex-col px-[3vw] pb-10 pt-14">
             {stageId !== 'imported' ? <header className="tsugi-player-hud oto-reference-hud relative z-40">
@@ -445,7 +451,7 @@ export function MusicPlayer({ p, dockAvailable = true }: { p: MusicPlayerProps; 
                   </p>
                 )}
               </div>
-            ) : <JunctionPlayer key={stageId} p={p} palette={palette} matrixMode={matrixMode} layout={stageId === 'imported' ? 'default' : stageId} />}
+            ) : <JunctionPlayer key={stageId} p={p} palette={palette} matrixMode={matrixMode} readArtworkAccent={artworkAccentEnabled} layout={stageId === 'imported' ? 'default' : stageId} />}
           </div>
           {settingsOpen && (
             <PlayerSettings onClose={() => setSettingsOpen(false)}
@@ -456,6 +462,7 @@ export function MusicPlayer({ p, dockAvailable = true }: { p: MusicPlayerProps; 
               onEqEnabled={p.onEqEnabled} eqError={p.eqError}
               matrixMode={matrixMode} onMatrixMode={(value) => { setMatrixMode(value); saveMatrixMode(value); }}
               visualSettings={visualSettings}
+              artworkAccentEnabled={artworkAccentEnabled} onArtworkAccentEnabled={onArtworkAccentEnabled}
               showHeader={showHeader}
               studioContained={studioContained}
               onStudioContained={(value) => {

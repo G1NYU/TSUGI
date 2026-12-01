@@ -3163,7 +3163,7 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 :root[data-host='desktop'] :is(
   .tsugi-read-row,.tsugi-chapter-list-item,.tsugi-chapter-versions,
   .tsugi-reader-setting-toggle,.tsugi-reading-resume-card,
-  .tsugi-search-track-line,[data-ui='music-track-row'],.tsugi-collection-row,.tsugi-music-detail-track,
+  .tsugi-search-track-line,[data-ui='music-track-row'],.tsugi-collection-row,
   .tsugi-entry-list > button,
   .tsugi-music-chart-row,.tsugi-library-tracks > li,.tsugi-queue-list > li,
   .tsugi-source-row,.tsugi-source-addon,

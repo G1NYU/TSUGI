@@ -12,6 +12,7 @@ export function PlayerSettings({
   onClose, stage, onStage, importedName,
   showHeader, onShowHeader, studioContained, onStudioContained, onImport, matrixMode, onMatrixMode,
   audioProfile, onAudioProfile, eqEnabled, eqAvailable, onEqEnabled, eqError, visualSettings,
+  artworkAccentEnabled, onArtworkAccentEnabled,
 }: {
   onClose(): void;
   stage: PlayerStageId;
@@ -31,6 +32,8 @@ export function PlayerSettings({
   onEqEnabled(value: boolean): void;
   eqError: string;
   visualSettings: VisualSettingsState;
+  artworkAccentEnabled: boolean;
+  onArtworkAccentEnabled(value: boolean): void;
 }) {
   const closeRef = React.useRef<HTMLButtonElement>(null);
 
@@ -89,6 +92,10 @@ export function PlayerSettings({
             <option value="off">{t`Off`}</option>
           </select>
           <span className="mt-2 block text-xs leading-5 text-[--tsugi-muted]"><Trans>Immersive fills the background; Minimal uses a sparse lower field. Dot wave follows actual local waveform or native audio levels. Unsupported streams show no reactive wave. Reduced motion is respected.</Trans></span>
+        </label>}
+        {stage !== 'imported' && <label className="mb-8 flex items-start justify-between gap-4 text-sm">
+          <span><Trans>Artwork accent</Trans><span className="mt-2 block text-xs leading-5 text-[--tsugi-muted]"><Trans>Use a readable accent from the current cover in Music only. Unavailable or restricted artwork keeps your selected theme.</Trans></span></span>
+          <input type="checkbox" checked={artworkAccentEnabled} onChange={event => onArtworkAccentEnabled(event.target.checked)} className="size-4 shrink-0" />
         </label>}
         <PlayerVisualSettings state={visualSettings} />
         <div className="mb-8 border-t border-[--tsugi-line] pt-8"><GlobalAppearanceSettings /></div>

@@ -1,5 +1,47 @@
 import { describe, expect, it } from 'vitest';
+import { artworkHue, deriveArtworkAccent, artworkAccentVariables } from '../src/lib/music/artwork-accent';
+import { PLAYER_PALETTES } from '../src/lib/music/player-theme';
 import { mascotImageInfo, nativeMotionLevel, pcmMotionLevel, parsePlayerVisuals, MAX_MASCOT_BYTES } from '../src/lib/music/player-visuals';
+
+describe('Music-only artwork accent', () => {
+  const ratio = (a: string, b: string) => {
+    const lum = (hex: string) => [0,2,4].map(i => parseInt(hex.slice(1+i,3+i),16)/255)
+      .map(c => c <= .04045 ? c/12.92 : ((c+.055)/1.055)**2.4)
+      .reduce((sum,c,i) => sum+c*[.2126,.7152,.0722][i],0);
+    const x=lum(a),y=lum(b);
+    return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);
+  };
+  it('ignores neutral, transparent and malformed pixels', () => {
+    expect(artworkHue(new Uint8ClampedArray([120,120,120,255,255,0,0,0]))).toBeNull();
+    expect(artworkHue(new Uint8ClampedArray([255,0,0]))).toBeNull();
+    expect(artworkHue(new Uint8ClampedArray(4100))).toBeNull();
+  });
+  it('selects the dominant hue without averaging complementary colours into grey', () => {
+    const hue=artworkHue(new Uint8ClampedArray([220,40,50,255,230,50,40,255,30,190,40,255]));
+    expect(hue !== null && (hue<15 || hue>345)).toBe(true);
+  });
+  it('uses a contrast-safe accent on every saved dark palette and a light palette', () => {
+    const light={...PLAYER_PALETTES.sumi,canvas:'#FAFAFA',surface:'#F4F4F4',panel:'#EEEEEE'};
+    for(const palette of [...Object.values(PLAYER_PALETTES),light]) {
+      const before={...palette};
+      for(let hue=0;hue<360;hue+=15) {
+        const accent=deriveArtworkAccent(palette,hue);
+        expect(accent).not.toBeNull();
+        if(!accent)continue;
+        for(const background of [palette.canvas,palette.surface,palette.panel])expect(ratio(accent.accent,background)).toBeGreaterThanOrEqual(4.5);
+        expect(ratio(accent.accent,accent.accentText)).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(palette).toEqual(before);
+    }
+  });
+  it('falls back for impossible/unknown palettes and returns only scoped variables', () => {
+    expect(deriveArtworkAccent({...PLAYER_PALETTES.sumi,canvas:'#000000',panel:'#777777',surface:'#FFFFFF'},200)).toBeNull();
+    expect(deriveArtworkAccent({...PLAYER_PALETTES.sumi,canvas:'transparent'},200)).toBeNull();
+    expect(deriveArtworkAccent(PLAYER_PALETTES.sumi,null)).toBeNull();
+    expect(artworkAccentVariables(null)).toEqual({});
+    expect(Object.keys(artworkAccentVariables({accent:'#AABBCC',accentText:'#101214'})).sort()).toEqual(['--brand','--tsugi-accent','--tsugi-on-accent','--tsugi-row-active']);
+  });
+});
 
 describe('measured music visuals', () => {
   it('defaults to reactive seek motion with an opt-in mascot and rejects unknown modes', () => {

@@ -1839,14 +1839,24 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     assert.equal(await page.evaluate(key=>localStorage.getItem(key),avatarKey),null);
     await config.getByRole('button',{name:'Playback',exact:true}).click();
     const playbackSettings=watch.locator('[data-ui="watch-playback-settings"]');
-    await playbackSettings.locator('[data-ui="settings-tab"]').first().waitFor({state:'visible'});
-    assert.ok(await playbackSettings.locator('[data-ui="settings-tab-group"],[data-ui="settings-tab"],[data-ui="settings-card-body"],[data-ui="settings-card-item"],[data-ui="settings-header-icon"]').evaluateAll(nodes=>nodes.length>=3&&nodes.every(node=>{const s=getComputedStyle(node);return ['transparent','rgba(0, 0, 0, 0)'].includes(s.backgroundColor)&&s.backgroundImage==='none'&&s.boxShadow==='none'&&parseFloat(s.borderTopWidth)===0&&parseFloat(s.borderBottomWidth)===0;})),'Watch playback settings use the same unboxed styling as connected Movies');
-    assert.ok(await playbackSettings.locator('[data-ui="settings-layout"]').evaluate(node=>{
-      const index=node.querySelector('[data-ui="settings-index"]'),content=node.querySelector('[data-ui="settings-content"]'),search=node.querySelector('[data-ui="settings-search"]');
-      if(!index||!content||!search)return false;
-      const a=index.getBoundingClientRect(),b=content.getBoundingClientRect(),c=search.getBoundingClientRect();
-      return getComputedStyle(node).display==='grid'&&a.right+24<=b.left&&c.left>=a.left-1&&c.right<=a.right+1&&parseFloat(getComputedStyle(search).paddingInlineStart)>=40&&node.scrollWidth<=node.clientWidth+1;
-    }),'playback settings search is contained, icon inset restored, and index and content do not overlap');
+    await playbackSettings.locator('[data-ui="settings-panel"][data-name="playback"]').waitFor({state:'visible'});
+    assert.equal(await playbackSettings.locator('[data-ui="settings-tab"],[data-ui="settings-index"]').count(),0,'Watch settings have one navigator rather than nested settings tabs');
+    assert.ok(await playbackSettings.locator('[data-ui="settings-card-body"],[data-ui="settings-card-item"],[data-ui="settings-header-icon"]').evaluateAll(nodes=>nodes.length>=3&&nodes.every(node=>{const s=getComputedStyle(node);return ['transparent','rgba(0, 0, 0, 0)'].includes(s.backgroundColor)&&s.backgroundImage==='none'&&s.boxShadow==='none'&&parseFloat(s.borderTopWidth)===0&&parseFloat(s.borderBottomWidth)===0;})),'Watch playback settings retain the shared unboxed style');
+    assert.ok(await playbackSettings.locator('[data-ui="settings-content"]').evaluate(node=>{
+      const search=node.querySelector('[data-ui="settings-search"]'),header=node.querySelector('[data-ui="settings-header"]');
+      if(!search||!header)return false;
+      const a=node.getBoundingClientRect(),b=header.getBoundingClientRect(),c=search.getBoundingClientRect();
+      return c.left>=a.left-1&&c.right<=a.right+1&&c.bottom<=b.top&&parseFloat(getComputedStyle(search).paddingInlineStart)>=40&&node.scrollWidth<=node.clientWidth+1;
+    }),'search is readable and separate from the direct section heading');
+    for(const [label,id] of [['Player','player'],['Audio','audio'],['Subtitles','subtitles'],['Theme','theme'],['Playback','playback']]){
+      await config.getByRole('button',{name:label,exact:true}).click();
+      await playbackSettings.locator('[data-ui="settings-panel"][data-name="'+id+'"]').waitFor({state:'visible'});
+    }
+    const settingsSearch=playbackSettings.getByRole('searchbox',{name:'Search settings',exact:true});
+    await settingsSearch.fill('Auto-play the first version');
+    await playbackSettings.locator('[data-ui="settings-results"]').getByRole('switch',{name:'Auto-play the first version',exact:true}).waitFor();
+    await settingsSearch.fill('');
+    await playbackSettings.locator('[data-ui="settings-panel"][data-name="playback"]').waitFor();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-playback-settings-flat.png'),animations:'disabled'});
     const autoPlay=watch.getByRole('switch',{name:'Auto-play the first version',exact:true});
     assert.equal(await autoPlay.getAttribute('aria-checked'),'false');
@@ -2378,7 +2388,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await manager.getByRole('button',{name:'Switch profile',exact:true}).click();
     await picker.getByRole('button',{name:'Cinema 0 addons',exact:true}).waitFor();
     await picker.getByRole('button',{name:'Default 0 addons',exact:true}).click();
-    await manager.getByRole('heading',{name:'Your addon stack.',exact:true}).waitFor();
+    await manager.getByRole('heading',{name:'Watch settings',exact:true}).waitFor();
     const requests=await firstLaunch.evaluate(()=>window.__stremioFixture.calls);
     assert.ok(requests.every(a=>['profile-list','profile-create','profile-switch'].includes(a.kind)||(a.kind==='profile-request'&&['list','watch-setup-status','poster-pattern-status'].includes(a.action.kind))));
     await manager.locator('.tsugi-watch-settings-nav').getByRole('button',{name:'Anime',exact:true}).click();
@@ -2819,7 +2829,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await mdb.getByLabel('MDBList API key',{exact:true}).waitFor();
     await firstLaunch.setViewportSize({width:390,height:844});
     await watchSetting('Your addons');
-    await watch.getByRole('heading',{name:'Your addon stack.',exact:true}).waitFor();
+    await watch.getByRole('heading',{name:'Watch settings',exact:true}).waitFor();
     await watch.evaluate(node=>node.scrollTo({top:0,left:0,behavior:'instant'}));
     const narrow=await watch.evaluate(node=>({scrollWidth:node.scrollWidth,clientWidth:node.clientWidth,nav:node.querySelector('.tsugi-watch-nav').getBoundingClientRect().width,content:node.querySelector('.tsugi-watch-content').getBoundingClientRect().width}));
     assert.ok(narrow.scrollWidth<=narrow.clientWidth+2,`Watch workspace overflow: ${JSON.stringify(narrow)}`);

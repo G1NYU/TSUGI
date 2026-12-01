@@ -95,15 +95,17 @@ export async function verifyMusicArtworkBrowser({ browser, origin, installDeskto
     await close();
 
     await play('Density artwork fixture');
-    await page.setViewportSize({ width: 2048, height: 1124 });
+    // Nocturne is the approved composition whose wide cover exceeds 512 CSS px.
+    await expanded.getByRole('navigation',{name:'Player layouts',exact:true}).getByRole('button',{name:'Nocturne',exact:true}).click();
+    await page.setViewportSize({ width: 2560, height: 1440 });
     await page.waitForFunction(() => {
       const image = document.querySelector('.tsugi-player-dialog img.tsugi-junction-art');
       return image?.complete && image.naturalWidth >= Math.min(2048, Math.ceil(image.getBoundingClientRect().width * devicePixelRatio));
     });
     const density = await expanded.locator('img.tsugi-junction-art').evaluate(image => ({ width: image.getBoundingClientRect().width, decoded: image.naturalWidth, dpr: devicePixelRatio }));
-    assert.equal(await expanded.getAttribute('data-stage'), 'junction');
+    assert.equal(await expanded.getAttribute('data-stage'), 'nocturne');
     assert.equal(density.dpr, 2);
-    assert.ok(density.width > 512, 'large Junction cover actually needs more than 1024 physical pixels');
+    assert.ok(density.width > 512, 'wide Nocturne cover actually needs more than 1024 physical pixels');
     assert.ok(density.decoded > 1024 && density.decoded >= Math.min(2048, Math.ceil(density.width * density.dpr)), 'large player requests sufficient density beyond its old fixed 1024px cap');
     const beforeShrink = requests.length;
     await page.setViewportSize({ width: 390, height: 844 });
@@ -117,6 +119,7 @@ export async function verifyMusicArtworkBrowser({ browser, origin, installDeskto
     await close();
 
     await play('Retry artwork fixture');
+    await expanded.getByRole('navigation',{name:'Player layouts',exact:true}).getByRole('button',{name:'Junction',exact:true}).click();
     await decoded(120, 120);
     await close();
     retryAvailable = true;

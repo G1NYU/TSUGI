@@ -718,18 +718,26 @@ export function SettingsPage({ tab, who }: { tab: string; who: string }) {
   );
 }
 
-/** Reuse the complete settings navigator without pretending a Jellyfin account exists. */
-export function WatchPlaybackSettings(){
-  const all=React.useMemo(()=>sections().filter(s=>['playback','player','audio','subtitles','interface','theme','shortcuts'].includes(s.id)),[]);
-  const [tab,setTab]=React.useState('playback');
+const watchPlaybackSections = ['playback','player','audio','subtitles','interface','theme','shortcuts'] as const;
+export type WatchPlaybackSection = typeof watchPlaybackSections[number];
+export function isWatchPlaybackSection(value: string): value is WatchPlaybackSection {
+  return (watchPlaybackSections as readonly string[]).includes(value);
+}
+
+/** Watch already supplies the settings navigation. Render the selected section
+ * directly and retain the same searchable cards without a second navigator. */
+export function WatchPlaybackSettings({section}: {section: WatchPlaybackSection}){
+  const all=React.useMemo(()=>sections().filter(s=>isWatchPlaybackSection(s.id)),[]);
   const [query,setQuery]=React.useState('');
   const words=React.useDeferredValue(React.useMemo(()=>searchWords(query),[query]));
-  const wide=useMediaQuery('(min-width: 1350px)');
   const donation=useDisclosure(false);
-  const picked=all.find(s=>s.id===tab);
-  const shared={all,query,words,who:undefined,whoseField:null,onQuery:setQuery,onDonate:donation.open,onPick:setTab};
+  const picked=all.find(s=>s.id===section)??all[0];
   return <LocalWatchSettings.Provider value={true}>
-    {wide?<WideSettings {...shared} active={picked??all[0]}/>:<NarrowSettings {...shared} picked={picked}/>}
+    <div data-ui="settings-content" className="min-w-0 space-y-6">
+      <div className="tsugi-watch-settings-search"><SearchField value={query} onChange={setQuery}/></div>
+      {words.length?<SearchResults all={all} words={words}/>:<div data-ui="settings-panel" data-name={picked.id} className="space-y-6"><SectionPanel section={picked}/></div>}
+      <DonateButton onClick={donation.open}/>
+    </div>
     <DonationModal open={donation.isOpen} onOpenChange={donation.toggle}/>
   </LocalWatchSettings.Provider>;
 }

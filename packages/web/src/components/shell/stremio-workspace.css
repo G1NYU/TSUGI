@@ -561,20 +561,12 @@
   :root[data-host='desktop'] .tsugi-watch-destination{min-height:210px}
 }
 
-/* Embedded playback settings are a two-column page, not an 860px form.
- * Keep the index/search inside its own track and restore the TextInput icon inset. */
+/* Direct Watch settings share the outer navigation; no nested index. */
 :root[data-host='desktop'] .tsugi-watch-content[data-watch-settings]>[data-ui='watch-playback-settings']{
   width:100%;max-width:1280px;min-width:0
 }
-:root[data-host='desktop'] [data-ui='watch-playback-settings'] [data-ui='page-body']{
-  padding-inline:0;min-width:0
-}
-:root[data-host='desktop'] [data-ui='watch-playback-settings'] [data-ui='settings-layout']{
-  display:grid;grid-template-columns:minmax(0,240px) minmax(0,1fr);gap:clamp(28px,3vw,48px);align-items:start;min-width:0;width:100%
-}
-:root[data-host='desktop'] [data-ui='watch-playback-settings'] :is([data-ui='settings-index'],[data-ui='settings-content']){
-  min-width:0;width:100%
-}
+:root[data-host='desktop'] [data-ui='watch-playback-settings'] [data-ui='settings-content']{min-width:0;width:100%}
+:root[data-host='desktop'] .tsugi-watch-settings-search{width:min(100%,360px);min-width:0}
 :root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] input[data-ui='settings-search']{
   width:100%;min-width:0;padding-inline-start:42px
 }

@@ -319,7 +319,7 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
       const style = getComputedStyle(node);
       return { background:style.backgroundColor, rule:parseFloat(style.borderBottomWidth), radius:parseFloat(style.borderRadius) };
     }));
-    assert.ok(tones.every(tone => tone.background === 'rgba(0, 0, 0, 0)' && tone.rule >= 1 && tone.radius === 0), 'Approved Music table has flat rows with thin separating rules');
+    assert.ok(tones.every(tone => tone.background === 'rgba(0, 0, 0, 0)' && tone.rule >= 1 && tone.radius === 0), 'Approved Music table has flat rows with thin separating rules: '+JSON.stringify(tones));
     await collection.getByRole('textbox', { name: 'Find collection tracks', exact: true }).fill('Collection track 12');
     await rows.nth(1).waitFor({ state: 'detached' });
     assert.equal(await rows.count(), 1, 'Unframed Tracks search still filters its actual collection');
