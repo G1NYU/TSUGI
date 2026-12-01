@@ -1219,6 +1219,7 @@ export function MusicPage({
   nativeEvent.current = message => {
     const current = nativeAudio.current;
     if (!current || current.request !== message.request || !playbackAllowedRef.current) return;
+    if (message.status === 'paused' || message.status === 'loading') revokeCrossfade();
     if (message.status !== 'loading') {
       clearTimeout(current.timer);
       current.timer = undefined;
