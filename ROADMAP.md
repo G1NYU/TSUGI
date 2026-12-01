@@ -16,6 +16,8 @@
 
 **Package gate update:** 46731443681 passed Windows/FFmpeg but stopped at the Home shelf geometry assertion while actual staggered WAAPI card entrances were still active. Await two consecutive settled animation frames with a 3s bound; retain exact 2px tolerance and all functional checks. Twenty isolated Chromium checks passed, including deliberate incorrect geometry rejection. Earlier Music keyboard repair was not reached; repeat fully gated package. Acceptance remains open.
 
+**Release gate:** run 46736198336 attempt 2 passed all application, native, portable and installer jobs. The exact v0.1.4 installer and SHA-256 were verified by CI; the maintainer authorized publication. Use the existing approval manifest/workflow, retain all application bytes and verify public release after publish. Physical/live acceptance and independent visual evidence review remain distinct.
+
 ## U — Approved Unslop redesign (2026-12-01)
 
 ## U7 — Proactive visual identity and design maturity (maintainer priority)
