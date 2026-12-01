@@ -102,6 +102,7 @@ export function MusicCollection({
 
   const collectionSaved = saving.isCollectionSaved(source,current);
   const visibleTracks=detail?.tracks.map((track,at)=>({track,at})).filter(({track})=>[track.title,track.artist,track.album].join(' ').toLocaleLowerCase().includes(trackFilter.trim().toLocaleLowerCase()))||[];
+  const visibleTrackCount = visibleTracks.length;
   const previewTracks = current.type === 'artist' && !!detail?.albums.length && !trackFilter.trim() && visibleTracks.length > 5;
   const displayedTracks = previewTracks && !showAllTracks ? visibleTracks.slice(0, 5) : visibleTracks;
   return (
@@ -149,11 +150,11 @@ export function MusicCollection({
         {detail && detail.tracks.length > 0 && (
           <section aria-label={t`Collection tracks`} className="tsugi-music-detail-tracks space-y-2">
             <div className="tsugi-library-section-head">
-              <h2 className="text-xl font-semibold"><Trans>Tracks</Trans> <small className="tsugi-library-muted">{visibleTracks.length}</small></h2>
+              <h2 className="text-xl font-semibold">{current.type === 'artist' ? <Trans>Top songs</Trans> : <Trans>Tracks</Trans>} <small className="tsugi-library-muted">{visibleTrackCount}</small></h2>
               <input className="tsugi-read-input tsugi-detail-search" value={trackFilter} onChange={event=>setTrackFilter(event.target.value)} aria-label={t`Find collection tracks`} placeholder={t`Find tracks in collection`}/>
             </div>
             {visibleTracks.length===0&&<p className="tsugi-library-muted"><Trans>No matching tracks.</Trans></p>}
-            <div className="tsugi-hub-remote-columns"><span>#</span><span><Trans>Title</Trans></span><span><Trans>Album</Trans></span><span><Trans>Source</Trans></span><span><Trans>Time</Trans></span><span aria-hidden/></div>
+            <div className="tsugi-hub-remote-columns"><span>#</span><span><Trans>Title</Trans></span><span><Trans>Artist</Trans></span><span><Trans>Album</Trans></span><span><Trans>Time</Trans></span><span aria-hidden/></div>
             <div className="tsugi-music-detail-track-grid">
             {displayedTracks.map(({track,at}) => (
               <div key={track.id + ':' + at} data-active={isPlaying(track)} className="tsugi-music-detail-track">
@@ -164,10 +165,10 @@ export function MusicCollection({
                   {track.artworkURL ? <MusicArtwork source={track.artworkURL} target={160} loading="lazy" className="oto-row-art" /> : <span className="oto-row-art oto-row-placeholder"><BiDisc aria-hidden /></span>}
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-medium">{track.title}</span>
-                    <span className="block truncate text-xs text-[--tsugi-muted]">{track.artist}</span>
+                    <span className="tsugi-remote-artist-fallback block truncate text-xs text-[--tsugi-muted]">{track.artist}</span>
                   </span>
                 </span>
-                <span className="tsugi-hub-remote-album" title={track.album}>{track.album||current.title}</span><span className="tsugi-hub-source"><span>{source.manifest.name}</span></span>
+                <span className="tsugi-hub-remote-artist truncate" title={track.artist}>{track.artist || '—'}</span><span className="tsugi-hub-remote-album truncate" title={track.album}>{track.album || (current.type === 'album' ? current.title : '—')}</span>
                 <span className="tsugi-track-duration">{typeof track.duration==='number'?Math.floor(track.duration/60)+':'+String(Math.floor(track.duration%60)).padStart(2,'0'):'—'}</span>
               </button></QueueTrackContext>
               <div className="tsugi-collection-queue-tools"><QueueTrackMenu onQueue={mode=>saving.onQueue(source,[track],mode)}/>
@@ -176,14 +177,14 @@ export function MusicCollection({
             ))}
             </div>
             {previewTracks && <button type="button" className="tsugi-collection-track-toggle" aria-expanded={showAllTracks} onClick={() => setShowAllTracks(value => !value)}>
-              {showAllTracks ? <Trans>Show fewer tracks</Trans> : <Trans>Show all {visibleTracks.length} tracks</Trans>}
+              {showAllTracks ? <Trans>Show fewer tracks</Trans> : <Trans>Show all {visibleTrackCount} tracks</Trans>}
             </button>}
           </section>
         )}
         {detail && detail.albums.length > 0 && (
           <section className="tsugi-music-detail-albums mt-12">
             <h2 className="mb-4 text-xl font-semibold"><Trans>Albums</Trans></h2>
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <div className="tsugi-collection-release-grid">
               {detail.albums.map((album) => (
                 <button key={album.id} type="button" onClick={() => setNested(album)}
                   className="min-w-0 text-left hover:brightness-110">

@@ -111,7 +111,21 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await collectionDock.waitFor();
     const [collectionRect, dockRect] = await Promise.all([collection.boundingBox(), collectionDock.boundingBox()]);
     assert.ok(collectionRect && dockRect && collectionRect.x + collectionRect.width <= dockRect.x + 1, 'wide collection and dock must not overlap');
+    await page.setViewportSize({width:1440,height:900});
+    const previewGeometry = await collectionDock.evaluate(node => ({
+      width:node.getBoundingClientRect().width, bottom:node.getBoundingClientRect().bottom,
+      footer:node.querySelector('[data-ui="music-dock-footer"]').getBoundingClientRect().bottom,
+      art:node.querySelector('.tsugi-dock-cover').getBoundingClientRect().width,
+    }));
+    assert.ok(Math.abs(previewGeometry.width-320)<=1,'approved 1440px workspace uses 320px dock');
+    assert.ok(Math.abs(previewGeometry.bottom-previewGeometry.footer)<=1,'approved dock footer is pinned below scrolling lyrics');
+    assert.ok(previewGeometry.art>=280 && previewGeometry.art<=320,'album cover fills the approved right panel');
+    await page.waitForFunction(() => {
+      const art = document.querySelector('[data-ui="music-workspace-backdrop"] img');
+      return art && art.complete && art.naturalWidth > 0;
+    });
     await capture('48-artist-listening-workspace');
+    await page.setViewportSize({width:2048,height:1124});
     await collection.getByRole('button', { name: /Original Collection Album/ }).click();
     await collection.getByRole('heading', { name: 'Original Collection Album', exact: true }).waitFor();
     await collection.getByRole('button', { name: 'Play all', exact: true }).waitFor();

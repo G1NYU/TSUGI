@@ -1459,7 +1459,8 @@ try {
   assert.ok(trackBounds.width>1000&&trackBounds.width<=1440,'collection tracks use the available wide canvas');
   assert.equal(await detail.locator('.tsugi-hub-collection').evaluate(node=>getComputedStyle(node).display),'block');
   await assertWorkspaceSurfaces(detail.locator('.tsugi-hub-collection'), '.tsugi-hub-inspector','--tsugi-surface',1);
-  assert.equal(await detail.locator('.tsugi-hub-remote-columns').getByText('Source',{exact:true}).count(),1);
+  assert.equal(await detail.locator('.tsugi-hub-remote-columns').getByText('Artist',{exact:true}).count(),1);
+  assert.equal(await detail.getByText('Current source',{exact:true}).count(),1,'collection source identity remains accessible in metadata');
   const trackGrid=detail.locator('.tsugi-music-detail-track-grid');
   const assertTrackSeam = async () => {
     const gap = await trackGrid.evaluate(node => ({ header: node.previousElementSibling.getBoundingClientRect().bottom, row: node.firstElementChild.getBoundingClientRect().top }));

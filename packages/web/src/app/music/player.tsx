@@ -128,7 +128,7 @@ export function Transport({ p, palette, large = false }: { p: MusicPlayerProps; 
   );
 }
 
-export function Timeline({ p, palette }: { p: MusicPlayerProps; palette: PlayerPalette }) {
+export function Timeline({ p, palette, showDuration = false }: { p: MusicPlayerProps; palette: PlayerPalette; showDuration?: boolean }) {
   const {prefs} = useVisuals();
   return (
     <div className="oto-timeline flex w-full items-center gap-3 text-xs tabular-nums"
@@ -136,7 +136,7 @@ export function Timeline({ p, palette }: { p: MusicPlayerProps; palette: PlayerP
       <span className="w-10 shrink-0 text-right">{musicTime(p.position)}</span>
       <DotSeeker position={p.position} duration={p.duration} paused={p.paused}
         palette={palette} onSeek={p.onSeek} reactive={prefs.seekMotion} />
-      <span className="w-10 shrink-0">-{musicTime(Math.max(0,p.duration-p.position))}</span>
+      <span className="w-10 shrink-0">{showDuration ? musicTime(p.duration) : '-' + musicTime(Math.max(0,p.duration-p.position))}</span>
     </div>
   );
 }
@@ -373,24 +373,25 @@ export function MusicPlayer({ p, dockAvailable = true }: { p: MusicPlayerProps; 
           {dockNow && <>
             <div className="tsugi-dock-cover relative isolate"><Artwork track={track} large /><ListeningSpirit /></div>
             <div className="tsugi-dock-title">
-              <div className="min-w-0"><h2>{track.title}</h2><p>{track.artist}</p><small>{[p.sourceName,p.quality].filter(Boolean).join(' · ')}</small></div>
+              <div className="min-w-0"><h2>{track.title}</h2><p>{track.artist}</p></div>
               {p.canFavorite && <button type="button" className={buttonClass} onClick={p.onFavorite} aria-label={t`Save playing track`} aria-pressed={p.isFavorite}><FiHeart aria-hidden fill={p.isFavorite ? 'currentColor' : 'none'} /></button>}
             </div>
-            <Timeline p={p} palette={palette} />
+            <Timeline p={p} palette={palette} showDuration />
             <Transport p={p} palette={palette} />
-            <div className="tsugi-dock-tools">
-              <VolumeControl compact value={p.volume} onChange={p.onVolume} />
-              {p.canDownload && <button type="button" className={buttonClass} aria-label={t`Download track`} onClick={() => setDownloadTrack({id:track.id,title:track.title})}><BrushDownload aria-hidden /></button>}
-              <button type="button" className={buttonClass} aria-label={t`Player settings`} onClick={() => { p.onExpanded(true); setSettingsOpen(true); }}><BrushSettings aria-hidden /></button>
-              <button type="button" className={buttonClass} aria-label={t`Expand player`} onClick={() => p.onExpanded(true)}><FiMaximize2 aria-hidden /></button>
-            </div>
+            <p className="tsugi-dock-source">{[track.album,p.sourceName,p.quality].filter(Boolean).join(' · ')}</p>
             {(p.loading || p.error) && <p role={p.error ? 'alert' : 'status'} className="text-sm text-amber-200">{p.error || <Trans>Resolving audio…</Trans>}</p>}
           </>}
           {dockMode === 'queue' ? <PlaybackQueue p={p} grouped /> : <section className="tsugi-dock-lyrics" aria-label={t`Track lyrics`}>
-            {dockMode === 'lyrics' && <h2>{track.title}</h2>}
+            {dockMode === 'lyrics' && <div className="tsugi-dock-lyric-track"><Artwork track={track} /><div className="min-w-0"><h2>{track.title}</h2><p>{track.artist}</p></div></div>}
             <LyricsPanel state={dockLyrics} position={p.position} duration={p.duration} onSeek={p.onSeek} />
           </section>}
         </div>
+        {dockNow && <footer className="tsugi-dock-tools" data-ui="music-dock-footer">
+          <VolumeControl compact value={p.volume} onChange={p.onVolume} />
+          {p.canDownload && <button type="button" className={buttonClass} aria-label={t`Download track`} onClick={() => setDownloadTrack({id:track.id,title:track.title})}><BrushDownload aria-hidden /></button>}
+          <button type="button" className={buttonClass} aria-label={t`Expand player`} onClick={() => p.onExpanded(true)}><FiMaximize2 aria-hidden /></button>
+          <button type="button" className={buttonClass} aria-label={t`Player settings`} onClick={() => { p.onExpanded(true); setSettingsOpen(true); }}><BrushSettings aria-hidden /></button>
+        </footer>}
       </aside>}
       {p.expanded && (
         <section ref={motionRoot} role="dialog" aria-modal="true" aria-label={t`Now playing`} tabIndex={-1}

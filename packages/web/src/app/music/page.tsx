@@ -1281,6 +1281,9 @@ export function MusicPage({
     <main data-page="music" data-music-view={tab} style={{ display: visible ? 'block' : 'none' }}
       className="tsugi-music-root tsugi-oto min-h-screen px-6 pb-36 pt-14 sm:px-[3vw]">
       <TsugiRail area="music" utilities={<nav className="tsugi-rail-local" aria-label={t`Music tools`}><button type="button" className="tsugi-music-source-trigger" title={t`Music sources`} onClick={() => setSettingsOpen(true)}><BiPlug aria-hidden /><Trans>Music sources</Trans></button></nav>}>{musicNavigation}</TsugiRail>
+      {visible && playbackAllowed && !expanded && playing?.artworkURL && <div data-ui="music-workspace-backdrop" aria-hidden="true" className="oto-workspace-backdrop">
+        <MusicArtwork source={playing.artworkURL} target={1024} className="oto-workspace-art" />
+      </div>}
       <div className="tsugi-music-workspace w-full" hidden={!!activeSource && !!selectedCollection}>
         <header className="oto-topbar">
           <nav aria-label={t`Music location`} className="oto-breadcrumb">
