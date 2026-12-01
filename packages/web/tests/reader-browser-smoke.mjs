@@ -153,8 +153,10 @@ try {
             const [filter] = message.value.split('\n');
             const track = {musicResponsiveListItemRenderer:{...fixtureTrack.musicResponsiveListItemRenderer,
               playlistItemData:{videoId:filter==='videos'?'abcdefghijl':'abcdefghijk'},
-              flexColumns:[{musicResponsiveListItemFlexColumnRenderer:{text:{runs:[{text:filter==='videos'?'Native fixture video':'Native fixture track'}]}}}},
-                {musicResponsiveListItemFlexColumnRenderer:{text:{runs:[{text:filter==='videos'?'Video':'Song'}]}}}}]}};
+              flexColumns:[
+                {musicResponsiveListItemFlexColumnRenderer:{text:{runs:[{text:filter==='videos'?'Native fixture video':'Native fixture track'}]}}},
+                {musicResponsiveListItemFlexColumnRenderer:{text:{runs:[{text:filter==='videos'?'Video':'Song'}]}}},
+              ]}};
             const item=(id,title)=>({musicTwoRowItemRenderer:{title:{runs:[{text:title}]},navigationEndpoint:{browseEndpoint:{browseId:id}}}});
             const data = filter==='songs'||filter==='videos'?[track]:filter==='playlists'?[fixturePlaylist]:
               filter==='albums'?[item('MPREfixture','Fixture album')]:filter==='artists'?[item('UCfixture','Fixture artist')]:[];

@@ -1,3 +1,11 @@
+### 2026-12-01 — Cumulative YT1/YT2 regression
+
+- [x] 46570758483 application typecheck, lint, unit tests and production build passed.
+- [x] Diagnosed exact browser harness parse failure, corrected fixture and verified all five filter identities/isolation with local Node (20 assertions).
+- [ ] Rerun complete browser interaction, visual and request-count checks; do not mark YT1/YT2 complete from unit tests alone.
+- [x] YT3 exact pinned source/native boundary research; native cursor and collection/radio UI implementation remain next.
+- [ ] Physical first audible audio, full original Stories playback and Refract delivery remain open.
+
 - [x] YT2 exact provider/cache isolated strict TS and 21 assertions passed; full native/application/browser gates pending.
 
 ### 2026-12-01 — YT2 typed search candidate
