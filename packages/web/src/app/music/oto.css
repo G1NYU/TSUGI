@@ -1041,6 +1041,14 @@
   .oto-workspace-shortcuts { gap:2px; }
   :root[data-host='desktop'] .tsugi-oto .oto-workspace-titlebar .oto-workspace-shortcut { width:28px; }
 }
-@media(max-width:360px) {
+/* Keep the compact rail's top edge clear for its shared drag/hit-test
+   contract. The original Back control stays at the start of the strip on
+   desktop; on compact windows move it immediately beyond the 58px rail.
+   Below the width needed for all five shortcuts plus Back and native controls,
+   collection breadcrumb navigation remains available. */
+@media(min-width:390px) and (max-width:760px) {
+  :root[data-host='desktop'] .tsugi-oto .oto-workspace-titlebar { padding-left:var(--tsugi-rail-width,58px); }
+}
+@media(max-width:389px) {
   .oto-workspace-titlebar-left { display:none; }
 }

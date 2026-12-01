@@ -153,11 +153,27 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
     const windowButtons = await page.locator('[data-ui="window-controls"]').boundingBox();
     if(windowButtons)assert.ok(titleStrip.x+titleStrip.width<=windowButtons.x,'shortcut group does not cover native window buttons');
     assert.ok(titleStrip.y>=4 && titleStrip.height<=36,'shortcuts clear the native resize edge');
-    await page.setViewportSize({width:440,height:900});
-    const narrowStrip=await toolbar.boundingBox();
-    const narrowWindow=await page.locator('[data-ui="window-controls"]').boundingBox();
-    assert.ok(narrowStrip.x>=0&&narrowStrip.y>=4&&narrowStrip.x+narrowStrip.width<=440,'all shortcuts fit the narrow title strip');
-    if(narrowWindow)assert.ok(narrowStrip.x+narrowStrip.width<=narrowWindow.x,'narrow shortcuts do not cover window controls');
+    for (const width of [760,440,390,375]) {
+      await page.setViewportSize({width,height:900});
+      const narrowStrip=await toolbar.boundingBox();
+      const narrowWindow=await page.locator('[data-ui="window-controls"]').boundingBox();
+      assert.ok(narrowStrip.x>=0&&narrowStrip.y>=4&&narrowStrip.x+narrowStrip.width<=width,'all shortcuts fit the narrow title strip at '+width);
+      if(narrowWindow)assert.ok(narrowStrip.x+narrowStrip.width<=narrowWindow.x,'narrow shortcuts do not cover window controls at '+width);
+      const rail=music.locator('[data-ui="tsugi-desktop-rail"]');
+      const railBox=await rail.boundingBox();
+      assert.ok(await rail.evaluate(node=>{
+        const box=node.getBoundingClientRect();
+        return node.contains(document.elementFromPoint(box.left+box.width/2,8));
+      }),'Music retains the shared top-edge rail hit target at '+width);
+      const back=music.getByRole('button',{name:'Back in Music',exact:true});
+      if(width>=390){
+        const backBox=await back.boundingBox();
+        assert.ok(backBox&&backBox.x>=railBox.x+railBox.width-1&&backBox.x+backBox.width<=narrowStrip.x+1,'Back fits between compact rail and shortcuts at '+width);
+      }else{
+        assert.equal(await back.isVisible(),false,'Back uses collection breadcrumb at exceptionally narrow widths');
+        await collection.getByRole('button',{name:'Back to music',exact:true}).waitFor();
+      }
+    }
     await page.setViewportSize(viewport);
     // Match real queue/order/favourites to the untouched reference renderer.
     await reference.evaluate(position=>{

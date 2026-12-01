@@ -1,5 +1,10 @@
 # TSUGI visual acceptance ledger
 
+## 2026-12-01 — Compact Music toolbar shared-rail regression
+
+- Installer candidate [5a61e88](https://github.com/G1NYU/TSUGI/actions/runs/46628314745) native release build and media tools passed; six matched-reference checks including five title-strip shortcuts passed. One integrated browser failure: compact 390px rail midpoint (x=29,y=8) intercepted by the new Back button spanning x=8–36. Packaging correctly skipped. Existing shared rail assertion is unchanged; do not treat this as an unrelated test to remove.
+- Minimal correction: on 390–760px windows place Back immediately after the compact rail, retain the five shortcuts and native window clearance; below 390px rely on the existing collection breadcrumb. Desktop composition and exact HTML fixture unchanged. New real browser assertions exercise 760/440/390/375px with same existing rail midpoint and actual Back geometry. Full rerun required; no public release. Existing package marker triggers a new gated test installer build.
+
 ## 2026-12-01 — U1–U6 test-installer candidate and acceptance audit
 
 - Last fully green cumulative source [27a59b3](https://github.com/G1NYU/TSUGI/actions/runs/46624460025): 533 web tests/47 suites, typecheck/lint/standalone build, native 335 passed, integrated browser suite including six matched Music reference states, compact editable queue and custom mascot reload. Downloaded [actual preview artifact](https://github.com/G1NYU/TSUGI/actions/runs/46624460025/artifacts/15476775115), 268 entries, CRC check passed, SHA-256 `a5c78d9271a0269cdf1af63646e622ad31165286e719faf1c87270e20d770c23`. Reviewed actual compact queue vs the reference, dock at narrow width, Reader library/global search/settings/repository/chapter/download/import screens, PDF/EPUB, Vault hero/transfer/TorBox/book handoff, Watch hero/title/cast/stream formatter/grouped settings and Stories overview/search/library, shared launch/settings/palette screens. Synthetic artwork placeholders are expected; small missing glyphs in the Linux welcome footer require Windows font review. No fresh design direction or provider claims.
