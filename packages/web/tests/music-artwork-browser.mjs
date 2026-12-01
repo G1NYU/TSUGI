@@ -156,6 +156,9 @@ export async function verifyMusicArtworkBrowser({ browser, origin, installDeskto
     await play('Unavailable artwork fixture');
     await expanded.locator('span.tsugi-junction-art').waitFor();
     assert.equal(await expanded.locator('img.tsugi-junction-art').count(), 0, 'failed images end in the existing artwork placeholder');
+    await expanded.locator('[data-ui="tsugi-album-backdrop"] span').waitFor({ state:'attached' });
+    assert.equal(await expanded.locator('[data-ui="tsugi-album-backdrop"] img').count(), 0, 'failed backdrop cannot show stale artwork');
+    assert.equal(await expanded.locator('[data-ui="tsugi-album-backdrop"] span').isVisible(), false, 'decorative fallback does not project an oversized placeholder icon');
     assert.deepEqual(errors, []);
     console.log('PASS: Music artwork upgrades queried same-video thumbnails, sizes for crop/DPR, retries degraded cached choices, retains best decodes and recovers from failed images');
   } finally { await page.close(); }

@@ -34,7 +34,9 @@ export function JunctionPlayer({
   return (
     <div data-ui="tsugi-junction" data-layout={layout} data-lyrics-open={lyricsOpen}
       className="tsugi-native-stage grid w-full flex-1 items-center">
-      {layout === 'nocturne' && song.artworkURL && <div className="tsugi-nocturne-backdrop" aria-hidden="true"><MusicArtwork source={song.artworkURL} responsive className="size-full object-cover" /></div>}
+      {song.artworkURL && <div className="tsugi-album-backdrop" data-ui="tsugi-album-backdrop" aria-hidden="true">
+        <MusicArtwork source={song.artworkURL} target={512} className="size-full object-cover" />
+      </div>}
       {matrixMode !== 'off' && <PixelMatrix mode={matrixMode} accent={palette.accent} paused={p.paused || p.loading || p.visible === false || !!p.error} analyser={p.analyser} nativeMeter={p.nativeMeter} />}
       <section className="tsugi-stage-artwork mx-auto flex w-full min-w-0 flex-col justify-center">
         <div className="relative isolate">

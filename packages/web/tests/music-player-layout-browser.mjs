@@ -133,8 +133,21 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       await stage.locator('.tsugi-junction-art').waitFor();
       await page.waitForFunction(layout => document.querySelector('.oto-player [data-ui="tsugi-junction"]')?.dataset.layout === layout, layout);
     };
+    const activeAudio = await page.locator('[data-ui="tsugi-audio-engine"]').elementHandle();
+    assert.ok(activeAudio, 'An active Eclipse audio element exists before changing layouts');
+    const audioRequest = await activeAudio.getAttribute('data-audio-request');
     for (const layout of ['default', 'junction', 'nocturne']) {
+      const positionBefore = await activeAudio.evaluate(media => media.currentTime);
       await chooseLayout(layout);
+      const backdrop = stage.locator('[data-ui="tsugi-album-backdrop"]');
+      assert.equal(await backdrop.count(), 1, `${layout}: one artwork backdrop`);
+      await page.waitForFunction(() => { const img = document.querySelector('[data-ui="tsugi-album-backdrop"] img'); return img?.complete && img.naturalWidth > 0; });
+      assert.ok(await backdrop.evaluate(panel => {
+        const img = panel.querySelector('img');
+        const style = getComputedStyle(panel), rect = panel.getBoundingClientRect();
+        return style.position === 'fixed' && style.pointerEvents === 'none' && panel.getAttribute('aria-hidden') === 'true' && Number(getComputedStyle(img).opacity) > 0 && getComputedStyle(img).filter.includes('blur(') && rect.width >= innerWidth - 9 && rect.height >= innerHeight - 1;
+      }), `${layout}: decoded full-window artwork is visible and cannot intercept controls`);
+      assert.ok(await activeAudio.evaluate((media, expected) => media === document.querySelector('[data-ui="tsugi-audio-engine"]') && media.dataset.audioRequest === expected.request && !media.paused && media.currentTime + .25 >= expected.position, { request:audioRequest, position:positionBefore }), `${layout}: changing presentation keeps the same playing Eclipse session and position`);
       const box = await geometry();
       const title = await titleSpacing();
       const paint = await stage.locator('.tsugi-junction-content').evaluate(node => {
@@ -158,16 +171,11 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
           assert.ok(box.art.width >= 400 && box.art.width <= 440, 'Nocturne enlarges the foreground cover without copying Junction');
           assert.ok(Math.abs(box.art.y - box.title.y) <= 48, 'Nocturne artwork top approximately aligns with the track title');
           assert.ok(Math.abs(box.artwork.bottom - box.content.bottom) <= 2, 'Nocturne aligns cover and controls at the bottom');
-          const backdrop = stage.locator('.tsugi-nocturne-backdrop img');
-          await backdrop.waitFor();
-          await page.waitForFunction(() => { const img = document.querySelector('.tsugi-nocturne-backdrop img'); return img?.complete && img.naturalWidth > 0; });
-          assert.ok(await backdrop.evaluate(img => { const panel = img.parentElement; const rect = panel.getBoundingClientRect(); return getComputedStyle(panel).position === 'fixed' && Number(getComputedStyle(img).opacity) > 0 && rect.width >= innerWidth - 9 && rect.height >= innerHeight - 1; }), 'Nocturne has a visible full-window artwork backdrop');
         }
       }
       if (layout !== 'nocturne') {
         const center = (Math.min(box.artwork.y, box.content.y) + Math.max(box.artwork.bottom, box.content.bottom)) / 2;
         assert.ok(Math.abs(center - (box.stage.y + box.stage.bottom) / 2) <= 20, `${layout}: artwork and controls are centered within the available stage`);
-        assert.equal(await stage.locator('.tsugi-nocturne-backdrop').count(), 0);
       }
       assert.ok(Math.abs(box.art.width - box.art.height) < 1, `${layout}: artwork stays square`);
       assert.ok(box.scrollWidth <= box.width + 1 && box.scrollHeight <= box.clientHeight + 1, `${layout}: normal desktop controls fit without scrolling`);
@@ -304,6 +312,8 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     ]};
     await settings.locator('input[accept=".eclipseplayer,application/json"]').setInputFiles({name:'original-queue.eclipseplayer',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(template))});
     const studio=expanded.locator('[data-ui="tsugi-studio-viewport"]');
+    await studio.waitFor();
+    assert.equal(await expanded.locator('[data-ui="tsugi-album-backdrop"]').count(), 0, 'Imported Eclipse Studio layouts retain their own background');
     await studio.getByRole('button',{name:'Queue',exact:true}).click();
     const studioQueue=studio.getByRole('complementary',{name:'Playback queue',exact:true});
     const request=await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request');
