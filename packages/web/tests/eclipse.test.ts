@@ -6,7 +6,8 @@ import {
 } from '../src/lib/music/eclipse';
 
 import { providerFor } from '../src/lib/music/providers';
-import { parseYouTubeMusicResults, youtubeMusicProvider } from '../src/lib/music/youtube-music';
+import { parseYouTubeMusicDetail, parseYouTubeMusicResults, youtubeMusicProvider } from '../src/lib/music/youtube-music';
+import { YouTubeMetadataCache } from '../src/lib/music/youtube-metadata-cache';
 import type { MusicConnection } from '../src/lib/music/connections';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -276,6 +277,28 @@ describe('YouTube Music provider', () => {
     expect(data.tracks).toHaveLength(1);
     expect(data.tracks[0]).toMatchObject({ title: 'Song', artist: 'Artist', duration: 189 });
     expect(data.albums[0]).toMatchObject({ id: 'MPREalbum', title: 'Album' });
+  });
+  it('keeps playlist members separate from adjacent suggestions and nested rows, including cached detail', async () => {
+    const item = { id: 'VLfixture', type: 'playlist' as const, title: 'Playlist' };
+    const first = row('First', 'abcdefghijk');
+    const second = row('Second', 'abcdefghijl');
+    const suggested = row('Suggested', 'abcdefghijm');
+    const shelf = { musicPlaylistShelfRenderer: { contents: [first, second, first, { menu: suggested }] } };
+    const response = { contents: { sectionListRenderer: { contents: [
+      { musicShelfRenderer: { contents: [suggested] } }, shelf,
+    ] } } };
+    const expected = ['abcdefghijk', 'abcdefghijl'];
+    expect(parseYouTubeMusicDetail(response, item).tracks.map(track => track.id)).toEqual(expected);
+    const request = vi.fn(async () => response);
+    const provider = youtubeMusicProvider(request, new YouTubeMetadataCache());
+    expect((await provider.detail(item)).tracks.map(track => track.id)).toEqual(expected);
+    expect((await provider.detail(item)).tracks.map(track => track.id)).toEqual(expected);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(parseYouTubeMusicDetail({ contents: [shelf, shelf] }, item).tracks).toEqual([]);
+    expect(parseYouTubeMusicDetail({ contents: [
+      { musicPlaylistShelfRenderer: { contents: [] } }, { musicShelfRenderer: { contents: [suggested] } },
+    ] }, item).tracks).toEqual([]);
+    expect(parseYouTubeMusicDetail([first, second], item).tracks.map(track => track.id)).toEqual(expected);
   });
   it('routes search, album detail and audio through the native transport', async () => {
     const request = vi.fn(async (operation: string) => operation === 'audio'

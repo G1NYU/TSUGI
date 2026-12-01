@@ -245,8 +245,29 @@ export function parseYouTubeMusicRadio(root: unknown): EclipseTrack[] {
   return tracks;
 }
 
+function parseYouTubeMusicCollection(root: unknown, id: string): EclipseSearchResults {
+  if (kind(id) !== 'playlist') return parseYouTubeMusicResults(root);
+  const shelves = nodes(obj(root).contents ?? root, 'musicPlaylistShelfRenderer', 2);
+  // Retain legacy browse layouts that do not expose an owned shelf.
+  if (!shelves.length) return parseYouTubeMusicResults(root);
+  const result: EclipseSearchResults = { tracks: [], albums: [], artists: [], playlists: [] };
+  if (shelves.length !== 1) return result;
+  const seen = new Set<string>();
+  for (const raw of arr(shelves[0].contents).slice(0, 500)) {
+    const entry = obj(raw);
+    const list = entry.musicResponsiveListItemRenderer;
+    const tile = entry.musicTwoRowItemRenderer;
+    if ((list == null) === (tile == null)) continue;
+    const { track } = decodeRow(obj(list ?? tile));
+    if (!track || seen.has(track.id)) continue;
+    seen.add(track.id);
+    result.tracks.push(track);
+  }
+  return result;
+}
+
 export function parseYouTubeMusicDetail(root: unknown, item: EclipseCatalogItem): EclipseDetail {
-  return detailFromResults(parseYouTubeMusicResults(root), item);
+  return detailFromResults(parseYouTubeMusicCollection(root, item.id), item);
 }
 
 function detailFromResults(result: EclipseSearchResults, item: EclipseCatalogItem): EclipseDetail {
@@ -324,7 +345,7 @@ export function youtubeMusicProvider(request: YouTubeMusicRequest, cache?: YouTu
     },
     async detail(item, signal, refresh) {
       if (item.type === 'track' || !browseId(item.id)) throw new Error('Invalid YouTube Music collection.');
-      const result = await metadata('browse', item.id, parseYouTubeMusicResults, hasResults, signal, refresh);
+      const result = await metadata('browse', item.id, raw => parseYouTubeMusicCollection(raw, item.id), hasResults, signal, refresh);
       return detailFromResults(result, item);
     },
     async radio(track, signal) {
