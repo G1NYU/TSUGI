@@ -1,3 +1,10 @@
+### 2026-12-01 — U2 dock gate green; collection workspace submitted
+
+- [x] [1f3e8c6](https://github.com/G1NYU/TSUGI/commit/1f3e8c6bb5cd607fd562698f84fd64526b202690) applied approved backdrop correction and listening dock/grouped queue/lyrics. [46589372967](https://github.com/G1NYU/TSUGI/actions/runs/46589372967) cumulative Windows and web/browser checks green.
+- [x] Verified actual preview ZIP 15459635567 (245 entries, CRC valid); reviewed all dock modes, narrow overlay and three native album-backdrop screenshots. Controlled fixtures include real CORS/WAV and HLS audio. U2.1 and initial U2.3–U2.5 automated gate passed, not final visual or live acceptance.
+- [ ] U2.6 candidate [4eed553](https://github.com/G1NYU/TSUGI/commit/4eed5533777fdbf1a72cc630ceb54b1cfd2ef418) + [1ffce3e](https://github.com/G1NYU/TSUGI/commit/1ffce3e4c916e4aa7ce6d1651ebacba063b59112): unified collection browsing, retain detail on playback, compact artist and album rows, source-aware library, new original artist/album/dock continuity fixture. Exact six-file diff/readback checked; full application CI and current visual acceptance pending.
+- [ ] U2.2 final fullscreen composition, U2.5 focused lyric composition, U2.7 Music accents, full U2.8/U2.9. No package or public release. Local GitHub clone DNS blocked.
+
 ### 2026-12-01 — Unslop U2 Music implementation checkpoint
 
 - [x] Maintainer validated reference-driven Music workspace and three artwork-driven fullscreen prototypes (mock playback only).
