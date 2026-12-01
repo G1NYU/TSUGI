@@ -153,7 +153,7 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
     const windowButtons = await page.locator('[data-ui="window-controls"]').boundingBox();
     if(windowButtons)assert.ok(titleStrip.x+titleStrip.width<=windowButtons.x,'shortcut group does not cover native window buttons');
     assert.ok(titleStrip.y>=4 && titleStrip.height<=36,'shortcuts clear the native resize edge');
-    for (const width of [760,440,390,375]) {
+    for (const width of [760,440,406,405,390,389,375,366,365,350]) {
       await page.setViewportSize({width,height:900});
       const narrowStrip=await toolbar.boundingBox();
       const narrowWindow=await page.locator('[data-ui="window-controls"]').boundingBox();
@@ -161,6 +161,8 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
       if(narrowWindow)assert.ok(narrowStrip.x+narrowStrip.width<=narrowWindow.x,'narrow shortcuts do not cover window controls at '+width);
       const rail=music.locator('[data-ui="tsugi-desktop-rail"]');
       const railBox=await rail.boundingBox();
+      assert.ok(narrowStrip.x>=railBox.x+railBox.width-1,'shortcuts clear the entire compact rail at '+width+': '+JSON.stringify({narrowStrip,railBox}));
+      assert.ok(await toolbar.getByRole('button').evaluateAll(nodes=>nodes.length===5&&nodes.every(node=>{const box=node.getBoundingClientRect();return node.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2));})),'all five shortcuts retain their hit targets at '+width);
       assert.ok(await rail.evaluate(node=>{
         const box=node.getBoundingClientRect();
         return node.contains(document.elementFromPoint(box.left+box.width/2,8));
@@ -168,7 +170,8 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
       const back=music.getByRole('button',{name:'Back in Music',exact:true});
       if(width>=390){
         const backBox=await back.boundingBox();
-        assert.ok(backBox&&backBox.x>=railBox.x+railBox.width-1&&backBox.x+backBox.width<=narrowStrip.x+1,'Back fits between compact rail and shortcuts at '+width);
+        assert.ok(backBox&&backBox.x>=railBox.x+railBox.width-1&&backBox.x+backBox.width<=narrowStrip.x+1,'Back fits between compact rail and shortcuts at '+width+': '+JSON.stringify({backBox,narrowStrip,railBox,narrowWindow}));
+        assert.ok(await back.evaluate(node=>{const box=node.getBoundingClientRect();return node.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2));}),'Back remains clickable at '+width);
       }else{
         assert.equal(await back.isVisible(),false,'Back uses collection breadcrumb at exceptionally narrow widths');
         await collection.getByRole('button',{name:'Back to music',exact:true}).waitFor();

@@ -1049,6 +1049,16 @@
 @media(min-width:390px) and (max-width:760px) {
   :root[data-host='desktop'] .tsugi-oto .oto-workspace-titlebar { padding-left:var(--tsugi-rail-width,58px); }
 }
+/* The reserved WebView scrollbar gutter is not part of the media-query
+   width. Keep six controls disjoint at the compact 390px boundary. */
+@media(min-width:390px) and (max-width:405px) {
+  :root[data-host='desktop'] .tsugi-oto .oto-workspace-titlebar .oto-workspace-shortcut { width:24px; }
+}
 @media(max-width:389px) {
   .oto-workspace-titlebar-left { display:none; }
+  /* With only one flex child, space-between would put shortcuts over the rail. */
+  :root[data-host='desktop'] .tsugi-oto .oto-workspace-titlebar { justify-content:flex-end; }
+}
+@media(max-width:365px) {
+  :root[data-host='desktop'] .tsugi-oto .oto-workspace-titlebar .oto-workspace-shortcut { width:24px; }
 }
