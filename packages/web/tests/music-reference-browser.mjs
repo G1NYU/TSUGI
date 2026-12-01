@@ -1,0 +1,182 @@
+// Compare the real TSUGI app with the approved HTML, not another mockup.
+// Original HTML and synthetic media only; no external music or account.
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+function tone(duration) {
+  const rate = 8000, samples = Math.ceil(rate * duration);
+  const bytes = Buffer.alloc(44 + samples * 2);
+  bytes.write('RIFF', 0); bytes.writeUInt32LE(bytes.length - 8, 4);
+  bytes.write('WAVEfmt ', 8); bytes.writeUInt32LE(16, 16);
+  bytes.writeUInt16LE(1, 20); bytes.writeUInt16LE(1, 22);
+  bytes.writeUInt32LE(rate, 24); bytes.writeUInt32LE(rate * 2, 28);
+  bytes.writeUInt16LE(2, 32); bytes.writeUInt16LE(16, 34);
+  bytes.write('data', 36); bytes.writeUInt32LE(samples * 2, 40);
+  for (let i=0;i<samples;i++) bytes.writeInt16LE(Math.round(1800*Math.sin(2*Math.PI*220*i/rate)),44+i*2);
+  return bytes;
+}
+
+export async function verifyMusicReferenceBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
+  const html = await readFile(new URL('./fixtures/music-workspace-reference.html',import.meta.url));
+  assert.equal(createHash('sha256').update(html).digest('hex'),'970a134624b991ad2e32d13aa37c2faf56595b26901082d2ff83e7bd2694e3b3','The approved source is unchanged');
+  const viewport = {width:1440,height:900};
+  const reference = await browser.newPage({viewport,locale:'en-GB'});
+  const page = await browser.newPage({viewport,locale:'en-GB'});
+  page.setDefaultTimeout(20000);
+  const metrics = {};
+  const referenceUrl = origin+'/__approved_music_reference';
+  const source = 'https://music-reference.example';
+  const mediaOrigin = 'https://music-reference-media.example';
+  const headers = {'access-control-allow-origin':'*','cache-control':'no-store'};
+  try {
+    await reference.route(referenceUrl, route=>route.fulfill({contentType:'text/html; charset=utf-8',body:html}));
+    await reference.goto(referenceUrl,{waitUntil:'load'});
+    const fixture = await reference.evaluate(()=>({
+      tracks:tracks.map((track,i)=>({...track,art:originalArts.indexOf(arts[i])})),
+      albums:releases, lyrics, artist:fixtureArtist, art:originalArts
+    }));
+    assert.equal(fixture.tracks.length,8);
+    assert.equal(fixture.albums.length,3);
+    const art = i=>mediaOrigin+'/cover-'+i+'.svg';
+    const tracksData = fixture.tracks.map((track,i)=>({id:String(i),title:track.title,artist:track.artist,album:track.album,duration:track.length,artworkURL:art(track.art)}));
+    const artist = {id:'artist',type:'artist',title:fixture.artist,artworkURL:art(0)};
+    const albums = fixture.albums.map((album,i)=>({id:'album-'+i,type:'album',title:album.name,artist:fixture.artist,year:String(album.year),artworkURL:art(album.art)}));
+    const wav = tone(tracksData[0].duration);
+    await page.addInitScript(installDesktopFixture);
+    await page.addInitScript(()=>{
+      const put=(key,value)=>localStorage.setItem(key,JSON.stringify(value));
+      put('tsugi-startup-area-v1','music');
+      put('tsugi-onboarding-complete-v1',true);
+      put('tsugi-matrix-mode-v1','off');
+      put('tsugi-desktop-player-stage-v1',{id:'default',imported:null});
+      put('tsugi-player-header-visible-v1',true);
+      put('tsugi-music-artwork-accent-v1',true);
+    });
+    await page.route('**/*',async route=>{
+      const url=new URL(route.request().url());
+      if(url.origin===source){
+        if(url.pathname==='/manifest.json')return route.fulfill({headers,json:{id:'reference.music',name:'Sample Eclipse source',version:'1',resources:['search','stream']}});
+        if(url.pathname==='/search')return route.fulfill({headers,json:{tracks:tracksData,artists:[artist],albums}});
+        if(url.pathname==='/artist/artist')return route.fulfill({headers,json:{...artist,topTracks:tracksData,albums}});
+        if(url.pathname.startsWith('/album/')){
+          const index=Number(url.pathname.slice('/album/album-'.length));
+          if(albums[index])return route.fulfill({headers,json:{...albums[index],tracks:fixture.albums[index].ids.map(i=>tracksData[i])}});
+        }
+        if(url.pathname.startsWith('/stream/'))return route.fulfill({headers,json:{url:mediaOrigin+'/tone.wav',format:'WAV'}});
+        return route.fulfill({status:404,headers});
+      }
+      if(url.origin===mediaOrigin){
+        if(url.pathname==='/tone.wav')return route.fulfill({headers,contentType:'audio/wav',body:wav});
+        const match=/^\/cover-(\d+)\.svg$/.exec(url.pathname);
+        if(match&&fixture.art[Number(match[1])]){
+          const svg=Buffer.from(fixture.art[Number(match[1])].split(',')[1],'base64').toString('utf8');
+          return route.fulfill({headers,contentType:'image/svg+xml',body:svg});
+        }
+      }
+      if(url.hostname==='lrclib.net'){
+        const lyricHeaders={...headers,'access-control-allow-headers':'Lrclib-Client','access-control-allow-methods':'GET, OPTIONS'};
+        if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:lyricHeaders});
+        const line=fixture.lyrics.map(({at,line})=>'['+String(Math.floor(at/60)).padStart(2,'0')+':'+String(at%60).padStart(2,'0')+'.00]'+line).join('\n');
+        const row={id:1,trackName:tracksData[0].title,artistName:fixture.artist,albumName:tracksData[0].album,duration:tracksData[0].duration,syncedLyrics:line};
+        return route.fulfill({headers:lyricHeaders,json:url.pathname==='/api/get'?row:[row]});
+      }
+      if(url.origin===origin)return route.continue();
+      return route.abort();
+    });
+    await page.goto(origin,{waitUntil:'domcontentloaded'});
+    const music=page.locator('[data-page="music"]');
+    await music.getByRole('button',{name:'Music sources',exact:true}).click();
+    const sources=music.getByRole('dialog',{name:'Music sources',exact:true});
+    await sources.getByRole('textbox',{name:'Eclipse addon manifest URL'}).fill(source+'/manifest.json');
+    await sources.getByRole('button',{name:'Connect',exact:true}).click();
+    await sources.waitFor({state:'hidden'});
+    await music.getByRole('textbox',{name:'Search music',exact:true}).fill(fixture.artist);
+    await music.locator('.tsugi-music-search form').getByRole('button',{name:'Search',exact:true}).click();
+    await music.getByRole('button',{name:fixture.artist,exact:false}).filter({has:music.locator('.tsugi-discovery-cover')}).first().click();
+    const collection=music.getByRole('region',{name:'Music collection',exact:true});
+    await collection.getByRole('heading',{name:fixture.artist,exact:true}).waitFor();
+    await collection.locator('.tsugi-remote-track-play').first().click();
+    const audio=page.locator('[data-ui="tsugi-audio-engine"]');
+    await page.waitForFunction(()=>{const a=document.querySelector('[data-ui="tsugi-audio-engine"]');return a&&!a.paused&&a.currentTime>.1&&!a.error});
+    const request=await audio.getAttribute('data-audio-request');
+    await music.getByRole('button',{name:'Open listening panel',exact:true}).click();
+    const dock=music.locator('[data-ui="music-listening-dock"]');
+    await dock.getByRole('button',{name:'Pause',exact:true}).click();
+    await audio.evaluate(a=>{a.currentTime=82});
+    await page.waitForFunction(()=>{const a=document.querySelector('[data-ui="tsugi-audio-engine"]');return a?.paused&&Math.abs(a.currentTime-82)<.5});
+    // Match real queue/order/favourites to the untouched reference renderer.
+    await reference.evaluate(()=>{
+      state.queueIds=tracks.map((_,i)=>i);state.queueAt=0;state.index=0;
+      state.favorites=new Set();state.favorite=false;state.mascot=false;
+      state.paused=true;state.position=82;render();
+    });
+    const readGeometry = (target,selectors)=>target.evaluate(selectors=>Object.fromEntries(Object.entries(selectors).map(([name,selector])=>{
+      const node=document.querySelector(selector);
+      if(!node)return [name,null];
+      const rect=node.getBoundingClientRect(),s=getComputedStyle(node);
+      return [name,{x:rect.x,y:rect.y,width:rect.width,height:rect.height,radius:s.borderRadius,fontSize:s.fontSize,lineHeight:s.lineHeight}];
+    })),selectors);
+    const browseSelectors = {rail:'.tsugi-desktop-rail',hero:'.tsugi-music-detail-hero',art:'.tsugi-collection-portrait',title:'.tsugi-music-detail-hero h1',play:'.oto-reference-collection-play',row:'.tsugi-music-detail-track',panel:'.tsugi-listening-dock'};
+    const approvedBrowse = {rail:'.ws-sidebar',hero:'.ws-hero',art:'.ws-hero-art',title:'.ws-hero h1',play:'.ws-action.primary',row:'.ws-track-row',panel:'.ws-panel'};
+    const capture = async (name,actualSelectors,referenceSelectors)=>{
+      await Promise.all([page.evaluate(()=>document.fonts.ready),reference.evaluate(()=>document.fonts.ready)]);
+      await page.waitForFunction(()=>Array.from(document.querySelectorAll('.tsugi-collection-portrait img,.oto-reference-cover img,img.oto-reference-cover,.tsugi-dock-cover img')).every(img=>img.complete&&img.naturalWidth>0));
+      metrics[name]={actual:await readGeometry(page,actualSelectors),approved:await readGeometry(reference,referenceSelectors)};
+      if(screenshotDir){
+        await mkdir(screenshotDir,{recursive:true});
+        await page.screenshot({path:join(screenshotDir,'music-reference-'+name+'-actual.png'),animations:'disabled'});
+        await reference.screenshot({path:join(screenshotDir,'music-reference-'+name+'-approved.png'),animations:'disabled'});
+      }
+    };
+    const closeTo=(actual,expected,tolerance,label)=>assert.ok(Number.isFinite(actual)&&Math.abs(actual-expected)<=tolerance,label+': '+actual+' vs '+expected);
+    const checkBrowse=name=>{
+      const {actual,approved}=metrics[name];
+      closeTo(actual.rail.width,approved.rail.width,1,name+' sidebar');
+      closeTo(actual.art.width,approved.art.width,1,name+' hero art');
+      closeTo(actual.panel.width,approved.panel.width,1,name+' listening panel');
+      closeTo(actual.row.height,approved.row.height,2,name+' track row');
+      closeTo(actual.play.height,approved.play.height,1,name+' primary action');
+      assert.equal(actual.play.radius,'999px',name+' pill control');
+    };
+    await dock.getByRole('button',{name:fixture.lyrics[2].line,exact:false}).waitFor();
+    await capture('artist-now',browseSelectors,approvedBrowse);
+    checkBrowse('artist-now');
+    await collection.getByRole('button',{name:fixture.albums[0].name,exact:false}).first().click();
+    await collection.getByRole('heading',{name:fixture.albums[0].name,exact:true}).waitFor();
+    await reference.evaluate(()=>{state.browseView='album';state.browseAlbum=0;render()});
+    for(const mode of ['Queue','Lyrics']){
+      await dock.getByRole('button',{name:mode,exact:true}).click();
+      if(mode==='Lyrics')await dock.getByRole('button',{name:fixture.lyrics[2].line,exact:false}).waitFor();
+      else await dock.getByRole('heading',{name:'Now playing',exact:true}).waitFor();
+      await reference.evaluate(mode=>{state.browsePanel=mode;render()},mode.toLowerCase());
+      await capture('album-'+mode.toLowerCase(),browseSelectors,approvedBrowse);
+      checkBrowse('album-'+mode.toLowerCase());
+      assert.equal(await audio.getAttribute('data-audio-request'),request,'browsing keeps the audio session');
+    }
+    await dock.getByRole('button',{name:'Now playing',exact:true}).click();
+    await dock.getByRole('button',{name:'Expand player',exact:true}).click();
+    const expanded=music.getByRole('dialog',{name:'Now playing'});
+    const actualExpanded={art:'.oto-reference-cover',title:'.oto-reference-meta .tsugi-track-title',composition:'.oto-reference-composition',header:'.oto-reference-hud'};
+    for(const [layout,label,selector] of [['default','Gallery','.gallery'],['junction','Junction','.junction'],['nocturne','Nocturne','.nocturne']]){
+      await expanded.getByRole('button',{name:label,exact:true}).click();
+      await reference.evaluate(layout=>{state.mini=false;state.mode=layout;state.panel=null;render()},layout);
+      if(layout==='junction')await expanded.getByRole('button',{name:fixture.lyrics[2].line,exact:false}).waitFor();
+      await capture(label.toLowerCase(),actualExpanded,{art:selector+' .cover',title:selector+' h1',composition:selector,header:'.bar'});
+      const {actual,approved}=metrics[label.toLowerCase()];
+      closeTo(actual.art.width,approved.art.width,2,label+' artwork width');
+      closeTo(parseFloat(actual.title.fontSize),parseFloat(approved.title.fontSize),1,label+' title size');
+      assert.equal(await expanded.locator('.tsugi-matrix').count(),0,'No visualizer in the reference state');
+      assert.equal(await audio.getAttribute('data-audio-request'),request,'layout switch keeps the audio session');
+    }
+    console.log('Approved Music reference: six paired renders and geometry checks.');
+  }finally{
+    if(screenshotDir&&Object.keys(metrics).length){
+      await mkdir(screenshotDir,{recursive:true});
+      await writeFile(join(screenshotDir,'music-reference-geometry.json'),JSON.stringify(metrics,null,2));
+    }
+    await reference.close();
+    await page.close();
+  }
+}

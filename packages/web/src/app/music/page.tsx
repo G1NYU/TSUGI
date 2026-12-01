@@ -1264,7 +1264,7 @@ export function MusicPage({
             title={t`Discover`} onClick={() => setTab('discover')}><BrushCompass /><Trans>Discover</Trans></button>
           <button type="button" aria-current={tab === 'library' && libraryView === 'overview' ? 'page' : undefined}
             title={t`Library`} onClick={() => { setLibraryView('overview'); setTab('library'); }}><BrushMusicLibrary /><Trans>Library</Trans></button>
-          <div className="oto-rail-collection-links">
+          <div className="oto-rail-collection-links" hidden={!!selectedCollection}>
             <button type="button" aria-current={tab === 'library' && libraryView === 'songs' ? 'page' : undefined} onClick={() => { setLibraryView('songs'); setTab('library'); }}><Trans>Songs</Trans></button>
             <button type="button" aria-current={tab === 'library' && libraryView === 'albums' ? 'page' : undefined} onClick={() => { setLibraryView('albums'); setTab('library'); }}><Trans>Albums</Trans></button>
           </div>

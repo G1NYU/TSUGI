@@ -11,6 +11,7 @@ import { verifyUpNextBrowser } from './up-next-browser.mjs';
 import { verifyMusicReactivityBrowser } from './music-reactivity-browser.mjs';
 import { verifyMusicArtworkBrowser } from './music-artwork-browser.mjs';
 import { verifyMusicPlayerLayoutBrowser } from './music-player-layout-browser.mjs';
+import { verifyMusicReferenceBrowser } from './music-reference-browser.mjs';
 import { verifyMusicLyricsBrowser } from './music-lyrics-browser.mjs';
 import { verifyBrushHeadingsBrowser } from './brush-headings-browser.mjs';
 import { verifyRestoreSessionBrowser } from './restore-session-browser.mjs';
@@ -2127,6 +2128,7 @@ try {
     ['verifyUpNextBrowser', () => verifyUpNextBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicArtworkBrowser', () => verifyMusicArtworkBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicPlayerLayoutBrowser', () => verifyMusicPlayerLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyMusicReferenceBrowser', () => verifyMusicReferenceBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicLyricsBrowser', () => verifyMusicLyricsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyBrushHeadingsBrowser', () => verifyBrushHeadingsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyYouTubeSessionBrowser', () => verifyYouTubeSessionBrowser({ browser, origin, installDesktopFixture, screenshotDir })],

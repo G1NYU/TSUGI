@@ -111,6 +111,7 @@ export function MusicCollection({
   const visibleTrackCount = visibleTracks.length;
   const previewTracks = current.type === 'artist' && !!detail?.albums.length && !trackFilter.trim() && visibleTracks.length > 5;
   const displayedTracks = previewTracks && !showAllTracks ? visibleTracks.slice(0, 5) : visibleTracks;
+  const collectionDuration = detail?.tracks.reduce((total, track) => total + (typeof track.duration === 'number' && Number.isFinite(track.duration) ? track.duration : 0), 0) ?? 0;
   return (
     <section ref={collectionRegion} aria-label={t`Music collection`} tabIndex={-1} data-ui="music-collection-workspace"
       onKeyDown={event => {
@@ -142,17 +143,17 @@ export function MusicCollection({
             <p className="oto-reference-collection-meta">
               {current.type !== 'artist' && (detail?.artist || current.artist) && <>{detail?.artist || current.artist} · </>}
               {current.year && <>{current.year} · </>}
-              {detail && <>{detail.tracks.length} <Trans>tracks</Trans> · </>}
               {current.type === 'artist' && !!detail?.albums.length && <>{detail.albums.length} <Trans>albums</Trans> · </>}
-              {source.manifest.name}
+              {detail && <>{detail.tracks.length} <Trans>tracks</Trans>{current.type === 'artist' || !collectionDuration ? ' · ' : ' · '+Math.floor(collectionDuration/60)+':'+String(Math.floor(collectionDuration%60)).padStart(2,'0')}</>}
+              {(current.type === 'artist' || !detail || !collectionDuration) && source.manifest.name}
             </p>
             {detail && detail.tracks.length > 0 && <div className="tsugi-collection-actions oto-reference-collection-actions">
               <button type="button" onClick={() => onPlay(source, detail.tracks, 0)}
                 className="oto-reference-collection-play" aria-label={t`Play all`}><BiPlay aria-hidden/><Trans>Play</Trans></button>
               <button type="button" className="oto-reference-collection-shuffle" onClick={()=>{const tracks=[...detail.tracks];for(let i=tracks.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[tracks[i],tracks[j]]=[tracks[j],tracks[i]];}onPlay(source,tracks,0);}}><BrushShuffle aria-hidden/><Trans>Shuffle</Trans></button>
+              {current.type !== 'track' && <button type="button" className="oto-reference-collection-icon tsugi-save-track" title={collectionSaved?t`Saved to library`:t`Save collection to library`} aria-label={collectionSaved?t`Saved to library`:t`Save collection to library`} disabled={collectionSaved} aria-pressed={collectionSaved} onClick={()=>setSaveNotice(saving.onSaveCollection(source,current,detail.title||current.title,detail.tracks)?t`Collection saved to your library.`:t`Could not save this collection. Check storage and library limits.`)}><BrushHeart aria-hidden fill={collectionSaved?'currentColor':'none'}/></button>}
               <button type="button" className="oto-reference-collection-icon" title={t`Add to queue`} aria-label={t`Add to queue`} onClick={()=>saving.onQueue(source,detail.tracks,'append')}><BrushPlus aria-hidden/></button>
               <button type="button" className="oto-reference-collection-icon" title={t`Play next`} aria-label={t`Play next`} onClick={()=>saving.onQueue(source,detail.tracks,'next')}><BrushNext aria-hidden/></button>
-              {current.type !== 'track' && <button type="button" className="oto-reference-collection-icon tsugi-save-track" title={collectionSaved?t`Saved to library`:t`Save collection to library`} aria-label={collectionSaved?t`Saved to library`:t`Save collection to library`} disabled={collectionSaved} aria-pressed={collectionSaved} onClick={()=>setSaveNotice(saving.onSaveCollection(source,current,detail.title||current.title,detail.tracks)?t`Collection saved to your library.`:t`Could not save this collection. Check storage and library limits.`)}><BrushHeart aria-hidden fill={collectionSaved?'currentColor':'none'}/></button>}
             </div>}
           </div>
         </header>
@@ -183,8 +184,9 @@ export function MusicCollection({
                 <span className="tsugi-hub-remote-artist truncate" title={track.artist}>{track.artist || '—'}</span><span className="tsugi-hub-remote-album truncate" title={track.album}>{track.album || (current.type === 'album' ? current.title : '—')}</span>
                 <span className="tsugi-track-duration">{typeof track.duration==='number'?Math.floor(track.duration/60)+':'+String(Math.floor(track.duration%60)).padStart(2,'0'):'—'}</span>
               </button></QueueTrackContext>
-              <div className="tsugi-collection-queue-tools"><QueueTrackMenu onQueue={mode=>saving.onQueue(source,[track],mode)}/>
-              <button type="button" className="tsugi-icon-action tsugi-save-track" aria-label={t`Save track to library`} aria-pressed={saving.isTrackSaved(source,track)} title={saving.isTrackSaved(source,track)?t`Remove from saved tracks`:t`Save track to library`} onClick={()=>setSaveNotice(saving.onToggleTrack(source,track)?t`Saved tracks updated.`:t`Could not update saved tracks. Check storage and library limits.`)}>{saving.isTrackSaved(source,track)?<FiCheck aria-hidden/>:<FiPlus aria-hidden/>}</button></div>
+              <div className="tsugi-collection-queue-tools">
+              <button type="button" className="tsugi-icon-action tsugi-save-track" aria-label={t`Save track to library`} aria-pressed={saving.isTrackSaved(source,track)} title={saving.isTrackSaved(source,track)?t`Remove from saved tracks`:t`Save track to library`} onClick={()=>setSaveNotice(saving.onToggleTrack(source,track)?t`Saved tracks updated.`:t`Could not update saved tracks. Check storage and library limits.`)}><BrushHeart aria-hidden fill={saving.isTrackSaved(source,track)?'currentColor':'none'}/></button>
+              <QueueTrackMenu onQueue={mode=>saving.onQueue(source,[track],mode)}/></div>
               </div>
             ))}
             </div>
