@@ -91,6 +91,17 @@ async function assertRailGeometry(page, scope, area) {
   assert.ok(await rail.evaluate(node=>{const s=getComputedStyle(node),p=getComputedStyle(node,'::before'),b=node.getBoundingClientRect();return s.borderRadius==='0px'&&p.content==='none'&&(innerWidth<=760?b.width<=60:b.width>220);}),`${area}: a single square edge-to-edge sidebar and responsive rail width`);
   assert.ok(geometry.bottom <= geometry.height + 1, `${area}: rail remains within the viewport`);
 
+  assert.equal(await rail.evaluate(node=>getComputedStyle(node).borderInlineEndWidth),'1px',area+': shared vertical break line');
+  const strip = scope.locator('[data-ui="tsugi-workspace-titlebar"],[data-ui="music-workspace-topbar"]');
+  await strip.waitFor({state:'visible'});
+  assert.ok(await strip.evaluate(node=>{
+    const rect=node.getBoundingClientRect(), style=getComputedStyle(node);
+    const shortcuts=node.querySelector('.tsugi-workspace-shortcuts');
+    const native=document.querySelector('[data-ui="window-controls"]')?.getBoundingClientRect();
+    const tools=shortcuts?.getBoundingClientRect();
+    return rect.y===0&&Math.abs(rect.height-36)<=1&&style.boxShadow!=='none'&&style.pointerEvents==='none'&&tools&&(!native||tools.right<=native.left+1);
+  }),area+': shared title-strip line, drag area and native control clearance');
+
   const local = rail.locator('.tsugi-rail-local > button:not([data-rail-primary]):visible,.tsugi-rail-footer > button:visible');
   assert.ok(await local.evaluateAll(nodes=>nodes.length>0&&nodes.every(node=>{
     const s=getComputedStyle(node);
@@ -197,6 +208,12 @@ async function verifySharedPaletteBrowser(page, screenshotDir) {
     await page.waitForFunction(({ theme, accent }) => document.documentElement.dataset.tsugiTheme === theme && document.documentElement.dataset.tsugiAccent === accent, { theme, accent });
     assert.equal(await paletteButton.getAttribute('aria-pressed'), 'true');
     assert.equal(await accentButton.getAttribute('aria-pressed'), 'true');
+    assert.ok(await paletteButton.evaluate(node=>{
+      const swatch=node.querySelector('.tsugi-global-swatch');
+      const dots=Array.from(swatch.querySelectorAll('i'),i=>({rect:i.getBoundingClientRect(),radius:getComputedStyle(i).borderRadius}));
+      return dots.length===2&&dots.every(d=>d.radius==='50%'&&d.rect.width===15)&&dots[1].rect.left<dots[0].rect.right;
+    }),theme+': compact overlapping circle palette');
+    assert.ok(await accentButton.evaluate(node=>parseFloat(getComputedStyle(node).borderRadius)>=100),theme+': rounded accent selector');
     const actual = await settings.evaluate(node => {
       const root = getComputedStyle(document.documentElement), dialog = getComputedStyle(node);
       return { canvas: root.getPropertyValue('--tsugi-canvas').trim().toLowerCase(), accent: root.getPropertyValue('--tsugi-accent').trim().toLowerCase(), background: dialog.backgroundColor, family: dialog.fontFamily };
@@ -281,6 +298,7 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     await rail.getByRole('button', { name: 'Books', exact: true }).click();
     const books = page.locator('[data-page="books"]');
     await books.locator('.tsugi-reading-list-header').waitFor();
+    await books.locator('[data-ui="tsugi-workspace-titlebar"]').waitFor({state:'visible'});
     await assertUnframedGroups(books.locator('.tsugi-reading-list-header'), 'Books library controls');
     await assertPrimarySearchLine(books.locator('[data-rail-primary="search"]'), 'Books');
     await books.getByRole('button', { name: 'Manga', exact: true }).click();
@@ -344,6 +362,10 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
       return innerWidth>900?Math.abs(metrics.top-save.top)<=1&&note.bottom<=metrics.top:save.top>=metrics.bottom;
     }),'Vault Save to aligns with metrics at wide widths, stacks at compact widths');
     await assertVaultBaseline();
+    await vault.getByRole('button',{name:'Open app settings',exact:true}).click();
+    await settings.waitFor({state:'visible'});
+    await settings.getByRole('button',{name:'Close',exact:true}).click();
+    await settings.waitFor({state:'hidden'});
     for (const [width, height] of [[2048, 1124], [1440, 900], [390, 844]]) {
       await page.setViewportSize({ width, height });
       await assertVaultHeading(page);

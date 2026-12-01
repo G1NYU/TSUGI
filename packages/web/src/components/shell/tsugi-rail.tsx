@@ -59,7 +59,6 @@ export function TsugiRail({ area, disabled = false, children, utilities, footer,
   </aside>
     {titleStrip && area !== 'music' && area !== 'home' && <div data-ui="tsugi-workspace-titlebar" className="tsugi-workspace-titlebar">
       <div className="tsugi-workspace-titlebar-left">
-        <button type="button" className="tsugi-workspace-shortcut" disabled={disabled} title={allMedia} aria-label={t`Back to all media`} onClick={actions.openWelcome}><TsugiIcon name="left" /></button>
         <span><Trans>TSUGI · {workspaceTitle ?? sectionLabel}</Trans></span>
       </div>
       <nav className="tsugi-workspace-shortcuts" aria-label={t`Workspace shortcuts`}>

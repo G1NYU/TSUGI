@@ -4,6 +4,31 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
+// Compare compositor output, not merely image decoding and computed opacity.
+async function assertPaintedProjection(page, image, label) {
+  await image.waitFor({state:'visible'});
+  await image.evaluate(img=>img.decode());
+  const shown = await page.screenshot({animations:'disabled',scale:'css'});
+  const old = await image.evaluate(img=>{const before=img.style.visibility;img.style.visibility='hidden';return before;});
+  let hidden;
+  try { hidden = await page.screenshot({animations:'disabled',scale:'css'}); }
+  finally { await image.evaluate((img,before)=>{img.style.visibility=before;},old); }
+  const changed = await page.evaluate(async ([a,b])=>{
+    const sample=async encoded=>{
+      const img=new Image();img.src='data:image/png;base64,'+encoded;await img.decode();
+      const canvas=document.createElement('canvas');canvas.width=128;canvas.height=72;
+      const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0,128,72);
+      return ctx.getImageData(0,0,128,72).data;
+    };
+    const [left,right]=await Promise.all([sample(a),sample(b)]);
+    let count=0;
+    for(let i=0;i<left.length;i+=4) if(Math.abs(left[i]-right[i])+Math.abs(left[i+1]-right[i+1])+Math.abs(left[i+2]-right[i+2])>=8)count++;
+    return count/(128*72);
+  },[shown.toString('base64'),hidden.toString('base64')]);
+  assert.ok(changed>.15,label+': projection visibly changes at least 15% of window pixels, got '+changed);
+  console.log('PASS: painted album projection',label,changed.toFixed(3));
+}
+
 function originalTone() {
   const rate = 8000, samples = rate * 120;
   const wav = Buffer.alloc(44 + samples * 2);
@@ -136,11 +161,16 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       const art = document.querySelector('[data-ui="music-workspace-backdrop"] img');
       return art && art.complete && art.naturalWidth > 0;
     });
+    const transparency = await page.context().newCDPSession(page);
+    await transparency.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-transparency',value:'reduce'}]});
+    assert.ok(await page.evaluate(()=>matchMedia('(prefers-reduced-transparency: reduce)').matches),'Windows reduced-transparency case is emulated');
+    await assertPaintedProjection(page,music.locator('[data-ui="music-workspace-backdrop"] img'),'artist browsing with reduced transparency');
     await capture('48-artist-listening-workspace');
     await collection.getByRole('button', { name: /Original Collection Album/ }).click();
     await collection.getByRole('heading', { name: 'Original Collection Album', exact: true }).waitFor();
     await collection.getByRole('button', { name: 'Play all', exact: true }).waitFor();
     assert.equal(await collection.locator('.tsugi-remote-track-play[aria-current="true"]').count(), 1);
+    await assertPaintedProjection(page,music.locator('[data-ui="music-workspace-backdrop"] img'),'album browsing with reduced transparency');
     await capture('48-album-now-1440x900');
     for (const mode of ['Queue','Lyrics']) {
       const position = await collectionAudio.evaluate(media=>media.currentTime);
@@ -238,6 +268,16 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
     const accentSettings=expanded.getByRole('dialog',{name:'Player settings',exact:true});
     const artworkToggle=accentSettings.getByRole('checkbox',{name:/Artwork accent/});
+    const waveToggle=accentSettings.getByRole('checkbox',{name:/Reactive seek bar/});
+    if(!await waveToggle.isChecked())await waveToggle.check();
+    await accentSettings.getByRole('button',{name:'Close',exact:true}).click();
+    await page.waitForFunction(()=>{const path=document.querySelector('.oto-reference-stage [data-ui="seek-wave"]');return path&&path.getAttribute('d')!=='M0 6 L1000 6';});
+    await expanded.getByRole('button',{name:'Pause',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('.oto-reference-stage [data-ui="seek-wave"]')?.getAttribute('d')==='M0 6 L1000 6');
+    await expanded.getByRole('button',{name:'Play',exact:true}).click();
+    await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
+    await accentSettings.waitFor();
+    assert.ok(await accentSettings.evaluate(node=>node.getBoundingClientRect().top>=35),'settings scrolling area clears native window buttons');
     assert.equal(await artworkToggle.isChecked(),false,'artwork accents are opt-in');
     await artworkToggle.check();
     await accentSettings.getByRole('button',{name:'Close',exact:true}).click();
@@ -304,6 +344,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         const style = getComputedStyle(panel), rect = panel.getBoundingClientRect();
         return style.position === 'fixed' && style.pointerEvents === 'none' && panel.getAttribute('aria-hidden') === 'true' && Number(getComputedStyle(img).opacity) > 0 && getComputedStyle(img).filter.includes('blur(') && rect.width >= innerWidth - 9 && rect.height >= innerHeight - 1;
       }), `${layout}: decoded full-window artwork is visible and cannot intercept controls`);
+      await assertPaintedProjection(page,backdrop.locator('img'),layout+' with reduced transparency');
       assert.ok(await activeAudio.evaluate((media, expected) => media === document.querySelector('[data-ui="tsugi-audio-engine"]') && media.dataset.audioRequest === expected.request && !media.paused && media.currentTime + .25 >= expected.position, { request:audioRequest, position:positionBefore }), `${layout}: changing presentation keeps the same playing Eclipse session and position`);
       const box = await geometry();
       const title = await titleSpacing();
@@ -333,6 +374,8 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       await capture('50-player-'+layout+'-2048');
       console.log('REFERENCE PLAYER GEOMETRY',layout,JSON.stringify({...box,title}));
     }
+    await transparency.send('Emulation.setEmulatedMedia',{features:[]});
+    await transparency.detach();
     for (const [width,height] of [[1440,900],[1440,680],[440,900]]) {
       await page.setViewportSize({width,height});
       for (const layout of ['default','junction','nocturne']) {

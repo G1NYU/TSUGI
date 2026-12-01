@@ -134,6 +134,7 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     await sidebar().locator('[data-name="home"]').hover();
     assert.ok(['transparent', 'rgba(0, 0, 0, 0)'].includes(await sidebar().locator('[data-name="home"]').evaluate(el => getComputedStyle(el).backgroundColor)), 'Movie navigation hover stays unboxed');
     await noHorizontalOverflow('Connected Movies home');
+    assert.equal(await page.locator('[data-ui="tsugi-workspace-titlebar"]').isVisible(),false,'full-bleed Movies hero is exempt from workspace title strip');
     await capture('40-movies-home-restored-sidebar');
     console.log('PASS: connected Movies home shares the desktop rail, retains original navigation order and aligns hero/catalog gutters.');
 
@@ -146,6 +147,9 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
 
     await sidebar().locator('[data-name="settings"]').click();
     await settingsPage().locator('[data-ui="settings-layout"]').waitFor();
+    const workspaceStrip=page.locator('[data-ui="tsugi-workspace-titlebar"]');
+    await workspaceStrip.waitFor({state:'visible'});
+    await workspaceStrip.getByRole('button',{name:'Open workspace settings',exact:true}).click();
     await settingsPage().locator('[data-ui="settings-tab"][data-name="playback"]').click();
     const playback=settingsPage().locator('[data-ui="settings-panel"][data-name="playback"]');
     const firstVersion=playback.getByRole('switch',{name:'Auto-play the first version',exact:true});

@@ -3611,10 +3611,10 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 
 /* Server routes with art extending to the native window edge must retain
    that edge-to-edge presentation; normal inset artwork stays in the shell. */
-:root[data-host='desktop'] .tsugi-video-shell:has([data-ui='hero'][data-nav-top]) .tsugi-workspace-titlebar {
+:root[data-host='desktop'] .tsugi-video-shell:has([data-ui='hero']:is([data-nav-top],[data-follow]):not([inert] *,[hidden] *)) .tsugi-workspace-titlebar {
   display:none;
 }
-:root[data-host='desktop'] .tsugi-video-shell:has([data-ui='hero'][data-nav-top]) .tsugi-desktop-rail {
+:root[data-host='desktop'] .tsugi-video-shell:has([data-ui='hero']:is([data-nav-top],[data-follow]):not([inert] *,[hidden] *)) .tsugi-desktop-rail {
   border-inline-end:0;
 }
 @media(prefers-reduced-transparency:reduce) {
