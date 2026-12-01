@@ -1011,61 +1011,19 @@
   width:14px; height:14px;
 }
 
-/* Approved Music HTML's 32px title-strip shortcuts, not a second toolbar row.
-   Retain the native 36px desktop strip and its real Windows resize/buttons. */
-.oto-workspace-titlebar { display:none; }
-:root[data-host='desktop'] .tsugi-oto .oto-workspace-titlebar {
-  position:fixed; z-index:40; inset:0 0 auto; height:var(--tsugi-window-strip,36px);
-  display:flex; align-items:center; justify-content:space-between; gap:8px;
-  padding:4px 156px 0 16px; min-width:0; pointer-events:none;
-  background:color-mix(in srgb,var(--tsugi-canvas) 84%,transparent);
-  box-shadow:inset 0 -1px 0 var(--oto-reference-divider);
+/* The shared workspace strip is defined once in styles.css. Keep the artwork
+   projection and slider refinements local to Music. */
+:root[data-host='desktop'] .tsugi-oto .oto-mini-player .tsugi-dot-seeker[data-seek-motion='on'] .tsugi-dot-played {
+  height:12px; top:50%; transform:translateY(-50%); background:none;
 }
-:root[data-host='desktop'][data-platform='macos'] .tsugi-oto .oto-workspace-titlebar { padding-right:12px; padding-left:84px; }
-.oto-workspace-titlebar-left,.oto-workspace-shortcuts {
-  display:flex; align-items:center; gap:4px; min-width:0;
+@media(prefers-reduced-motion:reduce) {
+  :root[data-host='desktop'] .tsugi-oto .oto-mini-player .tsugi-dot-seeker[data-seek-motion='on'] .tsugi-dot-played { height:2px; background:currentColor; }
 }
-.oto-workspace-shortcuts { flex:none; }
-.oto-workspace-titlebar-left > span {
-  color:var(--oto-reference-secondary,var(--tsugi-muted)); font-size:11px; line-height:1;
-  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding-inline-start:8px;
+:root[data-host='desktop'] :is(.oto-player,.oto-workspace-player-settings) .tsugi-settings-sheet {
+  margin-block-start:var(--tsugi-window-strip,36px);
+  height:calc(100% - var(--tsugi-window-strip,36px)); padding-block-start:20px;
 }
-:root[data-host='desktop'] .tsugi-oto .oto-workspace-titlebar .oto-workspace-shortcut {
-  display:grid; place-items:center; flex:none; pointer-events:auto;
-  width:32px; height:32px; min-width:0; min-height:0; padding:0;
-  border:0; border-radius:6px; background:transparent; color:var(--tsugi-muted);
-}
-:root[data-host='desktop'] .tsugi-oto .oto-workspace-shortcut > svg { width:16px; height:16px; }
-:root[data-host='desktop'] .tsugi-oto .oto-workspace-titlebar .oto-workspace-shortcut:is([aria-pressed='true'],[aria-expanded='true']) {
-  color:var(--tsugi-accent);
-}
-:root[data-host='desktop'] .tsugi-oto .oto-workspace-titlebar .oto-workspace-shortcut:not(:disabled):hover { background:color-mix(in srgb,var(--tsugi-ink) 8%,transparent); color:var(--tsugi-ink); }
-:root[data-host='desktop'] .tsugi-oto .oto-workspace-titlebar .oto-workspace-shortcut:focus-visible { outline:2px solid var(--tsugi-focus,var(--tsugi-accent)); outline-offset:-2px; }
-:root[data-host='desktop'] .tsugi-oto .oto-workspace-titlebar .oto-workspace-shortcut:disabled { opacity:.35; cursor:default; }
-@media(max-width:540px) {
-  :root[data-host='desktop'] .tsugi-oto .oto-workspace-titlebar { padding-right:152px; padding-left:8px; gap:4px; }
-  .oto-workspace-titlebar-left > span { display:none; }
-  .oto-workspace-shortcuts { gap:2px; }
-  :root[data-host='desktop'] .tsugi-oto .oto-workspace-titlebar .oto-workspace-shortcut { width:28px; }
-}
-/* Keep the compact rail's top edge clear for its shared drag/hit-test
-   contract. The original Back control stays at the start of the strip on
-   desktop; on compact windows move it immediately beyond the 58px rail.
-   Below the width needed for all five shortcuts plus Back and native controls,
-   collection breadcrumb navigation remains available. */
-@media(min-width:390px) and (max-width:760px) {
-  :root[data-host='desktop'] .tsugi-oto .oto-workspace-titlebar { padding-left:var(--tsugi-rail-width,58px); }
-}
-/* The reserved WebView scrollbar gutter is not part of the media-query
-   width. Keep six controls disjoint at the compact 390px boundary. */
-@media(min-width:390px) and (max-width:405px) {
-  :root[data-host='desktop'] .tsugi-oto .oto-workspace-titlebar .oto-workspace-shortcut { width:24px; }
-}
-@media(max-width:389px) {
-  .oto-workspace-titlebar-left { display:none; }
-  /* With only one flex child, space-between would put shortcuts over the rail. */
-  :root[data-host='desktop'] .tsugi-oto .oto-workspace-titlebar { justify-content:flex-end; }
-}
-@media(max-width:365px) {
-  :root[data-host='desktop'] .tsugi-oto .oto-workspace-titlebar .oto-workspace-shortcut { width:24px; }
+@media(prefers-reduced-transparency:reduce) {
+  :root[data-host='desktop'] .tsugi-oto .oto-mini-player.tsugi-mini-player,
+  :root[data-host='desktop'] .tsugi-oto .tsugi-listening-dock { background:var(--tsugi-canvas); }
 }

@@ -318,17 +318,17 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
   // Reference workspace shortcuts live in the existing desktop drag strip.
   // Distinct accessible labels preserve the existing mini/dock control entry points.
   const workspaceToolbar = p.visible !== false && dockAvailable && !p.expanded && (
-    <header data-ui="music-workspace-topbar" className="oto-workspace-titlebar">
-      <div className="oto-workspace-titlebar-left">
-        {onBack && <button type="button" className="oto-workspace-shortcut" aria-label={t`Back in Music`} title={t`Back`} onClick={onBack}><BrushLeft aria-hidden /></button>}
+    <header data-ui="music-workspace-topbar" className="oto-workspace-titlebar tsugi-workspace-titlebar">
+      <div className="oto-workspace-titlebar-left tsugi-workspace-titlebar-left">
+        {onBack && <button type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" aria-label={t`Back in Music`} title={t`Back`} onClick={onBack}><BrushLeft aria-hidden /></button>}
         <span><Trans>TSUGI · Music</Trans></span>
       </div>
-      <nav className="oto-workspace-shortcuts" aria-label={t`Music player shortcuts`}>
-        <button ref={toolbarDockTrigger} type="button" className="oto-workspace-shortcut" title={t`Toggle listening panel`} aria-label={t`Toggle listening panel`} aria-expanded={dockVisible} disabled={!p.track} onClick={() => changeDock(dockVisible ? 'closed' : 'now')}><TsugiIcon name="panel" /></button>
-        <button type="button" className="oto-workspace-shortcut" title={t`Show lyrics`} aria-label={t`Show lyrics`} aria-pressed={dockVisible && dockMode === 'lyrics'} disabled={!p.track} onClick={() => changeDock(dockVisible && dockMode === 'lyrics' ? 'closed' : 'lyrics')}><BrushLyrics aria-hidden /></button>
-        <button type="button" className="oto-workspace-shortcut" title={t`Show queue`} aria-label={t`Show queue`} aria-pressed={dockVisible && dockMode === 'queue'} disabled={!p.track} onClick={() => changeDock(dockVisible && dockMode === 'queue' ? 'closed' : 'queue')}><TsugiIcon name="queue" /></button>
-        <button type="button" className="oto-workspace-shortcut" title={t`Expand player`} aria-label={t`Expand full player`} disabled={!p.track} onClick={() => p.onExpanded(true)}><TsugiIcon name="up" /></button>
-        <button ref={toolbarSettingsTrigger} type="button" className="oto-workspace-shortcut" title={t`Player settings`} aria-label={t`Open player settings`} aria-haspopup="dialog" aria-expanded={settingsOpen} onClick={() => setSettingsOpen(true)}><BrushSettings aria-hidden /></button>
+      <nav className="oto-workspace-shortcuts tsugi-workspace-shortcuts" aria-label={t`Music player shortcuts`}>
+        <button ref={toolbarDockTrigger} type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" title={t`Toggle listening panel`} aria-label={t`Toggle listening panel`} aria-expanded={dockVisible} disabled={!p.track} onClick={() => changeDock(dockVisible ? 'closed' : 'now')}><TsugiIcon name="panel" /></button>
+        <button type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" title={t`Show lyrics`} aria-label={t`Show lyrics`} aria-pressed={dockVisible && dockMode === 'lyrics'} disabled={!p.track} onClick={() => changeDock(dockVisible && dockMode === 'lyrics' ? 'closed' : 'lyrics')}><BrushLyrics aria-hidden /></button>
+        <button type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" title={t`Show queue`} aria-label={t`Show queue`} aria-pressed={dockVisible && dockMode === 'queue'} disabled={!p.track} onClick={() => changeDock(dockVisible && dockMode === 'queue' ? 'closed' : 'queue')}><TsugiIcon name="queue" /></button>
+        <button type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" title={t`Expand player`} aria-label={t`Expand full player`} disabled={!p.track} onClick={() => p.onExpanded(true)}><TsugiIcon name="up" /></button>
+        <button ref={toolbarSettingsTrigger} type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" title={t`Player settings`} aria-label={t`Open player settings`} aria-haspopup="dialog" aria-expanded={settingsOpen} onClick={() => setSettingsOpen(true)}><BrushSettings aria-hidden /></button>
       </nav>
     </header>
   );
@@ -356,7 +356,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
               onImport={(event) => { void importLayout(event); }} />
   );
   const track = p.track;
-  if (!track) return <>{workspaceToolbar}{p.visible !== false && p.queue.length > 0 && <section aria-label={t`Music player`} className="tsugi-mini-player oto-mini-player fixed inset-x-0 bottom-0 z-30" style={{backgroundColor:palette.surface,borderColor:palette.border}}>
+  if (!track) return <>{workspaceToolbar}{p.visible !== false && p.queue.length > 0 && <section aria-label={t`Music player`} className="tsugi-mini-player oto-mini-player fixed inset-x-0 bottom-0 z-30">
     <div className="tsugi-idle-queue">
       <button type="button" className="tsugi-read-action" onClick={()=>p.onQueue(0)}><BiPlay aria-hidden/><Trans>Play queue</Trans></button>
       <details className="tsugi-mini-queue" data-ui="mini-queue">
@@ -370,8 +370,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
       {workspaceToolbar}
       {!p.expanded && settingsOpen && p.visible !== false && dockAvailable && <div className="oto-workspace-player-settings">{playerSettings}</div>}
       {!p.expanded && !dockNow && <section ref={motionRoot} aria-label={t`Music player`}
-        className="tsugi-mini-player oto-mini-player fixed inset-x-0 bottom-0 z-30"
-        style={{backgroundColor: palette.surface, borderColor: palette.border}}>
+        className="tsugi-mini-player oto-mini-player fixed inset-x-0 bottom-0 z-30">
         <div className="tsugi-mini-player-grid">
           <button type="button" onClick={() => p.onExpanded(true)}
             className="tsugi-mini-track flex min-w-0 items-center gap-3 text-left focus-visible:outline focus-visible:outline-2">

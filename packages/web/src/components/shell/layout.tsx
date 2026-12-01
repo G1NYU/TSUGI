@@ -357,7 +357,7 @@ export function WebLayout() {
                     open={named}
                   />
                 ) : desktopArea && nav === 'sidebar' ? (
-                  <TsugiRail area="video" className="tsugi-server-rail" utilities={<><nav className="tsugi-rail-local" aria-label={t`Movie tools`}>{movieItems.filter(item=>item.id==='party').map(renderRailItem)}{renderRailItem(settingsItem)}</nav><HistoryButtons/></>} footer={
+                  <TsugiRail area="video" workspaceSettings={{ label: t`Open workspace settings`, open: () => navigate(to.settings()) }} className="tsugi-server-rail" utilities={<><nav className="tsugi-rail-local" aria-label={t`Movie tools`}>{movieItems.filter(item=>item.id==='party').map(renderRailItem)}{renderRailItem(settingsItem)}</nav><HistoryButtons/></>} footer={
                     <button type="button" data-name="account" aria-label={you.name} title={you.name} onClick={you.onClick}>
                       <YouIcon /><span className="min-w-0 truncate">{user.Name ?? you.name}</span>
                     </button>

@@ -820,7 +820,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
         <button type="button" className="tsugi-read-action tsugi-series-primary tsugi-watch-chooser-continue" disabled={busy||hubChoice==='aio'&&!openServer} onClick={()=>confirmHub(hubChoice)}><Trans>Continue</Trans><FiArrowRight aria-hidden/></button>
       </footer>
     </section>}
-    {workspace&&onPlay&&!hubChooser&&<TsugiRail area="video" disabled={busy} className="tsugi-watch-shared-rail"
+    {workspace&&onPlay&&!hubChooser&&<TsugiRail area="video" disabled={busy} workspaceTitle={pane === 'anime' ? t`Anime Hub` : undefined} workspaceSettings={{ label: t`Open workspace settings`, open: () => void selectPane('addons') }} className="tsugi-watch-shared-rail"
       utilities={<nav className="tsugi-watch-nav tsugi-rail-local tsugi-watch-rail-actions" data-ui="watch-rail-actions">
         <button type="button" className="tsugi-watch-nav-item" title={t`Streaming hubs`} aria-label={t`Streaming hubs`} disabled={busy} onClick={()=>void selectPane('hubs')}><RailGlyph name="grid"/><span><Trans>Streaming hubs</Trans></span></button>
         <button type="button" className="tsugi-watch-nav-item" title={t`Settings`} aria-label={t`Settings`} aria-current={inSettings?'page':undefined} aria-pressed={inSettings} disabled={busy} onClick={()=>void selectPane('addons')}><RailGlyph name="settings"/><span><Trans>Settings</Trans></span></button>
