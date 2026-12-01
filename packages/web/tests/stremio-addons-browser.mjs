@@ -426,24 +426,30 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     }
     async function assertRenderedArtwork(card){
       await card.scrollIntoViewIfNeeded();
-      // Artwork may paint a decoded ImageBitmap on a canvas before its
-      // resized image is encoded. Test actual pixels, not the DOM tag.
-      const handle=await card.elementHandle();
-      try{
-        await page.waitForFunction(async node=>{
+      // A PosterCard can switch from its canvas to a resized image.
+      // Await each boolean explicitly: async waitForFunction predicates
+      // can pass on a truthy Promise even when it resolves to false.
+      const deadline=Date.now()+30_000;
+      do{
+        const painted=await card.evaluate(async node=>{
+          const visible=el=>{const bounds=el.getBoundingClientRect(),style=getComputedStyle(el);return el.isConnected&&bounds.width>0&&bounds.height>0&&style.visibility!=='hidden'&&Number(style.opacity)>=.95;};
           for(const el of node.querySelectorAll('img[src]:not([src=""]),canvas[data-ui="artwork"]')){
-            const bounds=el.getBoundingClientRect(),style=getComputedStyle(el);
-            if(!bounds.width||!bounds.height||style.visibility==='hidden'||Number(style.opacity)<.95)continue;
+            if(!visible(el))continue;
             if(el instanceof HTMLImageElement){
-              if(el.complete&&el.naturalWidth>0&&el.naturalHeight>0){try{await el.decode();return true;}catch{}}
+              const src=el.currentSrc;
+              if(!src||!el.complete||!el.naturalWidth||!el.naturalHeight)continue;
+              try{await el.decode();if(el.currentSrc===src&&visible(el)&&el.complete&&el.naturalWidth>0&&el.naturalHeight>0)return true;}catch{}
             }else if(el instanceof HTMLCanvasElement&&el.width>0&&el.height>0){
               const ctx=el.getContext('2d');
               if(ctx&&[.25,.5,.75].some(f=>ctx.getImageData(Math.floor((el.width-1)*f),Math.floor((el.height-1)*f),1,1).data[3]>0))return true;
             }
           }
           return false;
-        },handle);
-      }finally{await handle.dispose();}
+        });
+        if(painted)return;
+        await page.waitForTimeout(50);
+      }while(Date.now()<deadline);
+      assert.fail('Expected visible decoded or painted artwork: '+card);
     }
     const discoveryPoster='https://cdn.myanimelist.net/images/anime/1/90004.jpg';
     const missingDiscoveryPoster='https://cdn.myanimelist.net/images/anime/1/90004l.webp';
@@ -1046,7 +1052,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     assert.equal(await board.locator('[data-ui="watch-catalogue-shelf"]').count(),0);
     assert.equal(await board.locator('[data-ui="watch-continue-shelf"]').count(),0);
     assert.equal(await discovery.getByRole('button',{name:'Unmapped series',exact:true}).count(),0);
-    await assertArtwork(feeds.first().getByRole('button',{name:'Family Guy',exact:true}));
+    await assertRenderedArtwork(feeds.first().getByRole('button',{name:'Family Guy',exact:true}));
     const korean=discovery.locator('[data-ui="series-discovery-category"][data-category="korean-dramas"]');
     await korean.getByRole('button',{name:'Korean drama fixture',exact:true}).waitFor();
     const drama=discovery.locator('[data-category="drama"]');
@@ -1133,7 +1139,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await filtered.getByRole('button',{name:'TVmaze drama fixture 01',exact:true}).waitFor();
     assert.equal(await filtered.getByRole('button',{name:'TVmaze drama fixture 02',exact:true}).count(),0,'status filter does not show running series in ended selection');
     await discovery.getByRole('combobox',{name:'Series status',exact:true}).selectOption('all');
-    await assertArtwork(filtered.getByRole('button',{name:'Korean drama fixture',exact:true}));
+    await assertRenderedArtwork(filtered.getByRole('button',{name:'Korean drama fixture',exact:true}));
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-redesign-genre-grid.png'),animations:'disabled'});
     await discovery.getByRole('combobox',{name:'Sort series',exact:true}).selectOption('provider');
     await genres.getByRole('button',{name:'All genres',exact:true}).click();
