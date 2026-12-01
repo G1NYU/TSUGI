@@ -1,5 +1,12 @@
 ## U — Approved Unslop redesign (2026-12-01)
 
+## 2026-12-01 — v0.1.4 release freeze
+
+- Maintainer requested a stable release and explicitly reported no hands-on testing since v0.1.3. Freeze new features; prioritize cumulative test installer, maintainer acceptance and exact immutable publication. v0.1.3 remains the current stable release (b3ae2b5, 2026-11-30); v0.1.4 tag does not yet exist.
+- Source db4aca4 [CI 46638371585](https://github.com/G1NYU/TSUGI/actions/runs/46638371585): Windows x64 native compile and 337 tests passed (20 ignored); both real pinned null-output crossfade tests passed, bundled media validation passed, web typecheck/lint/unit/build passed. Full browser gate was still running when inspected. Physical Windows installation/audio output/DPI and authorized live source acceptance remain outstanding.
+- The previous package and publisher hardcoded v0.1.3. Prepare the version-only v0.1.4 installer/build identity and exact-tag publication guard, with cumulative notes in docs/releases/v0.1.4.md. Keep the existing immutable artifact, checksum, run/commit/tag, installation/uninstall/round-trip, draft asset verification and no-overwrite checks. Do not edit the existing v0.1.3 release or its approval manifest. No public release until exact v0.1.4 candidate passes the complete CI gate and maintainer accepts the installed artifact.
+- Test checklist: upgrade from v0.1.3 and confirm library/profile/settings retained; Music browsing and three player layouts, native YouTube startup, queue/Play next and optional crossfade, pause/seek/skip; Watch stream selection/Refract, Reader/Books, Vault, settings navigation, window resize/DPI and authorized sources. Record regressions without adding features. YT5c, YT5d, YT4 and other open roadmap work deferred until after stable release.
+
 ## 2026-12-01 — YT5b first, then U6: cumulative test candidate
 
 - Maintainer explicitly changed order to YT5b before U6 and authorized development pushes. YT5b source assembled at [c35d15e](https://github.com/G1NYU/TSUGI/commit/c35d15e39eed0ebc20d492d3d47262d460f9278f); separate U6 compact fix [cd58401](https://github.com/G1NYU/TSUGI/commit/cd58401d2be498d9333bb2c4bc5fbece699c41a4). Preserve original roadmap IDs and the exact approved Music HTML.

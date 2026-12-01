@@ -36,7 +36,7 @@ jobs:
           import json, os, re
           a = json.load(open(".github/tsugi-approved-installer.json", encoding="utf-8"))
           assert set(a) == {"tag","commit","run_id","artifact_id","sha256"}
-          assert a["tag"] == "v0.1.3"
+          assert a["tag"] == "v0.1.4"
           assert re.fullmatch(r"[0-9a-f]{40}",a["commit"])
           assert re.fullmatch(r"[0-9a-f]{64}",a["sha256"])
           for key in ("run_id","artifact_id"):
@@ -91,48 +91,11 @@ jobs:
           if jq -e --arg ref "refs/tags/$RELEASE_TAG" 'any(.[]; .ref==$ref)' <<<"$tags" >/dev/null; then
             echo "Tag exists; refusing to overwrite." >&2; exit 1
           fi
-          cat > notes.md <<EOF
-          # TSUGI v0.1.3 — A more cohesive, faster workspace
-          
-          A cumulative Windows maintenance and interface update since v0.1.2.
-          
-          ## Movies & TV and Anime
-          - Redesigned Movies & TV Home, Discover, Anime Hub and the dedicated TVmaze release calendar. Independent TMDB popular movies and series, asymmetric landscape shelves, cinematic heroes, profile-local Home section customization, and ordinary installed addon catalogues retained.
-          - Faster TMDB browsing: independent native worker capacity, reused HTTP connections and short-lived profile-scoped metadata caching. Explicit Refresh still fetches fresh feeds.
-          - TMDB title opening resolves playback identities separately from optional cast, artwork and recommendations. Verified movies and the first available exact episode list become usable without waiting on slower alternate metadata; late replies preserve the selected title and episode identity.
-          - Tabbed title pages (movies open on Cast & crew, series on Episodes), compact availability, contained cast and catalogue carousels, readable stream formatter results, and refined artwork transitions.
-          - Context actions for favorites, queue and watch history, including Anime and search; explicit preferred stream-format matching with a visible fallback when unavailable.
-          - Direct AIOStreams manifest setup alongside Stremio and Nuvio; remembered streaming destination and confirmed Watch profile across launches; profile renaming, local profile pictures and separate profile switching.
-          - Bring your own poster URL template per profile, stored using Windows protected storage. Refract and existing addon/provider connections remain supported.
-          
-          ## Home, navigation and appearance
-          - Shared square desktop rail across media spaces, compact Search and Ctrl K, consistent grouped navigation and profile controls.
-          - Illustrated welcome, returning Home, personalization and streaming chooser; original supplied high-resolution moon-and-ocean Home art, softened card and banner artwork, and full-window composition.
-          - Shared illustrated Introduction and App settings, consistent action buttons, double-click confirmation of streaming destinations, automatic featured hero rotation, more readable embedded Watch settings, and alternating calendar rows. Improved compact layout and theme-aware metadata labels.
-          - Vault alignment and streamlined explicit local, batch, music and TorBox download submissions, retaining URL validation, account checks and duplicate protection.
-          
-          ## Read and Vault reliability
-          - Restored global manga search across installed sources and improved search visibility; larger featured covers with a blurred decorative backdrop.
-          - Chapter Updates distinguish genuinely discovered unread chapters from historical unread backlogs, including initial or empty catalogue baselines.
-          - Reader saves the newest reading progress and confirmed completion before releasing a chapter.
-          - AI Slop Stories: optional YouTube-only discovery of 1–10 hour visual stories, themed browsing, saved stories, viewing history and resume. Enable Show AI Slop Stories in App settings from Manga or Books. Off by default; searches start only on request, and unavailable picture-and-sound streams can be opened on YouTube.
-          - Automatic MAL/AniList chapter tracking (opt-in): explicitly review an account and existing manga match, queue verified completed chapters, show pending or blocked updates, and preserve the queue on same-account token renewal. Requires a valid user OAuth access token; live provider delivery has not yet been independently verified.
-          - Vault preserves unreadable queue snapshots rather than overwriting them, persists changes before transfer/removal, and reports retryable storage failures.
-          
-          ## Music and Discord
-          - Bounded native YouTube startup, foreground playback priority, verified next-track preparation and transient retry handling; replay only from verified prior resolution. Existing distinct music player layouts and ordinary supported Eclipse sources are retained. The optional reactive listening mascot is now a cat.
-          - Built-in TSUGI Discord Rich Presence identity for fresh preferences, without a manual application-ID field; existing opt-outs, private mode and media visibility choices remain respected.
-          
-          ## Windows
-          - Stable TSUGI taskbar and shortcut identity; current-user and all-users installation support, including Program Files and custom locations.
-          - Downloaded Nuvio repository plugin execution remains disabled pending native isolation, consent and playback integration; existing compatible Nuvio account/addon import remains available. Spotify playlist import, supporter-only Eclipse authentication and further live-provider acceptance remain on the roadmap. Actual YouTube startup timings, original-video playback across providers and remote MAL/AniList delivery have not been comprehensively verified.
-          
-          Download **Tsugi-windows-x64-setup.exe**, verify its SHA-256 against SHA256SUMS.txt, and run the installer. No ZIP extraction is required.
-          The installer is unsigned; Windows may show a warning. Personal data remains under %LOCALAPPDATA%\\TSUGI. Tested upgrades and uninstall preserve that data. Uninstall an older copy before changing installation mode or location. Existing portable folders keep separate data; retain the original and use supported backup/restore features when migrating.
-          
+          cat docs/releases/v0.1.4.md > notes.md
+          cat >> notes.md <<EOF
+
           Validation: https://github.com/$GITHUB_REPOSITORY/actions/runs/$APPROVED_RUN
           Application source: $RELEASE_COMMIT
-          License: AGPL-3.0; bundled tools retain their licenses and notices.
           EOF
           cd accepted
           gh release create "$RELEASE_TAG" Tsugi-windows-x64-setup.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$RELEASE_COMMIT" --title "TSUGI $RELEASE_TAG — Windows Installer" --notes-file ../notes.md --draft
