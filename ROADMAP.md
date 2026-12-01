@@ -1,5 +1,7 @@
 ## U — Approved Unslop redesign (2026-12-01)
 
+**Mandatory execution gate:** follow [reference-first implementation and reporting rules](docs/tsugi-visual-standard.md#approved-design-implementation-and-reporting-gate) for every U item. Use approved artifacts as binding specifications; never substitute legacy compositions or legacy visual test contracts. Require same-state/same-viewport rendered comparisons and functional regression evidence before marking acceptance. Preserve appropriate TSUGI shared controls and integrations. No repeat approval of the already validated Music HTML. See HANDOFF.md for the cause of the earlier mismatch and next correction.
+
 The maintainer validated the three album-art player compositions and the four reference-driven Music workspace views and authorized implementation. This is additive to the existing roadmap; retain all F/P/YT/Nuvio/Vault items and their acceptance gates. Continue to apply the mandatory [TSUGI visual standard](docs/tsugi-visual-standard.md) and Unslop methodology (Damir Sokolovsky, @heydamir, CC BY 4.0). Preserve Interface typography, approved 270/232/58px rail, shared action controls, saved themes, source ownership, real metadata, existing media features and native security boundaries.
 
 - [ ] **U1 — Shared visual system:** align spacing, type, icons, settings and controls without replacing approved geometry or palettes; inspect equivalent surfaces and actual rendered states.

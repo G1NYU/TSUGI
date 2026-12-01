@@ -6,6 +6,19 @@ This standard applies to every current and future TSUGI desktop UI change, scree
 
 ## Governing references and precedence
 
+### Approved design implementation and reporting gate
+
+**Maintainer directive, 2026-12-01 — non-negotiable, across every hub.** The Music incident exposed three errors: the approved HTML was treated as inspiration instead of a binding contract; the old shared player DOM and old geometry assertions preserved the wrong composition; and a passing Search screenshot at 2048×1124 was compared with the approved Artist workspace at 1440×900. Functional CI did not establish visual parity. The maintainer had to repeat an already-approved requirement. Do not repeat this workflow.
+
+1. Recover the exact approved artifact, record its revision/hash and governed states, inspect actual HTML/CSS/DOM and render it before modifying production. A summary or older screenshot cannot substitute for an accessible reference. If missing, recover it or identify the blocker; never guess parity.
+2. Port the approved composition, hierarchy, responsive geometry, typography, artwork, controls and interaction states. Replace legacy structures where necessary. Bind the real existing behavior and preserve compatible shared TSUGI controls, security, accessibility and provider integrations. Unslop refines craft within the approved direction, not the direction itself. Record necessary platform/capability differences; obtain approval for intentional aesthetic departures only. Never reopen the same approved design.
+3. Audit tests before editing. Old geometry assertions must not override approved requirements. Replace invalidated visual assertions with reference-derived assertions, preserving or strengthening independent playback, persistence, security, accessibility and provider regressions. Never weaken a test just to get green CI.
+4. Compare actual application and approved reference renders at identical viewport, theme, state and comparable fixture content. Inspect layout, proportions, alignment, typography, spacing, artwork, controls, clipping, responsiveness and interactions. Record exact app commit, CI run, reference revision, screenshot names and exceptions. Fix material deviations before declaring visual completion.
+5. Re-read changed files/diff and verify branch, test results and rendered evidence before reporting. Distinguish prepared, pushed, functionally validated and visually accepted. A prototype, source patch, syntax check or green functional CI is not proof of one-to-one implementation. Disclose unverified gates and blockers; no packaging with unresolved fidelity defects. Keep updates brief, evidence-led and actionable; avoid redundant design rounds, speculative narration and rework. Update HANDOFF.md, PROGRESS.md and ROADMAP.md and carry the next authorized action forward.
+
+Music's exact contract: [approved workspace visual specification](tsugi-music-workspace-visual-spec.md).
+
+
 - RE-Harbor, the supplied Harbor screenshots and streaming-flow HTML govern Watch/Movies & TV presentation and interaction: clean, flat, premium, cinematic, content-first, dense but readable. Inspect actual reference code and supplied designs; do not approximate with a generic interface or import Harbor branding.
 - TSUGI retains its approved identity, original HTML mockups, annotated screenshots, artwork, brand and shared design system. YOMI, OTO and KURA are reference-pack placeholders, not user-facing product names.
 - Latest explicit maintainer direction and this standard override conflicting historical design notes. Preserve approved content-specific layouts, theme choices, native security boundaries and working playback, data and navigation. Do not use functional differences to excuse visual drift. Document and obtain explicit approval for any proposed exception.

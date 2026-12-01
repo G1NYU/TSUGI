@@ -1,3 +1,9 @@
+### 2026-12-01 — Prevent recurring visual fidelity failures
+
+- [x] Identified root cause: legacy composition and geometry-test contract, mismatched screenshot state, premature visual claims. Maintainer reaffirmed exact approved HTML and expanded-player direction.
+- [x] Recorded binding reference-first rules in AGENTS.md, visual standard and Music spec: actual artifact, direct port, corrected visual assertions, matched rendered evidence, verified diff/checks before reporting, no repeat design approval.
+- [ ] Complete direct port and actual matched render/provider regression acceptance. No verified expanded-player push, installer or release at this checkpoint.
+
 ### 2026-12-01 — Reference fidelity gate
 
 - [x] Reopened exact approved HTML and actual dock screenshots; confirmed material presentation differences beyond fixture/window differences. One-to-one fidelity is the acceptance target, not a green functional suite.

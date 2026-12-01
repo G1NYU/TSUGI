@@ -1,3 +1,11 @@
+### 2026-12-01 — Mandatory lesson from the approved Music design mismatch
+
+Root cause: the implementation was treated as an incremental adaptation rather than a direct port. The old native player DOM and legacy geometry tests retained the wrong composition. A passing Search screenshot at 2048×1124 was compared against an approved Artist workspace at 1440×900. Functional CI did not establish visual parity; the maintainer had to repeat the already-approved requirement.
+
+Prevention: read AGENTS.md and the [mandatory reference-first gate](docs/tsugi-visual-standard.md#approved-design-implementation-and-reporting-gate). Use the exact approved HTML and expanded-player references in the [Music spec](docs/tsugi-music-workspace-visual-spec.md). Port the composition; retain compatible shared TSUGI controls and the single playback session. Replace stale visual assertions with reference-derived assertions, preserving independent functional coverage. Inspect matched application/reference renders before reporting parity. No repeat approval, substitute mockups, or speculative status reports.
+
+At bd581341 the browsing fidelity correction was submitted; CI 46593020131 Windows checks passed and integrated browser was still running when inspected. Complete workspace and expanded-player parity is outstanding; no verified expanded-player source push at this checkpoint. Next: finish the direct port and verify against the exact reference with matched screenshots, preserving Eclipse/Studio and existing features. No package or release until gates pass.
+
 ### 2026-12-01 — Exact Music workspace fidelity correction
 
 Maintainer explicitly confirmed that the approved `tsugi-music-workspace-preview.html` must be implemented one-to-one, not merely used as inspiration. The first green dock CI screenshot `49-dock-now-playing.png` was Search at 2048×1124 with synthetic three-track data; the approved artist view is 1440×900. Different state/data/size explain part of the difference, but actual source still differed in atmosphere, control placement, row layout, typography, and panel sizing. Functional CI success must not be reported as visual acceptance. See [visual acceptance specification](docs/tsugi-music-workspace-visual-spec.md) for exact reference and remaining deltas.
