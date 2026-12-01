@@ -44,10 +44,11 @@ describe('Music-only artwork accent', () => {
 });
 
 describe('measured music visuals', () => {
-  it('defaults to reactive seek motion with an opt-in mascot and rejects unknown modes', () => {
-    expect(parsePlayerVisuals(null)).toEqual({seekMotion:true,mascot:'off'});
+  it('defaults to the reference seek line with opt-in motion and mascot', () => {
+    expect(parsePlayerVisuals(null)).toEqual({seekMotion:false,mascot:'off'});
+    expect(parsePlayerVisuals({seekMotion:true,mascot:'builtin'})).toEqual({seekMotion:true,mascot:'builtin'});
     expect(parsePlayerVisuals({seekMotion:false,mascot:'custom'})).toEqual({seekMotion:false,mascot:'custom'});
-    expect(parsePlayerVisuals({seekMotion:'false',mascot:'remote'})).toEqual({seekMotion:true,mascot:'off'});
+    expect(parsePlayerVisuals({seekMotion:'false',mascot:'remote'})).toEqual({seekMotion:false,mascot:'off'});
   });
   it('rejects stale, future and malformed native samples and bounds valid RMS', () => {
     expect(nativeMotionLevel({level:.8,at:100},749)).toBe(.8);

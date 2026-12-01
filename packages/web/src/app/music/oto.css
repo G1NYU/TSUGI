@@ -682,10 +682,14 @@
 }
 .tsugi-dock-cover .tsugi-listening-spirit { width:42px; right:12px; bottom:12px; }
 .tsugi-listening-dock .oto-timeline > span:last-child { text-align:end; }
-.tsugi-listening-dock .tsugi-dot-seeker[data-seek-motion='off'] .tsugi-dot-track { height:4px; border-radius:4px; background:currentColor; mask:none; -webkit-mask:none; }
-.tsugi-listening-dock .tsugi-dot-seeker[data-seek-motion='off'] .tsugi-dot-input { opacity:1; appearance:none; background:transparent; }
-.tsugi-listening-dock .tsugi-dot-seeker[data-seek-motion='off'] .tsugi-dot-input::-webkit-slider-thumb { appearance:none; width:12px; height:12px; border-radius:50%; background:var(--tsugi-ink); }
-.tsugi-listening-dock .tsugi-dot-seeker[data-seek-motion='off'] .tsugi-dot-input::-moz-range-thumb { width:12px; height:12px; border:0; border-radius:50%; background:var(--tsugi-ink); }
+/* The approved HTML uses a plain continuous seek line. The measured dot
+   treatment remains available through the existing Reactive seek bar setting. */
+:is(.oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-motion='off'] .tsugi-dot-track { height:4px; border-radius:4px; background:currentColor; mask:none; -webkit-mask:none; }
+:is(.oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-motion='off'] .tsugi-dot-input { opacity:1; appearance:none; background:transparent; }
+:is(.oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-motion='off'] .tsugi-dot-input::-webkit-slider-runnable-track { height:4px; background:transparent; }
+:is(.oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-motion='off'] .tsugi-dot-input::-webkit-slider-thumb { appearance:none; width:12px; height:12px; margin-top:-4px; border:0; border-radius:50%; background:var(--tsugi-ink); }
+:is(.oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-motion='off'] .tsugi-dot-input::-moz-range-track { height:4px; background:transparent; }
+:is(.oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-motion='off'] .tsugi-dot-input::-moz-range-thumb { width:12px; height:12px; border:0; border-radius:50%; background:var(--tsugi-ink); }
 
 /* Collection details are browsing content, not a player modal. Keep the
    shared rail and sole playback session available throughout the visit. */
@@ -801,10 +805,14 @@
 :root[data-host='desktop'] .tsugi-oto .tsugi-desktop-rail[data-area='music'] {
   padding:calc(var(--tsugi-window-strip,36px) + 20px) 16px 16px;
   border-inline-end:1px solid var(--oto-reference-divider);
+  gap:16px;
+}
+/* Without artwork, retain the shared rail material in every hub. */
+:root[data-host='desktop'] .tsugi-oto:has(> .oto-workspace-backdrop) .tsugi-desktop-rail[data-area='music'] {
   background:color-mix(in srgb,var(--tsugi-canvas) 88%,transparent);
 }
 :root[data-host='desktop'] .tsugi-oto .tsugi-desktop-rail[data-area='music'] .tsugi-rail-brand {
-  width:100%; min-height:36px; padding:4px 0 8px; margin:0 0 16px!important;
+  width:100%; min-height:36px; padding:4px 0 8px; margin:0!important;
   display:flex; align-items:center; justify-content:center;
 }
 :root[data-host='desktop'] .tsugi-oto .tsugi-desktop-rail[data-area='music'] .tsugi-rail-signature { justify-content:center; width:100%; }
@@ -876,12 +884,13 @@
 :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-library-section-head h2 { font-size:20px; font-weight:600; letter-spacing:-.02em; margin:0; }
 .tsugi-oto .tsugi-hub-collection .tsugi-library-section-head .oto-reference-collection-meta { margin:0; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-detail-search {
-  width:min(180px,40%); min-width:0; min-height:0; padding:8px 10px; font-size:12px;
+  width:min(180px,40%); min-width:0; min-height:0; height:32px; padding:8px 10px; font-size:12px; line-height:14px;
   border:1px solid var(--oto-reference-divider); border-radius:6px;
   background:color-mix(in srgb,var(--tsugi-canvas) 55%,transparent);
 }
+:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-music-detail-tracks { padding-top:0; border-top:0; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-music-detail-track { grid-template-columns:minmax(0,1fr) 62px; gap:12px; min-height:44px; padding:0 10px; }
-:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-remote-track-play { min-height:44px; padding:0; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-remote-track-play { min-height:43px; padding:0; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-hub-remote-columns { height:36px; padding:0 84px 0 10px; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-collection-queue-tools { gap:0; justify-content:flex-end; padding:0; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-collection-queue-tools > button { width:30px; height:32px; min-width:0; min-height:0; padding:0; }
@@ -941,4 +950,8 @@
 }
 @container oto-collection (max-width:540px) {
   :root[data-host='desktop'] .tsugi-oto .oto-reference-collection-info > .tsugi-hub-inspector { grid-template-columns:minmax(0,1fr); }
+}
+
+@media(prefers-reduced-transparency:reduce) {
+  :root[data-host='desktop'] .tsugi-oto:has(> .oto-workspace-backdrop) .tsugi-desktop-rail[data-area='music'] { background:var(--tsugi-rail-panel); }
 }

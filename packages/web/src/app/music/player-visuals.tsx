@@ -6,7 +6,7 @@ import { nativeMotionLevel, pcmMotionLevel, prepareMascot, readMascot, readPlaye
 
 type MascotUrls = {image:string;poster:string};
 const VisualsContext = React.createContext<{prefs:PlayerVisuals;urls:MascotUrls|null}>({
-  prefs:{seekMotion:true,mascot:'off'},urls:null,
+  prefs:{seekMotion:false,mascot:'off'},urls:null,
 });
 export const PlayerVisualsProvider = VisualsContext.Provider;
 export function useVisuals() { return React.useContext(VisualsContext); }

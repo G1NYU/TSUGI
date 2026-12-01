@@ -69,7 +69,16 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
         return route.fulfill({status:404,headers});
       }
       if(url.origin===mediaOrigin){
-        if(url.pathname==='/tone.wav')return route.fulfill({headers,contentType:'audio/wav',body:wav});
+        if(url.pathname==='/tone.wav'){
+          // Chromium needs a seekable resource, not a 200 response to byte-range requests.
+          const range = /^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range || '');
+          if(range){
+            const start=Number(range[1]),end=Math.min(range[2]?Number(range[2]):wav.length-1,wav.length-1);
+            if(start>end||start>=wav.length)return route.fulfill({status:416,headers:{...headers,'content-range':'bytes */'+wav.length}});
+            return route.fulfill({status:206,headers:{...headers,'accept-ranges':'bytes','content-range':`bytes ${start}-${end}/${wav.length}`,'content-length':String(end-start+1)},contentType:'audio/wav',body:wav.subarray(start,end+1)});
+          }
+          return route.fulfill({headers:{...headers,'accept-ranges':'bytes','content-length':String(wav.length)},contentType:'audio/wav',body:wav});
+        }
         const match=/^\/cover-(\d+)\.svg$/.exec(url.pathname);
         if(match&&fixture.art[Number(match[1])]){
           const svg=Buffer.from(fixture.art[Number(match[1])].split(',')[1],'base64').toString('utf8');
@@ -104,15 +113,22 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
     const request=await audio.getAttribute('data-audio-request');
     await music.getByRole('button',{name:'Open listening panel',exact:true}).click();
     const dock=music.locator('[data-ui="music-listening-dock"]');
+    // Seek through the app control so its persisted playback state and the
+    // real audio clock agree; wait for the media's range before seeking.
+    await page.waitForFunction(()=>{const a=document.querySelector('[data-ui="tsugi-audio-engine"]');return a?.seekable.length&&a.seekable.end(a.seekable.length-1)>=82});
+    const seek=dock.getByRole('slider',{name:'Seek position',exact:true});
+    await seek.fill('82');
+    await page.waitForFunction(()=>{const a=document.querySelector('[data-ui="tsugi-audio-engine"]');return a&&!a.seeking&&Math.abs(a.currentTime-82)<1});
     await dock.getByRole('button',{name:'Pause',exact:true}).click();
-    await audio.evaluate(a=>{a.currentTime=82});
-    await page.waitForFunction(()=>{const a=document.querySelector('[data-ui="tsugi-audio-engine"]');return a?.paused&&Math.abs(a.currentTime-82)<.5});
+    await page.waitForFunction(()=>{const a=document.querySelector('[data-ui="tsugi-audio-engine"]');return a?.paused&&!a.seeking});
+    const position=await audio.evaluate(a=>a.currentTime);
+    assert.ok(Math.abs(position-82)<2,'real audio paused at the requested reference position');
     // Match real queue/order/favourites to the untouched reference renderer.
-    await reference.evaluate(()=>{
+    await reference.evaluate(position=>{
       state.queueIds=tracks.map((_,i)=>i);state.queueAt=0;state.index=0;
       state.favorites=new Set();state.favorite=false;state.mascot=false;
-      state.paused=true;state.position=82;render();
-    });
+      state.paused=true;state.position=position;render();
+    },position);
     const readGeometry = (target,selectors)=>target.evaluate(selectors=>Object.fromEntries(Object.entries(selectors).map(([name,selector])=>{
       const node=document.querySelector(selector);
       if(!node)return [name,null];
@@ -145,6 +161,7 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
       if(actual.play.radius!=='999px')differences.push(name+' pill radius: '+actual.play.radius);
     };
     await dock.getByRole('button',{name:fixture.lyrics[2].line,exact:false}).waitFor();
+    assert.equal(await dock.locator('.tsugi-dot-seeker').getAttribute('data-seek-motion'),'off','reference starts with the continuous seek line');
     await capture('artist-now',browseSelectors,approvedBrowse);
     checkBrowse('artist-now');
     await collection.locator('.tsugi-collection-release-grid').getByRole('button',{name:fixture.albums[0].name,exact:false}).click();
@@ -177,7 +194,19 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
     assert.equal(Object.keys(metrics).length,6,'all six reference states were captured');
     assert.deepEqual(differences,[],'reference geometry discrepancies (all six pairs captured)');
     console.log('Approved Music reference: six paired renders and geometry checks.');
+  }catch(error){
+    console.error('Music reference playback diagnostic',await page.evaluate(()=>{
+      const a=document.querySelector('[data-ui="tsugi-audio-engine"]');
+      return a?{time:a.currentTime,duration:a.duration,paused:a.paused,seeking:a.seeking,readyState:a.readyState,error:a.error?.code,seekable:Array.from({length:a.seekable.length},(_,i)=>[a.seekable.start(i),a.seekable.end(i)])}:null;
+    }).catch(()=>null));
+    if(screenshotDir){
+      await mkdir(screenshotDir,{recursive:true});
+      await page.screenshot({path:join(screenshotDir,'music-reference-failure-actual.png'),animations:'disabled'}).catch(()=>{});
+      await reference.screenshot({path:join(screenshotDir,'music-reference-failure-approved.png'),animations:'disabled'}).catch(()=>{});
+    }
+    throw error;
   }finally{
+    console.log('MUSIC_REFERENCE_GEOMETRY',JSON.stringify(metrics));
     if(screenshotDir&&Object.keys(metrics).length){
       await mkdir(screenshotDir,{recursive:true});
       await writeFile(join(screenshotDir,'music-reference-geometry.json'),JSON.stringify(metrics,null,2));

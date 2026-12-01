@@ -14,6 +14,8 @@ function fixture() {
   localStorage.setItem('tsugi-onboarding-complete-v1','true');
   localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('music'));
   localStorage.setItem('tsugi-matrix-mode-v1',JSON.stringify('off'));
+  // Exercise explicit opt-in independently of the plain reference default.
+  localStorage.setItem('tsugi-player-visuals-v1',JSON.stringify({seekMotion:true,mascot:'off'}));
   const host=window.aiostreamsApp, listeners=new Set(), subscribe=host.subscribe.bind(host);
   host.subscribe=listener=>{
     listeners.add(listener);

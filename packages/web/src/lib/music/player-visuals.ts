@@ -5,7 +5,7 @@ export type PlayerVisuals = { seekMotion: boolean; mascot: MascotMode };
 export const PLAYER_VISUALS_KEY = 'tsugi-player-visuals-v1';
 export function parsePlayerVisuals(value: unknown): PlayerVisuals {
   const item = value && typeof value === 'object' && !Array.isArray(value) ? value as Partial<PlayerVisuals> : {};
-  return { seekMotion: item.seekMotion !== false,
+  return { seekMotion: item.seekMotion === true,
     mascot: item.mascot === 'builtin' || item.mascot === 'custom' ? item.mascot : 'off' };
 }
 export function readPlayerVisuals(): PlayerVisuals { return parsePlayerVisuals(storage.get(PLAYER_VISUALS_KEY)); }

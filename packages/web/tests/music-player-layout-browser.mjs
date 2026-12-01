@@ -357,15 +357,24 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width, 'Lyrics title stays inside the viewport');
       assert.ok(await expanded.evaluate(node => node.scrollWidth <= innerWidth + 1), 'Lyrics mode has no horizontal overflow');
       const contrast = await expanded.evaluate(node => {
+        // Chromium serializes color-mix() as color(srgb 0..1), not rgb(0..255).
+        // Let the browser resolve either syntax, retaining the same 4.5:1 gate.
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 1;
+        const context = canvas.getContext('2d',{willReadFrequently:true});
         const luminance = value => {
-          const rgb = value.match(/[\d.]+/g).slice(0, 3).map(Number);
+          context.clearRect(0,0,1,1);
+          context.fillStyle = '#000';
+          context.fillStyle = value;
+          context.fillRect(0,0,1,1);
+          const rgb = Array.from(context.getImageData(0,0,1,1).data).slice(0,3);
           const linear = rgb.map(channel => {
             const n = channel / 255;
             return n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4;
           });
           return linear[0] * .2126 + linear[1] * .7152 + linear[2] * .0722;
         };
-        const bg = luminance(getComputedStyle(node).backgroundColor);
+        const bg = luminance(getComputedStyle(node.querySelector('.oto-reference-drawer') ?? node).backgroundColor);
         const ratio = color => {
           const fg = luminance(color);
           return (Math.max(bg, fg) + .05) / (Math.min(bg, fg) + .05);

@@ -1258,7 +1258,7 @@ export function MusicPage({
   const musicNavigation = (
     <nav className="tsugi-rail-local tsugi-music-navigation"
           aria-label={t`Music sections`}>
-          <button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" aria-label={t`Search`} title={t`Search`} aria-current={tab === 'search' ? 'page' : undefined} onClick={() => { setTab('search'); requestAnimationFrame(() => railSearchInput.current?.focus()); }}><BrushSearch /><span><Trans>Search</Trans></span><kbd aria-hidden="true"><Trans>Ctrl K</Trans></kbd></button>
+          <button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" aria-label={t`Search`} title={t`Search`} aria-current={!selectedCollection && tab === 'search' ? 'page' : undefined} onClick={() => { setTab('search'); requestAnimationFrame(() => railSearchInput.current?.focus()); }}><BrushSearch /><span><Trans>Search</Trans></span><kbd aria-hidden="true"><Trans>Ctrl K</Trans></kbd></button>
           <span className="tsugi-rail-label"><Trans>Music</Trans></span>
           <button type="button" aria-current={tab === 'discover' ? 'page' : undefined}
             title={t`Discover`} onClick={() => setTab('discover')}><BrushCompass /><Trans>Discover</Trans></button>
@@ -1269,14 +1269,14 @@ export function MusicPage({
             <button type="button" aria-current={tab === 'library' && libraryView === 'albums' ? 'page' : undefined} onClick={() => { setLibraryView('albums'); setTab('library'); }}><Trans>Albums</Trans></button>
           </div>
           <button type="button" title={t`Artists`} aria-current={selectedCollection?.type === 'artist' || (tab === 'library' && libraryView === 'artists') ? 'page' : undefined} onClick={() => { setSelectedCollection(null); setLibraryView('artists'); setTab('library'); }}><BrushMusicLibrary /><Trans>Artists</Trans></button>
-          <button type="button" aria-current={tab === 'library' && libraryView === SAVED_PLAYLIST_ID ? 'page' : undefined}
-            title={t`Saved tracks`} onClick={() => { setLibraryView(SAVED_PLAYLIST_ID); setTab('library'); }}><BrushHeart /><Trans>Saved tracks</Trans></button>
-          <button type="button" aria-current={tab === 'library' && libraryView === 'recent' ? 'page' : undefined}
+           <button type="button" aria-current={tab === 'library' && libraryView === 'recent' ? 'page' : undefined}
             title={t`Recently played`} onClick={() => { setLibraryView('recent'); setTab('library'); }}><BrushHistory /><Trans>Recently played</Trans></button>
           <button type="button" aria-current={tab === 'library' && libraryView === 'local' ? 'page' : undefined}
             title={t`Local music`} onClick={() => { setLibraryView('local'); setTab('library'); }}><BrushFolder /><Trans>Local music</Trans></button>
+          <span className="tsugi-rail-label"><Trans>Playlists & albums</Trans></span>
+          <button type="button" aria-current={tab === 'library' && libraryView === SAVED_PLAYLIST_ID ? 'page' : undefined}
+            title={t`Saved tracks`} onClick={() => { setLibraryView(SAVED_PLAYLIST_ID); setTab('library'); }}><BrushHeart /><Trans>Saved tracks</Trans></button>
           {playlists.some(list => list.id !== SAVED_PLAYLIST_ID) && <div className="oto-rail-collections">
-            <span className="tsugi-rail-label"><Trans>Playlists & albums</Trans></span>
             {playlists.filter(list => list.id !== SAVED_PLAYLIST_ID).map(list => {
               const name = list.name;
               const artwork = list.tracks.find(track => track.artworkURL)?.artworkURL;
