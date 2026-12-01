@@ -27,6 +27,7 @@
     storyCatalogue: __PLATFORM__ === 'windows',
     soundcloudMusic: __PLATFORM__ === 'windows',
     nativeMusicAudio: true,
+    nativeMusicCrossfade: true,
     torbox: __PLATFORM__ === 'windows',
     reading: __READING__,
     readingSetup: __READING_SETUP__,

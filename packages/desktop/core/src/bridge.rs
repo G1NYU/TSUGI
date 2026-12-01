@@ -407,10 +407,14 @@ pub enum Inbound {
         request: String,
         url: String,
         volume: f64,
+        #[serde(default)]
+        fade_from: Option<String>,
     },
     MusicAudioPrefetch {
         request: String,
         url: Option<String>,
+        #[serde(default)]
+        crossfade_seconds: u8,
     },
     MusicAudioControl {
         request: String,
@@ -662,6 +666,12 @@ pub enum Outbound {
         request: String,
         data: Option<Value>,
         error: Option<String>,
+    },
+    // Only canonical public track identity, never a resolved/signed URL.
+    MusicAudioCrossfadeReady {
+        request: String,
+        url: String,
+        seconds: u8,
     },
     MusicAudioMeter {
         request: String,

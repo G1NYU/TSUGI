@@ -815,9 +815,10 @@ pub fn handle(
             request,
             url,
             volume,
+            fade_from,
         } => {
             if let Some(p) = player.as_ref() {
-                p.load_music_audio(request, url, volume);
+                p.load_music_audio(request, url, volume, fade_from);
             } else {
                 emit(Outbound::MusicAudioState {
                     request,
@@ -828,9 +829,9 @@ pub fn handle(
                 });
             }
         }
-        Inbound::MusicAudioPrefetch { request, url } => {
+        Inbound::MusicAudioPrefetch { request, url, crossfade_seconds } => {
             if let Some(p) = player.as_ref() {
-                p.prefetch_music_audio(request, url);
+                p.prefetch_music_audio(request, url, crossfade_seconds);
             }
         }
         Inbound::MusicAudioControl {

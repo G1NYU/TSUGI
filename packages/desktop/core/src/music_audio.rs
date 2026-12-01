@@ -17,10 +17,12 @@ pub enum Command {
         request: String,
         url: String,
         volume: f64,
+        fade_from: Option<String>,
     },
     Prefetch {
         request: String,
         url: Option<String>,
+        crossfade_seconds: u8,
     },
     Control {
         request: String,
@@ -210,6 +212,7 @@ impl Session {
         source: Arc<Source>,
         volume: f64,
         request_started: Instant,
+        start_paused: bool,
     ) -> Result<Self, String> {
         let decoder_started = Instant::now();
         // The Arc allocation remains stable across Session moves.
@@ -229,10 +232,14 @@ impl Session {
                 ("network-timeout", "12"),
                 ("tls-verify", "yes"),
                 ("audio-client-name", "Tsugi"),
+                // CI must exercise real decoding without requiring a physical audio device.
+                #[cfg(test)]
+                ("ao", "null"),
             ],
         )?;
         mpv.request_log_messages("warn")?;
         mpv.set_property("volume", &(volume.clamp(0.0, 1.0) * 100.0).to_string())?;
+        if start_paused { mpv.set_property("pause", "yes")?; }
         // SAFETY: source is created before mpv and lives after it in Session.
         unsafe { music_stream::register(&mpv, &source)? };
         mpv.command(&["loadfile", "tsugi-audio://track", "replace"])?;
@@ -372,6 +379,26 @@ impl Session {
             self.last_report = Instant::now();
         }
         true
+    }
+
+    fn number(&self, name: &str) -> Option<f64> {
+        self.mpv.get_property(name, Kind::Double).and_then(|value| value.as_f64())
+            .filter(|value| value.is_finite() && *value >= 0.0)
+    }
+
+    fn flag(&self, name: &str) -> Option<bool> {
+        self.mpv.get_property(name, Kind::Flag).and_then(|value| value.as_bool())
+    }
+
+    fn crossfade_remaining(&self) -> Option<f64> {
+        if !self.loaded || !self.first_audio_reported || self.finished || self.drained
+            || self.failure.is_some() || !self.source.transfer_verified() || self.source.failure().is_some()
+            || self.flag("pause") != Some(false) || self.flag("paused-for-cache") == Some(true)
+            || !self.cache_key.as_deref().is_some_and(crate::music_resolver::is_target)
+        { return None; }
+        let duration = self.number("duration")?;
+        let position = self.number("time-pos")?;
+        (position >= 2.0 && duration > position).then_some(duration - position)
     }
 
     fn configure_dsp(&mut self, value: f64, emit: &Emit) {
@@ -532,6 +559,8 @@ struct Prefetch {
     started: Instant,
     transfer: Option<Transfer>,
     source: Option<Arc<Source>>,
+    crossfade_seconds: u8,
+    standby_attempted: bool,
 }
 impl Prefetch {
     fn matches(&self, url: &str, now: Instant) -> bool {
@@ -547,6 +576,75 @@ impl Prefetch {
     }
 }
 
+// Closed session-only choices. No extra speculative network requests: only
+// the existing verified next-track prefetch can supply a standby decoder.
+fn crossfade_seconds(value: u8) -> u8 {
+    if matches!(value, 3 | 5 | 8) { value } else { 0 }
+}
+
+fn in_crossfade_window(remaining: f64, seconds: u8) -> bool {
+    crossfade_seconds(seconds) != 0 && remaining.is_finite()
+        && remaining >= 0.35 && remaining <= f64::from(seconds) + 0.25
+}
+
+fn crossfade_gains(progress: f64, volume: f64) -> (f64, f64) {
+    let angle = progress.clamp(0.0, 1.0) * std::f64::consts::FRAC_PI_2;
+    (volume * angle.cos(), volume * angle.sin())
+}
+
+struct Standby {
+    owner: String,
+    url: String,
+    seconds: u8,
+    player: Session,
+    offered: bool,
+}
+impl Standby {
+    fn matches(&self, item: &Prefetch) -> bool {
+        self.owner == item.owner && self.url == item.url && self.seconds == item.crossfade_seconds
+            && item.matches(&self.url, Instant::now())
+    }
+    fn ready(&self) -> bool {
+        self.player.loaded && self.player.failure.is_none()
+            && self.player.source.transfer_verified() && self.player.source.failure().is_none()
+            && self.player.flag("pause") == Some(true)
+            && self.player.number("duration").is_some_and(|duration| duration > f64::from(self.seconds) + 1.0)
+    }
+}
+
+// The incoming request owns UI/history/presence from adoption. The outgoing
+// decoder is silent to the bridge, and its lifetime is bounded. Ramp using
+// actual incoming media position rather than elapsed wall-clock alone.
+struct FadeTail {
+    player: Session,
+    started: Instant,
+    seconds: f64,
+    volume: f64,
+}
+impl FadeTail {
+    fn tick(&mut self, active: &Session, silent: &Emit) -> Result<bool, String> {
+        let position = active.number("time-pos").unwrap_or(0.0);
+        let done = self.started.elapsed() >= Duration::from_secs_f64(self.seconds + 1.0)
+            || (position < 0.05 && self.started.elapsed() >= Duration::from_secs(1))
+            || active.flag("pause") != Some(false) || active.flag("paused-for-cache") == Some(true)
+            || active.failure.is_some() || active.source.failure().is_some()
+            || !self.player.update(silent) || position >= self.seconds;
+        if done {
+            // Mute the outgoing handle before restoring the foreground level.
+            let _ = self.player.control("volume", 0.0);
+            active.control("volume", self.volume)?;
+            return Ok(false);
+        }
+        let (outgoing, incoming) = crossfade_gains(position / self.seconds, self.volume);
+        if self.player.control("volume", outgoing).is_err() {
+            active.control("volume", self.volume)?;
+            return Ok(false);
+        }
+        active.control("volume", incoming)?;
+        Ok(true)
+    }
+}
+
 fn start_session(
     library: &Path,
     emit: &Emit,
@@ -555,7 +653,7 @@ fn start_session(
     volume: f64,
     request_started: Instant,
 ) -> Option<Session> {
-    match Session::new(library, request.clone(), source, volume, request_started) {
+    match Session::new(library, request.clone(), source, volume, request_started, false) {
         Ok(player) => Some(player),
         Err(_) => {
             fail(
@@ -575,6 +673,9 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
     let mut history = ReplayHistory::new(HISTORY_ENTRIES, HISTORY_BYTES);
     let mut cache_revision = RECENT_AUDIO.load(Ordering::Acquire);
     let mut prefetch: Option<Prefetch> = None;
+    let mut standby: Option<Standby> = None;
+    let mut tail: Option<FadeTail> = None;
+    let silent: Emit = Arc::new(|_| {});
     let mut youtube_session = crate::music_resolver::session_revision();
     loop {
         let current_cache = RECENT_AUDIO.load(Ordering::Acquire);
@@ -585,6 +686,8 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
         history.prune(Instant::now());
         let current_session = crate::music_resolver::session_revision();
         if youtube_session != current_session {
+            standby = None;
+            tail = None;
             // Opting out must discard already downloaded authenticated audio as
             // well as pending extraction. A later Play starts a fresh request.
             if pending.as_ref().is_some_and(|item| crate::music_resolver::is_target(&item.url))
@@ -601,6 +704,10 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
         if prefetch.as_ref().is_some_and(|item| !item.matches(&item.url, Instant::now())) {
             prefetch = None;
         }
+        if standby.as_ref().is_some_and(|next| prefetch.as_ref().is_none_or(|item| !next.matches(item))) {
+            standby = None;
+        }
+        if session.is_none() { tail = None; }
         if replay.as_ref().is_some_and(|item| !item.usable(&item.url, Instant::now())) {
             replay = None;
         }
@@ -609,11 +716,15 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                 request,
                 url,
                 volume,
+                fade_from,
             }) => {
                 let started = Instant::now();
-                // A fresh instance isolates queued EOF/property events from the previous track.
+                // A normal load still isolates queued EOF/property events. Only
+                // a matching native offer can adopt an already paused decoder.
                 pending.take();
-                session.take();
+                tail.take();
+                let mut outgoing = session.take();
+                let mut candidate = standby.take();
                 let prepared = prefetch.take().filter(|item| item.matches(&url, Instant::now()));
                 if !volume.is_finite() {
                     fail(emit, &request, "Invalid native music stream.");
@@ -629,6 +740,36 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                         && cache_revision == RECENT_AUDIO.load(Ordering::Acquire)
                         && same_session && crate::music_resolver::is_target(&url);
                     if !cache_allowed { history.clear(); }
+                    if same_session && let Some(mut next) = candidate.take()
+                        && next.offered && next.ready() && next.url == url
+                        && fade_from.as_deref() == Some(next.owner.as_str())
+                        && prepared.as_ref().is_some_and(|item| next.matches(item))
+                        && let Some(previous) = outgoing.as_ref()
+                        && previous.request == next.owner
+                        && let Some(remaining) = previous.crossfade_remaining()
+                        && in_crossfade_window(remaining, next.seconds)
+                    {
+                        let previous = outgoing.take().expect("checked foreground");
+                        // Reuse the already loaded decoder; never start a second
+                        // provider transfer or emit a second logical play for it.
+                        next.player.request = request.clone();
+                        next.player.request_started = started;
+                        next.player.last_report = Instant::now();
+                        next.player.cache_key = Some(url.clone());
+                        next.player.configure_dsp(f64::from(previous.dsp), &silent);
+                        if next.player.dsp == previous.dsp && next.player.control("pause", 0.0).is_ok() {
+                            if let Some(item) = replay.take() && cache_allowed { history.remember(item, started); }
+                            tail = Some(FadeTail { player: previous, started: Instant::now(),
+                                seconds: remaining.min(f64::from(next.seconds)), volume: volume.clamp(0.0, 1.0) });
+                            session = Some(next.player);
+                            log::info!("native music: adopted verified crossfade standby");
+                            continue;
+                        }
+                        // Failed optional adoption falls through to the normal
+                        // exact-track load using the same verified prefetch.
+                    }
+                    drop(candidate);
+                    drop(outgoing);
                     if (same_session || !crate::music_resolver::is_target(&url))
                         && replay.as_ref().is_some_and(|item| item.usable(&url, Instant::now())) {
                         let item = replay.take().expect("checked replay");
@@ -679,6 +820,8 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                         Err(message) => fail(emit, &request, message),
                     }
                 } else if allowed_url(&url) {
+                    drop(candidate);
+                    drop(outgoing);
                     session = start_session(
                         library,
                         emit,
@@ -691,11 +834,17 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                     fail(emit, &request, "Invalid native music stream.");
                 }
             }
-            Ok(Command::Prefetch { request, url }) => {
+            Ok(Command::Prefetch { request, url, crossfade_seconds: seconds }) => {
+                let seconds = crossfade_seconds(seconds);
                 // A stale frontend request cannot replace another session's slot.
                 if prefetch.as_ref().is_some_and(|item| item.owner == request)
                     && url.as_ref().is_none_or(|target| prefetch.as_ref().is_some_and(|item| item.url != *target))
-                { prefetch = None; }
+                { prefetch = None; standby = None; }
+                if let Some(item) = &mut prefetch && item.owner == request && item.crossfade_seconds != seconds {
+                    item.crossfade_seconds = seconds;
+                    item.standby_attempted = false;
+                    standby = None;
+                }
                 if cfg!(windows) && let Some(url) = url
                     && crate::music_resolver::is_target(&url)
                     && session.as_ref().is_some_and(|player| player.request == request
@@ -706,7 +855,8 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                 {
                     // Store the intent even if the foreground transfer is still
                     // running. Start it below only once that transfer is verified.
-                    prefetch = Some(Prefetch { owner: request, url, started: Instant::now(), transfer: None, source: None });
+                    prefetch = Some(Prefetch { owner: request, url, started: Instant::now(), transfer: None, source: None,
+                        crossfade_seconds: seconds, standby_attempted: false });
                 }
             }
             Ok(Command::Control {
@@ -718,6 +868,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                     || pending.as_ref().is_some_and(|item| item.request == request)) { history.clear(); }
                 if action == "stop" && prefetch.as_ref().is_some_and(|item| item.owner == request) {
                     prefetch = None;
+                    standby = None;
                 }
                 if pending.as_ref().is_some_and(|item| item.request == request) {
                     if action == "stop" || action == "advance" {
@@ -733,11 +884,29 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                     .as_ref()
                     .is_some_and(|player| player.request == request)
                 {
+                    if matches!(action.as_str(), "pause" | "seek" | "fade-off" | "stop" | "advance") {
+                        standby = None;
+                        if let Some(item) = &mut prefetch && item.owner == request {
+                            item.crossfade_seconds = 0;
+                            item.standby_attempted = true;
+                        }
+                        if let Some(fade) = tail.take() {
+                            drop(fade.player);
+                            if let Some(player) = &session && player.control("volume", fade.volume).is_err() {
+                                fail(emit, &request, "Native audio control failed.");
+                                session.take(); replay = None; history.clear(); prefetch = None;
+                                continue;
+                            }
+                        }
+                    }
                     if action == "stop" || action == "advance" {
                         if action == "stop" { replay = None; }
                         session.take();
                     } else if action == "dsp" {
                         if let Some(player) = &mut session { player.configure_dsp(value, emit); }
+                        if let Some(fade) = &mut tail { fade.player.configure_dsp(value, &silent); }
+                    } else if action == "volume" && value.is_finite() && tail.is_some() {
+                        if let Some(fade) = &mut tail { fade.volume = value.clamp(0.0, 1.0); }
                     } else if value.is_finite()
                         && let Some(player) = &session
                         && player.control(&action, value).is_err()
@@ -748,10 +917,14 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                         replay = None;
                         history.clear();
                         prefetch = None;
+                        standby = None;
+                        tail = None;
                     }
                 }
             }
             Ok(Command::Stop) => {
+                standby = None;
+                tail = None;
                 pending.take();
                 session.take();
                 replay = None;
@@ -824,6 +997,8 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                     replay = None;
                     history.clear();
                     prefetch = None;
+                    standby = None;
+                    tail = None;
                     let retry = youtube_session == crate::music_resolver::session_revision()
                         && retry_youtube_start(&item.url, item.decoding, item.startup_retries, item.started.elapsed(), message);
                     if retry {
@@ -862,7 +1037,49 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
             if !alive {
                 if pending.as_ref().is_some_and(|item| item.request == player.request) { pending.take(); }
                 if !player.finished { replay = None; history.clear(); prefetch = None; }
+                standby = None;
+                tail = None;
                 session.take();
+            }
+        }
+        if let Some(fade) = &mut tail && let Some(active) = &session {
+            match fade.tick(active, &silent) {
+                Ok(true) => {},
+                Ok(false) => { tail = None; },
+                Err(_) => {
+                    fail(emit, &active.request, "Native audio crossfade control failed.");
+                    tail = None; standby = None; session = None; replay = None; history.clear(); prefetch = None;
+                }
+            }
+        }
+        // Preload only from the existing verified buffer and only close to the
+        // end of a verified, audible foreground. Never overlap three decoders.
+        if cfg!(windows) && tail.is_none() && pending.is_none()
+            && youtube_session == crate::music_resolver::session_revision()
+        {
+            if let Some(next) = &mut standby {
+                if !next.player.update(&silent) { standby = None; }
+            }
+            if let Some(item) = &mut prefetch && let Some(active) = &session
+                && item.owner == active.request && item.crossfade_seconds != 0
+                && let Some(remaining) = active.crossfade_remaining()
+            {
+                if standby.is_none() && !item.standby_attempted && remaining <= f64::from(item.crossfade_seconds) + 5.0
+                    && remaining >= 0.35 && let Some(source) = &item.source
+                    && source.transfer_verified() && source.failure().is_none()
+                {
+                    item.standby_attempted = true;
+                    if let Ok(player) = Session::new(library, item.owner.clone(), source.clone(), 0.0, Instant::now(), true) {
+                        standby = Some(Standby { owner: item.owner.clone(), url: item.url.clone(),
+                            seconds: item.crossfade_seconds, player, offered: false });
+                    }
+                }
+                if let Some(next) = &mut standby && !next.offered && next.matches(item) && next.ready()
+                    && in_crossfade_window(remaining, next.seconds)
+                {
+                    next.offered = true;
+                    emit(Outbound::MusicAudioCrossfadeReady { request: next.owner.clone(), url: next.url.clone(), seconds: next.seconds });
+                }
             }
         }
         if cfg!(windows) && youtube_session == crate::music_resolver::session_revision()
@@ -975,6 +1192,66 @@ mod tests {
     fn local_progressive_audio_decodes_before_transfer_completion() {
         let library = PathBuf::from(std::env::var_os("TSUGI_MPV_TEST_LIBRARY").expect("set local libmpv test runtime"));
         verify_progressive_decoder(&library);
+    }
+
+    #[test]
+    fn native_crossfade_choices_window_and_equal_power_are_bounded() {
+        for value in [0, 1, 2, 4, 6, 9, 255] { assert_eq!(crossfade_seconds(value), 0); }
+        for seconds in [3, 5, 8] {
+            assert_eq!(crossfade_seconds(seconds), seconds);
+            assert!(in_crossfade_window(f64::from(seconds), seconds));
+            assert!(!in_crossfade_window(f64::from(seconds) + 0.5, seconds));
+        }
+        for bad in [f64::NAN, f64::INFINITY, -1.0, 0.1] { assert!(!in_crossfade_window(bad, 3)); }
+        for i in 0..=100 {
+            let (out, incoming) = crossfade_gains(f64::from(i) / 100.0, 0.8);
+            assert!((out * out + incoming * incoming - 0.64).abs() < 1e-10);
+            assert!((0.0..=0.8).contains(&out) && (0.0..=0.8).contains(&incoming));
+        }
+        assert_eq!(crossfade_gains(0.0, 0.0), (0.0, 0.0));
+    }
+
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    #[test]
+    fn native_crossfade_two_pinned_decoders_overlap_and_restore_volume() {
+        let library = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../vendor/x86_64/libmpv-2.dll");
+        if !library.is_file() {
+            assert!(std::env::var_os("CI").is_none(), "CI did not stage the pinned mpv DLL");
+            return;
+        }
+        let library = library.canonicalize().expect("resolve pinned mpv");
+        let _vulkan = unsafe { libloading::Library::new(library.with_file_name("vulkan").join("vulkan-1.dll")) }.ok();
+        let silent: Emit = Arc::new(|_| {});
+        let first = Source::from_bytes(include_bytes!("../tests/fixtures/progressive-tone.webm").to_vec()).unwrap();
+        let second = Source::from_bytes(include_bytes!("../tests/fixtures/progressive-tone.m4a").to_vec()).unwrap();
+        let mut old = Session::new(&library, "old".into(), first, 0.8, Instant::now(), false).unwrap();
+        let mut next = Session::new(&library, "new".into(), second, 0.0, Instant::now(), true).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(8);
+        while Instant::now() < deadline {
+            assert!(old.update(&silent) && next.update(&silent));
+            if old.first_audio_reported && next.loaded && next.number("duration").is_some_and(|v| v > 1.0) { break; }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(old.first_audio_reported && next.loaded);
+        assert_eq!(next.flag("pause"), Some(true));
+        assert_eq!(next.number("volume"), Some(0.0));
+        next.control("pause", 0.0).unwrap();
+        let mut tail = FadeTail { player: old, started: Instant::now(), seconds: 1.0, volume: 0.8 };
+        let deadline = Instant::now() + Duration::from_secs(4);
+        let mut overlap = false;
+        let mut completed = false;
+        while Instant::now() < deadline {
+            assert!(next.update(&silent));
+            if !tail.tick(&next, &silent).unwrap() { completed = true; break; }
+            if tail.player.number("volume").is_some_and(|v| v > 2.0 && v < 79.0)
+                && next.number("volume").is_some_and(|v| v > 2.0 && v < 79.0)
+                && next.number("time-pos").is_some_and(|v| v > 0.05)
+            { overlap = true; }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(overlap && completed, "both real decoders must advance during the bounded ramp");
+        assert!((next.number("volume").unwrap() - 80.0).abs() < 0.1);
+        assert!(next.number("time-pos").unwrap() > 0.05);
     }
 
     #[test]
@@ -1106,7 +1383,7 @@ mod tests {
     fn prefetched_audio_is_exact_target_and_expires() {
         let now = Instant::now();
         let url = "https://www.youtube.com/watch?v=abcdefghijk";
-        let item = Prefetch { owner: "first".into(), url: url.into(), started: now, transfer: None, source: None };
+        let item = Prefetch { owner: "first".into(), url: url.into(), started: now, transfer: None, source: None, crossfade_seconds: 0, standby_attempted: false };
         assert!(item.matches(url, now));
         assert!(!item.matches("https://www.youtube.com/watch?v=abcdefghijl", now));
         assert!(!item.matches(url, now + PREFETCH_TTL));
@@ -1116,7 +1393,7 @@ mod tests {
     fn prefetch_waits_for_the_matching_verified_foreground_and_decoder() {
         use crate::music_resolver::ProgressiveAudio;
         let url = "https://www.youtube.com/watch?v=abcdefghijk";
-        let mut item = Prefetch { owner: "first".into(), url: url.into(), started: Instant::now(), transfer: None, source: None };
+        let mut item = Prefetch { owner: "first".into(), url: url.into(), started: Instant::now(), transfer: None, source: None, crossfade_seconds: 0, standby_attempted: false };
         let audio = ProgressiveAudio::new();
         audio.append(b"test audio").unwrap();
         let source = Source::from_progressive(audio.clone());
