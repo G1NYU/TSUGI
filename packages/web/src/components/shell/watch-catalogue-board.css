@@ -398,3 +398,11 @@
 .tsugi-featured-autoplay svg{width:16px;height:16px}
 .tsugi-featured-autoplay:is(:hover,[aria-pressed='true']){color:var(--tsugi-accent)}
 .tsugi-featured-autoplay:focus-visible{outline:2px solid var(--tsugi-focus);outline-offset:2px}
+
+/* Secondary history shelf: equal, compact landscape cards with the normal
+ * media-row arrows, artwork fallback, keyboard focus and palette. No lead
+ * card or additional chrome; omit the shelf entirely when it has no rows. */
+.tsugi-watch-board .tsugi-home-next-episodes [data-ui='media-row-item']{flex-basis:clamp(168px,14vw,208px);max-width:100%;align-self:flex-start}
+.tsugi-watch-board .tsugi-home-next-episodes [data-ui='wide-card-image']{border-radius:6px}
+.tsugi-watch-board .tsugi-home-next-episodes [data-ui='wide-card-title']{font-size:14px;line-height:20px}
+.tsugi-watch-board .tsugi-home-next-episodes [data-ui='wide-card-subtitle']{font-size:12px;line-height:16px}

@@ -75,12 +75,14 @@ import { parseTmdbPopular } from '../src/lib/hosts/shell/stremio';
 describe('Independent Watch Home layout and TMDB feeds',()=>{
   it('defaults to all sections, repairs invalid saved choices, and moves only Home sections',()=>{
     const initial=normalizeWatchHomeLayout(null);
-    expect(initial).toEqual({order:['resume','movie','series'],hidden:[],hero:true});
+    expect(initial).toEqual({order:['resume','next','movie','series'],hidden:[],hero:true});
     const restored=normalizeWatchHomeLayout({order:['series','series','unknown'],hidden:['movie','movie','unknown'],hero:false});
-    expect(restored).toEqual({order:['series','resume','movie'],hidden:['movie'],hero:false});
-    expect(moveWatchHomeSection(initial,'series',-1).order).toEqual(['resume','series','movie']);
+    expect(restored).toEqual({order:['series','resume','next','movie'],hidden:['movie'],hero:false});
+    expect(moveWatchHomeSection(initial,'series',-1).order).toEqual(['resume','next','series','movie']);
     expect(moveWatchHomeSection(initial,'resume',-1)).toBe(initial);
     expect(toggleWatchHomeSection(restored,'movie').hidden).toEqual([]);
+    expect(toggleWatchHomeSection(initial,'next').hidden).toEqual(['next']);
+    expect(normalizeWatchHomeLayout({order:['movie','next','resume','series'],hidden:['next'],hero:true})).toEqual({order:['movie','next','resume','series'],hidden:['next'],hero:true});
     expect(normalizeWatchHomeLayout({order:[],hidden:null,hero:0})).toEqual(initial);
   });
   it('persists layouts independently across profile reads and removes only the retired profile',()=>{

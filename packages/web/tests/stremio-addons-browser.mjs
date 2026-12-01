@@ -1473,6 +1473,67 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await page.keyboard.press('Escape');
     await groups.waitFor({state:'detached'});
     await watch.getByRole('button',{name:'Close title',exact:true}).click();
+    // Next episodes is a separate, compact, read-only Home shelf. Near-end
+    // history remains resumable, and exact metadata rather than suffix
+    // arithmetic chooses the next playable identity.
+    const nextSeed=await page.evaluate(()=>{
+      const f=window.__stremioFixture,p=f.profiles.find(profile=>profile.profileId===f.active);
+      const old=structuredClone(p.history),at=Date.now();
+      const entry=(id,videoId,title,positionMs,completed,offset)=>({progress:{mediaType:'series',itemId:id,videoId,title,episodeTitle:'Saved episode',positionMs,durationMs:1200000,completed},updatedAt:at+offset});
+      p.history=[
+        entry('tt90002','tt90002:1:1','Fixture anime series',1080000,false,3),
+        entry('kitsu:90004','kitsu:90004:1','Completed anime fixture',1200000,true,2),
+        entry('tt90021','tt90021:1:1','No later episode fixture',1200000,true,1),
+        ...p.history.filter(row=>!['tt90002','kitsu:90004','tt90021'].includes(row.progress.itemId))
+      ];
+      return {old,calls:f.calls.length,profileId:p.profileId};
+    });
+    await watch.getByRole('button',{name:'Refresh catalogues',exact:true}).click();
+    const nextShelf=board.locator('[data-ui="watch-next-episode-shelf"]');
+    const nextCard=nextShelf.locator('[data-ui="wide-card"]').filter({hasText:'Fixture anime series'});
+    const completedNext=nextShelf.locator('[data-ui="wide-card"]').filter({hasText:'Completed anime fixture'});
+    await nextCard.locator('[data-ui="wide-card-subtitle"]').filter({hasText:'S1 E2 · Episode two'}).waitFor();
+    await completedNext.locator('[data-ui="wide-card-subtitle"]').filter({hasText:'S1 E2 · Episode two'}).waitFor();
+    assert.equal(await nextShelf.locator('[data-ui="wide-card"]').count(),2,'no movies, fabricated finale successor or duplicate title');
+    const previousEpisode=board.locator('[data-ui="watch-continue-shelf"] [data-ui="wide-card"]').filter({hasText:'Fixture anime series'});
+    await previousEpisode.locator('[data-ui="wide-card-time"]').filter({hasText:'2 min left'}).waitFor();
+    assert.ok(await nextShelf.evaluate(node=>Array.from(node.querySelectorAll('[data-ui="wide-card-image"]')).every(card=>card.getBoundingClientRect().width<=209)),'secondary shelf uses compact, equal landscape cards');
+    assert.ok(await nextShelf.evaluate(node=>node.previousElementSibling?.matches('[data-ui="watch-continue-shelf"]')),'default next-episode shelf follows Continue watching');
+    const passiveCalls=await page.evaluate(start=>window.__stremioFixture.calls.slice(start).filter(call=>call.kind==='profile-request'),nextSeed.calls);
+    assert.ok(passiveCalls.some(call=>call.profileId===nextSeed.profileId&&call.action.kind==='browse-metadata'&&call.action.itemId==='tt90002'));
+    assert.equal(passiveCalls.some(call=>['metadata','begin-stream-options','all-stream-options','prepare-media','watch-record','watch-complete'].includes(call.action.kind)),false,'home suggestions do not resolve streams or write completion');
+    await nextShelf.scrollIntoViewIfNeeded();
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-home-next-episodes.png'),animations:'disabled'});
+    await page.setViewportSize({width:720,height:900});
+    await nextShelf.scrollIntoViewIfNeeded();
+    assert.ok(await nextShelf.evaluate(node=>node.getBoundingClientRect().right<=window.innerWidth+1&&node.scrollWidth<=node.clientWidth+2),'compact shelf stays inside the window');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-home-next-episodes-compact.png'),animations:'disabled'});
+    await page.setViewportSize({width:1600,height:900});
+    await homeFilters.getByRole('button',{name:'Movies',exact:true}).click();
+    await nextShelf.waitFor({state:'detached'});
+    await homeFilters.getByRole('button',{name:'Series',exact:true}).click();
+    await nextCard.waitFor();
+    await homeFilters.getByRole('button',{name:'For you',exact:true}).click();
+    await customize.click();
+    const nextToggle=customization.getByRole('checkbox',{name:'Next episodes',exact:true});
+    await nextToggle.uncheck();
+    await nextShelf.waitFor({state:'detached'});
+    await previousEpisode.waitFor();
+    await nextToggle.check();
+    await customize.click();
+    await nextCard.waitFor();
+    const clickStart=await page.evaluate(()=>window.__stremioFixture.calls.length);
+    await nextCard.locator('button').press('Enter');
+    await groups.locator('[data-ui="watch-stream-context"]').filter({hasText:/S1 E2/}).waitFor();
+    await groups.getByRole('button',{name:'Play',exact:true}).first().waitFor();
+    assert.ok(await page.evaluate(({start,profileId})=>window.__stremioFixture.calls.slice(start).some(call=>call.kind==='profile-request'&&call.profileId===profileId&&call.action.kind==='begin-stream-options'&&call.action.videoId==='tt90002:1:2'),{start:clickStart,profileId:nextSeed.profileId}),'keyboard opens the exact next episode through the ordinary stream selector');
+    assert.equal(await groups.getByRole('button',{name:'Resume',exact:true}).count(),0,'unplayed successor starts at zero');
+    assert.ok(await page.evaluate(()=>{const f=window.__stremioFixture;const p=f.profiles.find(profile=>profile.profileId===f.active);const old=p.history.find(row=>row.progress.videoId==='tt90002:1:1')?.progress;return old?.positionMs===1080000&&!old.completed&&!p.history.some(row=>row.progress.videoId==='tt90002:1:2');}),'selecting the next episode leaves the prior resume and tracker history untouched');
+    await page.keyboard.press('Escape');
+    await groups.waitFor({state:'detached'});
+    await watch.getByRole('button',{name:'Close title',exact:true}).click();
+    await page.evaluate(({old,profileId})=>{window.__stremioFixture.profiles.find(profile=>profile.profileId===profileId).history=old;},nextSeed);
+    console.log('PASS: compact exact next-episode shelf, credits skip, completed history, passive reads, filters, profile-local customization and keyboard stream selection.');
     // Hold optional responses rather than asserting an arbitrary wall-clock
     // threshold. Both catalogue reads are warm on this same profile.
     await watch.getByRole('button',{name:'Refresh catalogues',exact:true}).click();

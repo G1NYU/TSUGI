@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { adjacentWatchVideo, mergeAliasMetadata, titleIdentityRoutes, watchVideoRoutes } from '../src/lib/hosts/shell/watch-identities';
+import { nearEpisodeEnd, nextEpisodeCandidates, nextEpisodeFromMetadata, nextEpisodeSources } from '../src/lib/hosts/shell/watch-next-episodes';
 import { BETTER_POSTERS_PATTERN, POSTERS_PLUS_PATTERN, validatePosterPattern, customPosterUrl, watchPosterSources } from '../src/lib/watch-poster-pattern';
-import type { AddonMetadata, AddonVideo } from '../src/lib/hosts/shell/stremio';
+import type { AddonMetadata, AddonVideo, AddonSource, WatchHistoryEntry } from '../src/lib/hosts/shell/stremio';
 
 const video=(id:string,season:number|null,episode:number|null):AddonVideo=>({id,name:id,season,episode});
 const metadata=(id:string,mediaType:string,videos:AddonVideo[]):AddonMetadata=>({id,mediaType,name:'Fixture',description:null,videos});
@@ -88,5 +89,54 @@ describe('Exact AIOStreams server Refract identities',()=>{
     expect(await serverRefractScope('https://fixture.invalid/config','bob')).not.toBe(a);
     expect(await serverRefractScope('https://fixture.invalid/other','alice')).not.toBe(a);
     expect(await serverRefractScope('https://fixture.invalid/config',null)).toBeNull();
+  });
+});
+
+describe('Compact next-episode home shelf',()=>{
+  const entry=(id:string,videoId:string,positionMs:number,updatedAt:number,completed=false,mediaType='series',durationMs=1200000):WatchHistoryEntry=>({
+    progress:{itemId:id,mediaType,videoId,title:'Fixture '+id,episodeTitle:'Saved episode',positionMs,durationMs,completed},updatedAt
+  });
+  const first=entry('tt42','opaque-a',1080000,4);
+  const next=video('opaque-b',1,2);
+  const data=metadata('tt42','series',[video('opaque-c',2,1),video('opaque-a',1,1),next,video('special',0,1)]);
+  it('offers completed episodes or a genuine near-end position without changing completion',()=>{
+    expect(nearEpisodeEnd(first.progress)).toBe(true);
+    expect(nearEpisodeEnd({...first.progress,positionMs:1020000})).toBe(true);
+    expect(nearEpisodeEnd({...first.progress,positionMs:900000})).toBe(false);
+    expect(nearEpisodeEnd({...first.progress,positionMs:0,durationMs:0})).toBe(false);
+    expect(nearEpisodeEnd({...first.progress,positionMs:Infinity})).toBe(false);
+    expect(nearEpisodeEnd({...first.progress,positionMs:1200001})).toBe(false);
+    expect(nearEpisodeEnd({...first.progress,completed:true,durationMs:0})).toBe(true);
+  });
+  it('uses the latest exact title activity; ignores movies, earlier anchors and caps work',()=>{
+    const later=entry('tt42','opaque-b',120000,5);
+    expect(nextEpisodeCandidates([first,later,entry('tt43','other',1200000,3,true,'movie')])).toEqual([]);
+    const series=entry('tt43','other',1200000,7,true);
+    expect(nextEpisodeCandidates([first,series,entry('tt42','older',1200000,1,true)])).toEqual([series,first]);
+    expect(nextEpisodeCandidates(Array.from({length:20},(_,i)=>entry('tt'+(100+i),'v',1200000,i,true)))).toHaveLength(8);
+  });
+  it('keeps exact provider episode IDs and starts an unplayed successor at zero',()=>{
+    const before=JSON.stringify(first);
+    const suggestion=nextEpisodeFromMetadata(first,[first],data);
+    expect(suggestion).toMatchObject({entry:{mediaType:'series',itemId:'tt42',videoId:'opaque-b',positionMs:0,durationMs:0,completed:false},season:1,episode:2});
+    expect(JSON.stringify(first)).toBe(before);
+    const seasonEnd=entry('tt42','opaque-b',1200000,8,true);
+    expect(nextEpisodeFromMetadata(seasonEnd,[seasonEnd],data)?.entry.videoId).toBe('opaque-c');
+  });
+  it('suppresses missing, ambiguous, mismatched and already started or watched successors',()=>{
+    expect(nextEpisodeFromMetadata(first,[first],{...data,id:'tt99'})).toBeNull();
+    expect(nextEpisodeFromMetadata(first,[first],{...data,videos:[next]})).toBeNull();
+    expect(nextEpisodeFromMetadata(first,[first],{...data,videos:[...data.videos,video('duplicate',1,2)]})).toBeNull();
+    expect(nextEpisodeFromMetadata(first,[first,entry('tt42','opaque-b',1,1)],data)).toBeNull();
+    expect(nextEpisodeFromMetadata(first,[first,entry('tt42','opaque-b',0,1,true)],data)).toBeNull();
+    const last=entry('tt42','opaque-c',1200000,9,true);
+    expect(nextEpisodeFromMetadata(last,[last],data)).toBeNull();
+  });
+  it('bounds passive metadata sources, preserves priority and permits a public exact fallback',()=>{
+    const source=(sourceId:number,enabled=true,resources=['meta'],adult=false):AddonSource=>({sourceId,enabled,manifest:{id:'fixture.'+sourceId,name:'Fixture',version:'1',resources,catalogs:[],configurable:false,configurationRequired:false,p2p:false,adult}});
+    const sources=[source(1,false),source(2,true,['stream']),source(3,true,['meta'],true),source(4),source(5),source(6),source(7),source(8)];
+    expect(nextEpisodeSources(sources,'tt42')).toEqual([4,5,6,7,0]);
+    expect(nextEpisodeSources(sources,'private-id')).toEqual([4,5,6,7]);
+    expect(nextEpisodeSources([],'kitsu:42')).toEqual([0]);
   });
 });

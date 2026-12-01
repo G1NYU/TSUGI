@@ -12,10 +12,11 @@ import { MovieGlyph , RailGlyph} from '@/components/movie-icons';
 import { Artwork, PosterCard, WideCard } from '@/components/media/cards';
 import { CardContextMenu,CardContextMenuPortal,type CardContextAction } from '@/components/media/card-context-menu';
 import { historyCardActions } from './watch-history-actions';
+import { WatchNextEpisodeShelf } from './watch-next-episode-shelf';
 import { BackdropFrame } from '@/components/media/hero';
 import { Button } from '@aiostreams/ui/button';
 import { MediaRow } from '@/components/media/media-row';
-import { publicCinemeta, loadAddonCatalog, listWatchHistory, searchTmdb, loadTmdbTitle, loadTmdbPopular, invalidateTmdbPopular, type TmdbTitle, type AddonSource, type CatalogPage, type WatchHistoryEntry, type WatchProgress } from '@/lib/hosts/shell/stremio';
+import { publicCinemeta, loadAddonCatalog, listWatchHistory, searchTmdb, loadTmdbTitle, loadTmdbPopular, invalidateTmdbPopular, type TmdbTitle, type AddonMetadata, type AddonSource, type CatalogPage, type WatchHistoryEntry, type WatchProgress } from '@/lib/hosts/shell/stremio';
 import { rankCatalogueSearch, searchAliasTargets } from '@/lib/hosts/shell/watch-search';
 import './watch-catalogue-board.css';
 import { useResumeArtwork } from '@/lib/hosts/shell/watch-artwork';
@@ -32,7 +33,7 @@ type Props={
   profileId:number;posterPattern?:string;sources:AddonSource[];busy:boolean;active:boolean;paused:boolean;
   scope?:Scope;includeHistory?:boolean;seriesDiscovery?:boolean;calendarOnly?:boolean;resumeOnly?:boolean;browseNavigation?:React.ReactNode;viewContinue?():void;viewQueue?():void;initialQuery?:string;searchMount?:HTMLElement|null;searchOnly?:boolean;run(work:()=>Promise<void>):Promise<void>;
   cardActions?(item:Item):CardContextAction[];
-  openTitle(item:Item,sourceId?:number):void;openHistory?(progress:WatchProgress):void;openAddons():void;
+  openTitle(item:Item,sourceId?:number):void;openHistory?(progress:WatchProgress,metadata?:AddonMetadata):void;openAddons():void;
 };
 const BATCH=6;
 const SEARCH_BATCH=24;
@@ -89,7 +90,7 @@ function useHomePopular(profileId:number,mediaType:'movie'|'series',enabled:bool
   return {result,retry:()=>{invalidateTmdbPopular(profileId,mediaType);setResult(null);}};
 }
 function HomeCustomization({layout,save,error,busy}:{layout:WatchHomeLayout;save(next:WatchHomeLayout):void;error:boolean;busy:boolean}){
-  const labels:Record<HomeSection,string>={resume:t`Continue watching`,movie:t`Popular movies`,series:t`Popular series`};
+  const labels:Record<HomeSection,string>={resume:t`Continue watching`,next:t`Next episodes`,movie:t`Popular movies`,series:t`Popular series`};
   return <section className="tsugi-home-customization" data-ui="watch-home-customization" aria-label={t`Home layout`}>
     <h3><Trans>Home layout</Trans></h3>
     <div className="tsugi-home-customization-row"><label><input type="checkbox" checked={layout.hero} disabled={busy} onChange={event=>save({...layout,hero:event.target.checked})}/><span><Trans>Cinematic hero</Trans></span></label></div>
@@ -119,7 +120,7 @@ function HomeSpotlight({profileId,mediaType,feed,busy,openTitle,cardActions}:{pr
   </section>;
 }
 
-function CatalogueRows({profileId,posterPattern,targets,busy,active,paused,run,openTitle,openAddons,includeHistory,openHistory,cardActions,browseNavigation,viewContinue,viewQueue,catalogueAction,resumeOnly=false,search,scope='all',kind='all',seriesDiscovery=false}:Omit<Props,'sources'> & {targets:Target[];search:string;kind?:Kind;catalogueAction?:React.ReactNode}){
+function CatalogueRows({profileId,posterPattern,sources,targets,busy,active,paused,run,openTitle,openAddons,includeHistory,openHistory,cardActions,browseNavigation,viewContinue,viewQueue,catalogueAction,resumeOnly=false,search,scope='all',kind='all',seriesDiscovery=false}:Props & {targets:Target[];search:string;kind?:Kind;catalogueAction?:React.ReactNode}){
   const home=!!includeHistory&&!resumeOnly&&!search;
   const [homeFilter,setHomeFilter]=React.useState<'all'|'movie'|'series'>('all');
   const [homeLayout,setHomeLayout]=React.useState(()=>readWatchHomeLayout(profileId));
@@ -303,7 +304,7 @@ function CatalogueRows({profileId,posterPattern,targets,busy,active,paused,run,o
     </nav>:!search&&<>{browseNavigation}{catalogueAction&&<div className="tsugi-watch-catalogue-tools">{catalogueAction}</div>}</>}
     {home&&customizing&&<HomeCustomization layout={homeLayout} save={saveHomeLayout} error={layoutError} busy={busy}/>}
     {home?homeLayout.order.filter(section=>!homeLayout.hidden.includes(section)).map(section=><React.Fragment key={section}>
-      {section==='resume'?resumeShelf:(homeFilter==='all'||homeFilter===section)?<HomeSpotlight profileId={profileId} mediaType={section} feed={section==='movie'?movieFeed:seriesFeed} busy={busy} openTitle={openTitle} cardActions={cardActions}/>:null}
+      {section==='resume'?resumeShelf:section==='next'?homeFilter!=='movie'&&openHistory?<WatchNextEpisodeShelf profileId={profileId} history={history} sources={sources} active={homeActive} busy={busy} open={openHistory}/>:null:(homeFilter==='all'||homeFilter===section)?<HomeSpotlight profileId={profileId} mediaType={section} feed={section==='movie'?movieFeed:seriesFeed} busy={busy} openTitle={openTitle} cardActions={cardActions}/>:null}
     </React.Fragment>):resumeShelf}
 
     {includeHistory&&historyFailed&&<p className="tsugi-watch-muted"><Trans>Watch history could not be loaded.</Trans> <button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>setHistoryFailed(false)}><Trans>Retry</Trans></button></p>}

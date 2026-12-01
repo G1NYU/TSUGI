@@ -541,14 +541,18 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     catch(reason){if(live()&&!primary)setError(feedback(reason));}
     finally{if(live()){titleRequest.current=null;setTitleLoading(false);}}
   }
-  function openHistory(entry:WatchProgress){
+  function openHistory(entry:WatchProgress,verifiedMetadata?:AddonMetadata){
     if(flight.current||!profileReady)return;
     const item={id:entry.itemId,name:entry.title,mediaType:entry.mediaType};
     const auto=contentPane();
     rememberBrowse();clearTitle();setTitle(item);setAutomatic(auto);setVideoId(entry.videoId);setResumeEntry(entry);
     if(auto){showSources();void run(async()=>{
-      const {metadata}=await resolveMetadata(item,undefined,false);
+      const {metadata:resolved}=await resolveMetadata(item,undefined,false);
       if(!mounted.current)return;
+      // The passive shelf may know an exact successor that a later metadata
+      // provider omits. Keep the verified selection, not a guessed alias.
+      const verified=verifiedMetadata?.id===item.id&&verifiedMetadata.mediaType===item.mediaType&&verifiedMetadata.videos.some(video=>video.id===entry.videoId)?verifiedMetadata:null;
+      const metadata=resolved?.videos.some(video=>video.id===entry.videoId)?resolved:verified??resolved;
       setDetails(metadata);
       void fetchStreams(item,entry.videoId,true,metadata,entry);
     });}
