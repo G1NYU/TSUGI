@@ -194,7 +194,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         await dock.getByRole('heading', {name:'Up next',exact:true}).waitFor();
         assert.equal(await dock.locator('.tsugi-queue-track[aria-current="true"] strong').textContent(), tracks[0].title);
         await dock.getByRole('heading', {name:'History',exact:true}).waitFor();
-        const editable = dock.locator('.tsugi-queue-list > li').filter({has:dock.locator('.tsugi-queue-controls')});
+        const editable = dock.locator('.tsugi-queue-list > li:has(> .tsugi-queue-controls)');
         assert.ok(await editable.count()>0,'reference dock retains editable upcoming tracks');
         const geometry = await editable.evaluateAll(rows=>rows.map(row=>{
           const track=row.querySelector('.tsugi-queue-track'), controls=row.querySelector('.tsugi-queue-controls');
