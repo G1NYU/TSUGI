@@ -1,3 +1,10 @@
+### 2026-12-01 — Reference fidelity gate
+
+- [x] Reopened exact approved HTML and actual dock screenshots; confirmed material presentation differences beyond fixture/window differences. One-to-one fidelity is the acceptance target, not a green functional suite.
+- [ ] Collection CI 46591003981 failed on Lingui no-expression-in-message at browse.tsx:179; Windows passed. Source correction prepared in 2133f97.
+- [ ] Initial parity correction: browsing artwork atmosphere, dock/footer/lyrics, collection portrait/table/release geometry, 1440×900 geometry regression. Source and diff checked; CI and matched visual review pending.
+- [ ] Full approved workspace + native fullscreen composition parity, optional artwork accents, full provider regression and physical Windows acceptance outstanding. [Acceptance specification](docs/tsugi-music-workspace-visual-spec.md). No new installer/release.
+
 ### 2026-12-01 — U2 dock gate green; collection workspace submitted
 
 - [x] [1f3e8c6](https://github.com/G1NYU/TSUGI/commit/1f3e8c6bb5cd607fd562698f84fd64526b202690) applied approved backdrop correction and listening dock/grouped queue/lyrics. [46589372967](https://github.com/G1NYU/TSUGI/actions/runs/46589372967) cumulative Windows and web/browser checks green.

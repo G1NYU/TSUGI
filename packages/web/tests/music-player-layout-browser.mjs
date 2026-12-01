@@ -112,14 +112,19 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     const [collectionRect, dockRect] = await Promise.all([collection.boundingBox(), collectionDock.boundingBox()]);
     assert.ok(collectionRect && dockRect && collectionRect.x + collectionRect.width <= dockRect.x + 1, 'wide collection and dock must not overlap');
     await page.setViewportSize({width:1440,height:900});
-    const previewGeometry = await collectionDock.evaluate(node => ({
-      width:node.getBoundingClientRect().width, bottom:node.getBoundingClientRect().bottom,
-      footer:node.querySelector('[data-ui="music-dock-footer"]').getBoundingClientRect().bottom,
-      art:node.querySelector('.tsugi-dock-cover').getBoundingClientRect().width,
-    }));
+    const previewGeometry = await collectionDock.evaluate(node => {
+      const body = node.querySelector('.tsugi-dock-body');
+      const style = getComputedStyle(body);
+      return {
+        width:node.getBoundingClientRect().width, bottom:node.getBoundingClientRect().bottom,
+        footer:node.querySelector('[data-ui="music-dock-footer"]').getBoundingClientRect().bottom,
+        art:node.querySelector('.tsugi-dock-cover').getBoundingClientRect().width,
+        contentWidth:body.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+      };
+    });
     assert.ok(Math.abs(previewGeometry.width-320)<=1,'approved 1440px workspace uses 320px dock');
     assert.ok(Math.abs(previewGeometry.bottom-previewGeometry.footer)<=1,'approved dock footer is pinned below scrolling lyrics');
-    assert.ok(previewGeometry.art>=280 && previewGeometry.art<=320,'album cover fills the approved right panel');
+    assert.ok(Math.abs(previewGeometry.art-Math.min(320,previewGeometry.contentWidth))<=2,'album cover fills the approved right panel without counting scrollbar width');
     await page.waitForFunction(() => {
       const art = document.querySelector('[data-ui="music-workspace-backdrop"] img');
       return art && art.complete && art.naturalWidth > 0;

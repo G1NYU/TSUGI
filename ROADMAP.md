@@ -3,7 +3,7 @@
 The maintainer validated the three album-art player compositions and the four reference-driven Music workspace views and authorized implementation. This is additive to the existing roadmap; retain all F/P/YT/Nuvio/Vault items and their acceptance gates. Continue to apply the mandatory [TSUGI visual standard](docs/tsugi-visual-standard.md) and Unslop methodology (Damir Sokolovsky, @heydamir, CC BY 4.0). Preserve Interface typography, approved 270/232/58px rail, shared action controls, saved themes, source ownership, real metadata, existing media features and native security boundaries.
 
 - [ ] **U1 — Shared visual system:** align spacing, type, icons, settings and controls without replacing approved geometry or palettes; inspect equivalent surfaces and actual rendered states.
-- [ ] **U2 — Music:** approved complete redesign. Track individual implementation and actual app acceptance separately:
+- [ ] **U2 — Music:** implement the maintainer-approved HTML workspace one-to-one. [Binding visual acceptance specification](docs/tsugi-music-workspace-visual-spec.md). Track individual implementation and actual app acceptance separately; passing functional CI alone never completes visual parity:
   - [x] U2.1 Album-driven backgrounds across Default/Gallery, Junction and Nocturne — automated implementation gate passed [46589372967](https://github.com/G1NYU/TSUGI/actions/runs/46589372967), including corrected all-layout decode assertion, stable playback and imported Studio isolation; actual wide/narrow synthetic captures reviewed. Final fullscreen design and physical/live acceptance remain U2.2/U2.9.
   - [ ] U2.2 Port approved Gallery, Junction and Nocturne compositions; preserve three stage IDs, cat, actual analysis, controls, adaptive geometry and optional imported Studio.
   - [ ] U2.3 Docked Now playing panel, one transport, full-size cover, same track/source/position through view transitions, safe compact overlay and keyboard focus. Initial [1f3e8c6](https://github.com/G1NYU/TSUGI/commit/1f3e8c6bb5cd607fd562698f84fd64526b202690) cumulative browser gate green; opt-in dock renders all three modes. Collection integration now submitted in U2.6; final actual visual/functional check still outstanding.
@@ -18,7 +18,7 @@ The maintainer validated the three album-art player compositions and the four re
 - [ ] **U5 — Watch & Stories:** refine secondary controls and metadata hierarchy without altering approved cinematic compositions.
 - [ ] **U6 — Whole-app acceptance:** screen/state/theme/viewport evidence, interaction regression, actual Windows validation, update visual ledger.
 
-Next gate: validate cumulative U2.6 collection workspace and actual screenshots. Continue U2.2/U2.5 final native player composition and U2.7 Music-scoped accent. Controlled fixture and prototype checks do not constitute physical Windows or live provider acceptance.
+Next gate: collection CI 46591003981 failed Lingui lint; fix is in 2133f97 along with the first exact-reference workspace corrections. Validate cumulative CI and same-state, same-viewport screenshots at 1440×900 against the approved HTML. Continue U2.2/U2.5 and U2.7 and close every visual discrepancy, including Music-specific navigation. Controlled fixture and prototype checks do not constitute full visual, physical Windows or live provider acceptance.
 
 ## F — Community feedback for the next update (2026-11-30)
 
