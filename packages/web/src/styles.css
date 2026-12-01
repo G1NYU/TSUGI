@@ -3141,7 +3141,7 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
   .tsugi-collection-header,.tsugi-collection-rail,.tsugi-collection-folder,
   .tsugi-collection-columns,.tsugi-search-results-heading,.tsugi-junction-secondary,
   .tsugi-reading-header,.tsugi-read-media-header,.tsugi-read-subnav,
-  .tsugi-reading-rail,.tsugi-reading-rail-bottom,.tsugi-manga-detail,
+  .tsugi-reading-rail:not(.tsugi-desktop-rail),.tsugi-reading-rail-bottom,.tsugi-manga-detail,
   .tsugi-chapter-versions,.tsugi-chapter-toolbar,.tsugi-chapter-footer,.tsugi-chapter-settings,
   .tsugi-global-settings > header,.tsugi-app-general,.tsugi-app-about,
   .tsugi-library-shelves,.tsugi-library-grid-heading,.tsugi-library-sidebar,

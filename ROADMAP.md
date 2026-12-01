@@ -1,5 +1,15 @@
 ## U — Approved Unslop redesign (2026-12-01)
 
+## U7 — Proactive visual identity and design maturity (maintainer priority)
+
+New, high-priority continuing quality milestone after the current v0.1.4 visual acceptance gate. The approved visual direction remains binding; no unrelated redesign or feature expansion. See [mandatory visual identity standard](docs/tsugi-visual-standard.md#proactive-visual-identity-and-design-maturity--2026-12-01). U1–U6 and their acceptance criteria remain intact.
+
+- [ ] U7.1 — Inventory current rendered states across Home/onboarding, Watch/Anime, Music, Reader/Books/Stories, Vault, settings, overlays and shared controls; compare approved references and identify defects independently of user feedback. Record exact candidate, screenshot/state, theme, viewport and native scaling where available.
+- [ ] U7.2 — Audit spacing, typography, contrast, density, iconography, labels, hierarchy and control consistency; fix only confirmed gaps at the owning component/token, preserving deliberate variants and canonical wordmark.
+- [ ] U7.3 — Elevate each hub's content-led character: Watch cinematic, Music listening-room compositions, Reader editorial reading and Vault precise operational layout. Preserve approved HTML and real artwork; no decorative filler, generic template or forced uniformity.
+- [ ] U7.4 — Review complete interactions, settings discoverability, empty/error/loading/disabled/focus states, long labels, compact/short/wide windows, themes and reduced-motion/transparency; exercise real flows and compare affected neighbors. Preserve functionality, accessibility and data.
+- [ ] U7.5 — Re-render matched states, record before/after evidence and regression results, and provide the maintainer a clear correction summary before triggering a new build. Actual Windows acceptance and publication remain separate explicit gates.
+
 ## 2026-12-01 — Reader translation regression gate correction
 
 - [CI 46653072686](https://github.com/G1NYU/TSUGI/actions/runs/46653072686) at `fe41eb3` passed full typecheck and ESLint, then failed one of 536 web tests (535 passed; 46 of 47 suites passed). Existing `reader-utils.test.ts` requires explicit human-readable translation IDs across Reader and Stories surfaces. The newly added workspace settings label and Stories title used shorthand macros; both now use explicit IDs with the same English message. No test change or visual alteration. Re-evaluated the exact source assertions for all ten guarded files against the corrected candidate; all passed. Full Vitest/browser/installer run remains required.

@@ -1,5 +1,24 @@
 # TSUGI mandatory visual standard
 
+## Proactive visual identity and design maturity — 2026-12-01
+
+**Maintainer directive: very high priority, permanent.** Unslop is not a one-off reaction to annotated screenshots. Act as the product's experienced UI/UX designer: proactively discover, diagnose and resolve visual gaps that the maintainer has not identified, and elevate the whole experience to a distinctive, professionally crafted product. Do not equate adding polish with adding decoration, replacing approved designs, or making every hub identical. Use Unslop by Damir Sokolovsky (@heydamir), CC BY 4.0, for every visual design iteration; use the actual approved references and existing visual language as the authority.
+
+### Direction (preserve, do not reinvent)
+
+- Product: a unified desktop space for a person's films, series, anime, music, reading and collected media.
+- Character: cinematic, composed, refined.
+- World: a personal media collection, Japanese editorial restraint and a listening room; quiet, neutral, readable chrome lets real content carry the atmosphere.
+- Moments: actual media art in the approved cinematic Watch heroes, Music album projection and distinct Gallery/Junction/Nocturne compositions, and purposeful reading/collection artwork. Vault's precise operational information is its own focus; do not make a transfer tool imitate a streaming hero.
+- Signature: the existing canonical TSUGI wordmark silhouette, shared navigation geometry and typography, distinctive artwork-led compositions, and deliberately quiet controls. Retain the approved Harbor-inspired Watch design and TSUGI's own identity, existing palettes and accessibility choices.
+
+### Required proactive pass (U7 and ongoing)
+
+1. Start with current, matched renders and the approved references. Assess every route/state, including first run, all media hubs, local and global settings, dialogs, player controls, provider/account/extension forms, and loading/empty/error/disabled/selected/focus states. Compare desktop, compact/short, wide and actual Windows DPI; include supported palettes. Do not wait for maintainer screenshots to uncover defects.
+2. Apply Unslop in order: spacing/alignment, color, icons, copy, typography, layout, details, visuals, motion. Preserve approved typefaces, purposeful typography, brand artwork, composition, spacing exceptions and functional content. Check whether a cleaned-up screen still looks like TSUGI rather than interchangeable template UI. Derive controls from the existing shared components/tokens; avoid one-off styling. Inspect actual font loading, readable contrast, legible metadata, balanced density, artwork framing, optical alignment, hit targets, hierarchy, focus, reduced motion/transparency and scroll behavior.
+3. For each newly discovered issue, record exact screen/state/viewport, rendered evidence, governing reference, source cause, expected correction and affected neighboring views. Treat source scans as leads, not proof of a visual defect; resolve in the narrowest responsible shared component or local override. Re-render and compare, retain functional and accessibility regressions, and audit the result. If no visual defect is found, leave the good screen alone. Do not ship speculative cosmetic churn, new generic gradients/glows, arbitrary slogans, decorative Japanese text or unnecessary click paths. Preserve purposeful album projection and approved cinematic scrims; they are content, not slop.
+4. Before triggering another build, give the maintainer a clear summary of the actual user-visible fixes and remaining validation limits. Keep an evidence-led ledger and prioritized roadmap; distinguish source findings, implemented changes, fixture rendering, and physical-device acceptance. No claim of professional-grade completion without the actual reviewed coverage. Preserve current stable release and existing CI/publication gates; do not supersede a running test package with unrelated cosmetic changes. The next proactive pass is separate from the current frozen v0.1.4 correction candidate unless a release-blocking defect is proven.
+
 **Maintainer directive — 2026-11-28. NON-NEGOTIABLE.**
 
 This standard applies to every current and future TSUGI desktop UI change, screen, control, state, theme and build candidate. Visual quality and cohesion are hard release blockers alongside functional correctness, security and data preservation. A green build is not visual acceptance. Do not waive, dilute or defer this standard without an explicit maintainer decision.

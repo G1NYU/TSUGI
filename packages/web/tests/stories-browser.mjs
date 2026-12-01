@@ -88,9 +88,11 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     assert.equal(await searchCount(),0);
     await menu(manga).getByRole('button',{name:'Books',exact:true}).click();
     await books.waitFor({state:'visible'});assert.equal(await entry(books).count(),0);
+    assert.equal(await menu(books).evaluate(node=>getComputedStyle(node).borderInlineEndWidth),'1px','Books keeps the shared rail divider');
     await openSettings(books);assert.equal(await toggle.isChecked(),false);
     await toggle.check();await closeSettings();
     await entry(books).click();await stories.waitFor({state:'visible'});
+    assert.equal(await menu(stories).evaluate(node=>getComputedStyle(node).borderInlineEndWidth),'1px','Stories keeps the shared rail divider');
     assert.equal(await searchCount(),0,'opening the enabled hub does not perform a request');
     await stories.locator('[data-ui="story-overview-hero"]').waitFor();
     assert.equal(await stories.locator('[data-ui="story-theme-tiles"] button').count(),6);
