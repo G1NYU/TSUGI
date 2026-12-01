@@ -26,6 +26,7 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
   const page = await browser.newPage({viewport,locale:'en-GB'});
   page.setDefaultTimeout(20000);
   const metrics = {};
+  const differences = [];
   const referenceUrl = origin+'/__approved_music_reference';
   const source = 'https://music-reference.example';
   const mediaOrigin = 'https://music-reference-media.example';
@@ -94,7 +95,7 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
     await sources.waitFor({state:'hidden'});
     await music.getByRole('textbox',{name:'Search music',exact:true}).fill(fixture.artist);
     await music.locator('.tsugi-music-search form').getByRole('button',{name:'Search',exact:true}).click();
-    await music.getByRole('button',{name:fixture.artist,exact:false}).filter({has:music.locator('.tsugi-discovery-cover')}).first().click();
+    await music.locator('button.tsugi-search-collection').and(music.getByRole('button',{name:new RegExp('^'+fixture.artist+'(?:\\s|$)')})).click();
     const collection=music.getByRole('region',{name:'Music collection',exact:true});
     await collection.getByRole('heading',{name:fixture.artist,exact:true}).waitFor();
     await collection.locator('.tsugi-remote-track-play').first().click();
@@ -130,7 +131,10 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
         await reference.screenshot({path:join(screenshotDir,'music-reference-'+name+'-approved.png'),animations:'disabled'});
       }
     };
-    const closeTo=(actual,expected,tolerance,label)=>assert.ok(Number.isFinite(actual)&&Math.abs(actual-expected)<=tolerance,label+': '+actual+' vs '+expected);
+    // Record all six screenshots before failing on any measured difference.
+    const closeTo=(actual,expected,tolerance,label)=>{
+      if(!Number.isFinite(actual)||!Number.isFinite(expected)||Math.abs(actual-expected)>tolerance)differences.push(label+': '+actual+' vs '+expected);
+    };
     const checkBrowse=name=>{
       const {actual,approved}=metrics[name];
       closeTo(actual.rail.width,approved.rail.width,1,name+' sidebar');
@@ -138,12 +142,12 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
       closeTo(actual.panel.width,approved.panel.width,1,name+' listening panel');
       closeTo(actual.row.height,approved.row.height,2,name+' track row');
       closeTo(actual.play.height,approved.play.height,1,name+' primary action');
-      assert.equal(actual.play.radius,'999px',name+' pill control');
+      if(actual.play.radius!=='999px')differences.push(name+' pill radius: '+actual.play.radius);
     };
     await dock.getByRole('button',{name:fixture.lyrics[2].line,exact:false}).waitFor();
     await capture('artist-now',browseSelectors,approvedBrowse);
     checkBrowse('artist-now');
-    await collection.getByRole('button',{name:fixture.albums[0].name,exact:false}).first().click();
+    await collection.locator('.tsugi-collection-release-grid').getByRole('button',{name:fixture.albums[0].name,exact:false}).click();
     await collection.getByRole('heading',{name:fixture.albums[0].name,exact:true}).waitFor();
     await reference.evaluate(()=>{state.browseView='album';state.browseAlbum=0;render()});
     for(const mode of ['Queue','Lyrics']){
@@ -170,6 +174,8 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
       assert.equal(await expanded.locator('.tsugi-matrix').count(),0,'No visualizer in the reference state');
       assert.equal(await audio.getAttribute('data-audio-request'),request,'layout switch keeps the audio session');
     }
+    assert.equal(Object.keys(metrics).length,6,'all six reference states were captured');
+    assert.deepEqual(differences,[],'reference geometry discrepancies (all six pairs captured)');
     console.log('Approved Music reference: six paired renders and geometry checks.');
   }finally{
     if(screenshotDir&&Object.keys(metrics).length){

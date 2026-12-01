@@ -519,7 +519,7 @@ try {
   assert.ok(await bootSettings.getByRole('button',{name:'Close',exact:true}).isVisible(),'close stays available when settings scroll');
   await bootSettings.locator('[data-ui="app-settings-content"]').evaluate(node=>{node.scrollTop=0;});
   await capture('00-illustrated-app-settings');
-  assert.equal(await bootSettings.getByLabel('Default visualizer').inputValue(),'wave');
+  assert.equal(await bootSettings.getByLabel('Default visualizer').inputValue(),'off');
   const startup = bootSettings.getByLabel('Open on startup');
   await startup.selectOption('music');
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('tsugi-startup-area-v1'))), 'music');
@@ -786,7 +786,7 @@ try {
     const [a, b] = await Promise.all([rail.boundingBox(), wordmark.boundingBox()]);
     const viewport=await page.evaluate(()=>innerWidth);
     assert.ok(a&&b&&b.width>0,'bundled rail brand has visible geometry');
-    if(viewport<=760)assert.ok(Math.abs(a.x+a.width/2-b.x-b.width/2)<=3,'compact brush mark stays centered');
+    if(viewport<=760 || await rail.getAttribute('data-area')==='music')assert.ok(Math.abs(a.x+a.width/2-b.x-b.width/2)<=3,'compact rail and approved Music brand stay centered');
     else {
       assert.ok(b.x-a.x>=25&&b.x-a.x<=43&&b.width>=64,'expanded brush mark follows the approved left inset');
       assert.ok(await rail.evaluate(node=>getComputedStyle(node).borderRadius==='0px'&&getComputedStyle(node,'::before').content==='none'),'expanded sidebar has a flush square surface without an inset frame');
@@ -1309,7 +1309,11 @@ try {
   await page.setViewportSize({ width: 2560, height: 1440 });
   await assertReferenceWordmark(music.locator('[data-ui="tsugi-desktop-rail"]'));
   const musicRailGeometry = await railGeometry(music.locator('[data-ui="tsugi-desktop-rail"]'));
-  assert.deepEqual(musicRailGeometry, readRailGeometry, 'Music and Read share sidebar width, control sizing and typography; footer height follows the live player');
+  assert.equal(musicRailGeometry.width,readRailGeometry.width,'Music retains the shared 270px desktop rail width');
+  assert.equal(musicRailGeometry.top,readRailGeometry.top,'Music retains the shared top edge');
+  assert.equal(musicRailGeometry.font,readRailGeometry.font,'Music retains shared Interface typography');
+  assert.equal(musicRailGeometry.border,'1px','approved Music workspace has the reference hairline');
+  assert.ok(musicRailGeometry.controls.every(([x,width,height])=>x>=16&&width>0&&height===40),'Music uses the approved full-width 40px media rows');
   const musicSettings = music.getByRole('dialog', { name: 'Music sources' });
   if (!(await musicSettings.isVisible())) await music.getByRole('button', { name: 'Music sources', exact: true }).click();
   await musicSettings.waitFor();
@@ -1489,10 +1493,10 @@ try {
   assert.equal(await collectionInfo.evaluate(node => node.open), false, 'source and collection information is collapsed by default');
   await collectionInfo.locator('summary').click();
   await assertWorkspaceSurfaces(detail.locator('.tsugi-hub-collection'), '.tsugi-hub-inspector','--tsugi-surface',1);
+  await collectionInfo.getByText('Current source',{exact:true}).waitFor();
   await collectionInfo.locator('summary').click();
   assert.equal(await collectionInfo.locator('.tsugi-hub-inspector').isVisible(), false, 'metadata does not occupy the listening workspace');
   assert.equal(await detail.locator('.tsugi-hub-remote-columns').getByText('Artist',{exact:true}).count(),1);
-  assert.equal(await detail.getByText('Current source',{exact:true}).count(),1,'collection source identity remains accessible in metadata');
   const trackGrid=detail.locator('.tsugi-music-detail-track-grid');
   const assertTrackSeam = async () => {
     const gap = await trackGrid.evaluate(node => ({ header: node.previousElementSibling.getBoundingClientRect().bottom, row: node.firstElementChild.getBoundingClientRect().top }));

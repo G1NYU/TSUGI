@@ -20,14 +20,14 @@ const file = {
 };
 
 describe('Tsugi visualizer preferences', () => {
-  it('defaults to Dot Wave and preserves every explicit mode', () => {
-    expect(readMatrixMode()).toBe('wave');
+  it('defaults to the reference without a visualizer and preserves every explicit mode', () => {
+    expect(readMatrixMode()).toBe('off');
     for (const mode of ['off','minimal','immersive','wave'] as const) {
       saveMatrixMode(mode);
       expect(readMatrixMode()).toBe(mode);
     }
     values.set('tsugi-matrix-mode-v1', JSON.stringify('invalid'));
-    expect(readMatrixMode()).toBe('wave');
+    expect(readMatrixMode()).toBe('off');
   });
 });
 

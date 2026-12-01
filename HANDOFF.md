@@ -1,3 +1,9 @@
+## Music reference validation follow-up — 2026-12-01
+
+- Candidate `8e8d4ff` was pushed to `feature/tsugi-read-runtime`; [CI run 46619158334](https://github.com/G1NYU/TSUGI/actions/runs/46619158334) typecheck and lint passed, but the unit gate reported 532 passed / 1 failed. Actual failure: the old `player-layout.test.ts` asserted implicit Dot Wave despite the approved no-wave default.
+- Align the unit and first-run browser assertions with the deliberately changed default; still test all four explicitly persisted visualizer modes. Keep the approved Music-specific rail geometry and shared wordmark, update the corresponding old cross-hub assertions. Correct the artist result selector to the real search collection and capture all six pairs before a geometry failure. No geometry tolerances relaxed.
+- The original HTML is byte-for-byte unchanged. App runtime fidelity, full browser run and packaging remain unverified. Next gate: inspect all six paired screenshots and metrics, fix discrepancies before packaging.
+
 ## Music reference fidelity candidate — 2026-12-01
 
 - Acceptance source: exact approved HTML at `packages/web/tests/fixtures/music-workspace-reference.html`, SHA-256 `970a134624b991ad2e32d13aa37c2faf56595b26901082d2ff83e7bd2694e3b3`; original screenshot comparison is not acceptance.

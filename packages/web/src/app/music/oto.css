@@ -807,6 +807,7 @@
   width:100%; min-height:36px; padding:4px 0 8px; margin:0 0 16px!important;
   display:flex; align-items:center; justify-content:center;
 }
+:root[data-host='desktop'] .tsugi-oto .tsugi-desktop-rail[data-area='music'] .tsugi-rail-signature { justify-content:center; width:100%; }
 .tsugi-oto .tsugi-desktop-rail[data-area='music'] .tsugi-rail-context { display:none; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-desktop-rail[data-area='music'] .tsugi-rail-body { padding:0; gap:16px; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-desktop-rail[data-area='music'] .tsugi-rail-label {
@@ -816,6 +817,8 @@
 :root[data-host='desktop'] .tsugi-oto .tsugi-desktop-rail[data-area='music'] :is(.tsugi-rail-local,.tsugi-rail-footer,.tsugi-rail-media) {
   display:grid; grid-template-columns:minmax(0,1fr); gap:4px; padding:0;
 }
+/* Keep the reference 16px row inset, with the shared media hit-area guard. */
+:root[data-host='desktop'] .tsugi-oto .tsugi-desktop-rail[data-area='music'] .tsugi-rail-media { padding:4px; margin:-4px; width:calc(100% + 8px); }
 :root[data-host='desktop'] .tsugi-oto .tsugi-desktop-rail[data-area='music'] :is(.tsugi-rail-local,.tsugi-rail-footer,.tsugi-rail-media) > button {
   width:100%; min-width:0; height:40px; min-height:40px; padding:0 12px;
   display:flex; align-items:center; justify-content:flex-start; gap:12px; border-radius:6px;
