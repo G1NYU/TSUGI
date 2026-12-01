@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { createServer } from 'node:http';
 
 async function assertTransportIdentity(surface, label) {
   const transport = surface.locator('.oto-transport');
@@ -89,6 +90,25 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
   const artistTracks = [...tracks, ...[1, 2, 3].map(n => ({ ...tracks[0], id: 'artist-extra-' + n, title: 'Additional original track ' + n }))];
   const wav = originalTone();
   let streamRequests = 0;
+  // Real byte-range transport, as in music-audio-browser and
+  // music-lyrics-browser. A DevTools-fulfilled full WAV response can leave a
+  // paused element with only its buffered prefix seekable.
+  const mediaRequests = [];
+  const mediaServer = createServer((request, response) => {
+    const headers = { 'content-type': 'audio/wav', 'cache-control': 'no-store',
+      'accept-ranges': 'bytes', 'access-control-allow-origin': '*' };
+    if (request.url !== '/tone.wav') { response.writeHead(404, headers); response.end(); return; }
+    mediaRequests.push(request.headers.range ?? '');
+    const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? '');
+    if (range) {
+      const start = Number(range[1]), end = Math.min(wav.length - 1, range[2] ? Number(range[2]) : wav.length - 1);
+      if (start > end) { response.writeHead(416, { ...headers, 'content-range': 'bytes */' + wav.length }); response.end(); return; }
+      response.writeHead(206, { ...headers, 'content-length': end - start + 1, 'content-range': 'bytes ' + start + '-' + end + '/' + wav.length });
+      response.end(wav.subarray(start, end + 1)); return;
+    }
+    response.writeHead(200, { ...headers, 'content-length': wav.length });
+    response.end(wav);
+  });
   const cover = '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><rect width="1024" height="1024" fill="#4b5968"/><circle cx="740" cy="254" r="135" fill="#e9b68c"/><path d="M0 700L310 340L650 760L1024 430V1024H0Z" fill="#243d48"/><path d="M0 860L460 610L1024 900V1024H0Z" fill="#152b34"/></svg>';
   const capture = async name => {
     if (!screenshotDir) return;
@@ -96,6 +116,8 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await page.screenshot({ path: join(screenshotDir, name + '.png'), animations: 'disabled', timeout: 10_000 });
   };
   try {
+    await new Promise((resolve, reject) => { mediaServer.once('error', reject); mediaServer.listen(0, '127.0.0.1', resolve); });
+    const mediaLoopback = 'http://127.0.0.1:' + mediaServer.address().port;
     await page.addInitScript(installDesktopFixture);
     await page.addInitScript(() => {
       const put = (key, value) => localStorage.setItem(key, JSON.stringify(value));
@@ -132,7 +154,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         if (requestHeaders.origin || requestHeaders['sec-fetch-mode'] === 'cors') return route.abort('failed');
         return route.fulfill({ headers: { 'cache-control': 'no-store' }, contentType: 'image/svg+xml', body: cover });
       }
-      if (url.origin === mediaOrigin && url.pathname === '/tone.wav') return route.fulfill({ headers, contentType: 'audio/wav', body: wav });
+      if (url.origin === mediaOrigin && url.pathname === '/tone.wav') return route.fulfill({ status:302, headers:{ ...headers, location:mediaLoopback + '/tone.wav' } });
       if (url.hostname === 'lrclib.net') {
         const lyricHeaders = { ...headers, 'access-control-allow-headers': 'Lrclib-Client', 'access-control-allow-methods': 'GET, OPTIONS' };
         if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: lyricHeaders });
@@ -140,7 +162,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         const row = { id: tracks.indexOf(track) + 1, trackName: track.title, artistName: track.artist, albumName: track.album || '', duration: 120, syncedLyrics: ['[00:00.00]An original line for layout testing','[00:12.00]A second original line','[00:24.00]A third original line',...Array.from({length:24},(_,i)=>{const at=28+i*3;return '['+String(Math.floor(at/60)).padStart(2,'0')+':'+String(at%60).padStart(2,'0')+'.00]Original transcript line '+(i+4);})].join('\n') };
         return route.fulfill({ headers: lyricHeaders, json: url.pathname === '/api/get' ? row : [row] });
       }
-      if (url.origin === origin) return route.continue();
+      if (url.origin === origin || url.origin === mediaLoopback) return route.continue();
       return route.abort();
     });
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
@@ -243,8 +265,10 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await page.emulateMedia({reducedMotion:'no-preference'});
     await page.waitForFunction(() => { const img = document.querySelector('.tsugi-mini-track img'); return img?.complete && img.naturalWidth > 0; });
     // Observe real finite animations, without replacing their timing or playback.
-    await page.evaluate(() => {
+    await page.evaluate(captureMotion => {
       window.__musicPresentationFlights = [];
+      window.__captureMusicFlight = captureMotion;
+      window.__musicFlightCapture = [];
       const animate = Element.prototype.animate;
       Element.prototype.animate = function(frames, options) {
         if (this instanceof HTMLCanvasElement && this.dataset.ui === 'music-cover-flight') {
@@ -252,9 +276,18 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
             duration:options.duration, pointerEvents:getComputedStyle(this).pointerEvents,
             hidden:this.getAttribute('aria-hidden'), from:frames[0].transform });
         }
-        return animate.call(this, frames, options);
+        const animation = animate.call(this, frames, options);
+        // Sampling is isolated to the first real transition. Later reversal
+        // and reduced-motion assertions run at ordinary wall-clock speed.
+        if (window.__captureMusicFlight && options?.duration === 220 &&
+            this.matches('[data-ui="music-cover-flight"], .tsugi-dock-cover > img, .tsugi-dock-body')) {
+          animation.pause();
+          animation.currentTime = 0;
+          window.__musicFlightCapture.push(animation);
+        }
+        return animation;
       };
-    });
+    }, !!screenshotDir);
     await music.getByRole('button', { name:'Open listening panel', exact:true }).click();
     await dock.waitFor();
     await page.waitForFunction(() => window.__musicPresentationFlights.length > 0);
@@ -264,6 +297,28 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     assert.equal(firstFlight.pointerEvents, 'none');
     assert.equal(firstFlight.hidden, 'true');
     assert.ok(firstFlight.from.includes('translate(') && firstFlight.from.includes('scale('));
+    if (screenshotDir) {
+      try {
+        await mkdir(screenshotDir, { recursive: true });
+        await page.evaluate(async () => {
+          const image = document.querySelector('.tsugi-dock-cover > img');
+          if (image) await image.decode();
+        });
+        for (const ms of [0,70,140,210]) {
+          await page.evaluate(async time => {
+            for (const animation of window.__musicFlightCapture) animation.currentTime = time;
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          }, ms);
+          await page.screenshot({path:join(screenshotDir,'u8-flight-'+String(ms).padStart(3,'0')+'.png'),animations:'allow',timeout:10_000});
+        }
+      } finally {
+        await page.evaluate(() => {
+          window.__captureMusicFlight = false;
+          for (const animation of window.__musicFlightCapture) if (animation.playState === 'paused') animation.play();
+          window.__musicFlightCapture = [];
+        });
+      }
+    }
     await page.waitForFunction(() => !document.querySelector('[data-ui="music-cover-flight"]'));
     assert.equal(await music.locator('.oto-mini-player').count(), 0, 'Now playing dock owns the sole primary transport');
     assert.equal(await dock.getByRole('slider', { name:'Seek position', exact:true }).count(), 1);
@@ -356,18 +411,38 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     const seekRange=expanded.getByRole('slider',{name:'Seek position',exact:true});
     await seekRange.press('Home');
     await page.waitForFunction(()=>document.querySelector('[data-ui="tsugi-audio-engine"]').currentTime<.2);
+    // Confirm the real media fixture can seek beyond the buffered prefix.
+    await page.waitForFunction(()=>{
+      const media=document.querySelector('[data-ui="tsugi-audio-engine"]');
+      return media?.paused&&media.duration===120&&Array.from({length:media.seekable.length},(_,i)=>media.seekable.start(i)<=60&&media.seekable.end(i)>=61).some(Boolean);
+    });
     const seekRect=await seekRange.boundingBox();
     assert.ok(seekRect&&seekRect.width>24);
+    await seekRange.evaluate(node=>{
+      window.__u8SeekInputs=[];
+      node.addEventListener('input',event=>window.__u8SeekInputs.push(Number(event.target.value)));
+    });
     await seekRange.click({position:{x:seekRect.width*.5,y:seekRect.height/2}});
-    await page.waitForFunction(()=>Math.abs(document.querySelector('[data-ui="tsugi-audio-engine"]').currentTime-60)<3);
+    const midpointInputs=await page.evaluate(()=>window.__u8SeekInputs.slice());
+    assert.ok(midpointInputs.some(value=>Math.abs(value-60)<3),'pointer delivers the native midpoint value: '+JSON.stringify(midpointInputs));
+    await page.waitForFunction(()=>{
+      const media=document.querySelector('[data-ui="tsugi-audio-engine"]');
+      const slider=document.querySelector('.oto-reference-stage input[type="range"].tsugi-dot-input');
+      return media&&!media.seeking&&Math.abs(media.currentTime-60)<3&&slider&&Math.abs(Number(slider.value)-media.currentTime)<.11;
+    });
     const seekBefore=Number(await seekRange.inputValue());
     await seekRange.press('ArrowRight');
-    await page.waitForFunction(before=>document.querySelector('[data-ui="tsugi-audio-engine"]').currentTime>=before+.05,seekBefore);
+    await page.waitForFunction(before=>{
+      const media=document.querySelector('[data-ui="tsugi-audio-engine"]');
+      return media&&!media.seeking&&Math.abs(media.currentTime-before-.1)<.05;
+    },seekBefore);
     const progress=await seekRange.evaluate(node=>({value:Number(node.value),max:Number(node.max),width:parseFloat(node.parentElement.querySelector('.tsugi-dot-played').style.width),
       transition:getComputedStyle(node.parentElement.querySelector('.tsugi-dot-played')).transitionDuration,
       animation:getComputedStyle(node.parentElement.querySelector('.tsugi-dot-played')).animationName}));
     assert.ok(Math.abs(progress.width-progress.value/progress.max*100)<.1,'seek fill represents the actual range value');
     assert.equal(progress.animation,'none','seek progress has no synthetic animation');
+    assert.equal(progress.transition,'0s','seek fill has no delayed interpolation');
+    console.log('PASS: range-capable PCM fixture, native pointer and keyboard seek, exact played width and no synthetic progress animation.');
     await seekRange.press('Home');
     await page.waitForFunction(()=>document.querySelector('[data-ui="tsugi-audio-engine"]').currentTime<.2);
     await expanded.getByRole('button',{name:'Play',exact:true}).click();
@@ -489,6 +564,45 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await chooseLayout('default');
     await titleSpacing();
     console.log('PASS: approved Gallery, Junction and Nocturne responsive compositions; unchanged active Eclipse audio session.');
+    // Actual player, through the real appearance settings. Pause during the
+    // visual samples so an offline fixture cannot run to EOF on slow runners.
+    const paletteCases=[
+      ['sumi','Default','coral','Coral'],['mocha','Mocha','blue','Blue'],
+      ['matte','Matte black','silver','Silver'],['aio-dark','Ink','lavender','Lavender'],
+      ['nightfall','Nightfall','rose','Rose'],['carbon','Carbon','amber','Amber'],
+    ];
+    const savedPalette=await page.evaluate(()=>[document.documentElement.dataset.tsugiTheme,document.documentElement.dataset.tsugiAccent]);
+    const themeLabel=paletteCases.find(item=>item[0]===savedPalette[0])?.[1];
+    const accentLabel=paletteCases.find(item=>item[2]===savedPalette[1])?.[3];
+    assert.ok(themeLabel&&accentLabel,'fixture starts with a supported palette and accent');
+    const applyPlayerPalette=async (theme,label,accent,accentName)=>{
+      await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
+      await accentSettings.locator('.tsugi-global-palettes').getByRole('button',{name:label,exact:true}).click();
+      await accentSettings.locator('.tsugi-accent-options').getByRole('button',{name:accentName,exact:true}).click();
+      await page.waitForFunction(([theme,accent])=>document.documentElement.dataset.tsugiTheme===theme&&document.documentElement.dataset.tsugiAccent===accent,[theme,accent]);
+      await accentSettings.getByRole('button',{name:'Close',exact:true}).click();
+      await accentSettings.waitFor({state:'hidden'});
+    };
+    await stage.getByRole('button',{name:'Pause',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('[data-ui="tsugi-audio-engine"]').paused);
+    const palettePosition=await page.locator('[data-ui="tsugi-audio-engine"]').evaluate(media=>media.currentTime);
+    await page.setViewportSize({width:1440,height:900});
+    for(const entry of paletteCases){
+      await applyPlayerPalette(...entry);
+      await assertTransportIdentity(stage,'Gallery '+entry[0]);
+      const ink=await stage.locator('.oto-transport').evaluate(node=>{
+        const styles=getComputedStyle(node), root=getComputedStyle(document.documentElement);
+        return ['ink','muted','accent'].every(role=>styles.getPropertyValue('--transport-'+role).trim()===root.getPropertyValue('--tsugi-'+role).trim());
+      });
+      assert.ok(ink,entry[0]+': transport uses actual selected palette');
+      await capture('u8-gallery-'+entry[0]);
+    }
+    await applyPlayerPalette(savedPalette[0],themeLabel,savedPalette[1],accentLabel);
+    assert.ok(await page.locator('[data-ui="tsugi-audio-engine"]').evaluate((media,expected)=>media.dataset.audioRequest===expected.request&&media.paused&&Math.abs(media.currentTime-expected.position)<.2,{request:audioRequest,position:palettePosition}),'all six palette changes preserve the paused audio session and clock');
+    await page.setViewportSize({width:440,height:900});
+    await stage.getByRole('button',{name:'Play',exact:true}).click();
+    await page.waitForFunction(()=>!document.querySelector('[data-ui="tsugi-audio-engine"]').paused);
+    console.log('PASS: actual Gallery transport across six real palette selections without playback restart.');
     const identityToggle=stage.locator('[data-transport-action="toggle"]');
     const identityToggleNode=await identityToggle.elementHandle();
     await page.emulateMedia({reducedMotion:'reduce'});
@@ -668,11 +782,32 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     const template={schemaVersion:4,formFactor:'desktop',name:'Original queue stage',layers:[
       {id:'title',kind:'songTitle',visible:true,transform:{x:.5,y:.12,width:.7,height:.1}},
       {id:'queue',kind:'queue',visible:true,transform:{x:.5,y:.5,width:.18,height:.12}},
+      ...['shuffle','previous','playPause','next','repeat'].map((kind,i)=>({
+        id:'transport-'+kind,kind,visible:true,transform:{x:.22+i*.14,y:.72,width:.12,height:.16},
+      })),
     ]};
     await settings.locator('input[accept=".eclipseplayer,application/json"]').setInputFiles({name:'original-queue.eclipseplayer',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(template))});
     const studio=expanded.locator('[data-ui="tsugi-studio-viewport"]');
     await studio.waitFor();
     assert.equal(await expanded.locator('[data-ui="tsugi-album-backdrop"]').count(), 0, 'Imported Eclipse Studio layouts retain their own background');
+    const studioTransport = studio.locator('button[data-transport-action]');
+    assert.equal(await studioTransport.count(),5,'Studio renders all five custom transport actions');
+    const studioMetrics=await studioTransport.evaluateAll(buttons=>buttons.map(button=>({
+      action:button.dataset.transportAction,
+      glyph:!!button.querySelector('svg.tsugi-transport-glyph'),
+      bg:getComputedStyle(button).backgroundColor,
+      shadow:getComputedStyle(button).boxShadow,
+    })));
+    assert.deepEqual(studioMetrics.map(item=>item.action),['shuffle','previous','toggle','next','repeat']);
+    assert.ok(studioMetrics.every(item=>item.glyph&&item.bg==='rgba(0, 0, 0, 0)'&&item.shadow==='none'),'Studio controls use the unboxed TSUGI glyphs');
+    const studioPlaybackRequest=await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request');
+    const studioToggle=studio.locator('[data-transport-action="toggle"]');
+    await studioToggle.press('Enter');
+    await page.waitForFunction(()=>document.querySelector('[data-ui="tsugi-audio-engine"]').paused);
+    await studioToggle.press('Enter');
+    await page.waitForFunction(()=>!document.querySelector('[data-ui="tsugi-audio-engine"]').paused);
+    assert.equal(await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request'),studioPlaybackRequest,'Studio keyboard transport keeps the playback session');
+    await capture('u8-studio-transport-wide');
     await studio.getByRole('button',{name:'Queue',exact:true}).click();
     const studioQueue=studio.getByRole('complementary',{name:'Playback queue',exact:true});
     const request=await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request');
@@ -695,7 +830,18 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     assert.deepEqual(errors, [], 'Player layout changes raise no browser errors');
     console.log('PASS: narrow player scrolls safely; audio waveform, pause/play, queue, lyric seeking and minimise remain functional.');
   } catch (error) {
+    const mediaState = await page.evaluate(()=>{
+      const media=document.querySelector('[data-ui="tsugi-audio-engine"]');
+      const ranges=source=>Array.from({length:source.length},(_,i)=>[source.start(i),source.end(i)]);
+      return media ? { position:media.currentTime,duration:media.duration,paused:media.paused,seeking:media.seeking,readyState:media.readyState,seekable:ranges(media.seekable),buffered:ranges(media.buffered),input:window.__u8SeekInputs??[],error:media.error?.code } : null;
+    }).catch(()=>null);
+    console.error('Music player layout fixture failed', { mediaState, mediaRequests:mediaRequests.slice(-12), errors });
     await capture('player-layout-failure').catch(() => {});
     throw error;
-  } finally { await page.close(); }
+  } finally {
+    try { await page.close(); } finally {
+      mediaServer.closeAllConnections();
+      await new Promise(resolve=>mediaServer.close(resolve));
+    }
+  }
 }
