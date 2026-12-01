@@ -22,8 +22,9 @@ on:
   # Manual dispatch requires the workflow to be available on the default branch.
   # For a feature-branch test installer, the existing [package tsugi] push
   # marker enables packaging without invoking the separate publication workflow.
-  # P1 and P2.2–P2.4 test candidate: cumulative source gate 46385559844 passed.
-  # This comment records the approved test-package checkpoint; job logic is unchanged.
+  # U1–U6 test candidate: source 20a6f12 restores the approved Music title strip.
+  # Previous cumulative gate 46624460025 passed; this run revalidates the full candidate.
+  # Existing test-package checkpoint; job logic and publication permissions are unchanged.
   workflow_dispatch:
 
 permissions:
