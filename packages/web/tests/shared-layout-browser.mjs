@@ -101,7 +101,17 @@ async function assertRailGeometry(page, scope, area) {
     const tools=shortcuts?.getBoundingClientRect();
     return rect.y===0&&Math.abs(rect.height-36)<=1&&style.boxShadow!=='none'&&style.pointerEvents==='none'&&tools&&(!native||tools.right<=native.left+1);
   }),area+': shared title-strip line, drag area and native control clearance');
-  if(await strip.getAttribute('data-ui')==='tsugi-workspace-titlebar')assert.ok(await strip.evaluate(node=>getComputedStyle(node).backgroundColor===getComputedStyle(document.documentElement).backgroundColor),area+': ordinary title strip masks scrolling content with the active canvas colour');
+  if (await strip.getAttribute('data-ui') === 'tsugi-workspace-titlebar') {
+    // The host may paint html differently from the active workspace. Compare
+    // the real strip with the palette token, not with html's background.
+    const paint = await strip.evaluate(node => {
+      const style = getComputedStyle(node);
+      return { background: style.backgroundColor, canvas: getComputedStyle(document.documentElement).getPropertyValue('--tsugi-canvas').trim(), opacity: style.opacity, root: getComputedStyle(document.documentElement).backgroundColor };
+    });
+    assert.match(paint.canvas, /^#[0-9a-f]{6}$/i, area + ': active canvas is a supported opaque palette colour');
+    assert.equal(paint.background, rgbPaletteColor(paint.canvas), area + ': ordinary title strip masks scrolling content with the active canvas colour: ' + JSON.stringify(paint));
+    assert.equal(paint.opacity, '1', area + ': ordinary title strip is fully opaque');
+  }
 
   const local = rail.locator('.tsugi-rail-local > button:not([data-rail-primary]):visible,.tsugi-rail-footer > button:visible');
   assert.ok(await local.evaluateAll(nodes=>nodes.length>0&&nodes.every(node=>{
