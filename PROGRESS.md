@@ -1,3 +1,9 @@
+## 2026-12-01 — U9 cumulative installer requested
+
+- The maintainer requested the corrected build now. Source 4e760f9 includes the settings-only player layout selector, shared sidebar, aligned Watch shelves, extended cinematic hero exceptions, restored Anime airing status and scrolled Overview navigation correction.
+- Validation-only run [46722534725](https://github.com/G1NYU/TSUGI/actions/runs/46722534725) has passed Windows validation; the browser gate was still running when packaging was requested. Use the existing [package tsugi] marker to start the full cumulative packaging workflow, rather than duplicating source changes or weakening tests. Branch concurrency can cancel the earlier validation-only run; the package run repeats the complete web/browser gate and native build/tests. The only workflow file change is its descriptive checkpoint comment. No job logic, dependencies, permissions or publication changes.
+- Installer and portable artifacts must remain gated on successful web/browser and Windows jobs, portable integrity/identity and both installation scopes. Do not mark the corrected package or full U9 acceptance complete until actual artifacts and checks are verified. No public release authorized here.
+
 ## 2026-12-01 — U9 airing-status restoration and Anime hero scroll correction
 
 - [CI 46715040835](https://github.com/G1NYU/TSUGI/actions/runs/46715040835) on f91dcd6 passed Windows, but the web browser job failed in reader-browser-smoke.mjs:1316: Music uses the approved full-width 40px media rows. The assertion is obsolete after the approved U9 four-icon shared media grid. Replace it with actual equal 34px icon-row geometry, non-overlap, containment, four controls and the same desktop geometry as Reader. Preserve all prior wordmark and shared-layout assertions.

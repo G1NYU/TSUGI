@@ -8,7 +8,7 @@
 
 - [ ] U9.6 — Restore confirmed airing-status labels in Anime schedule preview/full schedule; keep the extended Overview artwork, prevent navigation/title collision on scroll and verify compact rows and actual captures.
 
-**Candidate:** U9.1–4 pushed as b33c439. Prior CI passed Watch and Windows but found stale rail assertions. f91dcd6 corrected the wordmark assertion; run 46715040835 found a second obsolete 40px Music row assertion. The next candidate corrects that test and restores the Anime badge and Overview scroll behavior. 25 isolated geometry checks passed; integrated verification and actual visual review remain outstanding. No installer or public release yet.
+**Candidate:** U9.1–4 pushed as b33c439. Prior CI passed Watch and Windows but found stale rail assertions. f91dcd6 corrected the wordmark assertion; run 46715040835 found a second obsolete 40px Music row assertion. The next candidate corrects that test and restores the Anime badge and Overview scroll behavior. 25 isolated geometry checks passed; integrated verification and actual visual review remain outstanding. Corrected installer requested; start the existing fully gated package workflow on the cumulative source. Actual package, browser evidence and physical acceptance remain outstanding; no public release.
 
 ## U — Approved Unslop redesign (2026-12-01)
 

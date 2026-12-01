@@ -22,8 +22,8 @@ on:
   # Manual dispatch requires the workflow to be available on the default branch.
   # For a feature-branch test installer, the existing [package tsugi] push
   # marker enables packaging without invoking the separate publication workflow.
-  # U1–U6 test candidate: source 20a6f12 restores the approved Music title strip.
-  # Previous cumulative gate 46624460025 passed; this run revalidates the full candidate.
+  # U9 cumulative test candidate: source 4e760f9 restores Anime airing status and hero scroll clearance.
+  # The maintainer requested the corrected Windows installer; this run revalidates the full candidate.
   # Existing test-package checkpoint; job logic and publication permissions are unchanged.
   workflow_dispatch:
 
