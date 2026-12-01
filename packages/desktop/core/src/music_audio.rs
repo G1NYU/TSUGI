@@ -18,11 +18,13 @@ pub enum Command {
         url: String,
         volume: f64,
         fade_from: Option<String>,
+        fade_epoch: u32,
     },
     Prefetch {
         request: String,
         url: Option<String>,
         crossfade_seconds: u8,
+        fade_epoch: u32,
     },
     Control {
         request: String,
@@ -560,6 +562,7 @@ struct Prefetch {
     transfer: Option<Transfer>,
     source: Option<Arc<Source>>,
     crossfade_seconds: u8,
+    fade_epoch: u32,
     standby_attempted: bool,
 }
 impl Prefetch {
@@ -596,12 +599,13 @@ struct Standby {
     owner: String,
     url: String,
     seconds: u8,
+    epoch: u32,
     player: Session,
     offered: bool,
 }
 impl Standby {
     fn matches(&self, item: &Prefetch) -> bool {
-        self.owner == item.owner && self.url == item.url && self.seconds == item.crossfade_seconds
+        self.owner == item.owner && self.url == item.url && self.seconds == item.crossfade_seconds && self.epoch == item.fade_epoch
             && item.matches(&self.url, Instant::now())
     }
     fn ready(&self) -> bool {
@@ -717,6 +721,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                 url,
                 volume,
                 fade_from,
+                fade_epoch,
             }) => {
                 let started = Instant::now();
                 // A normal load still isolates queued EOF/property events. Only
@@ -742,7 +747,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                     if !cache_allowed { history.clear(); }
                     if same_session && let Some(mut next) = candidate.take()
                         && next.offered && next.ready() && next.url == url
-                        && fade_from.as_deref() == Some(next.owner.as_str())
+                        && fade_from.as_deref() == Some(next.owner.as_str()) && fade_epoch != 0 && fade_epoch == next.epoch
                         && prepared.as_ref().is_some_and(|item| next.matches(item))
                         && let Some(previous) = outgoing.as_ref()
                         && previous.request == next.owner
@@ -834,14 +839,15 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                     fail(emit, &request, "Invalid native music stream.");
                 }
             }
-            Ok(Command::Prefetch { request, url, crossfade_seconds: seconds }) => {
-                let seconds = crossfade_seconds(seconds);
+            Ok(Command::Prefetch { request, url, crossfade_seconds: seconds, fade_epoch }) => {
+                let seconds = if fade_epoch == 0 { 0 } else { crossfade_seconds(seconds) };
                 // A stale frontend request cannot replace another session's slot.
                 if prefetch.as_ref().is_some_and(|item| item.owner == request)
                     && url.as_ref().is_none_or(|target| prefetch.as_ref().is_some_and(|item| item.url != *target))
                 { prefetch = None; standby = None; }
-                if let Some(item) = &mut prefetch && item.owner == request && item.crossfade_seconds != seconds {
+                if let Some(item) = &mut prefetch && item.owner == request && (item.crossfade_seconds != seconds || item.fade_epoch != fade_epoch) {
                     item.crossfade_seconds = seconds;
+                    item.fade_epoch = fade_epoch;
                     item.standby_attempted = false;
                     standby = None;
                 }
@@ -856,7 +862,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                     // Store the intent even if the foreground transfer is still
                     // running. Start it below only once that transfer is verified.
                     prefetch = Some(Prefetch { owner: request, url, started: Instant::now(), transfer: None, source: None,
-                        crossfade_seconds: seconds, standby_attempted: false });
+                        crossfade_seconds: seconds, fade_epoch, standby_attempted: false });
                 }
             }
             Ok(Command::Control {
@@ -888,6 +894,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                         standby = None;
                         if let Some(item) = &mut prefetch && item.owner == request {
                             item.crossfade_seconds = 0;
+                            item.fade_epoch = 0;
                             item.standby_attempted = true;
                         }
                         if let Some(fade) = tail.take() {
@@ -1071,14 +1078,14 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                     item.standby_attempted = true;
                     if let Ok(player) = Session::new(library, item.owner.clone(), source.clone(), 0.0, Instant::now(), true) {
                         standby = Some(Standby { owner: item.owner.clone(), url: item.url.clone(),
-                            seconds: item.crossfade_seconds, player, offered: false });
+                            seconds: item.crossfade_seconds, epoch: item.fade_epoch, player, offered: false });
                     }
                 }
                 if let Some(next) = &mut standby && !next.offered && next.matches(item) && next.ready()
                     && in_crossfade_window(remaining, next.seconds)
                 {
                     next.offered = true;
-                    emit(Outbound::MusicAudioCrossfadeReady { request: next.owner.clone(), url: next.url.clone(), seconds: next.seconds });
+                    emit(Outbound::MusicAudioCrossfadeReady { request: next.owner.clone(), url: next.url.clone(), seconds: next.seconds, epoch: next.epoch });
                 }
             }
         }
@@ -1383,7 +1390,7 @@ mod tests {
     fn prefetched_audio_is_exact_target_and_expires() {
         let now = Instant::now();
         let url = "https://www.youtube.com/watch?v=abcdefghijk";
-        let item = Prefetch { owner: "first".into(), url: url.into(), started: now, transfer: None, source: None, crossfade_seconds: 0, standby_attempted: false };
+        let item = Prefetch { owner: "first".into(), url: url.into(), started: now, transfer: None, source: None, crossfade_seconds: 0, fade_epoch: 0, standby_attempted: false };
         assert!(item.matches(url, now));
         assert!(!item.matches("https://www.youtube.com/watch?v=abcdefghijl", now));
         assert!(!item.matches(url, now + PREFETCH_TTL));
@@ -1393,7 +1400,7 @@ mod tests {
     fn prefetch_waits_for_the_matching_verified_foreground_and_decoder() {
         use crate::music_resolver::ProgressiveAudio;
         let url = "https://www.youtube.com/watch?v=abcdefghijk";
-        let mut item = Prefetch { owner: "first".into(), url: url.into(), started: Instant::now(), transfer: None, source: None, crossfade_seconds: 0, standby_attempted: false };
+        let mut item = Prefetch { owner: "first".into(), url: url.into(), started: Instant::now(), transfer: None, source: None, crossfade_seconds: 0, fade_epoch: 0, standby_attempted: false };
         let audio = ProgressiveAudio::new();
         audio.append(b"test audio").unwrap();
         let source = Source::from_progressive(audio.clone());

@@ -409,12 +409,16 @@ pub enum Inbound {
         volume: f64,
         #[serde(default)]
         fade_from: Option<String>,
+        #[serde(default)]
+        fade_epoch: u32,
     },
     MusicAudioPrefetch {
         request: String,
         url: Option<String>,
         #[serde(default)]
         crossfade_seconds: u8,
+        #[serde(default)]
+        fade_epoch: u32,
     },
     MusicAudioControl {
         request: String,
@@ -672,6 +676,7 @@ pub enum Outbound {
         request: String,
         url: String,
         seconds: u8,
+        epoch: u32,
     },
     MusicAudioMeter {
         request: String,

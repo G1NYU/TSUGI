@@ -573,7 +573,7 @@ impl Player {
         { search.cancel(request); }
     }
 
-    pub fn load_music_audio(&self, request: String, url: String, volume: f64, fade_from: Option<String>) {
+    pub fn load_music_audio(&self, request: String, url: String, volume: f64, fade_from: Option<String>, fade_epoch: u32) {
         use crate::music_audio::{Command, MusicAudio};
         if request.len() > 100 || url.len() > 16384 || fade_from.as_ref().is_some_and(|owner| owner.len() > 100 || owner == &request) {
             return;
@@ -588,6 +588,7 @@ impl Player {
                     url,
                     volume,
                     fade_from,
+                    fade_epoch,
                 })
             {
                 return;
@@ -602,12 +603,12 @@ impl Player {
         });
     }
 
-    pub fn prefetch_music_audio(&self, request: String, url: Option<String>, crossfade_seconds: u8) {
+    pub fn prefetch_music_audio(&self, request: String, url: Option<String>, crossfade_seconds: u8, fade_epoch: u32) {
         if request.len() <= 100 && url.as_ref().is_none_or(|target| crate::music_resolver::is_target(target))
             && let Ok(audio) = self.music_audio.lock()
             && let Some(audio) = &*audio
         {
-            audio.send(crate::music_audio::Command::Prefetch { request, url, crossfade_seconds });
+            audio.send(crate::music_audio::Command::Prefetch { request, url, crossfade_seconds, fade_epoch });
         }
     }
 
