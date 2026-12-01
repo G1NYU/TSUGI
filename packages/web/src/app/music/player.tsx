@@ -1,5 +1,6 @@
 import { BrushDisc as BiDisc, BrushPlay as BiPlay, BrushDown as FiChevronDown, BrushHeart as FiHeart, BrushList as FiList, BrushExpand as FiMaximize2 } from '@/components/tsugi-icons';
 import { TransportGlyph } from './transport-glyph';
+import { usePresentationMotion } from './presentation-motion';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -160,6 +161,8 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
   const toolbarSettingsTrigger = React.useRef<HTMLButtonElement>(null);
   const dockPanel = React.useRef<HTMLElement>(null);
   const pendingDockFocus = React.useRef(false);
+  const expandedOpener = React.useRef<string | null>(null);
+  const restoreExpandedFocus = React.useRef(false);
   const [initialStage] = React.useState(readPlayerStage);
   const [stageId, setStageId] = React.useState<PlayerStageId>(initialStage.id);
   const [importedTemplate, setImportedTemplate] = React.useState(initialStage.template);
@@ -183,7 +186,29 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
   const dockVisible = visible && dockAvailable && !p.expanded && dockMode !== 'closed';
   const dockNow = dockVisible && dockMode === 'now';
   const dockLyrics = useTrackLyrics(p.track, p.sourceId ?? p.sourceName, p.mediaDuration, dockVisible && dockMode !== 'queue');
+  const presentation = !visible ? 'hidden' : p.expanded ? 'expanded:' + stageId : dockNow ? 'dock' : 'mini';
+  const trackIdentity = JSON.stringify([p.sourceId, p.track?.id, p.track?.artworkURL]);
+  const capturePresentation = usePresentationMotion(motionRoot, presentation, trackIdentity, motionAllowed);
+  const changeExpanded = React.useCallback((next: boolean, opener?: string) => {
+    if (next === p.expanded) return;
+    capturePresentation();
+    if (next) expandedOpener.current = opener ?? null;
+    else restoreExpandedFocus.current = true;
+    p.onExpanded(next);
+  }, [p.expanded, p.onExpanded, capturePresentation]);
+  React.useLayoutEffect(() => {
+    if (p.expanded || !restoreExpandedFocus.current) return;
+    restoreExpandedFocus.current = false;
+    const opener = expandedOpener.current;
+    expandedOpener.current = null;
+    if (!visible) return;
+    const workspace = motionRoot.current?.closest('[data-page="music"]');
+    const target = opener ? workspace?.querySelector<HTMLButtonElement>('[data-player-expand-origin="' + opener + '"]') : null;
+    (target ?? motionRoot.current?.querySelector<HTMLButtonElement>('[data-player-expand-origin]') ?? toolbarDockTrigger.current)?.focus({ preventScroll: true });
+  }, [p.expanded, visible]);
   const changeDock = (mode: ListeningDockMode) => {
+    if (mode === dockMode) return;
+    if (dockNow !== (dockAvailable && visible && !p.expanded && mode === 'now')) capturePresentation();
     if (mode === 'closed' || dockMode === 'closed') pendingDockFocus.current = true;
     setDockMode(mode);
   };
@@ -236,6 +261,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
 
   function changeStage(next: PlayerStageId) {
     if (next === 'imported' && !importedTemplate) return;
+    if (p.expanded && next !== stageId) capturePresentation();
     setStageId(next);
     savePlayerStage(next, importedJson);
     setImportError('');
@@ -275,11 +301,11 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || downloadTrack) return;
       if (settingsOpen) { e.preventDefault(); closeSettings(); }
-      else p.onExpanded(false);
+      else { e.preventDefault(); changeExpanded(false); }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [p.expanded, p.onExpanded, settingsOpen, downloadTrack, closeSettings]);
+  }, [p.expanded, changeExpanded, settingsOpen, downloadTrack, closeSettings]);
 
   // One transport listener for every expanded layout, never for a hidden workspace.
   const latestPlayer = React.useRef(p);
@@ -327,7 +353,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
         <button ref={toolbarDockTrigger} type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" title={t`Toggle listening panel`} aria-label={t`Toggle listening panel`} aria-expanded={dockVisible} disabled={!p.track} onClick={() => changeDock(dockVisible ? 'closed' : 'now')}><TsugiIcon name="panel" /></button>
         <button type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" title={t`Show lyrics`} aria-label={t`Show lyrics`} aria-pressed={dockVisible && dockMode === 'lyrics'} disabled={!p.track} onClick={() => changeDock(dockVisible && dockMode === 'lyrics' ? 'closed' : 'lyrics')}><BrushLyrics aria-hidden /></button>
         <button type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" title={t`Show queue`} aria-label={t`Show queue`} aria-pressed={dockVisible && dockMode === 'queue'} disabled={!p.track} onClick={() => changeDock(dockVisible && dockMode === 'queue' ? 'closed' : 'queue')}><TsugiIcon name="queue" /></button>
-        <button type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" title={t`Expand player`} aria-label={t`Expand full player`} disabled={!p.track} onClick={() => p.onExpanded(true)}><TsugiIcon name="up" /></button>
+        <button type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" title={t`Expand player`} aria-label={t`Expand full player`} disabled={!p.track} data-player-expand-origin="toolbar" onClick={() => changeExpanded(true, 'toolbar')}><TsugiIcon name="up" /></button>
         <button ref={toolbarSettingsTrigger} type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" title={t`Player settings`} aria-label={t`Open player settings`} aria-haspopup="dialog" aria-expanded={settingsOpen} onClick={() => setSettingsOpen(true)}><BrushSettings aria-hidden /></button>
       </nav>
     </header>
@@ -372,7 +398,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
       {!p.expanded && !dockNow && <section ref={motionRoot} aria-label={t`Music player`}
         className="tsugi-mini-player oto-mini-player fixed inset-x-0 bottom-0 z-30">
         <div className="tsugi-mini-player-grid">
-          <button type="button" onClick={() => p.onExpanded(true)}
+          <button type="button" data-player-expand-origin="mini-track" onClick={() => changeExpanded(true, 'mini-track')}
             className="tsugi-mini-track flex min-w-0 items-center gap-3 text-left focus-visible:outline focus-visible:outline-2">
             <span className="relative shrink-0"><Artwork track={track} /><ListeningSpirit /></span>
             <span className="min-w-0 flex-1">
@@ -406,8 +432,8 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
             <div className="tsugi-mini-volume">
               <VolumeControl compact value={p.volume} onChange={p.onVolume} />
             </div>
-            <button type="button" className={`${buttonClass} oto-mini-settings`} aria-label={t`Player settings`} title={t`Player settings`} onClick={() => { p.onExpanded(true); setSettingsOpen(true); }}><BrushSettings aria-hidden /></button>
-            <button type="button" onClick={() => p.onExpanded(true)} aria-label={t`Expand player`}
+            <button type="button" className={`${buttonClass} oto-mini-settings`} aria-label={t`Player settings`} title={t`Player settings`} data-player-expand-origin="mini-settings" onClick={() => { changeExpanded(true, 'mini-settings'); setSettingsOpen(true); }}><BrushSettings aria-hidden /></button>
+            <button type="button" data-player-expand-origin="mini-expand" onClick={() => changeExpanded(true, 'mini-expand')} aria-label={t`Expand player`}
               className={buttonClass}><FiMaximize2 aria-hidden className="text-xl" /></button>
           </div>
         </div>
@@ -451,8 +477,8 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
         {dockNow && <footer className="tsugi-dock-tools" data-ui="music-dock-footer">
           <VolumeControl compact value={p.volume} onChange={p.onVolume} />
           {p.canDownload && <button type="button" className={buttonClass} aria-label={t`Download track`} onClick={() => setDownloadTrack({id:track.id,title:track.title})}><BrushDownload aria-hidden /></button>}
-          <button type="button" className={buttonClass} aria-label={t`Expand player`} onClick={() => p.onExpanded(true)}><FiMaximize2 aria-hidden /></button>
-          <button type="button" className={buttonClass} aria-label={t`Player settings`} onClick={() => { p.onExpanded(true); setSettingsOpen(true); }}><BrushSettings aria-hidden /></button>
+          <button type="button" className={buttonClass} aria-label={t`Expand player`} data-player-expand-origin="dock-expand" onClick={() => changeExpanded(true, 'dock-expand')}><FiMaximize2 aria-hidden /></button>
+          <button type="button" className={buttonClass} aria-label={t`Player settings`} data-player-expand-origin="dock-settings" onClick={() => { changeExpanded(true, 'dock-settings'); setSettingsOpen(true); }}><BrushSettings aria-hidden /></button>
         </footer>}
       </aside>}
       {p.expanded && (
@@ -463,7 +489,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
           <div className="tsugi-player-shell flex min-h-dvh w-full flex-col px-[3vw] pb-10 pt-14">
             {stageId !== 'imported' ? <header className="tsugi-player-hud oto-reference-hud relative z-40">
               <div className="oto-reference-hud-left">
-                <button type="button" className={buttonClass} aria-label={t`Minimise player`} onClick={() => p.onExpanded(false)}><FiChevronDown aria-hidden className="text-xl" /></button>
+                <button type="button" className={buttonClass} aria-label={t`Minimise player`} onClick={() => changeExpanded(false)}><FiChevronDown aria-hidden className="text-xl" /></button>
                 {showHeader && <span className="oto-player-context"><Trans>Now playing</Trans></span>}
               </div>
               <nav className="oto-reference-layouts" aria-label={t`Player layouts`}>
@@ -478,7 +504,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
               </div>
             </header> : <header className="tsugi-player-hud relative z-40 flex min-h-12 items-center justify-between gap-6">
               <button type="button" className={buttonClass}
-                aria-label={t`Minimise player`} onClick={() => p.onExpanded(false)}>
+                aria-label={t`Minimise player`} onClick={() => changeExpanded(false)}>
                 <FiChevronDown aria-hidden className="text-2xl" />
               </button>
               {showHeader && (

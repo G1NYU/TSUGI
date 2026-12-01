@@ -87,6 +87,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
   const albumItem = { id: 'fixture-album', type: 'album', title: 'Original Collection Album', artist: 'Original Artist', artworkURL: art, year: '2026' };
   const artistTracks = [...tracks, ...[1, 2, 3].map(n => ({ ...tracks[0], id: 'artist-extra-' + n, title: 'Additional original track ' + n }))];
   const wav = originalTone();
+  let streamRequests = 0;
   const cover = '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><rect width="1024" height="1024" fill="#4b5968"/><circle cx="740" cy="254" r="135" fill="#e9b68c"/><path d="M0 700L310 340L650 760L1024 430V1024H0Z" fill="#243d48"/><path d="M0 860L460 610L1024 900V1024H0Z" fill="#152b34"/></svg>';
   const capture = async name => {
     if (!screenshotDir) return;
@@ -117,7 +118,10 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         if (url.pathname === '/search') return route.fulfill({ headers, json: { tracks, artists: [artistItem] } });
         if (url.pathname === '/artist/fixture-artist') return route.fulfill({ headers, json: { ...artistItem, topTracks: artistTracks, albums: [albumItem] } });
         if (url.pathname === '/album/fixture-album') return route.fulfill({ headers, json: { ...albumItem, tracks } });
-        if (url.pathname.startsWith('/stream/')) return route.fulfill({ headers, json: { url: `${mediaOrigin}/tone.wav`, format: 'WAV' } });
+        if (url.pathname.startsWith('/stream/')) {
+          streamRequests++;
+          return route.fulfill({ headers, json: { url: `${mediaOrigin}/tone.wav`, format: 'WAV' } });
+        }
         return route.fulfill({ status: 404, headers });
       }
       if (url.href === art) return route.fulfill({ headers, contentType: 'image/svg+xml', body: cover });
@@ -234,8 +238,32 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     const dock = music.locator('[data-ui="music-listening-dock"]');
     const assertDockContinuity = async position => assert.ok(await dockAudio.evaluate((media, expected) => media === document.querySelector('[data-ui="tsugi-audio-engine"]') && media.dataset.audioRequest === expected.request && !media.paused && media.currentTime + .25 >= expected.position, {request:dockRequest,position}), 'Dock switches preserve the same playing audio session');
     let dockPosition = await dockAudio.evaluate(media => media.currentTime);
+    const streamBaseline = streamRequests;
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.waitForFunction(() => { const img = document.querySelector('.tsugi-mini-track img'); return img?.complete && img.naturalWidth > 0; });
+    // Observe real finite animations, without replacing their timing or playback.
+    await page.evaluate(() => {
+      window.__musicPresentationFlights = [];
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function(frames, options) {
+        if (this instanceof HTMLCanvasElement && this.dataset.ui === 'music-cover-flight') {
+          window.__musicPresentationFlights.push({ width:this.width, height:this.height,
+            duration:options.duration, pointerEvents:getComputedStyle(this).pointerEvents,
+            hidden:this.getAttribute('aria-hidden'), from:frames[0].transform });
+        }
+        return animate.call(this, frames, options);
+      };
+    });
     await music.getByRole('button', { name:'Open listening panel', exact:true }).click();
     await dock.waitFor();
+    await page.waitForFunction(() => window.__musicPresentationFlights.length > 0);
+    const firstFlight = await page.evaluate(() => window.__musicPresentationFlights[0]);
+    assert.ok(firstFlight.width <= 512 && firstFlight.height <= 512 && firstFlight.width > 0 && firstFlight.height > 0);
+    assert.equal(firstFlight.duration, 220);
+    assert.equal(firstFlight.pointerEvents, 'none');
+    assert.equal(firstFlight.hidden, 'true');
+    assert.ok(firstFlight.from.includes('translate(') && firstFlight.from.includes('scale('));
+    await page.waitForFunction(() => !document.querySelector('[data-ui="music-cover-flight"]'));
     assert.equal(await music.locator('.oto-mini-player').count(), 0, 'Now playing dock owns the sole primary transport');
     assert.equal(await dock.getByRole('slider', { name:'Seek position', exact:true }).count(), 1);
     await assertTransportIdentity(dock, 'listening dock');
@@ -271,18 +299,39 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await capture('49-dock-narrow');
     await page.setViewportSize({width:2048,height:1124});
     dockPosition = await dockAudio.evaluate(media => media.currentTime);
+    await page.waitForFunction(() => { const img = document.querySelector('.tsugi-dock-cover > img'); return img?.complete && img.naturalWidth > 0; });
+    const beforeExpand = await page.evaluate(() => window.__musicPresentationFlights.length);
     await dock.getByRole('button', {name:'Expand player',exact:true}).click();
     const dockExpanded = music.getByRole('dialog',{name:'Now playing',exact:true});
     await dockExpanded.waitFor();
     assert.equal(await dock.count(),0);
+    await page.waitForFunction(count => window.__musicPresentationFlights.length > count, beforeExpand);
     await assertDockContinuity(dockPosition);
+    // Reverse the presentation without waiting on the animation. No duplicate
+    // dock/transport, lost focus, extra stream resolution or retained overlay.
     await dockExpanded.getByRole('button',{name:'Minimise player',exact:true}).click();
     await dock.waitFor();
+    assert.ok(await dock.getByRole('button',{name:'Expand player',exact:true}).evaluate(button=>document.activeElement===button),'minimise restores the originating control');
+    assert.equal(await music.getByRole('slider',{name:'Seek position',exact:true}).count(),1);
+    assert.ok(await page.locator('[data-ui="music-cover-flight"]').count()<=1);
+    await page.waitForFunction(() => !document.querySelector('[data-ui="music-cover-flight"]'));
     await assertDockContinuity(dockPosition);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const beforeReduced = await page.evaluate(() => window.__musicPresentationFlights.length);
+    await dock.getByRole('button',{name:'Expand player',exact:true}).click();
+    await dockExpanded.waitFor();
+    await dockExpanded.getByRole('button',{name:'Minimise player',exact:true}).click();
+    await dock.waitFor();
+    assert.equal(await page.evaluate(()=>window.__musicPresentationFlights.length),beforeReduced,'reduced motion creates no shared-cover flight');
+    assert.equal(await page.locator('[data-ui="music-cover-flight"]').count(),0);
+    await assertDockContinuity(dockPosition);
+    await page.emulateMedia({reducedMotion:'no-preference'});
     await dock.getByRole('button',{name:'Close listening panel',exact:true}).click();
     assert.equal(await dock.count(),0);
     await music.getByRole('button',{name:'Open listening panel',exact:true}).waitFor();
     await assertDockContinuity(dockPosition);
+    assert.equal(streamRequests,streamBaseline,'presentation changes never resolve another stream');
+    console.log('PASS: bounded shared-cover flights, interruption, reduced motion, focus restoration and unchanged audio/stream request.');
     await dockAudio.dispose();
     await music.getByRole('button', { name: 'Expand player', exact: true }).click();
     const expanded = music.getByRole('dialog', { name: 'Now playing', exact: true });
