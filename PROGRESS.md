@@ -1,3 +1,9 @@
+## 2026-12-01 — U9 package gate: artwork test navigation migration
+
+- Packaging run [46724131820](https://github.com/G1NYU/TSUGI/actions/runs/46724131820) on 95b891f passed FFmpeg and Windows native-stage compilation. The web job 142917540877 completed with exactly one independent browser failure, verifyMusicArtworkBrowser at music-artwork-browser.mjs:99, waiting for the removed header navigation "Player layouts" / "Nocturne". Packaging and installer were correctly skipped. The main player suite passed the settings-based layout changes, responsive compositions, measured seek and artwork crossfade; the shared sidebar and Next episodes suites passed.
+- Correct both stale Nocturne/Junction interactions in the artwork test using the already passing Player settings > Player layout combobox workflow from music-player-layout-browser.mjs. Assert selection and actual stage, close the settings before the original decoded artwork assertions, preserve density, fallback, retry, placeholder and browser-error checks. The patch changes only the test and project documentation. No production UI, playback behavior, artwork pipeline or workflow changes.
+- Re-run the existing gated package with [package tsugi]. Full browser/native validation, actual screenshot review, portable integrity, installer scope tests and artifact checksum remain required. Do not publish a public release. Unslop by Damir Sokolovsky (@heydamir), CC BY 4.0; the approved U9 visuals remain unchanged.
+
 ## 2026-12-01 — U9 cumulative installer requested
 
 - The maintainer requested the corrected build now. Source 4e760f9 includes the settings-only player layout selector, shared sidebar, aligned Watch shelves, extended cinematic hero exceptions, restored Anime airing status and scrolled Overview navigation correction.

@@ -84,6 +84,17 @@ export async function verifyMusicArtworkBrowser({ browser, origin, installDeskto
       await expanded.waitFor();
     };
     const close = () => expanded.getByRole('button', { name: 'Minimise player', exact: true }).click();
+    // U9 moved the layout selector from the expanded header into settings.
+    const chooseLayout = async layout => {
+      await expanded.getByRole('button', { name: 'Player settings', exact: true }).click();
+      const settings = expanded.getByRole('dialog', { name: 'Player settings', exact: true });
+      const picker = settings.getByRole('combobox', { name: 'Player layout' });
+      await picker.selectOption(layout);
+      assert.equal(await picker.inputValue(), layout);
+      await settings.getByRole('button', { name: 'Close', exact: true }).click();
+      await settings.waitFor({ state: 'hidden' });
+      await page.waitForFunction(value => document.querySelector('.tsugi-player-dialog')?.dataset.stage === value, layout);
+    };
     const decoded = (width, height) => page.waitForFunction(({ width, height }) => {
       const image = document.querySelector('.tsugi-player-dialog img.tsugi-junction-art');
       return image?.complete && image.naturalWidth === width && image.naturalHeight === height;
@@ -96,7 +107,7 @@ export async function verifyMusicArtworkBrowser({ browser, origin, installDeskto
 
     await play('Density artwork fixture');
     // Nocturne is the approved composition whose wide cover exceeds 512 CSS px.
-    await expanded.getByRole('navigation',{name:'Player layouts',exact:true}).getByRole('button',{name:'Nocturne',exact:true}).click();
+    await chooseLayout('nocturne');
     await page.setViewportSize({ width: 2560, height: 1440 });
     await page.waitForFunction(() => {
       const image = document.querySelector('.tsugi-player-dialog img.tsugi-junction-art');
@@ -119,7 +130,7 @@ export async function verifyMusicArtworkBrowser({ browser, origin, installDeskto
     await close();
 
     await play('Retry artwork fixture');
-    await expanded.getByRole('navigation',{name:'Player layouts',exact:true}).getByRole('button',{name:'Junction',exact:true}).click();
+    await chooseLayout('junction');
     await decoded(120, 120);
     await close();
     retryAvailable = true;

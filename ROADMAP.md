@@ -10,6 +10,8 @@
 
 **Candidate:** U9.1–4 pushed as b33c439. Prior CI passed Watch and Windows but found stale rail assertions. f91dcd6 corrected the wordmark assertion; run 46715040835 found a second obsolete 40px Music row assertion. The next candidate corrects that test and restores the Anime badge and Overview scroll behavior. 25 isolated geometry checks passed; integrated verification and actual visual review remain outstanding. Corrected installer requested; start the existing fully gated package workflow on the cumulative source. Actual package, browser evidence and physical acceptance remain outstanding; no public release.
 
+**Package gate update:** 46724131820 passed Windows/FFmpeg but failed one obsolete Music artwork layout-selector interaction. Migrate both layout selections to Player settings, retain all artwork assertions and repeat the existing gated packaging run. Full acceptance remains open.
+
 ## U — Approved Unslop redesign (2026-12-01)
 
 ## U7 — Proactive visual identity and design maturity (maintainer priority)
