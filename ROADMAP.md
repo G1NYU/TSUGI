@@ -6,7 +6,9 @@
 - [ ] U9.4 — Restore visible extended streaming hero exception to opaque titlebar, retain normal strip for non-hero pages and native control clearance.
 - [ ] U9.5 — Integrated source/browser/native gate, actual rendered comparison and corrected cumulative installer. No public release before acceptance.
 
-**Candidate:** U9.1–4 source pushed as b33c439. CI 46712629764 passed Windows/source and Watch browser checks, then failed on an obsolete Reader left-inset assertion. Corrected the test to enforce the centered shared wordmark (66px desktop / 40px compact); cumulative browser rerun and actual visual review remain outstanding. No installer or public release yet.
+- [ ] U9.6 — Restore confirmed airing-status labels in Anime schedule preview/full schedule; keep the extended Overview artwork, prevent navigation/title collision on scroll and verify compact rows and actual captures.
+
+**Candidate:** U9.1–4 pushed as b33c439. Prior CI passed Watch and Windows but found stale rail assertions. f91dcd6 corrected the wordmark assertion; run 46715040835 found a second obsolete 40px Music row assertion. The next candidate corrects that test and restores the Anime badge and Overview scroll behavior. 25 isolated geometry checks passed; integrated verification and actual visual review remain outstanding. No installer or public release yet.
 
 ## U — Approved Unslop redesign (2026-12-01)
 

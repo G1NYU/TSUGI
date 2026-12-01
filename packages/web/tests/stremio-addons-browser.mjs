@@ -2050,6 +2050,15 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     const featuredHero=watch.locator('.tsugi-anime-hero[data-feature-id="mal:90004"]');
     await featuredHero.waitFor();
     await publicPoster.locator('[data-ui="poster-card-badge"]').filter({hasText:'MAL 8.6'}).waitFor();
+    await publicPoster.locator('[data-ui="anime-airing-status"]').filter({hasText:'Airing now'}).waitFor();
+    assert.equal(await publicPoster.getAttribute('aria-description'),'Airing now');
+    const airingStatusFits=async list=>list.evaluate(node=>Array.from(node.querySelectorAll('.tsugi-anime-air-row')).every(row=>{
+      const tag=row.querySelector('[data-ui="anime-airing-status"]'),copy=row.querySelector('.tsugi-anime-row-copy'),score=row.querySelector('.tsugi-anime-row-score');
+      if(!tag||!copy)return false;
+      const t=tag.getBoundingClientRect(),c=copy.getBoundingClientRect(),r=row.getBoundingClientRect(),s=score?.getBoundingClientRect();
+      return t.width>0&&t.height>0&&c.right<=t.left+1&&t.right<=r.right+1&&(!s||!s.width||t.right<=s.left+1);
+    }));
+    assert.ok(await airingStatusFits(publicAnime.locator('[data-ui="anime-schedule-preview"]')),'confirmed airing status is aligned before the MAL score');
     const heroGeometry=await featuredHero.evaluate(hero=>{
       const r=hero.getBoundingClientRect(),style=getComputedStyle(hero),root=hero.closest('.tsugi-direct-watch'),rail=root.querySelector('.tsugi-watch-shared-rail'),bounds=root.getBoundingClientRect();
       return {left:r.left,right:r.right,innerLeft:r.left+parseFloat(style.paddingLeft),innerRight:r.right-parseFloat(style.paddingRight),railRight:rail.getBoundingClientRect().right,viewportRight:bounds.left+root.clientLeft+root.clientWidth,scrollLeft:root.scrollLeft,scrollWidth:root.scrollWidth,clientWidth:root.clientWidth};
@@ -2083,6 +2092,16 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     });
     assert.ok(Math.abs(extendedHero.heroTop)<=2&&extendedHero.headerTop>=40&&extendedHero.heroTop<=extendedHero.headerTop&&extendedHero.headerBottom<=extendedHero.navTop+1&&extendedHero.copyTop>=extendedHero.navBottom&&extendedHero.heroBottom>extendedHero.copyTop&&extendedHero.headerBackground==='rgba(0, 0, 0, 0)','Anime overview artwork reaches the actual window top and extends behind both sharp, non-overlapping chrome rows: '+JSON.stringify(extendedHero));
     assert.equal(await watch.locator('[data-ui="tsugi-workspace-titlebar"]').isVisible(),false,'Anime Overview also keeps the full-bleed exception');
+    // At a nonzero scroll offset the masthead must travel with the hero;
+    // previously the sticky tab bar could obscure the actual title/poster.
+    await watch.evaluate(node=>node.scrollTo({top:240,left:0,behavior:'instant'}));
+    assert.ok(await featuredHero.evaluate(hero=>{
+      const root=hero.closest('.tsugi-direct-watch'),nav=root.querySelector('.tsugi-anime-nav');
+      const n=nav.getBoundingClientRect(),copy=hero.querySelector('.tsugi-anime-hero-copy').getBoundingClientRect(),h=hero.getBoundingClientRect();
+      return root.scrollTop>=200&&getComputedStyle(nav).position==='relative'&&n.bottom<=copy.top+1&&Math.abs(h.top+root.scrollTop)<=2;
+    }),'overview navigation scrolls with the full-bleed composition without covering hero text');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-anime-hero-scroll.png'),animations:'disabled'});
+    await watch.evaluate(node=>node.scrollTo({top:0,left:0,behavior:'instant'}));
     assert.ok(await animeSections.evaluate(node=>{const bar=node.getBoundingClientRect(),rail=document.querySelector('.tsugi-watch-shared-rail')?.getBoundingClientRect(),root=node.closest('.tsugi-direct-watch');return !!rail&&!!root&&Math.abs(bar.left-rail.right)<=2&&Math.abs(bar.right-(root.getBoundingClientRect().left+root.clientWidth))<=2;}),'Anime navigation reaches both workspace edges');
     assert.ok(await animeSections.locator('.tsugi-anime-nav-tabs button[aria-current="page"]').evaluate(node=>{const s=getComputedStyle(node);return s.borderBottomWidth==='0px'&&s.boxShadow==='none';}),'Anime section selection has no accent stripe or underline');
     await publicPoster.click({button:'right'});
@@ -2134,6 +2153,13 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await publicAnime.locator('[data-ui="anime-schedule-rows"]').getByText('Sundays · 23:00 · Asia/Tokyo',{exact:true}).waitFor();
     assert.equal(await publicAnime.locator('[data-ui="anime-schedule-preview"]').count(),0);
     assert.equal(await publicAnime.locator('[data-ui="anime-schedule-rows"]').getByText('Completed seasonal fixture',{exact:true}).count(),0);
+    const scheduleRows=publicAnime.locator('[data-ui="anime-schedule-rows"]');
+    assert.equal(await scheduleRows.locator('[data-ui="anime-airing-status"]').count(),await scheduleRows.locator('.tsugi-anime-air-row').count(),'full schedule marks only confirmed airing titles');
+    assert.ok(await airingStatusFits(scheduleRows));
+    await page.setViewportSize({width:720,height:900});
+    assert.ok(await airingStatusFits(scheduleRows),'compact schedule retains visible, non-overlapping status');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-anime-schedule-status-compact.png'),animations:'disabled'});
+    await page.setViewportSize({width:1600,height:900});
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-anime-schedule.png'),animations:'disabled'});
     await animeSections.getByRole('button',{name:'Overview',exact:true}).click();
     await watch.locator('[data-ui="watch-rail-search"]').getByRole('button',{name:'Search anime',exact:true}).click();

@@ -1313,7 +1313,8 @@ try {
   assert.equal(musicRailGeometry.top,readRailGeometry.top,'Music retains the shared top edge');
   assert.equal(musicRailGeometry.font,readRailGeometry.font,'Music retains shared Interface typography');
   assert.equal(musicRailGeometry.border,'1px','approved Music workspace has the reference hairline');
-  assert.ok(musicRailGeometry.controls.every(([x,width,height])=>x>=16&&width>0&&height===40),'Music uses the approved full-width 40px media rows');
+  assert.ok(musicRailGeometry.controls.length===4&&musicRailGeometry.controls.every(([x,width,height],i,controls)=>x>=0&&x+width<=musicRailGeometry.width&&width>0&&Math.abs(width-controls[0][1])<=1&&Math.abs(height-34)<=1&&(i===0||x>=controls[i-1][0]+controls[i-1][1])),'Music uses four equal, non-overlapping shared media controls: '+JSON.stringify(musicRailGeometry.controls));
+  assert.deepEqual(musicRailGeometry.controls,readRailGeometry.controls,'Music and Reader share the same desktop media-switcher geometry');
   const musicSettings = music.getByRole('dialog', { name: 'Music sources' });
   if (!(await musicSettings.isVisible())) await music.getByRole('button', { name: 'Music sources', exact: true }).click();
   await musicSettings.waitFor();

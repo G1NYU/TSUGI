@@ -189,7 +189,8 @@
   position:relative;min-width:0;padding-block-start:calc(var(--tsugi-hero-strip) + var(--anime-crumb-height));
 }
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-anime-hub[data-anime-overview]:not([hidden])>.tsugi-anime-nav {
-  top:var(--tsugi-hero-strip);height:var(--anime-nav-height);box-sizing:border-box;margin-block:0;
+  /* Scroll with the cinematic composition, not across the title/poster. */
+  position:relative;top:auto;height:var(--anime-nav-height);box-sizing:border-box;margin-block:0;
   background:color-mix(in srgb,var(--tsugi-canvas) 72%,transparent);backdrop-filter:none;
 }
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-anime-hub[data-anime-overview]:not([hidden])>.tsugi-watch-board[data-search-only] {

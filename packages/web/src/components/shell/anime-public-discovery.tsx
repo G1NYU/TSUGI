@@ -136,9 +136,10 @@ function PublicTile({item,...shared}:Shared&{item:PublicAnimeItem}){
   </article>;
 }
 function AiringRows({items,preview=false,...shared}:Shared&{items:PublicAnimeItem[];preview?:boolean}){
-  return <div className="tsugi-anime-air-list" data-ui={preview?'anime-schedule-preview':'anime-schedule-rows'}>{items.map(item=><CardContextMenu key={item.id} title={item.name} actions={shared.cardActions?.(item)} disabled={shared.busy}><button className="tsugi-anime-air-row" type="button" aria-label={item.name} disabled={shared.busy} onClick={()=>shared.openTitle(item)}>
+  return <div className="tsugi-anime-air-list" data-ui={preview?'anime-schedule-preview':'anime-schedule-rows'}>{items.map(item=><CardContextMenu key={item.id} title={item.name} actions={shared.cardActions?.(item)} disabled={shared.busy}><button className="tsugi-anime-air-row" type="button" aria-label={item.name} aria-description={item.airing===true?t`Airing now`:undefined} disabled={shared.busy} onClick={()=>shared.openTitle(item)}>
     <span className="tsugi-anime-air-art"><Artwork eager src={watchPosterSources(item,shared.posterPattern)} alt=""/></span>
     <span className="tsugi-anime-row-copy"><strong>{item.name}</strong><small>{item.broadcast?[item.broadcast.day,item.broadcast.time,item.broadcast.timezone].join(' · '):t`Schedule not available`}</small></span>
+    {item.airing===true&&<span data-ui="anime-airing-status" className="tsugi-anime-air-badge"><Trans>Airing now</Trans></span>}
     {item.malRating!==undefined&&<span data-ui="poster-card-badge" className="tsugi-anime-row-score"><Trans>MAL</Trans> {item.malRating.toFixed(1)}</span>}
   </button></CardContextMenu>)}</div>;
 }
