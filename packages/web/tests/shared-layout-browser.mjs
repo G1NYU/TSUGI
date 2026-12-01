@@ -222,8 +222,8 @@ async function verifySharedPaletteBrowser(page, screenshotDir) {
     assert.equal(await accentButton.getAttribute('aria-pressed'), 'true');
     assert.ok(await paletteButton.evaluate(node=>{
       const swatch=node.querySelector('.tsugi-global-swatch');
-      const dots=Array.from(swatch.querySelectorAll('i'),i=>({rect:i.getBoundingClientRect(),radius:getComputedStyle(i).borderRadius}));
-      return dots.length===2&&dots.every(d=>d.radius==='50%'&&d.rect.width===15)&&dots[1].rect.left<dots[0].rect.right;
+      const dots=Array.from(swatch.querySelectorAll('i'),i=>({rect:i.getBoundingClientRect(),radius:getComputedStyle(i).borderRadius,shadow:getComputedStyle(i).boxShadow}));
+      return dots.length===2&&dots.every(d=>d.radius==='50%'&&Math.abs(d.rect.width-15)<.1&&Math.abs(d.rect.height-15)<.1&&d.shadow==='none')&&Math.abs(dots[0].rect.right-dots[1].rect.left-6)<.1;
     }),theme+': compact overlapping circle palette');
     assert.ok(await accentButton.evaluate(node=>parseFloat(getComputedStyle(node).borderRadius)>=100),theme+': rounded accent selector');
     const actual = await settings.evaluate(node => {

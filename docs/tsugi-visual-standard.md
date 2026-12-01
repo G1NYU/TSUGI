@@ -1,5 +1,7 @@
 # TSUGI mandatory visual standard
 
+**U8 pre-release directive (2026-12-01).** Original TSUGI music transport glyphs and unboxed play/pause, never a circular play/pause background. Follow U8.1–U8.8 in the roadmap. The user authorizes targeted glyph and motion refinement only; the approved Music HTML composition, album projection, artwork blur, layout geometry and playback semantics stay binding. Respect reduced motion, accessibility and existing native/CI gates. No stable publication until U8 and physical acceptance.
+
 ## Proactive visual identity and design maturity — 2026-12-01
 
 **Maintainer directive: very high priority, permanent.** Unslop is not a one-off reaction to annotated screenshots. Act as the product's experienced UI/UX designer: proactively discover, diagnose and resolve visual gaps that the maintainer has not identified, and elevate the whole experience to a distinctive, professionally crafted product. Do not equate adding polish with adding decoration, replacing approved designs, or making every hub identical. Use Unslop by Damir Sokolovsky (@heydamir), CC BY 4.0, for every visual design iteration; use the actual approved references and existing visual language as the authority.

@@ -128,8 +128,7 @@
 :root[data-host='desktop'] .tsugi-world-setup .tsugi-global-palettes{grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
 :root[data-host='desktop'] .tsugi-world-setup .tsugi-global-palettes button{gap:4px;min-height:62px;min-width:0;padding:7px 4px;border-radius:12px;text-align:center;background:color-mix(in srgb,var(--tsugi-surface) 50%,transparent);font-size:12px;overflow-wrap:anywhere}
 :root[data-host='desktop'] .tsugi-world-setup .tsugi-global-palettes button[aria-pressed='true']{background:color-mix(in srgb,var(--tsugi-accent) 13%,var(--tsugi-surface));border-color:var(--tsugi-accent)}
-:root[data-host='desktop'] .tsugi-world-setup .tsugi-global-swatch{height:27px;border:0;background:transparent!important}
-:root[data-host='desktop'] .tsugi-world-setup .tsugi-global-swatch i{width:19px;height:19px;border-radius:50%;margin-inline-end:13px;box-shadow:13px 0 0 color-mix(in srgb,currentColor 26%,transparent)}
+/* Palette swatch geometry is owned by shared GlobalAppearanceSettings CSS. */
 :root[data-host='desktop'] .tsugi-world-setup .tsugi-accent-heading{margin-top:10px}
 :root[data-host='desktop'] .tsugi-world-setup .tsugi-accent-options{display:flex;gap:7px;margin:0 0 3px}
 :root[data-host='desktop'] .tsugi-world-setup .tsugi-accent-options button{border-radius:999px;flex:1 1 auto;justify-content:center;min-height:34px;padding:6px 10px;font-size:12px}

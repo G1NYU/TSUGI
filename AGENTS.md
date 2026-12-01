@@ -1,5 +1,7 @@
 # TSUGI desktop repository instructions
 
+**U8 pre-release directive (2026-12-01).** Original TSUGI music transport glyphs and unboxed play/pause, never a circular play/pause background. Follow U8.1–U8.8 in the roadmap. The user authorizes targeted glyph and motion refinement only; the approved Music HTML composition, album projection, artwork blur, layout geometry and playback semantics stay binding. Respect reduced motion, accessibility and existing native/CI gates. No stable publication until U8 and physical acceptance.
+
 
 **Proactive visual identity (maintainer directive, 2026-12-01; very high priority).** Use Unslop on every visual iteration, including gaps the maintainer has not reported. Follow the [proactive visual identity and design maturity standard](docs/tsugi-visual-standard.md#proactive-visual-identity-and-design-maturity--2026-12-01) and U7 roadmap. Audit actual renders across the whole app; fix confirmed deviations, strengthen TSUGI's distinct character, preserve approved HTML/Harbor-inspired compositions and shared controls, and verify adjacent states. Do not substitute generic minimalism or new designs. Report concrete user-visible fixes before triggering each subsequent build. Preserve the current release gate and physical acceptance.
 
