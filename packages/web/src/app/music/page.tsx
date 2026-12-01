@@ -22,7 +22,7 @@ import { mountAddonHls } from '@/lib/music/eclipse-hls';
 import { storage } from '@/lib/storage';
 import { LOCAL_QUEUE_SOURCE, MUSIC_QUEUE_KEY, musicQueueSnapshot } from '@/lib/music/queue-persistence';
 import { stableMediaDuration } from '@/lib/music/lyrics';
-import { nativeYouTubeTarget, nextNativeYouTubeTarget, shouldPrefetchNativeTrack, YOUTUBE_SEARCH_FILTERS, type YouTubeSearchFilter } from '@/lib/music/youtube-music';
+import { nativeYouTubeTarget, nextNativeYouTubeTarget, shouldPrefetchNativeTrack, nativeCrossfadeIndex, nativeCrossfadeSeconds, matchesNativeCrossfadeOffer, YOUTUBE_SEARCH_FILTERS, type NativeCrossfadeIntent, type NativeCrossfadeSeconds, type YouTubeSearchFilter } from '@/lib/music/youtube-music';
 import { requestYouTubeMusic, supportsYouTubeMusic } from '@/lib/hosts/shell/youtube-music';
 import { supportsSoundCloudMusic } from '@/lib/hosts/shell/soundcloud-music';
 import { publicSoundCloudId } from '@/lib/music/soundcloud';
@@ -193,6 +193,8 @@ export function MusicPage({
   const [volume, setVolume] = React.useState(0.85);
   const [audioProfile, setAudioProfile] = React.useState<AudioProfile>(readAudioProfile);
   const [eqEnabled, setEqEnabled] = React.useState(false);
+  const [crossfadeSeconds, setCrossfadeSeconds] = React.useState<NativeCrossfadeSeconds>(0);
+  const crossfadeAvailable = appBridge()?.platform === 'windows' && !!appBridge()?.nativeMusicCrossfade;
   const [eqError, setEqError] = React.useState('');
   const eqGraph = React.useRef<BrowserAudioGraph | null>(null);
   const graphResume = React.useRef<{ graph: BrowserAudioGraph; timer: ReturnType<typeof setTimeout> } | null>(null);
@@ -224,7 +226,9 @@ export function MusicPage({
   const audioRef = React.useRef<HTMLAudioElement>(null);
   const playbackRequest = React.useRef(0);
   const nativeAudio = React.useRef<{ request: string; sourceId: string; track: EclipseTrack; recorded: boolean; resumeAt?: number; timer?: ReturnType<typeof setTimeout> } | null>(null);
-  const prefetchSent = React.useRef<{ request: string; url: string | null } | null>(null);
+  const prefetchSent = React.useRef<NativeCrossfadeIntent | null>(null);
+  const fadeEpoch = React.useRef(0);
+  const crossfadeReady = React.useRef<(message: Extract<ShellMessage, { type: 'music-audio-crossfade-ready' }>) => void>(() => {});
   const nativeEvent = React.useRef<(message: Extract<ShellMessage, { type: 'music-audio-state' }>) => void>(() => {});
   const volumeRef = React.useRef(volume);
   volumeRef.current = volume;
@@ -342,7 +346,23 @@ export function MusicPage({
     try { element.currentTime = at; session.resumeAt = null; } catch { /* Retry after the media data is ready. */ }
   }
 
-  function nativeControl(action: 'stop' | 'pause' | 'seek' | 'volume' | 'dsp', value = 0) {
+  // Revoke synchronously before user actions; a queued bridge event must
+  // not use a React render that predates a queue edit, pause or seek.
+  function revokeCrossfade() {
+    const intent = prefetchSent.current;
+    if (!intent || !intent.seconds) return;
+    prefetchSent.current = { ...intent, seconds: 0, epoch: 0 };
+    appBridge()?.send({ type: 'music-audio-prefetch', request: intent.request, url: intent.url, crossfadeSeconds: 0, fadeEpoch: 0 });
+  }
+
+  function changeCrossfade(value: NativeCrossfadeSeconds) {
+    revokeCrossfade();
+    nativeControl('fade-off');
+    setCrossfadeSeconds(nativeCrossfadeSeconds(value));
+  }
+
+  function nativeControl(action: 'stop' | 'pause' | 'seek' | 'volume' | 'dsp' | 'fade-off', value = 0) {
+    if (action === 'pause' || action === 'seek' || action === 'stop') revokeCrossfade();
     const current = nativeAudio.current;
     if (current) appBridge()?.send({ type: 'music-audio-control', request: current.request, action, value });
   }
@@ -370,6 +390,7 @@ export function MusicPage({
   React.useEffect(() => {
     const unsubscribe = appBridge()?.subscribe(message => {
       if (message.type === 'music-audio-state') nativeEvent.current(message);
+      if (message.type === 'music-audio-crossfade-ready') crossfadeReady.current(message);
       if (message.type === 'music-audio-meter' && nativeAudio.current?.request === message.request && Number.isFinite(message.level)) {
         nativeMeter.current = { level: Math.min(1,Math.max(0,message.level)), at: performance.now() };
         setNativeMeterAvailable(true);
@@ -382,7 +403,7 @@ export function MusicPage({
     };
   }, []);
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     const current = nativeAudio.current;
     const bridge = appBridge();
     if (!current || current.sourceId !== YOUTUBE_MUSIC_ID || bridge?.platform !== 'windows' || !playbackAllowed) return;
@@ -391,12 +412,15 @@ export function MusicPage({
     // The native worker defers any network work until the current spool verifies.
     const url = !resolving && shouldPrefetchNativeTrack(position, mediaDuration, paused)
       ? nextNativeYouTubeTarget(queue, queueIndex, shuffle, repeat, current.sourceId) : null;
+    const index = nativeCrossfadeIndex(queue, queueIndex, shuffle, repeat, current.sourceId, current.track.id);
+    const seconds = crossfadeAvailable && url && index >= 0 ? crossfadeSeconds : 0;
     const previous = prefetchSent.current;
-    if (previous?.request === current.request && previous.url === url) return;
+    if (previous?.request === current.request && previous.url === url && previous.seconds === seconds) return;
     if (!url && previous?.request !== current.request) return;
-    prefetchSent.current = { request: current.request, url };
-    bridge.send({ type: 'music-audio-prefetch', request: current.request, url });
-  }, [queue, queueIndex, shuffle, repeat, paused, position, mediaDuration, resolving, playbackAllowed]);
+    const epoch = seconds ? (fadeEpoch.current = fadeEpoch.current % 0xffffffff + 1) : 0;
+    prefetchSent.current = { request: current.request, url, seconds, epoch };
+    bridge.send({ type: 'music-audio-prefetch', request: current.request, url, crossfadeSeconds: seconds, fadeEpoch: epoch });
+  }, [queue, queueIndex, shuffle, repeat, paused, position, mediaDuration, resolving, playbackAllowed, crossfadeSeconds, crossfadeAvailable]);
 
   React.useEffect(() => {
     saveMusicSources(rememberSources, connections);
@@ -667,7 +691,8 @@ export function MusicPage({
     }
   }
 
-  async function play(track: EclipseTrack, at: number, source: MusicConnection, fromQueue = false, resumeAt = 0) {
+  async function play(track: EclipseTrack, at: number, source: MusicConnection, fromQueue = false, resumeAt = 0,
+    fade?: { from: string; epoch: number }) {
     resumeOnPlay.current = null;
     const request = ++playbackRequest.current;
     if (searchAbort.current) { ++generation.current; cancelSearch(); }
@@ -675,7 +700,15 @@ export function MusicPage({
       : source.kind === 'soundcloud' && publicSoundCloudId(track.id);
     const advance = validNative && playingSourceId === source.id && appBridge()?.platform === 'windows'
       && !!appBridge()?.nativeMusicAudio && playbackAllowedRef.current;
-    stopNativeAudio(advance);
+    const adopt = fade && advance && source.id === YOUTUBE_MUSIC_ID && crossfadeAvailable
+      && nativeAudio.current?.request === fade.from && resumeAt === 0;
+    if (adopt && nativeAudio.current) {
+      // The new load is the handoff; issuing advance here would destroy the
+      // foreground before the native worker could overlap both decoders.
+      clearTimeout(nativeAudio.current.timer);
+      nativeAudio.current = null;
+      prefetchSent.current = null;
+    } else stopNativeAudio(advance);
     clearBrowserAudio();
     releaseFolderURL();
     if (!fromQueue) setQueue(queueTracks(source.id,tracks));
@@ -725,7 +758,8 @@ export function MusicPage({
         }, source.kind === 'soundcloud' ? 125_000 : bridge.platform === 'windows' ? 95_000 : 50_000);
         nativeAudio.current = { request: id, sourceId: source.id, track, recorded: false, timer,
           ...(resumeAt > 0 ? { resumeAt } : {}) };
-        bridge.send({ type: 'music-audio-load', request: id, url: stream.url, volume: volumeRef.current });
+        bridge.send({ type: 'music-audio-load', request: id, url: stream.url, volume: volumeRef.current,
+          ...(adopt && fade ? { fadeFrom: fade.from, fadeEpoch: fade.epoch } : {}) });
       } else {
         const mode = 'manifest' in stream && stream.manifest === 'hls' ? 'hls' : 'cors';
         startBrowserAudio(stream.url, request, mode, resumeAt);
@@ -734,6 +768,7 @@ export function MusicPage({
     } catch (error) {
       if (request === playbackRequest.current) {
         stopNativeAudio();
+        if (adopt && fade) appBridge()?.send({ type: 'music-audio-control', request: fade.from, action: 'stop', value: 0 });
         setPlayError(error instanceof Error ? error.message : t`The browser audio engine could not play this stream.`);
       }
     } finally {
@@ -882,6 +917,7 @@ export function MusicPage({
     if(!items.length||!playbackAllowedRef.current)return;
     if(queue.length+items.length>1000){toast.error(t`The playback queue is full.`);return;}
     if(sourceId!==LOCAL_SOURCE&&!connections.some(source=>source.id===sourceId)){toast.error(t`Connect the original music source to queue this track.`);return;}
+    revokeCrossfade();
     setQueue(current=>enqueueTracks(current,queueIndex,queueTracks(sourceId,items),mode));
     toast.success(mode==='next'?t`Added to play next.`:t`Added to playback queue.`);
   }
@@ -891,7 +927,7 @@ export function MusicPage({
     if(local){queueMusic(LOCAL_SOURCE,[local],mode);return;}
     toast.error(t`Find a playable match for this track before adding it to the queue.`);
   }
-  function playQueueAt(at:number) {
+  function playQueueAt(at:number, fade?: { from: string; epoch: number }) {
     const entry=queue[at];
     if(!entry||!playbackAllowedRef.current)return;
     const {queueSourceId,...track}=entry;
@@ -906,7 +942,7 @@ export function MusicPage({
     const source=connections.find(item=>item.id===queueSourceId);
     if(!source){toast.error(t`Connect the original music source to play this track.`);return;}
     setQueue(items=>consumeQueuePriority(items,at));
-    void play(track,at,source,true,resumeAt);
+    void play(track,at,source,true,resumeAt,fade);
   }
   const collectionSaving = {
     isTrackSaved, isCollectionSaved,
@@ -1126,6 +1162,7 @@ export function MusicPage({
   }
 
   function removeSource(id: string) {
+    revokeCrossfade();
     if (id === YOUTUBE_MUSIC_ID) {
       clearYouTubeMusicMetadata();
       if (appBridge()?.platform === 'windows') void requestYouTubeMusic('cache', 'disable').catch(() => {});
@@ -1163,6 +1200,21 @@ export function MusicPage({
       setQueue(items=>items.filter((entry,index)=>index<=queueIndex||entry.queueSourceId!==id));
     }
   }
+
+  crossfadeReady.current = message => {
+    const current = nativeAudio.current;
+    const intent = prefetchSent.current;
+    if (!crossfadeAvailable || !crossfadeSeconds || !current || current.request !== message.request
+      || current.sourceId !== YOUTUBE_MUSIC_ID || playingSourceId !== current.sourceId
+      || paused || resolving || playError || !playbackAllowedRef.current || !matchesNativeCrossfadeOffer(intent, message)
+      || message.seconds !== crossfadeSeconds || !connections.some(source => source.id === current.sourceId)) return;
+    const at = nativeCrossfadeIndex(queue, queueIndex, shuffle, repeat, current.sourceId, current.track.id);
+    if (at < 0 || nativeYouTubeTarget(queue[at].id) !== message.url) return;
+    // Consume first so a duplicate offer or the old decoder's EOF cannot
+    // adopt twice. Ordinary queue bookkeeping still owns history/presence.
+    prefetchSent.current = null;
+    playQueueAt(at, { from: current.request, epoch: message.epoch });
+  };
 
   nativeEvent.current = message => {
     const current = nativeAudio.current;
@@ -1562,10 +1614,11 @@ export function MusicPage({
         onAudioProfile: setAudioProfile, onEqEnabled: setEqEnabled,
         onExpanded: setExpanded, onToggle: toggle, onNext: next,
         onPrevious: previous, onSeek: seek, onVolume: changeVolume,
-        onShuffle: setShuffle, onRepeat: setRepeat, automix:automixControl,
-        onMoveQueue: (at,direction) => { if (!resolving) setQueue(items => moveUpcoming(items,queueIndex,at,direction)); },
-        onRemoveQueue: at => { if (!resolving) setQueue(items => removeUpcoming(items,queueIndex,at)); },
-        onClearUpcoming: () => { if (!resolving) { setQueue(items => clearUpcoming(items,queueIndex)); setAutoMixSource(null); } },
+        crossfadeSeconds, crossfadeAvailable, onCrossfadeSeconds: changeCrossfade,
+        onShuffle: value => { revokeCrossfade(); setShuffle(value); }, onRepeat: value => { revokeCrossfade(); setRepeat(value); }, automix:automixControl,
+        onMoveQueue: (at,direction) => { if (!resolving) { revokeCrossfade(); setQueue(items => moveUpcoming(items,queueIndex,at,direction)); } },
+        onRemoveQueue: at => { if (!resolving) { revokeCrossfade(); setQueue(items => removeUpcoming(items,queueIndex,at)); } },
+        onClearUpcoming: () => { if (!resolving) { revokeCrossfade(); setQueue(items => clearUpcoming(items,queueIndex)); setAutoMixSource(null); } },
         onQueue: playQueueAt,
       }} />
     </main>

@@ -7,12 +7,14 @@ import type { PlayerStageId } from '@/lib/music/player-layout';
 import { AUDIO_PROFILES, type AudioProfile } from '@/lib/music/audio-profiles';
 import { GlobalAppearanceSettings } from '@/components/shell/global-settings';
 import { PlayerVisualSettings, type VisualSettingsState } from './player-visuals';
+import { nativeCrossfadeSeconds, type NativeCrossfadeSeconds } from '@/lib/music/youtube-music';
 
 export function PlayerSettings({
   onClose, stage, onStage, importedName, importError,
   showHeader, onShowHeader, studioContained, onStudioContained, onImport, matrixMode, onMatrixMode,
   audioProfile, onAudioProfile, eqEnabled, eqAvailable, onEqEnabled, eqError, visualSettings,
   artworkAccentEnabled, onArtworkAccentEnabled,
+  crossfadeSeconds, crossfadeAvailable, onCrossfadeSeconds,
 }: {
   onClose(): void;
   stage: PlayerStageId;
@@ -32,6 +34,9 @@ export function PlayerSettings({
   eqAvailable: boolean;
   onEqEnabled(value: boolean): void;
   eqError: string;
+  crossfadeSeconds: NativeCrossfadeSeconds;
+  crossfadeAvailable: boolean;
+  onCrossfadeSeconds(value: NativeCrossfadeSeconds): void;
   visualSettings: VisualSettingsState;
   artworkAccentEnabled: boolean;
   onArtworkAccentEnabled(value: boolean): void;
@@ -139,6 +144,21 @@ export function PlayerSettings({
           </p>
           {eqError && <p role="alert" className="mt-3 text-xs text-amber-200">{eqError}</p>}
         </section>
+
+        {crossfadeAvailable && <section className="mb-9 border-t border-[--tsugi-line] pt-8" aria-label={t`Playback transitions`}>
+          <h3 className="mb-5 text-lg font-semibold"><Trans>Playback transitions</Trans></h3>
+          <label className="block text-sm">
+            <span className="mb-2 block text-[--tsugi-muted]"><Trans>Crossfade</Trans></span>
+            <select className="tsugi-menu-select w-full" aria-label={t`Crossfade duration`} value={crossfadeSeconds}
+              onChange={event => onCrossfadeSeconds(nativeCrossfadeSeconds(Number(event.target.value)))}>
+              <option value="0">{t`Off`}</option>
+              <option value="3">{t`3 seconds`}</option>
+              <option value="5">{t`5 seconds`}</option>
+              <option value="8">{t`8 seconds`}</option>
+            </select>
+          </label>
+          <p className="mt-4 text-xs leading-5 text-[--tsugi-muted]"><Trans>Overlap consecutive YouTube Music tracks on Windows when the next track is ready. Applies to this session only. Shuffle and repeat-one use normal transitions.</Trans></p>
+        </section>}
 
         <section className="mb-9 border-t border-[--tsugi-line] pt-8" aria-label={t`Keyboard shortcuts`}>
           <h3 className="mb-5 text-lg font-semibold"><Trans>Keyboard shortcuts</Trans></h3>

@@ -26,6 +26,28 @@ export function nextNativeYouTubeTarget(queue: readonly { id: string; queueSourc
   const next = queue[index + 1] ?? (repeat === 'all' ? queue[0] : undefined);
   return next && (!sourceId || (queue[index]?.queueSourceId === sourceId && next.queueSourceId === sourceId)) && next.id !== queue[index]?.id && videoId(next.id) ? nativeYouTubeTarget(next.id) : null;
 }
+export type NativeCrossfadeSeconds = 0 | 3 | 5 | 8;
+export function nativeCrossfadeSeconds(value: number): NativeCrossfadeSeconds {
+  return value === 3 || value === 5 || value === 8 ? value : 0;
+}
+/** Only the immediate distinct same-source queue entry is eligible. No
+ * repeat wrap, shuffle, repeat-one or provider/radio prediction. */
+export function nativeCrossfadeIndex(queue: readonly { id: string; queueSourceId?: string }[],
+  index: number, shuffle: boolean, repeat: 'off' | 'all' | 'one', sourceId: string, trackId: string): number {
+  const current = queue[index], next = queue[index + 1];
+  if (!Number.isInteger(index) || index < 0 || shuffle || repeat === 'one' || !sourceId
+    || current?.queueSourceId !== sourceId || current.id !== trackId || !videoId(current.id)
+    || next?.queueSourceId !== sourceId || next.id === current.id || !videoId(next.id)) return -1;
+  return index + 1;
+}
+export type NativeCrossfadeIntent = { request: string; url: string | null; seconds: NativeCrossfadeSeconds; epoch: number };
+/** A delayed native event can only consume its currently armed intent once. */
+export function matchesNativeCrossfadeOffer(intent: NativeCrossfadeIntent | null,
+  offer: { request: string; url: string; seconds: number; epoch: number }): boolean {
+  return !!intent && intent.seconds !== 0 && intent.epoch !== 0
+    && intent.request === offer.request && intent.url === offer.url
+    && intent.seconds === offer.seconds && intent.epoch === offer.epoch;
+}
 /** Request the next track one startup window ahead. The native worker starts
  * the transfer only after foreground audio is verified; duration is decoded media. */
 export function shouldPrefetchNativeTrack(position: number, duration: number, paused = false): boolean {

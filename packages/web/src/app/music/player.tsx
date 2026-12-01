@@ -18,6 +18,7 @@ import { MusicArtwork } from './music-artwork';
 import { PlaybackQueue } from './playback-queue';
 import type { AutoMixState } from './automix-control';
 import { PlayerSettings } from './player-settings';
+import type { NativeCrossfadeSeconds } from '@/lib/music/youtube-music';
 import type { MatrixMode } from './pixel-matrix';
 import { DotSeeker } from './wave-seeker';
 import { ListeningSpirit, PlayerVisualsProvider, useMotionAllowed, usePlayerMotion, usePlayerVisualSettings, useVisuals } from './player-visuals';
@@ -58,6 +59,9 @@ export type MusicPlayerProps = {
   eqEnabled: boolean;
   eqAvailable: boolean;
   eqError: string;
+  crossfadeSeconds: NativeCrossfadeSeconds;
+  crossfadeAvailable: boolean;
+  onCrossfadeSeconds(value: NativeCrossfadeSeconds): void;
   analyser?: AnalyserNode | null;
   visualizerUnavailable?: boolean;
   nativeMeter?: React.RefObject<{level:number;at:number} | null>;
@@ -335,6 +339,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
               audioProfile={p.audioProfile} onAudioProfile={p.onAudioProfile}
               eqEnabled={p.eqEnabled} eqAvailable={p.eqAvailable}
               onEqEnabled={p.onEqEnabled} eqError={p.eqError}
+              crossfadeSeconds={p.crossfadeSeconds} crossfadeAvailable={p.crossfadeAvailable} onCrossfadeSeconds={p.onCrossfadeSeconds}
               matrixMode={matrixMode} onMatrixMode={(value) => { setMatrixMode(value); saveMatrixMode(value); }}
               visualSettings={visualSettings}
               artworkAccentEnabled={artworkAccentEnabled} onArtworkAccentEnabled={onArtworkAccentEnabled}

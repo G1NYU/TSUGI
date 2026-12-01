@@ -38,6 +38,7 @@ export type ShellMessage =
       url: string | null;
       originalLanguage?: string;
     }
+  | { type: 'music-audio-crossfade-ready'; request: string; url: string; seconds: number; epoch: number }
   | { type: 'music-audio-meter'; request: string; level: number }
   | { type: 'music-audio-dsp'; request: string; error: string | null }
   | {
@@ -230,6 +231,7 @@ interface ShellBridge {
   storyCatalogue?: boolean;
   soundcloudMusic?: boolean;
   nativeMusicAudio?: boolean;
+  nativeMusicCrossfade?: boolean;
   torbox?: boolean;
   /** Session-only direct addon registry in the trusted bundled Windows app. */
   stremioAddons?: boolean;
