@@ -1754,12 +1754,15 @@ try {
         return { art: { width:art.width,height:art.height,left:art.left,right:art.right }, panel:{ left:panel.left,right:panel.right },
           viewport:innerWidth, scroll:node.scrollWidth, client:node.clientWidth };
       });
-      const limit = layout === 'junction' ? 500 : 540;
-      assert.ok(wide.art.width >= limit - 2 && wide.art.width <= limit + 1,'wide player respects the approved artwork scale');
+      // Exact approved HTML at 2560x1440: Junction 500px, Nocturne
+      // (1200px - 100px gap) * .95 / (1.05 + .95) = 522.5px.
+      // 540px is a cap, not the Nocturne grid track's actual width.
+      const referenceWidth = layout === 'junction' ? 500 : 522.5;
+      await capture('08-expanded-' + layout + '-wide');
+      assert.ok(Math.abs(wide.art.width - referenceWidth) <= 2,layout+': wide player respects measured approved artwork scale: '+JSON.stringify(wide));
       assert.ok(Math.abs(wide.art.width - wide.art.height) <= 1,'wide cover stays square');
       assert.ok(layout === 'junction' ? wide.panel.left - wide.art.right >= 24 : wide.art.left - wide.panel.right >= 24,'wide compositions keep their approved column order');
       assert.ok(wide.art.left >= 0 && wide.panel.right <= wide.viewport && wide.art.right <= wide.viewport && wide.scroll <= wide.client + 1,'wide player fits without clipping');
-      await capture('08-expanded-' + layout + '-wide');
       await page.setViewportSize({ width: 1440, height: 900 });
     }
     await capture('08-expanded-' + layout);
@@ -1781,15 +1784,19 @@ try {
   assert.equal(await narrowHeaderToggle.isChecked(), false, 'hidden player context does not hide access to its settings');
   await narrowHeaderToggle.setChecked(narrowHeaderWasChecked);
   await narrowSettings.getByRole('button', { name: 'Close', exact: true }).click();
-  await page.setViewportSize({ width: 720, height: 900 });
   const narrowStage = expanded.locator('[data-layout="nocturne"]');
-  const narrowGeometry = await narrowStage.evaluate(node => {
-    const art = node.querySelector('.tsugi-junction-art').getBoundingClientRect();
-    return { columns: getComputedStyle(node).gridTemplateColumns.split(' ').length, artLeft: art.left, artRight: art.right, viewport: innerWidth };
-  });
-  assert.equal(narrowGeometry.columns, 1, 'narrow Nocturne stacks the artwork and transport');
-  assert.ok(narrowGeometry.artLeft >= 0 && narrowGeometry.artRight <= narrowGeometry.viewport, 'narrow artwork fits the viewport');
-  await capture('08-expanded-nocturne-narrow');
+  for (const width of [720,440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const narrowGeometry = await narrowStage.evaluate(node => {
+      const composition=node.querySelector('.oto-reference-composition');
+      const art = node.querySelector('.oto-reference-cover').getBoundingClientRect();
+      return { columns: getComputedStyle(composition).gridTemplateColumns.split(' ').length, artLeft: art.left, artRight: art.right, artWidth:art.width, artHeight:art.height, viewport: innerWidth };
+    });
+    // The approved reference has two columns at 720px and stacks at <=620px.
+    assert.equal(narrowGeometry.columns, width <= 620 ? 1 : 2, 'Nocturne follows the reference breakpoint');
+    assert.ok(narrowGeometry.artLeft >= 0 && narrowGeometry.artRight <= narrowGeometry.viewport+1 && Math.abs(narrowGeometry.artWidth-narrowGeometry.artHeight)<=1, 'narrow artwork stays square and fits the viewport: '+JSON.stringify(narrowGeometry));
+    await capture('08-expanded-nocturne-narrow'+(width===720?'-720':''));
+  }
   await page.setViewportSize({ width: 1440, height: 900 });
   await expanded.getByRole('button', { name: 'Player settings', exact: true }).click();
   const matrixSettings = expanded.getByRole('dialog', { name: 'Player settings' });
