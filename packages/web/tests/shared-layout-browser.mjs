@@ -76,10 +76,14 @@ async function assertRailGeometry(page, scope, area) {
   const geometry = await rail.evaluate(node => {
     const box = node.getBoundingClientRect();
     const brand = node.querySelector('.tsugi-rail-brand').getBoundingClientRect();
+    const mark = node.querySelector('.tsugi-rail-signature .tsugi-brand-wordmark').getBoundingClientRect();
+    const stripHeight = parseFloat(getComputedStyle(node).getPropertyValue('--tsugi-window-strip'));
     const atTop = document.elementFromPoint(box.left + box.width / 2, 8);
     return {
       top: box.top, left: box.left, right: box.right, bottom: box.bottom,
       brandTop: brand.top, brandBottom: brand.bottom,
+      brandClearance: mark.top - box.top - stripHeight,
+      minimumBrandClearance: innerWidth <= 760 ? 16 : 22,
       background: getComputedStyle(node).backgroundColor,
       canvas: getComputedStyle(document.documentElement).backgroundColor,
       coversTop: !!atTop && node.contains(atTop), height: innerHeight,
@@ -88,6 +92,7 @@ async function assertRailGeometry(page, scope, area) {
   assert.ok(Math.abs(geometry.top) <= 1 && Math.abs(geometry.left) <= 1 && geometry.coversTop, `${area}: the painted rail reaches the window's top edge: ${JSON.stringify(geometry)}`);
   assert.ok(!['transparent', 'rgba(0, 0, 0, 0)', geometry.canvas].includes(geometry.background), `${area}: rail retains its own tonal surface`);
   assert.ok(geometry.brandTop >= 40 && geometry.brandBottom <= geometry.bottom, `${area}: the interactive brand stays below the window drag strip: ${JSON.stringify(geometry)}`);
+  assert.ok(geometry.brandClearance >= geometry.minimumBrandClearance - 1, `${area}: the shared wordmark has breathing room below the title strip: ${JSON.stringify(geometry)}`);
   assert.ok(await rail.evaluate(node=>{const s=getComputedStyle(node),p=getComputedStyle(node,'::before'),b=node.getBoundingClientRect();return s.borderRadius==='0px'&&p.content==='none'&&(innerWidth<=760?b.width<=60:b.width>220);}),`${area}: a single square edge-to-edge sidebar and responsive rail width`);
   assert.ok(geometry.bottom <= geometry.height + 1, `${area}: rail remains within the viewport`);
 

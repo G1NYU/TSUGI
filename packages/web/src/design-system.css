@@ -37,7 +37,7 @@
    latest edge-to-edge, square sidebar surface. Inner controls retain insets. */
 :root[data-host='desktop'] .tsugi-desktop-rail {
   isolation:isolate;
-  padding:calc(var(--tsugi-window-strip) + 4px) 25px 21px;
+  padding:calc(var(--tsugi-window-strip) + 20px) 25px 21px;
   gap:15px; align-items:stretch;
   --tsugi-rail-panel:color-mix(in srgb,var(--tsugi-canvas) 82%,var(--tsugi-panel));
   --tsugi-rail-search:var(--tsugi-surface);

@@ -788,6 +788,8 @@ try {
     assert.ok(a&&b&&b.width>0,'bundled rail brand has visible geometry');
     assert.ok(Math.abs(a.x+a.width/2-b.x-b.width/2)<=2,'every media rail centers the same approved wordmark');
     assert.ok(Math.abs(b.width-(viewport<=760?40:66))<=1,'shared wordmark retains its responsive reference size');
+    const stripHeight=await rail.evaluate(node=>parseFloat(getComputedStyle(node).getPropertyValue('--tsugi-window-strip')));
+    assert.ok(b.y-a.y-stripHeight>=(viewport<=760?16:22)-1,'shared wordmark clears the window title strip at both rail sizes');
     if(viewport>760) {
       assert.ok(await rail.evaluate(node=>getComputedStyle(node).borderRadius==='0px'&&getComputedStyle(node,'::before').content==='none'),'expanded sidebar has a flush square surface without an inset frame');
     }

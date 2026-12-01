@@ -18,6 +18,8 @@
 
 **Released:** [v0.1.4](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.4) is live as the latest stable GitHub release. Run 46736198336 attempt 2 passed all application, native, portable and installer jobs; publication run 46747943734 succeeded. Verified tag points to exact application commit 128919b and uploaded installer digest matches the tested artifact. Physical/live acceptance and independent visual evidence review remain distinct.
 
+- [ ] U9.7 — Post-publication screenshot: increase expanded shared rail wordmark clearance below title strip by 16px; preserve compact geometry and validate all media rails and short-window access. Eight isolated viewport cases passed. Integrated gate and next versioned package remain outstanding; existing v0.1.4 release immutable.
+
 ## U — Approved Unslop redesign (2026-12-01)
 
 ## U7 — Proactive visual identity and design maturity (maintainer priority)
