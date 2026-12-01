@@ -1,3 +1,10 @@
+### 2026-12-01 — YT5 priority and CI repair
+
+- [x] Promoted YT5 ahead of YT4, with YT5a–d acceptance requirements in ROADMAP.md.
+- [x] Diagnosed exact YT6 cumulative browser failures from 142393774988; repaired null predicate and removed unavailable FFmpeg dependency using verified original AAC fixture.
+- [ ] Cumulative browser rerun; real Eclipse desktop playback and latency unverified.
+- [ ] YT5a opt-in bounded native recent replay history; YT3.2 scoped pagination; crossfade and floating player elevated ahead of lyric expansion.
+
 ### 2026-12-01 — YT3.1 and YT6
 
 - [x] YT1/YT2 cumulative source gate 46571217802 completed successfully.

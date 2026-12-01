@@ -1,7 +1,9 @@
 // Real browser MSE playback using an original generated AAC tone. No provider
 // account, real music, private addon URL or external network request is used.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { createHash } from 'node:crypto';
 
 function fixture() {
   if (window.top !== window) return;
@@ -33,7 +35,11 @@ export async function verifyEclipseHlsBrowser({browser,origin,installDesktopFixt
   try {
     page.on('pageerror',error=>errors.push(error.message));
     await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+fixture.toString()+')();'});
-    const tone = execFileSync('ffmpeg',['-nostdin','-hide_banner','-loglevel','error','-f','lavfi','-i','sine=frequency=440:sample_rate=44100','-t','12','-c:a','aac','-b:a','32k','-f','mpegts','pipe:1'],{maxBuffer:2*1024*1024});
+    // Original 1-second 440Hz tone padded to 12 seconds, mono AAC/44.1kHz
+    // generated offline with FFmpeg (lavfi sine, apad=whole_dur=12, AAC 16k,
+    // MPEG-TS). Keep CI independent of installed media tools or the network.
+    const tone = gunzipSync(readFileSync(new URL('./fixtures/eclipse-hls-tone.ts.gz',import.meta.url)));
+    assert.equal(createHash('sha256').update(tone).digest('hex'),'fa54492ed7d6b3ace5d60116ff46347a05314e228f3fbd5daf9d51eeebe8be5d');
     await page.route('**/*',route=>{
       const url=new URL(route.request().url());
       if(url.origin===origin)return route.continue();

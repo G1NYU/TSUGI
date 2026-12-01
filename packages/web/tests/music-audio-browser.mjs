@@ -250,11 +250,11 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     // Set the current playback position before opening the visualizer.
     await audio.evaluate(media => { media.currentTime = 18; });
     await expand();
-    await page.waitForFunction(() => document.querySelector('[data-ui="tsugi-audio-engine"]').dataset.audioMode === 'direct');
+    await page.waitForFunction(() => document.querySelector('[data-ui="tsugi-audio-engine"]')?.dataset.audioMode === 'direct');
     await expanded.getByText('Audio visualization unavailable for this stream', { exact: true }).waitFor();
     await page.waitForFunction(() => {
       const media = document.querySelector('[data-ui="tsugi-audio-engine"]');
-      return media.readyState >= 2 && media.paused && Math.abs(media.currentTime - 18) < .1;
+      return !!media && media.readyState >= 2 && media.paused && Math.abs(media.currentTime - 18) < .1;
     });
     assert.equal(await page.evaluate(() => window.__musicAudioFixture.resumeRejections), 1);
     assert.deepEqual(await page.evaluate(request => window.__musicAudioFixture.elements.filter(item => item.request === request).map(item => item.mode), failureRequest), ['cors', 'direct']);
@@ -275,7 +275,7 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     await page.locator('[data-page="read"]').waitFor({ state: 'visible' });
     await page.waitForFunction(at => {
       const media = document.querySelector('[data-ui="tsugi-audio-engine"]');
-      return !media.paused && media.currentTime > at + .2;
+      return !!media && !media.paused && media.currentTime > at + .2;
     }, beforeRead);
     assert.equal(await audio.getAttribute('data-audio-request'), finalRequest);
     // Append and play an actual local WAV between two remote tracks without
@@ -306,7 +306,7 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     await music.getByRole('button',{name:'Next track',exact:true}).click();
     await page.waitForFunction(previous=>{
       const media=document.querySelector('[data-ui="tsugi-audio-engine"]');
-      return media?.dataset.audioRequest!==previous&&media?.dataset.audioMode!=='local'&&!media.paused&&media.currentTime>.1;
+      return !!media&&media.dataset.audioRequest!==previous&&media.dataset.audioMode!=='local'&&!media.paused&&media.currentTime>.1;
     },localRequest);
     // Persist the exact selected source/position only after opting in, then exercise a real reload.
     await music.getByRole('button', { name: 'Music sources', exact: true }).click();
