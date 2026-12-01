@@ -1,4 +1,5 @@
 import React from 'react';
+import { ArtworkCrossfade } from './artwork-crossfade';
 import { BrushDisc } from '@/components/tsugi-icons';
 import { artworkCandidates, artworkAcceptable, artworkPixelTarget, ArtworkChoiceCache } from '@/lib/music/artwork';
 
@@ -6,17 +7,49 @@ const choices = new ArtworkChoiceCache();
 
 /** Choose resolution by rendered context; retry a same-image variant on a
  * failed or implausibly small decode. Local and signed images remain intact. */
-export function MusicArtwork({ source, className, target = 1024, loading = 'eager', responsive = false, readable = false, projection = false }: {
+type MusicArtworkProps = {
   source: string; className: string; target?: number; loading?: 'eager' | 'lazy'; responsive?: boolean; readable?: boolean; projection?: boolean;
-}) {
-  if (responsive) return <ResponsiveArtwork key={source + ':' + readable} source={source} className={className} target={target} loading={loading} readable={readable} />;
-  return <ArtworkImage key={source + ':' + target + ':' + readable + ':' + projection} source={source} className={className} target={target} loading={loading} readable={readable} projection={projection} />;
+};
+type ArtworkElement = HTMLImageElement | HTMLSpanElement;
+type ArtworkCallbacks = { elementRef?: React.RefCallback<ArtworkElement>; onReady?: (image: HTMLImageElement) => void };
+
+export function MusicArtwork({ source, className, target = 1024, loading = 'eager', responsive = false, readable = false, projection = false, elementRef, onReady }: MusicArtworkProps & ArtworkCallbacks) {
+  if (responsive) return <ResponsiveArtwork key={source + ':' + readable} source={source} className={className} target={target} loading={loading} readable={readable} elementRef={elementRef} onReady={onReady} />;
+  return <ArtworkImage key={source + ':' + target + ':' + readable + ':' + projection} source={source} className={className} target={target} loading={loading} readable={readable} projection={projection} elementRef={elementRef} onReady={onReady} />;
 }
 
-function ResponsiveArtwork({ source, className, target, loading, readable }: {
+/** Only for positioned current-track anchors, never the browsing catalogue.
+ * Keep the original in-flow image and its existing selectors/resolver. */
+export function PlayingArtwork(props: MusicArtworkProps) {
+  const [fade] = React.useState(() => new ArtworkCrossfade());
+  const elementRef = React.useCallback((node: ArtworkElement | null) => { fade.setElement(node); }, [fade]);
+  const canvasRef = React.useCallback((node: HTMLCanvasElement | null) => { fade.setCanvas(node); }, [fade]);
+  const onReady = React.useCallback((node: HTMLImageElement) => fade.ready(node), [fade]);
+  React.useEffect(() => {
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const transparency = window.matchMedia('(prefers-reduced-transparency: reduce)');
+    const sync = () => { if (document.hidden || motion.matches) fade.reset(); };
+    const reset = () => fade.reset();
+    document.addEventListener('visibilitychange', sync);
+    motion.addEventListener('change', sync);
+    transparency.addEventListener('change', reset);
+    return () => {
+      document.removeEventListener('visibilitychange', sync);
+      motion.removeEventListener('change', sync);
+      transparency.removeEventListener('change', reset);
+      fade.reset();
+    };
+  }, [fade]);
+  return <><MusicArtwork {...props} elementRef={elementRef} onReady={onReady} />
+    <canvas ref={canvasRef} data-ui="music-artwork-retained" aria-hidden="true" hidden />
+  </>;
+}
+
+function ResponsiveArtwork({ source, className, target, loading, readable, elementRef, onReady }: {
   source: string; className: string; target: number; loading: 'eager' | 'lazy'; readable: boolean;
-}) {
-  const [element, setElement] = React.useState<HTMLImageElement | HTMLSpanElement | null>(null);
+} & ArtworkCallbacks) {
+  const [element, setElement] = React.useState<ArtworkElement | null>(null);
+  const attach = React.useCallback((node: ArtworkElement | null) => { setElement(node); elementRef?.(node); }, [elementRef]);
   const [pixels, setPixels] = React.useState(target);
   const measure = React.useCallback(() => {
     if (!element) return;
@@ -36,13 +69,13 @@ function ResponsiveArtwork({ source, className, target, loading, readable }: {
     return () => { observer.disconnect(); window.removeEventListener('resize', measure); };
   }, [element, measure]);
   return <ArtworkImage key={pixels} source={source} className={className} target={pixels} loading={loading}
-    elementRef={setElement} onDecoded={measure} readable={readable} />;
+    elementRef={attach} onDecoded={measure} readable={readable} onReady={onReady} />;
 }
 
-function ArtworkImage({ source, className, target, loading, elementRef, onDecoded, readable, projection = false }: {
+function ArtworkImage({ source, className, target, loading, elementRef, onDecoded, readable, projection = false, onReady }: {
   source: string; className: string; target: number; loading: 'eager' | 'lazy'; readable: boolean;
-  elementRef?: React.RefCallback<HTMLImageElement | HTMLSpanElement>; onDecoded?: () => void; projection?: boolean;
-}) {
+  onDecoded?: () => void; projection?: boolean;
+} & ArtworkCallbacks) {
   const [candidates] = React.useState(() => {
     const all = artworkCandidates(source, target);
     const remembered = choices.get(source, target);
@@ -58,6 +91,11 @@ function ArtworkImage({ source, className, target, loading, elementRef, onDecode
   const exhausted = attempt >= candidates.length;
   const current = candidates[attempt] ?? best?.url;
   const retry = () => setAttempt(value => value === attempt ? value + 1 : value);
+  const ready = (image: HTMLImageElement) => {
+    if (onReady) void image.decode().then(() => {
+      if (image.isConnected && image.complete && image.naturalWidth) onReady(image);
+    }).catch(() => { /* The resolver retains its existing fallback path. */ });
+  };
   if (!current) return <span ref={elementRef} aria-hidden className={className + ' grid place-items-center'} style={{background:'var(--tsugi-surface)',color:'var(--tsugi-muted)'}}><BrushDisc className="size-1/3" /></span>;
   // Opt-in artwork sampling uses anonymous CORS on the existing image only.
   // If the host refuses, retry the same candidate as the ordinary artwork.
@@ -66,14 +104,18 @@ function ArtworkImage({ source, className, target, loading, elementRef, onDecode
     loading={loading} decoding="async" className={className} onError={() => crossOrigin ? setReadBlocked(true) : exhausted ? setBest(null) : retry()}
     onLoad={event => {
       onDecoded?.();
-      if (exhausted) return;
+      if (exhausted) { ready(event.currentTarget); return; }
       const { naturalWidth, naturalHeight } = event.currentTarget;
       const size = Math.min(naturalWidth, naturalHeight);
       if (size > (best?.size ?? 0)) setBest({ url: current, size });
-      if (!artworkAcceptable(current, source, naturalWidth, naturalHeight, target)) retry();
+      if (!artworkAcceptable(current, source, naturalWidth, naturalHeight, target)) {
+        // Exhaustion may keep the same DOM image when this is the best decode.
+        if (attempt + 1 === candidates.length && size > 0 && size >= (best?.size ?? 0)) ready(event.currentTarget);
+        retry();
+      }
       // If every high-resolution request was undersized or failed, retain the
       // best successful decode instead of replacing it with a smaller original.
       else if (current === source && best && best.size > size) setAttempt(candidates.length);
-      else choices.remember(source, target, current, naturalWidth, naturalHeight);
+      else { choices.remember(source, target, current, naturalWidth, naturalHeight); ready(event.currentTarget); }
     }} />;
 }

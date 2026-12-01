@@ -9,7 +9,7 @@ import type { MusicPlayerProps } from './player';
 import type { EclipsePlayerTemplate, PlayerLayer } from '@/lib/music/player-template';
 import type { PlayerPalette } from '@/lib/music/player-theme';
 import { musicTime } from './player';
-import { MusicArtwork } from './music-artwork';
+import { PlayingArtwork } from './music-artwork';
 import { lyricAt } from '@/lib/music/lyrics';
 import { useTrackLyrics } from './use-track-lyrics';
 import { LyricsPanel } from './lyrics-panel';
@@ -148,7 +148,7 @@ export function EclipseStudioStage({
         return <span className="text-center text-xs text-white/55"><Trans>No matching lyrics found.</Trans></span>;
       case 'artwork':
         return song.artworkURL
-          ? <MusicArtwork source={song.artworkURL} responsive className="tsugi-studio-artwork size-full object-cover" />
+          ? <PlayingArtwork source={song.artworkURL} responsive className="tsugi-studio-artwork size-full object-cover" />
           : <span className="flex size-full items-center justify-center bg-[#282138]">
               <BiDisc aria-hidden className="text-6xl" />
             </span>;

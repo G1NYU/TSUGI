@@ -16,7 +16,7 @@ import { parsePlayerTemplate } from '@/lib/music/player-template';
 import { readPlayerStage, savePlayerStage, readMatrixMode, saveMatrixMode, type PlayerStageId } from '@/lib/music/player-layout';
 import { EclipseStudioStage } from './studio-player';
 import { JunctionPlayer } from './junction-player';
-import { MusicArtwork } from './music-artwork';
+import { MusicArtwork, PlayingArtwork } from './music-artwork';
 import { PlaybackQueue } from './playback-queue';
 import type { AutoMixState } from './automix-control';
 import { PlayerSettings } from './player-settings';
@@ -97,10 +97,11 @@ export function musicTime(value: number): string {
   return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
 }
 
-function Artwork({ track, large = false }: { track: EclipseTrack; large?: boolean }) {
+function Artwork({ track, large = false, fade = false }: { track: EclipseTrack; large?: boolean; fade?: boolean }) {
+  const Image = fade ? PlayingArtwork : MusicArtwork;
   const size = large ? 'aspect-square w-full max-w-[440px] rounded-2xl' : 'size-12 shrink-0 rounded-xl';
   return track.artworkURL
-    ? <MusicArtwork source={track.artworkURL} target={large ? 1024 : 160} responsive={large}
+    ? <Image source={track.artworkURL} target={large ? 1024 : 160} responsive={large}
         className={`${size} border border-[--tsugi-line] bg-[--tsugi-surface] object-cover`} />
     : <span className={`${size} flex items-center justify-center border border-[--tsugi-line] bg-[--tsugi-surface] text-[--tsugi-muted]`}>
         <BiDisc aria-hidden className={large ? 'text-8xl' : 'text-3xl'} />
@@ -400,7 +401,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
         <div className="tsugi-mini-player-grid">
           <button type="button" data-player-expand-origin="mini-track" onClick={() => changeExpanded(true, 'mini-track')}
             className="tsugi-mini-track flex min-w-0 items-center gap-3 text-left focus-visible:outline focus-visible:outline-2">
-            <span className="relative shrink-0"><Artwork track={track} /><ListeningSpirit /></span>
+            <span className="relative shrink-0"><Artwork track={track} fade /><ListeningSpirit /></span>
             <span className="min-w-0 flex-1">
               <span className="tsugi-mini-title block truncate font-semibold">{track.title}</span>
               {track.artist && <span className="tsugi-mini-artist block truncate">{track.artist}</span>}
@@ -459,7 +460,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
         </header>
         <div className="tsugi-dock-body">
           {dockNow && <>
-            <div className="tsugi-dock-cover relative isolate"><Artwork track={track} large /><ListeningSpirit /></div>
+            <div className="tsugi-dock-cover relative isolate"><Artwork track={track} large fade /><ListeningSpirit /></div>
             <div className="tsugi-dock-title">
               <div className="min-w-0"><h2>{track.title}</h2><p>{track.artist}</p></div>
               {p.canFavorite && <button type="button" className={buttonClass} onClick={p.onFavorite} aria-label={t`Save playing track`} aria-pressed={p.isFavorite}><FiHeart aria-hidden fill={p.isFavorite ? 'currentColor' : 'none'} /></button>}

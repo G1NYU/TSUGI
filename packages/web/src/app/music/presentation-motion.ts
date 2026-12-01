@@ -81,6 +81,7 @@ export function usePresentationMotion(
       document.body.appendChild(canvas);
       try {
         flight = canvas.animate([
+          // eslint-disable-next-line lingui/no-unlocalized-strings -- CSS transform syntax, not visible text.
           { transform: 'translate(' + (start.left - rect.left) + 'px,' + (start.top - rect.top) + 'px) scale(' + start.width / rect.width + ',' + start.height / rect.height + ')', opacity: 1, easing: EASE },
           { transform: 'none', opacity: 1, offset: .78 },
           { transform: 'none', opacity: 0 },

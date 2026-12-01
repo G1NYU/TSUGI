@@ -3,7 +3,7 @@ import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { VolumeControl } from './volume-control';
-import { MusicArtwork } from './music-artwork';
+import { MusicArtwork, PlayingArtwork } from './music-artwork';
 import { PixelMatrix, type MatrixMode } from './pixel-matrix';
 import { PlaybackQueue } from './playback-queue';
 import type { MusicPlayerProps } from './player';
@@ -38,7 +38,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAcce
     <button type="button" className={buttonClass} aria-label={t`Queue`} aria-expanded={pane === 'queue'} onClick={() => selectPane('queue')}><BrushList aria-hidden /></button>
   </div>;
   const art = <div className="oto-reference-art">
-    {song.artworkURL ? <MusicArtwork source={song.artworkURL} responsive className="tsugi-junction-art oto-reference-cover" /> :
+    {song.artworkURL ? <PlayingArtwork source={song.artworkURL} responsive className="tsugi-junction-art oto-reference-cover" /> :
       <span className="tsugi-junction-art oto-reference-cover oto-reference-placeholder"><BrushDisc aria-hidden /></span>}
     <ListeningSpirit />
   </div>;
@@ -53,7 +53,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAcce
   const queuePanel = <section className="oto-reference-queue" aria-label={t`Playback queue`}><PlaybackQueue p={p} onClose={closePane} grouped /></section>;
   return <div data-ui="tsugi-junction" data-layout={layout} data-lyrics-open={pane === 'lyrics'} className="oto-reference-stage">
     {song.artworkURL && <div className="tsugi-album-backdrop" data-ui="tsugi-album-backdrop" aria-hidden="true">
-      <MusicArtwork source={song.artworkURL} target={544} projection readable={readArtworkAccent} className="size-full object-cover" />
+      <PlayingArtwork source={song.artworkURL} target={544} projection readable={readArtworkAccent} className="size-full object-cover" />
     </div>}
     {matrixMode !== 'off' && <PixelMatrix mode={matrixMode} accent={palette.accent} paused={p.paused || p.loading || p.visible === false || !!p.error} analyser={p.analyser} nativeMeter={p.nativeMeter} />}
     <div className="oto-reference-body">

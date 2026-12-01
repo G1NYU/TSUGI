@@ -35,6 +35,7 @@ async function assertTransportIdentity(surface, label) {
 async function assertPaintedProjection(page, image, label) {
   await image.waitFor({state:'visible'});
   await image.evaluate(img=>img.decode());
+  await page.waitForFunction(()=>!document.querySelector('[data-ui="music-artwork-retained"]:not([hidden])'));
   const shown = await page.screenshot({animations:'disabled',scale:'css'});
   const old = await image.evaluate(img=>{const before=img.style.visibility;img.style.visibility='hidden';return before;});
   let hidden;
@@ -548,8 +549,33 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await page.waitForFunction(() => document.querySelector('[data-ui="tsugi-audio-engine"]').currentTime >= 12);
     await stage.getByRole('button', { name: 'Close lyrics', exact: true }).click();
     await page.setViewportSize({ width: 2048, height: 1124 });
+    await page.waitForFunction(()=>!document.querySelector('[data-ui="music-artwork-retained"]:not([hidden])'));
+    await page.locator('[data-ui="tsugi-album-backdrop"] img').evaluate(async image=>{
+      await image.decode();
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    });
+    const oldProjection = await page.locator('[data-ui="tsugi-album-backdrop"] img').evaluate(image=>getComputedStyle(image).filter);
+    await page.evaluate(()=>{
+      window.__tsugiArtworkFades=[];
+      const animate=Element.prototype.animate;
+      Element.prototype.animate=function(frames,options){
+        if(this instanceof HTMLCanvasElement && this.dataset.ui==='music-artwork-retained') {
+          window.__tsugiArtworkFades.push({projection:this.parentElement?.dataset.ui==='tsugi-album-backdrop',
+            duration:options.duration,filter:getComputedStyle(this).filter,width:this.width,height:this.height,
+            pointerEvents:getComputedStyle(this).pointerEvents});
+        }
+        return animate.call(this,frames,options);
+      };
+    });
     await stage.getByRole('button', { name: 'Next track', exact: true }).click();
     await stage.getByRole('heading', { name: tracks[1].title, exact: true }).waitFor();
+    await page.waitForFunction(()=>window.__tsugiArtworkFades.some(fade=>fade.projection));
+    const fades=await page.evaluate(()=>window.__tsugiArtworkFades);
+    assert.ok(fades.some(fade=>fade.projection&&fade.duration===280&&fade.filter===oldProjection),'projection transitions retain the exact approved blur');
+    assert.ok(fades.every(fade=>fade.width>0&&fade.width<=768&&fade.height>0&&fade.height<=768&&fade.pointerEvents==='none'),'artwork transitions retain bounded noninteractive textures');
+    await page.waitForFunction(()=>!document.querySelector('[data-ui="music-artwork-retained"]:not([hidden])'));
+    assert.equal(await page.locator('[data-ui="tsugi-album-backdrop"] img').count(),1,'crossfade adds no duplicate artwork image');
+    console.log('PASS: decoded artwork crossfade and bounded projection texture cleanup.');
     await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
     const requestedRestricted=page.waitForRequest(request=>request.url()===restrictedArt);
     await artworkToggle.check();
@@ -579,8 +605,14 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await lyricTitle.evaluate((node, title) => { node.firstChild.textContent = title; }, tracks[1].title);
     await titleSpacing('.oto-lyrics-track h2');
     await stage.getByRole('button', { name: 'Close lyrics', exact: true }).click();
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const beforeReducedArtwork=await page.evaluate(()=>window.__tsugiArtworkFades.length);
     await stage.getByRole('button', { name: 'Next track', exact: true }).click();
     await stage.getByRole('heading', { name: tracks[2].title, exact: true }).waitFor();
+    await page.locator('[data-ui="tsugi-album-backdrop"] img').evaluate(image=>image.decode());
+    assert.equal(await page.evaluate(()=>window.__tsugiArtworkFades.length),beforeReducedArtwork,'reduced motion bypasses artwork crossfades');
+    assert.equal(await page.locator('[data-ui="music-artwork-retained"]:not([hidden])').count(),0);
+    await page.emulateMedia({reducedMotion:'no-preference'});
     const deepTitle = await titleSpacing();
     assert.ok(deepTitle.lines >= 2, 'Deep-descender fixture exercises multiple title lines');
     await capture('55-player-deep-descender-title');
