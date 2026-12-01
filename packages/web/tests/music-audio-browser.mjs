@@ -208,9 +208,22 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     await page.keyboard.press('ArrowRight');
     assert.ok(Math.abs(await audio.evaluate(media => media.currentTime) - 12.1) < .05, 'settings never receive music seek commands');
     await playerSettings.getByRole('button', { name: 'Close', exact: true }).click();
-    await expanded.evaluate(element => element.focus());
+    await playerSettings.waitFor({ state: 'hidden' });
+    const settingsOpener = expanded.getByRole('button', { name: 'Player settings', exact: true });
+    assert.ok(await settingsOpener.evaluate(button => document.activeElement === button), 'closing settings restores focus in the same commit');
+    assert.ok(await expanded.evaluate(async element => {
+      element.focus({ preventScroll: true });
+      // A late requestAnimationFrame restoration must never steal subsequent
+      // deliberate focus from the expanded player keyboard shortcuts.
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return document.activeElement === element;
+    }), 'intentional player focus survives the next paint');
     await page.keyboard.press('Space');
-    await page.waitForFunction(() => document.querySelector('[data-ui="tsugi-audio-engine"]').currentTime > 12.3);
+    await page.waitForFunction(() => {
+      const media = document.querySelector('[data-ui="tsugi-audio-engine"]');
+      return media && !media.paused && media.currentTime > 12.3;
+    });
+    assert.equal(await audio.getAttribute('data-audio-request'), firstRequest, 'keyboard resume after settings retains the audio session');
     await signal();
     if (screenshotDir) {
       await mkdir(screenshotDir, { recursive: true });

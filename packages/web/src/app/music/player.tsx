@@ -162,6 +162,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
   const toolbarDockTrigger = React.useRef<HTMLButtonElement>(null);
   const toolbarSettingsTrigger = React.useRef<HTMLButtonElement>(null);
   const expandedSettingsTrigger = React.useRef<HTMLButtonElement>(null);
+  const restoreSettingsFocus = React.useRef(false);
   const dockPanel = React.useRef<HTMLElement>(null);
   const pendingDockFocus = React.useRef(false);
   const expandedOpener = React.useRef<string | null>(null);
@@ -294,9 +295,17 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
   }
 
   const closeSettings = React.useCallback(() => {
+    restoreSettingsFocus.current = true;
     setSettingsOpen(false);
-    requestAnimationFrame(() => (p.expanded ? expandedSettingsTrigger : toolbarSettingsTrigger).current?.focus({ preventScroll: true }));
-  }, [p.expanded]);
+  }, []);
+  // Restore focus in the closing commit, not a later animation frame that
+  // could steal focus from the user's next intentional keyboard action.
+  React.useLayoutEffect(() => {
+    if (settingsOpen || !restoreSettingsFocus.current) return;
+    restoreSettingsFocus.current = false;
+    if (p.visible === false) return;
+    (p.expanded ? expandedSettingsTrigger : toolbarSettingsTrigger).current?.focus({ preventScroll: true });
+  }, [settingsOpen, p.expanded, p.visible]);
   React.useEffect(() => {
     if (p.visible === false || !dockAvailable) setSettingsOpen(false);
   }, [p.visible, dockAvailable]);
@@ -314,7 +323,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
   // One transport listener for every expanded layout, never for a hidden workspace.
   const latestPlayer = React.useRef(p);
   latestPlayer.current = p;
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     if (!visible || !p.expanded || settingsOpen || downloadTrack) return;
     const root = motionRoot.current;
     if (!root) return;

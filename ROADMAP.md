@@ -12,6 +12,8 @@
 
 **Package gate update:** 46724131820 passed Windows/FFmpeg but failed one obsolete Music artwork layout-selector interaction. Migrate both layout selections to Player settings, retain all artwork assertions and repeat the existing gated packaging run. Full acceptance remains open.
 
+**Package gate update:** 46727284847 passed all source/native gates and corrected artwork navigation; one real audio browser test timed out resuming via Space after Player settings. Isolated Chromium reproduced deferred focus stealing; restore focus during the closing commit and verify immediate/next-paint focus, real playback and unchanged request. Repeat existing gated packaging; full current-commit acceptance is still open.
+
 ## U — Approved Unslop redesign (2026-12-01)
 
 ## U7 — Proactive visual identity and design maturity (maintainer priority)
