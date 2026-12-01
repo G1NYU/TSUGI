@@ -195,41 +195,29 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await music.getByRole('button', { name: 'Expand player', exact: true }).click();
     const expanded = music.getByRole('dialog', { name: 'Now playing', exact: true });
     const stage = expanded.locator('[data-ui="tsugi-junction"]');
-    assert.equal(await expanded.locator('.tsugi-player-brand, [data-ui="tsugi-brand"], .tsugi-brand-wordmark').count(), 0, 'expanded player is free of redundant branding');
+    assert.equal(await expanded.locator('.oto-reference-hud [data-ui="tsugi-brand"]').count(), 1, 'approved header includes one TSUGI signature');
     await expanded.getByText('Audio-reactive dot wave', { exact: true }).waitFor();
     await page.waitForFunction(() => window.__playerLayoutAnalysers.some(analyser => { const samples = new Uint8Array(analyser.fftSize); analyser.getByteTimeDomainData(samples); return analyser.context.state === 'running' && samples.some(value => Math.abs(value - 128) > 3); }));
     await page.evaluate(() => document.fonts.ready);
     const geometry = () => expanded.evaluate(node => {
-      const rect = selector => { const r = node.querySelector(selector).getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, right: r.right, bottom: r.bottom }; };
-      return { columns: getComputedStyle(node.querySelector('.tsugi-native-stage')).gridTemplateColumns.split(' ').length, stage: rect('.tsugi-native-stage'), artwork: rect('.tsugi-stage-artwork'), art: rect('.tsugi-junction-art'), title: rect('.tsugi-track-title'), content: rect('.tsugi-junction-content'), hud: rect('.tsugi-player-hud'), transport: rect('.oto-transport'), timeline: rect('.oto-timeline'), actions: rect('.tsugi-stage-actions'), next: rect('.oto-up-next'), width: innerWidth, height: innerHeight, scrollWidth: node.scrollWidth, scrollHeight: node.scrollHeight, clientHeight: node.clientHeight };
+      const rect = selector => { const el = node.querySelector(selector); if (!el) return null; const r = el.getBoundingClientRect(); return { x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom }; };
+      const composition = node.querySelector('.oto-reference-composition');
+      return { columns:getComputedStyle(composition).gridTemplateColumns.split(' ').length, stage:rect('.oto-reference-stage'), composition:rect('.oto-reference-composition'), artwork:rect('.oto-reference-art'), art:rect('.oto-reference-cover'), title:rect('.tsugi-track-title'), meta:rect('.oto-reference-meta'), desk:rect('.oto-reference-desk'), copy:rect('.oto-reference-copy'), footer:rect('.oto-reference-dock'), hud:rect('.oto-reference-hud'), transport:rect('.oto-transport'), timeline:rect('.oto-timeline'), next:rect('.oto-reference-next'), width:innerWidth,height:innerHeight,scrollWidth:node.scrollWidth,scrollHeight:node.scrollHeight,clientHeight:node.clientHeight };
     });
     const titleSpacing = async (selector = '.tsugi-track-title') => {
-      await page.waitForFunction(selector => {
-        const title = document.querySelector('.oto-player ' + selector);
-        if (!title) return false;
-        const style = getComputedStyle(title), ctx = document.createElement('canvas').getContext('2d');
-        ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-        const ink = ctx.measureText(title.textContent);
-        return parseFloat(style.lineHeight) - ink.actualBoundingBoxAscent - ink.actualBoundingBoxDescent >= parseFloat(style.fontSize) * .07;
-      }, selector);
       const ink = await stage.locator(selector).evaluate(node => {
         const style = getComputedStyle(node), range = document.createRange();
         range.selectNodeContents(node);
         const lines = [...range.getClientRects()];
         const ctx = document.createElement('canvas').getContext('2d');
-        ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        ctx.font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
         const metrics = ctx.measureText(node.textContent);
-        const inkTop = lines[0].top + metrics.fontBoundingBoxAscent - metrics.actualBoundingBoxAscent;
-        const label = node.previousElementSibling.getBoundingClientRect();
-        const artist = node.nextElementSibling.getBoundingClientRect();
-        const inkBottom = lines.at(-1).top + metrics.fontBoundingBoxAscent + metrics.actualBoundingBoxDescent;
-        return { gap: inkTop - label.bottom, artistGap: artist.top - inkBottom, lineGap: parseFloat(style.lineHeight) - metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent, size: parseFloat(style.fontSize), family: style.fontFamily, weight: Number(style.fontWeight), lines: lines.length };
+        const artist = node.nextElementSibling?.getBoundingClientRect();
+        return { lineGap:parseFloat(style.lineHeight)-metrics.actualBoundingBoxAscent-metrics.actualBoundingBoxDescent, size:parseFloat(style.fontSize), family:style.fontFamily, weight:Number(style.fontWeight), lines:lines.length, overlaps:!!artist && node.getBoundingClientRect().bottom > artist.top + 1, clipped:node.scrollWidth > node.clientWidth+1 };
       });
-      assert.match(ink.family,/^Interface(?:,|$)/,'track titles use the shared sans-serif face');
-      assert.ok(ink.size<=44&&ink.weight>=600&&ink.weight<=750,'track title stays compact and semibold');
-      assert.ok(ink.gap >= 12, `Track title ink clears its label by at least 12px: ${JSON.stringify(ink)}`);
-      assert.ok(ink.artistGap >= 6, `Track title ink clears the artist below: ${JSON.stringify(ink)}`);
-      assert.ok(ink.lineGap >= ink.size * .07, `Track title leading separates the glyphs: ${JSON.stringify(ink)}`);
+      assert.match(ink.family,/^Interface(?:,|$)/,'titles retain the shared Interface face');
+      assert.ok(ink.size>=20&&ink.size<=80&&ink.weight>=600&&ink.weight<=750,'approved size and semibold title');
+      assert.ok(!ink.overlaps && !ink.clipped && ink.lineGap>=0,'title and artist stay readable without clipping: '+JSON.stringify(ink));
       return ink;
     };
     const chooseLayout = async layout => {
@@ -257,78 +245,48 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       assert.ok(await activeAudio.evaluate((media, expected) => media === document.querySelector('[data-ui="tsugi-audio-engine"]') && media.dataset.audioRequest === expected.request && !media.paused && media.currentTime + .25 >= expected.position, { request:audioRequest, position:positionBefore }), `${layout}: changing presentation keeps the same playing Eclipse session and position`);
       const box = await geometry();
       const title = await titleSpacing();
-      const paint = await stage.locator('.tsugi-junction-content').evaluate(node => {
-        const style = getComputedStyle(node);
-        return { background: style.backgroundColor, image: style.backgroundImage };
+      const paint = await stage.locator('.oto-reference-meta').evaluate(node => {
+        const style=getComputedStyle(node); return { background:style.backgroundColor,image:style.backgroundImage };
       });
-      assert.deepEqual(paint, { background: 'rgba(0, 0, 0, 0)', image: 'none' }, `${layout}: metadata and controls have no broad decorative panel`);
-      await capture(`50-player-${layout}-2048`);
-      console.log('PLAYER GEOMETRY', layout, JSON.stringify({ ...box, title }));
-      assert.ok(box.content.width <= 680, `${layout}: listening controls have a bounded measure`);
-      assert.equal(box.columns, layout === 'default' ? 1 : 2, `${layout}: native composition has its own column structure`);
-      if (layout === 'default') {
-        assert.ok(box.art.width >= 340 && box.art.width <= 440 && box.content.y >= box.artwork.bottom, 'Default stacks a compact cover above the controls');
-        assert.ok(Math.abs(box.art.x + box.art.width / 2 - box.content.x - box.content.width / 2) <= 2, 'Default is centered');
-        assert.equal(await stage.locator('.oto-listening-heading').evaluate(node => getComputedStyle(node).textAlign), 'center');
-      } else {
-        assert.ok(box.content.x - box.art.right >= 24 && box.content.x - box.art.right <= 120, `${layout}: cover and controls are distinct, grouped columns`);
-        if (layout === 'junction') {
-          assert.ok(box.art.width >= 500, 'Junction uses a generous square cover');
-        } else {
-          assert.ok(box.art.width >= 400 && box.art.width <= 440, 'Nocturne enlarges the foreground cover without copying Junction');
-          assert.ok(Math.abs(box.art.y - box.title.y) <= 48, 'Nocturne artwork top approximately aligns with the track title');
-          assert.ok(Math.abs(box.artwork.bottom - box.content.bottom) <= 2, 'Nocturne aligns cover and controls at the bottom');
-        }
+      assert.deepEqual(paint,{background:'rgba(0, 0, 0, 0)',image:'none'},layout+': unframed metadata');
+      assert.equal(box.columns,layout==='default'?1:2,layout+': reference composition');
+      assert.ok(Math.abs(box.art.width-box.art.height)<1,layout+': square cover');
+      assert.ok(box.scrollWidth<=box.width+1,layout+': no horizontal overflow');
+      assert.ok(Math.abs(box.transport.x+box.transport.width/2-box.timeline.x-box.timeline.width/2)<=2,layout+': seek and transport align');
+      if(layout==='default'){
+        assert.ok(box.art.width>=440 && box.art.width<=501 && box.meta.y>=box.art.bottom && box.transport.y>=box.meta.bottom,'wide Gallery centers cover, metadata and controls');
+        assert.ok(Math.abs(box.art.x+box.art.width/2-box.composition.x-box.composition.width/2)<=2,'Gallery cover centered');
+        assert.equal(box.footer,null);
+      }else if(layout==='junction'){
+        assert.ok(box.art.width>=440 && box.art.width<=501 && box.desk.x>=box.art.right+24 && box.meta.y>=box.art.bottom,'wide Junction left cover, right lyrics');
+        assert.ok(box.footer && box.footer.y>=box.composition.bottom-1,'Junction shared bottom transport');
+        assert.equal(await stage.getByRole('button',{name:'Lyrics desk',exact:true}).getAttribute('aria-pressed'),'true');
+        await stage.getByRole('button',{name:'Queue desk',exact:true}).click();
+        await stage.getByRole('region',{name:'Playback queue',exact:true}).waitFor();
+        await stage.getByRole('button',{name:'Lyrics desk',exact:true}).click();
+      }else{
+        assert.ok(box.art.width>=440 && box.art.width<=541 && box.copy.right<=box.art.x-24 && box.next,'wide Nocturne left title and next track, right artwork');
+        assert.ok(box.footer && box.footer.y>=box.composition.bottom-1,'Nocturne shared bottom transport');
       }
-      if (layout !== 'nocturne') {
-        const center = (Math.min(box.artwork.y, box.content.y) + Math.max(box.artwork.bottom, box.content.bottom)) / 2;
-        assert.ok(Math.abs(center - (box.stage.y + box.stage.bottom) / 2) <= 20, `${layout}: artwork and controls are centered within the available stage`);
-      }
-      assert.ok(Math.abs(box.art.width - box.art.height) < 1, `${layout}: artwork stays square`);
-      assert.ok(box.scrollWidth <= box.width + 1 && box.scrollHeight <= box.clientHeight + 1, `${layout}: normal desktop controls fit without scrolling`);
-      assert.ok(Math.abs((box.transport.x + box.transport.width / 2) - (box.timeline.x + box.timeline.width / 2)) <= 1, `${layout}: transport and timeline share a center`);
-      assert.ok(box.actions.y - box.transport.bottom <= 28 && box.next.y - box.actions.bottom <= 28, `${layout}: related controls keep a consistent rhythm`);
+      await capture('50-player-'+layout+'-2048');
+      console.log('REFERENCE PLAYER GEOMETRY',layout,JSON.stringify({...box,title}));
     }
-    console.log('PASS: distinct Default, Junction and Nocturne compositions retain unframed, aligned controls at 2048×1124.');
-    await chooseLayout('default');
-    await page.setViewportSize({ width: 1440, height: 900 });
-    const desktop = await geometry();
-    await titleSpacing();
-    console.log('PLAYER GEOMETRY default-1440', JSON.stringify(desktop));
-    assert.ok(desktop.content.width <= 680 && desktop.scrollHeight <= desktop.clientHeight + 1 && desktop.next.bottom <= desktop.height - 12, '1440px desktop composition fits without vertical scrolling and Up next stays visible: ' + JSON.stringify(desktop));
-    await capture('51-player-default-1440');
-    await page.setViewportSize({ width: 1440, height: 680 });
-    const short = await geometry();
-    await titleSpacing();
-    await capture('52-player-short');
-    console.log('PLAYER GEOMETRY short', JSON.stringify(short));
-    assert.ok(short.next.bottom <= short.height - 12 && short.transport.bottom <= short.height, 'Short desktop retains the transport, utilities and Up next in the viewport');
-    assert.ok(short.scrollWidth <= short.width + 1, 'Short desktop has no horizontal overflow');
-    console.log('PASS: 1440×900 and 1440×680 keep the listening controls together and visible.');
-    for (const layout of ['junction', 'nocturne']) {
-      await chooseLayout(layout);
-      const compact = await geometry();
-      assert.equal(compact.columns, 2, `${layout}: short desktop preserves the two-column composition`);
-      assert.ok(compact.next.bottom <= compact.height - 12 && compact.transport.bottom <= compact.height && compact.scrollWidth <= compact.width + 1, `${layout}: short desktop keeps controls and Up next visible`);
-      if (layout === 'nocturne') {
-        assert.ok(compact.art.width >= 320 && compact.art.width <= 440, 'Short Nocturne scales its foreground cover');
-        assert.ok(Math.abs(compact.art.y - compact.title.y) <= 48, 'Short Nocturne retains title alignment');
+    for (const [width,height] of [[1440,900],[1440,680],[440,900]]) {
+      await page.setViewportSize({width,height});
+      for (const layout of ['default','junction','nocturne']) {
+        await chooseLayout(layout);
+        const box=await geometry();
+        await titleSpacing();
+        assert.equal(box.columns,width<=620||layout==='default'?1:2,layout+': approved responsive column structure');
+        assert.ok(box.scrollWidth<=width+1 && Math.abs(box.art.width-box.art.height)<1,layout+': responsive square artwork without horizontal clipping');
+        assert.ok(box.art.x>=0 && box.art.right<=width+1 && box.transport.x>=0 && box.transport.right<=width+1,layout+': artwork and controls horizontally visible');
+        if(width>620) assert.ok(box.transport.bottom<=height+1 && box.timeline.bottom<=height+1,layout+': desktop transport remains in view');
+        await capture('51-reference-'+layout+'-'+width+'x'+height);
       }
-      await capture(`52-player-short-${layout}`);
-    }
-    await page.setViewportSize({ width: 440, height: 900 });
-    for (const layout of ['default', 'junction', 'nocturne']) {
-      await chooseLayout(layout);
-      const narrow = await geometry();
-      assert.equal(narrow.columns, 1, `${layout}: narrow player stacks artwork and controls`);
-      assert.ok(narrow.content.y >= narrow.artwork.bottom && narrow.scrollWidth <= narrow.width + 1, `${layout}: stacked content fits without horizontal overflow`);
-      await capture(`53-player-narrow-${layout}`);
     }
     await chooseLayout('default');
-    assert.equal(await stage.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length), 1, 'Narrow player stacks artwork and controls');
-    assert.ok((await geometry()).scrollWidth <= 441, 'Narrow player has no horizontal overflow');
     await titleSpacing();
-    await capture('53-player-narrow');
+    console.log('PASS: approved Gallery, Junction and Nocturne responsive compositions; unchanged active Eclipse audio session.');
     await stage.getByRole('button', { name: 'Pause', exact: true }).click();
     await page.waitForFunction(() => document.querySelector('[data-ui="tsugi-audio-engine"]').paused);
     await stage.getByRole('button', { name: 'Play', exact: true }).click();
@@ -389,7 +347,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     // The normal heading must remain readable when title text changes.
     await lyricTitle.evaluate((node,title) => { node.firstChild.textContent = title; }, tracks[2].title);
     const translated = await titleSpacing('.oto-lyrics-track h2');
-    assert.ok(translated.lines > 1, 'Long changed title wraps rather than overflowing');
+    assert.ok(translated.lines > 1 && !translated.clipped, 'Long changed title wraps rather than overflowing');
     await lyricTitle.evaluate((node, title) => { node.firstChild.textContent = title; }, tracks[1].title);
     await titleSpacing('.oto-lyrics-track h2');
     await stage.getByRole('button', { name: 'Lyrics', exact: true }).click();

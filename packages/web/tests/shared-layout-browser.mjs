@@ -308,16 +308,18 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     await music.getByRole('textbox', { name: 'Search music', exact: true }).fill('Native fixture track');
     await music.getByRole('button', { name: 'Search', exact: true }).last().click();
     await music.getByRole('button', { name: /Fixture playlist/ }).click();
-    const collection = page.getByRole('dialog', { name: 'Music collection', exact: true });
+    const collection = page.getByRole('region', { name: 'Music collection', exact: true });
     await collection.getByRole('heading', { name: 'Fixture playlist', exact: true }).waitFor();
     await assertUnframedGroups(collection.locator('.tsugi-music-detail-hero'), 'Collection artwork header');
     const rows = collection.locator('.tsugi-music-detail-track');
     await rows.nth(2).waitFor();
     await assertUnframedGroups(collection.locator('.tsugi-library-section-head'), 'Collection Tracks heading');
     await page.mouse.move(1430, 8);
-    const tones = await rows.evaluateAll(nodes => nodes.slice(0, 3).map(node => getComputedStyle(node).backgroundColor));
-    assert.notEqual(tones[0], tones[1], 'Track rows retain alternating reading surfaces');
-    assert.equal(tones[0], tones[2], 'Track row tones remain consistent');
+    const tones = await rows.evaluateAll(nodes => nodes.slice(0, 3).map(node => {
+      const style = getComputedStyle(node);
+      return { background:style.backgroundColor, rule:parseFloat(style.borderBottomWidth), radius:parseFloat(style.borderRadius) };
+    }));
+    assert.ok(tones.every(tone => tone.background === 'rgba(0, 0, 0, 0)' && tone.rule >= 1 && tone.radius === 0), 'Approved Music table has flat rows with thin separating rules');
     await collection.getByRole('textbox', { name: 'Find collection tracks', exact: true }).fill('Collection track 12');
     await rows.nth(1).waitFor({ state: 'detached' });
     assert.equal(await rows.count(), 1, 'Unframed Tracks search still filters its actual collection');

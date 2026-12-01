@@ -755,3 +755,37 @@
 /* Match provider collection density in the existing library rows. */
 :root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-collection-row .tsugi-collection-play { min-height:52px; padding-block:4px; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-collection-play .oto-row-art { width:36px; height:36px; }
+
+/* Music navigation and listening workspace use the approved shared rail, with
+   real saved collections instead of mock pins or another navigation shell. */
+:root[data-host='desktop'] .tsugi-oto .oto-rail-collection-links { display:grid; gap:4px; padding-inline-start:32px; }
+:root[data-host='desktop'] .tsugi-oto .oto-rail-collection-links > button { min-height:32px; padding:4px 8px; text-align:start; font-size:13px; color:var(--tsugi-muted); border-radius:5px; }
+:root[data-host='desktop'] .tsugi-oto .oto-rail-collection-links > button[aria-current='page'] { color:var(--tsugi-accent); background:var(--tsugi-row-active); }
+:root[data-host='desktop'] .tsugi-oto .oto-rail-collections { display:grid; gap:4px; min-width:0; }
+:root[data-host='desktop'] .tsugi-oto .oto-rail-collections > button { display:flex; align-items:center; gap:10px; min-height:44px; padding:4px 8px; text-align:start; border-radius:6px; min-width:0; }
+:root[data-host='desktop'] .tsugi-oto .oto-rail-collections > button[aria-current='page'] { background:var(--tsugi-row-active); }
+.oto-rail-cover { width:32px; height:32px; flex:none; object-fit:cover; border-radius:4px; }
+.oto-rail-collection-copy { display:grid; gap:3px; min-width:0; }
+.oto-rail-collection-copy strong,.oto-rail-collection-copy small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.oto-rail-collection-copy strong { font-size:13px; font-weight:500; color:var(--tsugi-ink); }
+.oto-rail-collection-copy small { font-size:11px; color:var(--tsugi-muted); }
+:root[data-host='desktop'] .tsugi-oto .oto-rail-collections > button:focus-visible,
+:root[data-host='desktop'] .tsugi-oto .oto-rail-collection-links > button:focus-visible { outline:2px solid var(--tsugi-accent); outline-offset:2px; }
+/* Keep collection actions, source metadata and folder management accessible;
+   no parallel right-hand inspector when the listening dock is present. */
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-library-shell { grid-template-columns:minmax(0,1fr); gap:24px; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-library-main { grid-column:1; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-library-sidebar { grid-column:1; order:2; background:transparent; padding:16px 0; border-top:1px solid var(--tsugi-line); border-radius:0; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-collection-row { background:transparent; border-radius:0; border-bottom:1px solid var(--tsugi-line); }
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-collection-row:nth-child(even) { background:transparent; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-collection-row:hover { background:var(--tsugi-row-hover); }
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-collection-row[data-active='true'] { background:var(--tsugi-row-active); }
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-collection-row .tsugi-collection-play { min-height:44px; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-collection-tracks { gap:0; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-library-detail-head > .tsugi-library-cover { width:144px; }
+@media(max-width:760px) {
+  :root[data-host='desktop'] .tsugi-oto .oto-rail-collection-links { display:none; }
+  :root[data-host='desktop'] .tsugi-oto .oto-rail-collection-copy { display:none; }
+  :root[data-host='desktop'] .tsugi-oto .oto-rail-collections > button { padding:4px 0; justify-content:center; }
+  .oto-rail-cover { width:28px; height:28px; }
+}

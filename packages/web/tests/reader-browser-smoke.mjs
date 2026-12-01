@@ -1652,7 +1652,7 @@ try {
   await music.getByRole('button', { name: 'Expand player', exact: true }).click();
   const expanded = music.getByRole('dialog', { name: 'Now playing', exact: true });
   await expanded.waitFor();
-  assert.equal(await expanded.locator('.tsugi-player-brand, [data-ui="tsugi-brand"], .tsugi-brand-wordmark').count(), 0, 'native expanded player has no branding');
+  assert.equal(await expanded.locator('.oto-reference-hud [data-ui="tsugi-brand"]').count(), 1, 'approved native player has a single TSUGI signature');
   await expanded.locator('canvas[data-mode="wave"]').waitFor();
   await expanded.locator('img[src*="tsugi-fixture=w544-h544"]').waitFor();
   await page.waitForFunction(() => [...document.querySelectorAll('.tsugi-player-dialog img')].some(img => img.src.includes('tsugi-fixture=w544-h544') && img.complete && img.naturalWidth === 544 && img.naturalHeight === 544));
@@ -1676,22 +1676,23 @@ try {
     assert.equal(await expanded.getByRole('button', { name: 'Player settings', exact: true }).count(), 1);
     assert.equal(await stage.getByRole('button', { name: 'Next track', exact: true }).count(), 1);
     assert.equal(await stage.getByRole('button', { name: 'Previous track', exact: true }).count(), 1);
-    const columns = await stage.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length);
-    assert.equal(columns, layout === 'default' ? 1 : 2);
     const geometry = await stage.evaluate(node => {
-      const art = node.querySelector('.tsugi-junction-art').getBoundingClientRect();
-      const content = node.querySelector('.tsugi-junction-content').getBoundingClientRect();
-      return { width: node.getBoundingClientRect().width, art: art.width, artHeight: art.height, artX: art.x, artBottom: art.bottom, contentX: content.x, contentY: content.y, contentWidth: content.width, viewport: innerWidth };
+      const rect = selector => node.querySelector(selector).getBoundingClientRect();
+      const art = rect('.oto-reference-cover'), title = rect('.tsugi-track-title'), controls = rect('.oto-transport');
+      const composition = node.querySelector('.oto-reference-composition');
+      return { width:node.getBoundingClientRect().width, columns:getComputedStyle(composition).gridTemplateColumns.split(' ').length,
+        art:art.width, artHeight:art.height, artX:art.x, artRight:art.right, artBottom:art.bottom,
+        titleX:title.x, titleRight:title.right, titleY:title.y, controlsY:controls.y, viewport:innerWidth };
     });
-    assert.ok(geometry.width >= geometry.viewport * .96, 'native stage fills the viewport');
-    assert.ok(Math.abs(geometry.art - geometry.artHeight) <= 1, 'native artwork remains square');
+    assert.equal(geometry.columns,layout === 'default' ? 1 : 2);
+    assert.ok(geometry.width >= geometry.viewport * .96,'native stage fills viewport');
+    assert.ok(Math.abs(geometry.art - geometry.artHeight) <= 1,'native artwork stays square');
     if (layout === 'default') {
-      assert.ok(geometry.art >= 200 && geometry.art <= 440 && geometry.contentY >= geometry.artBottom, 'Default uses a stacked cover and controls');
-      assert.ok(Math.abs(geometry.artX + geometry.art / 2 - geometry.contentX - geometry.contentWidth / 2) <= 2, 'Default centers the listening composition');
+      assert.ok(geometry.art >= 200 && geometry.art <= 500 && geometry.titleY >= geometry.artBottom && geometry.controlsY > geometry.titleY,'Gallery stacks art, metadata and transport');
     } else if (layout === 'junction') {
-      assert.ok(geometry.art >= 440 && geometry.contentX >= geometry.artX + geometry.art + 24, 'Junction retains a large split workspace');
+      assert.ok(geometry.art >= 280 && geometry.art <= 500 && geometry.titleY >= geometry.artBottom && await stage.locator('.oto-reference-desk').count() === 1,'Junction has left cover and right listening desk');
     } else {
-      assert.ok(geometry.art >= 400 && geometry.art <= 440 && geometry.contentX >= geometry.artX + geometry.art + 24, 'Nocturne uses a larger foreground cover against its cinematic backdrop');
+      assert.ok(geometry.art >= 280 && geometry.art <= 540 && geometry.titleRight < geometry.artX,'Nocturne has left title and right artwork');
     }
     await stage.locator('canvas[data-ui="tsugi-pixel-matrix"]').waitFor();
     const backdrop = stage.locator('[data-ui="tsugi-album-backdrop"]');
@@ -1718,16 +1719,16 @@ try {
     if (layout !== 'default') {
       await page.setViewportSize({ width: 2560, height: 1440 });
       const wide = await stage.evaluate(node => {
-        const art = node.querySelector('.tsugi-junction-art').getBoundingClientRect();
-        const content = node.querySelector('.tsugi-junction-content').getBoundingClientRect();
-        const bounds = node.getBoundingClientRect();
-        return { art: { width: art.width, height: art.height, left: art.left, right: art.right }, content: { left: content.left, right: content.right }, stage: { left: bounds.left, right: bounds.right }, viewport: innerWidth, scroll: node.scrollWidth, client: node.clientWidth };
+        const rect = selector => node.querySelector(selector).getBoundingClientRect();
+        const art = rect('.oto-reference-cover'), panel = rect(node.dataset.layout === 'junction' ? '.oto-reference-desk' : '.oto-reference-copy');
+        return { art: { width:art.width,height:art.height,left:art.left,right:art.right }, panel:{ left:panel.left,right:panel.right },
+          viewport:innerWidth, scroll:node.scrollWidth, client:node.clientWidth };
       });
-      if (layout === 'junction') assert.ok(wide.art.width >= 700 && wide.art.width <= 760, 'wide Junction retains the balanced large artwork scale');
-      else assert.ok(wide.art.width >= 400 && wide.art.width <= 440, 'wide Nocturne retains its enlarged foreground cover');
-      assert.ok(Math.abs(wide.art.width - wide.art.height) <= 1, 'wide artwork remains square');
-      assert.ok(wide.content.left - wide.art.right >= 24, 'wide artwork and listening controls remain distinct columns');
-      assert.ok(wide.art.left >= wide.stage.left && wide.content.right <= wide.stage.right + 1 && wide.stage.right <= wide.viewport && wide.scroll <= wide.client + 1, 'wide player content fits without horizontal clipping');
+      const limit = layout === 'junction' ? 500 : 540;
+      assert.ok(wide.art.width >= limit - 2 && wide.art.width <= limit + 1,'wide player respects the approved artwork scale');
+      assert.ok(Math.abs(wide.art.width - wide.art.height) <= 1,'wide cover stays square');
+      assert.ok(layout === 'junction' ? wide.panel.left - wide.art.right >= 24 : wide.art.left - wide.panel.right >= 24,'wide compositions keep their approved column order');
+      assert.ok(wide.art.left >= 0 && wide.panel.right <= wide.viewport && wide.art.right <= wide.viewport && wide.scroll <= wide.client + 1,'wide player fits without clipping');
       await capture('08-expanded-' + layout + '-wide');
       await page.setViewportSize({ width: 1440, height: 900 });
     }

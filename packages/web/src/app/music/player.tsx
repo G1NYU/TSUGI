@@ -4,6 +4,7 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 
 import { BrushClose, BrushDownload, BrushSettings } from '@/components/tsugi-icons';
+import { TsugiBrand } from '@/components/tsugi-brand';
 import { TrackDownload } from './track-download';
 import { LyricsPanel } from './lyrics-panel';
 import { useTrackLyrics } from './use-track-lyrics';
@@ -399,7 +400,22 @@ export function MusicPlayer({ p, dockAvailable = true }: { p: MusicPlayerProps; 
           style={{backgroundColor:palette.canvas}}>
           {stageId === 'imported' && <div aria-hidden className="tsugi-player-ambient" />}
           <div className="tsugi-player-shell flex min-h-dvh w-full flex-col px-[3vw] pb-10 pt-14">
-            <header className="tsugi-player-hud relative z-40 flex min-h-12 items-center justify-between gap-6">
+            {stageId !== 'imported' ? <header className="tsugi-player-hud oto-reference-hud relative z-40">
+              <div className="oto-reference-hud-left">
+                <button type="button" className={buttonClass} aria-label={t`Minimise player`} onClick={() => p.onExpanded(false)}><FiChevronDown aria-hidden className="text-xl" /></button>
+                {showHeader && <span className="oto-player-context"><Trans>Now playing</Trans></span>}
+              </div>
+              <nav className="oto-reference-layouts" aria-label={t`Player layouts`}>
+                <button type="button" aria-pressed={stageId === 'default'} onClick={() => changeStage('default')}><Trans>Gallery</Trans></button>
+                <button type="button" aria-pressed={stageId === 'junction'} onClick={() => changeStage('junction')}><Trans>Junction</Trans></button>
+                <button type="button" aria-pressed={stageId === 'nocturne'} onClick={() => changeStage('nocturne')}><Trans>Nocturne</Trans></button>
+              </nav>
+              <div className="oto-reference-hud-right">
+                <TsugiBrand className="oto-reference-brand" />
+                {p.canDownload && <button type="button" className={buttonClass} aria-label={t`Download track`} title={t`Download track`} onClick={() => setDownloadTrack({id:track.id,title:track.title})}><BrushDownload aria-hidden className="text-xl" /></button>}
+                <button type="button" className={buttonClass} aria-label={t`Player settings`} onClick={() => setSettingsOpen(true)}><BrushSettings aria-hidden className="text-xl" /></button>
+              </div>
+            </header> : <header className="tsugi-player-hud relative z-40 flex min-h-12 items-center justify-between gap-6">
               <button type="button" className={buttonClass}
                 aria-label={t`Minimise player`} onClick={() => p.onExpanded(false)}>
                 <FiChevronDown aria-hidden className="text-2xl" />
@@ -417,7 +433,7 @@ export function MusicPlayer({ p, dockAvailable = true }: { p: MusicPlayerProps; 
                 aria-label={t`Player settings`} onClick={() => setSettingsOpen(true)}>
                 <BrushSettings aria-hidden className="text-xl" />
               </button></div>
-            </header>
+            </header>}
             {importError && <p role="alert" className="mt-4 text-sm text-amber-200">{importError}</p>}
             {template ? (
               <div className="flex min-h-0 flex-1 flex-col items-center justify-center py-4">

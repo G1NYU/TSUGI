@@ -1,124 +1,104 @@
-import { BrushHeart as FiHeart, BrushList as FiList, BrushLyrics as FiMessageSquare, BrushDisc as BiDisc } from '@/components/tsugi-icons';
+import { BrushHeart, BrushList, BrushLyrics, BrushDisc, BrushClose } from '@/components/tsugi-icons';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-
 import { VolumeControl } from './volume-control';
 import { MusicArtwork } from './music-artwork';
 import { PixelMatrix, type MatrixMode } from './pixel-matrix';
 import { PlaybackQueue } from './playback-queue';
-
 import type { MusicPlayerProps } from './player';
 import { Timeline, Transport } from './player';
 import type { PlayerPalette } from '@/lib/music/player-theme';
 import { useTrackLyrics } from './use-track-lyrics';
 import { LyricsPanel } from './lyrics-panel';
 import { ListeningSpirit } from './player-visuals';
+import './native-listening.css';
 
-/** A responsive Tsugi composition; imported Studio templates use their own renderer. */
-export function JunctionPlayer({
-  p, palette, layout, matrixMode,
-}: {
+/** Approved Gallery, Junction and Nocturne compositions; one existing playback session. */
+export function JunctionPlayer({ p, palette, layout, matrixMode }: {
   p: MusicPlayerProps;
   palette: PlayerPalette;
   layout: 'default' | 'junction' | 'nocturne';
   matrixMode: MatrixMode;
 }) {
   const song = p.track;
-  const [queueOpen, setQueueOpen] = React.useState(false);
-  const [lyricsOpen, setLyricsOpen] = React.useState(false);
-  const lyrics = useTrackLyrics(song, p.sourceId ?? p.sourceName, p.mediaDuration, lyricsOpen);
-
+  const [pane, setPane] = React.useState<'lyrics' | 'queue' | null>(layout === 'junction' ? 'lyrics' : null);
+  const lyrics = useTrackLyrics(song, p.sourceId ?? p.sourceName, p.mediaDuration, pane === 'lyrics');
   if (!song) return null;
   const next = p.queue[p.index + 1];
-  return (
-    <div data-ui="tsugi-junction" data-layout={layout} data-lyrics-open={lyricsOpen}
-      className="tsugi-native-stage grid w-full flex-1 items-center">
-      {song.artworkURL && <div className="tsugi-album-backdrop" data-ui="tsugi-album-backdrop" aria-hidden="true">
-        <MusicArtwork source={song.artworkURL} target={512} className="size-full object-cover" />
-      </div>}
-      {matrixMode !== 'off' && <PixelMatrix mode={matrixMode} accent={palette.accent} paused={p.paused || p.loading || p.visible === false || !!p.error} analyser={p.analyser} nativeMeter={p.nativeMeter} />}
-      <section className="tsugi-stage-artwork mx-auto flex w-full min-w-0 flex-col justify-center">
-        <div className="relative isolate">
-          {song.artworkURL
-            ? <MusicArtwork source={song.artworkURL} responsive className="tsugi-junction-art aspect-square w-full object-cover" />
-            : <span className="tsugi-junction-art flex aspect-square items-center justify-center"
-                style={{ background: palette.panel, color:palette.muted }}>
-                <BiDisc aria-hidden className="text-[clamp(4rem,9vw,8rem)]" />
-              </span>}
-          <ListeningSpirit />
-        </div>
-        <div className="mt-5 flex min-w-0 items-center justify-between gap-5 text-xs"
-          style={{ color: palette.muted }}>
-          <span className="truncate">{p.quality || p.sourceName}</span>
-          {next && <span className="min-w-0 max-w-[60%] truncate text-right">
-            <Trans>Up next</Trans> · {next.title}
-          </span>}
-        </div>
-        {lyricsOpen && <div className="oto-lyrics-track"><p className="oto-overline">{song.album || p.sourceName}</p><h2>{song.title}</h2><p>{song.artist}</p></div>}
-      </section>
-
-      <section className="tsugi-junction-content relative flex min-w-0 flex-col justify-center">
-        <header className="oto-listening-heading min-w-0">
-          <p className="tsugi-eyebrow"><Trans>Now playing</Trans></p>
-          {matrixMode !== 'off' && <p className="tsugi-matrix-label">{p.analyser || p.nativeMeterAvailable ? (matrixMode === 'wave' ? <Trans>Audio-reactive dot wave</Trans> : <Trans>Audio-reactive matrix</Trans>) : matrixMode === 'wave' ? (p.visualizerUnavailable ? <Trans>Audio visualization unavailable for this stream</Trans> : <Trans>Waiting for audio data</Trans>) : <Trans>Ambient matrix</Trans>}</p>}
-          <h1 className="tsugi-track-title mt-5 break-words font-semibold">
-            {song.title}
-          </h1>
-          <p className="mt-4 text-xl font-medium" style={{color:palette.foreground}}>{song.artist}</p>
-          <p className="mt-1 truncate text-sm" style={{color:palette.muted}}>{song.album ?? p.sourceName}</p>
-        </header>
-
-        <div className="tsugi-stage-lyrics" style={{color:palette.muted}}>
-          {!lyricsOpen ? (
-            <button type="button" className="text-left text-sm hover:underline"
-              onClick={() => setLyricsOpen(true)}>
-              <Trans>Show lyrics</Trans>
-            </button>
-          ) : <LyricsPanel state={lyrics} position={p.position} duration={p.duration} onSeek={p.onSeek} />}
-        </div>
-
-        <div className="oto-listening-transport space-y-5">
-          <Timeline p={p} palette={palette} />
+  const closePane = () => setPane(layout === 'junction' ? 'lyrics' : null);
+  const selectPane = (value: 'lyrics' | 'queue') => setPane(current => layout !== 'junction' && current === value ? null : value);
+  const buttonClass = 'tsugi-control oto-reference-icon';
+  const favorite = <button type="button" className={buttonClass} aria-label={t`Favorite`} aria-pressed={p.isFavorite}
+    disabled={!p.canFavorite} onClick={p.onFavorite}><BrushHeart aria-hidden fill={p.isFavorite ? palette.accent : 'none'} /></button>;
+  const tools = <div className="oto-reference-tools">
+    {layout !== 'default' && favorite}
+    <button type="button" className={buttonClass} aria-label={t`Lyrics`} aria-pressed={pane === 'lyrics'} onClick={() => selectPane('lyrics')}><BrushLyrics aria-hidden /></button>
+    <button type="button" className={buttonClass} aria-label={t`Queue`} aria-expanded={pane === 'queue'} onClick={() => selectPane('queue')}><BrushList aria-hidden /></button>
+  </div>;
+  const art = <div className="oto-reference-art">
+    {song.artworkURL ? <MusicArtwork source={song.artworkURL} responsive className="tsugi-junction-art oto-reference-cover" /> :
+      <span className="tsugi-junction-art oto-reference-cover oto-reference-placeholder"><BrushDisc aria-hidden /></span>}
+    <ListeningSpirit />
+  </div>;
+  const metadata = <div className="oto-reference-meta" data-long-title={song.title.length > 36}>
+    <h1 className="tsugi-track-title">{song.title}</h1>
+    <p className="oto-reference-artist">{song.artist}</p>
+    {song.album && <p className="oto-reference-album">{song.album}</p>}
+  </div>;
+  const quality = <div className="oto-reference-quality"><span aria-hidden="true" /><b>{p.sourceName}</b>{p.quality && <span>{p.quality}</span>}</div>;
+  const status = (p.loading || p.error) && <p role={p.error ? 'alert' : 'status'} className="oto-reference-status">{p.error || <Trans>Resolving audio…</Trans>}</p>;
+  const lyricPanel = <LyricsPanel state={lyrics} position={p.position} duration={p.duration} onSeek={p.onSeek} />;
+  const queuePanel = <section className="oto-reference-queue" aria-label={t`Playback queue`}><PlaybackQueue p={p} onClose={closePane} grouped /></section>;
+  return <div data-ui="tsugi-junction" data-layout={layout} data-lyrics-open={pane === 'lyrics'} className="oto-reference-stage">
+    {song.artworkURL && <div className="tsugi-album-backdrop" data-ui="tsugi-album-backdrop" aria-hidden="true">
+      <MusicArtwork source={song.artworkURL} target={1024} className="size-full object-cover" />
+    </div>}
+    {matrixMode !== 'off' && <PixelMatrix mode={matrixMode} accent={palette.accent} paused={p.paused || p.loading || p.visible === false || !!p.error} analyser={p.analyser} nativeMeter={p.nativeMeter} />}
+    <div className="oto-reference-body">
+      <div className="oto-reference-composition" data-composition={layout}>
+        {layout === 'default' ? <>
+          {art}
+          <div className="oto-reference-meta-row">{metadata}{favorite}</div>
+          <Timeline p={p} palette={palette} showDuration />
           <Transport p={p} palette={palette} large />
-        </div>
-
-        <div className="tsugi-stage-actions flex flex-wrap items-center justify-between gap-3 pt-4">
-          <div className="flex items-center gap-1">
-            <button type="button" className="tsugi-control flex size-11 items-center justify-center"
-              aria-pressed={p.isFavorite} aria-label={t`Favorite`}
-              disabled={!p.canFavorite} onClick={p.onFavorite}>
-              <FiHeart aria-hidden className="text-lg" fill={p.isFavorite ? palette.accent : 'none'} />
-            </button>
-            <button type="button" className="tsugi-control flex size-11 items-center justify-center"
-              aria-label={t`Lyrics`} aria-pressed={lyricsOpen}
-              onClick={() => setLyricsOpen(!lyricsOpen)}>
-              <FiMessageSquare aria-hidden className="text-lg" />
-            </button>
-            <button type="button" className="tsugi-control flex size-11 items-center justify-center"
-              aria-label={t`Queue`} aria-expanded={queueOpen}
-              onClick={() => setQueueOpen(!queueOpen)}>
-              <FiList aria-hidden className="text-lg" />
-            </button>
-          </div>
-          <VolumeControl value={p.volume} onChange={p.onVolume} />
-        </div>
-
-        {!lyricsOpen && next && <button type="button" className="oto-up-next" disabled={p.loading} onClick={() => p.onQueue(p.index + 1)}>
-          {next.artworkURL ? <MusicArtwork source={next.artworkURL} target={160} className="oto-row-art" /> : <span className="oto-row-art oto-row-placeholder"><BiDisc aria-hidden /></span>}
-          <span><small><Trans>Up next</Trans></small><strong>{next.title}</strong><span>{next.artist}</span></span>
-          <FiList aria-hidden />
-        </button>}
-
-        {(p.loading || p.error) && (
-          <p role={p.error ? 'alert' : 'status'} className="text-sm text-amber-200">
-            {p.error || <Trans>Resolving audio…</Trans>}
-          </p>
-        )}
-      </section>
-      {queueOpen && <section className="tsugi-stage-queue" aria-label={t`Playback queue`}>
-        <PlaybackQueue p={p} onClose={() => setQueueOpen(false)} />
-      </section>}
+          <div className="oto-reference-aux">{tools}{quality}<VolumeControl compact value={p.volume} onChange={p.onVolume} /></div>
+          {status}
+        </> : layout === 'junction' ? <>
+          <div className="oto-reference-left">{art}<div className="oto-reference-meta-row">{metadata}</div>{quality}</div>
+          <section aria-label={t`Listening desk`} className="oto-reference-desk">
+            <header className="oto-reference-desk-head"><div className="oto-reference-desk-tabs">
+              <button type="button" aria-label={t`Lyrics desk`} aria-pressed={pane === 'lyrics'} onClick={() => setPane('lyrics')}><Trans>Lyrics</Trans></button>
+              <button type="button" aria-label={t`Queue desk`} aria-pressed={pane === 'queue'} onClick={() => setPane('queue')}><Trans>Queue</Trans></button>
+            </div></header>
+            <div className="oto-reference-desk-body">{pane === 'queue' ? queuePanel : lyricPanel}</div>
+          </section>
+        </> : <>
+          <div className="oto-reference-copy">{metadata}{quality}
+            {next && <button type="button" className="oto-reference-next" disabled={p.loading} onClick={() => p.onQueue(p.index + 1)}>
+              {next.artworkURL ? <MusicArtwork source={next.artworkURL} target={160} className="oto-row-art" /> : <span className="oto-row-art oto-row-placeholder"><BrushDisc aria-hidden /></span>}
+              <span><small><Trans>Up next</Trans></small><strong>{next.title}</strong><small>{next.artist}</small></span>
+            </button>}
+          </div>{art}
+        </>}
+      </div>
     </div>
-  );
+    {layout !== 'default' && <footer data-ui="native-listening-dock" className="oto-reference-dock">
+      <div className="oto-reference-now">
+        {song.artworkURL ? <MusicArtwork source={song.artworkURL} target={160} className="oto-reference-thumb" /> : <span className="oto-reference-thumb oto-reference-placeholder"><BrushDisc aria-hidden /></span>}
+        <div><strong>{song.title}</strong><small>{song.artist}</small></div>
+      </div>
+      <div className="oto-reference-dock-middle"><Transport p={p} palette={palette} /><Timeline p={p} palette={palette} showDuration /></div>
+      <div className="oto-reference-dock-right">{tools}<VolumeControl compact value={p.volume} onChange={p.onVolume} /></div>
+      {status}
+    </footer>}
+    {matrixMode !== 'off' && <p className="oto-reference-matrix-label">{p.analyser || p.nativeMeterAvailable ? (matrixMode === 'wave' ? <Trans>Audio-reactive dot wave</Trans> : <Trans>Audio-reactive matrix</Trans>) : matrixMode === 'wave' ? (p.visualizerUnavailable ? <Trans>Audio visualization unavailable for this stream</Trans> : <Trans>Waiting for audio data</Trans>) : <Trans>Ambient matrix</Trans>}</p>}
+    {layout !== 'junction' && pane && <section className="oto-reference-drawer" aria-label={pane === 'lyrics' ? t`Track lyrics` : t`Queue controls`}>
+      {pane === 'lyrics' ? <>
+        <header className="oto-reference-drawer-head"><h2><Trans>Lyrics</Trans></h2><button type="button" className={buttonClass} aria-label={t`Close lyrics`} onClick={closePane}><BrushClose aria-hidden /></button></header>
+        <div className="oto-lyrics-track"><h2>{song.title}</h2><p>{song.artist}</p>{song.album && <p>{song.album}</p>}</div>
+        <div className="oto-reference-desk-body">{lyricPanel}</div>
+      </> : queuePanel}
+    </section>}
+  </div>;
 }

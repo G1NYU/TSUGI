@@ -102,7 +102,7 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
     const play=async title=>{
       await music.locator('[data-ui="music-track-row"]').filter({hasText:title}).click();
       await music.getByRole('button',{name:'Expand player',exact:true}).click();
-      await expanded.getByRole('button',{name:'Show lyrics',exact:true}).click();
+      await expanded.getByRole('button',{name:'Lyrics',exact:true}).click();
     };
     const close=()=>expanded.getByRole('button',{name:'Minimise player',exact:true}).click();
     const openTiming=()=>expanded.getByRole('button',{name:'Adjust lyrics timing',exact:true}).click();
@@ -187,7 +187,7 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
     await music.locator('[data-ui="music-track-row"]').filter({hasText:'Original video'}).click();
     await page.waitForFunction(()=>{const audio=document.querySelector('audio[data-ui="tsugi-audio-engine"]');return audio?.duration===188&&!audio.paused;});
     await music.getByRole('button',{name:'Expand player',exact:true}).click();
-    await expanded.getByRole('button',{name:'Show lyrics',exact:true}).click();
+    await expanded.getByRole('button',{name:'Lyrics',exact:true}).click();
     await expanded.locator('.oto-lyric-line').filter({hasText:'Second original line'}).waitFor();
     await openTiming();assert.equal(await offset(),'0.00 s','same track ID on a different source has no inherited correction');
     await expanded.getByRole('button',{name:'Pause',exact:true}).click();
