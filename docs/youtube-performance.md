@@ -141,3 +141,10 @@ Compare official pinned [onefile and unpackaged Windows assets](https://github.c
 ### YT2 typed search
 
 Reference [YTubic typed filters/top-result behavior](https://github.com/NUber-dev/YTubic/blob/2d9ed2c2d20b5baa447724532e962853f9172041/src/lib/innertube/search.ts#L17-L278). Independently implemented fixed native filter parameters, no arbitrary client request body, provider-filtered categories, exact direct sole promoted card, duplicate-free rendering and unchanged queue actions. Existing mixed search stays on original operation; filtered search uses separate cache key and same 30s TTL. Native and integrated browser acceptance pending.
+
+
+## Eclipse compatibility follow-up (2026-12-01)
+
+Reviewed [Eclipse's public addon guide](https://www.eclipsemusic.app/docs) and its [community YouTube Music setup](https://ytm.eclipsemusic.app/) after maintainer reported a repaired integration. Public docs confirm source-owned search/stream and identity resolution, but do not disclose the repaired native extractor or comparable startup timings. Registry could not be fetched in this environment. Do not copy private account tokens, impersonate the Eclipse client, unblock hidden store entries without a desktop compatibility test, or replace TSUGI's verified native transport on this evidence.
+
+The next source candidate isolates playlist-owned first-page rows before pagination; see HANDOFF.md for pinned source, regression evidence and outstanding acceptance. No runtime change or new release in this documentation checkpoint.
