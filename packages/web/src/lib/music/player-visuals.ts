@@ -4,6 +4,7 @@ import { storage } from '../storage';
  * line. Coordinates are normalized so the range and its hit target do not move. */
 export function seekWavePath(width: number, energy: number, phase = 0): string {
   if (!Number.isFinite(width) || width <= 0 || !Number.isFinite(energy) || energy <= .012
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- SVG path data, not display text
       || !Number.isFinite(phase)) return 'M0 6 L1000 6';
   const amplitude = Math.min(1, Math.max(0, energy)) * 2.4;
   const cycles = Math.max(1, Math.min(64, Math.round(width / 28)));

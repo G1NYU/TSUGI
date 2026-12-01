@@ -1,5 +1,10 @@
 ## U — Approved Unslop redesign (2026-12-01)
 
+## 2026-12-01 — Release candidate lint gate correction
+
+- [Run 46649814172](https://github.com/G1NYU/TSUGI/actions/runs/46649814172) at `fad8c0c` failed web lint: `tsugi-rail.tsx:62` (`lingui/no-expression-in-message`) and `player-visuals.ts:7` (`lingui/no-unlocalized-strings`). Typecheck, native Windows build/tests and bundled media validation passed; integrated browser checks and installer were skipped. Native-stage artifact alone is not an installer.
+- Approved minimal repair: assign the existing nullish title expression to `stripTitle` before the `Trans` macro; add a single-line Lingui exception for SVG path data. No change to layout, blur/projection values, CSS, playback behavior, the approved HTML, test gates or release workflow. The feature freeze and Windows acceptance requirements remain in effect. Full lint and visual/installer validation must pass on the new exact commit. No public release authorized by this packaging run.
+
 ## 2026-12-01 — v0.1.4 real-device visual release blockers
 
 The maintainer's eight Windows screenshots (Gallery, collection, library, Read, Vault, settings and Discover) supersede earlier synthetic visual acceptance. Run 46640198019 passed, but the tested installer at 79032d2 is **not accepted for publication**. The Gallery screenshot has a uniform RGB(12,11,16) empty background, despite a visible album cover. Do not equate image decoding or CSS presence with actual projection.

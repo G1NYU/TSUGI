@@ -41,6 +41,7 @@ export function TsugiRail({ area, disabled = false, children, utilities, footer,
   const settings = t({ id: 'App settings', message: 'App settings' });
   const sectionLabel = area === 'home' ? t({ id: 'Home', message: 'Home' }) : area === 'read' ? t({ id: 'Read', message: 'Read' }) : area === 'music' ? t({ id: 'Music', message: 'Music' }) : area === 'vault' ? t({ id: 'Vault', message: 'Vault' }) : t({ id: 'Movies & TV', message: 'Movies & TV' });
   const stripSettings = workspaceSettings ?? { label: t`Open app settings`, open: actions.openSettings };
+  const stripTitle = workspaceTitle ?? sectionLabel;
   return <><aside ref={rail} className={'tsugi-desktop-rail ' + className} data-ui="tsugi-desktop-rail" data-area={area} aria-label={sectionLabel}>
     <button type="button" className="tsugi-rail-brand" disabled={disabled} onClick={actions.openWelcome} title={allMedia} aria-label={allMedia}>
       <TsugiBrand className="tsugi-rail-signature" />
@@ -59,7 +60,7 @@ export function TsugiRail({ area, disabled = false, children, utilities, footer,
   </aside>
     {titleStrip && area !== 'music' && area !== 'home' && <div data-ui="tsugi-workspace-titlebar" className="tsugi-workspace-titlebar">
       <div className="tsugi-workspace-titlebar-left">
-        <span><Trans>TSUGI · {workspaceTitle ?? sectionLabel}</Trans></span>
+        <span><Trans>TSUGI · {stripTitle}</Trans></span>
       </div>
       <nav className="tsugi-workspace-shortcuts" aria-label={t`Workspace shortcuts`}>
         <button type="button" className="tsugi-workspace-shortcut" disabled={disabled} title={stripSettings.label} aria-label={stripSettings.label} onClick={stripSettings.open}><TsugiIcon name="settings" /></button>
