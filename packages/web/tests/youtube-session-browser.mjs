@@ -104,6 +104,23 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
     await settings.getByRole('button',{name:'Close',exact:true}).click();
     await music.getByRole('button',{name:'Music sources',exact:true}).click();
     await music.getByRole('button',{name:'Connect YouTube Music',exact:true}).click();
+    await open();
+    const cache = settings.getByRole('checkbox',{name:'Keep recent audio in memory for this session'});
+    await cache.waitFor();
+    await page.waitForFunction(()=>{const input=document.querySelector('[aria-labelledby="recent-audio-heading"] input');return !!input&&!input.disabled;});
+    assert.equal(await cache.isChecked(),false,'recent audio defaults off');
+    const cacheActions=()=>page.evaluate(()=>window.__readerFixture.musicMetadataRequests.filter(m=>m.operation==='cache').map(m=>m.value));
+    assert.ok((await cacheActions()).every(action=>action==='status'),'opening settings never enables caching');
+    await cache.check();
+    await page.waitForFunction(()=>window.__readerFixture.recentAudioEnabled===true);
+    await settings.getByRole('button',{name:'Close',exact:true}).click();
+    await open();
+    await page.waitForFunction(()=>document.querySelector('[aria-labelledby="recent-audio-heading"] input')?.checked===true);
+    await cache.uncheck();
+    await page.waitForFunction(()=>window.__readerFixture.recentAudioEnabled===false);
+    assert.deepEqual((await cacheActions()).filter(action=>action!=='status'),['enable','disable']);
+    assert.equal(await page.evaluate(()=>JSON.stringify({...localStorage}).includes('recentAudioEnabled')),false);
+    await settings.getByRole('button',{name:'Close',exact:true}).click();
     const search=music.getByRole('textbox',{name:'Search music',exact:true});
     const filters=music.getByRole('group',{name:'YouTube Music search filters'});
     await search.fill('Top fixture');await search.press('Enter');
@@ -180,5 +197,6 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
     assert.deepEqual(errors, []);
     console.log('PASS: actual Music UI keeps opt-in radio behind manual queue entries, source identity and repeat/shuffle policy.');
     console.log('PASS: YouTube session requires explicit opt-in, supports revoke/recheck, excludes private replies from storage, and fits narrow screens');
+    console.log('PASS: recent audio cache defaults off, explicit enable/disable and source settings reopen follow native process state without a persisted preference.');
   } finally { await page.close(); }
 }

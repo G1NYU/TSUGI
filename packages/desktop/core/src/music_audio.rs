@@ -1,6 +1,7 @@
 //! Audio-only playback, separate from the video player's mpv handle.
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -446,6 +447,83 @@ impl Replay {
     }
 }
 
+// Optional, process-only history of already verified and actually played
+// native YouTube buffers. The default immediate replay slot is unchanged.
+const HISTORY_ENTRIES: usize = 3;
+const HISTORY_BYTES: usize = 64 * 1024 * 1024;
+static RECENT_AUDIO: AtomicU64 = AtomicU64::new(0);
+
+fn update_recent_audio(state: &AtomicU64, value: &str) -> Result<bool, &'static str> {
+    let mut revision = state.load(Ordering::Acquire);
+    loop {
+        let enabled = revision & 1 == 1;
+        let wanted = match value {
+            "status" => return Ok(enabled),
+            "enable" => true,
+            "disable" => false,
+            "clear" => enabled,
+            _ => return Err("Invalid recent audio cache choice."),
+        };
+        if wanted == enabled && value != "clear" { return Ok(enabled); }
+        let next = (revision.wrapping_add(2) & !1) | if wanted { 1 } else { 0 };
+        match state.compare_exchange_weak(revision, next, Ordering::AcqRel, Ordering::Acquire) {
+            Ok(_) => return Ok(wanted),
+            Err(actual) => revision = actual,
+        }
+    }
+}
+
+pub(crate) fn recent_audio_request(value: &str) -> Result<bool, &'static str> {
+    update_recent_audio(&RECENT_AUDIO, value)
+}
+
+struct ReplayHistory {
+    entries: Vec<Replay>,
+    max_entries: usize,
+    max_bytes: usize,
+}
+
+impl ReplayHistory {
+    fn new(max_entries: usize, max_bytes: usize) -> Self {
+        Self { entries: Vec::new(), max_entries, max_bytes }
+    }
+
+    fn clear(&mut self) { self.entries.clear(); }
+
+    fn prune(&mut self, now: Instant) {
+        self.entries.retain(|item| crate::music_resolver::is_target(&item.url)
+            && item.usable(&item.url, now)
+            && item.source.retained_buffer_bytes().is_some_and(|bytes| bytes > 0));
+    }
+
+    fn contains(&mut self, url: &str, now: Instant) -> bool {
+        self.prune(now);
+        self.entries.iter().any(|item| item.url == url)
+    }
+
+    fn take(&mut self, url: &str, now: Instant) -> Option<Replay> {
+        self.prune(now);
+        let index = self.entries.iter().position(|item| item.url == url)?;
+        Some(self.entries.remove(index))
+    }
+
+    fn remember(&mut self, item: Replay, now: Instant) {
+        self.prune(now);
+        if !crate::music_resolver::is_target(&item.url) || !item.usable(&item.url, now)
+            || !item.source.retained_buffer_bytes().is_some_and(|bytes| bytes > 0 && bytes <= self.max_bytes)
+        { return; }
+        self.entries.retain(|old| old.url != item.url);
+        self.entries.push(item);
+        // Count allocated capacity, not just logical media length. Active and
+        // speculative buffers retain their existing independent transport caps.
+        while self.entries.len() > self.max_entries || self.entries.iter().fold(0usize, |total, entry|
+            total.saturating_add(entry.source.retained_buffer_bytes().unwrap_or(usize::MAX))) > self.max_bytes
+        {
+            self.entries.remove(0);
+        }
+    }
+}
+
 // At most one speculative transfer; bounded by the same 64 MiB transport cap.
 const PREFETCH_TTL: Duration = Duration::from_secs(600);
 struct Prefetch {
@@ -494,9 +572,17 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
     let mut session: Option<Session> = None;
     let mut pending: Option<Pending> = None;
     let mut replay: Option<Replay> = None;
+    let mut history = ReplayHistory::new(HISTORY_ENTRIES, HISTORY_BYTES);
+    let mut cache_revision = RECENT_AUDIO.load(Ordering::Acquire);
     let mut prefetch: Option<Prefetch> = None;
     let mut youtube_session = crate::music_resolver::session_revision();
     loop {
+        let current_cache = RECENT_AUDIO.load(Ordering::Acquire);
+        if current_cache != cache_revision {
+            history.clear();
+            cache_revision = current_cache;
+        }
+        history.prune(Instant::now());
         let current_session = crate::music_resolver::session_revision();
         if youtube_session != current_session {
             // Opting out must discard already downloaded authenticated audio as
@@ -508,6 +594,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                 && let Some(player) = session.take()
             { fail(emit, &player.request, "YouTube session changed. Play the track again."); }
             if replay.as_ref().is_some_and(|item| crate::music_resolver::is_target(&item.url)) { replay = None; }
+            history.clear();
             prefetch = None;
             youtube_session = current_session;
         }
@@ -534,7 +621,16 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                 }
                 report(emit, &request, "loading", 0.0, 0.0, None);
                 if cfg!(windows) {
-                    if replay.as_ref().is_some_and(|item| item.usable(&url, Instant::now())) {
+                    let same_session = youtube_session == crate::music_resolver::session_revision();
+                    // A session change can arrive while the actor waits for a
+                    // command. Do not adopt a buffer prepared under the old authorization.
+                    let prepared = if same_session { prepared } else { None };
+                    let cache_allowed = cache_revision & 1 == 1
+                        && cache_revision == RECENT_AUDIO.load(Ordering::Acquire)
+                        && same_session && crate::music_resolver::is_target(&url);
+                    if !cache_allowed { history.clear(); }
+                    if (same_session || !crate::music_resolver::is_target(&url))
+                        && replay.as_ref().is_some_and(|item| item.usable(&url, Instant::now())) {
                         let item = replay.take().expect("checked replay");
                         log::info!("native music: reused a validated audio buffer");
                         session = start_session(library, emit, request, item.source, volume, started);
@@ -543,8 +639,19 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                         }
                         continue;
                     }
-                    // Do not retain an unrelated buffer while receiving a new one.
-                    replay = None;
+                    // Remove the requested item before adding the displaced
+                    // immediate replay buffer so a full history cannot evict it.
+                    let recent = if cache_allowed { history.take(&url, started) } else { None };
+                    if let Some(item) = replay.take() && cache_allowed {
+                        history.remember(item, started);
+                    }
+                    if let Some(item) = recent {
+                        drop(prepared);
+                        log::info!("native music: reused recent verified audio");
+                        session = start_session(library, emit, request, item.source, volume, started);
+                        if let Some(player) = &mut session { player.cache_key = Some(url); }
+                        continue;
+                    }
                     let mut prepared = prepared;
                     if let Some(source) = prepared.as_mut().and_then(|item| item.source.take()) {
                         log::info!("native music: used prefetched audio");
@@ -595,6 +702,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                         && player.timing_reported && player.failure.is_none()
                         && player.cache_key.as_deref() != Some(url.as_str()))
                     && prefetch.is_none()
+                    && !(cache_revision & 1 == 1 && history.contains(&url, Instant::now()))
                 {
                     // Store the intent even if the foreground transfer is still
                     // running. Start it below only once that transfer is verified.
@@ -606,6 +714,8 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                 action,
                 value,
             }) => {
+                if action == "stop" && (session.as_ref().is_some_and(|player| player.request == request)
+                    || pending.as_ref().is_some_and(|item| item.request == request)) { history.clear(); }
                 if action == "stop" && prefetch.as_ref().is_some_and(|item| item.owner == request) {
                     prefetch = None;
                 }
@@ -636,6 +746,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                         if pending.as_ref().is_some_and(|item| item.request == request) { pending.take(); }
                         session.take();
                         replay = None;
+                        history.clear();
                         prefetch = None;
                     }
                 }
@@ -644,6 +755,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                 pending.take();
                 session.take();
                 replay = None;
+                history.clear();
                 prefetch = None;
             }
             Err(RecvTimeoutError::Disconnected) => return,
@@ -710,6 +822,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                 Err(message) => {
                     if session.as_ref().is_some_and(|player| player.request == item.request) { session.take(); }
                     replay = None;
+                    history.clear();
                     prefetch = None;
                     let retry = youtube_session == crate::music_resolver::session_revision()
                         && retry_youtube_start(&item.url, item.decoding, item.startup_retries, item.started.elapsed(), message);
@@ -748,7 +861,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
             }
             if !alive {
                 if pending.as_ref().is_some_and(|item| item.request == player.request) { pending.take(); }
-                if !player.finished { replay = None; prefetch = None; }
+                if !player.finished { replay = None; history.clear(); prefetch = None; }
                 session.take();
             }
         }
@@ -1018,6 +1131,67 @@ mod tests {
         assert!(!item.can_start("first", &Source::from_progressive(failed), true));
         item.source = Some(source.clone());
         assert!(!item.can_start("first", &source, true), "do not prepare a second copy");
+    }
+
+    #[test]
+    fn recent_audio_opt_in_is_process_only_and_revision_invalidates_clear() {
+        let state = AtomicU64::new(0);
+        assert_eq!(update_recent_audio(&state, "status"), Ok(false));
+        assert_eq!(update_recent_audio(&state, "enable"), Ok(true));
+        let enabled = state.load(Ordering::Acquire);
+        assert_eq!(update_recent_audio(&state, "enable"), Ok(true));
+        assert_eq!(state.load(Ordering::Acquire), enabled);
+        assert_eq!(update_recent_audio(&state, "clear"), Ok(true));
+        assert_ne!(state.load(Ordering::Acquire), enabled);
+        assert_eq!(update_recent_audio(&state, "disable"), Ok(false));
+        assert_eq!(update_recent_audio(&state, "status"), Ok(false));
+        assert!(update_recent_audio(&state, "enable:disk").is_err());
+    }
+
+    #[test]
+    fn recent_audio_is_exact_bounded_verified_and_expires() {
+        use crate::music_resolver::ProgressiveAudio;
+        let now = Instant::now();
+        let make = |id: &str, verified: bool, failed: bool| {
+            let audio = ProgressiveAudio::new();
+            audio.append(b"fixture bytes").unwrap();
+            if verified { audio.finish(failed.then_some("fixture failure")); }
+            Replay { url: format!("https://www.youtube.com/watch?v={id}"),
+                source: Source::from_progressive(audio), stored: now }
+        };
+        let mut history = ReplayHistory::new(2, 1024);
+        let first = make("abcdefghijk", true, false);
+        let first_url = first.url.clone();
+        let second = make("abcdefghijl", true, false);
+        let second_url = second.url.clone();
+        let third = make("abcdefghijm", true, false);
+        let third_url = third.url.clone();
+        history.remember(make("abcdefghijn", false, false), now);
+        history.remember(make("abcdefghijo", true, true), now);
+        assert!(history.entries.is_empty());
+        history.remember(first, now);
+        history.remember(second, now);
+        history.remember(third, now);
+        assert!(!history.contains(&first_url, now));
+        assert!(history.contains(&second_url, now));
+        assert!(history.take(&third_url, now).is_some());
+        assert!(!history.contains(&third_url, now));
+        assert!(history.take(&second_url, now + REPLAY_TTL).is_none());
+        let mut tiny = ReplayHistory::new(3, 1);
+        tiny.remember(make("abcdefghijk", true, false), now);
+        assert!(tiny.entries.is_empty());
+        let mut bytes = ReplayHistory::new(3, 1024);
+        let item = make("abcdefghijk", true, false);
+        let capacity = item.source.retained_buffer_bytes().unwrap();
+        bytes.max_bytes = capacity;
+        bytes.remember(item, now);
+        bytes.remember(make("abcdefghijl", true, false), now);
+        assert_eq!(bytes.entries.len(), 1);
+        assert!(bytes.contains(&second_url, now));
+        bytes.remember(make("abcdefghijl", true, false), now);
+        assert_eq!(bytes.entries.len(), 1);
+        bytes.clear();
+        assert!(bytes.entries.is_empty());
     }
 
     #[test]

@@ -140,6 +140,12 @@ try {
         }
         if (message.type === 'youtube-music-request') {
           state.musicMetadataRequests.push({operation:message.operation,value:message.value});
+          if (message.operation === 'cache') {
+            if (message.value === 'enable') state.recentAudioEnabled = true;
+            if (message.value === 'disable') state.recentAudioEnabled = false;
+            emit({type:'youtube-music-result',request:message.request,data:{enabled:!!state.recentAudioEnabled},error:null});
+            return;
+          }
           const fixturePlaylist = { musicTwoRowItemRenderer: {
             title: { runs: [{ text: 'Fixture playlist' }] },
             navigationEndpoint: { browseEndpoint: { browseId: 'VLfixtureplaylist' } },

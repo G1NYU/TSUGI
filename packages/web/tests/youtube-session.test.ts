@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { youtubeSession } from '../src/lib/music/youtube-session';
+import { recentAudioCache, youtubeSession } from '../src/lib/music/youtube-session';
 import { nextNativeYouTubeTarget, shouldPrefetchNativeTrack, type YouTubeMusicRequest } from '../src/lib/music/youtube-music';
 
 describe('explicit native YouTube session', () => {
@@ -27,6 +27,21 @@ describe('explicit native YouTube session', () => {
     expect(await youtubeSession(async () => reply, 'firefox')).toBe('firefox');
     const failure = new Error('Native request failed');
     await expect(youtubeSession(async () => { throw failure; }, 'firefox')).rejects.toBe(failure);
+  });
+});
+
+describe('native recent audio opt-in', () => {
+  it('uses only explicit choices and accepts only a boolean native status', async () => {
+    const request = vi.fn<YouTubeMusicRequest>(async (_operation, value) => ({ enabled: value === 'enable', private: 'synthetic' }));
+    expect(await recentAudioCache(request, 'status')).toBe(false);
+    expect(await recentAudioCache(request, 'enable')).toBe(true);
+    expect(await recentAudioCache(request, 'disable')).toBe(false);
+    expect(request.mock.calls.map(call => call.slice(0, 2))).toEqual([['cache', 'status'], ['cache', 'enable'], ['cache', 'disable']]);
+    await expect(recentAudioCache(request, 'disk' as 'enable')).rejects.toThrow('Invalid');
+    expect(request).toHaveBeenCalledTimes(3);
+    for (const reply of [null, [], {}, { enabled: 'true' }, { enabled: 1 }]) {
+      await expect(recentAudioCache(async () => reply, 'status')).rejects.toThrow('unavailable');
+    }
   });
 });
 

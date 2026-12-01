@@ -23,13 +23,13 @@ import { storage } from '@/lib/storage';
 import { LOCAL_QUEUE_SOURCE, MUSIC_QUEUE_KEY, musicQueueSnapshot } from '@/lib/music/queue-persistence';
 import { stableMediaDuration } from '@/lib/music/lyrics';
 import { nativeYouTubeTarget, nextNativeYouTubeTarget, shouldPrefetchNativeTrack, YOUTUBE_SEARCH_FILTERS, type YouTubeSearchFilter } from '@/lib/music/youtube-music';
-import { supportsYouTubeMusic } from '@/lib/hosts/shell/youtube-music';
+import { requestYouTubeMusic, supportsYouTubeMusic } from '@/lib/hosts/shell/youtube-music';
 import { supportsSoundCloudMusic } from '@/lib/hosts/shell/soundcloud-music';
 import { publicSoundCloudId } from '@/lib/music/soundcloud';
 import { appBridge, type ShellMessage } from '@/lib/hosts/shell/bridge';
 import { MusicPlayer, type RepeatMode } from './player';
 import { MusicArtwork } from './music-artwork';
-import { YouTubeSessionSettings } from './youtube-session-settings';
+import { RecentAudioSettings, YouTubeSessionSettings } from './youtube-session-settings';
 import { moveUpcoming, removeUpcoming, clearUpcoming, queueTracks, enqueueTracks, nextQueueIndex, consumeQueuePriority, type QueueEntry, type QueueMode } from '@/lib/music/queue';
 import { MusicLibrary } from './library';
 import { useRememberedMusicFolder } from './use-remembered-folder';
@@ -336,6 +336,11 @@ export function MusicPage({
       clearTimeout(current.timer);
       nativeAudio.current = null;
       appBridge()?.send({ type: 'music-audio-control', request: current.request, action: advance ? 'advance' : 'stop', value: 0 });
+    }
+    if (!advance && !current && playingSourceId === YOUTUBE_MUSIC_ID && appBridge()?.platform === 'windows') {
+      // Natural EOF releases the frontend handle before the native replay
+      // slots expire. Revoke extra retained history on leaving that source.
+      void requestYouTubeMusic('cache', 'clear').catch(() => {});
     }
     if (!advance && prefetchSent.current) {
       appBridge()?.send({ type: 'music-audio-prefetch', request: prefetchSent.current.request, url: null });
@@ -1102,7 +1107,10 @@ export function MusicPage({
   }
 
   function removeSource(id: string) {
-    if (id === YOUTUBE_MUSIC_ID) clearYouTubeMusicMetadata();
+    if (id === YOUTUBE_MUSIC_ID) {
+      clearYouTubeMusicMetadata();
+      if (appBridge()?.platform === 'windows') void requestYouTubeMusic('cache', 'disable').catch(() => {});
+    }
     if(autoMixSource===id)setAutoMixSource(null);
     cancelSearch();
     setSearching(false);
@@ -1439,6 +1447,7 @@ export function MusicPage({
                   setPaused(true);
                   setPlayError('');
                 }} />}
+              {supportsYouTubeMusic() && appBridge()?.platform === 'windows' && connections.some(source => source.id === YOUTUBE_MUSIC_ID) && <RecentAudioSettings />}
               <section aria-labelledby="music-source-heading" className="tsugi-source-section">
                 <h3 id="music-source-heading"><Trans>Connect a music source</Trans></h3>
                 <p className="text-sm text-[--tsugi-muted]"><Trans>Connect multiple Eclipse music sources. Their private URLs are kept only in memory unless you choose to remember them on this device.</Trans></p>

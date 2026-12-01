@@ -1,3 +1,13 @@
+### 2026-12-01 — Cumulative validation green
+
+- [x] YT3.1/YT6 cumulative controlled source and browser gate 46576148194 passed (333 native, 528 web; actual synthetic AAC HLS and direct playback).
+- [x] YT5a isolated strict TypeScript protocol check (14 assertions).
+- [ ] YT5a native/full application/browser CI and physical/live timing; YT3.2 and YT5b–d remain open.
+
+### 2026-12-01 — YT5a native recent audio candidate
+
+- [ ] Native opt-in bounded replay history plus source-settings checkbox and regression fixtures; full cumulative CI/physical timing still required. See HANDOFF.md.
+
 ### 2026-12-01 — YT5 priority and CI repair
 
 - [x] Promoted YT5 ahead of YT4, with YT5a–d acceptance requirements in ROADMAP.md.

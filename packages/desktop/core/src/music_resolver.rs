@@ -153,6 +153,12 @@ impl ProgressiveAudio {
         self.state.lock().is_ok_and(|state| state.verified && state.error.is_none())
     }
 
+    pub(crate) fn retained_buffer_bytes(&self) -> Option<usize> {
+        let state = self.state.lock().ok()?;
+        (state.complete && state.verified && state.error.is_none() && !state.bytes.is_empty())
+            .then(|| state.bytes.capacity())
+    }
+
     pub(crate) fn set_length(&self, length: u64) {
         if let Ok(mut state) = self.state.lock() {
             if length == 0 || length > MAX_AUDIO || length < state.bytes.len() as u64
