@@ -48,10 +48,13 @@ function Cover({ src, size = 'full' }: { src?: string; size?: 'full' | 'small' }
 
 /** Each collection is loaded through the addon that supplied its item id. */
 export function MusicCollection({
-  source, selected, onClose, onPlay, saving,
+  source, selected, onClose, onPlay, saving, playing, playingSourceId, visible,
 }: {
   source: MusicConnection;
-  selected: EclipseCatalogItem | null;
+  selected: EclipseCatalogItem;
+  playing: EclipseTrack | null;
+  playingSourceId: string;
+  visible: boolean;
   onClose(): void;
   onPlay: PlayCollection;
   saving: CollectionSaving;
@@ -59,6 +62,8 @@ export function MusicCollection({
   const [loaded, setLoaded] = React.useState<{ source: MusicConnection; item: EclipseCatalogItem; detail: EclipseDetail } | null>(null);
   const [nested, setNested] = React.useState<EclipseCatalogItem | null>(null);
   const [trackFilter,setTrackFilter]=React.useState('');
+  const [showAllTracks, setShowAllTracks] = React.useState(false);
+  const collectionRegion = React.useRef<HTMLElement>(null);
   const [saveNotice,setSaveNotice]=React.useState('');
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState('');
@@ -67,12 +72,16 @@ export function MusicCollection({
   const refreshDetail = React.useRef<{source: MusicConnection; item: EclipseCatalogItem} | null>(null);
   const detail = loaded?.source === source && loaded.item === current ? loaded.detail : null;
 
-  React.useEffect(() => setNested(null), [selected, source.id]);
+  React.useLayoutEffect(() => {
+    const region = collectionRegion.current;
+    if (region && visible) { region.scrollTop = 0; region.focus({ preventScroll: true }); }
+  }, [current, visible]);
   React.useEffect(() => {
     if (!current) return;
     const controller = new AbortController();
     setLoaded(null);
     setTrackFilter('');
+    setShowAllTracks(false);
     setSaveNotice('');
     setError('');
     setLoading(true);
@@ -88,47 +97,46 @@ export function MusicCollection({
     return () => controller.abort();
   }, [current, source, detailRevision]);
 
-  React.useEffect(() => {
-    if (!selected) return;
-    const handler = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('[role=menu][data-state=open]')) onClose();
-    };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, [selected, onClose]);
+  const goBack = () => { if (nested) setNested(null); else onClose(); };
+  const isPlaying = (track: EclipseTrack) => playingSourceId === source.id && playing?.id === track.id;
 
-  if (!current) return null;
   const collectionSaved = saving.isCollectionSaved(source,current);
   const visibleTracks=detail?.tracks.map((track,at)=>({track,at})).filter(({track})=>[track.title,track.artist,track.album].join(' ').toLocaleLowerCase().includes(trackFilter.trim().toLocaleLowerCase()))||[];
+  const previewTracks = current.type === 'artist' && !!detail?.albums.length && !trackFilter.trim() && visibleTracks.length > 5;
+  const displayedTracks = previewTracks && !showAllTracks ? visibleTracks.slice(0, 5) : visibleTracks;
   return (
-    <section role="dialog" aria-modal="true" aria-label={t`Music collection`}
-      className="tsugi-player-dialog tsugi-music-detail fixed inset-0 z-40 overflow-y-auto">
+    <section ref={collectionRegion} aria-label={t`Music collection`} tabIndex={-1} data-ui="music-collection-workspace"
+      onKeyDown={event => {
+        if (event.key !== 'Escape' || event.defaultPrevented || !visible || document.querySelector('[role=menu][data-state=open],dialog[open]')) return;
+        event.preventDefault(); event.stopPropagation(); goBack();
+      }}
+      className="tsugi-music-detail fixed inset-0 z-20 overflow-y-auto">
       <div className="tsugi-music-detail-canvas tsugi-hub-collection min-h-screen w-full px-6 pb-32 pt-14 sm:px-[3vw]">
         <div className="tsugi-hub-collection-main">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <button type="button" onClick={nested ? () => setNested(null) : onClose}
+          <button type="button" onClick={goBack}
             className="tsugi-music-detail-back mb-9 inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-white/65 hover:bg-white/10">
-            <BiArrowBack aria-hidden /> <Trans>Back to music</Trans>
+            <BiArrowBack aria-hidden /> {nested ? <Trans>Back to artist</Trans> : <Trans>Back to music</Trans>}
           </button>
           {source.kind === 'youtube-music' && <button type="button" className="tsugi-read-action" disabled={loading}
             onClick={() => { refreshDetail.current = {source, item: current}; setDetailRevision(value => value + 1); }}>
             <BrushRefresh aria-hidden /><Trans>Refresh collection</Trans>
           </button>}
         </div>
-        <header className="tsugi-music-detail-hero mb-9 flex flex-wrap items-end gap-7">
-          <div className="w-44 sm:w-56"><Cover src={current.artworkURL} /></div>
+        <header data-kind={current.type} className="tsugi-music-detail-hero mb-9 flex flex-wrap items-end gap-7">
+          <div className="w-44 sm:w-56 tsugi-collection-portrait"><Cover src={detail?.artworkURL || current.artworkURL} /></div>
           <div className="min-w-0 flex-1">
-            <p className="tsugi-music-detail-kicker mb-3 text-xs font-semibold uppercase tracking-[0.3em] text-violet-200/70">
-              {current.type}
+            <p className="tsugi-music-detail-kicker mb-2 text-xs">
+              {current.type === 'artist' ? <Trans>Artist</Trans> : current.type === 'album' ? <Trans>Album</Trans> : <Trans>Playlist</Trans>}
             </p>
             <h1 className="text-3xl font-semibold sm:text-5xl">{detail?.title ?? current.title}</h1>
             <p className="mt-3 text-white/50">{detail?.artist ?? current.artist ?? source.manifest.name}</p>
             {detail?.description && <p className="mt-3 max-w-2xl text-sm text-white/45">{detail.description}</p>}
-            {detail && detail.tracks.length > 0 && <p className="tsugi-music-detail-count mt-3 text-sm">{detail.tracks.length} <Trans>tracks</Trans></p>}
+            {detail && detail.tracks.length > 0 && <p className="tsugi-music-detail-count mt-3 text-sm">{detail.tracks.length} <Trans>tracks</Trans>{current.year && <span> · {current.year}</span>} · {source.manifest.name}</p>}
             {detail && detail.tracks.length > 0 && <div className="tsugi-collection-actions mt-5">
-              <button type="button" onClick={() => { onPlay(source, detail.tracks, 0); onClose(); }}
+              <button type="button" onClick={() => onPlay(source, detail.tracks, 0)}
                 className="tsugi-music-detail-play inline-flex items-center gap-2 rounded-full bg-violet-200 px-5 py-2.5 font-semibold text-[#171420]"><BiPlay aria-hidden/><Trans>Play all</Trans></button>
-              <button type="button" className="tsugi-read-action" onClick={()=>{const tracks=[...detail.tracks];for(let i=tracks.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[tracks[i],tracks[j]]=[tracks[j],tracks[i]];}onPlay(source,tracks,0);onClose();}}><Trans>Shuffle</Trans></button>
+              <button type="button" className="tsugi-read-action" onClick={()=>{const tracks=[...detail.tracks];for(let i=tracks.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[tracks[i],tracks[j]]=[tracks[j],tracks[i]];}onPlay(source,tracks,0);}}><Trans>Shuffle</Trans></button>
               <button type="button" className="tsugi-read-action" onClick={()=>saving.onQueue(source,detail.tracks,'append')}><Trans>Add to queue</Trans></button>
               <button type="button" className="tsugi-read-action" onClick={()=>saving.onQueue(source,detail.tracks,'next')}><Trans>Play next</Trans></button>
               {current.type !== 'track' && <button type="button" className="tsugi-read-action tsugi-save-track" disabled={collectionSaved} aria-pressed={collectionSaved} onClick={()=>setSaveNotice(saving.onSaveCollection(source,current,detail.title||current.title,detail.tracks)?t`Collection saved to your library.`:t`Could not save this collection. Check storage and library limits.`)}>{collectionSaved?<FiCheck aria-hidden/>:<FiPlus aria-hidden/>}{collectionSaved?t`Saved to library`:t`Save collection to library`}</button>}
@@ -147,14 +155,17 @@ export function MusicCollection({
             {visibleTracks.length===0&&<p className="tsugi-library-muted"><Trans>No matching tracks.</Trans></p>}
             <div className="tsugi-hub-remote-columns"><span>#</span><span><Trans>Title</Trans></span><span><Trans>Album</Trans></span><span><Trans>Source</Trans></span><span><Trans>Time</Trans></span><span aria-hidden/></div>
             <div className="tsugi-music-detail-track-grid">
-            {visibleTracks.map(({track,at}) => (
-              <div key={track.id + ':' + at} className="tsugi-music-detail-track">
+            {displayedTracks.map(({track,at}) => (
+              <div key={track.id + ':' + at} data-active={isPlaying(track)} className="tsugi-music-detail-track">
               <QueueTrackContext title={track.title} onQueue={mode=>saving.onQueue(source,[track],mode)}>
-              <button type="button" onClick={() => { onPlay(source, detail.tracks, at); onClose(); }} className="tsugi-remote-track-play text-left">
-                <span className="w-6 text-right text-xs text-white/35">{at + 1}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{track.title}</span>
-                  <span className="block truncate text-xs text-white/50">{track.artist}</span>
+              <button type="button" aria-current={isPlaying(track) ? 'true' : undefined} onClick={() => onPlay(source, detail.tracks, at)} className="tsugi-remote-track-play text-left">
+                <span className="tsugi-hub-track-number">{isPlaying(track) ? <BiPlay aria-hidden /> : at + 1}</span>
+                <span className="oto-track-identity">
+                  {track.artworkURL ? <MusicArtwork source={track.artworkURL} target={160} loading="lazy" className="oto-row-art" /> : <span className="oto-row-art oto-row-placeholder"><BiDisc aria-hidden /></span>}
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-medium">{track.title}</span>
+                    <span className="block truncate text-xs text-[--tsugi-muted]">{track.artist}</span>
+                  </span>
                 </span>
                 <span className="tsugi-hub-remote-album" title={track.album}>{track.album||current.title}</span><span className="tsugi-hub-source"><span>{source.manifest.name}</span></span>
                 <span className="tsugi-track-duration">{typeof track.duration==='number'?Math.floor(track.duration/60)+':'+String(Math.floor(track.duration%60)).padStart(2,'0'):'—'}</span>
@@ -164,6 +175,9 @@ export function MusicCollection({
               </div>
             ))}
             </div>
+            {previewTracks && <button type="button" className="tsugi-collection-track-toggle" aria-expanded={showAllTracks} onClick={() => setShowAllTracks(value => !value)}>
+              {showAllTracks ? <Trans>Show fewer tracks</Trans> : <Trans>Show all {visibleTracks.length} tracks</Trans>}
+            </button>}
           </section>
         )}
         {detail && detail.albums.length > 0 && (
@@ -175,6 +189,7 @@ export function MusicCollection({
                   className="min-w-0 text-left hover:brightness-110">
                   <Cover src={album.artworkURL} />
                   <span className="mt-2 block truncate text-sm font-semibold">{album.title}</span>
+                  {album.year && <small className="block text-xs text-[--tsugi-muted]">{album.year}</small>}
                 </button>
               ))}
             </div>
@@ -220,9 +235,10 @@ export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue}:
 }
 
 export function MusicDiscover({
-  source, onPlay, onFind, recent, onPlayRecent, onConfigure, onLibrary, onSearch, saving, recommendations,
+  source, onPlay, onFind, recent, onPlayRecent, onConfigure, onLibrary, onSearch, saving, recommendations, onOpenCollection,
 }: {
   source: MusicConnection | undefined;
+  onOpenCollection(item: EclipseCatalogItem): void;
   onPlay: PlayCollection;
   saving: CollectionSaving;
   onFind(recording: TrendingRecording): void;
@@ -236,7 +252,6 @@ export function MusicDiscover({
   const [shelves, setShelves] = React.useState<Shelf[]>([]);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState('');
-  const [selected, setSelected] = React.useState<EclipseCatalogItem | null>(null);
   const [hasCatalog, setHasCatalog] = React.useState(false);
   const [spotlight, setSpotlight] = React.useState(0);
   const [homeRevision, setHomeRevision] = React.useState(0);
@@ -251,7 +266,6 @@ export function MusicDiscover({
     const controller = new AbortController();
     setShelves([]);
     setSpotlight(0);
-    setSelected(null);
     setError('');
     setLoading(true);
     const fresh = refreshHome.current === source;
@@ -288,7 +302,7 @@ export function MusicDiscover({
       const at = songs.findIndex((song) => song.id === item.id);
       if (at >= 0) onPlay(source, songs, at);
     } else {
-      setSelected(item);
+      onOpenCollection(item);
     }
   }
 
@@ -410,8 +424,6 @@ export function MusicDiscover({
       ))}
 
       <MusicCharts onFind={onFind} />
-      <MusicCollection source={source} selected={selected}
-        onClose={() => setSelected(null)} onPlay={onPlay} saving={saving} />
     </section>
   );
 }

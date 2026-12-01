@@ -1451,7 +1451,7 @@ try {
   await music.getByRole('textbox', { name: 'Search music', exact: true }).fill('Native fixture track');
   await music.getByRole('button', { name: 'Search', exact: true }).last().click();
   await music.getByRole('button', { name: /Fixture playlist/ }).click();
-  const detail = page.getByRole('dialog', { name: 'Music collection', exact: true });
+  const detail = page.getByRole('region', { name: 'Music collection', exact: true });
   await detail.getByRole('heading', { name: 'Fixture playlist', exact: true }).waitFor();
   await detail.getByRole('button', { name: 'Play all', exact: true }).waitFor();
   assert.equal(await detail.locator('.tsugi-atmosphere').count(),0);

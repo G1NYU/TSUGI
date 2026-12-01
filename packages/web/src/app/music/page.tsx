@@ -108,7 +108,21 @@ export function MusicPage({
   const [tracks, setTracks] = React.useState<EclipseTrack[]>([]);
   const [collections, setCollections] = React.useState<EclipseCatalogItem[]>([]);
   const [selectedCollection, setSelectedCollection] = React.useState<EclipseCatalogItem | null>(null);
-  const [tab, setTab] = React.useState<'discover' | 'search' | 'library'>('discover');
+  const [tab, setTabState] = React.useState<'discover' | 'search' | 'library'>('discover');
+  const collectionOpener = React.useRef<HTMLElement | null>(null);
+  const setTab = React.useCallback((next: 'discover' | 'search' | 'library') => {
+    setSelectedCollection(null);
+    setTabState(next);
+  }, []);
+  const openCollection = React.useCallback((item: EclipseCatalogItem) => {
+    collectionOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setSelectedCollection(item);
+  }, []);
+  const closeCollection = React.useCallback(() => {
+    const opener = collectionOpener.current;
+    setSelectedCollection(null);
+    requestAnimationFrame(() => { if (opener?.isConnected && opener.getClientRects().length) opener.focus({ preventScroll: true }); });
+  }, []);
   const [libraryView, setLibraryView] = React.useState('overview');
   const [playlists, setPlaylists] = React.useState(readMusicLibrary);
   React.useEffect(()=>{
@@ -1223,7 +1237,7 @@ export function MusicPage({
   );
   const renderSearchCollection = (item: EclipseCatalogItem) => (
                     <button key={item.type + ':' + item.id} type="button"
-                      onClick={() => setSelectedCollection(item)}
+                      onClick={() => openCollection(item)}
                       className="tsugi-search-collection shrink-0 text-left">
                       {item.artworkURL
                         ? <MusicArtwork source={item.artworkURL} target={384} loading="lazy"
@@ -1267,7 +1281,7 @@ export function MusicPage({
     <main data-page="music" data-music-view={tab} style={{ display: visible ? 'block' : 'none' }}
       className="tsugi-music-root tsugi-oto min-h-screen px-6 pb-36 pt-14 sm:px-[3vw]">
       <TsugiRail area="music" utilities={<nav className="tsugi-rail-local" aria-label={t`Music tools`}><button type="button" className="tsugi-music-source-trigger" title={t`Music sources`} onClick={() => setSettingsOpen(true)}><BiPlug aria-hidden /><Trans>Music sources</Trans></button></nav>}>{musicNavigation}</TsugiRail>
-      <div className="tsugi-music-workspace w-full">
+      <div className="tsugi-music-workspace w-full" hidden={!!activeSource && !!selectedCollection}>
         <header className="oto-topbar">
           <nav aria-label={t`Music location`} className="oto-breadcrumb">
             <button type="button" onClick={() => setTab('discover')}><Trans>Your space</Trans></button>
@@ -1283,7 +1297,7 @@ export function MusicPage({
           <p className="oto-page-note"><span aria-hidden="true" lang="ja"><Trans>今夜の音</Trans></span><Trans>Your night, your frequency</Trans></p>
         </div>}
 
-        {tab === 'discover' && <MusicDiscover source={activeSource} onPlay={playCollection} saving={collectionSaving}
+        {tab === 'discover' && <MusicDiscover source={activeSource} onPlay={playCollection} saving={collectionSaving} onOpenCollection={openCollection}
           onFind={(song) => { void findChartTrack(song); }}
           recent={recent}
           onPlayRecent={(entry) => {
@@ -1497,11 +1511,12 @@ export function MusicPage({
         </div>
       )}
 
-      {activeSource && (
-        <MusicCollection source={activeSource} selected={selectedCollection}
-          onClose={() => setSelectedCollection(null)} onPlay={playCollection} saving={collectionSaving} />
+      {activeSource && selectedCollection && (
+        <MusicCollection key={JSON.stringify([activeSource.id, selectedCollection.type, selectedCollection.id])}
+          source={activeSource} selected={selectedCollection} playing={playing} playingSourceId={playingSourceId}
+          visible={visible && !expanded && !settingsOpen} onClose={closeCollection} onPlay={playCollection} saving={collectionSaving} />
       )}
-      <MusicPlayer dockAvailable={!selectedCollection && !settingsOpen} p={{
+      <MusicPlayer dockAvailable={!settingsOpen} p={{
         visible: visible && playbackAllowed,
         track: playing,
         sourceId: playingSourceId,

@@ -648,3 +648,47 @@
   .tsugi-dock-body { padding:12px; gap:12px; }
   .tsugi-dock-cover { max-width:min(100%,36dvh); }
 }
+
+/* Collection details are browsing content, not a player modal. Keep the
+   shared rail and sole playback session available throughout the visit. */
+.tsugi-oto .tsugi-music-workspace[hidden] { display:none !important; }
+.tsugi-oto .tsugi-music-detail { background:var(--tsugi-canvas); color:var(--tsugi-ink); isolation:isolate; overscroll-behavior:contain; }
+.tsugi-oto .tsugi-music-detail:focus { outline:none; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection.tsugi-music-detail-canvas { padding:24px 32px 32px; container:oto-collection / inline-size; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-music-detail-hero { padding:8px 0 16px; margin:0 0 16px; gap:24px; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-music-detail-hero > div:first-child { width:clamp(128px,14vw,192px); }
+.tsugi-oto .tsugi-music-detail-hero[data-kind='artist'] .tsugi-collection-portrait .tsugi-discovery-cover { border-radius:50%; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-detail-hero h1 { font-size:clamp(28px,3.2vw,48px); line-height:1.15; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-detail-kicker { color:var(--tsugi-muted); text-transform:none; letter-spacing:0; font-size:12px; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-music-detail-track-grid { gap:0; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-music-detail-track { min-height:48px; border-radius:4px; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-remote-track-play { padding:4px 12px; gap:8px; grid-template-columns:24px minmax(0,1.7fr) minmax(0,1fr) minmax(64px,.6fr) 48px; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-hub-remote-columns { padding:8px 12px; gap:8px; grid-template-columns:24px minmax(0,1.7fr) minmax(0,1fr) minmax(64px,.6fr) 48px 80px; }
+.tsugi-oto .tsugi-remote-track-play .oto-row-art { width:36px; height:36px; border-radius:4px; }
+.tsugi-oto .tsugi-remote-track-play .oto-track-identity { gap:12px; }
+.tsugi-oto .tsugi-hub-track-number { display:grid; place-items:center; font-size:11px; color:var(--tsugi-muted); font-variant-numeric:tabular-nums; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-music-detail-track[data-active='true'] { background:var(--tsugi-row-active); }
+.tsugi-oto .tsugi-remote-track-play[aria-current='true'] :is(.tsugi-hub-track-number,.font-medium) { color:var(--tsugi-accent); }
+.tsugi-oto .tsugi-collection-track-toggle { display:block; min-height:36px; width:100%; text-align:start; padding:8px 12px; color:var(--tsugi-muted); font-size:12px; }
+.tsugi-oto .tsugi-collection-track-toggle:hover { color:var(--tsugi-ink); background:var(--tsugi-row-hover); }
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-detail-albums { margin-top:24px; }
+@media(min-width:1280px) {
+  :root[data-host='desktop'] .tsugi-oto:has(> .tsugi-listening-dock) .tsugi-music-detail { inset-inline-end:var(--oto-dock-width); }
+}
+@container oto-collection (max-width:760px) {
+  :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-remote-track-play { grid-template-columns:20px minmax(0,1fr) 44px; }
+  :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-hub-remote-columns { grid-template-columns:20px minmax(0,1fr) 44px 80px; }
+  :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection :is(.tsugi-hub-remote-album,.tsugi-hub-source),
+  :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-hub-remote-columns > :is(:nth-child(3),:nth-child(4)) { display:none; }
+  :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-music-detail-hero > div:first-child { width:128px; }
+}
+@media(max-width:760px) {
+  :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection.tsugi-music-detail-canvas { padding:16px 16px 24px; }
+}
+@container oto-collection (max-width:400px) {
+  :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-remote-track-play { grid-template-columns:minmax(0,1fr) 36px; padding-inline:8px; }
+  :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-hub-remote-columns { grid-template-columns:minmax(0,1fr) 36px 80px; padding-inline:8px; }
+  .tsugi-oto .tsugi-remote-track-play > .tsugi-hub-track-number,.tsugi-oto .tsugi-hub-remote-columns > :first-child { display:none; }
+  .tsugi-oto .tsugi-remote-track-play .oto-track-identity { gap:8px; }
+  .tsugi-oto .tsugi-remote-track-play .oto-row-art { width:28px; height:28px; }
+}
