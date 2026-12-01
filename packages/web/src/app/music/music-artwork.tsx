@@ -6,11 +6,11 @@ const choices = new ArtworkChoiceCache();
 
 /** Choose resolution by rendered context; retry a same-image variant on a
  * failed or implausibly small decode. Local and signed images remain intact. */
-export function MusicArtwork({ source, className, target = 1024, loading = 'eager', responsive = false, readable = false }: {
-  source: string; className: string; target?: number; loading?: 'eager' | 'lazy'; responsive?: boolean; readable?: boolean;
+export function MusicArtwork({ source, className, target = 1024, loading = 'eager', responsive = false, readable = false, projection = false }: {
+  source: string; className: string; target?: number; loading?: 'eager' | 'lazy'; responsive?: boolean; readable?: boolean; projection?: boolean;
 }) {
   if (responsive) return <ResponsiveArtwork key={source + ':' + readable} source={source} className={className} target={target} loading={loading} readable={readable} />;
-  return <ArtworkImage key={source + ':' + target + ':' + readable} source={source} className={className} target={target} loading={loading} readable={readable} />;
+  return <ArtworkImage key={source + ':' + target + ':' + readable + ':' + projection} source={source} className={className} target={target} loading={loading} readable={readable} projection={projection} />;
 }
 
 function ResponsiveArtwork({ source, className, target, loading, readable }: {
@@ -39,13 +39,17 @@ function ResponsiveArtwork({ source, className, target, loading, readable }: {
     elementRef={setElement} onDecoded={measure} readable={readable} />;
 }
 
-function ArtworkImage({ source, className, target, loading, elementRef, onDecoded, readable }: {
+function ArtworkImage({ source, className, target, loading, elementRef, onDecoded, readable, projection = false }: {
   source: string; className: string; target: number; loading: 'eager' | 'lazy'; readable: boolean;
-  elementRef?: React.RefCallback<HTMLImageElement | HTMLSpanElement>; onDecoded?: () => void;
+  elementRef?: React.RefCallback<HTMLImageElement | HTMLSpanElement>; onDecoded?: () => void; projection?: boolean;
 }) {
   const [candidates] = React.useState(() => {
     const all = artworkCandidates(source, target);
     const remembered = choices.get(source, target);
+    // A heavily blurred decorative projection does not need a large decode.
+    // Start with the exact source already used by the cover, then try the same
+    // bounded variants if that URL is unavailable. No provider/access changes.
+    if (projection) return [...new Set([source, ...all])];
     return remembered && all.includes(remembered) ? [remembered, ...all.filter(url => url !== remembered)] : all;
   });
   const [attempt, setAttempt] = React.useState(0);

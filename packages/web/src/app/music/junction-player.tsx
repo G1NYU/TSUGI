@@ -53,7 +53,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAcce
   const queuePanel = <section className="oto-reference-queue" aria-label={t`Playback queue`}><PlaybackQueue p={p} onClose={closePane} grouped /></section>;
   return <div data-ui="tsugi-junction" data-layout={layout} data-lyrics-open={pane === 'lyrics'} className="oto-reference-stage">
     {song.artworkURL && <div className="tsugi-album-backdrop" data-ui="tsugi-album-backdrop" aria-hidden="true">
-      <MusicArtwork source={song.artworkURL} target={1024} readable={readArtworkAccent} className="size-full object-cover" />
+      <MusicArtwork source={song.artworkURL} target={544} projection readable={readArtworkAccent} className="size-full object-cover" />
     </div>}
     {matrixMode !== 'off' && <PixelMatrix mode={matrixMode} accent={palette.accent} paused={p.paused || p.loading || p.visible === false || !!p.error} analyser={p.analyser} nativeMeter={p.nativeMeter} />}
     <div className="oto-reference-body">

@@ -8,6 +8,7 @@
   color:var(--tsugi-ink);
   background:var(--tsugi-canvas);
   font-family:var(--tsugi-font);
+  isolation:isolate;
 }
 :root[data-host='desktop'] .tsugi-oto[data-page='music']:has(.oto-mini-player) { padding-bottom:calc(var(--tsugi-player-height) + 40px); }
 :root[data-host='desktop'] .tsugi-oto[data-page='music']:has(.oto-mini-player) .tsugi-desktop-rail { bottom:var(--tsugi-player-height); }
@@ -554,10 +555,7 @@
    or using a synthesized spectrum. The custom mascot uses local object URLs. */
 /* The previous timed dot-flow was not based on measured audio. */
 .tsugi-dot-seeker[data-seek-motion] .tsugi-dot-played[data-playing='true'] { animation:none; }
-.tsugi-dot-seeker[data-seek-motion='on'] .tsugi-dot-played {
-  transform:scaleY(calc(1 + var(--tsugi-audio-energy,0) * 1.8));
-  transform-origin:center;
-}
+.tsugi-dot-seeker[data-seek-motion='on'] .tsugi-dot-played { transform:none; }
 .tsugi-listening-spirit {
   position:absolute; right:4px; bottom:4px; z-index:1;
   width:clamp(44px,7vw,90px); aspect-ratio:1;
@@ -671,19 +669,20 @@
 .oto-workspace-backdrop > span.oto-workspace-art { display:none; }
 .oto-workspace-backdrop::after { content:''; position:absolute; inset:0; background:linear-gradient(100deg,color-mix(in srgb,var(--tsugi-canvas) 82%,transparent),color-mix(in srgb,var(--tsugi-canvas) 69%,transparent) 46%,color-mix(in srgb,var(--tsugi-canvas) 85%,transparent) 100%); }
 .tsugi-oto:has(> .oto-workspace-backdrop) .tsugi-music-workspace { position:relative; z-index:1; }
+.tsugi-oto:has(> .oto-workspace-backdrop) .tsugi-music-detail { z-index:1; }
 :root[data-host='desktop'] .tsugi-oto:has(> .oto-workspace-backdrop) .tsugi-music-detail { background:transparent; }
 @media(max-height:700px) and (min-width:761px) {
   .tsugi-dock-cover { width:min(100%,34dvh); }
   .tsugi-listening-dock[data-mode='now'] .oto-lyric-line { font-size:14px; }
 }
 @media(prefers-reduced-transparency:reduce) {
-  .oto-workspace-backdrop > .oto-workspace-art { display:none; }
-  .tsugi-listening-dock { background:var(--tsugi-canvas); }
+  /* Keep the artwork itself. Only the interactive surfaces lose transparency. */
+  .tsugi-listening-dock,.oto-mini-player.tsugi-mini-player { background:var(--tsugi-canvas); }
 }
 .tsugi-dock-cover .tsugi-listening-spirit { width:42px; right:12px; bottom:12px; }
 .tsugi-listening-dock .oto-timeline > span:last-child { text-align:end; }
-/* The approved HTML uses a plain continuous seek line. The measured dot
-   treatment remains available through the existing Reactive seek bar setting. */
+/* Keep a thin continuous native seek line and thumb. The optional wave is a
+   separate decorative stroke driven only by measured playback energy. */
 :is(.oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-motion='off'] .tsugi-dot-track { height:4px; border-radius:4px; background:currentColor; mask:none; -webkit-mask:none; }
 :is(.oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-motion='off'] .tsugi-dot-input { opacity:1; appearance:none; background:transparent; }
 :is(.oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-motion='off'] .tsugi-dot-input::-webkit-slider-runnable-track { height:4px; background:transparent; }
@@ -695,6 +694,7 @@
    shared rail and sole playback session available throughout the visit. */
 .tsugi-oto .tsugi-music-workspace[hidden] { display:none !important; }
 .tsugi-oto .tsugi-music-detail { background:var(--tsugi-canvas); color:var(--tsugi-ink); isolation:isolate; overscroll-behavior:contain; }
+:root[data-host='desktop'] .tsugi-oto:has(> .oto-workspace-backdrop) .tsugi-music-detail { background:transparent; }
 .tsugi-oto .tsugi-music-detail:focus { outline:none; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection.tsugi-music-detail-canvas { padding:28px 32px 32px; container:oto-collection / inline-size; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-music-detail-hero { padding:0; margin:0 0 20px; gap:24px; }

@@ -2322,7 +2322,9 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
   .tsugi-native-stage[data-layout] .tsugi-junction-content { padding:12px; }
   .tsugi-native-stage[data-layout] .tsugi-track-title { font-size:clamp(30px,7vw,52px); }
 }
-@media(prefers-reduced-transparency:reduce) { .tsugi-album-backdrop { display:none; } }
+/* The artwork projection is a static background, including when system
+   transparency effects are disabled. Opaque controls are handled by the
+   native listening layout, not by suppressing the album image. */
 
 /* Reader activity and shelves: compact collection workspace, theme accents and
    the shared tonal surfaces used by the library. */

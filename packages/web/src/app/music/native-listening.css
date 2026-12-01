@@ -104,13 +104,17 @@
 .oto-reference-queue .tsugi-queue-list > li { flex-wrap:wrap; }
 .oto-reference-queue .tsugi-queue-list > li > .tsugi-queue-track { flex:1 1 100%; }
 .oto-reference-queue .tsugi-queue-controls { margin-inline-start:auto; }
-.oto-reference-stage .tsugi-album-backdrop img { filter:blur(40px) saturate(.84); transform:scale(1.12); opacity:.86; object-position:center 45%; }
+/* Explicit nonnegative paint layers avoid a fixed, negative-z filtered
+   image disappearing behind an opaque WebView compositor surface. */
+.oto-reference-stage .tsugi-album-backdrop { position:fixed; inset:0; z-index:0; overflow:hidden; pointer-events:none; }
+.oto-reference-stage .oto-reference-body { position:relative; z-index:2; }
+.oto-reference-stage .tsugi-album-backdrop img { display:block; width:100%; height:100%; object-fit:cover; filter:blur(40px) saturate(.84); transform:scale(1.12); opacity:.86; object-position:center 45%; }
 .oto-reference-stage .tsugi-album-backdrop::after { background:linear-gradient(180deg,color-mix(in srgb,var(--tsugi-canvas) 74%,transparent),color-mix(in srgb,var(--tsugi-canvas) 36%,transparent) 25%,color-mix(in srgb,var(--tsugi-canvas) 45%,transparent) 54%,color-mix(in srgb,var(--tsugi-canvas) 88%,transparent) 90%); }
 .oto-reference-stage[data-layout='junction'] .tsugi-album-backdrop img { filter:blur(28px) saturate(.80); object-position:25% 44%; }
 .oto-reference-stage[data-layout='junction'] .tsugi-album-backdrop::after { background:linear-gradient(90deg,color-mix(in srgb,var(--tsugi-canvas) 32%,transparent),color-mix(in srgb,var(--tsugi-canvas) 48%,transparent) 35%,color-mix(in srgb,var(--tsugi-canvas) 82%,transparent) 68%,color-mix(in srgb,var(--tsugi-canvas) 78%,transparent)),linear-gradient(180deg,color-mix(in srgb,var(--tsugi-canvas) 55%,transparent),transparent 25%,transparent 65%,color-mix(in srgb,var(--tsugi-canvas) 72%,transparent)); }
 .oto-reference-stage[data-layout='nocturne'] .tsugi-album-backdrop img { filter:blur(14px) saturate(.84); object-position:70% 40%; opacity:.92; transform:scale(1.06); }
 .oto-reference-stage[data-layout='nocturne'] .tsugi-album-backdrop::after { background:linear-gradient(90deg,color-mix(in srgb,var(--tsugi-canvas) 88%,transparent),color-mix(in srgb,var(--tsugi-canvas) 74%,transparent) 40%,color-mix(in srgb,var(--tsugi-canvas) 35%,transparent) 78%,color-mix(in srgb,var(--tsugi-canvas) 44%,transparent)),linear-gradient(180deg,color-mix(in srgb,var(--tsugi-canvas) 65%,transparent),transparent 25%,transparent 65%,color-mix(in srgb,var(--tsugi-canvas) 78%,transparent)); }
-.oto-reference-stage .tsugi-matrix { z-index:-1; }
+.oto-reference-stage .tsugi-matrix { z-index:1; }
 @media(min-width:1500px) {
   :root[data-host='desktop'] .oto-player[data-stage]:not([data-stage='imported']) .oto-reference-hud { padding-inline:56px; }
   .oto-reference-body { padding:32px 64px 40px; }
@@ -179,8 +183,9 @@
   .oto-reference-stage[data-layout] .tsugi-album-backdrop::after { background:linear-gradient(180deg,color-mix(in srgb,var(--tsugi-canvas) 65%,transparent),color-mix(in srgb,var(--tsugi-canvas) 42%,transparent) 22%,color-mix(in srgb,var(--tsugi-canvas) 88%,transparent) 62%,color-mix(in srgb,var(--tsugi-canvas) 90%,transparent)); }
 }
 @media(prefers-reduced-transparency:reduce) {
-  .oto-reference-stage .tsugi-album-backdrop { display:none; }
-  .oto-reference-dock,.oto-reference-layouts { background:var(--tsugi-canvas); }
+  /* The static composited photograph is not a translucent UI control. Keep
+     the requested artwork visible, but make controls and drawers opaque. */
+  .oto-reference-dock,.oto-reference-layouts,.oto-reference-drawer { background:var(--tsugi-canvas); }
 }
 
 /* Reference stage sits above the real artwork backdrop, not a second opaque surface. */
