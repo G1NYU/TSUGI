@@ -93,6 +93,22 @@ export async function verifyReaderRepositoriesBrowser({ browser, origin, install
     await page.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
     await read.locator('.tsugi-reading-rail').getByRole('button', { name: 'Settings', exact: true }).click();
+    const settingsIndex = read.locator('.tsugi-read-settings');
+    await settingsIndex.waitFor();
+    await page.mouse.move(2, 2);
+    assert.equal(await read.locator('.yomi-banner').count(),0,'settings do not repeat their heading in an editorial hero');
+    assert.equal(await read.locator('.yomi-settings-summary').count(),1,'settings retain a concise description');
+    for (const width of [1440,720]) {
+      await page.setViewportSize({width,height:900});
+      const rows=await settingsIndex.locator('.tsugi-reading-settings-index > button.tsugi-read-row').evaluateAll(nodes=>nodes.map(node=>{
+        const style=getComputedStyle(node),rect=node.getBoundingClientRect();
+        return {height:rect.height,right:rect.right,background:style.backgroundColor,radius:style.borderRadius,description:parseFloat(getComputedStyle(node.querySelector('.text-sm')).fontSize)};
+      }));
+      assert.equal(rows.length,3,'all existing settings destinations remain available');
+      assert.ok(rows.every(row=>row.height>=64&&row.right<=width+1&&row.background==='rgba(0, 0, 0, 0)'&&row.radius==='0px'&&row.description>=12),'Reader settings use compact flat rows at '+width+': '+JSON.stringify(rows));
+      await capture('reader-settings-index-'+width);
+    }
+    await page.setViewportSize({width:2048,height:1124});
     await read.getByRole('button', { name: /Browse Manage manga sources and extensions/ }).click();
     await read.getByRole('button', { name: /Sources Manage extension sources and repositories/ }).click();
     await read.getByRole('button', { name: /Extension repositories Add or remove trusted extension stores/ }).click();

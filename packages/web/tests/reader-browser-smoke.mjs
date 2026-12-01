@@ -1523,7 +1523,8 @@ try {
   await detail.waitFor({ state: 'detached' });
   const metadataCount = (operation, value) => page.evaluate(([op,v])=>window.__readerFixture.musicMetadataRequests.filter(m=>m.operation===op&&(v===undefined||m.value===v)).length,[operation,value]);
   const browseBefore = await metadataCount('browse','VLfixtureplaylist');
-  await music.getByRole('button',{name:/Fixture playlist/}).click();
+  await music.getByRole('button',{name:'Open saved collection: Fixture playlist',exact:true}).waitFor();
+  await music.locator('.tsugi-music-search').locator('button.tsugi-search-collection').filter({hasText:'Fixture playlist'}).click();
   await detail.getByRole('button',{name:'Play all',exact:true}).waitFor();
   assert.equal(await metadataCount('browse','VLfixtureplaylist'),browseBefore,'reopened collection uses decoded session cache');
   await detail.getByRole('button',{name:'Refresh collection',exact:true}).click();
@@ -1588,7 +1589,9 @@ try {
       return {left:rect.left,right:rect.right,viewport:innerWidth,bounds,scroll:panel.scrollWidth,client:panel.clientWidth};
     });
     assert.ok(sizing.right<=sizing.viewport+1 && sizing.scroll<=sizing.client+1 && sizing.bounds.every(box=>box.left>=sizing.left-1&&box.right<=sizing.right+1), 'expanded Vault inspector fits at '+width+': '+JSON.stringify(sizing));
-    if(width===1664) await capture('12-vault-expanded-transfer-settings');
+    const operationLabels=await selectedVaultQueue.locator('.tsugi-vault-queue-tools label,.tsugi-dashboard-service,.tsugi-dashboard-service small,.kura-bandwidth-caption').evaluateAll(nodes=>nodes.map(node=>({size:parseFloat(getComputedStyle(node).fontSize),overflow:node.scrollWidth>node.clientWidth+1,label:node.textContent})));
+    assert.ok(operationLabels.length>=5&&operationLabels.every(label=>label.size>=12&&!label.overflow),'Vault operational labels remain readable and fit at '+width+': '+JSON.stringify(operationLabels));
+    if(width===1664||width===1440) await capture('12-vault-expanded-transfer-settings'+(width===1440?'-1440':''));
   }
   await page.setViewportSize({width:1440,height:900});
   await selectedVaultQueue.getByLabel('Simultaneous local downloads').selectOption('4');

@@ -252,13 +252,13 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
         </div>
 
         {showHelp&&<section className="tsugi-vault-onboarding" aria-label={t`Getting started with Vault`}>
-          <div><p className="tsugi-vault-overline"><Trans>GET STARTED</Trans></p><h2><Trans>From a link to your library.</Trans></h2><p><Trans>Paste an authorized media or file link, choose where it goes, and start the download. You can also use Download on the music player.</Trans></p></div>
+          <div><p className="tsugi-vault-overline"><Trans>Get started</Trans></p><h2><Trans>From a link to your library</Trans></h2><p><Trans>Paste an authorized media or file link, choose where it goes, and start the download. You can also use Download on the music player.</Trans></p></div>
           <div className="tsugi-vault-onboarding-steps"><span><strong>01</strong><Trans>Paste a link</Trans></span><span><strong>02</strong><Trans>Choose a destination</Trans></span><span><strong>03</strong><Trans>Download</Trans></span></div>
           <button type="button" className="tsugi-read-action" onClick={dismissHelp}><Trans>Got it</Trans><BrushCheck aria-hidden/></button>
         </section>}
 
         <section ref={capturePanel} tabIndex={-1} className="tsugi-vault-composer" aria-labelledby="kura-capture-heading" id="kura-link-capture">
-          <header className="tsugi-vault-commandbar"><div><p className="kura-eyebrow"><Trans>LINK CAPTURE</Trans></p><h2 id="kura-capture-heading"><Trans>New download</Trans></h2></div><button type="button" className="tsugi-vault-quiet" aria-expanded={showHelp} onClick={()=>setShowHelp(v=>!v)}><Trans>How it works</Trans></button></header>
+          <header className="tsugi-vault-commandbar"><div><p className="kura-eyebrow"><Trans>Link capture</Trans></p><h2 id="kura-capture-heading"><Trans>New download</Trans></h2></div><button type="button" className="tsugi-vault-quiet" aria-expanded={showHelp} onClick={()=>setShowHelp(v=>!v)}><Trans>How it works</Trans></button></header>
           {destination==='torbox'?<TorBoxPanel initialLink={batch?'':input} onConnectionChange={setTorboxConnected}/>:<form className="tsugi-vault-form tsugi-vault-intake" onSubmit={event=>{event.preventDefault();enqueue();}}>
             <div className="tsugi-vault-input-header"><span className="kura-intake-destination"><BrushFolder aria-hidden/><Trans>Save to this PC</Trans></span><button type="button" className="tsugi-vault-quiet" aria-pressed={batch} disabled={!!pendingCount} onClick={()=>{setBatch(v=>!v);setTrackTitle('');setInput('');}}>{batch?<Trans>Single link</Trans>:<Trans>Batch links</Trans>}</button></div>
             {batch?<label><Trans>Download links (one per line)</Trans><textarea rows={4} maxLength={40000} value={input} disabled={!!pendingCount} onChange={event=>{setInput(event.target.value);setError('');}} placeholder={t`Up to 20 links`}/></label>:<>
@@ -273,7 +273,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
         </section>
 
         <section ref={transfersRef} tabIndex={-1} className="tsugi-vault-queue-heading" aria-labelledby="kura-transfers-heading" id="kura-transfers">
-          <header className="tsugi-vault-commandbar"><div><p className="kura-eyebrow"><Trans>FINDING THEIR WAY HOME</Trans></p><h2 id="kura-transfers-heading"><Trans>Downloads</Trans></h2><p className="tsugi-vault-hint">{active.length} <Trans>active</Trans> · {queued.length} <Trans>waiting</Trans> · {vaultTransferRate(speed)}</p></div>
+          <header className="tsugi-vault-commandbar"><div><p className="kura-eyebrow"><Trans>Transfers</Trans></p><h2 id="kura-transfers-heading"><Trans>Downloads</Trans></h2><p className="tsugi-vault-hint">{active.length} <Trans>active</Trans> · {queued.length} <Trans>waiting</Trans> · {vaultTransferRate(speed)}</p></div>
             <div className="tsugi-vault-actions">
               <button type="button" className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Refresh local downloads`} title={t`Refresh local downloads`} onClick={()=>shellDownloads.list()}><BrushRefresh aria-hidden/></button>
               <button type="button" className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Pause all`} title={t`Pause all`} disabled={!active.length&&!queued.length} onClick={()=>rows.filter(row=>row.state==='queued'||row.state==='downloading').forEach(row=>shellDownloads.control(row.id,'pause'))}><BrushPause aria-hidden/></button>
@@ -322,7 +322,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
       </div>
 
       <aside className="tsugi-dashboard-right" aria-label={t`Download inspector`}>
-        <section className="tsugi-dashboard-panel kura-destination-panel"><p className="kura-eyebrow"><Trans>A PLACE FOR YOUR FILES</Trans></p><h3><Trans>Save to</Trans></h3>
+        <section className="tsugi-dashboard-panel kura-destination-panel"><p className="kura-eyebrow"><Trans>Destination</Trans></p><h3><Trans>Save to</Trans></h3>
           <div className="tsugi-vault-destinations" role="group" aria-label={t`Download destination`}>
             <button type="button" aria-pressed={destination==='local'} disabled={!!pendingCount} onClick={()=>setDestination('local')}><BrushFolder aria-hidden/><span><strong><Trans>This PC</Trans></strong><small><Trans>Save in your download folder</Trans></small></span>{destination==='local'&&<BrushCheck aria-hidden/>}</button>
             {supportsNativeTorBox()&&<button type="button" aria-pressed={destination==='torbox'} disabled={!!pendingCount} onClick={()=>setDestination('torbox')}><BrushPlug aria-hidden/><span><strong><Trans>TorBox</Trans></strong><small><Trans>Send a link to your cloud</Trans></small></span>{destination==='torbox'&&<BrushCheck aria-hidden/>}</button>}
