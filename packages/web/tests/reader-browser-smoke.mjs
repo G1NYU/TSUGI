@@ -1693,7 +1693,9 @@ try {
       assert.ok(geometry.art >= 400 && geometry.art <= 440 && geometry.contentX >= geometry.artX + geometry.art + 24, 'Nocturne uses a larger foreground cover against its cinematic backdrop');
     }
     await stage.locator('canvas[data-ui="tsugi-pixel-matrix"]').waitFor();
-    assert.equal(await stage.locator('.tsugi-nocturne-backdrop').count(), layout === 'nocturne' ? 1 : 0);
+    const backdrop = stage.locator('[data-ui="tsugi-album-backdrop"]');
+    assert.equal(await backdrop.count(), 1, `${layout}: native layout has one album backdrop`);
+    await page.waitForFunction(() => { const img = document.querySelector('[data-ui="tsugi-album-backdrop"] img'); return img?.complete && img.naturalWidth > 0; });
     if (layout === 'default') {
       const motion=await stage.locator('canvas[data-mode="immersive"]').evaluate(async canvas=>{
         const ctx=canvas.getContext('2d');

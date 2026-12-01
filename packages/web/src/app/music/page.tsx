@@ -1501,7 +1501,7 @@ export function MusicPage({
         <MusicCollection source={activeSource} selected={selectedCollection}
           onClose={() => setSelectedCollection(null)} onPlay={playCollection} saving={collectionSaving} />
       )}
-      <MusicPlayer p={{
+      <MusicPlayer dockAvailable={!selectedCollection && !settingsOpen} p={{
         visible: visible && playbackAllowed,
         track: playing,
         sourceId: playingSourceId,

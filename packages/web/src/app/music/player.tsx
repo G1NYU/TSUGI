@@ -3,8 +3,10 @@ import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 
-import { BrushDownload, BrushSettings } from '@/components/tsugi-icons';
+import { BrushClose, BrushDownload, BrushSettings } from '@/components/tsugi-icons';
 import { TrackDownload } from './track-download';
+import { LyricsPanel } from './lyrics-panel';
+import { useTrackLyrics } from './use-track-lyrics';
 import type { EclipseTrack } from '@/lib/music/eclipse';
 import type { QueueEntry } from '@/lib/music/queue';
 import { parsePlayerTemplate } from '@/lib/music/player-template';
@@ -139,7 +141,13 @@ export function Timeline({ p, palette }: { p: MusicPlayerProps; palette: PlayerP
   );
 }
 
-export function MusicPlayer({ p }: { p: MusicPlayerProps }) {
+type ListeningDockMode = 'closed' | 'now' | 'lyrics' | 'queue';
+
+export function MusicPlayer({ p, dockAvailable = true }: { p: MusicPlayerProps; dockAvailable?: boolean }) {
+  const [dockMode, setDockMode] = React.useState<ListeningDockMode>('closed');
+  const dockTrigger = React.useRef<HTMLButtonElement>(null);
+  const dockPanel = React.useRef<HTMLElement>(null);
+  const pendingDockFocus = React.useRef(false);
   const [initialStage] = React.useState(readPlayerStage);
   const [stageId, setStageId] = React.useState<PlayerStageId>(initialStage.id);
   const [importedTemplate, setImportedTemplate] = React.useState(initialStage.template);
@@ -160,13 +168,26 @@ export function MusicPlayer({ p }: { p: MusicPlayerProps }) {
   const motionAllowed = useMotionAllowed();
   const motionRoot = React.useRef<HTMLElement>(null);
   const visible = p.visible !== false && !!p.track;
+  const dockVisible = visible && dockAvailable && !p.expanded && dockMode !== 'closed';
+  const dockNow = dockVisible && dockMode === 'now';
+  const dockLyrics = useTrackLyrics(p.track, p.sourceId ?? p.sourceName, p.mediaDuration, dockVisible && dockMode !== 'queue');
+  const changeDock = (mode: ListeningDockMode) => {
+    if (mode === 'closed' || dockMode === 'closed') pendingDockFocus.current = true;
+    setDockMode(mode);
+  };
+  React.useLayoutEffect(() => {
+    if (!pendingDockFocus.current) return;
+    pendingDockFocus.current = false;
+    const target = dockVisible ? (dockNow ? motionRoot.current : dockPanel.current) : dockTrigger.current;
+    target?.focus({ preventScroll: true });
+  }, [dockVisible, dockNow]);
   const nativeLayout = !p.expanded || stageId !== 'imported';
   const matrixActive = visible && p.expanded && stageId !== 'imported' && matrixMode !== 'off';
   const mascotVisible = visualSettings.prefs.mascot === 'builtin' ||
     (visualSettings.prefs.mascot === 'custom' && !!visualSettings.urls);
   const motionActive = visible && nativeLayout && motionAllowed && !p.paused && !p.loading && !p.error &&
     !p.visualizerUnavailable && (visualSettings.prefs.seekMotion || mascotVisible);
-  usePlayerMotion(motionRoot,motionActive,JSON.stringify([p.sourceId,p.track?.id,stageId]),p.expanded,p.analyser,p.nativeMeter);
+  usePlayerMotion(motionRoot,motionActive,JSON.stringify([p.sourceId,p.track?.id,stageId,dockNow]),p.expanded,p.analyser,p.nativeMeter);
   const analysisWanted = matrixActive || motionActive;
   const onMatrixActive = p.onMatrixActive;
   React.useEffect(() => {
@@ -285,7 +306,7 @@ export function MusicPlayer({ p }: { p: MusicPlayerProps }) {
   </section>:null;
   return (
     <PlayerVisualsProvider value={{prefs:visualSettings.prefs,urls:visualSettings.urls}}>
-      {!p.expanded && <section ref={motionRoot} aria-label={t`Music player`}
+      {!p.expanded && !dockNow && <section ref={motionRoot} aria-label={t`Music player`}
         className="tsugi-mini-player oto-mini-player fixed inset-x-0 bottom-0 z-30"
         style={{backgroundColor: palette.surface, borderColor: palette.border}}>
         <div className="tsugi-mini-player-grid">
@@ -308,14 +329,18 @@ export function MusicPlayer({ p }: { p: MusicPlayerProps }) {
               aria-label={t`Save playing track`} aria-pressed={p.isFavorite}>
               <FiHeart aria-hidden className="text-lg" fill={p.isFavorite ? 'currentColor' : 'none'} />
             </button>}
-            <details className="tsugi-mini-queue" data-ui="mini-queue">
+            {dockAvailable && <button ref={dockTrigger} type="button" className={buttonClass}
+              aria-label={dockVisible ? t`Close listening panel` : t`Open listening panel`}
+              title={dockVisible ? t`Close listening panel` : t`Open listening panel`}
+              aria-expanded={dockVisible} onClick={() => changeDock(dockVisible ? 'closed' : 'now')}><BiDisc aria-hidden className="text-lg" /></button>}
+            {!dockVisible && <details className="tsugi-mini-queue" data-ui="mini-queue">
               <summary className="tsugi-control" aria-label={t`Playback queue`}>
                 <FiList aria-hidden /><span className="tsugi-mini-queue-count">{p.queue.length}</span>
               </summary>
               <div className="tsugi-mini-queue-panel">
                 <PlaybackQueue p={p} onSelect={event => event.currentTarget.closest('details')?.removeAttribute('open')} />
               </div>
-            </details>
+            </details>}
             <div className="tsugi-mini-volume">
               <VolumeControl compact value={p.volume} onChange={p.onVolume} />
             </div>
@@ -330,6 +355,43 @@ export function MusicPlayer({ p }: { p: MusicPlayerProps }) {
           </p>
         )}
       </section>}
+      {dockVisible && <aside ref={dockNow ? motionRoot : dockPanel} aria-label={t`Listening panel`}
+        data-ui="music-listening-dock" data-mode={dockMode} tabIndex={-1} className="tsugi-listening-dock"
+        onKeyDown={event => {
+          if (event.key !== 'Escape' || event.defaultPrevented) return;
+          event.preventDefault(); event.stopPropagation(); changeDock('closed');
+        }}>
+        <header className="tsugi-dock-header">
+          <nav aria-label={t`Listening views`}>
+            <button type="button" aria-pressed={dockMode === 'now'} onClick={() => changeDock('now')}><Trans>Now playing</Trans></button>
+            <button type="button" aria-pressed={dockMode === 'lyrics'} onClick={() => changeDock('lyrics')}><Trans>Lyrics</Trans></button>
+            <button type="button" aria-pressed={dockMode === 'queue'} onClick={() => changeDock('queue')}><Trans>Queue</Trans></button>
+          </nav>
+          <button type="button" className={buttonClass} aria-label={t`Close listening panel`} onClick={() => changeDock('closed')}><BrushClose aria-hidden /></button>
+        </header>
+        <div className="tsugi-dock-body">
+          {dockNow && <>
+            <div className="tsugi-dock-cover relative isolate"><Artwork track={track} large /><ListeningSpirit /></div>
+            <div className="tsugi-dock-title">
+              <div className="min-w-0"><h2>{track.title}</h2><p>{track.artist}</p><small>{[p.sourceName,p.quality].filter(Boolean).join(' · ')}</small></div>
+              {p.canFavorite && <button type="button" className={buttonClass} onClick={p.onFavorite} aria-label={t`Save playing track`} aria-pressed={p.isFavorite}><FiHeart aria-hidden fill={p.isFavorite ? 'currentColor' : 'none'} /></button>}
+            </div>
+            <Timeline p={p} palette={palette} />
+            <Transport p={p} palette={palette} />
+            <div className="tsugi-dock-tools">
+              <VolumeControl compact value={p.volume} onChange={p.onVolume} />
+              {p.canDownload && <button type="button" className={buttonClass} aria-label={t`Download track`} onClick={() => setDownloadTrack({id:track.id,title:track.title})}><BrushDownload aria-hidden /></button>}
+              <button type="button" className={buttonClass} aria-label={t`Player settings`} onClick={() => { p.onExpanded(true); setSettingsOpen(true); }}><BrushSettings aria-hidden /></button>
+              <button type="button" className={buttonClass} aria-label={t`Expand player`} onClick={() => p.onExpanded(true)}><FiMaximize2 aria-hidden /></button>
+            </div>
+            {(p.loading || p.error) && <p role={p.error ? 'alert' : 'status'} className="text-sm text-amber-200">{p.error || <Trans>Resolving audio…</Trans>}</p>}
+          </>}
+          {dockMode === 'queue' ? <PlaybackQueue p={p} grouped /> : <section className="tsugi-dock-lyrics" aria-label={t`Track lyrics`}>
+            {dockMode === 'lyrics' && <h2>{track.title}</h2>}
+            <LyricsPanel state={dockLyrics} position={p.position} duration={p.duration} onSeek={p.onSeek} />
+          </section>}
+        </div>
+      </aside>}
       {p.expanded && (
         <section ref={motionRoot} role="dialog" aria-modal="true" aria-label={t`Now playing`} tabIndex={-1}
           data-stage={stageId} className="tsugi-player-dialog oto-player fixed inset-0 z-50 overflow-y-auto"

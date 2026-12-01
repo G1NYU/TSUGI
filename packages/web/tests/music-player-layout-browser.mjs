@@ -85,6 +85,51 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await music.locator('.tsugi-music-search form').getByRole('button', { name: 'Search', exact: true }).click();
     await music.locator('[data-ui="music-track-row"]').filter({ hasText: tracks[0].title }).click();
     await page.waitForFunction(() => { const media = document.querySelector('[data-ui="tsugi-audio-engine"]'); return media && !media.paused && media.currentTime > .1 && !media.error; });
+    const dockAudio = await page.locator('[data-ui="tsugi-audio-engine"]').elementHandle();
+    assert.ok(dockAudio);
+    const dockRequest = await dockAudio.getAttribute('data-audio-request');
+    const dock = music.locator('[data-ui="music-listening-dock"]');
+    const assertDockContinuity = async position => assert.ok(await dockAudio.evaluate((media, expected) => media === document.querySelector('[data-ui="tsugi-audio-engine"]') && media.dataset.audioRequest === expected.request && !media.paused && media.currentTime + .25 >= expected.position, {request:dockRequest,position}), 'Dock switches preserve the same playing audio session');
+    let dockPosition = await dockAudio.evaluate(media => media.currentTime);
+    await music.getByRole('button', { name:'Open listening panel', exact:true }).click();
+    await dock.waitFor();
+    assert.equal(await music.locator('.oto-mini-player').count(), 0, 'Now playing dock owns the sole primary transport');
+    assert.equal(await dock.getByRole('slider', { name:'Seek position', exact:true }).count(), 1);
+    await assertDockContinuity(dockPosition);
+    await capture('49-dock-now-playing');
+    for (const mode of ['Lyrics','Queue','Now playing']) {
+      dockPosition = await dockAudio.evaluate(media => media.currentTime);
+      await dock.getByRole('button', {name:mode,exact:true}).click();
+      assert.equal(await music.locator('.oto-mini-player').count(), mode === 'Now playing' ? 0 : 1);
+      assert.equal(await music.getByRole('slider', {name:'Seek position',exact:true}).count(), 1);
+      if (mode === 'Lyrics') await dock.getByRole('button', {name:/A second original line/}).waitFor();
+      if (mode === 'Queue') {
+        await dock.getByRole('heading', {name:'Now playing',exact:true}).waitFor();
+        await dock.getByRole('heading', {name:'Up next',exact:true}).waitFor();
+        assert.equal(await dock.locator('.tsugi-queue-track[aria-current="true"] strong').textContent(), tracks[0].title);
+      }
+      await assertDockContinuity(dockPosition);
+      await capture('49-dock-' + mode.toLowerCase().replace(' ','-'));
+    }
+    await page.setViewportSize({width:440,height:900});
+    const dockBounds = await dock.boundingBox();
+    assert.ok(dockBounds.x >= 0 && dockBounds.x + dockBounds.width <= 441 && dockBounds.y >= 0 && dockBounds.y + dockBounds.height <= 901);
+    await capture('49-dock-narrow');
+    await page.setViewportSize({width:2048,height:1124});
+    dockPosition = await dockAudio.evaluate(media => media.currentTime);
+    await dock.getByRole('button', {name:'Expand player',exact:true}).click();
+    const dockExpanded = music.getByRole('dialog',{name:'Now playing',exact:true});
+    await dockExpanded.waitFor();
+    assert.equal(await dock.count(),0);
+    await assertDockContinuity(dockPosition);
+    await dockExpanded.getByRole('button',{name:'Minimise player',exact:true}).click();
+    await dock.waitFor();
+    await assertDockContinuity(dockPosition);
+    await dock.getByRole('button',{name:'Close listening panel',exact:true}).click();
+    assert.equal(await dock.count(),0);
+    await music.getByRole('button',{name:'Open listening panel',exact:true}).waitFor();
+    await assertDockContinuity(dockPosition);
+    await dockAudio.dispose();
     await music.getByRole('button', { name: 'Expand player', exact: true }).click();
     const expanded = music.getByRole('dialog', { name: 'Now playing', exact: true });
     const stage = expanded.locator('[data-ui="tsugi-junction"]');
