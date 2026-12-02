@@ -138,9 +138,8 @@ async function assertRailGeometry(page, scope, area) {
   const local = rail.locator('.tsugi-rail-local > button:not([data-rail-primary]):visible,.tsugi-rail-footer > button:visible');
   assert.ok(await local.evaluateAll(nodes=>nodes.length>0&&nodes.every(node=>{
     const s=getComputedStyle(node);
-    const selectedMusic = node.closest('[data-area="music"]') && node.getAttribute('aria-current') === 'page';
     const transparent = ['transparent','rgba(0, 0, 0, 0)'].includes(s.backgroundColor);
-    return (selectedMusic ? !transparent : transparent)&&s.backgroundImage==='none'&&s.boxShadow==='none';
+    return transparent&&s.backgroundImage==='none'&&s.boxShadow==='none';
   })),`${area}: local rail labels and icons remain unboxed, including the active destination`);
   const primary = rail.locator('[data-rail-primary="search"]');
   if(await primary.count()){
@@ -406,6 +405,29 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     await assertUnframedGroups(overview.locator('.tsugi-library-section-head'), 'Library Playlists and Recently played headings', 2);
     await assertUnframedGroups(overview.locator('.tsugi-library-card-grid'), 'Library artwork shelves');
     if (screenshotDir) await page.screenshot({ path: join(screenshotDir, '45-library-overview-unframed.png'), animations: 'disabled' });
+
+    // Music follows the same unboxed active state for direct and nested
+    // destinations. The Search surface and bottom switcher are separate.
+    const assertMusicSelection=async name=>{
+      const selected=rail.getByRole('button',{name,exact:true});
+      await selected.waitFor({state:'visible'});
+      assert.equal(await selected.getAttribute('aria-current'),'page',name+': selected navigation retains semantics');
+      const styles=await selected.evaluate(node=>{
+        const s=getComputedStyle(node),probe=document.createElement('span');
+        probe.style.color='var(--tsugi-accent)';node.append(probe);
+        const accent=getComputedStyle(probe).color;probe.remove();
+        return {background:s.backgroundColor,image:s.backgroundImage,shadow:s.boxShadow,
+          ink:s.color,accent,weight:Number(s.fontWeight),icon:node.querySelector(':scope > svg')?getComputedStyle(node.querySelector(':scope > svg')).color:s.color};
+      });
+      assert.ok(styles.background==='rgba(0, 0, 0, 0)'&&styles.image==='none'&&styles.shadow==='none'&&
+        styles.ink===styles.accent&&styles.icon===styles.ink&&styles.weight===650,
+        name+': shared accent-only selection '+JSON.stringify(styles));
+    };
+    await assertMusicSelection('Library');
+    await rail.getByRole('button',{name:'Songs',exact:true}).click();
+    await assertMusicSelection('Songs');
+    await rail.getByRole('button',{name:'Library',exact:true}).click();
+    await assertMusicSelection('Library');
 
     await rail.getByRole('button', { name: 'Vault', exact: true }).click();
     const vault = page.locator('[data-page="vault"]');

@@ -771,14 +771,13 @@
    real saved collections instead of mock pins or another navigation shell. */
 :root[data-host='desktop'] .tsugi-oto .oto-rail-collection-links { display:grid; gap:4px; padding-inline-start:32px; }
 :root[data-host='desktop'] .tsugi-oto .oto-rail-collection-links > button { min-height:32px; padding:4px 8px; text-align:start; font-size:13px; color:var(--tsugi-muted); border-radius:5px; }
-:root[data-host='desktop'] .tsugi-oto .oto-rail-collection-links > button[aria-current='page'] { color:var(--tsugi-accent); background:var(--tsugi-row-active); }
 :root[data-host='desktop'] .tsugi-oto .oto-rail-collections { display:grid; gap:4px; min-width:0; }
 :root[data-host='desktop'] .tsugi-oto .oto-rail-collections > button { display:flex; align-items:center; gap:10px; min-height:44px; padding:4px 8px; text-align:start; border-radius:6px; min-width:0; }
-:root[data-host='desktop'] .tsugi-oto .oto-rail-collections > button[aria-current='page'] { background:var(--tsugi-row-active); }
 .oto-rail-cover { width:32px; height:32px; flex:none; object-fit:cover; border-radius:4px; }
 .oto-rail-collection-copy { display:grid; gap:3px; min-width:0; }
 .oto-rail-collection-copy strong,.oto-rail-collection-copy small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.oto-rail-collection-copy strong { font-size:13px; font-weight:500; color:var(--tsugi-ink); }
+.oto-rail-collection-copy strong { font-size:13px; font-weight:var(--tsugi-rail-current-weight,500); color:var(--tsugi-ink); }
+.oto-rail-collections > button[aria-current='page'] .oto-rail-collection-copy strong { color:inherit; }
 .oto-rail-collection-copy small { font-size:11px; color:var(--tsugi-muted); }
 :root[data-host='desktop'] .tsugi-oto .oto-rail-collections > button:focus-visible,
 :root[data-host='desktop'] .tsugi-oto .oto-rail-collection-links > button:focus-visible { outline:2px solid var(--tsugi-accent); outline-offset:2px; }
@@ -823,16 +822,11 @@
 :root[data-host='desktop'] .tsugi-oto .tsugi-desktop-rail[data-area='music'] .tsugi-rail-local > button:not([data-rail-primary='search']) {
   width:100%; min-width:0; height:40px; min-height:40px; padding:0 12px;
   display:flex; align-items:center; justify-content:flex-start; gap:12px; border-radius:6px;
-  color:var(--oto-reference-secondary); font-size:13px; font-weight:500; text-align:start;
+  color:var(--oto-reference-secondary); font-size:13px; font-weight:var(--tsugi-rail-current-weight,500); text-align:start;
 }
 :root[data-host='desktop'] .tsugi-oto .tsugi-desktop-rail[data-area='music'] .tsugi-rail-local > button:not([data-rail-primary='search']) > svg {
   width:19px; height:19px; flex:none;
 }
-:root[data-host='desktop'] .tsugi-oto .tsugi-desktop-rail[data-area='music'] .tsugi-rail-local > button:not([data-rail-primary='search'])[aria-current='page'] {
-  background:color-mix(in srgb,var(--tsugi-accent) 10%,transparent)!important;
-  color:var(--tsugi-ink);
-}
-:root[data-host='desktop'] .tsugi-oto .tsugi-desktop-rail[data-area='music'] .tsugi-rail-local > button:not([data-rail-primary='search'])[aria-current='page'] > svg { color:var(--tsugi-accent); }
 :root[data-host='desktop'] .tsugi-oto .tsugi-desktop-rail[data-area='music'] .tsugi-rail-local > button:not([data-rail-primary='search'])[data-rail-primary] {
   border:1px solid var(--oto-reference-divider); background:color-mix(in srgb,var(--tsugi-surface) 64%,transparent); margin:0 0 4px;
 }

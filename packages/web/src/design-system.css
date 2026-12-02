@@ -72,7 +72,11 @@
   border-radius:6px; overflow-wrap:anywhere;
 }
 :root[data-host='desktop'] .tsugi-desktop-rail :is(.tsugi-rail-local,.tsugi-rail-footer) > button > svg { color:var(--tsugi-muted); }
-:root[data-host='desktop'] .tsugi-desktop-rail :is(.tsugi-rail-local,.tsugi-rail-footer) > button:is([aria-current='page'],[aria-pressed='true']) { color:var(--tsugi-accent); font-weight:650; }
+/* One selection treatment for local destinations, including nested Music
+   collections. Search keeps its dedicated surface; the media switcher is
+   intentionally separate. Unslop by @heydamir, CC BY 4.0. */
+:root[data-host='desktop'] .tsugi-desktop-rail :is(.tsugi-rail-local,.tsugi-rail-footer) button:is([aria-current='page'],[aria-pressed='true']) { --tsugi-rail-current-weight:650; color:var(--tsugi-accent); font-weight:var(--tsugi-rail-current-weight); }
+:root[data-host='desktop'] .tsugi-desktop-rail :is(.tsugi-rail-local,.tsugi-rail-footer) button:not([data-rail-primary='search']):is([aria-current='page'],[aria-pressed='true']) { background:transparent!important; color:var(--tsugi-accent)!important; }
 :root[data-host='desktop'] .tsugi-desktop-rail :is(.tsugi-rail-local,.tsugi-rail-footer) > button:is([aria-current='page'],[aria-pressed='true'],:hover,:focus-visible) > svg { color:inherit; }
 :root[data-host='desktop'] .tsugi-desktop-rail :is(.tsugi-rail-local,.tsugi-rail-footer) > button:hover:not(:disabled) { color:var(--tsugi-ink); }
 :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-label {
