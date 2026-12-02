@@ -1321,6 +1321,8 @@ export function MusicPage({
     }
   };
 
+  const importMatchDone = importMatchProgress?.done ?? 0;
+  const importMatchTotal = importMatchProgress?.total ?? 0;
   const filterLabels: Record<YouTubeSearchFilter, string> = {
     all:t`All`, songs:t`Songs`, videos:t`Videos`, albums:t`Albums`, artists:t`Artists`, playlists:t`Playlists`,
   };
@@ -1453,7 +1455,7 @@ export function MusicPage({
         {tab === 'library' && (
           <>
             {libraryError && <p role="alert" className="mb-6 text-sm text-amber-200">{libraryError}</p>}
-            {importMatchProgress&&<div className="tsugi-collection-actions"><span role="status"><Trans>Matching Spotify tracks: {importMatchProgress.done} / {importMatchProgress.total}</Trans></span><button type="button" className="tsugi-read-action" onClick={cancelSearch}><Trans>Cancel</Trans></button></div>}
+            {importMatchProgress&&<div className="tsugi-collection-actions"><span role="status"><Trans>Matching Spotify tracks: {importMatchDone} / {importMatchTotal}</Trans></span><button type="button" className="tsugi-read-action" onClick={cancelSearch}><Trans>Cancel</Trans></button></div>}
             <MusicLibrary playlists={playlists} onChange={persistLibrary} recent={recent} localRequest={localLibraryRequest}
               view={libraryView} onViewChange={setLibraryView}
               sources={connections.map(source=>({id:source.id,name:source.manifest.name}))}

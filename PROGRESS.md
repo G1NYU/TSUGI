@@ -1,4 +1,11 @@
 
+## 2026-12-02 — v0.1.6 packaging lint correction
+
+- Candidate `5f00af2fb507d5040c57bdaa5d2b961afa451d61`, [run 46894872227](https://github.com/G1NYU/TSUGI/actions/runs/46894872227): web typecheck and native Windows tests/build/staging passed; web lint blocked downstream browser and installer jobs. [Web job](https://github.com/G1NYU/TSUGI/actions/runs/46894872227/job/143508428516) identified two `lingui/no-expression-in-message` errors at the Spotify progress label in `packages/web/src/app/music/page.tsx:1456`.
+- Approved minimal correction: bind `done` and `total` as local scalar variables and interpolate those in the existing `Trans` message. Preserve progress values, cancellation, UI, playback behavior and theme; no dependencies, workflow changes or release manifest changes. Local full checkout cannot resolve github.com and pnpm is unavailable; exact source/diff inspection is not a substitute for CI. Re-run the existing gated test package, not public Releases.
+- Maintainer confirmed Spotify account-data JSON remains the free official import path; defer direct OAuth/URL import rather than require paid developer access. No further feature expansion. Accept the exact new installer and physical Windows taskbar controls before authorizing publication.
+
+
 ## 2026-12-02 — S21/S22 final v0.1.6 maintenance candidate
 
 - Maintainer approved a final combined build. S19/S20 source `c6025f7c7649253dc943dcb502cbbecf4219b59f` passed [validation run 46890477883](https://github.com/G1NYU/TSUGI/actions/runs/46890477883) (web and native check); package intentionally skipped in that run.
