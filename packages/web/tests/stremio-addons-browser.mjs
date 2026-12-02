@@ -1557,6 +1557,9 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await player.getByRole('button',{name:'Versions',exact:true}).click();
     const versions=page.locator('[data-ui="watch-player-versions"]');
     await versions.locator('[data-stream-source="104"]').getByRole('button',{name:'Retry provider',exact:true}).waitFor();
+    // Capture even if the layout gate fails; wait for finite drawer motion
+    // without weakening the full-height geometry requirement.
+    await page.waitForFunction(()=>{const drawer=document.querySelector('[data-ui="watch-player-versions"]')?.closest('.UI-Drawer__content');if(!drawer)return false;const r=drawer.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&Math.abs(r.top)<=1&&r.bottom<=innerHeight+1;},null,{timeout:10000}).catch(()=>{});
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-stream-in-player.png'),animations:'disabled'});
     const drawerGeometry=await versions.evaluate(node=>{
       const drawer=node.closest('.UI-Drawer__content');if(!drawer)return null;

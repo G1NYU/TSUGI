@@ -343,7 +343,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
           const a=row.getBoundingClientRect(),b=track.getBoundingClientRect(),c=controls.getBoundingClientRect();
           return {height:a.height,aligned:Math.abs((b.y+b.height/2)-(c.y+c.height/2))<=2,contained:b.right<=c.left+1&&c.right<=a.right+1&&c.left>=a.left};
         }));
-        assert.ok(geometry.every(row=>row.height<=56&&row.height>=48&&row.aligned&&row.contained),'compact queue edits stay inline with each reference row: '+JSON.stringify(geometry));
+        assert.ok(geometry.every(row=>row.height<=64&&row.height>=59&&row.aligned&&row.contained),'roomier compact queue retains inline and contained edit controls: '+JSON.stringify(geometry));
         for(const name of ['Move earlier','Move later','Remove from queue'])assert.ok(await editable.first().getByRole('button',{name,exact:true}).isVisible(),name+' remains accessible');
       }
       await assertDockContinuity(dockPosition);

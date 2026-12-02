@@ -158,6 +158,13 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
     assert.ok(titleStrip.y>=4 && titleStrip.height<=36,'shortcuts clear the native resize edge');
     for (const width of [760,440,406,405,390,389,375,366,365,350]) {
       await page.setViewportSize({width,height:900});
+      if(width===760||width===440){
+        const narrowRows=await collection.locator('.tsugi-music-detail-track').evaluateAll(rows=>rows.map(row=>{
+          const rect=row.getBoundingClientRect(),play=row.querySelector('.tsugi-remote-track-play').getBoundingClientRect(),actions=row.querySelector('.tsugi-collection-queue-tools').getBoundingClientRect();
+          return {height:rect.height,left:rect.left,right:rect.right,viewport:innerWidth,playRight:play.right,actionsLeft:actions.left,actionsRight:actions.right};
+        }));
+        assert.ok(narrowRows.length>0&&narrowRows.every(row=>row.height>=59&&row.left>=0&&row.right<=row.viewport+1&&row.playRight<=row.actionsLeft+1&&row.actionsRight<=row.right+1),'narrow collection retains row spacing and separate action column: '+JSON.stringify(narrowRows));
+      }
       const narrowStrip=await toolbar.boundingBox();
       const narrowWindow=await page.locator('[data-ui="window-controls"]').boundingBox();
       assert.ok(narrowStrip.x>=0&&narrowStrip.y>=4&&narrowStrip.x+narrowStrip.width<=width,'all shortcuts fit the narrow title strip at '+width);
@@ -236,6 +243,14 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
     await capture('artist-now',browseSelectors,approvedBrowse);
     checkBrowse('artist-now');
     await checkTrackRhythm(collection.locator('.tsugi-music-detail-track-grid'),'.tsugi-music-detail-track',60,{artSelector:'.oto-row-art',artSize:40});
+    const dividerPalette=await collection.locator('.tsugi-music-detail-track').first().evaluate(row=>{
+      const root=document.documentElement,key='--tsugi-ink',old=root.style.getPropertyValue(key),priority=root.style.getPropertyPriority(key);
+      const probe=document.createElement('span');probe.style.backgroundColor='color-mix(in srgb,var(--tsugi-ink) 8%,transparent)';row.append(probe);
+      try{
+        return ['#eaeaea','#242827'].map(ink=>{root.style.setProperty(key,ink,'important');return {rule:getComputedStyle(row,'::after').backgroundColor,expected:getComputedStyle(probe).backgroundColor};});
+      }finally{probe.remove();if(old)root.style.setProperty(key,old,priority);else root.style.removeProperty(key);}
+    });
+    assert.ok(dividerPalette.every(({rule,expected})=>rule===expected)&&dividerPalette[0].rule!==dividerPalette[1].rule,'track rules follow dark and light theme ink roles');
     const albumButton = collection.locator('.tsugi-collection-release-grid').getByRole('button',{name:fixture.albums[0].name,exact:false});
     await albumButton.click();
     await collection.getByRole('heading',{name:fixture.albums[0].name,exact:true}).waitFor();
