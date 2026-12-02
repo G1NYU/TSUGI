@@ -1,4 +1,13 @@
 
+## 2026-12-02 — Core feature freeze and release acceptance
+
+- Maintainer considers the current core feature set sufficient. Finish the current test candidate and resolve its validation blockers; do not expand feature scope before publication.
+- R5 test build: [46862224585](https://github.com/G1NYU/TSUGI/actions/runs/46862224585), source 221a90ac1474b012138fc37418d3a88d059d2cf5. At this checkpoint, web browser validation and media-tools compilation are running. Installer/portable artifacts and post-change visual acceptance remain outstanding.
+- Public GitHub Releases publication requires the maintainer's explicit acceptance after hands-on testing of the actual candidate. Publish only verified artifacts from the accepted source/run; do not treat general push authorization as release approval.
+- After that accepted public release, pause routine public releases until the maintainer explicitly resumes them. Prioritize stability and collect feedback; defer additional feature expansion and optional changes rather than starting a new development cycle automatically. Critical fixes may be assessed separately, but no automatic publication.
+- This entry is documentation-only; the current test-package workflow and release approval manifest are unchanged.
+
+
 ## 2026-12-02 — S14 configurable trailer timing / R5 package authorized
 
 - Maintainer approved packaging after adding adjustable trailer timing. The previous packaging hold is lifted for the test installer/portable build, not public release publication.
