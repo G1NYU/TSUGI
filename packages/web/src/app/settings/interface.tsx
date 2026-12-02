@@ -1,6 +1,7 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Select } from '@aiostreams/ui/select';
+import { Switch } from '@aiostreams/ui/switch';
 import { dateFormat } from '@/lib/format';
 import { currentHost } from '@/lib/hosts';
 import { HIDDEN_LOCALES, LOCALES, localeName, systemLocale } from '@/lib/i18n';
@@ -232,12 +233,21 @@ function LanguageCard() {
   );
 }
 
+function WatchTrailerCard() {
+  const [enabled, setEnabled] = useSetting(settings.interface.watchTitleTrailer);
+  return <SettingsCard name="watch-title-trailers" title={t`Trailers`} holds="device">
+    <Switch label={t`Autoplay trailers in the title hero`}
+      help={t`Start a muted trailer after seven idle seconds on a visible title with enough space.`}
+      checked={enabled} onCheckedChange={setEnabled}/>
+  </SettingsCard>;
+}
+
 export function InterfaceSection() {
   const localWatch=React.useContext(LocalWatchSettings);
   return (
     <>
       <LanguageCard />
-      {!localWatch&&<NavigationCard />}
+      {localWatch?<WatchTrailerCard/>:<NavigationCard />}
     </>
   );
 }

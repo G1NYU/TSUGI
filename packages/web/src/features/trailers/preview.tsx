@@ -3,7 +3,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { useReducedMotion } from 'motion/react';
 import { cn } from '@aiostreams/ui/core/styling';
-import { useSession } from '@/lib/jellyfin/session';
+import { useOptionalSession } from '@/lib/jellyfin/session';
 import { useItem } from '@/lib/jellyfin/queries';
 import { currentHost } from '@/lib/hosts';
 import { settings, useSetting, type TrailerSpot } from '@/lib/settings';
@@ -113,13 +113,24 @@ function probe(): Probe {
 /** Whether trailers may start by themselves in `spot` at all, whatever is happening now. */
 export function useTrailersAllowed(spot: TrailerSpot): boolean {
   const [on] = useSetting(settings.interface.trailer[spot]);
+  const available = useTrailerAutoplayAvailable();
+  return on && available;
+}
+
+export function useTrailerAutoplayAvailable(): boolean {
   const still = useReducedMotion();
-  return on && !still && !saveData() && probe().framed;
+  return !still && !saveData() && probe().framed;
 }
 
 /** Whether trailers may start by themselves in `spot` here and now. */
 export function useTrailersOn(spot: TrailerSpot): boolean {
   const allowed = useTrailersAllowed(spot);
+  const ready = useTrailerContextReady();
+  return allowed && ready;
+}
+
+/** Also used by standalone Watch, which has no Jellyfin item session. */
+export function useTrailerContextReady(): boolean {
   const shown = usePageShown();
   const playback = usePlayback();
   const party = useParty();
@@ -127,7 +138,7 @@ export function useTrailersOn(spot: TrailerSpot): boolean {
     visibility.subscribe,
     visibility.get
   );
-  return allowed && shown && visible && !playback && !party;
+  return shown && visible && !playback && !party;
 }
 
 let stopShown: (() => void) | null = null;
@@ -294,18 +305,33 @@ export interface TrailerPreviewProps {
  * embed behind the page. Trailers that won't play give way to the next.
  */
 export function TrailerPreview(props: TrailerPreviewProps) {
-  const { item, spot, full = false } = props;
+  const { item } = props;
   const details = useItem(item.Id ?? '');
   const known = details.data ?? (item.RemoteTrailers ? item : undefined);
   const trailers = React.useMemo(
     () => (known ? trailersOf(known) : []),
     [known]
   );
+  return <TrailerPlaybackPreview {...props} trailers={trailers} known={!!known} failed={details.isError}/>;
+}
+
+/** Exact public trailers supplied by a standalone metadata provider. */
+export function KnownTrailerPreview(props: TrailerPreviewProps & { trailers: Trailer[] }) {
+  return <TrailerPlaybackPreview {...props} known standalone/>;
+}
+
+function TrailerPlaybackPreview(props: TrailerPreviewProps & {
+  trailers: Trailer[];
+  known: boolean;
+  failed?: boolean;
+  standalone?: boolean;
+}) {
+  const { item, spot, full = false, trailers, known, failed, standalone = false } = props;
   const [at, setAt] = React.useState(0);
   const trailer = trailers[at];
   const playback = useTrailerPlayback(trailer?.url);
   const [sound] = useSetting(settings.interface.trailerSound);
-  const muted = !full && !sound;
+  const muted = !full && (standalone || !sound);
   const ended = useLatest(props.onEnded);
   useOnlyOne(() => ended.current('stopped'));
   const box = useSpotBox(spot, () => !full && ended.current('stopped'));
@@ -322,8 +348,8 @@ export function TrailerPreview(props: TrailerPreviewProps) {
   const soft = !!props.soft && washShown;
 
   const none =
-    details.isError || (!!known && !trailer) || (muted && probe().ownVolume);
-  const unplayable = playback.isError || playback.data?.kind === 'external';
+    failed || (known && !trailer) || (muted && probe().ownVolume);
+  const unplayable = playback.isError || playback.data?.kind === 'external' || (standalone && full && playback.data?.kind === 'embed');
   React.useEffect(() => {
     if (none) ended.current('over');
   }, [none, ended]);
@@ -334,7 +360,7 @@ export function TrailerPreview(props: TrailerPreviewProps) {
   const found = playback.data;
   // An embed has no controls of the page's, so its own page plays it whole.
   React.useEffect(() => {
-    if (!full || found?.kind !== 'embed' || !item.Id) return;
+    if (standalone || !full || found?.kind !== 'embed' || !item.Id) return;
     props.onExitFull?.();
     navigate(to.trailer(item.Id, at));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -352,6 +378,7 @@ export function TrailerPreview(props: TrailerPreviewProps) {
     onFailed: next,
     onEnded: () => ended.current('over'),
   };
+  if (found.kind === 'embed' && standalone && full) return null;
   if (found.kind === 'embed')
     return <EmbeddedPreview key={trailer.url} id={found.id} {...common} />;
   if (found.kind !== 'video') return null;
@@ -365,6 +392,7 @@ export function TrailerPreview(props: TrailerPreviewProps) {
       originalLanguage={found.originalLanguage}
       host={currentHost().player}
       full={full}
+      standalone={standalone}
       onExitFull={props.onExitFull}
       onPrevious={at > 0 ? () => setAt(at - 1) : undefined}
       onNext={at < trailers.length - 1 ? next : undefined}
@@ -409,6 +437,7 @@ function PlayedPreview({
   muted,
   soft,
   full,
+  standalone,
   several,
   onShown,
   onFailed,
@@ -423,12 +452,14 @@ function PlayedPreview({
   originalLanguage: string | undefined;
   host: EngineFactory | undefined;
   full: boolean;
+  standalone?: boolean;
   several: boolean;
   onExitFull?: () => void;
   onPrevious?: () => void;
   onNext?: () => void;
 }) {
-  const { client } = useSession();
+  const session = useOptionalSession();
+  const client = standalone ? undefined : session?.client;
   const video = React.useRef<HTMLVideoElement>(null);
   const [engines] = React.useState(() => [host ?? videoEngine(video)]);
   const source = React.useMemo(
@@ -547,7 +578,7 @@ function PlayedPreview({
               player={player}
               onBack={back}
               caption={trailer.name}
-              steps={several ? 'trailer' : undefined}
+              steps={several || standalone ? 'trailer' : undefined}
               onPrevious={onPrevious}
               onNext={onNext}
               showAtOpen

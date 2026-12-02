@@ -440,6 +440,7 @@ export const settings = {
     ),
     trailer,
     trailers: group(trailer),
+    watchTitleTrailer: device<boolean>('tsugi-watch-title-trailer-autoplay-v1', false),
     trailerSound: device<boolean>(
       'aiostreams-web-interface-trailer-sound',
       onTv

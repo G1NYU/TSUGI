@@ -766,3 +766,7 @@
 /* Shelf geometry remains stable while metadata and artwork arrive. */
 .tsugi-home-next-episodes [data-ui='media-row-item']{align-self:flex-start}
 .tsugi-home-next-episodes [data-ui='wide-card-image']{aspect-ratio:16/9;width:100%;box-sizing:border-box}
+
+/* Native trailer previews occupy only the unused hero area, never title actions. */
+.tsugi-watch-title-trailer-slot{position:absolute;inset-inline-end:24px;inset-block-start:64px;aspect-ratio:16/9;visibility:hidden;pointer-events:none}
+.tsugi-watch-title-trailer-status{position:absolute;inset-inline-end:24px;inset-block-start:24px;z-index:2;max-width:calc(100% - 48px);display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:var(--tsugi-radius-control,8px);background:var(--tsugi-surface);color:var(--tsugi-ink);font-size:12px}
