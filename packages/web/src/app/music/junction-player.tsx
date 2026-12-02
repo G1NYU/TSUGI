@@ -5,6 +5,7 @@ import { Trans } from '@lingui/react/macro';
 import { VolumeControl } from './volume-control';
 import { MusicArtwork, PlayingArtwork } from './music-artwork';
 import { PixelMatrix, type MatrixMode } from './pixel-matrix';
+import { isReactiveMatrix } from '@/lib/music/pixel-patterns';
 import { PlaybackQueue } from './playback-queue';
 import type { MusicPlayerProps } from './player';
 import { Timeline, Transport } from './player';
@@ -33,6 +34,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAcce
   const queueTrigger = React.useRef<HTMLButtonElement>(null);
   const deskLyricsTrigger = React.useRef<HTMLButtonElement>(null);
   if (!song) return null;
+  const measuredMatrix = matrixMode === 'wave' || isReactiveMatrix(matrixMode);
   const next = p.queue[p.index + 1];
   const closePane = () => {
     setPane(layout === 'junction' ? 'lyrics' : null);
@@ -65,7 +67,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAcce
     {song.artworkURL && <div className="tsugi-album-backdrop" data-ui="tsugi-album-backdrop" aria-hidden="true">
       <PlayingArtwork source={song.artworkURL} target={544} projection readable={readArtworkAccent} className="size-full object-cover" />
     </div>}
-    {matrixMode !== 'off' && <PixelMatrix mode={matrixMode} accent={palette.accent} paused={p.paused || p.loading || p.visible === false || !!p.error} analyser={p.analyser} nativeMeter={p.nativeMeter} />}
+    {matrixMode !== 'off' && <PixelMatrix key={JSON.stringify([p.sourceId, song.id])} mode={matrixMode} accent={palette.accent} paused={p.paused || p.loading || p.visible === false || !!p.error || (measuredMatrix && !!p.visualizerUnavailable)} analyser={p.analyser} nativeMeter={p.nativeMeter} />}
     <div className="oto-reference-body">
       <div className="oto-reference-composition" data-composition={layout}>
         {layout === 'default' ? <>
@@ -103,7 +105,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAcce
       <div className="oto-reference-dock-right">{tools}<VolumeControl compact value={p.volume} onChange={p.onVolume} /></div>
       {status}
     </footer>}
-    {matrixMode !== 'off' && <p className="oto-reference-matrix-label">{p.analyser || p.nativeMeterAvailable ? (matrixMode === 'wave' ? <Trans>Audio-reactive dot wave</Trans> : <Trans>Audio-reactive matrix</Trans>) : matrixMode === 'wave' ? (p.visualizerUnavailable ? <Trans>Audio visualization unavailable for this stream</Trans> : <Trans>Waiting for audio data</Trans>) : <Trans>Ambient matrix</Trans>}</p>}
+    {matrixMode !== 'off' && <p className="oto-reference-matrix-label">{p.analyser || p.nativeMeterAvailable ? (matrixMode === 'wave' ? <Trans>Audio-reactive dot wave</Trans> : <Trans>Audio-reactive matrix</Trans>) : measuredMatrix ? (p.visualizerUnavailable ? <Trans>Audio visualization unavailable for this stream</Trans> : <Trans>Waiting for audio data</Trans>) : <Trans>Ambient matrix</Trans>}</p>}
     {layout !== 'junction' && pane && <section className="oto-reference-drawer" {...viewport} aria-label={pane === 'lyrics' ? t`Track lyrics` : t`Queue controls`}
       onKeyDown={event => {
         if (event.key !== 'Escape' || event.defaultPrevented) return;

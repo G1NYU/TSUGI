@@ -1,4 +1,6 @@
 import React from 'react';
+import { isReactiveMatrix, paintReactiveMatrix } from '@/lib/music/pixel-patterns';
+import { nativeMotionLevel, pcmMotionLevel } from '@/lib/music/player-visuals';
 
 import type { MatrixMode } from '@/lib/music/player-layout';
 export type { MatrixMode } from '@/lib/music/player-layout';
@@ -26,9 +28,11 @@ export function PixelMatrix({ mode, accent, paused, analyser, nativeMeter }: {
       const moving = !paused && !reduced.matches;
       const local = !!(analyser && analyser.context.state === 'running');
       const sample = nativeMeter?.current;
-      const valid = moving && sample != null && performance.now() - sample.at < 650;
-      if (valid && sample.at !== sampleAt) {
-        history.copyWithin(0, 1); history[history.length - 1] = sample.level; sampleAt = sample.at;
+      const now = performance.now();
+      const valid = moving && sample != null && Number.isFinite(sample.level) && Number.isFinite(sample.at) && now >= sample.at && now - sample.at < 650;
+      const nativeLevel = valid ? nativeMotionLevel(sample, now) : 0;
+      if (valid && sample && sample.at !== sampleAt) {
+        history.copyWithin(0, 1); history[history.length - 1] = nativeLevel; sampleAt = sample.at;
       }
       if (!valid && !local) history.fill(0);
       if (local && moving && bins && pcm && analyser) {
@@ -36,7 +40,10 @@ export function PixelMatrix({ mode, accent, paused, analyser, nativeMeter }: {
         analyser.getByteTimeDomainData(pcm);
       } else { bins?.fill(0); pcm?.fill(128); }
       ctx.fillStyle = accent;
-      if (mode === 'wave') {
+      if (isReactiveMatrix(mode)) {
+        const level = !moving ? 0 : local && pcm ? pcmMotionLevel(pcm) : nativeLevel;
+        paintReactiveMatrix(ctx, mode, width, height, {level, bins: local ? bins : null, history});
+      } else if (mode === 'wave') {
         // A wide, dotted audio ribbon across the lower stage. Local PCM draws
         // a signed wave; native RMS samples form a mirrored level envelope.
         const center = height * .82, amplitude = height * .16;
@@ -62,7 +69,7 @@ export function PixelMatrix({ mode, accent, paused, analyser, nativeMeter }: {
         const columns = Math.ceil(width / step), rows = Math.ceil(height / step);
         const phase = moving ? time / 640 : 0;
         for (let x = 0; x < columns; x++) {
-          const energy = local && bins ? bins[Math.min(bins.length - 1, Math.floor(x / columns * bins.length * .65))] / 255 : valid ? sample.level : 0;
+          const energy = local && bins ? bins[Math.min(bins.length - 1, Math.floor(x / columns * bins.length * .65))] / 255 : nativeLevel;
           for (let y = immersive ? 0 : Math.floor(rows * .72); y < rows; y++) {
             const nx = x / columns, ny = y / rows;
             const wave = .5 + .5 * Math.sin(nx * 13 + ny * 9 + phase + 1.5 * Math.sin(ny * 6 - phase * .72));

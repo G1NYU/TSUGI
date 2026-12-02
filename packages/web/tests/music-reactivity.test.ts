@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { artworkHue, deriveArtworkAccent, artworkAccentVariables } from '../src/lib/music/artwork-accent';
 import { PLAYER_PALETTES } from '../src/lib/music/player-theme';
+import { paintReactiveMatrix, REACTIVE_MATRIX_MODES, isReactiveMatrix, type MatrixSignal, type ReactiveMatrixMode } from '../src/lib/music/pixel-patterns';
 import { mascotImageInfo, nativeMotionLevel, pcmMotionLevel, seekWavePath, parsePlayerVisuals, MAX_MASCOT_BYTES } from '../src/lib/music/player-visuals';
 
 describe('Music-only artwork accent', () => {
@@ -109,5 +110,37 @@ describe('bounded mascot raster headers', () => {
     expect(mascotImageInfo(new Uint8Array(MAX_MASCOT_BYTES+1))).toBeNull();
     expect(mascotImageInfo(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'))).toBeNull();
     expect(mascotImageInfo(png.slice(0,20))).toBeNull();
+  });
+});
+
+
+describe('activity-driven matrix patterns', () => {
+  const history=Float32Array.from({length:84},(_,i)=>(i%12)/12);
+  const bins=Uint8Array.from({length:128},(_,i)=>(i*31)%256);
+  const render=(mode:ReactiveMatrixMode,width:number,height:number,signal:MatrixSignal)=>{
+    const dots:number[][]=[];
+    const context={globalAlpha:1,fillRect(x:number,y:number,w:number,h:number){
+      expect(x>=0&&y>=0&&x+w<=width&&y+h<=height).toBe(true);
+      expect(context.globalAlpha>=0&&context.globalAlpha<=1).toBe(true);
+      dots.push([x,y,w,h,context.globalAlpha]);
+    }};
+    paintReactiveMatrix(context,mode,width,height,signal);
+    expect(dots.length).toBeLessThanOrEqual(1500);
+    expect(context.globalAlpha).toBe(1);
+    return dots;
+  };
+  it('uses only measured data, renders distinct local and native patterns, and remains bounded',()=>{
+    for(const mode of REACTIVE_MATRIX_MODES){
+      expect(isReactiveMatrix(mode)).toBe(true);
+      for(const [width,height] of [[320,180],[720,480],[1440,900],[2560,1440],[24,24]]){
+        const idle=render(mode,width,height,{level:0,bins,history});
+        expect(render(mode,width,height,{level:NaN,bins,history})).toEqual(idle);
+        expect(render(mode,width,height,{level:0,bins:null,history})).toEqual(idle);
+        const local=render(mode,width,height,{level:.6,bins,history});
+        const native=render(mode,width,height,{level:.6,bins:null,history});
+        if(width>24){expect(local).not.toEqual(idle);expect(native).not.toEqual(idle);expect(local).not.toEqual(native);}
+      }
+    }
+    expect(isReactiveMatrix('invalid')).toBe(false);
   });
 });

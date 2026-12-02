@@ -1,4 +1,5 @@
 import { storage } from '../storage';
+import { isReactiveMatrix, type ReactiveMatrixMode } from './pixel-patterns';
 import { parsePlayerTemplate, type EclipsePlayerTemplate } from './player-template';
 
 /** Save validated Studio JSON; never execute imported markup or remote scripts. */
@@ -30,10 +31,10 @@ export function savePlayerStage(id: PlayerStageId, imported: unknown): void {
   storage.set(KEY, { id, imported: imported ?? null } satisfies StoredStage);
 }
 
-export type MatrixMode = 'off' | 'minimal' | 'immersive' | 'wave';
+export type MatrixMode = 'off' | 'minimal' | 'immersive' | 'wave' | ReactiveMatrixMode;
 const MATRIX_KEY = 'tsugi-matrix-mode-v1';
 export function readMatrixMode(): MatrixMode {
   const value = storage.get<unknown>(MATRIX_KEY);
-  return value === 'off' || value === 'minimal' || value === 'immersive' || value === 'wave' ? value : 'off';
+  return value === 'off' || value === 'minimal' || value === 'immersive' || value === 'wave' || isReactiveMatrix(value) ? value : 'off';
 }
 export function saveMatrixMode(value: MatrixMode): void { storage.set(MATRIX_KEY, value); }

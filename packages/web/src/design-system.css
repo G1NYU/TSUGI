@@ -60,7 +60,7 @@
   -webkit-mask:url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEIAAAAaCAYAAAADiYpyAAAEQUlEQVR42t2Yb2iXVRTHP86F5dKi/2WtkZqULTcF+4cF1UqwHGXRf6N/FBJRveiF9KKgIJBC7E0vIlAojCBY9qKESnApNWpaMxuVM2tLV7baFGdbfnvheehwuM/z28/54mEHHrjPvefce8/3nvu9514kMcG/qZLW66gMS3oipVfDUXkG0DF83wGnU25pAZZZeQrweEopA2LRMQ7yA7C/5ED8Cgy6/76UUi1wFnABcCi0nWDtmQxbFHj5jPLLV8C9wFMWwS+llCZJyuvgfeA2K/8EXJuH5kSQmpz604DZ7n/HRAahCIizgRnu//OEzlTgWeDHQKDDwFbgmhBdWft2oC4B/LdO592ced0MfAIMhTFHjAc6Q+jXAz1Ob00eELU59ZcDp1h51LZGBGEtcEfCdgrQ5ECO0fU9cLAC8FtD+5nAG8DtBX5Ms3H3uPrzjQMz2VYtEJc4RwZsa3h5MoDwhZHSNGChEe0vY3QyAv8P0B1AaAOucnW9RtSDwDlAKzA5Eb2X2qIBHAC+rhaIK1z5N+dUJktc+VNgaVjlercyRU6mgP/DjuVMXg8grAJedOO12vip6PV+7AP6qwHiXGBmhVCuq8A9e8boZGrCvcY7ADc6JwFWA88F24ucH/3GQZlc5sq7igg/RZZnWLgVhXKnK18PvBPAG4uTecB3ufL9wElW7gFeS/S/KKf/+uDHl9WeGs2214tCeTWw2/0vNSJaWYWTmVxoepl0ONurXf2mxBaNRNyVQ5RHgJ3VAtHkynmhvANYDLS7upOBl4FXC6KrI9HXdWabZa9djiQ9ybYnbOcHoDtyiHIQ+KZaIBZUCOVMui0sHzTAMnnEbYfGHCczmQE87P77w2kz2bWNJubgt07sPxJ+XzVA1NtXFMpR1gEP2ESwE2KOlc8DJln5T5uQz0VWAhcHkt09xmTwBncFiCBGoqx4OYxAxASkI5FINSf6+cut2BHgX8fofj9nYTzdsrwVBSS81zjKX6czmWv203NAbLBFyIumK4GPLBe5NXV8Nrt9lQrlJmAjcNhS3d8tk2xxW6DPnTSeX04E1ttkZxoht9vKnWo6O8O23AXMc9tgoY09xyLtsI0fQYxyi7V3Ay8Ab9mxnpH1tvhS87b+l58lNYT2R1UshyQ95vQXSNqfo/uhpPvs1UiSRiQtC+PdI2k0YTsqaY2kg65uebDdkLBrkzRb0j5XNyCpMT5pdTqFzYknrRZJWyQNhQEOSPpA0ryEzd2Sep3uXknPS6qzyWcyJKkpYb882PdIeigsyoCkxmA3V9J2pzMi6Wlre8XVr5JU+B5RdtlgIQ+wBbgpkQGP+xpedlls6Xcma8cDQpmBaLDsNZW2LwHeNPLFnt/axjtgWbfGXXZ/qbGErtMeVuYDs5zeEHAn8PF4B6wtaUT4G+us4LzPM1YcDxDKDMQ6u3S1WqrtE6Ne4D17kvv7eA34H9oKkHKfpaAlAAAAAElFTkSuQmCC') center / contain no-repeat;
 }
  .tsugi-rail-context { max-width:100%; color:var(--tsugi-muted); font-size:12px; font-weight:400; letter-spacing:0; text-transform:none; line-height:1.4; overflow-wrap:anywhere; }
-:root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-body { display:flex; flex:1; flex-direction:column; gap:22px; min-height:0; min-width:0; overflow-y:auto; overflow-x:hidden; padding:3px; scrollbar-width:thin; scrollbar-color:var(--tsugi-panel) transparent; }
+:root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-body { display:flex; flex:1; flex-direction:column; gap:22px; min-height:0; min-width:0; overflow-y:auto; overflow-x:hidden; padding:3px; scrollbar-width:thin; scrollbar-gutter:stable; scrollbar-color:var(--tsugi-panel) transparent; }
 :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-workspace { width:100%; flex:1 0 auto; overflow:visible; min-height:0; min-width:0; }
 .tsugi-rail-bottom { display:flex; flex-direction:column; flex:none; gap:6px; min-width:0; }
 :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-local { align-items:stretch; gap:var(--tsugi-rail-gap); }
@@ -83,11 +83,13 @@
 :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-label:first-child { padding-top:14px; }
 :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-bottom > .tsugi-rail-label { padding-top:0; padding-bottom:0; font-size:11px; }
 :root[data-host='desktop'] .tsugi-desktop-rail :is(.tsugi-rail-local,.tsugi-rail-footer) > button[data-rail-primary='search'] {
-  display:flex; flex-wrap:nowrap; align-items:center; gap:12px; white-space:nowrap;
-  min-height:48px; margin-block-end:0; border-radius:9px; background:var(--tsugi-rail-search)!important;
-  color:var(--tsugi-ink); font-size:15px; font-weight:400;
+  display:flex; flex-wrap:nowrap; align-items:center; justify-content:flex-start; gap:12px; white-space:nowrap;
+  box-sizing:border-box; width:100%; min-width:0; height:48px; min-height:48px; max-height:48px;
+  margin:0; padding:0 12px; border:0; border-radius:9px; background:var(--tsugi-rail-search)!important;
+  color:var(--tsugi-ink); font-size:15px; font-weight:400; line-height:1.35;
 }
 :root[data-host='desktop'] .tsugi-desktop-rail :is(.tsugi-rail-local,.tsugi-rail-footer) > button[data-rail-primary='search']:hover:not(:disabled) { background:var(--tsugi-panel)!important; color:var(--tsugi-ink); }
+:root[data-host='desktop'] .tsugi-desktop-rail :is(.tsugi-rail-local,.tsugi-rail-footer) > button[data-rail-primary='search'] > svg { width:16px; height:16px; flex:none; }
 :root[data-host='desktop'] .tsugi-desktop-rail [data-rail-primary='search'] > span { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 :root[data-host='desktop'] .tsugi-desktop-rail [data-rail-primary='search'] > kbd { margin-inline-start:auto; font:400 12px/1.2 var(--tsugi-font); color:var(--tsugi-muted); white-space:nowrap; overflow-wrap:normal; word-break:normal; flex:0 0 auto; inline-size:max-content; }
 :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; padding:4px; border-radius:8px; background:transparent; }
@@ -169,7 +171,7 @@
 @media(max-width:760px) {
   :root[data-host='desktop'] { --tsugi-rail-width:58px; --tsugi-rail-control:40px; --tsugi-rail-icon:20px; --tsugi-page-gap:14px; }
   :root[data-host='desktop'] .tsugi-desktop-rail { padding:calc(var(--tsugi-window-strip) + 8px) 5px 8px; gap:6px; }
-  :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-body { padding:3px 2px; gap:8px; scrollbar-width:none; }
+  :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-body { padding:3px 2px; gap:8px; scrollbar-width:none; scrollbar-gutter:auto; }
   :root[data-host='desktop'] .tsugi-desktop-rail > .tsugi-rail-brand { min-height:44px; margin-bottom:0!important; padding:0; align-items:center; }
   :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-signature { justify-content:center; }
   :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-signature .tsugi-brand-wordmark { display:inline-block; width:40px; }
@@ -181,7 +183,8 @@
   :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-label { height:9px; padding:0; font-size:0; overflow:hidden; }
   :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-label:first-child { height:0; padding:0; }
   :root[data-host='desktop'] .tsugi-desktop-rail [data-rail-primary='search'] > :is(span,kbd) { display:none; }
-  :root[data-host='desktop'] .tsugi-desktop-rail :is(.tsugi-rail-local,.tsugi-rail-footer) > button[data-rail-primary='search'] { justify-content:center; padding:0; gap:0; }
+  :root[data-host='desktop'] .tsugi-desktop-rail :is(.tsugi-rail-local,.tsugi-rail-footer) > button[data-rail-primary='search'] { height:40px; min-height:40px; max-height:40px; justify-content:center; padding:0; gap:0; }
+  :root[data-host='desktop'] .tsugi-desktop-rail :is(.tsugi-rail-local,.tsugi-rail-footer) > button[data-rail-primary='search'] > svg { width:20px; height:20px; }
   :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-profile { flex-direction:column; }
   :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-profile > .tsugi-watch-profile-badge { flex:none; justify-content:center; padding:3px 0; min-height:40px; }
   :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-profile .tsugi-watch-avatar { width:32px; height:32px; border-radius:9px; }
@@ -207,9 +210,6 @@
   --tsugi-rail-panel:#110f16;--tsugi-rail-search:#201c27;--tsugi-rail-avatar:#423346;
 }
 @media(min-width:761px) {
-  :root[data-host='desktop'] .tsugi-watch-shared-rail [data-rail-primary='search'] {padding-inline:14px 20px;gap:14px}
-  :root[data-host='desktop'] .tsugi-watch-shared-rail [data-rail-primary='search'] > span {white-space:nowrap;line-height:1.5;min-width:0;overflow:hidden;text-overflow:ellipsis;}
-  :root[data-host='desktop'] .tsugi-watch-shared-rail [data-rail-primary='search'] > svg {width:16px;height:16px;}
   /* Two independent controls; the avatar extends into the unused left
      column, never over the switch action. Retain the reference 54px row. */
   :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-profile {
@@ -232,7 +232,6 @@
   :root[data-host='desktop'] .tsugi-watch-shared-rail [data-ui='watch-hub-navigation'] > .tsugi-rail-label:first-child {padding-block-start:30px;}
 }
 @media(max-width:760px) {
-  :root[data-host='desktop'] .tsugi-desktop-rail :is(.tsugi-rail-local,.tsugi-rail-footer) > button[data-rail-primary='search'] {min-height:40px;}
   :root[data-host='desktop'] .tsugi-desktop-rail > .tsugi-rail-brand {justify-content:center;}
 }
 

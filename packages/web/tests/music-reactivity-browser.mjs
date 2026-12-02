@@ -58,6 +58,32 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
     await state('.oto-player','reactive');
     let settings=await openSettings();
     assert.equal(await settings.getByRole('checkbox',{name:'Reactive seek bar'}).isChecked(),true);
+    // Compare each new mode against its real paused and reduced-motion state.
+    // The local fixture is actual decoded PCM, not a fabricated spectrum.
+    for(const mode of ['columns','rings','terrain']){
+      await settings.getByRole('combobox',{name:'Pixel matrix'}).selectOption(mode);
+      await closeSettings(settings);
+      const canvas=expanded.locator('canvas[data-ui="tsugi-pixel-matrix"][data-mode="'+mode+'"]');
+      await canvas.waitFor();
+      await state('.oto-player','reactive');
+      const signature=()=>canvas.evaluate(node=>node.toDataURL());
+      const waitFrames=()=>page.evaluate(async()=>{for(let i=0;i<5;i++)await new Promise(requestAnimationFrame);});
+      await waitFrames();
+      const active=await signature();
+      await expanded.getByRole('button',{name:'Pause',exact:true}).click();
+      await state('.oto-player','still');await waitFrames();
+      const still=await signature();
+      assert.notEqual(active,still,mode+': real PCM differs from paused matrix');
+      await waitFrames();assert.equal(await signature(),still,mode+': paused matrix stays still');
+      await expanded.getByRole('button',{name:'Play',exact:true}).click();
+      await state('.oto-player','reactive');
+      await page.emulateMedia({reducedMotion:'reduce'});await waitFrames();
+      assert.equal(await signature(),still,mode+': reduced motion uses the same still matrix');
+      await page.emulateMedia({reducedMotion:'no-preference'});await state('.oto-player','reactive');
+      settings=await openSettings();
+      assert.equal(await settings.getByRole('combobox',{name:'Pixel matrix'}).inputValue(),mode);
+    }
+    await settings.getByRole('combobox',{name:'Pixel matrix'}).selectOption('off');
     await settings.getByRole('combobox',{name:'Listening mascot'}).selectOption('builtin');
     await closeSettings(settings);
     const cat=expanded.locator('[data-ui="listening-mascot"][data-mascot="builtin"] svg[data-mascot-art="cat"]');

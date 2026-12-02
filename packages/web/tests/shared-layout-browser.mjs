@@ -5,8 +5,25 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { assertBrushHeadingSpacing } from './brush-headings-browser.mjs';
 
+const primarySearchWidths = new Map();
 export async function assertPrimarySearchLine(search, area) {
   assert.equal(await search.count(), 1, `${area}: one search control`);
+  const geometry=await search.evaluate(node=>{
+    const rect=node.getBoundingClientRect(),style=getComputedStyle(node),icon=node.querySelector(':scope > svg')?.getBoundingClientRect();
+    const rail=node.closest('.tsugi-desktop-rail'),workspace=rail.querySelector('.tsugi-rail-workspace').getBoundingClientRect();
+    return {viewport:innerWidth,rail:rail.getBoundingClientRect().width,width:rect.width,height:rect.height,
+      workspace:workspace.width,radius:style.borderRadius,padding:parseFloat(style.paddingInlineStart),gap:parseFloat(style.gap),
+      iconWidth:icon?.width,iconHeight:icon?.height};
+  });
+  const compact=geometry.viewport<=760;
+  assert.ok(Math.abs(geometry.height-(compact?40:48))<=1&&Math.abs(geometry.width-geometry.workspace)<=1&&
+    geometry.radius==='9px'&&geometry.padding===(compact?0:12)&&geometry.gap===(compact?0:12)&&
+    geometry.iconWidth===(compact?20:16)&&geometry.iconHeight===(compact?20:16),
+    `${area}: shared Search geometry must be exact: ${JSON.stringify(geometry)}`);
+  const key=geometry.viewport+':'+geometry.rail;
+  const previous=primarySearchWidths.get(key);
+  if(previous!==undefined)assert.ok(Math.abs(geometry.width-previous)<=1,`${area}: equivalent rails use the same search width`);
+  else primarySearchWidths.set(key,geometry.width);
   assert.ok(await search.evaluate(node => {
     const label = node.querySelector(':scope > span');
     const hint = node.querySelector(':scope > kbd');
