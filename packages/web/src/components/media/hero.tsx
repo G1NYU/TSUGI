@@ -590,7 +590,7 @@ function useHeroTrailer(item: BaseItemDto | null, fades: boolean) {
   React.useEffect(() => {
     if (!playing) setShown(false);
   }, [playing]);
-  const box = playing && (
+  const box = on && playing && (
     <HeroTrailer
       key={playing.Id}
       item={playing}
@@ -599,7 +599,7 @@ function useHeroTrailer(item: BaseItemDto | null, fades: boolean) {
       onEnded={() => setPlaying(null)}
     />
   );
-  return { box, shown: !!playing && shown };
+  return { box, shown: on && !!playing && shown };
 }
 
 /**

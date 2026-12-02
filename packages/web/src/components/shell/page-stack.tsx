@@ -9,7 +9,7 @@ import {
 import { cn } from '@aiostreams/ui/core/styling';
 import { currentWash } from '@/lib/artwork/background';
 import { pageOpening } from '@/lib/page-open';
-import { PageSearch, PageShown } from '@/lib/page-shown';
+import { PageSearch, PageShown, usePageShown } from '@/lib/page-shown';
 import { PageScroll } from './page-scroll';
 
 export type PageView = (match: {
@@ -140,6 +140,7 @@ export function PageStack({
   className: string;
   covered: boolean;
 }) {
+  const workspaceShown = usePageShown();
   const router = useRouter();
   const location = useRouterState({ select: (s) => s.location });
   const [state, setState] = React.useState<{
@@ -169,7 +170,7 @@ export function PageStack({
       key={entry.id}
       entry={entry}
       open={entry === open}
-      shown={!covered}
+      shown={workspaceShown && !covered}
       backTo={entry === back}
       className={className}
     />

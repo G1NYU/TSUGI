@@ -31,6 +31,7 @@ import { Sidebar, type SidebarItem } from '@aiostreams/ui/shared/sidebar';
 import { cn } from '@aiostreams/ui/core/styling';
 import { useMediaQuery } from '@aiostreams/ui/hooks/media-query';
 import { useSession } from '@/lib/jellyfin/session';
+import { useServerInfo } from '@/lib/jellyfin/server-info';
 import { useDesktopArea } from '@/lib/desktop-area';
 import { TsugiMusicIcon, TsugiReadIcon, TsugiVaultIcon } from '@/components/tsugi-brand';
 import { mediaDestinations } from './media-navigation';
@@ -93,7 +94,7 @@ import { TOP_BAR_HEIGHT, TopTabs } from './nav/top-tabs';
  * The backdrop as one element that never fades with the screens, so a
  * transparent page shows nothing beneath it; the player hides it.
  */
-export function PageBackground({ router }: { router: AnyRouter }) {
+export function PageBackground({ router, serverActive = true }: { router: AnyRouter; serverActive?: boolean }) {
   const [pages] = useSetting(settings.theme.artBackground);
   const [glass] = useSetting(settings.theme.artGlass);
   const [surface] = useSetting(settings.theme.glassSurface);
@@ -101,15 +102,24 @@ export function PageBackground({ router }: { router: AnyRouter }) {
     router,
     select: (s) => s.location.pathname,
   });
-  const shown = pages.includes(artPageOf(pathname));
+  // The server router keeps its last route while another desktop workspace
+  // is open. It must not continue to paint the shared page background there.
+  const shown = serverActive && pages.includes(artPageOf(pathname));
   const playing = !!usePlayback();
-  React.useEffect(() => setWashPaused(playing), [playing]);
-  React.useLayoutEffect(() => setWashVisible(shown), [shown]);
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
+    setWashVisible(shown);
+    setWashPaused(playing || !serverActive);
+  }, [shown, playing, serverActive]);
+  React.useLayoutEffect(() => {
     const root = document.documentElement;
-    if (glass && surface !== 'solid') root.dataset.artGlass = surface;
+    if (serverActive && glass && surface !== 'solid') root.dataset.artGlass = surface;
     else delete root.dataset.artGlass;
-  }, [glass, surface]);
+  }, [serverActive, glass, surface]);
+  React.useLayoutEffect(() => () => {
+    setWashVisible(false);
+    setWashPaused(true);
+    delete document.documentElement.dataset.artGlass;
+  }, []);
   return (
     <div
       aria-hidden
@@ -145,6 +155,7 @@ const WARM_UP_AFTER_MS = 10_000;
 export function WebLayout() {
   const { switchUser, user } = useSession();
   const desktopArea = useDesktopArea();
+  const { stock } = useServerInfo();
   const several = useCanSwitch();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   // From the match the outlet shows, which can trail the location for a render.
@@ -224,10 +235,13 @@ export function WebLayout() {
     iconType: desktopArea ? MovieIcons.list : BiListUl,
     onClick: () => openPlaylists(),
   };
-  const watchItems: SidebarItem[] = desktopArea?.openWatchPane ? [
-    { id: 'anime-hub', name: t`Anime Hub`, iconType: MovieIcons.anime, onClick: () => desktopArea.openWatchPane?.('anime') },
-    { id: 'addon-library', name: t`Addon library`, iconType: MovieIcons.tv, onClick: () => desktopArea.openWatchPane?.('home') },
+  // Switching streaming workspaces is deliberate, not a local content route.
+  const hubItems: SidebarItem[] = desktopArea?.openWatchPane ? [
+    { id: 'streaming-hubs', name: t`Streaming hubs`, iconType: MovieIcons.grid, onClick: () => desktopArea.openWatchPane?.('hubs') },
   ] : [];
+  // The desktop AIOStreams hub uses its configured Home/Search catalogues.
+  // Keep the genuine Discover route for stock Jellyfin and other clients.
+  const showDiscover = !desktopArea?.openWatchPane || stock;
   const items: SidebarItem[] = [
     {
       id: 'home',
@@ -240,14 +254,14 @@ export function WebLayout() {
     ...(desktopArea ? mediaDestinations(desktopArea).filter(({ id }) => id !== 'video').map(({ id, label, open }) => ({
       id, name: label, iconType: id === 'music' ? TsugiMusicIcon : id === 'vault' ? TsugiVaultIcon : TsugiReadIcon, isCurrent: false, onClick: open,
     })) : []),
-    {
+    ...(showDiscover ? [{
       id: 'discover',
       name: t`Discover`,
       iconType: desktopArea ? MovieIcons.discover : BiCompass,
       isCurrent:
         pathname.startsWith('/discover') || pathname.startsWith('/library'),
       onClick: () => navigate(to.discover()),
-    },
+    }] : []),
     {
       id: 'search',
       name: t`Search`,
@@ -262,11 +276,11 @@ export function WebLayout() {
       isCurrent: pathname.startsWith('/favourites'),
       onClick: () => navigate(to.favourites()),
     },
-    ...watchItems,
     ...(live ? [live] : []),
     calendar,
     activity,
     playlists,
+    ...hubItems,
     together,
     ...(downloads ? [downloads] : []),
   ];
@@ -289,11 +303,12 @@ export function WebLayout() {
     iconType: desktopArea ? MovieIcons.switch : BiTransferAlt,
     onClick: switchUser,
   };
-  const exploreIds = new Set(['home','discover','anime-hub','addon-library','live','calendar']);
+  const exploreIds = new Set(['home','discover','live','calendar']);
+  const workspaceToolIds = new Set(['streaming-hubs','party']);
   const renderRailItem = (item: SidebarItem) => {
     const Icon = item.iconType;
     const search = item.id === 'search';
-    const referenceGlyphs:Record<string,RailGlyphName>={home:'home',discover:'discover',search:'search',favourites:'heart','anime-hub':'anime','addon-library':'tv',settings:'settings',calendar:'calendar',history:'history',live:'tv',queue:'list'};
+    const referenceGlyphs:Record<string,RailGlyphName>={home:'home',discover:'discover',search:'search',favourites:'heart','streaming-hubs':'grid',settings:'settings',calendar:'calendar',history:'history',live:'tv',queue:'list'};
     const glyph=item.id?referenceGlyphs[item.id]:undefined;
     return <button type="button" key={item.id??item.name} data-name={item.id}
       data-rail-primary={search?'search':undefined} aria-keyshortcuts={search?'Control+k Meta+k':undefined}
@@ -357,7 +372,7 @@ export function WebLayout() {
                     open={named}
                   />
                 ) : desktopArea && nav === 'sidebar' ? (
-                  <TsugiRail area="video" workspaceSettings={{ label: t`Open workspace settings`, open: () => navigate(to.settings()) }} className="tsugi-server-rail" utilities={<><nav className="tsugi-rail-local" aria-label={t`Movie tools`}>{movieItems.filter(item=>item.id==='party').map(renderRailItem)}{renderRailItem(settingsItem)}</nav><HistoryButtons/></>} footer={
+                  <TsugiRail area="video" workspaceSettings={{ label: t`Open workspace settings`, open: () => navigate(to.settings()) }} className="tsugi-server-rail" utilities={<><nav className="tsugi-rail-local" aria-label={t`Movie tools`}>{movieItems.filter(item=>workspaceToolIds.has(item.id??'')).map(renderRailItem)}{renderRailItem(settingsItem)}</nav><HistoryButtons/></>} footer={
                     <button type="button" data-name="account" aria-label={you.name} title={you.name} onClick={you.onClick}>
                       <YouIcon /><span className="min-w-0 truncate">{user.Name ?? you.name}</span>
                     </button>
@@ -367,7 +382,7 @@ export function WebLayout() {
                       <span className="tsugi-rail-label"><Trans>Explore</Trans></span>
                       {movieItems.filter(item=>exploreIds.has(item.id??'')).map(renderRailItem)}
                       <span className="tsugi-rail-label"><Trans>Your library</Trans></span>
-                      {movieItems.filter(item=>item.id!=='search'&&item.id!=='party'&&!exploreIds.has(item.id??'')).map(renderRailItem)}
+                      {movieItems.filter(item=>item.id!=='search'&&!workspaceToolIds.has(item.id??'')&&!exploreIds.has(item.id??'')).map(renderRailItem)}
                     </nav>
                   </TsugiRail>
                 ) : (
@@ -471,7 +486,7 @@ export function WebLayout() {
             <MobileNav
               items={items}
               places={[
-                ...watchItems,
+                ...hubItems,
                 ...(live ? [live] : []),
                 ...(downloads ? [downloads] : []),
                 activity,

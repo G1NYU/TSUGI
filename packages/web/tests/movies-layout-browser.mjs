@@ -12,6 +12,8 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
   const failures = [];
   const unexpected = new Set();
   const requests = new Set();
+  let washFixture = false;
+  const washPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHElEQVR4nGOU04hiYWAgBbEyM5ACRjWMahg6GgCzOAGS0Fm3NwAAAABJRU5ErkJggg==', 'base64');
   page.on('pageerror', error => failures.push(error.message));
   const basePath = '/__tsugi_movies_layout';
   const base = origin + basePath;
@@ -23,6 +25,7 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     ProductionYear: 2024, RunTimeTicks: 54_000_000_000, CommunityRating: 8.1,
     Overview: 'An original story follows a small expedition along a remote coast, where an unexpected discovery changes the journey home.',
     Genres: ['Adventure'], People: [], Studios: [], MediaSources: [],
+    RemoteTrailers: [{Name:'Fixture trailer',Url:'https://fixture.googlevideo.com/trailer.mp4'}],
     ImageTags: { Primary: 'original-poster' }, BackdropImageTags: ['original-backdrop'],
     UserData: { Played: false, PlayCount: 0, IsFavorite: false },
   }));
@@ -43,7 +46,7 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     assert.ok(dimensions.scroll <= dimensions.width + 1, `${label}: no horizontal document overflow (${JSON.stringify(dimensions)})`);
   };
   try {
-    await page.addInitScript({content:`(${installDesktopFixture.toString()})();(${installStremioFixture.toString()})(false);`});
+    await page.addInitScript({content:`(${installDesktopFixture.toString()})();(${installStremioFixture.toString()})(false);if(window.top===window)window.aiostreamsApp.miniPlayer=true;`});
     await page.addInitScript(({ base, userId }) => {
       const put = (key, value) => localStorage.setItem(key, JSON.stringify(value));
       put('aiostreams-web-servers', [{ base, name: 'Original movie server', logo: null, lastUsed: 1 }]);
@@ -66,16 +69,22 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
       requests.add(path);
       if (/^\/Items\/original-movie-\d+\/Images\//.test(path)) {
         const i = Number(path.match(/movie-(\d+)/)[1]) - 1;
+        if (washFixture) return route.fulfill({ contentType: 'image/png', body: washPng });
         return route.fulfill({ contentType: 'image/svg+xml', body: originalArt(path.includes('/Primary'), i) });
       }
       let json;
       if (path === '/Users/Me') json = user;
       else if (path === '/System/Info/Public') json = { ServerName: 'Original movie server', Id: 'original-fixture-server', aiostreams: { features: {} } };
       else if (path === '/UserViews') json = nodes(libraries);
-      else if (path === '/Items') json = nodes(url.searchParams.has('Ids') ? movies.filter(movie => movie.Id === url.searchParams.get('Ids')) : movies);
+      else if (path === '/Items') {
+        const items = url.searchParams.has('Ids') ? movies.filter(movie => movie.Id === url.searchParams.get('Ids')) : movies;
+        // A distinct artwork tag keeps the PNG wash fixture independent of
+        // earlier cached SVG layout art.
+        json = nodes(washFixture ? items.map(movie => ({ ...movie, ImageTags:{Primary:'wash-poster'}, BackdropImageTags:['wash-backdrop'] })) : items);
+      }
       else if (['/UserItems/Resume', '/Shows/NextUp', '/Shows/Upcoming', '/Genres'].includes(path) || path.endsWith('/Similar')) json = nodes([]);
       else if (path === '/Sessions') json = [];
-      else if (path.startsWith('/DisplayPreferences/')) json = { CustomPrefs: {} };
+      else if (path.startsWith('/DisplayPreferences/')) json = { CustomPrefs: washFixture ? {saved:'1',artBackground:'1',heroSeconds:'30'} : {} };
       else if (path === '/Sessions/Capabilities/Full' || path === '/Users/Configuration') return route.fulfill({ status: 204 });
       else {
         unexpected.add(`${route.request().method()} ${path}`);
@@ -95,9 +104,11 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     assert.equal(await sharedRail.count(),1,'connected Movies uses the same desktop rail as other worlds');
     await assertPrimarySearchLine(sharedRail.locator('[data-rail-primary="search"]'), 'Connected Movies');
     const menuNames = await sharedRail.locator('.tsugi-rail-local > button').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-name')));
-    assert.deepEqual(menuNames.slice(0, 4), ['search', 'home', 'discover', 'anime-hub'], 'Search precedes the grouped movie destinations');
+    assert.deepEqual(menuNames.slice(0, 2), ['search', 'home'], 'Search precedes the local movie destinations');
+    assert.ok(menuNames.includes('calendar') && menuNames.includes('streaming-hubs'));
+    assert.ok(!menuNames.some(name => ['discover','anime-hub','addon-library'].includes(name)), 'AIOStreams does not present standalone destinations as local navigation');
     assert.ok(!menuNames.some(name => ['music', 'read', 'vault', 'all-media'].includes(name)), 'Other media use the shared media switch, not duplicate local routes');
-    for(const id of ['home','discover','search','favourites','anime-hub','addon-library','settings']) {
+    for(const id of ['home','search','favourites','calendar','streaming-hubs','settings']) {
       const glyph=sidebar().locator(`[data-name="${id}"] [data-rail-glyph]`);
       assert.equal(await glyph.count(),1,`${id} has the reference outline vector glyph`);
       assert.equal(await glyph.getAttribute('fill'),'none');assert.equal(await glyph.getAttribute('stroke'),'currentColor');
@@ -233,12 +244,68 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     console.log('PASS: the shared sidebar preserves short-window account access and keyboard media switching.');
 
     await page.setViewportSize({width:1600,height:1000});
-    for(const [id,pane] of [['anime-hub','anime'],['addon-library','home']]){
-      await sidebar().locator(`[data-name="${id}"]`).click();
+    washFixture = true;
+    const assertServerPreviewCleared = async (stops) => {
+      await page.waitForFunction(previousStops => {
+        const root = document.documentElement;
+        const background = document.querySelector('[data-ui="page-background"]');
+        const wash = background?.querySelector('[data-ui="art-wash"]');
+        const calls = window.__stremioFixture.mediaCalls;
+        return !document.querySelector('.tsugi-video-shell,[data-ui="item-trailer"],[data-ui="hero-trailer"]') &&
+          !root.hasAttribute('data-art-wash') && !root.hasAttribute('data-art-glass') && !root.hasAttribute('data-video-hole') &&
+          !!background && !background.style.getPropertyValue('mask-image') && !background.style.getPropertyValue('-webkit-mask-image') &&
+          (!wash || getComputedStyle(wash).display === 'none') &&
+          calls.filter(m => m.type === 'player-stop').length > previousStops &&
+          calls.filter(m => m.type === 'player-frame').at(-1)?.frame === null;
+      }, stops);
+    };
+    for(const [destination,pane,spot] of [['anime','anime','item'],['standalone','home','hero']]){
+      // Both settings layers deliberately allow the wash, so changing only the
+      // router path or loading the standalone preferences cannot pass the test.
+      await page.evaluate(({userId,spot})=>{
+        const put=(key,value)=>localStorage.setItem(key,JSON.stringify(value));
+        put('aiostreams-web-prefs:'+userId,{artBackground:'1',heroSeconds:'30'});
+        put('tsugi-watch-display-prefs-v1',{artBackground:'1'});
+        put('aiostreams-web-theme-art-glass',true);
+        put('aiostreams-web-interface-trailers-hero',spot==='hero');
+        put('aiostreams-web-interface-trailers-item',spot==='item');
+        put('aiostreams-web-interface-trailers-cards',false);
+      },{userId,spot});
+      await page.emulateMedia({reducedMotion:'no-preference'});
+      await page.reload();
+      await sidebar().locator('[data-name="home"]').click();
+      await home().locator('[data-slide="0"][data-details] [data-ui="hero-title"]').waitFor();
+      if(spot==='item'){
+        await home().locator('[data-slide="0"][data-details] [data-ui="hero-action"][data-name="info"]').click();
+        await page.locator('[data-ui="item-page"] [data-ui="item-title"]').waitFor();
+        await page.mouse.move(1590,5);
+      }else{
+        await home().locator('[data-ui="hero-dot"]').first().click();
+      }
+      // Wait for the real painted wash and the native trailer's cutout, not
+      // simply for the idle timer or a placeholder trailer element.
+      await page.waitForFunction(spot=>{
+        const root=document.documentElement;
+        const wash=document.querySelector('[data-ui="page-background"] [data-ui="art-wash"]');
+        const background=document.querySelector('[data-ui="page-background"]');
+        return !!document.querySelector('[data-ui="'+spot+'-trailer"]') &&
+          root.hasAttribute('data-art-wash') && root.hasAttribute('data-art-glass') && root.hasAttribute('data-video-hole') &&
+          !!background?.style.getPropertyValue('mask-image') &&
+          !!wash && getComputedStyle(wash).display!=='none' && [...wash.querySelectorAll('canvas')].some(canvas=>getComputedStyle(canvas).visibility==='visible') &&
+          window.__stremioFixture.mediaCalls.some(m=>m.type==='player-load'&&m.url==='https://fixture.googlevideo.com/trailer.mp4');
+      },spot);
+      const stops=await page.evaluate(()=>window.__stremioFixture.mediaCalls.filter(m=>m.type==='player-stop').length);
+      await sidebar().locator('[data-name="streaming-hubs"]').click();
       const watch=page.locator('[data-page="direct-watch"]');
-      // Only the first entry needs profile selection. Subsequent entries and
-      // restarts retain the native-confirmed profile and chosen destination.
-      if(id==='anime-hub')await watch.locator('[data-ui="watch-profile-picker"]').getByRole('button',{name:'Default 0 addons',exact:true}).click();
+      await watch.waitFor();
+      // Only the first entry needs profile selection; the destination is
+      // chosen explicitly from the shared streaming hubs screen.
+      if(destination==='anime')await watch.locator('[data-ui="watch-profile-picker"]').getByRole('button',{name:'Default 0 addons',exact:true}).click();
+      const chooser=watch.locator('[data-ui="watch-hub-picker"]');
+      await chooser.waitFor();
+      await assertServerPreviewCleared(stops);
+      await chooser.locator(`[data-watch-destination="${destination}"]`).click();
+      await chooser.getByRole('button',{name:'Continue',exact:true}).click();
       const assertWatchDestination=async()=>{
         await watch.locator(`[data-watch-pane="${pane}"]`).waitFor();
         await watch.locator('[data-ui="watch-profile-badge"]').waitFor();
@@ -248,6 +315,8 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
         await page.waitForFunction(expected=>localStorage.getItem('tsugi-streaming-destination-v1')===JSON.stringify(expected)&&localStorage.getItem('tsugi-remembered-watch-profile-v1')==='1',pane);
       };
       await assertWatchDestination();
+      await assertServerPreviewCleared(stops);
+      if(screenshotDir)await capture('movies-hub-switch-'+spot+'-clean');
       await page.reload();
       await assertWatchDestination();
       assert.ok(await page.evaluate(()=>window.__stremioFixture.calls.some(a=>a.kind==='profile-request'&&a.action.kind==='watch-setup-status')),'restored Watch destination still verifies native setup');
@@ -257,6 +326,12 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
       await watch.locator('[data-ui="watch-hub-picker"] [data-watch-destination="aio"]').click();
       await watch.locator('[data-ui="watch-hub-picker"]').getByRole('button',{name:'Continue',exact:true}).click();
       await visibleShell().waitFor();
+      await page.waitForFunction(()=>{
+        const wash=document.querySelector('[data-ui="page-background"] [data-ui="art-wash"]');
+        return document.documentElement.hasAttribute('data-art-wash') && !!wash &&
+          getComputedStyle(wash).display!=='none' && [...wash.querySelectorAll('canvas')].some(canvas=>getComputedStyle(canvas).visibility==='visible');
+      });
+      await page.emulateMedia({reducedMotion:'reduce'});
       await sidebar().locator('[data-name="settings"]').click();
       await settingsPage().locator('[data-ui="settings-layout"]').waitFor();
       await page.waitForFunction(()=>localStorage.getItem('tsugi-streaming-destination-v1')==='"server"');
@@ -266,7 +341,7 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     }
     console.log('PASS: Anime, standalone Watch and connected server choices survive restart; confirmed Watch profile is retained.');
     for(const id of ['stremio-import','nuvio-import']) assert.equal(await sidebar().locator(`[data-name="${id}"]`).count(),0);
-    console.log('PASS: Movies content shortcuts enter the Anime and standalone hubs; imports are absent from navigation.');
+    console.log('PASS: AIOStreams uses an explicit hub chooser; native hero/title previews and their artwork wash are cleared across hub switches, and the server wash returns only in its own workspace.');
     await page.setViewportSize({ width: 700, height: 820 });
     await page.locator('[data-ui="mobile-nav"]:visible').waitFor();
     await noHorizontalOverflow('Narrow Movies settings');
@@ -276,8 +351,8 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     await page.locator('[data-ui="mobile-nav"] button[aria-label="Account"]').click();
     const account = page.locator('[data-ui="account-menu"]');
     await account.waitFor();
-    for (const id of ['music', 'read', 'vault', 'all-media', 'anime-hub', 'addon-library']) assert.equal(await account.locator(`[data-name="${id}"]`).count(), 1, `Narrow Movies menu keeps ${id} accessible`);
-    for(const id of ['stremio-import','nuvio-import']) assert.equal(await account.locator(`[data-name="${id}"]`).count(),0);
+    for (const id of ['music', 'read', 'vault', 'all-media', 'streaming-hubs']) assert.equal(await account.locator(`[data-name="${id}"]`).count(), 1, `Narrow Movies menu keeps ${id} accessible`);
+    for(const id of ['discover','anime-hub','addon-library','stremio-import','nuvio-import']) assert.equal(await account.locator(`[data-name="${id}"]`).count(),0);
     await account.locator('[data-name="music"]').click();
     await page.locator('.tsugi-music-root:visible').waitFor();
     console.log('PASS: narrow Movies navigation retains all media destinations and opens Music.');

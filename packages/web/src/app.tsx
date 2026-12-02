@@ -1,5 +1,5 @@
 import React from 'react';
-import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { AnimatePresence, MotionConfig, motion, useIsPresent } from 'motion/react';
 import { RouterProvider } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { t } from '@lingui/core/macro';
@@ -19,6 +19,7 @@ import { pickerServers, usePickerProfiles } from './lib/profiles';
 import { webRouter } from './router';
 import { SignInScreen, Unreachable, UserPicker } from './app/sign-in/page';
 import { PageBackground } from './components/shell/layout';
+import { PageShown } from './lib/page-shown';
 import { apiBase, JellyfinClient } from './lib/jellyfin/client';
 import { navigate, to } from './lib/paths';
 import {
@@ -100,7 +101,7 @@ export default function JellyfinWebApp() {
             offset={{ top: 'calc(24px + env(safe-area-inset-top))' }}
             mobileOffset={{ top: 'calc(16px + env(safe-area-inset-top))' }}
           />
-          <PageBackground router={webRouter} />
+          {!__STANDALONE__ && <PageBackground router={webRouter} />}
           <ThemeStyles />
           <InputSetup router={webRouter} />
           {shellHost() && <ShellSetup />}
@@ -152,10 +153,18 @@ function Standalone(){
   const requiresSetup=currentHost().name==='desktop'&&appBridge()?.stremioAddons===true;
   const [ready,setReady]=React.useState(!requiresSetup);
   if(requiresSetup&&!ready)return <ServerInfoProvider value={NO_SERVER_INFO}>
+    <PageBackground router={webRouter} serverActive={false}/>
     <GlobalAppearance/><WatchSetupGate onReady={()=>setReady(true)}/><SplashEnd/>
   </ServerInfoProvider>;
   return <StandaloneContent/>;
 }
+/** Exiting motion trees remain mounted until their fade completes. Do not
+ * let a retained workspace start or retain page-owned native previews. */
+function WorkspacePresence({ children }: { children: React.ReactNode }) {
+  const present = useIsPresent();
+  return <PageShown.Provider value={present}>{children}</PageShown.Provider>;
+}
+
 function StandaloneContent() {
   const queryClient = useQueryClient();
   const [base, setBase] = React.useState(currentServer);
@@ -328,6 +337,7 @@ function StandaloneContent() {
   return (
     <DesktopAreaContext.Provider value={desktop ? areaActions : null}>
       <>
+      <PageBackground router={webRouter} serverActive={!desktop || (area === 'video' && !!base && !picking)} />
       {desktop && <><RichPresenceSession /><GlobalAppearance /><GlobalSettingsDialog open={globalSettings} onClose={() => setGlobalSettings(false)} hasReadSection={reading || books} /></>}
       {desktop && area === 'video' && (!base || picking) && <MediaNavigation area="video" className="tsugi-entry-media-nav" />}
       <AnimatePresence mode="wait">
@@ -338,6 +348,7 @@ function StandaloneContent() {
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18 }}
         >
+          <WorkspacePresence>
           {desktop && area === 'welcome' ? (
             <ServerInfoProvider value={NO_SERVER_INFO}>
               <DesktopLandingPage openVideo={openVideo} openWatch={appBridge()?.stremioAddons?openMovies:undefined} openMusic={openMusic} openRead={reading || books ? openRead : undefined} openVault={openVault} />
@@ -375,6 +386,7 @@ function StandaloneContent() {
               <SplashEnd />
             </ServerInfoProvider>
           )}
+          </WorkspacePresence>
         </motion.div>
       </AnimatePresence>
       {desktop && reading && readerReady && (area === 'read' || (readVisited && (area === 'music' || area === 'welcome' || area === 'vault'))) && (

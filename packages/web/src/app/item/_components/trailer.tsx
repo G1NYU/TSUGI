@@ -42,7 +42,8 @@ export function useItemTrailer(item: BaseItemDto | undefined) {
   const on = useTrailersOn('item');
   const has = !!item && trailersOf(item).length > 0;
   const [playing, setPlaying] = React.useState(false);
-  const [shown, setShown] = React.useState(false);
+  const [pictureShown, setShown] = React.useState(false);
+  const shown = on && playing && pictureShown;
   const [name, setName] = React.useState('');
   const [full, setFull] = React.useState(false);
   const [spot, setSpot] = React.useState<HTMLDivElement | null>(null);
@@ -156,7 +157,7 @@ export function useItemTrailer(item: BaseItemDto | undefined) {
     () => ({ shown, openFull }),
     [shown, openFull]
   );
-  const preview = playing && item && (
+  const preview = on && playing && item && (
     <>
       {createPortal(
         <div
