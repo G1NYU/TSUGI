@@ -78,6 +78,7 @@ export function MusicLibrary({
     try{if(await onRemoveVaultAudio(removeAudio.id))setRemoveAudio(null);else setRemoveError(true);}
     catch{setRemoveError(true);}finally{setBusy(false);}
   }
+  const importDialog = React.useRef<HTMLDialogElement>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const localInputRef = React.useRef<HTMLInputElement>(null);
   const current = playlists.find((list) => list.id === selected);
@@ -206,16 +207,14 @@ export function MusicLibrary({
   const navItems=[{id:'overview',label:t`Overview`,icon:BrushMusicLibrary,count:undefined},{id:'local',label:t`Local music`,icon:FiDisc,count:allLocal.length},{id:'songs',label:t`Songs`,icon:BrushMusicLibrary,count:allLocal.length+saved.filter(track=>!isLocalTrack(track)).length},{id:'albums',label:t`Albums`,icon:FiDisc,count:undefined},{id:'artists',label:t`Artists`,icon:FiList,count:undefined},{id:'recent',label:t`Recently played`,icon:FiClock,count:recent.length}];
   return <section data-ui="tsugi-library" className="tsugi-library tsugi-collection tsugi-library-v2 tsugi-music-hub">
     <header className="tsugi-collection-header">
-      <div><p className="tsugi-vault-overline"><Trans>Your music, always with you</Trans></p><h1><Trans>Library</Trans></h1></div>
+      <div><h1><Trans>Library</Trans></h1></div>
       {navigation}
       <div className="tsugi-collection-actions">
         <button type="button" className="tsugi-collection-primary" onClick={()=>localInputRef.current?.click()}><FiFolderPlus aria-hidden/><Trans>Open local audio</Trans></button>
-        <button type="button" className="tsugi-read-action" onClick={()=>inputRef.current?.click()} disabled={busy}><FiFilePlus aria-hidden/><Trans>Import playlist</Trans></button>
+        <button type="button" className="tsugi-read-action" onClick={()=>{if(importDialog.current&&!importDialog.current.open)importDialog.current.showModal();}} disabled={busy}><FiFilePlus aria-hidden/><Trans>Import playlist</Trans></button>
       </div>
       <input ref={localInputRef} type="file" multiple accept="audio/*,.mp3,.m4a,.flac,.wav,.ogg" aria-label={t`Open local audio`} className="sr-only" onChange={event=>{const files=Array.from(event.target.files??[]);event.target.value='';onImportLocal(files);}}/>
-      <input ref={inputRef} type="file" className="sr-only" accept=".json,.csv,.m3u,.m3u8,application/json,text/csv,audio/x-mpegurl" aria-label={t`Import playlist`} onChange={event=>void importFile(event)}/>
     </header>
-    <p className="text-xs text-[--tsugi-muted]"><Trans>Import TSUGI JSON, M3U, Spotify Playlist JSON or playlist CSV and converted JSON. Music metadata only.</Trans></p>
     {error&&<p role="alert" className="text-sm text-amber-200">{error}</p>}{notice&&<p role="status" className="text-sm text-[--tsugi-muted]">{notice}</p>}
     <nav className="oto-library-tabs" aria-label={t`Music collection`}>{navItems.map(item=><button type="button" key={item.id} aria-current={selected===item.id?'page':undefined} onClick={()=>choose(item.id)}><item.icon aria-hidden/><span>{item.label}</span>{item.count!==undefined&&<small>{item.count}</small>}</button>)}</nav>
     <div className="tsugi-library-shell">
@@ -247,6 +246,15 @@ export function MusicLibrary({
       </div>
       <aside className="tsugi-dashboard-right tsugi-hub-inspector"><section className="tsugi-dashboard-panel"><h3><Trans>Collection details</Trans></h3><dl className="tsugi-hub-details"><div><dt><Trans>Collection</Trans></dt><dd>{current?.name||group||(localView?t`Local music`:songsView?t`Songs`:visibleRecent?t`Recently played`:t`Library`)}</dd></div><div><dt><Trans>Tracks</Trans></dt><dd>{overview?allLocal.length+saved.length:visibleRecent?recentRows.length:rows.length}</dd></div><div><dt><Trans>Duration</Trans></dt><dd>{rows.length&&rows.every(track=>typeof track.duration==='number')?Math.round(rows.reduce((sum,track)=>sum+(track.duration||0),0)/60)+' min':'—'}</dd></div></dl></section><section className="tsugi-dashboard-panel"><h3><Trans>Your music sources</Trans></h3><div className="tsugi-dashboard-service"><span><Trans>Local files</Trans></span><small>{allLocal.length} <Trans>tracks</Trans></small></div>{sources.map(source=><div className="tsugi-dashboard-service" key={source.id}><span>{source.name}</span><small><Trans>Configured</Trans></small></div>)}{onManageSources&&<button type="button" className="tsugi-read-action tsugi-hub-add-source" onClick={onManageSources}><BrushPlug aria-hidden/><Trans>Manage music sources</Trans></button>}<div className="oto-library-links">{onDiscover&&<button type="button" className="tsugi-read-action" onClick={onDiscover}><BrushCompass aria-hidden/><Trans>Explore music</Trans></button>}{onSearch&&<button type="button" className="tsugi-read-action" onClick={onSearch}><FiSearch aria-hidden/><Trans>Search sources</Trans></button>}</div></section></aside>
     </div>
+    <dialog ref={importDialog} className="tsugi-global-settings" aria-label={t`Import playlist`}>
+      <header><h2><Trans>Import playlist</Trans></h2></header>
+      <p className="text-sm text-[--tsugi-muted]"><Trans>Import TSUGI JSON, M3U, Spotify Playlist JSON or playlist CSV and converted JSON. Music metadata only.</Trans></p>
+      <input ref={inputRef} type="file" className="sr-only" accept=".json,.csv,.m3u,.m3u8,application/json,text/csv,audio/x-mpegurl" aria-label={t`Import playlist`} onChange={event=>{if(event.target.files?.length)importDialog.current?.close();void importFile(event);}}/>
+      <div className="tsugi-collection-actions">
+        <button type="button" className="tsugi-read-action" onClick={()=>importDialog.current?.close()}><Trans>Cancel</Trans></button>
+        <button type="button" className="tsugi-collection-primary" disabled={busy} onClick={()=>inputRef.current?.click()}><FiFilePlus aria-hidden/><Trans>Choose playlist file</Trans></button>
+      </div>
+    </dialog>
     <dialog ref={removalDialog} className="tsugi-global-settings" aria-label={t`Remove saved audio copy`} onCancel={event=>{event.preventDefault();if(!busy)setRemoveAudio(null);}}>
       {removeAudio&&<><header><h2><Trans>Remove saved audio copy?</Trans></h2></header>
         <p className="break-words">{removeAudio.title}</p><p><Trans>This removes only Music's saved copy. The original Vault download stays in place.</Trans></p>

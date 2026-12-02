@@ -1,0 +1,63 @@
+name: S27 Music Library and Lyrics Evaluation
+
+on:
+  push:
+    branches: [research/s27-native-music-transport]
+    paths:
+      - '.github/workflows/tsugi-music-library-evaluation.yml'
+      - 'packages/web/src/app/music/**'
+      - 'packages/web/src/lib/music/**'
+      - 'packages/web/tests/music*'
+      - 'packages/web/tests/reader-browser-smoke.mjs'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tsugi-s27-music-ui-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  music-web:
+    if: github.ref == 'refs/heads/research/s27-native-music-transport'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - run: pnpm -F @aiostreams/web typecheck
+      - run: pnpm -F @aiostreams/web lint
+      - name: Music unit regression tests
+        run: pnpm exec vitest run packages/web/tests/eclipse.test.ts packages/web/tests/music-connections.test.ts packages/web/tests/player-template.test.ts packages/web/tests/player-layout.test.ts packages/web/tests/music-feature-pack.test.ts packages/web/tests/music-lyrics.test.ts packages/web/tests/music-history.test.ts packages/web/tests/eclipse-appearance.test.ts packages/web/tests/music-library.test.ts packages/web/tests/audio-profiles.test.ts packages/web/tests/music-reactivity.test.ts packages/web/tests/youtube-session.test.ts
+      - name: Build standalone web
+        run: pnpm -F @aiostreams/web build:standalone
+      - name: Integrated browser smoke with existing fixtures
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tsugi-reader-browser" --no-audit --no-fund --no-save playwright@1.58.2
+          "$RUNNER_TEMP/tsugi-reader-browser/node_modules/.bin/playwright" install chromium
+          pnpm -F @aiostreams/web i18n:extract
+          pnpm -F @aiostreams/web dev:standalone --host 127.0.0.1 --port 4179 > "$RUNNER_TEMP/tsugi-reader-dev.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/tsugi-reader-browser/node_modules/playwright/index.mjs"
+          export TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/tsugi-design-screenshots"
+          if ! node packages/web/tests/reader-browser-smoke.mjs; then
+            tail -80 "$RUNNER_TEMP/tsugi-reader-dev.log"
+            exit 1
+          fi
+      - name: Upload synthetic UI previews
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tsugi-music-library-previews
+          path: ${{ runner.temp }}/tsugi-design-screenshots/*.png
+          if-no-files-found: ignore
+          retention-days: 7

@@ -437,12 +437,26 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     // The test provider exposes only two music tracks; a podcast is skipped.
     await music.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Local music',exact:true}).click();
     const spotifyLibrary=music.locator('[data-ui="tsugi-library"]');
+    const importButton=spotifyLibrary.getByRole('button',{name:'Import playlist',exact:true});
+    const importDialog=spotifyLibrary.getByRole('dialog',{name:'Import playlist',exact:true});
+    assert.equal(await spotifyLibrary.getByText('Your music, always with you',{exact:true}).count(),0,'Library header has no promotional overline');
+    assert.equal(await spotifyLibrary.getByText('Import TSUGI JSON, M3U',{exact:false}).isVisible(),false,'import formats stay out of the main Library');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-library-header.png'),animations:'disabled'});
+    await importButton.click();
+    await importDialog.waitFor();
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-library-import.png'),animations:'disabled'});
+    assert.equal(await importDialog.getByText('Import TSUGI JSON, M3U',{exact:false}).isVisible(),true);
+    await importDialog.getByRole('button',{name:'Cancel',exact:true}).click();
+    await importDialog.waitFor({state:'hidden'});
+    await importButton.click();
+    await importDialog.waitFor();
     const song=(id,title)=>({track:{trackUri:'spotify:track:'+id,trackName:title,artistName:'Tsugi',albumName:'Fixture'}});
     await spotifyLibrary.locator('input[aria-label="Import playlist"]').setInputFiles({
       name:'Playlist1.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({playlists:[{name:'Spotify fixture',items:[
         song('0123456789ABCDEFGHIJKL','CORS audio fixture'),{episode:{name:'Podcast'}},song('ABCDEFGHIJKL0123456789','Direct audio fixture')
       ]}]}))
     });
+    await importDialog.waitFor({state:'hidden'});
     await spotifyLibrary.getByText('Imported 1 Spotify playlists. Skipped 1 unsupported entries.',{exact:false}).waitFor();
     assert.deepEqual(await spotifyLibrary.locator('.tsugi-collection-row .tsugi-collection-title strong').allTextContents(),['CORS audio fixture','Direct audio fixture']);
     assert.equal(await spotifyLibrary.getByRole('link',{name:'Open original track on Spotify'}).first().getAttribute('href'),'https://open.spotify.com/track/0123456789ABCDEFGHIJKL');
