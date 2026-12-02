@@ -390,7 +390,7 @@ fn music_search_body(value: &str) -> Result<Value, &'static str> {
 
 // Same public anonymous watch-queue request as the existing WEB_REMIX
 // metadata client. No account data or arbitrary playlist ID is accepted.
-fn music_radio_body(video_id: &str) -> Value {
+pub(crate) fn music_radio_body(video_id: &str) -> Value {
     json!({
         "videoId": video_id,
         "playlistId": format!("RDAMVM{video_id}"),
@@ -401,7 +401,7 @@ fn music_radio_body(video_id: &str) -> Value {
     })
 }
 
-fn music_video_id(id: &str) -> bool {
+pub(crate) fn music_video_id(id: &str) -> bool {
     id.len() == 11 && music_id_chars(id)
 }
 
@@ -410,7 +410,7 @@ fn music_id_chars(id: &str) -> bool {
         .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
-fn music_browse_id(id: &str) -> bool {
+pub(crate) fn music_browse_id(id: &str) -> bool {
     id.len() <= 180
         && music_id_chars(id)
         && ["MPRE", "UC", "VL", "MPLA", "OLAK5uy_"]
@@ -421,8 +421,28 @@ fn music_browse_id(id: &str) -> bool {
 fn music_metadata(
     agent: &ureq::Agent,
     operation: &str,
+    body: Value,
+) -> Result<Value, &'static str> {
+    let data = music_metadata_response(agent, operation, body)?;
+    if data["contents"].is_null() && data["header"].is_null() {
+        return Err("YouTube Music returned no accessible results.");
+    }
+    Ok(json!({
+        "contents": data["contents"],
+        "header": data["header"],
+    }))
+}
+
+// The caller selects only the fixed public browse/next/search operations.
+// Pagination keeps continuation capabilities in the native process.
+pub(crate) fn music_metadata_response(
+    agent: &ureq::Agent,
+    operation: &str,
     mut body: Value,
 ) -> Result<Value, &'static str> {
+    if !matches!(operation, "browse" | "next" | "search") {
+        return Err("Invalid YouTube Music metadata operation.");
+    }
     body["context"] = json!({
         "client": {
             "clientName": "WEB_REMIX",
@@ -448,14 +468,7 @@ fn music_metadata(
     if text.len() > 4 * 1024 * 1024 {
         return Err("YouTube Music returned too much data.");
     }
-    let data: Value = serde_json::from_str(&text).map_err(|_| "Invalid YouTube Music response.")?;
-    if data["contents"].is_null() && data["header"].is_null() {
-        return Err("YouTube Music returned no accessible results.");
-    }
-    Ok(json!({
-        "contents": data["contents"],
-        "header": data["header"],
-    }))
+    serde_json::from_str(&text).map_err(|_| "Invalid YouTube Music response.")
 }
 
 fn direct_music_audio(streaming: &Value) -> Option<Value> {

@@ -31,6 +31,7 @@ pub mod sound;
 pub mod thumbnails;
 pub mod upscale;
 pub mod youtube;
+mod youtube_pages;
 pub mod torbox;
 pub mod stremio;
 pub mod vault_gateway;

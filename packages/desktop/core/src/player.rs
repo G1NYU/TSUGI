@@ -296,6 +296,7 @@ pub struct Player {
     /// What mpv plays for each YouTube address handed to the page.
     youtube: Arc<Mutex<HashMap<String, String>>>,
     story_videos: Arc<Mutex<StoryVideoGrants>>,
+    music_pages: Arc<Mutex<crate::youtube_pages::MusicPages>>,
     music_library: PathBuf,
     music_audio: Mutex<Option<crate::music_audio::MusicAudio>>,
     #[cfg(windows)]
@@ -391,6 +392,7 @@ impl Player {
             auto_cache,
             youtube: Arc::default(),
             story_videos: Arc::default(),
+            music_pages: Arc::default(),
             music_library: library.to_path_buf(),
             music_audio: Mutex::default(),
             #[cfg(windows)]
@@ -496,10 +498,22 @@ impl Player {
             (self.emit)(Outbound::YoutubeMusicResult { request, data, error });
             return;
         }
+        if operation == "page-stop" {
+            if let Ok(mut pages) = self.music_pages.lock() {
+                pages.stop(&value);
+            }
+            (self.emit)(Outbound::YoutubeMusicResult {
+                request, data: Some(serde_json::json!({ "closed": true })), error: None,
+            });
+            return;
+        }
         if operation == "session" {
             let result = if cfg!(windows) {
-                crate::music_resolver::session_request(&value).map(|(mode, _changed)| {
+                crate::music_resolver::session_request(&value).map(|(mode, changed)| {
                     // The audio worker invalidates YouTube-only state on revision changes.
+                    if changed {
+                        if let Ok(mut pages) = self.music_pages.lock() { pages.clear(); }
+                    }
                     serde_json::json!({ "mode": mode })
                 })
             } else { Err("YouTube sessions are supported on Windows only.") };
@@ -519,12 +533,30 @@ impl Player {
             });
             return;
         }
+        let page_work = if matches!(operation.as_str(), "page-open" | "page-next") {
+            match self.music_pages.lock().map_err(|_| "YouTube Music pagination is unavailable.")
+                .and_then(|mut pages| pages.begin(&operation, &value))
+            {
+                Ok(work) => Some(work),
+                Err(error) => {
+                    IN_FLIGHT.fetch_sub(1, Ordering::AcqRel);
+                    (self.emit)(Outbound::YoutubeMusicResult { request, data: None, error: Some(error.into()) });
+                    return;
+                }
+            }
+        } else { None };
+        let fallback_work = page_work.clone();
+        let pages = self.music_pages.clone();
         let emit = self.emit.clone();
         let fallback_request = request.clone();
         let spawned = std::thread::Builder::new()
             .name("youtube-music".into())
             .spawn(move || {
-                let result = if cfg!(windows) && operation == "audio" {
+                let result = if let Some(work) = page_work {
+                    let response = crate::youtube_pages::fetch(&work);
+                    pages.lock().map_err(|_| "YouTube Music pagination is unavailable.")
+                        .and_then(|mut pages| pages.complete(work, response))
+                } else if cfg!(windows) && operation == "audio" {
                     crate::music_resolver::target(&value)
                         .map(|url| serde_json::json!({ "url": url }))
                 } else {
@@ -542,6 +574,11 @@ impl Player {
                 });
             });
         if spawned.is_err() {
+            if let Some(work) = fallback_work {
+                if let Ok(mut pages) = self.music_pages.lock() {
+                    let _ = pages.complete(work, Err("Could not start YouTube Music request."));
+                }
+            }
             IN_FLIGHT.fetch_sub(1, Ordering::AcqRel);
             (self.emit)(Outbound::YoutubeMusicResult {
                 request: fallback_request,
@@ -970,6 +1007,7 @@ impl Player {
 impl Drop for Player {
     fn drop(&mut self) {
         if let Ok(mut grants) = self.story_videos.lock() { grants.cancel_all(); }
+        if let Ok(mut pages) = self.music_pages.lock() { pages.clear(); }
         #[cfg(windows)]
         if let Ok(search) = self.soundcloud_search.get_mut() { search.take(); }
         #[cfg(windows)]
