@@ -1,3 +1,4 @@
+import { SiYoutubemusic, SiSoundcloud } from 'react-icons/si';
 import { BrushDisc as BiDisc, BrushSearch as BiSearch, BrushPlug as BiPlug, BrushClose as FiX, BrushPlus as FiPlus } from '@/components/tsugi-icons';
 import { TransportGlyph } from './transport-glyph';
 import React from 'react';
@@ -1541,7 +1542,7 @@ export function MusicPage({
                 {connections.length === 0 && <p className="text-sm text-[--tsugi-muted]"><Trans>No sources connected yet.</Trans></p>}
                 <div className="tsugi-source-connected">
                   {connections.map(source => <div key={source.id} className="tsugi-source-row" data-active={selectedId === source.id}>
-                    <BiPlug aria-hidden />
+                    {source.kind==='youtube-music'?<SiYoutubemusic aria-hidden/>:source.kind==='soundcloud'?<SiSoundcloud aria-hidden/>:<BiPlug aria-hidden/>}
                     <button type="button" className="min-w-0 flex-1 text-start" onClick={() => switchSource(source.id)} aria-pressed={selectedId === source.id}>
                       <strong className="block truncate">{source.manifest.name}</strong>
                       <small>{selectedId === source.id ? t`Active source` : t`Connected`}</small>
@@ -1565,8 +1566,8 @@ export function MusicPage({
               <section aria-labelledby="music-source-heading" className="tsugi-source-section">
                 <h3 id="music-source-heading"><Trans>Connect a music source</Trans></h3>
                 <p className="text-sm text-[--tsugi-muted]"><Trans>Connect multiple Eclipse music sources. Their private URLs are kept only in memory unless you choose to remember them on this device.</Trans></p>
-                {supportsYouTubeMusic() && !connections.some(source => source.id === YOUTUBE_MUSIC_ID) && <button type="button" className="tsugi-library-action" onClick={connectYouTubeMusic}><FiPlus aria-hidden /> <Trans>Connect YouTube Music</Trans></button>}
-                {supportsSoundCloudMusic() && !connections.some(source => source.id === SOUNDCLOUD_MUSIC_ID) && <button type="button" className="tsugi-library-action" onClick={connectSoundCloudMusic}><FiPlus aria-hidden /> <Trans>Connect SoundCloud</Trans></button>}
+                {supportsYouTubeMusic() && !connections.some(source => source.id === YOUTUBE_MUSIC_ID) && <button type="button" className="tsugi-library-action" onClick={connectYouTubeMusic}><SiYoutubemusic aria-hidden /> <Trans>Connect YouTube Music</Trans></button>}
+                {supportsSoundCloudMusic() && !connections.some(source => source.id === SOUNDCLOUD_MUSIC_ID) && <button type="button" className="tsugi-library-action" onClick={connectSoundCloudMusic}><SiSoundcloud aria-hidden /> <Trans>Connect SoundCloud</Trans></button>}
                 <form onSubmit={connect} className="tsugi-source-form">
                   <input aria-label={t`Eclipse addon manifest URL`} type="url" required autoComplete="off" spellCheck={false}
                     value={manifestInput} onChange={e => setManifestInput(e.target.value)} placeholder="https://example.com/manifest.json" />

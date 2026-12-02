@@ -3,6 +3,7 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import type { AddonOption, AddonOptions, AddonStreamGroup } from '@/lib/hosts/shell/stremio';
 import { VersionFrame } from './version-frame';
+import { AddonLogo } from '@/components/addon-logo';
 import { addonAudioTags,reportedAddonStreamTags } from '@/lib/hosts/shell/watch-stream-tags';
 
 import { qualities,codecs,editions,qualityOf,codecOf,editionOf,preferredFormat,matchesPreferred,readPreferredVersion,readRememberedVersion,rememberSelectedVersion,clearContinuityPreference,writePreferredVersion,type VersionScope } from '@/lib/hosts/shell/watch-version-preference';
@@ -10,7 +11,7 @@ import { qualities,codecs,editions,qualityOf,codecOf,editionOf,preferredFormat,m
 /** The same reviewed addon choices appear on the title and inside the player.
  * Rows carry only native review handles, never playback URLs. */
 export function AddonVersionList({groups,sources,busy,resumeMs=0,switching=false,preferFor,onPick,onRetry}:{
-  groups:AddonStreamGroup[];sources:{sourceId:number;name:string}[];busy:boolean;resumeMs?:number;switching?:boolean;
+  groups:AddonStreamGroup[];sources:{sourceId:number;name:string;logo?:string}[];busy:boolean;resumeMs?:number;switching?:boolean;
   preferFor?:VersionScope;
   onPick(group:AddonStreamGroup,options:AddonOptions,index:number,resume:boolean):void;
   onRetry?(sourceId:number):void;
@@ -86,10 +87,10 @@ export function AddonVersionList({groups,sources,busy,resumeMs=0,switching=false
     </div>}
     {visible.map(group=>{
       const result=group.options,rows=rowsFor(group),limit=limits[group.sourceId]??24;
-      const sourceName=sources.find(s=>s.sourceId===group.sourceId)?.name;
+      const source=sources.find(s=>s.sourceId===group.sourceId);
       const filteredCount=rows.length,returnedCount=count(group);
       return <section key={group.sourceId} className="space-y-2" data-stream-source={group.sourceId}>
-        <header className="flex flex-wrap items-center justify-between gap-3"><h5 className="font-medium flex items-center gap-3"><span aria-hidden="true" className="grid place-items-center size-9 rounded-lg bg-[--tsugi-wash] text-[--tsugi-ink] font-bold">{sourceName?.trim()[0]?.toUpperCase()??'?'}</span>{sourceName}</h5>{result&&<small className="text-[--muted] tabular-nums"><Trans>{filteredCount} of {returnedCount} streams</Trans></small>}</header>
+        <header className="flex flex-wrap items-center justify-between gap-3"><h5 className="font-medium flex items-center gap-3"><AddonLogo logo={source?.logo}/>{source?.name??t`Unknown addon`}</h5>{result&&<small className="text-[--muted] tabular-nums"><Trans>{filteredCount} of {returnedCount} streams</Trans></small>}</header>
         {!result||result.rows.length===0?<div className="space-y-2">
           {group.error==='unsupported-resource'?<p><Trans>This addon does not support this video identity.</Trans></p>:!result?<><p><Trans>This addon could not return streams. Other sources remain available.</Trans></p>
             {group.error==='network'?<small><Trans>Network request failed.</Trans></small>:group.error==='rate'?<small><Trans>Provider rate limit reached.</Trans></small>:group.error==='auth'?<small><Trans>Provider authorization failed.</Trans></small>:null}</>:<p><Trans>No streams returned.</Trans></p>}

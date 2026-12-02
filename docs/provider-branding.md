@@ -29,3 +29,7 @@ Requested by maintainer on 2026-12-02. Scope: application-wide, preserving TSUGI
 5. Current status: audit initiated, implementation and integrated validation pending. No claim that all providers have official marks available or that any new logo has shipped. Continue R2b, R3 shared context menus and R3a before R5. Keep in-flight installer and public release independent.
 
 Unslop: Damir Sokolovsky (@heydamir), CC BY 4.0; use the existing TSUGI visual system and keep brand marks distinct from interface glyphs.
+
+## Implemented source slice
+
+Reuse the sanitized manifest logo in both pre-playback and in-player stream group headings. Do not change provider strings, whitespace, order, filters or native review indices. Missing/failed artwork retains the neutral addon glyph. Existing `react-icons` Simple Icons YouTube Music and SoundCloud marks and Font Awesome Discord mark are used for identification in Music, Vault and presence settings; these are brand representations, not endorsements. TMDB and MAL already reuse attributed marks. Other provider marks and complete UI verification remain outstanding.

@@ -1,7 +1,8 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { MovieGlyph } from '@/components/movie-icons';
+import { AddonLogo } from '@/components/addon-logo';
+export { AddonLogo } from '@/components/addon-logo';
 import { connectAddonImport,chooseNuvioImportProfile,reviewAddonImport,applyAddonImport,cancelAddonImport,type ImportProfiles,type ImportCandidates,type ImportReview,type ImportResult,type ImportProvider } from '@/lib/hosts/shell/stremio';
 
 // Native error codes are fixed categories, never raw manifest or URL text.
@@ -39,12 +40,7 @@ export function importFailureText(row:ImportReview['rejected'][number]){
   return row.name+' · '+reason;
 }
 
-export function AddonLogo({logo}:{logo?:string}){
-  const [failed,setFailed]=React.useState<string|undefined>();
-  return <span className="tsugi-addon-logo" aria-hidden="true" data-ui="addon-logo">
-    {logo&&failed!==logo?<img src={logo} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={()=>setFailed(logo)}/>:<MovieGlyph name="addons"/>}
-  </span>;
-}
+
 
 export function StremioAccountImport({profileId,busy,run,onConnect,onSources,onActive,fixedProvider}:{
   profileId:number;busy:boolean;fixedProvider?:ImportProvider;run(work:()=>Promise<void>):Promise<void>;

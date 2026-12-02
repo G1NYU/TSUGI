@@ -397,7 +397,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     // destroy an already-issued capability before it can be consumed.
     onPlay({profileId,selection:{reviewId:picked.reviewId,optionIndex:index},mediaType:item.mediaType,itemId:item.id,videoId:video,title:metadata?.name??item.name,
       episodeTitle:isWatchMovie(item.mediaType)?null:metadata?.videos.find(v=>v.id===video)?.name??episodeTitle,
-      startMs,anime:pane==='anime'||item.mediaType.startsWith('anime')||item.id.startsWith('kitsu:'),videos:metadata?.videos??[],routes:watchVideoRoutes(item,video,metadata),streamSources:sources.filter(s=>s.enabled&&s.manifest.resources.includes('stream')).map(s=>({sourceId:s.sourceId,name:s.manifest.name})),
+      startMs,anime:pane==='anime'||item.mediaType.startsWith('anime')||item.id.startsWith('kitsu:'),videos:metadata?.videos??[],routes:watchVideoRoutes(item,video,metadata),streamSources:sources.filter(s=>s.enabled&&s.manifest.resources.includes('stream')).map(s=>({sourceId:s.sourceId,name:s.manifest.name,logo:s.manifest.logo})),
       subtitleSources:sources.filter(s=>s.enabled&&s.manifest.resources.includes('subtitles')).map(s=>({sourceId:s.sourceId,name:s.manifest.name}))});
   }
   async function fetchStreams(item:Title,video:string,autoStart=false,metadata:AddonMetadata|null=null,entry:WatchProgress|null=null){
@@ -1108,7 +1108,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
           <h3><Trans>Available sources</Trans></h3>
           {streamPending!==null&&<p role="status" className="tsugi-watch-muted">{streamPending<0?<Trans>Finding streams from your addons…</Trans>:<Trans>{streamPending} providers still loading…</Trans>}</p>}
           {streamGroups&&streamPending===null&&streamGroups.every(group=>group.error==='unsupported-resource')&&<button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>{closeStreams();void selectPane('addons');}}><Trans>Manage addons</Trans></button>}
-          {streamGroups&&(streamGroups.length>0||streamPending===null)&&<AddonVersionList groups={streamGroups} sources={sources.map(s=>({sourceId:s.sourceId,name:s.manifest.name}))} busy={busy} preferFor={title&&profileId!==undefined?{profileId,mediaType:title.mediaType,itemId:title.id}:undefined} resumeMs={resumeMs} onRetry={streamPending===null?retryStream:undefined} onPick={(group,result,index,resume)=>void playOption(index,resume,{sourceId:group.sourceId,subtitles:false,...result})}/>}
+          {streamGroups&&(streamGroups.length>0||streamPending===null)&&<AddonVersionList groups={streamGroups} sources={sources.map(s=>({sourceId:s.sourceId,name:s.manifest.name,logo:s.manifest.logo}))} busy={busy} preferFor={title&&profileId!==undefined?{profileId,mediaType:title.mediaType,itemId:title.id}:undefined} resumeMs={resumeMs} onRetry={streamPending===null?retryStream:undefined} onPick={(group,result,index,resume)=>void playOption(index,resume,{sourceId:group.sourceId,subtitles:false,...result})}/>}
           {notice&&<p role="status">{notice}</p>}{error&&<p role="alert">{error}</p>}
         </div>
       </section>,document.body)}

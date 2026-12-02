@@ -1,4 +1,5 @@
 import React from 'react';
+import { FaDiscord } from 'react-icons/fa';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { appBridge } from '@/lib/hosts/shell/bridge';
@@ -32,7 +33,7 @@ export function DiscordPresenceSettings() {
     setError(saved ? '' : t`Could not save this setting. Sharing is off for this session; check it again after restarting.`);
   }
   return <section className="tsugi-app-general" aria-labelledby={heading} data-ui="discord-presence-settings">
-    <h3 id={heading}><Trans>Discord Rich Presence</Trans></h3>
+    <h3 id={heading} className="flex items-center gap-2"><FaDiscord aria-hidden/><Trans>Discord Rich Presence</Trans></h3>
     <p><Trans>TSUGI connects automatically to the Discord desktop app when sharing is enabled. No account keys or application setup are needed. Turn sharing off or use Private mode at any time. Source links, artwork URLs, local paths and account credentials are excluded.</Trans></p>
     <label className="!flex !flex-row items-center gap-3"><input type="checkbox" checked={preferences.enabled} disabled={!bridge}
       onChange={event => save({ ...preferences, enabled: event.target.checked })}/><Trans>Enable Rich Presence</Trans></label>
