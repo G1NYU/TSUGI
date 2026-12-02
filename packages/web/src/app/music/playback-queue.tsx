@@ -58,5 +58,6 @@ export function PlaybackQueue({ p, onSelect, onClose, grouped = false, compact =
           : <p>{group === 0 ? <Trans>No earlier tracks</Trans> : <Trans>Queue is empty</Trans>}</p>}
       </section>;
     }) : <ol className="tsugi-queue-list">{p.queue.map(renderTrack)}</ol>}
+    {p.recommendations}
   </>;
 }

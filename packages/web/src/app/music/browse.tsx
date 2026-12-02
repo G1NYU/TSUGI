@@ -276,18 +276,19 @@ export function MusicCollection({
 }
 
 /** Source-owned suggestions use the existing track card and queue action vocabulary. */
-export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue}:{
-  source:MusicConnection;seed:EclipseTrack;state:SuggestionState;automix?:AutoMixState;
+export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue,compact=false}:{
+  source:MusicConnection;seed:EclipseTrack;state:SuggestionState;automix?:AutoMixState;compact?:boolean;
   onPlay:PlayCollection;onQueue:(sourceId:string,tracks:EclipseTrack[],mode:QueueMode)=>void;
 }){
   const seedTitle=seed.title,sourceName=source.manifest.name;
   const identity = JSON.stringify([source.id, seed.id]);
-  const [display, setDisplay] = React.useState({identity, count:12});
-  const shown = display.identity === identity ? display.count : 12;
-  return <section aria-label={t`Listening suggestions`} data-ui="music-suggestions">
+  const initialCount=compact?4:12;
+  const [display, setDisplay] = React.useState({identity, count:initialCount});
+  const shown = display.identity === identity ? display.count : initialCount;
+  return <section aria-label={t`Listening suggestions`} data-ui={compact?'music-queue-suggestions':'music-suggestions'} className={compact?'mt-4 border-t border-[--tsugi-line] pt-4':undefined}>
     <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
       <div className="min-w-0">
-        <h3 className="text-2xl font-semibold">{state.kind==='radio'?<Trans>Track radio</Trans>:<Trans>More from this artist</Trans>}</h3>
+        <h3 className={compact?'text-base font-semibold':'text-2xl font-semibold'}>{state.kind==='radio'?<Trans>Track radio</Trans>:state.kind==='related'?<Trans>Related tracks</Trans>:<Trans>More from this artist</Trans>}</h3>
         <p className="mt-1 truncate text-sm text-[--tsugi-muted]"><Trans>Based on {seedTitle}</Trans> · {sourceName}</p>
       </div>
       {automix&&<AutoMixControl state={automix}/>}
@@ -295,17 +296,17 @@ export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue}:
     {state.loading?<p role="status" className="text-sm text-[--tsugi-muted]"><Trans>Finding tracks…</Trans></p>:
       state.error?<p role="status" className="text-sm text-[--tsugi-muted]"><Trans>Suggestions are temporarily unavailable.</Trans></p>:
       !state.tracks.length?<p className="text-sm text-[--tsugi-muted]"><Trans>No other tracks were found on this source.</Trans></p>:
-      <div className="tsugi-recent-music-grid">
+      <div className={compact?'grid gap-2':'tsugi-recent-music-grid'}>
         {state.tracks.slice(0,shown).map((track,index)=><CardContextMenu key={track.id} title={track.title} actions={[
           {id:'queue',label:t`Add to queue`,run:()=>onQueue(source.id,[track],'append')},
           {id:'next',label:t`Play next`,run:()=>onQueue(source.id,[track],'next')},
-        ]}><button type="button" className="tsugi-recent-music-card" onClick={()=>onPlay(source,state.tracks,index)}>
+        ]}><button type="button" className={compact?'flex w-full min-w-0 items-center gap-3 rounded-md px-2 py-2 text-start hover:bg-[--tsugi-row-hover]':'tsugi-recent-music-card'} onClick={()=>compact?onQueue(source.id,[track],'next'):onPlay(source,state.tracks,index)}>
           <Cover src={track.artworkURL} size="small"/>
           <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{track.title}</span><span className="block truncate text-xs text-[--tsugi-muted]">{track.artist}</span></span>
-          <FiPlay aria-hidden/>
+          {compact?<span className="flex shrink-0 items-center gap-1 text-xs text-[--tsugi-muted]"><BrushNext aria-hidden/><Trans>Play next</Trans></span>:<FiPlay aria-hidden/>}
         </button></CardContextMenu>)}
       </div>}
-    {!state.loading && !state.error && state.tracks.length > shown && state.loadMore && <button type="button" className="tsugi-collection-track-toggle" onClick={() => setDisplay({identity, count:shown+12})}><Trans>Show more tracks</Trans></button>}
+    {!state.loading && !state.error && state.tracks.length > shown && <button type="button" className="tsugi-collection-track-toggle" onClick={() => setDisplay({identity, count:shown+12})}><Trans>Show more tracks</Trans></button>}
     {!state.loading && !state.error && state.tracks.length <= shown && state.more && <button type="button" className="tsugi-collection-track-toggle" disabled={state.loadingMore} onClick={() => {
       setDisplay({identity, count:shown+24});
       state.loadMore?.();

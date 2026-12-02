@@ -61,6 +61,7 @@ export type MusicPlayerProps = {
   shuffle: boolean;
   repeat: RepeatMode;
   automix?: AutoMixState;
+  recommendations?: React.ReactNode;
   audioProfile: AudioProfile;
   eqEnabled: boolean;
   eqAvailable: boolean;

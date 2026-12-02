@@ -1,7 +1,8 @@
 /* Direct port of the approved Music HTML (2026-12-01).
    Unslop by Damir Sokolovsky (@heydamir), CC BY 4.0.
    Only native compositions; the imported Studio renderer is independent. */
-:root[data-host='desktop'] .oto-player[data-stage]:not([data-stage='imported']) .tsugi-player-shell { padding:var(--tsugi-window-strip,36px) 0 0; min-height:100dvh; }
+:root[data-host='desktop'] .oto-player[data-stage]:not([data-stage='imported']) { overflow:hidden; }
+:root[data-host='desktop'] .oto-player[data-stage]:not([data-stage='imported']) .tsugi-player-shell { box-sizing:border-box; padding:var(--tsugi-window-strip,36px) 0 0; height:100%; min-height:0; }
 :root[data-host='desktop'] .oto-player[data-stage]:not([data-stage='imported']) .oto-reference-hud { display:grid; grid-template-columns:minmax(0,1fr) auto; min-height:72px; padding:0 40px; gap:24px; flex:none; }
 .oto-reference-hud-left,.oto-reference-hud-right { display:flex; align-items:center; gap:12px; min-width:0; }
 .oto-reference-hud-right { justify-content:flex-end; }
@@ -9,8 +10,10 @@
 .oto-reference-brand { white-space:nowrap; }
 :root[data-host='desktop'] .oto-reference-brand .tsugi-brand-wordmark { width:84px; }
 @media (max-width:900px) { :root[data-host='desktop'] .oto-reference-brand .tsugi-brand-wordmark { width:66px; } }
-.oto-reference-stage { position:relative; isolation:isolate; display:flex; flex:1; flex-direction:column; width:100%; min-width:0; min-height:0; }
-.oto-reference-body { flex:1; min-height:0; display:grid; place-items:center; padding:24px 48px 32px; }
+.oto-reference-stage { position:relative; isolation:isolate; display:flex; flex:1 1 0; flex-direction:column; width:100%; min-width:0; min-height:0; }
+/* The viewport owns the shell; only the composition may scroll. Size the
+   artwork against the actual remaining area, not the physical screen. */
+.oto-reference-body { flex:1 1 0; min-width:0; min-height:0; display:grid; grid-template-rows:minmax(0,1fr); align-items:safe center; justify-items:center; overflow:auto; overscroll-behavior:contain; container-type:size; padding:24px 48px 32px; }
 .oto-reference-composition { width:100%; min-width:0; display:grid; align-items:center; }
 .oto-reference-art { position:relative; min-width:0; margin-inline:auto; width:100%; }
 :root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .tsugi-junction-art { display:block; aspect-ratio:1; width:100%; height:auto; object-fit:cover; border:0; border-radius:8px; box-shadow:0 12px 40px #0004; }
@@ -187,3 +190,18 @@
 :root[data-host='desktop'] .oto-player[data-stage]:not([data-stage='imported']) .oto-reference-hud { background:transparent; align-items:center; }
 :root[data-host='desktop'] .oto-player[data-stage]:not([data-stage='imported']) .oto-reference-artist { color:color-mix(in srgb,var(--tsugi-ink) 48%,var(--tsugi-muted)); }
 :root[data-host='desktop'] .oto-player[data-stage]:not([data-stage='imported']) .oto-reference-stage .oto-lyric-line:not([aria-current='true']) { color:color-mix(in srgb,var(--tsugi-ink) 48%,var(--tsugi-muted)); }
+
+/* Keep the approved native layouts but reserve transport height at every
+   Windows work-area/DPI combination. On very short windows the inner body
+   remains scrollable; the shared footer and its seek/volume stay reachable. */
+@supports (height:1cqh) {
+  @media(min-width:621px) {
+    .oto-reference-composition[data-composition='default'] .oto-reference-art { max-inline-size:max(96px,calc(100cqh - 264px)); }
+    .oto-reference-left > :is(.oto-reference-art,.oto-reference-meta-row,.oto-reference-quality) { width:min(100%,max(128px,calc(100cqh - 152px))); }
+    .oto-reference-desk { min-height:0; max-height:min(620px,100cqh); }
+    .oto-reference-composition[data-composition='nocturne'] .oto-reference-art { max-inline-size:max(96px,100cqh); }
+  }
+}
+@media(max-width:620px) {
+  .oto-reference-body { align-items:start; }
+}

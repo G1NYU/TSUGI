@@ -226,18 +226,23 @@ export function MusicPage({
   const artworkAppearance = useMusicArtworkAccent(musicRoot, visible && playbackAllowed, playing?.artworkURL, expanded);
   const [shuffle, setShuffle] = React.useState(restoredQueue.shuffle);
   const [repeat, setRepeat] = React.useState<RepeatMode>(restoredQueue.repeat);
-  // Session opt-in, bound to the original radio-capable source.
+  // Session opt-in, bound to the original playback source.
   const [autoMixSource, setAutoMixSource] = React.useState<string | null>(null);
   const [radioEnd,setRadioEnd]=React.useState<{request:number;sourceId:string;seedId:string}|null>(null);
   const playbackRequest = React.useRef(0);
   const playingSource = connections.find(source => source.id === playingSourceId);
   const suggestionSource = playing ? playingSource : activeSource;
   const suggestionSeed = playing ?? recent.find(entry=>entry.sourceId===suggestionSource?.id)?.track ?? null;
-  const autoMix = !!playingSource && playingSource.kind==='youtube-music' && autoMixSource===playingSource.id;
+  const eclipsePlaying = !!playingSource && (playingSource.kind===undefined || playingSource.kind==='eclipse');
+  const eclipseSearch = !!activeSource && (activeSource.kind===undefined || activeSource.kind==='eclipse');
+  const canAutoMix = !!playingSource && (playingSource.kind==='youtube-music' || eclipsePlaying);
+  const autoMix = canAutoMix && autoMixSource===playingSource?.id;
   const prefetchRadio=autoMix&&!shuffle&&repeat==='off'&&queueIndex===queue.length-1;
-  const suggestions = useMusicSuggestions(suggestionSource,suggestionSeed,playbackAllowed&&!resolving&&((visible&&tab==='discover')||prefetchRadio), playbackRequest.current);
-  const automixControl = playing&&playingSource?.kind==='youtube-music' ? {
-    enabled:autoMix, onChange:(enabled:boolean)=>setAutoMixSource(enabled?playingSource.id:null),
+  const suggestions = useMusicSuggestions(suggestionSource,suggestionSeed,playbackAllowed&&!resolving&&!playError&&
+    ((visible&&(tab==='discover'||eclipsePlaying))||prefetchRadio), playbackRequest.current, eclipsePlaying&&autoMix);
+  const automixControl = playing&&playingSource&&canAutoMix ? {
+    enabled:autoMix, addon:eclipsePlaying, relatedMetadata:eclipsePlaying&&supportsYouTubeMusic(),
+    onChange:(enabled:boolean)=>setAutoMixSource(enabled?playingSource.id:null),
   } : undefined;
   const audioRef = React.useRef<HTMLAudioElement>(null);
   useReadingAudioSource(readerMotionWanted, JSON.stringify([playingSourceId, playing?.id, browserPlayback?.request]),
@@ -800,6 +805,14 @@ export function MusicPage({
     }
   }
 
+  function playSearchTrack(track: EclipseTrack, at: number, source: MusicConnection) {
+    if (source.kind === undefined || source.kind === 'eclipse') {
+      // A song selection is not an implicit Play all for unrelated search results.
+      setQueue(queueTracks(source.id,[track]));
+      void play(track, 0, source, true);
+    } else void play(track, at, source);
+  }
+
   const playCollection: PlayCollection = (source, songs, at) => {
     if (!songs[at]) return;
     setQueue(queueTracks(source.id,songs));
@@ -1186,9 +1199,10 @@ export function MusicPage({
     }
     const manual=nextQueueIndex(queue,queueIndex,shuffle,repeat);
     if(manual>=0){setRadioEnd(null);playQueueAt(manual);return;}
-    if(suggestions?.kind!=='radio'||suggestions.sourceId!==playingSource.id||suggestions.seedId!==playing.id||
+    if(!suggestions||(playingSource.kind==='youtube-music'&&suggestions.kind!=='radio')||suggestions.sourceId!==playingSource.id||suggestions.seedId!==playing.id||
       shuffle||repeat!=='off'||queueIndex!==queue.length-1||queue.length>=1000){setRadioEnd(null);return;}
     if(suggestions.loading||suggestions.loadingMore)return;
+    if(suggestions.error){setRadioEnd(null);return;}
     const extra=radioContinuation(queue,queueIndex,playingSource.id,playing.id,suggestions.tracks,{automatic:true,enabled:autoMix,shuffle,repeat});
     if(!extra.length && suggestions.more && !suggestions.pageError && suggestions.loadMore){
       suggestions.loadMore();return;
@@ -1344,7 +1358,7 @@ export function MusicPage({
   const renderSearchTrack = (track: EclipseTrack, at: number) => (
                 <li key={track.id} className="tsugi-search-track-line" data-active={playing?.id === track.id && playingSourceId === activeSource?.id ? 'true' : 'false'}>
                   <QueueTrackContext title={track.title} onQueue={activeSource ? mode=>queueMusic(activeSource.id,[track],mode) : undefined}>
-                  <button type="button" onClick={() => activeSource && void play(track, at, activeSource)}
+                  <button type="button" onClick={() => activeSource && playSearchTrack(track, at, activeSource)}
                     data-ui="music-track-row" className="flex min-w-0 flex-1 items-center gap-4 px-4 py-3 text-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">
                     {track.artworkURL
                       ? <MusicArtwork source={track.artworkURL} target={160} loading="lazy" className="oto-row-art" />
@@ -1548,11 +1562,12 @@ export function MusicPage({
               </section>
             )}
             {remainingTracks > 0 && <>
-              <div className="tsugi-search-results-heading"><h2>{searchFilter === 'songs' ? <Trans>Songs</Trans> : searchFilter === 'videos' ? <Trans>Videos</Trans> : <Trans>Tracks</Trans>} <span>{remainingTracks}</span></h2><span>{connectedName}</span>{saveSearchTracks}</div>
+              <div className="tsugi-search-results-heading"><h2>{searchFilter === 'songs' ? <Trans>Songs</Trans> : searchFilter === 'videos' ? <Trans>Videos</Trans> : <Trans>Tracks</Trans>} <span>{remainingTracks}</span></h2><span>{connectedName}</span>{eclipseSearch&&activeSource&&<button type="button" className="tsugi-read-action" disabled={searching} onClick={()=>playCollection(activeSource,tracks,0)}><Trans>Play search results</Trans></button>}{saveSearchTracks}</div>
               <ul className="tsugi-search-track-list">
                 {tracks.map((track, at) => at === topTrackIndex ? null : renderSearchTrack(track, at))}
               </ul>
             </>}
+            {eclipsePlaying&&suggestionSource?.id===activeSource?.id&&suggestionSource&&suggestionSeed&&suggestions&&<div className="pt-6"><MusicRecommendations source={suggestionSource} seed={suggestionSeed} state={suggestions} automix={automixControl} onPlay={playCollection} onQueue={queueMusic}/></div>}
             {!searching && tracks.length === 0 && collections.length === 0 && !searchError &&
               <div className="tsugi-music-search-help">
                 <BiSearch aria-hidden />
@@ -1692,6 +1707,7 @@ export function MusicPage({
         onPrevious: previous, onSeek: seek, onVolume: changeVolume,
         crossfadeSeconds, crossfadeAvailable, onCrossfadeSeconds: changeCrossfade,
         onShuffle: value => { revokeCrossfade(); setShuffle(value); }, onRepeat: value => { revokeCrossfade(); setRepeat(value); }, automix:automixControl,
+        recommendations: eclipsePlaying&&suggestionSource&&suggestionSeed&&suggestions ? <MusicRecommendations compact source={suggestionSource} seed={suggestionSeed} state={suggestions} onPlay={playCollection} onQueue={queueMusic}/> : undefined,
         onMoveQueue: (at,direction) => { if (!resolving) { revokeCrossfade(); setQueue(items => moveUpcoming(items,queueIndex,at,direction)); } },
         onRemoveQueue: at => { if (!resolving) { revokeCrossfade(); setQueue(items => removeUpcoming(items,queueIndex,at)); } },
         onClearUpcoming: () => { if (!resolving) { revokeCrossfade(); setQueue(items => clearUpcoming(items,queueIndex)); setAutoMixSource(null); } },

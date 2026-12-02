@@ -94,6 +94,7 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     { id: 'cors', title: 'CORS audio fixture', artist: 'Tsugi', duration: 120 },
     { id: 'opaque', title: 'Direct audio fixture', artist: 'Tsugi', duration: 120 },
   ];
+  const relatedTrack = { id: 'related', title: 'New radio fixture', artist: 'Another artist', duration: 120 };
   try {
     await new Promise((resolve, reject) => { mediaServer.once('error', reject); mediaServer.listen(0, '127.0.0.1', resolve); });
     const mediaLoopback = 'http://127.0.0.1:' + mediaServer.address().port;
@@ -105,7 +106,11 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
       if (url.origin === addonOrigin) {
         const headers = { 'access-control-allow-origin': '*', 'cache-control': 'no-store' };
         if (url.pathname === '/manifest.json') return route.fulfill({ headers, json: { id: 'tsugi.audio-fixture', name: 'Tsugi audio fixture', version: '1', resources: ['search', 'stream'] } });
-        if (url.pathname === '/search') return route.fulfill({ headers, json: { tracks } });
+        if (url.pathname === '/search') {
+          const query = url.searchParams.get('q');
+          return route.fulfill({ headers, json: { tracks: query === 'Another artist New radio fixture' || query === 'Another artist' ? [relatedTrack] : tracks } });
+        }
+        if (url.pathname === '/stream/related') return route.fulfill({ headers, json: { url: mediaOrigin + '/cors.wav', format: 'WAV' } });
         if (url.pathname === '/stream/cors' || url.pathname === '/stream/opaque') return route.fulfill({ headers, json: { url: mediaOrigin + '/' + url.pathname.split('/').at(-1) + '.wav', format: 'WAV' } });
         return route.fulfill({ status: 404, headers });
       }
@@ -171,12 +176,18 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     await music.getByRole('button',{name:'Play queue',exact:true}).waitFor({state:'hidden'});
     const firstRequest = await play('CORS audio fixture');
     assert.equal(await audio.getAttribute('crossorigin'), 'anonymous');
+    const singleQueue=music.locator('[data-ui="mini-queue"]');
+    await singleQueue.locator('summary').click();
+    assert.deepEqual(await singleQueue.locator('.tsugi-queue-track strong').allTextContents(),['CORS audio fixture'],'single Eclipse search selection does not queue the other search results');
+    await singleQueue.locator('[data-ui="music-queue-suggestions"]').getByText('Direct audio fixture',{exact:true}).waitFor();
+    await singleQueue.locator('summary').click();
+    await music.locator('[data-ui="music-suggestions"]').getByRole('heading',{name:'More from this artist',exact:true}).waitFor();
     await music.getByRole('button',{name:'Discover',exact:true}).click();
     const suggestions=music.locator('[data-ui="music-suggestions"]');
     await suggestions.getByRole('heading',{name:'More from this artist',exact:true}).waitFor();
     await suggestions.getByText('Direct audio fixture',{exact:true}).waitFor();
     assert.equal(await suggestions.getByText('CORS audio fixture',{exact:true}).count(),0,'artist suggestions exclude the current track');
-    assert.equal(await suggestions.getByRole('button',{name:/Automix/}).count(),0,'search-only addons do not advertise radio');
+    assert.equal(await suggestions.getByRole('button',{name:/Automix/}).getAttribute('aria-pressed'),'false','cross-provider metadata and automatic continuation are explicit opt-in');
     assert.equal(await audio.getAttribute('data-audio-request'),firstRequest,'suggestions never interrupt active audio');
     await music.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Search',exact:true}).click();
     await expand();
@@ -331,8 +342,12 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     await page.waitForFunction(() => document.querySelector('[data-ui="tsugi-audio-engine"]').currentTime > 18.2);
 
     // An old graph/fallback must not taint the next supported source or pause
-    // playback when changing workspace.
-    await play('CORS audio fixture');
+    // playback when changing workspace. This mixed-queue test deliberately
+    // starts all search results through the explicit bulk action.
+    await minimise();
+    const previousBulkRequest = await audio.getAttribute('data-audio-request');
+    await music.getByRole('button',{name:'Play search results',exact:true}).click();
+    await page.waitForFunction(previous=>{const media=document.querySelector('[data-ui="tsugi-audio-engine"]');return media&&media.dataset.audioRequest!==previous&&!media.paused&&media.currentTime>.1;},previousBulkRequest);
     await expand();
     await signal();
     await expanded.getByText('Audio-reactive dot wave', { exact: true }).waitFor();
@@ -455,6 +470,34 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     },importedRequest);
     assert.equal(await music.locator('.tsugi-mini-title').textContent(),'Direct audio fixture');
     console.log('PASS: Spotify export import, ordered provider matching, epoch-gated taskbar playback controls and next track.');
+    // Exercise a different-artist radio result not present in the search
+    // list. Metadata identifies it; only the addon owns the audio and ID.
+    await music.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Search',exact:true}).click();
+    await music.getByRole('textbox',{name:'Search music',exact:true}).fill('fixture');
+    await music.locator('.tsugi-music-search form').getByRole('button',{name:'Search',exact:true}).click();
+    await music.locator('[data-ui="music-track-row"]').filter({hasText:'CORS audio fixture'}).waitFor();
+    const radioSeedRequest=await play('CORS audio fixture');
+    const radioSuggestions=music.locator('[data-ui="music-suggestions"]');
+    await radioSuggestions.getByRole('heading',{name:'More from this artist',exact:true}).waitFor();
+    await page.evaluate(()=>{window.__readerFixture.eclipseRadioFixture=true;});
+    const nativeLoadsBefore=await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length);
+    await radioSuggestions.getByRole('button',{name:/Automix/}).click();
+    await radioSuggestions.getByRole('heading',{name:'Related tracks',exact:true}).waitFor();
+    await radioSuggestions.getByText('New radio fixture',{exact:true}).waitFor();
+    assert.equal(await radioSuggestions.getByText('Direct audio fixture',{exact:true}).count(),0,'radio does not replay the unrelated search list');
+    assert.equal(await audio.getAttribute('data-audio-request'),radioSeedRequest,'finding related tracks does not interrupt playback');
+    await audio.evaluate(media=>{media.currentTime=media.duration-.15;});
+    await page.waitForFunction(previous=>{
+      const media=document.querySelector('[data-ui="tsugi-audio-engine"]');
+      return media&&media.dataset.audioRequest!==previous&&!media.paused&&media.currentTime>.1&&document.querySelector('.tsugi-mini-title')?.textContent==='New radio fixture';
+    },radioSeedRequest);
+    assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length),nativeLoadsBefore,'metadata recommendations never load foreign audio');
+    assert.ok(await page.evaluate(()=>window.__readerFixture.musicMetadataRequests.some(m=>m.operation==='radio'&&m.value==='eclSeed1234')),'related identities come from the provider radio');
+    const radioQueue=music.locator('[data-ui="mini-queue"]');
+    await radioQueue.locator('summary').click();
+    assert.deepEqual(await radioQueue.locator('.tsugi-queue-track strong').allTextContents(),['CORS audio fixture','New radio fixture']);
+    await radioQueue.locator('summary').click();
+    console.log('PASS: single-track Eclipse search, immediate same-artist suggestions, opt-in different-artist metadata matching, and natural queue-tail continuation through the original addon.');
     assert.deepEqual(errors, []);
     console.log('PASS: real Eclipse CORS audio drives PCM waveform; same-URL replay, pause/seek, one direct fallback, rejected graph resume and Read continuity preserve playback.');
   } catch (error) {

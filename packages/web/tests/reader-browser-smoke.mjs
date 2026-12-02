@@ -149,6 +149,20 @@ try {
             emit({type:'youtube-music-result',request:message.request,data:{enabled:!!state.recentAudioEnabled},error:null});
             return;
           }
+          if (state.eclipseRadioFixture && message.operation === 'search' && message.value === 'Tsugi CORS audio fixture') {
+            const track={musicResponsiveListItemRenderer:{playlistItemData:{videoId:'eclSeed1234'},flexColumns:[
+              {musicResponsiveListItemFlexColumnRenderer:{text:{runs:[{text:'CORS audio fixture'}]}}},
+              {musicResponsiveListItemFlexColumnRenderer:{text:{runs:[{text:'Tsugi'}]}}},
+            ]}};
+            emit({type:'youtube-music-result',request:message.request,data:[track],error:null});return;
+          }
+          if (state.eclipseRadioFixture && message.operation === 'radio' && message.value === 'eclSeed1234') {
+            const row=(id,title,artist)=>({playlistPanelVideoRenderer:{videoId:id,title:{runs:[{text:title}]},longBylineText:{runs:[{text:artist}]},lengthText:{runs:[{text:'2:00'}]}}});
+            const contents=[row('eclSeed1234','CORS audio fixture','Tsugi'),row('eclNext1234','New radio fixture','Another artist')];
+            const panel={musicQueueRenderer:{content:{playlistPanelRenderer:{contents}}}};
+            const data={contents:{singleColumnMusicWatchNextResultsRenderer:{tabbedRenderer:{watchNextTabbedResultsRenderer:{tabs:[{tabRenderer:{content:panel}}]}}}}};
+            emit({type:'youtube-music-result',request:message.request,data,error:null});return;
+          }
           const fixturePlaylist = { musicTwoRowItemRenderer: {
             title: { runs: [{ text: 'Fixture playlist' }] },
             navigationEndpoint: { browseEndpoint: { browseId: 'VLfixtureplaylist' } },

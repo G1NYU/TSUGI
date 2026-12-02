@@ -6,7 +6,7 @@ import { JUNCTION_STAGE } from '../src/lib/music/junction-stage';
 import { artworkCandidates, expandedArtwork, artworkAcceptable, artworkPixelTarget, ArtworkChoiceCache } from '../src/lib/music/artwork';
 import { nativeYouTubeTarget, nextNativeYouTubeTarget, parseYouTubeMusicResults } from '../src/lib/music/youtube-music';
 import {queueTracks,enqueueTracks,nextQueueIndex,consumeQueuePriority,moveUpcoming,removeUpcoming,clearUpcoming} from '../src/lib/music/queue';
-import {fetchMusicSuggestions,radioContinuation} from '../src/lib/music/suggestions';
+import {fetchEclipseRecommendations,fetchMusicSuggestions,radioContinuation} from '../src/lib/music/suggestions';
 import { LOCAL_QUEUE_SOURCE, musicQueueSnapshot } from '../src/lib/music/queue-persistence';
 import { playerShortcut } from '../src/lib/music/player-shortcuts';
 import { floatingArtwork, floatingPalette, floatingCommandAllowed, finiteRange } from '../src/lib/music/floating-player';
@@ -279,6 +279,30 @@ describe('Same-source listening suggestions and opt-in radio continuation',()=>{
     expect(search).not.toHaveBeenCalled();
     const abort=new AbortController();abort.abort();
     await expect(fetchMusicSuggestions({search,radio},seed,abort.signal)).rejects.toMatchObject({name:'AbortError'});
+  });
+  it('matches metadata radio identities back to the original Eclipse source in order',async()=>{
+    const nativeSeed={...seed,id:'foreign-seed'};
+    const nativeOther={...b,id:'foreign-other',duration:180};
+    const addonOther={...b,id:'addon-other',duration:180};
+    const nativeA={...a,id:'foreign-a'};
+    const metadata={search:vi.fn(async()=>({...empty,tracks:[nativeSeed]})),
+      radio:vi.fn(async()=>[nativeSeed,nativeOther,nativeOther,nativeA])};
+    const addon={search:vi.fn(async(query:string)=>({...empty,tracks:query.includes(b.title)?
+      [{...addonOther,id:'wrong-version',duration:500},addonOther]:[a]}))};
+    const signal=new AbortController().signal;
+    await expect(fetchEclipseRecommendations(addon,seed,metadata,signal)).resolves.toEqual({kind:'related',tracks:[addonOther,a]});
+    expect(metadata.search).toHaveBeenCalledWith('Fixture Artist Seed',expect.any(AbortSignal));
+    expect(metadata.radio).toHaveBeenCalledWith(nativeSeed,expect.any(AbortSignal));
+    expect(addon.search).toHaveBeenCalledTimes(2);
+  });
+  it('never sends metadata requests without opt-in and falls back when radio cannot be matched',async()=>{
+    const addon={search:vi.fn(async()=>({...empty,tracks:[seed,a,b]}))};
+    await expect(fetchEclipseRecommendations(addon,seed,undefined)).resolves.toEqual({kind:'artist',tracks:[a]});
+    const metadata={search:vi.fn(async()=>({...empty,tracks:[b]})),radio:vi.fn(async()=>[b])};
+    await expect(fetchEclipseRecommendations(addon,seed,metadata)).resolves.toEqual({kind:'artist',tracks:[a]});
+    expect(metadata.radio).not.toHaveBeenCalled();
+    const aborted=new AbortController();aborted.abort();
+    await expect(fetchEclipseRecommendations(addon,seed,metadata,aborted.signal)).rejects.toMatchObject({name:'AbortError'});
   });
   it('never extends a user queue except on an opted-in natural tail completion',()=>{
     const queue=queueTracks('yt',[a,seed]), options={automatic:true,enabled:true,shuffle:false,repeat:'off' as const};

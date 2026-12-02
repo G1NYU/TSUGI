@@ -253,7 +253,8 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     assert.ok(await collectionAudio.evaluate((media, request) => media === document.querySelector('[data-ui="tsugi-audio-engine"]') && media.dataset.audioRequest === request && !media.paused && media.currentTime > .1, collectionRequest), 'collection and dock navigation preserves the audio session');
     await collectionAudio.dispose();
     console.log('PASS: artist preview, full track filtering, album round trip and docked browsing preserve actual audio playback.');
-    await music.locator('[data-ui="music-track-row"]').filter({ hasText: tracks[0].title }).click();
+    // Bulk queue is now explicit; an individual Eclipse result starts one song.
+    await music.getByRole('button',{name:'Play search results',exact:true}).click();
     await page.waitForFunction(() => { const media = document.querySelector('[data-ui="tsugi-audio-engine"]'); return media && !media.paused && media.currentTime > .1 && !media.error; });
     const dockAudio = await page.locator('[data-ui="tsugi-audio-engine"]').elementHandle();
     assert.ok(dockAudio);
@@ -552,7 +553,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     }
     await transparency.send('Emulation.setEmulatedMedia',{features:[]});
     await transparency.detach();
-    for (const [width,height] of [[1440,900],[1440,680],[440,900]]) {
+    for (const [width,height] of [[1440,900],[1536,822],[1440,680],[1024,600],[440,900]]) {
       await page.setViewportSize({width,height});
       for (const layout of ['default','junction','nocturne']) {
         await chooseLayout(layout);
@@ -561,7 +562,11 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         assert.equal(box.columns,width<=620||layout==='default'?1:2,layout+': approved responsive column structure');
         assert.ok(box.scrollWidth<=width+1 && Math.abs(box.art.width-box.art.height)<1,layout+': responsive square artwork without horizontal clipping');
         assert.ok(box.art.x>=0 && box.art.right<=width+1 && box.transport.x>=0 && box.transport.right<=width+1,layout+': artwork and controls horizontally visible');
-        if(width>620) assert.ok(box.transport.bottom<=height+1 && box.timeline.bottom<=height+1,layout+': desktop transport remains in view');
+        if(width>620 && (layout!=='default'||height>=680)) assert.ok(box.transport.bottom<=height+1 && box.timeline.bottom<=height+1,layout+': desktop transport remains in view');
+        if(layout!=='default') {
+          assert.ok(box.footer && box.footer.y>=0 && box.footer.bottom<=height+1 && box.timeline.bottom<=height+1,layout+': complete footer stays within the actual work area');
+          assert.ok(box.scrollHeight<=box.clientHeight+1,layout+': lyrics and artwork cannot extend the outer player viewport');
+        }
         await assertTransportIdentity(stage, layout+' '+width+'x'+height);
         await capture('51-reference-'+layout+'-'+width+'x'+height);
       }
