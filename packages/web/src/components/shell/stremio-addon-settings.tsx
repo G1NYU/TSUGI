@@ -11,6 +11,8 @@ import { MalAnimeLibrary } from './mal-anime-library';
 import { WatchCatalogueBoard } from './watch-catalogue-board';
 import { WatchTitleContext } from './watch-title-context';
 import { RefractSettings, RefractWatchlist } from './refract-settings';
+import { SimklSettings } from './simkl-settings';
+import { appBridge } from '@/lib/hosts/shell/bridge';
 import { TsugiBrand } from '@/components/tsugi-brand';
 import { TsugiIcon } from '@/components/tsugi-icons';
 import { MovieGlyph, RailGlyph } from '@/components/movie-icons';
@@ -64,7 +66,7 @@ function feedback(reason: unknown) {
     default: return t`The request could not be confirmed. Refresh the installed list before retrying an installation or change.`;
   }
 }
-type WatchPane = WatchPlaybackSection|'hubs'|'home'|'discover'|'calendar'|'continue'|'addons'|'stremio'|'nuvio'|'manual'|'profile'|'artwork'|'mdblist'|'tmdb'|'history'|'favorites'|'queue'|'refract'|'anime'|'anime-import';
+type WatchPane = WatchPlaybackSection|'hubs'|'home'|'discover'|'calendar'|'continue'|'addons'|'stremio'|'nuvio'|'manual'|'profile'|'artwork'|'mdblist'|'tmdb'|'history'|'favorites'|'queue'|'refract'|'simkl'|'anime'|'anime-import';
 
 export function StremioAddonSettings({workspace=false,initialProfileId,onProfileSelected,onHubSelected,onPlay,returnedPlayback,historyActive=false,setupConnections=false,initialPane='addons',openServer}:{initialProfileId?:number;onProfileSelected?:(id:number|undefined)=>void;onHubSelected?:(pane:'home'|'anime')=>void;workspace?:boolean;openServer?:()=>void;onPlay?:(playback:WatchPlayback)=>void;returnedPlayback?:WatchPlayback|null;historyActive?:boolean;setupConnections?:boolean;initialPane?:WatchEntryPane}={}){
   const desktopArea=useDesktopArea();
@@ -758,6 +760,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     ['mdblist',t`MDBList`,'mdblist'],
     ['anime-import',t`MyAnimeList XML`,'anime'],
     ['refract',t`Refract`,'refract'],
+    ['simkl',t`SIMKL`,'refract'],
     ['playback',t`Playback`,'tv'],
     ['player',t`Player`,'tv'],
     ['audio',t`Audio`,'settings'],
@@ -766,7 +769,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     ['theme',t`Theme`,'settings'],
     ['shortcuts',t`Shortcuts`,'settings'],
     ['profile',t`Profile settings`,'settings']
-  ] as const).filter(([id])=>(id!=='refract'||!!onPlay||setupConnections)&&(!isWatchPlaybackSection(id)||!!onPlay)&&(id!=='shortcuts'||!matchMedia('(pointer: coarse)').matches)&&(id!=='anime-import'||!!onPlay));
+  ] as const).filter(([id])=>(id!=='simkl'||appBridge()?.simkl===true&&(!!onPlay||setupConnections))&&(id!=='refract'||!!onPlay||setupConnections)&&(!isWatchPlaybackSection(id)||!!onPlay)&&(id!=='shortcuts'||!matchMedia('(pointer: coarse)').matches)&&(id!=='anime-import'||!!onPlay));
   const hubNavigation=workspace&&onPlay&&<nav className="tsugi-watch-text-tabs" data-ui="watch-hub-tabs" aria-label={t`Browse Watch`}>
     {([['home',t`For you`],['discover',t`All series`],['anime',t`Anime`],['calendar',t`New episodes`],['queue',t`My queue`]] as const).map(([id,label])=><button key={id} type="button" aria-current={pane===id?'page':undefined} disabled={busy} onClick={()=>void selectPane(id)}>{label}</button>)}
   </nav>;
@@ -842,7 +845,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     {workspace&&(!onPlay||inSettings)&&<nav className="tsugi-watch-settings-nav" aria-label={t`Watch settings`} data-ui="watch-settings-navigation">
       {([
         [t`Sources`,['addons','stremio','nuvio','manual']],
-        [t`Connections`,['tmdb','mdblist','anime-import','refract','anime']],
+        [t`Connections`,['tmdb','mdblist','anime-import','refract','simkl','anime']],
         [t`Watching`,['playback','player','audio','subtitles']],
         [t`Preferences`,['artwork','interface','theme','shortcuts','profile']]
       ] as const).map(([label,ids])=>{
@@ -960,6 +963,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     {workspace&&pane==='tmdb'&&profileReady&&profileId!==undefined&&<TmdbSettings key={profileId} profileId={profileId}/>}
     {workspace&&pane==='mdblist'&&profileReady&&profileId!==undefined&&<MdblistSettings key={profileId} profileId={profileId} openTitle={item=>void openTitle(item)}/>}
     {workspace&&pane==='refract'&&(historyActive||setupConnections)&&profileReady&&profileId!==undefined&&<RefractSettings key={profileId} profileId={profileId} busy={busy} run={run}/>}
+    {workspace&&pane==='simkl'&&appBridge()?.simkl===true&&(historyActive||setupConnections)&&profileReady&&profileId!==undefined&&<SimklSettings key={profileId} profileId={profileId} busy={busy} run={run}/>}
     {workspace&&title&&<section ref={detailRef} tabIndex={-1} className={automatic?'space-y-3 tsugi-watch-detail':'space-y-3'} data-ui="watch-item-details">
       <div className="tsugi-watch-title-hero" data-ui="watch-detail-hero" data-has-backdrop={!!(cinema?.background||details?.background||title.background||cinema?.poster||details?.poster||title.poster)||undefined}>
         {(cinema?.background||details?.background||title.background||cinema?.poster||details?.poster||title.poster)&&<div className="tsugi-watch-title-backdrop" aria-hidden="true"><div className="tsugi-watch-title-art-primary"><Artwork eager src={titleBackdropSources} alt=""/></div><div className="tsugi-watch-title-blur-layer"><Artwork eager src={titleBackdropSources} alt=""/></div></div>}

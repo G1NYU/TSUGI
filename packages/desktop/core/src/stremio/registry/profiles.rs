@@ -614,3 +614,33 @@ mod tests {
         assert_eq!(p.execute(Action::ProfileCreate{name:"One too many".into()}),Err("profile-limit"));
     }
 }
+
+
+#[cfg(test)]
+mod simkl_profile_tests {
+    use super::*;
+    #[test]
+    fn simkl_connection_is_profile_scoped_and_optional_in_old_snapshots(){
+        let mut profiles=Profiles::default();
+        let scoped=|id,action|Action::ProfileRequest{profile_id:id,action:Box::new(action)};
+        let before=profiles.encode().unwrap();
+        assert!(!String::from_utf8_lossy(&before).contains("\"simkl\""));
+        let saved=serde_json::from_value(json!({"client_id":"synthetic-client-id","token":"synthetic-token-only","account_id":42,"name":"Fixture"})).unwrap();
+        profiles.profiles[0].registry.simkl=super::super::simkl::Connection::restored(Some(saved)).unwrap();
+        assert_eq!(profiles.execute(scoped(1,Action::SimklStatus)).unwrap()["connected"],true);
+        let encoded=profiles.encode().unwrap();
+        let mut restored=Profiles::decode(&encoded).unwrap();
+        let status=restored.execute(scoped(1,Action::SimklStatus)).unwrap();
+        assert_eq!(status["username"],"Fixture");
+        assert!(!status.to_string().contains("synthetic-token-only"));
+        restored.execute(Action::ProfileCreate{name:"Other".into()}).unwrap();
+        let other=restored.profiles.last().unwrap().id;
+        restored.execute(Action::ProfileSwitch{profile_id:other}).unwrap();
+        assert_eq!(restored.execute(scoped(1,Action::SimklStatus)),Err("profile-changed"));
+        assert_eq!(restored.execute(scoped(other,Action::SimklStatus)).unwrap()["connected"],false);
+        restored.execute(Action::ProfileSwitch{profile_id:1}).unwrap();
+        assert!(is_mutation(&scoped(1,Action::SimklDisconnect)));
+        restored.execute(scoped(1,Action::SimklDisconnect)).unwrap();
+        assert!(!String::from_utf8_lossy(&restored.encode().unwrap()).contains("synthetic-token-only"));
+    }
+}
