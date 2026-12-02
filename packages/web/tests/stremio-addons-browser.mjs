@@ -86,7 +86,7 @@ export function installStremioFixture(initializeStartup=true){
         if(f.profiles.some(p=>p!==target&&p.name.toLowerCase()===name.toLowerCase()))return emit(null,'duplicate-profile');
         target.name=name;return emit(profileState());
       }
-      case 'profile-switch':f.active=raw.profileId;f.pending=null;f.import=null;f.mediaReview=null;f.streamReviews=[];f.mediaGrant=null;return emit(profileState());
+      case 'profile-switch':for(const p of f.profiles)if(p.simkl?.pin)p.simkl=emptySimkl();f.active=raw.profileId;f.pending=null;f.import=null;f.mediaReview=null;f.streamReviews=[];f.mediaGrant=null;return emit(profileState());
       case 'profile-remove':{
         const target=f.profiles.find(p=>p.profileId===raw.profileId);
         if(!target||target.profileId===f.active||target.name!==raw.confirmedName)return emit(null,'profile-confirmation');
@@ -150,7 +150,7 @@ export function installStremioFixture(initializeStartup=true){
       case 'simkl-pin-start':{
         if(profile.simkl?.connected)return emit(null,'simkl-connected');
         if(a.clientId!=='fixture-simkl-client')return emit(null,'simkl-auth');
-        profile.simkl={...emptySimkl(),pin:{code:'AB123',expiresIn:900,retryAfter:1}};
+        profile.simkl={...emptySimkl(),pin:{code:'AB123',expiresIn:900,retryAfter:3}};
         return reply(profile.simkl);
       }
       case 'simkl-pin-poll':{
@@ -2803,7 +2803,8 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     const simklId=simkl.getByLabel('SIMKL client ID',{exact:true});
     await simklId.fill('fixture-simkl-client');
     await simkl.getByRole('button',{name:'Request authorization code',exact:true}).click();
-    await simkl.locator('[data-ui="simkl-pin"]').getByText('AB123',{exact:true}).waitFor();
+    await simkl.locator('[data-ui="simkl-pin"]').waitFor();
+    assert.equal((await simkl.locator('[data-ui="simkl-pin"]').textContent()).trim(),'AB123');
     assert.equal(await simkl.getByRole('link',{name:'Open SIMKL authorization',exact:true}).getAttribute('href'),'https://simkl.com/pin/');
     assert.equal(await simkl.getByRole('button',{name:/Check connection/}).isDisabled(),true);
     await simkl.getByRole('button',{name:'Cancel',exact:true}).click();
@@ -2942,6 +2943,9 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await watchSetting('MDBList');
     await mdb.getByLabel('MDBList API key',{exact:true}).waitFor();
     assert.equal(await mdb.getByText('Connected to MDBList for this profile.',{exact:true}).count(),0);
+    await watchSetting('SIMKL');
+    await simklId.waitFor();
+    assert.equal(await simkl.getByText('SIMKL fixture member',{exact:true}).count(),0);
     await watchSetting('Refract');
     await refractConnect.waitFor();
     assert.equal(await refract.getByText('Fixture member',{exact:true}).count(),0);
@@ -2983,6 +2987,8 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await history.getByRole('button',{name:'Remove from history',exact:true}).click();
     await history.getByRole('button',{name:'Confirm removal',exact:true}).click();
     await history.getByText('No Watch history for this profile.',{exact:true}).waitFor();
+    await watchSetting('SIMKL');
+    await simkl.getByText('SIMKL fixture member',{exact:true}).waitFor();
     await watchSetting('Refract');
     await refract.getByText('Fixture member',{exact:true}).waitFor();
     await refract.getByText('Pending: 1',{exact:true}).waitFor();
