@@ -306,12 +306,11 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
     {historyBusy&&<span className="sr-only" role="status"><Trans>Saving Watch progress…</Trans></span>}
     <Drawer data-ui="dialog" data-name={dialog??'versions'} title={dialog==='subtitles'?t`Addon subtitles`:dialog==='episodes'?t`Episodes`:t`Versions`}
       open={dialog!==null} onOpenChange={open=>{if(!open&&!flight.current)showDialog(null);}}
-      side="right" size="md" contentClass="flex flex-col gap-3 overflow-y-auto p-4">
+      side="right" size={dialog==='versions'?'full':'md'} contentClass={dialog==='versions'?'tsugi-stream-player-drawer flex flex-col gap-3 overflow-y-auto p-4':'flex flex-col gap-3 overflow-y-auto p-4'}>
       {dialog==='versions'&&<div className="space-y-3" data-ui="watch-player-versions">
-        <h3>{target?.name??playback.episodeTitle??playback.title}</h3>
-        <Button intent="gray-outline" disabled={busy} onClick={()=>openVersions(target)}><Trans>Refresh streams</Trans></Button>
+         <Button intent="gray-outline" disabled={busy} onClick={()=>openVersions(target)}><Trans>Refresh streams</Trans></Button>
         {streamPending!==null&&<p role="status">{streamPending<0?<Trans>Finding streams…</Trans>:<Trans>{streamPending} providers still loading…</Trans>}</p>}
-        {groups&&(groups.length>0||streamPending===null)&&<AddonVersionList groups={groups} sources={playback.streamSources} busy={busy} preferFor={playback} switching={!target||target.id===playback.videoId} onRetry={streamPending===null?retryVersion:undefined} onPick={(_group,result,index)=>void pickStream(result,index)}/>}
+        {<AddonVersionList key={playback.profileId} context={<div className="tsugi-watch-stream-intro"><p className="tsugi-watch-muted">{playback.title}</p><h2>{target?.name??playback.episodeTitle??playback.title}</h2></div>} loading={streamPending!==null} groups={groups??[]} sources={playback.streamSources} busy={busy} preferFor={playback} switching={!target||target.id===playback.videoId} onRetry={streamPending===null?retryVersion:undefined} onPick={(_group,result,index)=>void pickStream(result,index)}/>}
 
       </div>}
       {dialog==='episodes'&&<div className="space-y-2" data-ui="watch-player-episodes">

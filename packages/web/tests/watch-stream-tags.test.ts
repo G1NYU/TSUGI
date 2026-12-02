@@ -29,3 +29,33 @@ describe('reported addon stream tags',()=>{
     expect(tags({name:'not in cache'}).cache).toBe('uncached');
   });
 });
+
+
+import {reportedStreamBadges,parseStreamBadgeManifest,publicBadgeManifest,readStreamSelectorPreferences,writeStreamSelectorPreferences,ELITE_BADGES_MANIFEST} from '../src/lib/hosts/shell/watch-stream-badges';
+const badgeFixture=(name:string,detail?:string)=>({name,detail,supported:true,reason:'direct-https' as const,language:null});
+describe('stream selector badge packs',()=>{
+  it('uses reported technical tokens without changing original strings',()=>{
+    const row=badgeFixture('4K  |  DV • HEVC','Release WEB-DL 10bit\n  DDP5.1 Atmos • 3.75 GB');
+    const before=JSON.stringify(row);
+    expect(reportedStreamBadges(row)).toEqual(expect.arrayContaining(['4k-ultra-hd','dolby-vision','hevc','webdl','10bit','dolby-atmos','dolby-digital-plus','51-audio']));
+    expect(JSON.stringify(row)).toBe(before);
+    expect(reportedStreamBadges(badgeFixture('Direct stream','Unknown characteristics'))).toEqual([]);
+    expect(reportedStreamBadges(badgeFixture('1080p 720p HDR10+ SDR'))).toEqual([]);
+  });
+  it('imports only known enabled technical IDs and public raster references',()=>{
+    const png='https://raw.githubusercontent.com/leonevz/Elite-Badges/main/Badges/4k_ultra_hd.png';
+    const pack={filters:[{id:'4k-ultra-hd',type:'filter',isEnabled:true,imageURL:png,pattern:'(a+)+$'},{id:'unknown',type:'filter',isEnabled:true,imageURL:png},{id:'hevc',type:'filter',isEnabled:true,imageURL:'https://localhost/a.png'}]};
+    expect(parseStreamBadgeManifest(JSON.stringify(pack))).toEqual({'4k-ultra-hd':png});
+    expect(parseStreamBadgeManifest(JSON.stringify({filters:[pack.filters[0],pack.filters[0]]}))).toBeNull();
+    expect(publicBadgeManifest(ELITE_BADGES_MANIFEST)).toBe(ELITE_BADGES_MANIFEST);
+    for(const url of ['http://raw.githubusercontent.com/a/b/main/a.json','https://raw.githubusercontent.com/a/b/main/a.json?key=x','https://localhost/a.json','https://raw.githubusercontent.com/a/b/main/a.svg'])expect(publicBadgeManifest(url)).toBeUndefined();
+  });
+  it('defaults to the original formatter and keeps preferences isolated by profile',()=>{
+    const data=new Map<string,string>();
+    const store={getItem:(key:string)=>data.get(key)??null,setItem:(key:string,value:string)=>{data.set(key,value);}};
+    expect(readStreamSelectorPreferences(1,store)).toEqual({layout:'formatter',badges:false,images:{}});
+    expect(writeStreamSelectorPreferences(1,{layout:'details',badges:true,images:{}},store)).toBe(true);
+    expect(readStreamSelectorPreferences(1,store)).toEqual({layout:'details',badges:true,images:{}});
+    expect(readStreamSelectorPreferences(2,store)).toEqual({layout:'formatter',badges:false,images:{}});
+  });
+});
