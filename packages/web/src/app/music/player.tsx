@@ -26,6 +26,7 @@ import type { MatrixMode } from './pixel-matrix';
 import { DotSeeker } from './wave-seeker';
 import { ListeningSpirit, PlayerVisualsProvider, useMotionAllowed, usePlayerMotion, usePlayerVisualSettings, useVisuals } from './player-visuals';
 import { VolumeControl } from './volume-control';
+import { useFloatingMusic } from './use-floating-music';
 import { storage } from '@/lib/storage';
 import type { AudioProfile } from '@/lib/music/audio-profiles';
 import { notifyEclipseAppearance } from '@/lib/music/eclipse-appearance';
@@ -55,6 +56,8 @@ export type MusicPlayerProps = {
   expanded: boolean;
   /** Music remains mounted while other workspaces play its audio. */
   visible?: boolean;
+  playbackAllowed?: boolean;
+  playbackEpoch?: number;
   shuffle: boolean;
   repeat: RepeatMode;
   automix?: AutoMixState;
@@ -109,7 +112,7 @@ function Artwork({ track, large = false, fade = false }: { track: EclipseTrack; 
       </span>;
 }
 
-export function Transport({ p, palette, large = false }: { p: MusicPlayerProps; palette: PlayerPalette; large?: boolean }) {
+export function Transport({ p, palette, large = false }: { p: Pick<MusicPlayerProps, 'shuffle' | 'onShuffle' | 'onPrevious' | 'onToggle' | 'paused' | 'loading' | 'onNext' | 'repeat' | 'onRepeat'>; palette: PlayerPalette; large?: boolean }) {
   const transportButton = `${buttonClass} tsugi-transport-button`;
   return (
     <div className={`oto-transport flex items-center justify-center ${large ? 'gap-3' : 'gap-1'}`}
@@ -137,7 +140,7 @@ export function Transport({ p, palette, large = false }: { p: MusicPlayerProps; 
   );
 }
 
-export function Timeline({ p, palette, showDuration = false }: { p: MusicPlayerProps; palette: PlayerPalette; showDuration?: boolean }) {
+export function Timeline({ p, palette, showDuration = false }: { p: Pick<MusicPlayerProps, 'position' | 'duration' | 'paused' | 'onSeek'>; palette: PlayerPalette; showDuration?: boolean }) {
   const {prefs} = useVisuals();
   return (
     <div className="oto-timeline flex w-full items-center gap-3 text-xs tabular-nums"
@@ -227,6 +230,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
   const nativeLayout = !p.expanded || stageId !== 'imported';
   const activeArtworkAccent = nativeLayout ? artworkAccent : null;
   const palette = activeArtworkAccent ? { ...basePalette, ...activeArtworkAccent } : basePalette;
+  const floating = useFloatingMusic(p, palette);
   const matrixActive = visible && p.expanded && stageId !== 'imported' && matrixMode !== 'off';
   const mascotVisible = visualSettings.prefs.mascot === 'builtin' ||
     (visualSettings.prefs.mascot === 'custom' && !!visualSettings.urls);
@@ -367,6 +371,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
         <button type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" title={t`Show lyrics`} aria-label={t`Show lyrics`} aria-pressed={dockVisible && dockMode === 'lyrics'} disabled={!p.track} onClick={() => changeDock(dockVisible && dockMode === 'lyrics' ? 'closed' : 'lyrics')}><BrushLyrics aria-hidden /></button>
         <button type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" title={t`Show queue`} aria-label={t`Show queue`} aria-pressed={dockVisible && dockMode === 'queue'} disabled={!p.track} onClick={() => changeDock(dockVisible && dockMode === 'queue' ? 'closed' : 'queue')}><TsugiIcon name="queue" /></button>
         <button type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" title={t`Expand player`} aria-label={t`Expand full player`} disabled={!p.track} data-player-expand-origin="toolbar" onClick={() => changeExpanded(true, 'toolbar')}><TsugiIcon name="up" /></button>
+        {floating.available && <button type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" title={t`Floating player`} aria-label={t`Floating player`} aria-pressed={floating.open} disabled={!p.track && !floating.open} onClick={floating.toggle}><TsugiIcon name="floating" /></button>}
         <button ref={toolbarSettingsTrigger} type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" title={t`Player settings`} aria-label={t`Open player settings`} aria-haspopup="dialog" aria-expanded={settingsOpen} onClick={() => setSettingsOpen(true)}><BrushSettings aria-hidden /></button>
       </nav>
     </header>

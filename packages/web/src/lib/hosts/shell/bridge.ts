@@ -1,4 +1,5 @@
 import { t } from '@lingui/core/macro';
+import type { FloatingAction } from '@/lib/music/floating-player';
 import type { HostEvent } from '@/lib/downloads/types';
 import type { LicenseList } from '@/lib/licenses';
 import type { TimeRange } from '@/lib/playback/playhead';
@@ -117,6 +118,8 @@ export type ShellMessage =
     }
   | { type: 'fullscreen'; value: boolean }
   | { type: 'pip'; value: boolean }
+  | { type: 'music-floating'; value: boolean }
+  | { type: 'music-floating-command'; epoch: number; command: FloatingAction }
   /** A tap on the small video, a drag of it starting, where it is as it drags, or where it let go, in the page's pixels. */
   | { type: 'player-frame'; event: 'tap' | 'grabbed' }
   | { type: 'player-frame'; event: 'moving' | 'moved'; x: number; y: number }
@@ -227,6 +230,7 @@ interface ShellBridge {
   pip?: boolean;
   /** The app can draw its video small over the page, with `player-frame`. */
   miniPlayer?: boolean;
+  musicFloating?: boolean;
   youtubeMusic?: boolean;
   youtubeMusicPaging?: boolean;
   youtubeMusicLyrics?: boolean;

@@ -1618,6 +1618,7 @@ export function MusicPage({
       )}
       <MusicPlayer onBack={activeSource && selectedCollection ? () => collectionBack.current?.() : tab !== 'discover' ? () => setTab('discover') : undefined} dockAvailable={!settingsOpen} artworkAccent={artworkAppearance.accent} artworkAccentEnabled={artworkAppearance.enabled} onArtworkAccentEnabled={artworkAppearance.changeEnabled} p={{
         visible: visible && playbackAllowed,
+        playbackAllowed, playbackEpoch: playbackRequest.current,
         track: playing,
         sourceId: playingSourceId,
         sourceName: playingSourceId === LOCAL_SOURCE ? t`Local audio` :

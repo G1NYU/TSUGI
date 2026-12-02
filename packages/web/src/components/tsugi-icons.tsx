@@ -40,6 +40,7 @@ const paths = {
   refresh: 'M20 10a8 8 0 1 0-2 8M20 4v6h-6',
   shuffle: 'M4 6h2c4 0 8 12 12 12h2m-3-3 3 3-3 3M4 18h2c4 0 8-12 12-12h2m-3-3 3 3-3 3',
   lyrics: 'M4 5h16v12h-9l-5 4v-4H4ZM8 9h8m-8 4h5',
+  floating: 'M3 5h18v14H3ZM12 11h7v6h-7Z',
   panel: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM15 4v16',
   queue: 'M4 5h16M4 10h16M4 15h10m3-2 5 4-5 4Z',
   up: 'm6 15 6-6 6 6',
