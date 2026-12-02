@@ -1,0 +1,29 @@
+html[data-tsugi-floating="true"], html[data-tsugi-floating="true"] body, html[data-tsugi-floating="true"] #root {
+  width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden;
+}
+.tsugi-floating-player {
+  min-height: 100%; height: 100%; width: 100%; display: flex; flex-direction: column;
+  padding: 14px 18px; gap: 12px; box-sizing: border-box; overflow: auto;
+  font: inherit; font-size: 13px;
+}
+.tsugi-floating-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.tsugi-floating-label { font-size: 11px; color: var(--tsugi-muted); letter-spacing: .05em; }
+.tsugi-floating-window-controls { display: flex; align-items: center; gap: 4px; }
+.tsugi-floating-window-controls button { display: grid; place-items: center; width: 30px; height: 30px; color: var(--tsugi-muted); border-radius: 6px; font-size: 16px; }
+.tsugi-floating-window-controls button:hover, .tsugi-floating-window-controls button[aria-pressed="true"] { color: var(--tsugi-accent); background: var(--tsugi-surface); }
+.tsugi-floating-track { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.tsugi-floating-art { width: 84px; height: 84px; flex: 0 0 84px; background: var(--tsugi-surface); border: 1px solid var(--tsugi-line); border-radius: 10px; overflow: hidden; display: grid; place-items: center; }
+.tsugi-floating-art img { width: 100%; height: 100%; object-fit: cover; }
+.tsugi-floating-art > svg { width: 32px; height: 32px; color: var(--tsugi-muted); }
+.tsugi-floating-track-text { min-width: 0; flex: 1; }
+.tsugi-floating-track-text h1, .tsugi-floating-track-text p { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin: 0; }
+.tsugi-floating-track-text h1 { font-size: 18px; font-weight: 600; line-height: 1.4; }
+.tsugi-floating-track-text p { font-size: 12px; color: var(--tsugi-muted); margin-top: 4px; }
+.tsugi-floating-controls { min-width: 0; margin: 0; border: 0; padding: 0; display: flex; flex: 1; flex-direction: column; justify-content: center; gap: 6px; }
+.tsugi-floating-controls:disabled { opacity: .5; }
+.tsugi-floating-volume { align-self: center; }
+.tsugi-floating-player button:focus-visible, .tsugi-floating-player input:focus-visible { outline: 2px solid var(--tsugi-accent); outline-offset: 3px; }
+@media (max-width: 370px) {
+  .tsugi-floating-player { padding: 10px 12px; gap: 8px; }
+  .tsugi-floating-art { width: 68px; height: 68px; flex-basis: 68px; }
+}

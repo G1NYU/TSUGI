@@ -14,16 +14,13 @@ import {
   QueryClient,
   QueryClientProvider,
 } from '@tanstack/react-query';
-import JellyfinWebApp from './app';
+import { floatingBridge } from './lib/music/floating-player';
 import { persister } from './lib/cache';
 import { followReachable } from './lib/jellyfin/connection';
-import { startI18n } from './lib/i18n';
+import { activate, startI18n, systemLocale } from './lib/i18n';
 import { setupTv } from './lib/tv';
 
-onlineManager.setEventListener(followReachable);
-setupTv();
-
-const queryClient = new QueryClient({
+const createQueryClient = () => new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 30_000,
@@ -50,15 +47,30 @@ for (const el of [container, document.body]) {
   };
 }
 
-// The page waits for its language, so it never shows English first.
-void startI18n().then(() =>
-  ReactDOM.createRoot(container).render(
-    <React.StrictMode>
-      <I18nProvider i18n={i18n}>
-        <QueryClientProvider client={queryClient}>
-          <JellyfinWebApp />
-        </QueryClientProvider>
-      </I18nProvider>
-    </React.StrictMode>
-  )
-);
+// The isolated Windows control surface does not mount the main application,
+ // player, router, account sessions, media graph or server reachability polling.
+if (floatingBridge()) {
+  document.getElementById('splash')?.remove();
+  document.documentElement.dataset.tsugiFloating = 'true';
+  void Promise.all([activate(systemLocale()), import('./app/music/floating-player')]).then(([, { FloatingPlayer }]) =>
+    ReactDOM.createRoot(container).render(
+      <React.StrictMode><I18nProvider i18n={i18n}><FloatingPlayer /></I18nProvider></React.StrictMode>
+    )
+  );
+} else {
+  onlineManager.setEventListener(followReachable);
+  setupTv();
+  const queryClient = createQueryClient();
+  // The page waits for its language, so it never shows English first.
+  void Promise.all([startI18n(), import('./app')]).then(([, { default: JellyfinWebApp }]) =>
+    ReactDOM.createRoot(container).render(
+      <React.StrictMode>
+        <I18nProvider i18n={i18n}>
+          <QueryClientProvider client={queryClient}>
+            <JellyfinWebApp />
+          </QueryClientProvider>
+        </I18nProvider>
+      </React.StrictMode>
+    )
+  );
+}

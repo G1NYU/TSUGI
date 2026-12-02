@@ -1,0 +1,73 @@
+import React from 'react';
+import { t } from '@lingui/core/macro';
+import { Trans } from '@lingui/react/macro';
+import { BrushDisc, BrushClose, BrushBookmark } from '@/components/tsugi-icons';
+import { PLAYER_PALETTES, type PlayerPalette } from '@/lib/music/player-theme';
+import { floatingBridge, type FloatingAction, type FloatingUpdate } from '@/lib/music/floating-player';
+import { PlayerVisualsProvider } from './player-visuals';
+import { Transport, Timeline } from './player';
+import { VolumeControl } from './volume-control';
+import './oto.css';
+import './floating-player.css';
+
+/** A display-only surface using the same playback components as the Music hub. */
+export function FloatingPlayer() {
+  const bridge = floatingBridge();
+  const [update, setUpdate] = React.useState<FloatingUpdate>({ snapshot: null, pinned: true });
+  const [failedArtwork, setFailedArtwork] = React.useState<string | null>(null);
+  const snapshot = update.snapshot;
+  const palette: PlayerPalette = { ...PLAYER_PALETTES.sumi, ...snapshot?.palette };
+  const enabled = !!snapshot?.available && !snapshot.loading;
+  React.useEffect(() => {
+    if (!bridge) return;
+    const unsubscribe = bridge.subscribe(setUpdate);
+    bridge.send({ type: 'ready' });
+    return unsubscribe;
+  }, [bridge]);
+  const command = (value: FloatingAction) => {
+    if (enabled && snapshot) bridge?.send({ type: 'control', epoch: snapshot.epoch, command: value });
+  };
+  const controls = {
+    paused: snapshot?.paused ?? true, loading: !enabled, shuffle: snapshot?.shuffle ?? false,
+    repeat: snapshot?.repeat ?? 'off' as const, position: snapshot?.position ?? 0, duration: snapshot?.duration ?? 0,
+    onToggle: () => command({ action: 'toggle' }), onNext: () => command({ action: 'next' }),
+    onPrevious: () => command({ action: 'previous' }), onShuffle: () => command({ action: 'shuffle' }),
+    onRepeat: () => command({ action: 'repeat' }), onSeek: (value: number) => command({ action: 'seek', value }),
+  };
+  return <main className="tsugi-floating-player" aria-label={t`Floating Music player`}
+      style={{ '--tsugi-ink': palette.foreground, '--tsugi-muted': palette.muted, '--tsugi-bg': palette.canvas,
+        '--tsugi-surface': palette.surface, '--tsugi-line': palette.border, '--tsugi-accent': palette.accent,
+        '--tsugi-accent-text': palette.accentText, color: palette.foreground, background: palette.canvas } as React.CSSProperties}
+      onKeyDown={event => {
+        if (event.key === 'Escape') { event.preventDefault(); bridge?.send({ type: 'close' }); }
+      }}>
+    <header className="tsugi-floating-header">
+      <span className="tsugi-floating-label"><Trans>Now playing</Trans></span>
+      <div className="tsugi-floating-window-controls">
+        <button type="button" className="tsugi-control" title={t`Always on top`} aria-label={t`Always on top`} aria-pressed={update.pinned}
+          onClick={() => bridge?.send({ type: 'pin', value: !update.pinned })}><BrushBookmark aria-hidden /></button>
+        <button type="button" className="tsugi-control" title={t`Close floating player`} aria-label={t`Close floating player`}
+          onClick={() => bridge?.send({ type: 'close' })}><BrushClose aria-hidden /></button>
+      </div>
+    </header>
+    <div className="tsugi-floating-track">
+      <div className="tsugi-floating-art">
+        {snapshot?.artwork && failedArtwork !== snapshot.artwork
+          ? <img src={snapshot.artwork} alt="" referrerPolicy="no-referrer" crossOrigin="anonymous" onError={() => setFailedArtwork(snapshot.artwork)} />
+          : <BrushDisc aria-hidden />}
+      </div>
+      <div className="tsugi-floating-track-text">
+        <h1 title={snapshot?.title}>{snapshot?.title || t`Nothing playing`}</h1>
+        {snapshot?.artist && <p title={snapshot.artist}>{snapshot.artist}</p>}
+        {snapshot?.loading && <p role="status"><Trans>Loading track…</Trans></p>}
+      </div>
+    </div>
+    <fieldset disabled={!enabled} className="tsugi-floating-controls" aria-label={t`Playback controls`}>
+      <PlayerVisualsProvider value={{ prefs: { seekMotion: false, mascot: 'off' }, urls: null }}>
+        <Timeline p={controls} palette={palette} showDuration />
+        <Transport p={controls} palette={palette} />
+      </PlayerVisualsProvider>
+      <div className="tsugi-floating-volume"><VolumeControl compact value={snapshot?.volume ?? 0} onChange={value => command({ action: 'volume', value })} /></div>
+    </fieldset>
+  </main>;
+}
