@@ -235,8 +235,18 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
     }
     await page.setViewportSize(discoverViewport);
     const radioRow=suggestions.locator('.tsugi-recent-music-card').first();
-    await radioRow.focus();
-    assert.equal(await radioRow.evaluate(node=>getComputedStyle(node).outlineWidth),'2px','Discover retains keyboard focus');
+    // Programmatic focus after pointer input need not match :focus-visible.
+    // Exercise real keyboard navigation, not a pointer-mode focus assertion.
+    for(const row of [radioRow,recentGrid.locator('.tsugi-recent-music-card').first()]){
+      await row.focus();
+      await page.keyboard.press('Tab');
+      assert.equal(await row.evaluate(node=>document.activeElement===node),false,'Tab moves past the track row');
+      await page.keyboard.press('Shift+Tab');
+      assert.deepEqual(await row.evaluate(node=>{
+        const style=getComputedStyle(node);
+        return {focused:document.activeElement===node,visible:node.matches(':focus-visible'),width:style.outlineWidth,style:style.outlineStyle,offset:style.outlineOffset};
+      }),{focused:true,visible:true,width:'2px',style:'solid',offset:'-2px'},'Discover retains visible keyboard focus');
+    }
     await page.evaluate(()=>document.activeElement?.blur?.());
     await radioRow.hover();
     await page.waitForFunction(()=>getComputedStyle(document.querySelector('[data-ui="music-suggestions"] .tsugi-recent-music-card')).backgroundColor!=='rgba(0, 0, 0, 0)');
