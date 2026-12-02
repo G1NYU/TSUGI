@@ -1,3 +1,7 @@
+## 2026-12-02 — V3 Reader translation regression correction
+
+- [Validation 46815969418](https://github.com/G1NYU/TSUGI/actions/runs/46815969418) passed web TypeScript and lint after 4aee2b9; 543 of 544 web unit tests passed. The existing Reader regression requires explicit human-readable Lingui IDs; the new searchable mascot setting introduced two implicit IDs. Converted those and all new shared ReadingCat labels to explicit IDs; kept English wording, layout and behavior unchanged. Existing guard preserved. Re-run cumulative validation before packaging; no release modification.
+
 ## 2026-12-02 — V3 integrated validation correction
 
 - Fast-forwarded the approved eight-commit candidate e957386 to `feature/tsugi-read-runtime`. [Unified validation 46814741739](https://github.com/G1NYU/TSUGI/actions/runs/46814741739) passed web TypeScript but halted at Lingui lint: `ink-cat-motion.ts:17:22` flags the dynamic CSS transform template as translatable. Added a single narrowly scoped lint exemption explaining CSS syntax; no change to transforms, selectors, SVG, behavior, dependencies, tests, or publication gates. Browser/unit/build were skipped in that attempt; Windows native gate is independent. Revalidate exact corrected source before declaring the mascot integrated checks complete.
