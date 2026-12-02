@@ -1,4 +1,11 @@
 
+## 2026-12-02 — App-wide Unslop second pass (U9)
+
+- Started after integrating S1–S12 at 7f9d424. Baseline: successful run 46844583408 / UI artifact 15586592008, 298 PNGs (292 rendered application states and six approved Music-reference comparisons). Contact-sheet sweep grouped Watch/Anime/server Movies, Music/transport/lyrics/queue, Reader/Books/Stories, Vault, shared launcher/onboarding/settings, alternate palettes and compact screens. Some captures intentionally show synthetic fallback art or empty states; those are not product defects. This is a baseline visual review plus source audit, not a claim that every post-change state has been manually exercised.
+- Direction: preserve the Harbor-inspired TSUGI world, official artwork, typography, spacing and distinct approved Music/Reader/Vault layouts. Keep real inputs, explicit primary/destructive actions, palette samples, reader settings choices, artwork cards and transport controls intact. The genuine inconsistencies were competing filled secondary-navigation surfaces across Watch home/search/discover, Anime sections, Music library/source filters, Reader/Books subnavigation, Stories themes, Vault tabs/filters and source dialogs. Align these specifically named groups with the existing accent-only rail/settings convention, using saved theme roles and visible focus. Keep touch/keyboard semantics and native fields. Addon rows also receive the same compact layout in the standalone import sheet.
+- Added real browser style checks for Anime, Music and Vault secondary navigation; retained all existing geometry and interaction tests. App-wide post-change rendered verification remains gated by cumulative browser CI. Do not publish a release or claim full manual coverage until acceptance succeeds. Unslop by @heydamir, CC BY 4.0.
+
+
 ## 2026-12-02 — S1–S12 targeted visual correction
 
 - Previous cumulative source 3a796ba passed [run 46844583408](https://github.com/G1NYU/TSUGI/actions/runs/46844583408), including package and installer. New maintainer screenshots supersede its stream selector and addon list visual acceptance.

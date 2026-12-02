@@ -444,6 +444,7 @@
 :root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] > :is(section,form,p,.tsugi-watch-form-stack,[role='status'],[role='alert']){
   min-width:0;width:min(100%,860px);max-width:100%;align-self:flex-start
 }
+.tsugi-watch-addon-list{width:100%;min-width:0;display:grid;gap:4px}
 :root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] > .tsugi-watch-addon-list{width:100%;min-width:0;max-width:1280px;display:grid;gap:4px}
 :root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] .tsugi-watch-addon-row{position:relative;width:100%;min-width:0;min-height:64px;padding:12px 0;gap:12px 16px}
 .tsugi-watch-addon-list .tsugi-watch-addon-row:not(:last-child)::after{content:'';position:absolute;inset:auto 0 0 48px;height:1px;background:color-mix(in srgb,var(--tsugi-ink) 8%,transparent);pointer-events:none}

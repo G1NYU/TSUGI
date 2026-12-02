@@ -295,3 +295,59 @@
 :root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] :is(.tsugi-settings-note,[data-ui='settings-card-title'],[data-ui='settings-header-description']){
   color:var(--tsugi-detail-ink);font-weight:600
 }
+
+/* Cross-workspace Unslop sweep: navigation is a reading aid, not a row of
+ * competing buttons. Match the rail/settings signature using the saved accent.
+ * These are secondary navigation/filter groups only; primary actions, inputs,
+ * checkboxes, palette swatches, artwork, player transport and approved
+ * composition geometry are deliberately excluded. Unslop: @heydamir, CC BY 4.0. */
+:root[data-host='desktop'] :is(
+  .tsugi-watch-text-tabs,.tsugi-watch-board .tsugi-search-kind,
+  .tsugi-anime-nav-tabs,.tsugi-read-subnav,.oto-library-tabs,
+  .tsugi-hub-source-filters,.tsugi-source-tabs,.tsugi-vault-tabs,
+  .kura-page .tsugi-dashboard-filters,.tsugi-story-tabs,.tsugi-story-themes
+) > button,
+:root[data-host='desktop'] .tsugi-music-navigation > button:not(.tsugi-music-source-trigger) {
+  background:transparent!important;
+  border:0!important;
+  border-radius:0!important;
+  box-shadow:none!important;
+  color:var(--tsugi-muted);
+  min-height:36px;
+  text-shadow:none;
+}
+:root[data-host='desktop'] :is(
+  .tsugi-watch-text-tabs,.tsugi-watch-board .tsugi-search-kind,
+  .tsugi-anime-nav-tabs,.tsugi-read-subnav,.oto-library-tabs,
+  .tsugi-hub-source-filters,.tsugi-source-tabs,.tsugi-vault-tabs,
+  .kura-page .tsugi-dashboard-filters,.tsugi-story-tabs,.tsugi-story-themes
+) > button:is([aria-current='page'],[aria-pressed='true'],[aria-selected='true']),
+:root[data-host='desktop'] .tsugi-music-navigation > button:not(.tsugi-music-source-trigger):is([aria-current='page'],[aria-pressed='true'],[aria-selected='true']) {
+  color:var(--tsugi-accent)!important;
+  font-weight:650;
+}
+:root[data-host='desktop'] :is(
+  .tsugi-watch-text-tabs,.tsugi-watch-board .tsugi-search-kind,
+  .tsugi-anime-nav-tabs,.tsugi-read-subnav,.oto-library-tabs,
+  .tsugi-hub-source-filters,.tsugi-source-tabs,.tsugi-vault-tabs,
+  .kura-page .tsugi-dashboard-filters,.tsugi-story-tabs,.tsugi-story-themes
+) > button:hover:not(:disabled),
+:root[data-host='desktop'] .tsugi-music-navigation > button:not(.tsugi-music-source-trigger):hover:not(:disabled) {
+  color:var(--tsugi-ink);
+}
+:root[data-host='desktop'] :is(
+  .tsugi-watch-text-tabs,.tsugi-watch-board .tsugi-search-kind,
+  .tsugi-anime-nav-tabs,.tsugi-read-subnav,.oto-library-tabs,
+  .tsugi-hub-source-filters,.tsugi-source-tabs,.tsugi-vault-tabs,
+  .kura-page .tsugi-dashboard-filters,.tsugi-story-tabs,.tsugi-story-themes
+) > button:focus-visible,
+:root[data-host='desktop'] .tsugi-music-navigation > button:not(.tsugi-music-source-trigger):focus-visible {
+  outline:2px solid var(--tsugi-focus);
+  outline-offset:2px;
+}
+:root[data-host='desktop'] .tsugi-source-tabs {
+  background:transparent!important;
+  border:0;
+  box-shadow:none;
+  padding-inline:0;
+}

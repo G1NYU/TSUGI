@@ -2257,7 +2257,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-anime-hero-scroll.png'),animations:'disabled'});
     await watch.evaluate(node=>node.scrollTo({top:0,left:0,behavior:'instant'}));
     assert.ok(await animeSections.evaluate(node=>{const bar=node.getBoundingClientRect(),rail=document.querySelector('.tsugi-watch-shared-rail')?.getBoundingClientRect(),root=node.closest('.tsugi-direct-watch');return !!rail&&!!root&&Math.abs(bar.left-rail.right)<=2&&Math.abs(bar.right-(root.getBoundingClientRect().left+root.clientWidth))<=2;}),'Anime navigation reaches both workspace edges');
-    assert.ok(await animeSections.locator('.tsugi-anime-nav-tabs button[aria-current="page"]').evaluate(node=>{const s=getComputedStyle(node);return s.borderBottomWidth==='0px'&&s.boxShadow==='none';}),'Anime section selection has no accent stripe or underline');
+    assert.ok(await animeSections.locator('.tsugi-anime-nav-tabs button[aria-current="page"]').evaluate(node=>{const s=getComputedStyle(node),probe=document.createElement('span');probe.style.color='var(--tsugi-accent)';node.append(probe);const accent=getComputedStyle(probe).color;probe.remove();return s.borderBottomWidth==='0px'&&s.boxShadow==='none'&&s.backgroundColor==='rgba(0, 0, 0, 0)'&&s.color===accent;}),'Anime section selection uses the shared accent with no tile or underline');
     await publicPoster.click({button:'right'});
     await animeMenu.getByRole('menuitem',{name:'Add to queue',exact:true}).click();
     await animeSections.getByRole('button',{name:'My library',exact:true}).click();

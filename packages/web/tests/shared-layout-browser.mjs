@@ -413,6 +413,15 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     await assertBrushHeadingSpacing(page, '.tsugi-library-intro h2');
     await assertUnframedGroups(overview.locator('.tsugi-library-section-head'), 'Library Playlists and Recently played headings', 2);
     await assertUnframedGroups(overview.locator('.tsugi-library-card-grid'), 'Library artwork shelves');
+    // Secondary navigation shares the desktop rail's theme-led selection.
+    // Verify real visible groups; the layout may omit a group at a breakpoint.
+    const assertQuietTabs=async (scope,selector,label)=>{
+      const tabs=scope.locator(selector);
+      await tabs.evaluateAll(async nodes=>{await Promise.all(nodes.flatMap(node=>node.getAnimations().map(a=>a.finished.catch(()=>{}))));});
+      const states=await tabs.evaluateAll(nodes=>nodes.map(node=>{const probe=document.createElement('span');probe.style.color='var(--tsugi-accent)';node.append(probe);const accent=getComputedStyle(probe).color;probe.remove();const s=getComputedStyle(node);return {active:node.matches('[aria-current="page"],[aria-pressed="true"],[aria-selected="true"]'),bg:s.backgroundColor,shadow:s.boxShadow,ink:s.color,accent,height:node.getBoundingClientRect().height};}));
+      assert.ok(states.every(s=>s.bg==='rgba(0, 0, 0, 0)'&&s.shadow==='none'&&s.height>=36&&(!s.active||s.ink===s.accent)),label+' secondary navigation: '+JSON.stringify(states));
+    };
+    await assertQuietTabs(music,'.oto-library-tabs:visible > button:visible','Music library');
     if (screenshotDir) await page.screenshot({ path: join(screenshotDir, '45-library-overview-unframed.png'), animations: 'disabled' });
 
     // Music follows the same unboxed active state for direct and nested
@@ -455,6 +464,7 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
       return innerWidth>900?Math.abs(metrics.top-save.top)<=1&&note.bottom<=metrics.top:save.top>=metrics.bottom;
     }),'Vault Save to aligns with metrics at wide widths, stacks at compact widths');
     await assertVaultBaseline();
+    await assertQuietTabs(vault,'.tsugi-vault-tabs:visible > button:visible, .tsugi-dashboard-filters:visible > button:visible','Vault');
     await vault.getByRole('button',{name:'Open app settings',exact:true}).click();
     await settings.waitFor({state:'visible'});
     await settings.getByRole('button',{name:'Close',exact:true}).click();
