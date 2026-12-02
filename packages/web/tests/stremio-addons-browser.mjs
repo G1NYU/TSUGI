@@ -1446,12 +1446,14 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await badges.check();
     await formattedRow.locator('[data-ui="stream-technical-badges"]').getByText('Dolby Atmos',{exact:true}).waitFor();
     const badgeUrl='https://raw.githubusercontent.com/example/fixtures/main/atmos.png';
-    await page.route(badgeUrl,route=>route.fulfill({status:200,contentType:'image/png',headers:{'access-control-allow-origin':'*'},body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0yQAAAAASUVORK5CYII=','base64')}));
+    const badgePng=await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=48;canvas.height=20;const ctx=canvas.getContext('2d');ctx.fillStyle='#496d77';ctx.fillRect(0,0,48,20);return canvas.toDataURL('image/png').split(',')[1];});
+    await page.route(badgeUrl,route=>route.fulfill({status:200,contentType:'image/png',headers:{'access-control-allow-origin':'*'},body:Buffer.from(badgePng,'base64')}));
     const badgePack=groups.locator('.tsugi-stream-badge-settings');
     await badgePack.locator('summary').click();
     await badgePack.getByLabel('Import badge JSON file',{exact:true}).setInputFiles({name:'fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({filters:[{id:'dolby-atmos',type:'filter',isEnabled:true,imageURL:badgeUrl}]}))});
     await badgePack.getByText('Badge pack imported.',{exact:true}).waitFor();
     const loadedBadge=formattedRow.locator('[data-ui="stream-technical-badges"] [data-image-loaded="true"]').filter({hasText:'Dolby Atmos'});
+    await formattedRow.scrollIntoViewIfNeeded();
     await loadedBadge.waitFor();
     assert.ok(await loadedBadge.locator('img').evaluate(img=>img.complete&&img.naturalWidth>0&&getComputedStyle(img).visibility==='visible'),'an imported image decodes in the selector alongside its readable label');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-stream-badges.png'),animations:'disabled'});
@@ -1547,7 +1549,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await player.getByRole('button',{name:'Versions',exact:true}).click();
     const versions=page.locator('[data-ui="watch-player-versions"]');
     await versions.locator('[data-stream-source="104"]').getByRole('button',{name:'Retry provider',exact:true}).waitFor();
-    assert.ok(await versions.evaluate(node=>{const box=node.closest('.UI-Drawer__content')?.getBoundingClientRect();return !!box&&box.left>=-1&&box.right<=innerWidth+1&&Math.abs(box.top)<=1&&box.bottom<=innerHeight+1;}),'in-player stream drawer stays inside the viewport');
+    await page.waitForFunction(()=>{const box=document.querySelector('[data-ui="watch-player-versions"]')?.closest('.UI-Drawer__content')?.getBoundingClientRect();return !!box&&box.left>=-1&&box.right<=innerWidth+1&&Math.abs(box.top)<=1&&box.bottom<=innerHeight+1;},null,{timeout:10000});
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-stream-in-player.png'),animations:'disabled'});
     await versions.locator('[data-stream-source="104"]').getByRole('button',{name:'Retry provider',exact:true}).click();
     await versions.getByText('Recovered fixture',{exact:true}).waitFor();

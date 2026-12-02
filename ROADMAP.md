@@ -1,4 +1,11 @@
 
+## 2026-12-02 — R4 integration / Unslop polish
+
+- Maintainer approved the selector and authorized cumulative pushes. R4 was fast-forwarded to `963de74`; [run 46833359806](https://github.com/G1NYU/TSUGI/actions/runs/46833359806) passed Windows and 47 web test files, typecheck/lint/build; browser failed because absolute artwork intercepted the More filters click (actual logs). No installer was produced.
+- R4 correction `b70d64f` plus fixture stabilization: isolate title artwork in its own containing block, compact narrow layout, secondary filters/counts, shared theme roles, readable optional badge artwork and result-width-aware row geometry, and flush in-player drawer. Preserve all original formatter whitespace/Unicode and native review/order/selection identity. Test actual click, artwork geometry, imported synthetic PNG decoding and drawer bounds. See [R4 design and Unslop audit](docs/stream-selector.md). Candidate requires fresh cumulative CI and visual captures; no local full build (DNS/Rust/pnpm unavailable). No generated redesign or new dependency. Public release unchanged.
+- R3a additional genuine provider marks and R2b automatic opt-in completion delivery remain outstanding. R5 requires full cumulative checks and verified installer/portable bytes.
+
+
 ## 2026-12-02 — R4 approved theme-aware selector candidate
 
 - R4 design approved: original formatter view, compact title/filter rail, wide results, optional comparison view and Elite Badges compatibility, all inheriting TSUGI's active custom palette. Implemented in shared AddonVersionList for pre-playback and in-player switching; no native review/order changes by default. Badge images are opt-in, not bundled, use known semantic IDs and bounded public GitHub URLs/file import; arbitrary regex is ignored. See docs/stream-selector.md.
