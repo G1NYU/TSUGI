@@ -241,6 +241,7 @@ interface ShellBridge {
   torbox?: boolean;
   /** Session-only direct addon registry in the trusted bundled Windows app. */
   stremioAddons?: boolean;
+  simkl?: boolean;
   reading?: boolean;
   readingSetup?: boolean;
   backupStore?: boolean;

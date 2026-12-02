@@ -36,6 +36,7 @@
     backupStore: __BACKUP_STORE__,
     musicFloating: __PLATFORM__ === 'windows' && __BACKUP_STORE__,
     stremioAddons: __BACKUP_STORE__,
+    simkl: __PLATFORM__ === 'windows' && __BACKUP_STORE__,
     tsugiReleaseCheck: __TSUGI_RELEASE_CHECK__,
     pip: __PIP__,
     hours24: __HOURS24__,

@@ -58,6 +58,8 @@ struct SavedProfile {
     collections: super::collections::Collections,
     #[serde(default)]
     refract: Option<super::refract::Saved>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    simkl: Option<super::simkl::Saved>,
     #[serde(default,skip_serializing_if="Vec::is_empty")]
     mal_anime: Vec<super::mal_anime::Entry>,
     #[serde(default,skip_serializing_if="Vec::is_empty")]
@@ -78,13 +80,13 @@ fn name_valid(name: &str) -> bool {
 }
 fn source_action(action: &Action) -> bool {
     matches!(action,Action::List|Action::Review{..}|Action::Install{..}|Action::CancelReview{..}|
-        Action::SetEnabled{..}|Action::Move{..}|Action::Remove{..}|Action::Catalog{..}|Action::Metadata{..}|Action::ItemOptions{..}|Action::AllStreamOptions{..}|Action::BeginStreamOptions{..}|Action::PollStreamOptions{..}|Action::CancelStreamOptions{..}|Action::RetryStreamOptions{..}|Action::PrepareMedia{..}|Action::MalAnimeList|Action::MalAnimeImport{..}|Action::MalAnimeRemove{..}|Action::MalAnimeMatch{..}|Action::MalAnimeUnmatch{..}|Action::WatchCollections|Action::WatchHistory|Action::WatchCollectionSet{..}|Action::WatchRecord{..}|Action::WatchComplete{..}|Action::WatchRemove{..}|Action::RefractStatus|Action::RefractServerStatus{..}|Action::RefractServerLink{..}|Action::RefractServerRecord{..}|Action::RefractConnect{..}|Action::RefractThreshold{..}|Action::RefractEnable{..}|Action::RefractDisconnect{..}|Action::RefractSync|Action::RefractWatchlist{..}|Action::WatchSetupStatus|Action::TmdbConnect{..}|Action::TmdbDisconnect|Action::PosterPatternStatus|Action::PosterPatternSave{..}|Action::MdblistStatus|Action::MdblistConnect{..}|Action::MdblistDisconnect|Action::MdblistLists|Action::MdblistPage{..}|
+        Action::SetEnabled{..}|Action::Move{..}|Action::Remove{..}|Action::Catalog{..}|Action::Metadata{..}|Action::ItemOptions{..}|Action::AllStreamOptions{..}|Action::BeginStreamOptions{..}|Action::PollStreamOptions{..}|Action::CancelStreamOptions{..}|Action::RetryStreamOptions{..}|Action::PrepareMedia{..}|Action::MalAnimeList|Action::MalAnimeImport{..}|Action::MalAnimeRemove{..}|Action::MalAnimeMatch{..}|Action::MalAnimeUnmatch{..}|Action::WatchCollections|Action::WatchHistory|Action::WatchCollectionSet{..}|Action::WatchRecord{..}|Action::WatchComplete{..}|Action::WatchRemove{..}|Action::RefractStatus|Action::RefractServerStatus{..}|Action::RefractServerLink{..}|Action::RefractServerRecord{..}|Action::RefractConnect{..}|Action::RefractThreshold{..}|Action::RefractEnable{..}|Action::RefractDisconnect{..}|Action::RefractSync|Action::RefractWatchlist{..}|Action::WatchSetupStatus|Action::TmdbConnect{..}|Action::TmdbDisconnect|Action::PosterPatternStatus|Action::PosterPatternSave{..}|Action::SimklStatus|Action::SimklPinStart{..}|Action::SimklPinPoll|Action::SimklPinCancel|Action::SimklDisconnect|Action::MdblistStatus|Action::MdblistConnect{..}|Action::MdblistDisconnect|Action::MdblistLists|Action::MdblistPage{..}|
         Action::ImportConnect{..}|Action::ImportNuvioProfile{..}|Action::ImportReview{..}|Action::ImportApply{..}|Action::ImportRetry{..}|Action::ImportCancel{..})
 }
 pub(super) fn is_mutation(action: &Action) -> bool {
     match action {
         Action::ProfileCreate{..}|Action::ProfileRename{..}|Action::ProfileSwitch{..}|Action::ProfileRemove{..} => true,
-        Action::ProfileRequest{action,..} => matches!(action.as_ref(),Action::Install{..}|Action::SetEnabled{..}|Action::Move{..}|Action::Remove{..}|Action::ImportApply{..}|Action::ImportRetry{..}|Action::TmdbConnect{..}|Action::TmdbDisconnect|Action::PosterPatternSave{..}|Action::MdblistConnect{..}|Action::MdblistDisconnect|Action::MalAnimeImport{..}|Action::MalAnimeRemove{..}|Action::MalAnimeMatch{..}|Action::MalAnimeUnmatch{..}|Action::WatchCollectionSet{..}|Action::WatchRecord{..}|Action::WatchComplete{..}|Action::WatchRemove{..}|Action::RefractConnect{..}|Action::RefractThreshold{..}|Action::RefractEnable{..}|Action::RefractDisconnect{..}|Action::RefractWatchlist{..}|Action::RefractServerLink{..}|Action::RefractServerRecord{..}),
+        Action::ProfileRequest{action,..} => matches!(action.as_ref(),Action::Install{..}|Action::SetEnabled{..}|Action::Move{..}|Action::Remove{..}|Action::ImportApply{..}|Action::ImportRetry{..}|Action::TmdbConnect{..}|Action::TmdbDisconnect|Action::PosterPatternSave{..}|Action::MdblistConnect{..}|Action::MdblistDisconnect|Action::SimklPinPoll|Action::SimklDisconnect|Action::MalAnimeImport{..}|Action::MalAnimeRemove{..}|Action::MalAnimeMatch{..}|Action::MalAnimeUnmatch{..}|Action::WatchCollectionSet{..}|Action::WatchRecord{..}|Action::WatchComplete{..}|Action::WatchRemove{..}|Action::RefractConnect{..}|Action::RefractThreshold{..}|Action::RefractEnable{..}|Action::RefractDisconnect{..}|Action::RefractWatchlist{..}|Action::RefractServerLink{..}|Action::RefractServerRecord{..}),
         _ => false,
     }
 }
@@ -206,7 +208,7 @@ impl Profiles {
                 if self.active!=profile_id {
                     // Reviews cannot survive a profile switch. Source ids
                     // are globally unique and never reused by another profile.
-                    for profile in &mut self.profiles {profile.registry.pending=None;profile.registry.import=None;profile.registry.media_review=None;profile.registry.stream_reviews.clear();profile.registry.stream_query=None;profile.registry.progressive=None;profile.registry.mal_review=None;profile.registry.grant=None;}
+                    for profile in &mut self.profiles {profile.registry.pending=None;profile.registry.import=None;profile.registry.media_review=None;profile.registry.stream_reviews.clear();profile.registry.stream_query=None;profile.registry.progressive=None;profile.registry.mal_review=None;profile.registry.grant=None;profile.registry.simkl.cancel();}
                     self.active=profile_id;
                 }
                 Ok(self.list())
@@ -249,6 +251,7 @@ impl Profiles {
                 history:p.registry.history.saved(),
                 collections:p.registry.collections.clone(),
                 refract:p.registry.refract.saved(),
+                simkl:p.registry.simkl.saved(),
                 mal_anime:p.registry.mal_anime.saved(),
                 mal_anime_matches:p.registry.mal_anime.saved_matches(),
                 #[cfg(windows)]
@@ -295,7 +298,7 @@ impl Profiles {
                 }
                 super::super::nuvio_install::Installations::restore(profile.id,profile.nuvio_plugins).map_err(|_|"profile-store")?
             };
-            profiles.push(Profile{id:profile.id,name:profile.name,registry:Registry{sequence:saved.sequence,sources,#[cfg(windows)] nuvio_plugins,mdblist:super::mdblist::Connection::restored(profile.mdblist_key)?,tmdb:super::tmdb::Connection::restored(profile.tmdb_key)?,poster_pattern:match profile.poster_pattern{Some(raw)=>Some(super::super::artwork::Pattern::parse(&raw).ok_or("profile-store")?),None=>None},account_provider:profile.account_provider,history:super::history::History::restore(profile.history)?,collections:profile.collections.restored()?,refract:super::refract::Connection::restored(profile.refract)?,mal_anime:super::mal_anime::Collection::restored(profile.mal_anime,profile.mal_anime_matches)?,..Registry::default()}});
+            profiles.push(Profile{id:profile.id,name:profile.name,registry:Registry{sequence:saved.sequence,sources,#[cfg(windows)] nuvio_plugins,mdblist:super::mdblist::Connection::restored(profile.mdblist_key)?,tmdb:super::tmdb::Connection::restored(profile.tmdb_key)?,poster_pattern:match profile.poster_pattern{Some(raw)=>Some(super::super::artwork::Pattern::parse(&raw).ok_or("profile-store")?),None=>None},account_provider:profile.account_provider,history:super::history::History::restore(profile.history)?,collections:profile.collections.restored()?,refract:super::refract::Connection::restored(profile.refract)?,simkl:super::simkl::Connection::restored(profile.simkl)?,mal_anime:super::mal_anime::Collection::restored(profile.mal_anime,profile.mal_anime_matches)?,..Registry::default()}});
         }
         if !profiles.iter().any(|p|p.id==saved.active){return Err("profile-store");}
         Ok(Self{active:saved.active,sequence:saved.sequence,profiles})
