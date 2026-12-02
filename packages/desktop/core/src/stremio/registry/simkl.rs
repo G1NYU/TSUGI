@@ -6,6 +6,8 @@ use super::super::read_bounded;
 use serde::{Deserialize,Serialize};
 use std::time::{Duration,Instant};
 use url::Url;
+#[path="simkl_library.rs"]
+mod library;
 
 const LIMIT:usize=256*1024;
 const API:&str="https://api.simkl.com/";
@@ -21,9 +23,11 @@ fn username(s:&str)->bool{!s.trim().is_empty()&&s.len()<=256&&!s.chars().any(cha
 #[serde(deny_unknown_fields)]
 pub(super) struct Saved{
     client_id:String,token:String,account_id:u64,name:String,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    library:Option<library::Snapshot>,
 }
 impl Saved{
-    fn valid(&self)->bool{credential(&self.client_id)&&credential(&self.token)&&self.account_id>0&&username(&self.name)}
+    fn valid(&self)->bool{credential(&self.client_id)&&credential(&self.token)&&self.account_id>0&&username(&self.name)&&self.library.as_ref().is_none_or(library::Snapshot::valid)}
 }
 
 #[derive(Clone)]
@@ -55,7 +59,7 @@ fn parse_poll(data:&Value)->Result<Poll>{
 fn account(client_id:String,token:String,data:&Value)->Result<Saved>{
     let id=data["account"]["id"].as_u64().filter(|id|*id>0).ok_or("simkl-response")?;
     let name=data["user"]["name"].as_str().filter(|s|username(s)).ok_or("simkl-response")?.into();
-    let saved=Saved{client_id,token,account_id:id,name};
+    let saved=Saved{client_id,token,account_id:id,name,library:None};
     if !saved.valid(){return Err("simkl-response");}
     Ok(saved)
 }
@@ -87,8 +91,9 @@ fn api_request(client_id:&str,token:Option<&str>,path:&str,body:Option<&str>)->s
         agent.post(url.as_str()).header("User-Agent","TSUGI/0.1.5")
             .header("Accept","application/json").header("Authorization",bearer.as_str())
             .header("Content-Type","application/json").send(body)
-    }else if token.is_none()&&body.is_none(){
-        agent.get(url.as_str()).header("User-Agent","TSUGI/0.1.5").header("Accept","application/json").call()
+    }else if body.is_none(){
+        let request=agent.get(url.as_str()).header("User-Agent","TSUGI/0.1.5").header("Accept","application/json");
+        if let Some(token)=token{request.header("Authorization",format!("Bearer {token}")).call()}else{request.call()}
     }else{return Err(Failure::new("simkl-request"));}.map_err(|_|Failure::new("simkl-network"))?;
     match response.status().as_u16(){
         200..=299=>{},
@@ -99,7 +104,8 @@ fn api_request(client_id:&str,token:Option<&str>,path:&str,body:Option<&str>)->s
         }
         _=>return Err(Failure::new("simkl-request")),
     }
-    let bytes=read_bounded(response.into_body().into_reader(),LIMIT).map_err(|_|Failure::new("simkl-response"))?;
+    let limit=if path.starts_with("sync/all-items"){8*1024*1024}else{LIMIT};
+    let bytes=read_bounded(response.into_body().into_reader(),limit).map_err(|_|Failure::new("simkl-response"))?;
     serde_json::from_slice(&bytes).map_err(|_|Failure::new("simkl-response"))
 }
 // An explicit list move is not a playback event. Only one exact external ID
@@ -213,9 +219,12 @@ fn seconds_left(deadline:Instant,now:Instant)->u64{
     let remaining=deadline.saturating_duration_since(now);
     remaining.as_secs()+u64::from(remaining.subsec_nanos()!=0)
 }
+#[derive(Clone)]
+struct LibraryReview{id:u32,created:Instant,snapshot:library::Snapshot}
 #[derive(Clone,Default)]
 pub(super) struct Connection{
     saved:Option<Saved>,pin:Option<Pin>,retry:Option<Instant>,error:Option<&'static str>,
+    review:Option<LibraryReview>,review_sequence:u32,
 }
 impl Connection{
     pub(super) fn restored(saved:Option<Saved>)->Result<Self>{
@@ -232,7 +241,7 @@ impl Connection{
             "pin":pending,"retryAfter":self.retry.map(|at|seconds_left(at,now)).unwrap_or(0),"error":self.error})
     }
     pub(super) fn cancel(&mut self)->Value{
-        self.pin=None;self.error=None;self.status()
+        self.pin=None;self.review=None;self.error=None;self.status()
     }
     pub(super) fn disconnect(&mut self)->Value{
         self.saved=None;self.cancel()
@@ -256,7 +265,54 @@ impl Connection{
             Err(error)=>Ok(self.failed(error)),
         }
     }
+    pub(super) fn library(&self)->Result<Value>{
+        let saved=self.saved.as_ref().ok_or("simkl-disconnected")?;
+        Ok(json!({"library":saved.library.as_ref().map(library::Snapshot::summary).unwrap_or_else(library::empty)}))
+    }
+    pub(super) fn title_state(&self,media:&str,id:&str)->Value{
+        let entry=self.saved.as_ref().and_then(|s|s.library.as_ref()).map(|s|s.title(media,id)).unwrap_or(Value::Null);
+        json!({"entry":entry})
+    }
+    pub(super) fn review_library(&mut self)->Result<Value>{
+        self.review=None;
+        let saved=self.saved.as_ref().ok_or("simkl-disconnected")?;
+        if self.retry.is_some_and(|at|at>Instant::now()){return Err("simkl-rate");}
+        let result=library::refresh(saved.library.as_ref(),|path|api_request(&saved.client_id,Some(&saved.token),path,None));
+        match result{
+            Ok(Some(snapshot))=>{
+                let (changed,removed)=snapshot.changes(saved.library.as_ref());
+                self.review_sequence=self.review_sequence.checked_add(1).ok_or("simkl-review-expired")?;
+                let id=self.review_sequence;
+                let data=json!({"reviewId":id,"library":snapshot.summary(),"changed":changed,"removed":removed});
+                self.review=Some(LibraryReview{id,created:Instant::now(),snapshot});
+                self.retry=None;self.error=None;
+                Ok(data)
+            }
+            Ok(None)=>{
+                self.retry=None;self.error=None;
+                let mut data=self.library()?;
+                data["reviewId"]=Value::Null;data["changed"]=json!(0);data["removed"]=json!(0);
+                Ok(data)
+            }
+            Err(error)=>{let code=error.code;self.failed(error);Err(code)}
+        }
+    }
+    pub(super) fn apply_library(&mut self,id:u32)->Result<Value>{
+        if self.review.as_ref().is_none_or(|r|r.id!=id||r.created.elapsed()>=Duration::from_secs(300)){return Err("simkl-review-expired");}
+        let saved=self.saved.as_mut().ok_or("simkl-disconnected")?;
+        let review=self.review.take().ok_or("simkl-review-expired")?;
+        saved.library=Some(review.snapshot);
+        self.library()
+    }
+    pub(super) fn cancel_library(&mut self,id:u32)->Value{
+        if self.review.as_ref().is_some_and(|r|r.id==id){self.review=None;}
+        json!({"cancelled":true})
+    }
+    pub(super) fn expire_review(&mut self){
+        if self.review.as_ref().is_some_and(|r|r.created.elapsed()>=Duration::from_secs(300)){self.review=None;}
+    }
     pub(super) fn set_list(&mut self,media:&str,id:&str,status:&str)->Result<Value>{
+        self.review=None;
         let identity=list_identity(media,id)?;
         let body=list_body(&identity,status)?.to_string();
         let saved=self.saved.as_ref().ok_or("simkl-disconnected")?;
@@ -272,6 +328,7 @@ impl Connection{
         }
     }
     pub(super) fn send_completion(&mut self,progress:&super::history::Progress,at:u64)->Result<Value>{
+        self.review=None;
         let (identity,episode)=completion_identity(progress)?;
         let timestamp=super::history::utc_string(at).ok_or("simkl-invalid-title")?;
         let saved=self.saved.as_ref().ok_or("simkl-disconnected")?;

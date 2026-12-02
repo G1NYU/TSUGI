@@ -137,7 +137,7 @@ pub(super) fn utc_string(ms:u64)->Option<String>{
     Some(format!("{year:04}-{month:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",days+1,seconds/3600%24,seconds/60%60,seconds%60,ms%1000))
 }
 
-fn utc_millis(raw:&str)->Option<u64>{
+pub(super) fn utc_millis(raw:&str)->Option<u64>{
     let raw=raw.strip_suffix('Z').or_else(||raw.strip_suffix("+00:00"))?;
     if raw.len()<19||!raw.is_ascii(){return None;}
     let b=raw.as_bytes();

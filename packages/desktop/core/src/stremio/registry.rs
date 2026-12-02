@@ -143,6 +143,11 @@ pub enum Action {
     SimklDisconnect,
     SimklListSet { media_type:String,item_id:String,status:String },
     SimklCompletion { media_type:String,item_id:String,video_id:String,updated_at:u64 },
+    SimklLibrary,
+    SimklLibraryReview,
+    SimklLibraryApply { review_id:u32 },
+    SimklLibraryCancel { review_id:u32 },
+    SimklTitleState { media_type:String,item_id:String },
     MdblistStatus,
     MdblistConnect { key: String },
     MdblistDisconnect,
@@ -267,6 +272,7 @@ impl Registry {
         json!({"sources":sources})
     }
     fn expire(&mut self) {
+        self.simkl.expire_review();
         if self.pending.as_ref().is_some_and(|p| p.created.elapsed() >= REVIEW_TTL) { self.pending = None; }
         if self.import.as_ref().is_some_and(|p| p.expired()) { self.import = None; }
         if self.media_review.as_ref().is_some_and(|p|p.created.elapsed()>=REVIEW_TTL){self.media_review=None;}
@@ -454,6 +460,11 @@ impl Registry {
             Action::SimklPinPoll=>self.simkl.poll(),
             Action::SimklPinCancel=>Ok(self.simkl.cancel()),
             Action::SimklDisconnect=>Ok(self.simkl.disconnect()),
+            Action::SimklLibrary=>self.simkl.library(),
+            Action::SimklLibraryReview=>self.simkl.review_library(),
+            Action::SimklLibraryApply{review_id}=>self.simkl.apply_library(review_id),
+            Action::SimklLibraryCancel{review_id}=>Ok(self.simkl.cancel_library(review_id)),
+            Action::SimklTitleState{media_type,item_id}=>Ok(self.simkl.title_state(&media_type,&item_id)),
             Action::SimklListSet{media_type,item_id,status}=>self.simkl.set_list(&media_type,&item_id,&status),
             Action::SimklCompletion{media_type,item_id,video_id,updated_at}=>{
                 let progress=self.history.completed_for_sync(&media_type,&item_id,&video_id,updated_at)?;
@@ -681,7 +692,7 @@ impl Worker {
         if matches!(&action,Action::ProfileList) ||
             matches!(&action,Action::ProfileRequest{action,..} if matches!(action.as_ref(),
                 Action::List|Action::WatchHistory|Action::WatchCollections|Action::WatchSetupStatus|
-                Action::MalAnimeList|Action::RefractStatus|Action::MdblistStatus|Action::SimklStatus|Action::PosterPatternStatus|
+                Action::MalAnimeList|Action::RefractStatus|Action::MdblistStatus|Action::SimklStatus|Action::SimklLibrary|Action::SimklTitleState{..}|Action::PosterPatternStatus|
                 Action::PollStreamOptions{..}|Action::CancelStreamOptions{..}|Action::Nuvio{..})){
             return self.0.try_send((request,action,slot.generation)).is_ok();
         }
