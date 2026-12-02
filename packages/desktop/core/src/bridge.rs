@@ -11,6 +11,92 @@ use crate::licenses::LicenseList;
 use crate::now_playing::{self, MediaKey};
 use crate::playback::{Change, Chapter, Load, PlayerState, Settings, Style, SubtitleLine, Track};
 
+/// A narrow, display-only mirror of the authoritative main Music player.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MusicFloatingSnapshot {
+    pub epoch: u64,
+    pub available: bool,
+    pub title: String,
+    pub artist: String,
+    pub artwork: Option<String>,
+    pub paused: bool,
+    pub loading: bool,
+    pub duration: f64,
+    pub position: f64,
+    pub volume: f64,
+    pub shuffle: bool,
+    pub repeat: MusicFloatingRepeat,
+    pub palette: MusicFloatingPalette,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MusicFloatingRepeat { Off, All, One }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MusicFloatingPalette {
+    pub foreground: String,
+    pub surface: String,
+    pub canvas: String,
+    pub panel: String,
+    pub accent: String,
+    pub accent_text: String,
+    pub muted: String,
+}
+
+impl MusicFloatingSnapshot {
+    pub fn valid(&self) -> bool {
+        self.epoch <= 9_007_199_254_740_991 && self.title.len() <= 2048 &&
+        self.artist.len() <= 2048 && self.duration.is_finite() &&
+        (0.0..=864000.0).contains(&self.duration) && self.position.is_finite() &&
+        (0.0..=self.duration.max(0.0)).contains(&self.position) &&
+        self.volume.is_finite() && (0.0..=1.0).contains(&self.volume) &&
+        self.artwork.as_ref().is_none_or(|value| {
+            value.len() <= 2048 && url::Url::parse(value).is_ok_and(|url| {
+                url.scheme() == "https" && url.username().is_empty() &&
+                url.password().is_none() && url.query().is_none() &&
+                url.fragment().is_none() && matches!(url.host_str(),
+                    Some("i.ytimg.com" | "yt3.ggpht.com" | "lh3.googleusercontent.com" |
+                    "lh4.googleusercontent.com" | "lh5.googleusercontent.com" | "lh6.googleusercontent.com" |
+                    "i1.sndcdn.com" | "i2.sndcdn.com" | "i3.sndcdn.com" | "i4.sndcdn.com"))
+            })
+        }) && [&self.palette.foreground, &self.palette.surface, &self.palette.canvas,
+            &self.palette.panel, &self.palette.accent, &self.palette.accent_text,
+            &self.palette.muted].iter().all(|color|
+                color.len() == 7 && color.starts_with('#') &&
+                color.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit))
+    }
+}
+
+/// No URLs, queue contents, credentials or arbitrary native commands cross this bridge.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "action", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum MusicFloatingAction {
+    Toggle, Next, Previous, Shuffle, Repeat,
+    Seek { value: f64 }, Volume { value: f64 },
+}
+
+impl MusicFloatingAction {
+    pub fn valid_for(&self, snapshot: &MusicFloatingSnapshot) -> bool {
+        snapshot.available && !snapshot.loading && match self {
+            Self::Seek { value } => value.is_finite() && (0.0..=snapshot.duration).contains(value),
+            Self::Volume { value } => value.is_finite() && (0.0..=1.0).contains(value),
+            _ => true,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "type", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum MusicFloatingRequest {
+    Ready,
+    Close,
+    Pin { value: bool },
+    Control { epoch: u64, command: MusicFloatingAction },
+}
+
 /// Bumped when a message changes shape, so pages can tell shells apart.
 pub const PROTOCOL_VERSION: u32 = 2;
 
@@ -312,6 +398,8 @@ pub enum BackupAction {
     rename_all_fields = "camelCase"
 )]
 pub enum Inbound {
+    MusicFloating { value: bool },
+    MusicFloatingState { snapshot: MusicFloatingSnapshot },
     /// `external` messages go to the player started with `external-open`.
     PlayerLoad {
         #[serde(flatten)]
@@ -649,6 +737,8 @@ pub struct DownloadStatus {
 #[derive(Debug, Serialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
 pub enum Outbound {
+    MusicFloating { value: bool },
+    MusicFloatingCommand { epoch: u64, command: MusicFloatingAction },
     YoutubeResolved {
         request: String,
         url: Option<String>,

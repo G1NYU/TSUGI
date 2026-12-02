@@ -31,6 +31,10 @@ pub enum UserEvent {
     Emit(String),
     Fullscreen(Option<bool>),
     Pip(Option<bool>),
+    MusicFloating(bool),
+    MusicFloatingState(aiostreams_desktop_core::bridge::MusicFloatingSnapshot),
+    #[cfg(windows)]
+    MusicFloatingInput(u64, aiostreams_desktop_core::bridge::MusicFloatingRequest),
     VideoFrame(Option<VideoFrame>),
     Minimize,
     Close,
@@ -877,6 +881,10 @@ pub fn handle(
         Inbound::ExternalClose => external.close(),
         Inbound::Fullscreen { value } => send(UserEvent::Fullscreen(value)),
         Inbound::Pip { value } => send(UserEvent::Pip(value)),
+        Inbound::MusicFloating { value } => send(UserEvent::MusicFloating(value)),
+        Inbound::MusicFloatingState { snapshot } => {
+            if snapshot.valid() { send(UserEvent::MusicFloatingState(snapshot)); }
+        }
         Inbound::PlayerFrame { frame } => {
             if let Some(p) = player.as_ref() {
                 let shown = frame.is_none_or(|frame| frame.subtitles);

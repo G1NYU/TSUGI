@@ -185,7 +185,7 @@ impl Shell {
                 maximized: self.window.is_maximized(),
             }),
             UserEvent::VideoFrame(frame) => self.video.frame(frame),
-            UserEvent::WindowButtons(_) | UserEvent::Pip(_) => {}
+            UserEvent::WindowButtons(_) | UserEvent::Pip(_) | UserEvent::MusicFloating(_) | UserEvent::MusicFloatingState(_) => {}
             UserEvent::Link(link) => {
                 self.window.present();
                 let now = self.links.borrow_mut().receive(link);
