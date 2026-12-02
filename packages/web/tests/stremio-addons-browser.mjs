@@ -12,9 +12,11 @@ export function installStremioFixture(initializeStartup=true){
   }
   const host=window.aiostreamsApp;
   host.stremioAddons=true;
+  host.simkl=true;
   const send=host.send.bind(host),subscribe=host.subscribe.bind(host),listeners=new Set();
   const fixtureLogo='https://raw.githubusercontent.com/example/fixture/main/logo.svg';
   const manifest={id:'org.fixture',name:'Original addon fixture',version:'1.0.0',resources:['catalog','stream','subtitles'],configurable:false,configurationRequired:false,p2p:false,adult:false,catalogs:[{id:'search',mediaType:'movie',name:'Original films',extras:[{name:'search',required:true,options:[],optionsLimit:null},{name:'skip',required:false,options:[],optionsLimit:null}]}]};
+  const emptySimkl=()=>({connected:false,username:null,pin:null,retryAfter:0,error:null});
   const emptyRefract=()=>({connected:false,username:null,enabled:false,pending:0,sent:0,skipped:0,retryAt:0,lastError:null});
   const f=window.__stremioFixture={calls:[],profiles:[{profileId:1,name:'Default',sources:[],history:[],mdblistConnected:false,refract:emptyRefract()}],active:1,pending:null,import:null,sequence:1,mediaReview:null,streamReviews:[],mediaGrant:null,mediaCalls:[],presenceMessages:[],refractSyncAttempts:0};
   f.emitPlayer=message=>{for(const listener of listeners)listener(message);};
@@ -144,6 +146,19 @@ export function installStremioFixture(initializeStartup=true){
         const second={id:'tt456',mediaType:'movie',name:'MDBList second film',ratings:{tmdb:70}};
         return reply(a.offset===0?{items:[film,series],nextOffset:2}:{items:[film,second,second],nextOffset:a.offset+3});
       }
+      case 'simkl-status':return reply(profile.simkl??emptySimkl());
+      case 'simkl-pin-start':{
+        if(profile.simkl?.connected)return emit(null,'simkl-connected');
+        if(a.clientId!=='fixture-simkl-client')return emit(null,'simkl-auth');
+        profile.simkl={...emptySimkl(),pin:{code:'AB123',expiresIn:900,retryAfter:1}};
+        return reply(profile.simkl);
+      }
+      case 'simkl-pin-poll':{
+        if(!profile.simkl?.pin)return emit(null,'simkl-expired');
+        profile.simkl={...emptySimkl(),connected:true,username:'SIMKL fixture member'};
+        return reply(profile.simkl);
+      }
+      case 'simkl-pin-cancel':case 'simkl-disconnect':profile.simkl=emptySimkl();return reply(profile.simkl);
       case 'refract-status':return reply(profile.refract);
       case 'refract-connect':{
         if(a.key==='rfk_other_account'&&profile.refract.connected)return emit(null,'refract-account-changed');
@@ -2783,6 +2798,22 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await refract.getByText('This key belongs to another account. Disconnect the current account before connecting a different one.',{exact:true}).waitFor();
     assert.equal(await track.isChecked(),true);
     if(screenshotDir)await firstLaunch.screenshot({path:join(screenshotDir,'watch-refract.png'),animations:'disabled'});
+    await watchSetting('SIMKL');
+    const simkl=watch.locator('[data-ui="watch-simkl"]');
+    const simklId=simkl.getByLabel('SIMKL client ID',{exact:true});
+    await simklId.fill('fixture-simkl-client');
+    await simkl.getByRole('button',{name:'Request authorization code',exact:true}).click();
+    await simkl.locator('[data-ui="simkl-pin"]').getByText('AB123',{exact:true}).waitFor();
+    assert.equal(await simkl.getByRole('link',{name:'Open SIMKL authorization',exact:true}).getAttribute('href'),'https://simkl.com/pin/');
+    assert.equal(await simkl.getByRole('button',{name:/Check connection/}).isDisabled(),true);
+    await simkl.getByRole('button',{name:'Cancel',exact:true}).click();
+    await simklId.fill('fixture-simkl-client');
+    await simkl.getByRole('button',{name:'Request authorization code',exact:true}).click();
+    await simkl.locator('[data-ui="simkl-pin"]').waitFor();
+    await simkl.getByRole('button',{name:/Check connection/}).click();
+    await simkl.getByText('SIMKL fixture member',{exact:true}).waitFor();
+    assert.equal(await firstLaunch.evaluate(()=>JSON.stringify({...localStorage}).includes('fixture-simkl-client')),false);
+    if(screenshotDir)await firstLaunch.screenshot({path:join(screenshotDir,'watch-simkl.png'),animations:'disabled'});
     await watchSetting('MDBList');
     const mdb=watch.locator('[data-ui="watch-mdblist"]');
     const key=mdb.getByLabel('MDBList API key',{exact:true});
