@@ -116,7 +116,8 @@ describe('bounded mascot raster headers', () => {
 
 describe('activity-driven matrix patterns', () => {
   const history=Float32Array.from({length:84},(_,i)=>(i%12)/12);
-  const bins=Uint8Array.from({length:128},(_,i)=>(i*31)%256);
+  const bins=Uint8Array.from({length:1024},(_,i)=>(i*31)%256);
+  const pcm=Uint8Array.from({length:2048},(_,i)=>128+Math.round(92*Math.sin(i/15)));
   const render=(mode:ReactiveMatrixMode,width:number,height:number,signal:MatrixSignal)=>{
     const dots:number[][]=[];
     const context={globalAlpha:1,fillRect(x:number,y:number,w:number,h:number){
@@ -133,14 +134,23 @@ describe('activity-driven matrix patterns', () => {
     for(const mode of REACTIVE_MATRIX_MODES){
       expect(isReactiveMatrix(mode)).toBe(true);
       for(const [width,height] of [[320,180],[720,480],[1440,900],[2560,1440],[24,24]]){
-        const idle=render(mode,width,height,{level:0,bins,history});
-        expect(render(mode,width,height,{level:NaN,bins,history})).toEqual(idle);
+        const input={bins,pcm,sampleRate:48000,history};
+        const idle=render(mode,width,height,{...input,level:0});
+        expect(render(mode,width,height,{...input,level:NaN})).toEqual(idle);
         expect(render(mode,width,height,{level:0,bins:null,history})).toEqual(idle);
-        const local=render(mode,width,height,{level:.6,bins,history});
+        const local=render(mode,width,height,{...input,level:.6});
         const native=render(mode,width,height,{level:.6,bins:null,history});
-        if(width>24){expect(local).not.toEqual(idle);expect(native).not.toEqual(idle);expect(local).not.toEqual(native);}
+        expect(local).not.toEqual(idle);expect(native).not.toEqual(idle);
+        if(mode==='halo')expect(local).toEqual(native);else expect(local).not.toEqual(native);
       }
     }
     expect(isReactiveMatrix('invalid')).toBe(false);
+  });
+  it('distinguishes actual spectral bands, signed PCM and native level history',()=>{
+    const bass=new Uint8Array(1024),treble=new Uint8Array(1024);
+    bass[4]=255;treble[410]=255;
+    expect(render('frequency',720,480,{level:.5,history,bins:bass,sampleRate:48000})).not.toEqual(render('frequency',720,480,{level:.5,history,bins:treble,sampleRate:48000}));
+    expect(render('frequency',720,480,{level:.5,history})).toEqual(render('frequency',720,480,{level:.5,history,bins:treble,sampleRate:0}));
+    expect(render('waveform',720,480,{level:.5,history,pcm})).not.toEqual(render('waveform',720,480,{level:.5,history,pcm:Uint8Array.from(pcm,x=>256-x)}));
   });
 });

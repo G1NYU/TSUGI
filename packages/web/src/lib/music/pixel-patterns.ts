@@ -1,11 +1,11 @@
 /** Audio-driven matrix shapes; a native level history is temporal, not FFT. */
-export const REACTIVE_MATRIX_MODES = ['columns', 'rings', 'terrain'] as const;
+export const REACTIVE_MATRIX_MODES = ['columns', 'rings', 'terrain', 'frequency', 'waveform', 'halo'] as const;
 export type ReactiveMatrixMode = typeof REACTIVE_MATRIX_MODES[number];
 export function isReactiveMatrix(mode: unknown): mode is ReactiveMatrixMode {
   return REACTIVE_MATRIX_MODES.some(value => value === mode);
 }
 const unit = (value: number) => Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
-export type MatrixSignal = { level: number; bins?: Uint8Array | null; history: Float32Array };
+export type MatrixSignal = { level: number; bins?: Uint8Array | null; pcm?: Uint8Array | null; sampleRate?: number; history: Float32Array };
 /** The only motion input is the measured amplitude or measured sample data.
  * No clock-driven oscillators or reconstructed native frequency bins. */
 export function paintReactiveMatrix(ctx: Pick<CanvasRenderingContext2D, 'fillRect' | 'globalAlpha'>,
@@ -49,6 +49,67 @@ export function paintReactiveMatrix(ctx: Pick<CanvasRenderingContext2D, 'fillRec
       for (let i = 0; i < count; i++) {
         const angle = 2 * Math.PI * i / count;
         dot(width / 2 + radius * Math.cos(angle), height * .48 + radius * Math.sin(angle), 2 + 2 * (active ? level : 0), alpha);
+      }
+    }
+  } else if (mode === 'frequency') {
+    const count = Math.max(12, Math.min(64, Math.floor(width / 18)));
+    const span = width * .88, step = span / count;
+    const barWidth = step * .64, bottom = height * .86;
+    const nyquist = (signal.sampleRate ?? 0) / 2;
+    const fft = signal.bins;
+    const hasSpectrum = !!fft?.length && Number.isFinite(nyquist) && nyquist > 80;
+    for (let x = 0; x < count; x++) {
+      let value = 0;
+      if (active && hasSpectrum && fft) {
+        const high = Math.min(16000, nyquist), low = Math.min(35, high / 8);
+        const start = Math.min(fft.length - 1, Math.floor(low * (high / low) ** (x / count) / nyquist * fft.length));
+        const end = Math.min(fft.length, Math.max(start + 1, Math.ceil(low * (high / low) ** ((x + 1) / count) / nyquist * fft.length)));
+        for (let i = start; i < end; i++) value = Math.max(value, fft[i] / 255);
+      } else if (active && !hasSpectrum) {
+        // Native RMS samples are time history, never frequency bands.
+        value = unit(signal.history[Math.floor(x / (count - 1) * (signal.history.length - 1))]);
+      }
+      const barHeight = Math.max(1, Math.sqrt(value) * height * .31);
+      ctx.globalAlpha = .12 + .58 * value;
+      ctx.fillRect(width * .06 + x * step + (step - barWidth) / 2, bottom - barHeight, barWidth, barHeight);
+    }
+  } else if (mode === 'waveform') {
+    const count = Math.max(32, Math.min(240, Math.floor(width / 3)));
+    const step = width * .88 / count, center = height * .81, amplitude = height * .16;
+    let previous = 0;
+    const pcm = signal.pcm;
+    for (let x = 0; x < count; x++) {
+      let lo = 0, hi = 0;
+      if (active && pcm?.length) {
+        const start = Math.floor(x * pcm.length / count);
+        const end = Math.min(pcm.length, Math.max(start + 1, Math.floor((x + 1) * pcm.length / count)));
+        lo = 1; hi = -1;
+        for (let i = start; i < end; i++) {
+          const value = (pcm[i] - 128) / 128;
+          lo = Math.min(lo, value); hi = Math.max(hi, value);
+        }
+        // Connect adjacent measured intervals without fabricating a signal.
+        lo = Math.min(lo, previous); hi = Math.max(hi, previous);
+        previous = (pcm[end - 1] - 128) / 128;
+      } else if (active) {
+        const value = unit(signal.history[Math.floor(x / (count - 1) * (signal.history.length - 1))]);
+        lo = -value; hi = value;
+      }
+      ctx.globalAlpha = active ? .60 : .15;
+      ctx.fillRect(width * .06 + x * step, center - hi * amplitude, step + .05, Math.max(1, (hi - lo) * amplitude));
+    }
+  } else if (mode === 'halo') {
+    // One dense narrow band, rather than multiple separated dot rings.
+    const maxRadius = Math.min(width, height) * .40;
+    const radius = maxRadius * (.68 + (active ? .27 * Math.sqrt(level) : 0));
+    const count = Math.max(32, Math.min(360, Math.ceil(radius * 2 * Math.PI / 3)));
+    const size = Math.max(1.5, Math.min(12, radius * 2 * Math.PI / count + .5));
+    for (let ring = -1; ring <= 1; ring++) {
+      const r = radius + ring * size * .72;
+      const alpha = (active ? .18 + .62 * Math.sqrt(level) : .11) * (ring === 0 ? 1 : .24);
+      for (let i = 0; i < count; i++) {
+        const angle = 2 * Math.PI * i / count;
+        dot(width / 2 + r * Math.cos(angle), height * .48 + r * Math.sin(angle), size, alpha);
       }
     }
   } else {

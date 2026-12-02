@@ -42,7 +42,8 @@ export function PixelMatrix({ mode, accent, paused, analyser, nativeMeter }: {
       ctx.fillStyle = accent;
       if (isReactiveMatrix(mode)) {
         const level = !moving ? 0 : local && pcm ? pcmMotionLevel(pcm) : nativeLevel;
-        paintReactiveMatrix(ctx, mode, width, height, {level, bins: local ? bins : null, history});
+        paintReactiveMatrix(ctx, mode, width, height, {level, bins: local ? bins : null, pcm: local ? pcm : null,
+          sampleRate: local ? analyser?.context.sampleRate : undefined, history});
       } else if (mode === 'wave') {
         // A wide, dotted audio ribbon across the lower stage. Local PCM draws
         // a signed wave; native RMS samples form a mirrored level envelope.

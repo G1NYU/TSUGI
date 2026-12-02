@@ -22,7 +22,7 @@ const file = {
 describe('Tsugi visualizer preferences', () => {
   it('defaults to the reference without a visualizer and preserves every explicit mode', () => {
     expect(readMatrixMode()).toBe('off');
-    for (const mode of ['off','minimal','immersive','wave','columns','rings','terrain'] as const) {
+    for (const mode of ['off','minimal','immersive','wave','columns','rings','terrain','frequency','waveform','halo'] as const) {
       saveMatrixMode(mode);
       expect(readMatrixMode()).toBe(mode);
     }

@@ -105,7 +105,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAcce
       <div className="oto-reference-dock-right">{tools}<VolumeControl compact value={p.volume} onChange={p.onVolume} /></div>
       {status}
     </footer>}
-    {matrixMode !== 'off' && <p className="oto-reference-matrix-label">{p.analyser || p.nativeMeterAvailable ? (matrixMode === 'wave' ? <Trans>Audio-reactive dot wave</Trans> : <Trans>Audio-reactive matrix</Trans>) : measuredMatrix ? (p.visualizerUnavailable ? <Trans>Audio visualization unavailable for this stream</Trans> : <Trans>Waiting for audio data</Trans>) : <Trans>Ambient matrix</Trans>}</p>}
+    {matrixMode !== 'off' && <p className="oto-reference-matrix-label">{measuredMatrix && p.visualizerUnavailable ? <Trans>Audio visualization unavailable for this stream</Trans> : p.analyser || p.nativeMeterAvailable ? (matrixMode === 'frequency' ? (p.analyser?.context.state === 'running' ? <Trans>Frequency spectrum</Trans> : p.nativeMeterAvailable ? <Trans>Level-history bars · no frequency data</Trans> : <Trans>Waiting for audio data</Trans>) : matrixMode === 'waveform' ? (p.analyser?.context.state === 'running' ? <Trans>Audio waveform</Trans> : p.nativeMeterAvailable ? <Trans>Audio level envelope</Trans> : <Trans>Waiting for audio data</Trans>) : matrixMode === 'wave' ? <Trans>Audio-reactive dot wave</Trans> : <Trans>Audio-reactive matrix</Trans>) : measuredMatrix ? <Trans>Waiting for audio data</Trans> : <Trans>Ambient matrix</Trans>}</p>}
     {layout !== 'junction' && pane && <section className="oto-reference-drawer" {...viewport} aria-label={pane === 'lyrics' ? t`Track lyrics` : t`Queue controls`}
       onKeyDown={event => {
         if (event.key !== 'Escape' || event.defaultPrevented) return;

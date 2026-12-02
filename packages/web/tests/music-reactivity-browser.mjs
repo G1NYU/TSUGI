@@ -60,7 +60,7 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
     assert.equal(await settings.getByRole('checkbox',{name:'Reactive seek bar'}).isChecked(),true);
     // Compare each new mode against its real paused and reduced-motion state.
     // The local fixture is actual decoded PCM, not a fabricated spectrum.
-    for(const mode of ['columns','rings','terrain']){
+    for(const mode of ['columns','rings','terrain','frequency','waveform','halo']){
       await settings.getByRole('combobox',{name:'Pixel matrix'}).selectOption(mode);
       await closeSettings(settings);
       const canvas=expanded.locator('canvas[data-ui="tsugi-pixel-matrix"][data-mode="'+mode+'"]');
@@ -141,7 +141,24 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
     await state('.oto-player','still');
     await page.evaluate(()=>window.__motionFixture.meter(.9,'stale-request'));
     assert.equal(await energy('.oto-player'),0);
+    for(const [mode,label] of [['frequency','Level-history bars · no frequency data'],['waveform','Audio level envelope']]){
+      settings=await openSettings();
+      await settings.getByRole('combobox',{name:'Pixel matrix'}).selectOption(mode);
+      await closeSettings(settings);
+      await expanded.getByText(label,{exact:true}).waitFor();
+      const canvas=expanded.locator('canvas[data-mode="'+mode+'"]');
+      await canvas.waitFor();
+      await page.evaluate(async()=>{for(let i=0;i<5;i++)await new Promise(requestAnimationFrame);});
+      const idle=await canvas.evaluate(node=>node.toDataURL());
+      await page.evaluate(()=>window.__motionFixture.meter(.65));
+      await page.waitForFunction(({mode,idle})=>document.querySelector('canvas[data-mode="'+mode+'"]')?.toDataURL()!==idle,{mode,idle});
+      await state('.oto-player','still');
+      await page.waitForFunction(({mode,idle})=>document.querySelector('canvas[data-mode="'+mode+'"]')?.toDataURL()===idle,{mode,idle});
+      await page.evaluate(()=>window.__motionFixture.meter(.9,'stale-request'));
+      assert.equal(await canvas.evaluate(node=>node.toDataURL()),idle,mode+': stale native data cannot create movement');
+    }
     settings=await openSettings();
+    await settings.getByRole('combobox',{name:'Pixel matrix'}).selectOption('off');
     await settings.getByRole('button',{name:'Remove custom image'}).click();
     await page.waitForFunction(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1'))?.mascot==='off');
     await settings.getByRole('checkbox',{name:'Reactive seek bar'}).uncheck();
