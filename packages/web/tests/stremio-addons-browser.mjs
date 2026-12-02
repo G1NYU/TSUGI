@@ -2891,6 +2891,8 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     if(screenshotDir)await firstLaunch.screenshot({path:join(screenshotDir,'watch-refract.png'),animations:'disabled'});
     await watchSetting('SIMKL');
     const simkl=watch.locator('[data-ui="watch-simkl"]');
+    await simkl.locator('h4 [data-provider-mark="simkl"]').waitFor({state:'visible'});
+    assert.equal(await simkl.locator('h4 [data-provider-mark="simkl"]').getAttribute('aria-hidden'),'true');
     const simklId=simkl.getByLabel('SIMKL client ID',{exact:true});
     await simklId.fill('fixture-simkl-client');
     await simkl.getByRole('button',{name:'Request authorization code',exact:true}).click();
