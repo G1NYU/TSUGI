@@ -80,13 +80,13 @@ fn name_valid(name: &str) -> bool {
 }
 fn source_action(action: &Action) -> bool {
     matches!(action,Action::List|Action::Review{..}|Action::Install{..}|Action::CancelReview{..}|
-        Action::SetEnabled{..}|Action::Move{..}|Action::Remove{..}|Action::Catalog{..}|Action::Metadata{..}|Action::ItemOptions{..}|Action::AllStreamOptions{..}|Action::BeginStreamOptions{..}|Action::PollStreamOptions{..}|Action::CancelStreamOptions{..}|Action::RetryStreamOptions{..}|Action::PrepareMedia{..}|Action::MalAnimeList|Action::MalAnimeImport{..}|Action::MalAnimeRemove{..}|Action::MalAnimeMatch{..}|Action::MalAnimeUnmatch{..}|Action::WatchCollections|Action::WatchHistory|Action::WatchCollectionSet{..}|Action::WatchRecord{..}|Action::WatchComplete{..}|Action::WatchRemove{..}|Action::RefractStatus|Action::RefractServerStatus{..}|Action::RefractServerLink{..}|Action::RefractServerRecord{..}|Action::RefractConnect{..}|Action::RefractThreshold{..}|Action::RefractEnable{..}|Action::RefractDisconnect{..}|Action::RefractSync|Action::RefractWatchlist{..}|Action::WatchSetupStatus|Action::TmdbConnect{..}|Action::TmdbDisconnect|Action::PosterPatternStatus|Action::PosterPatternSave{..}|Action::SimklStatus|Action::SimklPinStart{..}|Action::SimklPinPoll|Action::SimklPinCancel|Action::SimklDisconnect|Action::SimklListSet{..}|Action::SimklCompletion{..}|Action::SimklLibrary|Action::SimklLibraryReview|Action::SimklLibraryApply{..}|Action::SimklLibraryCancel{..}|Action::SimklTitleState{..}|Action::MdblistStatus|Action::MdblistConnect{..}|Action::MdblistDisconnect|Action::MdblistLists|Action::MdblistPage{..}|
+        Action::SetEnabled{..}|Action::Move{..}|Action::Remove{..}|Action::Catalog{..}|Action::Metadata{..}|Action::ItemOptions{..}|Action::AllStreamOptions{..}|Action::BeginStreamOptions{..}|Action::PollStreamOptions{..}|Action::CancelStreamOptions{..}|Action::RetryStreamOptions{..}|Action::PrepareMedia{..}|Action::MalAnimeList|Action::MalAnimeImport{..}|Action::MalAnimeRemove{..}|Action::MalAnimeMatch{..}|Action::MalAnimeUnmatch{..}|Action::WatchCollections|Action::WatchHistory|Action::WatchCollectionSet{..}|Action::WatchRecord{..}|Action::WatchComplete{..}|Action::WatchRemove{..}|Action::RefractStatus|Action::RefractServerStatus{..}|Action::RefractServerLink{..}|Action::RefractServerRecord{..}|Action::RefractConnect{..}|Action::RefractThreshold{..}|Action::RefractEnable{..}|Action::RefractDisconnect{..}|Action::RefractSync|Action::RefractWatchlist{..}|Action::WatchSetupStatus|Action::TmdbConnect{..}|Action::TmdbDisconnect|Action::PosterPatternStatus|Action::PosterPatternSave{..}|Action::SimklStatus|Action::SimklAutoEnable{..}|Action::SimklAutoClearReview|Action::SimklPinStart{..}|Action::SimklPinPoll|Action::SimklPinCancel|Action::SimklDisconnect|Action::SimklListSet{..}|Action::SimklCompletion{..}|Action::SimklLibrary|Action::SimklLibraryReview|Action::SimklLibraryApply{..}|Action::SimklLibraryCancel{..}|Action::SimklTitleState{..}|Action::MdblistStatus|Action::MdblistConnect{..}|Action::MdblistDisconnect|Action::MdblistLists|Action::MdblistPage{..}|
         Action::ImportConnect{..}|Action::ImportNuvioProfile{..}|Action::ImportReview{..}|Action::ImportApply{..}|Action::ImportRetry{..}|Action::ImportCancel{..})
 }
 pub(super) fn is_mutation(action: &Action) -> bool {
     match action {
         Action::ProfileCreate{..}|Action::ProfileRename{..}|Action::ProfileSwitch{..}|Action::ProfileRemove{..} => true,
-        Action::ProfileRequest{action,..} => matches!(action.as_ref(),Action::Install{..}|Action::SetEnabled{..}|Action::Move{..}|Action::Remove{..}|Action::ImportApply{..}|Action::ImportRetry{..}|Action::TmdbConnect{..}|Action::TmdbDisconnect|Action::PosterPatternSave{..}|Action::MdblistConnect{..}|Action::MdblistDisconnect|Action::SimklPinPoll|Action::SimklDisconnect|Action::SimklLibraryApply{..}|Action::MalAnimeImport{..}|Action::MalAnimeRemove{..}|Action::MalAnimeMatch{..}|Action::MalAnimeUnmatch{..}|Action::WatchCollectionSet{..}|Action::WatchRecord{..}|Action::WatchComplete{..}|Action::WatchRemove{..}|Action::RefractConnect{..}|Action::RefractThreshold{..}|Action::RefractEnable{..}|Action::RefractDisconnect{..}|Action::RefractWatchlist{..}|Action::RefractServerLink{..}|Action::RefractServerRecord{..}),
+        Action::ProfileRequest{action,..} => matches!(action.as_ref(),Action::Install{..}|Action::SetEnabled{..}|Action::Move{..}|Action::Remove{..}|Action::ImportApply{..}|Action::ImportRetry{..}|Action::TmdbConnect{..}|Action::TmdbDisconnect|Action::PosterPatternSave{..}|Action::MdblistConnect{..}|Action::MdblistDisconnect|Action::SimklPinPoll|Action::SimklDisconnect|Action::SimklAutoEnable{..}|Action::SimklAutoClearReview|Action::SimklLibraryApply{..}|Action::MalAnimeImport{..}|Action::MalAnimeRemove{..}|Action::MalAnimeMatch{..}|Action::MalAnimeUnmatch{..}|Action::WatchCollectionSet{..}|Action::WatchRecord{..}|Action::WatchComplete{..}|Action::WatchRemove{..}|Action::RefractConnect{..}|Action::RefractThreshold{..}|Action::RefractEnable{..}|Action::RefractDisconnect{..}|Action::RefractWatchlist{..}|Action::RefractServerLink{..}|Action::RefractServerRecord{..}),
         _ => false,
     }
 }
@@ -184,6 +184,17 @@ impl Profiles {
         let connection=&mut self.profiles[index].registry.refract;
         if !connection.finish_delivery(delivery,result)?{return Ok(None);}
         Ok(Some(connection.status()))
+    }
+    #[cfg(windows)]
+    pub(super) fn claim_simkl(&mut self)->Option<(u32,super::simkl::Delivery)>{
+        let index=self.index(self.active).ok()?;
+        let profile=&mut self.profiles[index];
+        Some((profile.id,profile.registry.simkl.claim_delivery()?))
+    }
+    #[cfg(windows)]
+    pub(super) fn finish_simkl(&mut self,profile_id:u32,delivery:&super::simkl::Delivery,result:&super::simkl::DeliveryResult)->bool{
+        let Ok(index)=self.index(profile_id)else{return false;};
+        self.profiles[index].registry.simkl.finish_delivery(delivery,result)
     }
     pub(super) fn execute(&mut self, action:Action) -> Result<Value> {
         match action {

@@ -268,7 +268,7 @@ pub(super) struct Delivery{
     phase:std::sync::Arc<std::sync::Mutex<AutoPhase>>,
 }
 #[cfg(any(windows,test))]
-pub(super) enum DeliveryResult{Acknowledged,Cancelled,NeedsReview}
+pub(super) enum DeliveryResult{Acknowledged,Cancelled,NeedsReview(Duration)}
 #[cfg(any(windows,test))]
 impl Delivery{
     pub(super) fn cancel_before_write(&self)->bool{
@@ -277,7 +277,7 @@ impl Delivery{
         *phase=AutoPhase::Cancelled;true
     }
     pub(super) fn interrupted(&self)->DeliveryResult{
-        if self.cancel_before_write(){DeliveryResult::Cancelled}else{DeliveryResult::NeedsReview}
+        if self.cancel_before_write(){DeliveryResult::Cancelled}else{DeliveryResult::NeedsReview(Duration::from_secs(60))}
     }
     fn begin_write(&self)->bool{
         let Ok(mut phase)=self.phase.lock()else{return false;};
@@ -286,21 +286,22 @@ impl Delivery{
     }
     #[cfg(windows)]
     pub(super) fn run(&self)->DeliveryResult{
-        let Ok((identity,episode))=completion_identity(&self.event.progress)else{return DeliveryResult::NeedsReview;};
-        let Some(timestamp)=super::history::utc_string(self.event.at)else{return DeliveryResult::NeedsReview;};
+        let Ok((identity,episode))=completion_identity(&self.event.progress)else{return DeliveryResult::NeedsReview(Duration::from_secs(5));};
+        let Some(timestamp)=super::history::utc_string(self.event.at)else{return DeliveryResult::NeedsReview(Duration::from_secs(5));};
         let mut path=format!("search/id?{}={}",identity.key,identity.value);
         if identity.key=="tmdb"{path.push_str(if episode.is_some(){"&type=show"}else{"&type=movie"});}
         let resolved=api_request(&self.client_id,None,&path,None)
             .and_then(|data|resolve_completion(&data,episode).map_err(Failure::new));
-        let Ok(id)=resolved else{
-            return if self.phase.lock().is_ok_and(|p|*p==AutoPhase::Cancelled){DeliveryResult::Cancelled}else{DeliveryResult::NeedsReview};
+        let id=match resolved{
+            Ok(id)=>id,
+            Err(error)=>return if self.phase.lock().is_ok_and(|p|*p==AutoPhase::Cancelled){DeliveryResult::Cancelled}else{DeliveryResult::NeedsReview(error.wait)},
         };
         if !self.begin_write(){return DeliveryResult::Cancelled;}
         let body=completion_body(id,episode,&timestamp).to_string();
         match api_request(&self.client_id,Some(&self.token),"sync/history",Some(&body))
             .and_then(|data|completion_receipt(id,episode,&data).map_err(Failure::new)){
             Ok(_)=>DeliveryResult::Acknowledged,
-            Err(_)=>DeliveryResult::NeedsReview,
+            Err(error)=>DeliveryResult::NeedsReview(error.wait),
         }
     }
 }
@@ -337,6 +338,7 @@ impl Connection{
             "autoOverflow":auto.is_some_and(|q|q.overflow)})
     }
     pub(super) fn auto_enable(&mut self,enabled:bool)->Result<Value>{
+        if enabled&&self.retry.is_some_and(|at|at>Instant::now()){return Err("simkl-rate");}
         let saved=self.saved.as_mut().ok_or("simkl-disconnected")?;
         let auto=saved.auto.get_or_insert_with(AutoQueue::default);
         if enabled&&auto.needs_review(){return Err("simkl-auto-review");}
@@ -373,7 +375,7 @@ impl Connection{
         event.state=match result{
             DeliveryResult::Acknowledged=>AutoState::Acknowledged,
             DeliveryResult::Cancelled=>AutoState::Pending,
-            DeliveryResult::NeedsReview=>{auto.enabled=false;AutoState::NeedsReview},
+            DeliveryResult::NeedsReview(wait)=>{auto.enabled=false;self.retry=Some(Instant::now()+*wait);AutoState::NeedsReview},
         };
         true
     }

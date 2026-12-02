@@ -26,6 +26,8 @@ mod store;
 #[cfg(windows)]
 mod refract_delivery;
 #[cfg(windows)]
+mod simkl_delivery;
+#[cfg(windows)]
 mod nuvio_lifecycle;
 
 const MAX_SOURCES: usize = 128;
@@ -137,6 +139,8 @@ pub enum Action {
     PosterPatternStatus,
     PosterPatternSave { pattern: Option<String> },
     SimklStatus,
+    SimklAutoEnable { enabled:bool },
+    SimklAutoClearReview,
     SimklPinStart { client_id: String },
     SimklPinPoll,
     SimklPinCancel,
@@ -253,9 +257,12 @@ fn summary(manifest: &Manifest) -> Value {
 }
 
 impl Registry {
-    fn record_watch(&mut self,progress:WatchProgress,viewing_id:Option<String>)->Result<Value>{
+    fn record_watch(&mut self,progress:WatchProgress,viewing_id:Option<String>,playback:bool)->Result<Value>{
         let completed=self.history.completed_at(&progress,viewing_id.as_deref()).is_some();
         let result=self.history.record(progress.clone(),viewing_id.clone())?;
+        if playback&&!completed&&progress.completed&&viewing_id.is_some(){
+            if let Some(at)=self.history.completed_at(&progress,viewing_id.as_deref()){self.simkl.enqueue_completion(&progress,at);}
+        }
         if !completed&&self.refract.qualifies(&progress,viewing_id.as_deref())&&let Some(at)=self.history.claim_refract(){
             // Project only the outbound event. Local progress keeps its real position.
             let mut watched=progress;
@@ -424,10 +431,10 @@ impl Registry {
             Action::WatchHistory => Ok(self.history.list()),
             Action::WatchCollections => Ok(self.collections.list()),
             Action::WatchCollectionSet {collection,item,enabled} => self.collections.set(&collection,item,enabled),
-            Action::WatchRecord {progress,viewing_id} => self.record_watch(progress,viewing_id),
+            Action::WatchRecord {progress,viewing_id} => self.record_watch(progress,viewing_id,true),
             Action::WatchComplete {media_type,item_id,video_id,updated_at} => {
                 let (progress,viewing)=self.history.manual_completion(&media_type,&item_id,&video_id,updated_at)?;
-                self.record_watch(progress,viewing)?;
+                self.record_watch(progress,viewing,false)?;
                 Ok(self.history.list())
             },
             Action::WatchRemove { media_type,item_id,video_id } => self.history.remove(&media_type,&item_id,&video_id),
@@ -456,6 +463,8 @@ impl Registry {
                 Ok(json!({"configured":self.poster_pattern.is_some()}))
             },
             Action::SimklStatus=>Ok(self.simkl.status()),
+            Action::SimklAutoEnable{enabled}=>self.simkl.auto_enable(enabled),
+            Action::SimklAutoClearReview=>self.simkl.auto_clear_review(),
             Action::SimklPinStart{client_id}=>self.simkl.start(client_id),
             Action::SimklPinPoll=>self.simkl.poll(),
             Action::SimklPinCancel=>Ok(self.simkl.cancel()),
@@ -594,6 +603,7 @@ impl Worker {
         thread::spawn(move || {
             let mut opened = store::Store::open(&root);
             let mut delivery = refract_delivery::AutoSync::new();
+            let mut simkl_delivery=simkl_delivery::AutoSync::new();
             let mut nuvio=nuvio_lifecycle::Lifecycle::default();
             let mut catalogues=browse::Pool::new(browse_rx);
             // Reserve independent capacity for title and TMDB reads; slow
@@ -618,7 +628,7 @@ impl Worker {
                     // once a write starts they fail busy instead of racing it.
                     let scope_changed=browse::changes_scope(&action);
                     let pattern_changed=matches!(&action,Action::ProfileSwitch{..})||matches!(&action,Action::ProfileRequest{action,..} if matches!(action.as_ref(),Action::PosterPatternSave{..}));
-                    let permitted=delivery.permit(&action);
+                    let permitted=delivery.permit(&action)&&simkl_delivery.permit(&action);
                     let result = if !permitted{Err("busy")}else{match &mut opened {
                         Ok((storage,profiles)) if profiles::is_mutation(&action) => {
                             // Commit to memory only after the encrypted snapshot
@@ -659,11 +669,13 @@ impl Worker {
                 if let Ok((storage,profiles))=&mut opened{
                     streams.tick(profiles);
                     delivery.tick(storage,profiles,&emit);
+                    simkl_delivery.tick(storage,profiles);
                 }
             }
             // Drop cancels lookup and joins any already authorized write
             // before releasing the exclusive profile store handle.
             drop(delivery);
+            drop(simkl_delivery);
         });
         Self(tx,slot,browse_tx,metadata_tx)
     }

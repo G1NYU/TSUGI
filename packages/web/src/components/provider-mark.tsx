@@ -1,3 +1,4 @@
+/* eslint-disable lingui/no-unlocalized-strings -- Fixed SVG path data and provider identifiers are not user-facing copy. */
 import { MalIcon, TmdbIcon } from './brand-icons';
 
 /** Locally rendered provider marks, not navigation glyphs or downloaded artwork.
