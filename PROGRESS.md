@@ -1,4 +1,11 @@
 
+## 2026-12-02 — R4 approved theme-aware selector candidate
+
+- R4 design approved: original formatter view, compact title/filter rail, wide results, optional comparison view and Elite Badges compatibility, all inheriting TSUGI's active custom palette. Implemented in shared AddonVersionList for pre-playback and in-player switching; no native review/order changes by default. Badge images are opt-in, not bundled, use known semantic IDs and bounded public GitHub URLs/file import; arbitrary regex is ignored. See docs/stream-selector.md.
+- Source candidates 87cc7e0 and 9c0e2af plus current correction: profile-local appearance, readable badge labels, compact filters, explicit search/sort/featured controls, preserved formatter and exact native row indices; source and fixture checks added. CI 46826844393 at 814fea2 passed native checks and failed browser smoke at three visible Refract watchlist controls on one title. Consolidate Refract operations in the already implemented shared title menu (removal confirmed); test unique menu workflow, not an arbitrary duplicate selector. New runtime validation required.
+- No final Windows package/release yet. R2 automatic outbound opt-in tracking, remaining verified provider marks, fresh R5 cumulative checks and installer/portable artifact verification still open. Local full checkout is blocked by DNS. Do not represent staged candidate as integrated or packaged until branch and CI evidence exist.
+
+
 ## 2026-12-02 — R2b reviewed inbound synchronization
 
 - CI 46825491804: typecheck, lint, native Windows compilation/core tests, navigation/Music regression tests and standalone build passed. Browser smoke failed at the broad Refract watchlist locator (three matches); prior Watch, player, selector/formatter, profile and Anime cases had passed. Scope the regression to exactly one visible title panel and one visible control, rather than choosing an arbitrary match. Retest required.

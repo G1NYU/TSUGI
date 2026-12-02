@@ -40,6 +40,8 @@ describe('stream selector badge packs',()=>{
     expect(reportedStreamBadges(row)).toEqual(expect.arrayContaining(['4k-ultra-hd','dolby-vision','hevc','webdl','10bit','dolby-atmos','dolby-digital-plus','51-audio']));
     expect(JSON.stringify(row)).toBe(before);
     expect(reportedStreamBadges(badgeFixture('Direct stream','Unknown characteristics'))).toEqual([]);
+    expect(reportedStreamBadges(badgeFixture('DDP7.1'))).toContain('71-audio');
+    expect(reportedStreamBadges(badgeFixture('DDP2.0'))).toContain('20-audio');
     expect(reportedStreamBadges(badgeFixture('1080p 720p HDR10+ SDR'))).toEqual([]);
   });
   it('imports only known enabled technical IDs and public raster references',()=>{

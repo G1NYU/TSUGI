@@ -1377,10 +1377,11 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     const windowBounds=await page.locator('[data-ui="window-controls"]').boundingBox();
     assert.ok(streamBounds&&streamHeader&&windowBounds&&streamBounds.y===0&&streamHeader.y>=windowBounds.y+windowBounds.height+8,'stream selector covers the viewport and clears native controls');
     assert.ok(await page.evaluate(()=>!!document.elementFromPoint(Math.floor(window.innerWidth/2),20)?.closest('.tsugi-watch-stream-page')),'previous page cannot show through the title-bar strip');
-    const filterWidths=await groups.locator('[data-ui="watch-version-filters"] > label > select').evaluateAll(nodes=>nodes.map(node=>({width:node.getBoundingClientRect().width,available:node.closest('[data-ui="watch-version-filters"]').clientWidth})));
+    await groups.getByRole('button',{name:/More filters/}).click();
+    const filterWidths=await groups.locator('[data-ui="watch-version-filters"] > label > select:visible').evaluateAll(nodes=>nodes.map(node=>({width:node.getBoundingClientRect().width,available:node.closest('[data-ui="watch-version-filters"]').clientWidth})));
     assert.ok(filterWidths.length>=7&&filterWidths.every(({width,available})=>width>=Math.min(192,available)-1),'desktop stream filters reserve enough room for the option label');
     assert.ok(Math.max(...filterWidths.map(f=>f.width))-Math.min(...filterWidths.map(f=>f.width))<=1,'stream filter columns retain equal widths on the final row');
-    assert.ok(await groups.locator('[data-ui="watch-version-filters"] > label > select').evaluateAll(nodes=>nodes.every(node=>{const s=getComputedStyle(node);return s.appearance==='auto'&&parseFloat(s.borderTopWidth)>=1&&node.getBoundingClientRect().height>=42;})),'stream selects retain native dropdown affordances and control boundaries');
+    assert.ok(await groups.locator('[data-ui="watch-version-filters"] > label > select:visible').evaluateAll(nodes=>nodes.every(node=>{const s=getComputedStyle(node);return s.appearance==='auto'&&parseFloat(s.borderTopWidth)>=1&&node.getBoundingClientRect().height>=42;})),'stream selects retain native dropdown affordances and control boundaries');
     assert.equal(await streamPage.locator('[data-ui="watch-stream-context"]').count(),0,'movie selector does not repeat the movie title as an eyebrow');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-stream-selector.png'),animations:'disabled'});
     await groups.getByText('This addon could not return streams. Other sources remain available.',{exact:true}).waitFor();
@@ -1426,6 +1427,28 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       assert.ok(textBounds&&playBounds&&(narrow?playBounds.y>=textBounds.y+textBounds.height:playBounds.x>=textBounds.x+textBounds.width-1),'play action does not consume formatter text space on narrow layouts');
     }
     await assertFormatterLayout(false);
+    await groups.getByRole('button',{name:'Details view',exact:true}).click();
+    await formattedRow.locator('.tsugi-stream-technical-columns').waitFor();
+    assert.equal(await formattedName.textContent(),'Alternate HD fixture\n⚡  Provider');
+    assert.equal(await formattedDetail.textContent(),'1080p HEVC\nTrueHD Atmos · 8.5 GB · cached\n\n'+'LongFixtureReleaseName.'.repeat(30)+'mkv');
+    await groups.getByRole('button',{name:'Original format',exact:true}).click();
+    await formattedRow.locator('.tsugi-stream-technical-columns').waitFor({state:'detached'});
+    const badges=groups.getByRole('checkbox',{name:'Show technical badges',exact:true});
+    await badges.check();
+    await formattedRow.locator('[data-ui="stream-technical-badges"]').getByText('Dolby Atmos',{exact:true}).waitFor();
+    await badges.uncheck();
+    await formattedRow.locator('[data-ui="stream-technical-badges"]').waitFor({state:'detached'});
+    const themed=await streamPage.evaluate(dialog=>{
+      const root=document.documentElement,roles={'--tsugi-canvas':'#f7f6f3','--tsugi-ink':'#242827','--tsugi-panel':'#e8e7e4','--tsugi-muted':'#555b58','--tsugi-line':'#b8c2bb','--tsugi-accent':'#276849','--tsugi-surface':'#dbe5dd','--tsugi-on-accent':'#ffffff','--tsugi-wash':'#e9ede9'};
+      const previous=Object.keys(roles).map(key=>[key,root.style.getPropertyValue(key),root.style.getPropertyPriority(key)]);
+      try{for(const [key,value] of Object.entries(roles))root.style.setProperty(key,value,'important');
+        const name=dialog.querySelector('[data-ui="version-name"]'),rail=dialog.querySelector('.tsugi-stream-filter-rail'),select=dialog.querySelector('[data-ui="watch-version-filters"] select');
+        return {page:getComputedStyle(dialog).backgroundColor,rail:getComputedStyle(rail).backgroundColor,text:getComputedStyle(name).color,control:getComputedStyle(select).backgroundColor};
+      }finally{for(const [key,value,priority] of previous){if(value)root.style.setProperty(key,value,priority);else root.style.removeProperty(key);}}
+    });
+    assert.deepEqual(themed,{page:'rgb(247, 246, 243)',rail:'rgb(247, 246, 243)',text:'rgb(36, 40, 39)',control:'rgb(232, 231, 228)'},'selector inherits a custom light palette through the portal');
+    await assertFormatterLayout(false);
+    await groups.getByRole('button',{name:/Fewer filters/}).click();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-stream-formatter-wide.png'),animations:'disabled'});
     await page.setViewportSize({width:390,height:844});
     const moreFilters=groups.getByRole('button',{name:/More filters/});
@@ -1504,6 +1527,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await versions.locator('[data-stream-source="104"]').getByRole('button',{name:'Retry provider',exact:true}).click();
     await versions.getByText('Recovered fixture',{exact:true}).waitFor();
     await versions.getByRole('combobox',{name:'Quality filter',exact:true}).selectOption('1080p');
+    await versions.getByRole('button',{name:/More filters/}).click();
     await versions.getByRole('combobox',{name:'Audio format filter',exact:true}).selectOption('TrueHD');
     await versions.getByRole('combobox',{name:'File size filter',exact:true}).selectOption('5-to-15');
     await versions.getByRole('combobox',{name:'Provider cache filter',exact:true}).selectOption('cached');
@@ -2919,13 +2943,17 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await trackerMenu.waitFor({state:'hidden'});
     const activeTitle=watch.locator('[data-ui="watch-item-details"]:visible').filter({has:firstLaunch.getByRole('heading',{name:'MDBList fixture film',exact:true})});
     assert.equal(await activeTitle.count(),1,'one visible matching title panel');
-    const watchlist=activeTitle.locator('[data-ui="watch-refract-watchlist"]:visible');
-    assert.equal(await watchlist.count(),1,'one visible Refract control on the current title');
-    await watchlist.locator('summary').click();
-    await watchlist.getByRole('button',{name:'Add to Refract watchlist',exact:true}).click();
-    await watchlist.getByText('Watchlist change queued for this profile.',{exact:true}).waitFor();
-    await watchlist.getByRole('button',{name:'Remove from Refract watchlist',exact:true}).click();
-    await watchlist.getByText('Refract kept existing tracked library data unchanged.',{exact:true}).waitFor();
+    assert.equal(await activeTitle.locator('[data-ui="watch-refract-watchlist"]').count(),0,'Refract actions use the single shared title menu');
+    const titleMore=activeTitle.getByRole('button',{name:'More title actions',exact:true});
+    await titleMore.click();
+    await trackerMenu.getByRole('menuitem',{name:'Add to Refract watchlist',exact:true}).click();
+    await watch.getByText('Refract watchlist change queued.',{exact:true}).waitFor();
+    await titleMore.click();
+    await trackerMenu.getByRole('menuitem',{name:'Remove from Refract watchlist',exact:true}).click();
+    await trackerMenu.getByRole('menuitem',{name:'Confirm Refract removal',exact:true}).waitFor();
+    assert.equal(await firstLaunch.evaluate(()=>window.__stremioFixture.calls.filter(a=>a.kind==='profile-request'&&a.action.kind==='refract-watchlist').length),1,'removal is not sent until confirmed');
+    await trackerMenu.getByRole('menuitem',{name:'Confirm Refract removal',exact:true}).click();
+    await watch.getByText('Refract kept tracked library data unchanged.',{exact:true}).waitFor();
     assert.deepEqual(await firstLaunch.evaluate(()=>window.__stremioFixture.calls.filter(a=>a.kind==='profile-request'&&a.action.kind==='refract-watchlist').map(a=>a.action)),[
       {kind:'refract-watchlist',mediaType:'movie',itemId:'tt123',add:true},
       {kind:'refract-watchlist',mediaType:'movie',itemId:'tt123',add:false}

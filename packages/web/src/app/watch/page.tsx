@@ -308,9 +308,9 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
       open={dialog!==null} onOpenChange={open=>{if(!open&&!flight.current)showDialog(null);}}
       side="right" size={dialog==='versions'?'full':'md'} contentClass={dialog==='versions'?'tsugi-stream-player-drawer flex flex-col gap-3 overflow-y-auto p-4':'flex flex-col gap-3 overflow-y-auto p-4'}>
       {dialog==='versions'&&<div className="space-y-3" data-ui="watch-player-versions">
-         <Button intent="gray-outline" disabled={busy} onClick={()=>openVersions(target)}><Trans>Refresh streams</Trans></Button>
+        <button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>openVersions(target)}><Trans>Refresh streams</Trans></button>
         {streamPending!==null&&<p role="status">{streamPending<0?<Trans>Finding streams…</Trans>:<Trans>{streamPending} providers still loading…</Trans>}</p>}
-        {<AddonVersionList key={playback.profileId} context={<div className="tsugi-watch-stream-intro"><p className="tsugi-watch-muted">{playback.title}</p><h2>{target?.name??playback.episodeTitle??playback.title}</h2></div>} loading={streamPending!==null} groups={groups??[]} sources={playback.streamSources} busy={busy} preferFor={playback} switching={!target||target.id===playback.videoId} onRetry={streamPending===null?retryVersion:undefined} onPick={(_group,result,index)=>void pickStream(result,index)}/>}
+        <AddonVersionList key={playback.profileId} context={<div className="tsugi-watch-stream-intro"><p className="tsugi-watch-muted">{playback.title}</p><h2>{target?.name??playback.episodeTitle??playback.title}</h2></div>} loading={streamPending!==null} groups={groups??[]} sources={playback.streamSources} busy={busy} preferFor={playback} switching={!target||target.id===playback.videoId} onRetry={streamPending===null?retryVersion:undefined} onPick={(_group,result,index)=>void pickStream(result,index)}/>
 
       </div>}
       {dialog==='episodes'&&<div className="space-y-2" data-ui="watch-player-episodes">

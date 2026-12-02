@@ -83,6 +83,7 @@ export function AddonVersionList({groups,sources,busy,resumeMs=0,switching=false
   const featured=preferred.length===1?preferred[0]:visible.flatMap(group=>rowsFor(group).filter(entry=>entry.row.supported).map(entry=>({group,entry})))[0];
   const featuredResult=featured?.group.options;
   const featuredSource=sources.find(source=>source.sourceId===featured?.group.sourceId);
+  const featuredName=featured?.entry.row.name.split('\n')[0]??'';
   return <div className="tsugi-addon-version-list tsugi-stream-selector" data-layout={appearance.layout}>
     <aside className="tsugi-stream-filter-rail">
     {context}
@@ -129,7 +130,7 @@ export function AddonVersionList({groups,sources,busy,resumeMs=0,switching=false
     {preferFor&&<p className="text-xs text-[--muted]"><Trans>Your last series stream is remembered. Prefer a format to override it. Playback asks you to choose if the match is unavailable or ambiguous.</Trans></p>}
     {preferenceError&&<p role="alert"><Trans>Could not save your preferred format.</Trans></p>}
 
-      {featured&&featuredResult&&<section className="tsugi-stream-featured"><div className="min-w-0"><span className="tsugi-stream-feature-label">{preferred.length===1?<Trans>Matching preferred stream</Trans>:<Trans>First supported stream</Trans>}</span><strong className="tsugi-stream-feature-name">{featured.entry.row.name.split('\n')[0]}</strong><p className="tsugi-watch-muted">{featuredSource?.name??t`Unknown addon`}{featured.entry.quality&&<> · {featured.entry.quality}</>}{featured.entry.tags.sizeBytes!==undefined&&<> · {streamBadgeSize(featured.entry.tags.sizeBytes)}</>}</p>{appearance.badges&&<StreamTechnicalBadges tags={featured.entry.badges} images={appearance.images}/>}</div>
+      {featured&&featuredResult&&<section className="tsugi-stream-featured"><div className="min-w-0"><span className="tsugi-stream-feature-label">{preferred.length===1?<Trans>Matching preferred stream</Trans>:<Trans>First supported stream</Trans>}</span><strong className="tsugi-stream-feature-name"><Trans>Stream: {featuredName}</Trans></strong><p className="tsugi-watch-muted">{featuredSource?.name??t`Unknown addon`}{featured.entry.quality&&<> · {featured.entry.quality}</>}{featured.entry.tags.sizeBytes!==undefined&&<> · {streamBadgeSize(featured.entry.tags.sizeBytes)}</>}</p>{appearance.badges&&<StreamTechnicalBadges tags={featured.entry.badges} images={appearance.images}/>}</div>
         <button type="button" className="tsugi-read-action tsugi-series-primary" disabled={busy} onClick={()=>pick(featured.group,featuredResult,featured.entry.index,switching||resumeMs>0)}><FiPlay aria-hidden/>{switching?<Trans>Switch to highlighted stream</Trans>:resumeMs>0?<Trans>Resume highlighted stream</Trans>:<Trans>Play highlighted stream</Trans>}</button>
       </section>}
       <nav className="tsugi-stream-provider-tabs" aria-label={t`Source providers`}>
@@ -139,6 +140,7 @@ export function AddonVersionList({groups,sources,busy,resumeMs=0,switching=false
       <div className="tsugi-stream-result-toolbar">
         <label className="tsugi-stream-search"><FiSearch aria-hidden/><input type="search" aria-label={t`Search returned streams`} placeholder={t`Search streams`} value={search} onChange={event=>setSearch(event.target.value)} /></label>
         <span role="status" className="tsugi-watch-muted"><Trans>{shown} streams</Trans></span>
+        <label className="tsugi-stream-badge-toggle"><input type="checkbox" checked={appearance.badges} onChange={event=>updateAppearance({badges:event.target.checked})}/><Trans>Show technical badges</Trans></label>
         <label className="tsugi-stream-sort"><span className="sr-only"><Trans>Sort results</Trans></span><select className="tsugi-menu-select" aria-label={t`Sort results`} value={sort} onChange={event=>setSort(event.target.value)}><option value="addon"><Trans>Addon order</Trans></option><option value="quality"><Trans>Resolution within addon</Trans></option><option value="size"><Trans>Size within addon</Trans></option></select></label>
       </div>
       {groups.length===0&&!loading&&<p><Trans>No enabled addon declares support for this video.</Trans></p>}
@@ -154,7 +156,7 @@ export function AddonVersionList({groups,sources,busy,resumeMs=0,switching=false
           {onRetry&&group.error!=='unsupported-resource'&&<button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>onRetry(group.sourceId)}><Trans>Retry provider</Trans></button>}
         </div>:rows.length===0?<p><Trans>No streams match these filters.</Trans></p>:<><ul className="space-y-2">{rows.slice(0,limit).map(({row,index,quality,codec,badges,tags})=>{const structured=appearance.layout==='details'&&!!(quality||codec||tags.sizeBytes!==undefined||tags.audio.length||reportedHdr(badges).length);
           return <li key={index}>
-          <VersionFrame className="tsugi-stream-row-frame" data-featured={featured?.group.sourceId===group.sourceId&&featured.entry.index===index||undefined}><div className="tsugi-addon-version-row flex w-full items-start gap-3 p-3" data-structured={structured||undefined}>
+          <VersionFrame className="tsugi-stream-row-frame" data-featured={!!featured&&featured.group.sourceId===group.sourceId&&featured.entry.index===index||undefined}><div className="tsugi-addon-version-row flex w-full items-start gap-3 p-3" data-structured={structured||undefined}>
             <span className="tsugi-addon-version-copy min-w-0 flex-1">
               <strong data-ui="version-name" className="block whitespace-pre-wrap [overflow-wrap:anywhere]">{row.name}</strong>
               {row.detail&&<span data-ui="version-description" className="block whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{row.detail}</span>}
@@ -180,7 +182,7 @@ function StreamTechnicalBadges({tags,images}:{tags:StreamBadgeId[];images:Stream
 function StreamTechnicalBadge({label,url}:{label:string;url?:string}){
   const [failed,setFailed]=React.useState<string>();
   const [loaded,setLoaded]=React.useState<string>();
-  return <span className="tsugi-stream-tech-badge" data-image-loaded={!!url&&loaded===url&&failed!==url||undefined} title={label}>{url&&failed!==url&&<img src={url} alt="" decoding="async" loading="lazy" referrerPolicy="no-referrer" onLoad={()=>setLoaded(url)} onError={()=>setFailed(url)}/>}<span>{label}</span></span>;
+  return <span className="tsugi-stream-tech-badge" data-image-loaded={!!url&&loaded===url&&failed!==url||undefined} title={label}>{url&&failed!==url&&<img src={url} alt="" decoding="async" loading="lazy" crossOrigin="anonymous" referrerPolicy="no-referrer" onLoad={()=>setLoaded(url)} onError={()=>setFailed(url)}/>}<span>{label}</span></span>;
 }
 function StreamBadgePackControls({preferences,onChange,busy}:{preferences:StreamSelectorPreferences;onChange:(value:Partial<StreamSelectorPreferences>)=>void;busy:boolean}){
   const [url,setUrl]=React.useState(ELITE_BADGES_MANIFEST);
@@ -203,12 +205,11 @@ function StreamBadgePackControls({preferences,onChange,busy}:{preferences:Stream
     finally{clearTimeout(timeout);if(controller.current===abort)controller.current=null;if(mounted.current)setWorking(false);}
   }
   return <details className="tsugi-stream-badge-settings">
-    <summary><Trans>Technical badges</Trans></summary>
-    <label className="tsugi-stream-badge-toggle"><input type="checkbox" checked={preferences.badges} disabled={working} onChange={event=>onChange({badges:event.target.checked})}/><Trans>Show technical badges</Trans></label>
+    <summary><Trans>Badge packs</Trans></summary>
     <p className="tsugi-watch-muted"><Trans>Optional badges use explicit provider-reported tags. Original formatter text is always preserved.</Trans></p>
     <label className="tsugi-stream-manifest-label"><Trans>Badge pack URL</Trans><input type="url" aria-label={t`Badge pack URL`} value={url} disabled={working} onChange={event=>setUrl(event.target.value)}/></label>
     <button className="tsugi-read-action" type="button" disabled={working||busy} onClick={()=>void importPack()}><Trans>Import badge pack</Trans></button>
-    <label className="tsugi-stream-manifest-label"><Trans>Or import a JSON file</Trans><input type="file" accept=".json,application/json" disabled={working||busy} onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void importPack(file);}}/></label>
+    <label className="tsugi-stream-manifest-label"><Trans>Or import a JSON file</Trans><input type="file" aria-label={t`Import badge JSON file`} accept=".json,application/json" disabled={working||busy} onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void importPack(file);}}/></label>
     <p className="tsugi-watch-muted"><Trans>Known technical tags and public GitHub raster images only. Other rules are ignored. Images are requested only when badges are enabled.</Trans></p>
     {count>0&&<div><p><Trans>{count} imported badge images</Trans></p><button type="button" className="tsugi-read-action" disabled={working} onClick={()=>{onChange({images:{}});setNotice(false);}}><Trans>Remove imported images</Trans></button></div>}
     {notice&&<p role="status"><Trans>Badge pack imported.</Trans></p>}{error&&<p role="alert"><Trans>Could not import a compatible badge pack. Try a local JSON file.</Trans></p>}

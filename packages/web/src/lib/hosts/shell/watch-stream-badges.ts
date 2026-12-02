@@ -112,9 +112,9 @@ export function reportedStreamBadges(row:AddonOption):StreamBadgeId[]{
   else if(audio.includes('DTS-HD'))tags.push('dts-hd');
   if(audio.includes('DTS'))tags.push('dts');
   const channels:StreamBadgeId[]=[];
-  if(test(/\b(?:7[.-]1|8ch|8[ ._-]*channels?)\b/i))channels.push('71-audio');
-  if(test(/\b(?:5[.-]1|6ch|6[ ._-]*channels?)\b/i))channels.push('51-audio');
-  if(test(/\b(?:2[.-]0|2ch|2[ ._-]*channels?|stereo)\b/i))channels.push('20-audio');
+  if(test(/\b(?:(?:(?:ddp|dd)[ ._-]*)?7[.-]1|8ch|8[ ._-]*channels?)\b/i))channels.push('71-audio');
+  if(test(/\b(?:(?:(?:ddp|dd)[ ._-]*)?5[.-]1|6ch|6[ ._-]*channels?)\b/i))channels.push('51-audio');
+  if(test(/\b(?:(?:(?:ddp|dd)[ ._-]*)?2[.-]0|2ch|2[ ._-]*channels?|stereo)\b/i))channels.push('20-audio');
   if(channels.length===1)tags.push(channels[0]);
   return tags;
 }
