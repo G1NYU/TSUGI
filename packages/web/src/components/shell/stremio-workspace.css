@@ -166,7 +166,7 @@
 
 /* The source drawer is portaled outside the Watch root. Scope its UI font locally. */
 :root[data-host='desktop'] [data-ui='watch-stream-groups']{font-family:var(--tsugi-font);}
-:root[data-host='desktop'] [data-ui='watch-stream-groups'] :is(h4,h5){font-family:var(--tsugi-font);font-weight:650;letter-spacing:-.02em;}
+:root[data-host='desktop'] .tsugi-stream-selector :is(h4,h5){font-family:var(--tsugi-font);font-weight:600;letter-spacing:normal;}
 :root[data-host='desktop'] [data-ui='watch-stream-groups'] :is(button,select){font-family:var(--tsugi-font);}
 
 /* Standalone title-specific stream route, shared TSUGI palette and type. */
@@ -332,7 +332,7 @@
 /* Keep results above the fold on narrow displays. Secondary filters retain
  * their values while collapsed, and the disclosure reports active selections. */
 .tsugi-addon-version-list [data-ui="watch-version-filters"][data-more-filters="false"]>[data-extra-filter]{display:none!important}
-.tsugi-addon-version-list [data-ui="watch-version-filters"]>.tsugi-stream-more-filters{display:inline-flex!important;grid-column:1/-1;justify-content:center;min-height:42px}
+.tsugi-addon-version-list [data-ui="watch-version-filters"]>.tsugi-stream-more-filters{display:inline-flex!important;grid-column:1/-1;justify-content:center;min-height:44px}
 
 /* Compact, unboxed addon identity artwork, shared by import and installed rows. */
 .tsugi-addon-logo{display:inline-flex;flex:0 0 36px;width:36px;height:36px;align-items:center;justify-content:center;color:var(--tsugi-muted);overflow:hidden}
@@ -588,15 +588,18 @@
 /* R4 approved Harbor-inspired composition. Use live TSUGI theme roles, not
    the prototype's dark sample colors. Unslop by @heydamir, CC BY 4.0. */
 .tsugi-watch-stream-inner{width:min(1760px,100%);padding:24px clamp(16px,2vw,32px) 48px;gap:12px}
-.tsugi-watch-stream-header{padding-bottom:12px;border-bottom:1px solid var(--tsugi-line)}
+.tsugi-watch-stream-header{gap:12px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--tsugi-line)}
+.tsugi-watch-stream-header button{display:inline-flex;align-items:center;gap:8px;min-height:36px}
+.tsugi-watch-stream-header button svg{width:16px;height:16px;flex:none}
 .tsugi-watch-stream-background{opacity:.12;max-height:300px}
 .tsugi-watch-stream-page{background:var(--tsugi-canvas);color:var(--tsugi-ink)}
 .tsugi-stream-selector{display:grid;grid-template-columns:280px minmax(0,1fr);align-items:start;gap:24px;color:var(--tsugi-ink);font-family:var(--tsugi-font)}
 .tsugi-stream-filter-rail{min-width:0;padding:16px;border-inline-end:1px solid var(--tsugi-line);background:var(--tsugi-canvas)}
 .tsugi-watch-stream-intro{padding:0 0 16px;gap:8px;min-width:0;border-bottom:1px solid var(--tsugi-line)}
-.tsugi-watch-stream-intro h2{font-size:28px;line-height:1.15;font-weight:600;letter-spacing:-.02em;overflow-wrap:anywhere}
+.tsugi-watch-stream-intro h2{font-size:24px;line-height:1.2;font-weight:600;letter-spacing:normal;overflow-wrap:anywhere}
 .tsugi-watch-stream-intro p{font-size:13px;overflow-wrap:anywhere}
-.tsugi-stream-context-art{width:100%;aspect-ratio:2/1;border-radius:var(--tsugi-radius-control,8px);overflow:hidden;background:var(--tsugi-panel)}
+.tsugi-stream-context-art{position:relative;isolation:isolate;pointer-events:none;width:100%;min-width:0;aspect-ratio:2/1;border-radius:var(--tsugi-radius-control,8px);overflow:hidden;background:var(--tsugi-panel)}
+.tsugi-stream-context-art [data-ui="artwork-fallback"]{background:var(--tsugi-panel)}
 .tsugi-stream-context-art :is(img,canvas){display:block;width:100%;height:100%;object-fit:cover}
 .tsugi-stream-availability{display:flex;flex-direction:column;gap:4px;padding-block:12px;border-bottom:1px solid var(--tsugi-line);font-size:13px;color:var(--tsugi-muted);font-variant-numeric:tabular-nums}
 .tsugi-stream-availability strong{color:var(--tsugi-ink);font-weight:600}
@@ -607,7 +610,7 @@
 .tsugi-addon-version-list [data-ui="watch-version-filters"]>label>select{width:100%;min-width:0;max-width:100%;min-height:44px;background:var(--tsugi-panel);color:var(--tsugi-ink);border:1px solid var(--tsugi-line);border-radius:var(--tsugi-radius-control,8px);appearance:auto}
 .tsugi-addon-version-list [data-ui="watch-version-filters"] input[type="checkbox"],.tsugi-stream-badge-toggle input{accent-color:var(--tsugi-accent)}
 .tsugi-stream-filters>div{min-width:0}
-.tsugi-stream-results{min-width:0;padding:16px 0}
+.tsugi-stream-results{container:tsugi-stream-results / inline-size;min-width:0;padding:16px 0}
 .tsugi-stream-heading{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:16px}
 .tsugi-stream-heading h3{font-size:24px;line-height:1.2;font-weight:600}
 .tsugi-stream-heading p{font-size:13px;margin-top:4px}
@@ -617,7 +620,7 @@
 .tsugi-stream-layout-switch svg,.tsugi-stream-search svg,.tsugi-stream-featured button svg{width:16px;height:16px;flex:none}
 .tsugi-stream-featured{display:flex;align-items:center;justify-content:space-between;gap:16px;border-block:1px solid var(--tsugi-line);padding:16px 0;margin-block:16px}
 .tsugi-stream-featured>div{flex:1}
-.tsugi-stream-feature-label{display:block;color:var(--tsugi-accent);font-size:12px;margin-bottom:4px}
+.tsugi-stream-feature-label{display:block;color:var(--tsugi-muted);font-size:12px;margin-bottom:4px}
 .tsugi-stream-feature-name{display:block;font-weight:500;line-height:1.45;overflow-wrap:anywhere}
 .tsugi-stream-featured p{font-size:12px}
 .tsugi-stream-featured button{display:inline-flex;align-items:center;gap:8px;max-width:100%;white-space:normal;min-height:44px}
@@ -634,7 +637,8 @@
 .tsugi-stream-search input{min-width:0;width:100%;border:0;background:transparent;color:var(--tsugi-ink);outline:none}
 .tsugi-stream-sort{margin-inline-start:auto;min-width:0}
 .tsugi-stream-sort select{max-width:100%;min-height:36px;font-size:12px;background:var(--tsugi-panel);color:var(--tsugi-ink);border:1px solid var(--tsugi-line);border-radius:var(--tsugi-radius-control,8px);appearance:auto}
-.tsugi-stream-results [data-stream-source]{padding:4px 0 12px}
+.tsugi-stream-selector .tsugi-stream-results [data-stream-source]{padding:4px 0 12px}
+.tsugi-stream-provider-header h5{min-width:0;overflow-wrap:anywhere}
 .tsugi-stream-provider-header{padding:8px 12px;background:var(--tsugi-panel);border-bottom:1px solid var(--tsugi-line);min-height:44px;color:var(--tsugi-ink)}
 .tsugi-stream-provider-header .tsugi-addon-logo{width:24px;height:24px;flex:0 0 24px}
 .tsugi-stream-provider-header small{color:var(--tsugi-muted)}
@@ -655,13 +659,12 @@
 .tsugi-stream-technical-columns dt{font-size:12px;color:var(--tsugi-muted);margin-bottom:4px}
 .tsugi-stream-technical-columns dd{font-size:13px;color:var(--tsugi-ink);margin:0}
 .tsugi-stream-tech-badges{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px;align-items:center}
-.tsugi-stream-tech-badge{display:inline-flex;align-items:center;justify-content:center;position:relative;min-height:24px;padding:4px 8px;border:1px solid var(--tsugi-line);border-radius:4px;font-size:11px;font-weight:500;line-height:1.2;color:var(--tsugi-ink);background:var(--tsugi-panel)}
-.tsugi-stream-tech-badge img{position:absolute;inset:0 auto auto 0;width:24px;height:20px;opacity:0;pointer-events:none;object-fit:contain}
-.tsugi-stream-tech-badge[data-image-loaded]{gap:6px;padding:4px 6px}
-.tsugi-stream-tech-badge[data-image-loaded] img{position:static;width:auto;height:auto;max-width:64px;max-height:20px;opacity:1}
+.tsugi-stream-tech-badge{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:0;max-width:100%;min-height:24px;padding:4px 8px;border:1px solid var(--tsugi-line);border-radius:4px;font-size:12px;font-weight:500;line-height:1.2;color:var(--tsugi-ink);background:var(--tsugi-panel)}
+.tsugi-stream-tech-badge img{flex:none;width:48px;height:20px;visibility:hidden;pointer-events:none;object-fit:contain}
+.tsugi-stream-tech-badge[data-image-loaded] img{visibility:visible}
 /* Keep a readable, theme-aware label even if a third-party image is
    designed for a different background or lacks sufficient contrast. */
-.tsugi-stream-tech-badge>span{white-space:nowrap}
+.tsugi-stream-tech-badge>span{min-width:0;overflow-wrap:anywhere}
 .tsugi-stream-badge-settings{border-top:1px solid var(--tsugi-line);margin-top:16px;padding-top:12px;font-size:13px;overflow-wrap:anywhere}
 .tsugi-stream-badge-settings summary{font-weight:500;color:var(--tsugi-ink);cursor:pointer}
 .tsugi-stream-badge-settings[open]>*:not(summary){margin-top:12px}
@@ -671,24 +674,29 @@
 .tsugi-stream-badge-settings button{white-space:normal;max-width:100%}
 .tsugi-stream-badge-settings a{color:var(--tsugi-accent)}
 .tsugi-stream-selector :is(button,input,select,summary,a):focus-visible{outline:2px solid var(--tsugi-accent);outline-offset:2px}
-.tsugi-stream-player-drawer.UI-Drawer__content{width:min(100%,1500px);max-width:100%;height:100%;padding-top:calc(var(--tsugi-window-strip,40px) + 16px);background:var(--tsugi-canvas);color:var(--tsugi-ink);font-family:var(--tsugi-font)}
+.tsugi-stream-player-drawer.UI-Drawer__content{box-sizing:border-box;inset-block:0;inset-inline-end:0;margin:0;width:min(100%,1500px);max-width:100%;height:100%;border-radius:0;padding-top:calc(var(--tsugi-window-strip,40px) + 16px);background:var(--tsugi-canvas);color:var(--tsugi-ink);font-family:var(--tsugi-font)}
 .tsugi-stream-player-drawer .UI-Drawer__close{top:calc(var(--tsugi-window-strip,40px) + 12px)}
-@container tsugi-addon-versions (max-width:980px){
-  .tsugi-stream-selector .tsugi-addon-version-row{flex-direction:column;align-items:stretch}
-  .tsugi-stream-selector .tsugi-addon-version-copy{flex:auto;width:100%}
-  .tsugi-stream-selector .tsugi-addon-version-actions{width:100%;max-width:100%;justify-content:flex-start}
-  .tsugi-stream-technical-columns{width:100%;flex:auto}
-}
-@container tsugi-addon-versions (max-width:1100px){
+@container tsugi-stream-results (max-width:880px){
   .tsugi-stream-selector .tsugi-addon-version-row[data-structured]{flex-wrap:wrap}
   .tsugi-stream-selector .tsugi-addon-version-row[data-structured] .tsugi-addon-version-copy{flex:1 1 100%;width:100%}
   .tsugi-stream-technical-columns{flex:1 1 200px}
+}
+@container tsugi-stream-results (max-width:640px){
+  .tsugi-stream-selector .tsugi-addon-version-row{flex-direction:column;align-items:stretch}
+  .tsugi-stream-selector .tsugi-addon-version-row .tsugi-addon-version-copy{flex:auto;width:100%}
+  .tsugi-stream-selector .tsugi-addon-version-row[data-structured] .tsugi-addon-version-copy{flex:auto}
+  .tsugi-stream-selector .tsugi-addon-version-actions{width:100%;max-width:100%;justify-content:flex-start}
+  .tsugi-stream-technical-columns{width:100%;flex:auto}
 }
 @media(max-width:900px){
   .tsugi-stream-selector{grid-template-columns:minmax(0,1fr);gap:8px}
   .tsugi-stream-filter-rail{border-inline-end:0;border-bottom:1px solid var(--tsugi-line);padding:8px 0 16px}
   .tsugi-watch-stream-intro{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
-  .tsugi-stream-context-art{max-width:280px}
+  .tsugi-watch-stream-intro:has(.tsugi-stream-context-art){grid-template-columns:112px minmax(0,1fr);align-items:start}
+  .tsugi-watch-stream-intro:has(.tsugi-stream-context-art)>h2,.tsugi-watch-stream-intro:has(.tsugi-stream-context-art)>[data-ui="watch-stream-context"]{grid-column:2}
+  .tsugi-watch-stream-intro h2{font-size:20px}
+  .tsugi-stream-context-art{grid-column:1;grid-row:1/span 2;aspect-ratio:16/9}
+  .tsugi-stream-context-description{grid-column:1/-1}
   .tsugi-addon-version-list [data-ui="watch-version-filters"]{grid-template-columns:repeat(2,minmax(0,1fr))}
   .tsugi-addon-version-list [data-ui="watch-version-filters"]>div,.tsugi-addon-version-list [data-ui="watch-version-filters"]>p{grid-column:1/-1}
 }

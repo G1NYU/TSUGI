@@ -1377,6 +1377,15 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     const windowBounds=await page.locator('[data-ui="window-controls"]').boundingBox();
     assert.ok(streamBounds&&streamHeader&&windowBounds&&streamBounds.y===0&&streamHeader.y>=windowBounds.y+windowBounds.height+8,'stream selector covers the viewport and clears native controls');
     assert.ok(await page.evaluate(()=>!!document.elementFromPoint(Math.floor(window.innerWidth/2),20)?.closest('.tsugi-watch-stream-page')),'previous page cannot show through the title-bar strip');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-stream-before-filters.png'),animations:'disabled'});
+    const contextArt=groups.locator('.tsugi-stream-context-art');
+    await assertArtwork(contextArt);
+    assert.ok(await contextArt.evaluate(box=>{
+      const image=box.querySelector('[data-ui="artwork"],canvas');
+      if(!image)return false;
+      const a=box.getBoundingClientRect(),b=image.getBoundingClientRect();
+      return a.width>0&&a.height>0&&b.left>=a.left-1&&b.right<=a.right+1&&b.top>=a.top-1&&b.bottom<=a.bottom+1&&getComputedStyle(box).position==='relative'&&getComputedStyle(box).pointerEvents==='none';
+    }),'absolute artwork stays inside its thumbnail and cannot intercept filters');
     await groups.getByRole('button',{name:/More filters/}).click();
     const filterWidths=await groups.locator('[data-ui="watch-version-filters"] > label > select:visible').evaluateAll(nodes=>nodes.map(node=>({width:node.getBoundingClientRect().width,available:node.closest('[data-ui="watch-version-filters"]').clientWidth})));
     assert.ok(filterWidths.length>=7&&filterWidths.every(({width,available})=>width>=Math.min(192,available)-1),'desktop stream filters reserve enough room for the option label');
@@ -1436,6 +1445,19 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     const badges=groups.getByRole('checkbox',{name:'Show technical badges',exact:true});
     await badges.check();
     await formattedRow.locator('[data-ui="stream-technical-badges"]').getByText('Dolby Atmos',{exact:true}).waitFor();
+    const badgeUrl='https://raw.githubusercontent.com/example/fixtures/main/atmos.png';
+    await page.route(badgeUrl,route=>route.fulfill({status:200,contentType:'image/png',headers:{'access-control-allow-origin':'*'},body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0yQAAAAASUVORK5CYII=','base64')}));
+    const badgePack=groups.locator('.tsugi-stream-badge-settings');
+    await badgePack.locator('summary').click();
+    await badgePack.getByLabel('Import badge JSON file',{exact:true}).setInputFiles({name:'fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({filters:[{id:'dolby-atmos',type:'filter',isEnabled:true,imageURL:badgeUrl}]}))});
+    await badgePack.getByText('Badge pack imported.',{exact:true}).waitFor();
+    const loadedBadge=formattedRow.locator('[data-ui="stream-technical-badges"] [data-image-loaded="true"]').filter({hasText:'Dolby Atmos'});
+    await loadedBadge.waitFor();
+    assert.ok(await loadedBadge.locator('img').evaluate(img=>img.complete&&img.naturalWidth>0&&getComputedStyle(img).visibility==='visible'),'an imported image decodes in the selector alongside its readable label');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-stream-badges.png'),animations:'disabled'});
+    await badgePack.getByRole('button',{name:'Remove imported images',exact:true}).click();
+    await badgePack.locator('summary').click();
+    await page.unroute(badgeUrl);
     await badges.uncheck();
     await formattedRow.locator('[data-ui="stream-technical-badges"]').waitFor({state:'detached'});
     const themed=await streamPage.evaluate(dialog=>{
@@ -1524,6 +1546,9 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await player.hover();
     await player.getByRole('button',{name:'Versions',exact:true}).click();
     const versions=page.locator('[data-ui="watch-player-versions"]');
+    await versions.locator('[data-stream-source="104"]').getByRole('button',{name:'Retry provider',exact:true}).waitFor();
+    assert.ok(await versions.evaluate(node=>{const box=node.closest('.UI-Drawer__content')?.getBoundingClientRect();return !!box&&box.left>=-1&&box.right<=innerWidth+1&&Math.abs(box.top)<=1&&box.bottom<=innerHeight+1;}),'in-player stream drawer stays inside the viewport');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-stream-in-player.png'),animations:'disabled'});
     await versions.locator('[data-stream-source="104"]').getByRole('button',{name:'Retry provider',exact:true}).click();
     await versions.getByText('Recovered fixture',{exact:true}).waitFor();
     await versions.getByRole('combobox',{name:'Quality filter',exact:true}).selectOption('1080p');
