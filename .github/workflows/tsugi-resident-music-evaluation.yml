@@ -1,0 +1,35 @@
+name: S27 Resident Music Resolver Evaluation
+
+on:
+  push:
+    branches: [research/s27-native-music-transport]
+    paths:
+      - '.github/workflows/tsugi-resident-music-evaluation.yml'
+      - 'packages/desktop/scripts/evaluate-resident-music.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tsugi-s27-resident-evaluation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  resident-library-fixtures:
+    if: github.ref == 'refs/heads/research/s27-native-music-transport'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - name: Install pinned upstream library for research only
+        run: >-
+          python -m pip install --only-binary=:all: "yt-dlp[pin,pin-curl-cffi]==2026.11.23"
+      - name: Test harness contracts
+        run: python packages/desktop/scripts/evaluate-resident-music.py --self-test
+      - name: Compare actual fresh and resident upstream library using loopback audio
+        run: python packages/desktop/scripts/evaluate-resident-music.py
