@@ -522,3 +522,6 @@ fn native_decoder_starts_before_eof_then_seeks_into_complete_response() {
     drop(mpv);
     assert_eq!(server.join().unwrap().requests.len(), 2);
 }
+
+// Research-only; compiled inside the existing native evaluation test module.
+include!("music_resident_pipe_evaluation.rs");

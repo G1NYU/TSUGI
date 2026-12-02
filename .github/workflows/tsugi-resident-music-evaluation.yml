@@ -6,6 +6,12 @@ on:
     paths:
       - '.github/workflows/tsugi-resident-music-evaluation.yml'
       - 'packages/desktop/scripts/evaluate-resident-music.py'
+      - 'packages/desktop/scripts/evaluate-resident-music-pipe.py'
+      - 'packages/desktop/core/src/music_native_evaluation.rs'
+      - 'packages/desktop/core/src/music_resident_pipe_evaluation.rs'
+      - 'packages/desktop/core/src/music_resolver.rs'
+      - 'packages/desktop/core/src/music_stream.rs'
+      - 'packages/desktop/core/tests/fixtures/progressive-tone.m4a'
 
 permissions:
   contents: read
@@ -18,7 +24,7 @@ jobs:
   resident-library-fixtures:
     if: github.ref == 'refs/heads/research/s27-native-music-transport'
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
@@ -33,3 +39,18 @@ jobs:
         run: python packages/desktop/scripts/evaluate-resident-music.py --self-test
       - name: Compare actual fresh and resident upstream library using loopback audio
         run: python packages/desktop/scripts/evaluate-resident-music.py
+      - name: Check framed pipe contracts
+        run: python packages/desktop/scripts/evaluate-resident-music-pipe.py --self-test
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Fetch pinned libmpv for native evaluation
+        shell: pwsh
+        run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Test actual resident upstream library with the existing native spool and decoder
+        working-directory: packages/desktop
+        shell: pwsh
+        run: |
+          $env:TSUGI_RESIDENT_EVALUATION_PYTHON = python -c "import sys; print(sys.executable)"
+          cargo test --locked -p aiostreams-desktop-core --lib music_audio::native_evaluation::resident_pipe -- --include-ignored --nocapture --test-threads=1
