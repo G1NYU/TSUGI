@@ -1,6 +1,7 @@
 import {describe,expect,it} from 'vitest';
 import {choosePreferredVersion,preferredFormat,readPreferredVersion,writePreferredVersion,rememberSelectedVersion,readContinuityPreference,readRememberedVersion,clearContinuityPreference} from '../src/lib/hosts/shell/watch-version-preference';
 import type {AddonOption,AddonStreamGroup} from '../src/lib/hosts/shell/stremio';
+import {reconcileProgressiveStreamGroups} from '../src/lib/hosts/shell/watch-stream-progress';
 
 const row=(name:string,supported=true):AddonOption=>({name,supported,reason:supported?'direct-https':'unsupported-transport',language:null});
 const group=(sourceId:number,rows:AddonOption[]):AddonStreamGroup=>({sourceId,options:{reviewId:sourceId+10,rows}});
@@ -66,5 +67,47 @@ describe('Watch preferred formats',()=>{
     expect(readPreferredVersion(scope,store)).toEqual(pref);
     expect(writePreferredVersion({...scope,itemId:'https://fixture.invalid/'},pref,store)).toBe(false);
     expect(writePreferredVersion(scope,pref,{...store,setItem:()=>{throw Error('quota');}})).toBe(false);
+  });
+});
+
+describe('Progressive stream snapshots',()=>{
+  it('retains the same state and exact group references over unchanged polls',()=>{
+    const first=group(1,[row('1080p HEVC')]),failed:AddonStreamGroup={sourceId:3,options:null,error:'network'};
+    const initial=[first,failed];
+    expect(reconcileProgressiveStreamGroups(null,initial)).toBe(initial);
+    expect(reconcileProgressiveStreamGroups(initial,structuredClone(initial))).toBe(initial);
+    const second=group(2,[row('720p')]);
+    const next=reconcileProgressiveStreamGroups(initial,structuredClone([first,second,failed]));
+    expect(next).not.toBe(initial);
+    expect(next[0]).toBe(first);
+    expect(next[2]).toBe(failed);
+    const reordered=reconcileProgressiveStreamGroups(next,structuredClone([second,first,failed]));
+    expect(reordered[0]).toBe(next[1]);
+    expect(reordered[1]).toBe(first);
+    expect(reconcileProgressiveStreamGroups(next,structuredClone([failed]))[0]).toBe(failed);
+  });
+  it('never suppresses changed review IDs, formatter text, support or errors',()=>{
+    const first=group(1,[row('1080p HEVC')]),failed:AddonStreamGroup={sourceId:3,options:null,error:'network'};
+    const initial=[first,failed];
+    for(const update of [
+      {...first,options:{...first.options!,reviewId:999}},
+      {...first,options:{...first.options!,rows:[{...first.options!.rows[0],detail:'New formatter text'}]}},
+      {...first,options:{...first.options!,rows:[row('1080p HEVC',false)]}},
+      {...first,options:null,error:'rate'}
+    ]){
+      expect(reconcileProgressiveStreamGroups(initial,[update,failed])[0]).toBe(update);
+    }
+    const error={...failed,error:'rate'};
+    expect(reconcileProgressiveStreamGroups(initial,[first,error])[1]).toBe(error);
+  });
+  it('publishes a large unchanged snapshot only once across repeated polls',()=>{
+    const groups=Array.from({length:12},(_,i)=>group(i+1,Array.from({length:256},(_,j)=>row('1080p HEVC fixture '+j))));
+    let previous:AddonStreamGroup[]|null=null,updates=0;
+    for(let i=0;i<80;i++){
+      const next=reconcileProgressiveStreamGroups(previous,structuredClone(groups));
+      if(next!==previous)updates++;
+      previous=next;
+    }
+    expect(updates).toBe(1);
   });
 });

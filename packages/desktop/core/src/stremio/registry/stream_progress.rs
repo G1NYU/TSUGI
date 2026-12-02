@@ -2,6 +2,8 @@
 //! immediately; stale responses cannot create reviews for a new query.
 use super::{Registry,VideoRoute,StreamQuery,MediaReview,Source,ItemResource,OptionSummary,Result,Declaration,json,Value,MAX_STREAM_ROUTES,REVIEW_TTL};
 use std::{collections::{BTreeMap,VecDeque},time::Instant};
+#[cfg(any(windows,test))]
+use std::{sync::atomic::{AtomicBool,Ordering},time::Duration};
 #[derive(Clone)]
 pub(super) struct Progress{
     pub(super) id:u32,
@@ -66,31 +68,69 @@ impl Registry{
         p.groups.insert(job.source_id,group);
     }
 }
+// Keep ordinary per-query fan-out at twelve. Four extra slots let a new
+// query start while blocking HTTPS calls from cancelled queries finish.
+// Never detach unbounded workers or retry a cancelled alternate identity.
+#[cfg(any(windows,test))]
+const MAX_CURRENT_JOBS:usize=12;
+#[cfg(any(windows,test))]
+const MAX_TOTAL_JOBS:usize=16;
+#[cfg(any(windows,test))]
+fn stream_capacity(running:usize,current:usize)->usize{
+    MAX_CURRENT_JOBS.saturating_sub(current).min(MAX_TOTAL_JOBS.saturating_sub(running))
+}
+#[cfg(any(windows,test))]
+fn resolve_job_routes(job:&Job,cancelled:&AtomicBool,fetcher:&impl Fn(&Source,&str,&str,Duration)->Result<Vec<OptionSummary>>)->(usize,Result<Vec<OptionSummary>>){
+    Registry::resolve_stream_routes(&job.source,&job.routes,&|source,kind,video,timeout|{
+        if cancelled.load(Ordering::Relaxed){return Err("expired-review");}
+        fetcher(source,kind,video,timeout)
+    })
+}
+#[cfg(windows)]
+struct Flight{
+    profile_id:u32,
+    query_id:u32,
+    source_id:u32,
+    cancelled:std::sync::Arc<AtomicBool>,
+    rx:std::sync::mpsc::Receiver<JobResult>,
+}
 #[cfg(windows)]
 #[derive(Default)]
-pub(super) struct Pool{running:Vec<(u32,u32,u32,std::sync::mpsc::Receiver<JobResult>)>}
+pub(super) struct Pool{running:Vec<Flight>}
 #[cfg(windows)]
 impl Pool{
     pub(super) fn tick(&mut self,profiles:&mut super::profiles::Profiles){
-        use std::{sync::mpsc,thread};
+        use std::{sync::{mpsc,Arc},thread};
+        let active=profiles.active_stream_query();
+        // Blocking HTTP calls cannot be interrupted safely. Keep counting
+        // them against the global bound, but disallow another route lookup.
+        for flight in &self.running{
+            if active!=Some((flight.profile_id,flight.query_id)){
+                flight.cancelled.store(true,Ordering::Relaxed);
+            }
+        }
         let mut i=0;
         while i<self.running.len(){
-            let (profile_id,query_id,source_id,rx)=&self.running[i];
-            match rx.try_recv(){
+            let flight=&self.running[i];
+            match flight.rx.try_recv(){
                 Ok(result)=>{profiles.finish_stream_job(result);self.running.swap_remove(i);}
-                Err(mpsc::TryRecvError::Disconnected)=>{profiles.finish_stream_job(JobResult{profile_id:*profile_id,query_id:*query_id,source_id:*source_id,selected:0,result:Err("request")});self.running.swap_remove(i);}
+                Err(mpsc::TryRecvError::Disconnected)=>{profiles.finish_stream_job(JobResult{profile_id:flight.profile_id,query_id:flight.query_id,source_id:flight.source_id,selected:0,result:Err("request")});self.running.swap_remove(i);}
                 Err(mpsc::TryRecvError::Empty)=>i+=1,
             }
         }
-        while self.running.len()<12{
+        let Some(active)=active else{return;};
+        let mut current=self.running.iter().filter(|flight|(flight.profile_id,flight.query_id)==active).count();
+        while stream_capacity(self.running.len(),current)>0{
             let Some(job)=profiles.next_stream_job()else{break;};
             let (profile_id,query_id,source_id)=(job.profile_id,job.query_id,job.source.id);
+            let cancelled=Arc::new(AtomicBool::new(false));
+            let worker_cancelled=cancelled.clone();
             let (tx,rx)=mpsc::sync_channel(1);
             let spawned=thread::Builder::new().name("addon-stream".into()).spawn(move||{
-                let (selected,result)=Registry::resolve_stream_routes(&job.source,&job.routes,&|source,kind,video,timeout|source.endpoint.item_options_with_timeout(&source.manifest,ItemResource::Stream,kind,video,timeout));
+                let (selected,result)=resolve_job_routes(&job,&worker_cancelled,&|source,kind,video,timeout|source.endpoint.item_options_with_timeout(&source.manifest,ItemResource::Stream,kind,video,timeout));
                 let _=tx.send(JobResult{profile_id,query_id,source_id,selected,result});
             });
-            if spawned.is_ok(){self.running.push((profile_id,query_id,source_id,rx));}
+            if spawned.is_ok(){self.running.push(Flight{profile_id,query_id,source_id,cancelled,rx});current+=1;}
             else{profiles.finish_stream_job(JobResult{profile_id,query_id,source_id,selected:0,result:Err("request")});}
         }
     }
@@ -101,6 +141,47 @@ mod tests{
     use super::super::{Endpoint,Manifest,Action};
     fn source(id:u32)->Source{
         Source{id,endpoint:Endpoint::parse("https://example.com/manifest.json").unwrap(),manifest:Manifest::parse(br#"{"id":"test","name":"Test","version":"1.0.0","types":["movie"],"resources":["stream"]}"#).unwrap(),enabled:true}
+    }
+    #[test]
+    fn superseded_queries_have_bounded_headroom(){
+        assert_eq!(stream_capacity(0,0),12);
+        assert_eq!(stream_capacity(12,12),0);
+        // Previously all twelve stale jobs occupied the only slots.
+        assert_eq!(stream_capacity(12,0),4);
+        assert_eq!(stream_capacity(16,4),0);
+        assert_eq!(stream_capacity(11,10),2);
+        assert_eq!(stream_capacity(4,4),8);
+        for total in 0..=MAX_TOTAL_JOBS{
+            for current in 0..=total.min(MAX_CURRENT_JOBS){
+                let available=stream_capacity(total,current);
+                assert!(total+available<=MAX_TOTAL_JOBS);
+                assert!(current+available<=MAX_CURRENT_JOBS);
+            }
+        }
+    }
+    #[test]
+    fn cancelled_job_does_not_fetch_another_alias(){
+        use std::cell::Cell;
+        let mut registry=Registry::default();
+        registry.sequence=10;registry.sources=vec![source(1)];
+        let alternate=VideoRoute{media_type:"movie".into(),video_id:"tmdb:42".into()};
+        registry.begin_streams("movie","tt42",&[alternate]).unwrap();
+        let job=registry.next_stream_job(1).unwrap();
+        assert_eq!(job.routes.len(),2);
+        let cancelled=AtomicBool::new(false);
+        let calls=Cell::new(0);
+        let (_,result)=resolve_job_routes(&job,&cancelled,&|_,_,_,_|{
+            calls.set(calls.get()+1);
+            cancelled.store(true,Ordering::Relaxed);
+            Ok(vec![])
+        });
+        assert!(matches!(result,Err("expired-review")));
+        assert_eq!(calls.get(),1);
+        let (_,result)=resolve_job_routes(&job,&cancelled,&|_,_,_,_|{
+            calls.set(calls.get()+1);Ok(vec![])
+        });
+        assert!(matches!(result,Err("expired-review")));
+        assert_eq!(calls.get(),1);
     }
     #[test]
     fn fast_result_is_selectable_before_slow_provider_and_stale_completion_is_ignored(){

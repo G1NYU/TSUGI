@@ -2098,6 +2098,14 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await page.getByRole('status').filter({hasText:'1 providers still loading'}).waitFor();
     await groups.locator('[data-ui="watch-stream-context"]').filter({hasText:/S1 E2/}).waitFor();
     assert.equal(await groups.locator('[data-stream-source="104"]').count(),0);
+    // Keep the slow provider held while several identical snapshots arrive.
+    // The completed provider stays available and retains its exact review.
+    const partialPolls=await page.evaluate(()=>window.__stremioFixture.calls.filter(call=>call.action?.kind==='poll-stream-options').length);
+    const partialReviews=await page.evaluate(()=>window.__stremioFixture.streamReviews.map(review=>review.id));
+    await page.waitForFunction(n=>window.__stremioFixture.calls.filter(call=>call.action?.kind==='poll-stream-options').length>=n+3,partialPolls);
+    assert.deepEqual(await page.evaluate(()=>window.__stremioFixture.streamReviews.map(review=>review.id)),partialReviews);
+    assert.equal(await groups.locator('[data-stream-source="104"]').count(),0);
+    assert.ok(await groups.locator('[data-stream-source="102"]').getByRole('button',{name:'Play',exact:true}).first().isEnabled());
     await groups.locator('[data-stream-source="102"]').getByRole('button',{name:'Play',exact:true}).first().click();
     await player.locator('[data-ui="player-controls"]:not([data-loading])').waitFor();
     assert.deepEqual(await page.evaluate(()=>window.__stremioFixture.preparedWhilePending),{videoId:'tt90002:1:2',sourceId:102,pendingSourceIds:[104]});

@@ -19,6 +19,7 @@ import { PlayerControls } from '@/features/player/controls';
 import { useTrailerCovers } from '@/features/trailers/preview';
 import { AddonVersionList } from '@/features/versions/addon-versions';
 import { choosePreferredVersion,readContinuityPreference } from '@/lib/hosts/shell/watch-version-preference';
+import { reconcileProgressiveStreamGroups } from '@/lib/hosts/shell/watch-stream-progress';
 import { leaveFullscreen } from '@/lib/playback/fullscreen';
 import { usePlayer } from '@/lib/playback/use-player';
 import { usePlayhead } from '@/lib/playback/playhead';
@@ -197,9 +198,11 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
         let snapshot=await beginAddonStreams(playback.profileId,playback.mediaType,video?.id??playback.videoId,video&&video.id!==playback.videoId?video.routes:playback.routes);
         request.queryId=snapshot.queryId;
         if(request.cancelled){void cancelAddonStreams(playback.profileId,snapshot.queryId).catch(()=>{});return;}
+        let published:AddonStreamGroup[]|null=null;
         while(mounted.current&&!request.cancelled&&streamRequest.current===request){
-          const sorted=playback.streamSources.flatMap(source=>snapshot.groups.filter(group=>group.sourceId===source.sourceId));
-          setGroups(sorted);setStreamPending(snapshot.done?null:snapshot.pendingSourceIds.length);
+          const sorted=reconcileProgressiveStreamGroups(published,playback.streamSources.flatMap(source=>snapshot.groups.filter(group=>group.sourceId===source.sourceId)));
+          if(sorted!==published){published=sorted;setGroups(sorted);}
+          setStreamPending(snapshot.done?null:snapshot.pendingSourceIds.length);
           if(snapshot.done){
             const choices=sorted.flatMap(group=>group.options?group.options.rows.flatMap((row,index)=>row.supported?[{result:group.options!,index}]:[]):[]);
             if((auto||followSelection)&&video&&!flight.current){

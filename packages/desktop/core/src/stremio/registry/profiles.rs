@@ -138,6 +138,13 @@ impl Profiles {
         Some(grant)
     }
     #[cfg(windows)]
+    pub(super) fn active_stream_query(&self)->Option<(u32,u32)>{
+        let registry=&self.profiles[self.index(self.active).ok()?].registry;
+        let progress=registry.progressive.as_ref()?;
+        registry.stream_query.as_ref().filter(|query|query.created.elapsed()<super::REVIEW_TTL)?;
+        Some((self.active,progress.id))
+    }
+    #[cfg(windows)]
     pub(super) fn next_stream_job(&mut self)->Option<super::stream_progress::Job>{
         let index=self.index(self.active).ok()?;
         self.profiles[index].registry.next_stream_job(self.active)

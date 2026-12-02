@@ -31,6 +31,7 @@ import { settings, useSetting } from '@/lib/settings';
 import { WatchPlaybackSettings, isWatchPlaybackSection, type WatchPlaybackSection } from '@/app/settings/page';
 import { AddonVersionList } from '@/features/versions/addon-versions';
 import { choosePreferredVersion,readContinuityPreference } from '@/lib/hosts/shell/watch-version-preference';
+import { reconcileProgressiveStreamGroups } from '@/lib/hosts/shell/watch-stream-progress';
 import { isWatchMovie, titleIdentityRoutes, mergeAliasMetadata, watchVideoRoutes } from '@/lib/hosts/shell/watch-identities';
 import './stremio-workspace.css';
 import { t } from '@lingui/core/macro';
@@ -443,9 +444,11 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       let snapshot=await beginAddonStreams(profileId,item.mediaType,video,watchVideoRoutes(item,video,resolvedMetadata));
       request.queryId=snapshot.queryId;
       if(request.cancelled){void cancelAddonStreams(profileId,snapshot.queryId).catch(()=>{});return;}
+      let published:AddonStreamGroup[]|null=null;
       while(mounted.current&&streamRequest.current===request){
-        const groups=sources.filter(s=>s.enabled).flatMap(s=>snapshot.groups.filter(g=>g.sourceId===s.sourceId));
-        setStreamGroups(groups);setStreamPending(snapshot.done?null:snapshot.pendingSourceIds.length);
+        const groups=reconcileProgressiveStreamGroups(published,sources.filter(s=>s.enabled).flatMap(s=>snapshot.groups.filter(g=>g.sourceId===s.sourceId)));
+        if(groups!==published){published=groups;setStreamGroups(groups);}
+        setStreamPending(snapshot.done?null:snapshot.pendingSourceIds.length);
         if(snapshot.done){
           if(autoStart&&autoPlayFirst&&onPlay&&!flight.current){
             const preference=readContinuityPreference({profileId,mediaType:item.mediaType,itemId:item.id});
