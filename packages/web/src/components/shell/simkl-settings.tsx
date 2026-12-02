@@ -27,6 +27,7 @@ export function SimklSettings({profileId,busy,run}:Props){
   const elapsed=Math.max(0,Math.floor((now-received)/1000));
   const pending=status?.pin&&status.pin.expiresIn>elapsed?status.pin:null;
   const wait=Math.max(0,(status?.retryAfter??0)-elapsed,(pending?.retryAfter??0)-elapsed);
+  const expiresIn=Math.max(0,(pending?.expiresIn??0)-elapsed);
   async function perform(work:()=>Promise<SimklStatus>){
     if(flight.current)return;
     flight.current=true;
@@ -75,7 +76,7 @@ export function SimklSettings({profileId,busy,run}:Props){
         <button type="button" className="tsugi-read-action" disabled={busy||wait>0} onClick={()=>void perform(()=>simklPinPoll(profileId))}><Trans>Check connection</Trans>{wait>0&&<span> ({wait}<Trans> s</Trans>)</span>}</button>
         <button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void perform(()=>simklPinCancel(profileId))}><Trans>Cancel</Trans></button>
       </div>
-      <p className="tsugi-settings-note"><Trans>Expires in {Math.max(0,pending.expiresIn-elapsed)} seconds</Trans></p>
+      <p className="tsugi-settings-note"><Trans>Expires in {expiresIn} seconds</Trans></p>
     </div>:status?<form className="space-y-2" onSubmit={event=>{
       event.preventDefault();if(!validClient||busy||wait>0)return;
       const id=client.trim();setClient('');void perform(()=>simklPinStart(profileId,id));
