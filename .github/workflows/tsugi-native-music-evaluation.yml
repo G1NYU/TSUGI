@@ -1,0 +1,37 @@
+name: S27 Native Music Transport Evaluation
+
+on:
+  push:
+    branches: [research/s27-native-music-transport]
+    paths:
+      - '.github/workflows/tsugi-native-music-evaluation.yml'
+      - 'packages/desktop/core/src/music_native_evaluation.rs'
+      - 'packages/desktop/core/src/music_audio.rs'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tsugi-s27-native-evaluation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native-fixtures:
+    if: github.ref == 'refs/heads/research/s27-native-music-transport'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Fetch pinned libmpv for native evaluation
+        shell: pwsh
+        run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Test resident resolver and complete native media delivery
+        working-directory: packages/desktop
+        shell: pwsh
+        run: cargo test --locked -p aiostreams-desktop-core --lib music_audio::native_evaluation -- --nocapture --test-threads=1

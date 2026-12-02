@@ -1560,3 +1560,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "music_native_evaluation.rs"]
+mod native_evaluation;
