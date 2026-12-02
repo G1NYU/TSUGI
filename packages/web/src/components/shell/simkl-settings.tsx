@@ -150,7 +150,7 @@ function SimklLibrarySection({profileId,busy,run,openTitle}:Props&{openTitle?:(i
         const name=row.name,watched=row.watchedEpisodes,recorded=row.recordedEpisodes;
         return <li key={row.mediaType+':'+row.simklId} className="tsugi-read-row flex-wrap" data-ui="simkl-library-row">
           <div className="min-w-0 flex-1"><strong className="break-words">{name}</strong><p><small>{simklStatusLabel(row.status)}{row.mediaType!=='movie'&&<> · <Trans>{watched} watched</Trans> · <Trans>{recorded} recorded episodes</Trans></>}</small></p></div>
-          {!review&&openTitle&&row.itemId&&<button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>{if(row.itemId)openTitle({id:row.itemId,name,mediaType:row.mediaType});}}><Trans>Open title</Trans></button>}
+          {!review&&openTitle&&row.itemId&&<button type="button" className="tsugi-read-action" disabled={busy} aria-label={t`Open ${name}`} onClick={()=>{if(row.itemId)openTitle({id:row.itemId,name,mediaType:row.mediaType});}}><Trans>Open title</Trans></button>}
         </li>;
       })}</ul>
       {filtered.length>limit&&<button type="button" className="tsugi-read-action" onClick={()=>setLimit(value=>value+40)}><Trans>Show more</Trans></button>}

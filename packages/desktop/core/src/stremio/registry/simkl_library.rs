@@ -79,7 +79,7 @@ impl Snapshot{
     pub(super) fn changes(&self,previous:Option<&Self>)->(usize,usize){
         let before:BTreeMap<_,_>=previous.into_iter().flat_map(|s|s.rows.iter()).map(|r|(r.key(),r)).collect();
         let now:BTreeMap<_,_>=self.rows.iter().map(|r|(r.key(),r)).collect();
-        let changed=now.iter().filter(|(key,row)|before.get(*key)!=Some(*row)).count();
+        let changed=now.iter().filter(|entry|before.get(entry.0)!=Some(entry.1)).count();
         let removed=before.keys().filter(|key|!now.contains_key(*key)).count();
         (changed,removed)
     }
@@ -96,7 +96,7 @@ impl Snapshot{
 pub(super) fn empty()->Value{json!({"ready":false,"rows":[]})}
 fn rows_for<'a>(data:&'a Value,bucket:&str,only:bool)->Result<&'a [Value]>{
     let object=data.as_object().ok_or("simkl-response")?;
-    if object.keys().any(|key|!BUCKETS.contains(&key.as_str())||(only&&key!=bucket)){return Err("simkl-response");}
+    if object.keys().any(|key|!BUCKETS.contains(&key.as_str())||(only&&key.as_str()!=bucket)){return Err("simkl-response");}
     match object.get(bucket){None=>Ok(&[]),Some(value)=>value.as_array().map(Vec::as_slice).ok_or("simkl-response")}
 }
 fn parse_row(bucket:&str,value:&Value)->Result<Row>{

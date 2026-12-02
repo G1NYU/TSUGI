@@ -17,6 +17,8 @@ export function installStremioFixture(initializeStartup=true){
   const fixtureLogo='https://raw.githubusercontent.com/example/fixture/main/logo.svg';
   const manifest={id:'org.fixture',name:'Original addon fixture',version:'1.0.0',resources:['catalog','stream','subtitles'],configurable:false,configurationRequired:false,p2p:false,adult:false,catalogs:[{id:'search',mediaType:'movie',name:'Original films',extras:[{name:'search',required:true,options:[],optionsLimit:null},{name:'skip',required:false,options:[],optionsLimit:null}]}]};
   const emptySimkl=()=>({connected:false,username:null,pin:null,retryAfter:0,error:null});
+  const emptySimklLibrary=()=>({ready:false,rows:[]});
+  const simklFixtureLibrary=()=>({ready:true,rows:[{simklId:101,mediaType:'movie',itemId:'tt123',name:'MDBList fixture film',status:'completed',watchedEpisodes:0,recordedEpisodes:0},{simklId:102,mediaType:'series',itemId:'tmdb:tv:99',name:'SIMKL fixture series',status:'watching',watchedEpisodes:2,recordedEpisodes:1}]});
   const emptyRefract=()=>({connected:false,username:null,enabled:false,pending:0,sent:0,skipped:0,retryAt:0,lastError:null});
   const f=window.__stremioFixture={calls:[],profiles:[{profileId:1,name:'Default',sources:[],history:[],mdblistConnected:false,refract:emptyRefract()}],active:1,pending:null,import:null,sequence:1,mediaReview:null,streamReviews:[],mediaGrant:null,mediaCalls:[],presenceMessages:[],refractSyncAttempts:0};
   f.emitPlayer=message=>{for(const listener of listeners)listener(message);};
@@ -86,7 +88,7 @@ export function installStremioFixture(initializeStartup=true){
         if(f.profiles.some(p=>p!==target&&p.name.toLowerCase()===name.toLowerCase()))return emit(null,'duplicate-profile');
         target.name=name;return emit(profileState());
       }
-      case 'profile-switch':for(const p of f.profiles)if(p.simkl?.pin)p.simkl=emptySimkl();f.active=raw.profileId;f.pending=null;f.import=null;f.mediaReview=null;f.streamReviews=[];f.mediaGrant=null;return emit(profileState());
+      case 'profile-switch':for(const p of f.profiles){if(p.simkl?.pin)p.simkl=emptySimkl();p.simklReview=null;}f.active=raw.profileId;f.pending=null;f.import=null;f.mediaReview=null;f.streamReviews=[];f.mediaGrant=null;return emit(profileState());
       case 'profile-remove':{
         const target=f.profiles.find(p=>p.profileId===raw.profileId);
         if(!target||target.profileId===f.active||target.name!==raw.confirmedName)return emit(null,'profile-confirmation');
@@ -158,7 +160,29 @@ export function installStremioFixture(initializeStartup=true){
         profile.simkl={...emptySimkl(),connected:true,username:'SIMKL fixture member'};
         return reply(profile.simkl);
       }
-      case 'simkl-pin-cancel':case 'simkl-disconnect':profile.simkl=emptySimkl();return reply(profile.simkl);
+      case 'simkl-pin-cancel':profile.simkl=emptySimkl();profile.simklReview=null;return reply(profile.simkl);
+      case 'simkl-disconnect':profile.simkl=emptySimkl();profile.simklLibrary=emptySimklLibrary();profile.simklReview=null;return reply(profile.simkl);
+      case 'simkl-library':
+        if(!profile.simkl?.connected)return emit(null,'simkl-disconnected');
+        return reply({library:profile.simklLibrary??emptySimklLibrary()});
+      case 'simkl-library-review':{
+        if(!profile.simkl?.connected)return emit(null,'simkl-disconnected');
+        const library=profile.simklLibrary??emptySimklLibrary();
+        if(library.ready)return reply({reviewId:null,library,changed:0,removed:0});
+        const review={reviewId:++f.sequence,library:simklFixtureLibrary(),changed:2,removed:0};
+        profile.simklReview=review;return reply(review);
+      }
+      case 'simkl-library-apply':
+        if(profile.simklReview?.reviewId!==a.reviewId)return emit(null,'simkl-review-expired');
+        profile.simklLibrary=profile.simklReview.library;profile.simklReview=null;
+        return reply({library:profile.simklLibrary});
+      case 'simkl-library-cancel':
+        if(profile.simklReview?.reviewId===a.reviewId)profile.simklReview=null;
+        return reply({cancelled:true});
+      case 'simkl-title-state':{
+        const row=profile.simkl?.connected&&profile.simklLibrary?.rows.find(r=>r.mediaType===a.mediaType&&r.itemId===a.itemId);
+        return reply({entry:row?{status:row.status,watchedEpisodes:row.watchedEpisodes,episodes:row.mediaType==='series'?[{season:1,episode:2,watchedAt:'2026-01-02T03:04:05Z'}]:[]}:null});
+      }
       case 'simkl-list-set':{
         if(!profile.simkl?.connected)return emit(null,'simkl-disconnected');
         if(a.mediaType!=='movie'||a.itemId!=='tt123')return emit(null,'simkl-unmatched');
@@ -2829,6 +2853,21 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await simkl.getByRole('button',{name:/Check connection/}).click();
     await simkl.getByText('SIMKL fixture member',{exact:true}).waitFor();
     assert.equal(await firstLaunch.evaluate(()=>JSON.stringify({...localStorage}).includes('fixture-simkl-client')),false);
+    const simklLibrary=simkl.locator('[data-ui="simkl-library"]');
+    await simklLibrary.getByRole('button',{name:'Review SIMKL library',exact:true}).click();
+    await simklLibrary.locator('[data-ui="simkl-library-review"]').waitFor();
+    assert.equal(await simklLibrary.locator('[data-ui="simkl-library-row"]').count(),2);
+    assert.equal(await firstLaunch.evaluate(()=>window.__stremioFixture.profiles.find(p=>p.profileId===1).simklLibrary?.ready??false),false);
+    await simklLibrary.getByRole('button',{name:'Cancel library review',exact:true}).click();
+    await simklLibrary.getByRole('button',{name:'Review SIMKL library',exact:true}).click();
+    await simklLibrary.getByRole('button',{name:'Apply SIMKL library',exact:true}).click();
+    await simklLibrary.getByText('SIMKL library saved.',{exact:true}).waitFor();
+    assert.equal(await firstLaunch.evaluate(()=>window.__stremioFixture.profiles.find(p=>p.profileId===1).simklLibrary?.rows.length),2);
+    await simklLibrary.getByRole('button',{name:'Check for changes',exact:true}).click();
+    await simklLibrary.getByText('SIMKL library is up to date.',{exact:true}).waitFor();
+    await simklLibrary.getByRole('searchbox',{name:'Search SIMKL library'}).fill('fixture series');
+    assert.equal(await simklLibrary.locator('[data-ui="simkl-library-row"]').count(),1);
+    await simklLibrary.getByRole('searchbox',{name:'Search SIMKL library'}).fill('');
     if(screenshotDir)await firstLaunch.screenshot({path:join(screenshotDir,'watch-simkl.png'),animations:'disabled'});
     await watchSetting('MDBList');
     const mdb=watch.locator('[data-ui="watch-mdblist"]');
@@ -2860,6 +2899,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await watch.locator('[data-ui="watch-item-details"]').getByRole('heading',{name:'MDBList fixture film',exact:true}).waitFor();
     const simklList=watch.locator('[data-ui="watch-simkl-list"]');
     await simklList.getByText('SIMKL watchlist',{exact:true}).click();
+    await simklList.getByText('Last synchronized status: Completed',{exact:true}).waitFor();
     const simklChoices=simklList.getByRole('combobox',{name:'SIMKL list status',exact:true});
     assert.deepEqual(await simklChoices.locator('option').evaluateAll(rows=>rows.map(row=>row.value)),['plantowatch','completed','dropped']);
     await simklChoices.selectOption('plantowatch');
