@@ -48,7 +48,7 @@ mod resident_pipe {
             let script = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                 .join("../scripts/evaluate-resident-music-pipe.py");
             let job = crate::read_runtime::ReadJob::new().expect("contain research worker");
-            let mut child = Command::new(python).args(["-I"])
+            let mut child = Command::new(python).args(["-I", "-B"])
                 .arg(script).arg("--worker").stdin(Stdio::piped())
                 .stdout(Stdio::piped()).stderr(Stdio::null()).spawn().expect("launch research worker");
             if job.attach(&child).is_err() {
@@ -290,6 +290,43 @@ mod resident_pipe {
         assert!(position().is_some_and(|p| p >= 11.5));
         drop(mpv);
         pipe.quit();
+    }
+
+    #[test]
+    #[ignore = "requires pinned private runtime research CI"]
+    fn compare_cold_selection_and_idle_initialized_resolver() {
+        let mut cold_ms = Vec::new();
+        let mut warm_ms = Vec::new();
+        let mut startup_ms = Vec::new();
+        for trial in 0..3 {
+            // Measure the same original, ungated media through the same pipe.
+            let clicked = Instant::now();
+            let mut cold = Pipe::start();
+            startup_ms.push(clicked.elapsed().as_millis());
+            let mut selection = cold.select(1, "second");
+            selection.wait_ready(&cold);
+            cold_ms.push(clicked.elapsed().as_millis());
+            selection.complete(&cold);
+            assert_second(&selection.audio);
+            cold.quit();
+
+            let mut warm = Pipe::start();
+            // Idle initialization must emit no audio, and must not consume a track.
+            thread::sleep(Duration::from_millis(200));
+            assert!(matches!(warm.frames.as_ref().unwrap().try_recv(), Err(mpsc::TryRecvError::Empty)));
+            let clicked = Instant::now();
+            let mut selection = warm.select(1, "second");
+            selection.wait_ready(&warm);
+            warm_ms.push(clicked.elapsed().as_millis());
+            selection.complete(&warm);
+            assert_second(&selection.audio);
+            warm.quit();
+            println!("RESIDENT WARMUP trial {}: launch-to-ready {} ms, cold click-to-spool {} ms, warm click-to-spool {} ms (fixture)", trial + 1, startup_ms[trial], cold_ms[trial], warm_ms[trial]);
+        }
+        cold_ms.sort_unstable();
+        warm_ms.sort_unstable();
+        startup_ms.sort_unstable();
+        println!("RESIDENT WARMUP median: launch-to-ready {} ms, cold click-to-spool {} ms, warm click-to-spool {} ms (fixture)", startup_ms[1], cold_ms[1], warm_ms[1]);
     }
 
     #[test]

@@ -146,7 +146,7 @@ def run_worker(mode, values, deno=None):
     request = json.dumps({"mode": mode, "targets": values, "deno": deno})
     with tempfile.TemporaryDirectory(prefix="s27-worker-") as temp:
         env = dict(os.environ, TMP=temp, TEMP=temp, TMPDIR=temp, PYTHONNOUSERSITE="1")
-        proc = subprocess.Popen([sys.executable, "-I", str(Path(__file__).resolve()), "--worker"],
+        proc = subprocess.Popen([sys.executable, "-I", "-B", str(Path(__file__).resolve()), "--worker"],
                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                 text=True, encoding="utf-8", env=env,
                                 start_new_session=(os.name != "nt"))

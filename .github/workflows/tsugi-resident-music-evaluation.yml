@@ -5,6 +5,8 @@ on:
     branches: [research/s27-native-music-transport]
     paths:
       - '.github/workflows/tsugi-resident-music-evaluation.yml'
+      - 'packages/desktop/scripts/stage-resident-music-runtime.py'
+      - 'packages/desktop/scripts/resident-runtime-win-x64.txt'
       - 'packages/desktop/scripts/evaluate-resident-music.py'
       - 'packages/desktop/scripts/evaluate-resident-music-pipe.py'
       - 'packages/desktop/core/src/music_native_evaluation.rs'
@@ -32,16 +34,25 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v6
         with:
-          python-version: '3.14'
-      - name: Install pinned upstream library for research only
-        run: >-
-          python -m pip install --only-binary=:all: "yt-dlp[pin,pin-curl-cffi]==2026.11.23"
+          python-version: '3.14.10'
+      - name: Check private runtime staging contracts
+        run: python packages/desktop/scripts/stage-resident-music-runtime.py --self-test
+      - name: Stage pinned private runtime for research only
+        shell: pwsh
+        run: |
+          $runtime = Join-Path $env:RUNNER_TEMP 's27 private runtime'
+          python packages/desktop/scripts/stage-resident-music-runtime.py --stage "$runtime"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "TSUGI_RESIDENT_EVALUATION_PYTHON=$(Join-Path $runtime 'python.exe')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Test harness contracts
-        run: python packages/desktop/scripts/evaluate-resident-music.py --self-test
+        shell: pwsh
+        run: '& $env:TSUGI_RESIDENT_EVALUATION_PYTHON -I -B packages/desktop/scripts/evaluate-resident-music.py --self-test'
       - name: Compare actual fresh and resident upstream library using loopback audio
-        run: python packages/desktop/scripts/evaluate-resident-music.py
+        shell: pwsh
+        run: '& $env:TSUGI_RESIDENT_EVALUATION_PYTHON -I -B packages/desktop/scripts/evaluate-resident-music.py'
       - name: Check framed pipe contracts
-        run: python packages/desktop/scripts/evaluate-resident-music-pipe.py --self-test
+        shell: pwsh
+        run: '& $env:TSUGI_RESIDENT_EVALUATION_PYTHON -I -B packages/desktop/scripts/evaluate-resident-music-pipe.py --self-test'
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -58,6 +69,7 @@ jobs:
       - name: Test actual resident upstream library with the existing native spool and decoder
         working-directory: packages/desktop
         shell: pwsh
-        run: |
-          $env:TSUGI_RESIDENT_EVALUATION_PYTHON = python -c "import sys; print(sys.executable)"
-          cargo test --locked -p aiostreams-desktop-core --lib music_audio::native_evaluation::resident_pipe -- --include-ignored --nocapture --test-threads=1
+        run: cargo test --locked -p aiostreams-desktop-core --lib music_audio::native_evaluation::resident_pipe -- --include-ignored --nocapture --test-threads=1
+      - name: Verify private runtime unchanged after playback tests
+        shell: pwsh
+        run: python packages/desktop/scripts/stage-resident-music-runtime.py --verify (Split-Path -Parent $env:TSUGI_RESIDENT_EVALUATION_PYTHON)
