@@ -25,9 +25,11 @@ pub(super) struct Saved{
     client_id:String,token:String,account_id:u64,name:String,
     #[serde(default,skip_serializing_if="Option::is_none")]
     library:Option<library::Snapshot>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    auto:Option<AutoQueue>,
 }
 impl Saved{
-    fn valid(&self)->bool{credential(&self.client_id)&&credential(&self.token)&&self.account_id>0&&username(&self.name)&&self.library.as_ref().is_none_or(library::Snapshot::valid)}
+    fn valid(&self)->bool{credential(&self.client_id)&&credential(&self.token)&&self.account_id>0&&username(&self.name)&&self.library.as_ref().is_none_or(library::Snapshot::valid)&&self.auto.as_ref().is_none_or(AutoQueue::valid)}
 }
 
 #[derive(Clone)]
@@ -59,7 +61,7 @@ fn parse_poll(data:&Value)->Result<Poll>{
 fn account(client_id:String,token:String,data:&Value)->Result<Saved>{
     let id=data["account"]["id"].as_u64().filter(|id|*id>0).ok_or("simkl-response")?;
     let name=data["user"]["name"].as_str().filter(|s|username(s)).ok_or("simkl-response")?.into();
-    let saved=Saved{client_id,token,account_id:id,name,library:None};
+    let saved=Saved{client_id,token,account_id:id,name,library:None,auto:None};
     if !saved.valid(){return Err("simkl-response");}
     Ok(saved)
 }
@@ -216,6 +218,93 @@ fn completion_receipt(id:u64,episode:Option<(u32,u32)>,data:&Value)->Result<Valu
     Ok(json!({"added":if episode.is_some(){episodes==1}else{movies==1}}))
 }
 
+// The queue lives exclusively in the encrypted profile snapshot. A durable
+// claim precedes network I/O; after a crash an uncertain write needs review.
+const AUTO_LIMIT:usize=64;
+#[derive(Clone,Copy,PartialEq,Eq,Serialize,Deserialize)]
+#[serde(rename_all="kebab-case")]
+enum AutoState{Pending,InFlight,Acknowledged,NeedsReview}
+#[derive(Clone,Serialize,Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AutoEvent{progress:super::history::Progress,at:u64,state:AutoState}
+impl AutoEvent{
+    fn same(&self,p:&super::history::Progress,at:u64)->bool{
+        self.at==at&&self.progress.media_type==p.media_type&&self.progress.item_id==p.item_id&&self.progress.video_id==p.video_id
+    }
+}
+#[derive(Clone,Default,Serialize,Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AutoQueue{enabled:bool,events:Vec<AutoEvent>,overflow:bool}
+impl AutoQueue{
+    fn valid(&self)->bool{
+        self.events.len()<=AUTO_LIMIT&&self.events.iter().enumerate().all(|(i,event)|
+            completion_identity(&event.progress).is_ok()&&super::history::utc_string(event.at).is_some()&&
+            !self.events[..i].iter().any(|e|e.same(&event.progress,event.at)))&&
+            self.events.iter().filter(|e|e.state==AutoState::InFlight).count()<=1
+    }
+    fn recover(&mut self){
+        for event in &mut self.events{
+            if event.state==AutoState::InFlight{event.state=AutoState::NeedsReview;self.enabled=false;}
+        }
+    }
+    fn needs_review(&self)->bool{self.overflow||self.events.iter().any(|e|e.state==AutoState::NeedsReview)}
+    fn enqueue(&mut self,progress:&super::history::Progress,at:u64){
+        if !self.enabled||completion_identity(progress).is_err()||super::history::utc_string(at).is_none()||
+            self.events.iter().any(|e|e.same(progress,at)){return;}
+        if self.events.len()==AUTO_LIMIT{
+            if let Some(i)=self.events.iter().position(|e|e.state==AutoState::Acknowledged){self.events.remove(i);}
+            else{self.overflow=true;self.enabled=false;return;}
+        }
+        self.events.push(AutoEvent{progress:progress.clone(),at,state:AutoState::Pending});
+    }
+}
+#[cfg(any(windows,test))]
+#[derive(Clone,Copy,PartialEq,Eq)]
+enum AutoPhase{Lookup,Writing,Cancelled}
+#[cfg(any(windows,test))]
+#[derive(Clone)]
+pub(super) struct Delivery{
+    client_id:String,token:String,account_id:u64,event:AutoEvent,
+    phase:std::sync::Arc<std::sync::Mutex<AutoPhase>>,
+}
+#[cfg(any(windows,test))]
+pub(super) enum DeliveryResult{Acknowledged,Cancelled,NeedsReview}
+#[cfg(any(windows,test))]
+impl Delivery{
+    pub(super) fn cancel_before_write(&self)->bool{
+        let Ok(mut phase)=self.phase.lock()else{return false;};
+        if *phase==AutoPhase::Writing{return false;}
+        *phase=AutoPhase::Cancelled;true
+    }
+    pub(super) fn interrupted(&self)->DeliveryResult{
+        if self.cancel_before_write(){DeliveryResult::Cancelled}else{DeliveryResult::NeedsReview}
+    }
+    fn begin_write(&self)->bool{
+        let Ok(mut phase)=self.phase.lock()else{return false;};
+        if *phase!=AutoPhase::Lookup{return false;}
+        *phase=AutoPhase::Writing;true
+    }
+    #[cfg(windows)]
+    pub(super) fn run(&self)->DeliveryResult{
+        let Ok((identity,episode))=completion_identity(&self.event.progress)else{return DeliveryResult::NeedsReview;};
+        let Some(timestamp)=super::history::utc_string(self.event.at)else{return DeliveryResult::NeedsReview;};
+        let mut path=format!("search/id?{}={}",identity.key,identity.value);
+        if identity.key=="tmdb"{path.push_str(if episode.is_some(){"&type=show"}else{"&type=movie"});}
+        let resolved=api_request(&self.client_id,None,&path,None)
+            .and_then(|data|resolve_completion(&data,episode).map_err(Failure::new));
+        let Ok(id)=resolved else{
+            return if self.phase.lock().is_ok_and(|p|*p==AutoPhase::Cancelled){DeliveryResult::Cancelled}else{DeliveryResult::NeedsReview};
+        };
+        if !self.begin_write(){return DeliveryResult::Cancelled;}
+        let body=completion_body(id,episode,&timestamp).to_string();
+        match api_request(&self.client_id,Some(&self.token),"sync/history",Some(&body))
+            .and_then(|data|completion_receipt(id,episode,&data).map_err(Failure::new)){
+            Ok(_)=>DeliveryResult::Acknowledged,
+            Err(_)=>DeliveryResult::NeedsReview,
+        }
+    }
+}
+
 fn seconds_left(deadline:Instant,now:Instant)->u64{
     let remaining=deadline.saturating_duration_since(now);
     remaining.as_secs()+u64::from(remaining.subsec_nanos()!=0)
@@ -228,8 +317,9 @@ pub(super) struct Connection{
     review:Option<LibraryReview>,review_sequence:u32,
 }
 impl Connection{
-    pub(super) fn restored(saved:Option<Saved>)->Result<Self>{
+    pub(super) fn restored(mut saved:Option<Saved>)->Result<Self>{
         if saved.as_ref().is_some_and(|s|!s.valid()){return Err("profile-store");}
+        if let Some(auto)=saved.as_mut().and_then(|s|s.auto.as_mut()){auto.recover();}
         Ok(Self{saved,..Self::default()})
     }
     pub(super) fn saved(&self)->Option<Saved>{self.saved.clone()}
@@ -238,8 +328,54 @@ impl Connection{
         let pending=self.pin.as_ref().filter(|p|p.deadline>now).map(|p|json!({
             "code":p.code,"expiresIn":seconds_left(p.deadline,now),"retryAfter":seconds_left(p.next,now),
         }));
+        let auto=self.saved.as_ref().and_then(|s|s.auto.as_ref());
+        let count=|state:AutoState|auto.map_or(0,|q|q.events.iter().filter(|e|e.state==state).count());
         json!({"connected":self.saved.is_some(),"username":self.saved.as_ref().map(|s|&s.name),
-            "pin":pending,"retryAfter":self.retry.map(|at|seconds_left(at,now)).unwrap_or(0),"error":self.error})
+            "pin":pending,"retryAfter":self.retry.map(|at|seconds_left(at,now)).unwrap_or(0),"error":self.error,
+            "autoEnabled":auto.is_some_and(|q|q.enabled),"autoPending":count(AutoState::Pending)+count(AutoState::InFlight),
+            "autoReview":count(AutoState::NeedsReview),"autoAcknowledged":count(AutoState::Acknowledged),
+            "autoOverflow":auto.is_some_and(|q|q.overflow)})
+    }
+    pub(super) fn auto_enable(&mut self,enabled:bool)->Result<Value>{
+        let saved=self.saved.as_mut().ok_or("simkl-disconnected")?;
+        let auto=saved.auto.get_or_insert_with(AutoQueue::default);
+        if enabled&&auto.needs_review(){return Err("simkl-auto-review");}
+        auto.enabled=enabled;Ok(self.status())
+    }
+    pub(super) fn auto_clear_review(&mut self)->Result<Value>{
+        let saved=self.saved.as_mut().ok_or("simkl-disconnected")?;
+        if let Some(auto)=saved.auto.as_mut(){
+            auto.events.retain(|e|e.state!=AutoState::NeedsReview);
+            auto.overflow=false;
+        }
+        Ok(self.status())
+    }
+    pub(super) fn enqueue_completion(&mut self,progress:&super::history::Progress,at:u64){
+        if let Some(auto)=self.saved.as_mut().and_then(|s|s.auto.as_mut()){auto.enqueue(progress,at);}
+    }
+    #[cfg(any(windows,test))]
+    pub(super) fn claim_delivery(&mut self)->Option<Delivery>{
+        if self.retry.is_some_and(|at|at>Instant::now()){return None;}
+        let saved=self.saved.as_mut()?;
+        let auto=saved.auto.as_mut()?;
+        if !auto.enabled||auto.needs_review()||auto.events.iter().any(|e|e.state==AutoState::InFlight){return None;}
+        let event=auto.events.iter_mut().find(|e|e.state==AutoState::Pending)?;
+        event.state=AutoState::InFlight;
+        Some(Delivery{client_id:saved.client_id.clone(),token:saved.token.clone(),account_id:saved.account_id,
+            event:event.clone(),phase:std::sync::Arc::new(std::sync::Mutex::new(AutoPhase::Lookup))})
+    }
+    #[cfg(any(windows,test))]
+    pub(super) fn finish_delivery(&mut self,delivery:&Delivery,result:&DeliveryResult)->bool{
+        let Some(saved)=self.saved.as_mut()else{return false;};
+        if saved.account_id!=delivery.account_id||saved.token!=delivery.token||saved.client_id!=delivery.client_id{return false;}
+        let Some(auto)=saved.auto.as_mut()else{return false;};
+        let Some(event)=auto.events.iter_mut().find(|e|e.state==AutoState::InFlight&&e.same(&delivery.event.progress,delivery.event.at))else{return false;};
+        event.state=match result{
+            DeliveryResult::Acknowledged=>AutoState::Acknowledged,
+            DeliveryResult::Cancelled=>AutoState::Pending,
+            DeliveryResult::NeedsReview=>{auto.enabled=false;AutoState::NeedsReview},
+        };
+        true
     }
     pub(super) fn cancel(&mut self)->Value{
         self.pin=None;self.review=None;self.error=None;self.status()
@@ -334,6 +470,13 @@ impl Connection{
         let timestamp=super::history::utc_string(at).ok_or("simkl-invalid-title")?;
         let saved=self.saved.as_ref().ok_or("simkl-disconnected")?;
         if self.retry.is_some_and(|at|at>Instant::now()){return Err("simkl-rate");}
+        if let Some(event)=saved.auto.as_ref().and_then(|q|q.events.iter().find(|e|e.same(progress,at))){
+            match event.state{
+                AutoState::Acknowledged=>return Ok(json!({"added":false})),
+                AutoState::Pending|AutoState::InFlight=>return Err("simkl-auto-pending"),
+                AutoState::NeedsReview=>return Err("simkl-auto-review"),
+            }
+        }
         // One explicit user-selected event, not an external-ID batch loop.
         // Confirm the resolved catalog type before the write so a normal TV
         // episode cannot accidentally be treated as absolute anime numbering.
@@ -420,6 +563,31 @@ mod tests{
         p.media_type="anime".into();p.item_id="mal:1".into();p.video_id="mal:1:1:1".into();assert!(completion_identity(&p).is_err());
         p.media_type="movie".into();p.item_id="tt123".into();p.video_id="tt123".into();assert_eq!(completion_identity(&p).unwrap().1,None);
         p.completed=false;assert!(completion_identity(&p).is_err());
+    }
+    #[test]
+    fn auto_completion_is_opt_in_durable_and_never_retries_uncertain_writes(){
+        let saved=account(CLIENT.into(),TOKEN.into(),&json!({"user":{"name":"Fixture"},"account":{"id":12}})).unwrap();
+        let mut c=Connection::restored(Some(saved)).unwrap();
+        let mut p=super::super::history::Progress{media_type:"movie".into(),item_id:"tt123".into(),video_id:"tt123".into(),title:"Fixture".into(),episode_title:None,position_ms:10,duration_ms:10,completed:true};
+        let at=1760000000000;
+        c.enqueue_completion(&p,at);assert_eq!(c.status()["autoPending"],0);
+        c.auto_enable(true).unwrap();p.completed=false;c.enqueue_completion(&p,at);
+        p.completed=true;c.enqueue_completion(&p,at);c.enqueue_completion(&p,at);
+        assert_eq!(c.status()["autoPending"],1);
+        let delivery=c.claim_delivery().unwrap();assert!(c.claim_delivery().is_none());
+        assert_eq!(c.send_completion(&p,at),Err("simkl-auto-pending"));
+        assert!(delivery.cancel_before_write());assert!(c.finish_delivery(&delivery,&delivery.interrupted()));
+        let delivery=c.claim_delivery().unwrap();assert!(delivery.begin_write());assert!(!delivery.cancel_before_write());
+        let bytes=serde_json::to_vec(&c.saved()).unwrap();
+        let mut recovered=Connection::restored(serde_json::from_slice(&bytes).unwrap()).unwrap();
+        assert_eq!(recovered.status()["autoReview"],1);assert_eq!(recovered.status()["autoEnabled"],false);
+        assert!(recovered.claim_delivery().is_none());assert_eq!(recovered.auto_enable(true),Err("simkl-auto-review"));
+        assert_eq!(recovered.send_completion(&p,at),Err("simkl-auto-review"));
+        recovered.auto_clear_review().unwrap();recovered.auto_enable(true).unwrap();assert!(recovered.claim_delivery().is_none());
+        assert!(c.finish_delivery(&delivery,&DeliveryResult::Acknowledged));
+        assert_eq!(c.status()["autoAcknowledged"],1);assert_eq!(c.send_completion(&p,at).unwrap()["added"],false);
+        let mut next=Connection::restored(c.saved()).unwrap();assert!(next.claim_delivery().is_none());
+        assert!(!next.finish_delivery(&delivery,&DeliveryResult::Acknowledged));
     }
     #[test]
     fn pin_is_bounded_and_authorization_starts_only_after_interval(){
