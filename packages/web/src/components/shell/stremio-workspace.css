@@ -607,7 +607,7 @@
 .tsugi-stream-filter-heading h4{font-size:15px;font-weight:600}
 .tsugi-addon-version-list [data-ui="watch-version-filters"]{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:12px;min-width:0}
 .tsugi-addon-version-list [data-ui="watch-version-filters"]>label{display:grid;gap:4px;min-width:0;font-size:13px;color:var(--tsugi-muted)}
-.tsugi-addon-version-list [data-ui="watch-version-filters"]>label>select{width:100%;min-width:0;max-width:100%;min-height:44px;background:var(--tsugi-panel);color:var(--tsugi-ink);border:1px solid var(--tsugi-line);border-radius:var(--tsugi-radius-control,8px);appearance:auto}
+.tsugi-addon-version-list [data-ui="watch-version-filters"]>label>select{width:100%;min-width:0;max-width:100%;min-height:44px;background:var(--tsugi-surface);color:var(--tsugi-ink);border:1px solid var(--tsugi-line);border-radius:var(--tsugi-radius-control,8px);appearance:auto}
 .tsugi-addon-version-list [data-ui="watch-version-filters"] input[type="checkbox"],.tsugi-stream-badge-toggle input{accent-color:var(--tsugi-accent)}
 .tsugi-stream-filters>div{min-width:0}
 .tsugi-stream-results{container:tsugi-stream-results / inline-size;min-width:0;padding:16px 0}
@@ -632,11 +632,11 @@
 .tsugi-stream-provider-tabs .tsugi-addon-logo{width:20px;height:20px;flex:0 0 20px}
 .tsugi-stream-provider-tabs .tsugi-addon-logo svg{width:16px;height:16px}
 .tsugi-stream-result-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 0;font-size:13px}
-.tsugi-stream-search{min-width:0;flex:1 1 176px;display:flex;align-items:center;gap:8px;background:var(--tsugi-panel);border:1px solid var(--tsugi-line);border-radius:var(--tsugi-radius-control,8px);padding:0 12px;min-height:36px;color:var(--tsugi-muted)}
+.tsugi-stream-search{min-width:0;flex:1 1 176px;display:flex;align-items:center;gap:8px;background:var(--tsugi-surface);border:1px solid var(--tsugi-line);border-radius:var(--tsugi-radius-control,8px);padding:0 12px;min-height:36px;color:var(--tsugi-muted)}
 .tsugi-stream-search:focus-within{outline:2px solid var(--tsugi-accent);outline-offset:2px}
 .tsugi-stream-search input{min-width:0;width:100%;border:0;background:transparent;color:var(--tsugi-ink);outline:none}
 .tsugi-stream-sort{margin-inline-start:auto;min-width:0}
-.tsugi-stream-sort select{max-width:100%;min-height:36px;font-size:12px;background:var(--tsugi-panel);color:var(--tsugi-ink);border:1px solid var(--tsugi-line);border-radius:var(--tsugi-radius-control,8px);appearance:auto}
+.tsugi-stream-sort select{max-width:100%;min-height:36px;font-size:12px;background:var(--tsugi-surface);color:var(--tsugi-ink);border:1px solid var(--tsugi-line);border-radius:var(--tsugi-radius-control,8px);appearance:auto}
 .tsugi-stream-selector .tsugi-stream-results [data-stream-source]{padding:4px 0 12px}
 .tsugi-stream-provider-header h5{min-width:0;overflow-wrap:anywhere}
 .tsugi-stream-provider-header{padding:8px 12px;background:var(--tsugi-panel);border-bottom:1px solid var(--tsugi-line);min-height:44px;color:var(--tsugi-ink)}
@@ -652,8 +652,8 @@
 .tsugi-stream-selector [data-ui="version-name"]{font-size:14px;font-weight:600;color:var(--tsugi-ink);white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext}
 .tsugi-stream-selector [data-ui="version-description"]{font-size:13px;line-height:1.55;color:var(--tsugi-muted);white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext;margin-top:4px}
 .tsugi-stream-selector .tsugi-addon-version-copy>small{margin-top:8px;color:var(--tsugi-muted)}
-.tsugi-stream-selector .tsugi-addon-version-actions{align-items:center;justify-content:flex-end;max-width:min(100%,176px)}
-.tsugi-stream-selector .tsugi-addon-version-actions button{min-height:36px}
+.tsugi-stream-selector .tsugi-addon-version-actions{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;gap:8px;width:144px;max-width:100%}
+.tsugi-stream-selector .tsugi-addon-version-actions button{width:100%;min-height:40px}
 .tsugi-stream-technical-columns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;flex:0 1 36%;min-width:0;font-variant-numeric:tabular-nums}
 .tsugi-stream-technical-columns>div{min-width:0;overflow-wrap:anywhere}
 .tsugi-stream-technical-columns dt{font-size:12px;color:var(--tsugi-muted);margin-bottom:4px}
@@ -670,7 +670,7 @@
 .tsugi-stream-badge-settings[open]>*:not(summary){margin-top:12px}
 .tsugi-stream-badge-toggle{display:flex;align-items:center;gap:8px;color:var(--tsugi-ink)}
 .tsugi-stream-manifest-label{display:grid;gap:4px;color:var(--tsugi-muted)}
-.tsugi-stream-manifest-label input{width:100%;min-width:0;max-width:100%;font-size:12px;background:var(--tsugi-panel);border:1px solid var(--tsugi-line);color:var(--tsugi-ink);border-radius:var(--tsugi-radius-control,8px);padding:8px}
+.tsugi-stream-manifest-label input{width:100%;min-width:0;max-width:100%;font-size:12px;background:var(--tsugi-surface);border:1px solid var(--tsugi-line);color:var(--tsugi-ink);border-radius:var(--tsugi-radius-control,8px);padding:8px}
 .tsugi-stream-badge-settings button{white-space:normal;max-width:100%}
 .tsugi-stream-badge-settings a{color:var(--tsugi-accent)}
 .tsugi-stream-selector :is(button,input,select,summary,a):focus-visible{outline:2px solid var(--tsugi-accent);outline-offset:2px}
@@ -685,7 +685,8 @@
   .tsugi-stream-selector .tsugi-addon-version-row{flex-direction:column;align-items:stretch}
   .tsugi-stream-selector .tsugi-addon-version-row .tsugi-addon-version-copy{flex:auto;width:100%}
   .tsugi-stream-selector .tsugi-addon-version-row[data-structured] .tsugi-addon-version-copy{flex:auto}
-  .tsugi-stream-selector .tsugi-addon-version-actions{width:100%;max-width:100%;justify-content:flex-start}
+  .tsugi-stream-selector .tsugi-addon-version-actions{display:flex;flex-wrap:wrap;width:100%;max-width:100%;justify-content:flex-start}
+  .tsugi-stream-selector .tsugi-addon-version-actions button{width:auto}
   .tsugi-stream-technical-columns{width:100%;flex:auto}
 }
 @media(max-width:900px){

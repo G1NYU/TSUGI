@@ -1467,10 +1467,10 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       const previous=Object.keys(roles).map(key=>[key,root.style.getPropertyValue(key),root.style.getPropertyPriority(key)]);
       try{for(const [key,value] of Object.entries(roles))root.style.setProperty(key,value,'important');
         const name=dialog.querySelector('[data-ui="version-name"]'),rail=dialog.querySelector('.tsugi-stream-filter-rail'),select=dialog.querySelector('[data-ui="watch-version-filters"] select');
-        return {page:getComputedStyle(dialog).backgroundColor,rail:getComputedStyle(rail).backgroundColor,text:getComputedStyle(name).color,control:getComputedStyle(select).backgroundColor};
+        return {page:getComputedStyle(dialog).backgroundColor,rail:getComputedStyle(rail).backgroundColor,text:getComputedStyle(name).color,control:getComputedStyle(select).backgroundColor,search:getComputedStyle(dialog.querySelector('.tsugi-stream-search')).backgroundColor,sort:getComputedStyle(dialog.querySelector('.tsugi-stream-sort select')).backgroundColor};
       }finally{for(const [key,value,priority] of previous){if(value)root.style.setProperty(key,value,priority);else root.style.removeProperty(key);}}
     });
-    assert.deepEqual(themed,{page:'rgb(247, 246, 243)',rail:'rgb(247, 246, 243)',text:'rgb(36, 40, 39)',control:'rgb(232, 231, 228)'},'selector inherits a custom light palette through the portal');
+    assert.deepEqual(themed,{page:'rgb(247, 246, 243)',rail:'rgb(247, 246, 243)',text:'rgb(36, 40, 39)',control:'rgb(219, 229, 221)',search:'rgb(219, 229, 221)',sort:'rgb(219, 229, 221)'},'selector inherits a custom light palette through the portal');
     await assertFormatterLayout(false);
     await groups.getByRole('button',{name:/Fewer filters/}).click();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-stream-formatter-wide.png'),animations:'disabled'});

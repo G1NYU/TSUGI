@@ -4,6 +4,7 @@ import { Trans } from '@lingui/react/macro';
 import type { AddonOption, AddonOptions, AddonStreamGroup } from '@/lib/hosts/shell/stremio';
 import { VersionFrame } from './version-frame';
 import { AddonLogo } from '@/components/addon-logo';
+import { isWatchMovie } from '@/lib/hosts/shell/watch-identities';
 import { FiSearch,FiPlay,FiList,FiGrid } from 'react-icons/fi';
 import { reportedStreamBadges,reportedHdr,streamBadgeLabel,streamBadgeSize,readStreamSelectorPreferences,writeStreamSelectorPreferences,parseStreamBadgeManifest,fetchStreamBadgeManifest,ELITE_BADGES_MANIFEST,MAX_BADGE_MANIFEST_BYTES,type StreamBadgeId,type StreamBadgeImages,type StreamSelectorPreferences } from '@/lib/hosts/shell/watch-stream-badges';
 import { addonAudioTags,reportedAddonStreamTags } from '@/lib/hosts/shell/watch-stream-tags';
@@ -127,7 +128,7 @@ export function AddonVersionList({groups,sources,busy,resumeMs=0,switching=false
       <span>{preference?<Trans>Preferred format:</Trans>:<Trans>Last selected stream:</Trans>} {sources.find(s=>s.sourceId===continuity.sourceId)?.name??t`Unavailable addon`}{(continuity.quality||continuity.codec||continuity.edition)&&<> · {[continuity.quality,continuity.codec,continuity.edition].filter(Boolean).join(' · ')}</>}</span>
       <button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>savePreference(null)}><Trans>Clear preference</Trans></button>
     </div>}
-    {preferFor&&<p className="text-xs text-[--muted]"><Trans>Your last series stream is remembered. Prefer a format to override it. Playback asks you to choose if the match is unavailable or ambiguous.</Trans></p>}
+    {preferFor&&!isWatchMovie(preferFor.mediaType)&&<p className="text-xs text-[--muted]"><Trans>Your last series stream is remembered. Prefer a format to override it. Playback asks you to choose if the match is unavailable or ambiguous.</Trans></p>}
     {preferenceError&&<p role="alert"><Trans>Could not save your preferred format.</Trans></p>}
 
       {featured&&featuredResult&&<section className="tsugi-stream-featured"><div className="min-w-0"><span className="tsugi-stream-feature-label">{preferred.length===1?<Trans>Matching preferred stream</Trans>:<Trans>First supported stream</Trans>}</span><strong className="tsugi-stream-feature-name"><Trans>Stream: {featuredName}</Trans></strong><p className="tsugi-watch-muted">{featuredSource?.name??t`Unknown addon`}{featured.entry.quality&&<> · {featured.entry.quality}</>}{featured.entry.tags.sizeBytes!==undefined&&<> · {streamBadgeSize(featured.entry.tags.sizeBytes)}</>}</p>{appearance.badges&&<StreamTechnicalBadges tags={featured.entry.badges} images={appearance.images}/>}</div>
@@ -139,7 +140,7 @@ export function AddonVersionList({groups,sources,busy,resumeMs=0,switching=false
       </nav>
       <div className="tsugi-stream-result-toolbar">
         <label className="tsugi-stream-search"><FiSearch aria-hidden/><input type="search" aria-label={t`Search returned streams`} placeholder={t`Search streams`} value={search} onChange={event=>setSearch(event.target.value)} /></label>
-        <span role="status" className="tsugi-watch-muted"><Trans>{shown} streams</Trans></span>
+        <span role="status" className="tsugi-watch-muted">{shown===1?<Trans>1 stream</Trans>:<Trans>{shown} streams</Trans>}</span>
         <label className="tsugi-stream-badge-toggle"><input type="checkbox" checked={appearance.badges} onChange={event=>updateAppearance({badges:event.target.checked})}/><Trans>Show technical badges</Trans></label>
         <label className="tsugi-stream-sort"><span className="sr-only"><Trans>Sort results</Trans></span><select className="tsugi-menu-select" aria-label={t`Sort results`} value={sort} onChange={event=>setSort(event.target.value)}><option value="addon"><Trans>Addon order</Trans></option><option value="quality"><Trans>Resolution within addon</Trans></option><option value="size"><Trans>Size within addon</Trans></option></select></label>
       </div>

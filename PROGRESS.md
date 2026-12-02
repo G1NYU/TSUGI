@@ -1,4 +1,11 @@
 
+## 2026-12-02 — R4 rendered polish / R3a verified identity marks
+
+- Run 46834498580 at 95847b7: Windows, typecheck/lint/build, 555 web unit tests passed; selector artwork/filter and synthetic badge decoding assertions passed before the remaining light-theme surface-token mismatch. Downloaded UI artifact 15580889414 and inspected actual selector/badge captures. Align controls with the shared desktop surface role, equalize desktop action column, correct count grammar and series-only helper text. Fresh cumulative CI required.
+- R3a candidates fc5e3ea and 87a61f9: locally rendered verified Stremio, SIMKL, MDBList, AniList and Kitsu Simple Icons paths plus existing MAL/TMDB, shared Watch and Reader identity surfaces and provenance. Preserve adjacent accessible labels and text fallback where rights are unconfirmed. No remote asset requests, dependencies or guessed logos. Source audit completed for these marks; full rendered coverage pending.
+- Automatic SIMKL completion delivery (R2b) and R5 verified packaging remain open. No public release change.
+
+
 ## 2026-12-02 — R4 integration / Unslop polish
 
 - Maintainer approved the selector and authorized cumulative pushes. R4 was fast-forwarded to `963de74`; [run 46833359806](https://github.com/G1NYU/TSUGI/actions/runs/46833359806) passed Windows and 47 web test files, typecheck/lint/build; browser failed because absolute artwork intercepted the More filters click (actual logs). No installer was produced.
