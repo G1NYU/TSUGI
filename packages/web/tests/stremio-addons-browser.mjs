@@ -16,7 +16,7 @@ export function installStremioFixture(initializeStartup=true){
   const send=host.send.bind(host),subscribe=host.subscribe.bind(host),listeners=new Set();
   const fixtureLogo='https://raw.githubusercontent.com/example/fixture/main/logo.svg';
   const manifest={id:'org.fixture',name:'Original addon fixture',version:'1.0.0',resources:['catalog','stream','subtitles'],configurable:false,configurationRequired:false,p2p:false,adult:false,catalogs:[{id:'search',mediaType:'movie',name:'Original films',extras:[{name:'search',required:true,options:[],optionsLimit:null},{name:'skip',required:false,options:[],optionsLimit:null}]}]};
-  const emptySimkl=()=>({connected:false,username:null,pin:null,retryAfter:0,error:null});
+  const emptySimkl=()=>({connected:false,username:null,pin:null,retryAfter:0,error:null,autoEnabled:false,autoPending:0,autoReview:0,autoAcknowledged:0,autoOverflow:false});
   const emptySimklLibrary=()=>({ready:false,rows:[]});
   const simklFixtureLibrary=()=>({ready:true,rows:[{simklId:101,mediaType:'movie',itemId:'tt123',name:'MDBList fixture film',status:'completed',watchedEpisodes:0,recordedEpisodes:0},{simklId:102,mediaType:'series',itemId:'tmdb:tv:99',name:'SIMKL fixture series',status:'watching',watchedEpisodes:2,recordedEpisodes:1}]});
   const emptyRefract=()=>({connected:false,username:null,enabled:false,pending:0,sent:0,skipped:0,retryAt:0,lastError:null});
@@ -149,6 +149,13 @@ export function installStremioFixture(initializeStartup=true){
         return reply(a.offset===0?{items:[film,series],nextOffset:2}:{items:[film,second,second],nextOffset:a.offset+3});
       }
       case 'simkl-status':return reply(profile.simkl??emptySimkl());
+      case 'simkl-auto-enable':
+        if(!profile.simkl?.connected)return emit(null,'simkl-disconnected');
+        if(a.enabled&&(profile.simkl.autoReview||profile.simkl.autoOverflow))return emit(null,'simkl-auto-review');
+        profile.simkl.autoEnabled=a.enabled;return reply(profile.simkl);
+      case 'simkl-auto-clear-review':
+        if(!profile.simkl?.connected)return emit(null,'simkl-disconnected');
+        profile.simkl.autoReview=0;profile.simkl.autoOverflow=false;return reply(profile.simkl);
       case 'simkl-pin-start':{
         if(profile.simkl?.connected)return emit(null,'simkl-connected');
         if(a.clientId!=='fixture-simkl-client')return emit(null,'simkl-auth');
@@ -222,6 +229,7 @@ export function installStremioFixture(initializeStartup=true){
         const p=a.progress;
         const completed=profile.history.some(({progress:q,viewingId})=>q.completed&&q.mediaType===p.mediaType&&q.itemId===p.itemId&&q.videoId===p.videoId&&(!a.viewingId||a.viewingId===viewingId));
         if(p.completed&&!completed&&profile.refract.enabled)profile.refract.pending++;
+        if(p.completed&&!completed&&a.viewingId&&profile.simkl?.autoEnabled&&((p.mediaType==='movie'&&p.videoId===p.itemId)||p.mediaType==='series'))profile.simkl.autoPending++;
         profile.history=profile.history.filter(({progress:q})=>q.mediaType!==p.mediaType||q.itemId!==p.itemId||q.videoId!==p.videoId);
         profile.history.unshift({progress:p,updatedAt:Date.now(),viewingId:a.viewingId});
         return reply({saved:true});
@@ -2907,6 +2915,18 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await simkl.getByRole('button',{name:/Check connection/}).click();
     await simkl.getByText('SIMKL fixture member',{exact:true}).waitFor();
     assert.equal(await firstLaunch.evaluate(()=>JSON.stringify({...localStorage}).includes('fixture-simkl-client')),false);
+    const auto=simkl.locator('[data-ui="simkl-automatic-tracking"]');
+    const tracking=auto.getByRole('checkbox',{name:'Automatically send completed playback'});
+    assert.equal(await tracking.isChecked(),false);
+    await tracking.check();await firstLaunch.waitForFunction(()=>window.__stremioFixture.profiles.find(p=>p.profileId===1).simkl.autoEnabled);
+    assert.equal(await tracking.isChecked(),true);
+    await tracking.uncheck();await firstLaunch.waitForFunction(()=>!window.__stremioFixture.profiles.find(p=>p.profileId===1).simkl.autoEnabled);
+    await firstLaunch.evaluate(()=>{const s=window.__stremioFixture.profiles.find(p=>p.profileId===1).simkl;s.autoReview=1;});
+    await auto.getByRole('button',{name:'Refresh tracking status'}).click();
+    await auto.getByRole('button',{name:'Clear review flags',exact:true}).click();
+    await auto.getByRole('button',{name:'Confirm clear review flags'}).click();
+    await firstLaunch.waitForFunction(()=>window.__stremioFixture.profiles.find(p=>p.profileId===1).simkl.autoReview===0);
+    await tracking.check();await firstLaunch.waitForFunction(()=>window.__stremioFixture.profiles.find(p=>p.profileId===1).simkl.autoEnabled);
     const simklLibrary=simkl.locator('[data-ui="simkl-library"]');
     await simklLibrary.getByRole('button',{name:'Review SIMKL library',exact:true}).click();
     await simklLibrary.locator('[data-ui="simkl-library-review"]').waitFor();
@@ -3060,6 +3080,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await history.getByRole('button',{name:'Load history',exact:true}).click();
     await history.getByText('Completed',{exact:true}).waitFor();
     assert.equal(await firstLaunch.evaluate(()=>window.__stremioFixture.profiles.find(p=>p.profileId===1).refract.pending),1);
+    assert.equal(await firstLaunch.evaluate(()=>window.__stremioFixture.profiles.find(p=>p.profileId===1).simkl.autoPending),1);
     const viewingIds=await firstLaunch.evaluate(()=>window.__stremioFixture.calls.filter(a=>a.kind==='profile-request'&&a.action.kind==='watch-record').map(a=>a.action.viewingId));
     assert.ok(viewingIds.every(id=>/^[0-9a-f-]{36}$/.test(id)));
     assert.equal(new Set(viewingIds).size,2);

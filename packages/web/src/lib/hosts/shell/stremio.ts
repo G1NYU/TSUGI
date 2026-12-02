@@ -37,7 +37,7 @@ type ImportAction = {kind:'import-connect';provider:ImportProvider;email:string;
   | {kind:'import-review';importId:number;selected:number[]}
   | {kind:'import-apply';importId:number} | {kind:'import-retry';importId:number} | {kind:'import-cancel';importId:number};
 type ItemAction = {kind:'metadata'|'browse-metadata';sourceId:number;mediaType:string;itemId:string} | {kind:'item-options';sourceId:number;mediaType:string;videoId:string;subtitles:boolean} | {kind:'all-stream-options';mediaType:string;videoId:string;alternatives?:VideoRoute[]} | {kind:'begin-stream-options';mediaType:string;videoId:string;alternatives?:VideoRoute[]} | {kind:'poll-stream-options'|'cancel-stream-options';queryId:number} | {kind:'retry-stream-options';sourceId:number;mediaType:string;videoId:string} | {kind:'prepare-media';reviewId:number;optionIndex:number;startMs:number};
-type SimklAction={kind:'simkl-status'}|{kind:'simkl-pin-start';clientId:string}|{kind:'simkl-pin-poll'}|{kind:'simkl-pin-cancel'}|{kind:'simkl-disconnect'}|{kind:'simkl-list-set';mediaType:string;itemId:string;status:SimklListStatus}|{kind:'simkl-completion';mediaType:string;itemId:string;videoId:string;updatedAt:number}|{kind:'simkl-library'}|{kind:'simkl-library-review'}|{kind:'simkl-library-apply';reviewId:number}|{kind:'simkl-library-cancel';reviewId:number}|{kind:'simkl-title-state';mediaType:string;itemId:string};
+type SimklAction={kind:'simkl-status'}|{kind:'simkl-auto-enable';enabled:boolean}|{kind:'simkl-auto-clear-review'}|{kind:'simkl-pin-start';clientId:string}|{kind:'simkl-pin-poll'}|{kind:'simkl-pin-cancel'}|{kind:'simkl-disconnect'}|{kind:'simkl-list-set';mediaType:string;itemId:string;status:SimklListStatus}|{kind:'simkl-completion';mediaType:string;itemId:string;videoId:string;updatedAt:number}|{kind:'simkl-library'}|{kind:'simkl-library-review'}|{kind:'simkl-library-apply';reviewId:number}|{kind:'simkl-library-cancel';reviewId:number}|{kind:'simkl-title-state';mediaType:string;itemId:string};
 type MdblistAction={kind:'mdblist-status'}|{kind:'mdblist-connect';key:string}|{kind:'mdblist-disconnect'}|{kind:'mdblist-lists'}|{kind:'mdblist-page';listId:number;offset:number};
 export type WatchProgress={mediaType:string;itemId:string;videoId:string;title:string;episodeTitle:string|null;positionMs:number;durationMs:number;completed:boolean};
 export type WatchHistoryEntry={progress:WatchProgress;updatedAt:number;importedStremio?:boolean};
@@ -719,7 +719,7 @@ export async function refractWatchlist(profileId:number,mediaType:string,itemId:
   return row.result;
 }
 
-export type SimklStatus={connected:boolean;username:string|null;pin:{code:string;expiresIn:number;retryAfter:number}|null;retryAfter:number;error:string|null};
+export type SimklStatus={connected:boolean;username:string|null;pin:{code:string;expiresIn:number;retryAfter:number}|null;retryAfter:number;error:string|null;autoEnabled:boolean;autoPending:number;autoReview:number;autoAcknowledged:number;autoOverflow:boolean};
 function simklState(value:unknown):SimklStatus{
   const v=obj(value);
   const connected=bool(v.connected),username=v.username===null?null:str(v.username,256);
@@ -730,9 +730,11 @@ function simklState(value:unknown):SimklStatus{
     if(connected||!/^[a-z0-9]{5,12}$/i.test(code))return fail();
     pin={code,expiresIn:integer(row.expiresIn,1,1800),retryAfter:integer(row.retryAfter,0,86400)};
   }
-  return {connected,username,pin,retryAfter:integer(v.retryAfter,0,86400),error:v.error===null?null:str(v.error,64)};
+  return {connected,username,pin,retryAfter:integer(v.retryAfter,0,86400),error:v.error===null?null:str(v.error,64),autoEnabled:v.autoEnabled===undefined?false:bool(v.autoEnabled),autoPending:v.autoPending===undefined?0:integer(v.autoPending,0,64),autoReview:v.autoReview===undefined?0:integer(v.autoReview,0,64),autoAcknowledged:v.autoAcknowledged===undefined?0:integer(v.autoAcknowledged,0,64),autoOverflow:v.autoOverflow===undefined?false:bool(v.autoOverflow)};
 }
 export async function simklStatus(profileId:number){return simklState(await scoped(profileId,{kind:'simkl-status'}));}
+export async function simklAutoEnable(profileId:number,enabled:boolean){return simklState(await scoped(profileId,{kind:'simkl-auto-enable',enabled}));}
+export async function simklAutoClearReview(profileId:number){return simklState(await scoped(profileId,{kind:'simkl-auto-clear-review'}));}
 export async function simklPinStart(profileId:number,clientId:string){return simklState(await scoped(profileId,{kind:'simkl-pin-start',clientId}));}
 export async function simklPinPoll(profileId:number){return simklState(await scoped(profileId,{kind:'simkl-pin-poll'}));}
 export async function simklPinCancel(profileId:number){return simklState(await scoped(profileId,{kind:'simkl-pin-cancel'}));}

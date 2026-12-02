@@ -62,6 +62,8 @@ function feedback(reason: unknown) {
     case 'simkl-disconnected':return t`Connect SIMKL for this Watch profile first.`;
     case 'simkl-invalid-status':return t`That SIMKL status does not apply to this title.`;
     case 'simkl-rate':return t`SIMKL is limiting requests. Try again later.`;
+    case 'simkl-auto-pending':return t`This event is queued for automatic SIMKL tracking. Check Connections for its status.`;
+    case 'simkl-auto-review':return t`This event needs review in SIMKL Connections before another explicit send.`;
     case 'simkl-auth':return t`SIMKL authorization needs attention in Connections.`;
     case 'simkl-network':return t`SIMKL could not be reached. Local Watch history is unchanged.`;
     case 'refract-unmatched':return t`Refract could not match this exact title.`;
