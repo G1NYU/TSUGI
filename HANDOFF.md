@@ -1,4 +1,12 @@
 
+## 2026-12-02 — v0.1.6 candidate packaging verified; acceptance pending
+
+- [Run 46900884856](https://github.com/G1NYU/TSUGI/actions/runs/46900884856) at `2d2ee00e8cb269653649b6548fe7b63f76478373` completed successfully: web typecheck/lint, 561 web unit tests (47 files), 358 native core tests (20 ignored) and separate native media probe, production web/Windows builds, browser smoke, portable ZIP and current-user/all-users installer tests, upgrade/uninstall, exact artifact round trips.
+- Browser logs explicitly passed S19/S20 hub chooser, trailer cleanup and workspace artwork restoration, and S21/S22 Spotify export import, ordered provider matching and epoch-gated taskbar playback controls. Native taskbar command epoch/transport test passed. Physical Windows hover controls and live-provider behavior remain hands-on acceptance items.
+- Installer artifact `15617607076`, [download](https://github.com/G1NYU/TSUGI/actions/runs/46900884856/artifacts/15617607076), contains v0.1.6 setup EXE SHA-256 `a74e09bdd45553a62e435e8be2f3798caa1951b6e9bd2fae454633c8b89bb9a3` verified against the actual installation test and download. Portable artifact `15616729939`, [download](https://github.com/G1NYU/TSUGI/actions/runs/46900884856/artifacts/15616729939), internal ZIP SHA-256 `c6b34b23fd6683d2695d10e53f5e3651338f9c67816d46ec22b6fbc5fd77f447`. These are artifact contents' hashes, not outer Actions ZIP digests. Installer expiry Dec 16; portable expiry Dec 9.
+- No additional application changes, no rebuild, and no publication until maintainer explicitly accepts this exact candidate. Public v0.1.5 remains unchanged. This documentation-only checkpoint is excluded by the Windows build workflow's push path filter; the candidate's source remains the immutable commit above.
+
+
 ## 2026-12-02 — v0.1.6 packaging lint correction
 
 - Candidate `5f00af2fb507d5040c57bdaa5d2b961afa451d61`, [run 46894872227](https://github.com/G1NYU/TSUGI/actions/runs/46894872227): web typecheck and native Windows tests/build/staging passed; web lint blocked downstream browser and installer jobs. [Web job](https://github.com/G1NYU/TSUGI/actions/runs/46894872227/job/143508428516) identified two `lingui/no-expression-in-message` errors at the Spotify progress label in `packages/web/src/app/music/page.tsx:1456`.
