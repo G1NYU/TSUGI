@@ -304,7 +304,7 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
       onPrevious={previous?()=>openVersions(previous):undefined} onNext={next?()=>openVersions(next,false,true):undefined}/>}
     {shown&&nextItem&&<NextEpisodeCard next={nextItem} listed={false} image={null} heading={t`Next episode`} counting={counting} leftMs={leftMs} seconds={Math.max(1,Math.ceil(leftMs/1000))} countdown={countdown} autoplay={autoplay} onPlay={()=>{setDismissed(true);openVersions(next!,true);}} onHide={()=>setDismissed(true)}/>}
     {historyBusy&&<span className="sr-only" role="status"><Trans>Saving Watch progress…</Trans></span>}
-    <Drawer data-ui="dialog" data-name={dialog??'versions'} title={dialog==='subtitles'?t`Addon subtitles`:dialog==='episodes'?t`Episodes`:t`Versions`}
+    <Drawer onEscapeKeyDown={event=>{const picker=document.querySelector<HTMLButtonElement>('[data-ui="watch-player-versions"] [data-ui="stream-provider-trigger"][aria-expanded="true"]');if(picker){event.preventDefault();picker.click();picker.focus();}}} data-ui="dialog" data-name={dialog??'versions'} title={dialog==='subtitles'?t`Addon subtitles`:dialog==='episodes'?t`Episodes`:t`Versions`}
       open={dialog!==null} onOpenChange={open=>{if(!open&&!flight.current)showDialog(null);}}
       side="right" size={dialog==='versions'?'full':'md'} contentClass={dialog==='versions'?'tsugi-stream-player-drawer flex flex-col gap-3 overflow-y-auto p-4':'flex flex-col gap-3 overflow-y-auto p-4'}>
       {dialog==='versions'&&<div className="space-y-3" data-ui="watch-player-versions">

@@ -172,7 +172,7 @@ function StreamProviderPicker({value,onChange,options}:{value:string;onChange(va
   const [open,setOpen]=React.useState(false),[query,setQuery]=React.useState('');
   const root=React.useRef<HTMLDivElement>(null),trigger=React.useRef<HTMLButtonElement>(null),search=React.useRef<HTMLInputElement>(null);
   const popupId=React.useId();
-  const selected=options.find(option=>option.id===value)??options[0];
+  const selected=options.find(option=>option.id===value)??{id:'all',name:t`All sources`,count:0,logo:undefined};
   const matches=options.filter(option=>option.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   function close(restore=false){setOpen(false);setQuery('');if(restore)trigger.current?.focus();}
   React.useEffect(()=>{if(!open)return;search.current?.focus();const outside=(event:PointerEvent)=>{if(!root.current?.contains(event.target as Node)){setOpen(false);setQuery('');}};document.addEventListener('pointerdown',outside);return ()=>document.removeEventListener('pointerdown',outside);},[open]);

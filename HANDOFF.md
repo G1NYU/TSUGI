@@ -1,4 +1,12 @@
 
+## 2026-12-02 — S1–S12 targeted visual correction
+
+- Previous cumulative source 3a796ba passed [run 46844583408](https://github.com/G1NYU/TSUGI/actions/runs/46844583408), including package and installer. New maintainer screenshots supersede its stream selector and addon list visual acceptance.
+- Restored the approved `tsugi-stream-selector-preview.html` composition (304px rail, 30px episode title, 24px/500 result heading, compact original formatter and technical comparison columns). S1–S7: one searchable provider dropdown with logos and counts, resolution/HDR/release accents, unboxed layout and preference actions, image-only loaded technical badges with readable fallback, quieter pack controls and separators. Original provider text, source IDs, review indices, selection and playback unchanged. Both selector entry points share this implementation.
+- S8–S10: stationary Home landscape shelves from the first frame; Next episodes artwork top and dimensions fixed; installed addons grouped with a quiet inset separator, compact accessible ordering/removal controls. S11–S12: exact Refract press-kit and upstream Nuvio PNG blobs copied and verified by Git object SHA; attributions recorded. No generated substitutes or external logo fetches.
+- Unslop by @heydamir, CC BY 4.0; approved HTML remains the composition authority. Browser assertions updated for actual interactions, image-only badges, local artwork decode, drawer Escape and shelf alignment. Runtime acceptance of the changed source pending fresh CI. App-wide Unslop sweep is a separate next phase, not claimed complete.
+
+
 ## 2026-12-02 — R5 retry after rendered Music acceptance audit
 
 - [Run 46838763198](https://github.com/G1NYU/TSUGI/actions/runs/46838763198) at 18d5562: media-tools, Windows x64 release compilation, 354 native tests (20 ignored), separate native media fixture, web typecheck/lint/production build and all 555 web unit tests passed. Watch in-player selector passed real browser geometry: x=100, y=0, 1500x900 in a 1600x900 viewport, zero top margin; exact stream filters, multiline formatter, profile-local customization and keyboard playback tests passed. No installer/portable package from this failed run.
