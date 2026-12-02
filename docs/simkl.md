@@ -10,3 +10,7 @@ Use Watch settings → Connections → SIMKL. Create your own client ID in [SIMK
 
 ## Acceptance
 Native PIN parsing, expiry/replacement, bounded polling, exact account verification, no secret display, transactional profile persistence and profile-switch revocation; synthetic browser fixture added for authorization, cancellation, cooldown, profile switching, and credential non-persistence; execution and real registered account verification outstanding. R2b/R3/R4/R5 remain open. No selector code changed. The selector design proposal is an explicit gate before R4.
+
+## R2b.1 — Explicit list status
+
+A connected profile can move a supported title through SIMKL watchlist statuses from title details, with an explicit confirmation. Native `simkl-list-set` accepts one exact IMDb or typed TMDB identity for conventional movies/series, or an exact anime-catalog ID for anime. Movies exclude Watching and On Hold. The fixed `/sync/add-to-list` request carries one per-item `to` value. Validate both result arrays, the echoed ID and actual returned status (including provider-adjusted status); no guessed titles, history writes, token exposure, or local history changes. Rate-limit backoff is retained; no automatic retry. [Provider contract](https://api.simkl.org/api-reference/simkl/add-to-list). Native fixture and integrated browser confirmation/identity assertions included. Real-account and cumulative CI execution pending. R2b.2 remains: reviewed inbound library/episode baseline plus activities-checked deltas, and opt-in exact episode delivery.

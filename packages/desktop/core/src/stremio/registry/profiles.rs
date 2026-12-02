@@ -80,7 +80,7 @@ fn name_valid(name: &str) -> bool {
 }
 fn source_action(action: &Action) -> bool {
     matches!(action,Action::List|Action::Review{..}|Action::Install{..}|Action::CancelReview{..}|
-        Action::SetEnabled{..}|Action::Move{..}|Action::Remove{..}|Action::Catalog{..}|Action::Metadata{..}|Action::ItemOptions{..}|Action::AllStreamOptions{..}|Action::BeginStreamOptions{..}|Action::PollStreamOptions{..}|Action::CancelStreamOptions{..}|Action::RetryStreamOptions{..}|Action::PrepareMedia{..}|Action::MalAnimeList|Action::MalAnimeImport{..}|Action::MalAnimeRemove{..}|Action::MalAnimeMatch{..}|Action::MalAnimeUnmatch{..}|Action::WatchCollections|Action::WatchHistory|Action::WatchCollectionSet{..}|Action::WatchRecord{..}|Action::WatchComplete{..}|Action::WatchRemove{..}|Action::RefractStatus|Action::RefractServerStatus{..}|Action::RefractServerLink{..}|Action::RefractServerRecord{..}|Action::RefractConnect{..}|Action::RefractThreshold{..}|Action::RefractEnable{..}|Action::RefractDisconnect{..}|Action::RefractSync|Action::RefractWatchlist{..}|Action::WatchSetupStatus|Action::TmdbConnect{..}|Action::TmdbDisconnect|Action::PosterPatternStatus|Action::PosterPatternSave{..}|Action::SimklStatus|Action::SimklPinStart{..}|Action::SimklPinPoll|Action::SimklPinCancel|Action::SimklDisconnect|Action::MdblistStatus|Action::MdblistConnect{..}|Action::MdblistDisconnect|Action::MdblistLists|Action::MdblistPage{..}|
+        Action::SetEnabled{..}|Action::Move{..}|Action::Remove{..}|Action::Catalog{..}|Action::Metadata{..}|Action::ItemOptions{..}|Action::AllStreamOptions{..}|Action::BeginStreamOptions{..}|Action::PollStreamOptions{..}|Action::CancelStreamOptions{..}|Action::RetryStreamOptions{..}|Action::PrepareMedia{..}|Action::MalAnimeList|Action::MalAnimeImport{..}|Action::MalAnimeRemove{..}|Action::MalAnimeMatch{..}|Action::MalAnimeUnmatch{..}|Action::WatchCollections|Action::WatchHistory|Action::WatchCollectionSet{..}|Action::WatchRecord{..}|Action::WatchComplete{..}|Action::WatchRemove{..}|Action::RefractStatus|Action::RefractServerStatus{..}|Action::RefractServerLink{..}|Action::RefractServerRecord{..}|Action::RefractConnect{..}|Action::RefractThreshold{..}|Action::RefractEnable{..}|Action::RefractDisconnect{..}|Action::RefractSync|Action::RefractWatchlist{..}|Action::WatchSetupStatus|Action::TmdbConnect{..}|Action::TmdbDisconnect|Action::PosterPatternStatus|Action::PosterPatternSave{..}|Action::SimklStatus|Action::SimklPinStart{..}|Action::SimklPinPoll|Action::SimklPinCancel|Action::SimklDisconnect|Action::SimklListSet{..}|Action::MdblistStatus|Action::MdblistConnect{..}|Action::MdblistDisconnect|Action::MdblistLists|Action::MdblistPage{..}|
         Action::ImportConnect{..}|Action::ImportNuvioProfile{..}|Action::ImportReview{..}|Action::ImportApply{..}|Action::ImportRetry{..}|Action::ImportCancel{..})
 }
 pub(super) fn is_mutation(action: &Action) -> bool {
@@ -637,6 +637,9 @@ mod simkl_profile_tests {
         let other=restored.profiles.last().unwrap().id;
         restored.execute(Action::ProfileSwitch{profile_id:other}).unwrap();
         assert_eq!(restored.execute(scoped(1,Action::SimklStatus)),Err("profile-changed"));
+        let write=||Action::SimklListSet{media_type:"movie".into(),item_id:"tt123".into(),status:"plantowatch".into()};
+        assert_eq!(restored.execute(scoped(1,write())),Err("profile-changed"));
+        assert_eq!(restored.execute(scoped(other,write())),Err("simkl-disconnected"));
         assert_eq!(restored.execute(scoped(other,Action::SimklStatus)).unwrap()["connected"],false);
         restored.execute(Action::ProfileSwitch{profile_id:1}).unwrap();
         assert!(is_mutation(&scoped(1,Action::SimklDisconnect)));

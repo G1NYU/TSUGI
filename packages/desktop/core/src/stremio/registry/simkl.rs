@@ -74,18 +74,22 @@ fn request(client_id:&str,token:Option<&str>,pin:Option<&str>)->std::result::Res
         (None,None)=>"oauth/pin".to_owned(),
         _=>return Err(Failure::new("simkl-request")),
     };
+    api_request(client_id,token,&path,token.map(|_|"{}"))
+}
+// Every path and body comes from the fixed operations below, never a renderer URL.
+fn api_request(client_id:&str,token:Option<&str>,path:&str,body:Option<&str>)->std::result::Result<Value,Failure>{
     let mut url=Url::parse(&format!("{API}{path}")).map_err(|_|Failure::new("simkl-request"))?;
     url.query_pairs_mut().append_pair("client_id",client_id).append_pair("app-name","tsugi").append_pair("app-version",VERSION);
     let agent:ureq::Agent=ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(8)))
         .max_redirects(0).http_status_as_error(false).build().into();
-    let response=if let Some(token)=token{
+    let response=if let (Some(token),Some(body))=(token,body){
         let bearer=format!("Bearer {token}");
         agent.post(url.as_str()).header("User-Agent","TSUGI/0.1.5")
             .header("Accept","application/json").header("Authorization",bearer.as_str())
-            .header("Content-Type","application/json").send("{}")
-    }else{
+            .header("Content-Type","application/json").send(body)
+    }else if token.is_none()&&body.is_none(){
         agent.get(url.as_str()).header("User-Agent","TSUGI/0.1.5").header("Accept","application/json").call()
-    }.map_err(|_|Failure::new("simkl-network"))?;
+    }else{return Err(Failure::new("simkl-request"));}.map_err(|_|Failure::new("simkl-network"))?;
     match response.status().as_u16(){
         200..=299=>{},
         401|403|412=>return Err(Failure::new("simkl-auth")),
@@ -98,6 +102,61 @@ fn request(client_id:&str,token:Option<&str>,pin:Option<&str>)->std::result::Res
     let bytes=read_bounded(response.into_body().into_reader(),LIMIT).map_err(|_|Failure::new("simkl-response"))?;
     serde_json::from_slice(&bytes).map_err(|_|Failure::new("simkl-response"))
 }
+// An explicit list move is not a playback event. Only one exact external ID
+// is accepted, without text/year fallback or competing aliases.
+#[derive(Debug)]
+struct ListIdentity{
+    bucket:&'static str,key:&'static str,value:String,
+}
+fn numeric_id(value:&str)->bool{
+    !value.is_empty()&&value.len()<=10&&!value.starts_with('0')&&value.bytes().all(|b|b.is_ascii_digit())
+}
+fn list_identity(media:&str,id:&str)->Result<ListIdentity>{
+    let anime=matches!(media,"anime"|"anime.movie"|"anime.series");
+    let (bucket,key,value)=if anime{
+        let (key,value)=id.split_once(':').ok_or("simkl-invalid-title")?;
+        if !matches!(key,"mal"|"anilist"|"kitsu"|"anidb")||!numeric_id(value){return Err("simkl-invalid-title");}
+        let key=match key{"mal"=>"mal","anilist"=>"anilist","kitsu"=>"kitsu",_=>"anidb"};
+        ("shows",key,value)
+    }else{
+        let bucket=match media{"movie"=>"movies","series"=>"shows",_=>return Err("simkl-invalid-title")};
+        if let Some(digits)=id.strip_prefix("tt"){
+            if digits.is_empty()||digits.len()>12||!digits.bytes().all(|b|b.is_ascii_digit())||!digits.bytes().any(|b|b!=b'0'){return Err("simkl-invalid-title");}
+            (bucket,"imdb",id)
+        }else{
+            let prefix=if bucket=="movies"{"tmdb:movie:"}else{"tmdb:tv:"};
+            let value=id.strip_prefix(prefix).filter(|v|numeric_id(v)).ok_or("simkl-invalid-title")?;
+            (bucket,"tmdb",value)
+        }
+    };
+    Ok(ListIdentity{bucket,key,value:value.into()})
+}
+fn valid_list_status(bucket:&str,status:&str)->bool{
+    matches!(status,"plantowatch"|"completed"|"dropped")||(bucket=="shows"&&matches!(status,"watching"|"hold"))
+}
+fn list_body(identity:&ListIdentity,status:&str)->Result<Value>{
+    if !valid_list_status(identity.bucket,status){return Err("simkl-invalid-status");}
+    Ok(json!({(identity.bucket):[{"to":status,"ids":{(identity.key):identity.value}}]}))
+}
+fn id_matches(value:&Value,expected:&str)->bool{
+    value.as_str().is_some_and(|s|s==expected)||value.as_u64().is_some_and(|n|n.to_string()==expected)
+}
+fn list_receipt(identity:&ListIdentity,data:&Value)->Result<Value>{
+    let missing=&data["not_found"];
+    for bucket in ["movies","shows"]{
+        let rows=missing[bucket].as_array().ok_or("simkl-response")?;
+        if !rows.is_empty(){return Err("simkl-unmatched");}
+    }
+    let other=if identity.bucket=="movies"{"shows"}else{"movies"};
+    let rows=data["added"][identity.bucket].as_array().ok_or("simkl-response")?;
+    if rows.len()!=1||!data["added"][other].as_array().is_some_and(|r|r.is_empty()){return Err("simkl-response");}
+    let row=&rows[0];
+    let expected_type=if identity.bucket=="movies"{"movie"}else{"show"};
+    if row["type"]!=expected_type||!id_matches(&row["ids"][identity.key],&identity.value){return Err("simkl-response");}
+    let status=row["to"].as_str().filter(|s|valid_list_status(identity.bucket,s)).ok_or("simkl-response")?;
+    Ok(json!({"status":status}))
+}
+
 fn seconds_left(deadline:Instant,now:Instant)->u64{
     let remaining=deadline.saturating_duration_since(now);
     remaining.as_secs()+u64::from(remaining.subsec_nanos()!=0)
@@ -145,6 +204,21 @@ impl Connection{
             Err(error)=>Ok(self.failed(error)),
         }
     }
+    pub(super) fn set_list(&mut self,media:&str,id:&str,status:&str)->Result<Value>{
+        let identity=list_identity(media,id)?;
+        let body=list_body(&identity,status)?.to_string();
+        let saved=self.saved.as_ref().ok_or("simkl-disconnected")?;
+        if self.retry.is_some_and(|at|at>Instant::now()){return Err("simkl-rate");}
+        match api_request(&saved.client_id,Some(&saved.token),"sync/add-to-list",Some(&body))
+            .and_then(|data|list_receipt(&identity,&data).map_err(Failure::new)){
+            Ok(receipt)=>{self.retry=None;self.error=None;Ok(receipt)}
+            Err(error)=>{
+                let code=error.code;
+                self.failed(error);
+                Err(code)
+            }
+        }
+    }
     pub(super) fn poll(&mut self)->Result<Value>{
         if self.saved.is_some(){return Ok(self.status());}
         let Some(pin)=self.pin.clone()else{return Err("simkl-expired");};
@@ -179,6 +253,25 @@ mod tests{
     use super::*;
     const CLIENT:&str="fixture-client-identifier";
     const TOKEN:&str="fixture-access-token-unique";
+    #[test]
+    fn exact_list_changes_require_matching_type_identity_and_receipt(){
+        let movie=list_identity("movie","tmdb:movie:27205").unwrap();
+        assert_eq!(list_body(&movie,"plantowatch").unwrap(),json!({"movies":[{"to":"plantowatch","ids":{"tmdb":"27205"}}]}));
+        assert!(list_body(&movie,"watching").is_err());
+        assert!(list_identity("movie","tmdb:tv:27205").is_err());
+        assert!(list_identity("series","tt0903747:1:2").is_err());
+        assert!(list_identity("anime","tt0903747").is_err());
+        let anime=list_identity("anime.movie","mal:38000").unwrap();
+        assert_eq!(list_body(&anime,"completed").unwrap(),json!({"shows":[{"to":"completed","ids":{"mal":"38000"}}]}));
+        let show=list_identity("series","tt0903747").unwrap();
+        let reply=json!({"added":{"movies":[],"shows":[{"to":"watching","type":"show","ids":{"simkl":123,"imdb":"tt0903747"}}]},"not_found":{"movies":[],"shows":[]}});
+        assert_eq!(list_receipt(&show,&reply).unwrap()["status"],"watching");
+        let mut wrong=reply.clone();wrong["added"]["shows"][0]["ids"]["imdb"]="tt123".into();
+        assert!(list_receipt(&show,&wrong).is_err());
+        let mut missing=reply;missing["not_found"]["shows"]=json!([{"ids":{"imdb":"tt0903747"}}]);
+        assert_eq!(list_receipt(&show,&missing),Err("simkl-unmatched"));
+        assert_eq!(Connection::default().set_list("series","tt0903747","hold"),Err("simkl-disconnected"));
+    }
     #[test]
     fn pin_is_bounded_and_authorization_starts_only_after_interval(){
         let now=Instant::now();

@@ -11,7 +11,7 @@ import { MalAnimeLibrary } from './mal-anime-library';
 import { WatchCatalogueBoard } from './watch-catalogue-board';
 import { WatchTitleContext } from './watch-title-context';
 import { RefractSettings, RefractWatchlist } from './refract-settings';
-import { SimklSettings } from './simkl-settings';
+import { SimklSettings, SimklTitleStatus } from './simkl-settings';
 import { appBridge } from '@/lib/hosts/shell/bridge';
 import { TsugiBrand } from '@/components/tsugi-brand';
 import { TsugiIcon } from '@/components/tsugi-icons';
@@ -1058,6 +1058,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
         </section>}
       {automatic&&<div className="tsugi-watch-detail-recovery"><button type="button" className="tsugi-watch-text-action" disabled={busy} onClick={searchTitleInAddons}><Trans>Search this title across addons</Trans></button>{desktopArea?.openServerSearch&&<button type="button" className="tsugi-watch-text-action" disabled={busy} onClick={()=>desktopArea.openServerSearch?.(title.name)}><Trans>Find on AIOStreams / media server</Trans></button>}</div>}
       {onPlay&&profileReady&&profileId!==undefined&&['movie','series'].includes(title.mediaType)&&<RefractWatchlist key={JSON.stringify([profileId,title.mediaType,title.id])} profileId={profileId} mediaType={title.mediaType} itemId={title.id} busy={busy||titleLoading} run={run}/>}
+      {onPlay&&appBridge()?.simkl===true&&profileReady&&profileId!==undefined&&<SimklTitleStatus key={JSON.stringify([profileId,title.mediaType,title.id])} profileId={profileId} mediaType={title.mediaType} itemId={title.id} busy={busy||titleLoading} run={run}/>}
       <details className="tsugi-watch-provider-details"><summary><Trans>Metadata sources</Trans></summary><div className="flex flex-wrap gap-2">{sources.filter(s=>s.enabled&&s.manifest.resources.includes('meta')).map(s=><button key={s.sourceId} type="button" className="tsugi-read-action" disabled={busy||titleLoading} onClick={()=>void readMetadata(title,s.sourceId)}><Trans>Details</Trans> · {s.manifest.name}</button>)}</div></details>
       </aside>
       </div>

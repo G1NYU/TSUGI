@@ -1,7 +1,7 @@
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
-import { AddonError,simklStatus,simklPinStart,simklPinPoll,simklPinCancel,simklDisconnect,type SimklStatus } from '@/lib/hosts/shell/stremio';
+import { AddonError,simklStatus,simklPinStart,simklPinPoll,simklPinCancel,simklDisconnect,simklSetListStatus,simklTitleSupported,simklListStatus,type SimklStatus,type SimklListStatus } from '@/lib/hosts/shell/stremio';
 
 function feedback(code:string){
   switch(code){
@@ -10,6 +10,9 @@ function feedback(code:string){
     case 'simkl-rate':return t`SIMKL is limiting requests. Wait before checking again.`;
     case 'simkl-network':return t`SIMKL could not be reached. Your local history is unchanged.`;
     case 'simkl-connected':return t`Disconnect the current account before connecting another.`;
+    case 'simkl-disconnected':return t`Connect SIMKL for this Watch profile first.`;
+    case 'simkl-invalid-title':case 'simkl-unmatched':return t`SIMKL could not match this exact title.`;
+    case 'simkl-invalid-status':return t`That status does not apply to this title.`;
     case 'profile-changed':return t`The active Watch profile changed. Open SIMKL again.`;
     case 'profile-store':case 'profile-store-limit':return t`Could not save this connection in the protected profile store.`;
     default:return t`SIMKL could not complete this request.`;
@@ -60,7 +63,7 @@ export function SimklSettings({profileId,busy,run}:Props){
     <a href="https://simkl.com/" target="_blank" rel="noreferrer"><Trans>SIMKL</Trans></a>
     {status?.connected?<div className="space-y-3">
       <p role="status"><Trans>Connected to SIMKL:</Trans> <strong className="break-words">{status.username}</strong></p>
-      <p><Trans>Your connection is protected by your Windows account. Watchlist and playback synchronization are not enabled in this authorization step.</Trans></p>
+      <p><Trans>Your connection is protected by your Windows account. Change SIMKL list status from a supported title. Automatic playback synchronization is not enabled yet.</Trans></p>
       {!confirm?<button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>setConfirm(true)}><Trans>Disconnect</Trans></button>:<div className="space-y-2">
         <p><Trans>Remove this local connection? Your SIMKL library and TSUGI history will not be deleted.</Trans></p>
         <div className="flex flex-wrap gap-2"><button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void perform(()=>simklDisconnect(profileId))}><Trans>Confirm disconnect</Trans></button>
@@ -88,4 +91,48 @@ export function SimklSettings({profileId,busy,run}:Props){
     </form>:<button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void perform(()=>simklStatus(profileId))}><Trans>Check connection</Trans></button>}
     {error&&<p role="alert">{error}</p>}
   </section>;
+}
+
+function listStatusLabel(value:SimklListStatus){
+  switch(value){
+    case 'plantowatch':return t`Plan to watch`;
+    case 'watching':return t`Watching`;
+    case 'hold':return t`On hold`;
+    case 'completed':return t`Completed`;
+    case 'dropped':return t`Dropped`;
+  }
+}
+/** Explicit status update, never a local playback-history mutation. The
+ * owning title keys the component by profile and exact identity. */
+export function SimklTitleStatus({profileId,busy,run,mediaType,itemId}:Props&{mediaType:string;itemId:string}){
+  const [connected,setConnected]=React.useState(false);
+  const [status,setStatus]=React.useState<SimklListStatus>('plantowatch');
+  const [confirm,setConfirm]=React.useState(false);
+  const [saved,setSaved]=React.useState<SimklListStatus|null>(null);
+  const [error,setError]=React.useState('');
+  const mounted=React.useRef(false);
+  const supported=simklTitleSupported(mediaType,itemId);
+  React.useEffect(()=>{
+    mounted.current=true;
+    if(supported)void simklStatus(profileId).then(value=>{if(mounted.current)setConnected(value.connected);}).catch(()=>{});
+    return()=>{mounted.current=false;};
+  },[profileId,supported]);
+  if(!connected||!supported)return null;
+  const choices:SimklListStatus[]=mediaType==='movie'?['plantowatch','completed','dropped']:['plantowatch','watching','hold','completed','dropped'];
+  function apply(){
+    if(busy||!confirm)return;
+    void run(async()=>{
+      setError('');setSaved(null);setConfirm(false);
+      try{const actual=await simklSetListStatus(profileId,mediaType,itemId,status);
+        if(mounted.current){setSaved(actual);setStatus(actual);}
+      }catch(reason){if(mounted.current)setError(feedback(reason instanceof AddonError?reason.code:'request'));}
+    });
+  }
+  return <details data-ui="watch-simkl-list" className="tsugi-watch-optional-action space-y-2">
+    <summary><Trans>SIMKL watchlist</Trans></summary>
+    <p><Trans>Set the remote list status for this title. Your local watch history is unchanged.</Trans></p>
+    <label className="block"><Trans>SIMKL list status</Trans><select aria-label={t`SIMKL list status`} className="tsugi-menu-select w-full" value={status} disabled={busy} onChange={event=>{const value=event.target.value;if(simklListStatus(value)){setStatus(value);setConfirm(false);setSaved(null);}}}>{choices.map(value=><option key={value} value={value}>{listStatusLabel(value)}</option>)}</select></label>
+    {confirm?<div className="space-y-2"><p><Trans>Change this title on your connected SIMKL account?</Trans></p><div className="flex flex-wrap gap-2"><button className="tsugi-read-action" type="button" disabled={busy} onClick={apply}><Trans>Confirm SIMKL status</Trans></button><button className="tsugi-read-action" type="button" disabled={busy} onClick={()=>setConfirm(false)}><Trans>Cancel</Trans></button></div></div>:<button className="tsugi-read-action" type="button" disabled={busy} onClick={()=>{setConfirm(true);setError('');}}><Trans>Apply SIMKL status</Trans></button>}
+    {saved&&<p role="status"><Trans>SIMKL saved:</Trans> {listStatusLabel(saved)}</p>}{error&&<p role="alert">{error}</p>}
+  </details>;
 }

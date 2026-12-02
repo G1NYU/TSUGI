@@ -159,6 +159,12 @@ export function installStremioFixture(initializeStartup=true){
         return reply(profile.simkl);
       }
       case 'simkl-pin-cancel':case 'simkl-disconnect':profile.simkl=emptySimkl();return reply(profile.simkl);
+      case 'simkl-list-set':{
+        if(!profile.simkl?.connected)return emit(null,'simkl-disconnected');
+        if(a.mediaType!=='movie'||a.itemId!=='tt123')return emit(null,'simkl-unmatched');
+        if(!['plantowatch','completed','dropped'].includes(a.status))return emit(null,'simkl-invalid-status');
+        return reply({status:a.status});
+      }
       case 'refract-status':return reply(profile.refract);
       case 'refract-connect':{
         if(a.key==='rfk_other_account'&&profile.refract.connected)return emit(null,'refract-account-changed');
@@ -2843,6 +2849,16 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await mdb.getByText('MDBList repeated a page. Pagination stopped.',{exact:true}).waitFor();
     await mdb.getByRole('button',{name:'MDBList fixture film',exact:true}).click();
     await watch.locator('[data-ui="watch-item-details"]').getByRole('heading',{name:'MDBList fixture film',exact:true}).waitFor();
+    const simklList=watch.locator('[data-ui="watch-simkl-list"]');
+    await simklList.getByText('SIMKL watchlist',{exact:true}).click();
+    const simklChoices=simklList.getByRole('combobox',{name:'SIMKL list status',exact:true});
+    assert.deepEqual(await simklChoices.locator('option').evaluateAll(rows=>rows.map(row=>row.value)),['plantowatch','completed','dropped']);
+    await simklChoices.selectOption('plantowatch');
+    await simklList.getByRole('button',{name:'Apply SIMKL status',exact:true}).click();
+    assert.equal(await firstLaunch.evaluate(()=>window.__stremioFixture.calls.filter(a=>a.action?.kind==='simkl-list-set').length),0);
+    await simklList.getByRole('button',{name:'Confirm SIMKL status',exact:true}).click();
+    await simklList.getByText('SIMKL saved: Plan to watch',{exact:true}).waitFor();
+    assert.deepEqual(await firstLaunch.evaluate(()=>window.__stremioFixture.calls.filter(a=>a.action?.kind==='simkl-list-set').map(a=>a.action)),[{kind:'simkl-list-set',mediaType:'movie',itemId:'tt123',status:'plantowatch'}]);
     const watchlist=watch.locator('[data-ui="watch-refract-watchlist"]');
     await watchlist.getByText('Refract watchlist',{exact:true}).click();
     await watchlist.getByRole('button',{name:'Add to Refract watchlist',exact:true}).click();
