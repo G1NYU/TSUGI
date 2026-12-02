@@ -8,6 +8,7 @@ mod resident_pipe {
 
     const CHUNK: usize = 16 * 1024;
     const NEXT_ATOM: &[u8] = b"\x00\x00\x00\x0cfreeNEXT";
+    const OPUS: &[u8] = include_bytes!("../tests/fixtures/progressive-tone.webm");
     const PIPE_FAILURE: &str = "Resident evaluation transfer failed.";
 
     struct Frame {
@@ -241,6 +242,54 @@ mod resident_pipe {
         assert_eq!(denied.step(&pipe), Err(PIPE_FAILURE));
         assert!(!denied.audio.ready() && !denied.audio.verified());
         pipe.expect_exit(false);
+    }
+
+    #[test]
+    #[ignore = "requires pinned Python library and libmpv research CI"]
+    fn real_resident_library_decodes_unknown_length_opus_before_eof() {
+        let library = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../vendor/x86_64/libmpv-2.dll").canonicalize().unwrap();
+        let _vulkan = unsafe { libloading::Library::new(library.with_file_name("vulkan").join("vulkan-1.dll")) }.unwrap();
+        let mut pipe = Pipe::start();
+        let started = Instant::now();
+        let mut selected = pipe.select(1, "opus");
+        selected.wait_ready(&pipe);
+        assert_eq!(selected.length, None, "no transport length before EOF");
+        assert_eq!(selected.audio.length(), None);
+        let ready_ms = started.elapsed().as_millis();
+        let source = Source::from_progressive(Arc::clone(&selected.audio));
+        let mpv = Session::prepare_decoder(&library).unwrap();
+        unsafe { music_stream::register(&mpv, &source).unwrap(); }
+        mpv.command(&["loadfile", "tsugi-audio://track", "replace"]).unwrap();
+        let position = || mpv.get_property("time-pos", Kind::Double).and_then(|v| v.as_f64());
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while Instant::now() < deadline {
+            mpv.wait_event(0.02, |_| false);
+            if position().is_some_and(|p| p > 0.05) { break; }
+        }
+        let advanced = position().is_some_and(|p| p > 0.05) && !selected.audio.verified();
+        pipe.release();
+        assert!(advanced, "Opus decoder must advance before provider releases remaining bytes");
+        println!("RESIDENT OPUS PIPE: spool ready {ready_ms} ms, decoder advance {} ms (fixture)", started.elapsed().as_millis());
+        selected.complete(&pipe);
+        assert_eq!(selected.length, Some(OPUS.len() as u64));
+        assert_eq!(selected.audio.length(), Some(OPUS.len() as u64));
+        let mut reconstructed = Vec::new();
+        while reconstructed.len() < OPUS.len() {
+            let (part, _) = selected.audio.read(reconstructed.len() as u64, FIRST).unwrap();
+            assert!(!part.is_empty());
+            reconstructed.extend_from_slice(&part);
+        }
+        assert_eq!(reconstructed, OPUS);
+        mpv.command(&["seek", "12", "absolute", "exact"]).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while Instant::now() < deadline {
+            mpv.wait_event(0.02, |_| false);
+            if position().is_some_and(|p| p >= 11.5) { break; }
+        }
+        assert!(position().is_some_and(|p| p >= 11.5));
+        drop(mpv);
+        pipe.quit();
     }
 
     #[test]

@@ -12,6 +12,7 @@ on:
       - 'packages/desktop/core/src/music_resolver.rs'
       - 'packages/desktop/core/src/music_stream.rs'
       - 'packages/desktop/core/tests/fixtures/progressive-tone.m4a'
+      - 'packages/desktop/core/tests/fixtures/progressive-tone.webm'
 
 permissions:
   contents: read

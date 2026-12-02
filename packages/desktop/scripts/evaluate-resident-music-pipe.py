@@ -16,8 +16,9 @@ MAX_MEDIA = 64 * 1024 * 1024
 CHUNK = 16 * 1024
 GATE_AT = 96 * 1024
 NEXT_ATOM = b"\x00\x00\x00\x0cfreeNEXT"
-COMMAND = re.compile(rb"([1-8]) (first|second|deny|short)\n\Z")
+COMMAND = re.compile(rb"([1-8]) (first|second|deny|short|opus)\n\Z")
 FIXTURE = Path(__file__).resolve().parents[1] / "core/tests/fixtures/progressive-tone.m4a"
+OPUS_FIXTURE = FIXTURE.with_suffix(".webm")
 
 
 def frame(pipe, kind, request, payload=b""):
@@ -56,17 +57,21 @@ class MediaSink:
         if status.get("status") not in ("downloading", "finished"):
             return
         length = status.get("total_bytes")
-        if (type(length) is not int or not 0 < length <= MAX_MEDIA
-                or status.get("downloaded_bytes") != self.count or not 0 < self.count <= length
+        if (status.get("downloaded_bytes") != self.count or not 0 < self.count <= MAX_MEDIA
                 or self.finished or not self.request):
             raise ValueError("Invalid upstream progress")
-        if self.length is None:
-            self.length = length
-            frame(self.pipe, b"L", self.request, struct.pack(">Q", length))
-        elif self.length != length:
-            raise ValueError("Changed media length")
+        # Unknown total is legal until the upstream downloader completes, just
+        # as in the existing native stdout transport. Never accept an estimate.
+        if length is not None:
+            if type(length) is not int or not self.count <= length <= MAX_MEDIA:
+                raise ValueError("Invalid media length")
+            if self.length is None:
+                self.length = length
+                frame(self.pipe, b"L", self.request, struct.pack(">Q", length))
+            elif self.length != length:
+                raise ValueError("Changed media length")
         if status["status"] == "finished":
-            if self.count != length:
+            if length is None or self.count != length:
                 raise ValueError("Incomplete transfer")
             self.finished = True
 
@@ -105,8 +110,9 @@ class QuietLogger:
 
 
 @contextlib.contextmanager
-def fixture_server(media):
-    tracks = {"/first.m4a": media, "/second.m4a": media + NEXT_ATOM, "/short.m4a": media}
+def fixture_server(media, opus):
+    tracks = {"/first.m4a": media, "/second.m4a": media + NEXT_ATOM,
+              "/short.m4a": media, "/opus.webm": opus}
     requests = {}
     lock = threading.Lock()
     gated = threading.Event()
@@ -135,9 +141,12 @@ def fixture_server(media):
             short = self.path == "/short.m4a" and count >= 1 and not head_only
             status = 200 if data is not None else 403 if self.path == "/deny.m4a" else 404
             self.send_response(status)
-            self.send_header("Content-Type", "audio/mp4" if data is not None else "text/plain")
-            self.send_header("Content-Length", str(len(data) if data is not None else 0))
-            if short:
+            unknown = self.path == "/opus.webm" and count >= 1 and not head_only
+            mime = "audio/webm" if self.path == "/opus.webm" else "audio/mp4"
+            self.send_header("Content-Type", mime if data is not None else "text/plain")
+            if not unknown:
+                self.send_header("Content-Length", str(len(data) if data is not None else 0))
+            if short or unknown:
                 self.send_header("Connection", "close")
                 self.close_connection = True
             self.end_headers()
@@ -146,7 +155,7 @@ def fixture_server(media):
             with contextlib.suppress(BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                 if short:
                     self.wfile.write(data[:GATE_AT])
-                elif self.path == "/first.m4a" and count >= 1:
+                elif self.path in ("/first.m4a", "/opus.webm") and count >= 1:
                     self.wfile.write(data[:GATE_AT])
                     self.wfile.flush()
                     gated.set()
@@ -188,6 +197,9 @@ def worker():
         media = FIXTURE.read_bytes()
         if not GATE_AT < len(media) <= MAX_MEDIA - len(NEXT_ATOM) or media[4:8] != b"ftyp":
             raise ValueError("Missing or invalid checked-in fixture")
+        opus = OPUS_FIXTURE.read_bytes()
+        if not GATE_AT < len(opus) <= MAX_MEDIA or not opus.startswith(b"\x1a\x45\xdf\xa3"):
+            raise ValueError("Missing or invalid checked-in Opus fixture")
         sink = MediaSink(pipe)
         with open(os.devnull, "w", encoding="utf-8") as quiet, contextlib.redirect_stderr(quiet), contextlib.redirect_stdout(MediaStdout(sink)):
             from yt_dlp import YoutubeDL, parse_options
@@ -204,7 +216,7 @@ def worker():
             options = parse_options(args).ydl_opts
             plugin_dirs.value = []
             options.update(logger=QuietLogger(), progress_hooks=[sink.hook])
-            with fixture_server(media) as port, YoutubeDL(options) as resolver:
+            with fixture_server(media, opus) as port, YoutubeDL(options) as resolver:
                 frame(pipe, b"R", 0, struct.pack(">H", port))
                 while True:
                     line = sys.stdin.buffer.readline(64)
@@ -216,7 +228,8 @@ def worker():
                         raise ValueError("Invalid selection")
                     sink.begin(sequence)
                     target = match[2].decode("ascii")
-                    resolver.extract_info(f"http://127.0.0.1:{port}/{target}.m4a", download=True)
+                    ext = "webm" if target == "opus" else "m4a"
+                    resolver.extract_info(f"http://127.0.0.1:{port}/{target}.{ext}", download=True)
                     sink.complete()
     except Exception:
         with contextlib.suppress(OSError):
@@ -248,8 +261,26 @@ def self_test():
         except ValueError:
             continue
         raise AssertionError("Invalid transfer accepted")
-    assert COMMAND.fullmatch(b"1 first\n") and not COMMAND.fullmatch(b"1 https://example.org\n")
-    print("PASS: framing, exact completion, oversized and changed-length rejection, closed target vocabulary")
+    pipe = io.BytesIO()
+    sink = MediaSink(pipe)
+    sink.begin(3)
+    sink.write(b"opus")
+    sink.hook({"status": "downloading", "downloaded_bytes": 4, "total_bytes": None})
+    assert sink.length is None
+    try:
+        sink.hook({"status": "finished", "downloaded_bytes": 4, "total_bytes": None})
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Unknown final length accepted")
+    sink.hook({"status": "finished", "downloaded_bytes": 4, "total_bytes": 4})
+    sink.complete()
+    expected = io.BytesIO()
+    for kind, data in [(b"B", b"opus"), (b"L", struct.pack(">Q", 4)), (b"D", struct.pack(">Q", 4))]:
+        frame(expected, kind, 3, data)
+    assert pipe.getvalue() == expected.getvalue()
+    assert COMMAND.fullmatch(b"1 opus\n") and not COMMAND.fullmatch(b"1 https://example.org\n")
+    print("PASS: framing, known/unknown length, exact completion, oversized and changed-length rejection, closed target vocabulary")
 
 
 if __name__ == "__main__":
