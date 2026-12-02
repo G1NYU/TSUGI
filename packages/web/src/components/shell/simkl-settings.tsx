@@ -93,7 +93,7 @@ export function SimklSettings({profileId,busy,run}:Props){
   </section>;
 }
 
-function listStatusLabel(value:SimklListStatus){
+export function simklStatusLabel(value:SimklListStatus){
   switch(value){
     case 'plantowatch':return t`Plan to watch`;
     case 'watching':return t`Watching`;
@@ -101,6 +101,9 @@ function listStatusLabel(value:SimklListStatus){
     case 'completed':return t`Completed`;
     case 'dropped':return t`Dropped`;
   }
+}
+export function simklStatusChoices(mediaType:string):SimklListStatus[]{
+  return mediaType==='movie'?['plantowatch','completed','dropped']:['plantowatch','watching','hold','completed','dropped'];
 }
 /** Explicit status update, never a local playback-history mutation. The
  * owning title keys the component by profile and exact identity. */
@@ -118,7 +121,7 @@ export function SimklTitleStatus({profileId,busy,run,mediaType,itemId}:Props&{me
     return()=>{mounted.current=false;};
   },[profileId,supported]);
   if(!connected||!supported)return null;
-  const choices:SimklListStatus[]=mediaType==='movie'?['plantowatch','completed','dropped']:['plantowatch','watching','hold','completed','dropped'];
+  const choices=simklStatusChoices(mediaType);
   function apply(){
     if(busy||!confirm)return;
     void run(async()=>{
@@ -131,8 +134,8 @@ export function SimklTitleStatus({profileId,busy,run,mediaType,itemId}:Props&{me
   return <details data-ui="watch-simkl-list" className="tsugi-watch-optional-action space-y-2">
     <summary><Trans>SIMKL watchlist</Trans></summary>
     <p><Trans>Set the remote list status for this title. Your local watch history is unchanged.</Trans></p>
-    <label className="block"><Trans>SIMKL list status</Trans><select aria-label={t`SIMKL list status`} className="tsugi-menu-select w-full" value={status} disabled={busy} onChange={event=>{const value=event.target.value;if(simklListStatus(value)){setStatus(value);setConfirm(false);setSaved(null);}}}>{choices.map(value=><option key={value} value={value}>{listStatusLabel(value)}</option>)}</select></label>
+    <label className="block"><Trans>SIMKL list status</Trans><select aria-label={t`SIMKL list status`} className="tsugi-menu-select w-full" value={status} disabled={busy} onChange={event=>{const value=event.target.value;if(simklListStatus(value)){setStatus(value);setConfirm(false);setSaved(null);}}}>{choices.map(value=><option key={value} value={value}>{simklStatusLabel(value)}</option>)}</select></label>
     {confirm?<div className="space-y-2"><p><Trans>Change this title on your connected SIMKL account?</Trans></p><div className="flex flex-wrap gap-2"><button className="tsugi-read-action" type="button" disabled={busy} onClick={apply}><Trans>Confirm SIMKL status</Trans></button><button className="tsugi-read-action" type="button" disabled={busy} onClick={()=>setConfirm(false)}><Trans>Cancel</Trans></button></div></div>:<button className="tsugi-read-action" type="button" disabled={busy} onClick={()=>{setConfirm(true);setError('');}}><Trans>Apply SIMKL status</Trans></button>}
-    {saved&&<p role="status"><Trans>SIMKL saved:</Trans> {listStatusLabel(saved)}</p>}{error&&<p role="alert">{error}</p>}
+    {saved&&<p role="status"><Trans>SIMKL saved:</Trans> {simklStatusLabel(saved)}</p>}{error&&<p role="alert">{error}</p>}
   </details>;
 }

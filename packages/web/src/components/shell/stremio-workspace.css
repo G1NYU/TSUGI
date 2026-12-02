@@ -353,6 +353,9 @@
  * provides collision-safe positioning even at the edges of a shelf. */
 .tsugi-watch-card-menu{z-index:1200;min-width:200px;max-width:min(320px,calc(100vw - 16px));background:var(--tsugi-surface);color:var(--tsugi-ink);border-color:var(--tsugi-line);border-radius:var(--tsugi-radius-control);font-family:var(--tsugi-font)}
 .tsugi-watch-card-menu-label{color:var(--tsugi-muted);overflow-wrap:anywhere}
+.tsugi-watch-card-menu{max-height:min(480px,calc(100vh - 72px));overflow:auto;overscroll-behavior:contain}
+.tsugi-watch-title-menu-trigger{min-width:44px;min-height:44px;justify-content:center}
+.tsugi-watch-title-actions .tsugi-watch-title-menu-trigger{padding-inline:12px}
 .tsugi-watch-card-menu [role='menuitem']:focus{background:color-mix(in srgb,var(--tsugi-accent) 14%,var(--tsugi-surface));color:var(--tsugi-ink)}
 
 .tsugi-watch-profile-picture{display:grid;gap:10px;min-width:0}

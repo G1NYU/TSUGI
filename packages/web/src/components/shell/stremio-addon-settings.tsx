@@ -11,7 +11,7 @@ import { MalAnimeLibrary } from './mal-anime-library';
 import { WatchCatalogueBoard } from './watch-catalogue-board';
 import { WatchTitleContext } from './watch-title-context';
 import { RefractSettings, RefractWatchlist } from './refract-settings';
-import { SimklSettings, SimklTitleStatus } from './simkl-settings';
+import { SimklSettings, SimklTitleStatus, simklStatusLabel, simklStatusChoices } from './simkl-settings';
 import { appBridge } from '@/lib/hosts/shell/bridge';
 import { TsugiBrand } from '@/components/tsugi-brand';
 import { TsugiIcon } from '@/components/tsugi-icons';
@@ -19,10 +19,10 @@ import { MovieGlyph, RailGlyph } from '@/components/movie-icons';
 import { FiArrowLeft, FiArrowRight, FiCheck } from 'react-icons/fi';
 import { MediaRow } from '@/components/media/media-row';
 import { Artwork, PosterCard } from '@/components/media/cards';
-import type { CardContextAction } from '@/components/media/card-context-menu';
+import { TitleActionMenu,type CardContextAction } from '@/components/media/card-context-menu';
 import { TsugiRail } from './tsugi-rail';
 import { rememberWatchArtwork } from '@/lib/hosts/shell/watch-artwork';
-import { listWatchCollections,setWatchCollection,loadPosterPattern,savePosterPattern,type WatchCollections,type WatchCollection,type WatchCollectionItem } from '@/lib/hosts/shell/stremio';
+import { listWatchCollections,setWatchCollection,loadPosterPattern,savePosterPattern,refractStatus,refractWatchlist,simklStatus,simklSetListStatus,simklTitleSupported,type WatchCollections,type WatchCollection,type WatchCollectionItem } from '@/lib/hosts/shell/stremio';
 import { createPortal } from 'react-dom';
 import { useDesktopArea, type WatchEntryPane } from '@/lib/desktop-area';
 import { settings, useSetting } from '@/lib/settings';
@@ -56,6 +56,14 @@ function feedback(reason: unknown) {
     case 'active-profile': return t`Switch to another profile before deleting this one.`;
     case 'mal-invalid': return t`The anime collection contains invalid data. No import was applied.`;
     case 'mal-limit': return t`The anime collection exceeds the local storage limit.`;
+    case 'simkl-invalid-title':case 'simkl-unmatched':return t`SIMKL could not match this exact title.`;
+    case 'simkl-disconnected':return t`Connect SIMKL for this Watch profile first.`;
+    case 'simkl-invalid-status':return t`That SIMKL status does not apply to this title.`;
+    case 'simkl-rate':return t`SIMKL is limiting requests. Try again later.`;
+    case 'simkl-auth':return t`SIMKL authorization needs attention in Connections.`;
+    case 'simkl-network':return t`SIMKL could not be reached. Local Watch history is unchanged.`;
+    case 'refract-unmatched':return t`Refract could not match this exact title.`;
+    case 'refract-disconnected':return t`Connect Refract for this Watch profile first.`;
     case 'account-auth': return t`The account service refused sign-in or access. Check your credentials and try again.`;
     case 'account-request': case 'account-response': return t`The account service returned an unsupported response. No addons were imported.`;
     case 'unsupported-resource': return t`This addon does not declare support for that title or video identity.`;
@@ -122,6 +130,18 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   const [page,setPage]=React.useState<CatalogPage|null>(null);
   const [collectionState,setCollectionState]=React.useState<{profileId:number;data:WatchCollections}|null>(null);
   const collections=collectionState?.profileId===profileId?collectionState?.data:undefined;
+  const [trackerConnections,setTrackerConnections]=React.useState<{profileId:number;pane:WatchPane;refract:boolean;simkl:boolean}|null>(null);
+  const directWatch=!!onPlay;
+  React.useEffect(()=>{
+    if(!entered||!directWatch||!profileReady||profileId===undefined||setupVerified!==profileId)return;
+    let live=true;
+    void Promise.all([
+      refractStatus(profileId).then(value=>value.connected,()=>false),
+      appBridge()?.simkl===true?simklStatus(profileId).then(value=>value.connected,()=>false):Promise.resolve(false)
+    ]).then(([refract,simkl])=>{if(live)setTrackerConnections({profileId,pane,refract,simkl});});
+    return()=>{live=false;};
+  },[entered,directWatch,profileReady,profileId,setupVerified,pane]);
+  const activeTrackers=trackerConnections?.profileId===profileId&&trackerConnections?.pane===pane?trackerConnections:null;
   React.useEffect(()=>{if(!entered||!onPlay||profileId===undefined||setupVerified!==profileId)return;let live=true;void listWatchCollections(profileId).then(data=>{if(live)setCollectionState({profileId,data});}).catch(()=>{});return ()=>{live=false;};},[entered,profileId,setupVerified,onPlay]);
   const [title,setTitle]=React.useState<CatalogPage['items'][number]|null>(null);
   const [details,setDetails]=React.useState<AddonMetadata|null>(null);
@@ -341,10 +361,27 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     });
   }
   function cardActions(item:WatchCollectionItem):CardContextAction[]{
-    return (['favorites','queue'] as const).map(collection=>{
+    const actions:CardContextAction[]=(['favorites','queue'] as const).map(collection=>{
       const saved=savedIn(collection,item);
       return {id:collection,selected:saved,label:collection==='favorites'?(saved?t`Remove from favorites`:t`Add to favorites`):(saved?t`Remove from queue`:t`Add to queue`),disabled:busy||!collections,run:()=>void toggleCollection(collection,{id:item.id,mediaType:item.mediaType,name:item.name,poster:item.poster,background:item.background})};
     });
+    if(profileId===undefined||!profileReady)return actions;
+    const id=profileId;
+    const refractSupported=['movie','series'].includes(item.mediaType)&&(/^(?:imdb:)?tt[0-9]{1,12}$/.test(item.id)||(item.mediaType==='movie'?/^tmdb:movie:[1-9][0-9]{0,9}$/:/^(?:tmdb:tv|tvdb):[1-9][0-9]{0,9}$/).test(item.id));
+    if(activeTrackers?.refract&&refractSupported)for(const add of [true,false]){
+      actions.push({id:add?'refract-add':'refract-remove',group:t`Refract`,label:add?t`Add to Refract watchlist`:t`Remove from Refract watchlist`,confirmLabel:add?undefined:t`Confirm Refract removal`,disabled:busy,run:()=>void run(async()=>{
+        const result=await refractWatchlist(id,item.mediaType,item.id,add);
+        if(mounted.current)setNotice(result==='queued'?t`Refract watchlist change queued.`:result==='protected'?t`Refract kept tracked library data unchanged.`:t`Refract watchlist updated.`);
+      })});
+    }
+    if(activeTrackers?.simkl&&simklTitleSupported(item.mediaType,item.id))for(const status of simklStatusChoices(item.mediaType)){
+      const label=simklStatusLabel(status);
+      actions.push({id:'simkl-'+status,group:t`SIMKL`,label,confirmLabel:t`Confirm SIMKL: ${label}`,disabled:busy,run:()=>void run(async()=>{
+        const actual=simklStatusLabel(await simklSetListStatus(id,item.mediaType,item.id,status));
+        if(mounted.current)setNotice(t`SIMKL saved: ${actual}`);
+      })});
+    }
+    return actions;
   }
   function contentPane(){return !!onPlay&&['home','discover','calendar','continue','anime','favorites','queue'].includes(pane);}
   async function launchStream(item:Title,video:string,metadata:AddonMetadata|null,picked:AddonOptions,index:number,startMs=0,episodeTitle:string|null=null){
@@ -989,11 +1026,12 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
               const item:WatchCollectionItem={id:title.id,mediaType:title.mediaType,name:details?.name??title.name,poster:cinema?.poster??details?.poster??title.poster,background:cinema?.background??details?.background??title.background};
               return <button key={collection} type="button" className="tsugi-read-action tsugi-watch-title-secondary" aria-pressed={saved} disabled={busy||titleLoading||!collections} onClick={()=>void toggleCollection(collection,item)}><MovieGlyph name={collection==='favorites'?'heart':'list'}/>{collection==='favorites'?(saved?t`Favorited`:t`Add to favorites`):(saved?t`In queue`:t`Add to queue`)}</button>;
             })}
+            {onPlay&&<TitleActionMenu key={JSON.stringify([profileId,title.mediaType,title.id])} title={details?.name??title.name} actions={cardActions(title)} disabled={busy||titleLoading}/>}
             <button type="button" className="tsugi-read-action tsugi-watch-title-secondary tsugi-watch-close-title" disabled={busy} onClick={closeTitle}><MovieGlyph name="back"/><Trans>Close title</Trans></button>
           </div>}
         </div>
       </div>
-      {!automatic&&<div className="flex justify-start"><button type="button" className="tsugi-read-action tsugi-watch-title-secondary tsugi-watch-close-title" disabled={busy} onClick={closeTitle}><MovieGlyph name="back"/><Trans>Close title</Trans></button></div>}
+      {!automatic&&<div className="flex flex-wrap items-center justify-start gap-2">{onPlay&&<TitleActionMenu key={JSON.stringify([profileId,title.mediaType,title.id])} title={details?.name??title.name} actions={cardActions(title)} disabled={busy||titleLoading}/>}<button type="button" className="tsugi-read-action tsugi-watch-title-secondary tsugi-watch-close-title" disabled={busy} onClick={closeTitle}><MovieGlyph name="back"/><Trans>Close title</Trans></button></div>}
       {resumeMatch?.episodeTitle&&<p>{resumeMatch.episodeTitle}</p>}
       {resumeMs>0&&<p><Trans>Saved playback position:</Trans> {watchTime(resumeMs)}</p>}
       {automatic&&<nav className="tsugi-watch-text-tabs tsugi-watch-detail-tabs" data-ui="watch-detail-tabs" aria-label={t`Title sections`}>
