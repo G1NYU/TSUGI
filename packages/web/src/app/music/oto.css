@@ -96,7 +96,7 @@
 :root[data-host='desktop'] .tsugi-oto .tsugi-discovery-note { padding:16px 18px; background:var(--tsugi-surface); border-radius:10px; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-music-charts { border:0; padding:6px 0 0; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-music-charts > div:last-child { gap:8px 14px; }
-:root[data-host='desktop'] .tsugi-oto .tsugi-music-chart-row { border:0; border-radius:9px; background:var(--tsugi-surface); padding:12px; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-chart-row { min-height:68px; border:0; border-radius:var(--tsugi-radius-control,8px); background:transparent; padding:12px; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-music-chart-row:hover { background:var(--tsugi-row-hover); }
 
 /* Search and collection rows keep every play/save/download action separate. */
@@ -111,14 +111,14 @@
 :root[data-host='desktop'] .tsugi-oto .tsugi-search-results-heading h2 { font-size:21px; font-weight:600; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-search-results-heading > span { color:var(--tsugi-muted); font-size:11px; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-search-track-list { display:grid; gap:4px; padding:0; }
-:root[data-host='desktop'] .tsugi-oto .tsugi-search-track-line { border:0; border-radius:9px; padding-right:9px; overflow:hidden; background:var(--tsugi-row); }
-:root[data-host='desktop'] .tsugi-oto .tsugi-search-track-line:nth-child(even) { background:var(--tsugi-row-alt); }
+:root[data-host='desktop'] .tsugi-oto .tsugi-search-track-line { border:0; border-radius:var(--tsugi-radius-control,8px); padding-inline-end:8px; overflow:visible; background:transparent; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-search-track-line:nth-child(even) { background:transparent; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-search-track-line:hover { background:var(--tsugi-row-hover); }
 :root[data-host='desktop'] .tsugi-oto .tsugi-search-track-line[data-active='true'] { background:var(--tsugi-row-active); }
-:root[data-host='desktop'] .tsugi-oto [data-ui='music-track-row'] { min-height:68px; padding:10px 14px; background:transparent; border:0; }
-:root[data-host='desktop'] .tsugi-oto [data-ui='music-track-row'] > img { width:46px; height:46px; border-radius:7px; }
-:root[data-host='desktop'] .tsugi-oto [data-ui='music-track-row'] .font-medium { font-size:13px; }
-:root[data-host='desktop'] .tsugi-oto [data-ui='music-track-row'] .text-xs { font-size:11px; margin-top:4px; }
+:root[data-host='desktop'] .tsugi-oto [data-ui='music-track-row'] { min-height:72px; gap:12px; padding:12px; background:transparent; border:0; }
+:root[data-host='desktop'] .tsugi-oto [data-ui='music-track-row'] > .oto-row-art { width:44px; height:44px; border-radius:var(--tsugi-radius-small,6px); }
+:root[data-host='desktop'] .tsugi-oto [data-ui='music-track-row'] .font-medium { font-size:14px; line-height:20px; font-weight:500; }
+:root[data-host='desktop'] .tsugi-oto [data-ui='music-track-row'] .text-xs { font-size:12px; line-height:16px; margin-top:4px; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-music-search-help { padding:68px 24px; border-radius:14px; min-height:300px; background:var(--tsugi-surface); }
 :root[data-host='desktop'] .tsugi-oto .tsugi-music-search-help > svg { color:var(--tsugi-accent); width:32px; height:32px; margin-bottom:18px; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-music-search-help h2 { font-size:27px; font-weight:600; }
@@ -586,7 +586,7 @@
 .tsugi-studio-queue .tsugi-queue-heading h2 { overflow-wrap:anywhere; }
 @media (max-width:480px) {
   :root[data-host='desktop'] .oto-player .tsugi-studio-queue .tsugi-queue-heading h2 { font-size:18px; }
-  :root[data-host='desktop'] .oto-player .tsugi-studio-queue .tsugi-queue-list .tsugi-queue-track { min-height:56px; padding:6px; gap:5px; }
+  :root[data-host='desktop'] .oto-player .tsugi-studio-queue .tsugi-queue-list .tsugi-queue-track { min-height:64px; padding:8px; gap:8px; }
 }
 
 /* A single listening dock shares the native player state; no provider/session changes. */
@@ -714,8 +714,8 @@
 }
 :root[data-host='desktop'] .tsugi-oto .tsugi-music-detail-hero h1 { font-size:clamp(28px,3vw,44px); line-height:1.13; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-music-detail-kicker { color:var(--tsugi-muted); text-transform:none; letter-spacing:0; font-size:12px; }
-:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-music-detail-track-grid { gap:0; }
-:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-music-detail-track { min-height:44px; border-radius:0; border-bottom:1px solid var(--tsugi-line); background:transparent; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-music-detail-track-grid { gap:4px; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-music-detail-track { min-height:60px; border-radius:var(--tsugi-radius-control,8px); border:0; background:transparent; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-music-detail-track:nth-child(even) { background:transparent; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-music-detail-track:hover { background:var(--tsugi-row-hover); }
 :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-remote-track-play { padding:4px 10px; gap:12px; grid-template-columns:22px minmax(0,1.3fr) minmax(0,.8fr) minmax(0,.9fr) 44px; }
@@ -723,7 +723,7 @@
 :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-hub-remote-columns > :last-child { display:none; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection :is(.tsugi-hub-remote-artist,.tsugi-hub-remote-album) { display:block; font-size:12px; color:var(--tsugi-muted); min-width:0; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-hub-remote-columns > :is(:nth-child(3),:nth-child(4)) { display:block; }
-.tsugi-oto .tsugi-remote-track-play .oto-row-art { width:34px; height:34px; border-radius:4px; }
+.tsugi-oto .tsugi-remote-track-play .oto-row-art { width:40px; height:40px; border-radius:var(--tsugi-radius-small,6px); }
 .tsugi-oto .tsugi-remote-track-play .tsugi-remote-artist-fallback { display:none; }
 .tsugi-oto .tsugi-collection-release-grid { display:grid; grid-template-columns:repeat(3,minmax(0,200px)); gap:16px; }
 .tsugi-oto .tsugi-remote-track-play .oto-track-identity { gap:12px; }
@@ -765,7 +765,7 @@
 
 /* Match provider collection density in the existing library rows. */
 :root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-collection-row .tsugi-collection-play { min-height:52px; padding-block:4px; }
-:root[data-host='desktop'] .tsugi-oto .tsugi-collection-play .oto-row-art { width:36px; height:36px; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-collection-play .oto-row-art { width:40px; height:40px; }
 
 /* Music navigation and listening workspace use the approved shared rail, with
    real saved collections instead of mock pins or another navigation shell. */
@@ -786,12 +786,12 @@
 :root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-library-shell { grid-template-columns:minmax(0,1fr); gap:24px; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-library-main { grid-column:1; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-library-sidebar { grid-column:1; order:2; background:transparent; padding:16px 0; border-top:1px solid var(--tsugi-line); border-radius:0; }
-:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-collection-row { background:transparent; border-radius:0; border-bottom:1px solid var(--tsugi-line); }
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-collection-row { background:transparent; border-radius:var(--tsugi-radius-control,8px); border:0; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-collection-row:nth-child(even) { background:transparent; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-collection-row:hover { background:var(--tsugi-row-hover); }
 :root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-collection-row[data-active='true'] { background:var(--tsugi-row-active); }
-:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-collection-row .tsugi-collection-play { min-height:44px; }
-:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-collection-tracks { gap:0; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-collection-row .tsugi-collection-play { min-height:64px; padding-block:8px; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-collection-tracks { gap:4px; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-library-detail-head > .tsugi-library-cover { width:144px; }
 @media(max-width:760px) {
   :root[data-host='desktop'] .tsugi-oto .oto-rail-collection-links { display:none; }
@@ -873,13 +873,13 @@
   background:color-mix(in srgb,var(--tsugi-canvas) 55%,transparent);
 }
 :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-music-detail-tracks { padding-top:0; border-top:0; }
-:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-music-detail-track { grid-template-columns:minmax(0,1fr) 62px; gap:12px; min-height:44px; padding:0 10px; }
-:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-remote-track-play { min-height:43px; padding:0; }
-:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-hub-remote-columns { height:36px; padding:0 84px 0 10px; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-music-detail-track { grid-template-columns:minmax(0,1fr) 62px; gap:12px; min-height:60px; padding:8px 12px; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-remote-track-play { min-height:44px; padding:0; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-hub-remote-columns { height:40px; padding:0 86px 0 12px; border:0; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-collection-queue-tools { gap:0; justify-content:flex-end; padding:0; }
-:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-collection-queue-tools > button { width:30px; height:32px; min-width:0; min-height:0; padding:0; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-collection-queue-tools > button { width:30px; height:36px; min-width:0; min-height:0; padding:0; }
 .tsugi-oto .tsugi-collection-queue-tools > button > svg { width:16px; height:16px; }
-.tsugi-oto .tsugi-remote-track-play .oto-track-identity { gap:10px; }
+.tsugi-oto .tsugi-remote-track-play .oto-track-identity { gap:12px; }
 .tsugi-oto .tsugi-remote-track-play .oto-track-identity .font-medium { font-size:13px; font-weight:500; }
 .tsugi-oto .tsugi-collection-release-grid > button { display:grid; gap:6px; border-radius:6px; padding:0; }
 .tsugi-oto .tsugi-collection-release-grid > button .tsugi-discovery-cover { border-radius:6px; box-shadow:none; margin-bottom:2px; }
@@ -951,7 +951,7 @@
   gap:8px;
 }
 :root[data-host='desktop'] .tsugi-oto .tsugi-listening-dock[data-mode='queue'] .tsugi-queue-list > li {
-  display:flex; flex-wrap:nowrap; align-items:center; gap:0; padding:8px 4px; min-height:48px;
+  display:flex; flex-wrap:nowrap; align-items:center; gap:4px; padding:8px 4px; min-height:60px;
   background:transparent; border-radius:5px;
 }
 :root[data-host='desktop'] .tsugi-oto .tsugi-listening-dock[data-mode='queue'] .tsugi-queue-list > li:is(:hover,:focus-within) {
@@ -961,26 +961,26 @@
   background:color-mix(in srgb,var(--tsugi-accent) 10%,transparent);
 }
 :root[data-host='desktop'] .tsugi-oto .tsugi-listening-dock[data-mode='queue'] .tsugi-queue-list > li > .tsugi-queue-track {
-  display:flex; flex:1 1 0; align-items:center; gap:10px; padding:0; min-height:36px;
+  display:flex; flex:1 1 0; align-items:center; gap:12px; padding:0; min-height:44px;
   width:auto; color:var(--tsugi-ink);
 }
 :root[data-host='desktop'] .tsugi-oto .tsugi-listening-dock[data-mode='queue'] .tsugi-queue-track .tsugi-queue-art {
-  width:36px; height:36px; border-radius:4px; flex:none;
+  width:40px; height:40px; border-radius:var(--tsugi-radius-small,6px); flex:none;
 }
 :root[data-host='desktop'] .tsugi-oto .tsugi-listening-dock[data-mode='queue'] .tsugi-queue-track > span.min-w-0 {
   min-width:0; flex:1; display:grid; gap:4px;
 }
 :root[data-host='desktop'] .tsugi-oto .tsugi-listening-dock[data-mode='queue'] .tsugi-queue-track strong {
-  font-size:12px; font-weight:500; line-height:1.2;
+  font-size:13px; font-weight:500; line-height:16px;
 }
 :root[data-host='desktop'] .tsugi-oto .tsugi-listening-dock[data-mode='queue'] .tsugi-queue-track small {
-  font-size:11px; line-height:1.2; color:var(--oto-reference-secondary);
+  font-size:12px; line-height:16px; color:var(--oto-reference-secondary);
 }
 :root[data-host='desktop'] .tsugi-oto .tsugi-listening-dock[data-mode='queue'] .tsugi-queue-controls {
   flex:none; gap:0; padding:0; margin:0;
 }
 :root[data-host='desktop'] .tsugi-oto .tsugi-listening-dock[data-mode='queue'] .tsugi-queue-controls button {
-  width:24px; height:32px; min-height:0;
+  width:24px; height:36px; min-height:0;
 }
 :root[data-host='desktop'] .tsugi-oto .tsugi-listening-dock[data-mode='queue'] .tsugi-queue-controls svg {
   width:14px; height:14px;
@@ -1015,4 +1015,86 @@
 @keyframes tsugi-music-panel-reveal {
   from { opacity:.84; }
   to { opacity:1; }
+}
+
+/* Music tracklist craft pass: maintainer-approved spacing exception to the
+   immutable HTML fixture. Unslop by @heydamir, CC BY 4.0.
+   Artwork is the visual moment; flat rows, restrained hairlines and one
+   active accent keep the listening workspace quiet in any user theme. */
+:root[data-host='desktop'] :is(.tsugi-oto,.oto-player,.oto-mini-player) {
+  --oto-track-divider:color-mix(in srgb,var(--tsugi-ink) 8%,transparent);
+  --oto-track-hover:color-mix(in srgb,var(--tsugi-ink) 5%,transparent);
+  --oto-track-current:color-mix(in srgb,var(--tsugi-accent) 10%,transparent);
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-music-detail-track-grid,
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-collection-tracks,
+:root[data-host='desktop'] .tsugi-oto .tsugi-search-track-list,
+:root[data-host='desktop'] :is(.tsugi-oto,.oto-player,.oto-mini-player) .tsugi-queue-list { gap:4px; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-music-detail-track,
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-collection-row,
+:root[data-host='desktop'] .tsugi-oto .tsugi-search-track-line,
+:root[data-host='desktop'] :is(.tsugi-oto,.oto-player,.oto-mini-player) .tsugi-queue-list > li {
+  position:relative; border:0; border-radius:var(--tsugi-radius-control,8px);
+  --oto-track-rule-start:68px;
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-music-detail-track { --oto-track-rule-start:98px; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-collection-row { --oto-track-rule-start:104px; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-listening-dock .tsugi-queue-list > li { --oto-track-rule-start:56px; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-music-detail-track:not(:last-child)::after,
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-collection-row:not(:last-child)::after,
+:root[data-host='desktop'] .tsugi-oto .tsugi-search-track-line:not(:last-child)::after,
+:root[data-host='desktop'] :is(.tsugi-oto,.oto-player,.oto-mini-player) .tsugi-queue-list > li:not(:last-child)::after {
+  content:''; position:absolute; inset-inline:var(--oto-track-rule-start) 12px;
+  inset-block-end:-2px; height:1px; background:var(--oto-track-divider); pointer-events:none;
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-music-detail-track:is(:hover,:focus-within),
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-collection-row:is(:hover,:focus-within),
+:root[data-host='desktop'] .tsugi-oto .tsugi-search-track-line:is(:hover,:focus-within),
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-chart-row:is(:hover,:focus-visible),
+:root[data-host='desktop'] :is(.tsugi-oto,.oto-player,.oto-mini-player) .tsugi-queue-list > li:is(:hover,:focus-within) {
+  background:var(--oto-track-hover);
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-music-detail-track[data-active='true'],
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-collection-row[data-active='true'],
+:root[data-host='desktop'] .tsugi-oto .tsugi-search-track-line[data-active='true'],
+:root[data-host='desktop'] :is(.tsugi-oto,.oto-player,.oto-mini-player) .tsugi-queue-list > li[data-current='true'] {
+  background:var(--oto-track-current);
+}
+:root[data-host='desktop'] :is(.tsugi-oto,.oto-player,.oto-mini-player) .tsugi-queue-list > li:not([data-current='true'],:hover,:focus-within) {
+  background:transparent;
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-chart-row:not(:hover,:focus-visible) { background:transparent; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-chart-grid { row-gap:8px; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-search-track-line > .tsugi-icon-action {
+  align-self:center; width:36px; height:36px; flex:none;
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-hub-remote-columns,
+:root[data-host='desktop'] .tsugi-oto .tsugi-collection-columns.tsugi-hub-columns {
+  position:relative; border:0; font-size:12px; line-height:16px; font-weight:500;
+  letter-spacing:normal; text-transform:none; color:var(--tsugi-muted);
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-hub-remote-columns::after,
+:root[data-host='desktop'] .tsugi-oto .tsugi-collection-columns.tsugi-hub-columns::after {
+  content:''; position:absolute; inset-inline:12px; inset-block-end:0;
+  height:1px; background:var(--oto-track-divider); pointer-events:none;
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-remote-track-play .oto-track-identity .font-medium,
+:root[data-host='desktop'] .tsugi-oto .tsugi-collection-title strong { font-size:14px; line-height:20px; font-weight:500; }
+:root[data-host='desktop'] .tsugi-oto :is(.tsugi-collection-title small,.tsugi-collection-album,.tsugi-hub-source,.tsugi-track-duration,.tsugi-remote-artist-fallback) { font-size:12px; line-height:16px; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-collection-title small { margin-top:4px; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-hub-remote-columns > :nth-child(5) { text-align:end; }
+:root[data-host='desktop'] :is(.tsugi-oto,.oto-player,.oto-mini-player) :is(.tsugi-remote-track-play,.tsugi-collection-play,[data-ui='music-track-row'],.tsugi-queue-track,.tsugi-music-chart-row):focus-visible {
+  outline:2px solid var(--tsugi-focus,var(--tsugi-accent)); outline-offset:-2px;
+}
+@container oto-collection (max-width:700px) {
+  :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-music-detail-track { --oto-track-rule-start:92px; }
+}
+@container oto-collection (max-width:400px) {
+  :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-music-detail-track { --oto-track-rule-start:52px; }
+  :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-remote-track-play .oto-row-art { width:32px; height:32px; }
+  :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-remote-track-play .oto-track-identity { gap:8px; }
+  :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-hub-remote-columns { padding-inline:12px 86px; }
+}
+@media(max-width:760px) {
+  :root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-collection-row { --oto-track-rule-start:60px; }
 }

@@ -125,6 +125,8 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     await music.getByRole('textbox', { name: 'Search music', exact: true }).fill('fixture');
     await music.locator('.tsugi-music-search form').getByRole('button', { name: 'Search', exact: true }).click();
     await music.locator('[data-ui="music-track-row"]').first().waitFor();
+    assert.ok(await music.locator('[data-ui="music-track-row"]').first().evaluate(row=>{const art=row.querySelector('.oto-row-art');return row.getBoundingClientRect().height>=71&&art?.getBoundingClientRect().width>=43;}),'search results reserve artwork and relaxed row spacing');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-tracklist-search.png'),animations:'disabled'});
     const audio = page.locator('[data-ui="tsugi-audio-engine"]');
     const expanded = music.getByRole('dialog', { name: 'Now playing', exact: true });
     const minimise = async () => { if (await expanded.isVisible()) await expanded.getByRole('button', { name: 'Minimise player', exact: true }).click(); };
@@ -299,6 +301,9 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     const library=music.locator('[data-ui="tsugi-library"]');
     await library.locator('input[aria-label="Open local audio"]').setInputFiles({name:'Queue local fixture.wav',mimeType:'audio/wav',buffer:wav});
     const localRow=library.locator('.tsugi-collection-row').filter({hasText:'Queue local fixture'});
+    await localRow.waitFor({state:'visible'});
+    assert.ok(await localRow.evaluate(row=>row.getBoundingClientRect().height>=63&&getComputedStyle(row).borderBottomWidth==='0px'),'local library uses the roomier flat track row');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-tracklist-local.png'),animations:'disabled'});
     await localRow.locator('.tsugi-collection-play').click({button:'right'});
     await page.getByRole('menuitem',{name:'Play next',exact:true}).click();
     assert.equal(await audio.getAttribute('data-audio-request'),finalRequest,'Play next preserves current remote session');

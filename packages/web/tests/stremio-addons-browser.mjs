@@ -1557,8 +1557,14 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await player.getByRole('button',{name:'Versions',exact:true}).click();
     const versions=page.locator('[data-ui="watch-player-versions"]');
     await versions.locator('[data-stream-source="104"]').getByRole('button',{name:'Retry provider',exact:true}).waitFor();
-    await page.waitForFunction(()=>{const box=document.querySelector('[data-ui="watch-player-versions"]')?.closest('.UI-Drawer__content')?.getBoundingClientRect();return !!box&&box.left>=-1&&box.right<=innerWidth+1&&Math.abs(box.top)<=1&&box.bottom<=innerHeight+1;},null,{timeout:10000});
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-stream-in-player.png'),animations:'disabled'});
+    const drawerGeometry=await versions.evaluate(node=>{
+      const drawer=node.closest('.UI-Drawer__content');if(!drawer)return null;
+      const r=drawer.getBoundingClientRect(),s=getComputedStyle(drawer);
+      return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:innerWidth,height:innerHeight,marginTop:s.marginTop,drawerHeight:s.height,paddingTop:s.paddingTop};
+    });
+    console.log('IN-PLAYER STREAM DRAWER',JSON.stringify(drawerGeometry));
+    assert.ok(drawerGeometry&&drawerGeometry.left>=-1&&drawerGeometry.right<=drawerGeometry.width+1&&Math.abs(drawerGeometry.top)<=1&&drawerGeometry.bottom<=drawerGeometry.height+1&&drawerGeometry.marginTop==='0px','in-player versions drawer owns the viewport with no inherited side-drawer margin: '+JSON.stringify(drawerGeometry));
     await versions.locator('[data-stream-source="104"]').getByRole('button',{name:'Retry provider',exact:true}).click();
     await versions.getByText('Recovered fixture',{exact:true}).waitFor();
     await versions.getByRole('combobox',{name:'Quality filter',exact:true}).selectOption('1080p');

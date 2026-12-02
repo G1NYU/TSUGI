@@ -674,7 +674,9 @@
 .tsugi-stream-badge-settings button{white-space:normal;max-width:100%}
 .tsugi-stream-badge-settings a{color:var(--tsugi-accent)}
 .tsugi-stream-selector :is(button,input,select,summary,a):focus-visible{outline:2px solid var(--tsugi-accent);outline-offset:2px}
-.tsugi-stream-player-drawer.UI-Drawer__content{box-sizing:border-box;inset-block:0;inset-inline-end:0;margin:0;width:min(100%,1500px);max-width:100%;height:100%;border-radius:0;padding-top:calc(var(--tsugi-window-strip,40px) + 16px);background:var(--tsugi-canvas);color:var(--tsugi-ink);font-family:var(--tsugi-font)}
+/* This full-height Versions route intentionally owns the native strip;
+   outrank the shared side-drawer window-control margin/height rules. */
+:root[data-host='desktop'] .tsugi-stream-player-drawer.UI-Drawer__content[data-ui='dialog'][data-side]{box-sizing:border-box;inset-block:0;inset-inline-start:auto;inset-inline-end:0;margin:0;width:min(100%,1500px);max-width:100%;height:100dvh;max-height:100dvh;border-radius:0;padding-block-start:calc(var(--tsugi-window-strip,40px) + 16px);background:var(--tsugi-canvas);color:var(--tsugi-ink);font-family:var(--tsugi-font)}
 .tsugi-stream-player-drawer .UI-Drawer__close{top:calc(var(--tsugi-window-strip,40px) + 12px)}
 @container tsugi-stream-results (max-width:880px){
   .tsugi-stream-selector .tsugi-addon-version-row[data-structured]{flex-wrap:wrap}

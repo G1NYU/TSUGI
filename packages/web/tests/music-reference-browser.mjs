@@ -209,13 +209,25 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
     const closeTo=(actual,expected,tolerance,label)=>{
       if(!Number.isFinite(actual)||!Number.isFinite(expected)||Math.abs(actual-expected)>tolerance)differences.push(label+': '+actual+' vs '+expected);
     };
+    async function checkTrackRhythm(list,rowSelector,minHeight,{artSelector,artSize,requireMany=true}={}){
+      const rows=await list.locator(rowSelector).evaluateAll((nodes,{artSelector})=>nodes.map((node,index)=>{
+        const rect=node.getBoundingClientRect(),next=nodes[index+1]?.getBoundingClientRect(),style=getComputedStyle(node),rule=getComputedStyle(node,'::after'),art=artSelector?node.querySelector(artSelector)?.getBoundingClientRect():null;
+        return {height:rect.height,gap:next?next.top-rect.bottom:null,rule:rule.content,ruleHeight:rule.height,ruleStart:parseFloat(rule.insetInlineStart),ruleEnd:parseFloat(rule.insetInlineEnd),rulePointer:rule.pointerEvents,position:style.position,border:style.borderBottomWidth,art:art?{width:art.width,height:art.height}:null};
+      }),{artSelector});
+      assert.ok(rows.length>=(requireMany?2:1),'populated tracklist is measured');
+      assert.ok(rows.every(row=>row.height>=minHeight-1&&row.border==='0px'&&(!artSize||row.art&&Math.abs(row.art.width-artSize)<=1&&Math.abs(row.art.height-artSize)<=1)),JSON.stringify(rows));
+      assert.ok(rows.slice(0,-1).every(row=>row.gap>=3.5&&row.rule!=='none'&&row.ruleHeight==='1px'&&row.ruleStart>=12&&row.ruleEnd>=8&&row.rulePointer==='none'&&row.position==='relative'),'track spacing and inset non-interactive separators: '+JSON.stringify(rows));
+      assert.equal(rows.at(-1).rule,'none','no trailing separator after final track');
+    }
     const checkBrowse=name=>{
       const {actual,approved}=metrics[name];
       closeTo(actual.shortcuts.width,approved.shortcuts.width,1,name+' title-strip shortcuts');
       closeTo(actual.rail.width,approved.rail.width,1,name+' sidebar');
       closeTo(actual.art.width,approved.art.width,1,name+' hero art');
       closeTo(actual.panel.width,approved.panel.width,1,name+' listening panel');
-      closeTo(actual.row.height,approved.row.height,2,name+' track row');
+      // Maintainer requested a roomier tracklist on 2026-12-02; the immutable
+      // HTML remains the reference for all other geometry and composition.
+      closeTo(actual.row.height,60,2,name+' refined track row');
       closeTo(actual.play.height,approved.play.height,1,name+' primary action');
       if(actual.play.radius!=='999px')differences.push(name+' pill radius: '+actual.play.radius);
     };
@@ -223,6 +235,7 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
     assert.equal(await dock.locator('.tsugi-dot-seeker').getAttribute('data-seek-motion'),'off','reference starts with the continuous seek line');
     await capture('artist-now',browseSelectors,approvedBrowse);
     checkBrowse('artist-now');
+    await checkTrackRhythm(collection.locator('.tsugi-music-detail-track-grid'),'.tsugi-music-detail-track',60,{artSelector:'.oto-row-art',artSize:40});
     const albumButton = collection.locator('.tsugi-collection-release-grid').getByRole('button',{name:fixture.albums[0].name,exact:false});
     await albumButton.click();
     await collection.getByRole('heading',{name:fixture.albums[0].name,exact:true}).waitFor();
@@ -238,6 +251,11 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
       await reference.evaluate(mode=>{state.browsePanel=mode;render()},mode.toLowerCase());
       await capture('album-'+mode.toLowerCase(),browseSelectors,approvedBrowse);
       checkBrowse('album-'+mode.toLowerCase());
+      await checkTrackRhythm(collection.locator('.tsugi-music-detail-track-grid'),'.tsugi-music-detail-track',60,{artSelector:'.oto-row-art',artSize:40});
+      if(mode==='Queue'){
+        const upcoming=dock.locator('.tsugi-queue-group').filter({has:dock.getByRole('heading',{name:'Up next',exact:true})}).locator('.tsugi-queue-list');
+        await checkTrackRhythm(upcoming,':scope > li',60,{artSelector:'.tsugi-queue-art',artSize:40});
+      }
       assert.equal(await audio.getAttribute('data-audio-request'),request,'browsing keeps the audio session');
     }
     await dock.getByRole('button',{name:'Now playing',exact:true}).click();

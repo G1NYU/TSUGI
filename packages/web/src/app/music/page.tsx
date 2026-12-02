@@ -1299,8 +1299,8 @@ export function MusicPage({
                   <button type="button" onClick={() => activeSource && void play(track, at, activeSource)}
                     data-ui="music-track-row" className="flex min-w-0 flex-1 items-center gap-4 px-4 py-3 text-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">
                     {track.artworkURL
-                      ? <MusicArtwork source={track.artworkURL} target={160} loading="lazy" className="size-12 shrink-0 rounded-lg object-cover" />
-                      : <BiDisc aria-hidden className="text-2xl text-violet-200" />}
+                      ? <MusicArtwork source={track.artworkURL} target={160} loading="lazy" className="oto-row-art" />
+                      : <span className="oto-row-art oto-row-placeholder"><BiDisc aria-hidden /></span>}
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">{track.title}</span>
                       <span className="block truncate text-xs text-[--muted]">

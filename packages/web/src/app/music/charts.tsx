@@ -47,7 +47,7 @@ export function MusicCharts({ onFind }: { onFind(recording: TrendingRecording): 
       {!loading && !error && !tracks.length && (
         <p className="text-sm text-white/50"><Trans>No chart entries are available right now.</Trans></p>
       )}
-      <div className="grid gap-x-7 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+      <div className="tsugi-music-chart-grid grid gap-x-7 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
         {tracks.slice(0, 15).map((item, index) => (
           <button key={item.key} type="button" onClick={() => onFind(item)}
             className="tsugi-music-chart-row group flex min-w-0 items-center gap-3 border-b border-white/[0.08] px-0 py-4 text-left transition-colors hover:bg-white/[0.03] focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/60">
