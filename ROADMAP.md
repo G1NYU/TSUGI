@@ -1,4 +1,11 @@
 
+## 2026-12-02 — R2b reviewed inbound synchronization
+
+- CI 46825491804: typecheck, lint, native Windows compilation/core tests, navigation/Music regression tests and standalone build passed. Browser smoke failed at the broad Refract watchlist locator (three matches); prior Watch, player, selector/formatter, profile and Anime cases had passed. Scope the regression to exactly one visible title panel and one visible control, rather than choosing an arbitrary match. Retest required.
+- R2b inbound candidate e177e19, dd7dbbb, 0438652 and this verification correction: native bounded SIMKL cache, initial review/apply/cancel, activity cursor and delta/removal reconciliation, searchable library, exact TV episode flags and cached list status. Native and browser fixtures added; no local history, resume, queue or favorites overwritten. No fabricated anime numbering, remote removals or background library polling. Open library title only by unique supplied alias.
+- Automatic opt-in completed-watch delivery still outstanding. R3a remaining provider identity audit and R4 explicit selector design decision remain open. R5 requires fresh full cumulative CI and actual portable ZIP/installer artifacts. No public release change. Local checkout/build is unavailable (GitHub DNS resolution, Rust toolchain absent); no claim of native/runtime execution of this candidate before CI.
+
+
 ## 2026-12-02 — R2b/R3/R3a cumulative implementation checkpoint
 
 - R1 verified on Windows packaging run 46819344160; the existing v0.1.5 test installer precedes SIMKL and is not the final R5 package.

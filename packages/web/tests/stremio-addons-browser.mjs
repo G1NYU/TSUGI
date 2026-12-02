@@ -169,7 +169,8 @@ export function installStremioFixture(initializeStartup=true){
         if(!profile.simkl?.connected)return emit(null,'simkl-disconnected');
         const library=profile.simklLibrary??emptySimklLibrary();
         if(library.ready)return reply({reviewId:null,library,changed:0,removed:0});
-        const review={reviewId:++f.sequence,library:simklFixtureLibrary(),changed:2,removed:0};
+        const review={reviewId:(profile.simklReviewSeq??0)+1,library:simklFixtureLibrary(),changed:2,removed:0};
+        profile.simklReviewSeq=review.reviewId;
         profile.simklReview=review;return reply(review);
       }
       case 'simkl-library-apply':

@@ -74,7 +74,17 @@ impl Snapshot{
         serde_json::to_vec(self).is_ok_and(|bytes|bytes.len()<=MAX_SNAPSHOT)
     }
     pub(super) fn summary(&self)->Value{
-        json!({"ready":true,"rows":self.rows.iter().map(Row::summary).collect::<Vec<_>>()})
+        let mut aliases:BTreeMap<(&str,&str),usize>=BTreeMap::new();
+        for row in &self.rows{
+            for alias in &row.aliases{*aliases.entry((row.bucket.as_str(),alias.as_str())).or_default()+=1;}
+        }
+        let rows=self.rows.iter().map(|row|{
+            let mut summary=row.summary();
+            let id=row.aliases.iter().find(|alias|aliases.get(&(row.bucket.as_str(),alias.as_str()))==Some(&1));
+            summary["itemId"]=json!(id);
+            summary
+        }).collect::<Vec<_>>();
+        json!({"ready":true,"rows":rows})
     }
     pub(super) fn changes(&self,previous:Option<&Self>)->(usize,usize){
         let before:BTreeMap<_,_>=previous.into_iter().flat_map(|s|s.rows.iter()).map(|r|(r.key(),r)).collect();
