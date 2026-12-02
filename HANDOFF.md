@@ -1,4 +1,11 @@
 
+## 2026-12-02 — R5 candidate: trailer settings accessibility correction
+
+- Run [46862224585](https://github.com/G1NYU/TSUGI/actions/runs/46862224585) at 221a90ac: native Windows tests, media validation, native compilation, FFmpeg tools, web typecheck/lint, 555 unit tests (47 files) and web build passed. Browser stopped at stremio-addons-browser.mjs:1334 locating the Autoplay delay combobox; package/installer skipped. No public release or usable combined package was generated.
+- Root cause in shared Select: its explicit aria-label defaults to the generic Select text, and extractBasicFieldProps removes disabled before passing props to Radix. Give the trailer delay its translated accessible name and forward disabled to Radix Select.Root (which disables the trigger). Keep the existing UI, storage and timing. Reference inspected: https://github.com/radix-ui/primitives/blob/main/packages/react/select/src/select.tsx — SelectTrigger derives disabled from root context. Regression retains the disabled/default/choice/persistence/timing/playback checks and additionally checks re-enabling the control.
+- Feature freeze still applies. Resume gated candidate packaging without publication. New browser/runtime and visual checks are pending; no passing claim until observed. Existing standalone native stage is not a distributable installer.
+
+
 ## 2026-12-02 — Core feature freeze and release acceptance
 
 - Maintainer considers the current core feature set sufficient. Finish the current test candidate and resolve its validation blockers; do not expand feature scope before publication.

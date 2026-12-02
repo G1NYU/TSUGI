@@ -242,7 +242,7 @@ function WatchTrailerCard() {
     <Switch label={t`Autoplay trailers in the title hero`}
       help={t`Start a muted trailer on an idle, visible title with enough space. Turn off to play trailers manually.`}
       side="right" value={enabled} onValueChange={setEnabled}/>
-    <Select label={t`Autoplay delay`} help={t`How long to stay on a title before its trailer starts.`}
+    <Select label={t`Autoplay delay`} aria-label={t`Autoplay delay`} help={t`How long to stay on a title before its trailer starts.`}
       options={WATCH_TRAILER_SECONDS.map(value=>({value:String(value),label:seconds(value)}))}
       value={String(delay)} onValueChange={value=>setDelay(Number(value))} disabled={!enabled}/>
   </SettingsCard>;

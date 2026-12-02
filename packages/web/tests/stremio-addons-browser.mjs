@@ -1334,8 +1334,10 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     assert.equal(await delaySelect.isDisabled(),true);
     assert.equal((await delaySelect.innerText()).trim(),'7 seconds');
     await autoplayToggle.click();
+    assert.equal(await delaySelect.isEnabled(),true,'enabling autoplay activates the delay control');
     await delaySelect.click();
     const delayOptions=page.getByRole('listbox').getByRole('option');
+    await delayOptions.first().waitFor();
     assert.deepEqual((await delayOptions.allTextContents()).map(text=>text.trim()),['3 seconds','5 seconds','7 seconds','10 seconds','15 seconds','20 seconds','30 seconds']);
     await page.getByRole('option',{name:'10 seconds',exact:true}).click();
     assert.equal((await delaySelect.innerText()).trim(),'10 seconds');
