@@ -925,7 +925,18 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-home-reference.png'),animations:'disabled'});
     const hubTabs=watch.locator('[data-ui="watch-hub-tabs"]');
     assert.equal(await hubTabs.getByRole('button',{name:'For you',exact:true}).getAttribute('aria-current'),'page');
-    assert.ok(await hubTabs.locator('button').evaluateAll(nodes=>nodes.every(node=>!['transparent','rgba(0, 0, 0, 0)'].includes(getComputedStyle(node).backgroundColor)&&getComputedStyle(node).borderRadius==='5px'&&['none','normal'].includes(getComputedStyle(node,'::after').content))),'hub tabs use filled compact selections, not underlines');
+    await page.mouse.move(0,0);
+    const hubTabStyles=await hubTabs.locator('button').evaluateAll(async nodes=>{
+      await new Promise(resolve=>requestAnimationFrame(resolve));
+      await Promise.all(nodes.flatMap(node=>node.getAnimations().filter(a=>a.playState==='running').map(a=>a.finished.catch(()=>{}))));
+      return nodes.map(node=>{
+        const probe=document.createElement('span');probe.style.color='var(--tsugi-accent)';node.append(probe);
+        const accent=getComputedStyle(probe).color;probe.remove();
+        const style=getComputedStyle(node);
+        return {label:node.textContent,current:node.getAttribute('aria-current')==='page',color:style.color,accent,background:style.backgroundColor,image:style.backgroundImage,shadow:style.boxShadow,border:style.borderBottomWidth,radius:style.borderRadius,after:getComputedStyle(node,'::after').content,height:node.getBoundingClientRect().height};
+      });
+    });
+    assert.ok(hubTabStyles.length>1&&hubTabStyles.filter(tab=>tab.current).length===1&&hubTabStyles.every(tab=>tab.background==='rgba(0, 0, 0, 0)'&&tab.image==='none'&&tab.shadow==='none'&&tab.border==='0px'&&tab.radius==='0px'&&['none','normal'].includes(tab.after)&&tab.height>=36&&(!tab.current||tab.color===tab.accent)),'hub tabs use the shared accent-only selection, without tiles or underlines: '+JSON.stringify(hubTabStyles));
     await board.locator('[data-ui="watch-continue-shelf"]').getByRole('button',{name:'View all',exact:true}).click();
     await watch.locator('[data-watch-pane="continue"]').waitFor();
     await cachedResume.waitFor();

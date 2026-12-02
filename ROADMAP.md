@@ -1,4 +1,11 @@
 
+## 2026-12-02 — U9 Phase 2 validation correction
+
+- Run [46854981184](https://github.com/G1NYU/TSUGI/actions/runs/46854981184) at 35c64e3 passed web typecheck, lint, unit regression and production compilation; browser failed at `stremio-addons-browser.mjs:928` because the previous assertion still demanded filled compact navigation. Source audit found the same stale selected-surface expectation in the Stories theme regression (wide, 900px and 440px). Existing unboxed Music source and Reader settings assertions remain compatible.
+- Update those two browser style checks to require real, nonempty tab groups, a unique current item, the saved theme accent on the current item, transparent backgrounds, no decorative images/shadows and 36px minimum height; Watch additionally checks no underline, border or rounded tile, and Stories checks inactive ink. Existing interaction, data, geometry and persistence assertions remain. No production CSS, component, dependency, workflow, credentials or public release changes. Unslop by @heydamir, CC BY 4.0; preserve the approved HTML and TSUGI theme/branding contract.
+- Next: require successful fresh cumulative browser and native checks, inspect post-change S1–S12 and U9 screenshots against the accepted references, correct confirmed deviations, verify feature-branch installer/portable bytes and manifests. Do not equate baseline audit with post-change visual acceptance or publish a public release. Local full clone/build remains blocked by GitHub DNS and unavailable pnpm/Rust.
+
+
 ## 2026-12-02 — App-wide Unslop second pass (U9)
 
 - Started after integrating S1–S12 at 7f9d424. Baseline: successful run 46844583408 / UI artifact 15586592008, 298 PNGs (292 rendered application states and six approved Music-reference comparisons). Contact-sheet sweep grouped Watch/Anime/server Movies, Music/transport/lyrics/queue, Reader/Books/Stories, Vault, shared launcher/onboarding/settings, alternate palettes and compact screens. Some captures intentionally show synthetic fallback art or empty states; those are not product defects. This is a baseline visual review plus source audit, not a claim that every post-change state has been manually exercised.

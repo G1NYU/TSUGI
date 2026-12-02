@@ -116,14 +116,20 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     const themeButtons=stories.locator('.tsugi-story-themes > button');
     const assertThemeSurfaces=async()=>{
       await page.mouse.move(0,0);
-      const themes=await themeButtons.evaluateAll(buttons=>buttons.map(button=>({
-        current:button.getAttribute('aria-current')==='page',
-        background:getComputedStyle(button).backgroundColor
-      })));
+      const themes=await themeButtons.evaluateAll(async buttons=>{
+        await new Promise(resolve=>requestAnimationFrame(resolve));
+        await Promise.all(buttons.flatMap(button=>button.getAnimations().filter(a=>a.playState==='running').map(a=>a.finished.catch(()=>{}))));
+        return buttons.map(button=>{
+          const probe=document.createElement('span');probe.style.color='var(--tsugi-accent)';button.append(probe);
+          const accent=getComputedStyle(probe).color;probe.remove();
+          const style=getComputedStyle(button);
+          return {current:button.getAttribute('aria-current')==='page',background:style.backgroundColor,image:style.backgroundImage,shadow:style.boxShadow,color:style.color,accent,height:button.getBoundingClientRect().height};
+        });
+      });
       assert.equal(themes.length,6);
       assert.equal(themes.filter(theme=>theme.current).length,1);
-      assert.ok(themes.filter(theme=>!theme.current).every(theme=>theme.background==='rgba(0, 0, 0, 0)'),'inactive story themes must not inherit alternating row backgrounds');
-      assert.notEqual(themes.find(theme=>theme.current).background,'rgba(0, 0, 0, 0)','selected theme retains a visible surface');
+      assert.ok(themes.every(theme=>theme.background==='rgba(0, 0, 0, 0)'&&theme.image==='none'&&theme.shadow==='none'&&theme.height>=36),'Story themes use unboxed, accessible controls: '+JSON.stringify(themes));
+      assert.ok(themes.every(theme=>theme.current?theme.color===theme.accent:theme.color!==theme.accent),'only the selected story theme uses the theme accent: '+JSON.stringify(themes));
     };
     await assertThemeSurfaces();
     await countCards(discover,6);
