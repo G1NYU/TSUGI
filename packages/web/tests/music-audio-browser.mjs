@@ -97,7 +97,7 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
   try {
     await new Promise((resolve, reject) => { mediaServer.once('error', reject); mediaServer.listen(0, '127.0.0.1', resolve); });
     const mediaLoopback = 'http://127.0.0.1:' + mediaServer.address().port;
-    await page.addInitScript(installDesktopFixture);
+    await page.addInitScript({ content: '(' + installDesktopFixture.toString() + ')(); if (window.top === window) { const bridge = window.aiostreamsApp; bridge.musicFloating = true; bridge.musicTaskbar = true; const send = bridge.send.bind(bridge); bridge.send = message => { if (message.type === "music-taskbar-state") window.__readerFixture.taskbarState = message.state; send(message); }; }' });
     await page.addInitScript(inspectAudioGraphs);
     await page.route('**/*', async route => {
       const request = route.request(), url = new URL(request.url());
@@ -365,6 +365,43 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     await sourceSettings.getByRole('checkbox', { name: /Remember my music sources/ }).uncheck();
     await page.waitForFunction(() => localStorage.getItem('tsugi-music-queue-v1') === null);
     await sourceSettings.getByRole('button', { name: 'Close', exact: true }).click();
+    // Import actual Spotify account-export metadata using the Library file input.
+    // The test provider exposes only two music tracks; a podcast is skipped.
+    await music.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Local music',exact:true}).click();
+    const spotifyLibrary=music.locator('[data-ui="tsugi-library"]');
+    const song=(id,title)=>({track:{trackUri:'spotify:track:'+id,trackName:title,artistName:'Tsugi',albumName:'Fixture'}});
+    await spotifyLibrary.locator('input[aria-label="Import playlist"]').setInputFiles({
+      name:'Playlist1.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({playlists:[{name:'Spotify fixture',items:[
+        song('0123456789ABCDEFGHIJKL','CORS audio fixture'),{episode:{name:'Podcast'}},song('ABCDEFGHIJKL0123456789','Direct audio fixture')
+      ]}]}))
+    });
+    await spotifyLibrary.getByText('Imported 1 Spotify playlists. Skipped 1 unsupported entries.',{exact:false}).waitFor();
+    assert.deepEqual(await spotifyLibrary.locator('.tsugi-collection-row .tsugi-collection-title strong').allTextContents(),['CORS audio fixture','Direct audio fixture']);
+    assert.equal(await spotifyLibrary.getByRole('link',{name:'Open original track on Spotify'}).first().getAttribute('href'),'https://open.spotify.com/track/0123456789ABCDEFGHIJKL');
+    const beforeImportPlay=await audio.getAttribute('data-audio-request');
+    await spotifyLibrary.getByRole('button',{name:'Play all',exact:true}).click();
+    await page.waitForFunction(previous=>{
+      const media=document.querySelector('[data-ui="tsugi-audio-engine"]');
+      const state=window.__readerFixture.taskbarState;
+      return media&&media.dataset.audioRequest!==previous&&!media.paused&&media.currentTime>.1&&state&&!state.loading&&!state.paused&&state.next;
+    },beforeImportPlay);
+    const transportEpoch=await page.evaluate(()=>window.__readerFixture.taskbarState.epoch);
+    const importedRequest=await audio.getAttribute('data-audio-request');
+    await page.evaluate(epoch=>window.__readerFixture.emitMusicControl(epoch+1,'toggle'),transportEpoch);
+    assert.equal(await audio.evaluate(media=>media.paused),false,'stale thumbnail command cannot pause the current session');
+    await page.evaluate(epoch=>window.__readerFixture.emitMusicControl(epoch,'toggle'),transportEpoch);
+    await page.waitForFunction(()=>document.querySelector('[data-ui="tsugi-audio-engine"]')?.paused&&window.__readerFixture.taskbarState?.paused);
+    await page.evaluate(epoch=>window.__readerFixture.emitMusicControl(epoch,'toggle'),transportEpoch);
+    await page.waitForFunction(()=>!document.querySelector('[data-ui="tsugi-audio-engine"]')?.paused&&!window.__readerFixture.taskbarState?.paused);
+    assert.equal(await audio.getAttribute('data-audio-request'),importedRequest,'taskbar toggle preserves the audio session');
+    await page.evaluate(epoch=>window.__readerFixture.emitMusicControl(epoch,'next'),transportEpoch);
+    await page.waitForFunction(previous=>{
+      const media=document.querySelector('[data-ui="tsugi-audio-engine"]');
+      const state=window.__readerFixture.taskbarState;
+      return media&&media.dataset.audioRequest!==previous&&!media.paused&&media.currentTime>.1&&state&&!state.loading&&!state.next;
+    },importedRequest);
+    assert.equal(await music.locator('.tsugi-mini-title').textContent(),'Direct audio fixture');
+    console.log('PASS: Spotify export import, ordered provider matching, epoch-gated taskbar playback controls and next track.');
     assert.deepEqual(errors, []);
     console.log('PASS: real Eclipse CORS audio drives PCM waveform; same-URL replay, pause/seek, one direct fallback, rejected graph resume and Read continuity preserve playback.');
   } catch (error) {

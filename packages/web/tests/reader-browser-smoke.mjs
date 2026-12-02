@@ -95,6 +95,7 @@ try {
     });
     const emit = (message) => queueMicrotask(() => { for (const listener of listeners) listener(message); });
     state.emitLink = url => emit({ type: 'link', url });
+    state.emitMusicControl = (epoch, action) => emit({ type: 'music-floating-command', epoch, command: { action } });
     window.aiostreamsApp = {
       protocol: 2, version: 'fixture', platform: 'windows', reading: !new URLSearchParams(location.search).has('readerSetup'), readingSetup: true, backupStore: true, tsugiReleaseCheck: true, youtubeMusic: true, nativeMusicAudio: true, torbox: true, device: 'Fixture',
       subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },

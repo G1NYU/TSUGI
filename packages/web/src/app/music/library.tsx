@@ -3,7 +3,7 @@ import React from 'react';
 import { BrushMusicLibrary, BrushFolder, BrushHeart, BrushPlug, BrushCompass } from '@/components/tsugi-icons';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { FiFolderPlus } from 'react-icons/fi';
+import { FiExternalLink, FiFolderPlus } from 'react-icons/fi';
 import { MusicArtwork } from './music-artwork';
 import { BrushHeading } from '@/components/brush-heading';
 import type { RecentMusicPlay } from '@/lib/music/history';
@@ -192,7 +192,7 @@ export function MusicLibrary({
         <span className="tsugi-track-duration">{typeof track.duration === 'number' ? Math.floor(track.duration / 60) + ':' + String(Math.floor(track.duration % 60)).padStart(2, '0') : '—'}</span>
         <FiPlay aria-hidden className="tsugi-collection-play-icon" />
       </button></QueueTrackContext>
-      {spotify&&<a href={spotify} target="_blank" rel="noopener noreferrer" className="tsugi-icon-action" title={t`Open original track on Spotify`} aria-label={t`Open original track on Spotify`}><span aria-hidden>↗</span></a>}
+      {spotify&&<a href={spotify} target="_blank" rel="noopener noreferrer" className="tsugi-icon-action" title={t`Open original track on Spotify`} aria-label={t`Open original track on Spotify`}><FiExternalLink aria-hidden/></a>}
       {onQueueTrack&&<QueueTrackMenu disabled={disabled} onQueue={mode=>onQueueTrack(track,mode)}/>}
       {!removable&&localView&&track.id.startsWith('vault-audio:')&&onRemoveVaultAudio&&<button type="button" className="tsugi-icon-action" aria-label={t`Remove saved audio copy`} title={t`Remove saved audio copy`} disabled={activeTrackId===track.id||busy} onClick={()=>{setRemoveError(false);setRemoveAudio(track);}}><FiTrash2 aria-hidden/></button>}
       {removable && <button type="button" className="tsugi-icon-action" onClick={() => removeTrack(track)} aria-label={t`Remove track from playlist`}><FiTrash2 aria-hidden /></button>}
@@ -211,10 +211,10 @@ export function MusicLibrary({
         <button type="button" className="tsugi-collection-primary" onClick={()=>localInputRef.current?.click()}><FiFolderPlus aria-hidden/><Trans>Open local audio</Trans></button>
         <button type="button" className="tsugi-read-action" onClick={()=>inputRef.current?.click()} disabled={busy}><FiFilePlus aria-hidden/><Trans>Import playlist</Trans></button>
       </div>
-      <p className="text-xs text-[--tsugi-muted]"><Trans>Import TSUGI JSON, M3U or Spotify Playlist JSON from your account-data export. Music metadata only.</Trans></p>
       <input ref={localInputRef} type="file" multiple accept="audio/*,.mp3,.m4a,.flac,.wav,.ogg" aria-label={t`Open local audio`} className="sr-only" onChange={event=>{const files=Array.from(event.target.files??[]);event.target.value='';onImportLocal(files);}}/>
       <input ref={inputRef} type="file" className="sr-only" accept=".json,.m3u,.m3u8,application/json,audio/x-mpegurl" aria-label={t`Import playlist`} onChange={event=>void importFile(event)}/>
     </header>
+    <p className="text-xs text-[--tsugi-muted]"><Trans>Import TSUGI JSON, M3U or Spotify Playlist JSON from your account-data export. Music metadata only.</Trans></p>
     {error&&<p role="alert" className="text-sm text-amber-200">{error}</p>}{notice&&<p role="status" className="text-sm text-[--tsugi-muted]">{notice}</p>}
     <nav className="oto-library-tabs" aria-label={t`Music collection`}>{navItems.map(item=><button type="button" key={item.id} aria-current={selected===item.id?'page':undefined} onClick={()=>choose(item.id)}><item.icon aria-hidden/><span>{item.label}</span>{item.count!==undefined&&<small>{item.count}</small>}</button>)}</nav>
     <div className="tsugi-library-shell">
