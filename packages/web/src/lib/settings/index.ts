@@ -50,6 +50,7 @@ export type EpisodeLayout = (typeof EPISODE_LAYOUTS)[number];
 export const HERO_MODES = ['rotate', 'follow', 'corner'] as const;
 export type HeroMode = (typeof HERO_MODES)[number];
 export const HERO_SECONDS = [5, 7, 9, 12, 15, 20, 30] as const;
+export const WATCH_TRAILER_SECONDS = [3, 5, 7, 10, 15, 20, 30] as const;
 
 /** What a touch, or a mouse's hold, on the video does. */
 export const GESTURES = [
@@ -441,6 +442,7 @@ export const settings = {
     trailer,
     trailers: group(trailer),
     watchTitleTrailer: device<boolean>('tsugi-watch-title-trailer-autoplay-v1', false),
+    watchTitleTrailerSeconds: device<number>('tsugi-watch-title-trailer-seconds-v1', 7, WATCH_TRAILER_SECONDS),
     trailerSound: device<boolean>(
       'aiostreams-web-interface-trailer-sound',
       onTv

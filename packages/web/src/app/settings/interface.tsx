@@ -8,6 +8,7 @@ import { HIDDEN_LOCALES, LOCALES, localeName, systemLocale } from '@/lib/i18n';
 import {
   settings,
   useSetting,
+  WATCH_TRAILER_SECONDS,
   type DesktopNavigation,
   type RailNames,
   type RailShape,
@@ -20,6 +21,7 @@ import {
 } from '@/lib/settings';
 import { LocalWatchSettings, SettingsCard } from './_components/settings-card';
 import { startPages } from '@/lib/start-page';
+import { seconds } from './_components/common';
 
 function startPageName(page: StartPage): string {
   switch (page) {
@@ -235,10 +237,14 @@ function LanguageCard() {
 
 function WatchTrailerCard() {
   const [enabled, setEnabled] = useSetting(settings.interface.watchTitleTrailer);
+  const [delay, setDelay] = useSetting(settings.interface.watchTitleTrailerSeconds);
   return <SettingsCard name="watch-title-trailers" title={t`Trailers`} holds="device">
     <Switch label={t`Autoplay trailers in the title hero`}
-      help={t`Start a muted trailer after seven idle seconds on a visible title with enough space.`}
+      help={t`Start a muted trailer on an idle, visible title with enough space. Turn off to play trailers manually.`}
       side="right" value={enabled} onValueChange={setEnabled}/>
+    <Select label={t`Autoplay delay`} help={t`How long to stay on a title before its trailer starts.`}
+      options={WATCH_TRAILER_SECONDS.map(value=>({value:String(value),label:seconds(value)}))}
+      value={String(delay)} onValueChange={value=>setDelay(Number(value))} disabled={!enabled}/>
   </SettingsCard>;
 }
 

@@ -5,8 +5,7 @@ import { KnownTrailerPreview, useTrailerAutoplayAvailable, useTrailerContextRead
 import type { TmdbTrailer } from '@/lib/hosts/shell/stremio';
 import type { BaseItemDto } from '@/lib/jellyfin/types';
 import { currentHost } from '@/lib/hosts';
-
-const DELAY=7000;
+import { settings, useSetting } from '@/lib/settings';
 const INPUT_EVENTS=['pointerdown','keydown','wheel','touchstart','scroll'] as const;
 
 /** This is a separate preview, not a Watch playback grant or history entry. */
@@ -14,6 +13,7 @@ export function WatchTitleTrailer({title,itemId,trailers,active,automatic,manual
   title:string;itemId:string;trailers:TmdbTrailer[];active:boolean;automatic:boolean;manual:boolean;
   onManualClose:(unavailable?:boolean)=>void;
 }){
+  const [delay]=useSetting(settings.interface.watchTitleTrailerSeconds);
   const ready=useTrailerContextReady();
   const canAuto=useTrailerAutoplayAvailable(automatic);
   const hasResolver=!!currentHost().resolveYouTube;
@@ -55,14 +55,14 @@ export function WatchTitleTrailer({title,itemId,trailers,active,automatic,manual
         const rect=slot.getBoundingClientRect();
         if(slot.closest('[hidden],[inert]')||rect.width<320||rect.left<0||rect.right>innerWidth||rect.top<0||rect.bottom>innerHeight||document.querySelector('[role="menu"][data-state="open"],[role="dialog"][aria-modal="true"]'))return;
         setAttempted(true);setPlaying(true);
-      },DELAY);
+      },delay*1000);
     };
     const clear=()=>window.clearTimeout(timer);
     reset();
     INPUT_EVENTS.forEach(event=>window.addEventListener(event,reset,{capture:true,passive:true}));
     window.addEventListener('blur',clear);window.addEventListener('focus',reset);
     return()=>{clear();INPUT_EVENTS.forEach(event=>window.removeEventListener(event,reset,true));window.removeEventListener('blur',clear);window.removeEventListener('focus',reset);};
-  },[allowed,slot,attempted]);
+  },[allowed,slot,attempted,delay]);
   React.useEffect(()=>{
     if(!allowed){setPlaying(false);return;}
     if(!playing)return;
