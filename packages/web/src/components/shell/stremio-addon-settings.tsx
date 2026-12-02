@@ -233,6 +233,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     };
     const keydown=(event:KeyboardEvent)=>{
       if(event.key!=='Escape'||event.isComposing||!dialog.isConnected)return;
+      if(dialog.querySelector('[data-ui="stream-provider-trigger"][aria-expanded="true"]')&&document.activeElement?.closest('[data-ui="stream-provider-picker"]'))return;
       const active=document.activeElement;
       // Only own Escape while focus is here or has fallen back to the
       // document during responsive reflow; leave other dialogs alone.
