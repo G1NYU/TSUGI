@@ -207,6 +207,23 @@ mod tests{
         Progress{media_type:"movie".into(),item_id:id.into(),video_id:id.into(),title:"Fixture".into(),episode_title:None,position_ms:12000,duration_ms:60000,completed:false}
     }
     #[test]
+    fn completion_export_requires_exact_current_completed_history(){
+        let mut history=History::default();
+        let mut p=progress("tt100");
+        history.record(p.clone(),None).unwrap();
+        let at=history.rows[0].updated_at;
+        assert!(history.completed_for_sync("movie","tt100","tt100",at).is_err());
+        p.completed=true;p.position_ms=p.duration_ms;
+        history.record(p.clone(),None).unwrap();
+        let at=history.rows[0].updated_at;
+        assert_eq!(history.completed_for_sync("movie","tt100","tt100",at).unwrap().video_id,"tt100");
+        assert!(history.completed_for_sync("movie","tt100","tt100",at+1).is_err());
+        assert!(history.completed_for_sync("movie","tt100","tt101",at).is_err());
+        history.rows[0].imported_stremio=true;
+        assert!(history.completed_for_sync("movie","tt100","tt100",at).is_err());
+        assert_eq!(utc_millis(&utc_string(1709210096123).unwrap()),Some(1709210096123));
+    }
+    #[test]
     fn viewing_identity_distinguishes_direct_rewatch_without_partial_checkpoint(){
         let mut history=History::default();
         let first="00000000-0000-4000-8000-000000000001";

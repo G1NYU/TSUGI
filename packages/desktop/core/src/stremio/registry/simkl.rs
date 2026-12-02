@@ -166,7 +166,7 @@ fn completion_identity(progress:&super::history::Progress)->Result<(ListIdentity
         if progress.video_id!=progress.item_id{return Err("simkl-invalid-title");}
         return Ok((identity,None));
     }
-    let rest=progress.video_id.strip_prefix(&progress.item_id).and_then(|v|v.strip_prefix(':')).ok_or("simkl-invalid-title")?;
+    let rest=progress.video_id.strip_prefix(progress.item_id.as_str()).and_then(|v|v.strip_prefix(':')).ok_or("simkl-invalid-title")?;
     let (season,episode)=rest.split_once(':').ok_or("simkl-invalid-title")?;
     // Season zero is a valid specials bucket. No absolute anime numbering,
     // implicit whole-season completion, leading-zero aliases or extra fields.
