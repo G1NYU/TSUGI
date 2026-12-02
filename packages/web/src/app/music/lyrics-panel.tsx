@@ -15,6 +15,7 @@ export function LyricsPanel({ state, position, duration, onSeek }: {
   const lyrics = state.lyrics;
   if (!lyrics) return <p className="text-sm"><Trans>No matching lyrics found.</Trans></p>;
   return <>
+    {lyrics.provider === 'youtube-music' && <p className="text-xs text-[--tsugi-muted]"><Trans>Lyrics from YouTube Music · Plain text</Trans>{lyrics.attribution && <> · {lyrics.attribution}</>}</p>}
     {lyrics.synced.length > 0 && <div className="tsugi-lyrics-timing">
       {!state.synchronized && <p role="status">{lyrics.timingReason === 'video'
         ? <Trans>This video may have a different intro or edit. Lyric timing is unconfirmed.</Trans>

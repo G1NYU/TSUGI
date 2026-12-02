@@ -1,6 +1,8 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import type { EclipseTrack } from '@/lib/music/eclipse';
+import { appBridge } from '@/lib/hosts/shell/bridge';
+import { requestYouTubeMusic } from '@/lib/hosts/shell/youtube-music';
 import { fetchTrackLyrics, lyricRecordingKey, LyricTimingStore, type TrackLyrics } from '@/lib/music/lyrics';
 
 const corrections = new LyricTimingStore();
@@ -17,7 +19,10 @@ export function useTrackLyrics(track: EclipseTrack | null, source: string, durat
     if (!enabled || !track) return;
     const controller = new AbortController();
     setResult({ key: requestKey, lyrics: null, busy: true, error: '' });
-    fetchTrackLyrics(track, controller.signal, duration, source).then(lyrics => {
+    const nativeLyrics = appBridge()?.youtubeMusicLyrics === true
+      ? (id: string, signal?: AbortSignal) => requestYouTubeMusic('lyrics', id, signal)
+      : undefined;
+    fetchTrackLyrics(track, controller.signal, duration, source, nativeLyrics).then(lyrics => {
       if (!controller.signal.aborted) setResult({ key: requestKey, lyrics, busy: false, error: '' });
     }).catch(() => {
       if (!controller.signal.aborted) setResult({ key: requestKey, lyrics: null, busy: false, error: t`Lyrics are temporarily unavailable.` });

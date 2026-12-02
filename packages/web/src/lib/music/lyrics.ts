@@ -9,6 +9,8 @@ export type TrackLyrics = {
   /** Metadata agreement is not an acoustic verification of provider timings. */
   timingReason: LyricTimingReason | null;
   identity: string;
+  provider?: 'youtube-music';
+  attribution?: string;
 };
 type Row = Record<string, unknown>;
 const isRow = (v: unknown): v is Row =>
@@ -133,7 +135,7 @@ export class LyricTimingStore {
 }
 
 /** Explicit opt-in lookup. Never transmits addons, API keys or personal URLs. */
-export async function fetchTrackLyrics(track: EclipseTrack, signal?: AbortSignal, playbackDuration?: number, source?: string): Promise<TrackLyrics | null> {
+async function fetchLRCLib(track: EclipseTrack, signal?: AbortSignal, playbackDuration?: number, source?: string): Promise<TrackLyrics | null> {
   if (!track.title?.trim() || !track.artist?.trim()) return null;
   const url = new URL('https://lrclib.net/api/search');
   url.searchParams.set('track_name', track.title);
@@ -151,4 +153,42 @@ export async function fetchTrackLyrics(track: EclipseTrack, signal?: AbortSignal
   if (!response.ok) throw new Error('Lyrics service is temporarily unavailable.');
   const payload: unknown = await response.json();
   return selectTrackLyrics(payload, track, playbackDuration, source);
+}
+
+
+type NativeLyrics = (id: string, signal?: AbortSignal) => Promise<unknown>;
+
+/** Exact recording fallback from the native anonymous YouTube Music broker.
+ * It carries plain text only. Keep verified LRCLIB synchronization and
+ * its existing manual correction when no exact provider transcript exists. */
+export function parseNativeTrackLyrics(payload: unknown, track: EclipseTrack): TrackLyrics | null {
+  if (!isRow(payload) || payload.videoId !== track.id || !Array.isArray(payload.plain)) return null;
+  const plain = payload.plain.slice(0,250).filter((line): line is string => typeof line === 'string')
+    .map(line => line.trim().slice(0,1000)).filter(Boolean);
+  if (!plain.length || plain.join('\n').length > 25_000) return null;
+  const attribution = typeof payload.attribution === 'string' ? payload.attribution.trim().slice(0,512) : undefined;
+  return {synced:[],plain,recording:{album:track.album ?? ''},timingReason:'unconfirmed',
+    identity:JSON.stringify(['youtube-music',track.id,plain,attribution]),provider:'youtube-music',attribution};
+}
+
+export async function fetchTrackLyrics(track: EclipseTrack, signal?: AbortSignal, playbackDuration?: number,
+  source?: string, nativeLyrics?: NativeLyrics): Promise<TrackLyrics | null> {
+  let primary: TrackLyrics | null = null, failure: unknown;
+  try { primary = await fetchLRCLib(track, signal, playbackDuration, source); }
+  catch (error) { if (signal?.aborted) throw error; failure = error; }
+  if (signal?.aborted) throw new DOMException('', 'AbortError');
+  if (primary?.synced.length && primary.timingReason === null) return primary;
+  if (nativeLyrics && source === YOUTUBE_MUSIC_ID && /^[\w-]{11}$/.test(track.id)) {
+    try {
+      const exact = parseNativeTrackLyrics(await nativeLyrics(track.id, signal), track);
+      if (signal?.aborted) throw new DOMException('', 'AbortError');
+      if (exact) return exact;
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      if (!primary) failure = failure ?? error;
+    }
+  }
+  if (primary) return primary;
+  if (failure) throw failure;
+  return null;
 }

@@ -36,6 +36,26 @@ describe('LRCLIB lyrics opt-in', () => {
     expect(calls[0]).not.toContain('private-source-id');
   });
 
+  it('uses exact provider plain lyrics only for canonical YouTube tracks, never fabricating timings',async()=>{
+    const track={id:'abcdefghijk',title:'Original song',artist:'Original artist',recordingType:'song' as const};
+    vi.stubGlobal('fetch',vi.fn(async()=>new Response('[]')));
+    const native=vi.fn(async(id:string)=>({videoId:id,plain:['Provider original line','Next line'],attribution:'Original source credit',synced:[{at:1,text:'Ignored'}]}));
+    const exact=await fetchTrackLyrics(track,undefined,180,YOUTUBE_MUSIC_ID,native);
+    expect(exact).toMatchObject({plain:['Provider original line','Next line'],synced:[],provider:'youtube-music',timingReason:'unconfirmed',attribution:'Original source credit'});
+    expect(native).toHaveBeenCalledWith(track.id,undefined);
+    expect(await fetchTrackLyrics(track,undefined,180,'independent-source',native)).toBeNull();
+    expect(native).toHaveBeenCalledTimes(1);
+    expect(await fetchTrackLyrics(track,undefined,180,YOUTUBE_MUSIC_ID,async()=>({videoId:'abcdefghijl',plain:['Wrong recording']}))).toBeNull();
+  });
+  it('retains a verified LRCLIB timing without unnecessary native requests',async()=>{
+    const track={id:'abcdefghijk',title:'Original song',artist:'Original artist',album:'Album',recordingType:'song' as const};
+    vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify([{id:1,trackName:track.title,artistName:track.artist,albumName:track.album,duration:180,syncedLyrics:'[00:02.00]Original line'}]))));
+    const native=vi.fn(async()=>({videoId:track.id,plain:['Unused fallback']}));
+    const lyrics=await fetchTrackLyrics(track,undefined,180,YOUTUBE_MUSIC_ID,native);
+    expect(lyrics?.timingReason).toBeNull();
+    expect(lyrics?.synced).toHaveLength(1);
+    expect(native).not.toHaveBeenCalled();
+  });
   it('does not present mismatched recording timestamps as synchronized', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify([
       {trackName:'Track',artistName:'Artist',duration:190,plainLyrics:'Not our version'},
