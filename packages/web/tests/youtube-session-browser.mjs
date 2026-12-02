@@ -11,6 +11,8 @@ function installYouTubeSessionFixture() {
   const fixture = window.__youtubeSessionFixture = { mode: 'anonymous', requests: [], radioRequests: [], failNext: false };
   const host = window.aiostreamsApp, listeners = new Set();
   host.nativeMusicCrossfade = true;
+  host.musicFloating = true;
+  fixture.floating = [];
   host.youtubeMusicPaging = true;
   const scopes = new Map();
   fixture.pageRequests = [];
@@ -28,6 +30,8 @@ function installYouTubeSessionFixture() {
     for(const listener of listeners)listener({type:'music-audio-state',request,status:'ended',position:180,duration:180,error:null});
   };
   host.send = message => {
+    if(message.type==='music-floating') { fixture.floating.push(message); queueMicrotask(()=>fixture.emit({type:'music-floating',value:message.value})); return; }
+    if(message.type==='music-floating-state') { fixture.floating.push(message); return; }
     if (message.type==='music-audio-prefetch') { fixture.crossfadeMessages.push(message); return; }
     if(message.type==='youtube-music-request'&&['page-open','page-next','page-stop'].includes(message.operation)){
       const answer=(data,error=null)=>queueMicrotask(()=>{for(const listener of listeners)listener({type:'youtube-music-result',request:message.request,data,error});});
@@ -181,6 +185,23 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
     await seed.click();
     const loads=()=>page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').map(m=>m.url));
     await page.waitForFunction(()=>window.__readerFixture.nativeMessages.some(m=>m.type==='music-audio-load'));
+    const floating=music.getByRole('button',{name:'Floating player',exact:true});
+    await floating.click();
+    await page.waitForFunction(()=>window.__youtubeSessionFixture.floating.some(m=>m.type==='music-floating-state'&&m.snapshot.available&&!m.snapshot.loading));
+    const floatingState=()=>page.evaluate(()=>window.__youtubeSessionFixture.floating.filter(m=>m.type==='music-floating-state').at(-1).snapshot);
+    const current=await floatingState();
+    const beforeFloating=await loads();
+    const emitFloating=message=>page.evaluate(message=>window.__youtubeSessionFixture.emit(message),message);
+    await emitFloating({type:'music-floating-command',epoch:current.epoch+1,command:{action:'next'}});
+    assert.deepEqual(await loads(),beforeFloating,'stale floating command cannot advance the main queue');
+    await emitFloating({type:'music-floating-command',epoch:current.epoch,command:{action:'toggle'}});
+    await music.locator('.tsugi-mini-player').getByRole('button',{name:'Play',exact:true}).waitFor();
+    await emitFloating({type:'music-floating-command',epoch:current.epoch,command:{action:'toggle'}});
+    await music.locator('.tsugi-mini-player').getByRole('button',{name:'Pause',exact:true}).waitFor();
+    assert.deepEqual(await loads(),beforeFloating,'detached controls reuse the existing audio load');
+    await floating.click();
+    await page.waitForFunction(()=>window.__youtubeSessionFixture.floating.at(-1)?.value===false);
+    assert.deepEqual(await loads(),beforeFloating,'closing detached controls does not restart playback');
     const rail=music.locator('[data-ui="tsugi-desktop-rail"]');
     await rail.getByRole('button',{name:'Discover',exact:true}).click();
     const suggestions=music.locator('[data-ui="music-suggestions"]');
@@ -308,6 +329,35 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
     await openCrossfade(); await seconds.selectOption('0'); await closeCrossfade();
     assert.ok(await page.evaluate(()=>window.__readerFixture.nativeMessages.some(m=>m.type==='music-audio-control'&&m.action==='fade-off')));
     assert.deepEqual(errors, []);
+    // Exercise the detached entry point independently of the main router and engine.
+    const detached=await browser.newPage({viewport:{width:440,height:320},locale:'en-GB',reducedMotion:'reduce'});
+    try {
+      await detached.addInitScript(snapshot=>{
+        const listeners=new Set();
+        window.__floatingFixture={messages:[],publish:value=>{for(const listener of listeners)listener(value);}};
+        window.__tsugiFloatingMusic={
+          send(message){window.__floatingFixture.messages.push(message);if(message.type==='ready')queueMicrotask(()=>window.__floatingFixture.publish({snapshot,pinned:true}));},
+          subscribe(listener){listeners.add(listener);return()=>listeners.delete(listener);},
+        };
+      },{...current,title:'Floating fixture track',artist:'Fixture artist',artwork:null});
+      await detached.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+      await detached.goto(origin,{waitUntil:'domcontentloaded'});
+      const surface=detached.getByRole('main',{name:'Floating Music player'});
+      await surface.getByRole('heading',{name:'Floating fixture track'}).waitFor();
+      assert.equal(await detached.locator('audio,video,[data-page="music"]').count(),0,'no second playback engine or main workspace');
+      await surface.getByRole('button',{name:'Next track',exact:true}).focus();
+      await detached.keyboard.press('Enter');
+      await detached.waitForFunction(()=>window.__floatingFixture.messages.some(m=>m.type==='control'&&m.command.action==='next'));
+      assert.equal(await detached.evaluate(()=>window.__floatingFixture.messages.filter(m=>m.type==='control').at(-1).epoch),current.epoch);
+      await surface.getByRole('button',{name:'Always on top'}).click();
+      assert.equal(await detached.evaluate(()=>window.__floatingFixture.messages.at(-1).value),false);
+      await detached.setViewportSize({width:340,height:280});
+      assert.ok(await surface.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'floating controls fit minimum width');
+      if(screenshotDir) await detached.screenshot({path:join(screenshotDir,'music-floating-player.png'),animations:'disabled'});
+      await detached.keyboard.press('Escape');
+      assert.equal(await detached.evaluate(()=>window.__floatingFixture.messages.at(-1).type),'close');
+    } finally { await detached.close(); }
+    console.log('PASS: independent floating Music surface, single playback owner, bounded commands, pin/close and narrow layout.');
     console.log('PASS: native crossfade UI defaults off, exact queue and offer epoch, pause/seek/opt-out, Play next, stale/duplicate offer and EOF rejection, single handoff without stopping the outgoing decoder.');
     console.log('PASS: actual Music UI keeps opt-in radio behind manual queue entries, source identity and repeat/shuffle policy.');
     console.log('PASS: YouTube session requires explicit opt-in, supports revoke/recheck, excludes private replies from storage, and fits narrow screens');

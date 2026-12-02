@@ -412,6 +412,13 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
       const selected=rail.getByRole('button',{name,exact:true});
       await selected.waitFor({state:'visible'});
       assert.equal(await selected.getAttribute('aria-current'),'page',name+': selected navigation retains semantics');
+      // Chromium serializes in-flight color interpolation as oklab; wait for
+      // the actual selected color to settle before checking exact parity.
+      await selected.evaluate(async node=>{
+        await new Promise(resolve=>requestAnimationFrame(resolve));
+        const active=node.getAnimations().filter(animation=>animation.playState==='running');
+        await Promise.all(active.map(animation=>animation.finished.catch(()=>{})));
+      });
       const styles=await selected.evaluate(node=>{
         const s=getComputedStyle(node),probe=document.createElement('span');
         probe.style.color='var(--tsugi-accent)';node.append(probe);

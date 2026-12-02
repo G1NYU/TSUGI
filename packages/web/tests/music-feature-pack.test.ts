@@ -9,6 +9,7 @@ import {queueTracks,enqueueTracks,nextQueueIndex,consumeQueuePriority,moveUpcomi
 import {fetchMusicSuggestions,radioContinuation} from '../src/lib/music/suggestions';
 import { LOCAL_QUEUE_SOURCE, musicQueueSnapshot } from '../src/lib/music/queue-persistence';
 import { playerShortcut } from '../src/lib/music/player-shortcuts';
+import { floatingArtwork, floatingPalette, floatingCommandAllowed, finiteRange } from '../src/lib/music/floating-player';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -360,5 +361,28 @@ describe('expanded Music player keyboard commands', () => {
     expect(playerShortcut(key('ArrowRight', { repeat: true }), false, false)).toBe('seek-forward');
     expect(playerShortcut(key(' ', { repeat: true }), false, false)).toBeNull();
     expect(playerShortcut(key('ArrowRight', { repeat: true, shiftKey: true }), false, false)).toBeNull();
+  });
+});
+
+describe('Floating player command isolation', () => {
+  const snapshot = { epoch: 9, available: true, title: 'Track', artist: 'Artist', artwork: null,
+    paused: false, loading: false, duration: 180, position: 15, volume: .7, shuffle: false,
+    repeat: 'off' as const, palette: floatingPalette(PLAYER_PALETTES.sumi) };
+  it('only accepts current, playable transport commands with bounded inputs', () => {
+    expect(floatingCommandAllowed(9, {action:'toggle'}, snapshot)).toBe(true);
+    expect(floatingCommandAllowed(8, {action:'next'}, snapshot)).toBe(false);
+    expect(floatingCommandAllowed(9, {action:'next'}, {...snapshot,loading:true})).toBe(false);
+    expect(floatingCommandAllowed(9, {action:'next'}, {...snapshot,available:false})).toBe(false);
+    expect(floatingCommandAllowed(9, {action:'seek',value:180}, snapshot)).toBe(true);
+    expect(floatingCommandAllowed(9, {action:'seek',value:181}, snapshot)).toBe(false);
+    expect(floatingCommandAllowed(9, {action:'volume',value:NaN}, snapshot)).toBe(false);
+    expect(floatingCommandAllowed(9, {action:'volume',value:1.1}, snapshot)).toBe(false);
+    expect(finiteRange(Infinity,180)).toBe(0);
+  });
+  it('keeps credential-bearing and private artwork outside the detached surface', () => {
+    expect(floatingArtwork('https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg')).not.toBeNull();
+    for(const url of ['file:///C:/private.png','https://private.example/art','https://user:pass@i.ytimg.com/art','https://i.ytimg.com/art?token=secret','blob:opaque']) expect(floatingArtwork(url)).toBeNull();
+    expect(floatingPalette({...PLAYER_PALETTES.sumi, accent:'rgb(11, 22, 33)'}).accent).toBe('#0b1621');
+    expect(floatingPalette({...PLAYER_PALETTES.sumi, accent:'url(private)'}).accent).toBe(PLAYER_PALETTES.sumi.accent);
   });
 });

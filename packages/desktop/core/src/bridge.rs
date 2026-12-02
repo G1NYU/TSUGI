@@ -958,3 +958,37 @@ pub fn origin(url: &str) -> Option<String> {
         Some(format!("{}://{}", url.scheme(), url.host_str()?))
     }
 }
+
+#[cfg(test)]
+mod floating_music_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn snapshot() -> MusicFloatingSnapshot {
+        serde_json::from_value(json!({
+            "epoch":9,"available":true,"title":"Track","artist":"Artist","artwork":null,
+            "paused":false,"loading":false,"duration":180.0,"position":15.0,"volume":0.7,
+            "shuffle":false,"repeat":"off","palette":{"foreground":"#EFEEE8","surface":"#17191E",
+            "canvas":"#0C0D10","panel":"#202228","accent":"#F17960","accentText":"#0C0D10","muted":"#969AA5"}
+        })).unwrap()
+    }
+    #[test]
+    fn floating_commands_are_bounded_and_display_only() {
+        let mut state = snapshot();
+        assert!(state.valid());
+        assert!(MusicFloatingAction::Seek { value: 180.0 }.valid_for(&state));
+        assert!(!MusicFloatingAction::Seek { value: 180.1 }.valid_for(&state));
+        assert!(!MusicFloatingAction::Volume { value: f64::NAN }.valid_for(&state));
+        state.loading = true;
+        assert!(!MusicFloatingAction::Next.valid_for(&state));
+        state.loading = false;
+        state.artwork = Some("https://i.ytimg.com/art?token=private".into());
+        assert!(!state.valid());
+        state.artwork = None;
+        state.palette.accent = "url(private)".into();
+        assert!(!state.valid());
+        assert!(serde_json::from_str::<MusicFloatingRequest>(r#"{"type":"control","epoch":9,"command":{"action":"seek","value":12}}"#).is_ok());
+        assert!(serde_json::from_str::<MusicFloatingRequest>(r#"{"type":"control","epoch":9,"command":{"action":"load","url":"https://example.test"}}"#).is_err());
+        assert!(serde_json::from_str::<MusicFloatingRequest>(r#"{"type":"read-request","request":"x"}"#).is_err());
+    }
+}
