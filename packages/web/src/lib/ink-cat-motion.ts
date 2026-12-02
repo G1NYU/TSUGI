@@ -14,6 +14,7 @@ export function paintInkCat(cat: SVGSVGElement, level: number, now: number, read
     const node = cat.querySelector<SVGElement>(part);
     if (node) node.style.transform = value;
   };
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- CSS transform syntax, never a translated label.
   transform('.head', `translateY(${celebrate ? -3 : -energy * 3}px) rotate(${celebrate ? -3 : resting ? 3 : reading ? beat * 2 : beat * 4}deg)`);
   transform('.ear-left', `rotate(${celebrate ? -3 : -beat * 6}deg)`);
   transform('.ear-right', `rotate(${celebrate ? 3 : beat * 5}deg)`);

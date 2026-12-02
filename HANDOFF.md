@@ -1,3 +1,8 @@
+## 2026-12-02 — V3 integrated validation correction
+
+- Fast-forwarded the approved eight-commit candidate e957386 to `feature/tsugi-read-runtime`. [Unified validation 46814741739](https://github.com/G1NYU/TSUGI/actions/runs/46814741739) passed web TypeScript but halted at Lingui lint: `ink-cat-motion.ts:17:22` flags the dynamic CSS transform template as translatable. Added a single narrowly scoped lint exemption explaining CSS syntax; no change to transforms, selectors, SVG, behavior, dependencies, tests, or publication gates. Browser/unit/build were skipped in that attempt; Windows native gate is independent. Revalidate exact corrected source before declaring the mascot integrated checks complete.
+- Next: complete cumulative browser/Windows validation and inspect actual UI evidence; continue YT3.2 scoped collection and radio cursors separately. Public v0.1.4 stays unchanged.
+
 ## 2026-12-02 — V3 approved mascot source integration
 
 - Maintainer validated the floating-notes ink-cat preview. The accepted SVG paths and book/notes geometry are carried over exactly into a shared React component, not a reinterpretation. No headphones/earbuds, no new image assets, no changed TSUGI wordmark or other visualizers.
