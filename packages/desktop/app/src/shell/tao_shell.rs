@@ -3,6 +3,8 @@ mod pip;
 mod floating_music;
 #[cfg(windows)]
 mod taskbar_music;
+#[cfg(windows)]
+mod browser_meter;
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -520,6 +522,12 @@ pub fn run(app: App) {
                     };
                     #[cfg(windows)]
                     let message = match message {
+                        bridge::Inbound::MusicBrowserMeter { request } => {
+                            if backup_root.is_some() && browser_meter::valid_request(&request) {
+                                send(UserEvent::MusicBrowserMeter(request));
+                            }
+                            return;
+                        }
                         bridge::Inbound::ReadRequest { request, action } => {
                             if let Some(worker) = &reading {
                                 worker.request(request, action);
@@ -613,6 +621,8 @@ pub fn run(app: App) {
     let mut floating: Option<floating_music::FloatingMusic> = None;
     #[cfg(windows)]
     let mut floating_generation = 0u64;
+    #[cfg(windows)]
+    let mut browser_meter: Option<browser_meter::BrowserMeter> = None;
     event_loop.run(move |event, _target, flow| {
         if save_at.is_some_and(|at| Instant::now() >= at) {
             save_at = None;
@@ -671,6 +681,16 @@ pub fn run(app: App) {
                     let _ = webview.focus();
                 }
                 emit(Outbound::MusicFloating { value: floating.is_some() });
+            }
+            #[cfg(windows)]
+            Event::UserEvent(UserEvent::MusicBrowserMeter(request)) => {
+                if browser_meter.is_none() && backup_root.is_some() {
+                    let worker_proxy = proxy.clone();
+                    browser_meter = browser_meter::BrowserMeter::new(move |request, level| {
+                        let _ = worker_proxy.send_event(UserEvent::Emit(receive_script(&Outbound::MusicBrowserMeter { request, level })));
+                    });
+                }
+                if let Some(meter) = &mut browser_meter { meter.request(&webview, request); }
             }
             #[cfg(windows)]
             Event::UserEvent(UserEvent::MusicTaskbarState(state)) => {

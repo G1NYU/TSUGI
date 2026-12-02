@@ -31,6 +31,7 @@ import { supportsSoundCloudMusic } from '@/lib/hosts/shell/soundcloud-music';
 import { publicSoundCloudId } from '@/lib/music/soundcloud';
 import { appBridge, type ShellMessage } from '@/lib/hosts/shell/bridge';
 import { MusicPlayer, type RepeatMode } from './player';
+import { useBrowserAudioMeter } from './use-browser-audio-meter';
 import { MusicArtwork, PlayingArtwork } from './music-artwork';
 import { artworkAccentVariables } from '@/lib/music/artwork-accent';
 import { useMusicArtworkAccent } from './use-artwork-accent';
@@ -210,8 +211,13 @@ export function MusicPage({
   const hlsCleanup = React.useRef<(() => void) | null>(null);
   const [playerMatrixWanted, setPlayerMatrixWanted] = React.useState(false);
   const readerDemand = useReadingAudioDemand();
-  const readerMotionWanted = readerDemand && reading && !visible && playbackAllowed && !!playing && !paused && !resolving && !playError && !bypassBrowserGraph(browserPlayback?.mode);
+  const browserMeterSupported = appBridge()?.platform === 'windows' && !!appBridge()?.browserAudioMeter;
+  const browserFallback = bypassBrowserGraph(browserPlayback?.mode);
+  const readerMotionWanted = readerDemand && reading && !visible && playbackAllowed && !!playing && !paused && !resolving && !playError && (!browserFallback || browserMeterSupported);
   const matrixWanted = playerMatrixWanted || readerMotionWanted;
+  const browserMeter = useBrowserAudioMeter(browserFallback && browserMeterSupported && !!browserPlayback?.ready && !!playing &&
+    playbackAllowed && !paused && !resolving && !playError && matrixWanted,
+    JSON.stringify([browserPlayback?.request, browserPlayback?.mode]));
   const [nativeMeterAvailable, setNativeMeterAvailable] = React.useState(false);
   const nativeMeter = React.useRef<{ level: number; at: number } | null>(null);
   const [expanded, setExpanded] = React.useState(false);
@@ -236,7 +242,7 @@ export function MusicPage({
   const audioRef = React.useRef<HTMLAudioElement>(null);
   useReadingAudioSource(readerMotionWanted, JSON.stringify([playingSourceId, playing?.id, browserPlayback?.request]),
     eqGraph.current?.element === audioRef.current ? matrixAnalyser : null,
-    nativeMusicSourceId(playingSourceId) ? nativeMeter : undefined);
+    nativeMusicSourceId(playingSourceId) ? nativeMeter : browserFallback && browserMeterSupported ? browserMeter.meter : undefined);
   const nativeAudio = React.useRef<{ request: string; sourceId: string; track: EclipseTrack; recorded: boolean; resumeAt?: number; timer?: ReturnType<typeof setTimeout> } | null>(null);
   const prefetchSent = React.useRef<NativeCrossfadeIntent | null>(null);
   const fadeEpoch = React.useRef(0);
@@ -1672,9 +1678,9 @@ export function MusicPage({
         position, duration, mediaDuration, volume, quality, expanded, shuffle, repeat,
         audioProfile, eqEnabled, eqAvailable: (playingSourceId === LOCAL_SOURCE && browserPlayback?.mode !== 'direct') || (nativeMusicSourceId(playingSourceId) && appBridge()?.platform === 'windows' && !!appBridge()?.nativeMusicAudio), eqError,
         analyser: eqGraph.current?.element === audioRef.current ? matrixAnalyser : null,
-        visualizerUnavailable: browserPlayback?.mode === 'direct',
-        nativeMeter: nativeMusicSourceId(playingSourceId) ? nativeMeter : undefined,
-        nativeMeterAvailable: nativeMusicSourceId(playingSourceId) && nativeMeterAvailable,
+        visualizerUnavailable: browserFallback && !browserMeterSupported,
+        nativeMeter: nativeMusicSourceId(playingSourceId) ? nativeMeter : browserFallback && browserMeterSupported ? browserMeter.meter : undefined,
+        nativeMeterAvailable: nativeMusicSourceId(playingSourceId) ? nativeMeterAvailable : browserFallback && browserMeterSupported && browserMeter.available,
         onMatrixActive: setPlayerMatrixWanted,
         isFavorite: !!playing && !!playlists.find(list => list.id === SAVED_PLAYLIST_ID)
           ?.tracks.some(track => track.id === playing.id && track.sourceId === playingSourceId),

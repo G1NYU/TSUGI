@@ -36,6 +36,8 @@ pub enum UserEvent {
     #[cfg(windows)]
     MusicTaskbarState(Option<aiostreams_desktop_core::bridge::MusicTaskbarState>),
     #[cfg(windows)]
+    MusicBrowserMeter(String),
+    #[cfg(windows)]
     MusicFloatingInput(u64, aiostreams_desktop_core::bridge::MusicFloatingRequest),
     VideoFrame(Option<VideoFrame>),
     Minimize,
@@ -817,6 +819,7 @@ pub fn handle(
                 error: Some("Reading is unavailable in this desktop session.".into()),
             });
         }
+        Inbound::MusicBrowserMeter { .. } => {}, // The bundled Windows WebView shell handles this narrow query.
         Inbound::MusicAudioLoad {
             request,
             url,

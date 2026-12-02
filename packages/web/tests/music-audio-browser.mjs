@@ -97,7 +97,7 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
   try {
     await new Promise((resolve, reject) => { mediaServer.once('error', reject); mediaServer.listen(0, '127.0.0.1', resolve); });
     const mediaLoopback = 'http://127.0.0.1:' + mediaServer.address().port;
-    await page.addInitScript({ content: '(' + installDesktopFixture.toString() + ')(); if (window.top === window) { const bridge = window.aiostreamsApp; bridge.musicFloating = true; bridge.musicTaskbar = true; const send = bridge.send.bind(bridge); bridge.send = message => { if (message.type === "music-taskbar-state") window.__readerFixture.taskbarState = message.state; send(message); }; }' });
+    await page.addInitScript({ content: '(' + installDesktopFixture.toString() + ')(); if (window.top === window) { const bridge = window.aiostreamsApp; bridge.musicFloating = true; bridge.musicTaskbar = true; const send = bridge.send.bind(bridge); bridge.send = message => { if (message.type === "music-taskbar-state") window.__readerFixture.taskbarState = message.state; if (message.type === "music-browser-meter") { const state = window.__readerFixture; (state.browserMeterRequests ??= []).push(message.request); if (state.browserMeterRespond !== false) state.emitBrowserAudioMeter(message.request, .45); return; } send(message); }; }' });
     await page.addInitScript(inspectAudioGraphs);
     await page.route('**/*', async route => {
       const request = route.request(), url = new URL(request.url());
@@ -255,6 +255,59 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     const directAt = await audio.evaluate(media => media.currentTime);
     await page.waitForFunction(at => document.querySelector('[data-ui="tsugi-audio-engine"]').currentTime > at + .2, directAt);
     if (screenshotDir) await page.screenshot({ path: join(screenshotDir, '09-eclipse-direct-fallback.png') });
+
+    // The Windows fallback is level-only. Browser fixture responses exercise
+    // the bridge and all three visual consumers, not a physical WASAPI device.
+    await page.evaluate(() => { window.aiostreamsApp.browserAudioMeter = true; });
+    await expanded.getByRole('button', { name: 'Player settings', exact: true }).click();
+    await playerSettings.getByRole('checkbox', { name: 'Reactive seek bar', exact: true }).check();
+    await playerSettings.getByRole('combobox', { name: 'Listening mascot' }).selectOption('builtin');
+    await playerSettings.getByRole('button', { name: 'Close', exact: true }).click();
+    await playerSettings.waitFor({ state: 'hidden' });
+    await expanded.getByText('Audio-reactive dot wave', { exact: true }).waitFor();
+    await page.waitForFunction(() => {
+      const root = document.querySelector('.oto-player');
+      const path = root?.querySelector('[data-ui="seek-wave"]')?.getAttribute('d');
+      return root?.dataset.audioMotion === 'reactive' && !!path && path !== 'M0 6 L1000 6' &&
+        root.querySelector('svg.tsugi-ink-cat .music-notes')?.getAttribute('opacity') === '1' &&
+        window.__readerFixture.browserMeterRequests?.length >= 3;
+    });
+    const canvas = expanded.locator('canvas[data-ui="tsugi-pixel-matrix"]');
+    const activeMatrix = await canvas.evaluate(node => node.toDataURL());
+    const meterOwner = await page.evaluate(() => window.__readerFixture.browserMeterRequests.at(-1));
+    await expanded.getByRole('button', { name: 'Pause', exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('[data-ui="tsugi-audio-engine"]')?.paused &&
+      document.querySelector('.oto-player')?.dataset.audioMotion === 'still');
+    await page.waitForFunction(active => document.querySelector('.oto-player canvas[data-ui="tsugi-pixel-matrix"]')?.toDataURL() !== active, activeMatrix);
+    const stoppedPolls = await page.evaluate(() => window.__readerFixture.browserMeterRequests.length);
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => window.__readerFixture.browserMeterRequests.length), stoppedPolls, 'paused fallback stops meter requests');
+    await page.evaluate(() => { window.__readerFixture.browserMeterRespond = false; });
+    await expanded.getByRole('button', { name: 'Play', exact: true }).click();
+    await page.waitForFunction(owner => window.__readerFixture.browserMeterRequests.at(-1) !== owner, meterOwner);
+    await page.evaluate(owner => window.__readerFixture.emitBrowserAudioMeter(owner, 1), meterOwner);
+    await page.waitForTimeout(160);
+    assert.equal(await expanded.getAttribute('data-audio-motion'), 'still', 'a previous activation cannot animate the new one');
+    await page.evaluate(() => { window.__readerFixture.browserMeterRespond = true; });
+    await page.waitForFunction(() => document.querySelector('.oto-player')?.dataset.audioMotion === 'reactive');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.waitForFunction(() => document.querySelector('.oto-player')?.dataset.audioMotion === 'still');
+    const reducedPolls = await page.evaluate(() => window.__readerFixture.browserMeterRequests.length);
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => window.__readerFixture.browserMeterRequests.length), reducedPolls, 'reduced motion stops fallback polling');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.waitForFunction(() => document.querySelector('.oto-player')?.dataset.audioMotion === 'reactive');
+    assert.equal(await audio.getAttribute('data-audio-request'), directRequest, 'meter does not reload the actual stream');
+    assert.equal(await audio.getAttribute('data-audio-mode'), 'direct');
+    if (screenshotDir) await page.screenshot({ path: join(screenshotDir, '09-eclipse-direct-meter.png') });
+    await expanded.getByRole('button', { name: 'Player settings', exact: true }).click();
+    await playerSettings.getByRole('checkbox', { name: 'Reactive seek bar', exact: true }).uncheck();
+    await playerSettings.getByRole('combobox', { name: 'Listening mascot' }).selectOption('off');
+    await playerSettings.getByRole('button', { name: 'Close', exact: true }).click();
+    await playerSettings.waitFor({ state: 'hidden' });
+    await page.evaluate(() => { window.aiostreamsApp.browserAudioMeter = false; });
+    console.log('PASS: direct Eclipse audio keeps playback and uses request-scoped measured-level fixture for seek wave, matrix and cat; pause, stale activation and reduced motion stop it.');
+
 
     // Reject graph resumption only after a successful CORS load, while paused
     // and seeked. Fallback must not lose the user's pause or saved position.

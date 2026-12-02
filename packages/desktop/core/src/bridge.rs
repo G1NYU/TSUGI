@@ -421,6 +421,8 @@ pub enum Inbound {
     MusicFloating { value: bool },
     MusicFloatingState { snapshot: MusicFloatingSnapshot },
     MusicTaskbarState { state: Option<MusicTaskbarState> },
+    // Request a single bounded level sample from the owning WebView process group.
+    MusicBrowserMeter { request: String },
     /// `external` messages go to the player started with `external-open`.
     PlayerLoad {
         #[serde(flatten)]
@@ -793,6 +795,10 @@ pub enum Outbound {
         request: String,
         level: f64,
     },
+    MusicBrowserMeter {
+        request: String,
+        level: Option<f64>,
+    },
     MusicAudioDsp {
         request: String,
         error: Option<String>,
@@ -999,6 +1005,16 @@ mod floating_music_tests {
         state.loading=false;state.epoch=u64::MAX;
         assert!(!state.valid());
         assert!(!state.allows(&MusicFloatingAction::Next));
+    }
+    #[test]
+    fn browser_meter_protocol_has_no_capture_or_provider_parameters() {
+        assert!(matches!(parse(r#"{"type":"music-browser-meter","request":"browser-meter-1"}"#),
+            Some(Inbound::MusicBrowserMeter { request }) if request == "browser-meter-1"));
+        let level = Outbound::MusicBrowserMeter { request: "browser-meter-1".into(), level: Some(0.25) };
+        assert_eq!(serde_json::from_str::<Value>(&level.to_json()).unwrap(),
+            json!({"type":"music-browser-meter","request":"browser-meter-1","level":0.25}));
+        let unavailable = Outbound::MusicBrowserMeter { request: "browser-meter-1".into(), level: None };
+        assert_eq!(serde_json::from_str::<Value>(&unavailable.to_json()).unwrap()["level"], Value::Null);
     }
     fn snapshot() -> MusicFloatingSnapshot {
         serde_json::from_value(json!({
