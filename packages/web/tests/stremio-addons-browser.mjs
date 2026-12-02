@@ -3019,6 +3019,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await watchSetting('Refract');
     const refract=watch.locator('[data-ui="watch-refract"]');
     assert.ok(await refract.locator('[data-provider-mark="refract"] img').evaluate(async img=>{await img.decode();return img.naturalWidth>0&&getComputedStyle(img).filter==='none';}),'bundled official Refract artwork decodes without artwork blur');
+    assert.ok(await watch.locator('[data-ui="watch-settings-navigation"] [data-provider-mark="refract"] img').evaluate(async img=>{await img.decode();return img.naturalWidth>0&&getComputedStyle(img).filter==='none';}),'Refract settings navigation mark is sharp');
     const refractKey=refract.getByLabel('Refract API key',{exact:true});
     const refractConnect=refract.getByRole('button',{name:'Verify and connect',exact:true});
     await refractKey.fill('rfk_fixture-rejected');

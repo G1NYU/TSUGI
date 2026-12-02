@@ -8,6 +8,11 @@ import { currentHost } from '@/lib/hosts';
 import { settings, useSetting } from '@/lib/settings';
 const INPUT_EVENTS=['pointerdown','keydown','wheel','touchstart','scroll'] as const;
 
+function fitsViewport(node:HTMLElement){
+  const rect=node.getBoundingClientRect();
+  return !node.closest('[hidden],[inert]')&&rect.width>=320&&rect.left>=0&&rect.right<=innerWidth&&rect.top>=0&&rect.bottom<=innerHeight;
+}
+
 /** This is a separate preview, not a Watch playback grant or history entry. */
 export function WatchTitleTrailer({title,itemId,trailers,active,automatic,manual,onManualClose}:{
   title:string;itemId:string;trailers:TmdbTrailer[];active:boolean;automatic:boolean;manual:boolean;
@@ -26,11 +31,6 @@ export function WatchTitleTrailer({title,itemId,trailers,active,automatic,manual
   const everShown=React.useRef(false);
   const item=React.useMemo<BaseItemDto>(()=>({Id:'tsugi-watch-trailer:'+itemId,Name:title,Type:'Movie'}),[itemId,title]);
   const entries=React.useMemo(()=>trailers.map(row=>({name:row.name??t`Trailer`,url:'https://www.youtube.com/watch?v='+row.id})),[trailers]);
-
-  const fitsViewport=(node:HTMLElement)=>{
-    const rect=node.getBoundingClientRect();
-    return !node.closest('[hidden],[inert]')&&rect.width>=320&&rect.left>=0&&rect.right<=innerWidth&&rect.top>=0&&rect.bottom<=innerHeight;
-  };
 
   // The native frame is drawn over the page. Allocate only the vacant side
   // of the cinematic hero, so the synopsis and all actions remain clickable.
