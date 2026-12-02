@@ -1,3 +1,37 @@
+## 2026-12-02 — Post-v0.1.4 reconciled release roadmap
+
+Baseline: [published v0.1.4](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.4) points to `128919b59501d5bdc17dc24cfeebe659f7faf0f0`; [packaging run 46736198336](https://github.com/G1NYU/TSUGI/actions/runs/46736198336) and publication run 46747943734 passed. Development head `9958b6f888dc3c5503920b7916d0928947137537` is newer. [Validation run 46748868085](https://github.com/G1NYU/TSUGI/actions/runs/46748868085) passed web typecheck/lint/unit/build/full browser and Windows native compile/tests/cache checks; package/installer jobs were skipped. Both actual UI archives (15535189169 for v0.1.4, 15541239339 for the correction) passed ZIP CRC; compared matched Watch, Music, Reader and Vault rails plus corrected Anime and compact views. The shared 66x26 wordmark is unchanged, nominal expanded clearance increases 7px to 23px, compact remains unchanged. This is synthetic application-render evidence, not physical Windows DPI acceptance. The maintainer reports dissatisfaction with the published logo spacing; retain the approved canonical lettering rather than redesigning unrelated chrome. Unslop by Damir Sokolovsky (@heydamir), CC BY 4.0; preserve approved Music/Watch reference compositions.
+
+### Reconciliation (do not repeat shipped work)
+
+- **Released, with physical/live acceptance still distinct:** F1–F11, F12a/b.1–b.3 (preferred episode streams, native Refract link across hubs, queue/Play next, recommendations/automix, fullscreen/key navigation for Books, simplified Anime navigation); U8 transport/motion and U9.1–6, Next episodes shelf; YT1/2, YT3 baseline, YT5a/b and YT6 compatible public community HLS. These are represented in published notes and cumulative package evidence. Historical unchecked boxes must not be interpreted as missing source implementation. Actual provider performance, delivery, audio output and Windows review are not implied.
+- **U9.7:** source and integrated validation passed at 9958b6f, actual matched rail renders reviewed; new package, physical acceptance and publication remain open.
+- **A1/B1/B2/B3/B4/B5/C1/C2/C3/D1–D5:** use the original acceptance criteria below; older statuses and superseded dates are historical. The following is the current evidence-based gap inventory, not a claim that every source path was re-audited.
+
+### Active remaining work (proposed order; do not broaden the release silently)
+
+| Original IDs | Remaining scope / next observable acceptance |
+|---|---|
+| U9.7, U7/U8.8/U6, P3 | Inspect corrected logo across equivalent rails and physical Windows DPI, reconcile visual ledger; preserve all approved layouts and existing regression gates. |
+| YT0/P2.2/G5/H5, P2.3/D1, YT6, F2/D5/G3 | Real cold/warm first-audio measurement (not extractor timing alone), exact Stories search/import and video + audio/seek/restart for the original 1–10h references, permitted Eclipse HLS/SoundCloud, real cross-hub Refract and exact provider playback. Fix proven failures; do not request credentials or weaken access restrictions. |
+| G1/E2/C3 | Reconcile existing Discord activity sources and default/opt-out behavior; real desktop reconnect, pause/clear, cross-media priority, artwork/privacy. |
+| YT3.2, YT4 | Scoped collection pagination and extended radio; recording-aware authorized lyric fallback with timing/identity safeguards. |
+| P2.4/B5/G2 | Verify existing durable automatic Reader tracking with eligible linked accounts, same-account refresh, migration/retry and readback; incoming conflict-reviewed sync remains separate. |
+| A1/A2, G6/C3 | Mixed-media backup/restore and storage recovery; updater currently link-only, verified staging foundation not live replacement; rollback, redacted diagnostic export, local app lock/privacy/background policies remain. |
+| B1/B2/B3/B4 | Uncached source icons and live update/import acceptance; true offline read after restart, quota/retention/auto-download, wider shortcut/bulk workflow and portable per-title settings. Preserve source identity/progress. |
+| C1/C2/G4 | Re-audit exact authenticated video resume and persisted music continuity (later work may already cover some old criteria); verify audio/book/CBZ handoff and independent retry, implement opt-in automatic handoff only after reviewed validation. |
+| P2.1 Nuvio | Runtime research and restricted confined GET smoke passed (46433724722); packaged binary digest enforcement, reviewed activation, repository UI and native stream integration plus real plugin compatibility are not shipped. No unsupported executable plugin activation. |
+| M1, D2 | Spotify consented playlist metadata import (no audio extraction) and TorBox cached music discovery/Eclipse-compatible source still require supported API, provenance, scope and real account checks. Existing Vault TorBox downloads are not D2 discovery. |
+| E1, I6, YT5c/d, F12 | Dedicated video playback root/fullscreen/PiP; historical Anime season archive and native AniList Watch import; separate floating music window; verified downloader update/rollback. Optional Listen Together deferred. |
+| E4 | Supporter-only Eclipse integration explicitly deferred by maintainer; no unsupported credentials or client impersonation. |
+
+### Next release (proposed v0.1.5, existing v0.1.4 immutable)
+
+- [ ] Prioritize the wordmark acceptance and verified high-impact provider/roadmap gaps before packaging. Do not equate already released features or stale checkboxes with missing work.
+- [ ] Release version gate: `.github/workflows/tsugi-unified-windows.yml` currently hard-codes installer version 0.1.4 in build and both install-scope tests and tag v0.1.4 in round-trip verification. `.github/workflows/tsugi-publish-installer.yml` hard-codes v0.1.4 approval and its release notes. Prepare an explicitly reviewed next-version patch, preserving immutable-tag refusal, exact artifact/run/commit/SHA-256 and publication permissions. Confirm app/installer version sources and do not republish v0.1.4.
+- [ ] Run existing full gated Windows installer/portable pipeline on exact final source; inspect actual rendered results, both installation scopes, upgrade/data preservation, checksum and BUILD/INSTALLER-INFO. No public release before acceptance.
+- [ ] After a successful exact artifact, update approved installer manifest and versioned notes, use existing publisher, verify tag/source/latest/assets and checksum. No new release or workflow marker in this documentation-only reconciliation.
+
 ## U9 — Post-installer visual corrections (maintainer screenshots, 2026-12-01)
 
 - [ ] U9.1 — Settings-only Gallery/Junction/Nocturne/Studio selection; remove duplicate expanded-player header selector and preserve active playback.

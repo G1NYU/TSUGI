@@ -1,3 +1,9 @@
+## 2026-12-02 — Post-v0.1.4 roadmap reconciliation
+
+- Maintainer requests review of missing roadmap items, correction of wordmark dissatisfaction and another publication after corrections. See the new top checkpoint in [ROADMAP.md](ROADMAP.md) for reconciled shipped versus remaining items, proposed sequence and preserved original IDs.
+- Live release v0.1.4 still points to 128919b; development source 9958b6f includes the shared 7px-to-23px wordmark clearance correction. Validation-only run 46748868085 passed web/browser/native; packaging was skipped. Actual matching screenshot archives 15535189169 and 15541239339 CRC-verified and selected rail renders reviewed. No additional application code change in this checkpoint; local full checkout unavailable (GitHub DNS failure), connector reads worked. Physical Windows/live provider acceptance remains separate.
+- Next: address confirmed remaining high-impact gaps, explicitly review version bump in unified installer and publisher (both hard-code v0.1.4), package once final source passes, verify installer and then publish a new immutable version. Existing release/assets and workflow/config remain unchanged.
+
 ## 2026-12-01 — Post-v0.1.4 shared wordmark clearance
 
 - Maintainer screenshot shows Music's shared wordmark too close to the title strip. v0.1.4 was already published and verified before this feedback; preserve the released tag and assets. This source correction is for the next candidate, not an overwrite of the validated release.

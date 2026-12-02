@@ -1,3 +1,8 @@
+## 2026-12-02 — Post-v0.1.4 source and roadmap audit
+
+- Confirmed v0.1.4 public release and exact earlier application source 128919b; newer 9958b6f passed validation-only run 46748868085. Downloaded both CI preview archives (15535189169 / 15541239339), passed ZIP CRC, examined matched Watch, Music, Reader and Vault rails plus corrected Anime/compact states. Wordmark size/centering unchanged; shared expanded clearance 7px -> 23px. No claim of physical Windows visual acceptance.
+- Reconciled historical unchecked entries with shipped F/U/YT features, existing recovery and plugin research milestones, and remaining live/feature gates in ROADMAP.md. Identified hard-coded v0.1.4 package/publish version as release blocker. No code/dependency/workflow changes, no package or publication triggered. Next: targeted roadmap implementation and release-version patch under normal review; preserve existing release.
+
 ## 2026-12-01 — Post-v0.1.4 shared wordmark clearance
 
 - Maintainer screenshot shows Music's shared wordmark too close to the title strip. v0.1.4 was already published and verified before this feedback; preserve the released tag and assets. This source correction is for the next candidate, not an overwrite of the validated release.
