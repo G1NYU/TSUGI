@@ -1,3 +1,10 @@
+## 2026-12-02 — V1.2 halo and V3 mascot prop corrections
+
+- Maintainer requests tiny earbuds instead of over-ear headphones, and a reading pose matching the two uploaded book-holding references: outward-facing cover panels, central spine, page edges above, both paws gripping the sides. Preserve the black ink silhouette, tall ears, oversized off-white eyes and activity-driven animation; no new character redesign. Muted terracotta cover is a proposed color, not an accepted brand decision.
+- Revised standalone preview: `tsugi-earbuds-book-halo-preview.html`. The halo is now a soft screen-filling ellipse, not a sharp small ring; normalized radial gradient uses measured RMS for expansion and opacity and leaves the player controls unobstructed. Full-screen preview shares the exact renderer. Earbuds and book corrections are confined to the prototype until accepted; no production mascot asset or integration changes.
+- Verified strict TypeScript compilation, all six demo and decoded-local-audio modes, unchanged pause/reduced-motion behavior, reading/page-turn/chapter/rest and 440px responsive layout in Chromium. Full-viewport halo resize and sampled 98% canvas coverage at 1440 × 900 verified, actual renders inspected. Updated renderer unit tests; full application CI has not run. Existing V1/V2 candidate is not pushed; retain v0.1.4 until integrated checks and publication authorization.
+- Next: approve cumulative candidate push and mascot appearance, then run integrated validation, integrate real reading/session animation and resume remaining roadmap. Unslop by Damir Sokolovsky (@heydamir), CC BY 4.0.
+
 ## 2026-12-02 — V1.1 six-mode visualizer expansion and V3 reference-led mascot
 
 - Maintainer approved the original three new matrix designs (Signal columns, Pulse rings, Contour field) and requested three additional options: Frequency bars, Waveform, Pulsing halo. Preserve existing Off/Minimal/Immersive/Dot wave modes and settings/storage keys.

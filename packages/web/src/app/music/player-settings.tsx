@@ -103,7 +103,7 @@ export function PlayerSettings({
             <option value="halo">{t`Pulsing halo`}</option>
             <option value="off">{t`Off`}</option>
           </select>
-          <span className="mt-2 block text-xs leading-5 text-[--tsugi-muted]"><Trans>Immersive and Minimal are ambient fields. The other modes use measured audio. Frequency bars and Waveform use local frequency and waveform data; native audio substitutes labeled level-history bars or an envelope. Pulsing halo follows audio intensity. Unsupported streams and reduced motion stay still.</Trans></span>
+          <span className="mt-2 block text-xs leading-5 text-[--tsugi-muted]"><Trans>Immersive and Minimal are ambient fields. The other modes use measured audio. Frequency bars and Waveform use local frequency and waveform data; native audio substitutes labeled level-history bars or an envelope. Pulsing halo softly fills the player and follows audio intensity. Unsupported streams and reduced motion stay still.</Trans></span>
         </label>}
         {stage !== 'imported' && <label className="mb-8 flex items-start justify-between gap-4 text-sm">
           <span><Trans>Artwork accent</Trans><span className="mt-2 block text-xs leading-5 text-[--tsugi-muted]"><Trans>Use a readable accent from the current cover in Music only. Unavailable or restricted artwork keeps your selected theme.</Trans></span></span>

@@ -8,7 +8,7 @@ const unit = (value: number) => Number.isFinite(value) ? Math.min(1, Math.max(0,
 export type MatrixSignal = { level: number; bins?: Uint8Array | null; pcm?: Uint8Array | null; sampleRate?: number; history: Float32Array };
 /** The only motion input is the measured amplitude or measured sample data.
  * No clock-driven oscillators or reconstructed native frequency bins. */
-export function paintReactiveMatrix(ctx: Pick<CanvasRenderingContext2D, 'fillRect' | 'globalAlpha'>,
+export function paintReactiveMatrix(ctx: Pick<CanvasRenderingContext2D, 'fillRect' | 'globalAlpha' | 'fillStyle' | 'save' | 'restore' | 'translate' | 'scale' | 'createRadialGradient'>,
   mode: ReactiveMatrixMode, width: number, height: number, signal: MatrixSignal): void {
   if (!Number.isFinite(width) || !Number.isFinite(height) || width < 24 || height < 24) return;
   const level = unit(signal.level);
@@ -99,19 +99,24 @@ export function paintReactiveMatrix(ctx: Pick<CanvasRenderingContext2D, 'fillRec
       ctx.fillRect(width * .06 + x * step, center - hi * amplitude, step + .05, Math.max(1, (hi - lo) * amplitude));
     }
   } else if (mode === 'halo') {
-    // One dense narrow band, rather than multiple separated dot rings.
-    const maxRadius = Math.min(width, height) * .40;
-    const radius = maxRadius * (.68 + (active ? .27 * Math.sqrt(level) : 0));
-    const count = Math.max(32, Math.min(360, Math.ceil(radius * 2 * Math.PI / 3)));
-    const size = Math.max(1.5, Math.min(12, radius * 2 * Math.PI / count + .5));
-    for (let ring = -1; ring <= 1; ring++) {
-      const r = radius + ring * size * .72;
-      const alpha = (active ? .18 + .62 * Math.sqrt(level) : .11) * (ring === 0 ? 1 : .24);
-      for (let i = 0; i < count; i++) {
-        const angle = 2 * Math.PI * i / count;
-        dot(width / 2 + r * Math.cos(angle), height * .48 + r * Math.sin(angle), size, alpha);
-      }
-    }
+    // A broad, feathered elliptical halo covers the entire player, even on
+    // ultrawide screens. The normalized radial gradient avoids per-pixel blur
+    // work, sharp ring outlines and clock-driven motion.
+    const strength = active ? Math.sqrt(level) : 0;
+    const accent = typeof ctx.fillStyle === 'string' ? ctx.fillStyle : '#ceac80';
+    const peak = (.70 + .24 * strength) / 1.55;
+    ctx.save();
+    ctx.translate(width / 2, height / 2);
+    ctx.scale(width / 2, height / 2);
+    const halo = ctx.createRadialGradient(0, 0, 0, 0, 0, 1.55);
+    halo.addColorStop(0, 'transparent');
+    halo.addColorStop(.08, 'transparent');
+    halo.addColorStop(peak, accent);
+    halo.addColorStop(1, 'transparent');
+    ctx.fillStyle = halo;
+    ctx.globalAlpha = .075 + .43 * strength;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
   } else {
     const count = Math.max(12, Math.min(96, Math.floor(width / 12)));
     for (let row = 0; row < 7; row++) {

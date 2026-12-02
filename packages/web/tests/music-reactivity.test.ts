@@ -120,15 +120,37 @@ describe('activity-driven matrix patterns', () => {
   const pcm=Uint8Array.from({length:2048},(_,i)=>128+Math.round(92*Math.sin(i/15)));
   const render=(mode:ReactiveMatrixMode,width:number,height:number,signal:MatrixSignal)=>{
     const dots:number[][]=[];
-    const context={globalAlpha:1,fillRect(x:number,y:number,w:number,h:number){
-      expect(x>=0&&y>=0&&x+w<=width&&y+h<=height).toBe(true);
-      expect(context.globalAlpha>=0&&context.globalAlpha<=1).toBe(true);
-      dots.push([x,y,w,h,context.globalAlpha]);
-    }};
+    const stops:Array<[number,string]>=[];
+    let tx=0,ty=0,sx=1,sy=1,saved=false;
+    const context={
+      globalAlpha:1,fillStyle:'#ceac80' as string | CanvasGradient | CanvasPattern,
+      save(){expect(saved).toBe(false);saved=true;},
+      restore(){expect(saved).toBe(true);saved=false;tx=0;ty=0;sx=1;sy=1;this.globalAlpha=1;this.fillStyle='#ceac80';},
+      translate(x:number,y:number){tx+=x*sx;ty+=y*sy;},
+      scale(x:number,y:number){sx*=x;sy*=y;},
+      createRadialGradient(x0:number,y0:number,r0:number,x1:number,y1:number,r1:number):CanvasGradient{
+        expect([x0,y0,r0,x1,y1,r1]).toEqual([0,0,0,0,0,1.55]);
+        return {addColorStop(offset:number,color:string){expect(offset>=0&&offset<=1).toBe(true);stops.push([offset,color]);}};
+      },
+      fillRect(x:number,y:number,w:number,h:number){
+        x=x*sx+tx;y=y*sy+ty;w*=sx;h*=sy;
+        expect(x>=0&&y>=0&&x+w<=width&&y+h<=height).toBe(true);
+        expect(context.globalAlpha>=0&&context.globalAlpha<=1).toBe(true);
+        dots.push([x,y,w,h,context.globalAlpha]);
+      }
+    };
     paintReactiveMatrix(context,mode,width,height,signal);
     expect(dots.length).toBeLessThanOrEqual(1500);
     expect(context.globalAlpha).toBe(1);
-    return dots;
+    expect(saved).toBe(false);
+    expect(context.fillStyle).toBe('#ceac80');
+    if(mode==='halo'){
+      expect(dots).toHaveLength(1);
+      expect(dots[0].slice(0,4)).toEqual([0,0,width,height]);
+      expect(stops).toHaveLength(4);
+      expect(stops.map(stop=>stop[0])).toEqual(stops.map(stop=>stop[0]).sort((a,b)=>a-b));
+    }
+    return {dots,stops};
   };
   it('uses only measured data, renders distinct local and native patterns, and remains bounded',()=>{
     for(const mode of REACTIVE_MATRIX_MODES){
@@ -145,6 +167,15 @@ describe('activity-driven matrix patterns', () => {
       }
     }
     expect(isReactiveMatrix('invalid')).toBe(false);
+  });
+  it('fills the entire stage with one feathered halo that expands with measured level',()=>{
+    for(const [width,height] of [[320,180],[1440,900],[3440,1440]]){
+      const quiet=render('halo',width,height,{level:0,history});
+      const loud=render('halo',width,height,{level:1,history});
+      expect(loud.stops[2][0]).toBeGreaterThan(quiet.stops[2][0]);
+      expect(loud.dots[0][4]).toBeGreaterThan(quiet.dots[0][4]);
+      expect(loud.dots[0].slice(0,4)).toEqual([0,0,width,height]);
+    }
   });
   it('distinguishes actual spectral bands, signed PCM and native level history',()=>{
     const bass=new Uint8Array(1024),treble=new Uint8Array(1024);
