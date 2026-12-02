@@ -114,7 +114,7 @@ function HomeSpotlight({profileId,mediaType,feed,busy,openTitle,cardActions}:{pr
   if(result&&!result.failed&&!result.items.length)return null;
   return <section className="tsugi-watch-shelf tsugi-home-spotlight" data-ui="watch-tmdb-spotlight" data-home-spotlight={mediaType}>
     {result?.failed?<div className="tsugi-home-spotlight-error"><h3>{label} <span className="tsugi-home-source"><Trans>TMDB</Trans></span></h3><span role="status"><Trans>Discovery unavailable.</Trans></span><button className="tsugi-read-action" type="button" disabled={busy} onClick={feed.retry}><Trans>Retry</Trans></button></div>:
-      <MediaRow contained id={profileId+':home-popular:'+mediaType} shape="wide" title={<>{label}<span className="tsugi-home-source"><Trans>TMDB</Trans></span></>} loading={!result} waiting={!result}>
+      <MediaRow contained animateCards={false} id={profileId+':home-popular:'+mediaType} shape="wide" title={<>{label}<span className="tsugi-home-source"><Trans>TMDB</Trans></span></>} loading={!result} waiting={!result}>
         {(result?.items??[]).map(item=><PosterCard shape="landscape" key={item.id} title={item.name} image={item.background??null} subtitle={item.releaseInfo?.slice(0,4)} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}
       </MediaRow>}
   </section>;
@@ -267,7 +267,7 @@ function CatalogueRows({profileId,posterPattern,sources,targets,busy,active,paus
   const featuredResume=featured&&continuing.find(({progress:p})=>(p.itemId===featured.item.id||p.itemId===featuredMetadata?.imdbId)&&p.mediaType===featured.item.mediaType&&p.positionMs<p.durationMs)?.progress;
   const featuredQueue=featured&&cardActions?.(featured.item).find(action=>action.id==='queue');
   const resumeShelf=includeHistory&&(!home||homeFilter==='all')&&continuing.length>0?<section className="tsugi-watch-shelf" data-ui="watch-continue-shelf" data-home-resume={home||undefined}>
-      <MediaRow contained id={profileId+(resumeOnly?':watch-resume-all':':watch-resume')} title={t({id:'Continue watching',message:'Continue watching'})} shape="wide" action={!resumeOnly&&viewContinue?<button type="button" className="tsugi-watch-text-action" disabled={busy} onClick={viewContinue}><Trans>View all</Trans><MovieGlyph name="forward"/></button>:undefined}>
+      <MediaRow contained animateCards={!home} id={profileId+(resumeOnly?':watch-resume-all':':watch-resume')} title={t({id:'Continue watching',message:'Continue watching'})} shape="wide" action={!resumeOnly&&viewContinue?<button type="button" className="tsugi-watch-text-action" disabled={busy} onClick={viewContinue}><Trans>View all</Trans><MovieGlyph name="forward"/></button>:undefined}>
         {continuing.map((row,index)=>{const p=row.progress;const {numbers,percent,remainingMinutes}=watchResumePresentation(p);const season=numbers?.season,episode=numbers?.episode;
           const episodeCode=season!==undefined&&episode!==undefined?t`S${season} E${episode}`:undefined;
           const subtitle=[episodeCode,p.episodeTitle].filter(Boolean).join(' · ')||undefined;

@@ -332,7 +332,7 @@
 /* Keep results above the fold on narrow displays. Secondary filters retain
  * their values while collapsed, and the disclosure reports active selections. */
 .tsugi-addon-version-list [data-ui="watch-version-filters"][data-more-filters="false"]>[data-extra-filter]{display:none!important}
-.tsugi-addon-version-list [data-ui="watch-version-filters"]>.tsugi-stream-more-filters{display:inline-flex!important;grid-column:1/-1;justify-content:center;min-height:44px}
+.tsugi-addon-version-list [data-ui="watch-version-filters"]>.tsugi-stream-more-filters{display:flex;grid-column:1/-1;justify-content:space-between;min-height:36px}
 
 /* Compact, unboxed addon identity artwork, shared by import and installed rows. */
 .tsugi-addon-logo{display:inline-flex;flex:0 0 36px;width:36px;height:36px;align-items:center;justify-content:center;color:var(--tsugi-muted);overflow:hidden}
@@ -444,7 +444,19 @@
 :root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] > :is(section,form,p,.tsugi-watch-form-stack,[role='status'],[role='alert']){
   min-width:0;width:min(100%,860px);max-width:100%;align-self:flex-start
 }
-:root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] > .tsugi-watch-addon-row{width:100%;min-width:0;max-width:1100px;padding:16px 0;gap:18px}
+:root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] > .tsugi-watch-addon-list{width:100%;min-width:0;max-width:1280px;display:grid;gap:4px}
+:root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] .tsugi-watch-addon-row{position:relative;width:100%;min-width:0;min-height:64px;padding:12px 0;gap:12px 16px}
+.tsugi-watch-addon-list .tsugi-watch-addon-row:not(:last-child)::after{content:'';position:absolute;inset:auto 0 0 48px;height:1px;background:color-mix(in srgb,var(--tsugi-ink) 8%,transparent);pointer-events:none}
+.tsugi-watch-addon-actions{align-items:center}
+.tsugi-watch-addon-actions>button{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:6px 10px;color:var(--tsugi-muted);border:0;background:transparent;font-size:12px}
+.tsugi-watch-addon-actions>button:hover:not(:disabled){color:var(--tsugi-accent);background:var(--tsugi-wash)}
+.tsugi-watch-addon-actions>button:focus-visible{outline:2px solid var(--tsugi-accent);outline-offset:2px}
+.tsugi-watch-addon-actions>button:disabled{opacity:.42}
+.tsugi-watch-addon-actions>.tsugi-watch-addon-browse{color:var(--tsugi-ink)}
+.tsugi-watch-addon-actions>.tsugi-watch-addon-toggle{min-width:64px}
+.tsugi-watch-addon-actions>.tsugi-watch-addon-icon{width:36px;padding:6px}
+.tsugi-watch-addon-icon svg{width:17px;height:17px}
+@media(max-width:600px){.tsugi-watch-addon-list .tsugi-watch-addon-actions{justify-content:flex-start}.tsugi-watch-addon-list .tsugi-watch-addon-row:not(:last-child)::after{inset-inline-start:0}}
 :root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] :is(h2,h3,h4){font:650 21px/1.35 var(--tsugi-font);letter-spacing:-.025em}
 :root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] :is(p,small){color:var(--tsugi-muted);line-height:1.65;overflow-wrap:anywhere}
 :root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] p{font-size:14px;max-width:70ch}
@@ -749,3 +761,7 @@
 
 .tsugi-stream-header-left{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0}
 .tsugi-stream-header-left>span{font-size:13px}
+
+/* Shelf geometry remains stable while metadata and artwork arrive. */
+.tsugi-home-next-episodes [data-ui='media-row-item']{align-self:flex-start}
+.tsugi-home-next-episodes [data-ui='wide-card-image']{aspect-ratio:16/9;width:100%;box-sizing:border-box}

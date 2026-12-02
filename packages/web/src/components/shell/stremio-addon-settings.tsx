@@ -17,7 +17,7 @@ import { appBridge } from '@/lib/hosts/shell/bridge';
 import { TsugiBrand } from '@/components/tsugi-brand';
 import { TsugiIcon } from '@/components/tsugi-icons';
 import { MovieGlyph, RailGlyph } from '@/components/movie-icons';
-import { FiArrowLeft, FiArrowRight, FiCheck } from 'react-icons/fi';
+import { FiArrowLeft, FiArrowRight, FiCheck, FiArrowUp, FiArrowDown, FiTrash2 } from 'react-icons/fi';
 import { MediaRow } from '@/components/media/media-row';
 import { Artwork, PosterCard } from '@/components/media/cards';
 import { TitleActionMenu,type CardContextAction } from '@/components/media/card-context-menu';
@@ -905,7 +905,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
         [t`Preferences`,['artwork','interface','theme','shortcuts','profile']]
       ] as const).map(([label,ids])=>{
         const tabs=(!onPlay&&setupConnections?[...settingsTabs,['anime',t`Anime`,'anime'] as const]:settingsTabs).filter(([id])=>(ids as readonly string[]).includes(id));
-        return tabs.length>0&&<div className="tsugi-watch-settings-group" key={label}><span className="tsugi-watch-settings-group-label">{label}</span><div>{tabs.map(([id,name,icon])=><button key={id} type="button" className="tsugi-watch-nav-item" aria-pressed={pane===id} disabled={busy} onClick={()=>void selectPane(id)}>{!isWatchPlaybackSection(id)&&(providerMarkId(id)?<ProviderMark provider={id}/>:id==='nuvio'||id==='refract'?<span aria-hidden="true" className="inline-block h-5 w-5 shrink-0"/>:<MovieGlyph name={icon}/>)}<span>{name}</span></button>)}</div></div>;
+        return tabs.length>0&&<div className="tsugi-watch-settings-group" key={label}><span className="tsugi-watch-settings-group-label">{label}</span><div>{tabs.map(([id,name,icon])=><button key={id} type="button" className="tsugi-watch-nav-item" aria-pressed={pane===id} disabled={busy} onClick={()=>void selectPane(id)}>{!isWatchPlaybackSection(id)&&(providerMarkId(id)?<ProviderMark provider={id}/>:<MovieGlyph name={icon}/>)}<span>{name}</span></button>)}</div></div>;
       })}
       {onPlay&&<button type="button" className="tsugi-watch-settings-back tsugi-watch-nav-item" disabled={busy} onClick={()=>void selectPane(settingsReturnPane.current)}><MovieGlyph name="back"/><span><Trans>Back to streaming hub</Trans></span></button>}
     </nav>}
@@ -971,19 +971,19 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     {workspace&&<p><Trans>Sources are tried in this order. Use the arrows to change their priority.</Trans></p>}
     <button type="button" className="tsugi-read-action tsugi-watch-refresh" disabled={busy} onClick={()=>void refreshProfiles()}><Trans>Refresh installed addons</Trans></button>
     {profileReady&&!sources.length&&<p><Trans>No addons installed for this profile.</Trans></p>}
-    {sources.map((s,index)=><div key={s.sourceId} data-stremio-source-id={s.sourceId} className="tsugi-watch-addon-row">
+    <div className="tsugi-watch-addon-list" data-ui="watch-installed-addons">{sources.map((s,index)=><div key={s.sourceId} data-stremio-source-id={s.sourceId} className="tsugi-watch-addon-row">
       <div className="tsugi-watch-addon-identity">
         <AddonLogo logo={s.manifest.logo}/>
         <div className="tsugi-watch-addon-copy"><span>{s.manifest.name}</span><small>{s.manifest.version} · {s.enabled?t`Enabled`:t`Disabled`}</small></div>
       </div>
       <div className="tsugi-watch-addon-actions">
-        <button type="button" className="tsugi-read-action" disabled={busy||!s.enabled||!s.manifest.catalogs.length} onClick={()=>choose({sourceId:s.sourceId,catalogIndex:0})}><Trans>Browse catalogues</Trans></button>
-        <button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void change({kind:'set-enabled',sourceId:s.sourceId,enabled:!s.enabled})}>{s.enabled?t`Disable`:t`Enable`}</button>
-        <button type="button" className="tsugi-read-action" disabled={busy||index===0} onClick={()=>void change({kind:'move',sourceId:s.sourceId,position:index-1})}><Trans>Move up</Trans></button>
-        <button type="button" className="tsugi-read-action" disabled={busy||index===sources.length-1} onClick={()=>void change({kind:'move',sourceId:s.sourceId,position:index+1})}><Trans>Move down</Trans></button>
-        <button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void change({kind:'remove',sourceId:s.sourceId})}><Trans>Remove</Trans></button>
+        <button type="button" className="tsugi-watch-addon-browse" disabled={busy||!s.enabled||!s.manifest.catalogs.length} onClick={()=>choose({sourceId:s.sourceId,catalogIndex:0})}><Trans>Browse catalogues</Trans></button>
+        <button type="button" className="tsugi-watch-addon-toggle" disabled={busy} aria-pressed={s.enabled} onClick={()=>void change({kind:'set-enabled',sourceId:s.sourceId,enabled:!s.enabled})}>{s.enabled?t`Disable`:t`Enable`}</button>
+        <button type="button" className="tsugi-watch-addon-icon" aria-label={t`Move up`} title={t`Move up`} disabled={busy||index===0} onClick={()=>void change({kind:'move',sourceId:s.sourceId,position:index-1})}><FiArrowUp aria-hidden/></button>
+        <button type="button" className="tsugi-watch-addon-icon" aria-label={t`Move down`} title={t`Move down`} disabled={busy||index===sources.length-1} onClick={()=>void change({kind:'move',sourceId:s.sourceId,position:index+1})}><FiArrowDown aria-hidden/></button>
+        <button type="button" className="tsugi-watch-addon-icon" aria-label={t`Remove`} title={t`Remove`} disabled={busy} onClick={()=>void change({kind:'remove',sourceId:s.sourceId})}><FiTrash2 aria-hidden/></button>
       </div>
-    </div>)}
+    </div>)}</div>
     {source&&catalog&&selection&&<form className="space-y-3" data-ui="stremio-catalog" onSubmit={e=>{e.preventDefault();void load(0);}}>
       <h4 className="break-words">{source.manifest.name}</h4>
       <label><Trans>Catalogue</Trans><select className="tsugi-menu-select w-full" disabled={busy} value={selection.catalogIndex} onChange={e=>choose({sourceId:source.sourceId,catalogIndex:Number(e.target.value)})}>

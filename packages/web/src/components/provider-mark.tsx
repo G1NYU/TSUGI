@@ -27,18 +27,19 @@ const marks = {
     "color": "#FD755C"
   }
 } as const;
-type MarkId = keyof typeof marks | 'mal' | 'tmdb';
+type MarkId = keyof typeof marks | 'mal' | 'tmdb' | 'nuvio' | 'refract';
 export function providerMarkId(provider: string): MarkId | undefined {
   const name = provider.toLowerCase();
   if (name === 'myanimelist' || name === 'mal' || name === 'anime-import') return 'mal';
-  if (name === 'tmdb') return 'tmdb';
+  if (name === 'tmdb' || name === 'nuvio' || name === 'refract') return name;
   return Object.prototype.hasOwnProperty.call(marks, name) ? name as keyof typeof marks : undefined;
 }
 export function ProviderMark({ provider }: { provider: string }) {
   const id = providerMarkId(provider);
   if (!id) return null;
   return <span aria-hidden="true" data-provider-mark={id} className="inline-flex h-5 w-5 shrink-0 items-center justify-center">
-    {id === 'mal' ? <MalIcon className="max-h-full max-w-full"/> : id === 'tmdb' ? <TmdbIcon className="max-h-full max-w-full"/> :
+    {id === 'mal' ? <MalIcon className="max-h-full max-w-full"/> : id === 'tmdb' ? <TmdbIcon className="max-h-full max-w-full"/> : id === 'nuvio' || id === 'refract' ?
+      <img src={`/design/providers/${id}.png`} alt="" width="20" height="20" className="h-5 w-5 object-contain"/> :
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
         {id === 'simkl' && <rect width="24" height="24" rx="3.84" fill="#ffffff"/>}
         <path d={marks[id].d} fill={marks[id].color}/>

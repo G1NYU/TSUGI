@@ -1,4 +1,5 @@
 import React from 'react';
+import { ProviderMark } from '@/components/provider-mark';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
 import {
@@ -61,7 +62,7 @@ export function RefractSettings({profileId,busy,run}:CommonProps){
     if(candidate)void perform(()=>refractConnect(profileId,candidate));
   }
   return <section className="space-y-3" data-ui="watch-refract">
-    <h4><Trans>Refract</Trans></h4>
+    <h4 className="flex items-center gap-2"><ProviderMark provider="refract"/><Trans>Refract</Trans></h4>
     <p><Trans>Connect your own personal Refract API key. The key is protected by your Windows account and used only for this local Watch profile.</Trans></p>
     <p><Trans>In Refract, open Integrations, then Access and connected apps. Create a personal key with profile:read, library:write and history:write permissions.</Trans></p>
     <p className="tsugi-settings-note"><Trans>Personal API keys are free when API access is available for your account.</Trans></p>

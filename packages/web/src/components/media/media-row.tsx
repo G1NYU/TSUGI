@@ -410,6 +410,7 @@ export function MediaRow({
   action,
   rowRef,
   contained = false,
+  animateCards = true,
   children,
 }: {
   id?: string;
@@ -430,6 +431,8 @@ export function MediaRow({
   rowRef?: React.Ref<HTMLElement>;
   /** Keep the trailing gutter aligned with the section above. */
   contained?: boolean;
+  /** Keep aligned shelves stationary from the first rendered frame. */
+  animateCards?: boolean;
   children?: React.ReactNode;
 }) {
   const restoreKey = useEntryKey(id);
@@ -462,7 +465,7 @@ export function MediaRow({
       ? skeletons(waiting ? 1 : 8)
       : items.map((child, i) =>
           drawn(i) ? (
-            <Slide key={i} className={width} fade={fades(i) ? i : undefined}>
+            <Slide key={i} className={width} fade={animateCards && fades(i) ? i : undefined}>
               {child}
             </Slide>
           ) : (
