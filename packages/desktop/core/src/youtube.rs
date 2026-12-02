@@ -363,6 +363,7 @@ pub fn music_request(operation: &str, value: &str) -> Result<Value, &'static str
             music_metadata(&agent, "browse", json!({ "browseId": value }))
         }
         "radio" if music_video_id(value) => music_metadata(&agent, "next", music_radio_body(value)),
+        "lyrics" if music_video_id(value) => music_lyrics(&agent, value),
         "audio" if music_video_id(value) => music_audio(&agent, value),
         _ => Err("Invalid YouTube Music request."),
     }
@@ -469,6 +470,67 @@ pub(crate) fn music_metadata_response(
         return Err("YouTube Music returned too much data.");
     }
     serde_json::from_str(&text).map_err(|_| "Invalid YouTube Music response.")
+}
+
+// Use the existing anonymous WEB_REMIX metadata context. It exposes plain
+// lyrics, not verified timestamps. Never try mobile-client substitution,
+// private accounts, alternate recording searches, or renderer-issued browse IDs.
+fn lyric_browse_id<'a>(data: &'a Value, video_id: &str) -> Option<&'a str> {
+    let current = &data["currentVideoEndpoint"]["watchEndpoint"]["videoId"];
+    if current.as_str().is_some_and(|id| id != video_id) { return None; }
+    let tabs = data["contents"]["singleColumnMusicWatchNextResultsRenderer"]["tabbedRenderer"]
+        ["watchNextTabbedResultsRenderer"]["tabs"].as_array()?;
+    let matching: Vec<_> = tabs.iter().map(|tab| &tab["tabRenderer"]).filter(|tab| {
+        tab["endpoint"]["browseEndpoint"]["browseEndpointContextSupportedConfigs"]
+            ["browseEndpointContextMusicConfig"]["pageType"] == "MUSIC_PAGE_TYPE_TRACK_LYRICS"
+    }).collect();
+    if matching.len() != 1 || matching[0]["unselectable"] == true { return None; }
+    let id = matching[0]["endpoint"]["browseEndpoint"]["browseId"].as_str()?;
+    if id.starts_with("MPLYt") && id.len() > 5 && id.len() <= 180 && music_id_chars(id) { Some(id) }
+    else { None }
+}
+
+fn lyric_runs(value: &Value, limit: usize) -> Option<String> {
+    let mut result = String::new();
+    for run in value["runs"].as_array()? {
+        let part = run["text"].as_str()?;
+        if result.len() + part.len() > limit { return None; }
+        result.push_str(part);
+    }
+    let result = result.trim();
+    if result.is_empty() { None } else { Some(result.to_owned()) }
+}
+
+fn lyric_payload(data: &Value, video_id: &str) -> Option<Value> {
+    let content = &data["contents"];
+    let mut sections = Vec::new();
+    if let Some(items) = content["sectionListRenderer"]["contents"].as_array() {
+        sections.extend(items);
+    }
+    if let Some(tabs) = content["singleColumnBrowseResultsRenderer"]["tabs"].as_array() {
+        for tab in tabs {
+            if let Some(items) = tab["tabRenderer"]["content"]["sectionListRenderer"]["contents"].as_array() {
+                sections.extend(items);
+            }
+        }
+    }
+    let shelves: Vec<_> = sections.into_iter().filter_map(|row| row.get("musicDescriptionShelfRenderer")).collect();
+    if shelves.len() != 1 { return None; }
+    let shelf = shelves[0];
+    let text = lyric_runs(&shelf["description"], 25_000)?;
+    let plain: Vec<_> = text.lines().map(str::trim).filter(|line| !line.is_empty()).take(250).collect();
+    if plain.is_empty() { return None; }
+    let attribution = lyric_runs(&shelf["footer"], 512);
+    Some(json!({"videoId":video_id,"plain":plain,"attribution":attribution}))
+}
+
+fn music_lyrics(agent: &ureq::Agent, video_id: &str) -> Result<Value, &'static str> {
+    let data = music_metadata_response(agent, "next", json!({"videoId":video_id}))?;
+    let Some(browse_id) = lyric_browse_id(&data, video_id) else {
+        return Ok(json!({"videoId":video_id,"plain":[]}));
+    };
+    let page = music_metadata_response(agent, "browse", json!({"browseId":browse_id}))?;
+    Ok(lyric_payload(&page, video_id).unwrap_or_else(|| json!({"videoId":video_id,"plain":[]})))
 }
 
 fn direct_music_audio(streaming: &Value) -> Option<Value> {
@@ -601,6 +663,34 @@ mod music_tests {
             assert!(!music_video_id(bad));
             assert_eq!(music_request("radio", bad), Err("Invalid YouTube Music request."));
         }
+    }
+
+    #[test]
+    fn lyrics_follow_only_the_exact_selectable_typed_tab() {
+        let video = "abcdefghijk";
+        let tab = json!({"tabRenderer":{"endpoint":{"browseEndpoint":{
+            "browseId":"MPLYtExact",
+            "browseEndpointContextSupportedConfigs":{"browseEndpointContextMusicConfig":{"pageType":"MUSIC_PAGE_TYPE_TRACK_LYRICS"}}
+        }}}});
+        let mut data = json!({"currentVideoEndpoint":{"watchEndpoint":{"videoId":video}},
+            "contents":{"singleColumnMusicWatchNextResultsRenderer":{"tabbedRenderer":{"watchNextTabbedResultsRenderer":{"tabs":[tab.clone()]}}}}});
+        assert_eq!(lyric_browse_id(&data, video), Some("MPLYtExact"));
+        assert_eq!(lyric_browse_id(&data, "abcdefghijl"), None);
+        let tabs = &mut data["contents"]["singleColumnMusicWatchNextResultsRenderer"]["tabbedRenderer"]["watchNextTabbedResultsRenderer"]["tabs"];
+        tabs[0]["tabRenderer"]["unselectable"] = true.into();
+        assert_eq!(lyric_browse_id(&data, video), None);
+        let tabs = &mut data["contents"]["singleColumnMusicWatchNextResultsRenderer"]["tabbedRenderer"]["watchNextTabbedResultsRenderer"]["tabs"];
+        *tabs = json!([tab.clone(), tab]);
+        assert_eq!(lyric_browse_id(&data, video), None);
+    }
+    #[test]
+    fn lyrics_return_plain_lines_and_attribution_without_inventing_timing() {
+        let row = json!({"musicDescriptionShelfRenderer":{"description":{"runs":[{"text":"Original first line\nSecond original line"}]},
+            "footer":{"runs":[{"text":"Original source credit"}]}}});
+        let data = json!({"contents":{"sectionListRenderer":{"contents":[row.clone()]}}});
+        let plain = lyric_payload(&data, "abcdefghijk").unwrap();
+        assert_eq!(plain, json!({"videoId":"abcdefghijk","plain":["Original first line","Second original line"],"attribution":"Original source credit"}));
+        assert!(lyric_payload(&json!({"contents":{"sectionListRenderer":{"contents":[row.clone(),row]}}}), "abcdefghijk").is_none());
     }
 
     #[test]

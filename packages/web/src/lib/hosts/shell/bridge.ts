@@ -229,6 +229,7 @@ interface ShellBridge {
   miniPlayer?: boolean;
   youtubeMusic?: boolean;
   youtubeMusicPaging?: boolean;
+  youtubeMusicLyrics?: boolean;
   storyCatalogue?: boolean;
   soundcloudMusic?: boolean;
   nativeMusicAudio?: boolean;
