@@ -11,6 +11,7 @@ import { WatchSetupGate,TmdbSettings } from './watch-setup-gate';
 import { MalAnimeLibrary } from './mal-anime-library';
 import { WatchCatalogueBoard } from './watch-catalogue-board';
 import { WatchTitleContext } from './watch-title-context';
+import { WatchTitleTrailer } from './watch-title-trailer';
 import { RefractSettings } from './refract-settings';
 import { SimklSettings, SimklTitleStatus, simklStatusLabel, simklStatusChoices } from './simkl-settings';
 import { appBridge } from '@/lib/hosts/shell/bridge';
@@ -34,7 +35,7 @@ import { isWatchMovie, titleIdentityRoutes, mergeAliasMetadata, watchVideoRoutes
 import './stremio-workspace.css';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { AddonError, retryAddonImport, cancelAddonImport, type ImportResult, listAddons, reviewAddon, mutateAddon, cancelAddonReview, loadAddonCatalog, listAddonProfiles, mutateAddonProfile, type ProfileState, type ProfileMutation, type AddonSource, type AddonReview, type CatalogPage, type Mutation, loadAddonMetadata, loadAddonOptions, beginAddonStreams, pollAddonStreams, cancelAddonStreams, retryAddonStreams, type AddonStreamGroup, type AddonMetadata, type AddonVideo, type AddonOptions, listWatchHistory, completeWatch, removeWatchHistory, type WatchPlayback, type WatchProgress, type WatchHistoryEntry, loadTmdbTitle, loadTmdbIdentity, loadTmdbSeason, type TmdbTitle, type TmdbEpisode } from '@/lib/hosts/shell/stremio';
+import { AddonError, retryAddonImport, cancelAddonImport, type ImportResult, listAddons, reviewAddon, mutateAddon, cancelAddonReview, loadAddonCatalog, listAddonProfiles, mutateAddonProfile, type ProfileState, type ProfileMutation, type AddonSource, type AddonReview, type CatalogPage, type Mutation, loadAddonMetadata, loadAddonOptions, beginAddonStreams, pollAddonStreams, cancelAddonStreams, retryAddonStreams, type AddonStreamGroup, type AddonMetadata, type AddonVideo, type AddonOptions, listWatchHistory, completeWatch, removeWatchHistory, type WatchPlayback, type WatchProgress, type WatchHistoryEntry, loadTmdbTitle, loadTmdbIdentity, loadTmdbSeason, type TmdbTitle, type TmdbEpisode, type VideoRoute } from '@/lib/hosts/shell/stremio';
 
 function feedback(reason: unknown) {
   const code=reason instanceof AddonError?reason.code:'request';
@@ -83,6 +84,8 @@ type WatchPane = WatchPlaybackSection|'hubs'|'home'|'discover'|'calendar'|'conti
 export function StremioAddonSettings({workspace=false,initialProfileId,onProfileSelected,onHubSelected,onPlay,returnedPlayback,historyActive=false,setupConnections=false,initialPane='addons',openServer}:{initialProfileId?:number;onProfileSelected?:(id:number|undefined)=>void;onHubSelected?:(pane:'home'|'anime')=>void;workspace?:boolean;openServer?:()=>void;onPlay?:(playback:WatchPlayback)=>void;returnedPlayback?:WatchPlayback|null;historyActive?:boolean;setupConnections?:boolean;initialPane?:WatchEntryPane}={}){
   const desktopArea=useDesktopArea();
   const [autoPlayFirst]=useSetting(settings.playback.autoPlayFirst);
+  const [autoTrailer,setAutoTrailer]=useSetting(settings.interface.watchTitleTrailer);
+  const [manualTrailer,setManualTrailer]=React.useState(false);
   const [boardSearch,setBoardSearch]=React.useState('');
   const [searchMount,setSearchMount]=React.useState<HTMLDivElement|null>(null);
   const [entered,setEntered]=React.useState(false);
@@ -129,6 +132,10 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   const [importReport,setImportReport]=React.useState<{profileId:number;result:ImportResult}|null>(null);
   const importedCount=importReport?.result.historyImport?.imported??0;
   const [notice,setNotice]=React.useState('');
+  const closeManualTrailer=React.useCallback((unavailable=false)=>{
+    setManualTrailer(false);
+    if(unavailable)setNotice(t`Trailer playback is unavailable. Try Open on YouTube from the title menu.`);
+  },[]);
   const [selection,setSelection]=React.useState<{sourceId:number;catalogIndex:number}|null>(null);
   const [filters,setFilters]=React.useState<Map<string,string>>(()=>new Map());
   const [page,setPage]=React.useState<CatalogPage|null>(null);
@@ -250,7 +257,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       window.removeEventListener('keydown',keydown,true);
     };
   },[automatic,sourceOpen,closeStreams]);
-  function clearTitle(){titleRequest.current=null;setTitleLoading(false);setTmdbSelectionId(undefined);stopStreams();setCinema(null);setSeasonArt([]);setTitle(null);setDetails(null);setVideoId('');setSeasonChoice(null);setDetailTab(null);setEpisodeFilter('all');setSourceOpen(false);setOptions(null);setResumeEntry(null);setStreamGroups(null);setAutomatic(false);}
+  function clearTitle(){setManualTrailer(false);titleRequest.current=null;setTitleLoading(false);setTmdbSelectionId(undefined);stopStreams();setCinema(null);setSeasonArt([]);setTitle(null);setDetails(null);setVideoId('');setSeasonChoice(null);setDetailTab(null);setEpisodeFilter('all');setSourceOpen(false);setOptions(null);setResumeEntry(null);setStreamGroups(null);setAutomatic(false);}
   function rememberBrowse(){
     browseTrigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
     const ancestors:Element[]=[];
@@ -365,26 +372,47 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       if(mounted.current)setCollectionState({profileId,data});
     });
   }
-  function cardActions(item:WatchCollectionItem):CardContextAction[]{
+  function cardActions(item:WatchCollectionItem,aliases:VideoRoute[]=[],showConnections=false):CardContextAction[]{
     const actions:CardContextAction[]=(['favorites','queue'] as const).map(collection=>{
       const saved=savedIn(collection,item);
       return {id:collection,selected:saved,label:collection==='favorites'?(saved?t`Remove from favorites`:t`Add to favorites`):(saved?t`Remove from queue`:t`Add to queue`),disabled:busy||!collections,run:()=>void toggleCollection(collection,{id:item.id,mediaType:item.mediaType,name:item.name,poster:item.poster,background:item.background})};
     });
     if(profileId===undefined||!profileReady)return actions;
     const id=profileId;
-    const refractSupported=['movie','series'].includes(item.mediaType)&&(/^(?:imdb:)?tt[0-9]{1,12}$/.test(item.id)||(item.mediaType==='movie'?/^tmdb:movie:[1-9][0-9]{0,9}$/:/^(?:tmdb:tv|tvdb):[1-9][0-9]{0,9}$/).test(item.id));
-    if(activeTrackers?.refract&&refractSupported)for(const add of [true,false]){
+    const routes=[{mediaType:item.mediaType,videoId:item.id},...aliases];
+    const refractRoute=routes.find(route=>['movie','series'].includes(route.mediaType)&&(/^(?:imdb:)?tt[0-9]{1,12}$/.test(route.videoId)||(route.mediaType==='movie'?/^tmdb:movie:[1-9][0-9]{0,9}$/:/^(?:tmdb:tv|tvdb):[1-9][0-9]{0,9}$/).test(route.videoId)));
+    if(activeTrackers?.refract&&refractRoute)for(const add of [true,false]){
       actions.push({id:add?'refract-add':'refract-remove',group:t`Refract`,label:add?t`Add to Refract watchlist`:t`Remove from Refract watchlist`,confirmLabel:add?undefined:t`Confirm Refract removal`,disabled:busy,run:()=>void run(async()=>{
-        const result=await refractWatchlist(id,item.mediaType,item.id,add);
+        const result=await refractWatchlist(id,refractRoute.mediaType,refractRoute.videoId,add);
         if(mounted.current)setNotice(result==='queued'?t`Refract watchlist change queued.`:result==='protected'?t`Refract kept tracked library data unchanged.`:t`Refract watchlist updated.`);
       })});
     }
-    if(activeTrackers?.simkl&&simklTitleSupported(item.mediaType,item.id))for(const status of simklStatusChoices(item.mediaType)){
+    if(showConnections&&(!activeTrackers?.refract||!refractRoute)){
+      actions.push({id:'refract-connect',group:t`Refract`,label:!activeTrackers?t`Checking connection…`:activeTrackers.refract?t`No matching Refract identity`:t`Connect Refract`,disabled:busy||!activeTrackers||activeTrackers.refract,run:()=>void selectPane('refract')});
+    }
+    const simklRoute=routes.find(route=>(!item.mediaType.startsWith('anime')||route.mediaType.startsWith('anime'))&&simklTitleSupported(route.mediaType,route.videoId));
+    if(activeTrackers?.simkl&&simklRoute)for(const status of simklStatusChoices(simklRoute.mediaType)){
       const label=simklStatusLabel(status);
       actions.push({id:'simkl-'+status,group:t`SIMKL`,label,confirmLabel:t`Confirm SIMKL: ${label}`,disabled:busy,run:()=>void run(async()=>{
-        const actual=simklStatusLabel(await simklSetListStatus(id,item.mediaType,item.id,status));
+        const actual=simklStatusLabel(await simklSetListStatus(id,simklRoute.mediaType,simklRoute.videoId,status));
         if(mounted.current)setNotice(t`SIMKL saved: ${actual}`);
       })});
+    }
+    if(showConnections&&appBridge()?.simkl===true&&(!activeTrackers?.simkl||!simklRoute)){
+      actions.push({id:'simkl-connect',group:t`SIMKL`,label:!activeTrackers?t`Checking connection…`:activeTrackers.simkl?t`No matching SIMKL identity`:t`Connect SIMKL`,disabled:busy||!activeTrackers||activeTrackers.simkl,run:()=>void selectPane('simkl')});
+    }
+    return actions;
+  }
+  function detailActions(item:Title):CardContextAction[]{
+    const aliases=titleIdentityRoutes({...item,imdbId:item.imdbId??cinema?.imdbId,identities:[...(item.identities??[]),...(cinema?.identities??[]),...(cinema?[cinema.id]:[])]},details);
+    const actions=cardActions(item,aliases,true);
+    const trailers=cinema?.trailers??[];
+    if(trailers.length){
+      actions.splice(2,0,
+        {id:'watch-trailer',group:t`Trailers`,label:t`Watch trailer`,disabled:busy||!historyActive,run:()=>setManualTrailer(true)},
+        {id:'trailer-youtube',group:t`Trailers`,label:t`Open on YouTube`,run:()=>{window.open('https://www.youtube.com/watch?v='+trailers[0].id,'_blank','noopener,noreferrer');}},
+        {id:'trailer-autoplay',group:t`Trailers`,label:autoTrailer?t`Disable automatic trailers`:t`Enable automatic trailers`,selected:autoTrailer,run:()=>setAutoTrailer(!autoTrailer)}
+      );
     }
     return actions;
   }
@@ -634,6 +662,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   }
   function selectVideo(video:string){
     if(flight.current||titleLoading)return;
+    setManualTrailer(false);
     const entry=title&&video?progressFor(title,video):null;
     setVideoId(video);setResumeEntry(entry);setOptions(null);setStreamGroups(null);
     if(automatic&&title&&video){showSources();void fetchStreams(title,video,true,details,entry);}
@@ -1023,6 +1052,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       <div className="tsugi-watch-title-hero" data-ui="watch-detail-hero" data-has-backdrop={!!(cinema?.background||details?.background||title.background||cinema?.poster||details?.poster||title.poster)||undefined}>
         {(cinema?.background||details?.background||title.background||cinema?.poster||details?.poster||title.poster)&&<div className="tsugi-watch-title-backdrop" aria-hidden="true"><div className="tsugi-watch-title-art-primary"><Artwork eager src={titleBackdropSources} alt=""/></div><div className="tsugi-watch-title-blur-layer"><Artwork eager src={titleBackdropSources} alt=""/></div></div>}
         <div className="tsugi-watch-title-art"><Artwork src={watchPosterSources({...title,identities:[...(title.identities??[]),...(cinema?.identities??[]),...(cinema?[cinema.id]:[])],imdbId:cinema?.imdbId??title.imdbId},posterPattern,details?.poster??cinema?.poster)} alt={title.name}/></div>
+        {!!onPlay&&!!cinema?.trailers?.length&&<WatchTitleTrailer key={JSON.stringify([profileId,title.mediaType,title.id,cinema.id])} title={title.name} itemId={title.id} trailers={cinema.trailers} active={historyActive&&!sourceOpen&&!busy&&!titleLoading} automatic={automatic&&!!titleBackdropSources.length&&autoTrailer} manual={manualTrailer} onManualClose={closeManualTrailer}/>}
         <div className="tsugi-watch-title-copy">
           <small className="tsugi-watch-detail-kicker">{isWatchMovie(title.mediaType)?t`Movie`:title.mediaType==='anime'?t`Anime`:t`Series`}</small>
           {cinema?.tagline&&<p className="tsugi-watch-tagline">{cinema.tagline}</p>}
@@ -1044,12 +1074,12 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
               const item:WatchCollectionItem={id:title.id,mediaType:title.mediaType,name:details?.name??title.name,poster:cinema?.poster??details?.poster??title.poster,background:cinema?.background??details?.background??title.background};
               return <button key={collection} type="button" className="tsugi-read-action tsugi-watch-title-secondary" aria-pressed={saved} disabled={busy||titleLoading||!collections} onClick={()=>void toggleCollection(collection,item)}><MovieGlyph name={collection==='favorites'?'heart':'list'}/>{collection==='favorites'?(saved?t`Favorited`:t`Add to favorites`):(saved?t`In queue`:t`Add to queue`)}</button>;
             })}
-            {onPlay&&<TitleActionMenu key={JSON.stringify([profileId,title.mediaType,title.id])} title={details?.name??title.name} actions={cardActions(title)} disabled={busy||titleLoading}/>}
+            {onPlay&&<TitleActionMenu key={JSON.stringify([profileId,title.mediaType,title.id])} title={details?.name??title.name} actions={detailActions(title)} disabled={busy||titleLoading}/>}
             <button type="button" className="tsugi-read-action tsugi-watch-title-secondary tsugi-watch-close-title" disabled={busy} onClick={closeTitle}><MovieGlyph name="back"/><Trans>Close title</Trans></button>
           </div>}
         </div>
       </div>
-      {!automatic&&<div className="flex flex-wrap items-center justify-start gap-2">{onPlay&&<TitleActionMenu key={JSON.stringify([profileId,title.mediaType,title.id])} title={details?.name??title.name} actions={cardActions(title)} disabled={busy||titleLoading}/>}<button type="button" className="tsugi-read-action tsugi-watch-title-secondary tsugi-watch-close-title" disabled={busy} onClick={closeTitle}><MovieGlyph name="back"/><Trans>Close title</Trans></button></div>}
+      {!automatic&&<div className="flex flex-wrap items-center justify-start gap-2">{onPlay&&<TitleActionMenu key={JSON.stringify([profileId,title.mediaType,title.id])} title={details?.name??title.name} actions={detailActions(title)} disabled={busy||titleLoading}/>}<button type="button" className="tsugi-read-action tsugi-watch-title-secondary tsugi-watch-close-title" disabled={busy} onClick={closeTitle}><MovieGlyph name="back"/><Trans>Close title</Trans></button></div>}
       {resumeMatch?.episodeTitle&&<p>{resumeMatch.episodeTitle}</p>}
       {resumeMs>0&&<p><Trans>Saved playback position:</Trans> {watchTime(resumeMs)}</p>}
       {automatic&&<nav className="tsugi-watch-text-tabs tsugi-watch-detail-tabs" data-ui="watch-detail-tabs" aria-label={t`Title sections`}>

@@ -141,7 +141,7 @@
 .tsugi-watch-destination:is(:hover,:focus-visible) .tsugi-watch-destination-art{outline:2px solid var(--tsugi-focus);outline-offset:2px;}
 .tsugi-watch-destination:disabled{opacity:.55;}
 .tsugi-watch-content[hidden]{display:none;}
-.tsugi-watch-title-hero{display:grid;grid-template-columns:minmax(100px,180px) minmax(0,1fr);gap:24px;align-items:start;}
+.tsugi-watch-title-hero{position:relative;display:grid;grid-template-columns:minmax(100px,180px) minmax(0,1fr);gap:24px;align-items:start;}
 .tsugi-watch-title-art{position:relative;aspect-ratio:2/3;overflow:hidden;border-radius:var(--tsugi-radius-art);background:var(--tsugi-surface);}
 .tsugi-watch-title-copy{display:grid;gap:12px;min-width:0;}
 .tsugi-watch-title-copy h4{font-size:clamp(1.5rem,3vw,2.5rem);overflow-wrap:anywhere;}

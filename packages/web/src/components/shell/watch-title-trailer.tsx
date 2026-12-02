@@ -1,0 +1,95 @@
+import React from 'react';
+import { t } from '@lingui/core/macro';
+import { Trans } from '@lingui/react/macro';
+import { KnownTrailerPreview, useTrailerAutoplayAvailable, useTrailerContextReady } from '@/features/trailers/preview';
+import type { TmdbTrailer } from '@/lib/hosts/shell/stremio';
+import type { BaseItemDto } from '@/lib/jellyfin/types';
+import { currentHost } from '@/lib/hosts';
+
+const DELAY=7000;
+const INPUT_EVENTS=['pointerdown','keydown','wheel','touchstart','scroll'] as const;
+
+/** This is a separate preview, not a Watch playback grant or history entry. */
+export function WatchTitleTrailer({title,itemId,trailers,active,automatic,manual,onManualClose}:{
+  title:string;itemId:string;trailers:TmdbTrailer[];active:boolean;automatic:boolean;manual:boolean;
+  onManualClose:(unavailable?:boolean)=>void;
+}){
+  const ready=useTrailerContextReady();
+  const canAuto=useTrailerAutoplayAvailable();
+  const hasResolver=!!currentHost().resolveYouTube;
+  const [slot,setSlot]=React.useState<HTMLDivElement|null>(null);
+  const [width,setWidth]=React.useState(0);
+  const [attempted,setAttempted]=React.useState(false);
+  const [playing,setPlaying]=React.useState(false);
+  const [shown,setShown]=React.useState(false);
+  const everShown=React.useRef(false);
+  const item=React.useMemo<BaseItemDto>(()=>({Id:'tsugi-watch-trailer:'+itemId,Name:title,Type:'Movie'}),[itemId,title]);
+  const entries=React.useMemo(()=>trailers.map(row=>({name:row.name??t`Trailer`,url:'https://www.youtube.com/watch?v='+row.id})),[trailers]);
+
+  // The native frame is drawn over the page. Allocate only the vacant side
+  // of the cinematic hero, so the synopsis and all actions remain clickable.
+  React.useLayoutEffect(()=>{
+    const hero=slot?.parentElement;
+    const copy=hero?.querySelector<HTMLElement>('.tsugi-watch-title-copy');
+    if(!slot||!hero||!copy)return;
+    const measure=()=>{
+      const h=hero.getBoundingClientRect(),c=copy.getBoundingClientRect();
+      const rtl=getComputedStyle(hero).direction==='rtl';
+      const free=rtl?c.left-h.left-48:h.right-c.right-48;
+      const next=Math.floor(Math.min(free,h.width*.54,(h.height-100)*16/9,900));
+      setWidth(next>=320?next:0);
+    };
+    measure();
+    const observer=new ResizeObserver(measure);
+    observer.observe(hero);observer.observe(copy);
+    return()=>observer.disconnect();
+  },[slot]);
+
+  const allowed=active&&ready&&canAuto&&hasResolver&&automatic&&!manual&&width>0;
+  React.useEffect(()=>{
+    if(!allowed||!slot||attempted)return;
+    let timer:number|undefined;
+    const reset=()=>{
+      window.clearTimeout(timer);
+      timer=window.setTimeout(()=>{
+        const rect=slot.getBoundingClientRect();
+        if(slot.closest('[hidden],[inert]')||rect.width<320||rect.left<0||rect.right>innerWidth||rect.top<0||rect.bottom>innerHeight||document.querySelector('[role="menu"][data-state="open"],[role="dialog"][aria-modal="true"]'))return;
+        setAttempted(true);setPlaying(true);
+      },DELAY);
+    };
+    const clear=()=>window.clearTimeout(timer);
+    reset();
+    INPUT_EVENTS.forEach(event=>window.addEventListener(event,reset,{capture:true,passive:true}));
+    window.addEventListener('blur',clear);window.addEventListener('focus',reset);
+    return()=>{clear();INPUT_EVENTS.forEach(event=>window.removeEventListener(event,reset,true));window.removeEventListener('blur',clear);window.removeEventListener('focus',reset);};
+  },[allowed,slot,attempted]);
+  React.useEffect(()=>{
+    if(!allowed){setPlaying(false);return;}
+    if(!playing)return;
+    const stop=()=>setPlaying(false);
+    INPUT_EVENTS.forEach(event=>window.addEventListener(event,stop,{capture:true,passive:true}));
+    window.addEventListener('blur',stop);
+    return()=>{INPUT_EVENTS.forEach(event=>window.removeEventListener(event,stop,true));window.removeEventListener('blur',stop);};
+  },[allowed,playing]);
+  React.useEffect(()=>{
+    if(!manual){everShown.current=false;setShown(false);return;}
+    if(!active||!ready||!hasResolver){onManualClose(!hasResolver);return;}
+    setAttempted(true);
+    const escape=(event:KeyboardEvent)=>{if(event.key==='Escape'&&!everShown.current){event.preventDefault();onManualClose();}};
+    window.addEventListener('keydown',escape);
+    return()=>window.removeEventListener('keydown',escape);
+  },[active,ready,hasResolver,manual,onManualClose]);
+
+  return <>
+    <div ref={setSlot} className="tsugi-watch-title-trailer-slot" data-ui="watch-title-trailer-slot" aria-hidden="true" style={{width}}/>
+    {slot&&active&&ready&&hasResolver&&manual&&<>
+      {!shown&&<div className="tsugi-watch-title-trailer-status" role="status">
+        <Trans>Opening trailer…</Trans><button type="button" className="tsugi-read-action" onClick={()=>onManualClose()}><Trans>Cancel</Trans></button>
+      </div>}
+      <KnownTrailerPreview key="manual" item={item} spot={slot} trailers={entries} full over
+        onShown={value=>{if(value)everShown.current=true;setShown(value);}}
+        onEnded={reason=>onManualClose(reason==='over'&&!everShown.current)} onExitFull={()=>onManualClose()}/>
+    </>}
+    {slot&&allowed&&playing&&<KnownTrailerPreview key="automatic" item={item} spot={slot} trailers={entries} over radius={8} onEnded={()=>setPlaying(false)}/>}
+  </>;
+}

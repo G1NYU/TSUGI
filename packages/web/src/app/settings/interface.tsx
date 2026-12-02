@@ -238,7 +238,7 @@ function WatchTrailerCard() {
   return <SettingsCard name="watch-title-trailers" title={t`Trailers`} holds="device">
     <Switch label={t`Autoplay trailers in the title hero`}
       help={t`Start a muted trailer after seven idle seconds on a visible title with enough space.`}
-      checked={enabled} onCheckedChange={setEnabled}/>
+      side="right" value={enabled} onValueChange={setEnabled}/>
   </SettingsCard>;
 }
 
