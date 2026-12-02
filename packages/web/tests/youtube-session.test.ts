@@ -46,9 +46,11 @@ describe('native recent audio opt-in', () => {
 });
 
 describe('native YouTube prefetch timing', () => {
-  it('requests one startup window ahead, not before actual playback', () => {
-    expect(shouldPrefetchNativeTrack(2, 180)).toBe(false);
-    expect(shouldPrefetchNativeTrack(119.9, 180)).toBe(false);
+  it('prepares ordinary songs early, not before actual playback or outside the native TTL', () => {
+    expect(shouldPrefetchNativeTrack(2, 180)).toBe(true);
+    expect(shouldPrefetchNativeTrack(119.9, 180)).toBe(true);
+    expect(shouldPrefetchNativeTrack(59.9, 600)).toBe(false);
+    expect(shouldPrefetchNativeTrack(60, 600)).toBe(true);
     expect(shouldPrefetchNativeTrack(120, 180)).toBe(true);
     expect(shouldPrefetchNativeTrack(179, 180)).toBe(true);
     expect(shouldPrefetchNativeTrack(2, 45)).toBe(true);

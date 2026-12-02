@@ -48,11 +48,12 @@ export function matchesNativeCrossfadeOffer(intent: NativeCrossfadeIntent | null
     && intent.request === offer.request && intent.url === offer.url
     && intent.seconds === offer.seconds && intent.epoch === offer.epoch;
 }
-/** Request the next track one startup window ahead. The native worker starts
- * the transfer only after foreground audio is verified; duration is decoded media. */
+/** Prepare the deterministic next item early for ordinary songs, not only
+ * in their final minute. Keep the intent inside the native ten-minute TTL;
+ * the worker still waits for verified foreground audio before transferring. */
 export function shouldPrefetchNativeTrack(position: number, duration: number, paused = false): boolean {
   return !paused && Number.isFinite(position) && Number.isFinite(duration) && duration > 0
-    && position >= 2 && position <= duration && duration - position <= 60;
+    && position >= 2 && position <= duration && duration - position <= 540;
 }
 const browseId = (id: string): boolean => /^(?:MPRE|UC|VL|MPLA|OLAK5uy_)[\w-]{1,175}$/.test(id);
 

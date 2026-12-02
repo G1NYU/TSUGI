@@ -259,6 +259,10 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
     assert.equal(await collection.getByRole('button',{name:'Load more tracks',exact:true}).count(),0);
     if(screenshotDir) await page.screenshot({path:join(screenshotDir,'youtube-collection-pagination.png'),animations:'disabled'});
     await collection.locator('.tsugi-remote-track-play').first().click();
+    await music.locator('.tsugi-mini-player').getByRole('button',{name:'Pause',exact:true}).waitFor();
+    await page.evaluate(()=>window.__youtubeSessionFixture.progress(3));
+    await page.waitForFunction(()=>window.__youtubeSessionFixture.crossfadeMessages.some(m=>m.url==='https://www.youtube.com/watch?v=abcdefghij1'&&m.crossfadeSeconds===0));
+    console.log('PASS: deterministic native YouTube next-track intent is sent after three seconds, not only in the final minute.');
     const crossfadeSettings=music.getByRole('dialog',{name:'Player settings',exact:true});
     const openCrossfade=async()=>{
       await music.getByRole('button',{name:'Open player settings',exact:true}).click();

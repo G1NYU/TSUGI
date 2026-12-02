@@ -208,16 +208,10 @@ struct Session {
 }
 
 impl Session {
-    fn new(
-        library: &Path,
-        request: String,
-        source: Arc<Source>,
-        volume: f64,
-        request_started: Instant,
-        start_paused: bool,
-    ) -> Result<Self, String> {
-        let decoder_started = Instant::now();
-        // The Arc allocation remains stable across Session moves.
+    // Initialize a private, idle decoder without any source or callback.
+    // A cold Windows YouTube request can do this while its child transport
+    // extracts the media, instead of serializing it after the first bytes.
+    fn prepare_decoder(library: &Path) -> Result<Mpv, String> {
         let mpv = Mpv::new(
             library,
             &[
@@ -240,6 +234,35 @@ impl Session {
             ],
         )?;
         mpv.request_log_messages("warn")?;
+        Ok(mpv)
+    }
+
+    fn new(
+        library: &Path,
+        request: String,
+        source: Arc<Source>,
+        volume: f64,
+        request_started: Instant,
+        start_paused: bool,
+    ) -> Result<Self, String> {
+        let decoder_started = Instant::now();
+        let mpv = Self::prepare_decoder(library)?;
+        Self::open_decoder(mpv, request, source, volume, request_started, decoder_started, start_paused)
+    }
+
+    fn open_decoder(
+        mpv: Mpv,
+        request: String,
+        source: Arc<Source>,
+        volume: f64,
+        request_started: Instant,
+        decoder_started: Instant,
+        start_paused: bool,
+    ) -> Result<Self, String> {
+        // The Arc allocation remains stable across Session moves. Keep the
+        // decoder in a local declared after source, so an error destroys it
+        // before the callback context is dropped.
+        let mpv = mpv;
         mpv.set_property("volume", &(volume.clamp(0.0, 1.0) * 100.0).to_string())?;
         if start_paused { mpv.set_property("pause", "yes")?; }
         // SAFETY: source is created before mpv and lives after it in Session.
@@ -367,7 +390,7 @@ impl Session {
             if status == "playing" && !self.first_audio_reported && self.position > 0.05 {
                 self.first_audio_reported = true;
                 // Decoder position, not a measurement of physical speaker output.
-                log::info!("native music: first advancing audio position in {} ms from native load ({} ms from decoder initialization)",
+                log::info!("native music: first advancing audio position in {} ms from native load ({} ms from decoder open)",
                     self.request_started.elapsed().as_millis(), self.decoder_started.elapsed().as_millis());
             }
             report(
@@ -447,6 +470,7 @@ struct Pending {
     decoding: bool,
     first_byte_reported: bool,
     startup_retries: u8,
+    prepared_decoder: Option<Mpv>,
 }
 
 // Startup is bounded separately from the full transfer. Only the same public
@@ -657,7 +681,25 @@ fn start_session(
     volume: f64,
     request_started: Instant,
 ) -> Option<Session> {
-    match Session::new(library, request.clone(), source, volume, request_started, false) {
+    start_session_prepared(library, emit, request, source, volume, request_started, None)
+}
+
+fn start_session_prepared(
+    library: &Path,
+    emit: &Emit,
+    request: String,
+    source: Arc<Source>,
+    volume: f64,
+    request_started: Instant,
+    prepared: Option<Mpv>,
+) -> Option<Session> {
+    let result = if let Some(mpv) = prepared {
+        log::info!("native music: opening prepared decoder");
+        Session::open_decoder(mpv, request.clone(), source, volume, request_started, Instant::now(), false)
+    } else {
+        Session::new(library, request.clone(), source, volume, request_started, false)
+    };
+    match result {
         Ok(player) => Some(player),
         Err(_) => {
             fail(
@@ -824,6 +866,17 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                     };
                     match transfer {
                         Ok(transfer) => {
+                            log::info!("native music: transport started in {} ms from native load", started.elapsed().as_millis());
+                            // The subprocess is already running. Initialization is
+                            // not a second media request and registers no callbacks.
+                            let prepared_decoder = if crate::music_resolver::is_target(&url) {
+                                let init = Instant::now();
+                                let decoder = Session::prepare_decoder(library).ok();
+                                if decoder.is_some() {
+                                    log::info!("native music: decoder initialized while transport runs in {} ms", init.elapsed().as_millis());
+                                }
+                                decoder
+                            } else { None };
                             pending = Some(Pending {
                                 request,
                                 url,
@@ -833,6 +886,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                                 decoding: false,
                                 first_byte_reported: false,
                                 startup_retries: 0,
+                                prepared_decoder,
                             });
                         }
                         Err(message) => fail(emit, &request, message),
@@ -983,7 +1037,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
             // The downloader continues producing in parallel. Decoding is no
             // longer gated on the end of the track's transfer.
             log::info!("native music: first audio buffer ready in {} ms", item.started.elapsed().as_millis());
-            session = start_session(library, emit, item.request.clone(), Source::from_progressive(audio), item.volume, item.started);
+            session = start_session_prepared(library, emit, item.request.clone(), Source::from_progressive(audio), item.volume, item.started, item.prepared_decoder.take());
             if let Some(player) = &mut session { player.cache_key = Some(item.url.clone()); }
             item.decoding = session.is_some();
             failed_start = session.is_none();
@@ -993,7 +1047,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
             .as_mut()
             .and_then(|item| item.transfer.poll().transpose());
         if let Some(result) = ready
-            && let Some(item) = pending.take()
+            && let Some(mut item) = pending.take()
         {
             match result {
                 Ok(bytes) => {
@@ -1005,7 +1059,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                         };
                         match source {
                             Ok(source) => {
-                                session = start_session(library, emit, item.request, source, item.volume, item.started);
+                                session = start_session_prepared(library, emit, item.request, source, item.volume, item.started, item.prepared_decoder.take());
                                 if let Some(player) = &mut session { player.cache_key = Some(item.url); }
                             }
                             Err(message) => fail(emit, &item.request, message),
@@ -1031,6 +1085,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                                 pending = Some(Pending {
                                     request: item.request, url: item.url, volume: item.volume,
                                     transfer, started: item.started, decoding: false, first_byte_reported: false, startup_retries: 1,
+                                    prepared_decoder: item.prepared_decoder.take(),
                                 });
                             }
                             Err(error) => fail(emit, &item.request, error),
@@ -1139,17 +1194,15 @@ mod tests {
                 assert!(bytes.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]));
                 assert_eq!(audio.length(), None);
             }
+            // Exercise the same idle-decoder preparation used on a cold
+            // Windows request, before any media bytes or callback are supplied.
+            assert!(!audio.ready());
+            let decoder_init = Instant::now();
+            let mpv = Session::prepare_decoder(library).expect("prepare real mpv for progressive playback");
+            assert!(!audio.ready(), "decoder preparation does not consume media");
+            println!("STARTUP FIXTURE: {name} decoder initialization {} ms", decoder_init.elapsed().as_millis());
             audio.append(&bytes[..initial]).unwrap();
             let source = Source::from_progressive(audio.clone());
-            let decoder_init = Instant::now();
-            let mpv = Mpv::new(library, &[
-                ("config", "no"), ("idle", "yes"), ("keep-open", "no"),
-                ("force-window", "no"), ("vid", "no"), ("vo", "null"),
-                ("ao", "null"), ("audio-display", "no"), ("ytdl", "no"),
-                ("load-scripts", "no"), ("input-default-bindings", "no"),
-                ("network-timeout", "12"), ("tls-verify", "yes"),
-            ]).expect("load real mpv for progressive playback");
-            println!("STARTUP FIXTURE: {name} decoder initialization {} ms", decoder_init.elapsed().as_millis());
             // SAFETY: source remains alive until this mpv instance is dropped.
             unsafe { music_stream::register(&mpv, &source).unwrap(); }
             let result = (|| -> Result<(), String> {

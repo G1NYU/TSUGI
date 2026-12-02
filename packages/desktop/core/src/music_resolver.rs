@@ -475,7 +475,7 @@ impl Transfer {
             { soundcloud_command(&resolver, &temporary.as_ref().expect("owned SoundCloud directory").0, value, search) }
             #[cfg(not(windows))]
             { return Err("SoundCloud is supported on Windows only."); }
-        } else { transport_command(&resolver, &runtime, value, format, metadata, session & 1 == 1, rate_mib) };
+        } else { transport_command(&resolver, &runtime, value, format, metadata, session & 1 == 1, rate_mib, matches!(&output, TransferOutput::Playback)) };
         #[cfg(windows)]
         let job = crate::read_runtime::ReadJob::new().map_err(|_| "Could not contain the YouTube music tool.")?;
         #[cfg(windows)]
@@ -643,7 +643,7 @@ pub(crate) fn is_playback_target(value: &str) -> bool {
     is_target(value) || crate::soundcloud::is_target(value)
 }
 
-fn transport_command(resolver: &std::path::Path, runtime: &std::path::Path, value: &str, format: &str, metadata: bool, firefox: bool, rate_mib: u32) -> Command {
+fn transport_command(resolver: &std::path::Path, runtime: &std::path::Path, value: &str, format: &str, metadata: bool, firefox: bool, rate_mib: u32, playback: bool) -> Command {
     let mut command = Command::new(resolver);
     command.args([
                 "--ignore-config",
@@ -665,6 +665,13 @@ fn transport_command(resolver: &std::path::Path, runtime: &std::path::Path, valu
                 "--js-runtimes",
             ])
             .arg(format!("deno:{}", runtime.display()));
+        // The playback selector accepts only direct HTTPS audio; HLS renditions
+        // and translated subtitles cannot be selected. Keep DASH discovery:
+        // yt-dlp may derive direct unfragmented HTTPS audio from a DASH manifest.
+        // Leave export/metadata, client selection and authorization unchanged.
+        if playback && !metadata && format == "bestaudio[protocol=https]" {
+            command.args(["--extractor-args", "youtube:skip=hls,translated_subs"]);
+        }
         // yt-dlp loads the most recently used Firefox profile into its private
         // cookie jar. It does not export a cookie file without --cookies.
         // The profile/arguments are a closed native choice, never web input.
@@ -767,11 +774,21 @@ mod tests {
     #[test]
     fn transport_args_require_opt_in_and_keep_rate_options_before_the_url() {
         let args = |firefox, rate| transport_command(std::path::Path::new("yt-dlp.exe"), std::path::Path::new("D:/Music tools/deno.exe"),
-            "https://www.youtube.com/watch?v=abcdefghijk", "bestaudio[protocol=https]", false, firefox, rate)
+            "https://www.youtube.com/watch?v=abcdefghijk", "bestaudio[protocol=https]", false, firefox, rate, true)
             .get_args().map(|value| value.to_string_lossy().into_owned()).collect::<Vec<_>>();
         let anonymous = args(false, 0);
         assert!(!anonymous.iter().any(|arg| arg.contains("cookies")));
         assert!(!anonymous.iter().any(|arg| arg == "--limit-rate"));
+        assert!(anonymous.windows(2).any(|pair| pair == ["--extractor-args", "youtube:skip=hls,translated_subs"]));
+        for (format, metadata, playback) in [
+            ("bestaudio[ext=m4a][protocol=https]", false, false),
+            ("bestaudio[ext=m4a][protocol=https]", true, false),
+            ("bestaudio[protocol=https]", false, false),
+        ] {
+            let cmd = transport_command(std::path::Path::new("yt-dlp.exe"), std::path::Path::new("deno.exe"),
+                "https://www.youtube.com/watch?v=abcdefghijk", format, metadata, false, 0, playback);
+            assert!(!cmd.get_args().any(|arg| arg == "--extractor-args"), "exports and metadata retain their full extraction path");
+        }
         let firefox = args(true, 2);
         assert!(firefox.windows(2).any(|pair| pair == ["--cookies-from-browser", "firefox::none"]));
         assert!(firefox.windows(2).any(|pair| pair == ["--limit-rate", "2097152"]));
