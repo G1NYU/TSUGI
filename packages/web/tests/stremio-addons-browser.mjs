@@ -586,6 +586,8 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     });
     await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();('+function(){
       const f=window.__stremioFixture;f.boardFixture=true;f.sequence=110;
+      // Match the real Windows bridge: framed native previews require miniPlayer.
+      window.aiostreamsApp.miniPlayer=true;
       localStorage.setItem('tsugi.landscape.local-only','true');
       const addon=(sourceId,name,resources,catalogs=[],enabled=true)=>({sourceId,enabled,manifest:{id:'fixture.'+sourceId,name,version:'1.0.0',resources,configurable:false,configurationRequired:false,p2p:false,adult:false,catalogs}});
       const catalog=(id,mediaType,name,extras=[])=>({id,mediaType,name,extras});
@@ -1363,6 +1365,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await page.keyboard.press('Escape');
     await titleActions.waitFor({state:'hidden'});
     await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='More title actions');
+    await page.bringToFront();
     await page.setViewportSize({width:1920,height:1080});
     const trailerSlot=item.locator('[data-ui="watch-title-trailer-slot"]');
     await page.waitForFunction(()=>{const slot=document.querySelector('[data-ui="watch-title-trailer-slot"]');return slot&&slot.getBoundingClientRect().width>=320;});
@@ -1371,7 +1374,12 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await titleActions.waitFor({state:'hidden'});
     await page.waitForTimeout(8000);
     assert.equal(await page.evaluate(()=>window.__stremioFixture.trailerCalls.length),0,'the selected ten-second idle delay replaces the seven-second default');
-    await page.waitForFunction(()=>window.__stremioFixture.trailerCalls.length===1);
+    try{
+      await page.waitForFunction(()=>window.__stremioFixture.trailerCalls.length===1);
+    }catch(error){
+      console.error('Trailer idle diagnostic',await trailerSlot.evaluate(node=>({rect:node.getBoundingClientRect().toJSON(),viewport:[innerWidth,innerHeight],visible:document.visibilityState,miniPlayer:window.aiostreamsApp.miniPlayer,autoplay:localStorage.getItem('tsugi-watch-title-trailer-autoplay-v1'),delay:localStorage.getItem('tsugi-watch-title-trailer-seconds-v1'),hidden:!!node.closest('[hidden],[inert]'),menu:!!document.querySelector('[role="menu"][data-state="open"]'),modal:!!document.querySelector('[role="dialog"][aria-modal="true"]'),calls:window.__stremioFixture.trailerCalls})));
+      throw error;
+    }
     await page.waitForFunction(()=>window.__stremioFixture.mediaCalls.some(m=>m.type==='player-frame'&&m.frame&&!m.frame.hidden));
     assert.deepEqual(await page.evaluate(()=>window.__stremioFixture.trailerCalls),['fixture0001']);
     assert.ok(await page.evaluate(()=>window.__stremioFixture.mediaCalls.some(m=>m.type==='player-set'&&m.muted===true)),'automatic native preview is muted');
