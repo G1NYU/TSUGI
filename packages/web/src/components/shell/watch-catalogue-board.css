@@ -309,7 +309,7 @@
 /* Movies Home reference: cinematic, quiet, and driven by real catalogue data.
  * Keep search and profile actions in the existing rail. Scope the larger
  * resume lead and source captions to Home rather than changing shared cards. */
-.tsugi-watch-board[data-watch-home]{gap:clamp(22px,2.5vw,36px);--tsugi-home-card-width:clamp(215px,20vw,300px);--tsugi-home-lead-width:clamp(300px,31vw,460px)}
+.tsugi-watch-board[data-watch-home]{gap:clamp(20px,1.8vw,28px);--tsugi-home-card-width:clamp(215px,20vw,300px);--tsugi-home-lead-width:clamp(300px,31vw,460px)}
 .tsugi-home-featured{gap:14px}
 .tsugi-home-featured .tsugi-watch-featured-copy{max-width:min(530px,100%);gap:12px}
 .tsugi-home-featured .tsugi-watch-featured-copy>p{max-width:52ch;font-size:14px;line-height:1.55;color:var(--tsugi-ink);opacity:.88}
