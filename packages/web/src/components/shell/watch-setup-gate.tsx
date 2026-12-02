@@ -2,7 +2,8 @@ import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { TsugiBrand } from '@/components/tsugi-brand';
-import { FiArrowRight, FiCheck, FiDatabase, FiExternalLink, FiImage, FiKey, FiPlay, FiTag, FiThumbsUp } from 'react-icons/fi';
+import { TmdbIcon } from '@/components/brand-icons';
+import { FiArrowRight, FiCheck, FiExternalLink, FiImage, FiKey, FiPlay, FiTag, FiThumbsUp } from 'react-icons/fi';
 import { AddonError,connectTmdb,listAddonProfiles,loadWatchSetup,retryAddonImport,cancelAddonImport,listAddons,reviewAddon,mutateAddon,cancelAddonReview,type AddonReview,type AddonSource,type ImportProvider,type WatchSetupStatus,type ImportResult } from '@/lib/hosts/shell/stremio';
 import { StremioAccountImport,importFailureText,manifestFailureText,AddonLogo } from './stremio-account-import';
 import './watch-setup-gate.css';
@@ -142,12 +143,12 @@ export function WatchSetupGate({profileId,onReady,onBack}:{
     <div className="tsugi-required-art" style={{'--tsugi-setup-art':"url('/design/launch/launch-purple.jpg')"} as React.CSSProperties} aria-hidden="true"/>
     <div className="tsugi-required-masthead"><TsugiBrand/><span><Trans>Setup &amp; configuration</Trans></span></div>
     <div className="tsugi-required-panel">
-      <div className="tsugi-required-provider">{tmdbConnected?<FiPlay aria-hidden/>:<FiDatabase aria-hidden/>}<span>{tmdbConnected?<Trans>Streaming sources</Trans>:<Trans>TMDB</Trans>}</span></div>
+      <div className="tsugi-required-provider">{tmdbConnected?<FiPlay aria-hidden/>:<TmdbIcon className="tsugi-setup-provider-mark"/>}<span>{tmdbConnected?<Trans>Streaming sources</Trans>:<Trans>TMDB</Trans>}</span></div>
       <h2 id={heading}>{tmdbConnected?<Trans>Choose your <em>streaming sources.</em></Trans>:<Trans>Connect your <em>TMDB</em> account.</Trans>}</h2>
       <p className="tsugi-required-summary">{tmdbConnected?<Trans>Import a Stremio or Nuvio account or install your configured AIOStreams addon directly.</Trans>:<Trans>Unlock rich metadata, artwork and recommendations for your movies and series.</Trans>}</p>
       {loading?<p role="status"><Trans>Checking your connections…</Trans></p>:state&&<>
         <ol className="tsugi-required-steps" aria-label={t`Setup progress`}>
-          <li aria-current={!tmdbConnected?'step':undefined} data-complete={tmdbConnected||undefined}>{tmdbConnected?<FiCheck aria-hidden/>:<FiDatabase aria-hidden/>}<span>01 · <Trans>TMDB</Trans></span></li>
+          <li aria-current={!tmdbConnected?'step':undefined} data-complete={tmdbConnected||undefined}>{tmdbConnected?<FiCheck aria-hidden/>:<TmdbIcon className="tsugi-setup-provider-mark"/>}<span>01 · <Trans>TMDB</Trans></span></li>
           <li aria-current={tmdbConnected&&!ready?'step':undefined} data-complete={sourceConnected||undefined}>{sourceConnected?<FiCheck aria-hidden/>:<FiPlay aria-hidden/>}<span>02 · <Trans>Streaming sources</Trans></span></li>
         </ol>
         {!tmdbConnected?<><ul className="tsugi-setup-benefits">

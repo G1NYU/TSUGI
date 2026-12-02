@@ -43,6 +43,7 @@
 }
 .tsugi-required-provider{display:flex;align-items:center;gap:15px;font-size:clamp(18px,1.65vw,25px);font-weight:650}
 .tsugi-required-provider svg{width:30px;height:30px;flex:none}
+.tsugi-required-provider .tsugi-setup-provider-mark{width:64px;height:28px}
 .tsugi-required-panel h2{font-size:clamp(30px,3.1vw,52px);font-weight:750;line-height:1.05;letter-spacing:-.045em;overflow-wrap:anywhere}
 .tsugi-required-panel h2 em{color:var(--setup-highlight);font-style:normal}
 .tsugi-required-panel p,.tsugi-watch-key-form p{color:var(--tsugi-muted)}
@@ -58,6 +59,7 @@
 }
 .tsugi-required-steps li+li::before{content:'';position:absolute;inset-inline-end:100%;width:clamp(12px,2.8vw,40px);height:1px;background:#ffffff38;pointer-events:none}
 .tsugi-required-steps li svg{width:19px;height:19px;flex:none}
+.tsugi-required-steps li .tsugi-setup-provider-mark{width:32px;height:19px}
 .tsugi-required-steps li[aria-current='step']{
   border-color:var(--setup-highlight);color:#fff;
   background:linear-gradient(160deg,color-mix(in srgb,var(--setup-highlight) 23%,#1b192e),#282035);
