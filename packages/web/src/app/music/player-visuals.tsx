@@ -1,4 +1,6 @@
 import React from 'react';
+import { InkCat } from '@/components/ink-cat';
+import { paintInkCat } from '@/lib/ink-cat-motion';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { nativeMotionLevel, pcmMotionLevel, seekWavePath, prepareMascot, readMascot, readPlayerVisuals, savePlayerVisuals,
@@ -44,6 +46,9 @@ export function usePlayerMotion(ref: React.RefObject<HTMLElement|null>, enabled:
       for (const path of root.querySelectorAll<SVGPathElement>('[data-ui="seek-wave"]')) {
         const width = path.ownerSVGElement?.getBoundingClientRect().width ?? 0;
         path.setAttribute('d', seekWavePath(width, moving ? level : 0, phase));
+      }
+      for (const cat of root.querySelectorAll<SVGSVGElement>('svg.tsugi-ink-cat')) {
+        paintInkCat(cat, moving ? level : 0, performance.now());
       }
       for (const image of root.querySelectorAll<HTMLImageElement>('img[data-motion-art]')) {
         const next = moving ? image.dataset.motionArt : image.dataset.staticArt;
@@ -136,17 +141,7 @@ export function ListeningSpirit() {
   return <span className="tsugi-listening-spirit" data-ui="listening-mascot" data-mascot={prefs.mascot} aria-hidden="true">
     {prefs.mascot === 'custom' && urls
       ? <img alt="" src={urls.poster} data-static-art={urls.poster} data-motion-art={urls.image} />
-      : <svg data-mascot-art="cat" viewBox="0 0 64 64" fill="none">
-          {/* Headphones frame the ears rather than covering the silhouette. */}
-          <path d="M9 33v-5a23 23 0 0 1 46 0v5" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"/>
-          <path d="M14 30 13 9Q13 5 17 8L27 17Q32 15 37 17L47 8Q51 5 51 9L50 30Q54 39 48 46Q42 53 32 53Q22 53 16 46Q10 39 14 30Z" fill="currentColor"/>
-          <path d="M17 13l7 7-6 3Zm30 0-7 7 6 3Z" fill="var(--tsugi-canvas,#161619)" opacity=".65"/>
-          <rect x="6" y="29" width="10" height="16" rx="4" fill="currentColor" stroke="var(--tsugi-canvas,#161619)" strokeWidth="1.5"/>
-          <rect x="48" y="29" width="10" height="16" rx="4" fill="currentColor" stroke="var(--tsugi-canvas,#161619)" strokeWidth="1.5"/>
-          <path d="M23 32v2m18-2v2" stroke="var(--tsugi-canvas,#161619)" strokeWidth="3.2" strokeLinecap="round"/>
-          <path d="M29 38q3-2 6 0l-3 3Z" fill="var(--tsugi-canvas,#161619)"/>
-          <path d="M32 41q-2 4-5 1m5-1q2 4 5 1M17 37l5 1m-5 4 5-1m25-4-5 1m5 4-5-1" stroke="var(--tsugi-canvas,#161619)" strokeWidth="1.8" strokeLinecap="round"/>
-        </svg>}
+      : <InkCat />}
   </span>;
 }
 

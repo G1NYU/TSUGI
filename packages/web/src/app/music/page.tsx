@@ -1,6 +1,7 @@
 import { BrushDisc as BiDisc, BrushSearch as BiSearch, BrushPlug as BiPlug, BrushClose as FiX, BrushPlus as FiPlus } from '@/components/tsugi-icons';
 import { TransportGlyph } from './transport-glyph';
 import React from 'react';
+import { useReadingAudioDemand, useReadingAudioSource } from '@/components/reading-cat';
 import { toast } from 'sonner';
 import { QueueTrackMenu, QueueTrackContext } from './queue-track-menu';
 import { useMediaPresence } from '@/lib/rich-presence';
@@ -205,7 +206,10 @@ export function MusicPage({
   const [browserPlayback, setBrowserPlayback] = React.useState<BrowserPlayback | null>(null);
   const browserSession = React.useRef<BrowserSession | null>(null);
   const hlsCleanup = React.useRef<(() => void) | null>(null);
-  const [matrixWanted, setMatrixWanted] = React.useState(false);
+  const [playerMatrixWanted, setPlayerMatrixWanted] = React.useState(false);
+  const readerDemand = useReadingAudioDemand();
+  const readerMotionWanted = readerDemand && reading && !visible && playbackAllowed && !!playing && !paused && !resolving && !playError && !bypassBrowserGraph(browserPlayback?.mode);
+  const matrixWanted = playerMatrixWanted || readerMotionWanted;
   const [nativeMeterAvailable, setNativeMeterAvailable] = React.useState(false);
   const nativeMeter = React.useRef<{ level: number; at: number } | null>(null);
   const [expanded, setExpanded] = React.useState(false);
@@ -227,6 +231,9 @@ export function MusicPage({
     enabled:autoMix, onChange:(enabled:boolean)=>setAutoMixSource(enabled?playingSource.id:null),
   } : undefined;
   const audioRef = React.useRef<HTMLAudioElement>(null);
+  useReadingAudioSource(readerMotionWanted, JSON.stringify([playingSourceId, playing?.id, browserPlayback?.request]),
+    eqGraph.current?.element === audioRef.current ? matrixAnalyser : null,
+    nativeMusicSourceId(playingSourceId) ? nativeMeter : undefined);
   const playbackRequest = React.useRef(0);
   const nativeAudio = React.useRef<{ request: string; sourceId: string; track: EclipseTrack; recorded: boolean; resumeAt?: number; timer?: ReturnType<typeof setTimeout> } | null>(null);
   const prefetchSent = React.useRef<NativeCrossfadeIntent | null>(null);
@@ -1614,7 +1621,7 @@ export function MusicPage({
         visualizerUnavailable: browserPlayback?.mode === 'direct',
         nativeMeter: nativeMusicSourceId(playingSourceId) ? nativeMeter : undefined,
         nativeMeterAvailable: nativeMusicSourceId(playingSourceId) && nativeMeterAvailable,
-        onMatrixActive: setMatrixWanted,
+        onMatrixActive: setPlayerMatrixWanted,
         isFavorite: !!playing && !!playlists.find(list => list.id === SAVED_PLAYLIST_ID)
           ?.tracks.some(track => track.id === playing.id && track.sourceId === playingSourceId),
         canFavorite: playingSourceId !== LOCAL_SOURCE,

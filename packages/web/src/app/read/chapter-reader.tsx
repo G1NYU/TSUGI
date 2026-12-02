@@ -8,6 +8,7 @@ import { TsugiMediaIcon } from '@/components/tsugi-brand';
 import { closeReadingChapter, readImage, readRequest } from '@/lib/hosts/shell/reading';
 import { readerWindow, nextPageIndex, visibleReadingPage, chapterGroups, type ReadingChapter } from './reader-utils';
 import { ReaderSettings } from './reader-settings';
+import { ReadingCat } from '@/components/reading-cat';
 import { readReaderPreferences, saveReaderPreferences, readTitleReaderPreferences, saveTitleReaderPreferences, READER_DEFAULTS, type ReaderPreferences } from './reader-preferences';
 
 type Props = {
@@ -26,9 +27,10 @@ type Props = {
   onClose(): void;
   onChapter(chapter: ReadingChapter): void;
   onSaved(index: number, finished: boolean): void;
+  completedAt?: number;
 };
 type Page = { url: string; ratio?: number; shown?: boolean; error?: string };
-export function ChapterReader({ title, identity, visible, onMusic, onAppSettings, chapter, session, count, start, chapters, previous, next, onClose, onChapter, onSaved }: Props) {
+export function ChapterReader({ title, identity, visible, onMusic, onAppSettings, chapter, session, count, start, chapters, previous, next, onClose, onChapter, onSaved, completedAt }: Props) {
   const [scope, setScope] = React.useState(() => {
     const local = readTitleReaderPreferences(identity);
     return { enabled: local !== null, value: local ?? readReaderPreferences() };
@@ -428,6 +430,8 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
           </div>)}
         </div>
       </div>
+      <ReadingCat visible={visible && !settings && !chapterMenu && !preferences.focus}
+        pageToken={pages[index]?.shown && !pages[index]?.error ? session + ':' + index : null} completedAt={completedAt} />
       {settings && <aside className="tsugi-chapter-settings"><ReaderSettings value={preferences} onChange={setPreferences} onClose={() => setSettings(false)}
         titleScope={identity ? { enabled: scope.enabled, onChange: changeScope } : undefined} /></aside>}
       {chapterMenu && <aside className="tsugi-chapter-settings tsugi-reader-chapter-menu">

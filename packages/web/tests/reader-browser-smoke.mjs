@@ -1277,7 +1277,14 @@ try {
   await reader.getByRole('button', { name: 'Appearance', exact: true }).click();
   await reader.getByRole('button', { name: 'Graphite', exact: true }).click();
   assert.equal(await reader.getAttribute('data-background'), 'graphite');
+  await reader.getByRole('checkbox', { name: 'Reading cat', exact: true }).check();
   await reader.getByRole('button', { name: 'Close settings', exact: true }).click();
+  const readingCat=reader.locator('[data-ui="reading-mascot"] svg');
+  await readingCat.waitFor();
+  assert.equal(await readingCat.getAttribute('data-cat'),'reader');
+  assert.equal(await readingCat.locator('.book').count(),1);
+  assert.equal(await readingCat.locator('.music-notes').getAttribute('opacity'),'0');
+  await capture('05a-reading-cat');
   const firstReaderSession = await page.evaluate(() => window.__readerFixture.activeChapter.session);
   await reader.getByRole('button', { name: 'Chapter list', exact: true }).click();
   await reader.getByRole('button', { name: /Chapter 2 Original/ }).click();
@@ -1436,15 +1443,24 @@ try {
   await page.waitForFunction(() => [...document.querySelectorAll('.tsugi-chapter-page img')].some((img) => img.complete && img.naturalWidth > 0));
   const inside = await page.locator('[data-ui="tsugi-audio-engine"]').evaluate((audio) => audio.currentTime);
   await page.waitForFunction((before) => { const audio = document.querySelector('[data-ui="tsugi-audio-engine"]'); return audio && !audio.paused && audio.currentTime > before + 0.2; }, inside);
+  await page.waitForFunction(()=>document.querySelector('[data-ui="reading-mascot"] svg')?.dataset.cat==='both');
+  assert.equal(await readingCat.locator('.music-notes').getAttribute('opacity'),'1');
   await reader.getByRole('button', { name: 'Focus mode', exact: true }).click();
+  await readingCat.waitFor({state:'hidden'});
   await page.mouse.move(700, 400);
   await dock.waitFor({ state: 'hidden' });
   await page.keyboard.press('f');
   await dock.waitFor({ state: 'visible' });
   await dock.getByRole('button', { name: 'Pause', exact: true }).click();
   await page.waitForFunction(() => document.querySelector('[data-ui="tsugi-audio-engine"]')?.paused === true);
+  await readingCat.waitFor();
+  await page.waitForFunction(()=>document.querySelector('[data-ui="reading-mascot"] svg')?.dataset.cat==='reader');
+  assert.equal(await readingCat.locator('.music-notes').getAttribute('opacity'),'0');
   await dock.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.waitForFunction(()=>document.querySelector('[data-ui="reading-mascot"] svg')?.dataset.cat==='both');
+  const actualPageTurn=page.waitForFunction(()=>document.querySelector('[data-ui="reading-mascot"] svg')?.classList.contains('turn'));
   await reader.getByRole('button', { name: 'Next page', exact: true }).click();
+  await actualPageTurn;
   const chapterBefore = await reader.locator('.tsugi-chapter-toolbar p').first().textContent();
   const visiblePages = await reader.locator('.tsugi-chapter-page').evaluateAll(nodes => nodes.map(n => n.getAttribute('data-reader-page')));
   const retainedReaderSession = await page.evaluate(() => window.__readerFixture.activeChapter.session);
@@ -1937,6 +1953,10 @@ try {
   const bookFrame=bookReader.frameLocator('iframe');
   await bookFrame.locator('canvas').waitFor({timeout:30000});
   await bookReader.locator('[data-ui="book-progress"]').getByText('50%',{exact:true}).waitFor();
+  assert.equal(await bookReader.getByRole('checkbox',{name:'Reading cat',exact:true}).isChecked(),true,'manga and books share the opt-in companion');
+  const bookCat=bookReader.locator('[data-ui="reading-mascot"] svg');
+  await bookCat.waitFor();
+  assert.equal(await bookCat.locator('.book').count(),1);
   assert.equal(await bookReader.locator('iframe').evaluate(el=>{
     try { return !!el.contentWindow.document; } catch { return false; }
   }),false,'ebook document is cross-origin from privileged page');
@@ -1946,6 +1966,7 @@ try {
   await bookReader.getByRole('button',{name:'Fullscreen',exact:true}).click();
   await bookReader.locator('button[aria-label="Exit fullscreen"]').waitFor();
   assert.equal(await bookReader.getAttribute('data-fullscreen'),'true');
+  await bookCat.waitFor({state:'hidden'});
   // The root always reserves a scrollbar in this shell. Measure the actual
   // fixed viewport independently, rather than the nominal window.innerWidth.
   const bookFullscreenGeometry=await bookReader.evaluate(el=>{
@@ -1966,9 +1987,15 @@ try {
   await bookReader.getByRole('button',{name:'Fullscreen',exact:true}).waitFor();
   assert.equal(await bookReader.getAttribute('data-fullscreen'),'false');
   await bookReader.evaluate(el=>el.focus());
+  await bookCat.waitFor();
+  const actualBookCompletion=page.waitForFunction(()=>document.querySelector('[data-ui="tsugi-book-reader"] [data-ui="reading-mascot"] svg')?.dataset.celebrate==='true');
   await page.keyboard.press('ArrowRight');
   await bookReader.locator('[data-ui="book-progress"]').getByText('100%',{exact:true}).waitFor();
+  await actualBookCompletion;
+  await bookCat.waitFor();
   await capture('12-book-pdf');
+  await bookReader.getByRole('checkbox',{name:'Reading cat',exact:true}).uncheck();
+  await bookCat.waitFor({state:'hidden'});
   await bookReader.getByRole('button',{name:'Back to books',exact:true}).click();
   await books.locator('.tsugi-manga-card').filter({hasText:'Tsugi PDF Fixture'}).locator('img').waitFor();
   await books.locator('.tsugi-manga-card').filter({hasText:'Tsugi PDF Fixture'}).click();

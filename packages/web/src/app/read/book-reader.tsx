@@ -6,6 +6,7 @@ import { appBridge } from '@/lib/hosts/shell/bridge';
 import { storage } from '@/lib/storage';
 import { useMediaPresence } from '@/lib/rich-presence';
 import { updateBook, validBookProgress, type BookEntry } from './book-library';
+import { ReadingCat, ReaderCatSetting } from '@/components/reading-cat';
 
 type Tone = 'dark' | 'paper' | 'light';
 type Flow = 'paginated' | 'scrolled';
@@ -48,6 +49,9 @@ export function BookReader({ entry, file, onClose }: { entry: BookEntry; file: F
   const [pages, setPages] = useState(0);
   const [page, setPage] = useState(typeof entry.position === 'number' ? entry.position : 1);
   const [closing, setClosing] = useState(false);
+  const [mascotPage, setMascotPage] = useState<string | null>(null);
+  const [completedAt, setCompletedAt] = useState(0);
+  const previousProgress = useRef<number | null>(null);
   const percentage = Math.round(fraction * 100);
   useMediaPresence(ready && !error && !closing ? { media: 'books', title,
     subtitle: entry.format === 'pdf' && pages > 0 ? t`Reading · Page ${page} / ${pages}` : t`Reading · ${percentage}%`,
@@ -106,8 +110,8 @@ export function BookReader({ entry, file, onClose }: { entry: BookEntry; file: F
     window.addEventListener('keydown', keydown);
     return () => window.removeEventListener('keydown', keydown);
   }, [ready, closing, error, send, exitFullscreen]);
-  const persist = useCallback((patch: Parameters<typeof updateBook>[1]) => {
-    writing.current = writing.current.catch(() => {}).then(() => updateBook(entry.id, patch)).catch(() => {
+  const persist = useCallback((patch: Parameters<typeof updateBook>[1], onSaved?: () => void) => {
+    writing.current = writing.current.catch(() => {}).then(async () => { await updateBook(entry.id, patch); onSaved?.(); }).catch(() => {
       setError(t`Could not save local reading progress.`);
     });
   }, [entry.id]);
@@ -138,7 +142,10 @@ export function BookReader({ entry, file, onClose }: { entry: BookEntry; file: F
         if (!progress) return;
         setFraction(progress.fraction);
         if (typeof progress.position === 'number') setPage(progress.position);
-        persist(progress);
+        const finished = previousProgress.current !== null && previousProgress.current < 1 && progress.fraction === 1;
+        previousProgress.current = progress.fraction;
+        setMascotPage(String(progress.position));
+        persist(progress, finished ? () => setCompletedAt(Date.now()) : undefined);
       }
     };
     window.addEventListener('message', receive);
@@ -168,6 +175,7 @@ export function BookReader({ entry, file, onClose }: { entry: BookEntry; file: F
       <button type="button" className="tsugi-read-action" aria-label={fullscreen?t`Exit fullscreen`:t`Fullscreen`} title={fullscreen?t`Exit fullscreen`:t`Fullscreen`} aria-pressed={fullscreen} disabled={closing} onClick={() => void toggleFullscreen()}>{fullscreen?<BrushShrink aria-hidden/>:<BrushExpand aria-hidden/>}</button>
     </header>
     <div className="tsugi-book-preferences">
+      <ReaderCatSetting compact />
       {entry.format === 'epub' ? <>
         <label><Trans>Font size</Trans><input type="range" min={12} max={32} value={appearance.font} onChange={event => change({ ...appearance, font: Number(event.target.value) })}/></label>
         <label><Trans>Page layout</Trans><select className="tsugi-read-input" value={appearance.flow} onChange={event => change({ ...appearance, flow: event.target.value === 'scrolled' ? 'scrolled' : 'paginated' })}><option value="paginated"><Trans>Paginated</Trans></option><option value="scrolled"><Trans>Continuous scroll</Trans></option></select></label>
@@ -177,6 +185,9 @@ export function BookReader({ entry, file, onClose }: { entry: BookEntry; file: F
     </div>
     {!ready && !error && <p role="status"><Trans>Opening local book…</Trans></p>}
     {error && <p role="alert" className="tsugi-read-error">{error}</p>}
-    {origin ? <iframe ref={frame} title={t`Isolated ebook renderer`} sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer" src={new URL('/tsugi-books/index.html', origin).href} onLoad={() => send('hello')}/> : <p role="alert"><Trans>The isolated ebook engine requires a supported Windows build.</Trans></p>}
+    <div className="tsugi-book-reading-body">
+      {origin ? <iframe ref={frame} title={t`Isolated ebook renderer`} sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer" src={new URL('/tsugi-books/index.html', origin).href} onLoad={() => send('hello')}/> : <p role="alert"><Trans>The isolated ebook engine requires a supported Windows build.</Trans></p>}
+      <ReadingCat visible={ready && !error && !fullscreen && !closing} pageToken={mascotPage} completedAt={completedAt} />
+    </div>
   </section>;
 }

@@ -113,6 +113,7 @@ export function ReadPage({ visible }: {
   const [libraryView, setLibraryView] = React.useState<'all' | 'reading' | 'mal'>('all');
   const [spotlightChoice,setSpotlightChoice] = React.useState<{anchor:string;id:string}|null>(null);
   const [readerPreferences, setReaderPreferences] = React.useState(readReaderPreferences);
+  const [catCompletion, setCatCompletion] = React.useState<{mangaId:string;at:number} | null>(null);
   const [coverFallback, setCoverFallback] = React.useState(readCoverFallback);
   const content = React.useRef<HTMLDivElement>(null);
   const [busy, setBusy] = React.useState(false);
@@ -525,10 +526,14 @@ export function ReadPage({ visible }: {
   }
   if (reader && details) return <ChapterReader key={reader.session} title={details.manga.title} identity={reader.identity} visible={visible} onMusic={desktopArea?.openMusic} onAppSettings={desktopArea?.openSettings}
     chapter={reader.chapter} session={reader.session} count={reader.count} start={reader.index} chapters={details.chapters}
+    completedAt={catCompletion?.mangaId === String(details.manga.id) ? catCompletion.at : 0}
     previous={neighboringChapter(details.chapters, reader.chapter, -1)} next={neighboringChapter(details.chapters, reader.chapter, 1)}
     onClose={() => setReader(null)} onChapter={(chapter) => { setReader(null); void run(() => openChapter(chapter, details.manga)); }}
-    onSaved={(index, finished) => setDetails((old) => old ? { ...old, chapters: old.chapters.map((chapter) =>
-      chapter.id === reader.chapter.id ? { ...chapter, lastPageRead: index, isRead: chapter.isRead || finished } : chapter) } : old)} />;
+    onSaved={(index, finished) => {
+      if (finished) setCatCompletion({mangaId:String(details.manga.id),at:Date.now()});
+      setDetails((old) => old ? { ...old, chapters: old.chapters.map((chapter) =>
+        chapter.id === reader.chapter.id ? { ...chapter, lastPageRead: index, isRead: chapter.isRead || finished } : chapter) } : old);
+    }} />;
 
   const unreadUpdates = updates && Number.isSafeInteger(updates.totalCount) ? Math.max(0, updates.totalCount) : 0;
   const tabs = [
