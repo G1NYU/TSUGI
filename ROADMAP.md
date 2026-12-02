@@ -1,4 +1,10 @@
 
+## 2026-12-02 — Maintainer packaging hold
+
+- Maintainer requests another addition before packaging. Hold R5 installer/portable generation and any release publication; resume the U9/S-series acceptance and implementation after identifying the newly requested change. Do not use the test-package commit marker while the hold applies.
+- At the hold, run [46856962125](https://github.com/G1NYU/TSUGI/actions/runs/46856962125) on 8d49c73 had passed media-tools, Windows x64, web typecheck/lint/unit tests and production compilation; the browser smoke was still running. This documentation-only feature-branch update uses the existing workflow's non-package path and cancel-in-progress concurrency to supersede the earlier run. Verify cancellation and do not treat any pre-addition package as the requested deliverable.
+
+
 ## 2026-12-02 — U9 Phase 2 validation correction
 
 - Run [46854981184](https://github.com/G1NYU/TSUGI/actions/runs/46854981184) at 35c64e3 passed web typecheck, lint, unit regression and production compilation; browser failed at `stremio-addons-browser.mjs:928` because the previous assertion still demanded filled compact navigation. Source audit found the same stale selected-surface expectation in the Stories theme regression (wide, 900px and 440px). Existing unboxed Music source and Reader settings assertions remain compatible.
