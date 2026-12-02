@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use crate::bridge::Outbound;
 use crate::mpv::{Event, Kind, Mpv};
-use crate::music_resolver::Transfer;
+use crate::music_resolver::{PlaybackTransport, PlaybackTransfer};
 use crate::music_stream::{self, Source};
 use crate::player::Emit;
 
@@ -31,6 +31,8 @@ pub enum Command {
         action: String,
         value: f64,
     },
+    #[cfg(all(windows, feature = "resident-music-experiment"))]
+    Warm,
     Stop,
 }
 
@@ -465,7 +467,7 @@ struct Pending {
     request: String,
     url: String,
     volume: f64,
-    transfer: Transfer,
+    transfer: PlaybackTransfer,
     started: Instant,
     decoding: bool,
     first_byte_reported: bool,
@@ -583,7 +585,7 @@ struct Prefetch {
     owner: String,
     url: String,
     started: Instant,
-    transfer: Option<Transfer>,
+    transfer: Option<PlaybackTransfer>,
     source: Option<Arc<Source>>,
     crossfade_seconds: u8,
     fade_epoch: u32,
@@ -713,6 +715,7 @@ fn start_session_prepared(
 }
 
 fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
+    let mut transport = PlaybackTransport::new();
     let mut session: Option<Session> = None;
     let mut pending: Option<Pending> = None;
     let mut replay: Option<Replay> = None;
@@ -747,6 +750,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
             prefetch = None;
             youtube_session = current_session;
         }
+        transport.tick(current_session);
         if prefetch.as_ref().is_some_and(|item| !item.matches(&item.url, Instant::now())) {
             prefetch = None;
         }
@@ -862,7 +866,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                     }
                     let transfer = match prepared.and_then(|mut item| item.transfer.take()) {
                         Some(transfer) => Ok(transfer),
-                        None => Transfer::start(&url),
+                        None => transport.start(&url),
                     };
                     match transfer {
                         Ok(transfer) => {
@@ -938,7 +942,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                 value,
             }) => {
                 if action == "stop" && (session.as_ref().is_some_and(|player| player.request == request)
-                    || pending.as_ref().is_some_and(|item| item.request == request)) { history.clear(); }
+                    || pending.as_ref().is_some_and(|item| item.request == request)) { history.clear(); transport.stop(); }
                 if action == "stop" && prefetch.as_ref().is_some_and(|item| item.owner == request) {
                     prefetch = None;
                     standby = None;
@@ -996,6 +1000,8 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                     }
                 }
             }
+            #[cfg(all(windows, feature = "resident-music-experiment"))]
+            Ok(Command::Warm) => transport.warm(),
             Ok(Command::Stop) => {
                 standby = None;
                 tail = None;
@@ -1004,6 +1010,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                 replay = None;
                 history.clear();
                 prefetch = None;
+                transport.stop();
             }
             Err(RecvTimeoutError::Disconnected) => return,
             Err(RecvTimeoutError::Timeout) => {}
@@ -1079,7 +1086,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                         // Drop the failed transfer first. Never keep its partial
                         // bytes or retry a refusal using a different session.
                         drop(item.transfer);
-                        match Transfer::start(&item.url) {
+                        match transport.start(&item.url) {
                             Ok(transfer) => {
                                 log::info!("native music: retrying transient initial network failure");
                                 pending = Some(Pending {
@@ -1163,7 +1170,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
             && player.failure.is_none()
             && item.can_start(&player.request, &player.source, player.timing_reported)
         {
-            match Transfer::start(&item.url) {
+            match transport.start(&item.url) {
                 Ok(transfer) => {
                     item.transfer = Some(transfer);
                     log::info!("native music: preparing next track after verified foreground audio");

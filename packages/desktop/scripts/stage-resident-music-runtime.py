@@ -124,6 +124,8 @@ def stage(destination):
                         "install", "--index-url", "https://pypi.org/simple", "--only-binary=:all:", "--require-hashes",
                         "--ignore-installed", "--no-compile", "--target", str(payload / "site-packages"), "-r", str(LOCK)],
                        env=env, check=True, timeout=300)
+        # Include the exact checked-in native worker in the integrity inventory.
+        shutil.copyfile(Path(__file__).with_name("resident-music-worker.py"), payload / "resident-music-worker.py")
         check_versions(payload)
         smoke(payload)
         write_manifest(payload)

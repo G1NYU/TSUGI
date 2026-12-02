@@ -394,6 +394,11 @@ impl Player {
             story_videos: Arc::default(),
             music_pages: Arc::default(),
             music_library: library.to_path_buf(),
+            // The experimental worker initializes locally, outside the first
+            // selection. Default builds still create the actor on first play.
+            #[cfg(all(windows, feature = "resident-music-experiment"))]
+            music_audio: Mutex::new(crate::music_audio::MusicAudio::new(library.to_path_buf(), emit.clone()).ok()),
+            #[cfg(not(all(windows, feature = "resident-music-experiment")))]
             music_audio: Mutex::default(),
             #[cfg(windows)]
             soundcloud_search: Mutex::default(),
@@ -463,6 +468,15 @@ impl Player {
         static IN_FLIGHT: AtomicUsize = AtomicUsize::new(0);
         if request.len() > 100 || value.len() > 800 || operation.len() > 10 {
             return;
+        }
+        // Browsing Music after Stop can warm a local resolver again. No media
+        // is selected by this signal, and it is absent from default builds.
+        #[cfg(all(windows, feature = "resident-music-experiment"))]
+        if matches!(operation.as_str(), "page-open" | "search" | "home")
+            && let Ok(audio) = self.music_audio.lock()
+            && let Some(audio) = &*audio
+        {
+            audio.send(crate::music_audio::Command::Warm);
         }
         if operation == "story-play" {
             if cfg!(windows) { self.resolve_story(request, value); }

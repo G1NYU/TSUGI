@@ -389,6 +389,85 @@ fn classify_error(stderr: &[u8], firefox: bool) -> &'static str {
     }
 }
 
+// Keep the default playback path identical. The research feature is explicit,
+// Windows-only, and never changes the independent export or SoundCloud APIs.
+#[cfg(all(windows, feature = "resident-music-experiment"))]
+#[path = "music_resident.rs"]
+mod resident;
+
+pub(crate) struct PlaybackTransport {
+    #[cfg(all(windows, feature = "resident-music-experiment"))]
+    resident: resident::Pool,
+}
+
+enum PlaybackBackend {
+    Legacy(Transfer),
+    #[cfg(all(windows, feature = "resident-music-experiment"))]
+    Resident(resident::ResidentTransfer),
+}
+
+pub(crate) struct PlaybackTransfer(PlaybackBackend);
+
+impl PlaybackTransport {
+    pub(crate) fn new() -> Self {
+        Self {
+            #[cfg(all(windows, feature = "resident-music-experiment"))]
+            resident: resident::Pool::installed(),
+        }
+    }
+
+    pub(crate) fn tick(&mut self, _revision: u64) {
+        #[cfg(all(windows, feature = "resident-music-experiment"))]
+        self.resident.tick(_revision);
+    }
+
+    #[cfg(all(windows, feature = "resident-music-experiment"))]
+    pub(crate) fn warm(&mut self) { self.resident.warm(); }
+
+    pub(crate) fn stop(&mut self) {
+        #[cfg(all(windows, feature = "resident-music-experiment"))]
+        self.resident.stop();
+    }
+
+    pub(crate) fn start(&mut self, value: &str) -> Result<PlaybackTransfer, &'static str> {
+        #[cfg(all(windows, feature = "resident-music-experiment"))]
+        if is_target(value)
+            && session_revision() & 1 == 0
+            && let Some(id) = value.strip_prefix(PREFIX)
+            && let Some(result) = self.resident.start(id)
+        {
+            // Once leased, propagate every terminal failure. A provider refusal
+            // must not cause another attempt through the legacy transport.
+            return result.map(|transfer| PlaybackTransfer(PlaybackBackend::Resident(transfer)));
+        }
+        Transfer::start(value).map(|transfer| PlaybackTransfer(PlaybackBackend::Legacy(transfer)))
+    }
+}
+
+impl PlaybackTransfer {
+    pub(crate) fn progressive_audio(&self) -> Option<Arc<ProgressiveAudio>> {
+        match &self.0 {
+            PlaybackBackend::Legacy(transfer) => transfer.progressive_audio(),
+            #[cfg(all(windows, feature = "resident-music-experiment"))]
+            PlaybackBackend::Resident(transfer) => Some(transfer.progressive_audio()),
+        }
+    }
+    pub(crate) fn received_bytes(&self) -> u64 {
+        match &self.0 {
+            PlaybackBackend::Legacy(transfer) => transfer.received_bytes(),
+            #[cfg(all(windows, feature = "resident-music-experiment"))]
+            PlaybackBackend::Resident(transfer) => transfer.received_bytes(),
+        }
+    }
+    pub(crate) fn poll(&mut self) -> Result<Option<Vec<u8>>, &'static str> {
+        match &mut self.0 {
+            PlaybackBackend::Legacy(transfer) => transfer.poll(),
+            #[cfg(all(windows, feature = "resident-music-experiment"))]
+            PlaybackBackend::Resident(transfer) => transfer.poll(),
+        }
+    }
+}
+
 pub(crate) struct Transfer {
     child: Child,
     stdout: Option<Output>,
