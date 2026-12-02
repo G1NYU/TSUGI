@@ -1383,8 +1383,36 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       const {slot,hero,copy,controls,frame}=result;
       assert.ok(frame&&Math.abs(frame.x-slot.left)<=2&&Math.abs(frame.y-slot.top)<=2&&Math.abs(frame.width-slot.width)<=3&&Math.abs(frame.height-slot.height)<=3,'native frame matches its actual hero slot: '+JSON.stringify(result));
       assert.ok(frame.x>=copy.right-2&&frame.x+frame.width<=hero.right+2&&frame.y>=hero.top-2&&frame.y+frame.height<=hero.bottom+2&&(!controls||controls.bottom<=frame.y),'native video cannot overlap copy, controls or episode rows: '+JSON.stringify(result));
+      assert.ok(controls&&Math.abs(controls.left-slot.left)<=2&&Math.abs(controls.right-slot.right)<=2,'inline control rail aligns with native frame: '+JSON.stringify(result));
       assert.equal(await trailerPlayer.count(),0,'inline previews do not mount full-window controls');
       assert.equal(await browseLayer.evaluate(el=>getComputedStyle(el).opacity),'1','inline preview keeps the Watch page visible');
+    };
+    const exerciseInlineTransport=async(automatic)=>{
+      const rail=status.locator('[data-ui="watch-title-trailer-controls"]');
+      const pause=rail.getByRole('button',{name:'Pause',exact:true});
+      const play=rail.getByRole('button',{name:'Play',exact:true});
+      const mute=rail.getByRole('button',{name:'Mute',exact:true});
+      const unmute=rail.getByRole('button',{name:'Unmute',exact:true});
+      const slider=rail.getByRole('slider',{name:'Volume',exact:true});
+      await pause.waitFor();
+      const before=await page.evaluate(()=>window.__stremioFixture.mediaCalls.length);
+      const sendAndExpect=async(action,expected)=>{
+        const from=await page.evaluate(()=>window.__stremioFixture.mediaCalls.length);
+        await action();
+        await page.waitForFunction(({from,expected})=>window.__stremioFixture.mediaCalls.slice(from).some(m=>m.type==='player-set'&&Object.entries(expected).every(([key,value])=>m[key]===value)),{from,expected});
+      };
+      await (automatic?unmute:mute).waitFor();
+      await sendAndExpect(()=>pause.click(),{paused:true});await play.waitFor();
+      await sendAndExpect(()=>play.click(),{paused:false});await pause.waitFor();
+      if(automatic){await sendAndExpect(()=>unmute.click(),{muted:false});}
+      await sendAndExpect(()=>mute.click(),{muted:true});await unmute.waitFor();
+      await sendAndExpect(()=>unmute.click(),{muted:false});await mute.waitFor();
+      await sendAndExpect(()=>slider.press('Home'),{volume:0,muted:true});
+      await sendAndExpect(()=>slider.press('ArrowRight'),{volume:0.01,muted:false});
+      await sendAndExpect(()=>slider.press('End'),{volume:1,muted:false});
+      assert.equal(await slider.inputValue(),'100','inline volume slider reflects native controller state');
+      assert.equal(await page.evaluate(from=>window.__stremioFixture.mediaCalls.slice(from).filter(m=>m.type==='player-stop'||m.type==='player-load').length,before),0,'inline controls never stop or reload the active trailer');
+      await assertNativeHeroFrame();
     };
     await page.waitForFunction(()=>{const slot=document.querySelector('[data-ui="watch-title-trailer-slot"]');return slot&&slot.getBoundingClientRect().width>=320;});
     await moreTitle.click();
@@ -1402,6 +1430,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     assert.deepEqual(await page.evaluate(()=>window.__stremioFixture.trailerCalls),['fixture0001']);
     assert.ok(await page.evaluate(()=>window.__stremioFixture.mediaCalls.some(m=>m.type==='player-set'&&m.muted===true)),'automatic native preview is muted');
     await assertNativeHeroFrame();
+    await exerciseInlineTransport(true);
     const beforeStop=await page.evaluate(()=>window.__stremioFixture.mediaCalls.filter(m=>m.type==='player-stop').length);
     await moreTitle.click();
     await page.waitForFunction(n=>window.__stremioFixture.mediaCalls.filter(m=>m.type==='player-stop').length>n,beforeStop);
@@ -1413,6 +1442,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await page.waitForFunction(from=>window.__stremioFixture.mediaCalls.slice(from).some(m=>m.type==='player-frame'&&m.frame&&!m.frame.hidden),beforeManual);
     await assertNativeHeroFrame(beforeManual);
     assert.ok(await page.evaluate(from=>window.__stremioFixture.mediaCalls.slice(from).some(m=>m.type==='player-set'&&m.muted===false),beforeManual),'manual inline trailer has sound');
+    await exerciseInlineTransport(false);
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-title-inline-trailer-controls.png'),animations:'disabled'});
     await status.getByRole('button',{name:'Full player',exact:true}).click();
     await trailerPlayer.locator('[data-ui="player-controls"]:not([data-loading])').waitFor();

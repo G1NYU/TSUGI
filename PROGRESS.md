@@ -1,4 +1,10 @@
 
+## 2026-12-02 — S17 inline trailer transport / final release blocker
+
+- Maintainer confirms live trailer playback and placement work in the latest tested candidate but inline transport was absent. The native preview only rendered Stop trailer / Full player; shared PlayerControls mounted only in fullscreen. S17 adds compact play/pause, mute/unmute and keyboard-accessible volume in the existing rail above the native video, with unchanged fullscreen and narrow-window fallback. Autoplay stays muted initially and retains idle/cancellation behavior outside the rail; interaction with the rail must not terminate or reload playback.
+- Unslop by @heydamir, CC BY 4.0: targeted polish of the existing graphite cinematic hero and theme tokens, matching shared Lucide transport; compact labelled icons, 32px controls, single restrained rail, no hero redesign or new dependency. Reuse shared PlayerController and native player-set bridge. No tracker or playback-history changes.
+- Browser regression exercises both manual and automatic native previews, real bridge pause/resume/mute/volume commands, keyboard slider and uninterrupted load, existing geometry and cleanup. Full web/native/browser validation, Windows visual acceptance and gated installer/portable build remain required. Do not publish public Releases until the maintainer accepts the final candidate.
+
 ## 2026-12-02 — S15 native trailer geometry and S16 crisp integration marks
 
 - Maintainer tested the 0862c1c candidate; [run 46864293575](https://github.com/G1NYU/TSUGI/actions/runs/46864293575) completed web, native, package and installer successfully, but the supplied MobLand screenshots expose a real Windows visual regression missed by the browser fixture: explicit Watch trailer mounted the full-window native player and controls without concealing standalone Watch's browsing layer. The video was visible through the episode list while the hero remained opaque. Refract and Nuvio PNGs were also blurred by the generic desktop /design/ artwork filter.

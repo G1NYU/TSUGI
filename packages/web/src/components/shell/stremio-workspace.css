@@ -773,3 +773,11 @@
 .tsugi-watch-title-trailer-status{position:absolute;inset-inline-end:24px;inset-block-start:28px;z-index:2;max-width:calc(100% - 48px);display:flex;align-items:center;gap:8px;padding:4px 8px;border-radius:var(--tsugi-radius-control,8px);background:var(--tsugi-surface);color:var(--tsugi-ink);font-size:12px}
 .tsugi-watch-title-trailer-status>span{padding-inline:4px;color:var(--tsugi-muted)}
 .tsugi-watch-title-trailer-status>button.tsugi-watch-title-secondary{min-height:32px;padding:4px 12px;border-radius:var(--tsugi-radius-control,8px);font-size:12px}
+.tsugi-watch-title-trailer-status[data-framed="true"]{box-sizing:border-box;height:40px;gap:4px}
+.tsugi-watch-title-trailer-status[data-framed="true"]>span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tsugi-watch-title-trailer-transport{display:flex;flex:1;min-width:0;align-items:center;gap:4px}
+.tsugi-watch-title-trailer-transport:empty{display:none}
+.tsugi-watch-title-trailer-status button.tsugi-watch-title-trailer-icon{display:inline-grid;place-items:center;flex:none;width:32px;height:32px;min-height:32px;padding:0;border-radius:var(--tsugi-radius-control,8px);color:var(--tsugi-ink)}
+.tsugi-watch-title-trailer-icon svg{width:16px;height:16px;stroke-width:1.75}
+.tsugi-watch-title-trailer-transport input[type="range"]{flex:1;min-width:40px;max-width:112px;height:24px;margin:0 4px;accent-color:var(--tsugi-focus);cursor:pointer}
+.tsugi-watch-title-trailer-status :is(button,input):focus-visible{outline:2px solid var(--tsugi-focus);outline-offset:-2px}

@@ -1,6 +1,7 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
+import { LuMaximize, LuX } from 'react-icons/lu';
 import { KnownTrailerPreview, trailerCanFrame, useTrailerAutoplayAvailable, useTrailerContextReady } from '@/features/trailers/preview';
 import type { TmdbTrailer } from '@/lib/hosts/shell/stremio';
 import type { BaseItemDto } from '@/lib/jellyfin/types';
@@ -23,6 +24,7 @@ export function WatchTitleTrailer({title,itemId,trailers,active,automatic,manual
   const canAuto=useTrailerAutoplayAvailable(automatic);
   const hasResolver=!!currentHost().resolveYouTube;
   const [slot,setSlot]=React.useState<HTMLDivElement|null>(null);
+  const [controls,setControls]=React.useState<HTMLDivElement|null>(null);
   const [width,setWidth]=React.useState(0);
   const [attempted,setAttempted]=React.useState(false);
   const [playing,setPlaying]=React.useState(false);
@@ -83,7 +85,14 @@ export function WatchTitleTrailer({title,itemId,trailers,active,automatic,manual
   React.useEffect(()=>{
     if(!allowed){setPlaying(false);return;}
     if(!playing)return;
-    const stop=()=>setPlaying(false);
+    const stop=(event:Event)=>{
+      // Interacting with the rail must control the current autoplay preview,
+      // not cancel it. Scrolling, Escape and activity outside it still stop it.
+      if(event.type!=='scroll'&&event.type!=='blur'&&
+        !(event instanceof KeyboardEvent&&event.key==='Escape')&&
+        event.target instanceof Element&&event.target.closest('[data-ui="watch-title-trailer-status"]'))return;
+      setPlaying(false);
+    };
     INPUT_EVENTS.forEach(event=>window.addEventListener(event,stop,{capture:true,passive:true}));
     window.addEventListener('blur',stop);
     return()=>{INPUT_EVENTS.forEach(event=>window.removeEventListener(event,stop,true));window.removeEventListener('blur',stop);};
@@ -104,6 +113,7 @@ export function WatchTitleTrailer({title,itemId,trailers,active,automatic,manual
   const manualActive=!!slot&&active&&ready&&hasResolver&&manual&&manualMode!==null;
   const autoActive=!!slot&&allowed&&playing;
   const inlineManual=manualActive&&manualMode==='inline';
+  const inline=inlineManual||autoActive;
   const stopManual=()=>onManualClose();
   const expand=()=>{
     everShown.current=false;setShown(false);setManualMode('full');
@@ -111,17 +121,19 @@ export function WatchTitleTrailer({title,itemId,trailers,active,automatic,manual
 
   return <>
     <div ref={setSlot} className="tsugi-watch-title-trailer-slot" data-ui="watch-title-trailer-slot" aria-hidden="true" style={{width}}/>
-    {(autoActive||inlineManual||(manualActive&&!shown))&&<div className="tsugi-watch-title-trailer-status" data-ui="watch-title-trailer-status" data-mode={manualActive?manualMode:'automatic'}>
+    {(inline||(manualActive&&!shown))&&<div className="tsugi-watch-title-trailer-status" data-ui="watch-title-trailer-status" data-mode={manualActive?manualMode:'automatic'} data-framed={inline||undefined} style={inline?{width}:undefined}>
       <span role="status">{manualActive&&!shown?<Trans>Opening trailer…</Trans>:<Trans>Trailer</Trans>}</span>
-      {inlineManual&&shown&&<button type="button" className="tsugi-read-action tsugi-watch-title-secondary" onClick={expand}><Trans>Full player</Trans></button>}
-      <button type="button" className="tsugi-read-action tsugi-watch-title-secondary" onClick={manualActive?stopManual:()=>setPlaying(false)}>
-        {manualActive&&!shown?<Trans>Cancel</Trans>:<Trans>Stop trailer</Trans>}
-      </button>
+      {inline&&<div ref={setControls} className="tsugi-watch-title-trailer-transport" data-ui="watch-title-trailer-controls" role="group" aria-label={t`Trailer controls`}/>}
+      {inlineManual&&shown&&<button type="button" className="tsugi-read-action tsugi-watch-title-secondary tsugi-watch-title-trailer-icon"
+        aria-label={t`Full player`} title={t`Full player`} onClick={expand}><LuMaximize aria-hidden="true"/></button>}
+      {inline&&(!manualActive||shown)?<button type="button" className="tsugi-read-action tsugi-watch-title-secondary tsugi-watch-title-trailer-icon"
+        aria-label={t`Stop trailer`} title={t`Stop trailer`} onClick={manualActive?stopManual:()=>setPlaying(false)}><LuX aria-hidden="true"/></button>:
+        <button type="button" className="tsugi-read-action tsugi-watch-title-secondary" onClick={stopManual}><Trans>Cancel</Trans></button>}
     </div>}
     {slot&&manualActive&&<KnownTrailerPreview key={manualMode} item={item} spot={slot} trailers={entries}
-      full={manualMode==='full'} over radius={8} muted={false}
+      full={manualMode==='full'} over radius={8} muted={false} inlineControls={inlineManual?controls:null}
       onShown={value=>{if(value)everShown.current=true;setShown(value);}}
       onEnded={reason=>onManualClose(reason==='over'&&!everShown.current)} onExitFull={stopManual}/>}
-    {slot&&autoActive&&<KnownTrailerPreview key="automatic" item={item} spot={slot} trailers={entries} over radius={8} muted onEnded={()=>setPlaying(false)}/>}
+    {slot&&autoActive&&<KnownTrailerPreview key="automatic" item={item} spot={slot} trailers={entries} over radius={8} muted inlineControls={controls} onEnded={()=>setPlaying(false)}/>}
   </>;
 }

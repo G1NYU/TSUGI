@@ -1,6 +1,7 @@
 import { t } from '@lingui/core/macro';
 import React from 'react';
 import { createPortal } from 'react-dom';
+import { LuPause, LuPlay, LuVolume1, LuVolume2, LuVolumeX } from 'react-icons/lu';
 import { useReducedMotion } from 'motion/react';
 import { cn } from '@aiostreams/ui/core/styling';
 import { useOptionalSession } from '@/lib/jellyfin/session';
@@ -22,6 +23,7 @@ import {
   type Trailer,
 } from '@/lib/playback/trailers';
 import type { EngineFactory, VideoFrame } from '@/lib/playback/engine';
+import type { PlayerController } from '@/lib/playback/controller';
 import type { BaseItemDto } from '@/lib/jellyfin/types';
 import { useLatest } from '@/hooks/use-latest';
 import { pageRtl } from '@/lib/direction';
@@ -297,6 +299,8 @@ export interface TrailerPreviewProps {
   full?: boolean;
   /** A user-initiated inline trailer may have sound; autoplay stays muted. */
   muted?: boolean;
+  /** Optional control rail outside the native frame, owned by standalone Watch. */
+  inlineControls?: HTMLElement | null;
   /** Fades out at its bottom and start into a background taken from artwork. */
   soft?: boolean;
   /** Whether the picture shows, so what covers it can fade. */
@@ -399,6 +403,7 @@ function TrailerPlaybackPreview(props: TrailerPreviewProps & {
       host={currentHost().player}
       full={full}
       standalone={standalone}
+      inlineControls={props.inlineControls}
       onExitFull={props.onExitFull}
       onPrevious={at > 0 ? () => setAt(at - 1) : undefined}
       onNext={at < trailers.length - 1 ? next : undefined}
@@ -444,6 +449,7 @@ function PlayedPreview({
   soft,
   full,
   standalone,
+  inlineControls,
   several,
   onShown,
   onFailed,
@@ -459,6 +465,7 @@ function PlayedPreview({
   host: EngineFactory | undefined;
   full: boolean;
   standalone?: boolean;
+  inlineControls?: HTMLElement | null;
   several: boolean;
   onExitFull?: () => void;
   onPrevious?: () => void;
@@ -573,6 +580,8 @@ function PlayedPreview({
           />,
           document.body
         )}
+      {!full && shown && inlineControls &&
+        createPortal(<InlineTrailerControls player={player}/>, inlineControls)}
       {full &&
         createPortal(
           <div
@@ -595,6 +604,28 @@ function PlayedPreview({
         )}
     </>
   );
+}
+
+/** Compact transport shares the same controller as the full player. */
+function InlineTrailerControls({player}:{player:PlayerController}) {
+  const {paused,volume,muted,maxVolume}=player.state;
+  const max=Math.max(1,Math.round(maxVolume*100));
+  const level=muted?0:Math.min(max,Math.max(0,Math.round(volume*100)));
+  const playLabel=paused?t`Play`:t`Pause`;
+  const muteLabel=muted?t`Unmute`:t`Mute`;
+  const VolumeIcon=level===0?LuVolumeX:level<50?LuVolume1:LuVolume2;
+  return <>
+    <button type="button" className="tsugi-read-action tsugi-watch-title-secondary tsugi-watch-title-trailer-icon"
+      aria-label={playLabel} title={playLabel} onClick={player.togglePlay}>
+      {paused?<LuPlay aria-hidden="true"/>:<LuPause aria-hidden="true"/>}
+    </button>
+    <button type="button" className="tsugi-read-action tsugi-watch-title-secondary tsugi-watch-title-trailer-icon"
+      aria-label={muteLabel} title={muteLabel} onClick={player.toggleMute}>
+      <VolumeIcon aria-hidden="true"/>
+    </button>
+    <input type="range" dir="ltr" min={0} max={max} step={1} value={level}
+      aria-label={t`Volume`} onChange={event=>player.setVolume(Number(event.currentTarget.value)/100)}/>
+  </>;
 }
 
 /** Shows only `hole` of a video drawn over `frame`. */
