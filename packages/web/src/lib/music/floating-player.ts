@@ -32,7 +32,7 @@ export function floatingArtwork(value?: string): string | null {
   try {
     const url = new URL(value);
     return url.protocol === 'https:' && !url.username && !url.password && !url.search &&
-      !url.hash && ART_HOSTS.has(url.hostname) ? url.href : null;
+      !url.hash && !url.port && ART_HOSTS.has(url.hostname) ? url.href : null;
   } catch { return null; }
 }
 

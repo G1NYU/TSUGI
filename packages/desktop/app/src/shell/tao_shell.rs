@@ -631,6 +631,7 @@ pub fn run(app: App) {
                         WindowEvent::CloseRequested => {
                             floating.take();
                             emit(Outbound::MusicFloating { value: false });
+                            window.set_focus();
                             let _ = webview.focus();
                         }
                         WindowEvent::Resized(size) => {
@@ -655,6 +656,7 @@ pub fn run(app: App) {
                         }
                     }
                 } else if floating.take().is_some() {
+                    window.set_focus();
                     let _ = webview.focus();
                 }
                 emit(Outbound::MusicFloating { value: floating.is_some() });
@@ -678,6 +680,7 @@ pub fn run(app: App) {
                         Close => {
                             floating.take();
                             emit(Outbound::MusicFloating { value: false });
+                            window.set_focus();
                             let _ = webview.focus();
                         }
                     }

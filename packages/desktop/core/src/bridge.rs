@@ -56,7 +56,7 @@ impl MusicFloatingSnapshot {
         self.artwork.as_ref().is_none_or(|value| {
             value.len() <= 2048 && url::Url::parse(value).is_ok_and(|url| {
                 url.scheme() == "https" && url.username().is_empty() &&
-                url.password().is_none() && url.query().is_none() &&
+                url.password().is_none() && url.port().is_none() && url.query().is_none() &&
                 url.fragment().is_none() && matches!(url.host_str(),
                     Some("i.ytimg.com" | "yt3.ggpht.com" | "lh3.googleusercontent.com" |
                     "lh4.googleusercontent.com" | "lh5.googleusercontent.com" | "lh6.googleusercontent.com" |

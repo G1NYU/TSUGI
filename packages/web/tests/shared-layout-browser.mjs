@@ -416,7 +416,7 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
       // the actual selected color to settle before checking exact parity.
       await selected.evaluate(async node=>{
         await new Promise(resolve=>requestAnimationFrame(resolve));
-        const active=node.getAnimations().filter(animation=>animation.playState==='running');
+        const active=node.getAnimations({subtree:true}).filter(animation=>animation.playState==='running');
         await Promise.all(active.map(animation=>animation.finished.catch(()=>{})));
       });
       const styles=await selected.evaluate(node=>{
