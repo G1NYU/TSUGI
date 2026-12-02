@@ -356,11 +356,15 @@ impl Connection{
         if let Some(auto)=self.saved.as_mut().and_then(|s|s.auto.as_mut()){auto.enqueue(progress,at);}
     }
     #[cfg(any(windows,test))]
+    pub(super) fn can_claim(&self)->bool{
+        !self.retry.is_some_and(|at|at>Instant::now())&&self.saved.as_ref().and_then(|s|s.auto.as_ref()).is_some_and(|q|
+            q.enabled&&!q.needs_review()&&!q.events.iter().any(|e|e.state==AutoState::InFlight)&&q.events.iter().any(|e|e.state==AutoState::Pending))
+    }
+    #[cfg(any(windows,test))]
     pub(super) fn claim_delivery(&mut self)->Option<Delivery>{
-        if self.retry.is_some_and(|at|at>Instant::now()){return None;}
+        if !self.can_claim(){return None;}
         let saved=self.saved.as_mut()?;
         let auto=saved.auto.as_mut()?;
-        if !auto.enabled||auto.needs_review()||auto.events.iter().any(|e|e.state==AutoState::InFlight){return None;}
         let event=auto.events.iter_mut().find(|e|e.state==AutoState::Pending)?;
         event.state=AutoState::InFlight;
         Some(Delivery{client_id:saved.client_id.clone(),token:saved.token.clone(),account_id:saved.account_id,
@@ -590,6 +594,18 @@ mod tests{
         assert_eq!(c.status()["autoAcknowledged"],1);assert_eq!(c.send_completion(&p,at).unwrap()["added"],false);
         let mut next=Connection::restored(c.saved()).unwrap();assert!(next.claim_delivery().is_none());
         assert!(!next.finish_delivery(&delivery,&DeliveryResult::Acknowledged));
+        // No guessed anime mapping or silent eviction of pending events.
+        let mut p=p;
+        p.media_type="anime".into();p.item_id="mal:1".into();p.video_id="mal:1:1:1".into();
+        next.enqueue_completion(&p,at+1);assert!(!next.can_claim());
+        p.media_type="movie".into();p.item_id="tt124".into();p.video_id="tt124".into();
+        for n in 1..=64{next.enqueue_completion(&p,at+n);}
+        assert_eq!(next.status()["autoPending"],64);
+        next.enqueue_completion(&p,at+65);
+        assert_eq!(next.status()["autoOverflow"],true);
+        assert_eq!(next.status()["autoEnabled"],false);
+        assert_eq!(next.status()["autoPending"],64);
+        assert!(!next.can_claim());
     }
     #[test]
     fn pin_is_bounded_and_authorization_starts_only_after_interval(){

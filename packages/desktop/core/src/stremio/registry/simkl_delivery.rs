@@ -58,6 +58,7 @@ impl AutoSync{
         }
         if Instant::now()<self.next_at{return;}
         self.next_at=Instant::now()+PACE;
+        if !profiles.simkl_ready(){return;}
         let mut next=profiles.clone();
         let Some((profile_id,delivery))=next.claim_simkl()else{return;};
         // Claim and flush before any request. A crash after this point
@@ -71,5 +72,55 @@ impl AutoSync{
             Ok(handle)=>Flight{profile_id,delivery,rx,thread:Some(handle),result:None},
             Err(_)=>Flight{profile_id,delivery,rx,thread:None,result:Some(DeliveryResult::Cancelled)},
         });
+    }
+}
+
+#[cfg(test)]
+mod tests{
+    use super::*;
+    use serde_json::json;
+    use std::{fs,path::PathBuf};
+    struct Temp(PathBuf);
+    impl Temp{
+        fn new()->Self{
+            let mut bytes=[0u8;16];getrandom::fill(&mut bytes).unwrap();
+            let id:String=bytes.iter().map(|b|format!("{b:02x}")).collect();
+            let path=std::env::temp_dir().join(format!("tsugi-simkl-delivery-fixture-{id}"));
+            fs::create_dir(&path).unwrap();Self(path)
+        }
+    }
+    impl Drop for Temp{fn drop(&mut self){let _=fs::remove_dir_all(&self.0);}}
+    fn profiles()->Profiles{
+        let snapshot=json!({"version":1,"active":1,"sequence":2,"profiles":[
+            {"id":1,"name":"Default","sources":[],"simkl":{"client_id":"synthetic-client-id","token":"synthetic-token-only","account_id":42,"name":"Fixture"}},
+            {"id":2,"name":"Second","sources":[]}
+        ]});
+        Profiles::decode(&serde_json::to_vec(&snapshot).unwrap()).unwrap()
+    }
+    fn scoped(profile_id:u32,action:Action)->Action{Action::ProfileRequest{profile_id,action:Box::new(action)}}
+    #[test]
+    fn native_playback_claim_persists_before_io_and_survives_profile_switch(){
+        let root=Temp::new();let(store,_)=Store::open(&root.0).unwrap();
+        let mut profiles=profiles();
+        profiles.execute(scoped(1,Action::SimklAutoEnable{enabled:true})).unwrap();
+        let progress=super::super::WatchProgress{media_type:"movie".into(),item_id:"tt123".into(),video_id:"tt123".into(),title:"Fixture".into(),episode_title:None,position_ms:10,duration_ms:10,completed:true};
+        let action=||scoped(1,Action::WatchRecord{progress:progress.clone(),viewing_id:Some("00000000-0000-4000-8000-000000000001".into())});
+        profiles.execute(action()).unwrap();profiles.execute(action()).unwrap();
+        assert_eq!(profiles.execute(scoped(1,Action::SimklStatus)).unwrap()["autoPending"],1);
+        let(profile_id,delivery)=profiles.claim_simkl().unwrap();
+        store.save(&profiles).unwrap();
+        let (_tx,rx)=mpsc::sync_channel(1);
+        let mut sync=AutoSync{flight:Some(Flight{profile_id,delivery,rx,thread:None,result:Some(DeliveryResult::Acknowledged)}),next_at:Instant::now()};
+        profiles.execute(Action::ProfileSwitch{profile_id:2}).unwrap();
+        store.save(&profiles).unwrap();
+        sync.tick(&store,&mut profiles);
+        assert!(sync.flight.is_none());
+        assert_eq!(profiles.execute(scoped(2,Action::SimklStatus)).unwrap()["autoPending"],0);
+        profiles.execute(Action::ProfileSwitch{profile_id:1}).unwrap();
+        assert_eq!(profiles.execute(scoped(1,Action::SimklStatus)).unwrap()["autoAcknowledged"],1);
+        assert!(!profiles.simkl_ready());
+        store.save(&profiles).unwrap();drop(store);
+        let(_store,mut restored)=Store::open(&root.0).unwrap();
+        assert_eq!(restored.execute(scoped(1,Action::SimklStatus)).unwrap()["autoAcknowledged"],1);
     }
 }

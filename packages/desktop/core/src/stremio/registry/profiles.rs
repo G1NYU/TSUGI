@@ -186,6 +186,10 @@ impl Profiles {
         Ok(Some(connection.status()))
     }
     #[cfg(windows)]
+    pub(super) fn simkl_ready(&self)->bool{
+        self.index(self.active).is_ok_and(|index|self.profiles[index].registry.simkl.can_claim())
+    }
+    #[cfg(windows)]
     pub(super) fn claim_simkl(&mut self)->Option<(u32,super::simkl::Delivery)>{
         let index=self.index(self.active).ok()?;
         let profile=&mut self.profiles[index];
