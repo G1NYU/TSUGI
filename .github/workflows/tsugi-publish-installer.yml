@@ -36,7 +36,7 @@ jobs:
           import json, os, re
           a = json.load(open(".github/tsugi-approved-installer.json", encoding="utf-8"))
           assert set(a) == {"tag","commit","run_id","artifact_id","sha256"}
-          assert a["tag"] == "v0.1.4"
+          assert a["tag"] == "v0.1.5"
           assert re.fullmatch(r"[0-9a-f]{40}",a["commit"])
           assert re.fullmatch(r"[0-9a-f]{64}",a["sha256"])
           for key in ("run_id","artifact_id"):
@@ -91,7 +91,7 @@ jobs:
           if jq -e --arg ref "refs/tags/$RELEASE_TAG" 'any(.[]; .ref==$ref)' <<<"$tags" >/dev/null; then
             echo "Tag exists; refusing to overwrite." >&2; exit 1
           fi
-          cat docs/releases/v0.1.4.md > notes.md
+          cat docs/releases/v0.1.5.md > notes.md
           cat >> notes.md <<EOF
 
           Validation: https://github.com/$GITHUB_REPOSITORY/actions/runs/$APPROVED_RUN
