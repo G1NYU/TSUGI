@@ -1,10 +1,10 @@
 /* eslint-disable lingui/no-unlocalized-strings -- provider protocol and remote metadata */
 import { safeHttpsUrl, type EclipseCatalogDefinition, type EclipseCatalogItem, type EclipseDetail, type EclipseSearchResults, type EclipseTrack } from './eclipse';
-import type { MusicProvider } from './providers';
+import type { MusicProvider, MusicPageSession } from './providers';
 import type { YouTubeMetadataCache } from './youtube-metadata-cache';
 
 type ObjectValue = Record<string, unknown>;
-type Operation = 'search' | 'search-by' | 'browse' | 'audio' | 'home' | 'session' | 'radio' | 'cache';
+type Operation = 'search' | 'search-by' | 'browse' | 'audio' | 'home' | 'session' | 'radio' | 'cache' | 'page-open' | 'page-next' | 'page-stop';
 export const YOUTUBE_SEARCH_FILTERS = ['all','songs','videos','albums','artists','playlists'] as const;
 export type YouTubeSearchFilter = typeof YOUTUBE_SEARCH_FILTERS[number];
 export type YouTubeMusicRequest = (operation: Operation, value: string, signal?: AbortSignal) => Promise<unknown>;
@@ -231,7 +231,7 @@ export function parseYouTubeMusicSearch(root: unknown, filter: YouTubeSearchFilt
 
 /** Only the provider's actual watch queue and its primary rows are radio
  * candidates. Ignore alternate versions, menus, lyrics and related-tab data. */
-export function parseYouTubeMusicRadio(root: unknown): EclipseTrack[] {
+export function parseYouTubeMusicRadio(root: unknown, limit = 30): EclipseTrack[] {
   const next = obj(obj(obj(root).contents).singleColumnMusicWatchNextResultsRenderer);
   const tabs = arr(obj(obj(next.tabbedRenderer).watchNextTabbedResultsRenderer).tabs);
   const panels = tabs.map(tab => {
@@ -239,9 +239,13 @@ export function parseYouTubeMusicRadio(root: unknown): EclipseTrack[] {
     return obj(obj(obj(content.musicQueueRenderer).content).playlistPanelRenderer);
   }).filter(panel => Array.isArray(panel.contents));
   if (panels.length !== 1) return [];
+  return parseRadioRows(panels[0].contents, limit);
+}
+
+function parseRadioRows(rows: unknown, limit: number): EclipseTrack[] {
   const tracks: EclipseTrack[] = [];
   const seen = new Set<string>();
-  for (const raw of arr(panels[0].contents).slice(0, 100)) {
+  for (const raw of arr(rows).slice(0, 500)) {
     const node = obj(raw);
     const wrapped = obj(obj(node.playlistPanelVideoWrapperRenderer).primaryRenderer);
     const row = obj(node.playlistPanelVideoRenderer ?? wrapped.playlistPanelVideoRenderer);
@@ -262,7 +266,7 @@ export function parseYouTubeMusicRadio(root: unknown): EclipseTrack[] {
       config.musicVideoType === 'MUSIC_VIDEO_TYPE_OMV' ? 'video' : undefined;
     seen.add(id);
     tracks.push({ id, title, artist, artworkURL, album: str(album?.text) || undefined, duration: seconds, recordingType });
-    if (tracks.length >= 30) break;
+    if (tracks.length >= limit) break;
   }
   return tracks;
 }
@@ -272,10 +276,14 @@ function parseYouTubeMusicCollection(root: unknown, id: string): EclipseSearchRe
   const shelves = nodes(obj(root).contents ?? root, 'musicPlaylistShelfRenderer', 2);
   // Retain legacy browse layouts that do not expose an owned shelf.
   if (!shelves.length) return parseYouTubeMusicResults(root);
-  const result: EclipseSearchResults = { tracks: [], albums: [], artists: [], playlists: [] };
-  if (shelves.length !== 1) return result;
+  if (shelves.length !== 1) return { tracks: [], albums: [], artists: [], playlists: [] };
+  return { tracks: parseCollectionRows(shelves[0].contents), albums: [], artists: [], playlists: [] };
+}
+
+function parseCollectionRows(rows: unknown): EclipseTrack[] {
+  const tracks: EclipseTrack[] = [];
   const seen = new Set<string>();
-  for (const raw of arr(shelves[0].contents).slice(0, 500)) {
+  for (const raw of arr(rows).slice(0, 500)) {
     const entry = obj(raw);
     const list = entry.musicResponsiveListItemRenderer;
     const tile = entry.musicTwoRowItemRenderer;
@@ -283,9 +291,9 @@ function parseYouTubeMusicCollection(root: unknown, id: string): EclipseSearchRe
     const { track } = decodeRow(obj(list ?? tile));
     if (!track || seen.has(track.id)) continue;
     seen.add(track.id);
-    result.tracks.push(track);
+    tracks.push(track);
   }
-  return result;
+  return tracks;
 }
 
 export function parseYouTubeMusicDetail(root: unknown, item: EclipseCatalogItem): EclipseDetail {
@@ -337,7 +345,79 @@ export function parseYouTubeMusicHome(root: unknown): HomeShelf[] {
 const hasResults = (result: EclipseSearchResults) =>
   result.tracks.length + result.albums.length + result.artists.length + result.playlists.length > 0;
 
-export function youtubeMusicProvider(request: YouTubeMusicRequest, cache?: YouTubeMetadataCache): MusicProvider {
+/** The scope is a per-open handle, not a provider token. Native code owns
+ * the cursor, exact seed, response envelope and page-count bound. */
+async function openNativePages<T>(
+  request: YouTubeMusicRequest, kind: 'collection' | 'radio', seed: string,
+  decodeFirst: (raw: unknown) => T, firstTracks: (value: T) => EclipseTrack[],
+  decodeRows: (rows: unknown) => EclipseTrack[], limit: number, signal?: AbortSignal,
+): Promise<MusicPageSession<T>> {
+  if (signal?.aborted) throw new DOMException('', 'AbortError');
+  // getRandomValues is available in the bundled desktop origin even where
+  // randomUUID is restricted to secure contexts.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+  const scope = [hex.slice(0,8), hex.slice(8,12), hex.slice(12,16), hex.slice(16,20), hex.slice(20)].join('-');
+  const controller = new AbortController();
+  let closed = false, more = false, busy = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    more = false;
+    signal?.removeEventListener('abort', close);
+    controller.abort();
+    // Revocation is independent of the cancelled fetch, and never needs a
+    // raw continuation token or a second provider request.
+    void request('page-stop', scope).catch(() => {});
+  };
+  signal?.addEventListener('abort', close, { once: true });
+  const seen = new Set<string>(kind === 'radio' ? [seed] : []);
+  const collect = (tracks: EclipseTrack[]): EclipseTrack[] => {
+    const result: EclipseTrack[] = [];
+    for (const track of tracks) {
+      if (seen.has(track.id) || !videoId(track.id) || !track.title.trim()) continue;
+      if (seen.size >= limit + (kind === 'radio' ? 1 : 0)) break;
+      seen.add(track.id);
+      result.push(track);
+    }
+    return result;
+  };
+  try {
+    const raw = obj(await request('page-open', [scope, kind, seed].join('\n'), controller.signal));
+    if (closed || controller.signal.aborted) throw new DOMException('', 'AbortError');
+    const first = decodeFirst(raw);
+    const initial = collect(firstTracks(first));
+    // The decoders' first-track lists already dedupe; radio additionally
+    // excludes its seed. A session never shares these mutable arrays.
+    const tracks = firstTracks(first);
+    tracks.splice(0, tracks.length, ...initial);
+    more = raw.more === true && seen.size < limit + (kind === 'radio' ? 1 : 0);
+    if (!more) close();
+    return {
+      first,
+      get more() { return more; },
+      close,
+      async next() {
+        if (closed || !more) return { tracks: [], more: false };
+        if (busy) throw new Error('YouTube Music page is already loading.');
+        busy = true;
+        try {
+          const raw = obj(await request('page-next', scope, controller.signal));
+          if (closed || controller.signal.aborted) throw new DOMException('', 'AbortError');
+          const tracks = collect(decodeRows(raw.rows));
+          more = raw.more === true && tracks.length > 0 && seen.size < limit + (kind === 'radio' ? 1 : 0);
+          if (!more) close();
+          return { tracks, more };
+        } finally { busy = false; }
+      },
+    };
+  } catch (error) {
+    close();
+    throw error;
+  }
+}
+
+export function youtubeMusicProvider(request: YouTubeMusicRequest, cache?: YouTubeMetadataCache, paging = false): MusicProvider {
   // Native metadata always uses the anonymous public WEB_REMIX path. Cache
   // only the decoded result; session choice and audio are separate operations.
   const metadata = <T>(operation: 'search' | 'search-by' | 'browse' | 'home', value: string,
@@ -374,6 +454,19 @@ export function youtubeMusicProvider(request: YouTubeMusicRequest, cache?: YouTu
       if (!videoId(track.id)) throw new Error('Invalid YouTube Music radio seed.');
       return parseYouTubeMusicRadio(await request('radio', track.id, signal));
     },
+    ...(paging ? {
+      async openCollection(item: EclipseCatalogItem, signal?: AbortSignal) {
+        if (item.type !== 'playlist' || kind(item.id) !== 'playlist') throw new Error('Invalid YouTube Music collection.');
+        const detail = (tracks: EclipseTrack[]) => detailFromResults({tracks, albums:[], artists:[], playlists:[]}, item).tracks;
+        return openNativePages(request, 'collection', item.id, raw => parseYouTubeMusicDetail(raw, item),
+          value => value.tracks, rows => detail(parseCollectionRows(rows)), 1000, signal);
+      },
+      async openRadio(track: EclipseTrack, signal?: AbortSignal) {
+        if (!videoId(track.id)) throw new Error('Invalid YouTube Music radio seed.');
+        return openNativePages(request, 'radio', track.id, raw => parseYouTubeMusicRadio(raw, 120),
+          value => value, rows => parseRadioRows(rows, 120), 120, signal);
+      },
+    } : {}),
     async resolve(track, signal) {
       if (!videoId(track.id)) throw new Error('Invalid YouTube Music track.');
       const result = obj(await request('audio', track.id, signal));

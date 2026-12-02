@@ -226,7 +226,7 @@ export function MusicPage({
   const suggestionSeed = playing ?? recent.find(entry=>entry.sourceId===suggestionSource?.id)?.track ?? null;
   const autoMix = !!playingSource && playingSource.kind==='youtube-music' && autoMixSource===playingSource.id;
   const prefetchRadio=autoMix&&!shuffle&&repeat==='off'&&queueIndex===queue.length-1;
-  const suggestions = useMusicSuggestions(suggestionSource,suggestionSeed,playbackAllowed&&!resolving&&((visible&&tab==='discover')||prefetchRadio));
+  const suggestions = useMusicSuggestions(suggestionSource,suggestionSeed,playbackAllowed&&!resolving&&((visible&&tab==='discover')||prefetchRadio), playbackRequest.current);
   const automixControl = playing&&playingSource?.kind==='youtube-music' ? {
     enabled:autoMix, onChange:(enabled:boolean)=>setAutoMixSource(enabled?playingSource.id:null),
   } : undefined;
@@ -1132,17 +1132,24 @@ export function MusicPage({
   // a new playback session or disabled opt-in invalidates the intent.
   React.useEffect(()=>{
     if(!radioEnd)return;
-    setRadioEnd(null);
     if(!autoMix||!playingSource||!playing||resolving||!playbackAllowedRef.current||
-      playbackRequest.current!==radioEnd.request||playingSource.id!==radioEnd.sourceId||playing.id!==radioEnd.seedId)return;
+      playbackRequest.current!==radioEnd.request||playingSource.id!==radioEnd.sourceId||playing.id!==radioEnd.seedId){
+      setRadioEnd(null);return;
+    }
     const manual=nextQueueIndex(queue,queueIndex,shuffle,repeat);
-    if(manual>=0){playQueueAt(manual);return;}
-    if(suggestions?.kind!=='radio'||suggestions.sourceId!==playingSource.id||suggestions.seedId!==playing.id)return;
+    if(manual>=0){setRadioEnd(null);playQueueAt(manual);return;}
+    if(suggestions?.kind!=='radio'||suggestions.sourceId!==playingSource.id||suggestions.seedId!==playing.id||
+      shuffle||repeat!=='off'||queueIndex!==queue.length-1||queue.length>=1000){setRadioEnd(null);return;}
+    if(suggestions.loading||suggestions.loadingMore)return;
     const extra=radioContinuation(queue,queueIndex,playingSource.id,playing.id,suggestions.tracks,{automatic:true,enabled:autoMix,shuffle,repeat});
+    if(!extra.length && suggestions.more && !suggestions.pageError && suggestions.loadMore){
+      suggestions.loadMore();return;
+    }
+    setRadioEnd(null);
     if(!extra.length)return;
     setQueue([...queue,...extra]);
     void play(extra[0],queue.length,playingSource,true);
-  },[radioEnd]);
+  },[radioEnd,suggestions,autoMix,playingSource,playing,resolving,queue,queueIndex,shuffle,repeat]);
 
   function previous() {
     if (position > 3) return seek(0);

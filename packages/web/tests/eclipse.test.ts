@@ -328,6 +328,55 @@ describe('YouTube Music provider', () => {
     ] }, item).tracks).toEqual([]);
     expect(parseYouTubeMusicDetail([first, second], item).tracks.map(track => track.id)).toEqual(expected);
   });
+  it('uses a fresh native scope per collection and appends only direct unique rows', async () => {
+    const item = {id:'VLfixture',type:'playlist' as const,title:'Playlist'};
+    const a = row('First','abcdefghijk'), b = row('Second','abcdefghijl');
+    const request = vi.fn(async (operation:string, _value:string) => operation === 'page-open'
+      ? {contents:[{musicPlaylistShelfRenderer:{contents:[a]}}],more:true}
+      : operation === 'page-next' ? {rows:[a,b,{menu:row('Stray','abcdefghijm')}],more:true} : {closed:true});
+    const provider = youtubeMusicProvider(request, new YouTubeMetadataCache(), true);
+    const session = await provider.openCollection!(item);
+    const handle = request.mock.calls[0][1].split('\n')[0];
+    expect(request.mock.calls[0]).toEqual(['page-open',handle+'\ncollection\nVLfixture',expect.any(AbortSignal)]);
+    expect(session.first.tracks.map(track=>track.id)).toEqual(['abcdefghijk']);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect((await session.next()).tracks.map(track=>track.id)).toEqual(['abcdefghijl']);
+    expect(request.mock.calls[1][1]).toBe(handle);
+    expect(await session.next()).toEqual({tracks:[],more:false});
+    expect(request.mock.calls.at(-1)?.slice(0,2)).toEqual(['page-stop',handle]);
+    const reopened = await provider.openCollection!(item);
+    expect(request.mock.calls.at(-1)?.[1].split('\n')[0]).not.toBe(handle);
+    reopened.close();
+  });
+  it('does not apply an aborted page or follow a raw renderer token', async () => {
+    const item = {id:'VLfixture',type:'playlist' as const,title:'Playlist'};
+    let resolveNext: (value:unknown)=>void = ()=>{};
+    const request=vi.fn((operation:string, _value:string):Promise<unknown>=>{
+      if(operation==='page-open')return Promise.resolve({contents:[{musicPlaylistShelfRenderer:{contents:[row('First','abcdefghijk')]}}],more:true});
+      if(operation==='page-next')return new Promise(resolve=>{resolveNext=resolve;});
+      return Promise.resolve({closed:true});
+    });
+    const controller=new AbortController();
+    const session=await youtubeMusicProvider(request,undefined,true).openCollection!(item,controller.signal);
+    const pending=session.next();
+    controller.abort();
+    resolveNext({rows:[row('Late','abcdefghijl')],more:true});
+    await expect(pending).rejects.toMatchObject({name:'AbortError'});
+    expect(await session.next()).toEqual({tracks:[],more:false});
+  });
+  it('opens radio against the exact seed and excludes it across all pages',async()=>{
+    const track={id:'abcdefghijk',title:'Seed',artist:'Artist'};
+    const radioRow=(id:string)=>({playlistPanelVideoRenderer:{videoId:id,title:{runs:[{text:'Song '+id}]},longBylineText:{runs:[{text:'Artist'}]}}});
+    const request=vi.fn(async(operation:string,_value:string)=>{
+      if(operation==='page-open')return {more:true,contents:{singleColumnMusicWatchNextResultsRenderer:{tabbedRenderer:{watchNextTabbedResultsRenderer:{tabs:[{tabRenderer:{content:{musicQueueRenderer:{content:{playlistPanelRenderer:{contents:[radioRow(track.id),radioRow('abcdefghijl')]}}}}}}]}}}}};
+      if(operation==='page-next')return {more:false,rows:[radioRow('abcdefghijl'),radioRow(track.id),radioRow('abcdefghijm')]};
+      return {closed:true};
+    });
+    const session=await youtubeMusicProvider(request,undefined,true).openRadio!(track);
+    expect(session.first.map(item=>item.id)).toEqual(['abcdefghijl']);
+    expect((await session.next()).tracks.map(item=>item.id)).toEqual(['abcdefghijm']);
+    expect(session.more).toBe(false);
+  });
   it('routes search, album detail and audio through the native transport', async () => {
     const request = vi.fn(async (operation: string) => operation === 'audio'
       ? { url: 'https://a.googlevideo.com/audio', format: 'audio/mp4' } : fixture);

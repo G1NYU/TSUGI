@@ -10,7 +10,7 @@ import {
   type EclipseCatalogDefinition, type EclipseCatalogItem, type EclipseDetail, type EclipseTrack,
 } from '@/lib/music/eclipse';
 import type { MusicConnection } from '@/lib/music/connections';
-import { providerFor } from '@/lib/music/providers';
+import { providerFor, type MusicPageSession } from '@/lib/music/providers';
 import type { TrendingRecording } from '@/lib/music/discovery';
 import { MusicCharts } from './charts';
 import { MusicArtwork } from './music-artwork';
@@ -70,6 +70,10 @@ export function MusicCollection({
   const [error, setError] = React.useState('');
   const current = nested ?? selected;
   const [detailRevision, setDetailRevision] = React.useState(0);
+  const pages = React.useRef<MusicPageSession<EclipseDetail> | null>(null);
+  const [more, setMore] = React.useState(false);
+  const [loadingMore, setLoadingMore] = React.useState(false);
+  const [pageError, setPageError] = React.useState(false);
   const refreshDetail = React.useRef<{source: MusicConnection; item: EclipseCatalogItem} | null>(null);
   const detail = loaded?.source === source && loaded.item === current ? loaded.detail : null;
   const artistReleases = React.useRef<{source: MusicConnection; item: EclipseCatalogItem; albums: EclipseCatalogItem[]} | null>(null);
@@ -89,9 +93,21 @@ export function MusicCollection({
     setSaveNotice('');
     setError('');
     setLoading(true);
+    setMore(false);
+    setLoadingMore(false);
+    setPageError(false);
     const fresh = refreshDetail.current?.source === source && refreshDetail.current.item === current;
     refreshDetail.current = null;
-    providerFor(source).detail(current, controller.signal, fresh).then((result) => {
+    const provider = providerFor(source);
+    const open = async () => {
+      if (current.type !== 'playlist' || !provider.openCollection) return provider.detail(current, controller.signal, fresh);
+      const session = await provider.openCollection(current, controller.signal);
+      if (controller.signal.aborted) { session.close(); throw new DOMException('', 'AbortError'); }
+      pages.current = session;
+      setMore(session.more);
+      return session.first;
+    };
+    open().then((result) => {
       if (!controller.signal.aborted) {
         if (current.type === 'artist') artistReleases.current = { source, item: current, albums: result.albums };
         setLoaded({ source, item: current, detail: result });
@@ -101,8 +117,31 @@ export function MusicCollection({
     }).finally(() => {
       if (!controller.signal.aborted) setLoading(false);
     });
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      pages.current?.close();
+      pages.current = null;
+    };
   }, [current, source, detailRevision]);
+
+  async function loadMore() {
+    const session = pages.current;
+    if (!session?.more || loadingMore || !detail) return;
+    setLoadingMore(true);
+    setPageError(false);
+    try {
+      const page = await session.next();
+      if (pages.current !== session) return;
+      setLoaded(previous => previous?.source === source && previous.item === current
+        ? {...previous, detail: {...previous.detail, tracks: [...previous.detail.tracks, ...page.tracks]}}
+        : previous);
+      setMore(page.more);
+    } catch {
+      if (pages.current === session) setPageError(true);
+    } finally {
+      if (pages.current === session) setLoadingMore(false);
+    }
+  }
 
   const goBack = React.useCallback(() => { if (nested) setNested(null); else onClose(); }, [nested, onClose]);
   React.useLayoutEffect(() => {
@@ -150,12 +189,12 @@ export function MusicCollection({
               {current.type !== 'artist' && (detail?.artist || current.artist) && <>{detail?.artist || current.artist} · </>}
               {current.year && <>{current.year} · </>}
               {current.type === 'artist' && !!detail?.albums.length && <>{detail.albums.length} <Trans>albums</Trans> · </>}
-              {detail && <>{detail.tracks.length} <Trans>tracks</Trans>{current.type === 'artist' || !collectionDuration ? ' · ' : ' · '+Math.floor(collectionDuration/60)+':'+String(Math.floor(collectionDuration%60)).padStart(2,'0')}</>}
+              {detail && <>{detail.tracks.length} {pages.current ? <Trans>loaded tracks</Trans> : <Trans>tracks</Trans>}{current.type === 'artist' || !collectionDuration ? ' · ' : ' · '+Math.floor(collectionDuration/60)+':'+String(Math.floor(collectionDuration%60)).padStart(2,'0')}</>}
               {(current.type === 'artist' || !detail || !collectionDuration) && source.manifest.name}
             </p>
             {detail && detail.tracks.length > 0 && <div className="tsugi-collection-actions oto-reference-collection-actions">
               <button type="button" onClick={() => onPlay(source, detail.tracks, 0)}
-                className="oto-reference-collection-play" aria-label={t`Play all`}><BiPlay aria-hidden/><Trans>Play</Trans></button>
+                className="oto-reference-collection-play" aria-label={more ? t`Play loaded tracks` : t`Play all`}><BiPlay aria-hidden/><Trans>Play</Trans></button>
               <button type="button" className="oto-reference-collection-shuffle" onClick={()=>{const tracks=[...detail.tracks];for(let i=tracks.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[tracks[i],tracks[j]]=[tracks[j],tracks[i]];}onPlay(source,tracks,0);}}><BrushShuffle aria-hidden/><Trans>Shuffle</Trans></button>
               {current.type !== 'track' && <button type="button" className="oto-reference-collection-icon tsugi-save-track" title={collectionSaved?t`Saved to library`:t`Save collection to library`} aria-label={collectionSaved?t`Saved to library`:t`Save collection to library`} disabled={collectionSaved} aria-pressed={collectionSaved} onClick={()=>setSaveNotice(saving.onSaveCollection(source,current,detail.title||current.title,detail.tracks)?t`Collection saved to your library.`:t`Could not save this collection. Check storage and library limits.`)}><BrushHeart aria-hidden fill={collectionSaved?'currentColor':'none'}/></button>}
               <button type="button" className="oto-reference-collection-icon" title={t`Add to queue`} aria-label={t`Add to queue`} onClick={()=>saving.onQueue(source,detail.tracks,'append')}><BrushPlus aria-hidden/></button>
@@ -163,6 +202,7 @@ export function MusicCollection({
             </div>}
           </div>
         </header>
+        {more && <p className="tsugi-library-muted"><Trans>Playback, queue and save use tracks loaded so far.</Trans></p>}
         {saveNotice && <p role="status" className="text-sm text-[--tsugi-muted]">{saveNotice}</p>}
         {loading && <p role="status" className="text-sm text-white/50"><Trans>Loading music…</Trans></p>}
         {error && <p role="alert" className="text-sm text-amber-200">{error}</p>}
@@ -196,6 +236,10 @@ export function MusicCollection({
               </div>
             ))}
             </div>
+            {more && <button type="button" className="tsugi-collection-track-toggle" disabled={loadingMore} onClick={() => void loadMore()}>
+              {loadingMore ? <Trans>Loading tracks…</Trans> : <Trans>Load more tracks</Trans>}
+            </button>}
+            {pageError && <p role="alert" className="tsugi-library-muted"><Trans>Could not load more tracks. Retry or refresh the collection.</Trans></p>}
             {previewTracks && <button type="button" className="tsugi-collection-track-toggle" aria-expanded={showAllTracks} onClick={() => setShowAllTracks(value => !value)}>
               {showAllTracks ? <Trans>Show fewer tracks</Trans> : <Trans>Show all {visibleTrackCount} tracks</Trans>}
             </button>}
@@ -216,7 +260,11 @@ export function MusicCollection({
             </div>
           </section>
         )}
-        {detail && !detail.tracks.length && !detail.albums.length && (
+        {detail && !detail.tracks.length && more && <button type="button" className="tsugi-collection-track-toggle" disabled={loadingMore} onClick={() => void loadMore()}>
+          {loadingMore ? <Trans>Loading tracks…</Trans> : <Trans>Load more tracks</Trans>}
+        </button>}
+        {detail && !detail.tracks.length && more && pageError && <p role="alert" className="tsugi-library-muted"><Trans>Could not load more tracks. Retry or refresh the collection.</Trans></p>}
+        {detail && !detail.tracks.length && !detail.albums.length && !more && (
           <p className="text-white/50"><Trans>No tracks available from this addon.</Trans></p>
         )}
         <details className="oto-reference-collection-info"><summary><Trans>Collection details & sources</Trans></summary>
@@ -233,6 +281,9 @@ export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue}:
   onPlay:PlayCollection;onQueue:(sourceId:string,tracks:EclipseTrack[],mode:QueueMode)=>void;
 }){
   const seedTitle=seed.title,sourceName=source.manifest.name;
+  const identity = JSON.stringify([source.id, seed.id]);
+  const [display, setDisplay] = React.useState({identity, count:12});
+  const shown = display.identity === identity ? display.count : 12;
   return <section aria-label={t`Listening suggestions`} data-ui="music-suggestions">
     <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
       <div className="min-w-0">
@@ -245,7 +296,7 @@ export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue}:
       state.error?<p role="status" className="text-sm text-[--tsugi-muted]"><Trans>Suggestions are temporarily unavailable.</Trans></p>:
       !state.tracks.length?<p className="text-sm text-[--tsugi-muted]"><Trans>No other tracks were found on this source.</Trans></p>:
       <div className="tsugi-recent-music-grid">
-        {state.tracks.slice(0,12).map((track,index)=><CardContextMenu key={track.id} title={track.title} actions={[
+        {state.tracks.slice(0,shown).map((track,index)=><CardContextMenu key={track.id} title={track.title} actions={[
           {id:'queue',label:t`Add to queue`,run:()=>onQueue(source.id,[track],'append')},
           {id:'next',label:t`Play next`,run:()=>onQueue(source.id,[track],'next')},
         ]}><button type="button" className="tsugi-recent-music-card" onClick={()=>onPlay(source,state.tracks,index)}>
@@ -254,6 +305,12 @@ export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue}:
           <FiPlay aria-hidden/>
         </button></CardContextMenu>)}
       </div>}
+    {!state.loading && !state.error && state.tracks.length > shown && state.loadMore && <button type="button" className="tsugi-collection-track-toggle" onClick={() => setDisplay({identity, count:shown+12})}><Trans>Show more tracks</Trans></button>}
+    {!state.loading && !state.error && state.tracks.length <= shown && state.more && <button type="button" className="tsugi-collection-track-toggle" disabled={state.loadingMore} onClick={() => {
+      setDisplay({identity, count:shown+24});
+      state.loadMore?.();
+    }}>{state.loadingMore ? <Trans>Loading radio…</Trans> : <Trans>Load more radio</Trans>}</button>}
+    {state.pageError && <p role="alert" className="tsugi-library-muted"><Trans>Could not extend radio. Try again.</Trans></p>}
   </section>;
 }
 

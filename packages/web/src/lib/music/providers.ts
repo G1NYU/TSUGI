@@ -7,16 +7,27 @@ import {
 } from './eclipse';
 import { youtubeMusicProvider, type YouTubeSearchFilter } from './youtube-music';
 import { soundcloudMusicProvider } from './soundcloud';
+import { appBridge } from '../hosts/shell/bridge';
 
 /** Shared metadata and resolved-audio contract. The UI never constructs a provider's
  * search, catalog, collection or stream URL. A native provider can supply a
  * different transport while keeping its track IDs and credentials isolated. */
+export interface MusicPageSession<T> {
+  readonly first: T;
+  readonly more: boolean;
+  next(): Promise<{tracks: EclipseTrack[]; more: boolean}>;
+  close(): void;
+}
+
 export interface MusicProvider {
   readonly kind: MusicProviderKind;
   search(query: string, signal?: AbortSignal, onPartial?: (result: EclipseSearchResults) => void, refresh?: boolean, filter?: YouTubeSearchFilter): Promise<EclipseSearchResults>;
   catalogs(signal?: AbortSignal, refresh?: boolean): Promise<EclipseCatalogDefinition[]>;
   catalog(definition: EclipseCatalogDefinition, skip?: number, signal?: AbortSignal): Promise<EclipseCatalogItem[]>;
   detail(item: EclipseCatalogItem, signal?: AbortSignal, refresh?: boolean): Promise<EclipseDetail>;
+  /** Optional, per-open native pagination. Never persisted or shared with metadata cache. */
+  openCollection?(item: EclipseCatalogItem, signal?: AbortSignal): Promise<MusicPageSession<EclipseDetail>>;
+  openRadio?(track: EclipseTrack, signal?: AbortSignal): Promise<MusicPageSession<EclipseTrack[]>>;
   /** A provider-issued track radio, when explicitly supported. */
   radio?(track: EclipseTrack, signal?: AbortSignal): Promise<EclipseTrack[]>;
   resolve(track: EclipseTrack, signal?: AbortSignal): Promise<EclipseStream>;
@@ -48,7 +59,8 @@ const factories: Record<MusicProviderKind, ProviderFactory> = {
   'youtube-music': connection => youtubeMusicProvider(async (operation, value, signal) => {
     const { requestYouTubeMusic } = await import('../hosts/shell/youtube-music');
     return requestYouTubeMusic(operation, value, signal);
-  }, connection.id === YOUTUBE_MUSIC_ID ? youtubeMetadata : undefined),
+  }, connection.id === YOUTUBE_MUSIC_ID ? youtubeMetadata : undefined,
+    connection.id === YOUTUBE_MUSIC_ID && typeof window !== 'undefined' && appBridge()?.youtubeMusicPaging === true),
 };
 
 /** Missing kind means an existing Eclipse connection, not a guessed provider.

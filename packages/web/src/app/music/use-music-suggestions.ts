@@ -1,33 +1,59 @@
 import React from 'react';
-import { providerFor } from '@/lib/music/providers';
+import { providerFor, type MusicPageSession } from '@/lib/music/providers';
 import { fetchMusicSuggestions, type MusicSuggestions } from '@/lib/music/suggestions';
 import type { MusicConnection } from '@/lib/music/connections';
 import type { EclipseTrack } from '@/lib/music/eclipse';
 
-export type SuggestionState = MusicSuggestions & { sourceId:string; seedId:string; loading:boolean; error:boolean };
+export type SuggestionState = MusicSuggestions & {
+  sourceId:string; seedId:string; loading:boolean; error:boolean;
+  more?:boolean; loadingMore?:boolean; pageError?:boolean; loadMore?:()=>void;
+};
 const blank=(source:MusicConnection,seed:EclipseTrack):SuggestionState=>({
   sourceId:source.id,seedId:seed.id,kind:source.kind==='youtube-music'?'radio':'artist',tracks:[],loading:true,error:false,
 });
 
 /** A response is usable only for its originating source and seed. Disable or
  * change either and the old response cannot extend another queue. */
-export function useMusicSuggestions(source:MusicConnection|undefined,seed:EclipseTrack|null,enabled:boolean):SuggestionState|null{
-  const [state,setState]=React.useState<{source:MusicConnection;seed:EclipseTrack;value:SuggestionState}|null>(null);
+export function useMusicSuggestions(source:MusicConnection|undefined,seed:EclipseTrack|null,enabled:boolean,scope?:number):SuggestionState|null{
+  const [state,setState]=React.useState<{source:MusicConnection;seed:EclipseTrack;scope?:number;value:SuggestionState}|null>(null);
   React.useEffect(()=>{
     if(!enabled||!source||!seed)return;
     const controller=new AbortController();
     const initial=blank(source,seed);
-    setState({source,seed,value:initial});
+    let session: MusicPageSession<EclipseTrack[]> | null = null;
+    let busy = false;
+    const update=(change:(value:SuggestionState)=>SuggestionState)=>{
+      if(!controller.signal.aborted)setState(previous=>previous?.source===source && previous.seed===seed && previous.scope===scope
+        ? {...previous,value:change(previous.value)}:previous);
+    };
+    const loadMore=()=>{
+      if(controller.signal.aborted||busy||!session?.more)return;
+      busy=true;
+      update(value=>({...value,loadingMore:true,pageError:false}));
+      void session.next().then(page=>{
+        update(value=>({...value,tracks:[...value.tracks,...page.tracks],more:page.more,loadingMore:false}));
+      }).catch(()=>{
+        update(value=>({...value,loadingMore:false,pageError:true}));
+      }).finally(()=>{busy=false;});
+    };
+    setState({source,seed,scope,value:initial});
     void (async()=>{
       try{
-        const result=await fetchMusicSuggestions(providerFor(source),seed,controller.signal);
-        if(!controller.signal.aborted)setState({source,seed,value:{...initial,...result,loading:false}});
+        const provider=providerFor(source);
+        if(provider.openRadio){
+          session=await provider.openRadio(seed,controller.signal);
+          if(controller.signal.aborted){session.close();return;}
+          setState({source,seed,scope,value:{...initial,kind:'radio',tracks:session.first,more:session.more,loadMore,loading:false}});
+        }else{
+          const result=await fetchMusicSuggestions(provider,seed,controller.signal);
+          if(!controller.signal.aborted)setState({source,seed,scope,value:{...initial,...result,loading:false}});
+        }
       }catch{
-        if(!controller.signal.aborted)setState({source,seed,value:{...initial,loading:false,error:true}});
+        if(!controller.signal.aborted)setState({source,seed,scope,value:{...initial,loading:false,error:true}});
       }
     })();
-    return()=>controller.abort();
-  },[source,seed,enabled]);
+    return()=>{controller.abort();session?.close();};
+  },[source,seed,enabled,scope]);
   if(!enabled||!source||!seed)return null;
-  return state?.source===source&&state.seed===seed?state.value:blank(source,seed);
+  return state?.source===source&&state.seed===seed&&state.scope===scope?state.value:blank(source,seed);
 }
