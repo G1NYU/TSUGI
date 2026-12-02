@@ -1,7 +1,7 @@
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
-import { AddonError,simklStatus,simklPinStart,simklPinPoll,simklPinCancel,simklDisconnect,simklSetListStatus,simklTitleSupported,simklListStatus,type SimklStatus,type SimklListStatus } from '@/lib/hosts/shell/stremio';
+import { AddonError,simklStatus,simklPinStart,simklPinPoll,simklPinCancel,simklDisconnect,simklSetListStatus,simklTitleSupported,simklListStatus,simklLibrary,simklReviewLibrary,simklApplyLibrary,simklCancelLibrary,type SimklLibrary as LibraryData,type SimklLibraryReview,type SimklStatus,type SimklListStatus } from '@/lib/hosts/shell/stremio';
 
 function feedback(code:string){
   switch(code){
@@ -12,6 +12,8 @@ function feedback(code:string){
     case 'simkl-connected':return t`Disconnect the current account before connecting another.`;
     case 'simkl-disconnected':return t`Connect SIMKL for this Watch profile first.`;
     case 'simkl-invalid-title':case 'simkl-unmatched':return t`SIMKL could not match this exact title.`;
+    case 'simkl-library-limit':return t`This library exceeds the local safety limit. No existing data was replaced.`;
+    case 'simkl-review-expired':return t`The library review expired. Check for changes again.`;
     case 'simkl-invalid-status':return t`That status does not apply to this title.`;
     case 'profile-changed':return t`The active Watch profile changed. Open SIMKL again.`;
     case 'profile-store':case 'profile-store-limit':return t`Could not save this connection in the protected profile store.`;
@@ -19,7 +21,7 @@ function feedback(code:string){
   }
 }
 type Props={profileId:number;busy:boolean;run(work:()=>Promise<void>):Promise<void>};
-export function SimklSettings({profileId,busy,run}:Props){
+export function SimklSettings({profileId,busy,run,openTitle}:Props&{openTitle?:(item:{id:string;name:string;mediaType:string})=>void}){
   const [status,setStatus]=React.useState<SimklStatus|null>(null);
   const [client,setClient]=React.useState('');
   const [error,setError]=React.useState('');
@@ -64,6 +66,7 @@ export function SimklSettings({profileId,busy,run}:Props){
     {status?.connected?<div className="space-y-3">
       <p role="status"><Trans>Connected to SIMKL:</Trans> <strong className="break-words">{status.username}</strong></p>
       <p><Trans>Your connection is protected by your Windows account. Change SIMKL list status from a supported title. Automatic playback synchronization is not enabled yet.</Trans></p>
+      <SimklLibrarySection profileId={profileId} busy={busy} run={run} openTitle={openTitle}/>
       {!confirm?<button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>setConfirm(true)}><Trans>Disconnect</Trans></button>:<div className="space-y-2">
         <p><Trans>Remove this local connection? Your SIMKL library and TSUGI history will not be deleted.</Trans></p>
         <div className="flex flex-wrap gap-2"><button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void perform(()=>simklDisconnect(profileId))}><Trans>Confirm disconnect</Trans></button>
@@ -93,6 +96,70 @@ export function SimklSettings({profileId,busy,run}:Props){
   </section>;
 }
 
+function SimklLibrarySection({profileId,busy,run,openTitle}:Props&{openTitle?:(item:{id:string;name:string;mediaType:string})=>void}){
+  const [library,setLibrary]=React.useState<LibraryData|null>(null);
+  const [review,setReview]=React.useState<SimklLibraryReview|null>(null);
+  const [query,setQuery]=React.useState('');
+  const [limit,setLimit]=React.useState(40);
+  const [notice,setNotice]=React.useState('');
+  const [error,setError]=React.useState('');
+  const live=React.useRef(false);
+  React.useEffect(()=>{
+    live.current=true;
+    void simklLibrary(profileId).then(value=>{if(live.current)setLibrary(value);}).catch(reason=>{if(live.current)setError(feedback(reason instanceof AddonError?reason.code:'request'));});
+    return()=>{live.current=false;};
+  },[profileId]);
+  function perform(work:()=>Promise<void>){
+    void run(async()=>{
+      setNotice('');setError('');
+      try{await work();}catch(reason){if(live.current)setError(feedback(reason instanceof AddonError?reason.code:'request'));}
+    });
+  }
+  const visible=(review?.library??library)?.rows??[];
+  const filtered=visible.filter(row=>row.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  const count=visible.length;
+  const changes=review?.changed??0,removed=review?.removed??0;
+  return <section className="space-y-3 border-t border-[--tsugi-line] pt-3" data-ui="simkl-library">
+    <h4><Trans>SIMKL library</Trans></h4>
+    <p><Trans>Review a private copy of your remote library. Recorded episodes are kept separately from local playback history and resume positions.</Trans></p>
+    {!review?<button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>perform(async()=>{
+      const next=await simklReviewLibrary(profileId);
+      if(!live.current)return;
+      setLimit(40);setQuery('');
+      if(next.reviewId===null){setLibrary(next.library);setNotice(t`SIMKL library is up to date.`);}
+      else setReview(next);
+    })}>{library?.ready?<Trans>Check for changes</Trans>:<Trans>Review SIMKL library</Trans>}</button>:<div className="space-y-2" data-ui="simkl-library-review">
+      <p><Trans>{changes} added or changed · {removed} removed from the SIMKL copy</Trans></p>
+      <p><Trans>Applying updates only the private SIMKL copy. Local favorites, queue and playback history are not changed.</Trans></p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>perform(async()=>{
+          if(review.reviewId===null)return;
+          const data=await simklApplyLibrary(profileId,review.reviewId);
+          if(live.current){setLibrary(data);setReview(null);setNotice(t`SIMKL library saved.`);}
+        })}><Trans>Apply SIMKL library</Trans></button>
+        <button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>perform(async()=>{
+          if(review.reviewId!==null)await simklCancelLibrary(profileId,review.reviewId);
+          if(live.current){setReview(null);setQuery('');setLimit(40);}
+        })}><Trans>Cancel library review</Trans></button>
+      </div>
+    </div>}
+    {(review||library?.ready)&&<>
+      <p><Trans>{count} titles</Trans></p>
+      {count>0&&<label className="block"><Trans>Search SIMKL library</Trans><input className="tsugi-read-input w-full" type="search" value={query} onChange={event=>{setQuery(event.target.value);setLimit(40);}}/></label>}
+      <ul className="max-h-96 overflow-auto">{filtered.slice(0,limit).map(row=>{
+        const name=row.name,watched=row.watchedEpisodes,recorded=row.recordedEpisodes;
+        return <li key={row.mediaType+':'+row.simklId} className="tsugi-read-row flex-wrap" data-ui="simkl-library-row">
+          <div className="min-w-0 flex-1"><strong className="break-words">{name}</strong><p><small>{simklStatusLabel(row.status)}{row.mediaType!=='movie'&&<> · <Trans>{watched} watched</Trans> · <Trans>{recorded} recorded episodes</Trans></>}</small></p></div>
+          {!review&&openTitle&&row.itemId&&<button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>{if(row.itemId)openTitle({id:row.itemId,name,mediaType:row.mediaType});}}><Trans>Open title</Trans></button>}
+        </li>;
+      })}</ul>
+      {filtered.length>limit&&<button type="button" className="tsugi-read-action" onClick={()=>setLimit(value=>value+40)}><Trans>Show more</Trans></button>}
+      {count>0&&!filtered.length&&<p><Trans>No matching titles.</Trans></p>}
+    </>}
+    {notice&&<p role="status">{notice}</p>}{error&&<p role="alert">{error}</p>}
+  </section>;
+}
+
 export function simklStatusLabel(value:SimklListStatus){
   switch(value){
     case 'plantowatch':return t`Plan to watch`;
@@ -107,7 +174,7 @@ export function simklStatusChoices(mediaType:string):SimklListStatus[]{
 }
 /** Explicit status update, never a local playback-history mutation. The
  * owning title keys the component by profile and exact identity. */
-export function SimklTitleStatus({profileId,busy,run,mediaType,itemId}:Props&{mediaType:string;itemId:string}){
+export function SimklTitleStatus({profileId,busy,run,mediaType,itemId,cachedStatus}:Props&{mediaType:string;itemId:string;cachedStatus?:SimklListStatus}){
   const [connected,setConnected]=React.useState(false);
   const [status,setStatus]=React.useState<SimklListStatus>('plantowatch');
   const [confirm,setConfirm]=React.useState(false);
@@ -134,6 +201,7 @@ export function SimklTitleStatus({profileId,busy,run,mediaType,itemId}:Props&{me
   return <details data-ui="watch-simkl-list" className="tsugi-watch-optional-action space-y-2">
     <summary><Trans>SIMKL watchlist</Trans></summary>
     <p><Trans>Set the remote list status for this title. Your local watch history is unchanged.</Trans></p>
+    {!saved&&cachedStatus&&<p><Trans>Last synchronized status:</Trans> {simklStatusLabel(cachedStatus)}</p>}
     <label className="block"><Trans>SIMKL list status</Trans><select aria-label={t`SIMKL list status`} className="tsugi-menu-select w-full" value={status} disabled={busy} onChange={event=>{const value=event.target.value;if(simklListStatus(value)){setStatus(value);setConfirm(false);setSaved(null);}}}>{choices.map(value=><option key={value} value={value}>{simklStatusLabel(value)}</option>)}</select></label>
     {confirm?<div className="space-y-2"><p><Trans>Change this title on your connected SIMKL account?</Trans></p><div className="flex flex-wrap gap-2"><button className="tsugi-read-action" type="button" disabled={busy} onClick={apply}><Trans>Confirm SIMKL status</Trans></button><button className="tsugi-read-action" type="button" disabled={busy} onClick={()=>setConfirm(false)}><Trans>Cancel</Trans></button></div></div>:<button className="tsugi-read-action" type="button" disabled={busy} onClick={()=>{setConfirm(true);setError('');}}><Trans>Apply SIMKL status</Trans></button>}
     {saved&&<p role="status"><Trans>SIMKL saved:</Trans> {simklStatusLabel(saved)}</p>}{error&&<p role="alert">{error}</p>}

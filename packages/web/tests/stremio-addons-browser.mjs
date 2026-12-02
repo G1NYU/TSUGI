@@ -2876,8 +2876,11 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await trackerMenu.getByRole('menuitem',{name:'Cancel',exact:true}).click();
     await firstLaunch.keyboard.press('Escape');
     await trackerMenu.waitFor({state:'hidden'});
-    const watchlist=watch.locator('[data-ui="watch-refract-watchlist"]');
-    await watchlist.getByText('Refract watchlist',{exact:true}).click();
+    const activeTitle=watch.locator('[data-ui="watch-item-details"]:visible').filter({has:firstLaunch.getByRole('heading',{name:'MDBList fixture film',exact:true})});
+    assert.equal(await activeTitle.count(),1,'one visible matching title panel');
+    const watchlist=activeTitle.locator('[data-ui="watch-refract-watchlist"]:visible');
+    assert.equal(await watchlist.count(),1,'one visible Refract control on the current title');
+    await watchlist.locator('summary').click();
     await watchlist.getByRole('button',{name:'Add to Refract watchlist',exact:true}).click();
     await watchlist.getByText('Watchlist change queued for this profile.',{exact:true}).waitFor();
     await watchlist.getByRole('button',{name:'Remove from Refract watchlist',exact:true}).click();

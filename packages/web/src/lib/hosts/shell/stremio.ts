@@ -37,7 +37,7 @@ type ImportAction = {kind:'import-connect';provider:ImportProvider;email:string;
   | {kind:'import-review';importId:number;selected:number[]}
   | {kind:'import-apply';importId:number} | {kind:'import-retry';importId:number} | {kind:'import-cancel';importId:number};
 type ItemAction = {kind:'metadata'|'browse-metadata';sourceId:number;mediaType:string;itemId:string} | {kind:'item-options';sourceId:number;mediaType:string;videoId:string;subtitles:boolean} | {kind:'all-stream-options';mediaType:string;videoId:string;alternatives?:VideoRoute[]} | {kind:'begin-stream-options';mediaType:string;videoId:string;alternatives?:VideoRoute[]} | {kind:'poll-stream-options'|'cancel-stream-options';queryId:number} | {kind:'retry-stream-options';sourceId:number;mediaType:string;videoId:string} | {kind:'prepare-media';reviewId:number;optionIndex:number;startMs:number};
-type SimklAction={kind:'simkl-status'}|{kind:'simkl-pin-start';clientId:string}|{kind:'simkl-pin-poll'}|{kind:'simkl-pin-cancel'}|{kind:'simkl-disconnect'}|{kind:'simkl-list-set';mediaType:string;itemId:string;status:SimklListStatus}|{kind:'simkl-completion';mediaType:string;itemId:string;videoId:string;updatedAt:number};
+type SimklAction={kind:'simkl-status'}|{kind:'simkl-pin-start';clientId:string}|{kind:'simkl-pin-poll'}|{kind:'simkl-pin-cancel'}|{kind:'simkl-disconnect'}|{kind:'simkl-list-set';mediaType:string;itemId:string;status:SimklListStatus}|{kind:'simkl-completion';mediaType:string;itemId:string;videoId:string;updatedAt:number}|{kind:'simkl-library'}|{kind:'simkl-library-review'}|{kind:'simkl-library-apply';reviewId:number}|{kind:'simkl-library-cancel';reviewId:number}|{kind:'simkl-title-state';mediaType:string;itemId:string};
 type MdblistAction={kind:'mdblist-status'}|{kind:'mdblist-connect';key:string}|{kind:'mdblist-disconnect'}|{kind:'mdblist-lists'}|{kind:'mdblist-page';listId:number;offset:number};
 export type WatchProgress={mediaType:string;itemId:string;videoId:string;title:string;episodeTitle:string|null;positionMs:number;durationMs:number;completed:boolean};
 export type WatchHistoryEntry={progress:WatchProgress;updatedAt:number;importedStremio?:boolean};
@@ -110,7 +110,7 @@ function sources(v: unknown): AddonSource[] {
   if(new Set(rows.map(s=>s.sourceId)).size!==rows.length)return fail();
   return rows;
 }
-const codes=new Set(['invalid-endpoint','invalid-manifest','nuvio-runtime-required','cloudstream-runtime-required','manifest-identity','manifest-types','manifest-resources','manifest-catalogs','manifest-catalog-limit','manifest-extras','manifest-behavior','manifest-limit','configuration-required','duplicate','source-limit','expired-review','unknown-source','disabled-source','unsupported-catalog','invalid-extras','required-extra','invalid-position','invalid-resource','invalid-catalog','catalog-limit','response-limit','network','request','auth','rate','busy','unsupported','invalid-response','profile-required','profile-changed','unknown-profile','invalid-profile-name','duplicate-profile','profile-limit','active-profile','profile-confirmation','profile-store','profile-store-limit','account-auth','account-request','account-response','import-limit','import-selection','unknown-remote-profile','locked-remote-profile','unsupported-resource','invalid-item','item-limit','invalid-media-selection','tmdb-auth','tmdb-network','tmdb-rate','tmdb-request','tmdb-response','tmdb-not-found','invalid-poster-pattern','mdblist-response','mdblist-auth','mdblist-network','mdblist-request','mdblist-not-found','mdblist-rate','mdblist-disconnected','invalid-watch-progress','refract-auth','refract-scope','refract-rate','refract-network','refract-request','refract-response','refract-rejected','refract-conflict','refract-unmatched','refract-queue-full','refract-clock','refract-protected','refract-account-changed','refract-disconnected','refract-paused','refract-pending','mal-invalid','mal-limit','simkl-auth','simkl-network','simkl-request','simkl-response','simkl-rate','simkl-expired','simkl-connected','simkl-disconnected','simkl-invalid-title','simkl-invalid-status','simkl-unmatched','watch-history-changed']);
+const codes=new Set(['invalid-endpoint','invalid-manifest','nuvio-runtime-required','cloudstream-runtime-required','manifest-identity','manifest-types','manifest-resources','manifest-catalogs','manifest-catalog-limit','manifest-extras','manifest-behavior','manifest-limit','configuration-required','duplicate','source-limit','expired-review','unknown-source','disabled-source','unsupported-catalog','invalid-extras','required-extra','invalid-position','invalid-resource','invalid-catalog','catalog-limit','response-limit','network','request','auth','rate','busy','unsupported','invalid-response','profile-required','profile-changed','unknown-profile','invalid-profile-name','duplicate-profile','profile-limit','active-profile','profile-confirmation','profile-store','profile-store-limit','account-auth','account-request','account-response','import-limit','import-selection','unknown-remote-profile','locked-remote-profile','unsupported-resource','invalid-item','item-limit','invalid-media-selection','tmdb-auth','tmdb-network','tmdb-rate','tmdb-request','tmdb-response','tmdb-not-found','invalid-poster-pattern','mdblist-response','mdblist-auth','mdblist-network','mdblist-request','mdblist-not-found','mdblist-rate','mdblist-disconnected','invalid-watch-progress','refract-auth','refract-scope','refract-rate','refract-network','refract-request','refract-response','refract-rejected','refract-conflict','refract-unmatched','refract-queue-full','refract-clock','refract-protected','refract-account-changed','refract-disconnected','refract-paused','refract-pending','mal-invalid','mal-limit','simkl-auth','simkl-network','simkl-request','simkl-response','simkl-rate','simkl-expired','simkl-connected','simkl-disconnected','simkl-invalid-title','simkl-invalid-status','simkl-unmatched','simkl-library-limit','simkl-review-expired','watch-history-changed']);
 async function request(action: NativeAction): Promise<unknown> {
   if(!appBridge()?.stremioAddons)throw new AddonError('unsupported');
   const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
@@ -763,4 +763,40 @@ export async function simklSendCompletion(profileId:number,row:WatchHistoryEntry
   const {mediaType,itemId,videoId}=row.progress;
   const result=await scoped(profileId,{kind:'simkl-completion',mediaType,itemId,videoId,updatedAt:row.updatedAt});
   return bool(result.added);
+}
+
+export type SimklLibraryRow={simklId:number;mediaType:string;itemId:string|null;name:string;status:SimklListStatus;watchedEpisodes:number;recordedEpisodes:number};
+export type SimklLibrary={ready:boolean;rows:SimklLibraryRow[]};
+export type SimklLibraryReview={reviewId:number|null;library:SimklLibrary;changed:number;removed:number};
+export type SimklTitleState={status:SimklListStatus;watchedEpisodes:number;episodes:{season:number;episode:number;watchedAt:string|null}[]};
+function simklLibraryData(value:unknown):SimklLibrary{
+  const v=obj(value);
+  const ready=bool(v.ready);
+  const rows=array(v.rows,2000,value=>{
+    const row=obj(value),mediaType=str(row.mediaType,32),itemId=row.itemId===null?null:str(row.itemId,128);
+    if(!['movie','series','anime','anime.movie','anime.series'].includes(mediaType)||itemId!==null&&!simklTitleSupported(mediaType,itemId)||!simklListStatus(row.status))return fail();
+    return {simklId:integer(row.simklId,1,Number.MAX_SAFE_INTEGER),mediaType,itemId,name:str(row.name,512),status:row.status,watchedEpisodes:integer(row.watchedEpisodes,0,0xffffffff),recordedEpisodes:integer(row.recordedEpisodes,0,20000)};
+  });
+  if(!ready&&rows.length||new Set(rows.map(row=>row.mediaType+':'+row.simklId)).size!==rows.length)return fail();
+  return {ready,rows};
+}
+export async function simklLibrary(profileId:number){return simklLibraryData((await scoped(profileId,{kind:'simkl-library'})).library);}
+export async function simklReviewLibrary(profileId:number):Promise<SimklLibraryReview>{
+  const v=await scoped(profileId,{kind:'simkl-library-review'});
+  return {reviewId:v.reviewId===null?null:integer(v.reviewId,1,0xffffffff),library:simklLibraryData(v.library),changed:integer(v.changed,0,2000),removed:integer(v.removed,0,2000)};
+}
+export async function simklApplyLibrary(profileId:number,reviewId:number){return simklLibraryData((await scoped(profileId,{kind:'simkl-library-apply',reviewId})).library);}
+export async function simklCancelLibrary(profileId:number,reviewId:number){return bool((await scoped(profileId,{kind:'simkl-library-cancel',reviewId})).cancelled);}
+export async function simklTitleState(profileId:number,mediaType:string,itemId:string):Promise<SimklTitleState|null>{
+  const v=await scoped(profileId,{kind:'simkl-title-state',mediaType,itemId});
+  if(v.entry===null)return null;
+  const row=obj(v.entry);
+  if(!simklListStatus(row.status))return fail();
+  const episodes=array(row.episodes,20000,value=>{
+    const ep=obj(value),watchedAt=ep.watchedAt===null?null:str(ep.watchedAt,48);
+    if(watchedAt!==null&&!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z$/.test(watchedAt))return fail();
+    return {season:integer(ep.season,0,0xffffffff),episode:integer(ep.episode,1,0xffffffff),watchedAt};
+  });
+  if(mediaType!=='series'&&episodes.length||new Set(episodes.map(ep=>ep.season+':'+ep.episode)).size!==episodes.length)return fail();
+  return {status:row.status,watchedEpisodes:integer(row.watchedEpisodes,0,0xffffffff),episodes};
 }

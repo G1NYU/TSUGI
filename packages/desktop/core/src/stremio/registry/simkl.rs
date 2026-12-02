@@ -64,6 +64,7 @@ fn account(client_id:String,token:String,data:&Value)->Result<Saved>{
     Ok(saved)
 }
 
+#[derive(Debug)]
 struct Failure{code:&'static str,wait:Duration}
 impl Failure{
     fn new(code:&'static str)->Self{Self{code,wait:Duration::from_secs(5)}}
@@ -93,7 +94,7 @@ fn api_request(client_id:&str,token:Option<&str>,path:&str,body:Option<&str>)->s
             .header("Content-Type","application/json").send(body)
     }else if body.is_none(){
         let request=agent.get(url.as_str()).header("User-Agent","TSUGI/0.1.5").header("Accept","application/json");
-        if let Some(token)=token{request.header("Authorization",format!("Bearer {token}")).call()}else{request.call()}
+        if let Some(token)=token{let bearer=format!("Bearer {token}");request.header("Authorization",bearer.as_str()).call()}else{request.call()}
     }else{return Err(Failure::new("simkl-request"));}.map_err(|_|Failure::new("simkl-network"))?;
     match response.status().as_u16(){
         200..=299=>{},

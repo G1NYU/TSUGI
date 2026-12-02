@@ -22,7 +22,7 @@ import { Artwork, PosterCard } from '@/components/media/cards';
 import { TitleActionMenu,type CardContextAction } from '@/components/media/card-context-menu';
 import { TsugiRail } from './tsugi-rail';
 import { rememberWatchArtwork } from '@/lib/hosts/shell/watch-artwork';
-import { listWatchCollections,setWatchCollection,loadPosterPattern,savePosterPattern,refractStatus,refractWatchlist,simklStatus,simklSetListStatus,simklTitleSupported,simklCompletionSupported,simklSendCompletion,type WatchCollections,type WatchCollection,type WatchCollectionItem } from '@/lib/hosts/shell/stremio';
+import { listWatchCollections,setWatchCollection,loadPosterPattern,savePosterPattern,refractStatus,refractWatchlist,simklStatus,simklSetListStatus,simklTitleSupported,simklCompletionSupported,simklSendCompletion,simklTitleState,type SimklTitleState,type WatchCollections,type WatchCollection,type WatchCollectionItem } from '@/lib/hosts/shell/stremio';
 import { createPortal } from 'react-dom';
 import { useDesktopArea, type WatchEntryPane } from '@/lib/desktop-area';
 import { settings, useSetting } from '@/lib/settings';
@@ -699,6 +699,18 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   const selectedVideo=videos.find(v=>v.id===videoId);
   const streamSeason=selectedVideo?.season,streamEpisode=selectedVideo?.episode;
   const titleKey=title?.id,titleKind=title?.mediaType;
+  const [simklTitle,setSimklTitle]=React.useState<{profileId:number;itemId:string;mediaType:string;entry:SimklTitleState|null}|null>(null);
+  React.useEffect(()=>{
+    if(profileId===undefined||!titleKey||!titleKind||!activeTrackers?.simkl||!simklTitleSupported(titleKind,titleKey))return;
+    let current=true;
+    void simklTitleState(profileId,titleKind,titleKey).then(entry=>{if(current)setSimklTitle({profileId,itemId:titleKey,mediaType:titleKind,entry});}).catch(()=>{});
+    return()=>{current=false;};
+  },[profileId,titleKey,titleKind,activeTrackers?.simkl,pane]);
+  const cachedSimkl=activeTrackers?.simkl&&simklTitle&&simklTitle.profileId===profileId&&simklTitle.itemId===titleKey&&simklTitle.mediaType===titleKind?simklTitle.entry:null;
+  const remoteEpisodes=new Set(cachedSimkl?.episodes.map(ep=>ep.season+':'+ep.episode)??[]);
+  function remoteWatched(video:AddonVideo){
+    return titleKind==='series'&&video.season!==null&&video.episode!==null&&video.id===titleKey+':'+video.season+':'+video.episode&&remoteEpisodes.has(video.season+':'+video.episode);
+  }
   const cinemaKey=tmdbSelectionId??title?.imdbId??titleKey;
   React.useEffect(()=>{setCinema(null);if(profileId===undefined||!cinemaKey||!titleKind)return;let current=true;void loadTmdbTitle(profileId,titleKind,cinemaKey).then(item=>{if(current)setCinema(item);}).catch(()=>{});return ()=>{current=false;};},[profileId,cinemaKey,titleKind]);
   const preferredResume=title&&episodeHistory?.profileId===profileId?episodeHistory?.entries.find(({progress:p})=>p.mediaType===title.mediaType&&p.itemId===title.id&&!p.completed&&p.positionMs>0&&p.positionMs<p.durationMs&&videos.some(video=>video.id===p.videoId))?.progress:undefined;
@@ -724,8 +736,9 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   const historyKnown=episodeHistory?.profileId===profileId&&episodeHistory!==null;
   const hasEpisodeTab=!!title&&(!isWatchMovie(title.mediaType)||videos.length>1);
   const activeDetailTab=detailTab==='episodes'&&!hasEpisodeTab?'details':detailTab??(title&&isWatchMovie(title.mediaType)?'cast':'episodes');
-  const shownEpisodes=seasonVideos.filter(video=>!historyKnown||episodeFilter==='all'||(episodeFilter==='watched'?episodeProgress(video)?.completed===true:episodeProgress(video)?.completed!==true));
-  const completedEpisodes=historyKnown?videos.filter(video=>episodeProgress(video)?.completed===true).length:0;
+  const episodeWatched=(video:AddonVideo)=>episodeProgress(video)?.completed===true||remoteWatched(video);
+  const shownEpisodes=seasonVideos.filter(video=>!historyKnown||episodeFilter==='all'||(episodeFilter==='watched'?episodeWatched(video):!episodeWatched(video)));
+  const completedEpisodes=historyKnown?videos.filter(episodeWatched).length:0;
   const knownProgressPercent=videos.length?Math.round(100*completedEpisodes/videos.length):0;
   const heroVideoId=videoId||(seasonChoice===null?resumeVideo?.id:undefined)||seasonVideos[0]?.id;
   const heroProgress=title&&heroVideoId?progressFor(title,heroVideoId):null;
@@ -1001,7 +1014,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     {workspace&&pane==='tmdb'&&profileReady&&profileId!==undefined&&<TmdbSettings key={profileId} profileId={profileId}/>}
     {workspace&&pane==='mdblist'&&profileReady&&profileId!==undefined&&<MdblistSettings key={profileId} profileId={profileId} openTitle={item=>void openTitle(item)}/>}
     {workspace&&pane==='refract'&&(historyActive||setupConnections)&&profileReady&&profileId!==undefined&&<RefractSettings key={profileId} profileId={profileId} busy={busy} run={run}/>}
-    {workspace&&pane==='simkl'&&appBridge()?.simkl===true&&(historyActive||setupConnections)&&profileReady&&profileId!==undefined&&<SimklSettings key={profileId} profileId={profileId} busy={busy} run={run}/>}
+    {workspace&&pane==='simkl'&&appBridge()?.simkl===true&&(historyActive||setupConnections)&&profileReady&&profileId!==undefined&&<SimklSettings key={profileId} profileId={profileId} busy={busy} run={run} openTitle={onPlay?item=>void openTitle(item):undefined}/>}
     {workspace&&title&&<section ref={detailRef} tabIndex={-1} className={automatic?'space-y-3 tsugi-watch-detail':'space-y-3'} data-ui="watch-item-details">
       <div className="tsugi-watch-title-hero" data-ui="watch-detail-hero" data-has-backdrop={!!(cinema?.background||details?.background||title.background||cinema?.poster||details?.poster||title.poster)||undefined}>
         {(cinema?.background||details?.background||title.background||cinema?.poster||details?.poster||title.poster)&&<div className="tsugi-watch-title-backdrop" aria-hidden="true"><div className="tsugi-watch-title-art-primary"><Artwork eager src={titleBackdropSources} alt=""/></div><div className="tsugi-watch-title-blur-layer"><Artwork eager src={titleBackdropSources} alt=""/></div></div>}
@@ -1054,10 +1067,10 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
           </div>
         </header>
         {!shownEpisodes.length&&<p className="tsugi-watch-muted"><Trans>No episodes in this selection.</Trans></p>}
-        <div className="tsugi-watch-episode-list">{shownEpisodes.map(video=>{const match=seasonArt.filter(episode=>episode.episode===video.episode);const art=match.length===1?match[0]:undefined;const episodeRuntime=art?.runtime,progress=episodeProgress(video),seasonNumber=video.season,episodeNumber=video.episode;return <button key={video.id} type="button" className="tsugi-read-action tsugi-watch-episode" data-video-id={video.id} aria-current={videoId===video.id?'true':undefined} disabled={busy} onClick={()=>selectVideo(video.id)}>
+        <div className="tsugi-watch-episode-list">{shownEpisodes.map(video=>{const match=seasonArt.filter(episode=>episode.episode===video.episode);const art=match.length===1?match[0]:undefined;const episodeRuntime=art?.runtime,progress=episodeProgress(video),remote=remoteWatched(video),seasonNumber=video.season,episodeNumber=video.episode;return <button key={video.id} type="button" className="tsugi-read-action tsugi-watch-episode" data-video-id={video.id} aria-current={videoId===video.id?'true':undefined} disabled={busy} onClick={()=>selectVideo(video.id)}>
           <span className="tsugi-watch-episode-art" aria-hidden="true"><Artwork src={[art?.thumbnail,video.thumbnail,cinema?.background,details?.background].filter((value):value is string=>!!value)} alt=""/>{episodeNumber!==null&&<span className="tsugi-watch-episode-number">{episodeNumber}</span>}{art?.tmdbRating!==undefined&&<span className="tsugi-watch-episode-rating">★ {art.tmdbRating.toFixed(1)}</span>}{progress&&progress.durationMs>0&&<span className="tsugi-watch-episode-progress" style={{width:Math.min(100,100*progress.positionMs/progress.durationMs)+'%'}}/>}</span>
-          <span className="tsugi-watch-episode-copy min-w-0 flex-1 break-words"><strong>{art?.name??video.name}</strong><span className="tsugi-watch-episode-meta">{seasonNumber!==null&&episodeNumber!==null&&<span><Trans>S{seasonNumber} E{episodeNumber}</Trans></span>}{art?.runtime&&<span><Trans>{episodeRuntime} min</Trans></span>}</span>{(video.description||art?.description)&&<span className="tsugi-watch-episode-synopsis line-clamp-2">{video.description??art?.description}</span>}</span>
-          <span className="ms-auto tsugi-watch-episode-action" data-completed={progress?.completed||undefined}><MovieGlyph name="tv"/>{progress?.completed?<Trans>Watched</Trans>:progress&&progress.positionMs>0?<Trans>Continue</Trans>:<Trans>Watch</Trans>}</span>
+          <span className="tsugi-watch-episode-copy min-w-0 flex-1 break-words"><strong>{art?.name??video.name}</strong><span className="tsugi-watch-episode-meta">{seasonNumber!==null&&episodeNumber!==null&&<span><Trans>S{seasonNumber} E{episodeNumber}</Trans></span>}{art?.runtime&&<span><Trans>{episodeRuntime} min</Trans></span>}{remote&&!progress?.completed&&<span><Trans>Watched on SIMKL</Trans></span>}</span>{(video.description||art?.description)&&<span className="tsugi-watch-episode-synopsis line-clamp-2">{video.description??art?.description}</span>}</span>
+          <span className="ms-auto tsugi-watch-episode-action" data-completed={(progress?.completed||remote)||undefined}><MovieGlyph name="tv"/>{progress?.completed?<Trans>Watched</Trans>:progress&&progress.positionMs>0?<Trans>Continue</Trans>:remote?<Trans>Watched</Trans>:<Trans>Watch</Trans>}</span>
         </button>})}</div>
       </section>}
       {titleLoading&&<p role="status" data-ui="watch-title-loading" className="tsugi-watch-muted"><Trans>Resolving playable titles and episodes…</Trans></p>}
@@ -1097,7 +1110,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
         </section>}
       {automatic&&<div className="tsugi-watch-detail-recovery"><button type="button" className="tsugi-watch-text-action" disabled={busy} onClick={searchTitleInAddons}><Trans>Search this title across addons</Trans></button>{desktopArea?.openServerSearch&&<button type="button" className="tsugi-watch-text-action" disabled={busy} onClick={()=>desktopArea.openServerSearch?.(title.name)}><Trans>Find on AIOStreams / media server</Trans></button>}</div>}
       {onPlay&&profileReady&&profileId!==undefined&&['movie','series'].includes(title.mediaType)&&<RefractWatchlist key={JSON.stringify([profileId,title.mediaType,title.id])} profileId={profileId} mediaType={title.mediaType} itemId={title.id} busy={busy||titleLoading} run={run}/>}
-      {onPlay&&appBridge()?.simkl===true&&profileReady&&profileId!==undefined&&<SimklTitleStatus key={JSON.stringify([profileId,title.mediaType,title.id])} profileId={profileId} mediaType={title.mediaType} itemId={title.id} busy={busy||titleLoading} run={run}/>}
+      {onPlay&&appBridge()?.simkl===true&&profileReady&&profileId!==undefined&&<SimklTitleStatus key={JSON.stringify([profileId,title.mediaType,title.id])} profileId={profileId} mediaType={title.mediaType} itemId={title.id} cachedStatus={cachedSimkl?.status} busy={busy||titleLoading} run={run}/>}
       <details className="tsugi-watch-provider-details"><summary><Trans>Metadata sources</Trans></summary><div className="flex flex-wrap gap-2">{sources.filter(s=>s.enabled&&s.manifest.resources.includes('meta')).map(s=><button key={s.sourceId} type="button" className="tsugi-read-action" disabled={busy||titleLoading} onClick={()=>void readMetadata(title,s.sourceId)}><Trans>Details</Trans> · {s.manifest.name}</button>)}</div></details>
       </aside>
       </div>
