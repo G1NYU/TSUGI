@@ -25,6 +25,7 @@ on:
   # U9 cumulative test candidate: source 4e760f9 restores Anime airing status and hero scroll clearance.
   # The maintainer requested the corrected Windows installer; this run revalidates the full candidate.
   # Existing test-package checkpoint; job logic and publication permissions are unchanged.
+  # S29: Cumulative S27-S29 test candidate; existing packaging and release gates unchanged.
   workflow_dispatch:
 
 permissions:
