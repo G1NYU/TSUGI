@@ -142,6 +142,7 @@ pub enum Action {
     SimklPinCancel,
     SimklDisconnect,
     SimklListSet { media_type:String,item_id:String,status:String },
+    SimklCompletion { media_type:String,item_id:String,video_id:String,updated_at:u64 },
     MdblistStatus,
     MdblistConnect { key: String },
     MdblistDisconnect,
@@ -454,6 +455,10 @@ impl Registry {
             Action::SimklPinCancel=>Ok(self.simkl.cancel()),
             Action::SimklDisconnect=>Ok(self.simkl.disconnect()),
             Action::SimklListSet{media_type,item_id,status}=>self.simkl.set_list(&media_type,&item_id,&status),
+            Action::SimklCompletion{media_type,item_id,video_id,updated_at}=>{
+                let progress=self.history.completed_for_sync(&media_type,&item_id,&video_id,updated_at)?;
+                self.simkl.send_completion(&progress,updated_at)
+            },
             Action::MdblistStatus=>Ok(self.mdblist.status()),
             Action::MdblistConnect{key}=>self.mdblist.connect(key),
             Action::MdblistDisconnect=>Ok(self.mdblist.disconnect()),

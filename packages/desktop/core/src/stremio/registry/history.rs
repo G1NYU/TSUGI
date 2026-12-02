@@ -106,6 +106,12 @@ impl History{
         progress.position_ms=progress.duration_ms;
         Ok((progress,row.viewing_id.clone()))
     }
+    // Only an existing completed local history row may be exported. A stale
+    // renderer selection, imported resume point or unfinished item is rejected.
+    pub(super) fn completed_for_sync(&self,media:&str,item:&str,video:&str,at:u64)->Result<Progress>{
+        self.rows.iter().find(|row|row.progress.identity()==(media,item,video)&&row.updated_at==at&&row.progress.completed&&!row.imported_stremio)
+            .map(|row|row.progress.clone()).ok_or("watch-history-changed")
+    }
     pub(super) fn remove(&mut self,media_type:&str,item_id:&str,video_id:&str)->Result<Value>{
         if !type_valid(media_type)||!id_valid(item_id)||!id_valid(video_id){return Err("invalid-watch-progress");}
         self.rows.retain(|row|row.progress.identity()!=(media_type,item_id,video_id));
@@ -118,6 +124,19 @@ fn imdb_id(id:&str)->bool{
 }
 // Stremio core serializes UTC DateTime values as RFC3339. Preserve the
 // original timestamp rather than making every imported title look new.
+pub(super) fn utc_string(ms:u64)->Option<String>{
+    if ms==0||ms>253402300799999{return None;}
+    let seconds=ms/1000;
+    let mut days=seconds/86400;
+    let cycles=days/146097;let mut year=1970+cycles*400;days%=146097;
+    let leap=|y:u64|y%4==0&&(y%100!=0||y%400==0);
+    while days>=365+(leap(year) as u64){days-=365+(leap(year) as u64);year+=1;}
+    let months=[31,28+(leap(year) as u64),31,30,31,30,31,31,30,31,30,31];
+    let mut month=1;
+    for length in months{if days<length{break;}days-=length;month+=1;}
+    Some(format!("{year:04}-{month:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",days+1,seconds/3600%24,seconds/60%60,seconds%60,ms%1000))
+}
+
 fn utc_millis(raw:&str)->Option<u64>{
     let raw=raw.strip_suffix('Z').or_else(||raw.strip_suffix("+00:00"))?;
     if raw.len()<19||!raw.is_ascii(){return None;}

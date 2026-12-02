@@ -37,7 +37,7 @@ type ImportAction = {kind:'import-connect';provider:ImportProvider;email:string;
   | {kind:'import-review';importId:number;selected:number[]}
   | {kind:'import-apply';importId:number} | {kind:'import-retry';importId:number} | {kind:'import-cancel';importId:number};
 type ItemAction = {kind:'metadata'|'browse-metadata';sourceId:number;mediaType:string;itemId:string} | {kind:'item-options';sourceId:number;mediaType:string;videoId:string;subtitles:boolean} | {kind:'all-stream-options';mediaType:string;videoId:string;alternatives?:VideoRoute[]} | {kind:'begin-stream-options';mediaType:string;videoId:string;alternatives?:VideoRoute[]} | {kind:'poll-stream-options'|'cancel-stream-options';queryId:number} | {kind:'retry-stream-options';sourceId:number;mediaType:string;videoId:string} | {kind:'prepare-media';reviewId:number;optionIndex:number;startMs:number};
-type SimklAction={kind:'simkl-status'}|{kind:'simkl-pin-start';clientId:string}|{kind:'simkl-pin-poll'}|{kind:'simkl-pin-cancel'}|{kind:'simkl-disconnect'}|{kind:'simkl-list-set';mediaType:string;itemId:string;status:SimklListStatus};
+type SimklAction={kind:'simkl-status'}|{kind:'simkl-pin-start';clientId:string}|{kind:'simkl-pin-poll'}|{kind:'simkl-pin-cancel'}|{kind:'simkl-disconnect'}|{kind:'simkl-list-set';mediaType:string;itemId:string;status:SimklListStatus}|{kind:'simkl-completion';mediaType:string;itemId:string;videoId:string;updatedAt:number};
 type MdblistAction={kind:'mdblist-status'}|{kind:'mdblist-connect';key:string}|{kind:'mdblist-disconnect'}|{kind:'mdblist-lists'}|{kind:'mdblist-page';listId:number;offset:number};
 export type WatchProgress={mediaType:string;itemId:string;videoId:string;title:string;episodeTitle:string|null;positionMs:number;durationMs:number;completed:boolean};
 export type WatchHistoryEntry={progress:WatchProgress;updatedAt:number;importedStremio?:boolean};
@@ -110,7 +110,7 @@ function sources(v: unknown): AddonSource[] {
   if(new Set(rows.map(s=>s.sourceId)).size!==rows.length)return fail();
   return rows;
 }
-const codes=new Set(['invalid-endpoint','invalid-manifest','nuvio-runtime-required','cloudstream-runtime-required','manifest-identity','manifest-types','manifest-resources','manifest-catalogs','manifest-catalog-limit','manifest-extras','manifest-behavior','manifest-limit','configuration-required','duplicate','source-limit','expired-review','unknown-source','disabled-source','unsupported-catalog','invalid-extras','required-extra','invalid-position','invalid-resource','invalid-catalog','catalog-limit','response-limit','network','request','auth','rate','busy','unsupported','invalid-response','profile-required','profile-changed','unknown-profile','invalid-profile-name','duplicate-profile','profile-limit','active-profile','profile-confirmation','profile-store','profile-store-limit','account-auth','account-request','account-response','import-limit','import-selection','unknown-remote-profile','locked-remote-profile','unsupported-resource','invalid-item','item-limit','invalid-media-selection','tmdb-auth','tmdb-network','tmdb-rate','tmdb-request','tmdb-response','tmdb-not-found','invalid-poster-pattern','mdblist-response','mdblist-auth','mdblist-network','mdblist-request','mdblist-not-found','mdblist-rate','mdblist-disconnected','invalid-watch-progress','refract-auth','refract-scope','refract-rate','refract-network','refract-request','refract-response','refract-rejected','refract-conflict','refract-unmatched','refract-queue-full','refract-clock','refract-protected','refract-account-changed','refract-disconnected','refract-paused','refract-pending','mal-invalid','mal-limit','simkl-auth','simkl-network','simkl-request','simkl-response','simkl-rate','simkl-expired','simkl-connected','simkl-disconnected','simkl-invalid-title','simkl-invalid-status','simkl-unmatched']);
+const codes=new Set(['invalid-endpoint','invalid-manifest','nuvio-runtime-required','cloudstream-runtime-required','manifest-identity','manifest-types','manifest-resources','manifest-catalogs','manifest-catalog-limit','manifest-extras','manifest-behavior','manifest-limit','configuration-required','duplicate','source-limit','expired-review','unknown-source','disabled-source','unsupported-catalog','invalid-extras','required-extra','invalid-position','invalid-resource','invalid-catalog','catalog-limit','response-limit','network','request','auth','rate','busy','unsupported','invalid-response','profile-required','profile-changed','unknown-profile','invalid-profile-name','duplicate-profile','profile-limit','active-profile','profile-confirmation','profile-store','profile-store-limit','account-auth','account-request','account-response','import-limit','import-selection','unknown-remote-profile','locked-remote-profile','unsupported-resource','invalid-item','item-limit','invalid-media-selection','tmdb-auth','tmdb-network','tmdb-rate','tmdb-request','tmdb-response','tmdb-not-found','invalid-poster-pattern','mdblist-response','mdblist-auth','mdblist-network','mdblist-request','mdblist-not-found','mdblist-rate','mdblist-disconnected','invalid-watch-progress','refract-auth','refract-scope','refract-rate','refract-network','refract-request','refract-response','refract-rejected','refract-conflict','refract-unmatched','refract-queue-full','refract-clock','refract-protected','refract-account-changed','refract-disconnected','refract-paused','refract-pending','mal-invalid','mal-limit','simkl-auth','simkl-network','simkl-request','simkl-response','simkl-rate','simkl-expired','simkl-connected','simkl-disconnected','simkl-invalid-title','simkl-invalid-status','simkl-unmatched','watch-history-changed']);
 async function request(action: NativeAction): Promise<unknown> {
   if(!appBridge()?.stremioAddons)throw new AddonError('unsupported');
   const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
@@ -750,4 +750,17 @@ export async function simklSetListStatus(profileId:number,mediaType:string,itemI
   const row=await scoped(profileId,{kind:'simkl-list-set',mediaType,itemId,status});
   if(!simklListStatus(row.status)||(mediaType==='movie'&&(row.status==='watching'||row.status==='hold')))return fail();
   return row.status;
+}
+
+export function simklCompletionSupported(p:WatchProgress){
+  if(!p.completed||!['movie','series'].includes(p.mediaType)||!simklTitleSupported(p.mediaType,p.itemId))return false;
+  if(p.mediaType==='movie')return p.videoId===p.itemId;
+  if(!p.videoId.startsWith(p.itemId+':'))return false;
+  const match=/^(0|[1-9][0-9]{0,9}):([1-9][0-9]{0,9})$/.exec(p.videoId.slice(p.itemId.length+1));
+  return !!match&&Number(match[1])<=0xffffffff&&Number(match[2])<=0xffffffff;
+}
+export async function simklSendCompletion(profileId:number,row:WatchHistoryEntry){
+  const {mediaType,itemId,videoId}=row.progress;
+  const result=await scoped(profileId,{kind:'simkl-completion',mediaType,itemId,videoId,updatedAt:row.updatedAt});
+  return bool(result.added);
 }

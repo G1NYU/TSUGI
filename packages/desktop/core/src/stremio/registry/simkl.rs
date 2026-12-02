@@ -157,6 +157,58 @@ fn list_receipt(identity:&ListIdentity,data:&Value)->Result<Value>{
     Ok(json!({"status":status}))
 }
 
+// Watch-event export is deliberately distinct from title-level list changes.
+// Never pass a whole show or season to the history endpoint.
+fn completion_identity(progress:&super::history::Progress)->Result<(ListIdentity,Option<(u32,u32)>)>{
+    if !progress.completed||!progress.valid()||!matches!(progress.media_type.as_str(),"movie"|"series"){return Err("simkl-invalid-title");}
+    let identity=list_identity(&progress.media_type,&progress.item_id)?;
+    if progress.media_type=="movie"{
+        if progress.video_id!=progress.item_id{return Err("simkl-invalid-title");}
+        return Ok((identity,None));
+    }
+    let rest=progress.video_id.strip_prefix(&progress.item_id).and_then(|v|v.strip_prefix(':')).ok_or("simkl-invalid-title")?;
+    let (season,episode)=rest.split_once(':').ok_or("simkl-invalid-title")?;
+    // Season zero is a valid specials bucket. No absolute anime numbering,
+    // implicit whole-season completion, leading-zero aliases or extra fields.
+    if !(season=="0"||numeric_id(season))||!numeric_id(episode){return Err("simkl-invalid-title");}
+    let season=season.parse::<u32>().map_err(|_|"simkl-invalid-title")?;
+    let episode=episode.parse::<u32>().map_err(|_|"simkl-invalid-title")?;
+    Ok((identity,Some((season,episode))))
+}
+fn resolve_completion(data:&Value,episode:Option<(u32,u32)>)->Result<u64>{
+    let rows=data.as_array().ok_or("simkl-response")?;
+    if rows.len()!=1{return Err("simkl-unmatched");}
+    let expected=if episode.is_some(){"tv"}else{"movie"};
+    if rows[0]["type"]!=expected{return Err("simkl-unmatched");}
+    rows[0]["ids"]["simkl"].as_u64().filter(|n|*n>0).ok_or("simkl-response")
+}
+fn completion_body(id:u64,episode:Option<(u32,u32)>,at:&str)->Value{
+    if let Some((season,number))=episode{
+        json!({"shows":[{"ids":{"simkl":id},"seasons":[{"number":season,"episodes":[{"number":number,"watched_at":at}]}]}]})
+    }else{
+        json!({"movies":[{"ids":{"simkl":id},"watched_at":at}]})
+    }
+}
+fn completion_receipt(id:u64,episode:Option<(u32,u32)>,data:&Value)->Result<Value>{
+    for bucket in ["movies","shows","episodes"]{
+        if !data["not_found"][bucket].as_array().ok_or("simkl-response")?.is_empty(){return Err("simkl-unmatched");}
+    }
+    let added=&data["added"];
+    let movies=added["movies"].as_u64().ok_or("simkl-response")?;
+    let shows=added["shows"].as_u64().ok_or("simkl-response")?;
+    let episodes=added["episodes"].as_u64().ok_or("simkl-response")?;
+    if episode.is_some(){if movies!=0||shows>1||episodes>1{return Err("simkl-response");}}
+    else if movies>1||shows!=0||episodes!=0{return Err("simkl-response");}
+    let statuses=added["statuses"].as_array().ok_or("simkl-response")?;
+    // A repeat may be a no-op; require an exact acknowledged identity even
+    // then. Never automatically retry a write with an uncertain receipt.
+    if statuses.len()!=1{return Err("simkl-response");}
+    let receipt=&statuses[0];
+    if !id_matches(&receipt["request"]["ids"]["simkl"],&id.to_string())||
+       receipt["response"]["simkl_type"]!=if episode.is_some(){"tv"}else{"movie"}{return Err("simkl-response");}
+    Ok(json!({"added":if episode.is_some(){episodes==1}else{movies==1}}))
+}
+
 fn seconds_left(deadline:Instant,now:Instant)->u64{
     let remaining=deadline.saturating_duration_since(now);
     remaining.as_secs()+u64::from(remaining.subsec_nanos()!=0)
@@ -219,6 +271,28 @@ impl Connection{
             }
         }
     }
+    pub(super) fn send_completion(&mut self,progress:&super::history::Progress,at:u64)->Result<Value>{
+        let (identity,episode)=completion_identity(progress)?;
+        let timestamp=super::history::utc_string(at).ok_or("simkl-invalid-title")?;
+        let saved=self.saved.as_ref().ok_or("simkl-disconnected")?;
+        if self.retry.is_some_and(|at|at>Instant::now()){return Err("simkl-rate");}
+        // One explicit user-selected event, not an external-ID batch loop.
+        // Confirm the resolved catalog type before the write so a normal TV
+        // episode cannot accidentally be treated as absolute anime numbering.
+        let mut path=format!("search/id?{}={}",identity.key,identity.value);
+        if identity.key=="tmdb"{path.push_str(if episode.is_some(){"&type=show"}else{"&type=movie"});}
+        let result=api_request(&saved.client_id,None,&path,None)
+            .and_then(|data|resolve_completion(&data,episode).map_err(Failure::new))
+            .and_then(|id|{
+                let body=completion_body(id,episode,&timestamp).to_string();
+                api_request(&saved.client_id,Some(&saved.token),"sync/history",Some(&body))
+                    .and_then(|data|completion_receipt(id,episode,&data).map_err(Failure::new))
+            });
+        match result{
+            Ok(receipt)=>{self.retry=None;self.error=None;Ok(receipt)}
+            Err(error)=>{let code=error.code;self.failed(error);Err(code)}
+        }
+    }
     pub(super) fn poll(&mut self)->Result<Value>{
         if self.saved.is_some(){return Ok(self.status());}
         let Some(pin)=self.pin.clone()else{return Err("simkl-expired");};
@@ -271,6 +345,23 @@ mod tests{
         let mut missing=reply;missing["not_found"]["shows"]=json!([{"ids":{"imdb":"tt0903747"}}]);
         assert_eq!(list_receipt(&show,&missing),Err("simkl-unmatched"));
         assert_eq!(Connection::default().set_list("series","tt0903747","hold"),Err("simkl-disconnected"));
+    }
+    #[test]
+    fn exact_completion_never_expands_a_series_or_guesses_anime(){
+        let mut p=super::super::history::Progress{media_type:"series".into(),item_id:"tt0903747".into(),video_id:"tt0903747:2:3".into(),title:"Fixture".into(),episode_title:None,position_ms:10,duration_ms:10,completed:true};
+        let (_,episode)=completion_identity(&p).unwrap();
+        assert_eq!(episode,Some((2,3)));
+        assert_eq!(completion_body(123,episode,"2026-01-02T03:04:05.000Z"),json!({"shows":[{"ids":{"simkl":123},"seasons":[{"number":2,"episodes":[{"number":3,"watched_at":"2026-01-02T03:04:05.000Z"}]}]}]}));
+        assert_eq!(resolve_completion(&json!([{"type":"anime","ids":{"simkl":123}}]),episode),Err("simkl-unmatched"));
+        assert_eq!(resolve_completion(&json!([{"type":"tv","ids":{"simkl":123}}]),episode),Ok(123));
+        let result=json!({"added":{"movies":0,"shows":1,"episodes":1,"statuses":[{"request":{"ids":{"simkl":123}},"response":{"simkl_type":"tv"}}]},"not_found":{"movies":[],"shows":[],"episodes":[]}});
+        assert_eq!(completion_receipt(123,episode,&result).unwrap(),json!({"added":true}));
+        assert!(completion_receipt(124,episode,&result).is_err());
+        let mut wrong=result.clone();wrong["added"]["episodes"]=2.into();assert!(completion_receipt(123,episode,&wrong).is_err());
+        p.video_id=p.item_id.clone();assert!(completion_identity(&p).is_err());
+        p.media_type="anime".into();p.item_id="mal:1".into();p.video_id="mal:1:1:1".into();assert!(completion_identity(&p).is_err());
+        p.media_type="movie".into();p.item_id="tt123".into();p.video_id="tt123".into();assert_eq!(completion_identity(&p).unwrap().1,None);
+        p.completed=false;assert!(completion_identity(&p).is_err());
     }
     #[test]
     fn pin_is_bounded_and_authorization_starts_only_after_interval(){

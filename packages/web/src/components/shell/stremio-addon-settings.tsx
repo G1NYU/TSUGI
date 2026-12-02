@@ -22,7 +22,7 @@ import { Artwork, PosterCard } from '@/components/media/cards';
 import { TitleActionMenu,type CardContextAction } from '@/components/media/card-context-menu';
 import { TsugiRail } from './tsugi-rail';
 import { rememberWatchArtwork } from '@/lib/hosts/shell/watch-artwork';
-import { listWatchCollections,setWatchCollection,loadPosterPattern,savePosterPattern,refractStatus,refractWatchlist,simklStatus,simklSetListStatus,simklTitleSupported,type WatchCollections,type WatchCollection,type WatchCollectionItem } from '@/lib/hosts/shell/stremio';
+import { listWatchCollections,setWatchCollection,loadPosterPattern,savePosterPattern,refractStatus,refractWatchlist,simklStatus,simklSetListStatus,simklTitleSupported,simklCompletionSupported,simklSendCompletion,type WatchCollections,type WatchCollection,type WatchCollectionItem } from '@/lib/hosts/shell/stremio';
 import { createPortal } from 'react-dom';
 import { useDesktopArea, type WatchEntryPane } from '@/lib/desktop-area';
 import { settings, useSetting } from '@/lib/settings';
@@ -56,6 +56,7 @@ function feedback(reason: unknown) {
     case 'active-profile': return t`Switch to another profile before deleting this one.`;
     case 'mal-invalid': return t`The anime collection contains invalid data. No import was applied.`;
     case 'mal-limit': return t`The anime collection exceeds the local storage limit.`;
+    case 'watch-history-changed':return t`Watch history changed. Refresh the list and choose the item again.`;
     case 'simkl-invalid-title':case 'simkl-unmatched':return t`SIMKL could not match this exact title.`;
     case 'simkl-disconnected':return t`Connect SIMKL for this Watch profile first.`;
     case 'simkl-invalid-status':return t`That SIMKL status does not apply to this title.`;
@@ -990,7 +991,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
         <button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void toggleCollection(pane,item)}><Trans>Remove</Trans></button>
       </div>)}</div>}
     </section>}
-    {workspace&&pane==='history'&&historyActive&&profileReady&&profileId!==undefined&&<WatchHistory key={profileId} profileId={profileId} busy={busy} run={run} open={openHistory} removed={clearTitle}/>}
+    {workspace&&pane==='history'&&historyActive&&profileReady&&profileId!==undefined&&<WatchHistory key={profileId} profileId={profileId} busy={busy} simklConnected={activeTrackers?.simkl===true} run={run} open={openHistory} removed={clearTitle}/>}
     {workspace&&(pane==='anime'||pane==='anime-import')&&profileReady&&profileId!==undefined&&<MalAnimeLibrary key={profileId+':'+pane} profileId={profileId} posterPattern={posterPattern} sources={sources} busy={busy} historyActive={pane==='anime'&&historyActive} setupOnly={!onPlay||pane==='anime-import'} detailOpen={!!title} searchMount={searchMount} collections={collections} run={run} cardActions={onPlay?cardActions:undefined} openTitle={(item,sourceId)=>void openTitle(item,sourceId)} openHistory={openHistory} clearTitle={clearTitle} openAddons={()=>void selectPane('addons')} openPlaybackSettings={onPlay?()=>void selectPane('playback'):undefined}/>}
     {workspace&&pane==='artwork'&&profileReady&&profileId!==undefined&&(nativePoster?<WatchPosterSettings key={profileId} configured={!!posterPattern} unavailable={!!nativePoster?.unavailable} onSave={async pattern=>{
       const capability=await savePosterPattern(profileId,pattern);
@@ -1145,15 +1146,17 @@ function watchTime(ms:number){
   const seconds=Math.floor(ms/1000);
   return [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
 }
-function WatchHistory({profileId,busy,run,open,removed}:{profileId:number;busy:boolean;run(work:()=>Promise<void>):Promise<void>;open:(entry:WatchProgress)=>void;removed:()=>void}){
+function WatchHistory({profileId,busy,simklConnected,run,open,removed}:{profileId:number;busy:boolean;simklConnected:boolean;run(work:()=>Promise<void>):Promise<void>;open:(entry:WatchProgress)=>void;removed:()=>void}){
   const [rows,setRows]=React.useState<WatchHistoryEntry[]|null>(null);
   const [confirm,setConfirm]=React.useState<string|null>(null);
+  const [sendKey,setSendKey]=React.useState<string|null>(null);
+  const [syncNotice,setSyncNotice]=React.useState('');
   const mounted=React.useRef(false);
   // Loading is explicit: a history request must never invalidate a pending
   // native stream grant or silently contact a provider.
   React.useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   async function refresh(){
-    await run(async()=>{const next=await listWatchHistory(profileId);if(mounted.current){setRows(next);setConfirm(null);}});
+    await run(async()=>{const next=await listWatchHistory(profileId);if(mounted.current){setRows(next);setConfirm(null);setSendKey(null);setSyncNotice('');}});
   }
   async function remove(entry:WatchProgress){
     await run(async()=>{const next=await removeWatchHistory(profileId,entry);if(mounted.current){setRows(next);setConfirm(null);removed();}});
@@ -1162,6 +1165,7 @@ function WatchHistory({profileId,busy,run,open,removed}:{profileId:number;busy:b
     <h4><Trans>Watch history</Trans></h4>
     <p><Trans>Local playback progress for this profile. Open a saved title to choose a fresh stream. History is not sent to your addons.</Trans></p>
     <button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void refresh()}>{rows===null?<Trans>Load history</Trans>:<Trans>Refresh history</Trans>}</button>
+    {syncNotice&&<p role="status">{syncNotice}</p>}
     {rows?.length===0&&<p><Trans>No Watch history for this profile.</Trans></p>}
     {rows&&<ul className="max-h-96 overflow-auto">{rows.map(({progress:p,updatedAt})=>{
       const key=JSON.stringify([p.mediaType,p.itemId,p.videoId]);
@@ -1171,7 +1175,8 @@ function WatchHistory({profileId,busy,run,open,removed}:{profileId:number;busy:b
         <div className="flex flex-wrap gap-2">
           <button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>open(p)}><Trans>Open saved title</Trans></button>
           {!p.completed&&<button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void run(async()=>{const next=await completeWatch(profileId,{progress:p,updatedAt});if(mounted.current){setRows(next);removed();}})}><Trans>Mark watched</Trans></button>}
-          {confirm===key?<><button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void remove(p)}><Trans>Confirm removal</Trans></button><button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>setConfirm(null)}><Trans>Cancel</Trans></button></>:<button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>setConfirm(key)}><Trans>Remove from history</Trans></button>}
+          {simklConnected&&simklCompletionSupported(p)&&(sendKey===key?<><button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void run(async()=>{setSyncNotice('');setSendKey(null);const added=await simklSendCompletion(profileId,{progress:p,updatedAt});if(mounted.current)setSyncNotice(added?t`Watch event sent to SIMKL.`:t`SIMKL acknowledged the item without adding another watch event.`);})}><Trans>Confirm SIMKL watch event</Trans></button><button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>setSendKey(null)}><Trans>Cancel</Trans></button></>:<button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>{setConfirm(null);setSendKey(key);}}><Trans>Send to SIMKL</Trans></button>)}
+          {confirm===key?<><button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void remove(p)}><Trans>Confirm removal</Trans></button><button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>setConfirm(null)}><Trans>Cancel</Trans></button></>:<button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>{setSendKey(null);setConfirm(key);}}><Trans>Remove from history</Trans></button>}
         </div>
       </li>;
     })}</ul>}

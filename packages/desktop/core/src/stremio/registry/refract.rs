@@ -131,18 +131,7 @@ fn unique_match(value:Value,kind:&Kind)->Result<Match>{
 
 // Bounded UTC RFC3339 conversion, no local timezone or additional dependency.
 // Preserve the original completion timestamp on every retry.
-fn instant(ms:u64)->Result<String>{
-    if ms==0||ms>MAX_MS{return Err("refract-clock");}
-    let seconds=ms/1000;
-    let mut days=seconds/86400;
-    let cycles=days/146097;let mut year=1970+cycles*400;days%=146097;
-    let leap=|y:u64|y%4==0&&(y%100!=0||y%400==0);
-    while days>=365+(leap(year) as u64){days-=365+(leap(year) as u64);year+=1;}
-    let months=[31,28+(leap(year) as u64),31,30,31,30,31,31,30,31,30,31];
-    let mut month=1;
-    for length in months{if days<length{break;}days-=length;month+=1;}
-    Ok(format!("{year:04}-{month:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",days+1,seconds/3600%24,seconds/60%60,seconds%60,ms%1000))
-}
+fn instant(ms:u64)->Result<String>{super::history::utc_string(ms).ok_or("refract-clock")}
 #[cfg(windows)]
 fn request_id()->Result<String>{
     let mut bytes=[0u8;16];getrandom::fill(&mut bytes).map_err(|_|"refract-request")?;
