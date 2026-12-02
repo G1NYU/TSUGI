@@ -41,7 +41,7 @@ pub(super) struct FloatingMusic {
 }
 
 impl FloatingMusic {
-    pub fn open(target: &EventLoopWindowTarget<UserEvent>, proxy: EventLoopProxy<UserEvent>, root: PathBuf, generation: u64) -> Result<Self, String> {
+    pub fn open(target: &EventLoopWindowTarget<UserEvent>, proxy: EventLoopProxy<UserEvent>, root: PathBuf, profile: PathBuf, generation: u64) -> Result<Self, String> {
         let window = WindowBuilder::new()
             .with_title("Tsugi - Music")
             .with_window_icon(platform::window_icon())
@@ -52,7 +52,9 @@ impl FloatingMusic {
             .with_always_on_top(true)
             .with_visible(false)
             .build(target).map_err(|error| error.to_string())?;
-        let mut context = WebContext::new(None);
+        // A Program Files install cannot write beside the executable. Keep the
+        // restricted control surface separate from the primary WebView2 profile.
+        let mut context = WebContext::new(Some(profile));
         let webview = WebViewBuilder::new_with_web_context(&mut context)
             .with_bounds(page_bounds(window.inner_size()))
             .with_initialization_script(SCRIPT)

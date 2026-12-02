@@ -650,7 +650,7 @@ pub fn run(app: App) {
                     if let Some(view) = &floating { view.focus(); }
                     else if let Some(root) = &floating_web {
                         floating_generation = floating_generation.wrapping_add(1);
-                        match floating_music::FloatingMusic::open(_target, proxy.clone(), root.clone(), floating_generation) {
+                        match floating_music::FloatingMusic::open(_target, proxy.clone(), root.clone(), data_dir.join("webview-music-floating"), floating_generation) {
                             Ok(view) => floating = Some(view),
                             Err(error) => log::warn!("floating music window: {error}"),
                         }
