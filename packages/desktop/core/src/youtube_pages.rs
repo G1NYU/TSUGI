@@ -129,9 +129,8 @@ impl MusicPages {
         entry.pages += 1;
         if let Some(token) = work.token { entry.seen.insert(token); }
         let next = panel.and_then(|p| next_token(p, work.kind, first))
-            .filter(|token| !entry.seen.contains(*token))
-            .filter(|_| entry.pages < MAX_PAGES)
-            .map(str::to_owned);
+            .filter(|token| !entry.seen.contains(token))
+            .filter(|_| entry.pages < MAX_PAGES);
         entry.token = next;
         result["more"] = json!(entry.token.is_some());
         if entry.token.is_none() { self.scopes.remove(&work.scope); }
@@ -221,7 +220,7 @@ fn continued_panel<'a>(data: &'a Value, kind: Kind, target: Option<&str>) -> Opt
     Some(panel)
 }
 
-fn next_token(panel: &Value, kind: Kind, first: bool) -> Option<&str> {
+fn next_token(panel: &Value, kind: Kind, first: bool) -> Option<String> {
     let mut candidates = HashSet::new();
     let mut invalid = false;
     let mut add = |value: &Value| {
@@ -244,18 +243,7 @@ fn next_token(panel: &Value, kind: Kind, first: bool) -> Option<&str> {
         add(&last["continuationItemRenderer"]["continuationEndpoint"]["continuationCommand"]["token"]);
     }
     if invalid || candidates.len() != 1 { return None; }
-    let token = candidates.iter().next()?;
-    // Return the provider string itself, never a renderer-supplied copy.
-    if let Some(items) = panel["continuations"].as_array() {
-        for item in items {
-            for value in [&item["nextContinuationData"]["continuation"],
-                &item["nextRadioContinuationData"]["continuation"],
-                &item["continuationEndpoint"]["continuationCommand"]["token"]] {
-                if value.as_str() == Some(token.as_str()) { return value.as_str(); }
-            }
-        }
-    }
-    contents.as_array()?.last()?["continuationItemRenderer"]["continuationEndpoint"]["continuationCommand"]["token"].as_str()
+    candidates.into_iter().next()
 }
 
 #[cfg(test)]

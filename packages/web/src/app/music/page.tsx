@@ -221,6 +221,7 @@ export function MusicPage({
   // Session opt-in, bound to the original radio-capable source.
   const [autoMixSource, setAutoMixSource] = React.useState<string | null>(null);
   const [radioEnd,setRadioEnd]=React.useState<{request:number;sourceId:string;seedId:string}|null>(null);
+  const playbackRequest = React.useRef(0);
   const playingSource = connections.find(source => source.id === playingSourceId);
   const suggestionSource = playing ? playingSource : activeSource;
   const suggestionSeed = playing ?? recent.find(entry=>entry.sourceId===suggestionSource?.id)?.track ?? null;
@@ -234,7 +235,6 @@ export function MusicPage({
   useReadingAudioSource(readerMotionWanted, JSON.stringify([playingSourceId, playing?.id, browserPlayback?.request]),
     eqGraph.current?.element === audioRef.current ? matrixAnalyser : null,
     nativeMusicSourceId(playingSourceId) ? nativeMeter : undefined);
-  const playbackRequest = React.useRef(0);
   const nativeAudio = React.useRef<{ request: string; sourceId: string; track: EclipseTrack; recorded: boolean; resumeAt?: number; timer?: ReturnType<typeof setTimeout> } | null>(null);
   const prefetchSent = React.useRef<NativeCrossfadeIntent | null>(null);
   const fadeEpoch = React.useRef(0);
@@ -1038,6 +1038,7 @@ export function MusicPage({
 
   function toggle() {
     if (!playbackAllowedRef.current || resolving) return;
+    setRadioEnd(null);
     if (resumeOnPlay.current !== null && playing && queueIndex >= 0) { playQueueAt(queueIndex); return; }
     if (nativeAudio.current) {
       if (!resolving) nativeControl('pause', paused ? 0 : 1);

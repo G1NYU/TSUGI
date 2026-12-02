@@ -11,6 +11,9 @@ function installYouTubeSessionFixture() {
   const fixture = window.__youtubeSessionFixture = { mode: 'anonymous', requests: [], radioRequests: [], failNext: false };
   const host = window.aiostreamsApp, listeners = new Set();
   host.nativeMusicCrossfade = true;
+  host.youtubeMusicPaging = true;
+  const scopes = new Map();
+  fixture.pageRequests = [];
   fixture.crossfadeMessages = [];
   fixture.emit = message => { for (const listener of listeners) listener(message); };
   fixture.progress = (position,status='playing') => fixture.emit({type:'music-audio-state',request:window.__readerFixture.nativeRequest,status,position,duration:180,error:null});
@@ -26,12 +29,26 @@ function installYouTubeSessionFixture() {
   };
   host.send = message => {
     if (message.type==='music-audio-prefetch') { fixture.crossfadeMessages.push(message); return; }
-    if(message.type==='youtube-music-request'&&message.operation==='radio'){
-      fixture.radioRequests.push(message.value);
+    if(message.type==='youtube-music-request'&&['page-open','page-next','page-stop'].includes(message.operation)){
+      const answer=(data,error=null)=>queueMicrotask(()=>{for(const listener of listeners)listener({type:'youtube-music-result',request:message.request,data,error});});
+      fixture.pageRequests.push({operation:message.operation,value:message.value});
       const row=(id,title)=>({playlistPanelVideoRenderer:{videoId:id,title:{runs:[{text:title}]},longBylineText:{runs:[{text:'Radio artist'}]},lengthText:{runs:[{text:'3:00'}]},navigationEndpoint:{watchEndpoint:{videoId:id}}}});
-      const data={contents:{singleColumnMusicWatchNextResultsRenderer:{tabbedRenderer:{watchNextTabbedResultsRenderer:{tabs:[{tabRenderer:{content:{musicQueueRenderer:{content:{playlistPanelRenderer:{contents:[row(message.value,'Current seed'),row('abcdefghijl','Radio fixture first'),row('abcdefghijm','Radio fixture second')]}}}}}}]}}}}};
-      queueMicrotask(()=>{for(const listener of listeners)listener({type:'youtube-music-result',request:message.request,data,error:null});});
-      return;
+      const collectionRow=(i)=>({musicResponsiveListItemRenderer:{playlistItemData:{videoId:'abcdefghij'+i.toString(36)},flexColumns:[{musicResponsiveListItemFlexColumnRenderer:{text:{runs:[{text:'Collection track '+(i+1)}]}}}]}});
+      if(message.operation==='page-open'){
+        const [scope,kind,seed]=message.value.split('\n');
+        if(!/^[a-f0-9-]{36}$/.test(scope)||!['radio','collection'].includes(kind))return answer(null,'Invalid scope');
+        scopes.set(scope,{kind,seed});
+        if(kind==='collection')return answer({more:true,contents:[{musicPlaylistShelfRenderer:{contents:Array.from({length:12},(_,i)=>collectionRow(i))}}]});
+        fixture.radioRequests.push(seed);
+        const panel={contents:[row(seed,'Current seed'),row('abcdefghijl','Radio fixture first'),row('abcdefghijm','Radio fixture second')]};
+        return answer({more:true,contents:{singleColumnMusicWatchNextResultsRenderer:{tabbedRenderer:{watchNextTabbedResultsRenderer:{tabs:[{tabRenderer:{content:{musicQueueRenderer:{content:{playlistPanelRenderer:panel}}}}}]}}}}});
+      }
+      if(message.operation==='page-stop'){scopes.delete(message.value);return answer({closed:true});}
+      const scope=scopes.get(message.value);
+      if(!scope)return answer(null,'Expired scope');
+      scopes.delete(message.value);
+      if(scope.kind==='collection')return answer({more:false,rows:[collectionRow(11),collectionRow(12),collectionRow(13)]});
+      return answer({more:false,rows:[row(scope.seed,'Current seed'),row('abcdefghijl','Radio fixture first'),row('abcdefghijn','Radio fixture extended')]});
     }
     if (message.type !== 'youtube-music-request' || message.operation !== 'session') return send(message);
     fixture.requests.push({ operation: message.operation, value: message.value });
@@ -169,6 +186,12 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
     const suggestions=music.locator('[data-ui="music-suggestions"]');
     await suggestions.getByText('Radio fixture first',{exact:true}).waitFor();
     assert.equal(await suggestions.getByText('Current seed',{exact:true}).count(),0);
+    const pageRequests=()=>page.evaluate(()=>window.__youtubeSessionFixture.pageRequests);
+    assert.equal((await pageRequests()).filter(request=>request.operation==='page-next').length,0,'radio does not eagerly request continuation');
+    await suggestions.getByRole('button',{name:'Load more radio',exact:true}).click();
+    await suggestions.getByText('Radio fixture extended',{exact:true}).waitFor();
+    assert.equal(await suggestions.getByText('Radio fixture first',{exact:true}).count(),1);
+    assert.equal(await suggestions.getByText('Current seed',{exact:true}).count(),0);
     const automix=suggestions.getByRole('button',{name:/Automix/});
     assert.equal(await automix.getAttribute('aria-pressed'),'false');
     const before=await loads();
@@ -208,6 +231,12 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
     await search.fill('fixture'); await search.press('Enter');
     await music.getByRole('button',{name:/Fixture playlist/}).click();
     const collection=music.getByRole('region',{name:'Music collection',exact:true});
+    await collection.getByRole('button',{name:'Load more tracks',exact:true}).waitFor();
+    await collection.getByRole('button',{name:'Load more tracks',exact:true}).click();
+    await collection.getByText('Collection track 14',{exact:true}).waitFor();
+    assert.equal(await collection.locator('.tsugi-remote-track-play').count(),14,'only unique collection tracks are appended');
+    assert.equal(await collection.getByRole('button',{name:'Load more tracks',exact:true}).count(),0);
+    if(screenshotDir) await page.screenshot({path:join(screenshotDir,'youtube-collection-pagination.png'),animations:'disabled'});
     await collection.locator('.tsugi-remote-track-play').first().click();
     const crossfadeSettings=music.getByRole('dialog',{name:'Player settings',exact:true});
     const openCrossfade=async()=>{
