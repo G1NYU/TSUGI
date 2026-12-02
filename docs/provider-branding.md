@@ -1,0 +1,31 @@
+# R3a — Genuine provider and integration identity
+
+Requested by maintainer on 2026-12-02. Scope: application-wide, preserving TSUGI's existing visual identity and approved layouts. No source/asset changes or selector redesign are included in this documentation checkpoint.
+
+## Source audit at 5e934928
+
+- `packages/web/src/components/brand-icons.tsx` contains existing attributed TMDB, MAL, IMDb, Trakt and other rating/source marks. Reuse verified marks instead of duplicating paths.
+- `packages/web/src/components/shell/watch-setup-gate.tsx`: TMDB setup currently uses generic FiDatabase; Stremio/Nuvio/AIOStreams import choices are text-only native select options. Preserve native keyboard operation and provider state; consider displaying the selected provider mark beside the select rather than injecting markup into option elements.
+- `packages/web/src/components/shell/simkl-settings.tsx`, `refract-settings.tsx`, `mdblist-settings.tsx` and `discord-presence-settings.tsx`: text-only service headings. Add verified provider marks within existing heading geometry; do not change auth or account state.
+- `packages/web/src/components/shell/watch-title-context.tsx`: existing availability provider images are derived from supplied provider metadata; preserve this behavior and JustWatch/TMDB attribution.
+- `packages/web/src/components/brand-logo.tsx` is server-configurable branding, not a provider registry. Do not repurpose it or replace the TSUGI native launcher/wordmark.
+- `packages/desktop/THIRD-PARTY.md` records the existing runtime manifest-logo safety policy. Retain the restricted public HTTPS origins, credential separation and neutral addon fallback.
+
+## Asset provenance leads (not blanket permission to redistribute)
+
+- [Official Stremio branding repository](https://github.com/Stremio/stremio-brand).
+- [Official Nuvio Desktop app-store manifest](https://github.com/NuvioMedia/NuvioDesktop/blob/Dev/store.json), which identifies a tagged NuvioMobile app icon. Check rights and pin the selected revision.
+- [Upstream AIOStreams preset](https://github.com/Viren070/AIOStreams/blob/main/packages/core/src/presets/aiostreams.ts) identifies its own logo; the TSUGI tree already has `packages/frontend/public/assets/logo.png`. Verify exact upstream match, reuse rights and standalone bundling before using it.
+- [Discord brand guidelines](https://discord.com/branding) describe approved variants and restrictions.
+- [TMDB attribution requirements](https://developer.themoviedb.org/docs/faq); use the existing attributed component and keep required notice.
+- SIMKL, Refract, MDBList and remaining Music/Reader/Vault providers: source/rights inspection outstanding. Do not fabricate marks or assume that public visibility grants redistribution rights.
+
+## Acceptance
+
+1. Inventory actual supported providers and all user-facing identity surfaces, including onboarding, settings, provider-specific context menu entries, Music, Reader and Vault; check for existing valid marks before adding assets.
+2. Use a single shared provider identity component/registry where appropriate with stable IDs, accessible adjacent names, correctly scaled unmodified marks and no broken-image layout shift. Distinguish provider identity from ordinary action glyphs and TSUGI's logo. Use a text-only fallback if no verified usable mark exists. Preserve custom addon-logo handling.
+3. Record source URLs, pinned revision, license/trademark constraints and required attribution in third-party documentation. Bundle approved static assets locally; no dependencies, arbitrary URL fetching or asset-only credential disclosure.
+4. Verify desktop and narrow states, light/dark palettes, keyboard/focus, disconnected/connected/error states, missing-logo fallback, no extra clipping or reflow, standalone build asset resolution and native Windows packaging. Capture matched rendered previews. Keep R4's Stremio formatter contract and explicit design approval gate.
+5. Current status: audit initiated, implementation and integrated validation pending. No claim that all providers have official marks available or that any new logo has shipped. Continue R2b, R3 shared context menus and R3a before R5. Keep in-flight installer and public release independent.
+
+Unslop: Damir Sokolovsky (@heydamir), CC BY 4.0; use the existing TSUGI visual system and keep brand marks distinct from interface glyphs.
