@@ -1,4 +1,6 @@
 mod pip;
+#[cfg(windows)]
+mod floating_music;
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -287,6 +289,8 @@ pub fn run(app: App) {
         tx
     });
     let ebook_web = web.clone();
+    #[cfg(windows)]
+    let floating_web = web.clone().filter(|_| backup_root.is_some());
     let mut context = WebContext::new(Some(data_dir.join(platform::WEB_DATA_DIR)));
     let builder = WebViewBuilder::new_with_web_context(&mut context)
         .with_bounds(page_bounds(size))
@@ -555,6 +559,7 @@ pub fn run(app: App) {
                 if let PageLoadEvent::Started = event {
                     inbox.borrow_mut().page_loading();
                     let _ = proxy.send_event(UserEvent::Pip(Some(false)));
+                    let _ = proxy.send_event(UserEvent::MusicFloating(false));
                     // A new page never owns the video the last one started.
                     if let Some(p) = player.borrow().as_ref() {
                         p.stop();
@@ -593,7 +598,11 @@ pub fn run(app: App) {
     let mut save_at: Option<Instant> = None;
     #[cfg(target_os = "macos")]
     let mut exit_at: Option<Instant> = None;
-    event_loop.run(move |event, _, flow| {
+    #[cfg(windows)]
+    let mut floating: Option<floating_music::FloatingMusic> = None;
+    #[cfg(windows)]
+    let mut floating_generation = 0u64;
+    event_loop.run(move |event, _target, flow| {
         if save_at.is_some_and(|at| Instant::now() >= at) {
             save_at = None;
             match &pip {
@@ -615,6 +624,65 @@ pub fn run(app: App) {
             let _ = webview.evaluate_script(&receive_script(&message));
         };
         match event {
+            #[cfg(windows)]
+            Event::WindowEvent { window_id, event, .. } if window_id != window.id() => {
+                if floating.as_ref().is_some_and(|view| view.window.id() == window_id) {
+                    match event {
+                        WindowEvent::CloseRequested => {
+                            floating.take();
+                            emit(Outbound::MusicFloating { value: false });
+                            let _ = webview.focus();
+                        }
+                        WindowEvent::Resized(size) => {
+                            if let Some(view) = &floating { view.resize(size); }
+                        }
+                        WindowEvent::Focused(true) => {
+                            if let Some(view) = &floating { view.focus(); }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            #[cfg(windows)]
+            Event::UserEvent(UserEvent::MusicFloating(on)) => {
+                if on {
+                    if let Some(view) = &floating { view.focus(); }
+                    else if let Some(root) = &floating_web {
+                        floating_generation = floating_generation.wrapping_add(1);
+                        match floating_music::FloatingMusic::open(_target, proxy.clone(), root.clone(), floating_generation) {
+                            Ok(view) => floating = Some(view),
+                            Err(error) => log::warn!("floating music window: {error}"),
+                        }
+                    }
+                } else if floating.take().is_some() {
+                    let _ = webview.focus();
+                }
+                emit(Outbound::MusicFloating { value: floating.is_some() });
+            }
+            #[cfg(windows)]
+            Event::UserEvent(UserEvent::MusicFloatingState(snapshot)) => {
+                if let Some(view) = &mut floating { view.publish(snapshot); }
+            }
+            #[cfg(windows)]
+            Event::UserEvent(UserEvent::MusicFloatingInput(generation, request)) => {
+                if let Some(view) = floating.as_mut().filter(|view| view.generation == generation) {
+                    use bridge::MusicFloatingRequest::*;
+                    match request {
+                        Ready => view.ready(),
+                        Pin { value } => view.pin(value),
+                        Control { epoch, command } => {
+                            if view.accepts(epoch, &command) {
+                                emit(Outbound::MusicFloatingCommand { epoch, command });
+                            }
+                        }
+                        Close => {
+                            floating.take();
+                            emit(Outbound::MusicFloating { value: false });
+                            let _ = webview.focus();
+                        }
+                    }
+                }
+            }
             Event::WindowEvent {
                 event: WindowEvent::Resized(size),
                 ..
@@ -664,6 +732,8 @@ pub fn run(app: App) {
                 if exit_at.is_some() {
                     return;
                 }
+                #[cfg(windows)]
+                floating.take();
                 log::info!("closing");
                 match &pip {
                     Some(small) => small.record(&window, &mut placement),
