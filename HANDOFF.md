@@ -1,3 +1,10 @@
+## 2026-12-02 — V2 shared Search and selection follow-up
+
+- Maintainer requests Music's active sidebar highlight match the other hubs. Removed the Music-only filled active destination background and nested collection selection fills; reuse shared accent ink, selected weight and inherited icon colour. Keep Search's dedicated background, the bottom media switcher's existing indicator, artwork projection, playlist covers and the approved content layout. No new theme or wordmark change. Unslop by Damir Sokolovsky (@heydamir), CC BY 4.0.
+- Isolated Chromium DOM fixtures using the affected CSS passed 48 Search cases (eight viewports, three areas, both overflowing and nonoverflowing rails) and 30 selection cases (direct/nested destinations, wide/compact windows, unchanged Search and switcher surfaces). Not a full application or physical Windows render.
+- Integrated shared-layout browser regression no longer permits a special Music-only selected-row fill. Exercises Library and Songs navigation, accent colour, selected weight, icon inheritance and transparent backgrounds. Full branch CI and actual application screenshots are pending; no deployment or publication requested by this checkpoint.
+- V1/V2 source candidate prepared, not advanced onto the development branch. Next: approve exact candidate for push; validate integrated browser and Windows gates. V3 mascot concepts remain interactive preview only; implement activity-bound animation after visual selection. Existing release remains unchanged.
+
 ## 2026-12-02 — V1/V2 motion and shared Search candidate
 
 - Maintainer prioritizes **V1** Music dot matrix patterns, **V2** shared sidebar Search geometry, **V3** animated cat concepts for Music and Reader. Preserve the accepted TSUGI branding and layout; no global pixel theme or redesign. New modes remain optional; existing choices retained.
