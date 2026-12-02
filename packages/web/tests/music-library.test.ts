@@ -183,6 +183,18 @@ describe('flat playlist migration',()=>{
       expect(JSON.stringify(result)).not.toContain('discard');
     }
   });
+  it('normalizes escaped artist names in tab CSV and converted JSON for provider matching',()=>{
+    const artist='A\\, B';
+    const csv='Track URI\tTrack Name\tArtist Name(s)\n'+uri+'\tSong\t'+artist+'\n';
+    for(const [filename,body] of [['mix.csv',csv],['converted.json',JSON.stringify([{'Track URI':uri,'Track Name':'Song','Artist Name(s)':artist}])]]){
+      const result=importMusicPlaylists(filename,body);
+      expect(result.skipped).toBe(0);
+      const track=result.playlists[0].tracks[0];
+      expect(track.artist).toBe('A, B');
+      expect(track.id).toBe(uri);
+      expect(findImportedTrackMatch(track,[{id:'provider-track',title:'Song',artist:'A, B'}])?.id).toBe('provider-track');
+    }
+  });
   it('preserves metadata-only tracks without assigning fake Spotify IDs',()=>{
     const result=importMusicPlaylists('list.csv','Title;Artist;Album\nSecond;Singer;Album\nFirst;Singer;Album\nSecond;Singer;Album');
     const list=result.playlists[0];
