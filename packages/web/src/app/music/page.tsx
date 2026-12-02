@@ -45,7 +45,7 @@ import {
   setBrowserEqualizer, nativeDspMode, type AudioProfile, type BrowserAudioGraph,
 } from '@/lib/music/audio-profiles';
 import {
-  findLocalPlaylistMatch, findImportedTrackMatch, spotifyTrackUrl,
+  findLocalPlaylistMatch, findImportedTrackMatch, isTransferredTrack,
   readMusicLibrary, saveMusicLibrary, saveMusicCollection, saveMusicTracks, sameMusicCollection, isSavedMusicTrack,
   savedTrack, type SavedMusicTrack,
 } from '@/lib/music/library';
@@ -960,15 +960,15 @@ export function MusicPage({
   }
   function queueSavedTrack(track:SavedMusicTrack,mode:QueueMode) {
     if(track.sourceId&&track.sourceId!==LOCAL_SOURCE){queueMusic(track.sourceId,[track],mode);return;}
-    const local=localTracks.find(item=>item.id===track.id)||(spotifyTrackUrl(track)?findLocalPlaylistMatch(track,localTracks):null);
+    const local=localTracks.find(item=>item.id===track.id)||(isTransferredTrack(track)?findLocalPlaylistMatch(track,localTracks):null);
     if(local){queueMusic(LOCAL_SOURCE,[local],mode);return;}
-    if(spotifyTrackUrl(track)&&activeSource){void matchSpotifyTracks([track],mode);return;}
+    if(isTransferredTrack(track)&&activeSource){void matchTransferredTracks([track],mode);return;}
     toast.error(t`Find a playable match for this track before adding it to the queue.`);
   }
 
-  async function matchSpotifyTracks(entries:SavedMusicTrack[],mode:QueueMode|'play'){
+  async function matchTransferredTracks(entries:SavedMusicTrack[],mode:QueueMode|'play'){
     const source=activeSource;
-    if(!source||!playbackAllowedRef.current){setLibraryError(t`Connect a music source to match this Spotify playlist.`);return;}
+    if(!source||!playbackAllowedRef.current){setLibraryError(t`Connect a music source to match this imported playlist.`);return;}
     const {controller,request}=beginSearch();
     const playback=playbackRequest.current;
     const valid=()=>request===generation.current&&!controller.signal.aborted&&playbackAllowedRef.current&&playback===playbackRequest.current;
@@ -1000,7 +1000,7 @@ export function MusicPage({
       else{queueMusic(source.id,results,mode);}
       if(missing)toast.info(t`${missing} tracks could not be matched and were not queued.`);
     }catch{
-      if(valid())setLibraryError(t`Could not match this Spotify playlist. No tracks were queued. Try again later.`);
+      if(valid())setLibraryError(t`Could not match this imported playlist. No tracks were queued. Try again later.`);
     }finally{
       if(searchAbort.current===controller){searchAbort.current=null;setImportMatchProgress(null);}
       else if(request===generation.current)setImportMatchProgress(null);
@@ -1475,7 +1475,7 @@ export function MusicPage({
         {tab === 'library' && (
           <>
             {libraryError && <p role="alert" className="mb-6 text-sm text-amber-200">{libraryError}</p>}
-            {importMatchProgress&&<div className="tsugi-collection-actions"><span role="status"><Trans>Matching Spotify tracks: {importMatchDone} / {importMatchTotal}</Trans></span><button type="button" className="tsugi-read-action" onClick={cancelSearch}><Trans>Cancel</Trans></button></div>}
+            {importMatchProgress&&<div className="tsugi-collection-actions"><span role="status"><Trans>Matching imported tracks: {importMatchDone} / {importMatchTotal}</Trans></span><button type="button" className="tsugi-read-action" onClick={cancelSearch}><Trans>Cancel</Trans></button></div>}
             <MusicLibrary playlists={playlists} onChange={persistLibrary} recent={recent} localRequest={localLibraryRequest}
               view={libraryView} onViewChange={setLibraryView}
               sources={connections.map(source=>({id:source.id,name:source.manifest.name}))}
@@ -1485,7 +1485,7 @@ export function MusicPage({
                 if(source&&entries.every(entry=>entry.sourceId===source.id)){playCollection(source,entries,0);return;}
                 const local=entries.flatMap(entry=>{const item=localTracks.find(track=>track.id===entry.id);return item?[item]:[];});
                 if(local.length===entries.length&&local.length){setQueue(queueTracks(LOCAL_SOURCE,local));void playLocalTrack(local[0],0,true);return;}
-                if(entries.length&&entries.every(entry=>!!spotifyTrackUrl(entry))){void matchSpotifyTracks(entries,'play');return;}
+                if(entries.length&&entries.every(isTransferredTrack)){void matchTransferredTracks(entries,'play');return;}
                 setLibraryError(t`Play all requires tracks from the same connected source or local files. Filter by source first.`);
               }}
               activeTrackId={playing?.id} activeSourceId={playingSourceId} onPlayRecent={(entry) => {

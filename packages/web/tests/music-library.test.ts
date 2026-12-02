@@ -3,7 +3,7 @@ import {
   createMusicPlaylist, addToMusicPlaylist, importMusicPlaylist,
   exportMusicPlaylist, saveMusicLibrary, readMusicLibrary, savedTrack,
   findLocalPlaylistMatch, saveMusicCollection, saveMusicTracks, sameMusicCollection,
-  importMusicPlaylists, importSpotifyPlaylists, spotifyTrackUrl, findImportedTrackMatch,
+  importMusicPlaylists, importSpotifyPlaylists, spotifyTrackUrl, findImportedTrackMatch, isTransferredTrack,
 } from '../src/lib/music/library';
 
 import {
@@ -159,5 +159,50 @@ describe('Spotify account-data playlist transfer',()=>{
     expect(findImportedTrackMatch(saved,[wrong,match])).toBe(match);
     expect(findImportedTrackMatch(saved,[wrong])).toBeNull();
     expect(findImportedTrackMatch({...saved,isrc:'ABC123'},[{...wrong,isrc:'ABC123'}])?.id).toBe('wrong');
+  });
+});
+
+describe('flat playlist migration',()=>{
+  const uri='spotify:track:0123456789ABCDEFGHIJKL';
+  const url='https://open.spotify.com/track/0123456789ABCDEFGHIJKL?si=discard';
+  const row={'Track URI':uri,'Track Name':'Say "Hi", then leave','Artist Name(s)':'A, B','Album Name':'Album','Track Duration (ms)':'210000',ISRC:'USABC1234567','Track Preview URL':'https://private.example/token'};
+  it('imports real export columns, quoted multiline CSV and BOM while preserving duplicates',()=>{
+    const csv='\uFEFF"Track URI","Track Name","Artist Name(s)","Album Name","Track Duration (ms)","ISRC","Track Preview URL"\r\n'+
+      `"${uri}","Say ""Hi"",\nthen leave","A, B","Album","210000","USABC1234567","https://private.example/token"\r\n`;
+    const result=importMusicPlaylists('Mixtape.csv',csv+csv.slice(csv.indexOf('\r\n')+2));
+    expect(result.playlists[0].name).toBe('Mixtape');
+    expect(result.playlists[0].tracks.map(track=>track.title)).toEqual(['Say "Hi",\nthen leave','Say "Hi",\nthen leave']);
+    expect(result.playlists[0].tracks[0]).toMatchObject({id:uri,artist:'A, B',album:'Album',duration:210,isrc:'USABC1234567'});
+    expect(JSON.stringify(result)).not.toContain('private.example');
+  });
+  it('accepts flat JSON arrays and converter wrappers; canonicalizes Spotify links',()=>{
+    for(const input of [[row],{tracks:[row]},{data:[{...row,'Track URI':url}]}]){
+      const result=importMusicPlaylists('converted.json',JSON.stringify(input));
+      expect(result.playlists[0].tracks[0].id).toBe(uri);
+      expect(result.spotify).toBe(true);
+      expect(JSON.stringify(result)).not.toContain('discard');
+    }
+  });
+  it('preserves metadata-only tracks without assigning fake Spotify IDs',()=>{
+    const result=importMusicPlaylists('list.csv','Title;Artist;Album\nSecond;Singer;Album\nFirst;Singer;Album\nSecond;Singer;Album');
+    const list=result.playlists[0];
+    expect(result.spotify).toBe(false);
+    expect(result.transfer).toBe(true);
+    expect(list.tracks.map(track=>track.title)).toEqual(['Second','First','Second']);
+    expect(list.tracks.every(isTransferredTrack)).toBe(true);
+    expect(list.tracks.every(track=>spotifyTrackUrl(track)===null&&!track.sourceId)).toBe(true);
+    expect(saveMusicLibrary([list])).toBe(true);
+    expect(readMusicLibrary()[0].tracks.every(isTransferredTrack)).toBe(true);
+    expect(findImportedTrackMatch(list.tracks[0],[{id:'actual-provider-id',title:'Second',artist:'Singer'}])?.id).toBe('actual-provider-id');
+  });
+  it('skips unsupported rows, rejects malformed, unrelated or oversized inputs',()=>{
+    const result=importMusicPlaylists('list.json',JSON.stringify([row,{...row,'Track URI':'spotify:episode:0123456789ABCDEFGHIJKL'},{...row,'Track URI':'https://evil.example/track/0123456789ABCDEFGHIJKL'},{...row,'Artist Name(s)':''}]));
+    expect(result.skipped).toBe(3);
+    expect(result.playlists[0].tracks).toHaveLength(1);
+    expect(()=>importMusicPlaylists('bad.csv','Title,Artist\n"Unclosed,Artist')).toThrow();
+    expect(()=>importMusicPlaylists('history.json',JSON.stringify([{trackName:'Song',artistName:'Artist',msPlayed:123}]))).toThrow();
+    expect(()=>importMusicPlaylists('huge.json',JSON.stringify(Array(1001).fill(row)))).toThrow();
+    expect(()=>importMusicPlaylists('unrelated.json',JSON.stringify([{name:'Unknown'}]))).toThrow();
+    expect(()=>importMusicPlaylists('bad.json',JSON.stringify({format:'other',tracks:[row]}))).toThrow();
   });
 });

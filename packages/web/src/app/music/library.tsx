@@ -13,7 +13,7 @@ import { QueueTrackMenu, QueueTrackContext } from './queue-track-menu';
 import type { MusicPlaylist, SavedMusicTrack } from '@/lib/music/library';
 import type { useRememberedMusicFolder } from './use-remembered-folder';
 import {
-  createMusicPlaylist, exportMusicPlaylist, importMusicPlaylists, spotifyTrackUrl,
+  createMusicPlaylist, exportMusicPlaylist, importMusicPlaylists, spotifyTrackUrl, isTransferredTrack,
 } from '@/lib/music/library';
 
 export function MusicLibrary({
@@ -90,7 +90,7 @@ export function MusicLibrary({
   const isLocalTrack = (track: SavedMusicTrack) => (!track.sourceId || track.sourceId === LOCAL_QUEUE_SOURCE) && allLocal.some(local => local.id === track.id);
   const isActiveTrack = (track: SavedMusicTrack) => !!activeSourceId && activeTrackId === track.id &&
     activeSourceId === (track.sourceId || (isLocalTrack(track) ? LOCAL_QUEUE_SOURCE : undefined));
-  const sourceName=(track:SavedMusicTrack)=>isLocalTrack(track)?t`Local`:spotifyTrackUrl(track)?t`Spotify import`:sources.find(source=>source.id===track.sourceId)?.name||t`Unknown source`;
+  const sourceName=(track:SavedMusicTrack)=>isLocalTrack(track)?t`Local`:spotifyTrackUrl(track)?t`Spotify import`:isTransferredTrack(track)?t`Playlist import`:sources.find(source=>source.id===track.sourceId)?.name||t`Unknown source`;
   const matches = (track: SavedMusicTrack) => (sourceFilter==='all'||(sourceFilter==='local'?isLocalTrack(track):sourceFilter===track.sourceId))&&[track.title, track.artist, track.album].join(' ').toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase());
   const ordered = <T extends SavedMusicTrack,>(tracks: T[]) => {
     const result = tracks.filter(matches);
@@ -129,13 +129,14 @@ export function MusicLibrary({
     }
     setBusy(true);
     setError('');
+    setNotice('');
     try {
       const result = importMusicPlaylists(file.name, await file.text(), t`Unknown artist`);
       const latest=latestLibrary.current;
       if (!latest.onChange([...latest.playlists,...result.playlists])) return;
       choose(result.playlists[0].id);
       const count=result.playlists.length, skipped=result.skipped;
-      setNotice(result.spotify?t`Imported ${count} Spotify playlists. Skipped ${skipped} unsupported entries. Tracks are matched against your music sources when played.`:t`Playlist imported. Unmatched tracks will be searched in the active music source when played.`);
+      setNotice(result.spotify?t`Imported ${count} Spotify playlists. Skipped ${skipped} unsupported entries. Tracks are matched against your music sources when played.`:result.transfer?t`Playlist imported. Skipped ${skipped} unsupported entries. Tracks are matched against your music sources when played.`:t`Playlist imported. Unmatched tracks will be searched in the active music source when played.`);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t`Could not import playlist.`);
     } finally {
@@ -212,9 +213,9 @@ export function MusicLibrary({
         <button type="button" className="tsugi-read-action" onClick={()=>inputRef.current?.click()} disabled={busy}><FiFilePlus aria-hidden/><Trans>Import playlist</Trans></button>
       </div>
       <input ref={localInputRef} type="file" multiple accept="audio/*,.mp3,.m4a,.flac,.wav,.ogg" aria-label={t`Open local audio`} className="sr-only" onChange={event=>{const files=Array.from(event.target.files??[]);event.target.value='';onImportLocal(files);}}/>
-      <input ref={inputRef} type="file" className="sr-only" accept=".json,.m3u,.m3u8,application/json,audio/x-mpegurl" aria-label={t`Import playlist`} onChange={event=>void importFile(event)}/>
+      <input ref={inputRef} type="file" className="sr-only" accept=".json,.csv,.m3u,.m3u8,application/json,text/csv,audio/x-mpegurl" aria-label={t`Import playlist`} onChange={event=>void importFile(event)}/>
     </header>
-    <p className="text-xs text-[--tsugi-muted]"><Trans>Import TSUGI JSON, M3U or Spotify Playlist JSON from your account-data export. Music metadata only.</Trans></p>
+    <p className="text-xs text-[--tsugi-muted]"><Trans>Import TSUGI JSON, M3U, Spotify Playlist JSON or playlist CSV and converted JSON. Music metadata only.</Trans></p>
     {error&&<p role="alert" className="text-sm text-amber-200">{error}</p>}{notice&&<p role="status" className="text-sm text-[--tsugi-muted]">{notice}</p>}
     <nav className="oto-library-tabs" aria-label={t`Music collection`}>{navItems.map(item=><button type="button" key={item.id} aria-current={selected===item.id?'page':undefined} onClick={()=>choose(item.id)}><item.icon aria-hidden/><span>{item.label}</span>{item.count!==undefined&&<small>{item.count}</small>}</button>)}</nav>
     <div className="tsugi-library-shell">

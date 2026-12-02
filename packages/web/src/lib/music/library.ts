@@ -1,5 +1,6 @@
 import { storage } from '../storage';
 import type { EclipseTrack } from './eclipse';
+import { readPlaylistCsv, readPlaylistRows } from './playlist-transfer';
 
 /** User-owned metadata. Never store resolved audio URLs, local paths or bearer-token addon URLs. */
 export type SavedMusicTrack = Pick<EclipseTrack, 'id' | 'title' | 'artist' | 'album' | 'artworkURL' | 'duration' | 'recordingType' | 'isrc'> & {
@@ -193,7 +194,7 @@ export function importMusicPlaylist(
 
 /** Personal Spotify playlist exports contain multiple ordered collections.
  * Only music metadata and a validated track identity are retained. */
-export type PlaylistImport = { playlists: MusicPlaylist[]; skipped: number; spotify: boolean };
+export type PlaylistImport = { playlists: MusicPlaylist[]; skipped: number; spotify: boolean; transfer?: boolean };
 const SPOTIFY_TRACK = /^spotify:track:([a-zA-Z0-9]{22})$/;
 const objectRecord = (value:unknown): Record<string,unknown>|null =>
   value && typeof value==='object' && !Array.isArray(value) ? value as Record<string,unknown> : null;
@@ -201,6 +202,11 @@ const objectRecord = (value:unknown): Record<string,unknown>|null =>
 export function spotifyTrackUrl(track: SavedMusicTrack): string | null {
   const match=SPOTIFY_TRACK.exec(track.id);
   return match && !track.sourceId ? 'https://open.spotify.com/track/'+match[1] : null;
+}
+
+/** Transferred recordings are metadata-only, never provider playback identifiers. */
+export function isTransferredTrack(track: SavedMusicTrack): boolean {
+  return !track.sourceId && (SPOTIFY_TRACK.test(track.id) || /^imported-track:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(track.id));
 }
 
 export function importSpotifyPlaylists(value: unknown): PlaylistImport {
@@ -230,12 +236,26 @@ export function importSpotifyPlaylists(value: unknown): PlaylistImport {
   return {playlists,skipped,spotify:true};
 }
 
+function importTransferredPlaylist(filename: string, value: unknown): PlaylistImport {
+  const name=clean(objectRecord(value)?.name,80) || clean(filename.replace(/\.(json|csv)$/i,''),80);
+  if(!name) throw new Error('Invalid playlist filename.');
+  const result=readPlaylistRows(value,MAX_TRACKS);
+  const tracks=result.tracks.map(track=>savedTrack({ ...track, id:track.id || 'imported-track:'+crypto.randomUUID() }));
+  return {playlists:[{...createMusicPlaylist(name),tracks}],skipped:result.skipped,
+    spotify:tracks.every(track=>!!spotifyTrackUrl(track)),transfer:true};
+}
+
 export function importMusicPlaylists(filename: string,text:string,unknownArtist='—'):PlaylistImport {
   if(text.length>10*1024*1024) throw new Error('Playlist files must be smaller than 10 MB.');
+  if(/\.csv$/i.test(filename))return importTransferredPlaylist(filename,readPlaylistCsv(text,MAX_TRACKS));
   if(/\.json$/i.test(filename)){
+    text=text.replace(/^\uFEFF/,'');
     let source:unknown;
-    try{source=JSON.parse(text.replace(/^\uFEFF/,''));}catch{throw new Error('Invalid playlist JSON.');}
-    if(Array.isArray(objectRecord(source)?.playlists))return importSpotifyPlaylists(source);
+    try{source=JSON.parse(text);}catch{throw new Error('Invalid playlist JSON.');}
+    const data=objectRecord(source);
+    if(Array.isArray(data?.playlists))return importSpotifyPlaylists(source);
+    if(Array.isArray(source)||(!data?.format&&(Array.isArray(data?.tracks)||Array.isArray(data?.data))))
+      return importTransferredPlaylist(filename,source);
   }
   return {playlists:[importMusicPlaylist(filename,text,unknownArtist)],skipped:0,spotify:false};
 }

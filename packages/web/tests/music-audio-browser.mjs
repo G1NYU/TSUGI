@@ -470,6 +470,22 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     },importedRequest);
     assert.equal(await music.locator('.tsugi-mini-title').textContent(),'Direct audio fixture');
     console.log('PASS: Spotify export import, ordered provider matching, epoch-gated taskbar playback controls and next track.');
+    const transferInput=spotifyLibrary.locator('input[aria-label="Import playlist"]');
+    await transferInput.setInputFiles({name:'Mixtape.csv',mimeType:'text/csv',buffer:Buffer.from('Track URI,Track Name,Artist Name(s)\nspotify:track:0123456789ABCDEFGHIJKL,CORS audio fixture,Tsugi\n,Direct audio fixture,Tsugi\nspotify:episode:0123456789ABCDEFGHIJKL,Podcast,Tsugi')});
+    await spotifyLibrary.getByText('Playlist imported. Skipped 1 unsupported entries.',{exact:false}).waitFor();
+    assert.deepEqual(await spotifyLibrary.locator('.tsugi-collection-row .tsugi-collection-title strong').allTextContents(),['CORS audio fixture','Direct audio fixture']);
+    assert.equal(await spotifyLibrary.getByRole('link',{name:'Open original track on Spotify'}).count(),1);
+    const previousTransferRequest=await audio.getAttribute('data-audio-request');
+    await spotifyLibrary.getByRole('button',{name:'Play all',exact:true}).click();
+    await page.waitForFunction(previous=>{
+      const media=document.querySelector('[data-ui="tsugi-audio-engine"]');
+      return media&&media.dataset.audioRequest!==previous&&!media.paused&&media.currentTime>.1&&window.__readerFixture.taskbarState?.next;
+    },previousTransferRequest);
+    assert.equal(await music.locator('.tsugi-mini-title').textContent(),'CORS audio fixture');
+    await transferInput.setInputFiles({name:'Converted.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify([{ 'Track URI':'spotify:track:0123456789ABCDEFGHIJKL','Track Name':'CORS audio fixture','Artist Name(s)':'Tsugi' }]))});
+    await spotifyLibrary.getByText('Imported 1 Spotify playlists. Skipped 0 unsupported entries.',{exact:false}).waitFor();
+    assert.deepEqual(await spotifyLibrary.locator('.tsugi-collection-row .tsugi-collection-title strong').allTextContents(),['CORS audio fixture']);
+    console.log('PASS: playlist CSV and converted JSON import, metadata-only source matching and skipped entries.');
     // Exercise a different-artist radio result not present in the search
     // list. Metadata identifies it; only the addon owns the audio and ID.
     await music.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Search',exact:true}).click();
