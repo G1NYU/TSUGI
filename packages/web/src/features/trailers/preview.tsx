@@ -116,9 +116,14 @@ export function useTrailersAllowed(spot: TrailerSpot): boolean {
   return useTrailerAutoplayAvailable(on);
 }
 
+/** Manual playback can be framed even when automatic motion is disabled. */
+export function trailerCanFrame(): boolean {
+  return probe().framed;
+}
+
 export function useTrailerAutoplayAvailable(enabled = true): boolean {
   const still = useReducedMotion();
-  return enabled && !still && !saveData() && probe().framed;
+  return enabled && !still && !saveData() && trailerCanFrame();
 }
 
 /** Whether trailers may start by themselves in `spot` here and now. */
@@ -290,6 +295,8 @@ export interface TrailerPreviewProps {
   over?: boolean;
   /** Over the whole window with the player's controls, with sound. */
   full?: boolean;
+  /** A user-initiated inline trailer may have sound; autoplay stays muted. */
+  muted?: boolean;
   /** Fades out at its bottom and start into a background taken from artwork. */
   soft?: boolean;
   /** Whether the picture shows, so what covers it can fade. */
@@ -330,7 +337,7 @@ function TrailerPlaybackPreview(props: TrailerPreviewProps & {
   const trailer = trailers[at];
   const playback = useTrailerPlayback(trailer?.url);
   const [sound] = useSetting(settings.interface.trailerSound);
-  const muted = !full && (standalone || !sound);
+  const muted = props.muted ?? (!full && (standalone || !sound));
   const ended = useLatest(props.onEnded);
   useOnlyOne(() => ended.current('stopped'));
   const box = useSpotBox(spot, () => !full && ended.current('stopped'));
@@ -524,7 +531,8 @@ function PlayedPreview({
   );
   useVideoHole(host && shown && !full && !over ? hole : null, radius, soft);
   usePlayerPage(full);
-  React.useEffect(() => {
+  // Hide the browsing layer before the native full-window frame can appear.
+  React.useLayoutEffect(() => {
     if (!full) return;
     covering.set(true);
     return () => covering.set(false);

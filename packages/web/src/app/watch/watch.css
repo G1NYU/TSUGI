@@ -252,3 +252,10 @@
 /* Anime Overview already extends the artwork to the actual window edge.
  * Do not cover it with the generic title-strip exception added later. */
 :root[data-host='desktop'] .tsugi-direct-watch:has(>div:not([hidden])>.tsugi-watch-hub[data-watch-pane='anime']>.tsugi-watch-content:not([hidden])>.tsugi-anime-hub[data-anime-overview]:not([hidden])) .tsugi-workspace-titlebar{display:none}
+
+/* A full native trailer is portaled to body. Keep its owning Watch title
+ * mounted (and its scroll position intact), but never paint the browse UI
+ * over the video. This applies only while a full trailer owns the player. */
+:root[data-host='desktop'] .tsugi-direct-watch[data-trailer-cover]{background:transparent!important;border-block-start-color:transparent;}
+.tsugi-direct-watch[data-trailer-cover]>[data-ui='watch-browse-layer']{opacity:0;pointer-events:none;}
+.tsugi-direct-watch[data-trailer-cover]::after{display:none!important;}

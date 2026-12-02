@@ -1,7 +1,7 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { KnownTrailerPreview, useTrailerAutoplayAvailable, useTrailerContextReady } from '@/features/trailers/preview';
+import { KnownTrailerPreview, trailerCanFrame, useTrailerAutoplayAvailable, useTrailerContextReady } from '@/features/trailers/preview';
 import type { TmdbTrailer } from '@/lib/hosts/shell/stremio';
 import type { BaseItemDto } from '@/lib/jellyfin/types';
 import { currentHost } from '@/lib/hosts';
@@ -22,9 +22,15 @@ export function WatchTitleTrailer({title,itemId,trailers,active,automatic,manual
   const [attempted,setAttempted]=React.useState(false);
   const [playing,setPlaying]=React.useState(false);
   const [shown,setShown]=React.useState(false);
+  const [manualMode,setManualMode]=React.useState<'inline'|'full'|null>(null);
   const everShown=React.useRef(false);
   const item=React.useMemo<BaseItemDto>(()=>({Id:'tsugi-watch-trailer:'+itemId,Name:title,Type:'Movie'}),[itemId,title]);
   const entries=React.useMemo(()=>trailers.map(row=>({name:row.name??t`Trailer`,url:'https://www.youtube.com/watch?v='+row.id})),[trailers]);
+
+  const fitsViewport=(node:HTMLElement)=>{
+    const rect=node.getBoundingClientRect();
+    return !node.closest('[hidden],[inert]')&&rect.width>=320&&rect.left>=0&&rect.right<=innerWidth&&rect.top>=0&&rect.bottom<=innerHeight;
+  };
 
   // The native frame is drawn over the page. Allocate only the vacant side
   // of the cinematic hero, so the synopsis and all actions remain clickable.
@@ -36,7 +42,7 @@ export function WatchTitleTrailer({title,itemId,trailers,active,automatic,manual
       const h=hero.getBoundingClientRect(),c=copy.getBoundingClientRect();
       const rtl=getComputedStyle(hero).direction==='rtl';
       const free=rtl?c.left-h.left-48:h.right-c.right-48;
-      const next=Math.floor(Math.min(free,h.width*.54,(h.height-100)*16/9,900));
+      const next=Math.floor(Math.min(free,h.width*.54,(h.height-112)*16/9,900));
       setWidth(next>=320?next:0);
     };
     measure();
@@ -45,6 +51,18 @@ export function WatchTitleTrailer({title,itemId,trailers,active,automatic,manual
     return()=>observer.disconnect();
   },[slot]);
 
+  // Choose the mode once per explicit request. A resize/scroll ends a framed
+  // preview rather than silently promoting it over the whole window.
+  React.useLayoutEffect(()=>{
+    if(!manual){setManualMode(null);return;}
+    if(!slot||manualMode!==null)return;
+    const hero=slot.parentElement;
+    const copy=hero?.querySelector<HTMLElement>('.tsugi-watch-title-copy');
+    const r=slot.getBoundingClientRect(),h=hero?.getBoundingClientRect(),c=copy?.getBoundingClientRect();
+    const within=!!h&&!!c&&r.left>=h.left&&r.right<=h.right&&r.top>=h.top&&r.bottom<=h.bottom&&(r.left>=c.right||r.right<=c.left);
+    setManualMode(trailerCanFrame()&&fitsViewport(slot)&&within?'inline':'full');
+  },[manual,slot,manualMode,width]);
+
   const allowed=active&&ready&&canAuto&&hasResolver&&automatic&&!manual&&width>0;
   React.useEffect(()=>{
     if(!allowed||!slot||attempted)return;
@@ -52,8 +70,7 @@ export function WatchTitleTrailer({title,itemId,trailers,active,automatic,manual
     const reset=()=>{
       window.clearTimeout(timer);
       timer=window.setTimeout(()=>{
-        const rect=slot.getBoundingClientRect();
-        if(slot.closest('[hidden],[inert]')||rect.width<320||rect.left<0||rect.right>innerWidth||rect.top<0||rect.bottom>innerHeight||document.querySelector('[role="menu"][data-state="open"],[role="dialog"][aria-modal="true"]'))return;
+        if(!fitsViewport(slot)||document.querySelector('[role="menu"][data-state="open"],[role="dialog"][aria-modal="true"]'))return;
         setAttempted(true);setPlaying(true);
       },delay*1000);
     };
@@ -75,21 +92,36 @@ export function WatchTitleTrailer({title,itemId,trailers,active,automatic,manual
     if(!manual){everShown.current=false;setShown(false);return;}
     if(!active||!ready||!hasResolver){onManualClose(!hasResolver);return;}
     setAttempted(true);
-    const escape=(event:KeyboardEvent)=>{if(event.key==='Escape'&&!everShown.current){event.preventDefault();onManualClose();}};
-    window.addEventListener('keydown',escape);
-    return()=>window.removeEventListener('keydown',escape);
-  },[active,ready,hasResolver,manual,onManualClose]);
+    const escape=(event:KeyboardEvent)=>{
+      if(event.key==='Escape'&&(manualMode==='inline'||!everShown.current)){
+        event.preventDefault();event.stopPropagation();onManualClose();
+      }
+    };
+    window.addEventListener('keydown',escape,true);
+    return()=>window.removeEventListener('keydown',escape,true);
+  },[active,ready,hasResolver,manual,manualMode,onManualClose]);
+
+  const manualActive=!!slot&&active&&ready&&hasResolver&&manual&&manualMode!==null;
+  const autoActive=!!slot&&allowed&&playing;
+  const inlineManual=manualActive&&manualMode==='inline';
+  const stopManual=()=>onManualClose();
+  const expand=()=>{
+    everShown.current=false;setShown(false);setManualMode('full');
+  };
 
   return <>
     <div ref={setSlot} className="tsugi-watch-title-trailer-slot" data-ui="watch-title-trailer-slot" aria-hidden="true" style={{width}}/>
-    {slot&&active&&ready&&hasResolver&&manual&&<>
-      {!shown&&<div className="tsugi-watch-title-trailer-status" role="status">
-        <Trans>Opening trailer…</Trans><button type="button" className="tsugi-read-action" onClick={()=>onManualClose()}><Trans>Cancel</Trans></button>
-      </div>}
-      <KnownTrailerPreview key="manual" item={item} spot={slot} trailers={entries} full over
-        onShown={value=>{if(value)everShown.current=true;setShown(value);}}
-        onEnded={reason=>onManualClose(reason==='over'&&!everShown.current)} onExitFull={()=>onManualClose()}/>
-    </>}
-    {slot&&allowed&&playing&&<KnownTrailerPreview key="automatic" item={item} spot={slot} trailers={entries} over radius={8} onEnded={()=>setPlaying(false)}/>}
+    {(autoActive||inlineManual||(manualActive&&!shown))&&<div className="tsugi-watch-title-trailer-status" data-ui="watch-title-trailer-status" data-mode={manualActive?manualMode:'automatic'}>
+      <span role="status">{manualActive&&!shown?<Trans>Opening trailer…</Trans>:<Trans>Trailer</Trans>}</span>
+      {inlineManual&&shown&&<button type="button" className="tsugi-read-action tsugi-watch-title-secondary" onClick={expand}><Trans>Full player</Trans></button>}
+      <button type="button" className="tsugi-read-action tsugi-watch-title-secondary" onClick={manualActive?stopManual:()=>setPlaying(false)}>
+        {manualActive&&!shown?<Trans>Cancel</Trans>:<Trans>Stop trailer</Trans>}
+      </button>
+    </div>}
+    {slot&&manualActive&&<KnownTrailerPreview key={manualMode} item={item} spot={slot} trailers={entries}
+      full={manualMode==='full'} over radius={8} muted={false}
+      onShown={value=>{if(value)everShown.current=true;setShown(value);}}
+      onEnded={reason=>onManualClose(reason==='over'&&!everShown.current)} onExitFull={stopManual}/>}
+    {slot&&autoActive&&<KnownTrailerPreview key="automatic" item={item} spot={slot} trailers={entries} over radius={8} muted onEnded={()=>setPlaying(false)}/>}
   </>;
 }

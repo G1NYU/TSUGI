@@ -16,6 +16,7 @@ import { asksFirst, countPlayedOn, NextEpisodeCard, promptAt, StillWatching } fr
 import { useShowPicks, useShowTrackPicks, withShowPick } from '@/lib/playback/show-tracks';
 import { usePlayingAnimeFlag } from '@/lib/playback/upscaling';
 import { PlayerControls } from '@/features/player/controls';
+import { useTrailerCovers } from '@/features/trailers/preview';
 import { AddonVersionList } from '@/features/versions/addon-versions';
 import { choosePreferredVersion,readContinuityPreference } from '@/lib/hosts/shell/watch-version-preference';
 import { leaveFullscreen } from '@/lib/playback/fullscreen';
@@ -41,8 +42,9 @@ export function DirectWatchPage({openWelcome,openVideo,initialProfileId,initialP
   const [historyError,setHistoryError]=React.useState(false);
   const [returnedPlayback,setReturnedPlayback]=React.useState<WatchPlayback|null>(null);
   const playing=viewing?.playback;
-  return <main data-page="direct-watch" className="tsugi-direct-watch">
-    <div hidden={!!playing} inert={!!playing}>
+  const trailerCovers=useTrailerCovers();
+  return <main data-page="direct-watch" className="tsugi-direct-watch" data-trailer-cover={trailerCovers||undefined}>
+    <div data-ui="watch-browse-layer" hidden={!!playing} inert={!!playing||trailerCovers}>
       <header className="flex flex-wrap gap-3 justify-between"><button type="button" className="tsugi-read-action" onClick={openWelcome}><Trans id="All media">All media</Trans></button></header>
       {historyError&&<p role="alert"><Trans>Watch progress could not be confirmed saved. Check your history before resuming.</Trans></p>}
       <StremioAddonSettings workspace initialProfileId={initialProfileId} initialPane={initialPane} onProfileSelected={onProfileSelected} onHubSelected={onHubSelected} openServer={openVideo} onPlay={playback=>setViewing({playback,viewingId:newViewingId()})} returnedPlayback={returnedPlayback} historyActive={!playing&&!settingsOpen}/>
