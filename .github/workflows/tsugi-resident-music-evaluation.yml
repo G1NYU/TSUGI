@@ -24,7 +24,7 @@ jobs:
   resident-library-fixtures:
     if: github.ref == 'refs/heads/research/s27-native-music-transport'
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
@@ -48,6 +48,12 @@ jobs:
       - name: Fetch pinned libmpv for native evaluation
         shell: pwsh
         run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Check native desktop and core without packaging
+        working-directory: packages/desktop
+        run: cargo check --locked --workspace
+      - name: Run complete native core regression suite
+        working-directory: packages/desktop
+        run: cargo test --locked -p aiostreams-desktop-core --lib
       - name: Test actual resident upstream library with the existing native spool and decoder
         working-directory: packages/desktop
         shell: pwsh
