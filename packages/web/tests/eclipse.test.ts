@@ -9,7 +9,7 @@ import { providerFor } from '../src/lib/music/providers';
 import { addonHlsRequest } from '../src/lib/music/eclipse-hls';
 import { parseYouTubeMusicDetail, parseYouTubeMusicResults, youtubeMusicProvider } from '../src/lib/music/youtube-music';
 import { YouTubeMetadataCache } from '../src/lib/music/youtube-metadata-cache';
-import type { MusicConnection } from '../src/lib/music/connections';
+import { youtubeMusicConnection, type MusicConnection } from '../src/lib/music/connections';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -225,6 +225,17 @@ describe('Eclipse public addon compatibility', () => {
 });
 
 describe('unified music provider boundary', () => {
+  it('keeps the native paging capability optional without loading the desktop UI bridge', () => {
+    const source = youtubeMusicConnection();
+    vi.stubGlobal('window', undefined);
+    expect(providerFor(source).openCollection).toBeUndefined();
+    vi.stubGlobal('window', { aiostreamsApp: { youtubeMusicPaging: false } });
+    expect(providerFor(source).openRadio).toBeUndefined();
+    vi.stubGlobal('window', { aiostreamsApp: { youtubeMusicPaging: true } });
+    expect(providerFor(source).openCollection).toBeTypeOf('function');
+    expect(providerFor(source).openRadio).toBeTypeOf('function');
+  });
+
   const connection: MusicConnection = {
     id: 'legacy',
     url: 'https://provider.test/profile/manifest.json?config=synthetic',

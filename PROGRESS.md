@@ -1,3 +1,6 @@
+## 2026-12-02 — v0.1.5 packaging regression repair (candidate)
+- Run [46818172459](https://github.com/G1NYU/TSUGI/actions/runs/46818172459) failed in web regression suite loading: `eclipse.test.ts` and `music-connections.test.ts` eagerly evaluated the Lingui macro dependency after `providers.ts` gained a runtime import of the desktop bridge. Removed that eager dependency; the existing guarded window capability remains the sole paging check. Added an explicit absent/old/new bridge capability fixture. No dependency changes, no weakened tests, no SIMKL/context menu/stream selector implementation, no publication. Validate and repackage the exact correction only after authorized push.
+
 ### YT5c packaging follow-up
 - Before installer completion, found a Program Files WebView2 permission risk. The floating window now uses `data_dir/webview-music-floating`, separate from the main browser profile, rather than WebView2's default beside the executable. Supersede run 46818051440 with the exact corrected package candidate; no changes to publication.
 

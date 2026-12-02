@@ -7,7 +7,6 @@ import {
 } from './eclipse';
 import { youtubeMusicProvider, type YouTubeSearchFilter } from './youtube-music';
 import { soundcloudMusicProvider } from './soundcloud';
-import { appBridge } from '../hosts/shell/bridge';
 
 /** Shared metadata and resolved-audio contract. The UI never constructs a provider's
  * search, catalog, collection or stream URL. A native provider can supply a
@@ -60,7 +59,7 @@ const factories: Record<MusicProviderKind, ProviderFactory> = {
     const { requestYouTubeMusic } = await import('../hosts/shell/youtube-music');
     return requestYouTubeMusic(operation, value, signal);
   }, connection.id === YOUTUBE_MUSIC_ID ? youtubeMetadata : undefined,
-    connection.id === YOUTUBE_MUSIC_ID && typeof window !== 'undefined' && appBridge()?.youtubeMusicPaging === true),
+    connection.id === YOUTUBE_MUSIC_ID && typeof window !== 'undefined' && window.aiostreamsApp?.youtubeMusicPaging === true),
 };
 
 /** Missing kind means an existing Eclipse connection, not a guessed provider.
