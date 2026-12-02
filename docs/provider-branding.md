@@ -33,3 +33,7 @@ Unslop: Damir Sokolovsky (@heydamir), CC BY 4.0; use the existing TSUGI visual s
 ## Implemented source slice
 
 Reuse the sanitized manifest logo in both pre-playback and in-player stream group headings. Do not change provider strings, whitespace, order, filters or native review indices. Missing/failed artwork retains the neutral addon glyph. Existing `react-icons` Simple Icons YouTube Music and SoundCloud marks and Font Awesome Discord mark are used for identification in Music, Vault and presence settings; these are brand representations, not endorsements. TMDB and MAL already reuse attributed marks. Other provider marks and complete UI verification remain outstanding.
+
+## Source-backed provider marks (R3a continuation)
+
+[Simple Icons pinned source](https://github.com/simple-icons/simple-icons/tree/b272c440b09ea0d2518bc5f3f27bfd028382dcde) provides CC0 path geometry; its metadata identifies owner sources for Stremio, SIMKL, MDBList, AniList and Kitsu. Verified paths are rendered locally, with original brand colors and a white backing for SIMKL's black knockout mark. The existing attributed MAL/TMDB components are reused. The shared Watch settings navigation and connection/import headings retain readable adjacent names, decorative aria-hidden marks, and normal native controls. No runtime asset fetch or new dependency. Nuvio, Refract, AIOStreams and TorBox have no new bundled artwork until redistribution provenance is established; retain text/ordinary actions rather than inventing provider logos. Rendering and theme verification remain pending.

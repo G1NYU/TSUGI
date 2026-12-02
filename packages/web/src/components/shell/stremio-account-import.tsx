@@ -1,3 +1,4 @@
+import { ProviderMark } from '@/components/provider-mark';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -120,7 +121,7 @@ export function StremioAccountImport({profileId,busy,run,onConnect,onSources,onA
     const id=reset();if(id!==null)await run(async()=>{await cancelAddonImport(profileId,id);});
   }
   return <div className="space-y-3" data-ui="stremio-account-import">
-    <h4>{fixedProvider==='stremio'?<Trans>Connect Stremio</Trans>:fixedProvider==='nuvio'?<Trans>Connect Nuvio</Trans>:<Trans>Import from an account</Trans>}</h4>
+    <h4 className="flex items-center gap-2"><ProviderMark provider={provider}/>{fixedProvider==='stremio'?<Trans>Connect Stremio</Trans>:fixedProvider==='nuvio'?<Trans>Connect Nuvio</Trans>:<Trans>Import from an account</Trans>}</h4>
     <p><Trans>Connect once to read your Stremio or Nuvio addon list. Tsugi does not save your account password or token, and never changes your external account. Select the addons to import into this local profile.</Trans></p>
     {provider==='nuvio'&&<p className="tsugi-settings-note"><Trans>This imports Stremio-compatible addons only. Native Nuvio plugin repositories and CloudStream extensions require separate runtime support.</Trans></p>}
     {provider==='stremio'&&<p><Trans>Stremio import also restores supported unfinished movies and episodes to Continue watching. It does not change your remote library or replace local progress.</Trans></p>}

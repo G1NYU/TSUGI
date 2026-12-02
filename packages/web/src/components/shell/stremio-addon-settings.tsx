@@ -1,3 +1,4 @@
+import { ProviderMark, providerMarkId } from '@/components/provider-mark';
 import React from 'react';
 import { WatchPosterSettings } from './watch-poster-settings';
 import { WatchProfileAvatar,WatchProfilePicture } from './watch-profile-avatar';
@@ -901,7 +902,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
         [t`Preferences`,['artwork','interface','theme','shortcuts','profile']]
       ] as const).map(([label,ids])=>{
         const tabs=(!onPlay&&setupConnections?[...settingsTabs,['anime',t`Anime`,'anime'] as const]:settingsTabs).filter(([id])=>(ids as readonly string[]).includes(id));
-        return tabs.length>0&&<div className="tsugi-watch-settings-group" key={label}><span className="tsugi-watch-settings-group-label">{label}</span><div>{tabs.map(([id,name,icon])=><button key={id} type="button" className="tsugi-watch-nav-item" aria-pressed={pane===id} disabled={busy} onClick={()=>void selectPane(id)}>{!isWatchPlaybackSection(id)&&<MovieGlyph name={icon}/>}<span>{name}</span></button>)}</div></div>;
+        return tabs.length>0&&<div className="tsugi-watch-settings-group" key={label}><span className="tsugi-watch-settings-group-label">{label}</span><div>{tabs.map(([id,name,icon])=><button key={id} type="button" className="tsugi-watch-nav-item" aria-pressed={pane===id} disabled={busy} onClick={()=>void selectPane(id)}>{!isWatchPlaybackSection(id)&&(providerMarkId(id)?<ProviderMark provider={id}/>:id==='nuvio'||id==='refract'?<span aria-hidden="true" className="inline-block h-5 w-5 shrink-0"/>:<MovieGlyph name={icon}/>)}<span>{name}</span></button>)}</div></div>;
       })}
       {onPlay&&<button type="button" className="tsugi-watch-settings-back tsugi-watch-nav-item" disabled={busy} onClick={()=>void selectPane(settingsReturnPane.current)}><MovieGlyph name="back"/><span><Trans>Back to streaming hub</Trans></span></button>}
     </nav>}

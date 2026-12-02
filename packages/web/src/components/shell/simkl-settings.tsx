@@ -1,3 +1,4 @@
+import { ProviderMark } from '@/components/provider-mark';
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
@@ -60,7 +61,7 @@ export function SimklSettings({profileId,busy,run,openTitle}:Props&{openTitle?:(
   },[status]);
   const validClient=/^[a-z0-9._-]{16,512}$/i.test(client.trim());
   return <section className="space-y-3" data-ui="watch-simkl">
-    <h4><Trans>SIMKL</Trans></h4>
+    <h4 className="flex items-center gap-2"><ProviderMark provider="simkl"/><Trans>SIMKL</Trans></h4>
     <p><Trans>Connect SIMKL for this Watch profile using your own client ID and a browser authorization code. TSUGI never needs your password or client secret.</Trans></p>
     <a href="https://simkl.com/" target="_blank" rel="noreferrer"><Trans>SIMKL</Trans></a>
     {status?.connected?<div className="space-y-3">

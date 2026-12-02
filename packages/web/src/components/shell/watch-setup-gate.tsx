@@ -1,3 +1,4 @@
+import { ProviderMark } from '@/components/provider-mark';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -79,7 +80,7 @@ export function TmdbKeyForm({profileId,busy,run,onVerified,connected=false,illus
     {illustrated?<><div className="tsugi-setup-key-heading"><label htmlFor={keyId}><Trans>TMDB v3 API key</Trans></label><a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener noreferrer" aria-label={t`Get a TMDB API key`}><Trans>Need a key?</Trans><FiExternalLink aria-hidden/></a></div>
       <div className="tsugi-setup-key-field"><FiKey aria-hidden/>{input}</div>
       <small className="tsugi-setup-key-privacy"><Trans>Your key is saved in the protected Windows profile.</Trans></small></>:<>
-      <h4>{connected?<Trans>Replace TMDB API key</Trans>:<Trans>Connect TMDB</Trans>}</h4>
+      <h4 className="flex items-center gap-2"><ProviderMark provider="tmdb"/>{connected?<Trans>Replace TMDB API key</Trans>:<Trans>Connect TMDB</Trans>}</h4>
       <p><Trans>TMDB supplies movie and series metadata and artwork. Your personal v3 key is saved in the protected Windows profile.</Trans></p>
       <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener noreferrer"><Trans>Get a TMDB API key</Trans></a>
       <label htmlFor={keyId}><Trans>TMDB v3 API key</Trans>{input}</label></>}

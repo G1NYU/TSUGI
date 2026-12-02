@@ -1,3 +1,4 @@
+import { ProviderMark } from '@/components/provider-mark';
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
@@ -47,7 +48,7 @@ export function MdblistSettings({profileId,openTitle}:{profileId:number;openTitl
     });
   }
   return <section className="space-y-3" data-ui="watch-mdblist">
-    <h4><Trans>MDBList</Trans></h4>
+    <h4 className="flex items-center gap-2"><ProviderMark provider="mdblist"/><Trans>MDBList</Trans></h4>
     <p><Trans>Connect your account to browse lists and ratings. Only read requests are sent. Titles open through your installed Watch addons.</Trans></p>
     {!connected&&<form className="space-y-2" onSubmit={e=>{e.preventDefault();const candidate=key.trim();setKey('');void run(async()=>{const result=await mdblistConnect(profileId,candidate);if(mounted.current){setConnected(result);setReady(true);}});}}>
       <label><Trans>MDBList API key</Trans><input className="tsugi-read-input w-full" type="password" autoComplete="off" value={key} maxLength={512} onChange={e=>setKey(e.target.value)} disabled={busy}/></label>
