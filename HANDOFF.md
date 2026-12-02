@@ -1,4 +1,13 @@
 
+## 2026-12-02 — S14 configurable trailer timing / R5 package authorized
+
+- Maintainer approved packaging after adding adjustable trailer timing. The previous packaging hold is lifted for the test installer/portable build, not public release publication.
+- Standalone Watch Settings > Interface > Trailers keeps the separate autoplay switch (off by default for manual-only playback). The new device-persisted delay offers 3, 5, 7, 10, 15, 20 and 30 seconds; default 7. Disabling autoplay retains the chosen delay, disables the dependent selector, and leaves manual Watch trailer available. The existing title menu toggle and theme-aware shared Switch/Select remain; no new visual system or player dependency. Unslop by @heydamir, CC BY 4.0: quiet, existing TSUGI settings chrome; content remains the visual moment.
+- Timing implementation: 529b82e. Browser test now exercises the settings controls, all choices, the manual default, persistence when disabled, actual ten-second scheduling, and existing native preview/cleanup assertions.
+- Previous validation [46861218275](https://github.com/G1NYU/TSUGI/actions/runs/46861218275): Windows check, web typecheck/lint, 555 unit tests (47 files) and web build passed. Browser timed out at line 1354 waiting for a YouTube resolver request. Source comparison confirmed that the real desktop bridge advertises `miniPlayer: true`, unlike the synthetic fixture; the framed-preview capability guard therefore refused autoplay. 4793f5b corrects that fixture and records safe diagnostics if the wait fails again. Runtime confirmation remains pending; no browser test bypass.
+- Next: use the existing `[package tsugi]` gated workflow. Web browser and native checks must pass before packaging/installer; check exact run head, portable archive, installer and visual artifacts. Public Releases are unchanged. Live YouTube playback and Windows visual acceptance remain outstanding until verified.
+
+
 ## 2026-12-02 — S13 title actions / S14 trailer preview (packaging hold)
 
 Maintainer screenshot: the expanded Movies & TV title hero only exposed favorites and queue. Keep that composition, existing theme, and native player/identity contracts; add the missing actions before packaging.
