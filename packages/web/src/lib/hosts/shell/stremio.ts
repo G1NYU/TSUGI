@@ -321,7 +321,8 @@ export type TmdbCastMember={id:number;name:string;character?:string;portrait?:st
 const tmdbCrewRoles=['director','writer','producer','cinematography','music','editor','creator'] as const;
 export type TmdbCrewRole=typeof tmdbCrewRoles[number];
 export type TmdbCrewCredit={role:TmdbCrewRole;names:string[]};
-export type TmdbTitle=MetadataItem&{tmdbId:number;genres?:string[];cast?:string[];castMembers?:TmdbCastMember[];crewCredits?:TmdbCrewCredit[];related?:MetadataItem[];collectionId?:number;tagline?:string;runtime?:number};
+export type TmdbTrailer={id:string;name?:string};
+export type TmdbTitle=MetadataItem&{trailers?:TmdbTrailer[];tmdbId:number;genres?:string[];cast?:string[];castMembers?:TmdbCastMember[];crewCredits?:TmdbCrewCredit[];related?:MetadataItem[];collectionId?:number;tagline?:string;runtime?:number};
 function castMembers(value:unknown):TmdbCastMember[]|undefined{
   if(!Array.isArray(value))return undefined;
   const seen=new Set<number>();
@@ -374,11 +375,23 @@ export function loadTmdbIdentity(profileId:number,mediaType:string,itemId:string
 export function loadTmdbTitle(profileId:number,mediaType:string,itemId:string):Promise<TmdbTitle>{
   return memoTmdbRead(titleReads,JSON.stringify([profileId,mediaType,itemId]),()=>readTmdbTitle(profileId,mediaType,itemId));
 }
+function titleTrailers(value:unknown):TmdbTrailer[]{
+  if(!Array.isArray(value))return [];
+  const seen=new Set<string>(),out:TmdbTrailer[]=[];
+  for(const entry of value.slice(0,128)){
+    if(!entry||typeof entry!=='object'||Array.isArray(entry))continue;
+    const row=entry as Record<string,unknown>,id=row.id;
+    if(typeof id!=='string'||!/^[A-Za-z0-9_-]{11}$/.test(id)||seen.has(id))continue;
+    seen.add(id);out.push({id,name:optionalDisplay(row.name,128)});
+    if(out.length===8)break;
+  }
+  return out;
+}
 async function readTmdbTitle(profileId:number,mediaType:string,itemId:string):Promise<TmdbTitle>{
   const row=obj((await scoped(profileId,{kind:'tmdb-title',mediaType,itemId})).item),item=parseTmdbItem(row),tmdbId=integer(row.tmdbId,1,9999999999);
   if(Number(item.id.split(':').at(-1))!==tmdbId)return fail();
   const collectionId=item.mediaType==='movie'&&typeof row.collectionId==='number'&&Number.isSafeInteger(row.collectionId)&&row.collectionId>0&&row.collectionId<=9999999999?row.collectionId:undefined;
-  return {...item,tmdbId,collectionId,genres:optionalDisplayList(row.genres,16,80),cast:optionalDisplayList(row.cast,12,128),castMembers:castMembers(row.castMembers),crewCredits:crewCredits(row.crewCredits),related:relatedTmdbItems(row.related,item),tagline:optionalDisplay(row.tagline,256),runtime:row.runtime==null?undefined:integer(row.runtime,1,1440)};
+  return {...item,tmdbId,collectionId,trailers:titleTrailers(row.trailers),genres:optionalDisplayList(row.genres,16,80),cast:optionalDisplayList(row.cast,12,128),castMembers:castMembers(row.castMembers),crewCredits:crewCredits(row.crewCredits),related:relatedTmdbItems(row.related,item),tagline:optionalDisplay(row.tagline,256),runtime:row.runtime==null?undefined:integer(row.runtime,1,1440)};
 }
 // Read-only, exact-title metadata. These rows are never playable stream URLs.
 const availabilityModes=['flatrate','free','ads','rent','buy'] as const;

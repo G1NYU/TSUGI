@@ -89,6 +89,24 @@ fn popular_items(raw:&Value,media_type:&str)->Result<Value>{
     }).take(18).collect();
     Ok(json!({"mediaType":media_type,"items":items}))
 }
+/// Exact-title public YouTube IDs only. Prefer official trailers, then
+/// other trailers, then teasers. No arbitrary provider playback URLs.
+fn title_trailers(row:&Value)->Vec<Value>{
+    let Some(rows)=row["videos"]["results"].as_array() else{return Vec::new()};
+    let mut ranked=Vec::new();
+    for entry in rows.iter().take(128){
+        if entry["site"].as_str()!=Some("YouTube"){continue;}
+        let Some(key)=entry["key"].as_str() else{continue};
+        if key.len()!=11||!key.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'_'||b==b'-'){continue;}
+        let rank=match entry["type"].as_str(){Some("Trailer")=>0,Some("Teaser")=>2,_=>continue};
+        let rank=rank+if entry["official"].as_bool()==Some(true){0}else{1};
+        ranked.push((rank,key,clean(&entry["name"],128)));
+    }
+    ranked.sort_by_key(|r|r.0);
+    let mut seen=std::collections::HashSet::new();
+    ranked.into_iter().filter(|(_,key,_)|seen.insert(*key)).take(8)
+        .map(|(_,key,name)|json!({"id":key,"name":name})).collect()
+}
 /// Keep recommendation order, omit self/duplicate/adult entries and entries
 /// without a valid portrait. Fall back to TMDB similar titles only if needed.
 fn related_titles(row:&Value,kind:&str,id:u64)->Vec<Value>{
@@ -224,7 +242,7 @@ impl Connection{
     }
     pub(super) fn title(&self,media_type:&str,item_id:&str)->Result<Value>{
         let kind=kind(media_type)?;let id=self.resolve(kind,item_id)?;
-        let row=self.request(&format!("{kind}/{id}"),&[("append_to_response","external_ids,images,credits,recommendations,similar".into()),("include_image_language","en,null".into())])?;
+        let row=self.request(&format!("{kind}/{id}"),&[("append_to_response","external_ids,images,credits,recommendations,similar,videos".into()),("include_image_language","en,null".into())])?;
         if number(&row["id"])!=Some(id){return Err("tmdb-response");}
         let mut item=summary(&row,kind).ok_or("tmdb-response")?;
         let imdb=external_imdb(&row["external_ids"]);
@@ -236,6 +254,7 @@ impl Connection{
         item["cast"]=json!(row["credits"]["cast"].as_array().into_iter().flatten().filter_map(|r|clean(&r["name"],128)).take(12).collect::<Vec<_>>());
         enrich_credits(&mut item,&row);
         item["related"]=json!(related_titles(&row,kind,id));
+        item["trailers"]=json!(title_trailers(&row));
         item["runtime"]=json!(row["runtime"].as_u64().or_else(||row["episode_run_time"].as_array().and_then(|a|a.first()).and_then(Value::as_u64)).filter(|n|*n>0&&*n<=1440));
         Ok(json!({"item":item}))
     }
@@ -265,6 +284,23 @@ impl Connection{
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn trailers_rank_validate_and_deduplicate_exact_video_ids(){
+        let row=json!({"videos":{"results":[
+            {"site":"YouTube","type":"Teaser","official":true,"key":"teaser00001"},
+            {"site":"YouTube","type":"Trailer","official":false,"key":"trailer0001"},
+            {"site":"YouTube","type":"Trailer","official":true,"key":"official001","name":"Official trailer"},
+            {"site":"YouTube","type":"Trailer","official":false,"key":"official001"},
+            {"site":"Vimeo","type":"Trailer","key":"ignored0001"},
+            {"site":"YouTube","type":"Clip","key":"ignored0002"},
+            {"site":"YouTube","type":"Trailer","key":"bad/key0001"},
+            {"site":"YouTube","type":"Trailer","key":"short"}
+        ]}});
+        let trailers=title_trailers(&row);
+        assert_eq!(trailers.iter().map(|r|r["id"].as_str().unwrap()).collect::<Vec<_>>(),vec!["official001","trailer0001","teaser00001"]);
+        assert_eq!(trailers[0]["name"],"Official trailer");
+        assert!(title_trailers(&json!({})).is_empty());
+    }
     #[test]
     fn popular_home_requires_real_backdrops_and_preserves_provider_order(){
         let raw=json!({"results":[

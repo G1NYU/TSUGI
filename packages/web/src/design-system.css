@@ -307,7 +307,7 @@
   .tsugi-hub-source-filters,.tsugi-source-tabs,.tsugi-vault-tabs,
   .kura-page .tsugi-dashboard-filters,.tsugi-story-tabs,.tsugi-story-themes
 ) > button,
-:root[data-host='desktop'] .tsugi-music-navigation > button:not(.tsugi-music-source-trigger) {
+:root[data-host='desktop'] .tsugi-music-navigation > button:not(.tsugi-music-source-trigger,[data-rail-primary='search']) {
   background:transparent!important;
   border:0!important;
   border-radius:0!important;
@@ -322,7 +322,7 @@
   .tsugi-hub-source-filters,.tsugi-source-tabs,.tsugi-vault-tabs,
   .kura-page .tsugi-dashboard-filters,.tsugi-story-tabs,.tsugi-story-themes
 ) > button:is([aria-current='page'],[aria-pressed='true'],[aria-selected='true']),
-:root[data-host='desktop'] .tsugi-music-navigation > button:not(.tsugi-music-source-trigger):is([aria-current='page'],[aria-pressed='true'],[aria-selected='true']) {
+:root[data-host='desktop'] .tsugi-music-navigation > button:not(.tsugi-music-source-trigger,[data-rail-primary='search']):is([aria-current='page'],[aria-pressed='true'],[aria-selected='true']) {
   color:var(--tsugi-accent)!important;
   font-weight:650;
 }
@@ -332,7 +332,7 @@
   .tsugi-hub-source-filters,.tsugi-source-tabs,.tsugi-vault-tabs,
   .kura-page .tsugi-dashboard-filters,.tsugi-story-tabs,.tsugi-story-themes
 ) > button:hover:not(:disabled),
-:root[data-host='desktop'] .tsugi-music-navigation > button:not(.tsugi-music-source-trigger):hover:not(:disabled) {
+:root[data-host='desktop'] .tsugi-music-navigation > button:not(.tsugi-music-source-trigger,[data-rail-primary='search']):hover:not(:disabled) {
   color:var(--tsugi-ink);
 }
 :root[data-host='desktop'] :is(
@@ -341,7 +341,7 @@
   .tsugi-hub-source-filters,.tsugi-source-tabs,.tsugi-vault-tabs,
   .kura-page .tsugi-dashboard-filters,.tsugi-story-tabs,.tsugi-story-themes
 ) > button:focus-visible,
-:root[data-host='desktop'] .tsugi-music-navigation > button:not(.tsugi-music-source-trigger):focus-visible {
+:root[data-host='desktop'] .tsugi-music-navigation > button:not(.tsugi-music-source-trigger,[data-rail-primary='search']):focus-visible {
   outline:2px solid var(--tsugi-focus);
   outline-offset:2px;
 }
