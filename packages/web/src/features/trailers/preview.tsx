@@ -113,13 +113,12 @@ function probe(): Probe {
 /** Whether trailers may start by themselves in `spot` at all, whatever is happening now. */
 export function useTrailersAllowed(spot: TrailerSpot): boolean {
   const [on] = useSetting(settings.interface.trailer[spot]);
-  const available = useTrailerAutoplayAvailable();
-  return on && available;
+  return useTrailerAutoplayAvailable(on);
 }
 
-export function useTrailerAutoplayAvailable(): boolean {
+export function useTrailerAutoplayAvailable(enabled = true): boolean {
   const still = useReducedMotion();
-  return !still && !saveData() && probe().framed;
+  return enabled && !still && !saveData() && probe().framed;
 }
 
 /** Whether trailers may start by themselves in `spot` here and now. */
@@ -355,7 +354,7 @@ function TrailerPlaybackPreview(props: TrailerPreviewProps & {
   }, [none, ended]);
   React.useEffect(() => {
     if (unplayable) next();
-  }, [unplayable, next]);
+  }, [unplayable, next, trailer?.url]);
 
   const found = playback.data;
   // An embed has no controls of the page's, so its own page plays it whole.

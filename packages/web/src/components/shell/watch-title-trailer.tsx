@@ -15,7 +15,7 @@ export function WatchTitleTrailer({title,itemId,trailers,active,automatic,manual
   onManualClose:(unavailable?:boolean)=>void;
 }){
   const ready=useTrailerContextReady();
-  const canAuto=useTrailerAutoplayAvailable();
+  const canAuto=useTrailerAutoplayAvailable(automatic);
   const hasResolver=!!currentHost().resolveYouTube;
   const [slot,setSlot]=React.useState<HTMLDivElement|null>(null);
   const [width,setWidth]=React.useState(0);

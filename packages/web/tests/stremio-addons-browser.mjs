@@ -20,7 +20,7 @@ export function installStremioFixture(initializeStartup=true){
   const emptySimklLibrary=()=>({ready:false,rows:[]});
   const simklFixtureLibrary=()=>({ready:true,rows:[{simklId:101,mediaType:'movie',itemId:'tt123',name:'MDBList fixture film',status:'completed',watchedEpisodes:0,recordedEpisodes:0},{simklId:102,mediaType:'series',itemId:'tmdb:tv:99',name:'SIMKL fixture series',status:'watching',watchedEpisodes:2,recordedEpisodes:1}]});
   const emptyRefract=()=>({connected:false,username:null,enabled:false,pending:0,sent:0,skipped:0,retryAt:0,lastError:null});
-  const f=window.__stremioFixture={calls:[],profiles:[{profileId:1,name:'Default',sources:[],history:[],mdblistConnected:false,refract:emptyRefract()}],active:1,pending:null,import:null,sequence:1,mediaReview:null,streamReviews:[],mediaGrant:null,mediaCalls:[],presenceMessages:[],refractSyncAttempts:0};
+  const f=window.__stremioFixture={calls:[],profiles:[{profileId:1,name:'Default',sources:[],history:[],mdblistConnected:false,refract:emptyRefract()}],active:1,pending:null,import:null,sequence:1,mediaReview:null,streamReviews:[],mediaGrant:null,mediaCalls:[],presenceMessages:[],refractSyncAttempts:0,trailerCalls:[]};
   f.emitPlayer=message=>{for(const listener of listeners)listener(message);};
   // Controlled native delivery notification. No real provider traffic and
   // no renderer-side registry request is needed to advance this fixture.
@@ -44,6 +44,20 @@ export function installStremioFixture(initializeStartup=true){
       return;
     }
     if(message.type==='presence'||message.type==='discord-configure')f.presenceMessages.push(structuredClone(message));
+    if(message.type==='youtube-resolve'&&message.id==='fixture0001'){
+      f.trailerCalls.push(message.id);
+      queueMicrotask(()=>f.emitPlayer({type:'youtube-resolved',request:message.request,url:'https://fixture.googlevideo.com/trailer.mp4',originalLanguage:'eng'}));
+      return;
+    }
+    if(message.type==='player-load'&&message.url==='https://fixture.googlevideo.com/trailer.mp4'){
+      f.mediaCalls.push(structuredClone(message));
+      queueMicrotask(()=>{
+        f.emitPlayer({type:'player-event',name:'start'});
+        f.emitPlayer({type:'player-state',paused:false,positionMs:1000,durationMs:120000,volume:1,maxVolume:1,speed:1});
+        f.emitPlayer({type:'player-event',name:'loaded'});
+        f.emitPlayer({type:'player-event',name:'restart'});
+      });return;
+    }
     if(message.type==='stremio-consume-grant'){
       const grant=f.mediaGrant;f.mediaGrant=null;f.mediaCalls.push({type:message.type,grantId:message.grantId});
       queueMicrotask(()=>{
@@ -362,7 +376,7 @@ export function installStremioFixture(initializeStartup=true){
         if(f.boardFixture&&a.itemId==='tmdb:movie:90060')return reply({item:{id:a.itemId,tmdbId:90060,mediaType:'movie',name:'Spotlight movie three',imdbId:'tt90060',castMembers:[{id:99,name:'Slow optional cast'}]}});
         if(f.boardFixture&&a.itemId==='tmdb:tv:90062')return reply({item:{id:a.itemId,tmdbId:90062,mediaType:'series',name:'Spotlight series three',imdbId:'tt90062'}});
         if(f.boardFixture&&['tmdb:tv:90021','tt90021'].includes(a.itemId))return reply({item:{id:'tmdb:tv:90021',tmdbId:90021,mediaType:'series',name:'Family Guy',imdbId:'tt90021',poster:'https://image.tmdb.org/t/p/w500/series-fixture.jpg',background:'https://image.tmdb.org/t/p/w1280/series-fixture.jpg',releaseInfo:'1999'}});
-        if(f.boardFixture&&['tt90001','tmdb:movie:90001','tmdb:90001'].includes(a.itemId))return reply({item:{id:'tmdb:movie:90001',tmdbId:90001,mediaType:'movie',name:'Fixture cinema film',imdbId:'tt90001',collectionId:99001,castMembers:Array.from({length:24},(_,i)=>({id:i+1,name:i===0?'Fixture Actor':'Movie cast '+i,character:'Role '+i,portrait:'https://image.tmdb.org/t/p/w185/person.jpg'})),poster:'https://image.tmdb.org/t/p/w500/cinema.jpg',background:'https://image.tmdb.org/t/p/w1280/cinema.jpg',tmdbRating:8.1,releaseInfo:'2024'}});
+        if(f.boardFixture&&['tt90001','tmdb:movie:90001','tmdb:90001'].includes(a.itemId))return reply({item:{id:'tmdb:movie:90001',tmdbId:90001,mediaType:'movie',name:'Fixture cinema film',imdbId:'tt90001',collectionId:99001,trailers:[{id:'fixture0001',name:'Fixture trailer'},{id:'invalid/id1',name:'Rejected trailer'},{id:'fixture0001',name:'Duplicate trailer'}],castMembers:Array.from({length:24},(_,i)=>({id:i+1,name:i===0?'Fixture Actor':'Movie cast '+i,character:'Role '+i,portrait:'https://image.tmdb.org/t/p/w185/person.jpg'})),poster:'https://image.tmdb.org/t/p/w500/cinema.jpg',background:'https://image.tmdb.org/t/p/w1280/cinema.jpg',tmdbRating:8.1,releaseInfo:'2024'}});
         if(f.boardFixture&&['tt90008','tmdb:movie:90008'].includes(a.itemId))return reply({item:{id:'tmdb:movie:90008',tmdbId:90008,mediaType:'movie',name:'Fixture franchise sequel',imdbId:'tt90008',poster:'https://image.tmdb.org/t/p/w500/sequel.jpg',releaseInfo:'2025'}});
         if(f.boardFixture&&a.itemId==='tt90002')return reply({item:{id:'tmdb:tv:90002',tmdbId:90002,mediaType:'series',name:'Fixture anime series',imdbId:'tt90002',genres:['Drama','Animation'],tagline:'A fixture tagline',castMembers:[{id:1,name:'Fixture Actor',character:'Lead role',portrait:'https://image.tmdb.org/t/p/w185/person.jpg'},{id:2,name:'Another actor'}],crewCredits:[{role:'director',names:['Fixture Director']},{role:'writer',names:['Fixture Writer']}],related:[{id:'tmdb:tv:90002',mediaType:'series',name:'Current title',poster:'https://image.tmdb.org/t/p/w500/anime.jpg'},{id:'tmdb:tv:90025',mediaType:'series',name:'Related fixture series',poster:'https://image.tmdb.org/t/p/w500/related.jpg',tmdbRating:7.7,releaseInfo:'2023'},{id:'tmdb:tv:90025',mediaType:'series',name:'Duplicate fixture',poster:'https://image.tmdb.org/t/p/w500/related.jpg'},{id:'invalid',mediaType:'series',name:'Malformed fixture'},{id:'tmdb:movie:90026',mediaType:'movie',name:'Wrong-kind fixture',poster:'https://image.tmdb.org/t/p/w500/wrong.jpg'}],poster:'https://image.tmdb.org/t/p/w500/anime.jpg',background:'https://image.tmdb.org/t/p/w1280/anime.jpg',description:'A synthetic series used for layout verification.',releaseInfo:'2024',tmdbRating:8.4}});
         if(f.boardFixture&&['tmdb:tv:90025','tt90025'].includes(a.itemId))return reply({item:{id:'tmdb:tv:90025',tmdbId:90025,mediaType:'series',name:'Related fixture series',imdbId:'tt90025',identities:['tmdb:tv:90025','tt90025'],poster:'https://image.tmdb.org/t/p/w500/related.jpg',description:'A separate related title.',tmdbRating:7.7}});
@@ -1318,10 +1332,43 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     const titleActions=page.locator('[data-ui="watch-title-menu"]');
     await titleActions.getByRole('menuitem',{name:'Add to favorites',exact:true}).waitFor();
     await titleActions.getByRole('menuitem',{name:'Add to queue',exact:true}).waitFor();
-    assert.equal(await titleActions.getByText('SIMKL',{exact:true}).count(),0,'disconnected provider actions are hidden');
+    await titleActions.getByRole('menuitem',{name:'Connect Refract',exact:true}).waitFor();
+    await titleActions.getByRole('menuitem',{name:'Connect SIMKL',exact:true}).waitFor();
+    await titleActions.getByRole('menuitem',{name:'Watch trailer',exact:true}).waitFor();
+    await titleActions.getByRole('menuitem',{name:'Open on YouTube',exact:true}).waitFor();
+    await titleActions.getByRole('menuitem',{name:'Enable automatic trailers',exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__stremioFixture.trailerCalls.length),0,'opening a title or its menu does not resolve a trailer by default');
+    assert.equal(await page.evaluate(()=>window.__stremioFixture.calls.filter(a=>['refract-watchlist','simkl-list-set'].includes(a.action?.kind)).length),0,'disconnected tracker affordances never write to providers');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-title-tracker-trailer-menu.png'),animations:'disabled'});
     await page.keyboard.press('Escape');
     await titleActions.waitFor({state:'hidden'});
     await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='More title actions');
+    await page.setViewportSize({width:1920,height:1080});
+    const trailerSlot=item.locator('[data-ui="watch-title-trailer-slot"]');
+    await page.waitForFunction(()=>{const slot=document.querySelector('[data-ui="watch-title-trailer-slot"]');return slot&&slot.getBoundingClientRect().width>=320;});
+    await moreTitle.click();
+    await titleActions.getByRole('menuitem',{name:'Enable automatic trailers',exact:true}).click();
+    await titleActions.waitFor({state:'hidden'});
+    await page.waitForTimeout(5500);
+    assert.equal(await page.evaluate(()=>window.__stremioFixture.trailerCalls.length),0,'the seven-second idle delay does not begin early');
+    await page.waitForFunction(()=>window.__stremioFixture.trailerCalls.length===1);
+    await page.waitForFunction(()=>window.__stremioFixture.mediaCalls.some(m=>m.type==='player-frame'&&m.frame&&!m.frame.hidden));
+    assert.deepEqual(await page.evaluate(()=>window.__stremioFixture.trailerCalls),['fixture0001']);
+    assert.ok(await page.evaluate(()=>window.__stremioFixture.mediaCalls.some(m=>m.type==='player-set'&&m.muted===true)),'automatic native preview is muted');
+    assert.ok(await trailerSlot.evaluate(node=>{const r=node.getBoundingClientRect(),hero=node.parentElement.getBoundingClientRect(),copy=node.parentElement.querySelector('.tsugi-watch-title-copy').getBoundingClientRect();return r.width>=320&&r.right<=hero.right&&r.bottom<=hero.bottom&&r.left>=copy.right;}),'preview frame stays inside the hero and outside title copy');
+    const beforeStop=await page.evaluate(()=>window.__stremioFixture.mediaCalls.filter(m=>m.type==='player-stop').length);
+    await moreTitle.click();
+    await page.waitForFunction(n=>window.__stremioFixture.mediaCalls.filter(m=>m.type==='player-stop').length>n,beforeStop);
+    await titleActions.getByRole('menuitem',{name:'Disable automatic trailers',exact:true}).click();
+    await moreTitle.click();
+    await titleActions.getByRole('menuitem',{name:'Watch trailer',exact:true}).click();
+    const trailerPlayer=page.locator('[data-page="player"][data-name="trailer"]');
+    await trailerPlayer.locator('[data-ui="player-controls"]:not([data-loading])').waitFor();
+    await trailerPlayer.getByRole('button',{name:'Back',exact:true}).click();
+    await trailerPlayer.waitFor({state:'detached'});
+    assert.equal(await page.evaluate(()=>window.__stremioFixture.mediaCalls.filter(m=>m.type==='stremio-consume-grant').length),0,'trailers never consume a Watch playback grant');
+    await page.setViewportSize({width:1600,height:900});
+    console.log('PASS: exact trailer metadata, seven-second opt-in, muted native frame, manual playback, cancellation and tracker setup.');
     assert.equal(await item.locator('[data-ui="watch-refract-watchlist"]').count(),0,'disconnected optional tracker is hidden');
     await item.getByText('IMDb 8.6/10',{exact:true}).waitFor();
     const detailTabs=item.locator('[data-ui="watch-detail-tabs"]');
