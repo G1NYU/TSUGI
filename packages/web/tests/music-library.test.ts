@@ -3,6 +3,7 @@ import {
   createMusicPlaylist, addToMusicPlaylist, importMusicPlaylist,
   exportMusicPlaylist, saveMusicLibrary, readMusicLibrary, savedTrack,
   findLocalPlaylistMatch, saveMusicCollection, saveMusicTracks, sameMusicCollection,
+  importMusicPlaylists, importSpotifyPlaylists, spotifyTrackUrl, findImportedTrackMatch,
 } from '../src/lib/music/library';
 
 import {
@@ -125,5 +126,38 @@ describe('remembered music folders', () => {
     const result = await scanMusicFolder(directory('Music', [file('1.mp3'), file('2.mp3'), file('3.mp3')]), 2);
     expect(result.entries).toHaveLength(2);
     expect(result.truncated).toBe(true);
+  });
+});
+
+describe('Spotify account-data playlist transfer',()=>{
+  const song=(id:string,title:string,artist='Fixture artist')=>({track:{trackUri:'spotify:track:'+id,trackName:title,artistName:artist,albumName:'Fixture album',token:'ignore',streamURL:'https://private.example/token'}});
+  const first=song('0123456789ABCDEFGHIJKL','First');
+  const second=song('ABCDEFGHIJKL0123456789','Second');
+  it('imports multiple playlists, preserving order and repeated entries, and reports unsupported items',()=>{
+    const input={playlists:[{name:'One',items:[second,{episode:{name:'Podcast'}},first,second]},{name:'Two',items:[first]}],email:'not imported'};
+    const result=importMusicPlaylists('Playlist1.json',JSON.stringify(input));
+    expect(result.spotify).toBe(true);
+    expect(result.skipped).toBe(1);
+    expect(result.playlists.map(list=>list.name)).toEqual(['One','Two']);
+    expect(result.playlists[0].tracks.map(track=>track.title)).toEqual(['Second','First','Second']);
+    expect(result.playlists[0].tracks[0].sourceId).toBeUndefined();
+    expect(spotifyTrackUrl(result.playlists[0].tracks[0])).toBe('https://open.spotify.com/track/ABCDEFGHIJKL0123456789');
+    expect(saveMusicLibrary(result.playlists)).toBe(true);
+    const persisted=JSON.stringify(readMusicLibrary());
+    expect(persisted).not.toContain('private.example');
+    expect(persisted).not.toContain('not imported');
+  });
+  it('rejects forged identities, unrelated data, and partial oversized playlists',()=>{
+    expect(()=>importSpotifyPlaylists({playlists:[{name:'Unsafe',items:[{track:{...first.track,trackUri:'https://evil.example/track'}}]}]})).toThrow();
+    expect(()=>importSpotifyPlaylists({tracks:[first]})).toThrow();
+    expect(()=>importSpotifyPlaylists({playlists:[{name:'Huge',items:Array(1001).fill(first)}]})).toThrow();
+  });
+  it('matches exact Unicode title and artist or verified ISRC without forwarding Spotify IDs to playback',()=>{
+    const saved={id:'spotify:track:0123456789ABCDEFGHIJKL',title:'\u591c\u66f2',artist:'\u5468\u6770\u502b',album:'Original'};
+    const wrong={id:'wrong',title:'\u591c\u66f2 Remix',artist:'\u5468\u6770\u502b'};
+    const match={id:'source-id',title:'\u591c\u66f2',artist:'\u5468\u6770\u502b',album:'Original'};
+    expect(findImportedTrackMatch(saved,[wrong,match])).toBe(match);
+    expect(findImportedTrackMatch(saved,[wrong])).toBeNull();
+    expect(findImportedTrackMatch({...saved,isrc:'ABC123'},[{...wrong,isrc:'ABC123'}])?.id).toBe('wrong');
   });
 });

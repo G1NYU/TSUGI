@@ -44,7 +44,7 @@ import {
   setBrowserEqualizer, nativeDspMode, type AudioProfile, type BrowserAudioGraph,
 } from '@/lib/music/audio-profiles';
 import {
-  findLocalPlaylistMatch,
+  findLocalPlaylistMatch, findImportedTrackMatch, spotifyTrackUrl,
   readMusicLibrary, saveMusicLibrary, saveMusicCollection, saveMusicTracks, sameMusicCollection, isSavedMusicTrack,
   savedTrack, type SavedMusicTrack,
 } from '@/lib/music/library';
@@ -136,6 +136,7 @@ export function MusicPage({
     return ()=>window.removeEventListener('tsugi-music-library-restored',refresh);
   },[]);
   const [libraryError, setLibraryError] = React.useState('');
+  const [importMatchProgress,setImportMatchProgress]=React.useState<{done:number;total:number}|null>(null);
   const [saveNotice, setSaveNotice] = React.useState('');
   const [sessionTracks, setSessionTracks] = React.useState<EclipseTrack[]>([]);
   const [localLibraryRequest,setLocalLibraryRequest]=React.useState(0);
@@ -249,6 +250,7 @@ export function MusicPage({
   function cancelSearch() {
     searchAbort.current?.abort();
     searchAbort.current = null;
+    setImportMatchProgress(null);
   }
 
   function beginSearch() {
@@ -939,9 +941,51 @@ export function MusicPage({
   }
   function queueSavedTrack(track:SavedMusicTrack,mode:QueueMode) {
     if(track.sourceId&&track.sourceId!==LOCAL_SOURCE){queueMusic(track.sourceId,[track],mode);return;}
-    const local=localTracks.find(item=>item.id===track.id);
+    const local=localTracks.find(item=>item.id===track.id)||(spotifyTrackUrl(track)?findLocalPlaylistMatch(track,localTracks):null);
     if(local){queueMusic(LOCAL_SOURCE,[local],mode);return;}
+    if(spotifyTrackUrl(track)&&activeSource){void matchSpotifyTracks([track],mode);return;}
     toast.error(t`Find a playable match for this track before adding it to the queue.`);
+  }
+
+  async function matchSpotifyTracks(entries:SavedMusicTrack[],mode:QueueMode|'play'){
+    const source=activeSource;
+    if(!source||!playbackAllowedRef.current){setLibraryError(t`Connect a music source to match this Spotify playlist.`);return;}
+    const {controller,request}=beginSearch();
+    const playback=playbackRequest.current;
+    const valid=()=>request===generation.current&&!controller.signal.aborted&&playbackAllowedRef.current&&playback===playbackRequest.current;
+    setLibraryError('');
+    setImportMatchProgress({done:0,total:entries.length});
+    const results:EclipseTrack[]=[];
+    try{
+      // Never pass a Spotify identity to an unrelated playback provider.
+      // Keep results in original order; no queue mutation until matching ends.
+      const total=entries.length;
+      const seen=new Map<string,EclipseTrack|null>();
+      for(let index=0;index<total;index++){
+        if(!valid())return;
+        const entry=entries[index], key=JSON.stringify([entry.id,entry.title,entry.artist,entry.album,entry.isrc]);
+        let match=seen.get(key);
+        if(match===undefined){
+          const result=await providerFor(source).search(entry.artist+' '+entry.title,controller.signal);
+          if(!valid())return;
+          match=findImportedTrackMatch(entry,result.tracks);
+          seen.set(key,match);
+        }
+        if(match)results.push(match);
+        setImportMatchProgress({done:index+1,total});
+      }
+      if(!valid())return;
+      if(!results.length){setLibraryError(t`No matching playable tracks were found in the active music source.`);return;}
+      const missing=total-results.length;
+      if(mode==='play'){playCollection(source,results,0);}
+      else{queueMusic(source.id,results,mode);}
+      if(missing)toast.info(t`${missing} tracks could not be matched and were not queued.`);
+    }catch{
+      if(valid())setLibraryError(t`Could not match this Spotify playlist. No tracks were queued. Try again later.`);
+    }finally{
+      if(searchAbort.current===controller){searchAbort.current=null;setImportMatchProgress(null);}
+      else if(request===generation.current)setImportMatchProgress(null);
+    }
   }
   function playQueueAt(at:number, fade?: { from: string; epoch: number }) {
     const entry=queue[at];
@@ -989,7 +1033,6 @@ export function MusicPage({
       setLibraryError(t`Connect a music source to play saved tracks.`);
       return;
     }
-    const normalized = (text: string) => text.toLocaleLowerCase().replace(/[^a-z0-9]/g, '');
     const selected = exactSource ? entry : null;
     if (selected) {
       setQueue(queueTracks(source.id,[selected]));
@@ -1001,10 +1044,7 @@ export function MusicPage({
     try {
       const result = await providerFor(source).search(entry.artist + ' ' + entry.title, controller.signal);
       if (request !== generation.current || controller.signal.aborted) return;
-      const match = result.tracks.find(track =>
-        entry.isrc && track.isrc === entry.isrc) ??
-        result.tracks.find(track => normalized(track.title) === normalized(entry.title) &&
-          normalized(track.artist) === normalized(entry.artist));
+      const match = findImportedTrackMatch(entry,result.tracks);
       if (!match) {
         setLibraryError(t`No matching playable track was found in the active music source.`);
         return;
@@ -1413,6 +1453,7 @@ export function MusicPage({
         {tab === 'library' && (
           <>
             {libraryError && <p role="alert" className="mb-6 text-sm text-amber-200">{libraryError}</p>}
+            {importMatchProgress&&<div className="tsugi-collection-actions"><span role="status"><Trans>Matching Spotify tracks: {importMatchProgress.done} / {importMatchProgress.total}</Trans></span><button type="button" className="tsugi-read-action" onClick={cancelSearch}><Trans>Cancel</Trans></button></div>}
             <MusicLibrary playlists={playlists} onChange={persistLibrary} recent={recent} localRequest={localLibraryRequest}
               view={libraryView} onViewChange={setLibraryView}
               sources={connections.map(source=>({id:source.id,name:source.manifest.name}))}
@@ -1422,6 +1463,7 @@ export function MusicPage({
                 if(source&&entries.every(entry=>entry.sourceId===source.id)){playCollection(source,entries,0);return;}
                 const local=entries.flatMap(entry=>{const item=localTracks.find(track=>track.id===entry.id);return item?[item]:[];});
                 if(local.length===entries.length&&local.length){setQueue(queueTracks(LOCAL_SOURCE,local));void playLocalTrack(local[0],0,true);return;}
+                if(entries.length&&entries.every(entry=>!!spotifyTrackUrl(entry))){void matchSpotifyTracks(entries,'play');return;}
                 setLibraryError(t`Play all requires tracks from the same connected source or local files. Filter by source first.`);
               }}
               activeTrackId={playing?.id} activeSourceId={playingSourceId} onPlayRecent={(entry) => {

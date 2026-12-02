@@ -191,6 +191,65 @@ export function importMusicPlaylist(
   throw new Error('Import a Tsugi JSON or M3U playlist.');
 }
 
+/** Personal Spotify playlist exports contain multiple ordered collections.
+ * Only music metadata and a validated track identity are retained. */
+export type PlaylistImport = { playlists: MusicPlaylist[]; skipped: number; spotify: boolean };
+const SPOTIFY_TRACK = /^spotify:track:([a-zA-Z0-9]{22})$/;
+const objectRecord = (value:unknown): Record<string,unknown>|null =>
+  value && typeof value==='object' && !Array.isArray(value) ? value as Record<string,unknown> : null;
+
+export function spotifyTrackUrl(track: SavedMusicTrack): string | null {
+  const match=SPOTIFY_TRACK.exec(track.id);
+  return match && !track.sourceId ? 'https://open.spotify.com/track/'+match[1] : null;
+}
+
+export function importSpotifyPlaylists(value: unknown): PlaylistImport {
+  const source=objectRecord(value);
+  if(!source || !Array.isArray(source.playlists) || !source.playlists.length)
+    throw new Error('Choose a Spotify Playlist JSON export.');
+  if(source.playlists.length>MAX_LISTS) throw new Error('Import at most 100 playlists at a time.');
+  const playlists: MusicPlaylist[]=[];
+  let skipped=0;
+  for(const entry of source.playlists){
+    const row=objectRecord(entry), name=clean(row?.name,80);
+    if(!name || !Array.isArray(row?.items)) throw new Error('Invalid Spotify playlist export.');
+    if(row.items.length>MAX_TRACKS) throw new Error('A playlist exceeds the 1,000-track limit. Split it before importing.');
+    const tracks:SavedMusicTrack[]=[];
+    for(const item of row.items){
+      const track=objectRecord(objectRecord(item)?.track);
+      const id=typeof track?.trackUri==='string' && SPOTIFY_TRACK.test(track.trackUri) ? track.trackUri : '';
+      const title=clean(track?.trackName,220),artist=clean(track?.artistName,220);
+      if(!id||!title||!artist){skipped++;continue;}
+      const duration=typeof track?.durationMs==='number' && Number.isFinite(track.durationMs) && track.durationMs>0 && track.durationMs<=864000000
+        ? track.durationMs/1000 : undefined;
+      tracks.push(savedTrack({id,title,artist,album:clean(track?.albumName,220),duration,isrc:clean(track?.isrc,40)}));
+    }
+    if(tracks.length || !row.items.length) playlists.push({...createMusicPlaylist(name),tracks});
+  }
+  if(!playlists.length) throw new Error('No supported Spotify music tracks were found.');
+  return {playlists,skipped,spotify:true};
+}
+
+export function importMusicPlaylists(filename: string,text:string,unknownArtist='—'):PlaylistImport {
+  if(text.length>10*1024*1024) throw new Error('Playlist files must be smaller than 10 MB.');
+  if(/\.json$/i.test(filename)){
+    let source:unknown;
+    try{source=JSON.parse(text.replace(/^\uFEFF/,''));}catch{throw new Error('Invalid playlist JSON.');}
+    if(Array.isArray(objectRecord(source)?.playlists))return importSpotifyPlaylists(source);
+  }
+  return {playlists:[importMusicPlaylist(filename,text,unknownArtist)],skipped:0,spotify:false};
+}
+
+const normalizeImported = (text: string) => text.normalize('NFKC').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu,'');
+export function findImportedTrackMatch(entry: SavedMusicTrack,candidates:EclipseTrack[]):EclipseTrack|null{
+  const title=normalizeImported(entry.title),artist=normalizeImported(entry.artist);
+  if(entry.isrc){const exact=candidates.find(track=>track.isrc?.toUpperCase()===entry.isrc?.toUpperCase());if(exact)return exact;}
+  if(!title||!artist)return null;
+  const exact=candidates.filter(track=>normalizeImported(track.title)===title&&normalizeImported(track.artist)===artist);
+  const album=entry.album&&normalizeImported(entry.album);
+  return (album&&exact.find(track=>!!track.album&&normalizeImported(track.album)===album))||exact[0]||null;
+}
+
 export function exportMusicPlaylist(list: MusicPlaylist): string {
   return JSON.stringify({
     format: 'tsugi-playlist', version: 1, name: list.name,
