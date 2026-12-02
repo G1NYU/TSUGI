@@ -3,10 +3,12 @@ import { appBridge } from '@/lib/hosts/shell/bridge';
 import { finiteRange, floatingArtwork, floatingPalette, floatingCommandAllowed, type FloatingSnapshot } from '@/lib/music/floating-player';
 import type { PlayerPalette } from '@/lib/music/player-theme';
 import type { MusicPlayerProps } from './player';
+import { nextQueueIndex } from '@/lib/music/queue';
 
 /** The second window never owns playback. Its controls are checked against the current main-player epoch. */
 export function useFloatingMusic(p: MusicPlayerProps, palette: PlayerPalette) {
   const available = !!appBridge()?.musicFloating;
+  const taskbarAvailable = available && !!appBridge()?.musicTaskbar;
   const [open, setOpen] = React.useState(false);
   const duration = finiteRange(p.duration, 864000);
   const active = !!p.track && p.playbackAllowed === true && !p.error;
@@ -16,6 +18,17 @@ export function useFloatingMusic(p: MusicPlayerProps, palette: PlayerPalette) {
     paused: p.paused, loading: p.loading, duration, position: finiteRange(p.position, duration),
     volume: finiteRange(p.volume, 1), shuffle: p.shuffle, repeat: p.repeat, palette: floatingPalette(palette),
   };
+  // No playhead ticks, metadata or credentials in the thumbnail state.
+  const epoch=snapshot.epoch, loading=p.loading, paused=p.paused;
+  const canNext=nextQueueIndex(p.queue,p.index,p.shuffle,p.repeat,()=>0)>=0;
+  React.useEffect(()=>{
+    if(!taskbarAvailable)return;
+    appBridge()?.send({type:'music-taskbar-state',state:active?{epoch,loading,paused,next:canNext}:null});
+  },[taskbarAvailable,active,epoch,loading,paused,canNext]);
+  React.useEffect(()=>{
+    if(!taskbarAvailable)return;
+    return()=>appBridge()?.send({type:'music-taskbar-state',state:null});
+  },[taskbarAvailable]);
   const current = React.useRef({ p, snapshot });
   current.current = { p, snapshot };
   const sent = React.useRef('');

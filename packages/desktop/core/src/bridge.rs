@@ -70,6 +70,26 @@ impl MusicFloatingSnapshot {
     }
 }
 
+/// Transport-only state for the Windows thumbnail, owned by the Music page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MusicTaskbarState {
+    pub epoch: u64,
+    pub paused: bool,
+    pub loading: bool,
+    pub next: bool,
+}
+impl MusicTaskbarState {
+    pub fn valid(&self) -> bool { self.epoch <= 9_007_199_254_740_991 }
+    pub fn allows(&self, action: &MusicFloatingAction) -> bool {
+        self.valid() && !self.loading && match action {
+            MusicFloatingAction::Toggle | MusicFloatingAction::Previous => true,
+            MusicFloatingAction::Next => self.next,
+            _ => false,
+        }
+    }
+}
+
 /// No URLs, queue contents, credentials or arbitrary native commands cross this bridge.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "kebab-case", deny_unknown_fields)]
@@ -400,6 +420,7 @@ pub enum BackupAction {
 pub enum Inbound {
     MusicFloating { value: bool },
     MusicFloatingState { snapshot: MusicFloatingSnapshot },
+    MusicTaskbarState { state: Option<MusicTaskbarState> },
     /// `external` messages go to the player started with `external-open`.
     PlayerLoad {
         #[serde(flatten)]
@@ -964,6 +985,21 @@ mod floating_music_tests {
     use super::*;
     use serde_json::json;
 
+    #[test]
+    fn taskbar_commands_are_epoch_bounded_and_transport_only(){
+        let mut state=MusicTaskbarState{epoch:9,paused:true,loading:false,next:false};
+        assert!(state.allows(&MusicFloatingAction::Toggle));
+        assert!(state.allows(&MusicFloatingAction::Previous));
+        assert!(!state.allows(&MusicFloatingAction::Next));
+        assert!(!state.allows(&MusicFloatingAction::Volume{value:0.5}));
+        state.next=true;
+        assert!(state.allows(&MusicFloatingAction::Next));
+        state.loading=true;
+        assert!(!state.allows(&MusicFloatingAction::Toggle));
+        state.loading=false;state.epoch=u64::MAX;
+        assert!(!state.valid());
+        assert!(!state.allows(&MusicFloatingAction::Next));
+    }
     fn snapshot() -> MusicFloatingSnapshot {
         serde_json::from_value(json!({
             "epoch":9,"available":true,"title":"Track","artist":"Artist","artwork":null,

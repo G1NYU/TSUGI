@@ -34,6 +34,8 @@ pub enum UserEvent {
     MusicFloating(bool),
     MusicFloatingState(aiostreams_desktop_core::bridge::MusicFloatingSnapshot),
     #[cfg(windows)]
+    MusicTaskbarState(Option<aiostreams_desktop_core::bridge::MusicTaskbarState>),
+    #[cfg(windows)]
     MusicFloatingInput(u64, aiostreams_desktop_core::bridge::MusicFloatingRequest),
     VideoFrame(Option<VideoFrame>),
     Minimize,
@@ -884,6 +886,12 @@ pub fn handle(
         Inbound::MusicFloating { value } => send(UserEvent::MusicFloating(value)),
         Inbound::MusicFloatingState { snapshot } => {
             if snapshot.valid() { send(UserEvent::MusicFloatingState(snapshot)); }
+        }
+        Inbound::MusicTaskbarState { state } => {
+            #[cfg(windows)]
+            if state.as_ref().is_none_or(|value|value.valid()) { send(UserEvent::MusicTaskbarState(state)); }
+            #[cfg(not(windows))]
+            let _=state;
         }
         Inbound::PlayerFrame { frame } => {
             if let Some(p) = player.as_ref() {

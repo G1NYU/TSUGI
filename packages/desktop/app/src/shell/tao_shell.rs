@@ -1,6 +1,8 @@
 mod pip;
 #[cfg(windows)]
 mod floating_music;
+#[cfg(windows)]
+mod taskbar_music;
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -560,6 +562,8 @@ pub fn run(app: App) {
                     inbox.borrow_mut().page_loading();
                     let _ = proxy.send_event(UserEvent::Pip(Some(false)));
                     let _ = proxy.send_event(UserEvent::MusicFloating(false));
+                    #[cfg(windows)]
+                    let _ = proxy.send_event(UserEvent::MusicTaskbarState(None));
                     // A new page never owns the video the last one started.
                     if let Some(p) = player.borrow().as_ref() {
                         p.stop();
@@ -584,6 +588,13 @@ pub fn run(app: App) {
     let webview = builder.build_as_child(&window);
     let webview =
         webview.unwrap_or_else(|e| platform::fatal(&format!("could not start the web view: {e}")));
+    #[cfg(windows)]
+    let taskbar=if backup_root.is_some(){
+        let proxy=proxy.clone();
+        taskbar_music::TaskbarMusic::attach(window.hwnd(),move |epoch,command|{
+            let _=proxy.send_event(UserEvent::Emit(receive_script(&Outbound::MusicFloatingCommand{epoch,command})));
+        })
+    }else{None};
     #[cfg(windows)]
     window.set_visible(true);
     // Showing the window maximizes it.
@@ -660,6 +671,10 @@ pub fn run(app: App) {
                     let _ = webview.focus();
                 }
                 emit(Outbound::MusicFloating { value: floating.is_some() });
+            }
+            #[cfg(windows)]
+            Event::UserEvent(UserEvent::MusicTaskbarState(state)) => {
+                if let Some(toolbar)=&taskbar { toolbar.publish(state); }
             }
             #[cfg(windows)]
             Event::UserEvent(UserEvent::MusicFloatingState(snapshot)) => {
