@@ -389,11 +389,20 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     await rows.nth(2).waitFor();
     await assertUnframedGroups(collection.locator('.tsugi-library-section-head'), 'Collection Tracks heading');
     await page.mouse.move(1430, 8);
-    const tones = await rows.evaluateAll(nodes => nodes.slice(0, 3).map(node => {
-      const style = getComputedStyle(node);
-      return { background:style.backgroundColor, rule:parseFloat(style.borderBottomWidth), radius:parseFloat(style.borderRadius) };
+    // The maintainer's 2026-12-02 tracklist refinement replaced edge-to-edge
+    // borders with 1px inset hairlines and spacing; still require flat rows.
+    const tones = await rows.evaluateAll(nodes => nodes.slice(0, 3).map((node,index) => {
+      const style = getComputedStyle(node), rule=getComputedStyle(node,'::after');
+      const rect=node.getBoundingClientRect(),next=nodes[index+1]?.getBoundingClientRect();
+      return { background:style.backgroundColor, border:parseFloat(style.borderBottomWidth), height:rect.height,
+        gap:next?next.top-rect.bottom:null, rule:rule.content, thickness:parseFloat(rule.height), start:parseFloat(rule.insetInlineStart),
+        end:parseFloat(rule.insetInlineEnd), pointer:rule.pointerEvents, radius:parseFloat(style.borderRadius) };
     }));
-    assert.ok(tones.every(tone => tone.background === 'rgba(0, 0, 0, 0)' && tone.rule >= 1 && tone.radius === 0), 'Approved Music table has flat rows with thin separating rules: '+JSON.stringify(tones));
+    assert.equal(tones.length,3,'measure three actual playlist tracks');
+    assert.ok(tones.every(tone => tone.background==='rgba(0, 0, 0, 0)' && tone.border===0 && tone.height>=59 && (tone.gap===null||tone.gap>=3.5) &&
+      tone.rule!=='none' && tone.thickness===1 && tone.start>=12 && tone.end>=8 && tone.pointer==='none' && tone.radius<=12),
+      'Music keeps flat, relaxed rows with quiet inset separating rules: '+JSON.stringify(tones));
+    assert.equal(await rows.last().evaluate(node=>getComputedStyle(node,'::after').content),'none','no trailing track separator');
     await collection.getByRole('textbox', { name: 'Find collection tracks', exact: true }).fill('Collection track 12');
     await rows.nth(1).waitFor({ state: 'detached' });
     assert.equal(await rows.count(), 1, 'Unframed Tracks search still filters its actual collection');

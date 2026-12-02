@@ -268,7 +268,11 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
       checkBrowse('album-'+mode.toLowerCase());
       await checkTrackRhythm(collection.locator('.tsugi-music-detail-track-grid'),'.tsugi-music-detail-track',60,{artSelector:'.oto-row-art',artSize:40});
       if(mode==='Queue'){
-        const upcoming=dock.locator('.tsugi-queue-group').filter({has:dock.getByRole('heading',{name:'Up next',exact:true})}).locator('.tsugi-queue-list');
+        // Playwright evaluates the inner locator relative to each candidate
+        // group. Do not anchor it to the outer listening dock a second time.
+        const upcoming=dock.locator('.tsugi-queue-group').filter({has:page.getByRole('heading',{name:'Up next',exact:true})}).locator('.tsugi-queue-list');
+        await upcoming.waitFor({state:'visible'});
+        assert.equal(await upcoming.locator(':scope > li').count(),fixture.tracks.length-1,'all remaining artist tracks stay in the real playback queue');
         await checkTrackRhythm(upcoming,':scope > li',60,{artSelector:'.tsugi-queue-art',artSize:40});
       }
       assert.equal(await audio.getAttribute('data-audio-request'),request,'browsing keeps the audio session');
