@@ -211,6 +211,38 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
     assert.equal((await pageRequests()).filter(request=>request.operation==='page-next').length,0,'radio does not eagerly request continuation');
     await suggestions.getByRole('button',{name:'Load more radio',exact:true}).click();
     await suggestions.getByText('Radio fixture extended',{exact:true}).waitFor();
+    // The full recommendation and recent grids share the approved flat
+    // playlist treatment rather than opaque recommendation tiles.
+    const recentGrid=music.locator('section[aria-label="Recently played"] .tsugi-recent-music-grid');
+    await recentGrid.locator('.tsugi-recent-music-card').first().waitFor();
+    const discoverViewport=page.viewportSize();
+    for(const [width,columns,artSize] of [[1440,3,56],[1100,2,56],[440,1,48]]){
+      await page.setViewportSize({width,height:900});
+      await page.mouse.move(0,0);
+      await page.evaluate(()=>document.activeElement?.blur?.());
+      for(const grid of [suggestions.locator('.tsugi-recent-music-grid'),recentGrid]){
+        const geometry=await grid.evaluate(node=>{
+          const style=getComputedStyle(node),rows=[...node.querySelectorAll(':scope > .tsugi-recent-music-card')];
+          return {columns:style.gridTemplateColumns.split(' ').length,overflow:node.scrollWidth-node.clientWidth,rows:rows.map(row=>{
+            const computed=getComputedStyle(row),cover=row.querySelector('.tsugi-discovery-cover'),icon=row.querySelector(':scope > svg'),title=row.querySelector('.text-sm'),artist=row.querySelector('.text-xs'),rule=getComputedStyle(row,'::after');
+            return {background:computed.backgroundColor,height:row.getBoundingClientRect().height,art:cover?.getBoundingClientRect().width,icon:icon&&getComputedStyle(icon).backgroundColor,title:title&&getComputedStyle(title).fontSize,artist:artist&&getComputedStyle(artist).fontSize,rule:rule.content,rulePointer:rule.pointerEvents,ruleHeight:rule.height};
+          })};
+        });
+        assert.equal(geometry.columns,columns);
+        assert.ok(geometry.rows.length&&geometry.overflow<=1,'Discover track grid fits the viewport');
+        assert.ok(geometry.rows.every((row,index)=>row.background==='rgba(0, 0, 0, 0)'&&row.icon==='rgba(0, 0, 0, 0)'&&row.height>=63&&Math.abs(row.art-artSize)<=1&&row.title==='14px'&&(!row.artist||row.artist==='12px')&&(index+columns<geometry.rows.length?row.rule!=='none'&&row.ruleHeight==='1px'&&row.rulePointer==='none':row.rule==='none')),JSON.stringify(geometry));
+      }
+    }
+    await page.setViewportSize(discoverViewport);
+    const radioRow=suggestions.locator('.tsugi-recent-music-card').first();
+    await radioRow.focus();
+    assert.equal(await radioRow.evaluate(node=>getComputedStyle(node).outlineWidth),'2px','Discover retains keyboard focus');
+    await page.evaluate(()=>document.activeElement?.blur?.());
+    await radioRow.hover();
+    await page.waitForFunction(()=>getComputedStyle(document.querySelector('[data-ui="music-suggestions"] .tsugi-recent-music-card')).backgroundColor!=='rgba(0, 0, 0, 0)');
+    await page.mouse.move(0,0);
+    if(screenshotDir) await page.screenshot({path:join(screenshotDir,'music-discover-flat-rows.png'),animations:'disabled'});
+    console.log('PASS: Discover recommendation and recent rows use transparent surfaces, unboxed play icons and theme-aware inset dividers at three responsive widths.');
     assert.equal(await suggestions.getByText('Radio fixture first',{exact:true}).count(),1);
     assert.equal(await suggestions.getByText('Current seed',{exact:true}).count(),0);
     const automix=suggestions.getByRole('button',{name:/Automix/});
