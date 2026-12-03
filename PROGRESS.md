@@ -1,3 +1,9 @@
+## S27.7 physical Windows result (2026-12-03)
+
+The maintainer ran the isolated x64 check from 3931c31 on recording 018cdK0bWA0. The direct adapter returned the same terminal playability category as hosted run 47097707603. The physical test ended in 0.15 s before it received a source. The adapter groups multiple non-OK statuses under this message, so the exact provider reason is unknown. Cold start, replay, seek and full delivery were unmeasured for this recording. The passing decoder fixture in run 47099010251 establishes that the packaged check can decode and seek.
+
+Close the network comparison for this recording. Keep the adapter experimental and leave direct-source prefetch and release packaging gated. The earlier visible provider-managed Windows comparison remains the demonstrated responsive route after the provider makes content available. Choosing that route inside TSUGI would change the approved native-only direction.
+
 ## S27.7a–d implementation checkpoint — 2026-12-03
 
 Research branch source adds `music_direct.rs`, the opt-in `direct-music-experiment` feature, the existing anonymous-context adapter, and native PlaybackTransport integration. The bounded 16-entry source cache is native-only, session/revision-scoped, uses expiry margins, and caches only after complete verified transfer. The producer uses a single continuous HTTPS response with exact media length and container validation, no remote range loop, and the same ProgressiveAudio instance type consumed by mpv. Cancellation and the two-worker limit keep the audio actor nonblocking. Compatible pre-media failures can start the existing legacy process only with its captured session revision. Explicit provider refusals and known managed/protected playback obligations terminate the attempt. Firefox mode stays on the existing isolated legacy path. No new dependency, UI, stable branch, release or installer changes.
