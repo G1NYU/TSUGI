@@ -1,0 +1,60 @@
+name: S27 Provider-hosted Playback Evaluation
+
+on:
+  push:
+    branches: [research/s27-native-music-transport]
+    paths:
+      - '.github/workflows/tsugi-provider-player-evaluation.yml'
+      - 'packages/desktop/app/examples/provider_player_evaluation.rs'
+      - 'packages/desktop/app/examples/provider_player_evaluation.md'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tsugi-provider-player-evaluation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  provider-player:
+    if: github.ref == 'refs/heads/research/s27-native-music-transport'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Test evaluation navigation and exact-track selection
+        working-directory: packages/desktop
+        run: cargo test --locked -p aiostreams-desktop --example provider_player_evaluation
+      - name: Build standalone provider evaluation
+        working-directory: packages/desktop
+        run: cargo build --locked --release -p aiostreams-desktop --example provider_player_evaluation
+      - name: Verify executable and stage research artifact
+        run: |
+          New-Item -ItemType Directory -Path 'provider-stage' -ErrorAction Stop | Out-Null
+          $exe = 'provider-stage/Tsugi-Provider-Playback-Evaluation.exe'
+          Copy-Item -LiteralPath 'packages/desktop/target/release/examples/provider_player_evaluation.exe' -Destination $exe
+          $probe = Start-Process -FilePath (Resolve-Path $exe).Path -ArgumentList '--check-policy' -Wait -PassThru
+          if ($probe.ExitCode -ne 0) { throw 'Packaged executable policy check failed.' }
+          Copy-Item -LiteralPath 'packages/desktop/app/examples/provider_player_evaluation.md' -Destination 'provider-stage/README.md'
+          [ordered]@{
+            commit = $env:GITHUB_SHA
+            run_id = $env:GITHUB_RUN_ID
+            architecture = 'windows-x64'
+            evaluation = 's27-provider-hosted'
+            sha256 = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+          } | ConvertTo-Json | Set-Content -LiteralPath 'provider-stage/BUILD-INFO.json' -Encoding utf8
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Tsugi-Provider-Playback-Evaluation-Windows-x64
+          path: provider-stage/
+          if-no-files-found: error
+          retention-days: 7
