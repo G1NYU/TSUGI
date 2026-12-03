@@ -106,6 +106,12 @@ struct AudioState {
     expected: Option<u64>,
 }
 
+impl AudioState {
+    fn ready(&self) -> bool {
+        self.error.is_none() && (self.bytes.len() >= FIRST_AUDIO || self.complete && !self.bytes.is_empty())
+    }
+}
+
 /// The existing yt-dlp transport supplies a bounded seekable spool while mpv
 /// decodes its first bytes. No signed media URL is handed to another client.
 pub(crate) struct ProgressiveAudio {
@@ -172,8 +178,7 @@ impl ProgressiveAudio {
     }
 
     pub(crate) fn ready(&self) -> bool {
-        self.state.lock().is_ok_and(|state| state.error.is_none()
-            && (state.bytes.len() >= FIRST_AUDIO || state.complete && !state.bytes.is_empty()))
+        self.state.lock().is_ok_and(|state| state.ready())
     }
 
     pub(crate) fn failure(&self) -> Option<&'static str> {

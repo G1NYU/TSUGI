@@ -266,8 +266,25 @@ fn resolve(agent: &ureq::Agent, track: &str, visitor: &str) -> Result<Source, Fa
     let unix = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| Failure::Miss)?.as_secs();
     parse_source(&value, track, Instant::now(), unix)
 }
+// Close under the same lock as append. A fallback can only claim a validated
+// HTTP response with an empty spool. No late body bytes can reach the decoder.
+fn expire_startup(audio: &ProgressiveAudio, accepted: &AtomicBool) -> Outcome {
+    let mut state = audio.state.lock().map_err(|_| Failure::Terminal(FAILED))?;
+    if state.verified || state.ready() { return Ok(()); }
+    let failure = if accepted.load(Ordering::Acquire) && state.bytes.is_empty() {
+        Failure::Miss
+    } else {
+        Failure::Terminal(STARTUP_EXPIRED)
+    };
+    state.complete = true;
+    state.verified = true;
+    state.error = Some(STARTUP_EXPIRED);
+    audio.changed.notify_all();
+    Err(failure)
+}
+
 fn deliver(agent: &ureq::Agent, source: &Source, audio: &ProgressiveAudio,
-    received: &AtomicU64, check: &impl Fn() -> Outcome) -> Outcome
+    accepted: &AtomicBool, received: &AtomicU64, check: &impl Fn() -> Outcome) -> Outcome
 {
     check()?;
     if !source.valid(Instant::now()) { return Err(Failure::Miss); }
@@ -281,6 +298,7 @@ fn deliver(agent: &ureq::Agent, source: &Source, audio: &ProgressiveAudio,
         || response.headers().get("content-type").and_then(|v| v.to_str().ok())
             .and_then(Mime::parse) != Some(source.mime)
     { return Err(Failure::Terminal(INVALID)); }
+    accepted.store(true, Ordering::Release);
     consume(&mut response.body_mut().as_reader(), source.length, source.mime, audio, received, check)
 }
 
@@ -313,6 +331,18 @@ impl Pool {
         self.media = agent(Duration::from_secs(120));
     }
     pub(super) fn start(&mut self, target: &str, revision: u64) -> Option<Result<Flight, &'static str>> {
+        self.start_with(target, revision, |resolver, visitor, id, check| {
+            let context = visitor.get(|| crate::youtube::music_direct_visitor(resolver).map_err(Failure::from))?;
+            check()?;
+            #[cfg(test)]
+            eprintln!("Direct playback: anonymous visitor ready; requesting the recording.");
+            resolve(resolver, id, &context)
+        })
+    }
+
+    fn start_with(&mut self, target: &str, revision: u64,
+        resolve_source: impl FnOnce(&ureq::Agent, &VisitorSession, &str, &dyn Fn() -> Outcome)
+            -> Result<Source, Failure> + Send + 'static) -> Option<Result<Flight, &'static str>> {
         // Keep the existing opt-in Firefox implementation isolated.
         if revision & 1 != 0 || !super::is_target(target) { return None; }
         self.tick(revision);
@@ -333,6 +363,8 @@ impl Pool {
         let resolver = self.resolver.clone();
         let media = self.media.clone();
         let audio = ProgressiveAudio::new();
+        let accepted = Arc::new(AtomicBool::new(false));
+        let validated_response = accepted.clone();
         let received = Arc::new(AtomicU64::new(0));
         let cancelled = Arc::new(AtomicBool::new(false));
         let (output, count, stop) = (audio.clone(), received.clone(), cancelled.clone());
@@ -345,8 +377,8 @@ impl Pool {
                 if super::session_revision() != revision
                     || !cache.lock().is_ok_and(|c| c.current(revision, generation))
                 { return Err(Failure::Terminal(SESSION_CHANGED)); }
-                if Instant::now() >= deadline && !output.ready() {
-                    return Err(Failure::Terminal(STARTUP_EXPIRED));
+                if Instant::now() >= deadline {
+                    expire_startup(&output, &validated_response)?;
                 }
                 Ok(())
             };
@@ -360,20 +392,14 @@ impl Pool {
                     }
                     _ => {
                         let started = Instant::now();
-                        let id_context = visitor.get(|| {
-                            crate::youtube::music_direct_visitor(&resolver).map_err(Failure::from)
-                        })?;
-                        check()?;
-                        #[cfg(test)]
-                        eprintln!("Direct playback: anonymous visitor ready; requesting the recording.");
-                        let source = resolve(&resolver, &id, &id_context)?;
+                        let source = resolve_source(&resolver, &visitor, &id, &check)?;
                         log::info!("native music: direct source resolved in {} ms", started.elapsed().as_millis());
                         source
                     }
                 };
                 check()?;
                 selected = Some(source);
-                deliver(&media, selected.as_ref().expect("selected source"), &output, &count, &check)?;
+                deliver(&media, selected.as_ref().expect("selected source"), &output, &validated_response, &count, &check)?;
                 check()
             })();
             if let Ok(mut cache) = cache.lock()
@@ -398,7 +424,7 @@ impl Pool {
             result
         });
         Some(worker.map(|worker| Flight { target: target.to_owned(), revision,
-            audio, received, cancelled, deadline, worker: Some(worker) })
+            audio, received, accepted, cancelled, deadline, worker: Some(worker) })
             .map_err(|_| "Could not start direct media transfer."))
     }
 }
@@ -408,6 +434,7 @@ pub(super) struct Flight {
     revision: u64,
     audio: Arc<ProgressiveAudio>,
     received: Arc<AtomicU64>,
+    accepted: Arc<AtomicBool>,
     cancelled: Arc<AtomicBool>,
     deadline: Instant,
     worker: Option<JoinHandle<Outcome>>,
@@ -425,10 +452,10 @@ impl Flight {
         if !worker.is_finished() {
             // A synchronous media read can outlive startup. Wake spool readers
             // now and let the worker release its own permit when it returns.
-            if Instant::now() >= self.deadline && !self.audio.ready() {
+            if Instant::now() >= self.deadline
+                && let Err(failure) = expire_startup(&self.audio, &self.accepted) {
                 self.cancelled.store(true, Ordering::Release);
-                self.audio.finish(Some(STARTUP_EXPIRED));
-                return Err(Failure::Terminal(STARTUP_EXPIRED));
+                return Err(failure);
             }
             return Ok(None);
         }
@@ -588,7 +615,7 @@ mod tests {
     }
     #[test]
     fn startup_deadline_covers_partial_buffers_but_allows_playable_transfers() {
-        for size in [0, 8, super::super::FIRST_AUDIO] {
+        for (size, accepted) in [(0, false), (0, true), (8, true), (super::super::FIRST_AUDIO, true)] {
             let audio = ProgressiveAudio::new();
             audio.append(&vec![0; size]).unwrap();
             let (release, stalled) = std::sync::mpsc::channel();
@@ -599,6 +626,7 @@ mod tests {
             let mut flight = Flight {
                 target: TRACK.into(), revision: super::super::session_revision(),
                 audio, received: Arc::new(AtomicU64::new(size as u64)),
+                accepted: Arc::new(AtomicBool::new(accepted)),
                 cancelled: Arc::new(AtomicBool::new(false)), deadline: Instant::now(),
                 worker: Some(worker),
             };
@@ -606,7 +634,8 @@ mod tests {
             release.send(()).unwrap();
             flight.worker.take().unwrap().join().unwrap().unwrap();
             if size < super::super::FIRST_AUDIO {
-                assert_eq!(result, Err(Failure::Terminal(STARTUP_EXPIRED)));
+                let expected = if size == 0 && accepted { Failure::Miss } else { Failure::Terminal(STARTUP_EXPIRED) };
+                assert_eq!(result, Err(expected));
                 assert!(flight.cancelled.load(Ordering::Acquire));
                 assert_eq!(flight.audio.failure(), Some(STARTUP_EXPIRED));
                 assert!(flight.audio.append(&[1]).is_err());
@@ -617,6 +646,52 @@ mod tests {
             }
         }
     }
+    #[cfg(all(windows, target_arch = "x86_64", feature = "direct-music-experiment"))]
+    #[test]
+    fn integrated_cold_and_cached_sources_use_one_resolution_and_two_verified_transfers() {
+        use std::io::{BufRead, BufReader, Write};
+        let media = include_bytes!("../tests/fixtures/progressive-tone.m4a");
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = thread::spawn(move || {
+            for _ in 0..2 {
+                let (mut socket, _) = listener.accept().unwrap();
+                socket.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+                let mut lines = BufReader::new(&socket).lines();
+                assert_eq!(lines.next().unwrap().unwrap(), "GET /fixture HTTP/1.1");
+                assert!(lines.any(|line| line.unwrap().is_empty()));
+                write!(socket, "HTTP/1.1 200 OK\r\nContent-Type: audio/mp4\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", media.len()).unwrap();
+                socket.write_all(media).unwrap();
+            }
+        });
+        let revision = super::super::session_revision();
+        let mut pool = Pool::new(revision);
+        pool.media = ureq::Agent::config_builder().proxy(None)
+            .timeout_global(Some(Duration::from_secs(5))).build().into();
+        let target = format!("{}{TRACK}", super::super::PREFIX);
+        let resolutions = Arc::new(AtomicUsize::new(0));
+        for pass in ["cold fixture", "cached source fixture"] {
+            let calls = resolutions.clone();
+            let start = Instant::now();
+            let mut flight = pool.start_with(&target, revision, move |_, _, id, _| {
+                calls.fetch_add(1, Ordering::SeqCst);
+                let mut response = response();
+                response["streamingData"]["adaptiveFormats"][0]["contentLength"] = json!(media.len());
+                let mut source = parse_source(&response, id, Instant::now(), 1000)?;
+                // Redirect the fixture's validated source to the local test server only.
+                source.url = format!("http://{address}/fixture");
+                Ok(source)
+            }).unwrap().unwrap();
+            let audio = flight.audio();
+            verify_decoding(pass, start, audio.clone(), || flight.poll());
+            assert!(audio.verified());
+            assert_eq!(flight.received(), media.len() as u64);
+            assert_eq!(audio.read(0, 16).unwrap().0, media[..16]);
+        }
+        server.join().unwrap();
+        assert_eq!(resolutions.load(Ordering::SeqCst), 1);
+    }
+
     #[cfg(all(windows, target_arch = "x86_64", feature = "direct-music-experiment"))]
     fn verify_decoding(pass: &str, start: Instant, audio: Arc<ProgressiveAudio>,
         mut poll: impl FnMut() -> Result<Option<()>, Failure>)

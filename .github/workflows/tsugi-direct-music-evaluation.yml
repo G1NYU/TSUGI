@@ -43,6 +43,9 @@ jobs:
       - name: Run existing native regressions and new source tests
         working-directory: packages/desktop
         run: cargo test --locked -p aiostreams-desktop-core --lib --features direct-music-experiment
+      - name: Measure integrated cold and cached-source fixture playback
+        working-directory: packages/desktop
+        run: cargo test --locked -p aiostreams-desktop-core --lib --features direct-music-experiment music_resolver::direct::tests::integrated_cold_and_cached_sources_use_one_resolution_and_two_verified_transfers -- --exact --nocapture
       - name: Exercise actual native spool and decoder integration
         working-directory: packages/desktop
         run: cargo test --locked -p aiostreams-desktop-core --lib --features direct-music-experiment music_audio::native_evaluation -- --nocapture --test-threads=1
