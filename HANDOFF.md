@@ -1,3 +1,7 @@
+## Anonymous visitor initialization result (2026-12-03)
+
+At ed955c7, the experimental Windows adapter initializes an ordinary WEB_REMIX visitor on the music origin and supplies its memory-only context on the first player request. Run 47103720281 passed normal and feature compilation, 379 native tests and eight focused spool/decoder tests. The live test logged successful visitor initialization for U-95Vs6P2K0, then a terminal non-OK player response before media. The live test finished in 0.29 s. Decoder startup, seek and full transfer could not be measured. No visitor rotation, retries, packaging or default transport change. Close the missing-visitor hypothesis for this hosted recording. A same-network successful cold comparison is still required to explain the reference-player difference.
+
 ## Normal native cold-start results (2026-12-03)
 
 ca5016b trims extractor setup and avoids an optional anonymous watch-next metadata request when the embedded data is missing. Two Windows runs of the pinned executable, eight fresh processes per setting per run, measured launch-to-first-CONNECT medians of 599 to 554.5 ms and 367 to 345.5 ms. This isolates 21.5 to 44.5 ms of local startup. The conditional metadata saving is one HTTP request; live frequency and elapsed savings remain unmeasured.
