@@ -46,3 +46,14 @@ jobs:
       - name: Exercise actual native spool and decoder integration
         working-directory: packages/desktop
         run: cargo test --locked -p aiostreams-desktop-core --lib --features direct-music-experiment music_audio::native_evaluation -- --nocapture --test-threads=1
+      - name: Evaluate selected recording on the direct transport
+        if: contains(github.event.head_commit.message, '[s27-direct ')
+        env:
+          EVALUATION_COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        working-directory: packages/desktop
+        run: |
+          if ($env:EVALUATION_COMMIT_MESSAGE -cnotmatch '\[s27-direct ([A-Za-z0-9_-]{11})\]') {
+            throw 'Expected an exact recording ID.'
+          }
+          $env:TSUGI_DIRECT_TEST_TRACK = $Matches[1]
+          cargo test --locked -p aiostreams-desktop-core --lib --features direct-music-experiment music_resolver::direct::tests::permitted_live_direct_playback -- --ignored --exact --nocapture --test-threads=1

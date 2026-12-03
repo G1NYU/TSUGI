@@ -589,6 +589,88 @@ mod tests {
             }
         }
     }
+    #[cfg(all(windows, target_arch = "x86_64", feature = "direct-music-experiment"))]
+    fn verify_decoding(pass: &str, start: Instant, audio: Arc<ProgressiveAudio>,
+        mut poll: impl FnMut() -> Result<Option<()>, Failure>)
+    {
+        use crate::{mpv::Kind, music_audio, music_stream};
+        let library = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../vendor/x86_64/libmpv-2.dll").canonicalize().unwrap();
+        let _vulkan = unsafe {
+            libloading::Library::new(library.with_file_name("vulkan").join("vulkan-1.dll"))
+        }.unwrap();
+        // The registered source must outlive the decoder, including on panic.
+        let source = music_stream::Source::from_progressive(audio.clone());
+        let decoder = music_audio::prepare_direct_test_decoder(&library).unwrap();
+        unsafe { music_stream::register(&decoder, &source).unwrap(); }
+        let mut loaded = false;
+        let mut advanced = false;
+        loop {
+            let complete = poll().expect("direct delivery failed");
+            if !loaded && audio.ready() {
+                println!("{pass}: playable buffer at {} ms", start.elapsed().as_millis());
+                decoder.command(&["loadfile", "tsugi-audio://track", "replace"]).unwrap();
+                loaded = true;
+            }
+            decoder.wait_event(0.01, |_| false);
+            let position = decoder.get_property("time-pos", Kind::Double)
+                .and_then(|v| v.as_f64());
+            if !advanced && position.is_some_and(|p| p > 0.05) {
+                println!("{pass}: first advancing decoder position at {} ms", start.elapsed().as_millis());
+                decoder.set_property("pause", "yes").unwrap();
+                advanced = true;
+            }
+            if complete.is_some() && advanced { break; }
+            assert!(start.elapsed() < Duration::from_secs(125), "direct evaluation stalled");
+        }
+        assert!(audio.verified());
+        let duration = decoder.get_property("duration", Kind::Double)
+            .and_then(|v| v.as_f64()).expect("expected recording duration");
+        let to = duration * 0.5;
+        decoder.command(&["seek", &to.to_string(), "absolute", "exact"]).unwrap();
+        let seek_start = Instant::now();
+        loop {
+            decoder.wait_event(0.02, |_| false);
+            if decoder.get_property("time-pos", Kind::Double).and_then(|v| v.as_f64())
+                .is_some_and(|position| (position - to).abs() < 1.0) { break; }
+            assert!(seek_start.elapsed() < Duration::from_secs(5), "midpoint seek stalled");
+        }
+    }
+
+    #[cfg(all(windows, target_arch = "x86_64", feature = "direct-music-experiment"))]
+    #[test]
+    fn direct_media_fixture_decodes_and_seeks() {
+        let start = Instant::now();
+        let data = include_bytes!("../tests/fixtures/progressive-tone.m4a");
+        let audio = ProgressiveAudio::new();
+        let received = AtomicU64::new(0);
+        consume(&mut Cursor::new(data.as_slice()), data.len() as u64, Mime::Mp4,
+            &audio, &received, &|| Ok(())).unwrap();
+        audio.finish(None);
+        assert_eq!(received.load(Ordering::Acquire), data.len() as u64);
+        verify_decoding("fixture", start, audio, || Ok(Some(())));
+    }
+
+    #[cfg(all(windows, target_arch = "x86_64", feature = "direct-music-experiment"))]
+    #[test]
+    #[ignore = "requires a recording approved for direct native delivery"]
+    fn permitted_live_direct_playback() {
+        let track = std::env::var("TSUGI_DIRECT_TEST_TRACK")
+            .expect("Set TSUGI_DIRECT_TEST_TRACK to the approved video ID.");
+        assert!(crate::youtube::music_video_id(&track), "Expected an exact video ID.");
+        let target = format!("{}{track}", super::super::PREFIX);
+        let revision = super::super::session_revision();
+        let mut pool = Pool::new(revision);
+        for pass in ["cold", "replay"] {
+            let start = Instant::now();
+            let mut flight = pool.start(&target, revision).expect("direct path required").unwrap();
+            let audio = flight.audio();
+            verify_decoding(pass, start, audio.clone(), || flight.poll());
+            assert_eq!(audio.length(), Some(flight.received()));
+            println!("{pass}: verified {} bytes and midpoint seek", flight.received());
+        }
+    }
+
     #[test]
     fn firefox_and_other_sources_do_not_start_direct_workers() {
         let mut pool = Pool::new(0);

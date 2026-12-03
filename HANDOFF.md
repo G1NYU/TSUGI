@@ -1,3 +1,7 @@
+## S27.7 Windows live evaluation — 2026-12-03
+
+Windows run 47096475407 passed at e5e9a72, including the startup deadline regression. The direct-source evaluation now runs the same decoder and midpoint-seek checks against a checked-in recording and, on a research-branch push carrying `[s27-direct VIDEO_ID]`, the maintainer-selected recording. The live test uses the direct pool only, observes the decoder clock with null audio output, and requires complete verified transfer. Separate cold and replay measurements use one source cache. Public track IDs only. Provider refusal or an incompatible response fails the live step. Machine results do not establish physical speaker latency or release readiness.
+
 ## S27.7 startup deadline — 2026-12-03
 
 Windows [direct transport evaluation](https://github.com/G1NYU/TSUGI/actions/runs/47094497185) and [resident regression](https://github.com/G1NYU/TSUGI/actions/runs/47094496912) passed for 7b3f7d2. The experimental direct worker and audio actor now share a 1200 ms startup deadline through progressive-buffer readiness. The actor can close the spool on its next poll while a synchronous network read is blocked. A blocked worker retains its concurrency slot until the network call returns. An inconclusive stall ends the attempt. Existing compatible misses before any bytes still use the same-session fallback.

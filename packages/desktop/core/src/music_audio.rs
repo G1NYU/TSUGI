@@ -186,6 +186,11 @@ fn meter_level(value: &str) -> Option<f64> {
     db.is_finite().then(|| ((db + 55.0) / 55.0).clamp(0.0, 1.0))
 }
 
+#[cfg(all(test, windows, target_arch = "x86_64", feature = "direct-music-experiment"))]
+pub(crate) fn prepare_direct_test_decoder(library: &Path) -> Result<Mpv, String> {
+    Session::prepare_decoder(library)
+}
+
 struct Session {
     // Field order matters: destroy mpv before the registered callback context.
     mpv: Mpv,
