@@ -395,13 +395,21 @@ fn classify_error(stderr: &[u8], firefox: bool) -> &'static str {
 #[path = "music_resident.rs"]
 mod resident;
 
+#[cfg(any(test, all(windows, feature = "direct-music-experiment")))]
+#[path = "music_direct.rs"]
+mod direct;
+
 pub(crate) struct PlaybackTransport {
+    #[cfg(all(windows, feature = "direct-music-experiment"))]
+    direct: direct::Pool,
     #[cfg(all(windows, feature = "resident-music-experiment"))]
     resident: resident::Pool,
 }
 
 enum PlaybackBackend {
     Legacy(Transfer),
+    #[cfg(all(windows, feature = "direct-music-experiment"))]
+    Direct(direct::Flight),
     #[cfg(all(windows, feature = "resident-music-experiment"))]
     Resident(resident::ResidentTransfer),
 }
@@ -411,12 +419,16 @@ pub(crate) struct PlaybackTransfer(PlaybackBackend);
 impl PlaybackTransport {
     pub(crate) fn new() -> Self {
         Self {
+            #[cfg(all(windows, feature = "direct-music-experiment"))]
+            direct: direct::Pool::new(session_revision()),
             #[cfg(all(windows, feature = "resident-music-experiment"))]
             resident: resident::Pool::installed(),
         }
     }
 
     pub(crate) fn tick(&mut self, _revision: u64) {
+        #[cfg(all(windows, feature = "direct-music-experiment"))]
+        self.direct.tick(_revision);
         #[cfg(all(windows, feature = "resident-music-experiment"))]
         self.resident.tick(_revision);
     }
@@ -425,11 +437,17 @@ impl PlaybackTransport {
     pub(crate) fn warm(&mut self) { self.resident.warm(); }
 
     pub(crate) fn stop(&mut self) {
+        #[cfg(all(windows, feature = "direct-music-experiment"))]
+        self.direct.reset(session_revision());
         #[cfg(all(windows, feature = "resident-music-experiment"))]
         self.resident.stop();
     }
 
     pub(crate) fn start(&mut self, value: &str) -> Result<PlaybackTransfer, &'static str> {
+        #[cfg(all(windows, feature = "direct-music-experiment"))]
+        if let Some(result) = self.direct.start(value, session_revision()) {
+            return result.map(|flight| PlaybackTransfer(PlaybackBackend::Direct(flight)));
+        }
         #[cfg(all(windows, feature = "resident-music-experiment"))]
         if is_target(value)
             && session_revision() & 1 == 0
@@ -448,6 +466,8 @@ impl PlaybackTransfer {
     pub(crate) fn backend_name(&self) -> &'static str {
         match &self.0 {
             PlaybackBackend::Legacy(_) => "legacy",
+            #[cfg(all(windows, feature = "direct-music-experiment"))]
+            PlaybackBackend::Direct(_) => "direct",
             #[cfg(all(windows, feature = "resident-music-experiment"))]
             PlaybackBackend::Resident(_) => "resident",
         }
@@ -456,6 +476,8 @@ impl PlaybackTransfer {
     pub(crate) fn progressive_audio(&self) -> Option<Arc<ProgressiveAudio>> {
         match &self.0 {
             PlaybackBackend::Legacy(transfer) => transfer.progressive_audio(),
+            #[cfg(all(windows, feature = "direct-music-experiment"))]
+            PlaybackBackend::Direct(flight) => Some(flight.audio()),
             #[cfg(all(windows, feature = "resident-music-experiment"))]
             PlaybackBackend::Resident(transfer) => Some(transfer.progressive_audio()),
         }
@@ -463,6 +485,8 @@ impl PlaybackTransfer {
     pub(crate) fn received_bytes(&self) -> u64 {
         match &self.0 {
             PlaybackBackend::Legacy(transfer) => transfer.received_bytes(),
+            #[cfg(all(windows, feature = "direct-music-experiment"))]
+            PlaybackBackend::Direct(flight) => flight.received(),
             #[cfg(all(windows, feature = "resident-music-experiment"))]
             PlaybackBackend::Resident(transfer) => transfer.received_bytes(),
         }
@@ -470,6 +494,22 @@ impl PlaybackTransfer {
     pub(crate) fn poll(&mut self) -> Result<Option<Vec<u8>>, &'static str> {
         match &mut self.0 {
             PlaybackBackend::Legacy(transfer) => transfer.poll(),
+            #[cfg(all(windows, feature = "direct-music-experiment"))]
+            PlaybackBackend::Direct(flight) => match flight.poll() {
+                Ok(None) => Ok(None),
+                Ok(Some(())) => Ok(Some(Vec::new())),
+                Err(direct::Failure::Terminal(message)) => Err(message),
+                Err(direct::Failure::Miss) => {
+                    let target = flight.target().to_owned();
+                    let revision = flight.revision();
+                    if session_revision() != revision { return Err(SESSION_CHANGED); }
+                    let transfer = Transfer::start_same_session(&target, revision)?;
+                    if session_revision() != revision { return Err(SESSION_CHANGED); }
+                    self.0 = PlaybackBackend::Legacy(transfer);
+                    log::info!("native music: compatible direct-source miss, using legacy transport");
+                    Ok(None)
+                }
+            },
             #[cfg(all(windows, feature = "resident-music-experiment"))]
             PlaybackBackend::Resident(transfer) => transfer.poll(),
         }
@@ -500,6 +540,11 @@ enum TransferOutput { Metadata, StorySearch, Memory, Playback, File(std::fs::Fil
 impl Transfer {
     pub(crate) fn start(value: &str) -> Result<Self, &'static str> {
         Self::start_with(value, "bestaudio[protocol=https]", Duration::from_secs(120), TransferOutput::Playback, 0)
+    }
+
+    #[cfg(all(windows, feature = "direct-music-experiment"))]
+    fn start_same_session(value: &str, revision: u64) -> Result<Self, &'static str> {
+        Self::start_with_session(value, "bestaudio[protocol=https]", Duration::from_secs(120), TransferOutput::Playback, 0, Some(revision))
     }
 
     #[cfg(windows)]
@@ -533,6 +578,10 @@ impl Transfer {
     }
 
     fn start_with(value: &str, format: &str, timeout: Duration, output: TransferOutput, rate_mib: u32) -> Result<Self, &'static str> {
+        Self::start_with_session(value, format, timeout, output, rate_mib, None)
+    }
+
+    fn start_with_session(value: &str, format: &str, timeout: Duration, output: TransferOutput, rate_mib: u32, expected_session: Option<u64>) -> Result<Self, &'static str> {
         let search = matches!(&output, TransferOutput::Search(_));
         let story_search = matches!(&output, TransferOutput::StorySearch);
         let soundcloud = search || (matches!(&output, TransferOutput::Playback) && crate::soundcloud::is_target(value));
@@ -547,6 +596,7 @@ impl Transfer {
             return Err("Bundled music tools are missing from this installation.");
         }
         let session = session_revision();
+        if expected_session.is_some_and(|expected| expected != session) { return Err(SESSION_CHANGED); }
         let metadata = matches!(&output, TransferOutput::Metadata);
         #[cfg(windows)]
         let temporary = if soundcloud { Some(SessionTemporary::create_named("tsugi-soundcloud")?) }

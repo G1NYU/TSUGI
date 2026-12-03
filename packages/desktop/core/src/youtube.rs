@@ -472,6 +472,58 @@ pub(crate) fn music_metadata_response(
     serde_json::from_str(&text).map_err(|_| "Invalid YouTube Music response.")
 }
 
+// Research adapter: reuse the existing anonymous music access context. No
+// alternative client identity, browser credentials, or modified source URLs.
+#[cfg(any(test, all(windows, feature = "direct-music-experiment")))]
+pub(crate) enum DirectResponseError {
+    Compatibility,
+    Refused(&'static str),
+}
+
+#[cfg(any(test, all(windows, feature = "direct-music-experiment")))]
+pub(crate) fn music_direct_response(agent: &ureq::Agent, video_id: &str)
+    -> Result<Value, DirectResponseError>
+{
+    use std::io::Read;
+    if !music_video_id(video_id) {
+        return Err(DirectResponseError::Refused("Invalid YouTube Music track."));
+    }
+    let operation = "player";
+    let mut body = json!({"videoId":video_id});
+    body["context"] = json!({
+        "client": {
+            "clientName": "WEB_REMIX",
+            "clientVersion": MUSIC_VERSION,
+            "hl": "en",
+        }
+    });
+    let mut response = agent
+        .post(format!(
+            "https://music.youtube.com/youtubei/v1/{operation}?prettyPrint=false"
+        ))
+        .header("Content-Type", "application/json")
+        .header("Origin", "https://music.youtube.com")
+        .header("Referer", "https://music.youtube.com/")
+        .header("X-YouTube-Client-Name", "67")
+        .header("X-YouTube-Client-Version", MUSIC_VERSION)
+        .send(body.to_string())
+        .map_err(|_| DirectResponseError::Compatibility)?;
+    match response.status().as_u16() {
+        200 => {}
+        401 | 403 => return Err(DirectResponseError::Refused("YouTube requires authorization.")),
+        429 => return Err(DirectResponseError::Refused("YouTube is rate limiting playback.")),
+        408 | 500..=599 => return Err(DirectResponseError::Compatibility),
+        _ => return Err(DirectResponseError::Refused("YouTube rejected the playback request.")),
+    }
+    let mut bytes = Vec::new();
+    const LIMIT: u64 = 2 * 1024 * 1024;
+    response.body_mut().as_reader().take(LIMIT + 1).read_to_end(&mut bytes)
+        .map_err(|_| DirectResponseError::Compatibility)?;
+    if bytes.len() as u64 > LIMIT { return Err(DirectResponseError::Compatibility); }
+    serde_json::from_slice(&bytes).map_err(|_| DirectResponseError::Compatibility)
+}
+
+
 // Use the existing anonymous WEB_REMIX metadata context. It exposes plain
 // lyrics, not verified timestamps. Never try mobile-client substitution,
 // private accounts, alternate recording searches, or renderer-issued browse IDs.

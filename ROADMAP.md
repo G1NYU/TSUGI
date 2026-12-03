@@ -1,3 +1,19 @@
+## S27.7 — native source-first playback (2026-12-03, maintainer approved)
+
+Supersedes further resident-worker tuning and the browser-hosted-only direction. The existing native UI, audio clock, progressive spool, controls, crossfade, replay and history stay intact. Provider-managed playback is comparison evidence, not the chosen replacement.
+
+| Milestone | Scope | Status |
+| --- | --- | --- |
+| S27.7a | Exact-track native source cache; memory only, actual expiry with 15-minute cap, session reset and refusal invalidation | Source implemented; tests pending |
+| S27.7b | Direct-source adapter with 1200 ms resolver budget, existing anonymous context, no new device identities or credentials | Experimental source implemented; permitted live delivery unverified |
+| S27.7c | Single sequential HTTP response into existing bounded ProgressiveAudio using existing ureq | Source implemented; tests pending |
+| S27.7d | Bounded cancellation, session ownership, same-session legacy fallback only on a compatible pre-media miss | Source implemented; tests pending |
+| S27.7e | Prioritized next-track source preparation without competing with foreground media | Pending real direct-source acceptance |
+| S27.7f | Windows real unprepared playback, full-track/seek, rapid selection, cancellation, session isolation, regression and packaging gate | Pending |
+| S27.8 | Proper optional account/library integration informed by Meiro and ytmusicapi | Separate future milestone; anonymous default |
+
+Acceptance targets, not verified claims: most previously unplayed tracks start under 2 s, cached authorized source under 1 s, prepared audio under 300 ms, current decoder near 200 ms. Record cold/warm p50 and p95, full delivery, and provider availability separately. The 1200 ms budget currently applies to resolution, not all subsequent media reads; bound the complete pre-media failure path before shipping. Never infer authorization from a direct URL alone, change an access identity to evade refusal, suppress provider obligations or automatically retry explicit 401/403/429/managed-playback requirements. Do not copy Firefox credentials into the direct producer or renderer. Keep release and normal builds unchanged until acceptance.
+
 ## S27.6B — provider-hosted comparison acceptance (2026-12-03)
 
 - **PASS — qualitative post-availability responsiveness:** maintainer tested the standalone Windows artifact and reports instant playback after the provider's ad. No numeric end-to-end timing or same-track A/B result. Normal ads remain part of the total experience.

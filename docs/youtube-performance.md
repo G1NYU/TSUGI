@@ -206,3 +206,33 @@ The maintainer subsequently ran the isolated [provider-hosted Windows evaluation
 
 The visible provider-managed route is architecturally distinct from TSUGI's native playback engine. The [official IFrame API](https://developers.google.com/youtube/iframe_api_reference) supports basic player controls and state events, subject to content availability and [provider policies](https://developers.google.com/youtube/terms/developer-policies-guide). An embedded player has not yet been validated in TSUGI. Retain normal ads and restrictions. An optional provider-managed mode would not preserve all native audio capabilities (including background playback, DSP and visualizers), so it must not replace the existing player implicitly.
 
+## S27.7 — native source-first playback (2026-12-03, maintainer approved)
+
+Supersedes further resident-worker tuning and the browser-hosted-only direction. The existing native UI, audio clock, progressive spool, controls, crossfade, replay and history stay intact. Provider-managed playback is comparison evidence, not the chosen replacement.
+
+| Milestone | Scope | Status |
+| --- | --- | --- |
+| S27.7a | Exact-track native source cache; memory only, actual expiry with 15-minute cap, session reset and refusal invalidation | Source implemented; tests pending |
+| S27.7b | Direct-source adapter with 1200 ms resolver budget, existing anonymous context, no new device identities or credentials | Experimental source implemented; permitted live delivery unverified |
+| S27.7c | Single sequential HTTP response into existing bounded ProgressiveAudio using existing ureq | Source implemented; tests pending |
+| S27.7d | Bounded cancellation, session ownership, same-session legacy fallback only on a compatible pre-media miss | Source implemented; tests pending |
+| S27.7e | Prioritized next-track source preparation without competing with foreground media | Pending real direct-source acceptance |
+| S27.7f | Windows real unprepared playback, full-track/seek, rapid selection, cancellation, session isolation, regression and packaging gate | Pending |
+| S27.8 | Proper optional account/library integration informed by Meiro and ytmusicapi | Separate future milestone; anonymous default |
+
+Acceptance targets, not verified claims: most previously unplayed tracks start under 2 s, cached authorized source under 1 s, prepared audio under 300 ms, current decoder near 200 ms. Record cold/warm p50 and p95, full delivery, and provider availability separately. The 1200 ms budget currently applies to resolution, not all subsequent media reads; bound the complete pre-media failure path before shipping. Never infer authorization from a direct URL alone, change an access identity to evade refusal, suppress provider obligations or automatically retry explicit 401/403/429/managed-playback requirements. Do not copy Firefox credentials into the direct producer or renderer. Keep release and normal builds unchanged until acceptance.
+
+## S27.7a–d implementation checkpoint — 2026-12-03
+
+Research branch source adds `music_direct.rs`, the opt-in `direct-music-experiment` feature, the existing anonymous-context adapter, and native PlaybackTransport integration. The bounded 16-entry source cache is native-only, session/revision-scoped, uses expiry margins, and caches only after complete verified transfer. The producer uses a single continuous HTTPS response with exact media length and container validation, no remote range loop, and the same ProgressiveAudio instance type consumed by mpv. Cancellation and the two-worker limit keep the audio actor nonblocking. Compatible pre-media failures can start the existing legacy process only with its captured session revision. Explicit provider refusals and known managed/protected playback obligations terminate the attempt. Firefox mode stays on the existing isolated legacy path. No new dependency, UI, stable branch, release or installer changes.
+
+The direct interface is undocumented. Its availability, authorization for separate native audio delivery, actual cold-start improvement and whole-transfer compatibility are not established. The feature is off by default; do not promote based on controlled fixtures. The 1.2-second budget covers source resolution, not the complete pre-media path. Windows CI compilation and native regression evidence are pending. Next: verify the exact experimental build and source tests; audit the full pre-media failure deadline, and require a permitted real direct-source delivery scenario before extending prefetch or packaging. No extra user diagnostics or new browser comparison requested.
+
+### Implementation references
+
+- [Zuno TypeScript controller](https://github.com/noFAYZ/zuno/blob/bb9dc26db522c3eac47c2f1da2273737b1fdf4bc/src/player/PlayerController.ts): provider/player separation.
+- [YouTube.js](https://github.com/LuanRT/YouTube.js/tree/77703faa19e0214735be8db905e262c9e4a43a63) (MIT): client/source abstraction; not a documented delivery authorization.
+- [ytmusicapi browsing](https://github.com/sigma67/ytmusicapi/blob/28e00ddc0fffb69d65656d18af35845d656b3096/ytmusicapi/mixins/browsing.py) and [watch queues](https://github.com/sigma67/ytmusicapi/blob/28e00ddc0fffb69d65656d18af35845d656b3096/ytmusicapi/mixins/watch.py) (MIT): exact metadata, persistent sessions, pagination, lyrics and future account/library behavior.
+- [Meiro](https://github.com/elianiva/meiro/tree/47290c83d6bfb21adc53a078f8cb3fce6991c23c), [LiMusic](https://github.com/SimoHypers/limusic/tree/27e13609218c292eaa5d1307498a75ec88a00733), [TubeFast](https://github.com/yigitbozyaka/tubefast/tree/82d4b7967b5d708aa750eedadaa655f6d625c27a): direct-source boundaries, bounded preparation and persistent native playback.
+- Reuse the architecture, not third-party credential handling or private access workarounds. Earlier provider-hosted comparison met subjective post-ad responsiveness, not native playback acceptance. Unslop by @heydamir, CC BY 4.0: approved product visuals unchanged.
+

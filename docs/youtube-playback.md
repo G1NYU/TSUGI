@@ -131,3 +131,7 @@ output separation independently of provider access.
 - [yt-dlp browser cookies and progress options](https://github.com/yt-dlp/yt-dlp/tree/2026.11.23#usage-and-options)
 - [yt-dlp JavaScript runtime guidance](https://github.com/yt-dlp/yt-dlp/wiki/EJS)
 - [Pinned Firefox cookie loader](https://github.com/yt-dlp/yt-dlp/blob/2026.11.23/yt_dlp/cookies.py)
+
+## S27.7 research direction (not released)
+
+The native source-first plan keeps the current progressive player and existing Firefox opt-in behavior. An off-by-default research transport is being validated. No new setup is required for normal builds, and there is no new verified faster playback release. See [the performance architecture](youtube-performance.md) and the project roadmap for implementation status and acceptance targets. Required provider access and playback obligations remain in force.

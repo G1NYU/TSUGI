@@ -1,3 +1,9 @@
+## S27.7a–d implementation checkpoint — 2026-12-03
+
+Research branch source adds `music_direct.rs`, the opt-in `direct-music-experiment` feature, the existing anonymous-context adapter, and native PlaybackTransport integration. The bounded 16-entry source cache is native-only, session/revision-scoped, uses expiry margins, and caches only after complete verified transfer. The producer uses a single continuous HTTPS response with exact media length and container validation, no remote range loop, and the same ProgressiveAudio instance type consumed by mpv. Cancellation and the two-worker limit keep the audio actor nonblocking. Compatible pre-media failures can start the existing legacy process only with its captured session revision. Explicit provider refusals and known managed/protected playback obligations terminate the attempt. Firefox mode stays on the existing isolated legacy path. No new dependency, UI, stable branch, release or installer changes.
+
+The direct interface is undocumented. Its availability, authorization for separate native audio delivery, actual cold-start improvement and whole-transfer compatibility are not established. The feature is off by default; do not promote based on controlled fixtures. The 1.2-second budget covers source resolution, not the complete pre-media path. Windows CI compilation and native regression evidence are pending. Next: verify the exact experimental build and source tests; audit the full pre-media failure deadline, and require a permitted real direct-source delivery scenario before extending prefetch or packaging. No extra user diagnostics or new browser comparison requested.
+
 ## Music Library and lyrics verification — 2026-12-03
 
 - M1 passed the [integrated browser job](https://github.com/G1NYU/TSUGI/actions/runs/46964541792). Local Chromium also verified import guidance, cancel, reopen and Spotify import through the Library dialog.

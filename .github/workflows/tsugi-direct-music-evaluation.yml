@@ -1,0 +1,48 @@
+name: S27.7 Direct Source Transport
+
+on:
+  push:
+    branches: [research/s27-native-music-transport]
+    paths:
+      - '.github/workflows/tsugi-direct-music-evaluation.yml'
+      - 'packages/desktop/core/Cargo.toml'
+      - 'packages/desktop/core/src/music_direct.rs'
+      - 'packages/desktop/core/src/music_resolver.rs'
+      - 'packages/desktop/core/src/youtube.rs'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tsugi-s27-direct-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Fetch pinned libmpv for native regression tests
+        run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Check normal application
+        working-directory: packages/desktop
+        run: cargo check --locked --workspace
+      - name: Check experimental application
+        working-directory: packages/desktop
+        run: cargo check --locked --workspace --features aiostreams-desktop-core/direct-music-experiment
+      - name: Run existing native regressions and new source tests
+        working-directory: packages/desktop
+        run: cargo test --locked -p aiostreams-desktop-core --lib --features direct-music-experiment
+      - name: Exercise actual native spool and decoder integration
+        working-directory: packages/desktop
+        run: cargo test --locked -p aiostreams-desktop-core --lib --features direct-music-experiment music_audio::native_evaluation -- --nocapture --test-threads=1

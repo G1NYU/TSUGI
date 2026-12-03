@@ -1,0 +1,553 @@
+//! Research-only direct-media producer. Signed sources never leave native
+//! memory. The provider adapter must preserve the current access context;
+//! no alternative identity, credential import, or URL transformation.
+use super::{MAX_AUDIO, ProgressiveAudio};
+use serde_json::Value;
+use std::collections::VecDeque;
+use std::io::Read;
+use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+const CAPACITY: usize = 16;
+const TTL: Duration = Duration::from_secs(900);
+const RESOLVE_BUDGET: Duration = Duration::from_millis(1200);
+const MAX_FLIGHTS: usize = 2;
+const CANCELLED: &str = "Direct media transfer stopped.";
+const INVALID: &str = "Direct media response is invalid.";
+const FAILED: &str = "Direct media transfer failed.";
+const SESSION_CHANGED: &str = "Direct media session changed.";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mime { Mp4, Webm }
+impl Mime {
+    fn parse(value: &str) -> Option<Self> {
+        match value.split(';').next()?.trim() {
+            "audio/mp4" => Some(Self::Mp4),
+            "audio/webm" => Some(Self::Webm),
+            _ => None,
+        }
+    }
+    fn recognizes(self, bytes: &[u8]) -> bool {
+        match self {
+            Self::Mp4 => bytes.get(4..8).is_some_and(|v| v == b"ftyp"),
+            Self::Webm => bytes.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]),
+        }
+    }
+}
+
+// This is a technical source capability, not a grant of legal permission.
+// Deliberately neither Debug nor Serialize.
+#[derive(Clone)]
+struct Source {
+    url: String,
+    length: u64,
+    mime: Mime,
+    expires: Instant,
+}
+impl Source {
+    fn new(url: String, length: u64, mime: Mime, expires: Instant, now: Instant) -> Option<Self> {
+        if url.len() > 16384 || url.bytes().any(|b| b.is_ascii_control() || b == b' ')
+            || !(8..=MAX_AUDIO).contains(&length) || expires <= now { return None; }
+        let parsed = url::Url::parse(&url).ok()?;
+        if parsed.scheme() != "https" || !parsed.username().is_empty()
+            || parsed.password().is_some() || parsed.port_or_known_default() != Some(443)
+            || parsed.fragment().is_some()
+            || !parsed.host_str().is_some_and(|host|
+                host == "googlevideo.com" || host.ends_with(".googlevideo.com"))
+        { return None; }
+        Some(Self { url, length, mime, expires: expires.min(now + TTL) })
+    }
+    fn valid(&self, now: Instant) -> bool { now < self.expires }
+}
+
+struct Cache {
+    revision: u64,
+    generation: u64,
+    entries: VecDeque<(String, Source)>,
+}
+impl Cache {
+    fn new(revision: u64) -> Self {
+        Self { revision, generation: 0, entries: VecDeque::new() }
+    }
+    fn reset(&mut self, revision: u64) {
+        self.entries.clear();
+        self.revision = revision;
+        self.generation = self.generation.wrapping_add(1);
+    }
+    fn current(&self, revision: u64, generation: u64) -> bool {
+        self.revision == revision && self.generation == generation
+    }
+    fn get(&mut self, track: &str, now: Instant) -> Option<Source> {
+        self.entries.retain(|(_, source)| source.valid(now));
+        let index = self.entries.iter().position(|(id, _)| id == track)?;
+        let item = self.entries.remove(index)?;
+        let source = item.1.clone();
+        self.entries.push_back(item);
+        Some(source)
+    }
+    fn remove(&mut self, track: &str, url: &str) {
+        self.entries.retain(|(id, source)| id != track || source.url != url);
+    }
+    fn put(&mut self, track: String, source: Source, now: Instant) {
+        self.entries.retain(|(id, old)| id != &track && old.valid(now));
+        if source.valid(now) { self.entries.push_back((track, source)); }
+        while self.entries.len() > CAPACITY { self.entries.pop_front(); }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Failure { Miss, Terminal(&'static str) }
+type Outcome = Result<(), Failure>;
+
+fn status(code: u16) -> Outcome {
+    match code {
+        200 => Ok(()),
+        401 | 403 => Err(Failure::Terminal("Direct media authorization refused.")),
+        429 => Err(Failure::Terminal("Direct media rate limited.")),
+        408 | 500..=599 => Err(Failure::Miss),
+        // Refusals, redirects, unexpected range responses and unknown states
+        // never cause an attempt to use another provider access context.
+        _ => Err(Failure::Terminal("Direct media response rejected.")),
+    }
+}
+fn fallback_allowed(error: Failure, bytes: u64, same_session: bool) -> bool {
+    error == Failure::Miss && bytes == 0 && same_session
+}
+fn number(value: &Value) -> Option<u64> {
+    value.as_u64().or_else(|| value.as_str()?.parse().ok()).filter(|n| *n > 0)
+}
+fn present(value: &Value) -> bool {
+    match value {
+        Value::Null | Value::Bool(false) => false,
+        Value::Array(a) => !a.is_empty(),
+        Value::Object(o) => !o.is_empty(),
+        Value::String(s) => !s.is_empty(),
+        _ => true,
+    }
+}
+fn protected(value: &Value) -> bool {
+    ["drmFamilies", "drmTrackType", "licenseInfos"].iter().any(|key| present(&value[*key]))
+}
+
+// Select only an exact-track, unmodified source from the current ordinary
+// context. Absence of an explicit restriction is not proof of permission to
+// deliver audio independently. Live authorization remains a release gate.
+fn parse_source(value: &Value, track: &str, now: Instant, unix: u64) -> Result<Source, Failure> {
+    if present(&value["error"]) {
+        return Err(Failure::Terminal("YouTube rejected the source request."));
+    }
+    match value["playabilityStatus"]["status"].as_str() {
+        Some("OK") => {}
+        Some(_) => return Err(Failure::Terminal("YouTube requires its normal access or playback flow.")),
+        None => return Err(Failure::Miss),
+    }
+    if value["videoDetails"]["videoId"].as_str() != Some(track) {
+        return Err(Failure::Terminal("YouTube returned a different recording."));
+    }
+    if value["videoDetails"]["isLive"].as_bool() == Some(true)
+        || value["videoDetails"]["isLiveContent"].as_bool() == Some(true)
+        || ["adPlacements", "playerAds", "adSlots", "adBreakHeartbeatParams",
+            "playbackRestrictions", "licenseInfos"].iter().any(|key| present(&value[*key]))
+        || ["errorScreen", "reason", "contentCheckRequired"].iter()
+            .any(|key| present(&value["playabilityStatus"][*key]))
+        || protected(&value["streamingData"])
+    {
+        return Err(Failure::Terminal("This track requires provider-managed playback."));
+    }
+    let streaming = &value["streamingData"];
+    let relative = number(&streaming["expiresInSeconds"]);
+    let formats = streaming["adaptiveFormats"].as_array().ok_or(Failure::Miss)?;
+    let mut best: Option<(u64, Source)> = None;
+    for format in formats {
+        let Some(mime) = format["mimeType"].as_str().and_then(Mime::parse) else { continue; };
+        if protected(format) {
+            return Err(Failure::Terminal("This track requires protected playback."));
+        }
+        if format["audioTrack"]["audioIsDefault"] == false
+            || present(&format["signatureCipher"]) || present(&format["cipher"])
+        { continue; }
+        let Some(length) = number(&format["contentLength"]) else { continue; };
+        let Some(url) = format["url"].as_str() else { continue; };
+        if url.len() > 16384 { continue; }
+        let Ok(parsed) = url::Url::parse(url) else { continue; };
+        let mut absolute = None;
+        let mut invalid_expiry = false;
+        for (key, value) in parsed.query_pairs() {
+            if key == "expire" {
+                if absolute.is_some() { invalid_expiry = true; break; }
+                match value.parse::<u64>().ok().and_then(|v| v.checked_sub(unix)) {
+                    Some(n) if n > 0 => absolute = Some(n),
+                    _ => { invalid_expiry = true; break; }
+                }
+            }
+        }
+        if invalid_expiry { continue; }
+        let valid_for = match (relative, absolute) {
+            (Some(a), Some(b)) => a.min(b),
+            (Some(a), None) | (None, Some(a)) => a,
+            _ => continue,
+        };
+        let Some(seconds) = valid_for.checked_sub(10).filter(|n| *n > 0) else { continue; };
+        let Some(expires) = now.checked_add(Duration::from_secs(seconds.min(TTL.as_secs()))) else { continue; };
+        let Some(source) = Source::new(url.to_owned(), length, mime, expires, now) else { continue; };
+        let bitrate = format["bitrate"].as_u64().unwrap_or(0);
+        if best.as_ref().is_none_or(|(old, _)| bitrate > *old) {
+            best = Some((bitrate, source));
+        }
+    }
+    best.map(|(_, source)| source).ok_or(Failure::Miss)
+}
+
+fn consume(reader: &mut impl Read, length: u64, mime: Mime, audio: &ProgressiveAudio,
+    received: &AtomicU64, check: &impl Fn() -> Outcome) -> Outcome
+{
+    if !(8..=MAX_AUDIO).contains(&length) { return Err(Failure::Terminal(INVALID)); }
+    check()?;
+    let mut header = [0; 8];
+    reader.read_exact(&mut header).map_err(|_| Failure::Miss)?;
+    if !mime.recognizes(&header) { return Err(Failure::Terminal(INVALID)); }
+    check()?;
+    audio.set_length(length);
+    audio.append(&header).map_err(Failure::Terminal)?;
+    received.store(8, Ordering::Release);
+    let mut count = 8u64;
+    let mut chunk = [0; 32 * 1024];
+    while count < length {
+        check()?;
+        let limit = (length - count).min(chunk.len() as u64) as usize;
+        let size = reader.read(&mut chunk[..limit]).map_err(|_| Failure::Terminal(FAILED))?;
+        if size == 0 { return Err(Failure::Terminal("Direct media response truncated.")); }
+        check()?;
+        audio.append(&chunk[..size]).map_err(Failure::Terminal)?;
+        count += size as u64;
+        received.store(count, Ordering::Release);
+    }
+    if reader.read(&mut chunk[..1]).map_err(|_| Failure::Terminal(FAILED))? != 0 {
+        return Err(Failure::Terminal("Direct media exceeded authorized length."));
+    }
+    check()
+}
+
+fn agent(timeout: Duration) -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .https_only(true).max_redirects(0).http_status_as_error(false)
+        .max_idle_connections(2).max_idle_connections_per_host(2)
+        .timeout_connect(Some(timeout.min(Duration::from_secs(2))))
+        .timeout_global(Some(timeout)).build().into()
+}
+fn resolve(agent: &ureq::Agent, track: &str) -> Result<Source, Failure> {
+    use crate::youtube::DirectResponseError;
+    let value = crate::youtube::music_direct_response(agent, track).map_err(|error| match error {
+        DirectResponseError::Compatibility => Failure::Miss,
+        DirectResponseError::Refused(message) => Failure::Terminal(message),
+    })?;
+    let unix = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| Failure::Miss)?.as_secs();
+    parse_source(&value, track, Instant::now(), unix)
+}
+fn deliver(agent: &ureq::Agent, source: &Source, audio: &ProgressiveAudio,
+    received: &AtomicU64, check: &impl Fn() -> Outcome) -> Outcome
+{
+    check()?;
+    if !source.valid(Instant::now()) { return Err(Failure::Miss); }
+    let mut response = agent.get(source.url.as_str())
+        .header("Accept-Encoding", "identity")
+        .call().map_err(|_| Failure::Miss)?;
+    status(response.status().as_u16())?;
+    if response.headers().get("content-length")
+        .and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok()) != Some(source.length)
+        || response.headers().get("content-encoding").is_some_and(|v| v != "identity")
+        || response.headers().get("content-type").and_then(|v| v.to_str().ok())
+            .and_then(Mime::parse) != Some(source.mime)
+    { return Err(Failure::Terminal(INVALID)); }
+    consume(&mut response.body_mut().as_reader(), source.length, source.mime, audio, received, check)
+}
+
+struct Permit(Arc<AtomicUsize>);
+impl Drop for Permit {
+    fn drop(&mut self) { self.0.fetch_sub(1, Ordering::AcqRel); }
+}
+
+pub(super) struct Pool {
+    cache: Arc<Mutex<Cache>>,
+    resolver: ureq::Agent,
+    media: ureq::Agent,
+    active: Arc<AtomicUsize>,
+}
+impl Pool {
+    pub(super) fn new(revision: u64) -> Self {
+        Self { cache: Arc::new(Mutex::new(Cache::new(revision))),
+            resolver: agent(RESOLVE_BUDGET), media: agent(Duration::from_secs(120)),
+            active: Arc::new(AtomicUsize::new(0)) }
+    }
+    pub(super) fn tick(&mut self, revision: u64) {
+        let changed = self.cache.lock().is_ok_and(|cache| cache.revision != revision);
+        if changed { self.reset(revision); }
+    }
+    pub(super) fn reset(&mut self, revision: u64) {
+        if let Ok(mut cache) = self.cache.lock() { cache.reset(revision); }
+        self.resolver = agent(RESOLVE_BUDGET);
+        self.media = agent(Duration::from_secs(120));
+    }
+    pub(super) fn start(&mut self, target: &str, revision: u64) -> Option<Result<Flight, &'static str>> {
+        // Keep the existing opt-in Firefox implementation isolated.
+        if revision & 1 != 0 || !super::is_target(target) { return None; }
+        self.tick(revision);
+        let id = target.strip_prefix(super::PREFIX)?.to_owned();
+        let (generation, cached) = {
+            let mut cache = self.cache.lock().ok()?;
+            if cache.revision != revision { return None; }
+            let generation = cache.generation;
+            let source = cache.get(&id, Instant::now());
+            (generation, source)
+        };
+        self.active.fetch_update(Ordering::AcqRel, Ordering::Acquire,
+            |n| (n < MAX_FLIGHTS).then_some(n + 1)).ok()?;
+        let permit = Permit(self.active.clone());
+        let cache = self.cache.clone();
+        let resolver = self.resolver.clone();
+        let media = self.media.clone();
+        let audio = ProgressiveAudio::new();
+        let received = Arc::new(AtomicU64::new(0));
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let (output, count, stop) = (audio.clone(), received.clone(), cancelled.clone());
+        let worker = thread::Builder::new().name("music-direct-source".into()).spawn(move || {
+            let _permit = permit;
+            let check = || {
+                if stop.load(Ordering::Acquire) {
+                    return Err(Failure::Terminal(CANCELLED));
+                }
+                if super::session_revision() != revision
+                    || !cache.lock().is_ok_and(|c| c.current(revision, generation))
+                { return Err(Failure::Terminal(SESSION_CHANGED)); }
+                Ok(())
+            };
+            let mut selected = None;
+            let mut result = (|| {
+                check()?;
+                let source = match cached {
+                    Some(source) if source.valid(Instant::now()) => {
+                        log::info!("native music: using cached direct source");
+                        source
+                    }
+                    _ => {
+                        let started = Instant::now();
+                        let source = resolve(&resolver, &id)?;
+                        log::info!("native music: direct source resolved in {} ms", started.elapsed().as_millis());
+                        source
+                    }
+                };
+                check()?;
+                selected = Some(source);
+                deliver(&media, selected.as_ref().expect("selected source"), &output, &count, &check)?;
+                check()
+            })();
+            if let Ok(mut cache) = cache.lock()
+                && cache.current(revision, generation)
+                && super::session_revision() == revision
+                && !stop.load(Ordering::Acquire)
+            {
+                if result.is_ok() {
+                    output.finish(None);
+                    if let Some(message) = output.failure() { result = Err(Failure::Terminal(message)); }
+                    if result.is_ok() && let Some(source) = selected.as_ref() {
+                        cache.put(id.clone(), source.clone(), Instant::now());
+                    }
+                }
+                if result.is_err() && let Some(source) = selected.as_ref() {
+                    cache.remove(&id, &source.url);
+                }
+            } else if result.is_ok() { result = Err(Failure::Terminal(SESSION_CHANGED)); }
+            if let Err(error) = result {
+                output.finish(Some(match error { Failure::Miss => FAILED, Failure::Terminal(m) => m }));
+            }
+            result
+        });
+        Some(worker.map(|worker| Flight { target: target.to_owned(), revision,
+            audio, received, cancelled, worker: Some(worker) })
+            .map_err(|_| "Could not start direct media transfer."))
+    }
+}
+
+pub(super) struct Flight {
+    target: String,
+    revision: u64,
+    audio: Arc<ProgressiveAudio>,
+    received: Arc<AtomicU64>,
+    cancelled: Arc<AtomicBool>,
+    worker: Option<JoinHandle<Outcome>>,
+}
+impl Flight {
+    pub(super) fn audio(&self) -> Arc<ProgressiveAudio> { self.audio.clone() }
+    pub(super) fn received(&self) -> u64 { self.received.load(Ordering::Acquire) }
+    pub(super) fn target(&self) -> &str { &self.target }
+    pub(super) fn revision(&self) -> u64 { self.revision }
+    pub(super) fn poll(&mut self) -> Result<Option<()>, Failure> {
+        if self.revision != super::session_revision() {
+            return Err(Failure::Terminal(SESSION_CHANGED));
+        }
+        let Some(worker) = &self.worker else { return Ok(Some(())); };
+        if !worker.is_finished() { return Ok(None); }
+        let result = self.worker.take().expect("checked worker").join()
+            .map_err(|_| Failure::Terminal(FAILED))?;
+        match result {
+            Ok(()) => Ok(Some(())),
+            Err(error) if fallback_allowed(error, self.received(), self.revision == super::session_revision())
+                => Err(Failure::Miss),
+            Err(Failure::Miss) => Err(Failure::Terminal(FAILED)),
+            Err(error) => Err(error),
+        }
+    }
+}
+impl Drop for Flight {
+    fn drop(&mut self) {
+        self.cancelled.store(true, Ordering::Release);
+        self.audio.finish(Some(CANCELLED));
+        // A cancelled read can finish within its network deadline. Do not
+        // block the actor or release the bounded worker permit prematurely.
+        if self.worker.as_ref().is_some_and(|w| w.is_finished())
+            && let Some(worker) = self.worker.take() { let _ = worker.join(); }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use std::io::Cursor;
+    const TRACK: &str = "Fixture0001";
+    const URL: &str = "https://audio.googlevideo.com/fixture?expire=2000";
+    fn response() -> Value {
+        json!({"playabilityStatus":{"status":"OK"}, "videoDetails":{"videoId":TRACK},
+            "streamingData":{"expiresInSeconds":"2000","adaptiveFormats":[
+                {"mimeType":"audio/mp4","contentLength":"8","bitrate":128000,"url":URL}]}})
+    }
+    fn source(n: usize, now: Instant, expires: Duration) -> Source {
+        Source::new(format!("https://audio.googlevideo.com/fixture/{n}"),
+            8, Mime::Mp4, now + expires, now).unwrap()
+    }
+    #[test]
+    fn exact_identity_expiry_and_compatibility() {
+        let now = Instant::now();
+        let data = response();
+        let s = parse_source(&data, TRACK, now, 1000).unwrap();
+        assert_eq!(s.url, URL);
+        assert_eq!(s.expires, now + TTL);
+        let mut short = data.clone();
+        short["streamingData"]["expiresInSeconds"] = json!("30");
+        assert_eq!(parse_source(&short, TRACK, now, 1000).unwrap().expires,
+            now + Duration::from_secs(20));
+        assert!(parse_source(&data, TRACK, now, 2001).is_err());
+        assert!(matches!(parse_source(&data, "Fixture0002", now, 1000), Err(Failure::Terminal(_))));
+        let mut missing = data.clone();
+        missing["streamingData"]["adaptiveFormats"][0]["url"] = Value::Null;
+        assert!(matches!(parse_source(&missing, TRACK, now, 1000), Err(Failure::Miss)));
+    }
+    #[test]
+    fn provider_requirements_are_terminal() {
+        let now = Instant::now();
+        for code in ["LOGIN_REQUIRED", "UNPLAYABLE", "AGE_CHECK_REQUIRED", "ERROR"] {
+            let mut data = response();
+            data["playabilityStatus"]["status"] = json!(code);
+            assert!(matches!(parse_source(&data, TRACK, now, 1000), Err(Failure::Terminal(_))));
+        }
+        for key in ["adPlacements", "playerAds", "adSlots", "licenseInfos", "playbackRestrictions"] {
+            let mut data = response();
+            data[key] = json!([{}]);
+            assert!(matches!(parse_source(&data, TRACK, now, 1000), Err(Failure::Terminal(_))));
+        }
+        let mut data = response();
+        data["streamingData"]["adaptiveFormats"][0]["drmFamilies"] = json!(["DRM"]);
+        assert!(matches!(parse_source(&data, TRACK, now, 1000), Err(Failure::Terminal(_))));
+    }
+    #[test]
+    fn cache_bounds_expiry_revision_and_invalidation() {
+        let now = Instant::now();
+        let mut cache = Cache::new(0);
+        for n in 0..CAPACITY+2 { cache.put(format!("track{n}"), source(n, now, TTL), now); }
+        assert_eq!(cache.entries.len(), CAPACITY);
+        assert!(cache.get("track0", now).is_none());
+        let cached = cache.get("track2", now).unwrap();
+        cache.remove("track2", &cached.url);
+        assert!(cache.get("track2", now).is_none());
+        cache.put("short".into(), source(1, now, Duration::from_secs(2)), now);
+        assert!(cache.get("short", now + Duration::from_secs(2)).is_none());
+        let long = source(1, now, Duration::from_secs(3600));
+        assert_eq!(long.expires, now + TTL);
+        cache.put("one".into(), long, now);
+        let generation = cache.generation;
+        cache.reset(3);
+        assert!(!cache.current(0, generation));
+        assert!(cache.get("one", now).is_none());
+    }
+    #[test]
+    fn rejects_untrusted_urls_and_invalid_sizes() {
+        let now = Instant::now();
+        for bad in ["http://audio.googlevideo.com/a", "https://127.0.0.1/a",
+            "https://googlevideo.com.example.test/a", "https://name@googlevideo.com/a",
+            "https://googlevideo.com:444/a", "https://googlevideo.com/a#other",
+            "https://googlevideo.com/a\n", "https://googlevideo.com/a b"] {
+            assert!(Source::new(bad.into(), 8, Mime::Mp4, now + TTL, now).is_none());
+        }
+        for size in [0, 7, MAX_AUDIO + 1] {
+            assert!(Source::new("https://googlevideo.com/a".into(), size, Mime::Webm, now + TTL, now).is_none());
+        }
+        assert!(Source::new("https://googlevideo.com/a".into(), 8, Mime::Mp4, now, now).is_none());
+    }
+    #[test]
+    fn fallback_only_before_publication_and_in_same_session() {
+        for code in [206, 302, 401, 403, 404, 416, 429] {
+            assert!(!fallback_allowed(status(code).unwrap_err(), 0, true));
+        }
+        assert_eq!(status(200), Ok(()));
+        assert!(fallback_allowed(status(503).unwrap_err(), 0, true));
+        assert!(!fallback_allowed(Failure::Miss, 1, true));
+        assert!(!fallback_allowed(Failure::Miss, 0, false));
+    }
+    #[test]
+    fn real_spool_receives_sequential_media_and_seeks() {
+        let bytes = include_bytes!("../tests/fixtures/progressive-tone.m4a");
+        let audio = ProgressiveAudio::new();
+        let received = AtomicU64::new(0);
+        assert_eq!(consume(&mut Cursor::new(bytes.as_slice()), bytes.len() as u64,
+            Mime::Mp4, &audio, &received, &|| Ok(())), Ok(()));
+        audio.finish(None);
+        assert!(audio.verified());
+        assert_eq!(received.load(Ordering::Acquire), bytes.len() as u64);
+        let (head, length) = audio.read(0, 32).unwrap();
+        assert_eq!(head, bytes[..32]);
+        assert_eq!(length, Some(bytes.len() as u64));
+        let (tail, _) = audio.read(bytes.len() as u64 - 16, 16).unwrap();
+        assert_eq!(tail, bytes[bytes.len()-16..]);
+    }
+    #[test]
+    fn truncated_excess_and_wrong_container_fail() {
+        let bytes = b"\x00\x00\x00\x08ftypabcdefgh";
+        for (length, mime) in [(20, Mime::Mp4), (8, Mime::Mp4), (bytes.len() as u64, Mime::Webm)] {
+            let audio = ProgressiveAudio::new();
+            let received = AtomicU64::new(0);
+            let result = consume(&mut Cursor::new(bytes), length, mime, &audio, &received, &|| Ok(()));
+            assert!(result.is_err());
+            audio.finish(Some(INVALID));
+            assert!(!audio.verified());
+        }
+    }
+    #[test]
+    fn revoked_selection_cannot_publish() {
+        let audio = ProgressiveAudio::new();
+        let received = AtomicU64::new(0);
+        let bytes = b"\x00\x00\x00\x08ftypabcdefgh";
+        assert_eq!(consume(&mut Cursor::new(bytes), bytes.len() as u64, Mime::Mp4, &audio,
+            &received, &|| Err(Failure::Terminal(SESSION_CHANGED))), Err(Failure::Terminal(SESSION_CHANGED)));
+        assert_eq!(received.load(Ordering::Acquire), 0);
+        assert!(!audio.ready());
+    }
+    #[test]
+    fn firefox_and_other_sources_do_not_start_direct_workers() {
+        let mut pool = Pool::new(0);
+        assert!(pool.start("https://www.youtube.com/watch?v=abcdefghijk", 1).is_none());
+        assert!(pool.start("https://example.test/", 0).is_none());
+        assert_eq!(pool.active.load(Ordering::Acquire), 0);
+    }
+}

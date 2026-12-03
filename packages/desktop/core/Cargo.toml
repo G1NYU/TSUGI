@@ -9,6 +9,8 @@ publish.workspace = true
 [features]
 # Research branch only. Normal and release builds retain the existing transport.
 resident-music-experiment = []
+# Research only; normal and release playback remain unchanged.
+direct-music-experiment = []
 
 [dependencies]
 aiostreams-container = { git = "https://github.com/AIOStreams/media", rev = "bf653d98b829417f3e62163b3a8fca10eeb623ce" }
