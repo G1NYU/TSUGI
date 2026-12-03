@@ -1,3 +1,19 @@
+## 2026-12-03 — S27.5 physical Windows timing evidence (performance acceptance failed)
+
+Maintainer supplied three existing native playback timing records from the S27 evaluation (application commit 8f61012cdc8ddcc99ac12a26cbe433ef61cc1a2f):
+
+| Backend | Transport started (ms) | First observed bytes (ms) | Initial buffer ready (ms) | First advancing audio position (ms) | Decoder open to advancing position (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| resident | 0 | 7486 | 7486 | 7688 | 202 |
+| resident | 0 | 7235 | 7236 | 7437 | 201 |
+| legacy | 16 | 8968 | 8968 | 9171 | 202 |
+
+Resident mean native-load-to-advancing-position 7562.5 ms; legacy single sample 9171 ms; apparent difference 1608.5 ms (17.5%), not a controlled same-track comparison. Roughly 97% of elapsed startup occurs before the first observed media bytes. Decoder opening/position advance is approximately 0.2 s, and initial-buffer readiness coincides with the first observed bytes to within 1 ms. The timestamps measure native actor progress, not GUI click or physical speaker output. Two resident selections confirm the private runtime and foreground resident backend were operational; one legacy selection confirms fallback exists, but its reason is not established by this sample. No additional user-run probe is needed to establish the principal latency boundary.
+
+Source review: resident-music-worker.py MediaSink.write immediately emits bounded media frames; Worker::transfer in music_resident.rs appends incoming frames; the native player progressively opens the decoder. The worker's upstream extract_info/download call retains the existing per-selection provider extraction and availability requirements. The earlier recorded anonymous trace had an explicit provider-required 5 s availability wait (one sample, not established separately for these three requests). Do not attribute all first-byte time solely to the network or imply the same fixed wait occurred on every track.
+
+Decision: S27.5 fails the near-instant unprepared playback target. Do not promote the experimental worker, optimize the already-fast decoder, add mandatory login, remove required waiting time, or repeat the earlier rejected direct-range access experiment. Preserve the existing native player, prepared/replay path, approved Music UI and stable release. Next technical milestone is a demonstrably permitted playback delivery architecture with a shorter unprepared critical path; use normal authorized provider delivery and preserve access/availability restrictions. A separate account connection or next-track preparation may improve other scenarios but cannot be represented as an unprepared playback fix. A visible official provider player would be an alternative product path, not a transparent native audio-only replacement. No new application patch or build justified by these measurements alone; no automatic stable promotion. Previous hosted provider refusal and lack of an established provider-supported direct-media contract remain blockers to verifying a replacement.
+
 ## 2026-12-03 — S27.5 physical acceptance not met
 
 - Maintainer tested the S27 evaluation and reports that playback feels about the same speed. Do not mark the performance objective passed or merge the experimental transport based on synthetic results. This is a real-world subjective failure of acceptance, not yet a numerical comparison; actual backend, runtime readiness and timing breakdown from the test session have not been supplied.

@@ -1,3 +1,9 @@
+## S27.5 — actual Windows acceptance, 2026-12-03
+
+- **FAILED — near-instant unprepared YouTube playback:** resident 7.688 s / 7.437 s, legacy 9.171 s. First observed media bytes: 7.486 s / 7.235 s / 8.968 s. Decoder advance: 202 / 201 / 202 ms. Resident selection proven on two requests, legacy on one; not a controlled same-track comparison. See the latest HANDOFF for full measurements and limits.
+- **PASS — experimental build and controlled regressions only:** all three S27 evaluation workflows passed at 8f61012cdc8ddcc99ac12a26cbe433ef61cc1a2f; live performance acceptance remains failed. Do not promote.
+- **Next:** investigate supported, authorized delivery that shortens the pre-media critical path without bypassing provider availability constraints. Keep native controls, anonymous default, existing prepared-track behavior and stable release. No more synthetic startup optimizations as substitutes for live acceptance.
+
 ## Music Library and lyrics verification — 2026-12-03
 
 - M1 passed the [integrated browser job](https://github.com/G1NYU/TSUGI/actions/runs/46964541792). Local Chromium also verified import guidance, cancel, reopen and Spotify import through the Library dialog.
