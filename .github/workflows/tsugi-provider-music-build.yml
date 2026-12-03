@@ -1,4 +1,4 @@
-name: S27 Integrated Browser Playback Build
+name: S27 Embedded Browser Playback Build
 
 on:
   push:
@@ -11,6 +11,8 @@ on:
       - 'packages/desktop/app/src/shell/tao_shell/provider_music.rs'
       - 'packages/desktop/core/src/bridge.rs'
       - 'packages/web/src/app/music/page.tsx'
+      - 'packages/web/src/app/music/oto.css'
+      - 'packages/web/tests/youtube-session-browser.mjs'
       - 'packages/web/src/lib/hosts/shell/bridge.ts'
 
 permissions:
@@ -87,6 +89,8 @@ jobs:
             'packages/desktop/app/src/shell/tao_shell/provider_music.rs',
             'packages/desktop/core/src/bridge.rs',
             'packages/web/src/app/music/page.tsx',
+            'packages/web/src/app/music/oto.css',
+            'packages/web/tests/youtube-session-browser.mjs',
             'packages/web/src/lib/hosts/shell/bridge.ts'
           )
           $paths = @(git diff --name-only $reviewed HEAD)
@@ -152,13 +156,50 @@ jobs:
             ref = $env:GITHUB_REF
             package_format = 1
             architecture = 'windows-x64'
-            evaluation = 's27-browser-music'
+            evaluation = 's27-filtered-browser-music'
+            filter_version = '2026.1127.1828'
+            filter_archive_sha256 = 'bb9a7ef1babbd981259ef59bd12015462edc32161e6caf05b3c35b42a33108ff'
             base_commit = 'ba5cc360cc138f5cebe25ec3ec555242dca03589'
             base_run_id = '46920300823'
             base_artifact_id = '15631193337'
           }
           if ((git rev-parse HEAD).Trim() -cne $build.commit) { throw 'Source identity mismatch.' }
           $build | ConvertTo-Json | Set-Content -LiteralPath 'stage/BUILD-INFO.json' -Encoding utf8
+      - name: Stage the unmodified upstream content filter
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'uBOLite_2026.1127.1828.chromium.zip'
+          $url = 'https://github.com/uBlockOrigin/uBOL-home/releases/download/2026.1127.1828/uBOLite_2026.1127.1828.chromium.zip'
+          Invoke-WebRequest -UseBasicParsing -TimeoutSec 120 -Uri $url -OutFile $archive
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'bb9a7ef1babbd981259ef59bd12015462edc32161e6caf05b3c35b42a33108ff') { throw 'Upstream extension checksum mismatch.' }
+          $source = Join-Path $env:RUNNER_TEMP 'tsugi-ubol-unpacked'
+          Expand-Archive -LiteralPath $archive -DestinationPath $source
+          $manifests = @(Get-ChildItem -LiteralPath $source -Filter manifest.json -File -Recurse -Force)
+          if ($manifests.Count -ne 1) { throw 'Expected exactly one unpacked extension manifest.' }
+          $manifest = Get-Content -LiteralPath $manifests[0].FullName -Raw | ConvertFrom-Json
+          if ($manifest.manifest_version -ne 3 -or $manifest.author -cne 'Raymond Hill' -or $manifest.version -cne '2026.1127.1828' -or $manifest.permissions -cnotcontains 'declarativeNetRequest') { throw 'Unexpected extension identity.' }
+          $target = New-Item -ItemType Directory -Path 'stage/current/provider-filter'
+          Copy-Item -LiteralPath $manifests[0].Directory.FullName -Destination (Join-Path $target.FullName 'ubol') -Recurse
+          $root = (Resolve-Path 'stage/current/provider-filter/ubol').Path
+          $files = @(Get-ChildItem -LiteralPath $manifests[0].Directory.FullName -Recurse -File -Force)
+          if ($files.Count -ne @(Get-ChildItem -LiteralPath $root -Recurse -File -Force).Count) { throw 'Extension inventory mismatch.' }
+          foreach ($file in $files) {
+            $relative = [IO.Path]::GetRelativePath($manifests[0].Directory.FullName, $file.FullName)
+            if ((Get-FileHash -LiteralPath $file.FullName).Hash -cne (Get-FileHash -LiteralPath (Join-Path $root $relative)).Hash) { throw "Extension copy mismatch: $relative" }
+          }
+          $license = Join-Path $target.FullName 'LICENSE'
+          Invoke-WebRequest -UseBasicParsing -TimeoutSec 60 -Uri 'https://raw.githubusercontent.com/uBlockOrigin/uBOL-home/ecd9790e0e74f0084734f632e10b668569270b04/LICENSE' -OutFile $license
+          if ((git hash-object --no-filters $license).Trim() -cne 'f288702d2fa16d3cdf0035b15a9fcbc552cd88e7') { throw 'Upstream license checksum mismatch.' }
+          @'
+          uBlock Origin Lite, by Raymond Hill and contributors, distributed separately
+          under the GNU General Public License, version 3. See LICENSE. The extension
+          files in ubol/ are the unmodified official Chromium release package.
+          Release and package: https://github.com/uBlockOrigin/uBOL-home/releases/tag/2026.1127.1828
+          Corresponding source, including upstream build files and submodule pins:
+          https://github.com/uBlockOrigin/uBOL-home/tree/ecd9790e0e74f0084734f632e10b668569270b04
+          This independent extension is enabled only in the experimental, isolated
+          provider browser profile. It is not installed into the trusted TSUGI shell.
+          '@ | Set-Content -LiteralPath (Join-Path $target.FullName 'README-SOURCE.txt') -Encoding utf8
+          Write-Host "PASS: pinned upstream extension bytes, identity, inventory and license."
       - name: Verify the new executable can see retained native tools
         run: |
           foreach ($arg in @('--check-media-tools','--check-vault-engine')) {
@@ -168,25 +209,29 @@ jobs:
       - name: Assemble evaluation-only portable
         run: |
           @'
-          TSUGI S27 browser playback evaluation - NOT a stable release or installer.
+          TSUGI S27 embedded browser playback evaluation - NOT a stable release or installer.
           Extract into a fresh folder. Keep the .portable marker; do not copy existing data.
           Close other TSUGI instances, then open current/Tsugi.exe.
-          Connect YouTube Music in Music sources if necessary. Select Browser player
-          (experimental) under YouTube playback. This opens a visible provider window.
-          Return to TSUGI Music to select exact tracks. The same browser window is reused.
-          Use the provider's own playback controls. Native player remains selectable.
-          The separate provider profile may retain consent and ordinary site state.
-          Close the provider window or leave Music to stop browser playback.
-          Measure click-to-audible-content on previously unplayed tracks; include ads,
-          consent, errors, or any extra Play click. No private runtime preparation needed.
-          Existing native playback remains the default. Do not publish this archive.
+          Connect YouTube Music in Music sources if necessary. Select Filtered embedded
+          player (experimental) under YouTube playback, using a sufficiently large window.
+          The provider surface occupies a reserved pane inside Music, with no second window.
+          Its isolated profile loads the unmodified uBlock Origin Lite extension before
+          navigating to the provider. If extension initialization fails, playback does
+          not start in this mode. Native playback remains selectable.
+          The extension being enabled is not proof of ad-free playback. No guarantee
+          is made about ads, provider availability, account sign-in or startup speed.
+          Select previously unplayed tracks from TSUGI and measure click-to-audible
+          content including any delay, ads, consent or extra Play click.
+          Use provider controls; opening settings, leaving Music or losing the visible
+          reserved surface closes this experimental playback session.
+          No additional runtime or extension preparation needed. Do not publish this archive.
           '@ | Set-Content -LiteralPath 'stage/README-TEST.txt' -Encoding utf8
-          $zip = [IO.Path]::GetFullPath('Tsugi-S27-Browser-Windows-x64-evaluation.zip')
+          $zip = [IO.Path]::GetFullPath('Tsugi-S27-Embedded-Windows-x64-evaluation.zip')
           [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path 'stage').Path, $zip, [IO.Compression.CompressionLevel]::Optimal, $false)
           $archive = [IO.Compression.ZipFile]::OpenRead($zip)
           try {
             $names = @($archive.Entries | ForEach-Object FullName)
-            foreach ($name in @('.portable','BUILD-INFO.json','README-TEST.txt','current/Tsugi.exe','current/web/index.html','current/music-tools/deno.exe')) {
+            foreach ($name in @('.portable','BUILD-INFO.json','README-TEST.txt','current/Tsugi.exe','current/web/index.html','current/music-tools/deno.exe','current/provider-filter/ubol/manifest.json','current/provider-filter/LICENSE','current/provider-filter/README-SOURCE.txt')) {
               if (@($names | Where-Object { $_ -ceq $name }).Count -ne 1) { throw "Evaluation ZIP missing unique entry: $name" }
             }
             if ($names -like 'current/resident-music-runtime/*' -or $names -like 'data/*') { throw 'Runtime or personal data must not be bundled.' }
@@ -195,8 +240,8 @@ jobs:
       - uses: actions/upload-artifact@v7
         id: upload-evaluation
         with:
-          name: Tsugi-S27-Browser-Windows-x64-evaluation
-          path: Tsugi-S27-Browser-Windows-x64-evaluation.zip
+          name: Tsugi-S27-Embedded-Windows-x64-evaluation
+          path: Tsugi-S27-Embedded-Windows-x64-evaluation.zip
           if-no-files-found: error
           retention-days: 7
       - name: Download exact evaluation artifact
@@ -223,7 +268,7 @@ jobs:
           path: roundtrip
       - name: Verify downloadable evaluation bytes
         run: |
-          $original = (Get-FileHash -LiteralPath 'Tsugi-S27-Browser-Windows-x64-evaluation.zip' -Algorithm SHA256).Hash
-          $downloaded = (Get-FileHash -LiteralPath 'roundtrip/Tsugi-S27-Browser-Windows-x64-evaluation.zip' -Algorithm SHA256).Hash
+          $original = (Get-FileHash -LiteralPath 'Tsugi-S27-Embedded-Windows-x64-evaluation.zip' -Algorithm SHA256).Hash
+          $downloaded = (Get-FileHash -LiteralPath 'roundtrip/Tsugi-S27-Embedded-Windows-x64-evaluation.zip' -Algorithm SHA256).Hash
           if ($original -cne $downloaded) { throw 'Downloaded evaluation archive differs from the assembled ZIP.' }
           Write-Host "PASS: exact S27 downloadable archive SHA256=$downloaded"

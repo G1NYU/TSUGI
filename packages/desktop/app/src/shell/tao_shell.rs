@@ -526,9 +526,9 @@ pub fn run(app: App) {
                     };
                     #[cfg(windows)]
                     let message = match message {
-                        bridge::Inbound::MusicProvider { request, action, video_id } => {
-                            if backup_root.is_some() && provider_music::valid_command(&request, action, video_id.as_deref()) {
-                                send(UserEvent::MusicProvider(request, action, video_id));
+                        bridge::Inbound::MusicProvider { request, action, video_id, frame } => {
+                            if backup_root.is_some() && provider_music::valid_command(&request, action, video_id.as_deref(), frame) {
+                                send(UserEvent::MusicProvider(request, action, video_id, frame));
                             }
                             return;
                         }
@@ -665,19 +665,7 @@ pub fn run(app: App) {
         match event {
             #[cfg(windows)]
             Event::WindowEvent { window_id, event, .. } if window_id != window.id() => {
-                if provider.as_ref().is_some_and(|view| view.window.id() == window_id) {
-                    match event {
-                        WindowEvent::CloseRequested | WindowEvent::Destroyed => provider_music::close(&mut provider, None, &emit),
-                        WindowEvent::Resized(size) => {
-                            if let Some(view) = &provider {
-                                if view.window.is_minimized() || !view.window.is_visible() {
-                                    provider_music::close(&mut provider, None, &emit);
-                                } else { view.resize(size); }
-                            }
-                        }
-                        _ => {}
-                    }
-                } else if floating.as_ref().is_some_and(|view| view.window.id() == window_id) {
+                if floating.as_ref().is_some_and(|view| view.window.id() == window_id) {
                     match event {
                         WindowEvent::CloseRequested => {
                             floating.take();
@@ -696,33 +684,48 @@ pub fn run(app: App) {
                 }
             }
             #[cfg(windows)]
-            Event::UserEvent(UserEvent::MusicProvider(request, action, video_id)) => {
+            Event::UserEvent(UserEvent::MusicProvider(request, action, video_id, frame)) => {
                 use bridge::MusicProviderAction::*;
                 let same = provider.as_ref().is_some_and(|view| view.request == request);
+                let scale = platform::page_scale(&webview).unwrap_or(window.scale_factor());
                 match action {
                     Open if same => {
-                        if let Some(view) = &provider { view.focus(); }
+                        if let Some(view) = &mut provider {
+                            if let Err(error) = view.layout(frame, window.inner_size(), scale) {
+                                provider_music::close(&mut provider, Some(error.into()), &emit);
+                            }
+                        }
                     }
                     Open => {
                         provider_music::close(&mut provider, None, &emit);
                         if let Some(p) = player.borrow().as_ref() { p.stop_music_audio(); }
-                        match provider_music::ProviderMusic::open(_target, request.clone()) {
-                            Ok(view) => {
-                                provider = Some(view);
-                                emit(Outbound::MusicProviderState { request, open: true, error: None });
-                            }
+                        match provider_music::ProviderMusic::open(&window, request.clone(), frame, scale, proxy.clone()) {
+                            Ok(view) => provider = Some(view),
                             Err(error) => emit(Outbound::MusicProviderState { request, open: false, error: Some(error.into()) }),
                         }
                     }
+                    Layout if same => {
+                        let result = provider.as_mut().expect("matching provider session").layout(frame, window.inner_size(), scale);
+                        if let Err(error) = result { provider_music::close(&mut provider, Some(error.into()), &emit); }
+                    }
                     Select if same => {
-                        let result = provider.as_ref().expect("matching provider session").select(video_id.as_deref().unwrap_or_default());
+                        let result = provider.as_mut().expect("matching provider session").select(video_id.as_deref().unwrap_or_default());
                         if let Err(error) = result { provider_music::close(&mut provider, Some(error.into()), &emit); }
                     }
                     Focus if same => {
                         if let Some(view) = &provider { view.focus(); }
                     }
                     Close if same => provider_music::close(&mut provider, None, &emit),
-                    _ => {} // A late selection or focus cannot reopen a closed window.
+                    _ => {} // Late selections, layout and focus cannot reopen a closed view.
+                }
+            }
+            #[cfg(windows)]
+            Event::UserEvent(UserEvent::MusicProviderFilterReady(request, enabled)) => {
+                if let Some(view) = provider.as_mut().filter(|view| view.request == request) {
+                    match view.activate(enabled) {
+                        Ok(()) => emit(Outbound::MusicProviderState { request, open: true, error: None }),
+                        Err(error) => provider_music::close(&mut provider, Some(error.into()), &emit),
+                    }
                 }
             }
             #[cfg(windows)]
@@ -789,6 +792,13 @@ pub fn run(app: App) {
             } => {
                 video.resize(size.width, size.height);
                 let _ = webview.set_bounds(page_bounds(size));
+                #[cfg(windows)]
+                if let Some(view) = &provider {
+                    let scale = platform::page_scale(&webview).unwrap_or(window.scale_factor());
+                    if window.is_minimized() || !view.fits(size, scale) {
+                        provider_music::close(&mut provider, None, &emit);
+                    }
+                }
                 let now = window.fullscreen().is_some();
                 if now != fullscreen {
                     fullscreen = now;

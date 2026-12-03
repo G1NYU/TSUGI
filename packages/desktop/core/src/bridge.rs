@@ -117,10 +117,29 @@ pub enum MusicFloatingRequest {
     Control { epoch: u64, command: MusicFloatingAction },
 }
 
-/// Only a public video ID and a session-scoped command enter the provider window.
+/// Only a public video ID and session-scoped layout/control enter the isolated provider view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum MusicProviderAction { Open, Select, Focus, Close }
+pub enum MusicProviderAction { Open, Select, Layout, Focus, Close }
+
+/// Reserved rectangle in the trusted renderer's CSS pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MusicProviderFrame {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+impl MusicProviderFrame {
+    pub fn valid(self) -> bool {
+        [self.x, self.y, self.width, self.height].iter().all(|v| v.is_finite())
+            && self.x >= 0.0 && self.y >= 0.0
+            && self.width >= 240.0 && self.height >= 240.0
+            && self.x + self.width <= 16384.0 && self.y + self.height <= 16384.0
+    }
+}
 
 /// Bumped when a message changes shape, so pages can tell shells apart.
 pub const PROTOCOL_VERSION: u32 = 2;
@@ -425,7 +444,7 @@ pub enum BackupAction {
 pub enum Inbound {
     MusicFloating { value: bool },
     MusicFloatingState { snapshot: MusicFloatingSnapshot },
-    MusicProvider { request: String, action: MusicProviderAction, #[serde(default)] video_id: Option<String> },
+    MusicProvider { request: String, action: MusicProviderAction, #[serde(default)] video_id: Option<String>, #[serde(default)] frame: Option<MusicProviderFrame> },
     MusicTaskbarState { state: Option<MusicTaskbarState> },
     // Request a single bounded level sample from the owning WebView process group.
     MusicBrowserMeter { request: String },
@@ -1016,7 +1035,10 @@ mod floating_music_tests {
     #[test]
     fn provider_music_commands_only_accept_typed_actions() {
         assert!(matches!(parse(r#"{"type":"music-provider","request":"session-1","action":"select","videoId":"AbCdEf_12-3"}"#),
-            Some(Inbound::MusicProvider { request, action: MusicProviderAction::Select, video_id: Some(id) }) if request == "session-1" && id == "AbCdEf_12-3"));
+            Some(Inbound::MusicProvider { request, action: MusicProviderAction::Select, video_id: Some(id), frame: None }) if request == "session-1" && id == "AbCdEf_12-3"));
+        assert!(matches!(parse(r#"{"type":"music-provider","request":"session-1","action":"layout","frame":{"x":200,"y":100,"width":400,"height":480}}"#),
+            Some(Inbound::MusicProvider { action: MusicProviderAction::Layout, frame: Some(frame), video_id: None, .. }) if frame.valid()));
+        assert!(parse(r#"{"type":"music-provider","request":"session-1","action":"layout","frame":{"x":0,"y":0,"width":400,"height":400,"url":"https://example.test"}}"#).is_none());
         assert!(parse(r#"{"type":"music-provider","request":"session-1","action":"script"}"#).is_none());
         let closed = Outbound::MusicProviderState { request: "session-1".into(), open: false, error: None };
         assert_eq!(serde_json::from_str::<Value>(&closed.to_json()).unwrap(),

@@ -1115,3 +1115,45 @@
 @media(max-width:760px) {
   :root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-collection-row { --oto-track-rule-start:60px; }
 }
+
+/* Experimental isolated provider dock: use existing Music spacing and theme
+   roles. A native child WebView occupies only the measured playback surface. */
+:root[data-host='desktop'] .tsugi-oto[data-page='music'][data-provider-mode='true'] {
+  --oto-provider-width:clamp(320px,40vw,640px);
+  padding-inline-end:calc(var(--oto-provider-width) + 2 * var(--oto-gap));
+}
+:root[data-host='desktop'] .tsugi-oto[data-provider-mode='true'] .tsugi-music-detail {
+  inset-inline-end:calc(var(--oto-provider-width) + 2 * var(--oto-gap));
+}
+.tsugi-oto .oto-provider-dock {
+  position:fixed;
+  z-index:20;
+  inset-block:52px 24px;
+  inset-inline-end:var(--oto-gap);
+  width:var(--oto-provider-width);
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+}
+.tsugi-oto .oto-provider-header {
+  min-height:40px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+}
+.tsugi-oto .oto-provider-header h2 {
+  font-size:16px;
+  font-weight:500;
+  color:var(--tsugi-ink);
+}
+.tsugi-oto .oto-provider-header p {
+  font-size:11px;
+  color:var(--tsugi-muted);
+}
+.tsugi-oto .oto-provider-surface {
+  flex:1 1 0;
+  min-height:240px;
+  min-width:240px;
+  background:var(--tsugi-panel);
+}
