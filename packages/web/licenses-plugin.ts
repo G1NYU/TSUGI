@@ -121,6 +121,13 @@ export const pluginLicenses = (served: string[] = []): RsbuildPlugin => ({
         url: 'https://github.com/googlefonts/ArchivoBlack',
         texts: [texts.push(displayLicense) - 1],
       });
+      const sleeveLicense = readFileSync(new URL('./src/assets/design/bricolage-grotesque/OFL.txt', import.meta.url), 'utf8').trim();
+      libraries.set('bricolage-grotesque@vendored', {
+        name: 'Bricolage Grotesque',
+        licence: 'OFL-1.1',
+        url: 'https://github.com/googlefonts/bricolage',
+        texts: [texts.push(sleeveLicense) - 1],
+      });
       const list = JSON.stringify({
         texts,
         libraries: [...libraries.values()].sort((a, b) =>

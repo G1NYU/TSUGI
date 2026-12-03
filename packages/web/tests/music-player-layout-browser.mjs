@@ -476,7 +476,10 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     });
     const titleSpacing = async (selector = '.tsugi-track-title') => {
       const ink = await stage.locator(selector).evaluate(async node => {
-        await document.fonts.load('900 32px "Tsugi Display"', 'Where Is The Horizon');
+        const gallery=node.closest('[data-layout="default"]')!==null;
+        const family=gallery?'Tsugi Sleeve':'Tsugi Display';
+        const expectedWeight=gallery?650:900;
+        await document.fonts.load(expectedWeight+' 32px "'+family+'"', 'Where Is The Horizon');
         const style = getComputedStyle(node), range = document.createRange();
         range.selectNodeContents(node);
         const lines = [...range.getClientRects()];
@@ -484,10 +487,10 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         ctx.font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
         const metrics = ctx.measureText(node.textContent);
         const artist = node.nextElementSibling?.getBoundingClientRect();
-        return { lineGap:parseFloat(style.lineHeight)-metrics.actualBoundingBoxAscent-metrics.actualBoundingBoxDescent, size:parseFloat(style.fontSize), family:style.fontFamily, weight:Number(style.fontWeight), displayLoaded:[...document.fonts].some(face=>face.family.replace(/['"]/g,'')==='Tsugi Display' && face.status==='loaded' && face.weight==='900'), lines:lines.length, overlaps:!!artist && node.getBoundingClientRect().bottom > artist.top + 1, clipped:node.scrollWidth > node.clientWidth+1 };
+        return { lineGap:parseFloat(style.lineHeight)-metrics.actualBoundingBoxAscent-metrics.actualBoundingBoxDescent, size:parseFloat(style.fontSize), family:style.fontFamily, weight:Number(style.fontWeight), displayLoaded:[...document.fonts].some(face=>face.family.replace(/['"]/g,'')===family && face.status==='loaded'),expectedFamily:family,expectedWeight, lines:lines.length, overlaps:!!artist && node.getBoundingClientRect().bottom > artist.top + 1, clipped:node.scrollWidth > node.clientWidth+1 };
       });
-      assert.match(ink.family,/^["']?Tsugi Display["']?(?:,|$)/,'all native player headings use the editorial display face');
-      assert.ok(ink.size>=20&&ink.size<=80&&ink.weight===900&&ink.displayLoaded,'bundled heavy face is loaded, not synthetic bold or an external font');
+      assert.equal(ink.family.split(',')[0].replace(/['"]/g,''),ink.expectedFamily,'current listening composition uses its intended display face');
+      assert.ok(ink.size>=20&&ink.size<=80&&ink.weight===ink.expectedWeight&&ink.displayLoaded,'the intended bundled face is loaded');
       assert.ok(!ink.overlaps && !ink.clipped && ink.lineGap>=0,'title and artist stay readable without clipping: '+JSON.stringify(ink));
       return ink;
     };
@@ -535,9 +538,19 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       assert.ok(box.scrollWidth<=box.width+1,layout+': no horizontal overflow');
       assert.ok(Math.abs(box.transport.x+box.transport.width/2-box.timeline.x-box.timeline.width/2)<=2,layout+': seek and transport align');
       if(layout==='default'){
-        assert.ok(box.art.width>=440 && box.art.width<=501 && box.meta.y>=box.art.bottom && box.transport.y>=box.meta.bottom,'wide Gallery centers cover, metadata and controls');
-        assert.ok(Math.abs(box.art.x+box.art.width/2-box.composition.x-box.composition.width/2)<=2,'Gallery cover centered');
+        assert.ok(box.art.width>=400 && box.art.width<=441 && box.meta.y>=box.art.bottom && box.transport.y>=box.meta.bottom,'wide Gallery centers its sleeve, metadata and controls');
+        assert.ok(Math.abs(box.art.x+box.art.width/2-box.composition.x-box.composition.width/2)<=2,'Gallery central sleeve is centered');
         assert.equal(box.footer,null);
+        const flow=stage.locator('[data-ui="gallery-coverflow"]');
+        assert.equal(await flow.locator('[data-ui="gallery-current-sleeve"]').count(),1);
+        assert.equal(await flow.locator('button[data-offset]').count(),2,'actual queue has two following sleeves, no invented previous covers');
+        assert.deepEqual(await flow.locator('button[data-offset]').evaluateAll(nodes=>nodes.map(node=>Number(node.dataset.queueIndex))),[1,2]);
+        assert.ok(await flow.locator('button[data-offset="1"]').evaluate(node=>{
+          const style=getComputedStyle(node);return style.transform!=='none'&&style.opacity!=='1';
+        }),'adjacent sleeve has a real perspective transform');
+        assert.ok(await stage.locator('[data-ui="gallery-glass-transport"]').evaluate(node=>{
+          const style=getComputedStyle(node);return style.borderTopLeftRadius==='24px'&&style.backdropFilter==='none';
+        }),'reduced transparency keeps the same floating panel geometry with an opaque surface');
       }else if(layout==='junction'){
         assert.ok(box.art.width>=440 && box.art.width<=501 && box.desk.x>=box.art.right+24 && box.meta.y>=box.art.bottom,'wide Junction left cover, right lyrics');
         assert.ok(box.footer && box.footer.y>=box.composition.bottom-1,'Junction shared bottom transport');
@@ -574,6 +587,12 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
           assert.ok(box.scrollHeight<=box.clientHeight+1,layout+': lyrics and artwork cannot extend the outer player viewport');
         }
         await assertTransportIdentity(stage, layout+' '+width+'x'+height);
+        if(layout==='default'){
+          const glass=stage.locator('[data-ui="gallery-glass-transport"]');
+          assert.ok(await glass.evaluate(node=>getComputedStyle(node).backdropFilter.includes('blur(')),'Gallery uses actual glass blur in normal transparency mode');
+          const sleeves=stage.locator('button.oto-gallery-neighbor:visible');
+          assert.ok(await sleeves.count()>0 && await sleeves.evaluateAll(nodes=>nodes.every(node=>getComputedStyle(node).transform!=='none')),'real neighbors stay dimensional');
+        }
         await capture('51-reference-'+layout+'-'+width+'x'+height);
       }
     }
@@ -731,8 +750,12 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         return animate.call(this,frames,options);
       };
     });
-    await stage.getByRole('button', { name: 'Next track', exact: true }).click();
+    const nextSleeve=stage.locator('.oto-gallery-neighbor[data-offset="1"]');
+    await nextSleeve.waitFor();
+    assert.equal(await nextSleeve.getAttribute('data-queue-index'),'1');
+    await nextSleeve.click();
     await stage.getByRole('heading', { name: tracks[1].title, exact: true }).waitFor();
+    assert.equal(await stage.locator('.oto-gallery-neighbor[data-offset="-1"]').getAttribute('data-queue-index'),'0','Cover Flow advances through the actual queue');
     await page.waitForFunction(()=>window.__tsugiArtworkFades.some(fade=>fade.projection));
     const fades=await page.evaluate(()=>window.__tsugiArtworkFades);
     assert.ok(fades.some(fade=>fade.projection&&fade.duration===280&&fade.filter===oldProjection),'projection transitions retain the exact approved blur');
@@ -785,7 +808,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await titleSpacing('.oto-lyrics-track h2');
     await capture('60-lyrics-title-deep-descender');
     await stage.getByRole('button', { name: 'Close lyrics', exact: true }).click();
-    console.log('PASS: lyrics title ink clears its source and artist on desktop, short and narrow windows; long and changed titles use the bundled heavy display font.');
+    console.log('PASS: lyrics title ink clears its source and artist on desktop, short and narrow windows; Gallery uses the bundled variable sleeve face.');
     // The imported Studio overlay uses the same editable source-owned queue.
     await stage.getByRole('button',{name:'Queue',exact:true}).click();
     const nativeQueue=stage.getByRole('region',{name:'Playback queue',exact:true});

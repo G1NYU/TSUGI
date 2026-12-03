@@ -14,7 +14,9 @@ import { useTrackLyrics, type TrackLyricsSession } from './use-track-lyrics';
 import { LyricsPanel } from './lyrics-panel';
 import { usePanelViewport } from './panel-motion';
 import { ListeningSpirit } from './player-visuals';
+import { GalleryCoverFlow } from './gallery-cover-flow';
 import './native-listening.css';
+import './gallery.css';
 
 /** Approved Gallery, Junction and Nocturne compositions; one existing playback session. */
 export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAccent, lyricSession }: {
@@ -72,12 +74,18 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAcce
     <div className="oto-reference-body">
       <div className="oto-reference-composition" data-composition={layout}>
         {layout === 'default' ? <>
-          {art}
-          <div className="oto-reference-meta-row">{metadata}{favorite}</div>
-          <Timeline p={p} palette={palette} showDuration />
-          <Transport p={p} palette={palette} large />
-          <div className="oto-reference-aux">{tools}{quality}<VolumeControl compact value={p.volume} onChange={p.onVolume} /></div>
-          {status}
+          <GalleryCoverFlow p={p}>{art}</GalleryCoverFlow>
+          <div className="oto-reference-meta-row oto-gallery-meta">{metadata}{favorite}</div>
+          <div className="oto-gallery-glass" data-ui="gallery-glass-transport">
+            <Timeline p={p} palette={palette} showDuration />
+            <div className="oto-gallery-controls">
+              {tools}
+              <Transport p={p} palette={palette} large />
+              <VolumeControl compact value={p.volume} onChange={p.onVolume} />
+            </div>
+            <div className="oto-gallery-source">{quality}</div>
+            {status}
+          </div>
         </> : layout === 'junction' ? <>
           <div className="oto-reference-left">{art}<div className="oto-reference-meta-row">{metadata}</div>{quality}</div>
           <section aria-label={t`Listening desk`} className="oto-reference-desk">

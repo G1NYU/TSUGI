@@ -1,3 +1,4 @@
+import { galleryQueueWindow } from '../src/lib/music/gallery';
 import { listenSpectrum, LISTEN_COLUMNS } from '../src/lib/music/listen-signal';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchTrendingRecordings, parseTrendingRecordings } from '../src/lib/music/discovery';
@@ -565,5 +566,21 @@ describe('LISTEN measured spectrum',()=>{
       expect(result.peakHz).toBeNull();
       expect(result.bands.every(value=>value===0)).toBe(true);
     }
+  });
+});
+
+describe('Gallery Cover Flow',()=>{
+  it('uses only real neighboring queue entries and preserves their source and exact index',()=>{
+    const entries=Array.from({length:6},(_,index)=>({id:String(index),queueSourceId:index%2?'addon':'youtube-music'}));
+    expect(galleryQueueWindow(entries,0)).toEqual([
+      {item:entries[1],index:1,offset:1},{item:entries[2],index:2,offset:2},
+    ]);
+    expect(galleryQueueWindow(entries,3)).toEqual([
+      {item:entries[1],index:1,offset:-2},{item:entries[2],index:2,offset:-1},
+      {item:entries[4],index:4,offset:1},{item:entries[5],index:5,offset:2},
+    ]);
+    expect(galleryQueueWindow(entries,5).map(entry=>entry.index)).toEqual([3,4]);
+    expect(galleryQueueWindow([entries[0]],0)).toEqual([]);
+    for(const invalid of [-1,6,NaN,.5])expect(galleryQueueWindow(entries,invalid)).toEqual([]);
   });
 });
