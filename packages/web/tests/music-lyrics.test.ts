@@ -13,6 +13,9 @@ describe('LRCLIB lyrics opt-in', () => {
   it('parses timestamps and highlights the current line', () => {
     const lines = parseSyncedLyrics('[00:02.30] First line\n[00:04.20] Second\n[ar:Artist]\n');
     expect(lines).toEqual([{at:2.3,text:'First line'},{at:4.2,text:'Second'}]);
+    expect(parseSyncedLyrics('[00:02.30][00:14.20]Chorus')).toEqual([
+      { at: 2.3, text: 'Chorus' }, { at: 14.2, text: 'Chorus' },
+    ]);
     expect(lyricAt(lines, 1)).toBe(-1);
     expect(lyricAt(lines, 3)).toBe(0);
     expect(lyricAt(lines, 5)).toBe(1);
@@ -46,6 +49,17 @@ describe('LRCLIB lyrics opt-in', () => {
     expect(await fetchTrackLyrics(track,undefined,180,'independent-source',native)).toBeNull();
     expect(native).toHaveBeenCalledTimes(1);
     expect(await fetchTrackLyrics(track,undefined,180,YOUTUBE_MUSIC_ID,async()=>({videoId:'abcdefghijl',plain:['Wrong recording']}))).toBeNull();
+  });
+  it('offers real timestamps only when the full timed transcript agrees with the exact video lyrics', async () => {
+    const track = { id: 'abcdefghijk', title: 'Track', artist: 'Artist', recordingType: 'video' as const };
+    const row = { id: 1, trackName: 'Track', artistName: 'Artist', duration: 180, syncedLyrics: '[00:02]First line\n[00:10]Last line' };
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json([row])));
+    const lookup = (plain: string[]) => fetchTrackLyrics(track, undefined, 180, YOUTUBE_MUSIC_ID,
+      async () => ({ videoId: track.id, plain }));
+    expect(await lookup(['First LINE', 'Last line'])).toMatchObject({
+      timingReason: 'video', synced: [{ at: 2, text: 'First line' }, { at: 10, text: 'Last line' }],
+    });
+    expect((await lookup(['Last line', 'First line']))?.synced).toEqual([]);
   });
   it('retains a verified LRCLIB timing without unnecessary native requests',async()=>{
     const track={id:'abcdefghijk',title:'Original song',artist:'Original artist',album:'Album',recordingType:'song' as const};

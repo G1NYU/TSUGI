@@ -1,3 +1,4 @@
+import { recordingAlbumCover } from '../src/lib/music/youtube-music';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   makeRecentPlay, mergeRecentPlays, readRecentPlays, storeRecentPlays,
@@ -47,5 +48,38 @@ describe('Tsugi recent listening', () => {
     saved.set('aiostreams-desktop-music-remember-v1', 'true');
     saved.set('tsugi-recent-music-v1', JSON.stringify([{ sourceId:'x', track: {title:123} }]));
     expect(readRecentPlays()).toEqual([]);
+  });
+});
+
+describe('YouTube recording album covers', () => {
+  const id = 'abcdefghijk';
+  const cover = 'https://lh3.googleusercontent.com/album';
+  const row = (videoId: string, album: string) => ({ playlistPanelVideoRenderer: {
+    videoId, longBylineText: { runs: [{ navigationEndpoint: { browseEndpoint: { browseId: album } } }] },
+  } });
+  const queue = (contents: unknown[]) => ({ contents: { singleColumnMusicWatchNextResultsRenderer: {
+    tabbedRenderer: { watchNextTabbedResultsRenderer: { tabs: [{ tabRenderer: { content: {
+      musicQueueRenderer: { content: { playlistPanelRenderer: { contents } } },
+    } } }] } },
+  } } });
+  it('loads the selected recording’s linked album header and preserves the cover on replay', async () => {
+    const request = vi.fn().mockResolvedValueOnce(queue([row('neighbor001', 'MPREother'), row(id, 'MPREours')]))
+      .mockResolvedValueOnce({ header: { musicDetailHeaderRenderer: { thumbnail: {
+        croppedSquareThumbnailRenderer: { thumbnail: { thumbnails: [{ url: cover }] } },
+      } } } });
+    const signal = new AbortController().signal;
+    expect(await recordingAlbumCover(request, id, signal)).toBe(cover);
+    expect(request.mock.calls).toEqual([['radio', id, signal], ['browse', 'MPREours', signal]]);
+    const play = makeRecentPlay('yt', { id, title: 'Name', artist: 'Artist' });
+    saved.set('aiostreams-desktop-music-remember-v1', 'true');
+    storeRecentPlays(mergeRecentPlays([{ ...play, albumCover: cover }], play), true);
+    expect(readRecentPlays()[0]).toMatchObject({ albumCover: cover, track: { id } });
+  });
+  it('keeps the original art when no unique album belongs to the exact recording', async () => {
+    for (const rows of [[row('neighbor001', 'MPREother')], [row(id, 'MPREone'), row(id, 'MPREtwo')]]) {
+      const request = vi.fn().mockResolvedValue(queue(rows));
+      expect(await recordingAlbumCover(request, id, new AbortController().signal)).toBeUndefined();
+      expect(request).toHaveBeenCalledTimes(1);
+    }
   });
 });

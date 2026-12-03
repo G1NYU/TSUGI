@@ -15,11 +15,14 @@ export function LyricsPanel({ state, position, duration, onSeek }: {
   const lyrics = state.lyrics;
   if (!lyrics) return <p className="text-sm"><Trans>No matching lyrics found.</Trans></p>;
   return <>
-    {lyrics.provider === 'youtube-music' && <p className="text-xs text-[--tsugi-muted]"><Trans>Lyrics from YouTube Music · Plain text</Trans>{lyrics.attribution && <> · {lyrics.attribution}</>}</p>}
+    {lyrics.provider === 'youtube-music' && <p className="text-xs text-[--tsugi-muted]">{lyrics.synced.length ? <Trans>Lyrics from YouTube Music · Timing from LRCLIB</Trans> : <Trans>Lyrics from YouTube Music · Plain text</Trans>}{lyrics.attribution && <> · {lyrics.attribution}</>}</p>}
     {lyrics.synced.length > 0 && <div className="tsugi-lyrics-timing">
       {!state.synchronized && <p role="status">{lyrics.timingReason === 'video'
         ? <Trans>This video may have a different intro or edit. Lyric timing is unconfirmed.</Trans>
         : <Trans>Lyrics found; timing is unconfirmed for this recording.</Trans>}</p>}
+      {!state.synchronized && <button type="button" onClick={() => { state.setOffset(0); state.setFollowing(true); }}>
+        <Trans>Follow available timestamps</Trans>
+      </button>}
       <button type="button" aria-expanded={state.timingOpen} aria-controls={controlsId}
         onClick={() => state.showTiming(!state.timingOpen)}><Trans>Adjust lyrics timing</Trans></button>
       {state.timingOpen && <div id={controlsId} className="tsugi-lyrics-timing-controls">

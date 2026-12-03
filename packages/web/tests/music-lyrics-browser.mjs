@@ -5,7 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
 
-function installLyricsFixture() {
+function installLyricsFixture(videoTranscript) {
   if (window.top !== window) return;
   localStorage.setItem('tsugi-onboarding-complete-v1', 'true');
   localStorage.setItem('tsugi-startup-area-v1', JSON.stringify('music'));
@@ -14,12 +14,18 @@ function installLyricsFixture() {
   localStorage.setItem('aiostreams-desktop-music-sources-v1', JSON.stringify([{ id:'eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9',kind:'youtube-music',url:'https://music.youtube.com/' }]));
   const host=window.aiostreamsApp,listeners=new Set(),send=host.send.bind(host),subscribe=host.subscribe.bind(host);
   const state=window.__lyricsFixture={request:'',position:13,duration:188,seeks:[],lyricsRequests:[]};
+  host.youtubeMusicLyrics=true;
   host.subscribe=listener=>{listeners.add(listener);const remove=subscribe(listener);return()=>{listeners.delete(listener);remove();};};
   state.emit=(position=state.position,duration=state.duration,status='playing')=>{
     state.position=position;state.duration=duration;
     for(const listener of listeners)listener({type:'music-audio-state',request:state.request,status,position,duration,error:null});
   };
   host.send=message=>{
+    if(message.type==='youtube-music-request'&&message.operation==='lyrics'){
+      const data={videoId:message.value,plain:message.value==='lyricvideo1'?videoTranscript:[]};
+      queueMicrotask(()=>{for(const listener of listeners)listener({type:'youtube-music-result',request:message.request,data});});
+      return;
+    }
     if(message.type==='youtube-music-request'&&['home','search'].includes(message.operation)){
       const data=message.operation==='home'?[]:[['lyricvideo1','Original video','Video','3:08'],['lyricaudio1','Original audio','Song','2:00']].map(([id,title,type,duration])=>({musicResponsiveListItemRenderer:{
         playlistItemData:{videoId:id},flexColumns:[{musicResponsiveListItemFlexColumnRenderer:{text:{runs:[{text:title}]}}},
@@ -74,7 +80,7 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
   try {
     await new Promise((resolve,reject)=>{mediaServer.once('error',reject);mediaServer.listen(0,'127.0.0.1',resolve);});
     const mediaLoopback='http://127.0.0.1:'+mediaServer.address().port;
-    await page.addInitScript({content:`(${installDesktopFixture.toString()})();(${installLyricsFixture.toString()})();`});
+    await page.addInitScript({content:`(${installDesktopFixture.toString()})();(${installLyricsFixture.toString()})(${JSON.stringify(lrc.split('\n').map(line=>line.slice(line.indexOf(']')+1)))});`});
     await page.route('**/*',route=>{
       const url=new URL(route.request().url());
       const headers={'access-control-allow-origin':'*','access-control-allow-headers':'Lrclib-Client','access-control-allow-methods':'GET, OPTIONS','cache-control':'no-store'};
@@ -115,6 +121,12 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
     };
     await play('Original video');await unconfirmed().waitFor();
     assert.equal(await expanded.locator('.oto-lyric-line').count(),0,'unconfirmed video timestamps do not highlight or seek automatically');
+    await expanded.getByRole('button',{name:'Follow available timestamps',exact:true}).click();
+    await expanded.locator('.oto-lyric-line[aria-current="true"]').filter({hasText:'First original line'}).waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.__lyricsFixture.seeks),[]);
+    await openTiming();
+    await expanded.getByRole('button',{name:'Reset timing',exact:true}).click();
+    await openTiming();
     await alignFirst();assert.equal(await offset(),'+3.00 s');
     assert.deepEqual(await page.evaluate(()=>window.__lyricsFixture.seeks),[],'matching a sung line never seeks audio');
     await expanded.locator('.oto-lyric-line').filter({hasText:'Second original line'}).click();

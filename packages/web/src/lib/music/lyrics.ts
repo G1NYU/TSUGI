@@ -22,11 +22,15 @@ export function parseSyncedLyrics(input: unknown): TimedLyric[] {
   if (typeof input !== 'string') return [];
   const entries: TimedLyric[] = [];
   for (const raw of input.slice(0, 60_000).split(/\r?\n/)) {
-    const match = /^\[(\d{1,3}):(\d{2}(?:\.\d{1,3})?)\](.*)$/.exec(raw);
-    if (!match) continue;
-    const at = Number(match[1]) * 60 + Number(match[2]);
-    const text = match[3].trim().slice(0, 300);
-    if (Number.isFinite(at) && Number(match[2]) < 60 && text) entries.push({ at, text });
+    const stamps = /^(?:\[\d{1,3}:\d{2}(?:\.\d{1,3})?\])+/.exec(raw.trimStart());
+    if (!stamps) continue;
+    const text = raw.trimStart().slice(stamps[0].length).trim().slice(0, 300);
+    if (!text) continue;
+    for (const match of stamps[0].matchAll(/\[(\d{1,3}):(\d{2}(?:\.\d{1,3})?)\]/g)) {
+      const seconds = Number(match[2]);
+      if (seconds < 60) entries.push({ at: Number(match[1]) * 60 + seconds, text });
+      if (entries.length >= 350) break;
+    }
     if (entries.length >= 350) break;
   }
   return entries.sort((a, b) => a.at - b.at);
@@ -182,6 +186,15 @@ export async function fetchTrackLyrics(track: EclipseTrack, signal?: AbortSignal
     try {
       const exact = parseNativeTrackLyrics(await nativeLyrics(track.id, signal), track);
       if (signal?.aborted) throw new DOMException('', 'AbortError');
+      if (exact && primary?.synced.length) {
+        // Agreement identifies the words, not the timeline of a video edit.
+        // Keep real timestamps available for explicit following only.
+        const timedText = normalize(primary.synced.map(line => line.text).join(' '));
+        if (timedText === normalize(exact.plain.join(' '))) {
+          return { ...primary, plain: exact.plain, attribution: exact.attribution, provider: exact.provider,
+            identity: JSON.stringify([primary.identity, exact.identity]) };
+        }
+      }
       if (exact) return exact;
     } catch (error) {
       if (signal?.aborted) throw error;

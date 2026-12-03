@@ -15,6 +15,11 @@ function installArtworkFixture() {
   localStorage.setItem('aiostreams-desktop-music-sources-v1', JSON.stringify([
     { id: 'eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9', kind: 'youtube-music', url: 'https://music.youtube.com/' },
   ]));
+  localStorage.setItem('tsugi-recent-music-v1', JSON.stringify([{
+    sourceId: 'eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9', playedAt: 12345,
+    track: { id: 'oldvideo001', title: 'Archived video', artist: 'Original artist',
+      artworkURL: 'https://i.ytimg.com/vi/oldvideo001/hqdefault.jpg' },
+  }]));
   const tracks = [
     ['artvideo001', 'Video artwork fixture', 'https://i.ytimg.com/vi/artvideo001/hqdefault.jpg?sqp=synthetic_resize&rs=synthetic_signature', 400, 225],
     ['artgoogle01', 'Density artwork fixture', 'https://yt3.googleusercontent.com/tsugi-art-density=w120-h120-l90-rj', 120, 120],
@@ -30,6 +35,20 @@ function installArtworkFixture() {
     return () => { listeners.delete(listener); remove(); };
   };
   host.send = message => {
+    if (message.type === 'youtube-music-request' && ['oldvideo001', 'MPREarchive'].includes(message.value)) {
+      const row = { videoId: 'oldvideo001', longBylineText: { runs: [{ text: 'Original album',
+        navigationEndpoint: { browseEndpoint: { browseId: 'MPREarchive' } } }] } };
+      const tab = { tabRenderer: { content: { musicQueueRenderer: { content: { playlistPanelRenderer: {
+        contents: [{ playlistPanelVideoRenderer: row }],
+      } } } } } };
+      const data = message.operation === 'radio' ? { contents: { singleColumnMusicWatchNextResultsRenderer: {
+        tabbedRenderer: { watchNextTabbedResultsRenderer: { tabs: [tab] } },
+      } } } : { header: { musicDetailHeaderRenderer: { thumbnail: { croppedSquareThumbnailRenderer: { thumbnail: {
+        thumbnails: [{ url: 'https://lh3.googleusercontent.com/tsugi-art-archive=w120-h120' }],
+      } } } } } };
+      queueMicrotask(() => { for (const listener of listeners) listener({ type: 'youtube-music-result', request: message.request, data }); });
+      return;
+    }
     if (message.type !== 'youtube-music-request' || !['home', 'search'].includes(message.operation)) return send(message);
     const data = message.operation === 'home' ? [] : tracks.map(([id, title, url, width, height]) => ({ musicResponsiveListItemRenderer: {
       playlistItemData: { videoId: id },
@@ -74,6 +93,27 @@ export async function verifyMusicArtworkBrowser({ browser, origin, installDeskto
     });
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
     const music = page.locator('[data-page="music"]');
+    await music.getByRole('navigation', { name: 'Music sections' }).getByRole('button', { name: 'Library', exact: true }).click();
+    const archived = music.locator('.tsugi-library-card').filter({ hasText: 'Archived video' });
+    await archived.locator('img[src*="tsugi-art-archive"]').waitFor();
+    for (const [width, height] of [[2048, 1124], [1440, 900], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      if (width === 390) {
+        const label = music.locator('.tsugi-rail-workspace .tsugi-rail-label').first();
+        assert.equal(await label.evaluate(node => getComputedStyle(node).fontSize), '0px', 'compact rail hides clipped section text');
+      }
+      if (screenshotDir) {
+        await mkdir(screenshotDir, { recursive: true });
+        await page.screenshot({ path: join(screenshotDir, 'music-library-overview-' + width + '.png'), animations: 'disabled' });
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await archived.click();
+    await music.getByRole('button', { name: 'Expand player', exact: true }).click();
+    await music.locator('.tsugi-player-dialog img.tsugi-junction-art[src*="tsugi-art-archive"]').waitFor();
+    assert.ok(await page.evaluate(() => window.__readerFixture.nativeMessages.some(message =>
+      message.type === 'music-audio-load' && message.url === 'https://www.youtube.com/watch?v=oldvideo001')));
+    await music.getByRole('button', { name: 'Minimise player', exact: true }).click();
     await music.getByRole('navigation', { name: 'Music sections' }).getByRole('button', { name: 'Search', exact: true }).click();
     await music.getByRole('textbox', { name: 'Search music', exact: true }).fill('Artwork fixtures');
     await music.getByRole('button', { name: 'Search', exact: true }).last().click();

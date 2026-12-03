@@ -24,8 +24,8 @@ import { providerFor, clearYouTubeMusicMetadata } from '@/lib/music/providers';
 import { mountAddonHls } from '@/lib/music/eclipse-hls';
 import { storage } from '@/lib/storage';
 import { LOCAL_QUEUE_SOURCE, MUSIC_QUEUE_KEY, musicQueueSnapshot } from '@/lib/music/queue-persistence';
-import { stableMediaDuration } from '@/lib/music/lyrics';
-import { nativeYouTubeTarget, nextNativeYouTubeTarget, shouldPrefetchNativeTrack, nativeCrossfadeIndex, nativeCrossfadeSeconds, matchesNativeCrossfadeOffer, YOUTUBE_SEARCH_FILTERS, type NativeCrossfadeIntent, type NativeCrossfadeSeconds, type YouTubeSearchFilter } from '@/lib/music/youtube-music';
+import { isVideoRecording, stableMediaDuration } from '@/lib/music/lyrics';
+import { recordingAlbumCover, nativeYouTubeTarget, nextNativeYouTubeTarget, shouldPrefetchNativeTrack, nativeCrossfadeIndex, nativeCrossfadeSeconds, matchesNativeCrossfadeOffer, YOUTUBE_SEARCH_FILTERS, type NativeCrossfadeIntent, type NativeCrossfadeSeconds, type YouTubeSearchFilter } from '@/lib/music/youtube-music';
 import { requestYouTubeMusic, supportsYouTubeMusic } from '@/lib/hosts/shell/youtube-music';
 import { supportsSoundCloudMusic } from '@/lib/hosts/shell/soundcloud-music';
 import { publicSoundCloudId } from '@/lib/music/soundcloud';
@@ -175,11 +175,16 @@ export function MusicPage({
   const [storeRevision, setStoreRevision] = React.useState(0);
   React.useEffect(() => { if (libraryRequest) { setLibraryView('local'); setTab('library'); setSettingsOpen(false);setLocalLibraryRequest(v=>v+1); } }, [libraryRequest]);
 
-  const [recent, setRecent] = React.useState<RecentMusicPlay[]>(readRecentPlays);
+  const [history, setRecent] = React.useState<RecentMusicPlay[]>(readRecentPlays);
   const settingsCloseRef = React.useRef<HTMLButtonElement>(null);
   const settingsTriggerRef = React.useRef<HTMLButtonElement>(null);
   const wasSettingsOpen = React.useRef(false);
-  const [playing, setPlaying] = React.useState<EclipseTrack | null>(restoredQueue.queue[restoredQueue.index] ?? null);
+  const [selectedTrack, setPlaying] = React.useState<EclipseTrack | null>(restoredQueue.queue[restoredQueue.index] ?? null);
+  const recent = React.useMemo(() => history.map(entry => entry.albumCover
+    ? { ...entry, track: { ...entry.track, artworkURL: entry.albumCover, recordingType: isVideoRecording(entry.track) ? 'video' as const : entry.track.recordingType } } : entry), [history]);
+  const activeCover = history.find(entry => entry.sourceId === playingSourceId && entry.track.id === selectedTrack?.id)?.albumCover;
+  const playing = React.useMemo(() => selectedTrack && activeCover
+    ? { ...selectedTrack, artworkURL: activeCover, recordingType: isVideoRecording(selectedTrack) ? 'video' as const : selectedTrack.recordingType } : selectedTrack, [selectedTrack, activeCover]);
   const [streamUrl, setStreamUrl] = React.useState('');
   const [playError, setPlayError] = React.useState('');
   const [resolving, setResolving] = React.useState(false);
@@ -451,8 +456,36 @@ export function MusicPage({
   }, [rememberSources, connections]);
 
   React.useEffect(() => {
-    storeRecentPlays(recent, rememberSources);
-  }, [recent, rememberSources]);
+    storeRecentPlays(history, rememberSources);
+  }, [history, rememberSources]);
+
+  // Repair old history in place, one metadata lookup at a time, away from audio startup.
+  const triedCovers = React.useRef(new Set<string>());
+  React.useEffect(() => {
+    if (!visible || resolving || !supportsYouTubeMusic() || !connections.some(source => source.id === YOUTUBE_MUSIC_ID)) return;
+    const controller = new AbortController();
+    const updateCovers = async () => {
+      for (const entry of history) {
+        const { id, artworkURL } = entry.track;
+        if (controller.signal.aborted) return;
+        if (entry.sourceId !== YOUTUBE_MUSIC_ID || entry.albumCover || triedCovers.current.has(id)
+          || (tab !== 'library' && (playingSourceId !== entry.sourceId || selectedTrack?.id !== id))
+          || (artworkURL && !artworkURL.startsWith('https://i.ytimg.com/'))) continue;
+        try {
+          const cover = await recordingAlbumCover(requestYouTubeMusic, id, controller.signal);
+          if (controller.signal.aborted) return;
+          triedCovers.current.add(id);
+          if (cover) setRecent(items => items.map(item => item.sourceId === entry.sourceId && item.track.id === id
+            ? { ...item, albumCover: cover } : item));
+        } catch { if (controller.signal.aborted) return; }
+      }
+      for (const id of triedCovers.current) {
+        if (!history.some(entry => entry.track.id === id)) triedCovers.current.delete(id);
+      }
+    };
+    void updateCovers();
+    return () => controller.abort();
+  }, [visible, resolving, connections, history, tab, playingSourceId, selectedTrack?.id]);
 
   React.useEffect(() => {
     if (!rememberSources) { storage.remove(MUSIC_QUEUE_KEY); return; }

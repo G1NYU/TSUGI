@@ -233,6 +233,10 @@ export function parseYouTubeMusicSearch(root: unknown, filter: YouTubeSearchFilt
 /** Only the provider's actual watch queue and its primary rows are radio
  * candidates. Ignore alternate versions, menus, lyrics and related-tab data. */
 export function parseYouTubeMusicRadio(root: unknown, limit = 30): EclipseTrack[] {
+  return parseRadioRows(primaryRadioRows(root), limit);
+}
+
+function primaryRadioRows(root: unknown): unknown[] {
   const next = obj(obj(obj(root).contents).singleColumnMusicWatchNextResultsRenderer);
   const tabs = arr(obj(obj(next.tabbedRenderer).watchNextTabbedResultsRenderer).tabs);
   const panels = tabs.map(tab => {
@@ -240,7 +244,39 @@ export function parseYouTubeMusicRadio(root: unknown, limit = 30): EclipseTrack[
     return obj(obj(obj(content.musicQueueRenderer).content).playlistPanelRenderer);
   }).filter(panel => Array.isArray(panel.contents));
   if (panels.length !== 1) return [];
-  return parseRadioRows(panels[0].contents, limit);
+  return arr(panels[0].contents);
+}
+
+/** Follow only the selected recording's own album link. Queue neighbours,
+ * secondary video versions and recommendation shelves do not establish identity. */
+export async function recordingAlbumCover(request: YouTubeMusicRequest, id: string, signal: AbortSignal): Promise<string | undefined> {
+  if (!videoId(id)) return;
+  const queue = await request('radio', id, signal);
+  const albumIds = new Set<string>();
+  for (const raw of primaryRadioRows(queue).slice(0, 500)) {
+    const node = obj(raw);
+    const wrapped = obj(obj(node.playlistPanelVideoWrapperRenderer).primaryRenderer);
+    const row = obj(node.playlistPanelVideoRenderer ?? wrapped.playlistPanelVideoRenderer);
+    const watchId = obj(obj(row.navigationEndpoint).watchEndpoint).videoId;
+    if (row.videoId !== id || (watchId != null && watchId !== id)) continue;
+    for (const run of runs(row.longBylineText)) {
+      const albumId = str(endpoint(run).browseId);
+      if (kind(albumId) === 'album') albumIds.add(albumId);
+    }
+  }
+  if (albumIds.size !== 1 || signal.aborted) return;
+  const album = obj(await request('browse', [...albumIds][0], signal));
+  const header = obj(album.header);
+  const contents = obj(album.contents);
+  const layout = obj(contents.twoColumnBrowseResultsRenderer ?? contents.singleColumnBrowseResultsRenderer);
+  const tab = obj(obj(arr(layout.tabs)[0]).tabRenderer);
+  const sections = arr(obj(obj(tab.content).sectionListRenderer).contents);
+  const headers = [header.musicDetailHeaderRenderer, header.musicResponsiveHeaderRenderer,
+    ...sections.map(section => obj(section).musicResponsiveHeaderRenderer)].filter(Boolean);
+  if (headers.length !== 1) return;
+  const albumHeader = obj(headers[0]);
+  const cropped = obj(obj(albumHeader.thumbnail).croppedSquareThumbnailRenderer);
+  return thumbnail(albumHeader) ?? thumbnail({ thumbnail: { musicThumbnailRenderer: cropped } });
 }
 
 function parseRadioRows(rows: unknown, limit: number): EclipseTrack[] {
