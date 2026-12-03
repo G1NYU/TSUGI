@@ -475,7 +475,8 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       return { columns:getComputedStyle(composition).gridTemplateColumns.split(' ').length, stage:rect('.oto-reference-stage'), composition:rect('.oto-reference-composition'), artwork:rect('.oto-reference-art'), art:rect('.oto-reference-cover'), title:rect('.tsugi-track-title'), meta:rect('.oto-reference-meta'), desk:rect('.oto-reference-desk'), copy:rect('.oto-reference-copy'), footer:rect('.oto-reference-dock'), hud:rect('.oto-reference-hud'), transport:rect('.oto-transport'), timeline:rect('.oto-timeline'), next:rect('.oto-reference-next'), width:innerWidth,height:innerHeight,scrollWidth:node.scrollWidth,scrollHeight:node.scrollHeight,clientHeight:node.clientHeight };
     });
     const titleSpacing = async (selector = '.tsugi-track-title') => {
-      const ink = await stage.locator(selector).evaluate(node => {
+      const ink = await stage.locator(selector).evaluate(async node => {
+        await document.fonts.load('900 32px "Tsugi Display"', 'Where Is The Horizon');
         const style = getComputedStyle(node), range = document.createRange();
         range.selectNodeContents(node);
         const lines = [...range.getClientRects()];
@@ -483,10 +484,10 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         ctx.font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
         const metrics = ctx.measureText(node.textContent);
         const artist = node.nextElementSibling?.getBoundingClientRect();
-        return { lineGap:parseFloat(style.lineHeight)-metrics.actualBoundingBoxAscent-metrics.actualBoundingBoxDescent, size:parseFloat(style.fontSize), family:style.fontFamily, weight:Number(style.fontWeight), lines:lines.length, overlaps:!!artist && node.getBoundingClientRect().bottom > artist.top + 1, clipped:node.scrollWidth > node.clientWidth+1 };
+        return { lineGap:parseFloat(style.lineHeight)-metrics.actualBoundingBoxAscent-metrics.actualBoundingBoxDescent, size:parseFloat(style.fontSize), family:style.fontFamily, weight:Number(style.fontWeight), displayLoaded:[...document.fonts].some(face=>face.family.replace(/['"]/g,'')==='Tsugi Display' && face.status==='loaded' && face.weight==='900'), lines:lines.length, overlaps:!!artist && node.getBoundingClientRect().bottom > artist.top + 1, clipped:node.scrollWidth > node.clientWidth+1 };
       });
-      assert.match(ink.family,/^Interface(?:,|$)/,'titles retain the shared Interface face');
-      assert.ok(ink.size>=20&&ink.size<=80&&ink.weight>=600&&ink.weight<=750,'approved size and semibold title');
+      assert.match(ink.family,/^["']?Tsugi Display["']?(?:,|$)/,'all native player headings use the editorial display face');
+      assert.ok(ink.size>=20&&ink.size<=80&&ink.weight===900&&ink.displayLoaded,'bundled heavy face is loaded, not synthetic bold or an external font');
       assert.ok(!ink.overlaps && !ink.clipped && ink.lineGap>=0,'title and artist stay readable without clipping: '+JSON.stringify(ink));
       return ink;
     };
@@ -541,6 +542,11 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         assert.ok(box.art.width>=440 && box.art.width<=501 && box.desk.x>=box.art.right+24 && box.meta.y>=box.art.bottom,'wide Junction left cover, right lyrics');
         assert.ok(box.footer && box.footer.y>=box.composition.bottom-1,'Junction shared bottom transport');
         assert.equal(await stage.getByRole('button',{name:'Lyrics desk',exact:true}).getAttribute('aria-pressed'),'true');
+        await stage.locator('.oto-lyric-line').first().waitFor();
+        const lyricsIdentity=await stage.locator('.oto-lyric-line').evaluateAll(lines=>lines.map(line=>{
+          const style=getComputedStyle(line);return {family:style.fontFamily,weight:Number(style.fontWeight),lineHeight:style.lineHeight};
+        }));
+        assert.ok(lyricsIdentity.length>1&&lyricsIdentity.every(line=>line.family.includes('Tsugi Display')&&line.weight===900&&line.lineHeight===lyricsIdentity[0].lineHeight),'lyrics share the loaded display face and stable active-line metrics');
         await stage.getByRole('button',{name:'Queue desk',exact:true}).click();
         await stage.getByRole('region',{name:'Playback queue',exact:true}).waitFor();
         await stage.getByRole('button',{name:'Lyrics desk',exact:true}).click();
@@ -779,7 +785,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await titleSpacing('.oto-lyrics-track h2');
     await capture('60-lyrics-title-deep-descender');
     await stage.getByRole('button', { name: 'Close lyrics', exact: true }).click();
-    console.log('PASS: lyrics title ink clears its source and artist on desktop, short and narrow windows; long and changed titles use the shared Interface font.');
+    console.log('PASS: lyrics title ink clears its source and artist on desktop, short and narrow windows; long and changed titles use the bundled heavy display font.');
     // The imported Studio overlay uses the same editable source-owned queue.
     await stage.getByRole('button',{name:'Queue',exact:true}).click();
     const nativeQueue=stage.getByRole('region',{name:'Playback queue',exact:true});

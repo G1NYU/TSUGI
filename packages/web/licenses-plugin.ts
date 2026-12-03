@@ -112,6 +112,15 @@ export const pluginLicenses = (served: string[] = []): RsbuildPlugin => ({
           texts: ids,
         });
       }
+      // Vendored display artwork typography is not an npm dependency, but
+      // its original OFL notice must travel with every compiled distribution.
+      const displayLicense = readFileSync(new URL('./src/assets/design/archivo-black/OFL.txt', import.meta.url), 'utf8').trim();
+      libraries.set('archivo-black@vendored', {
+        name: 'Archivo Black',
+        licence: 'OFL-1.1',
+        url: 'https://github.com/googlefonts/ArchivoBlack',
+        texts: [texts.push(displayLicense) - 1],
+      });
       const list = JSON.stringify({
         texts,
         libraries: [...libraries.values()].sort((a, b) =>
