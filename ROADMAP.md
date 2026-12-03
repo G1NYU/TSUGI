@@ -1,3 +1,9 @@
+## S27.6B — provider-hosted comparison acceptance (2026-12-03)
+
+- **PASS — qualitative post-availability responsiveness:** maintainer tested the standalone Windows artifact and reports instant playback after the provider's ad. No numeric end-to-end timing or same-track A/B result. Normal ads remain part of the total experience.
+- **OPEN — S27.6A:** direct-source native playback with existing Music features; no verified authorized direct delivery contract. S27.5 remains failed for near-instant native startup.
+- Next decision: offer a visible, explicitly selected provider-managed mode (subject to normal ads, availability and embedding restrictions) alongside unchanged native mode, or retain native-only scope pending a supported direct-media route. Do not silently substitute a browser player or resume synthetic resolver optimization.
+
 ## S27.6 — resolver-first architecture pivot
 
 - S27.5 failed physical latency acceptance; stop optimizing the resident yt-dlp implementation as the primary route.
