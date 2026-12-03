@@ -10,7 +10,7 @@ import {
   type EclipseCatalogItem, type EclipseDetail, type EclipseTrack,
 } from '@/lib/music/eclipse';
 import { youtubeMusicConnection, type MusicConnection } from '@/lib/music/connections';
-import { loadDiscoveryShelves, type DiscoveryShelf } from '@/lib/music/metadata-discovery';
+import { loadDiscoveryShelves, matchDiscoveryTracks, metadataSnapshotItem, type DiscoveryShelf } from '@/lib/music/metadata-discovery';
 import { providerFor, type MusicPageSession } from '@/lib/music/providers';
 import type { TrendingRecording } from '@/lib/music/discovery';
 import { MusicCharts } from './charts';
@@ -32,6 +32,7 @@ type CollectionSaving = {
 };
 
 type Shelf = DiscoveryShelf;
+type MetadataAction = 'play' | 'play-track' | 'shuffle' | QueueMode | 'save-collection' | 'save-track' | 'remove-track';
 
 function Cover({ src, size = 'full' }: { src?: string; size?: 'full' | 'small' }) {
   const box = size === 'small' ? 'size-11' : 'aspect-square w-full';
@@ -45,12 +46,13 @@ function Cover({ src, size = 'full' }: { src?: string; size?: 'full' | 'small' }
 
 /** Each collection is loaded through the addon that supplied its item id. */
 export function MusicCollection({
-  source, selected, onClose, onPlay, saving, playing, playingSourceId, visible, backRef, metadata = false, onFindMetadataTrack,
+  source, selected, onClose, onPlay, saving, playing, playingSourceId, visible, backRef, metadata = false, onFindMetadataTrack, captureMetadataAction,
 }: {
   source: MusicConnection;
   selected: EclipseCatalogItem;
   metadata?: boolean;
   onFindMetadataTrack(track: EclipseTrack): void;
+  captureMetadataAction(): () => boolean;
   playing: EclipseTrack | null;
   playingSourceId: string;
   visible: boolean;
@@ -76,8 +78,20 @@ export function MusicCollection({
   const refreshDetail = React.useRef<{source: MusicConnection; item: EclipseCatalogItem} | null>(null);
   const detail = loaded?.source === source && loaded.item === current ? loaded.detail : null;
   const artistReleases = React.useRef<{source: MusicConnection; item: EclipseCatalogItem; albums: EclipseCatalogItem[]} | null>(null);
+  const sourceName = source.manifest.name;
+  const matchAction = React.useRef<AbortController | null>(null);
+  const [matchProgress, setMatchProgress] = React.useState<{done: number; total: number} | null>(null);
+  const [matchedTracks, setMatchedTracks] = React.useState<Map<string, EclipseTrack>>(new Map());
+  const latestActions = React.useRef({ saving, onPlay, onFindMetadataTrack });
+  latestActions.current = { saving, onPlay, onFindMetadataTrack };
   const previousArtist = artistReleases.current;
   const releases = detail?.albums.length ? detail.albums : nested && previousArtist?.source === source && previousArtist.item === selected ? previousArtist.albums : [];
+
+  React.useLayoutEffect(() => {
+    setMatchProgress(null);
+    return () => { matchAction.current?.abort(); matchAction.current = null; };
+  }, [source, current, detailRevision, visible]);
+  React.useLayoutEffect(() => { setMatchedTracks(new Map()); }, [source, current, detailRevision]);
 
   React.useLayoutEffect(() => {
     const region = collectionRegion.current;
@@ -148,9 +162,86 @@ export function MusicCollection({
     backRef.current = goBack;
     return () => { if (backRef.current === goBack) backRef.current = null; };
   }, [backRef, visible, goBack]);
-  const isPlaying = (track: EclipseTrack) => !metadata && playingSourceId === source.id && playing?.id === track.id;
+  const sourceTrack = (track: EclipseTrack) => metadata ? matchedTracks.get(track.id) : track;
+  const isPlaying = (track: EclipseTrack) => {
+    const matched = sourceTrack(track);
+    return !!matched && playingSourceId === source.id && playing?.id === matched.id;
+  };
+  const trackSaved = (track: EclipseTrack) => {
+    const matched = sourceTrack(track);
+    return !!matched && saving.isTrackSaved(source, matched);
+  };
+  const collectionIdentity = metadata ? metadataSnapshotItem(current) : current;
+  const collectionSaved = saving.isCollectionSaved(source, collectionIdentity);
 
-  const collectionSaved = !metadata && saving.isCollectionSaved(source,current);
+  function cancelMetadataMatching() {
+    matchAction.current?.abort();
+    matchAction.current = null;
+    setMatchProgress(null);
+    setSaveNotice(t`Matching cancelled.`);
+  }
+
+  async function runMetadataAction(targets: EclipseTrack[], mode: MetadataAction) {
+    if (!metadata || !visible || !targets.length || matchAction.current) return;
+    const controller = new AbortController();
+    const guard = captureMetadataAction();
+    const currentAction = () => matchAction.current === controller && !controller.signal.aborted;
+    matchAction.current = controller;
+    setMatchProgress({ done: 0, total: targets.length });
+    setSaveNotice('');
+    try {
+      const results = await matchDiscoveryTracks(providerFor(source), targets, controller.signal,
+        (done, total) => { if (currentAction()) setMatchProgress({ done, total }); });
+      if (!currentAction()) return;
+      if (!guard()) {
+        setSaveNotice(t`Playback or source changed. Matching was cancelled.`);
+        return;
+      }
+      const matches = results.filter((track): track is EclipseTrack => track !== null);
+      setMatchedTracks(previous => {
+        const next = new Map(previous);
+        targets.forEach((target, index) => {
+          const match = results[index];
+          if (match) next.set(target.id, match);
+          else next.delete(target.id);
+        });
+        return next;
+      });
+      const actions = latestActions.current;
+      if (!matches.length) {
+        if (mode === 'play-track') actions.onFindMetadataTrack(targets[0]);
+        else setSaveNotice(t`No unambiguous matches were found in this music source.`);
+        return;
+      }
+      const missing = targets.length - matches.length;
+      let saved = true;
+      if (mode === 'play' || mode === 'play-track' || mode === 'shuffle') {
+        if (mode === 'shuffle') for (let i = matches.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [matches[i], matches[j]] = [matches[j], matches[i]];
+        }
+        actions.onPlay(source, matches, 0);
+      } else if (mode === 'save-collection') {
+        saved = actions.saving.onSaveCollection(source, collectionIdentity, detail?.title || current.title, matches);
+      } else if (mode === 'save-track' || mode === 'remove-track') {
+        const track = matches[0];
+        const shouldSave = mode === 'save-track';
+        saved = actions.saving.isTrackSaved(source, track) === shouldSave ||
+          actions.saving.onToggleTrack(source, track);
+      } else actions.saving.onQueue(source, matches, mode);
+      if (!saved) setSaveNotice(t`Could not update your library. Check storage and library limits.`);
+      else if (missing) setSaveNotice(t`${missing} tracks could not be matched and were skipped.`);
+      else if (mode === 'save-collection') setSaveNotice(t`Collection saved to your library.`);
+      else if (mode === 'save-track' || mode === 'remove-track') setSaveNotice(t`Saved tracks updated.`);
+    } catch {
+      if (currentAction()) setSaveNotice(t`Could not match tracks from this source. No changes were made. Try again.`);
+    } finally {
+      if (matchAction.current === controller) {
+        matchAction.current = null;
+        setMatchProgress(null);
+      }
+    }
+  }
   const visibleTracks=detail?.tracks.map((track,at)=>({track,at})).filter(({track})=>[track.title,track.artist,track.album].join(' ').toLocaleLowerCase().includes(trackFilter.trim().toLocaleLowerCase()))||[];
   const visibleTrackCount = visibleTracks.length;
   const previewTracks = current.type === 'artist' && !!detail?.albums.length && !trackFilter.trim() && visibleTracks.length > 5;
@@ -172,7 +263,7 @@ export function MusicCollection({
           </button>
           <FiChevronRight aria-hidden />
           <span>{current.type === 'artist' ? <Trans>Artist</Trans> : current.type === 'album' ? <Trans>Album</Trans> : <Trans>Playlist</Trans>}</span>
-          {(metadata || source.kind === 'youtube-music') && <button type="button" className="tsugi-read-action" disabled={loading}
+          {(metadata || source.kind === 'youtube-music') && <button type="button" className="tsugi-read-action" disabled={loading||!!matchProgress}
             onClick={() => { refreshDetail.current = {source, item: current}; setDetailRevision(value => value + 1); }}>
             <BrushRefresh aria-hidden /><Trans>Refresh collection</Trans>
           </button>}
@@ -191,19 +282,20 @@ export function MusicCollection({
               {detail && <>{detail.tracks.length} {pages.current ? <Trans>loaded tracks</Trans> : <Trans>tracks</Trans>}{current.type === 'artist' || !collectionDuration ? ' · ' : ' · '+Math.floor(collectionDuration/60)+':'+String(Math.floor(collectionDuration%60)).padStart(2,'0')}</>}
               {(current.type === 'artist' || !detail || !collectionDuration) && source.manifest.name}
             </p>
-            {metadata && <p className="oto-reference-collection-meta"><Trans>YouTube Music metadata · Playback: {source.manifest.name}</Trans></p>}
-            {metadata && !!detail?.tracks.length && <p className="oto-reference-collection-meta"><Trans>Choose a track to find and play it from this source.</Trans></p>}
-            {!metadata && detail && detail.tracks.length > 0 && <div className="tsugi-collection-actions oto-reference-collection-actions">
-              <button type="button" onClick={() => onPlay(source, detail.tracks, 0)}
+            {metadata && <p className="oto-reference-collection-meta"><Trans>YouTube Music metadata · Playback: {sourceName}</Trans></p>}
+            {metadata && !!detail?.tracks.length && <p className="oto-reference-collection-meta"><Trans>Tracks are matched against your selected music source before playback or saving.</Trans></p>}
+            {detail && detail.tracks.length > 0 && <div className="tsugi-collection-actions oto-reference-collection-actions">
+              <button type="button" disabled={!!matchProgress} onClick={() => metadata ? void runMetadataAction(detail.tracks, 'play') : onPlay(source, detail.tracks, 0)}
                 className="oto-reference-collection-play" aria-label={more ? t`Play loaded tracks` : t`Play all`}><BiPlay aria-hidden/><Trans>Play</Trans></button>
-              <button type="button" className="oto-reference-collection-shuffle" onClick={()=>{const tracks=[...detail.tracks];for(let i=tracks.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[tracks[i],tracks[j]]=[tracks[j],tracks[i]];}onPlay(source,tracks,0);}}><BrushShuffle aria-hidden/><Trans>Shuffle</Trans></button>
-              {current.type !== 'track' && <button type="button" className="oto-reference-collection-icon tsugi-save-track" title={collectionSaved?t`Saved to library`:t`Save collection to library`} aria-label={collectionSaved?t`Saved to library`:t`Save collection to library`} disabled={collectionSaved} aria-pressed={collectionSaved} onClick={()=>setSaveNotice(saving.onSaveCollection(source,current,detail.title||current.title,detail.tracks)?t`Collection saved to your library.`:t`Could not save this collection. Check storage and library limits.`)}><BrushHeart aria-hidden fill={collectionSaved?'currentColor':'none'}/></button>}
-              <button type="button" className="oto-reference-collection-icon" title={t`Add to queue`} aria-label={t`Add to queue`} onClick={()=>saving.onQueue(source,detail.tracks,'append')}><BrushPlus aria-hidden/></button>
-              <button type="button" className="oto-reference-collection-icon" title={t`Play next`} aria-label={t`Play next`} onClick={()=>saving.onQueue(source,detail.tracks,'next')}><BrushNext aria-hidden/></button>
+              <button type="button" disabled={!!matchProgress} className="oto-reference-collection-shuffle" onClick={()=>{if(metadata){void runMetadataAction(detail.tracks,'shuffle');return;}const tracks=[...detail.tracks];for(let i=tracks.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[tracks[i],tracks[j]]=[tracks[j],tracks[i]];}onPlay(source,tracks,0);}}><BrushShuffle aria-hidden/><Trans>Shuffle</Trans></button>
+              {current.type !== 'track' && <button type="button" className="oto-reference-collection-icon tsugi-save-track" title={collectionSaved?t`Saved to library`:t`Save collection to library`} aria-label={collectionSaved?t`Saved to library`:t`Save collection to library`} disabled={collectionSaved||!!matchProgress} aria-pressed={collectionSaved} onClick={()=>metadata?void runMetadataAction(detail.tracks,'save-collection'):setSaveNotice(saving.onSaveCollection(source,current,detail.title||current.title,detail.tracks)?t`Collection saved to your library.`:t`Could not save this collection. Check storage and library limits.`)}><BrushHeart aria-hidden fill={collectionSaved?'currentColor':'none'}/></button>}
+              <button type="button" className="oto-reference-collection-icon" title={t`Add to queue`} aria-label={t`Add to queue`} disabled={!!matchProgress} onClick={()=>metadata?void runMetadataAction(detail.tracks,'append'):saving.onQueue(source,detail.tracks,'append')}><BrushPlus aria-hidden/></button>
+              <button type="button" className="oto-reference-collection-icon" title={t`Play next`} aria-label={t`Play next`} disabled={!!matchProgress} onClick={()=>metadata?void runMetadataAction(detail.tracks,'next'):saving.onQueue(source,detail.tracks,'next')}><BrushNext aria-hidden/></button>
             </div>}
           </div>
         </header>
-        {more && !metadata && <p className="tsugi-library-muted"><Trans>Playback, queue and save use tracks loaded so far.</Trans></p>}
+        {more && <p className="tsugi-library-muted"><Trans>Playback, queue and save use tracks loaded so far.</Trans></p>}
+        {matchProgress && <div className="flex flex-wrap items-center gap-3"><p role="status" className="tsugi-library-muted"><Trans>Matching tracks</Trans> · {matchProgress.done} / {matchProgress.total}</p><button type="button" className="tsugi-read-action" onClick={cancelMetadataMatching}><Trans>Cancel matching</Trans></button></div>}
         {saveNotice && <p role="status" className="text-sm text-[--tsugi-muted]">{saveNotice}</p>}
         {loading && <p role="status" className="text-sm text-white/50"><Trans>Loading music…</Trans></p>}
         {error && <p role="alert" className="text-sm text-amber-200">{error}</p>}
@@ -218,8 +310,8 @@ export function MusicCollection({
             <div className="tsugi-music-detail-track-grid">
             {displayedTracks.map(({track,at}) => (
               <div key={track.id + ':' + at} data-active={isPlaying(track)} className="tsugi-music-detail-track">
-              <QueueTrackContext title={track.title} onQueue={mode=>saving.onQueue(source,[track],mode)} disabled={metadata}>
-              <button type="button" aria-current={isPlaying(track) ? 'true' : undefined} onClick={() => metadata ? onFindMetadataTrack(track) : onPlay(source, detail.tracks, at)} className="tsugi-remote-track-play text-left">
+              <QueueTrackContext title={track.title} onQueue={mode=>metadata?void runMetadataAction([track],mode):saving.onQueue(source,[track],mode)} disabled={!!matchProgress}>
+              <button type="button" disabled={!!matchProgress} aria-current={isPlaying(track) ? 'true' : undefined} onClick={() => metadata ? void runMetadataAction([track], 'play-track') : onPlay(source, detail.tracks, at)} className="tsugi-remote-track-play text-left">
                 <span className="tsugi-hub-track-number">{isPlaying(track) ? <BiPlay aria-hidden /> : at + 1}</span>
                 <span className="oto-track-identity">
                   {track.artworkURL ? <MusicArtwork source={track.artworkURL} target={160} loading="lazy" className="oto-row-art" /> : <span className="oto-row-art oto-row-placeholder"><BiDisc aria-hidden /></span>}
@@ -231,13 +323,13 @@ export function MusicCollection({
                 <span className="tsugi-hub-remote-artist truncate" title={track.artist}>{track.artist || '—'}</span><span className="tsugi-hub-remote-album truncate" title={track.album}>{track.album || (current.type === 'album' ? current.title : '—')}</span>
                 <span className="tsugi-track-duration">{typeof track.duration==='number'?Math.floor(track.duration/60)+':'+String(Math.floor(track.duration%60)).padStart(2,'0'):'—'}</span>
               </button></QueueTrackContext>
-              {!metadata && <div className="tsugi-collection-queue-tools">
-              <button type="button" className="tsugi-icon-action tsugi-save-track" aria-label={t`Save track to library`} aria-pressed={saving.isTrackSaved(source,track)} title={saving.isTrackSaved(source,track)?t`Remove from saved tracks`:t`Save track to library`} onClick={()=>setSaveNotice(saving.onToggleTrack(source,track)?t`Saved tracks updated.`:t`Could not update saved tracks. Check storage and library limits.`)}><BrushHeart aria-hidden fill={saving.isTrackSaved(source,track)?'currentColor':'none'}/></button>
-              <QueueTrackMenu onQueue={mode=>saving.onQueue(source,[track],mode)}/></div>}
+              <div className="tsugi-collection-queue-tools">
+              <button type="button" className="tsugi-icon-action tsugi-save-track" disabled={!!matchProgress} aria-label={t`Save track to library`} aria-pressed={trackSaved(track)} title={trackSaved(track)?t`Remove from saved tracks`:t`Save track to library`} onClick={()=>metadata?void runMetadataAction([track],trackSaved(track)?'remove-track':'save-track'):setSaveNotice(saving.onToggleTrack(source,track)?t`Saved tracks updated.`:t`Could not update saved tracks. Check storage and library limits.`)}><BrushHeart aria-hidden fill={trackSaved(track)?'currentColor':'none'}/></button>
+              <QueueTrackMenu disabled={!!matchProgress} onQueue={mode=>metadata?void runMetadataAction([track],mode):saving.onQueue(source,[track],mode)}/></div>
               </div>
             ))}
             </div>
-            {more && <button type="button" className="tsugi-collection-track-toggle" disabled={loadingMore} onClick={() => void loadMore()}>
+            {more && <button type="button" className="tsugi-collection-track-toggle" disabled={loadingMore||!!matchProgress} onClick={() => void loadMore()}>
               {loadingMore ? <Trans>Loading tracks…</Trans> : <Trans>Load more tracks</Trans>}
             </button>}
             {pageError && <p role="alert" className="tsugi-library-muted"><Trans>Could not load more tracks. Retry or refresh the collection.</Trans></p>}
@@ -261,7 +353,7 @@ export function MusicCollection({
             </div>
           </section>
         )}
-        {detail && !detail.tracks.length && more && <button type="button" className="tsugi-collection-track-toggle" disabled={loadingMore} onClick={() => void loadMore()}>
+        {detail && !detail.tracks.length && more && <button type="button" className="tsugi-collection-track-toggle" disabled={loadingMore||!!matchProgress} onClick={() => void loadMore()}>
           {loadingMore ? <Trans>Loading tracks…</Trans> : <Trans>Load more tracks</Trans>}
         </button>}
         {detail && !detail.tracks.length && more && pageError && <p role="alert" className="tsugi-library-muted"><Trans>Could not load more tracks. Retry or refresh the collection.</Trans></p>}
@@ -342,6 +434,7 @@ export function MusicDiscover({
   const [homeRevision, setHomeRevision] = React.useState(0);
   const refreshHome = React.useRef<MusicConnection | null>(null);
   const canUseMetadata = metadataAvailable && !!source && (source.kind === undefined || source.kind === 'eclipse');
+  const sourceName = source?.manifest.name ?? '';
 
   React.useEffect(() => {
     if (!source) {
@@ -406,7 +499,7 @@ export function MusicDiscover({
       <p className="oto-overline">{featuredRow?.catalog.name || t`A little escape, a little closer`}</p>
       <BrushHeading as="h2">{featured?.title || <Trans>A world between notes</Trans>}</BrushHeading>
       <p className="oto-feature-description">{featured?.artist || featured?.album || <Trans>Find a little escape in the music you love.</Trans>}</p>
-      {source && <p className="oto-feature-source"><span aria-hidden />{featuredRow?.metadata ? <Trans>YouTube Music metadata · Playback: {source.manifest.name}</Trans> : source.manifest.name}</p>}
+      {source && <p className="oto-feature-source"><span aria-hidden />{featuredRow?.metadata ? <Trans>YouTube Music metadata · Playback: {sourceName}</Trans> : source.manifest.name}</p>}
       <div className="oto-feature-actions">
         <button type="button" className="tsugi-read-action oto-primary" onClick={() => featured && featuredRow ? openCatalogItem(featuredRow, featured) : source ? onSearch() : onConfigure()}>
           {featured?.type === 'track' ? <FiPlay aria-hidden /> : source ? <FiMusic aria-hidden /> : <FiPlus aria-hidden />}

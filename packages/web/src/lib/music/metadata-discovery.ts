@@ -69,3 +69,64 @@ export function exactDiscoveryTrack(target: EclipseTrack, candidates: EclipseTra
   const distinct = new Map(exact.map(track => [track.id, track]));
   return distinct.size === 1 ? distinct.values().next().value ?? null : null;
 }
+
+/** A bounded batch of explicit, ordered source searches. A missing recording is
+ * not a request failure; a request failure aborts the batch before any commit.
+ * Callers receive only addon-owned matches and must still resolve playback. */
+export async function matchDiscoveryTracks(provider: Pick<MusicProvider, 'search'>,
+  targets: readonly EclipseTrack[], signal: AbortSignal,
+  onProgress: (done: number, total: number) => void = () => {}): Promise<(EclipseTrack | null)[]> {
+  checkActive(signal);
+  if (targets.length > 1000) throw new Error('Collection exceeds matching limit.');
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  signal.addEventListener('abort', cancel, { once: true });
+  const matches: (EclipseTrack | null)[] = targets.map(() => null);
+  const searches = new Map<string, Promise<EclipseTrack[]>>();
+  let cursor = 0, done = 0;
+  async function search(query: string): Promise<EclipseTrack[]> {
+    const request = new AbortController();
+    const stop = () => request.abort();
+    controller.signal.addEventListener('abort', stop, { once: true });
+    const timer = setTimeout(stop, 12_000);
+    try {
+      checkActive(controller.signal);
+      const result = await provider.search(query, request.signal);
+      checkActive(request.signal);
+      return result.tracks;
+    } finally {
+      clearTimeout(timer);
+      controller.signal.removeEventListener('abort', stop);
+    }
+  }
+  async function worker() {
+    while (cursor < targets.length) {
+      checkActive(controller.signal);
+      const at = cursor++;
+      const target = targets[at];
+      const title = target.title.trim(), artist = target.artist.trim();
+      const query = artist + ' ' + title;
+      if (title && artist && query.length <= 512 && !/[\x00-\x1f\x7f]|:\/\//.test(query)) {
+        let pending = searches.get(query);
+        if (!pending) { pending = search(query); searches.set(query, pending); }
+        matches[at] = exactDiscoveryTrack(target, await pending);
+      }
+      checkActive(controller.signal);
+      onProgress(++done, targets.length);
+    }
+  }
+  try {
+    await Promise.all([worker(), worker()]);
+    checkActive(controller.signal);
+    return matches;
+  } finally {
+    controller.abort();
+    signal.removeEventListener('abort', cancel);
+  }
+}
+
+/** Saved metadata collections are ordered local snapshots. Their key belongs to
+ * library identity only and must never be passed to a provider detail endpoint. */
+export function metadataSnapshotItem(item: EclipseCatalogItem): EclipseCatalogItem {
+  return { ...item, id: 'tsugi:metadata:youtube-music:' + item.id };
+}

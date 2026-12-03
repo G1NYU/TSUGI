@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchTrendingRecordings, parseTrendingRecordings } from '../src/lib/music/discovery';
-import { loadDiscoveryShelves, exactDiscoveryTrack } from '../src/lib/music/metadata-discovery';
+import { loadDiscoveryShelves, exactDiscoveryTrack, matchDiscoveryTracks, metadataSnapshotItem } from '../src/lib/music/metadata-discovery';
 import type { EclipseCatalogDefinition, EclipseCatalogItem, EclipseTrack } from '../src/lib/music/eclipse';
 import { DEFAULT_PLAYER_THEME, isPlayerTheme, PLAYER_PALETTES, PLAYER_ACCENTS, isPlayerAccent, withPlayerAccent } from '../src/lib/music/player-theme';
 import { NOCTURNE_STAGE } from '../src/lib/music/nocturne-stage';
@@ -467,5 +467,53 @@ describe('Provider-independent discovery fallback', () => {
     const known = { ...actual, isrc: 'AB1234567890', title: 'Alternate spelling' };
     expect(exactDiscoveryTrack({ ...target, isrc: 'ab1234567890' }, [known])).toBe(known);
     expect(exactDiscoveryTrack({ ...target, isrc: 'AB1234567890' }, [{ ...actual, isrc: 'XX1234567890' }])).toBeNull();
+  });
+});
+
+describe('Matched metadata collections', () => {
+  const song = (id: string, title: string): EclipseTrack => ({ id, title, artist: 'Fixture artist', duration: 180 });
+  const targets = [song('meta1', 'First'), song('meta2', 'Second'), song('meta3', 'Missing'), song('meta1', 'First'), song('meta4', 'Ambiguous')];
+  const signal = () => new AbortController().signal;
+  it('preserves order and duplicates, limits concurrent searches and skips unknown recordings', async () => {
+    let active = 0, peak = 0;
+    const search = vi.fn(async (query: string) => {
+      active++; peak = Math.max(peak, active);
+      await Promise.resolve();
+      const title = query.slice('Fixture artist '.length);
+      active--;
+      return { tracks: title === 'Missing' ? [] : title === 'Ambiguous'
+        ? [song('a', title), song('b', title)] : [song('addon-' + title, title)], albums: [], artists: [], playlists: [] };
+    });
+    const progress = vi.fn();
+    const matches = await matchDiscoveryTracks({ search }, targets, signal(), progress);
+    expect(matches.map(track => track?.id ?? null)).toEqual(['addon-First', 'addon-Second', null, 'addon-First', null]);
+    expect(peak).toBe(2);
+    expect(search).toHaveBeenCalledTimes(4);
+    expect(progress.mock.calls).toEqual([[1,5],[2,5],[3,5],[4,5],[5,5]]);
+  });
+
+  it('cancels pending lookups on navigation and rejects the whole batch on a transport error', async () => {
+    const controller = new AbortController();
+    const aborted = vi.fn();
+    const pending = (inner?: AbortSignal): Promise<never> => new Promise((_resolve, reject) => {
+      inner?.addEventListener('abort', () => { aborted(); reject(new DOMException('', 'AbortError')); }, { once: true });
+    });
+    const search = vi.fn((_query: string, inner?: AbortSignal) => pending(inner));
+    const batch = matchDiscoveryTracks({ search }, targets, controller.signal);
+    controller.abort();
+    await expect(batch).rejects.toMatchObject({ name: 'AbortError' });
+    expect(aborted).toHaveBeenCalledTimes(2);
+    expect(search).toHaveBeenCalledTimes(2);
+    const failed = { search: vi.fn((query: string, inner?: AbortSignal) =>
+      query.endsWith('First') ? Promise.reject(new Error('Fixture network failure')) : pending(inner)) };
+    await expect(matchDiscoveryTracks(failed, targets, signal())).rejects.toThrow('Fixture network failure');
+    expect(aborted).toHaveBeenCalledTimes(3);
+    await expect(matchDiscoveryTracks({ search }, Array(1001).fill(targets[0]), signal())).rejects.toThrow('matching limit');
+  });
+
+  it('uses a library-only snapshot namespace, not the metadata collection as an addon endpoint', () => {
+    const item: EclipseCatalogItem = { id: 'MPREfixture', type: 'album', title: 'Release' };
+    expect(metadataSnapshotItem(item)).toEqual({ ...item, id: 'tsugi:metadata:youtube-music:MPREfixture' });
+    expect(item.id).toBe('MPREfixture');
   });
 });

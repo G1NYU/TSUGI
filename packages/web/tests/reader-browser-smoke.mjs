@@ -172,6 +172,22 @@ try {
               ],
               fixedColumns: [{ musicResponsiveListItemFixedColumnRenderer: { text: { runs: [{ text: '2:00' }] } } }],
             } };
+            const second = { musicResponsiveListItemRenderer: {
+              ...track.musicResponsiveListItemRenderer,
+              playlistItemData: { videoId: 'metadata124' },
+              flexColumns: [
+                { musicResponsiveListItemFlexColumnRenderer: { text: { runs: [{ text: 'Direct audio fixture' }] } } },
+                { musicResponsiveListItemFlexColumnRenderer: { text: { runs: [{ text: 'Tsugi' }] } } },
+              ],
+            } };
+            const missing = { musicResponsiveListItemRenderer: {
+              ...track.musicResponsiveListItemRenderer,
+              playlistItemData: { videoId: 'metadata125' },
+              flexColumns: [
+                { musicResponsiveListItemFlexColumnRenderer: { text: { runs: [{ text: 'Unmatched audio fixture' }] } } },
+                { musicResponsiveListItemFlexColumnRenderer: { text: { runs: [{ text: 'Tsugi' }] } } },
+              ],
+            } };
             const album = { musicTwoRowItemRenderer: {
               title: { runs: [{ text: 'Metadata fixture album' }] },
               navigationEndpoint: { browseEndpoint: { browseId: 'MPREfixturemetadata' } },
@@ -179,7 +195,7 @@ try {
             } };
             const data = message.operation === 'home'
               ? { musicCarouselShelfRenderer: { header: { musicCarouselShelfBasicHeaderRenderer: { title: { runs: [{ text: 'Metadata discovery fixture' }] } } }, contents: [track, album] } }
-              : [track];
+              : [track, second, missing];
             emit({ type: 'youtube-music-result', request: message.request, data, error: null });
             return;
           }

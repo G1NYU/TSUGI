@@ -1735,7 +1735,11 @@ export function MusicPage({
       {activeSource && selectedCollection && (
         <MusicCollection key={JSON.stringify([activeSource.id, selectedCollection.type, selectedCollection.id, collectionMetadata])}
           source={activeSource} selected={selectedCollection} playing={playing} playingSourceId={playingSourceId}
-          metadata={collectionMetadata} onFindMetadataTrack={track => { void findChartTrack(track, track); }}
+          metadata={collectionMetadata} onFindMetadataTrack={track => { void findChartTrack(track); }}
+          captureMetadataAction={() => {
+            const playback = playbackRequest.current, request = generation.current;
+            return () => playbackAllowedRef.current && playback === playbackRequest.current && request === generation.current;
+          }}
           visible={visible && !expanded && !settingsOpen} backRef={collectionBack} onClose={closeCollection} onPlay={playCollection} saving={collectionSaving} />
       )}
       <MusicPlayer onBack={activeSource && selectedCollection ? () => collectionBack.current?.() : tab !== 'discover' ? () => setTab('discover') : undefined} dockAvailable={!settingsOpen} artworkAccent={artworkAppearance.accent} artworkAccentEnabled={artworkAppearance.enabled} onArtworkAccentEnabled={artworkAppearance.changeEnabled} p={{
