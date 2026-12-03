@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchTrendingRecordings, parseTrendingRecordings } from '../src/lib/music/discovery';
+import { loadDiscoveryShelves, exactDiscoveryTrack } from '../src/lib/music/metadata-discovery';
+import type { EclipseCatalogDefinition, EclipseCatalogItem, EclipseTrack } from '../src/lib/music/eclipse';
 import { DEFAULT_PLAYER_THEME, isPlayerTheme, PLAYER_PALETTES, PLAYER_ACCENTS, isPlayerAccent, withPlayerAccent } from '../src/lib/music/player-theme';
 import { NOCTURNE_STAGE } from '../src/lib/music/nocturne-stage';
 import { JUNCTION_STAGE } from '../src/lib/music/junction-stage';
@@ -408,5 +410,62 @@ describe('Floating player command isolation', () => {
     for(const url of ['file:///C:/private.png','https://private.example/art','https://user:pass@i.ytimg.com/art','https://i.ytimg.com/art?token=secret','blob:opaque']) expect(floatingArtwork(url)).toBeNull();
     expect(floatingPalette({...PLAYER_PALETTES.sumi, accent:'rgb(11, 22, 33)'}).accent).toBe('#0b1621');
     expect(floatingPalette({...PLAYER_PALETTES.sumi, accent:'url(private)'}).accent).toBe(PLAYER_PALETTES.sumi.accent);
+  });
+});
+
+
+describe('Provider-independent discovery fallback', () => {
+  const definition: EclipseCatalogDefinition = { id: 'shelf', type: 'track', name: 'Fixture shelf' };
+  const item: EclipseCatalogItem = { id: 'metadata-id', type: 'track', title: 'Song', artist: 'Artist' };
+  const target: EclipseTrack = { id: 'metadata-id', title: 'Song', artist: 'Artist', album: 'Release', duration: 180, recordingType: 'song' };
+  const actual: EclipseTrack = { ...target, id: 'addon-id' };
+  const reader = (catalogs: EclipseCatalogDefinition[], items: EclipseCatalogItem[]) => ({
+    catalogs: vi.fn(async () => catalogs), catalog: vi.fn(async () => items),
+  });
+
+  it('prefers populated source shelves and never fetches metadata unnecessarily', async () => {
+    const metadata = reader([definition], [item]);
+    const primary = reader([definition], [{ ...item, id: 'addon-id' }]);
+    expect(await loadDiscoveryShelves(primary, metadata)).toEqual([
+      { catalog: definition, items: [{ ...item, id: 'addon-id' }], unavailable: false, metadata: false },
+    ]);
+    expect(metadata.catalogs).not.toHaveBeenCalled();
+  });
+
+  it('fills search-only and empty catalogues, without changing source IDs', async () => {
+    for (const primary of [reader([], []), reader([definition], [])]) {
+      const metadata = reader([definition], [item]);
+      expect(await loadDiscoveryShelves(primary, metadata, undefined, true)).toEqual([
+        { catalog: definition, items: [item], unavailable: false, metadata: true },
+      ]);
+      expect(metadata.catalogs).toHaveBeenCalledWith(undefined, true);
+    }
+  });
+
+  it('keeps shelf errors, handles missing metadata and never hides manifest failure', async () => {
+    const metadata = reader([definition], [item]);
+    const failed = { ...reader([definition], []), catalog: vi.fn(async () => { throw Error('catalog'); }) };
+    expect((await loadDiscoveryShelves(failed, metadata)).map(row => [row.metadata, row.unavailable])).toEqual([[false, true], [true, false]]);
+    const broken = { ...reader([], []), catalogs: vi.fn(async () => { throw Error('manifest'); }) };
+    expect(await loadDiscoveryShelves(reader([], []), broken)).toEqual([]);
+    const untouched = reader([definition], [item]);
+    await expect(loadDiscoveryShelves(broken, untouched)).rejects.toThrow('manifest');
+    expect(untouched.catalogs).not.toHaveBeenCalled();
+    const cancelled = new AbortController();
+    await expect(loadDiscoveryShelves(reader([], []), {
+      ...metadata, catalogs: async () => { cancelled.abort(); return [definition]; },
+    }, cancelled.signal)).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('returns only unambiguous addon-owned recordings, not metadata IDs or conflicting versions', () => {
+    expect(exactDiscoveryTrack(target, [actual])).toBe(actual);
+    expect(exactDiscoveryTrack(target, [actual, actual])).toBe(actual);
+    expect(exactDiscoveryTrack(target, [actual, { ...actual, id: 'other' }])).toBeNull();
+    for (const mismatch of [{ duration: 210 }, { album: 'Different release' }, { artist: 'Other artist' }, { recordingType: 'video' as const }, { id: '' }]) {
+      expect(exactDiscoveryTrack(target, [{ ...actual, ...mismatch }])).toBeNull();
+    }
+    const known = { ...actual, isrc: 'AB1234567890', title: 'Alternate spelling' };
+    expect(exactDiscoveryTrack({ ...target, isrc: 'ab1234567890' }, [known])).toBe(known);
+    expect(exactDiscoveryTrack({ ...target, isrc: 'AB1234567890' }, [{ ...actual, isrc: 'XX1234567890' }])).toBeNull();
   });
 });

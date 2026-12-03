@@ -163,6 +163,26 @@ try {
             const data={contents:{singleColumnMusicWatchNextResultsRenderer:{tabbedRenderer:{watchNextTabbedResultsRenderer:{tabs:[{tabRenderer:{content:panel}}]}}}}};
             emit({type:'youtube-music-result',request:message.request,data,error:null});return;
           }
+          if (state.eclipseDiscoveryFixture && (message.operation === 'home' || (message.operation === 'browse' && message.value === 'MPREfixturemetadata'))) {
+            const track = { musicResponsiveListItemRenderer: {
+              playlistItemData: { videoId: 'metadata123' },
+              flexColumns: [
+                { musicResponsiveListItemFlexColumnRenderer: { text: { runs: [{ text: 'CORS audio fixture' }] } } },
+                { musicResponsiveListItemFlexColumnRenderer: { text: { runs: [{ text: 'Tsugi' }] } } },
+              ],
+              fixedColumns: [{ musicResponsiveListItemFixedColumnRenderer: { text: { runs: [{ text: '2:00' }] } } }],
+            } };
+            const album = { musicTwoRowItemRenderer: {
+              title: { runs: [{ text: 'Metadata fixture album' }] },
+              navigationEndpoint: { browseEndpoint: { browseId: 'MPREfixturemetadata' } },
+              subtitle: { runs: [{ text: 'Tsugi' }] },
+            } };
+            const data = message.operation === 'home'
+              ? { musicCarouselShelfRenderer: { header: { musicCarouselShelfBasicHeaderRenderer: { title: { runs: [{ text: 'Metadata discovery fixture' }] } } }, contents: [track, album] } }
+              : [track];
+            emit({ type: 'youtube-music-result', request: message.request, data, error: null });
+            return;
+          }
           const fixturePlaylist = { musicTwoRowItemRenderer: {
             title: { runs: [{ text: 'Fixture playlist' }] },
             navigationEndpoint: { browseEndpoint: { browseId: 'VLfixtureplaylist' } },

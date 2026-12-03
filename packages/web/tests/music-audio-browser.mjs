@@ -528,6 +528,35 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     assert.deepEqual(await radioQueue.locator('.tsugi-queue-track strong').allTextContents(),['CORS audio fixture','New radio fixture']);
     await radioQueue.locator('summary').click();
     console.log('PASS: single-track Eclipse search, immediate same-artist suggestions, opt-in different-artist metadata matching, and natural queue-tail continuation through the original addon.');
+    // A search-only addon gets metadata shelves and album browsing. Only an
+    // actual addon result may enter playback; metadata IDs are not stream IDs.
+    await page.evaluate(() => { window.__readerFixture.eclipseDiscoveryFixture = true; });
+    await music.getByRole('button', { name: 'Discover', exact: true }).click();
+    const refresh = music.getByRole('button', { name: 'Refresh music', exact: true });
+    await refresh.waitFor();
+    await page.waitForFunction(() => Array.from(document.querySelectorAll('button')).some(button => button.textContent.includes('Refresh music') && !button.disabled));
+    await refresh.click();
+    const metadataShelves = music.locator('[data-catalog-origin="metadata"]');
+    await metadataShelves.getByRole('button', { name: /Metadata fixture album/ }).waitFor();
+    assert.ok(await metadataShelves.getByRole('button', { name: /CORS audio fixture/ }).count());
+    assert.equal(await metadataShelves.getByRole('button', { name: 'Queue actions', exact: true }).count(), 0);
+    await metadataShelves.getByRole('button', { name: /Metadata fixture album/ }).click();
+    const metadataDetail = music.locator('[data-ui="music-collection-workspace"]');
+    await metadataDetail.getByText('Choose a track to find and play it from this source.', { exact: true }).waitFor();
+    assert.equal(await metadataDetail.getByRole('button', { name: 'Play all', exact: true }).count(), 0);
+    const previousDiscoveryRequest = await audio.getAttribute('data-audio-request');
+    const beforeDiscoveryNativeLoads = await page.evaluate(() => window.__readerFixture.nativeMessages.filter(m => m.type === 'music-audio-load').length);
+    await metadataDetail.locator('.tsugi-remote-track-play').filter({ hasText: 'CORS audio fixture' }).click();
+    await page.waitForFunction(previous => {
+      const media = document.querySelector('[data-ui="tsugi-audio-engine"]');
+      return media && media.dataset.audioRequest !== previous && !media.paused && media.currentTime > .1 && document.querySelector('.tsugi-mini-title')?.textContent === 'CORS audio fixture';
+    }, previousDiscoveryRequest);
+    assert.equal(await page.evaluate(() => window.__readerFixture.nativeMessages.filter(m => m.type === 'music-audio-load').length), beforeDiscoveryNativeLoads);
+    const discoveryQueue = music.locator('[data-ui="mini-queue"]');
+    await discoveryQueue.locator('summary').click();
+    assert.deepEqual(await discoveryQueue.locator('.tsugi-queue-track strong').allTextContents(), ['CORS audio fixture']);
+    await discoveryQueue.locator('summary').click();
+    console.log('PASS: search-only Eclipse addon discovery uses metadata shelves and collection browsing; exact selection plays only the addon recording.');
     assert.deepEqual(errors, []);
     console.log('PASS: real Eclipse CORS audio drives PCM waveform; same-URL replay, pause/seek, one direct fallback, rejected graph resume and Read continuity preserve playback.');
   } catch (error) {

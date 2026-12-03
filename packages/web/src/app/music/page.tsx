@@ -55,7 +55,7 @@ import { useDesktopArea } from '@/lib/desktop-area';
 import { MusicCollection, MusicDiscover, MusicRecommendations, type PlayCollection } from './browse';
 import { useMusicSuggestions } from './use-music-suggestions';
 import { radioContinuation } from '@/lib/music/suggestions';
-import type { TrendingRecording } from '@/lib/music/discovery';
+import { exactDiscoveryTrack } from '@/lib/music/metadata-discovery';
 import { musicResumeRows, type ResumeRow } from '@/lib/up-next';
 import { makeRecentPlay, mergeRecentPlays, readRecentPlays, storeRecentPlays, type RecentMusicPlay } from '@/lib/music/history';
 
@@ -114,18 +114,25 @@ export function MusicPage({
   const [tracks, setTracks] = React.useState<EclipseTrack[]>([]);
   const [collections, setCollections] = React.useState<EclipseCatalogItem[]>([]);
   const [selectedCollection, setSelectedCollection] = React.useState<EclipseCatalogItem | null>(null);
+  const [collectionMetadata, setCollectionMetadata] = React.useState(false);
+  const discoveryPlaybackIntent = React.useRef<number | null>(null);
   const [tab, setTabState] = React.useState<'discover' | 'search' | 'library'>('discover');
   const collectionOpener = React.useRef<HTMLElement | null>(null);
   const setTab = React.useCallback((next: 'discover' | 'search' | 'library') => {
+    discoveryPlaybackIntent.current = null;
+    setCollectionMetadata(false);
     setSelectedCollection(null);
     setTabState(next);
   }, []);
-  const openCollection = React.useCallback((item: EclipseCatalogItem) => {
+  const openCollection = React.useCallback((item: EclipseCatalogItem, metadata = false) => {
+    discoveryPlaybackIntent.current = null;
+    setCollectionMetadata(metadata);
     collectionOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setSelectedCollection(item);
   }, []);
   const closeCollection = React.useCallback(() => {
     const opener = collectionOpener.current;
+    setCollectionMetadata(false);
     setSelectedCollection(null);
     requestAnimationFrame(() => { if (opener?.isConnected && opener.getClientRects().length) opener.focus({ preventScroll: true }); });
   }, []);
@@ -264,6 +271,7 @@ export function MusicPage({
   const searchAbort = React.useRef<AbortController | null>(null);
 
   function cancelSearch() {
+    discoveryPlaybackIntent.current = null;
     searchAbort.current?.abort();
     searchAbort.current = null;
     setImportMatchProgress(null);
@@ -720,10 +728,11 @@ export function MusicPage({
     }
   }
 
-  async function findChartTrack(song: TrendingRecording) {
-    // ListenBrainz supplies only metadata. Always let the user select the track.
+  async function findChartTrack(song: Pick<EclipseTrack, 'title' | 'artist'>, metadataTrack?: EclipseTrack) {
+    // Charts still require a manual selection. An explicit metadata-track click
+    // may play an unambiguous recording returned by the selected Eclipse addon.
     const source = activeSource;
-    const term = song.artist + ' ' + song.title;
+    const term = (song.artist + ' ' + song.title).trim();
     setTab('search');
     setQuery(term);
     setSearchedQuery(term);
@@ -734,6 +743,8 @@ export function MusicPage({
     setSearchError('');
     if (!source) return;
     const { controller, request } = beginSearch();
+    const autoMatch = metadataTrack && (source.kind === undefined || source.kind === 'eclipse') ? metadataTrack : undefined;
+    if (autoMatch) discoveryPlaybackIntent.current = request;
     setSearching(true);
     try {
       const result = await providerFor(source).search(term, controller.signal, partial => {
@@ -743,11 +754,21 @@ export function MusicPage({
         setTracks(result.tracks);
         setCollections([...result.albums, ...result.artists, ...result.playlists]);
         setTopResult(result.topResult);
+        if (autoMatch && discoveryPlaybackIntent.current === request && playbackAllowedRef.current) {
+          const match = exactDiscoveryTrack(autoMatch, result.tracks);
+          if (match) {
+            discoveryPlaybackIntent.current = null;
+            searchAbort.current = null;
+            setSearching(false);
+            playCollection(source, [match], 0);
+          }
+        }
       }
     } catch (reason) {
       if (request === generation.current && !controller.signal.aborted)
         setSearchError(reason instanceof Error ? reason.message : t`Search failed.`);
     } finally {
+      if (discoveryPlaybackIntent.current === request) discoveryPlaybackIntent.current = null;
       if (searchAbort.current === controller) searchAbort.current = null;
       if (request === generation.current) setSearching(false);
     }
@@ -1494,7 +1515,8 @@ export function MusicPage({
         </div>}
 
         {tab === 'discover' && <MusicDiscover source={activeSource} onPlay={playCollection} saving={collectionSaving} onOpenCollection={openCollection}
-          onFind={(song) => { void findChartTrack(song); }}
+          onFind={(song) => { void findChartTrack(song); }} metadataAvailable={supportsYouTubeMusic()}
+          onFindMetadataTrack={track => { void findChartTrack(track, track); }}
           recent={recent}
           onPlayRecent={(entry) => {
             const source = connections.find((item) => item.id === entry.sourceId);
@@ -1711,8 +1733,9 @@ export function MusicPage({
       )}
 
       {activeSource && selectedCollection && (
-        <MusicCollection key={JSON.stringify([activeSource.id, selectedCollection.type, selectedCollection.id])}
+        <MusicCollection key={JSON.stringify([activeSource.id, selectedCollection.type, selectedCollection.id, collectionMetadata])}
           source={activeSource} selected={selectedCollection} playing={playing} playingSourceId={playingSourceId}
+          metadata={collectionMetadata} onFindMetadataTrack={track => { void findChartTrack(track, track); }}
           visible={visible && !expanded && !settingsOpen} backRef={collectionBack} onClose={closeCollection} onPlay={playCollection} saving={collectionSaving} />
       )}
       <MusicPlayer onBack={activeSource && selectedCollection ? () => collectionBack.current?.() : tab !== 'discover' ? () => setTab('discover') : undefined} dockAvailable={!settingsOpen} artworkAccent={artworkAppearance.accent} artworkAccentEnabled={artworkAppearance.enabled} onArtworkAccentEnabled={artworkAppearance.changeEnabled} p={{

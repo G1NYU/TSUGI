@@ -7,9 +7,10 @@ import { BrushPlug, BrushRefresh, BrushHeart, BrushShuffle, BrushNext, BrushPlus
 import { BrushHeading } from '@/components/brush-heading';
 import {
   catalogTrack,
-  type EclipseCatalogDefinition, type EclipseCatalogItem, type EclipseDetail, type EclipseTrack,
+  type EclipseCatalogItem, type EclipseDetail, type EclipseTrack,
 } from '@/lib/music/eclipse';
-import type { MusicConnection } from '@/lib/music/connections';
+import { youtubeMusicConnection, type MusicConnection } from '@/lib/music/connections';
+import { loadDiscoveryShelves, type DiscoveryShelf } from '@/lib/music/metadata-discovery';
 import { providerFor, type MusicPageSession } from '@/lib/music/providers';
 import type { TrendingRecording } from '@/lib/music/discovery';
 import { MusicCharts } from './charts';
@@ -30,11 +31,7 @@ type CollectionSaving = {
   onQueue(source:MusicConnection,tracks:EclipseTrack[],mode:QueueMode):void;
 };
 
-type Shelf = {
-  catalog: EclipseCatalogDefinition;
-  items: EclipseCatalogItem[];
-  unavailable: boolean;
-};
+type Shelf = DiscoveryShelf;
 
 function Cover({ src, size = 'full' }: { src?: string; size?: 'full' | 'small' }) {
   const box = size === 'small' ? 'size-11' : 'aspect-square w-full';
@@ -48,10 +45,12 @@ function Cover({ src, size = 'full' }: { src?: string; size?: 'full' | 'small' }
 
 /** Each collection is loaded through the addon that supplied its item id. */
 export function MusicCollection({
-  source, selected, onClose, onPlay, saving, playing, playingSourceId, visible, backRef,
+  source, selected, onClose, onPlay, saving, playing, playingSourceId, visible, backRef, metadata = false, onFindMetadataTrack,
 }: {
   source: MusicConnection;
   selected: EclipseCatalogItem;
+  metadata?: boolean;
+  onFindMetadataTrack(track: EclipseTrack): void;
   playing: EclipseTrack | null;
   playingSourceId: string;
   visible: boolean;
@@ -98,7 +97,7 @@ export function MusicCollection({
     setPageError(false);
     const fresh = refreshDetail.current?.source === source && refreshDetail.current.item === current;
     refreshDetail.current = null;
-    const provider = providerFor(source);
+    const provider = providerFor(metadata ? youtubeMusicConnection() : source);
     const open = async () => {
       if (current.type !== 'playlist' || !provider.openCollection) return provider.detail(current, controller.signal, fresh);
       const session = await provider.openCollection(current, controller.signal);
@@ -113,7 +112,7 @@ export function MusicCollection({
         setLoaded({ source, item: current, detail: result });
       }
     }).catch(() => {
-      if (!controller.signal.aborted) setError(t`This collection is unavailable from the addon.`);
+      if (!controller.signal.aborted) setError(metadata ? t`Collection metadata is currently unavailable.` : t`This collection is unavailable from the addon.`);
     }).finally(() => {
       if (!controller.signal.aborted) setLoading(false);
     });
@@ -122,7 +121,7 @@ export function MusicCollection({
       pages.current?.close();
       pages.current = null;
     };
-  }, [current, source, detailRevision]);
+  }, [current, source, detailRevision, metadata]);
 
   async function loadMore() {
     const session = pages.current;
@@ -149,9 +148,9 @@ export function MusicCollection({
     backRef.current = goBack;
     return () => { if (backRef.current === goBack) backRef.current = null; };
   }, [backRef, visible, goBack]);
-  const isPlaying = (track: EclipseTrack) => playingSourceId === source.id && playing?.id === track.id;
+  const isPlaying = (track: EclipseTrack) => !metadata && playingSourceId === source.id && playing?.id === track.id;
 
-  const collectionSaved = saving.isCollectionSaved(source,current);
+  const collectionSaved = !metadata && saving.isCollectionSaved(source,current);
   const visibleTracks=detail?.tracks.map((track,at)=>({track,at})).filter(({track})=>[track.title,track.artist,track.album].join(' ').toLocaleLowerCase().includes(trackFilter.trim().toLocaleLowerCase()))||[];
   const visibleTrackCount = visibleTracks.length;
   const previewTracks = current.type === 'artist' && !!detail?.albums.length && !trackFilter.trim() && visibleTracks.length > 5;
@@ -173,7 +172,7 @@ export function MusicCollection({
           </button>
           <FiChevronRight aria-hidden />
           <span>{current.type === 'artist' ? <Trans>Artist</Trans> : current.type === 'album' ? <Trans>Album</Trans> : <Trans>Playlist</Trans>}</span>
-          {source.kind === 'youtube-music' && <button type="button" className="tsugi-read-action" disabled={loading}
+          {(metadata || source.kind === 'youtube-music') && <button type="button" className="tsugi-read-action" disabled={loading}
             onClick={() => { refreshDetail.current = {source, item: current}; setDetailRevision(value => value + 1); }}>
             <BrushRefresh aria-hidden /><Trans>Refresh collection</Trans>
           </button>}
@@ -192,7 +191,9 @@ export function MusicCollection({
               {detail && <>{detail.tracks.length} {pages.current ? <Trans>loaded tracks</Trans> : <Trans>tracks</Trans>}{current.type === 'artist' || !collectionDuration ? ' · ' : ' · '+Math.floor(collectionDuration/60)+':'+String(Math.floor(collectionDuration%60)).padStart(2,'0')}</>}
               {(current.type === 'artist' || !detail || !collectionDuration) && source.manifest.name}
             </p>
-            {detail && detail.tracks.length > 0 && <div className="tsugi-collection-actions oto-reference-collection-actions">
+            {metadata && <p className="oto-reference-collection-meta"><Trans>YouTube Music metadata · Playback: {source.manifest.name}</Trans></p>}
+            {metadata && !!detail?.tracks.length && <p className="oto-reference-collection-meta"><Trans>Choose a track to find and play it from this source.</Trans></p>}
+            {!metadata && detail && detail.tracks.length > 0 && <div className="tsugi-collection-actions oto-reference-collection-actions">
               <button type="button" onClick={() => onPlay(source, detail.tracks, 0)}
                 className="oto-reference-collection-play" aria-label={more ? t`Play loaded tracks` : t`Play all`}><BiPlay aria-hidden/><Trans>Play</Trans></button>
               <button type="button" className="oto-reference-collection-shuffle" onClick={()=>{const tracks=[...detail.tracks];for(let i=tracks.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[tracks[i],tracks[j]]=[tracks[j],tracks[i]];}onPlay(source,tracks,0);}}><BrushShuffle aria-hidden/><Trans>Shuffle</Trans></button>
@@ -202,7 +203,7 @@ export function MusicCollection({
             </div>}
           </div>
         </header>
-        {more && <p className="tsugi-library-muted"><Trans>Playback, queue and save use tracks loaded so far.</Trans></p>}
+        {more && !metadata && <p className="tsugi-library-muted"><Trans>Playback, queue and save use tracks loaded so far.</Trans></p>}
         {saveNotice && <p role="status" className="text-sm text-[--tsugi-muted]">{saveNotice}</p>}
         {loading && <p role="status" className="text-sm text-white/50"><Trans>Loading music…</Trans></p>}
         {error && <p role="alert" className="text-sm text-amber-200">{error}</p>}
@@ -217,8 +218,8 @@ export function MusicCollection({
             <div className="tsugi-music-detail-track-grid">
             {displayedTracks.map(({track,at}) => (
               <div key={track.id + ':' + at} data-active={isPlaying(track)} className="tsugi-music-detail-track">
-              <QueueTrackContext title={track.title} onQueue={mode=>saving.onQueue(source,[track],mode)}>
-              <button type="button" aria-current={isPlaying(track) ? 'true' : undefined} onClick={() => onPlay(source, detail.tracks, at)} className="tsugi-remote-track-play text-left">
+              <QueueTrackContext title={track.title} onQueue={mode=>saving.onQueue(source,[track],mode)} disabled={metadata}>
+              <button type="button" aria-current={isPlaying(track) ? 'true' : undefined} onClick={() => metadata ? onFindMetadataTrack(track) : onPlay(source, detail.tracks, at)} className="tsugi-remote-track-play text-left">
                 <span className="tsugi-hub-track-number">{isPlaying(track) ? <BiPlay aria-hidden /> : at + 1}</span>
                 <span className="oto-track-identity">
                   {track.artworkURL ? <MusicArtwork source={track.artworkURL} target={160} loading="lazy" className="oto-row-art" /> : <span className="oto-row-art oto-row-placeholder"><BiDisc aria-hidden /></span>}
@@ -230,9 +231,9 @@ export function MusicCollection({
                 <span className="tsugi-hub-remote-artist truncate" title={track.artist}>{track.artist || '—'}</span><span className="tsugi-hub-remote-album truncate" title={track.album}>{track.album || (current.type === 'album' ? current.title : '—')}</span>
                 <span className="tsugi-track-duration">{typeof track.duration==='number'?Math.floor(track.duration/60)+':'+String(Math.floor(track.duration%60)).padStart(2,'0'):'—'}</span>
               </button></QueueTrackContext>
-              <div className="tsugi-collection-queue-tools">
+              {!metadata && <div className="tsugi-collection-queue-tools">
               <button type="button" className="tsugi-icon-action tsugi-save-track" aria-label={t`Save track to library`} aria-pressed={saving.isTrackSaved(source,track)} title={saving.isTrackSaved(source,track)?t`Remove from saved tracks`:t`Save track to library`} onClick={()=>setSaveNotice(saving.onToggleTrack(source,track)?t`Saved tracks updated.`:t`Could not update saved tracks. Check storage and library limits.`)}><BrushHeart aria-hidden fill={saving.isTrackSaved(source,track)?'currentColor':'none'}/></button>
-              <QueueTrackMenu onQueue={mode=>saving.onQueue(source,[track],mode)}/></div>
+              <QueueTrackMenu onQueue={mode=>saving.onQueue(source,[track],mode)}/></div>}
               </div>
             ))}
             </div>
@@ -265,7 +266,7 @@ export function MusicCollection({
         </button>}
         {detail && !detail.tracks.length && more && pageError && <p role="alert" className="tsugi-library-muted"><Trans>Could not load more tracks. Retry or refresh the collection.</Trans></p>}
         {detail && !detail.tracks.length && !detail.albums.length && !more && (
-          <p className="text-white/50"><Trans>No tracks available from this addon.</Trans></p>
+          <p className="text-white/50">{metadata ? <Trans>No track metadata available.</Trans> : <Trans>No tracks available from this addon.</Trans>}</p>
         )}
         <details className="oto-reference-collection-info"><summary><Trans>Collection details & sources</Trans></summary>
         {detail?.description && <p className="oto-reference-collection-meta">{detail.description}</p>}
@@ -317,9 +318,12 @@ export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue,c
 
 export function MusicDiscover({
   source, onPlay, onFind, recent, onPlayRecent, onConfigure, onLibrary, onSearch, saving, recommendations, onOpenCollection,
+  metadataAvailable, onFindMetadataTrack,
 }: {
   source: MusicConnection | undefined;
-  onOpenCollection(item: EclipseCatalogItem): void;
+  onOpenCollection(item: EclipseCatalogItem, metadata?: boolean): void;
+  metadataAvailable: boolean;
+  onFindMetadataTrack(track: EclipseTrack): void;
   onPlay: PlayCollection;
   saving: CollectionSaving;
   onFind(recording: TrendingRecording): void;
@@ -337,6 +341,7 @@ export function MusicDiscover({
   const [spotlight, setSpotlight] = React.useState(0);
   const [homeRevision, setHomeRevision] = React.useState(0);
   const refreshHome = React.useRef<MusicConnection | null>(null);
+  const canUseMetadata = metadataAvailable && !!source && (source.kind === undefined || source.kind === 'eclipse');
 
   React.useEffect(() => {
     if (!source) {
@@ -355,17 +360,12 @@ export function MusicDiscover({
       if (!source) return;
       try {
         const provider = providerFor(source);
-        const catalogs = await provider.catalogs(controller.signal, fresh);
-        if (controller.signal.aborted) return;
-        setHasCatalog(catalogs.length > 0);
-        const rows = await Promise.all(catalogs.map(async (catalog): Promise<Shelf> => {
-          try {
-            return { catalog, items: await provider.catalog(catalog, 0, controller.signal), unavailable: false };
-          } catch {
-            return { catalog, items: [], unavailable: true };
-          }
-        }));
-        if (!controller.signal.aborted) setShelves(rows);
+        const metadata = canUseMetadata ? providerFor(youtubeMusicConnection()) : undefined;
+        const rows = await loadDiscoveryShelves(provider, metadata, controller.signal, fresh);
+        if (!controller.signal.aborted) {
+          setHasCatalog(rows.some(row => row.items.length > 0));
+          setShelves(rows);
+        }
       } catch {
         if (!controller.signal.aborted) setError(t`Could not load this addon's music catalogs.`);
       } finally {
@@ -374,10 +374,15 @@ export function MusicDiscover({
     }
     void refresh();
     return () => controller.abort();
-  }, [source, homeRevision]);
+  }, [source, homeRevision, canUseMetadata]);
 
   function openCatalogItem(row: Shelf, item: EclipseCatalogItem) {
     if (!source) return;
+    if (row.metadata) {
+      if (item.type === 'track') onFindMetadataTrack(catalogTrack(item));
+      else onOpenCollection(item, true);
+      return;
+    }
     if (item.type === 'track') {
       const songs = row.items.filter((entry) => entry.type === 'track').map(catalogTrack);
       const at = songs.findIndex((song) => song.id === item.id);
@@ -401,13 +406,13 @@ export function MusicDiscover({
       <p className="oto-overline">{featuredRow?.catalog.name || t`A little escape, a little closer`}</p>
       <BrushHeading as="h2">{featured?.title || <Trans>A world between notes</Trans>}</BrushHeading>
       <p className="oto-feature-description">{featured?.artist || featured?.album || <Trans>Find a little escape in the music you love.</Trans>}</p>
-      {source && <p className="oto-feature-source"><span aria-hidden />{source.manifest.name}</p>}
+      {source && <p className="oto-feature-source"><span aria-hidden />{featuredRow?.metadata ? <Trans>YouTube Music metadata · Playback: {source.manifest.name}</Trans> : source.manifest.name}</p>}
       <div className="oto-feature-actions">
         <button type="button" className="tsugi-read-action oto-primary" onClick={() => featured && featuredRow ? openCatalogItem(featuredRow, featured) : source ? onSearch() : onConfigure()}>
           {featured?.type === 'track' ? <FiPlay aria-hidden /> : source ? <FiMusic aria-hidden /> : <FiPlus aria-hidden />}
-          {featured ? featured.type === 'track' ? <Trans>Play</Trans> : <Trans>Explore</Trans> : source ? <Trans>Search music</Trans> : <Trans>Connect a music source</Trans>}
+          {featured ? featured.type === 'track' ? featuredRow?.metadata ? <Trans>Find &amp; play</Trans> : <Trans>Play</Trans> : <Trans>Explore</Trans> : source ? <Trans>Search music</Trans> : <Trans>Connect a music source</Trans>}
         </button>
-        {source&&featured?.type==='track'&&<QueueTrackMenu onQueue={mode=>saving.onQueue(source,[catalogTrack(featured)],mode)}/>}
+        {source&&featured?.type==='track'&&!featuredRow?.metadata&&<QueueTrackMenu onQueue={mode=>saving.onQueue(source,[catalogTrack(featured)],mode)}/>}
         <button type="button" className="tsugi-read-action oto-feature-secondary" onClick={onLibrary}><Trans>Open library</Trans><FiArrowRight aria-hidden /></button>
       </div>
     </div>
@@ -435,7 +440,7 @@ export function MusicDiscover({
     <section aria-label={t`Music discovery`} className="tsugi-hub tsugi-discovery-workspace">
       <header className="tsugi-discovery-source oto-source-status flex flex-wrap items-center justify-between gap-3">
         <span><Trans>Browsing</Trans> <strong>{source.manifest.name}</strong></span>
-        {source.kind === 'youtube-music' && <button type="button" className="tsugi-read-action" disabled={loading}
+        {(source.kind === 'youtube-music' || canUseMetadata) && <button type="button" className="tsugi-read-action" disabled={loading}
           onClick={() => { refreshHome.current = source; setHomeRevision(value => value + 1); }}>
           <BrushRefresh aria-hidden /><Trans>Refresh music</Trans>
         </button>}
@@ -482,7 +487,7 @@ export function MusicDiscover({
       )}
 
       {shelves.map((row) => (
-        <section key={row.catalog.id} className="tsugi-catalog-lane">
+        <section key={(row.metadata ? 'metadata:' : 'source:') + row.catalog.id} data-catalog-origin={row.metadata ? 'metadata' : 'source'} className="tsugi-catalog-lane">
           <div className="mb-5 flex items-baseline justify-between gap-4">
             <h3 className="text-2xl font-semibold tracking-tight">{row.catalog.name}</h3>
             <span className="tsugi-shelf-count">{row.items.length > 0 ? row.items.length : ''}</span>
@@ -491,7 +496,7 @@ export function MusicDiscover({
           {row.items.length > 0 && (
             <div className="tsugi-music-shelf flex snap-x gap-5 overflow-x-auto pb-6">
               {row.items.map((item, index) => (
-                <CardContextMenu key={item.id + ':' + index} title={item.title} actions={item.type==='track'?[{id:'queue',label:t`Add to queue`,run:()=>saving.onQueue(source,[catalogTrack(item)],'append')},{id:'next',label:t`Play next`,run:()=>saving.onQueue(source,[catalogTrack(item)],'next')}]:undefined}><button type="button"
+                <CardContextMenu key={item.id + ':' + index} title={item.title} actions={!row.metadata&&item.type==='track'?[{id:'queue',label:t`Add to queue`,run:()=>saving.onQueue(source,[catalogTrack(item)],'append')},{id:'next',label:t`Play next`,run:()=>saving.onQueue(source,[catalogTrack(item)],'next')}]:undefined}><button type="button"
                   onClick={() => openCatalogItem(row, item)}
                   className="tsugi-music-tile group w-40 shrink-0 snap-start text-left sm:w-48">
                   <Cover src={item.artworkURL} />
