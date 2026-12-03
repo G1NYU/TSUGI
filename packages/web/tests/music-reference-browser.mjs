@@ -317,13 +317,19 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
         const desk=await glass.boundingBox();
         assert.ok(desk.x>=actual.art.x+actual.art.width+24&&desk.width>actual.art.width,'lyrics are the primary visual surface');
       }else{
-        // Nocturne remains unchanged in this slice.
+        // M3r.3 changes Nocturne's material and typography, not the approved
+        // asymmetric artwork size and column order.
         closeTo(actual.art.width,approved.art.width,2,label+' artwork width');
-        closeTo(parseFloat(actual.title.fontSize),74.88,1,label+' editorial title size');
+        closeTo(parseFloat(actual.title.fontSize),72,1,label+' sleeve title size');
         assert.ok(await expanded.locator('.oto-reference-meta .tsugi-track-title').evaluate(node=>{
           const style=getComputedStyle(node);
-          return style.fontFamily.includes('Tsugi Display')&&style.fontWeight==='900';
-        }),label+': M3 editorial typeface is intentional');
+          return style.fontFamily.includes('Tsugi Sleeve')&&style.fontWeight==='650';
+        }),label+': shares the variable sleeve face');
+        const dock=expanded.locator('[data-ui="native-listening-dock"]');
+        assert.ok(await dock.evaluate(node=>{
+          const style=getComputedStyle(node);return style.borderTopLeftRadius==='24px'&&style.backdropFilter.includes('blur(');
+        }),'Nocturne has an inset glass transport');
+        assert.ok(actual.title.x+actual.title.width<=actual.art.x-24,'Nocturne title clears the artwork');
       }
       assert.equal(await expanded.locator('.tsugi-matrix').count(),0,'No visualizer in the reference state');
       assert.equal(await audio.getAttribute('data-audio-request'),request,'layout switch keeps the audio session');

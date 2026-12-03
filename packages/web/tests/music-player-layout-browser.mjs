@@ -476,7 +476,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     });
     const titleSpacing = async (selector = '.tsugi-track-title') => {
       const ink = await stage.locator(selector).evaluate(async node => {
-        const sleeve=node.closest('[data-layout="default"],[data-layout="junction"]')!==null;
+        const sleeve=node.closest('[data-layout="default"],[data-layout="junction"],[data-layout="nocturne"]')!==null;
         const family=sleeve?'Tsugi Sleeve':'Tsugi Display';
         const expectedWeight=sleeve?650:900;
         await document.fonts.load(expectedWeight+' 32px "'+family+'"', 'Where Is The Horizon');
@@ -568,7 +568,10 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         await stage.getByRole('button',{name:'Lyrics desk',exact:true}).click();
       }else{
         assert.ok(box.art.width>=440 && box.art.width<=541 && box.copy.right<=box.art.x-24 && box.next,'wide Nocturne left title and next track, right artwork');
-        assert.ok(box.footer && box.footer.y>=box.composition.bottom-1,'Nocturne shared bottom transport');
+        assert.ok(box.footer && box.footer.y>=box.composition.bottom-1 && box.footer.x>=24 && box.footer.right<=box.width-24,'Nocturne inset bottom transport');
+        assert.ok(await stage.locator('[data-ui="native-listening-dock"]').evaluate(node=>{
+          const style=getComputedStyle(node);return style.borderTopLeftRadius==='24px'&&style.backdropFilter==='none';
+        }),'Nocturne reduced transparency keeps its inset dock geometry');
       }
       await capture('50-player-'+layout+'-2048');
       console.log('REFERENCE PLAYER GEOMETRY',layout,JSON.stringify({...box,title}));
@@ -602,6 +605,10 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
           const line=stage.locator('.oto-lyric-line').first();
           await line.waitFor();
           assert.ok(await line.evaluate(node=>{const style=getComputedStyle(node);return style.opacity==='1'&&style.fontFamily.includes('Tsugi Sleeve')&&style.fontWeight==='650';}),'lyric text remains readable and uses the selected typeface');
+        }else{
+          assert.ok(await stage.locator('[data-ui="native-listening-dock"]').evaluate(node=>getComputedStyle(node).backdropFilter.includes('blur(')),'Nocturne uses the same glass material in normal transparency mode');
+          if(width>620)assert.ok(box.copy.right+16<=box.art.x+1,'Nocturne metadata and artwork remain distinct');
+          else assert.ok(box.copy.y>=box.art.bottom-1,'narrow Nocturne puts the square sleeve above metadata');
         }
         await capture('51-reference-'+layout+'-'+width+'x'+height);
       }

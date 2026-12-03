@@ -1,3 +1,7 @@
+## M3r.3 — Nocturne and Junction regression correction (2026-12-03)
+
+See the current [S27 handoff, M3r.3](S27-HANDOFF.md#m3r3--nocturne-the-late-night-record-sleeve-2026-12-03). The preceding Junction run failed only at the obsolete 500px wide-artwork requirement; correct the expected 400px for the redesigned lyric-first composition and keep the functional gates. Nocturne candidate uses the existing native player and shared sleeve type/glass material; actual full browser verification pending. No package or release change.
+
 ## S27 successful native cold-start path (2026-12-03)
 
 Physical anonymous trace: format selection at 3721 ms, five-second availability wait reported at 3753 ms, first bytes at 8895 ms. Seven separate physical starts had a 9044 ms median advancing position and a 207 ms median from first bytes to position. The direct-source refusal test did not exercise this path.

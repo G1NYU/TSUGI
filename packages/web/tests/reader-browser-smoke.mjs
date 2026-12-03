@@ -1844,10 +1844,10 @@ try {
         return { art: { width:art.width,height:art.height,left:art.left,right:art.right }, panel:{ left:panel.left,right:panel.right },
           viewport:innerWidth, scroll:node.scrollWidth, client:node.clientWidth };
       });
-      // Exact approved HTML at 2560x1440: Junction 500px, Nocturne
-      // (1200px - 100px gap) * .95 / (1.05 + .95) = 522.5px.
-      // 540px is a cap, not the Nocturne grid track's actual width.
-      const referenceWidth = layout === 'junction' ? 500 : 522.5;
+      // M3r.2 deliberately caps the Junction sleeve at 400px to give the
+      // transcript priority. Nocturne retains the approved 522.5px wide
+      // sleeve: (1200px - 100px gap) * .95 / (1.05 + .95).
+      const referenceWidth = layout === 'junction' ? 400 : 522.5;
       await capture('08-expanded-' + layout + '-wide');
       assert.ok(Math.abs(wide.art.width - referenceWidth) <= 2,layout+': wide player respects measured approved artwork scale: '+JSON.stringify(wide));
       assert.ok(Math.abs(wide.art.width - wide.art.height) <= 1,'wide cover stays square');

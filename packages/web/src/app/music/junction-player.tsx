@@ -18,6 +18,7 @@ import { GalleryCoverFlow } from './gallery-cover-flow';
 import './native-listening.css';
 import './gallery.css';
 import './junction-glass.css';
+import './nocturne.css';
 
 /** Approved Gallery, Junction and Nocturne compositions; one existing playback session. */
 export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAccent, lyricSession }: {

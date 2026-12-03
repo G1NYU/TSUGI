@@ -1,8 +1,8 @@
 /* Gallery / the illuminated record shelf.
    Impeccable Experience; Unslop by @heydamir, CC BY 4.0.
    Artwork is the light source; glass is reserved for the transport/drawer.
-   Only Gallery changes here. Other compositions and imported Studio retain
-   their existing rules until their separate redesign passes. */
+   The font and material tokens are shared by the three native stages.
+   Cover Flow rules stay scoped to Gallery; imported Studio is independent. */
 @font-face {
   font-family:'Tsugi Sleeve';
   src:url('../../assets/design/bricolage-grotesque/BricolageGrotesque.ttf') format('truetype');
@@ -11,7 +11,7 @@
   font-stretch:75% 100%;
   font-display:swap;
 }
-.oto-reference-stage:is([data-layout='default'],[data-layout='junction']) {
+.oto-reference-stage:is([data-layout='default'],[data-layout='junction'],[data-layout='nocturne']) {
   --gallery-display:'Tsugi Sleeve',var(--tsugi-font),sans-serif;
   --gallery-glass:color-mix(in srgb,var(--tsugi-canvas) 66%,transparent);
   --gallery-rim:color-mix(in srgb,var(--tsugi-ink) 15%,transparent);
