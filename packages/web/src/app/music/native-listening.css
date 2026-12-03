@@ -5,7 +5,7 @@
    original OFL font and license are vendored unchanged; Interface remains
    the application/control face and fallback for scripts not in the display font. */
 @font-face { font-family:'Tsugi Display'; src:url('../../assets/design/archivo-black/ArchivoBlack-Regular.ttf') format('truetype'); font-weight:900; font-style:normal; font-display:swap; }
-.oto-reference-stage { --tsugi-display-font:'Tsugi Display',var(--tsugi-font),sans-serif; }
+.oto-reference-stage,.tsugi-discovery-workspace { --tsugi-display-font:'Tsugi Display',var(--tsugi-font),sans-serif; }
 :root[data-host='desktop'] .oto-player[data-stage]:not([data-stage='imported']) { overflow:hidden; }
 :root[data-host='desktop'] .oto-player[data-stage]:not([data-stage='imported']) .tsugi-player-shell { box-sizing:border-box; padding:var(--tsugi-window-strip,36px) 0 0; height:100%; min-height:0; }
 :root[data-host='desktop'] .oto-player[data-stage]:not([data-stage='imported']) .oto-reference-hud { display:grid; grid-template-columns:minmax(0,1fr) auto; min-height:72px; padding:0 40px; gap:24px; flex:none; }

@@ -4,7 +4,6 @@ import { Trans } from '@lingui/react/macro';
 import { BiDisc, BiPlay } from 'react-icons/bi';
 import { FiPlay, FiPlus, FiArrowRight, FiChevronLeft, FiChevronRight, FiFolder, FiMusic } from 'react-icons/fi';
 import { BrushPlug, BrushRefresh, BrushHeart, BrushShuffle, BrushNext, BrushPlus } from '@/components/tsugi-icons';
-import { BrushHeading } from '@/components/brush-heading';
 import {
   catalogTrack,
   type EclipseCatalogItem, type EclipseDetail, type EclipseTrack,
@@ -496,9 +495,9 @@ export function MusicDiscover({
   const featureHero = <section className="oto-feature" aria-label={t`Featured music`} data-featured={!!featured}>
     {featured?.artworkURL && <MusicArtwork source={featured.artworkURL} target={1024} responsive className="oto-feature-backdrop [&>svg]:hidden" />}
     <div className="oto-feature-copy">
-      <p className="oto-overline">{featuredRow?.catalog.name || t`A little escape, a little closer`}</p>
-      <BrushHeading as="h2">{featured?.title || <Trans>A world between notes</Trans>}</BrushHeading>
-      <p className="oto-feature-description">{featured?.artist || featured?.album || <Trans>Find a little escape in the music you love.</Trans>}</p>
+      <p className="oto-overline">{featuredRow?.catalog.name || t`Music discovery`}</p>
+      <h2>{featured?.title || (source ? <Trans>Find your next sound</Trans> : <Trans>Start listening</Trans>)}</h2>
+      <p className="oto-feature-description">{featured ? featured.artist || featured.album || '' : source ? <Trans>Search your music source or open your library.</Trans> : <Trans>Connect a source or play music from your own library.</Trans>}</p>
       {source && <p className="oto-feature-source"><span aria-hidden />{featuredRow?.metadata ? <Trans>YouTube Music metadata · Playback: {sourceName}</Trans> : source.manifest.name}</p>}
       <div className="oto-feature-actions">
         <button type="button" className="tsugi-read-action oto-primary" onClick={() => featured && featuredRow ? openCatalogItem(featuredRow, featured) : source ? onSearch() : onConfigure()}>
@@ -521,7 +520,7 @@ export function MusicDiscover({
   if (!source) return (
     <section aria-label={t`Music discovery`} className="tsugi-hub tsugi-discovery-workspace">
       {featureHero}
-      <div className="oto-welcome-heading"><p className="oto-overline"><Trans>Make yourself at home</Trans></p><h3><Trans>Your music starts here</Trans></h3></div>
+      <div className="oto-welcome-heading"><h3><Trans>Your music starts here</Trans></h3></div>
       <div className="oto-start-grid">
         <section className="oto-start-card"><FiMusic aria-hidden /><div><h3><Trans>Connect your sound</Trans></h3><p><Trans>Connect a music source to browse albums, playlists and tracks.</Trans></p></div><button type="button" className="tsugi-read-action" onClick={onConfigure}><BrushPlug aria-hidden /><Trans>Manage music sources</Trans><FiArrowRight aria-hidden /></button></section>
         <section className="oto-start-card"><FiFolder aria-hidden /><div><h3><Trans>Bring your own collection</Trans></h3><p><Trans>Open local audio, import playlists and keep your favourite music close.</Trans></p></div><button type="button" className="tsugi-read-action" onClick={onLibrary}><Trans id="Open local library">Open local library</Trans><FiArrowRight aria-hidden /></button></section>
@@ -581,8 +580,11 @@ export function MusicDiscover({
 
       {shelves.map((row) => (
         <section key={(row.metadata ? 'metadata:' : 'source:') + row.catalog.id} data-catalog-origin={row.metadata ? 'metadata' : 'source'} className="tsugi-catalog-lane">
-          <div className="mb-5 flex items-baseline justify-between gap-4">
-            <h3 className="text-2xl font-semibold tracking-tight">{row.catalog.name}</h3>
+          <div className="oto-shelf-heading">
+            <div className="min-w-0">
+              <h3 className="text-2xl font-semibold tracking-tight">{row.catalog.name}</h3>
+              {row.metadata && <p className="oto-shelf-origin"><Trans>YouTube Music metadata</Trans></p>}
+            </div>
             <span className="tsugi-shelf-count">{row.items.length > 0 ? row.items.length : ''}</span>
           </div>
           {row.unavailable && <p className="text-sm text-[--tsugi-muted]"><Trans>This shelf is temporarily unavailable.</Trans></p>}

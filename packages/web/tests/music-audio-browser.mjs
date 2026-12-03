@@ -557,6 +557,7 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     await refresh.click();
     const metadataShelves = music.locator('[data-catalog-origin="metadata"]');
     await metadataShelves.getByRole('button', { name: /Metadata fixture album/ }).waitFor();
+    await metadataShelves.getByText('YouTube Music metadata',{exact:true}).first().waitFor();
     assert.ok(await metadataShelves.getByRole('button', { name: /CORS audio fixture/ }).count());
     assert.equal(await metadataShelves.getByRole('button', { name: 'Queue actions', exact: true }).count(), 0);
     await metadataShelves.getByRole('button', { name: /Metadata fixture album/ }).click();

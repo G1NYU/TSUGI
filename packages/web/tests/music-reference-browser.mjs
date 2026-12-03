@@ -293,8 +293,16 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
       if(layout==='junction')await expanded.getByRole('button',{name:fixture.lyrics[2].line,exact:false}).waitFor();
       await capture(label.toLowerCase(),actualExpanded,{art:selector+' .cover',title:selector+' h1',composition:selector,header:'.bar'});
       const {actual,approved}=metrics[label.toLowerCase()];
-      closeTo(actual.art.width,approved.art.width,2,label+' artwork width');
-      closeTo(parseFloat(actual.title.fontSize),parseFloat(approved.title.fontSize),1,label+' title size');
+      // M3a deliberately reserves an additional 16px of short-window room
+      // for heavy titles. At this reference viewport Junction's square sleeve
+      // is 4px smaller. All other composition geometry remains protected.
+      closeTo(actual.art.width,approved.art.width-(layout==='junction'?4:0),2,label+' artwork width');
+      const editorialSize={default:32,junction:44,nocturne:74.88}[layout];
+      closeTo(parseFloat(actual.title.fontSize),editorialSize,1,label+' editorial title size');
+      assert.ok(await expanded.locator('.oto-reference-meta .tsugi-track-title').evaluate(node=>{
+        const style=getComputedStyle(node);
+        return style.fontFamily.includes('Tsugi Display')&&style.fontWeight==='900';
+      }),label+': M3 editorial typeface is intentional');
       assert.equal(await expanded.locator('.tsugi-matrix').count(),0,'No visualizer in the reference state');
       assert.equal(await audio.getAttribute('data-audio-request'),request,'layout switch keeps the audio session');
     }

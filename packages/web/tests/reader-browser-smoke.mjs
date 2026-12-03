@@ -1543,7 +1543,16 @@ try {
   assert.equal(await music.locator('[data-ui="landscape-decoration"],[data-ui="landscape-artwork-controls"]').count(),0,'Music does not use anime decoration or its controls');
   assert.equal(await music.locator('.oto-feature .oto-feature-cover img').count(),1,'Music preserves the actual featured catalogue artwork');
   assert.equal(await music.getByRole('heading', { name: 'Discover', exact: true }).count(), 1);
-  await music.locator('.tsugi-catalog-lane').filter({ hasText: 'Fixture recommendations' }).waitFor();
+  const discoveryShelf=music.locator('.tsugi-catalog-lane').filter({ hasText: 'Fixture recommendations' });
+  await discoveryShelf.waitFor();
+  await page.evaluate(()=>document.fonts.load('900 32px "Tsugi Display"','Music discovery'));
+  for(const heading of [music.getByRole('heading',{name:'Native fixture track',exact:true}),discoveryShelf.getByRole('heading',{name:'Fixture recommendations',exact:true})]){
+    const identity=await heading.evaluate(node=>{
+      const style=getComputedStyle(node);
+      return {family:style.fontFamily,weight:style.fontWeight,overflow:node.scrollWidth>node.clientWidth+1};
+    });
+    assert.ok(identity.family.includes('Tsugi Display')&&identity.weight==='900'&&!identity.overflow,'Discover uses real editorial type without clipping');
+  }
   await page.setViewportSize({ width: 2560, height: 1440 });
   assert.ok((await music.locator('.tsugi-music-workspace').boundingBox()).width > 2200);
   await capture('09-music-discover-wide');
