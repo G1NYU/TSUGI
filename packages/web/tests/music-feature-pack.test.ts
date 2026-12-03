@@ -1,3 +1,4 @@
+import { listenSpectrum, LISTEN_COLUMNS } from '../src/lib/music/listen-signal';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchTrendingRecordings, parseTrendingRecordings } from '../src/lib/music/discovery';
 import { loadDiscoveryShelves, exactDiscoveryTrack, matchDiscoveryTracks, metadataSnapshotItem } from '../src/lib/music/metadata-discovery';
@@ -543,5 +544,26 @@ describe('Matched metadata collections', () => {
     const item: EclipseCatalogItem = { id: 'MPREfixture', type: 'album', title: 'Release' };
     expect(metadataSnapshotItem(item)).toEqual({ ...item, id: 'tsugi:metadata:youtube-music:MPREfixture' });
     expect(item.id).toBe('MPREfixture');
+  });
+});
+
+describe('LISTEN measured spectrum',()=>{
+  it('uses the measured peak bin in Hertz, not a fixed visual number',()=>{
+    const bins=new Uint8Array(1024);
+    bins[12]=225;
+    const result=listenSpectrum(bins,48000,.4);
+    expect(result.peakHz).toBe(281);
+    expect(result.bands).toHaveLength(LISTEN_COLUMNS);
+    expect(Math.max(...result.bands)).toBeCloseTo(225/255);
+    bins[12]=0;bins[80]=240;
+    expect(listenSpectrum(bins,48000,.4).peakHz).toBe(1875);
+  });
+  it('shows no frequency for silence, invalid sampling rates or missing FFT',()=>{
+    for(const result of [listenSpectrum(new Uint8Array(1024).fill(200),48000,0),
+      listenSpectrum(new Uint8Array(1024),48000,.4),listenSpectrum(new Uint8Array(0),48000,.4),
+      listenSpectrum(new Uint8Array(1024).fill(200),NaN,.4)]){
+      expect(result.peakHz).toBeNull();
+      expect(result.bands.every(value=>value===0)).toBe(true);
+    }
   });
 });

@@ -189,6 +189,28 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     assert.equal(await suggestions.getByText('CORS audio fixture',{exact:true}).count(),0,'artist suggestions exclude the current track');
     assert.equal(await suggestions.getByRole('button',{name:/Automix/}).getAttribute('aria-pressed'),'false','cross-provider metadata and automatic continuation are explicit opt-in');
     assert.equal(await audio.getAttribute('data-audio-request'),firstRequest,'suggestions never interrupt active audio');
+    const listenNav=music.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Listen',exact:true});
+    const listenDesk=music.locator('[data-ui="music-listen"]');
+    await listenNav.click();
+    await listenDesk.locator('[data-signal="spectrum"]').waitFor();
+    await page.waitForFunction(()=>Number(document.querySelector('[data-ui="listen-signal-value"]')?.textContent)>0);
+    assert.equal(await audio.getAttribute('data-audio-request'),firstRequest,'LISTEN keeps the same playback request');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-listen-spectrum.png'),animations:'disabled'});
+    const listenViewport=page.viewportSize();
+    await page.setViewportSize({width:760,height:900});
+    assert.ok(await listenDesk.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'LISTEN stacks without horizontal overflow');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-listen-narrow.png'),animations:'disabled'});
+    if(listenViewport)await page.setViewportSize(listenViewport);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await listenDesk.locator('[data-signal="reduced"]').waitFor();
+    assert.equal(await listenDesk.locator('[data-ui="listen-signal-value"]').textContent(),'—');
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await listenDesk.locator('[data-signal="spectrum"]').waitFor();
+    await listenDesk.getByRole('button',{name:'Pause listening',exact:true}).click();
+    await listenDesk.locator('[data-signal="paused"]').waitFor();
+    await listenDesk.getByRole('button',{name:'Resume listening',exact:true}).click();
+    await listenDesk.locator('[data-signal="spectrum"]').waitFor();
+    assert.equal(await audio.getAttribute('data-audio-request'),firstRequest);
     await music.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Search',exact:true}).click();
     await expand();
     await expanded.getByText('Audio-reactive dot wave', { exact: true }).waitFor();
@@ -281,6 +303,13 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     const directAt = await audio.evaluate(media => media.currentTime);
     await page.waitForFunction(at => document.querySelector('[data-ui="tsugi-audio-engine"]').currentTime > at + .2, directAt);
     if (screenshotDir) await page.screenshot({ path: join(screenshotDir, '09-eclipse-direct-fallback.png') });
+    await minimise();
+    await listenNav.click();
+    await listenDesk.locator('[data-signal="unavailable"]').waitFor();
+    assert.equal(await listenDesk.locator('[data-ui="listen-signal-value"]').textContent(),'—');
+    assert.equal(await audio.getAttribute('data-audio-request'),directRequest);
+    await music.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Search',exact:true}).click();
+    await expand();
 
     // The Windows fallback is level-only. Browser fixture responses exercise
     // the bridge and all three visual consumers, not a physical WASAPI device.
@@ -330,6 +359,14 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     assert.equal(await audio.getAttribute('data-audio-request'), directRequest, 'meter does not reload the actual stream');
     assert.equal(await audio.getAttribute('data-audio-mode'), 'direct');
     if (screenshotDir) await page.screenshot({ path: join(screenshotDir, '09-eclipse-direct-meter.png') });
+    await minimise();
+    await listenNav.click();
+    await listenDesk.locator('[data-signal="level"]').waitFor();
+    await listenDesk.getByText('Measured level history · no frequency data',{exact:true}).waitFor();
+    assert.equal(await audio.getAttribute('data-audio-request'),directRequest);
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-listen-level-history.png'),animations:'disabled'});
+    await music.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Search',exact:true}).click();
+    await expand();
     await expanded.getByRole('button', { name: 'Player settings', exact: true }).click();
     await playerSettings.getByRole('checkbox', { name: 'Reactive seek bar', exact: true }).uncheck();
     await playerSettings.getByRole('combobox', { name: 'Listening mascot' }).selectOption('off');

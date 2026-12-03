@@ -31,6 +31,8 @@ import { supportsSoundCloudMusic } from '@/lib/hosts/shell/soundcloud-music';
 import { publicSoundCloudId } from '@/lib/music/soundcloud';
 import { appBridge, type ShellMessage } from '@/lib/hosts/shell/bridge';
 import { MusicPlayer, type RepeatMode } from './player';
+import { ListeningDesk } from './listening-desk';
+import { useMotionAllowed } from './player-visuals';
 import { useBrowserAudioMeter } from './use-browser-audio-meter';
 import { MusicArtwork, PlayingArtwork } from './music-artwork';
 import { artworkAccentVariables } from '@/lib/music/artwork-accent';
@@ -116,9 +118,9 @@ export function MusicPage({
   const [selectedCollection, setSelectedCollection] = React.useState<EclipseCatalogItem | null>(null);
   const [collectionMetadata, setCollectionMetadata] = React.useState(false);
   const discoveryPlaybackIntent = React.useRef<number | null>(null);
-  const [tab, setTabState] = React.useState<'discover' | 'search' | 'library'>('discover');
+  const [tab, setTabState] = React.useState<'discover' | 'listen' | 'search' | 'library'>('discover');
   const collectionOpener = React.useRef<HTMLElement | null>(null);
-  const setTab = React.useCallback((next: 'discover' | 'search' | 'library') => {
+  const setTab = React.useCallback((next: 'discover' | 'listen' | 'search' | 'library') => {
     discoveryPlaybackIntent.current = null;
     setCollectionMetadata(false);
     setSelectedCollection(null);
@@ -226,13 +228,16 @@ export function MusicPage({
   const browserMeterSupported = appBridge()?.platform === 'windows' && !!appBridge()?.browserAudioMeter;
   const browserFallback = bypassBrowserGraph(browserPlayback?.mode);
   const readerMotionWanted = readerDemand && reading && !visible && playbackAllowed && !!playing && !paused && !resolving && !playError && (!browserFallback || browserMeterSupported);
-  const matrixWanted = playerMatrixWanted || readerMotionWanted;
+  const [expanded, setExpanded] = React.useState(false);
+  const listenVisible = visible && playbackAllowed && !expanded && !settingsOpen && !selectedCollection && tab === 'listen';
+  const listenMotion = useMotionAllowed();
+  const listenMotionWanted = listenVisible && listenMotion && !!playing && !paused && !resolving && !playError && (!browserFallback || browserMeterSupported);
+  const matrixWanted = playerMatrixWanted || readerMotionWanted || listenMotionWanted;
   const browserMeter = useBrowserAudioMeter(browserFallback && browserMeterSupported && !!browserPlayback?.ready && !!playing &&
     playbackAllowed && !paused && !resolving && !playError && matrixWanted,
     JSON.stringify([browserPlayback?.request, browserPlayback?.mode]));
   const [nativeMeterAvailable, setNativeMeterAvailable] = React.useState(false);
   const nativeMeter = React.useRef<{ level: number; at: number } | null>(null);
-  const [expanded, setExpanded] = React.useState(false);
   const musicRoot = React.useRef<HTMLElement>(null);
   const collectionBack = React.useRef<(() => void) | null>(null);
   const artworkAppearance = useMusicArtworkAccent(musicRoot, visible && playbackAllowed, playing?.artworkURL, expanded);
@@ -251,7 +256,7 @@ export function MusicPage({
   const autoMix = canAutoMix && autoMixSource===playingSource?.id;
   const prefetchRadio=autoMix&&!shuffle&&repeat==='off'&&queueIndex===queue.length-1;
   const suggestions = useMusicSuggestions(suggestionSource,suggestionSeed,playbackAllowed&&!resolving&&!playError&&
-    ((visible&&(tab==='discover'||eclipsePlaying))||prefetchRadio), playbackRequest.current, eclipsePlaying&&autoMix);
+    ((visible&&(tab==='discover'||tab==='listen'||eclipsePlaying))||prefetchRadio), playbackRequest.current, eclipsePlaying&&autoMix);
   const automixControl = playing&&playingSource&&canAutoMix ? {
     enabled:autoMix, addon:eclipsePlaying, relatedMetadata:eclipsePlaying&&supportsYouTubeMusic(), suspended:shuffle||repeat!=='off',
     onChange:(enabled:boolean)=>setAutoMixSource(enabled?playingSource.id:null),
@@ -1456,6 +1461,7 @@ export function MusicPage({
           <span className="tsugi-rail-label"><Trans>Music</Trans></span>
           <button type="button" aria-current={tab === 'discover' ? 'page' : undefined}
             title={t`Discover`} onClick={() => setTab('discover')}><BrushCompass /><Trans>Discover</Trans></button>
+          <button type="button" aria-current={tab === 'listen' ? 'page' : undefined} title={t`Listen`} onClick={() => setTab('listen')}><BiDisc /><Trans>Listen</Trans></button>
           <button type="button" aria-current={tab === 'library' && libraryView === 'overview' ? 'page' : undefined}
             title={t`Library`} onClick={() => { setLibraryView('overview'); setTab('library'); }}><BrushMusicLibrary /><Trans>Library</Trans></button>
           <div className="oto-rail-collection-links" hidden={!!selectedCollection}>
@@ -1503,14 +1509,14 @@ export function MusicPage({
           <nav aria-label={t`Music location`} className="oto-breadcrumb">
             <button type="button" onClick={() => setTab('discover')}><Trans>Your space</Trans></button>
             <BrushRight aria-hidden />
-            <span>{tab === 'discover' ? t`Discover` : tab === 'search' ? t`Search` : t`Library`}</span>
+            <span>{tab === 'discover' ? t`Discover` : tab === 'listen' ? t`Listen` : tab === 'search' ? t`Search` : t`Library`}</span>
           </nav>
           <button type="button" className="oto-search-shortcut" aria-label={t`Search music`} onClick={() => setTab('search')}>
             <BiSearch aria-hidden /><span><Trans>Find your next sound</Trans></span>
           </button>
         </header>
         {tab !== 'library' && <div className="tsugi-music-section-header">
-          <h1 id="music-workspace-heading">{tab === 'search' ? <Trans>Search music</Trans> : <Trans>Discover</Trans>}</h1>
+          <h1 id="music-workspace-heading">{tab === 'search' ? <Trans>Search music</Trans> : tab === 'listen' ? <Trans>Listen</Trans> : <Trans>Discover</Trans>}</h1>
           <p className="oto-page-note"><span aria-hidden="true" lang="ja"><Trans>今夜の音</Trans></span><Trans>Your night, your frequency</Trans></p>
         </div>}
 
@@ -1526,6 +1532,16 @@ export function MusicPage({
           }}
           onConfigure={() => setSettingsOpen(true)} onLibrary={() => setTab('library')} onSearch={() => setTab('search')}
           recommendations={suggestionSource&&suggestionSeed&&suggestions&&<MusicRecommendations source={suggestionSource} seed={suggestionSeed} state={suggestions} automix={automixControl} onPlay={playCollection} onQueue={queueMusic}/>}/>}
+
+        {tab === 'listen' && <ListeningDesk track={playing} sourceName={playingSourceId===LOCAL_SOURCE?t`Local audio`:playingSource?.manifest.name??''}
+          identity={JSON.stringify([playingSourceId,playing?.id,playbackRequest.current,browserPlayback?.request,browserPlayback?.mode])}
+          active={listenVisible} motion={listenMotion} paused={paused} loading={resolving} error={playError}
+          analyser={eqGraph.current?.element===audioRef.current?matrixAnalyser:null}
+          meter={nativeMusicSourceId(playingSourceId)?nativeMeter:browserFallback&&browserMeterSupported?browserMeter.meter:undefined}
+          unavailable={browserFallback&&(!browserMeterSupported||browserMeter.unavailable)}
+          queue={queue} index={queueIndex} automix={automixControl}
+          onToggle={toggle} onExpand={()=>setExpanded(true)} onBrowse={()=>setTab('discover')} onLibrary={()=>setTab('library')} onQueue={playQueueAt}
+          recommendations={suggestionSource&&suggestionSeed&&suggestions&&<MusicRecommendations source={suggestionSource} seed={suggestionSeed} state={suggestions} onPlay={playCollection} onQueue={queueMusic}/>}/>}
 
         {tab === 'library' && (
           <>
