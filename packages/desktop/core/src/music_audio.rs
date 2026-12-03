@@ -870,7 +870,8 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                     };
                     match transfer {
                         Ok(transfer) => {
-                            log::info!("native music: transport started in {} ms from native load", started.elapsed().as_millis());
+                            log::info!("native music: transport started in {} ms from native load ({})",
+                                started.elapsed().as_millis(), transfer.backend_name());
                             // The subprocess is already running. Initialization is
                             // not a second media request and registers no callbacks.
                             let prepared_decoder = if crate::music_resolver::is_target(&url) {

@@ -1,0 +1,247 @@
+name: S27 Windows Playback Evaluation
+
+on:
+  push:
+    branches: [research/s27-native-music-transport]
+    paths:
+      - '.github/workflows/tsugi-s27-playback-evaluation.yml'
+      - 'packages/desktop/scripts/prepare-s27-playback.ps1'
+      - 'packages/desktop/core/src/music_resolver.rs'
+      - 'packages/desktop/core/src/music_audio.rs'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tsugi-s27-playback-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    if: github.ref == 'refs/heads/research/s27-native-music-transport' && contains(github.event.head_commit.message, '[s27 playback test]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - run: pnpm -F @aiostreams/web typecheck
+      - run: pnpm -F @aiostreams/web lint
+      - name: Music unit regression tests
+        run: pnpm exec vitest run packages/web/tests/eclipse.test.ts packages/web/tests/music-connections.test.ts packages/web/tests/player-template.test.ts packages/web/tests/player-layout.test.ts packages/web/tests/music-feature-pack.test.ts packages/web/tests/music-lyrics.test.ts packages/web/tests/music-history.test.ts packages/web/tests/eclipse-appearance.test.ts packages/web/tests/music-library.test.ts packages/web/tests/audio-profiles.test.ts packages/web/tests/music-reactivity.test.ts packages/web/tests/youtube-session.test.ts
+      - name: Verify pinned ebook engine preparation
+        run: pnpm -F @aiostreams/web prepare:ebooks
+      - name: Build standalone web
+        run: pnpm -F @aiostreams/web build:standalone
+      - uses: actions/upload-artifact@v7
+        with:
+          name: s27-playback-web
+          path: packages/web/dist-standalone/
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 7
+
+  windows:
+    needs: web
+    if: github.ref == 'refs/heads/research/s27-native-music-transport' && contains(github.event.head_commit.message, '[s27 playback test]')
+    permissions:
+      contents: read
+      actions: read
+    runs-on: windows-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify pinned portable base compatibility
+        run: |
+          $base = 'ba5cc360cc138f5cebe25ec3ec555242dca03589'
+          git merge-base --is-ancestor $base HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Evaluation source does not descend from the verified portable base.' }
+          $allowed = @(
+            '^\.github/workflows/tsugi-(music-library-evaluation|native-music-evaluation|resident-music-evaluation|unified-windows|s27-playback-evaluation)\.yml$',
+            '^(HANDOFF|PROGRESS|ROADMAP)\.md$',
+            '^packages/desktop/core/Cargo\.toml$',
+            '^packages/desktop/core/src/(music_(audio|native_evaluation|resident|resident_pipe_evaluation|resolver)\.rs|player\.rs)$',
+            '^packages/desktop/scripts/(evaluate-resident-music(-pipe)?\.py|resident-music-worker\.py|resident-runtime-win-x64\.txt|stage-resident-music-runtime\.py|prepare-s27-playback\.ps1)$',
+            '^packages/web/src/(app/music|lib/music)/[^/]+\.(tsx?|css)$',
+            '^packages/web/tests/[^/]+\.(mjs|ts)$'
+          )
+          $paths = @(git diff --name-only $base HEAD)
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to compare exact source revisions.' }
+          foreach ($path in $paths) {
+            if (-not ($allowed | Where-Object { $path -cmatch $_ })) { throw "Pinned base invalidated by changed input: $path" }
+          }
+          Write-Host 'PASS: only rebuilt native/web source, tests, research tooling and documentation differ.'
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Fetch pinned libmpv for x64
+        run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Native core regression tests
+        working-directory: packages/desktop
+        run: cargo test --locked -p aiostreams-desktop-core --lib
+      - name: Build opt-in Windows desktop application
+        working-directory: packages/desktop
+        run: cargo build --locked --release --features aiostreams-desktop-core/resident-music-experiment
+      - name: Retrieve exact previously verified portable base
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: '15631193337'
+          run-id: '46920300823'
+          github-token: ${{ github.token }}
+          path: base-package
+      - uses: actions/download-artifact@v5
+        with:
+          name: s27-playback-web
+          path: web-stage
+      - name: Assemble isolated evaluation copy
+        run: |
+          $base = (Resolve-Path 'base-package/Tsugi-windows-x64-test.zip').Path
+          if ((Get-FileHash -LiteralPath $base -Algorithm SHA256).Hash -cne 'E9C2012BCD1096D8ED7DA41798E39144217512B44AE6E49EAFD6B162DFE763DA') { throw 'Portable base checksum mismatch.' }
+          $stage = Join-Path $PWD 'stage'
+          if (Test-Path -LiteralPath $stage) { throw 'Unexpected existing stage.' }
+          [IO.Compression.ZipFile]::ExtractToDirectory($base, $stage)
+          $identity = Get-Content -LiteralPath 'stage/BUILD-INFO.json' -Raw | ConvertFrom-Json
+          if ($identity.commit -cne 'ba5cc360cc138f5cebe25ec3ec555242dca03589' -or $identity.run_id -cne '46920300823' -or $identity.ref -cne 'refs/heads/feature/tsugi-read-runtime' -or $identity.architecture -cne 'windows-x64' -or $identity.package_format -ne 1) { throw 'Unexpected portable base identity.' }
+          if (-not (Test-Path -LiteralPath 'stage/.portable' -PathType Leaf) -or (Test-Path -LiteralPath 'stage/data') -or (Test-Path -LiteralPath 'stage/current/resident-music-runtime')) { throw 'Base is not a clean portable.' }
+          Copy-Item -LiteralPath 'packages/desktop/target/release/aiostreams-desktop.exe' -Destination 'stage/current/Tsugi.exe' -Force
+          if ((Get-FileHash -LiteralPath 'stage/current/Tsugi.exe').Hash -cne (Get-FileHash -LiteralPath 'packages/desktop/target/release/aiostreams-desktop.exe').Hash) { throw 'Executable copy mismatch.' }
+          Remove-Item -LiteralPath 'stage/current/web' -Recurse -Force
+          Copy-Item -LiteralPath 'web-stage' -Destination 'stage/current/web' -Recurse -Force
+          if (-not (Test-Path -LiteralPath 'stage/current/web/index.html' -PathType Leaf)) { throw 'New web entry missing.' }
+          $web = (Resolve-Path 'web-stage').Path
+          $files = @(Get-ChildItem -LiteralPath $web -File -Recurse -Force)
+          if ($files.Count -ne @(Get-ChildItem -LiteralPath 'stage/current/web' -File -Recurse -Force).Count) { throw 'New web inventory mismatch.' }
+          foreach ($file in $files) {
+            $relative = [IO.Path]::GetRelativePath($web, $file.FullName)
+            if ((Get-FileHash -LiteralPath (Join-Path 'stage/current/web' $relative)).Hash -cne (Get-FileHash -LiteralPath $file.FullName).Hash) { throw "Web copy mismatch: $relative" }
+          }
+          ./packages/desktop/scripts/verify-music-tools.ps1 -Directory stage/current/music-tools
+          $toolDir = New-Item -ItemType Directory -Path 'stage/s27-tools'
+          foreach ($name in @('prepare-s27-playback.ps1','stage-resident-music-runtime.py','resident-runtime-win-x64.txt','resident-music-worker.py')) {
+            Copy-Item -LiteralPath (Join-Path 'packages/desktop/scripts' $name) -Destination $toolDir.FullName
+          }
+          $build = [ordered]@{
+            repository = $env:GITHUB_REPOSITORY
+            commit = $env:GITHUB_SHA
+            run_id = $env:GITHUB_RUN_ID
+            run_attempt = $env:GITHUB_RUN_ATTEMPT
+            ref = $env:GITHUB_REF
+            package_format = 1
+            architecture = 'windows-x64'
+            evaluation = 's27-resident-music'
+            base_commit = 'ba5cc360cc138f5cebe25ec3ec555242dca03589'
+            base_run_id = '46920300823'
+            base_artifact_id = '15631193337'
+          }
+          if ((git rev-parse HEAD).Trim() -cne $build.commit) { throw 'Source identity mismatch.' }
+          $build | ConvertTo-Json | Set-Content -LiteralPath 'stage/BUILD-INFO.json' -Encoding utf8
+      - name: Verify official build interpreter and record its digest
+        run: |
+          $package = Join-Path $env:RUNNER_TEMP 'python.3.14.10.nupkg'
+          Invoke-WebRequest -UseBasicParsing -TimeoutSec 120 -Uri 'https://api.nuget.org/v3-flatcontainer/python/3.14.10/python.3.14.10.nupkg' -OutFile $package
+          dotnet nuget verify $package --all
+          if ($LASTEXITCODE -ne 0) { throw 'Official build interpreter signature verification failed.' }
+          [ordered]@{
+            version = '3.14.10'
+            sha256 = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash.ToLowerInvariant()
+            commit = $env:GITHUB_SHA
+          } | ConvertTo-Json | Set-Content -LiteralPath 'stage/s27-tools/S27-BOOTSTRAP.json' -Encoding utf8
+          Remove-Item -LiteralPath $package -Force
+      - name: Exercise the exact on-device preparation flow
+        run: |
+          & ./stage/s27-tools/prepare-s27-playback.ps1 -PrepareOnly
+          $runtime = (Resolve-Path 'stage/current/resident-music-runtime').Path
+          "TSUGI_RESIDENT_EVALUATION_PYTHON=$(Join-Path $runtime 'python.exe')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "TSUGI_RESIDENT_EVALUATION_DENO=$((Resolve-Path 'stage/current/music-tools/deno.exe').Path)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Verify resident adapter with actual prepared runtime
+        working-directory: packages/desktop
+        run: cargo test --locked -p aiostreams-desktop-core --lib --features resident-music-experiment music_resolver::resident::tests -- --include-ignored --nocapture --test-threads=1
+      - name: Verify runtime after tests and exclude it from the archive
+        run: |
+          & $env:TSUGI_RESIDENT_EVALUATION_PYTHON -I -B packages/desktop/scripts/stage-resident-music-runtime.py --verify (Split-Path -Parent $env:TSUGI_RESIDENT_EVALUATION_PYTHON)
+          if ($LASTEXITCODE -ne 0) { throw 'Private runtime changed during evaluation.' }
+          # Only remove the runtime staged by this CI job in the fresh portable copy.
+          Remove-Item -LiteralPath 'stage/current/resident-music-runtime' -Recurse -Force
+          if (Test-Path -LiteralPath 'stage/current/resident-music-runtime') { throw 'Runtime must be fetched directly by the tester.' }
+      - name: Verify the new executable can see retained native tools
+        run: |
+          foreach ($arg in @('--check-media-tools','--check-vault-engine')) {
+            $proc = Start-Process -FilePath (Resolve-Path 'stage/current/Tsugi.exe').Path -ArgumentList $arg -PassThru -Wait
+            if ($proc.ExitCode -ne 0) { throw "Native tool probe failed: $arg" }
+          }
+      - name: Assemble evaluation-only portable
+        run: |
+          @'
+          S27 anonymous YouTube playback evaluation - NOT a stable release or installer.
+          Extract to a new folder. Keep the .portable marker and do not copy existing data.
+          Run s27-tools/prepare-s27-playback.ps1 once with PowerShell; it verifies and
+          downloads the pinned upstream private runtime, then opens Tsugi. There is no
+          system Python installation or mandatory provider login. Subsequent starts use
+          current/Tsugi.exe. Close the evaluation app before starting another copy.
+          Play ordinary permitted YouTube tracks, including one previously unplayed track
+          and sequential tracks. The local native logs record the selected backend and
+          first advancing audio position; this is not physical speaker-output latency.
+          Provider refusals remain terminal. No credentials or media URLs are added to logs.
+          This archive reuses the previously validated base dependencies with the new
+          executable and complete rebuilt standalone web assets. Do not publish it.
+          '@ | Set-Content -LiteralPath 'stage/README-TEST.txt' -Encoding utf8
+          $zip = [IO.Path]::GetFullPath('Tsugi-S27-Windows-x64-evaluation.zip')
+          [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path 'stage').Path, $zip, [IO.Compression.CompressionLevel]::Optimal, $false)
+          $archive = [IO.Compression.ZipFile]::OpenRead($zip)
+          try {
+            $names = @($archive.Entries | ForEach-Object FullName)
+            foreach ($name in @('.portable','BUILD-INFO.json','README-TEST.txt','current/Tsugi.exe','current/web/index.html','current/music-tools/deno.exe','s27-tools/prepare-s27-playback.ps1','s27-tools/S27-BOOTSTRAP.json','s27-tools/stage-resident-music-runtime.py','s27-tools/resident-runtime-win-x64.txt','s27-tools/resident-music-worker.py')) {
+              if (@($names | Where-Object { $_ -ceq $name }).Count -ne 1) { throw "Evaluation ZIP missing unique entry: $name" }
+            }
+            if ($names -like 'current/resident-music-runtime/*' -or $names -like 'data/*') { throw 'Runtime or personal data must not be bundled.' }
+          } finally { $archive.Dispose() }
+          Write-Host "S27 EVALUATION ZIP SHA256=$((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash)"
+      - uses: actions/upload-artifact@v7
+        id: upload-evaluation
+        with:
+          name: Tsugi-S27-Windows-x64-evaluation
+          path: Tsugi-S27-Windows-x64-evaluation.zip
+          if-no-files-found: error
+          retention-days: 7
+      - name: Download exact evaluation artifact
+        id: download-evaluation
+        uses: actions/download-artifact@v5
+        continue-on-error: true
+        with:
+          artifact-ids: ${{ steps.upload-evaluation.outputs.artifact-id }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+          path: roundtrip
+      - name: Allow artifact propagation before one retry
+        if: steps.download-evaluation.outcome == 'failure'
+        run: |
+          if (Test-Path -LiteralPath 'roundtrip') { Remove-Item -LiteralPath 'roundtrip' -Recurse -Force }
+          Start-Sleep -Seconds 30
+      - name: Retry exact evaluation artifact download
+        if: steps.download-evaluation.outcome == 'failure'
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: ${{ steps.upload-evaluation.outputs.artifact-id }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+          path: roundtrip
+      - name: Verify downloadable evaluation bytes
+        run: |
+          $original = (Get-FileHash -LiteralPath 'Tsugi-S27-Windows-x64-evaluation.zip' -Algorithm SHA256).Hash
+          $downloaded = (Get-FileHash -LiteralPath 'roundtrip/Tsugi-S27-Windows-x64-evaluation.zip' -Algorithm SHA256).Hash
+          if ($original -cne $downloaded) { throw 'Downloaded evaluation archive differs from the assembled ZIP.' }
+          Write-Host "PASS: exact S27 downloadable archive SHA256=$downloaded"

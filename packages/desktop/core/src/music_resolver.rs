@@ -445,6 +445,14 @@ impl PlaybackTransport {
 }
 
 impl PlaybackTransfer {
+    pub(crate) fn backend_name(&self) -> &'static str {
+        match &self.0 {
+            PlaybackBackend::Legacy(_) => "legacy",
+            #[cfg(all(windows, feature = "resident-music-experiment"))]
+            PlaybackBackend::Resident(_) => "resident",
+        }
+    }
+
     pub(crate) fn progressive_audio(&self) -> Option<Arc<ProgressiveAudio>> {
         match &self.0 {
             PlaybackBackend::Legacy(transfer) => transfer.progressive_audio(),
