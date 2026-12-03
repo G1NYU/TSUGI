@@ -12,7 +12,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const CAPACITY: usize = 16;
 const TTL: Duration = Duration::from_secs(900);
-const RESOLVE_BUDGET: Duration = Duration::from_millis(1200);
+const STARTUP_BUDGET: Duration = Duration::from_millis(1200);
+const STARTUP_EXPIRED: &str = "Direct media did not become ready in time.";
 const MAX_FLIGHTS: usize = 2;
 const CANCELLED: &str = "Direct media transfer stopped.";
 const INVALID: &str = "Direct media response is invalid.";
@@ -278,7 +279,7 @@ pub(super) struct Pool {
 impl Pool {
     pub(super) fn new(revision: u64) -> Self {
         Self { cache: Arc::new(Mutex::new(Cache::new(revision))),
-            resolver: agent(RESOLVE_BUDGET), media: agent(Duration::from_secs(120)),
+            resolver: agent(STARTUP_BUDGET), media: agent(Duration::from_secs(120)),
             active: Arc::new(AtomicUsize::new(0)) }
     }
     pub(super) fn tick(&mut self, revision: u64) {
@@ -287,7 +288,7 @@ impl Pool {
     }
     pub(super) fn reset(&mut self, revision: u64) {
         if let Ok(mut cache) = self.cache.lock() { cache.reset(revision); }
-        self.resolver = agent(RESOLVE_BUDGET);
+        self.resolver = agent(STARTUP_BUDGET);
         self.media = agent(Duration::from_secs(120));
     }
     pub(super) fn start(&mut self, target: &str, revision: u64) -> Option<Result<Flight, &'static str>> {
@@ -304,6 +305,7 @@ impl Pool {
         };
         self.active.fetch_update(Ordering::AcqRel, Ordering::Acquire,
             |n| (n < MAX_FLIGHTS).then_some(n + 1)).ok()?;
+        let deadline = Instant::now() + STARTUP_BUDGET;
         let permit = Permit(self.active.clone());
         let cache = self.cache.clone();
         let resolver = self.resolver.clone();
@@ -321,6 +323,9 @@ impl Pool {
                 if super::session_revision() != revision
                     || !cache.lock().is_ok_and(|c| c.current(revision, generation))
                 { return Err(Failure::Terminal(SESSION_CHANGED)); }
+                if Instant::now() >= deadline && !output.ready() {
+                    return Err(Failure::Terminal(STARTUP_EXPIRED));
+                }
                 Ok(())
             };
             let mut selected = None;
@@ -365,7 +370,7 @@ impl Pool {
             result
         });
         Some(worker.map(|worker| Flight { target: target.to_owned(), revision,
-            audio, received, cancelled, worker: Some(worker) })
+            audio, received, cancelled, deadline, worker: Some(worker) })
             .map_err(|_| "Could not start direct media transfer."))
     }
 }
@@ -376,6 +381,7 @@ pub(super) struct Flight {
     audio: Arc<ProgressiveAudio>,
     received: Arc<AtomicU64>,
     cancelled: Arc<AtomicBool>,
+    deadline: Instant,
     worker: Option<JoinHandle<Outcome>>,
 }
 impl Flight {
@@ -388,7 +394,16 @@ impl Flight {
             return Err(Failure::Terminal(SESSION_CHANGED));
         }
         let Some(worker) = &self.worker else { return Ok(Some(())); };
-        if !worker.is_finished() { return Ok(None); }
+        if !worker.is_finished() {
+            // A synchronous media read can outlive startup. Wake spool readers
+            // now and let the worker release its own permit when it returns.
+            if Instant::now() >= self.deadline && !self.audio.ready() {
+                self.cancelled.store(true, Ordering::Release);
+                self.audio.finish(Some(STARTUP_EXPIRED));
+                return Err(Failure::Terminal(STARTUP_EXPIRED));
+            }
+            return Ok(None);
+        }
         let result = self.worker.take().expect("checked worker").join()
             .map_err(|_| Failure::Terminal(FAILED))?;
         match result {
@@ -542,6 +557,37 @@ mod tests {
             &received, &|| Err(Failure::Terminal(SESSION_CHANGED))), Err(Failure::Terminal(SESSION_CHANGED)));
         assert_eq!(received.load(Ordering::Acquire), 0);
         assert!(!audio.ready());
+    }
+    #[test]
+    fn startup_deadline_covers_partial_buffers_but_allows_playable_transfers() {
+        for size in [0, 8, super::super::FIRST_AUDIO] {
+            let audio = ProgressiveAudio::new();
+            audio.append(&vec![0; size]).unwrap();
+            let (release, stalled) = std::sync::mpsc::channel();
+            let worker = thread::spawn(move || {
+                stalled.recv().unwrap();
+                Ok(())
+            });
+            let mut flight = Flight {
+                target: TRACK.into(), revision: super::super::session_revision(),
+                audio, received: Arc::new(AtomicU64::new(size as u64)),
+                cancelled: Arc::new(AtomicBool::new(false)), deadline: Instant::now(),
+                worker: Some(worker),
+            };
+            let result = flight.poll();
+            release.send(()).unwrap();
+            flight.worker.take().unwrap().join().unwrap().unwrap();
+            if size < super::super::FIRST_AUDIO {
+                assert_eq!(result, Err(Failure::Terminal(STARTUP_EXPIRED)));
+                assert!(flight.cancelled.load(Ordering::Acquire));
+                assert_eq!(flight.audio.failure(), Some(STARTUP_EXPIRED));
+                assert!(flight.audio.append(&[1]).is_err());
+            } else {
+                assert_eq!(result, Ok(None));
+                assert!(!flight.cancelled.load(Ordering::Acquire));
+                assert!(flight.audio.append(&[1]).is_ok());
+            }
+        }
     }
     #[test]
     fn firefox_and_other_sources_do_not_start_direct_workers() {

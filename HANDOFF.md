@@ -1,3 +1,9 @@
+## S27.7 startup deadline — 2026-12-03
+
+Windows [direct transport evaluation](https://github.com/G1NYU/TSUGI/actions/runs/47094497185) and [resident regression](https://github.com/G1NYU/TSUGI/actions/runs/47094496912) passed for 7b3f7d2. The experimental direct worker and audio actor now share a 1200 ms startup deadline through progressive-buffer readiness. The actor can close the spool on its next poll while a synchronous network read is blocked. A blocked worker retains its concurrency slot until the network call returns. An inconclusive stall ends the attempt. Existing compatible misses before any bytes still use the same-session fallback.
+
+The regression covers an empty spool, a header-only spool and a decoder-ready buffer. Next gate is permitted real Windows direct delivery with cold-start timings, seek and complete transfer before prefetch or packaging.
+
 ## S27.7a–d implementation checkpoint — 2026-12-03
 
 Research branch source adds `music_direct.rs`, the opt-in `direct-music-experiment` feature, the existing anonymous-context adapter, and native PlaybackTransport integration. The bounded 16-entry source cache is native-only, session/revision-scoped, uses expiry margins, and caches only after complete verified transfer. The producer uses a single continuous HTTPS response with exact media length and container validation, no remote range loop, and the same ProgressiveAudio instance type consumed by mpv. Cancellation and the two-worker limit keep the audio actor nonblocking. Compatible pre-media failures can start the existing legacy process only with its captured session revision. Explicit provider refusals and known managed/protected playback obligations terminate the attempt. Firefox mode stays on the existing isolated legacy path. No new dependency, UI, stable branch, release or installer changes.
