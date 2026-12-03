@@ -1539,7 +1539,7 @@ try {
   assert.equal(await music.locator('[data-ui="landscape-decoration"],[data-ui="landscape-artwork-controls"]').count(),0,'Music does not use anime decoration or its controls');
   assert.equal(await music.locator('.oto-feature .oto-feature-cover img').count(),1,'Music preserves the actual featured catalogue artwork');
   assert.equal(await music.getByRole('heading', { name: 'Discover', exact: true }).count(), 1);
-  const discoveryShelf=music.locator('.tsugi-catalog-lane').filter({ hasText: 'Fixture recommendations' });
+  const discoveryShelf=music.locator('.tsugi-catalog-lane').filter({ hasText: 'Fixture recommendations' }).filter({hasText:'Native fixture track'});
   await discoveryShelf.waitFor();
   await page.evaluate(()=>document.fonts.load('650 32px "Tsugi Sleeve"','Music discovery'));
   for(const heading of [music.getByRole('heading',{name:'Native fixture track',exact:true}),discoveryShelf.getByRole('heading',{name:'Fixture recommendations',exact:true})]){
@@ -1637,10 +1637,10 @@ try {
   await detail.waitFor({state:'detached'});
   const homeBefore=await metadataCount('home','');
   await music.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Discover',exact:true}).click();
-  await music.locator('.tsugi-catalog-lane').filter({hasText:'Fixture recommendations'}).waitFor();
+  await music.locator('.tsugi-catalog-lane').filter({hasText:'Fixture recommendations'}).filter({hasText:'Native fixture track'}).waitFor();
   assert.equal(await metadataCount('home',''),homeBefore,'Discover reopens without another home request');
   await music.getByRole('button',{name:'Refresh music',exact:true}).click();
-  await music.locator('.tsugi-catalog-lane').filter({hasText:'Fixture recommendations'}).waitFor();
+  await music.locator('.tsugi-catalog-lane').filter({hasText:'Fixture recommendations'}).filter({hasText:'Native fixture track'}).waitFor();
   assert.equal(await metadataCount('home',''),homeBefore+1,'explicit Discover refresh contacts provider once');
   await music.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Search',exact:true}).click();
   const searchBefore=await metadataCount('search','Native fixture track');
