@@ -1,3 +1,11 @@
+## Music Library and lyrics verification — 2026-12-03
+
+- M1 passed the [integrated browser job](https://github.com/G1NYU/TSUGI/actions/runs/46964541792). Local Chromium also verified import guidance, cancel, reopen and Spotify import through the Library dialog.
+- M2–M4 implemented in `157af63b1fe95717812f5468f0b6597e4cd4fd26`. A history entry containing a video thumbnail now resolves its own provider-linked album cover in the background. Ambiguous or absent album links retain the original artwork. The browser fixture verified the same cover in Library and the player and the original video ID in the native playback request.
+- Matched provider transcripts retain genuine LRC timestamps. Verified song timings follow the playback clock automatically. Unconfirmed video timings require “Follow available timestamps” or manual alignment. Browser tests cover highlight, seek, track change, pause/resume following and Studio offsets. An imported untagged WAV kept playing with the no-match lyric state.
+- The empty playlist section is compact and narrow Music navigation hides clipped section labels. Compared the annotated Library screenshot with standalone app renders at 2048×1124, 1440×900 and 390×844, using synthetic recording metadata. All six approved HTML comparisons passed, including Gallery, Junction and Nocturne.
+- Local web typecheck, lint, 571 tests and standalone production build passed. The focused artwork, audio and lyrics browser suites passed. The local app-wide run timed out at the Watch autoplay switch with the Chromium host locale `en-US@posix`. Opening the same Watch settings with en-GB exposed the expected switch. The branch workflow runs the full suite with its own browser.
+- Live Windows YouTube click-to-audio acceptance remains blocked by provider access. Windows packaging remains gated on that result.
 
 ## S27 native integration validation checkpoint
 
