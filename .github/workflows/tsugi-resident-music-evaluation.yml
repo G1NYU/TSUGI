@@ -100,3 +100,23 @@ jobs:
       - name: Verify private runtime unchanged after playback tests
         shell: pwsh
         run: python packages/desktop/scripts/stage-resident-music-runtime.py --verify (Split-Path -Parent $env:TSUGI_RESIDENT_EVALUATION_PYTHON)
+      - name: Exercise selected track through normal Windows native playback
+        if: contains(github.event.head_commit.message, '[s27-native-sample ')
+        working-directory: packages/desktop
+        shell: pwsh
+        env:
+          SAMPLE_REQUEST: ${{ github.event.head_commit.message }}
+        run: |
+          if ($env:SAMPLE_REQUEST -cnotmatch '\[s27-native-sample ([A-Za-z0-9_-]{11})\]') { throw 'Expected an exact recording ID.' }
+          $env:TSUGI_NATIVE_TEST_TRACK = $Matches[1]
+          $build = @(cargo test --locked -p aiostreams-desktop-core --lib --no-run --message-format=json)
+          if ($LASTEXITCODE -ne 0) { throw 'Test executable build failed.' }
+          $exe = @($build | ConvertFrom-Json | Where-Object { $_.reason -eq 'compiler-artifact' -and $_.profile.test -and $_.executable } | ForEach-Object { $_.executable })
+          if ($exe.Count -ne 1) { throw 'Expected exactly one native test executable.' }
+          $stage = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'native-cold-check')
+          New-Item -ItemType Junction -Path "$stage/music-tools" -Target (Split-Path -Parent $env:TSUGI_RESIDENT_EVALUATION_DENO) | Out-Null
+          Copy-Item -LiteralPath $exe[0] -Destination "$stage/normal-check.exe"
+          $name = 'music_audio::native_evaluation::selected_track_normal_cold_start'
+          $tests = @(& "$stage/normal-check.exe" --list)
+          if ($LASTEXITCODE -ne 0 -or $tests -notcontains "${name}: test") { throw 'Normal playback test missing.' }
+          & "$stage/normal-check.exe" --ignored --exact $name --nocapture --test-threads=1

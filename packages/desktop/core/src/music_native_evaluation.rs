@@ -523,5 +523,48 @@ fn native_decoder_starts_before_eof_then_seeks_into_complete_response() {
     assert_eq!(server.join().unwrap().requests.len(), 2);
 }
 
+// Exercise the same Load command as a manual click, with the normal Windows
+// transport and a new actor (empty replay/history/prefetch). No fallback comparisons.
+#[cfg(all(windows, target_arch = "x86_64",
+    not(any(feature = "direct-music-experiment", feature = "resident-music-experiment"))))]
+#[test]
+#[ignore = "requires a selected recording and the staged Windows music tools"]
+fn selected_track_normal_cold_start() {
+    use crate::bridge::Outbound;
+    use super::{Command, MusicAudio};
+
+    let id = std::env::var("TSUGI_NATIVE_TEST_TRACK").unwrap();
+    let url = crate::music_resolver::target(&id).unwrap();
+    let library = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../vendor/x86_64/libmpv-2.dll").canonicalize().unwrap();
+    let _vulkan = unsafe {
+        libloading::Library::new(library.with_file_name("vulkan").join("vulkan-1.dll"))
+    }.unwrap();
+    let (events, rx) = mpsc::channel();
+    let actor = MusicAudio::new(library, Arc::new(move |message| {
+        if let Outbound::MusicAudioState { status, position, error, .. } = message {
+            let _ = events.send((status, position, error));
+        }
+    })).unwrap();
+    let start = Instant::now();
+    assert!(actor.send(Command::Load {
+        request: "music-audio-1".into(), url, volume: 0.5,
+        fade_from: None, fade_epoch: 0,
+    }));
+    let deadline = start + Duration::from_secs(90);
+    loop {
+        let (status, position, error) = rx.recv_timeout(
+            deadline.saturating_duration_since(Instant::now())
+        ).expect("normal playback produced no advancing state before deadline");
+        assert_ne!(status, "error", "normal playback at {} ms: {}",
+            start.elapsed().as_millis(), error.as_deref().unwrap_or("unknown failure"));
+        if position > 0.0 {
+            println!("NORMAL COLD PLAYBACK: first advancing state at {} ms", start.elapsed().as_millis());
+            break;
+        }
+    }
+    assert!(actor.send(Command::Stop));
+}
+
 // Research-only; compiled inside the existing native evaluation test module.
 include!("music_resident_pipe_evaluation.rs");
