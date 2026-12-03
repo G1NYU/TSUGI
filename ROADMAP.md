@@ -1,3 +1,9 @@
+## S27.6 — resolver-first architecture pivot
+
+- S27.5 failed physical latency acceptance; stop optimizing the resident yt-dlp implementation as the primary route.
+- Actual reference source inspection supports separating direct source resolution from native delivery. Keep TSUGI's existing fast decoder, progressive spool, controls and approved UI. Current missing prerequisite is a reliable permitted direct media delivery path, not another native decoder rewrite. See latest HANDOFF for source references and previous HTTP 403 evidence.
+- Acceptance: normal provider access without bypassing restrictions; real unprepared playback, full-track and seek success, cancellation, terminal refusal, regression coverage, comparison on the same permitted track and machine. A provider-managed visible web player is an alternative requiring an explicit product tradeoff; not a native audio-only fix. No speculative candidate promotion.
+
 ## S27.5 — actual Windows acceptance, 2026-12-03
 
 - **FAILED — near-instant unprepared YouTube playback:** resident 7.688 s / 7.437 s, legacy 9.171 s. First observed media bytes: 7.486 s / 7.235 s / 8.968 s. Decoder advance: 202 / 201 / 202 ms. Resident selection proven on two requests, legacy on one; not a controlled same-track comparison. See the latest HANDOFF for full measurements and limits.
