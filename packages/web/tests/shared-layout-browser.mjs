@@ -406,6 +406,8 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     await collection.getByRole('textbox', { name: 'Find collection tracks', exact: true }).fill('Collection track 12');
     await rows.nth(1).waitFor({ state: 'detached' });
     assert.equal(await rows.count(), 1, 'Unframed Tracks search still filters its actual collection');
+    await collection.getByRole('button', { name: 'Save collection to library', exact: true }).click();
+    await collection.getByRole('button', { name: 'Saved to library', exact: true }).waitFor();
     await collection.getByRole('button', { name: 'Back to music', exact: true }).click();
     await rail.getByRole('button', { name: 'Library', exact: true }).click();
     const overview = music.locator('.tsugi-library-overview');

@@ -94,6 +94,10 @@ export async function verifyMusicArtworkBrowser({ browser, origin, installDeskto
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
     const music = page.locator('[data-page="music"]');
     await music.getByRole('navigation', { name: 'Music sections' }).getByRole('button', { name: 'Library', exact: true }).click();
+    const playlists = music.locator('.tsugi-library-overview section').filter({ has: page.getByRole('heading', { name: 'Playlists', exact: true }) });
+    await playlists.getByText('No playlists yet', { exact: true }).waitFor();
+    assert.equal(await playlists.locator('.tsugi-library-card-grid').count(), 0, 'empty playlist guidance reserves no artwork shelf');
+    await playlists.getByRole('button', { name: 'Create playlist', exact: true }).waitFor();
     const archived = music.locator('.tsugi-library-card').filter({ hasText: 'Archived video' });
     await archived.locator('img[src*="tsugi-art-archive"]').waitFor();
     for (const [width, height] of [[2048, 1124], [1440, 900], [390, 844]]) {
