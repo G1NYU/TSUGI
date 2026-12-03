@@ -56,7 +56,11 @@ fn run() -> Result<(), String> {
         .with_devtools(false)
         .with_on_page_load_handler(|event, url| {
             // Only synthetic fixture and the extension's own dashboard are used.
-            println!("CI fixture page load {event:?}: {}", url.split('?').next().unwrap_or(""));
+            let phase = match event {
+                wry::PageLoadEvent::Started => "started",
+                wry::PageLoadEvent::Finished => "finished",
+            };
+            println!("CI fixture page load {phase}: {}", url.split('?').next().unwrap_or(""));
         })
         .with_bounds(Rect { position: PhysicalPosition::new(24, 48).into(), size: PhysicalSize::new(800, 500).into() })
         .with_url(format!("{fixture}?baseline"))
