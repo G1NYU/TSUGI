@@ -595,7 +595,7 @@ mod tests {
     {
         use crate::{mpv::Kind, music_audio, music_stream};
         let exe = std::env::current_exe().unwrap();
-        let bundled = exe.parent().unwrap().join("decoder/libmpv-2.dll");
+        let bundled = exe.parent().unwrap().join("libmpv-2.dll");
         let library = if bundled.is_file() { bundled } else {
             std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("../vendor/x86_64/libmpv-2.dll").canonicalize().unwrap()

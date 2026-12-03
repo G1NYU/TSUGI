@@ -74,7 +74,7 @@ jobs:
           if ($exe.Count -ne 1) { throw 'Expected exactly one native test executable.' }
           $stage = New-Item -ItemType Directory -Path direct-check
           Copy-Item -LiteralPath $exe[0] -Destination "$stage/direct-check.exe"
-          Copy-Item -LiteralPath vendor/x86_64 -Destination "$stage/decoder" -Recurse
+          Get-ChildItem -LiteralPath vendor/x86_64 -Force | Copy-Item -Destination $stage.FullName -Recurse
           @(
             '@echo off'
             'cd /d "%~dp0"'
