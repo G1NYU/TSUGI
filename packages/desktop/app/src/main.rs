@@ -34,12 +34,6 @@ pub enum UserEvent {
     MusicFloating(bool),
     MusicFloatingState(aiostreams_desktop_core::bridge::MusicFloatingSnapshot),
     #[cfg(windows)]
-    MusicProvider(String, aiostreams_desktop_core::bridge::MusicProviderAction, Option<String>, Option<aiostreams_desktop_core::bridge::MusicProviderFrame>),
-    #[cfg(windows)]
-    MusicProviderFilterWake(String),
-    #[cfg(windows)]
-    MusicProviderReset,
-    #[cfg(windows)]
     MusicTaskbarState(Option<aiostreams_desktop_core::bridge::MusicTaskbarState>),
     #[cfg(windows)]
     MusicBrowserMeter(String),
@@ -826,7 +820,6 @@ pub fn handle(
             });
         }
         Inbound::MusicBrowserMeter { .. } => {}, // The bundled Windows WebView shell handles this narrow query.
-        Inbound::MusicProvider { .. } => {}, // Only the trusted bundled Windows shell opens provider views.
         Inbound::MusicAudioLoad {
             request,
             url,

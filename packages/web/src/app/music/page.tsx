@@ -169,12 +169,6 @@ export function MusicPage({
   const folderURL = React.useRef<string | null>(null);
   const playbackAllowedRef = React.useRef(playbackAllowed);
   playbackAllowedRef.current = playbackAllowed;
-  // Session-only opt-in. The isolated provider child view is a separate playback owner.
-  const providerSession = React.useRef<string | null>(null);
-  const providerOpened = React.useRef<string | null>(null);
-  const providerSurface = React.useRef<HTMLDivElement>(null);
-  const [providerMode, setProviderMode] = React.useState(false);
-  const [providerReady, setProviderReady] = React.useState(false);
   const LOCAL_SOURCE = LOCAL_QUEUE_SOURCE;
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [sourcePane, setSourcePane] = React.useState<'connected' | 'store'>('connected');
@@ -422,122 +416,8 @@ export function MusicPage({
     }
   }
 
-  function stopProviderMusic() {
-    const request = providerSession.current;
-    if (!request) return;
-    providerSession.current = null;
-    providerOpened.current = null;
-    appBridge()?.send({ type: 'music-provider', request, action: 'close' });
-    setProviderMode(false);
-    setProviderReady(false);
-  }
-
-  function openProviderMusic() {
-    const bridge = appBridge();
-    if (!visible || !playbackAllowedRef.current || !bridge?.musicProviderPlayback) return;
-    if (window.innerWidth < 1000 || window.innerHeight < 440) {
-      toast.error(t`Enlarge TSUGI to at least 1000 by 440 pixels to use the embedded player.`);
-      return;
-    }
-    if (providerSession.current) {
-      setSettingsOpen(false);
-      bridge.send({ type: 'music-provider', request: providerSession.current, action: 'focus' });
-      return;
-    }
-    // Invalidate every pending native/local/addon load before transferring ownership.
-    ++playbackRequest.current;
-    resumeOnPlay.current = null;
-    setRadioEnd(null);
-    stopNativeAudio();
-    clearBrowserAudio();
-    releaseFolderURL();
-    setPlaying(null);
-    setPlayingSourceId('');
-    setPaused(true);
-    setResolving(false);
-    setExpanded(false);
-    setPlayError('');
-    setEqError('');
-    setQuality('');
-    const request = 'provider-' + crypto.randomUUID();
-    providerSession.current = request;
-    providerOpened.current = null;
-    setProviderMode(true);
-    setProviderReady(false);
-    setSettingsOpen(false);
-  }
-
-  React.useLayoutEffect(() => {
-    if (!visible || !playbackAllowed || settingsOpen) stopProviderMusic();
-  }, [visible, playbackAllowed, settingsOpen]);
-
-  // Reserve the provider surface before opening the native child. Synchronize
-  // only actual rectangle changes, and close rather than obscure app dialogs
-  // or play from a hidden/off-screen browser surface.
-  React.useLayoutEffect(() => {
-    if (!providerMode || !visible || !playbackAllowed || settingsOpen) return;
-    const request = providerSession.current;
-    const bridge = appBridge();
-    const surface = providerSurface.current;
-    if (!request || !bridge?.musicProviderPlayback || !surface) return;
-    let last = '';
-    function sync() {
-      if (providerSession.current !== request || !surface || !bridge) return;
-      const rect = surface.getBoundingClientRect();
-      const points = [
-        [rect.left + 3, rect.top + 3], [rect.right - 3, rect.top + 3],
-        [rect.left + 3, rect.bottom - 3], [rect.right - 3, rect.bottom - 3],
-        [rect.left + rect.width / 2, rect.top + rect.height / 2],
-      ];
-      const modal = Array.from(document.querySelectorAll('[aria-modal="true"]'))
-        .some(node => node.getClientRects().length > 0);
-      if (document.hidden || modal || rect.left < 0 || rect.top < 0 ||
-          rect.right > window.innerWidth + 1 || rect.bottom > window.innerHeight + 1 ||
-          rect.width < 240 || rect.height < 240 ||
-          points.some(([x,y]) => !surface.contains(document.elementFromPoint(x,y)))) {
-        stopProviderMusic();
-        return;
-      }
-      const frame = { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
-      const key = JSON.stringify(frame);
-      if (key === last) return;
-      last = key;
-      const action = providerOpened.current === request ? 'layout' : 'open';
-      providerOpened.current = request;
-      bridge.send({ type: 'music-provider', request, action, frame });
-    }
-    sync();
-    const interval = window.setInterval(sync, 150);
-    window.addEventListener('resize', sync);
-    document.addEventListener('visibilitychange', sync);
-    return () => {
-      clearInterval(interval);
-      window.removeEventListener('resize', sync);
-      document.removeEventListener('visibilitychange', sync);
-    };
-  }, [providerMode, visible, playbackAllowed, settingsOpen]);
-
-  React.useEffect(() => {
-    if (!providerMode || providerReady) return;
-    const timer = window.setTimeout(() => {
-      stopProviderMusic();
-      toast.error(t`The AdGuard content filter did not initialize in time.`);
-    }, 45000);
-    return () => clearTimeout(timer);
-  }, [providerMode, providerReady]);
-
   React.useEffect(() => {
     const unsubscribe = appBridge()?.subscribe(message => {
-      if (message.type === 'music-provider-state' && message.request === providerSession.current) {
-        if (message.open) setProviderReady(true);
-        else {
-          providerSession.current = null;
-          providerOpened.current = null;
-          setProviderMode(false);
-          setProviderReady(false);
-          if (message.error) toast.error(message.error);
-        }
-      }
       if (message.type === 'music-audio-state') nativeEvent.current(message);
       if (message.type === 'music-audio-crossfade-ready') crossfadeReady.current(message);
       if (message.type === 'music-audio-meter' && nativeAudio.current?.request === message.request && Number.isFinite(message.level)) {
@@ -548,9 +428,6 @@ export function MusicPage({
     });
     return () => {
       stopNativeAudio();
-      const request = providerSession.current;
-      providerSession.current = null;
-      if (request) appBridge()?.send({ type: 'music-provider', request, action: 'close' });
       unsubscribe?.();
     };
   }, []);
@@ -878,18 +755,6 @@ export function MusicPage({
 
   async function play(track: EclipseTrack, at: number, source: MusicConnection, fromQueue = false, resumeAt = 0,
     fade?: { from: string; epoch: number }) {
-    if (providerSession.current && source.kind === 'youtube-music') {
-      if (!visible || !playbackAllowedRef.current) { stopProviderMusic(); return; }
-      if (!/^[\w-]{11}$/.test(track.id)) { toast.error(t`Invalid YouTube Music track.`); return; }
-      // Keep explicit selection metadata coherent, but never claim native playback.
-      if (!fromQueue) setQueue(queueTracks(source.id,tracks));
-      setQueueIndex(at);
-      setPosition(0);
-      setDuration(track.duration ?? 0);
-      appBridge()?.send({ type: 'music-provider', request: providerSession.current, action: 'select', videoId: track.id });
-      return;
-    }
-    stopProviderMusic();
     resumeOnPlay.current = null;
     const request = ++playbackRequest.current;
     if (searchAbort.current) { ++generation.current; cancelSearch(); }
@@ -1047,7 +912,6 @@ export function MusicPage({
       setLibraryError(t`This local file is no longer available. Reopen it from your device.`);
       return;
     }
-    stopProviderMusic();
     resumeOnPlay.current = null;
     const request = ++playbackRequest.current;
     stopNativeAudio();
@@ -1398,7 +1262,6 @@ export function MusicPage({
   }
 
   function switchSource(id: string) {
-    if (id !== YOUTUBE_MUSIC_ID) stopProviderMusic();
     cancelSearch();
     ++generation.current;
     setSelectedId(id);
@@ -1418,7 +1281,6 @@ export function MusicPage({
   function removeSource(id: string) {
     revokeCrossfade();
     if (id === YOUTUBE_MUSIC_ID) {
-      stopProviderMusic();
       clearYouTubeMusicMetadata();
       if (appBridge()?.platform === 'windows') void requestYouTubeMusic('cache', 'disable').catch(() => {});
     }
@@ -1609,7 +1471,7 @@ export function MusicPage({
       <button type="button" disabled={resolving} onClick={toggle} aria-label={paused ? t({ id: "Play", message: "Play" }) : t({ id: "Pause", message: "Pause" })} className="tsugi-transport-button" data-transport-action="toggle"><TransportGlyph action="toggle" paused={paused} /></button>
       <button type="button" disabled={resolving} onClick={() => next()} aria-label={t({ id: "Next track", message: "Next track" })} className="tsugi-transport-button" data-transport-action="next"><TransportGlyph action="next" /></button>
     </div>}
-    <main ref={musicRoot} data-page="music" data-provider-mode={providerMode || undefined} data-music-view={tab} data-music-artwork-accent={!expanded && !!artworkAppearance.accent || undefined} style={{ display: visible ? 'block' : 'none', ...artworkAccentVariables(expanded ? null : artworkAppearance.accent) }}
+    <main ref={musicRoot} data-page="music" data-music-view={tab} data-music-artwork-accent={!expanded && !!artworkAppearance.accent || undefined} style={{ display: visible ? 'block' : 'none', ...artworkAccentVariables(expanded ? null : artworkAppearance.accent) }}
       className="tsugi-music-root tsugi-oto min-h-screen px-6 pb-36 pt-14 sm:px-[3vw]">
       <TsugiRail area="music" utilities={<nav className="tsugi-rail-local" aria-label={t`Music tools`}><button ref={settingsTriggerRef} type="button" className="tsugi-music-source-trigger" title={t`Music sources`} onClick={() => setSettingsOpen(true)}><BiPlug aria-hidden /><Trans>Music sources</Trans></button></nav>}>{musicNavigation}</TsugiRail>
       {visible && playbackAllowed && !expanded && playing?.artworkURL && <div data-ui="music-workspace-backdrop" aria-hidden="true" className="oto-workspace-backdrop">
@@ -1754,17 +1616,6 @@ export function MusicPage({
 
       </div>
 
-      {providerMode && <section className="oto-provider-dock" aria-label={t`Embedded YouTube Music player`}>
-        <header className="oto-provider-header">
-          <div className="min-w-0">
-            <h2><Trans>YouTube Music</Trans></h2>
-            <p role="status">{providerReady ? <Trans>Content filter enabled</Trans> : <Trans>Initializing content filter…</Trans>}</p>
-          </div>
-          <button type="button" className="tsugi-library-action" onClick={stopProviderMusic}><Trans>Native player</Trans></button>
-        </header>
-        <div ref={providerSurface} data-ui="tsugi-provider-surface" className="oto-provider-surface" aria-label={t`Provider playback surface`} />
-      </section>}
-
       {settingsOpen && (
         <div className="tsugi-settings-backdrop tsugi-source-backdrop fixed inset-0 z-40 flex justify-end"
           onMouseDown={(event) => {
@@ -1799,16 +1650,7 @@ export function MusicPage({
                 </div>
                 {activeAddon && <p role="status" className="text-sm text-[--tsugi-muted]"><Trans>Connected to {connectedName}</Trans></p>}
               </section>
-              {appBridge()?.musicProviderPlayback && connections.some(source => source.id === YOUTUBE_MUSIC_ID) && <section aria-labelledby="youtube-playback-heading" className="tsugi-source-section">
-                <h3 id="youtube-playback-heading"><Trans>YouTube playback</Trans></h3>
-                <p className="text-sm text-[--tsugi-muted]"><Trans>The embedded player uses a separate browser profile with standalone AdGuard network filtering. No separate window opens. Playback uses the provider controls; ad-free behavior is not guaranteed. Native playback remains the default.</Trans></p>
-                <div className="flex flex-wrap items-center gap-3" role="group" aria-label={t`YouTube playback mode`}>
-                  <button type="button" className="tsugi-library-action" aria-pressed={!providerMode} onClick={stopProviderMusic}><Trans>Native player</Trans></button>
-                  <button type="button" className="tsugi-library-action" aria-pressed={providerMode} onClick={openProviderMusic}><Trans>Filtered embedded player (experimental)</Trans></button>
-                </div>
-                {providerMode && <p role="status" className="text-sm text-[--tsugi-muted]">{providerReady ? <Trans>Embedded player open.</Trans> : <Trans>Initializing content filter…</Trans>}</p>}
-              </section>}
-              {supportsYouTubeMusic() && appBridge()?.platform === 'windows' && !providerMode && <YouTubeSessionSettings
+              {supportsYouTubeMusic() && appBridge()?.platform === 'windows' && <YouTubeSessionSettings
                 trackId={playingSourceId === YOUTUBE_MUSIC_ID ? playing?.id : undefined}
                 onChanged={() => {
                   if (playingSourceId !== YOUTUBE_MUSIC_ID) return;
@@ -1873,8 +1715,8 @@ export function MusicPage({
           source={activeSource} selected={selectedCollection} playing={playing} playingSourceId={playingSourceId}
           visible={visible && !expanded && !settingsOpen} backRef={collectionBack} onClose={closeCollection} onPlay={playCollection} saving={collectionSaving} />
       )}
-      <MusicPlayer onBack={activeSource && selectedCollection ? () => collectionBack.current?.() : tab !== 'discover' ? () => setTab('discover') : undefined} dockAvailable={!settingsOpen && !providerMode} artworkAccent={artworkAppearance.accent} artworkAccentEnabled={artworkAppearance.enabled} onArtworkAccentEnabled={artworkAppearance.changeEnabled} p={{
-        visible: visible && playbackAllowed && !providerMode,
+      <MusicPlayer onBack={activeSource && selectedCollection ? () => collectionBack.current?.() : tab !== 'discover' ? () => setTab('discover') : undefined} dockAvailable={!settingsOpen} artworkAccent={artworkAppearance.accent} artworkAccentEnabled={artworkAppearance.enabled} onArtworkAccentEnabled={artworkAppearance.changeEnabled} p={{
+        visible: visible && playbackAllowed,
         playbackAllowed, playbackEpoch: playbackRequest.current,
         track: playing,
         sourceId: playingSourceId,

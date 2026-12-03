@@ -4,8 +4,6 @@ mod floating_music;
 #[cfg(windows)]
 mod taskbar_music;
 #[cfg(windows)]
-mod provider_music;
-#[cfg(windows)]
 mod browser_meter;
 
 use std::borrow::Cow;
@@ -421,7 +419,6 @@ pub fn run(app: App) {
                     #[cfg(windows)]
                     let message = match message {
                         message @ (bridge::Inbound::PlayerLoad { .. } | bridge::Inbound::PlayerStop { .. }) => {
-                            if matches!(&message, bridge::Inbound::PlayerLoad { .. }) { send(UserEvent::MusicProviderReset); }
                             *active_watch.borrow_mut()=None;
                             if let Some(worker)=&stremio{worker.invalidate_grant();}
                             message
@@ -439,7 +436,6 @@ pub fn run(app: App) {
                                     let (url,language)=grant.subtitle();
                                     p.add_subtitle_url(url,"Addon subtitle",language,None,&|_|false).map_err(|_|"request")?;
                                 }else{
-                                    send(UserEvent::MusicProviderReset);
                                     p.stop_music_audio();
                                     p.load(&grant.load(),&|_|false).map_err(|_|"request")?;
                                     *active_watch.borrow_mut()=Some(identity);
@@ -526,16 +522,6 @@ pub fn run(app: App) {
                     };
                     #[cfg(windows)]
                     let message = match message {
-                        bridge::Inbound::MusicProvider { request, action, video_id, frame } => {
-                            if backup_root.is_some() && provider_music::valid_command(&request, action, video_id.as_deref(), frame) {
-                                send(UserEvent::MusicProvider(request, action, video_id, frame));
-                            }
-                            return;
-                        }
-                        message @ bridge::Inbound::MusicAudioLoad { .. } => {
-                            send(UserEvent::MusicProviderReset);
-                            message
-                        }
                         bridge::Inbound::MusicBrowserMeter { request } => {
                             if backup_root.is_some() && browser_meter::valid_request(&request) {
                                 send(UserEvent::MusicBrowserMeter(request));
@@ -584,8 +570,6 @@ pub fn run(app: App) {
                     inbox.borrow_mut().page_loading();
                     let _ = proxy.send_event(UserEvent::Pip(Some(false)));
                     let _ = proxy.send_event(UserEvent::MusicFloating(false));
-                    #[cfg(windows)]
-                    let _ = proxy.send_event(UserEvent::MusicProviderReset);
                     #[cfg(windows)]
                     let _ = proxy.send_event(UserEvent::MusicTaskbarState(None));
                     // A new page never owns the video the last one started.
@@ -636,8 +620,6 @@ pub fn run(app: App) {
     #[cfg(windows)]
     let mut floating: Option<floating_music::FloatingMusic> = None;
     #[cfg(windows)]
-    let mut provider: Option<provider_music::ProviderMusic> = None;
-    #[cfg(windows)]
     let mut floating_generation = 0u64;
     #[cfg(windows)]
     let mut browser_meter: Option<browser_meter::BrowserMeter> = None;
@@ -683,54 +665,6 @@ pub fn run(app: App) {
                     }
                 }
             }
-            #[cfg(windows)]
-            Event::UserEvent(UserEvent::MusicProvider(request, action, video_id, frame)) => {
-                use bridge::MusicProviderAction::*;
-                let same = provider.as_ref().is_some_and(|view| view.request == request);
-                let scale = platform::page_scale(&webview).unwrap_or(window.scale_factor());
-                match action {
-                    Open if same => {
-                        if let Some(view) = &mut provider {
-                            if let Err(error) = view.layout(frame, window.inner_size(), scale) {
-                                provider_music::close(&mut provider, Some(error.into()), &emit);
-                            }
-                        }
-                    }
-                    Open => {
-                        provider_music::close(&mut provider, None, &emit);
-                        if let Some(p) = player.borrow().as_ref() { p.stop_music_audio(); }
-                        match provider_music::ProviderMusic::open(&window, request.clone(), frame, scale, proxy.clone()) {
-                            Ok(view) => provider = Some(view),
-                            Err(error) => emit(Outbound::MusicProviderState { request, open: false, error: Some(error.into()) }),
-                        }
-                    }
-                    Layout if same => {
-                        let result = provider.as_mut().expect("matching provider session").layout(frame, window.inner_size(), scale);
-                        if let Err(error) = result { provider_music::close(&mut provider, Some(error.into()), &emit); }
-                    }
-                    Select if same => {
-                        let result = provider.as_mut().expect("matching provider session").select(video_id.as_deref().unwrap_or_default());
-                        if let Err(error) = result { provider_music::close(&mut provider, Some(error.into()), &emit); }
-                    }
-                    Focus if same => {
-                        if let Some(view) = &provider { view.focus(); }
-                    }
-                    Close if same => provider_music::close(&mut provider, None, &emit),
-                    _ => {} // Late selections, layout and focus cannot reopen a closed view.
-                }
-            }
-            #[cfg(windows)]
-            Event::UserEvent(UserEvent::MusicProviderFilterWake(request)) => {
-                if let Some(view) = provider.as_mut().filter(|view| view.request == request) {
-                    match view.poll_filter() {
-                        Ok(true) => emit(Outbound::MusicProviderState { request, open: true, error: None }),
-                        Ok(false) => {}
-                        Err(error) => provider_music::close(&mut provider, Some(error), &emit),
-                    }
-                }
-            }
-            #[cfg(windows)]
-            Event::UserEvent(UserEvent::MusicProviderReset) => provider_music::close(&mut provider, None, &emit),
             #[cfg(windows)]
             Event::UserEvent(UserEvent::MusicFloating(on)) => {
                 if on {
@@ -793,13 +727,6 @@ pub fn run(app: App) {
             } => {
                 video.resize(size.width, size.height);
                 let _ = webview.set_bounds(page_bounds(size));
-                #[cfg(windows)]
-                if let Some(view) = &provider {
-                    let scale = platform::page_scale(&webview).unwrap_or(window.scale_factor());
-                    if window.is_minimized() || !view.fits(size, scale) {
-                        provider_music::close(&mut provider, None, &emit);
-                    }
-                }
                 let now = window.fullscreen().is_some();
                 if now != fullscreen {
                     fullscreen = now;
@@ -845,8 +772,6 @@ pub fn run(app: App) {
                 }
                 #[cfg(windows)]
                 floating.take();
-                #[cfg(windows)]
-                provider.take();
                 log::info!("closing");
                 match &pip {
                     Some(small) => small.record(&window, &mut placement),

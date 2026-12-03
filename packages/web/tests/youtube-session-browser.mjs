@@ -12,8 +12,6 @@ function installYouTubeSessionFixture() {
   const host = window.aiostreamsApp, listeners = new Set();
   host.nativeMusicCrossfade = true;
   host.musicFloating = true;
-  host.musicProviderPlayback = true;
-  fixture.providerMessages = [];
   fixture.floating = [];
   host.youtubeMusicPaging = true;
   const scopes = new Map();
@@ -32,13 +30,6 @@ function installYouTubeSessionFixture() {
     for(const listener of listeners)listener({type:'music-audio-state',request,status:'ended',position:180,duration:180,error:null});
   };
   host.send = message => {
-    if (message.type === 'music-provider') {
-      fixture.providerMessages.push(message);
-      if (message.action === 'open' || message.action === 'close') queueMicrotask(() => fixture.emit({
-        type: 'music-provider-state', request: message.request, open: message.action === 'open', error: null,
-      }));
-      return;
-    }
     if(message.type==='music-floating') { fixture.floating.push(message); queueMicrotask(()=>fixture.emit({type:'music-floating',value:message.value})); return; }
     if(message.type==='music-floating-state') { fixture.floating.push(message); return; }
     if (message.type==='music-audio-prefetch') { fixture.crossfadeMessages.push(message); return; }
@@ -191,34 +182,6 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
     console.log('PASS: typed YouTube filters request native categories, preserve exact top-result identity, and wrap on narrow screens.');
     await search.fill('fixture');await search.press('Enter');
     const seed=music.locator('[data-ui="music-track-row"]').filter({hasText:'Native fixture track'});
-    const providerMessages=()=>page.evaluate(()=>window.__youtubeSessionFixture.providerMessages);
-    const nativeBefore=await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length);
-    await open();
-    await settings.getByRole('button',{name:'Filtered embedded player (experimental)',exact:true}).click();
-    const providerDock=music.locator('.oto-provider-dock');
-    const providerSurface=providerDock.locator('[data-ui="tsugi-provider-surface"]');
-    await providerDock.getByText('Content filter enabled',{exact:true}).waitFor();
-    await providerSurface.waitFor();
-    assert.equal(await settings.count(),0,'the source sheet closes before the native child is opened');
-    const opens=(await providerMessages()).filter(m=>m.action==='open');
-    assert.equal(opens.length,1,'one embedded session opens');
-    const session=opens[0].request;
-    const rect=await providerSurface.boundingBox();
-    assert.deepEqual(opens[0].frame,{x:rect.x,y:rect.y,width:rect.width,height:rect.height});
-    assert.ok(rect.width>=240&&rect.height>=240&&rect.x+rect.width<=1441&&rect.y+rect.height<=1001,'the provider has a visible bounded rectangle');
-    await seed.click();
-    await page.waitForFunction(()=>window.__youtubeSessionFixture.providerMessages.some(m=>m.action==='select'&&m.videoId==='abcdefghijk'));
-    assert.equal((await providerMessages()).filter(m=>m.action==='select').at(-1).request,session);
-    assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length),nativeBefore,'browser selection does not start yt-dlp/native audio');
-    await page.setViewportSize({width:1500,height:1000});
-    await page.waitForFunction(()=>window.__youtubeSessionFixture.providerMessages.some(m=>m.action==='layout'));
-    assert.equal((await providerMessages()).filter(m=>m.action==='layout').at(-1).request,session);
-    if(screenshotDir) await page.screenshot({path:join(screenshotDir,'music-provider-embedded-fixture.png'),animations:'disabled'});
-    await providerDock.getByRole('button',{name:'Native player',exact:true}).click();
-    await providerDock.waitFor({state:'hidden'});
-    assert.equal((await providerMessages()).filter(m=>m.action==='close').at(-1).request,session);
-    await page.setViewportSize({width:1440,height:1000});
-    console.log('PASS: embedded provider routing reserves a bounded Music surface, reuses its session, and closes before returning to native playback.');
     await seed.click();
     const loads=()=>page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').map(m=>m.url));
     await page.waitForFunction(()=>window.__readerFixture.nativeMessages.some(m=>m.type==='music-audio-load'));

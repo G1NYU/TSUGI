@@ -37,7 +37,6 @@
     musicFloating: __PLATFORM__ === 'windows' && __BACKUP_STORE__,
     musicTaskbar: __PLATFORM__ === 'windows' && __BACKUP_STORE__,
     browserAudioMeter: __PLATFORM__ === 'windows' && __BACKUP_STORE__,
-    musicProviderPlayback: __PLATFORM__ === 'windows' && __BACKUP_STORE__,
     stremioAddons: __BACKUP_STORE__,
     simkl: __PLATFORM__ === 'windows' && __BACKUP_STORE__,
     tsugiReleaseCheck: __TSUGI_RELEASE_CHECK__,
