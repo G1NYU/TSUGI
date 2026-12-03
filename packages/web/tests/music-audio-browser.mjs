@@ -194,11 +194,26 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     await listenNav.click();
     await listenDesk.locator('[data-signal="spectrum"]').waitFor();
     await page.waitForFunction(()=>Number(document.querySelector('[data-ui="listen-signal-value"]')?.textContent)>0);
+    const assertListenAxis=async(expected)=>{
+      const labels=listenDesk.locator('.oto-listen-axis > span');
+      assert.deepEqual(await labels.allTextContents(),expected);
+      assert.ok(await labels.evaluateAll(nodes=>nodes.every((node,i)=>i===0||nodes[i-1].getBoundingClientRect().right<=node.getBoundingClientRect().left)),'LISTEN axis labels are separately positioned');
+    };
+    await assertListenAxis(['Bass','Midrange','Treble']);
+    const listenType=await listenDesk.locator('[data-ui="listen-signal-value"]').evaluate(async node=>{
+      await document.fonts.ready;
+      const style=getComputedStyle(node);
+      return {family:style.fontFamily,weight:style.fontWeight,loaded:document.fonts.check('750 48px "Tsugi Sleeve"')};
+    });
+    assert.ok(listenType.family.includes('Tsugi Sleeve')&&listenType.weight==='750'&&listenType.loaded,'LISTEN uses the bundled editorial face');
     assert.equal(await audio.getAttribute('data-audio-request'),firstRequest,'LISTEN keeps the same playback request');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-listen-spectrum.png'),animations:'disabled'});
     const listenViewport=page.viewportSize();
-    await page.setViewportSize({width:760,height:900});
-    assert.ok(await listenDesk.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'LISTEN stacks without horizontal overflow');
+    for(const width of [760,440]){
+      await page.setViewportSize({width,height:900});
+      assert.ok(await listenDesk.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'LISTEN stacks without horizontal overflow');
+      await assertListenAxis(['Bass','Midrange','Treble']);
+    }
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-listen-narrow.png'),animations:'disabled'});
     if(listenViewport)await page.setViewportSize(listenViewport);
     await page.emulateMedia({reducedMotion:'reduce'});
@@ -363,6 +378,7 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     await listenNav.click();
     await listenDesk.locator('[data-signal="level"]').waitFor();
     await listenDesk.getByText('Measured level history · no frequency data',{exact:true}).waitFor();
+    await assertListenAxis(['Earlier','Now']);
     assert.equal(await audio.getAttribute('data-audio-request'),directRequest);
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-listen-level-history.png'),animations:'disabled'});
     await music.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Search',exact:true}).click();

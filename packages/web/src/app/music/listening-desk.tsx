@@ -92,8 +92,8 @@ function ListeningSignal({track,active,motion,paused,loading,error,analyser,mete
       {reading.signal==='spectrum'?<span><Trans>Hz</Trans></span>:reading.signal==='level'?<span>%</span>:null}
     </div></div><p className="oto-listen-status">{status}</p></div>
     <canvas ref={canvas} width={960} height={264} className="oto-listen-matrix" data-ui="listen-signal-matrix" aria-hidden="true"/>
-    <div className="oto-listen-axis" aria-hidden="true">{reading.signal==='spectrum'?<><Trans>Bass</Trans><Trans>Midrange</Trans><Trans>Treble</Trans></>:
-      reading.signal==='level'?<><Trans>Earlier</Trans><Trans>Now</Trans></>:<span>{status}</span>}</div>
+    <div className="oto-listen-axis" aria-hidden="true">{reading.signal==='spectrum'?<><span><Trans>Bass</Trans></span><span><Trans>Midrange</Trans></span><span><Trans>Treble</Trans></span></>:
+      reading.signal==='level'?<><span><Trans>Earlier</Trans></span><span><Trans>Now</Trans></span></>:<span>{status}</span>}</div>
   </section>;
 }
 
