@@ -17,6 +17,7 @@ import { ListeningSpirit } from './player-visuals';
 import { GalleryCoverFlow } from './gallery-cover-flow';
 import './native-listening.css';
 import './gallery.css';
+import './junction-glass.css';
 
 /** Approved Gallery, Junction and Nocturne compositions; one existing playback session. */
 export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAccent, lyricSession }: {
@@ -88,7 +89,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAcce
           </div>
         </> : layout === 'junction' ? <>
           <div className="oto-reference-left">{art}<div className="oto-reference-meta-row">{metadata}</div>{quality}</div>
-          <section aria-label={t`Listening desk`} className="oto-reference-desk">
+          <section aria-label={t`Listening desk`} className="oto-reference-desk" data-ui="junction-glass-desk">
             <header className="oto-reference-desk-head"><div className="oto-reference-desk-tabs">
               <button ref={deskLyricsTrigger} type="button" aria-label={t`Lyrics desk`} aria-pressed={pane === 'lyrics'} onClick={() => setPane('lyrics')}><Trans>Lyrics</Trans></button>
               <button type="button" aria-label={t`Queue desk`} aria-pressed={pane === 'queue'} onClick={() => setPane('queue')}><Trans>Queue</Trans></button>

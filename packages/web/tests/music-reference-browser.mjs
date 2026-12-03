@@ -306,11 +306,20 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
         }),'Gallery uses the variable-width sleeve typeface');
         assert.ok(await expanded.locator('.oto-gallery-neighbor[data-offset="1"]').count()>0,'Gallery exposes actual queued artwork');
         assert.ok(await expanded.locator('[data-ui="gallery-glass-transport"]').evaluate(node=>getComputedStyle(node).backdropFilter.includes('blur(')),'Gallery glass surface is composed');
+      }else if(layout==='junction'){
+        assert.ok(actual.art.width>=360&&actual.art.width<=401&&Math.abs(actual.art.width-actual.art.height)<1,'Junction sleeve is proportioned for the wider lyric desk');
+        closeTo(parseFloat(actual.title.fontSize),40,1,'Junction sleeve title size');
+        assert.ok(await expanded.locator('.oto-reference-meta .tsugi-track-title').evaluate(node=>{
+          const style=getComputedStyle(node);return style.fontFamily.includes('Tsugi Sleeve')&&style.fontWeight==='650';
+        }),'Junction shares Gallery type identity');
+        const glass=expanded.locator('[data-ui="junction-glass-desk"]');
+        assert.ok(await glass.evaluate(node=>getComputedStyle(node).backdropFilter.includes('blur(')),'Junction lyric desk has material depth');
+        const desk=await glass.boundingBox();
+        assert.ok(desk.x>=actual.art.x+actual.art.width+24&&desk.width>actual.art.width,'lyrics are the primary visual surface');
       }else{
-        // Junction and Nocturne remain unchanged in this slice.
-        closeTo(actual.art.width,approved.art.width-(layout==='junction'?4:0),2,label+' artwork width');
-        const editorialSize={junction:44,nocturne:74.88}[layout];
-        closeTo(parseFloat(actual.title.fontSize),editorialSize,1,label+' editorial title size');
+        // Nocturne remains unchanged in this slice.
+        closeTo(actual.art.width,approved.art.width,2,label+' artwork width');
+        closeTo(parseFloat(actual.title.fontSize),74.88,1,label+' editorial title size');
         assert.ok(await expanded.locator('.oto-reference-meta .tsugi-track-title').evaluate(node=>{
           const style=getComputedStyle(node);
           return style.fontFamily.includes('Tsugi Display')&&style.fontWeight==='900';

@@ -11,7 +11,7 @@
   font-stretch:75% 100%;
   font-display:swap;
 }
-.oto-reference-stage[data-layout='default'] {
+.oto-reference-stage:is([data-layout='default'],[data-layout='junction']) {
   --gallery-display:'Tsugi Sleeve',var(--tsugi-font),sans-serif;
   --gallery-glass:color-mix(in srgb,var(--tsugi-canvas) 66%,transparent);
   --gallery-rim:color-mix(in srgb,var(--tsugi-ink) 15%,transparent);

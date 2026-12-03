@@ -476,9 +476,9 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     });
     const titleSpacing = async (selector = '.tsugi-track-title') => {
       const ink = await stage.locator(selector).evaluate(async node => {
-        const gallery=node.closest('[data-layout="default"]')!==null;
-        const family=gallery?'Tsugi Sleeve':'Tsugi Display';
-        const expectedWeight=gallery?650:900;
+        const sleeve=node.closest('[data-layout="default"],[data-layout="junction"]')!==null;
+        const family=sleeve?'Tsugi Sleeve':'Tsugi Display';
+        const expectedWeight=sleeve?650:900;
         await document.fonts.load(expectedWeight+' 32px "'+family+'"', 'Where Is The Horizon');
         const style = getComputedStyle(node), range = document.createRange();
         range.selectNodeContents(node);
@@ -552,14 +552,17 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
           const style=getComputedStyle(node);return style.borderTopLeftRadius==='24px'&&style.backdropFilter==='none';
         }),'reduced transparency keeps the same floating panel geometry with an opaque surface');
       }else if(layout==='junction'){
-        assert.ok(box.art.width>=440 && box.art.width<=501 && box.desk.x>=box.art.right+24 && box.meta.y>=box.art.bottom,'wide Junction left cover, right lyrics');
-        assert.ok(box.footer && box.footer.y>=box.composition.bottom-1,'Junction shared bottom transport');
+        assert.ok(box.art.width>=380 && box.art.width<=401 && box.desk.x>=box.art.right+24 && box.meta.y>=box.art.bottom,'wide Junction gives the lyric desk priority over the record sleeve');
+        assert.ok(box.footer && box.footer.y>=box.composition.bottom-1 && box.footer.x>=24 && box.footer.right<=box.width-24,'Junction inset bottom transport');
+        assert.ok(await stage.locator('[data-ui="junction-glass-desk"]').evaluate(node=>{
+          const style=getComputedStyle(node);return style.borderTopLeftRadius==='28px'&&style.backdropFilter==='none';
+        }),'reduced transparency retains the desk geometry without glass effects');
         assert.equal(await stage.getByRole('button',{name:'Lyrics desk',exact:true}).getAttribute('aria-pressed'),'true');
         await stage.locator('.oto-lyric-line').first().waitFor();
         const lyricsIdentity=await stage.locator('.oto-lyric-line').evaluateAll(lines=>lines.map(line=>{
           const style=getComputedStyle(line);return {family:style.fontFamily,weight:Number(style.fontWeight),lineHeight:style.lineHeight};
         }));
-        assert.ok(lyricsIdentity.length>1&&lyricsIdentity.every(line=>line.family.includes('Tsugi Display')&&line.weight===900&&line.lineHeight===lyricsIdentity[0].lineHeight),'lyrics share the loaded display face and stable active-line metrics');
+        assert.ok(lyricsIdentity.length>1&&lyricsIdentity.every(line=>line.family.includes('Tsugi Sleeve')&&line.weight===650&&line.lineHeight===lyricsIdentity[0].lineHeight),'lyrics use variable sleeve lettering with stable active-line metrics');
         await stage.getByRole('button',{name:'Queue desk',exact:true}).click();
         await stage.getByRole('region',{name:'Playback queue',exact:true}).waitFor();
         await stage.getByRole('button',{name:'Lyrics desk',exact:true}).click();
@@ -592,6 +595,13 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
           assert.ok(await glass.evaluate(node=>getComputedStyle(node).backdropFilter.includes('blur(')),'Gallery uses actual glass blur in normal transparency mode');
           const sleeves=stage.locator('button.oto-gallery-neighbor:visible');
           assert.ok(await sleeves.count()>0 && await sleeves.evaluateAll(nodes=>nodes.every(node=>getComputedStyle(node).transform!=='none')),'real neighbors stay dimensional');
+        }else if(layout==='junction'){
+          assert.ok(await stage.locator('[data-ui="junction-glass-desk"],[data-ui="native-listening-dock"]').evaluateAll(nodes=>nodes.length===2&&nodes.every(node=>getComputedStyle(node).backdropFilter.includes('blur('))),'Junction desk and dock use real glass in normal transparency mode');
+          if(width>620)assert.ok(box.desk.x>=box.art.right+16,'wide lyric desk clears the sleeve');
+          else assert.ok(box.desk.y>=box.art.bottom,'narrow lyrics sit below the compact sleeve');
+          const line=stage.locator('.oto-lyric-line').first();
+          await line.waitFor();
+          assert.ok(await line.evaluate(node=>{const style=getComputedStyle(node);return style.opacity==='1'&&style.fontFamily.includes('Tsugi Sleeve')&&style.fontWeight==='650';}),'lyric text remains readable and uses the selected typeface');
         }
         await capture('51-reference-'+layout+'-'+width+'x'+height);
       }
