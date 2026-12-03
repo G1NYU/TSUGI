@@ -1,3 +1,9 @@
+## Normal native cold-start results (2026-12-03)
+
+ca5016b trims extractor setup and avoids an optional anonymous watch-next metadata request when the embedded data is missing. Two Windows runs of the pinned executable, eight fresh processes per setting per run, measured launch-to-first-CONNECT medians of 599 to 554.5 ms and 367 to 345.5 ms. This isolates 21.5 to 44.5 ms of local startup. The conditional metadata saving is one HTTP request; live frequency and elapsed savings remain unmeasured.
+
+f5f09de adds an exact-track Windows Load-command test using the normal packaged tools. Run 47102189960 passed the 377 native tests, six resident pipe tests and three adapter tests. On U-95Vs6P2K0 the normal player returned the verification-required error after 1409 ms before its clock advanced. This hosted refusal cannot measure user-network playback. Compare with the prior successful physical trace (8895 ms to first bytes, including 5000 ms reported wait). Cold-start acceptance remains open. Next meaningful comparison is successful same-network, same-track timing of the normal player before and after the change, with the availability wait reported separately. No additional direct-only probes.
+
 ## S27.7 selected recording result — 2026-12-03
 
 At 07b2136, Windows run 47097707603 passed the 378 native regressions and 8 focused integration tests. The direct-only test for 018cdK0bWA0 stopped on a provider-managed playback response before any playable source was available. No cold or replay latency was measured. For a physical-network comparison, a research push marked `[s27-probe VIDEO_ID]` assembles an isolated test executable, pinned decoder and launcher. The launcher writes the local result beside itself. This is a decoder-clock test with null output. Next: compare the physical network response before deciding if this adapter covers the selected recording.
