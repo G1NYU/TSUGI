@@ -147,7 +147,8 @@ def worker(deno):
                     "--socket-timeout", "8", "--retries", "0", "--extractor-retries", "0",
                     "--fragment-retries", "0", "--no-js-runtimes", "--js-runtimes", f"deno:{deno}",
                     "--quiet", "--no-progress", "--no-colors", "--format", "bestaudio[protocol=https]",
-                    "--extractor-args", "youtube:skip=hls,translated_subs", "--max-filesize", "64M",
+                    "--use-extractors", "^youtube$",
+                    "--extractor-args", "youtube:skip=hls,translated_subs;player_skip=initial_data", "--max-filesize", "64M",
                     "--no-continue", "--buffer-size", "16K", "--no-resize-buffer", "--output", "-"]
             options = parse_options(args).ydl_opts
             plugin_dirs.value = []

@@ -13,6 +13,7 @@ on:
       - 'packages/desktop/core/src/player.rs'
       - 'packages/desktop/core/src/music_resident.rs'
       - 'packages/desktop/scripts/resident-runtime-win-x64.txt'
+      - 'packages/desktop/scripts/evaluate-music-cold-start.py'
       - 'packages/desktop/scripts/evaluate-resident-music.py'
       - 'packages/desktop/scripts/evaluate-resident-music-pipe.py'
       - 'packages/desktop/core/src/music_native_evaluation.rs'
@@ -61,6 +62,8 @@ jobs:
           $tools = Join-Path $env:RUNNER_TEMP 's27 pinned music tools'
           ./packages/desktop/scripts/fetch-music-tools.ps1 -Destination "$tools"
           "TSUGI_RESIDENT_EVALUATION_DENO=$(Join-Path $tools 'deno.exe')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Measure pinned Windows executable launch to first request
+        run: python packages/desktop/scripts/evaluate-music-cold-start.py
       - name: Test harness contracts
         shell: pwsh
         run: '& $env:TSUGI_RESIDENT_EVALUATION_PYTHON -I -B packages/desktop/scripts/evaluate-resident-music.py --self-test'

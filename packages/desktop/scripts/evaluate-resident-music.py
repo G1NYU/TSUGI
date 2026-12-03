@@ -61,7 +61,8 @@ def resolver_args(mode, directory, deno):
         raise ValueError("A pinned Deno executable is required")
     # Match the existing anonymous native selection and extractor settings.
     return args + ["--format", "bestaudio[protocol=https]", "--js-runtimes", f"deno:{deno}",
-                   "--extractor-args", "youtube:skip=hls,translated_subs"]
+                   "--use-extractors", "^youtube$",
+                    "--extractor-args", "youtube:skip=hls,translated_subs;player_skip=initial_data"]
 
 
 class QuietLogger:

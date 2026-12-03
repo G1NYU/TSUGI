@@ -807,7 +807,15 @@ fn transport_command(resolver: &std::path::Path, runtime: &std::path::Path, valu
         // yt-dlp may derive direct unfragmented HTTPS audio from a DASH manifest.
         // Leave export/metadata, client selection and authorization unchanged.
         if playback && !metadata && format == "bestaudio[protocol=https]" {
-            command.args(["--extractor-args", "youtube:skip=hls,translated_subs"]);
+            // The input is already a validated canonical YouTube watch URL.
+            command.args(["--use-extractors", "^youtube$"]);
+            // Anonymous playback can use embedded watch metadata if present.
+            // Avoid a separate watch-next request solely to recover missing
+            // metadata. Firefox keeps subscriber detection on the original path.
+            let options = if firefox { "youtube:skip=hls,translated_subs" } else {
+                "youtube:skip=hls,translated_subs;player_skip=initial_data"
+            };
+            command.args(["--extractor-args", options]);
         }
         // yt-dlp loads the most recently used Firefox profile into its private
         // cookie jar. It does not export a cookie file without --cookies.
@@ -916,7 +924,8 @@ mod tests {
         let anonymous = args(false, 0);
         assert!(!anonymous.iter().any(|arg| arg.contains("cookies")));
         assert!(!anonymous.iter().any(|arg| arg == "--limit-rate"));
-        assert!(anonymous.windows(2).any(|pair| pair == ["--extractor-args", "youtube:skip=hls,translated_subs"]));
+        assert!(anonymous.windows(2).any(|pair| pair == ["--use-extractors", "^youtube$"]));
+        assert!(anonymous.windows(2).any(|pair| pair == ["--extractor-args", "youtube:skip=hls,translated_subs;player_skip=initial_data"]));
         for (format, metadata, playback) in [
             ("bestaudio[ext=m4a][protocol=https]", false, false),
             ("bestaudio[ext=m4a][protocol=https]", true, false),
@@ -924,9 +933,10 @@ mod tests {
         ] {
             let cmd = transport_command(std::path::Path::new("yt-dlp.exe"), std::path::Path::new("deno.exe"),
                 "https://www.youtube.com/watch?v=abcdefghijk", format, metadata, false, 0, playback);
-            assert!(!cmd.get_args().any(|arg| arg == "--extractor-args"), "exports and metadata retain their full extraction path");
+            assert!(!cmd.get_args().any(|arg| arg == "--extractor-args" || arg == "--use-extractors"), "exports and metadata retain their full extraction path");
         }
         let firefox = args(true, 2);
+        assert!(firefox.windows(2).any(|pair| pair == ["--extractor-args", "youtube:skip=hls,translated_subs"]));
         assert!(firefox.windows(2).any(|pair| pair == ["--cookies-from-browser", "firefox::none"]));
         assert!(firefox.windows(2).any(|pair| pair == ["--limit-rate", "2097152"]));
         assert!(!firefox.iter().any(|arg| arg == "--cookies"));

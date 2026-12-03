@@ -1,3 +1,9 @@
+## S27 successful native cold-start path (2026-12-03)
+
+Physical anonymous trace: format selection at 3721 ms, five-second availability wait reported at 3753 ms, first bytes at 8895 ms. Seven separate physical starts had a 9044 ms median advancing position and a 207 ms median from first bytes to position. The direct-source refusal test did not exercise this path.
+
+Canonical native playback now scopes pinned yt-dlp dispatch to YouTube. Anonymous playback also keeps embedded initial data and skips the optional watch-next metadata fetch when it is missing. Firefox retains its subscriber metadata path. Extractor client selection, player requests, provider waits and the decoder are unchanged. Pinned upstream 2026.11.23 local controlled test: embedded metadata yielded zero extra requests in both variants; missing metadata yielded one before, zero after. Eight fresh-process Linux runs per variant, alternating order, measured 303.0 vs 258.5 ms median through first watch-page dispatch. These are isolated stage timings. Windows research CI measures the bundled executable to first proxy CONNECT; real cold click-to-audio improvement remains unverified.
+
 ## S27.7 physical Windows result (2026-12-03)
 
 The maintainer ran the isolated x64 check from 3931c31 on recording 018cdK0bWA0. The direct adapter returned the same terminal playability category as hosted run 47097707603. The physical test ended in 0.15 s before it received a source. The adapter groups multiple non-OK statuses under this message, so the exact provider reason is unknown. Cold start, replay, seek and full delivery were unmeasured for this recording. The passing decoder fixture in run 47099010251 establishes that the packaged check can decode and seek.
