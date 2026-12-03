@@ -82,6 +82,11 @@ describe('Eclipse public addon compatibility', () => {
       { id: 'one', title: 'Track', artist: 'Artist', artworkURL: 'data:text/html,bad' },
     ] })[0].artworkURL).toBeUndefined();
     expect(() => parseTracks({ tracks: {} })).toThrow('invalid search results');
+    expect(parseTracks({ tracks: [
+      { id: 'song', title: 'Track', artist: 'Artist', recordingType: 'song' },
+      { id: 'video', title: 'Track', artist: 'Artist', recordingType: 'video' },
+      { id: 'unknown', title: 'Track', artist: 'Artist', recordingType: 'untrusted' },
+    ] }).map(track => track.recordingType)).toEqual(['song', 'video', undefined]);
   });
 
   it('recognizes explicit HLS and direct manifest URLs but still rejects DASH and unknown adaptive formats', async () => {

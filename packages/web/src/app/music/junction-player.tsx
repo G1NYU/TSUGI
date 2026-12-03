@@ -10,23 +10,24 @@ import { PlaybackQueue } from './playback-queue';
 import type { MusicPlayerProps } from './player';
 import { Timeline, Transport } from './player';
 import type { PlayerPalette } from '@/lib/music/player-theme';
-import { useTrackLyrics } from './use-track-lyrics';
+import { useTrackLyrics, type TrackLyricsSession } from './use-track-lyrics';
 import { LyricsPanel } from './lyrics-panel';
 import { usePanelViewport } from './panel-motion';
 import { ListeningSpirit } from './player-visuals';
 import './native-listening.css';
 
 /** Approved Gallery, Junction and Nocturne compositions; one existing playback session. */
-export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAccent }: {
+export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAccent, lyricSession }: {
   p: MusicPlayerProps;
   palette: PlayerPalette;
   layout: 'default' | 'junction' | 'nocturne';
   matrixMode: MatrixMode;
   readArtworkAccent: boolean;
+  lyricSession?: TrackLyricsSession;
 }) {
   const song = p.track;
   const [pane, setPane] = React.useState<'lyrics' | 'queue' | null>(layout === 'junction' ? 'lyrics' : null);
-  const lyrics = useTrackLyrics(song, p.sourceId ?? p.sourceName, p.mediaDuration, pane === 'lyrics');
+  const lyrics = useTrackLyrics(song, p.sourceId ?? p.sourceName, p.mediaDuration, pane === 'lyrics', lyricSession);
   const viewport = usePanelViewport<HTMLElement>(pane);
   const deskViewport = usePanelViewport<HTMLDivElement>(layout === 'junction' ? pane : null);
   const queueViewport = usePanelViewport<HTMLElement>(pane === 'queue' ? 'queue' : null, false);

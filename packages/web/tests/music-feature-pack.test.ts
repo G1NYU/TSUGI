@@ -297,6 +297,34 @@ describe('Same-source listening suggestions and opt-in radio continuation',()=>{
     expect(metadata.radio).toHaveBeenCalledWith(nativeSeed,expect.any(AbortSignal));
     expect(addon.search).toHaveBeenCalledTimes(2);
   });
+  it('skips ambiguous or conflicting radio matches without guessing across providers',async()=>{
+    const nativeSeed={...seed,id:'foreign-seed'};
+    const nativeOther={...b,id:'foreign-other',duration:180,album:'Studio',recordingType:'song' as const};
+    const nativeA={...a,id:'foreign-a'};
+    const metadata={search:vi.fn(async()=>({...empty,tracks:[nativeSeed]})),
+      radio:vi.fn(async()=>[nativeOther,nativeA])};
+    const addon={search:vi.fn(async(query:string)=>({...empty,tracks:query.includes(b.title)?
+      [{...nativeOther,id:'ambiguous-1'},{...nativeOther,id:'ambiguous-2'},
+        {...nativeOther,id:'different-album',album:'Live'},
+        {...nativeOther,id:'different-kind',recordingType:'video' as const}]:[a]}))};
+    await expect(fetchEclipseRecommendations(addon,seed,metadata)).resolves.toEqual({kind:'related',tracks:[a]});
+    const ambiguousMetadata={...metadata,search:vi.fn(async()=>({...empty,tracks:[nativeSeed,{...nativeSeed,id:'another-seed'}]}))};
+    const fallback={search:vi.fn(async()=>({...empty,tracks:[a]}))};
+    metadata.radio.mockClear();
+    await expect(fetchEclipseRecommendations(fallback,seed,ambiguousMetadata)).resolves.toEqual({kind:'artist',tracks:[a]});
+    expect(metadata.radio).not.toHaveBeenCalled();
+  });
+  it('avoids replaying the same recording under different addon IDs without changing manual queues',()=>{
+    const first={...a,isrc:'AB1234567890'};
+    const repeatTitle={...first,id:'alternate-title-id',artist:'Fixture Artist'};
+    const repeatIsrc={...first,id:'alternate-isrc-id',title:'Alternate spelling'};
+    const fresh={...b,id:'fresh'};
+    const duplicateFresh={...fresh,id:'fresh-copy'};
+    const options={automatic:true,enabled:true,shuffle:false,repeat:'off' as const,distinctRecordings:true};
+    const queue=queueTracks('addon',[first,seed]);
+    expect(radioContinuation(queue,1,'addon',seed.id,[repeatTitle,repeatIsrc,fresh,duplicateFresh],options)).toEqual(queueTracks('addon',[fresh]));
+    expect(radioContinuation(queue,1,'addon',seed.id,[repeatTitle],{...options,distinctRecordings:false})).toEqual(queueTracks('addon',[repeatTitle]));
+  });
   it('never sends metadata requests without opt-in and falls back when radio cannot be matched',async()=>{
     const addon={search:vi.fn(async()=>({...empty,tracks:[seed,a,b]}))};
     await expect(fetchEclipseRecommendations(addon,seed,undefined)).resolves.toEqual({kind:'artist',tracks:[a]});

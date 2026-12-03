@@ -9,7 +9,7 @@ import { BrushClose, BrushDownload, BrushSettings, BrushLeft, BrushLyrics, Tsugi
 import { TsugiBrand } from '@/components/tsugi-brand';
 import { TrackDownload } from './track-download';
 import { LyricsPanel } from './lyrics-panel';
-import { useTrackLyrics } from './use-track-lyrics';
+import { createTrackLyricsSession, useTrackLyrics } from './use-track-lyrics';
 import { usePanelViewport } from './panel-motion';
 import type { EclipseTrack } from '@/lib/music/eclipse';
 import type { QueueEntry } from '@/lib/music/queue';
@@ -194,7 +194,8 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
   const dockVisible = visible && dockAvailable && !p.expanded && dockMode !== 'closed';
   const dockNow = dockVisible && dockMode === 'now';
   const dockViewport = usePanelViewport<HTMLDivElement>(dockVisible ? dockMode : null, !dockNow);
-  const dockLyrics = useTrackLyrics(p.track, p.sourceId ?? p.sourceName, p.mediaDuration, dockVisible && dockMode !== 'queue');
+  const [lyricSession] = React.useState(createTrackLyricsSession);
+  const dockLyrics = useTrackLyrics(p.track, p.sourceId ?? p.sourceName, p.mediaDuration, dockVisible && dockMode !== 'queue', lyricSession);
   const presentation = !visible ? 'hidden' : p.expanded ? 'expanded:' + stageId : dockNow ? 'dock' : 'mini';
   const trackIdentity = JSON.stringify([p.sourceId, p.track?.id, p.track?.artworkURL]);
   const capturePresentation = usePresentationMotion(motionRoot, presentation, trackIdentity, motionAllowed);
@@ -538,7 +539,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
             {!settingsOpen && importError && <p role="alert" className="mt-4 text-sm text-amber-200">{importError}</p>}
             {template ? (
               <div className="flex min-h-0 flex-1 flex-col items-center justify-center py-4">
-                <EclipseStudioStage p={p} template={template} palette={palette}
+                <EclipseStudioStage p={p} template={template} palette={palette} lyricSession={lyricSession}
                   contained={studioContained} />
                 {(p.loading || p.error) && (
                   <p role={p.error ? 'alert' : 'status'} className="mt-3 text-sm text-amber-200">
@@ -546,7 +547,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
                   </p>
                 )}
               </div>
-            ) : <JunctionPlayer key={stageId} p={p} palette={palette} matrixMode={matrixMode} readArtworkAccent={artworkAccentEnabled} layout={stageId === 'imported' ? 'default' : stageId} />}
+            ) : <JunctionPlayer key={stageId} p={p} palette={palette} lyricSession={lyricSession} matrixMode={matrixMode} readArtworkAccent={artworkAccentEnabled} layout={stageId === 'imported' ? 'default' : stageId} />}
           </div>
           {settingsOpen && playerSettings}
         </section>

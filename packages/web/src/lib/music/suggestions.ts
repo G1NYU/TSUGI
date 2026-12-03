@@ -1,7 +1,7 @@
 import type { EclipseTrack } from './eclipse';
 import type { MusicProvider } from './providers';
 import type { QueueEntry } from './queue';
-import { findImportedTrackMatch } from './library';
+import { exactDiscoveryTrack } from './metadata-discovery';
 
 export type MusicSuggestions = { kind: 'radio' | 'artist' | 'related'; tracks: EclipseTrack[] };
 const artistKey = (name: string) => name.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
@@ -29,24 +29,20 @@ export async function fetchMusicSuggestions(provider: Pick<MusicProvider,'search
 type SearchProvider = Pick<MusicProvider, 'search'>;
 type MetadataRadio = Pick<MusicProvider, 'search' | 'radio'>;
 
-function recordingKey(track: EclipseTrack): string {
-  return artistKey(track.artist) + '\u0000' + artistKey(track.title);
+type RecordingIdentity = Partial<Pick<EclipseTrack, 'title' | 'artist' | 'isrc'>>;
+function recordingKey(track: RecordingIdentity): string {
+  const artist = artistKey(track.artist ?? ''), title = artistKey(track.title ?? '');
+  return artist && title ? artist + '\u0000' + title : '';
 }
-function sameRecording(a: EclipseTrack, b: EclipseTrack): boolean {
-  return recordingKey(a) === recordingKey(b) || (!!a.isrc && !!b.isrc && a.isrc.toUpperCase() === b.isrc.toUpperCase());
+function sameRecording(a: RecordingIdentity, b: RecordingIdentity): boolean {
+  const key = recordingKey(a);
+  return (!!key && key === recordingKey(b)) || (!!a.isrc && !!b.isrc && a.isrc.toUpperCase() === b.isrc.toUpperCase());
 }
 function metadataQuery(track: EclipseTrack): string | null {
   const title = track.title.trim(), artist = track.artist.trim();
   const query = artist + ' ' + title;
   // Only public track identity, never an addon ID, URL, token or stream URL.
   return title && artist && query.length <= 200 && !/[\x00-\x1f\x7f]|:\/\//.test(query) ? query : null;
-}
-function exactRecording(target: EclipseTrack, candidates: EclipseTrack[]): EclipseTrack | null {
-  return findImportedTrackMatch(target, candidates.filter(candidate => {
-    if (target.isrc && candidate.isrc) return target.isrc.toUpperCase() === candidate.isrc.toUpperCase();
-    if (target.duration && candidate.duration && Math.abs(target.duration - candidate.duration) > Math.max(12, Math.min(30, target.duration * .08))) return false;
-    return true;
-  }));
 }
 
 async function bounded<T>(task: (signal: AbortSignal) => Promise<T>, parent: AbortSignal | undefined, ms: number): Promise<T> {
@@ -76,7 +72,7 @@ export async function fetchEclipseRecommendations(addon: SearchProvider, seed: E
   if (metadata?.radio && query) {
     try {
       const related = await bounded(async inner => {
-        const matchedSeed = exactRecording(seed, (await metadata.search(query, inner)).tracks);
+        const matchedSeed = exactDiscoveryTrack(seed, (await metadata.search(query, inner)).tracks);
         if (!matchedSeed || inner.aborted) return [];
         const radio = await metadata.radio!(matchedSeed, inner);
         const candidates: EclipseTrack[] = [];
@@ -90,7 +86,7 @@ export async function fetchEclipseRecommendations(addon: SearchProvider, seed: E
         for (let at = 0; at < candidates.length && !inner.aborted; at += 2) {
           const matches = await Promise.all(candidates.slice(at, at + 2).map(async track => {
             try {
-              return exactRecording(track, (await addon.search(metadataQuery(track)!, inner)).tracks);
+              return exactDiscoveryTrack(track, (await addon.search(metadataQuery(track)!, inner)).tracks);
             } catch { return null; }
           }));
           for (const match of matches) {
@@ -110,18 +106,20 @@ export async function fetchEclipseRecommendations(addon: SearchProvider, seed: E
 
 /** A natural end of the actual queue tail is the only continuation point.
  * Repeat, shuffle and manual skips retain their established behavior. */
-export function radioContinuation<T extends { id: string }>(
+export function radioContinuation<T extends { id: string } & RecordingIdentity>(
   queue: readonly QueueEntry<T>[], index: number, sourceId: string, seedId: string,
-  suggestions: readonly T[], options: { automatic: boolean; enabled: boolean; shuffle: boolean; repeat: 'off'|'all'|'one' }
+  suggestions: readonly T[], options: { automatic: boolean; enabled: boolean; shuffle: boolean; repeat: 'off'|'all'|'one'; distinctRecordings?: boolean }
 ): QueueEntry<T>[] {
   if (!options.automatic || !options.enabled || options.shuffle || options.repeat !== 'off' ||
     index < 0 || index !== queue.length - 1 || queue[index]?.queueSourceId !== sourceId || queue[index]?.id !== seedId) return [];
   const limit = Math.min(8, 1000 - queue.length);
   if (limit <= 0) return [];
-  const seen = new Set(queue.filter(entry => entry.queueSourceId === sourceId).map(entry => entry.id));
+  const previous = queue.filter(entry => entry.queueSourceId === sourceId);
+  const seen = new Set(previous.map(entry => entry.id));
   const result: QueueEntry<T>[] = [];
   for (const item of suggestions) {
-    if (!item.id || seen.has(item.id)) continue;
+    if (!item.id || seen.has(item.id) || (options.distinctRecordings &&
+      (previous.some(entry => sameRecording(entry, item)) || result.some(entry => sameRecording(entry, item))))) continue;
     seen.add(item.id);
     result.push({ ...item, queueSourceId: sourceId });
     if (result.length >= limit) break;

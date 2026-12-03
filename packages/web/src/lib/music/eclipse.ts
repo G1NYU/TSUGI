@@ -293,6 +293,7 @@ export function parseTracks(value: unknown): EclipseTrack[] {
       artworkURL: safeHttpsUrl(raw.artworkURL),
       streamURL: safeHttpsUrl(raw.streamURL),
       duration: typeof raw.duration === 'number' && raw.duration >= 0 ? raw.duration : undefined,
+      ...(raw.recordingType === 'song' || raw.recordingType === 'video' ? { recordingType: raw.recordingType } : {}),
       isrc: asString(raw.isrc),
     }];
   });

@@ -11,7 +11,7 @@ import type { PlayerPalette } from '@/lib/music/player-theme';
 import { musicTime } from './player';
 import { PlayingArtwork } from './music-artwork';
 import { lyricAt } from '@/lib/music/lyrics';
-import { useTrackLyrics } from './use-track-lyrics';
+import { useTrackLyrics, type TrackLyricsSession } from './use-track-lyrics';
 import { LyricsPanel } from './lyrics-panel';
 import { usePanelViewport } from './panel-motion';
 import { storage } from '@/lib/storage';
@@ -27,12 +27,13 @@ function stageColor(layer: PlayerLayer, palette: PlayerPalette): string {
 }
 
 export function EclipseStudioStage({
-  p, template, palette, contained = false,
+  p, template, palette, contained = false, lyricSession,
 }: {
   p: MusicPlayerProps;
   template: EclipsePlayerTemplate;
   palette: PlayerPalette;
   contained?: boolean;
+  lyricSession?: TrackLyricsSession;
 }) {
   const song = p.track;
   const [queueOpen, setQueueOpen] = React.useState(false);
@@ -41,7 +42,7 @@ export function EclipseStudioStage({
   const [timingPanel, setTimingPanel] = React.useState(false);
   const queueViewport = usePanelViewport<HTMLElement>(queueOpen ? 'queue' : null);
   const timingViewport = usePanelViewport<HTMLElement>(lyricsOpen && timingPanel ? 'timing' : null);
-  const lyricsState = useTrackLyrics(song, p.sourceId ?? p.sourceName, p.mediaDuration, lyricsOpen);
+  const lyricsState = useTrackLyrics(song, p.sourceId ?? p.sourceName, p.mediaDuration, lyricsOpen, lyricSession);
   const { lyrics, busy: lyricsBusy, error: lyricsError } = lyricsState;
   const [favorite, setFavorite] = React.useState(false);
   const favoriteKey = p.sourceName + ':' + (song?.id ?? '');

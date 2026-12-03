@@ -1257,7 +1257,7 @@ export function MusicPage({
       shuffle||repeat!=='off'||queueIndex!==queue.length-1||queue.length>=1000){setRadioEnd(null);return;}
     if(suggestions.loading||suggestions.loadingMore)return;
     if(suggestions.error){setRadioEnd(null);return;}
-    const extra=radioContinuation(queue,queueIndex,playingSource.id,playing.id,suggestions.tracks,{automatic:true,enabled:autoMix,shuffle,repeat});
+    const extra=radioContinuation(queue,queueIndex,playingSource.id,playing.id,suggestions.tracks,{automatic:true,enabled:autoMix,shuffle,repeat,distinctRecordings:eclipsePlaying});
     if(!extra.length && suggestions.more && !suggestions.pageError && suggestions.loadMore){
       suggestions.loadMore();return;
     }
@@ -1265,7 +1265,7 @@ export function MusicPage({
     if(!extra.length)return;
     setQueue([...queue,...extra]);
     void play(extra[0],queue.length,playingSource,true);
-  },[radioEnd,suggestions,autoMix,playingSource,playing,resolving,queue,queueIndex,shuffle,repeat]);
+  },[radioEnd,suggestions,autoMix,playingSource,playing,resolving,queue,queueIndex,shuffle,repeat,eclipsePlaying]);
 
   function previous() {
     if (position > 3) return seek(0);

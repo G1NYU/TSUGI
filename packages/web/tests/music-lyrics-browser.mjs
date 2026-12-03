@@ -147,6 +147,16 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
     await lyricScroll.locator('[aria-current="true"]').filter({hasText:'Later original line 12'}).waitFor();
     assert.equal(await lyricScroll.evaluate(node=>node.scrollTop),0,'manual browsing suppresses automatic scrolling but not active highlighting');
     assert.equal(await page.evaluate(()=>window.__lyricsFixture.seeks.length),seeksBeforeBrowse,'browsing never seeks native audio');
+    const beforeReopen=requests.length;
+    await close();
+    await music.getByRole('button',{name:'Expand player',exact:true}).click();
+    await expanded.getByRole('button',{name:'Lyrics',exact:true}).click();
+    await expanded.getByRole('button',{name:'Return to current line',exact:true}).waitFor();
+    await lyricScroll.locator('[aria-current="true"]').filter({hasText:'Later original line 12'}).waitFor();
+    assert.equal(await lyricScroll.evaluate(node=>node.scrollTop),0,'manual browsing position survives player reopening');
+    assert.equal(requests.length,beforeReopen,'same recording reuses the successful lyric lookup');
+    await openTiming();
+    assert.equal(await offset(),'+3.00 s','reopening keeps the timing correction');
     await expanded.getByRole('button',{name:'Return to current line',exact:true}).click();
     await page.waitForFunction(()=>{
       const view=document.querySelector('[data-ui="lyric-scroll"]'), line=view?.querySelector('[aria-current="true"]');
@@ -214,6 +224,7 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
     assert.equal(await expanded.locator('.tsugi-lyrics-timing').evaluate(node=>node.scrollWidth<=node.clientWidth+1),true,'timing controls fit narrow screens');
     if(screenshotDir){await mkdir(screenshotDir,{recursive:true});await page.screenshot({path:join(screenshotDir,'music-lyrics-timing.png'),animations:'disabled'});}
     await page.setViewportSize({width:1440,height:1000});
+    const beforeStudio=requests.length;
     await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
     const settings=expanded.getByRole('dialog',{name:'Player settings',exact:true});
     const template={schemaVersion:4,formFactor:'desktop',name:'Original lyrics stage',layers:[
@@ -226,6 +237,7 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
     await studio.getByRole('button',{name:'Adjust lyrics timing',exact:true}).click();
     const studioTiming=studio.getByRole('complementary',{name:'Lyrics timing',exact:true});
     assert.equal(await studioTiming.locator('output').textContent(),'+0.50 s','imported Studio uses the same exact-recording correction');
+    assert.equal(requests.length,beforeStudio,'same addon recording retains its lyric transcript across layouts');
     await studioTiming.getByRole('button',{name:'Lyrics later',exact:true}).click();
     await studioTiming.locator('.oto-lyric-line').filter({hasText:'Third original line'}).click();
     await page.waitForFunction(()=>Math.abs(document.querySelector('audio[data-ui="tsugi-audio-engine"]').currentTime-31)<.01);
