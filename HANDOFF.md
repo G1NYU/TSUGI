@@ -1,3 +1,7 @@
+## S27.7 selected recording result — 2026-12-03
+
+At 07b2136, Windows run 47097707603 passed the 378 native regressions and 8 focused integration tests. The direct-only test for 018cdK0bWA0 stopped on a provider-managed playback response before any playable source was available. No cold or replay latency was measured. For a physical-network comparison, a research push marked `[s27-probe VIDEO_ID]` assembles an isolated test executable, pinned decoder and launcher. The launcher writes the local result beside itself. This is a decoder-clock test with null output. Next: compare the physical network response before deciding if this adapter covers the selected recording.
+
 ## S27.7 Windows live evaluation — 2026-12-03
 
 Windows run 47096475407 passed at e5e9a72, including the startup deadline regression. The direct-source evaluation now runs the same decoder and midpoint-seek checks against a checked-in recording and, on a research-branch push carrying `[s27-direct VIDEO_ID]`, the maintainer-selected recording. The live test uses the direct pool only, observes the decoder clock with null audio output, and requires complete verified transfer. Separate cold and replay measurements use one source cache. Public track IDs only. Provider refusal or an incompatible response fails the live step. Machine results do not establish physical speaker latency or release readiness.

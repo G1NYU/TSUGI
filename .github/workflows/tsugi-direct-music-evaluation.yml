@@ -57,3 +57,42 @@ jobs:
           }
           $env:TSUGI_DIRECT_TEST_TRACK = $Matches[1]
           cargo test --locked -p aiostreams-desktop-core --lib --features direct-music-experiment music_resolver::direct::tests::permitted_live_direct_playback -- --ignored --exact --nocapture --test-threads=1
+      - name: Assemble standalone Windows playback test
+        if: contains(github.event.head_commit.message, '[s27-probe ')
+        working-directory: packages/desktop
+        env:
+          EVALUATION_COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:EVALUATION_COMMIT_MESSAGE -cnotmatch '\[s27-probe ([A-Za-z0-9_-]{11})\]') {
+            throw 'Expected an exact recording ID.'
+          }
+          $track = $Matches[1]
+          $messages = @(cargo test --locked -p aiostreams-desktop-core --lib --features direct-music-experiment --no-run --message-format=json)
+          if ($LASTEXITCODE -ne 0) { throw 'Test executable build failed.' }
+          $exe = @($messages | ConvertFrom-Json | Where-Object { $_.reason -eq 'compiler-artifact' -and $_.profile.test -and $_.executable } | ForEach-Object { $_.executable })
+          if ($exe.Count -ne 1) { throw 'Expected exactly one native test executable.' }
+          $stage = New-Item -ItemType Directory -Path direct-check
+          Copy-Item -LiteralPath $exe[0] -Destination "$stage/direct-check.exe"
+          Copy-Item -LiteralPath vendor/x86_64 -Destination "$stage/decoder" -Recurse
+          @(
+            '@echo off'
+            'cd /d "%~dp0"'
+            "set TSUGI_DIRECT_TEST_TRACK=$track"
+            'direct-check.exe --ignored --exact music_resolver::direct::tests::permitted_live_direct_playback --nocapture --test-threads=1 > direct-result.txt 2>&1'
+            'type direct-result.txt'
+            'echo.'
+            'echo Result saved to direct-result.txt'
+            'pause'
+          ) | Set-Content -Encoding ascii -LiteralPath "$stage/Run-audio-check.cmd"
+          $tests = @(& "$stage/direct-check.exe" --list)
+          if ($LASTEXITCODE -ne 0 -or $tests -notcontains 'music_resolver::direct::tests::permitted_live_direct_playback: test') { throw 'Live test missing.' }
+          & "$stage/direct-check.exe" --exact music_resolver::direct::tests::direct_media_fixture_decodes_and_seeks --nocapture
+          if ($LASTEXITCODE -ne 0) { throw 'Staged decoder check failed.' }
+      - uses: actions/upload-artifact@v7
+        if: contains(github.event.head_commit.message, '[s27-probe ')
+        with:
+          name: TSUGI-Direct-Audio-Check-Windows-x64
+          path: packages/desktop/direct-check/
+          if-no-files-found: error
+          retention-days: 7

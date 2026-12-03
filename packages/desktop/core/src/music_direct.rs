@@ -594,8 +594,12 @@ mod tests {
         mut poll: impl FnMut() -> Result<Option<()>, Failure>)
     {
         use crate::{mpv::Kind, music_audio, music_stream};
-        let library = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../vendor/x86_64/libmpv-2.dll").canonicalize().unwrap();
+        let exe = std::env::current_exe().unwrap();
+        let bundled = exe.parent().unwrap().join("decoder/libmpv-2.dll");
+        let library = if bundled.is_file() { bundled } else {
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../vendor/x86_64/libmpv-2.dll").canonicalize().unwrap()
+        };
         let _vulkan = unsafe {
             libloading::Library::new(library.with_file_name("vulkan").join("vulkan-1.dll"))
         }.unwrap();
