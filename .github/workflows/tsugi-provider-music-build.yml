@@ -1,4 +1,4 @@
-name: S27 Embedded Browser Playback Build
+name: S27 Full uBlock Embedded Playback Build
 
 on:
   push:
@@ -9,6 +9,8 @@ on:
       - 'packages/desktop/app/src/main.rs'
       - 'packages/desktop/app/src/shell/tao_shell.rs'
       - 'packages/desktop/app/src/shell/tao_shell/provider_music.rs'
+      - 'packages/desktop/app/src/shell/tao_shell/full_ubo.rs'
+      - 'packages/desktop/app/examples/full_ubo_admission.rs'
       - 'packages/desktop/core/src/bridge.rs'
       - 'packages/web/src/app/music/page.tsx'
       - 'packages/web/src/app/music/oto.css'
@@ -87,6 +89,8 @@ jobs:
             'packages/desktop/app/src/main.rs',
             'packages/desktop/app/src/shell/tao_shell.rs',
             'packages/desktop/app/src/shell/tao_shell/provider_music.rs',
+            'packages/desktop/app/src/shell/tao_shell/full_ubo.rs',
+            'packages/desktop/app/examples/full_ubo_admission.rs',
             'packages/desktop/core/src/bridge.rs',
             'packages/web/src/app/music/page.tsx',
             'packages/web/src/app/music/oto.css',
@@ -111,6 +115,9 @@ jobs:
       - name: Provider window policy and command tests
         working-directory: packages/desktop
         run: cargo test --locked -p aiostreams-desktop --bin aiostreams-desktop provider_music::tests -- --nocapture
+      - name: Full extension manifest admission tests
+        working-directory: packages/desktop
+        run: cargo test --locked -p aiostreams-desktop --bin aiostreams-desktop provider_music::full_ubo::tests -- --nocapture
       - name: Build integrated Windows desktop application
         working-directory: packages/desktop
         run: cargo build --locked --release -p aiostreams-desktop --bin aiostreams-desktop
@@ -156,9 +163,9 @@ jobs:
             ref = $env:GITHUB_REF
             package_format = 1
             architecture = 'windows-x64'
-            evaluation = 's27-filtered-browser-music'
-            filter_version = '2026.1127.1828'
-            filter_archive_sha256 = 'bb9a7ef1babbd981259ef59bd12015462edc32161e6caf05b3c35b42a33108ff'
+            evaluation = 's27-full-ubo-embedded-music'
+            filter_version = '1.77.4'
+            filter_archive_sha256 = 'fe5c6ed9c6edfaf0dce1cff875b2629f647be40b8ac571c1a5f8fece8d22e5c4'
             base_commit = 'ba5cc360cc138f5cebe25ec3ec555242dca03589'
             base_run_id = '46920300823'
             base_artifact_id = '15631193337'
@@ -167,19 +174,19 @@ jobs:
           $build | ConvertTo-Json | Set-Content -LiteralPath 'stage/BUILD-INFO.json' -Encoding utf8
       - name: Stage the unmodified upstream content filter
         run: |
-          $archive = Join-Path $env:RUNNER_TEMP 'uBOLite_2026.1127.1828.chromium.zip'
-          $url = 'https://github.com/uBlockOrigin/uBOL-home/releases/download/2026.1127.1828/uBOLite_2026.1127.1828.chromium.zip'
+          $archive = Join-Path $env:RUNNER_TEMP 'uBlock0_1.77.4.chromium.zip'
+          $url = 'https://github.com/gorhill/uBlock/releases/download/1.77.4/uBlock0_1.77.4.chromium.zip'
           Invoke-WebRequest -UseBasicParsing -TimeoutSec 120 -Uri $url -OutFile $archive
-          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'bb9a7ef1babbd981259ef59bd12015462edc32161e6caf05b3c35b42a33108ff') { throw 'Upstream extension checksum mismatch.' }
-          $source = Join-Path $env:RUNNER_TEMP 'tsugi-ubol-unpacked'
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'fe5c6ed9c6edfaf0dce1cff875b2629f647be40b8ac571c1a5f8fece8d22e5c4') { throw 'Upstream extension checksum mismatch.' }
+          $source = Join-Path $env:RUNNER_TEMP 'tsugi-ubo-unpacked'
           Expand-Archive -LiteralPath $archive -DestinationPath $source
           $manifests = @(Get-ChildItem -LiteralPath $source -Filter manifest.json -File -Recurse -Force)
           if ($manifests.Count -ne 1) { throw 'Expected exactly one unpacked extension manifest.' }
           $manifest = Get-Content -LiteralPath $manifests[0].FullName -Raw | ConvertFrom-Json
-          if ($manifest.manifest_version -ne 3 -or $manifest.author -cne 'Raymond Hill' -or $manifest.version -cne '2026.1127.1828' -or $manifest.permissions -cnotcontains 'declarativeNetRequest') { throw 'Unexpected extension identity.' }
+          if ($manifest.manifest_version -ne 2 -or $manifest.name -cne 'uBlock Origin' -or $manifest.author -cne 'Raymond Hill & contributors' -or $manifest.version -notin @('1.77.4','1.77.4.0') -or $manifest.permissions -cnotcontains 'webRequestBlocking' -or -not (Test-Path -LiteralPath (Join-Path $manifests[0].Directory.FullName 'dashboard.html'))) { throw 'Unexpected full extension identity.' }
           $target = New-Item -ItemType Directory -Path 'stage/current/provider-filter'
-          Copy-Item -LiteralPath $manifests[0].Directory.FullName -Destination (Join-Path $target.FullName 'ubol') -Recurse
-          $root = (Resolve-Path 'stage/current/provider-filter/ubol').Path
+          Copy-Item -LiteralPath $manifests[0].Directory.FullName -Destination (Join-Path $target.FullName 'ubo') -Recurse
+          $root = (Resolve-Path 'stage/current/provider-filter/ubo').Path
           $files = @(Get-ChildItem -LiteralPath $manifests[0].Directory.FullName -Recurse -File -Force)
           if ($files.Count -ne @(Get-ChildItem -LiteralPath $root -Recurse -File -Force).Count) { throw 'Extension inventory mismatch.' }
           foreach ($file in $files) {
@@ -187,19 +194,40 @@ jobs:
             if ((Get-FileHash -LiteralPath $file.FullName).Hash -cne (Get-FileHash -LiteralPath (Join-Path $root $relative)).Hash) { throw "Extension copy mismatch: $relative" }
           }
           $license = Join-Path $target.FullName 'LICENSE'
-          Invoke-WebRequest -UseBasicParsing -TimeoutSec 60 -Uri 'https://raw.githubusercontent.com/uBlockOrigin/uBOL-home/ecd9790e0e74f0084734f632e10b668569270b04/LICENSE' -OutFile $license
-          if ((git hash-object --no-filters $license).Trim() -cne 'f288702d2fa16d3cdf0035b15a9fcbc552cd88e7') { throw 'Upstream license checksum mismatch.' }
+          Invoke-WebRequest -UseBasicParsing -TimeoutSec 60 -Uri 'https://raw.githubusercontent.com/gorhill/uBlock/107ff911f2c091fb38ef9b3d3c7e84e2d0eb18fa/LICENSE.txt' -OutFile $license
+          if ((git hash-object --no-filters $license).Trim() -cne '5e1c8e218d28dd1ff6451be169a0670119787225') { throw 'Upstream license checksum mismatch.' }
           @'
-          uBlock Origin Lite, by Raymond Hill and contributors, distributed separately
+          uBlock Origin, by Raymond Hill and contributors, distributed separately
           under the GNU General Public License, version 3. See LICENSE. The extension
-          files in ubol/ are the unmodified official Chromium release package.
-          Release and package: https://github.com/uBlockOrigin/uBOL-home/releases/tag/2026.1127.1828
+          files in ubo/ are the unmodified official Chromium release package.
+          Release and package: https://github.com/gorhill/uBlock/releases/tag/1.77.4
           Corresponding source, including upstream build files and submodule pins:
-          https://github.com/uBlockOrigin/uBOL-home/tree/ecd9790e0e74f0084734f632e10b668569270b04
+          https://github.com/gorhill/uBlock/tree/107ff911f2c091fb38ef9b3d3c7e84e2d0eb18fa
           This independent extension is enabled only in the experimental, isolated
           provider browser profile. It is not installed into the trusted TSUGI shell.
           '@ | Set-Content -LiteralPath (Join-Path $target.FullName 'README-SOURCE.txt') -Encoding utf8
           Write-Host "PASS: pinned upstream extension bytes, identity, inventory and license."
+      - name: Verify full extension runtime and actual filtering before packaging
+        working-directory: packages/desktop
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cargo build --locked -p aiostreams-desktop --example full_ubo_admission
+          if ($LASTEXITCODE -ne 0) { throw 'Full extension admission build failed.' }
+          $exe = (Resolve-Path 'target/debug/examples/full_ubo_admission.exe').Path
+          $extension = (Resolve-Path '../../stage/current/provider-filter/ubo').Path
+          $profile = Join-Path $env:RUNNER_TEMP 'tsugi-full-ubo-admission-profile'
+          $process = Start-Process -FilePath $exe -ArgumentList @(('"' + $extension + '"'), ('"' + $profile + '"')) -RedirectStandardOutput "$env:RUNNER_TEMP/ubo-stdout.txt" -RedirectStandardError "$env:RUNNER_TEMP/ubo-stderr.txt" -PassThru
+          if (-not $process.WaitForExit(150000)) {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+            Get-Content "$env:RUNNER_TEMP/ubo-stdout.txt"
+            Get-Content "$env:RUNNER_TEMP/ubo-stderr.txt"
+            throw 'Full extension runtime admission timed out.'
+          }
+          $process.Refresh()
+          Get-Content "$env:RUNNER_TEMP/ubo-stdout.txt"
+          Get-Content "$env:RUNNER_TEMP/ubo-stderr.txt"
+          if ($process.ExitCode -ne 0) { throw "Full extension runtime admission failed (exit $($process.ExitCode))." }
+          if (-not (Select-String -LiteralPath "$env:RUNNER_TEMP/ubo-stdout.txt" -SimpleMatch 'PASS: same child WebView permits control request and blocks exact synthetic request' -Quiet)) { throw 'Actual filtering acceptance missing.' }
       - name: Verify the new executable can see retained native tools
         run: |
           foreach ($arg in @('--check-media-tools','--check-vault-engine')) {
@@ -215,9 +243,10 @@ jobs:
           Connect YouTube Music in Music sources if necessary. Select Filtered embedded
           player (experimental) under YouTube playback, using a sufficiently large window.
           The provider surface occupies a reserved pane inside Music, with no second window.
-          Its isolated profile loads the unmodified uBlock Origin Lite extension before
-          navigating to the provider. If extension initialization fails, playback does
-          not start in this mode. Native playback remains selectable.
+          Its isolated profile loads the unmodified full uBlock Origin extension and
+          waits for the upstream filtering engine to become ready before navigation.
+          If initialization fails, no unfiltered provider session starts.
+          Native playback remains selectable. A supported MV2 runtime is required.
           The extension being enabled is not proof of ad-free playback. No guarantee
           is made about ads, provider availability, account sign-in or startup speed.
           Select previously unplayed tracks from TSUGI and measure click-to-audible
@@ -226,12 +255,12 @@ jobs:
           reserved surface closes this experimental playback session.
           No additional runtime or extension preparation needed. Do not publish this archive.
           '@ | Set-Content -LiteralPath 'stage/README-TEST.txt' -Encoding utf8
-          $zip = [IO.Path]::GetFullPath('Tsugi-S27-Embedded-Windows-x64-evaluation.zip')
+          $zip = [IO.Path]::GetFullPath('Tsugi-S27-Full-uBO-Windows-x64-evaluation.zip')
           [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path 'stage').Path, $zip, [IO.Compression.CompressionLevel]::Optimal, $false)
           $archive = [IO.Compression.ZipFile]::OpenRead($zip)
           try {
             $names = @($archive.Entries | ForEach-Object FullName)
-            foreach ($name in @('.portable','BUILD-INFO.json','README-TEST.txt','current/Tsugi.exe','current/web/index.html','current/music-tools/deno.exe','current/provider-filter/ubol/manifest.json','current/provider-filter/LICENSE','current/provider-filter/README-SOURCE.txt')) {
+            foreach ($name in @('.portable','BUILD-INFO.json','README-TEST.txt','current/Tsugi.exe','current/web/index.html','current/music-tools/deno.exe','current/provider-filter/ubo/manifest.json','current/provider-filter/LICENSE','current/provider-filter/README-SOURCE.txt')) {
               if (@($names | Where-Object { $_ -ceq $name }).Count -ne 1) { throw "Evaluation ZIP missing unique entry: $name" }
             }
             if ($names -like 'current/resident-music-runtime/*' -or $names -like 'data/*') { throw 'Runtime or personal data must not be bundled.' }
@@ -240,8 +269,8 @@ jobs:
       - uses: actions/upload-artifact@v7
         id: upload-evaluation
         with:
-          name: Tsugi-S27-Embedded-Windows-x64-evaluation
-          path: Tsugi-S27-Embedded-Windows-x64-evaluation.zip
+          name: Tsugi-S27-Full-uBO-Windows-x64-evaluation
+          path: Tsugi-S27-Full-uBO-Windows-x64-evaluation.zip
           if-no-files-found: error
           retention-days: 7
       - name: Download exact evaluation artifact
@@ -268,7 +297,7 @@ jobs:
           path: roundtrip
       - name: Verify downloadable evaluation bytes
         run: |
-          $original = (Get-FileHash -LiteralPath 'Tsugi-S27-Embedded-Windows-x64-evaluation.zip' -Algorithm SHA256).Hash
-          $downloaded = (Get-FileHash -LiteralPath 'roundtrip/Tsugi-S27-Embedded-Windows-x64-evaluation.zip' -Algorithm SHA256).Hash
+          $original = (Get-FileHash -LiteralPath 'Tsugi-S27-Full-uBO-Windows-x64-evaluation.zip' -Algorithm SHA256).Hash
+          $downloaded = (Get-FileHash -LiteralPath 'roundtrip/Tsugi-S27-Full-uBO-Windows-x64-evaluation.zip' -Algorithm SHA256).Hash
           if ($original -cne $downloaded) { throw 'Downloaded evaluation archive differs from the assembled ZIP.' }
           Write-Host "PASS: exact S27 downloadable archive SHA256=$downloaded"
