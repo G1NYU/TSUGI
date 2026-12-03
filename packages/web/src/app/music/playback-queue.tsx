@@ -7,13 +7,14 @@ import { MusicArtwork } from './music-artwork';
 import { QueueControls, ClearUpcoming } from './queue-controls';
 import { AutoMixControl } from './automix-control';
 
-export function PlaybackQueue({ p, onSelect, onClose, grouped = false, compact = false }: {
+export function PlaybackQueue({ p, onSelect, onClose, grouped = false, compact = false, automixInHeader = false }: {
   p: MusicPlayerProps;
   onSelect?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onClose?: () => void;
   grouped?: boolean;
   /** Reference listening dock: group labels replace repeated row chrome. */
   compact?: boolean;
+  automixInHeader?: boolean;
 }) {
   const renderTrack = (item: MusicPlayerProps['queue'][number], at: number) => {
     const current = at === p.index;
@@ -47,7 +48,7 @@ export function PlaybackQueue({ p, onSelect, onClose, grouped = false, compact =
       <ClearUpcoming p={p} />
       {onClose && <button type="button" aria-label={t`Close queue`} className="tsugi-control flex size-9 items-center justify-center" onClick={onClose}><BrushClose aria-hidden /></button>}
     </div>
-    {p.automix&&<div className="mb-3"><AutoMixControl state={p.automix}/></div>}
+    {p.automix&&<div className="mb-3"><AutoMixControl state={p.automix} variant={automixInHeader?'description':'standard'}/></div>}
     {grouped ? groups.map(({ label, start, end }, group) => {
       const hasTracks = end > start && start < p.queue.length;
       if (!hasTracks && (!compact || group === 1)) return null;

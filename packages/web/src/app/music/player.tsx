@@ -19,7 +19,7 @@ import { EclipseStudioStage } from './studio-player';
 import { JunctionPlayer } from './junction-player';
 import { MusicArtwork, PlayingArtwork } from './music-artwork';
 import { PlaybackQueue } from './playback-queue';
-import type { AutoMixState } from './automix-control';
+import { AutoMixControl, type AutoMixState } from './automix-control';
 import { PlayerSettings } from './player-settings';
 import type { NativeCrossfadeSeconds } from '@/lib/music/youtube-music';
 import type { MatrixMode } from './pixel-matrix';
@@ -71,6 +71,7 @@ export type MusicPlayerProps = {
   onCrossfadeSeconds(value: NativeCrossfadeSeconds): void;
   analyser?: AnalyserNode | null;
   visualizerUnavailable?: boolean;
+  browserMeterUnavailable?: boolean;
   nativeMeter?: React.RefObject<{level:number;at:number} | null>;
   nativeMeterAvailable?: boolean;
   onMatrixActive?(active: boolean): void;
@@ -511,6 +512,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
               <div className="oto-reference-hud-left">
                 <button type="button" className={buttonClass} aria-label={t`Minimise player`} onClick={() => changeExpanded(false)}><FiChevronDown aria-hidden className="text-xl" /></button>
                 {showHeader && <span className="oto-player-context"><Trans>Now playing</Trans></span>}
+                {p.automix && <AutoMixControl state={p.automix} variant="header" />}
               </div>
               <div className="oto-reference-hud-right">
                 <TsugiBrand className="oto-reference-brand" />

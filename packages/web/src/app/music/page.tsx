@@ -253,7 +253,7 @@ export function MusicPage({
   const suggestions = useMusicSuggestions(suggestionSource,suggestionSeed,playbackAllowed&&!resolving&&!playError&&
     ((visible&&(tab==='discover'||eclipsePlaying))||prefetchRadio), playbackRequest.current, eclipsePlaying&&autoMix);
   const automixControl = playing&&playingSource&&canAutoMix ? {
-    enabled:autoMix, addon:eclipsePlaying, relatedMetadata:eclipsePlaying&&supportsYouTubeMusic(),
+    enabled:autoMix, addon:eclipsePlaying, relatedMetadata:eclipsePlaying&&supportsYouTubeMusic(), suspended:shuffle||repeat!=='off',
     onChange:(enabled:boolean)=>setAutoMixSource(enabled?playingSource.id:null),
   } : undefined;
   const audioRef = React.useRef<HTMLAudioElement>(null);
@@ -1754,6 +1754,7 @@ export function MusicPage({
         audioProfile, eqEnabled, eqAvailable: (playingSourceId === LOCAL_SOURCE && browserPlayback?.mode !== 'direct') || (nativeMusicSourceId(playingSourceId) && appBridge()?.platform === 'windows' && !!appBridge()?.nativeMusicAudio), eqError,
         analyser: eqGraph.current?.element === audioRef.current ? matrixAnalyser : null,
         visualizerUnavailable: browserFallback && !browserMeterSupported,
+        browserMeterUnavailable: browserFallback && browserMeter.unavailable,
         nativeMeter: nativeMusicSourceId(playingSourceId) ? nativeMeter : browserFallback && browserMeterSupported ? browserMeter.meter : undefined,
         nativeMeterAvailable: nativeMusicSourceId(playingSourceId) ? nativeMeterAvailable : browserFallback && browserMeterSupported && browserMeter.available,
         onMatrixActive: setPlayerMatrixWanted,
