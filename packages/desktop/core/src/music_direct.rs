@@ -238,12 +238,31 @@ fn agent(timeout: Duration) -> ureq::Agent {
         .timeout_connect(Some(timeout.min(Duration::from_secs(2))))
         .timeout_global(Some(timeout)).build().into()
 }
-fn resolve(agent: &ureq::Agent, track: &str) -> Result<Source, Failure> {
-    use crate::youtube::DirectResponseError;
-    let value = crate::youtube::music_direct_response(agent, track).map_err(|error| match error {
-        DirectResponseError::Compatibility => Failure::Miss,
-        DirectResponseError::Refused(message) => Failure::Terminal(message),
-    })?;
+impl From<crate::youtube::DirectResponseError> for Failure {
+    fn from(error: crate::youtube::DirectResponseError) -> Self {
+        match error {
+            crate::youtube::DirectResponseError::Compatibility => Failure::Miss,
+            crate::youtube::DirectResponseError::Refused(message) => Failure::Terminal(message),
+        }
+    }
+}
+
+// One initialization shared by concurrent workers. Replacing the Arc on reset
+// isolates old requests without ever waiting on the audio thread.
+#[derive(Default)]
+struct VisitorSession(Mutex<Option<Result<String, Failure>>>);
+impl VisitorSession {
+    fn get(&self, initialize: impl FnOnce() -> Result<String, Failure>) -> Result<String, Failure> {
+        let mut state = self.0.lock().map_err(|_| Failure::Terminal(SESSION_CHANGED))?;
+        if let Some(result) = state.as_ref() { return result.clone(); }
+        let result = initialize();
+        if result != Err(Failure::Miss) { *state = Some(result.clone()); }
+        result
+    }
+}
+
+fn resolve(agent: &ureq::Agent, track: &str, visitor: &str) -> Result<Source, Failure> {
+    let value = crate::youtube::music_direct_response(agent, track, visitor)?;
     let unix = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| Failure::Miss)?.as_secs();
     parse_source(&value, track, Instant::now(), unix)
 }
@@ -272,6 +291,7 @@ impl Drop for Permit {
 
 pub(super) struct Pool {
     cache: Arc<Mutex<Cache>>,
+    visitor: Arc<VisitorSession>,
     resolver: ureq::Agent,
     media: ureq::Agent,
     active: Arc<AtomicUsize>,
@@ -279,7 +299,7 @@ pub(super) struct Pool {
 impl Pool {
     pub(super) fn new(revision: u64) -> Self {
         Self { cache: Arc::new(Mutex::new(Cache::new(revision))),
-            resolver: agent(STARTUP_BUDGET), media: agent(Duration::from_secs(120)),
+            visitor: Arc::default(), resolver: agent(STARTUP_BUDGET), media: agent(Duration::from_secs(120)),
             active: Arc::new(AtomicUsize::new(0)) }
     }
     pub(super) fn tick(&mut self, revision: u64) {
@@ -288,6 +308,7 @@ impl Pool {
     }
     pub(super) fn reset(&mut self, revision: u64) {
         if let Ok(mut cache) = self.cache.lock() { cache.reset(revision); }
+        self.visitor = Arc::default();
         self.resolver = agent(STARTUP_BUDGET);
         self.media = agent(Duration::from_secs(120));
     }
@@ -308,6 +329,7 @@ impl Pool {
         let deadline = Instant::now() + STARTUP_BUDGET;
         let permit = Permit(self.active.clone());
         let cache = self.cache.clone();
+        let visitor = self.visitor.clone();
         let resolver = self.resolver.clone();
         let media = self.media.clone();
         let audio = ProgressiveAudio::new();
@@ -338,7 +360,13 @@ impl Pool {
                     }
                     _ => {
                         let started = Instant::now();
-                        let source = resolve(&resolver, &id)?;
+                        let id_context = visitor.get(|| {
+                            crate::youtube::music_direct_visitor(&resolver).map_err(Failure::from)
+                        })?;
+                        check()?;
+                        #[cfg(test)]
+                        eprintln!("Direct playback: anonymous visitor ready; requesting the recording.");
+                        let source = resolve(&resolver, &id, &id_context)?;
                         log::info!("native music: direct source resolved in {} ms", started.elapsed().as_millis());
                         source
                     }
@@ -673,6 +701,30 @@ mod tests {
             assert_eq!(audio.length(), Some(flight.received()));
             println!("{pass}: verified {} bytes and midpoint seek", flight.received());
         }
+    }
+
+    #[test]
+    fn visitor_is_shared_until_reset_and_refusal_is_terminal() {
+        let mut pool = Pool::new(0);
+        let old = pool.visitor.clone();
+        let other = old.clone();
+        let initialized = AtomicUsize::new(0);
+        thread::scope(|scope| {
+            for session in [old.clone(), other] {
+                let calls = &initialized;
+                scope.spawn(move || assert_eq!(session.get(|| {
+                    calls.fetch_add(1, Ordering::SeqCst);
+                    Ok("fixture".to_owned())
+                }).as_deref(), Ok("fixture")));
+            }
+        });
+        assert_eq!(initialized.load(Ordering::SeqCst), 1);
+        pool.reset(2);
+        assert!(old.get(|| unreachable!()).is_ok());
+        assert_eq!(pool.visitor.get(|| Err(Failure::Miss)), Err(Failure::Miss));
+        let denied = Failure::Terminal("fixture refusal");
+        assert_eq!(pool.visitor.get(|| Err(denied)), Err(denied));
+        assert_eq!(pool.visitor.get(|| unreachable!()), Err(denied));
     }
 
     #[test]

@@ -481,33 +481,47 @@ pub(crate) enum DirectResponseError {
 }
 
 #[cfg(any(test, all(windows, feature = "direct-music-experiment")))]
-pub(crate) fn music_direct_response(agent: &ureq::Agent, video_id: &str)
+pub(crate) fn music_direct_visitor(agent: &ureq::Agent) -> Result<String, DirectResponseError> {
+    let value = music_direct_request(agent, "visitor_id", json!({}), None)?;
+    if value.get("error").is_some() {
+        return Err(DirectResponseError::Refused("YouTube refused anonymous session initialization."));
+    }
+    value["responseContext"]["visitorData"].as_str()
+        .filter(|id| !id.is_empty() && id.len() <= 2048 && id.bytes().all(|b| b.is_ascii_graphic()))
+        .map(str::to_owned)
+        .ok_or(DirectResponseError::Refused("YouTube did not issue an anonymous visitor session."))
+}
+
+#[cfg(any(test, all(windows, feature = "direct-music-experiment")))]
+pub(crate) fn music_direct_response(agent: &ureq::Agent, video_id: &str, visitor: &str)
     -> Result<Value, DirectResponseError>
 {
-    use std::io::Read;
     if !music_video_id(video_id) {
         return Err(DirectResponseError::Refused("Invalid YouTube Music track."));
     }
-    let operation = "player";
-    let mut body = json!({"videoId":video_id});
-    body["context"] = json!({
-        "client": {
-            "clientName": "WEB_REMIX",
-            "clientVersion": MUSIC_VERSION,
-            "hl": "en",
-        }
-    });
-    let mut response = agent
-        .post(format!(
-            "https://music.youtube.com/youtubei/v1/{operation}?prettyPrint=false"
-        ))
+    music_direct_request(agent, "player", json!({"videoId":video_id}), Some(visitor))
+}
+
+#[cfg(any(test, all(windows, feature = "direct-music-experiment")))]
+fn music_direct_request(agent: &ureq::Agent, operation: &str, mut body: Value, visitor: Option<&str>)
+    -> Result<Value, DirectResponseError>
+{
+    use std::io::Read;
+    body["context"] = json!({"client": {
+        "clientName": "WEB_REMIX", "clientVersion": MUSIC_VERSION, "hl": "en"
+    }});
+    let mut request = agent
+        .post(format!("https://music.youtube.com/youtubei/v1/{operation}?prettyPrint=false"))
         .header("Content-Type", "application/json")
         .header("Origin", "https://music.youtube.com")
         .header("Referer", "https://music.youtube.com/")
         .header("X-YouTube-Client-Name", "67")
-        .header("X-YouTube-Client-Version", MUSIC_VERSION)
-        .send(body.to_string())
-        .map_err(|_| DirectResponseError::Compatibility)?;
+        .header("X-YouTube-Client-Version", MUSIC_VERSION);
+    if let Some(id) = visitor {
+        body["context"]["client"]["visitorData"] = json!(id);
+        request = request.header("X-Goog-Visitor-Id", id);
+    }
+    let mut response = request.send(body.to_string()).map_err(|_| DirectResponseError::Compatibility)?;
     match response.status().as_u16() {
         200 => {}
         401 | 403 => return Err(DirectResponseError::Refused("YouTube requires authorization.")),
