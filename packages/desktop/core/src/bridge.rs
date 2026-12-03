@@ -117,6 +117,11 @@ pub enum MusicFloatingRequest {
     Control { epoch: u64, command: MusicFloatingAction },
 }
 
+/// Only a public video ID and a session-scoped command enter the provider window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum MusicProviderAction { Open, Select, Focus, Close }
+
 /// Bumped when a message changes shape, so pages can tell shells apart.
 pub const PROTOCOL_VERSION: u32 = 2;
 
@@ -420,6 +425,7 @@ pub enum BackupAction {
 pub enum Inbound {
     MusicFloating { value: bool },
     MusicFloatingState { snapshot: MusicFloatingSnapshot },
+    MusicProvider { request: String, action: MusicProviderAction, #[serde(default)] video_id: Option<String> },
     MusicTaskbarState { state: Option<MusicTaskbarState> },
     // Request a single bounded level sample from the owning WebView process group.
     MusicBrowserMeter { request: String },
@@ -762,6 +768,7 @@ pub struct DownloadStatus {
 pub enum Outbound {
     MusicFloating { value: bool },
     MusicFloatingCommand { epoch: u64, command: MusicFloatingAction },
+    MusicProviderState { request: String, open: bool, error: Option<String> },
     YoutubeResolved {
         request: String,
         url: Option<String>,
@@ -1005,6 +1012,15 @@ mod floating_music_tests {
         state.loading=false;state.epoch=u64::MAX;
         assert!(!state.valid());
         assert!(!state.allows(&MusicFloatingAction::Next));
+    }
+    #[test]
+    fn provider_music_commands_only_accept_typed_actions() {
+        assert!(matches!(parse(r#"{"type":"music-provider","request":"session-1","action":"select","videoId":"AbCdEf_12-3"}"#),
+            Some(Inbound::MusicProvider { request, action: MusicProviderAction::Select, video_id: Some(id) }) if request == "session-1" && id == "AbCdEf_12-3"));
+        assert!(parse(r#"{"type":"music-provider","request":"session-1","action":"script"}"#).is_none());
+        let closed = Outbound::MusicProviderState { request: "session-1".into(), open: false, error: None };
+        assert_eq!(serde_json::from_str::<Value>(&closed.to_json()).unwrap(),
+            json!({"type":"music-provider-state","request":"session-1","open":false,"error":null}));
     }
     #[test]
     fn browser_meter_protocol_has_no_capture_or_provider_parameters() {

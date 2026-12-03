@@ -169,6 +169,10 @@ export function MusicPage({
   const folderURL = React.useRef<string | null>(null);
   const playbackAllowedRef = React.useRef(playbackAllowed);
   playbackAllowedRef.current = playbackAllowed;
+  // Session-only opt-in. The visible provider window is a separate playback owner.
+  const providerSession = React.useRef<string | null>(null);
+  const [providerMode, setProviderMode] = React.useState(false);
+  const [providerReady, setProviderReady] = React.useState(false);
   const LOCAL_SOURCE = LOCAL_QUEUE_SOURCE;
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [sourcePane, setSourcePane] = React.useState<'connected' | 'store'>('connected');
@@ -416,8 +420,59 @@ export function MusicPage({
     }
   }
 
+  function stopProviderMusic() {
+    const request = providerSession.current;
+    if (!request) return;
+    providerSession.current = null;
+    appBridge()?.send({ type: 'music-provider', request, action: 'close' });
+    setProviderMode(false);
+    setProviderReady(false);
+  }
+
+  function openProviderMusic() {
+    const bridge = appBridge();
+    if (!visible || !playbackAllowedRef.current || !bridge?.musicProviderPlayback) return;
+    if (providerSession.current) {
+      bridge.send({ type: 'music-provider', request: providerSession.current, action: 'focus' });
+      return;
+    }
+    // Invalidate every pending native/local/addon load before transferring ownership.
+    ++playbackRequest.current;
+    resumeOnPlay.current = null;
+    setRadioEnd(null);
+    stopNativeAudio();
+    clearBrowserAudio();
+    releaseFolderURL();
+    setPlaying(null);
+    setPlayingSourceId('');
+    setPaused(true);
+    setResolving(false);
+    setExpanded(false);
+    setPlayError('');
+    setEqError('');
+    setQuality('');
+    const request = 'provider-' + crypto.randomUUID();
+    providerSession.current = request;
+    setProviderMode(true);
+    setProviderReady(false);
+    bridge.send({ type: 'music-provider', request, action: 'open' });
+  }
+
+  React.useLayoutEffect(() => {
+    if (!visible || !playbackAllowed) stopProviderMusic();
+  }, [visible, playbackAllowed]);
+
   React.useEffect(() => {
     const unsubscribe = appBridge()?.subscribe(message => {
+      if (message.type === 'music-provider-state' && message.request === providerSession.current) {
+        if (message.open) setProviderReady(true);
+        else {
+          providerSession.current = null;
+          setProviderMode(false);
+          setProviderReady(false);
+          if (message.error) toast.error(message.error);
+        }
+      }
       if (message.type === 'music-audio-state') nativeEvent.current(message);
       if (message.type === 'music-audio-crossfade-ready') crossfadeReady.current(message);
       if (message.type === 'music-audio-meter' && nativeAudio.current?.request === message.request && Number.isFinite(message.level)) {
@@ -428,6 +483,9 @@ export function MusicPage({
     });
     return () => {
       stopNativeAudio();
+      const request = providerSession.current;
+      providerSession.current = null;
+      if (request) appBridge()?.send({ type: 'music-provider', request, action: 'close' });
       unsubscribe?.();
     };
   }, []);
@@ -755,6 +813,18 @@ export function MusicPage({
 
   async function play(track: EclipseTrack, at: number, source: MusicConnection, fromQueue = false, resumeAt = 0,
     fade?: { from: string; epoch: number }) {
+    if (providerSession.current && source.kind === 'youtube-music') {
+      if (!visible || !playbackAllowedRef.current) { stopProviderMusic(); return; }
+      if (!/^[\w-]{11}$/.test(track.id)) { toast.error(t`Invalid YouTube Music track.`); return; }
+      // Keep explicit selection metadata coherent, but never claim native playback.
+      if (!fromQueue) setQueue(queueTracks(source.id,tracks));
+      setQueueIndex(at);
+      setPosition(0);
+      setDuration(track.duration ?? 0);
+      appBridge()?.send({ type: 'music-provider', request: providerSession.current, action: 'select', videoId: track.id });
+      return;
+    }
+    stopProviderMusic();
     resumeOnPlay.current = null;
     const request = ++playbackRequest.current;
     if (searchAbort.current) { ++generation.current; cancelSearch(); }
@@ -912,6 +982,7 @@ export function MusicPage({
       setLibraryError(t`This local file is no longer available. Reopen it from your device.`);
       return;
     }
+    stopProviderMusic();
     resumeOnPlay.current = null;
     const request = ++playbackRequest.current;
     stopNativeAudio();
@@ -1262,6 +1333,7 @@ export function MusicPage({
   }
 
   function switchSource(id: string) {
+    if (id !== YOUTUBE_MUSIC_ID) stopProviderMusic();
     cancelSearch();
     ++generation.current;
     setSelectedId(id);
@@ -1281,6 +1353,7 @@ export function MusicPage({
   function removeSource(id: string) {
     revokeCrossfade();
     if (id === YOUTUBE_MUSIC_ID) {
+      stopProviderMusic();
       clearYouTubeMusicMetadata();
       if (appBridge()?.platform === 'windows') void requestYouTubeMusic('cache', 'disable').catch(() => {});
     }
@@ -1650,7 +1723,16 @@ export function MusicPage({
                 </div>
                 {activeAddon && <p role="status" className="text-sm text-[--tsugi-muted]"><Trans>Connected to {connectedName}</Trans></p>}
               </section>
-              {supportsYouTubeMusic() && appBridge()?.platform === 'windows' && <YouTubeSessionSettings
+              {appBridge()?.musicProviderPlayback && connections.some(source => source.id === YOUTUBE_MUSIC_ID) && <section aria-labelledby="youtube-playback-heading" className="tsugi-source-section">
+                <h3 id="youtube-playback-heading"><Trans>YouTube playback</Trans></h3>
+                <p className="text-sm text-[--tsugi-muted]"><Trans>Browser playback uses the visible YouTube Music player in a separate window. Ads, consent and access remain under YouTube's control. Use its own transport controls. Native playback remains the default.</Trans></p>
+                <div className="flex flex-wrap items-center gap-3" role="group" aria-label={t`YouTube playback mode`}>
+                  <button type="button" className="tsugi-library-action" aria-pressed={!providerMode} onClick={stopProviderMusic}><Trans>Native player</Trans></button>
+                  <button type="button" className="tsugi-library-action" aria-pressed={providerMode} onClick={openProviderMusic}><Trans>Browser player (experimental)</Trans></button>
+                </div>
+                {providerMode && <p role="status" className="text-sm text-[--tsugi-muted]">{providerReady ? <Trans>Browser player open. Select a YouTube track or use the provider window.</Trans> : <Trans>Opening browser player…</Trans>}</p>}
+              </section>}
+              {supportsYouTubeMusic() && appBridge()?.platform === 'windows' && !providerMode && <YouTubeSessionSettings
                 trackId={playingSourceId === YOUTUBE_MUSIC_ID ? playing?.id : undefined}
                 onChanged={() => {
                   if (playingSourceId !== YOUTUBE_MUSIC_ID) return;
