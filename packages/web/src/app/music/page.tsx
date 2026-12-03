@@ -1512,12 +1512,11 @@ export function MusicPage({
             <span>{tab === 'discover' ? t`Discover` : tab === 'listen' ? t`Listen` : tab === 'search' ? t`Search` : t`Library`}</span>
           </nav>
           <button type="button" className="oto-search-shortcut" aria-label={t`Search music`} onClick={() => setTab('search')}>
-            <BiSearch aria-hidden /><span><Trans>Find your next sound</Trans></span>
+            <BiSearch aria-hidden /><span><Trans>Search music</Trans></span>
           </button>
         </header>
         {tab !== 'library' && <div className="tsugi-music-section-header">
           <h1 id="music-workspace-heading">{tab === 'search' ? <Trans>Search music</Trans> : tab === 'listen' ? <Trans>Listen</Trans> : <Trans>Discover</Trans>}</h1>
-          <p className="oto-page-note"><span aria-hidden="true" lang="ja"><Trans>今夜の音</Trans></span><Trans>Your night, your frequency</Trans></p>
         </div>}
 
         {tab === 'discover' && <MusicDiscover source={activeSource} onPlay={playCollection} saving={collectionSaving} onOpenCollection={openCollection}

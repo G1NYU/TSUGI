@@ -1,4 +1,5 @@
 import React from 'react';
+import './discover.css';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { BiDisc, BiPlay } from 'react-icons/bi';
@@ -492,11 +493,11 @@ export function MusicDiscover({
   const featured = hero?.item ?? featuredRow?.items[0];
   const recentFromSource = recent.filter((item) => item.sourceId === source?.id);
 
-  const featureHero = <section className="oto-feature" aria-label={t`Featured music`} data-featured={!!featured}>
+  const featureHero = <section className="oto-feature" aria-label={t`Featured music`} data-featured={!!featured} data-artwork={!!featured?.artworkURL}>
     {featured?.artworkURL && <MusicArtwork source={featured.artworkURL} target={1024} responsive className="oto-feature-backdrop [&>svg]:hidden" />}
     <div className="oto-feature-copy">
       <p className="oto-overline">{featuredRow?.catalog.name || t`Music discovery`}</p>
-      <h2>{featured?.title || (source ? <Trans>Find your next sound</Trans> : <Trans>Start listening</Trans>)}</h2>
+      <h2>{featured?.title || (source ? <Trans>Search your music source</Trans> : <Trans>Start listening</Trans>)}</h2>
       <p className="oto-feature-description">{featured ? featured.artist || featured.album || '' : source ? <Trans>Search your music source or open your library.</Trans> : <Trans>Connect a source or play music from your own library.</Trans>}</p>
       {source && <p className="oto-feature-source"><span aria-hidden />{featuredRow?.metadata ? <Trans>YouTube Music metadata · Playback: {sourceName}</Trans> : source.manifest.name}</p>}
       <div className="oto-feature-actions">
@@ -509,7 +510,6 @@ export function MusicDiscover({
       </div>
     </div>
     {featured?.artworkURL && <div className="oto-feature-cover"><MusicArtwork source={featured.artworkURL} target={768} className="size-full object-cover" /></div>}
-    <span className="oto-feature-japanese" aria-hidden="true" lang="ja"><Trans>夜の向こうへ</Trans></span>
     {heroItems.length > 1 && <div className="oto-feature-controls">
       <span>{String(spotlight + 1).padStart(2, '0')} <span aria-hidden>/</span> {String(heroItems.length).padStart(2, '0')}</span>
       <button type="button" onClick={() => setSpotlight((spotlight + heroItems.length - 1) % heroItems.length)} aria-label={t`Previous featured music`}><FiChevronLeft aria-hidden /></button>
@@ -520,10 +520,10 @@ export function MusicDiscover({
   if (!source) return (
     <section aria-label={t`Music discovery`} className="tsugi-hub tsugi-discovery-workspace">
       {featureHero}
-      <div className="oto-welcome-heading"><h3><Trans>Your music starts here</Trans></h3></div>
+      <div className="oto-welcome-heading"><h3><Trans>Music sources and library</Trans></h3></div>
       <div className="oto-start-grid">
-        <section className="oto-start-card"><FiMusic aria-hidden /><div><h3><Trans>Connect your sound</Trans></h3><p><Trans>Connect a music source to browse albums, playlists and tracks.</Trans></p></div><button type="button" className="tsugi-read-action" onClick={onConfigure}><BrushPlug aria-hidden /><Trans>Manage music sources</Trans><FiArrowRight aria-hidden /></button></section>
-        <section className="oto-start-card"><FiFolder aria-hidden /><div><h3><Trans>Bring your own collection</Trans></h3><p><Trans>Open local audio, import playlists and keep your favourite music close.</Trans></p></div><button type="button" className="tsugi-read-action" onClick={onLibrary}><Trans id="Open local library">Open local library</Trans><FiArrowRight aria-hidden /></button></section>
+        <section className="oto-start-card"><FiMusic aria-hidden /><div><h3><Trans>Music sources</Trans></h3><p><Trans>Connect a music source to browse albums, playlists and tracks.</Trans></p></div><button type="button" className="tsugi-read-action" onClick={onConfigure}><BrushPlug aria-hidden /><Trans>Manage music sources</Trans><FiArrowRight aria-hidden /></button></section>
+        <section className="oto-start-card"><FiFolder aria-hidden /><div><h3><Trans>Local library</Trans></h3><p><Trans>Open local audio, import playlists and keep your favourite music close.</Trans></p></div><button type="button" className="tsugi-read-action" onClick={onLibrary}><Trans id="Open local library">Open local library</Trans><FiArrowRight aria-hidden /></button></section>
       </div>
     </section>
   );
@@ -547,7 +547,7 @@ export function MusicDiscover({
       {recentFromSource.length > 0 && (
         <section aria-label={t`Recently played`}>
           <div className="mb-5 flex items-center justify-between gap-4">
-            <h3 className="text-2xl font-semibold"><Trans>Back into your rhythm</Trans></h3>
+            <h3 className="text-2xl font-semibold"><Trans>Recently played</Trans></h3>
             <button type="button" className="oto-text-action" onClick={onLibrary}><Trans>Open library</Trans><FiArrowRight aria-hidden /></button>
           </div>
           <div className="tsugi-recent-music-grid">

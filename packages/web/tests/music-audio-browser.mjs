@@ -597,6 +597,11 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     await metadataShelves.getByText('YouTube Music metadata',{exact:true}).first().waitFor();
     assert.ok(await metadataShelves.getByRole('button', { name: /CORS audio fixture/ }).count());
     assert.equal(await metadataShelves.getByRole('button', { name: 'Queue actions', exact: true }).count(), 0);
+    const metadataFeature=music.getByRole('region',{name:'Featured music',exact:true});
+    assert.equal(await metadataFeature.getAttribute('data-artwork'),'false','no invented artwork for metadata-only items');
+    assert.equal(await metadataFeature.locator('.oto-feature-cover,.oto-feature-backdrop,.oto-feature-controls').count(),0);
+    assert.equal(await metadataFeature.evaluate(node=>getComputedStyle(node).gridTemplateColumns.split(' ').length),1,'metadata-only feature has no empty artwork column');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'09-music-discover-metadata-no-art.png'),animations:'disabled'});
     await metadataShelves.getByRole('button', { name: /Metadata fixture album/ }).click();
     const metadataDetail = music.locator('[data-ui="music-collection-workspace"]');
     await metadataDetail.getByText('Tracks are matched against your selected music source before playback or saving.', { exact: true }).waitFor();

@@ -232,11 +232,7 @@ try {
           }
           const data = message.operation === 'search' ? [fixtureTrack, fixturePlaylist] : message.operation === 'browse' ? Array.from({length:12},(_,i)=>({musicResponsiveListItemRenderer:{...fixtureTrack.musicResponsiveListItemRenderer,playlistItemData:{videoId:'abcdefghij'+i.toString(36)},flexColumns:[{musicResponsiveListItemFlexColumnRenderer:{text:{runs:[{text:'Collection track '+(i+1)}]}}}]}})) : message.operation === 'home' ? { musicCarouselShelfRenderer: {
             header: { musicCarouselShelfBasicHeaderRenderer: { title: { runs: [{ text: 'Fixture recommendations' }] } } },
-            contents: [{ musicResponsiveListItemRenderer: {
-              playlistItemData: { videoId: 'abcdefghijk' },
-              flexColumns: [{ musicResponsiveListItemFlexColumnRenderer: { text: { runs: [{ text: 'Native fixture track' }] } } }],
-              thumbnail: { musicThumbnailRenderer: { thumbnail: { thumbnails: [{ url: 'https://lh3.googleusercontent.com/tsugi-fixture=w120-h120', width: 120, height: 120 }] } } },
-            } }],
+            contents: [fixtureTrack, fixturePlaylist],
           } } : message.operation === 'audio' ? { url: 'https://www.youtube.com/watch?v=abcdefghijk', format: 'fixture' } : {};
           emit({ type: 'youtube-music-result', request: message.request, data, error: null });
           return;
@@ -1545,19 +1541,38 @@ try {
   assert.equal(await music.getByRole('heading', { name: 'Discover', exact: true }).count(), 1);
   const discoveryShelf=music.locator('.tsugi-catalog-lane').filter({ hasText: 'Fixture recommendations' });
   await discoveryShelf.waitFor();
-  await page.evaluate(()=>document.fonts.load('900 32px "Tsugi Display"','Music discovery'));
+  await page.evaluate(()=>document.fonts.load('650 32px "Tsugi Sleeve"','Music discovery'));
   for(const heading of [music.getByRole('heading',{name:'Native fixture track',exact:true}),discoveryShelf.getByRole('heading',{name:'Fixture recommendations',exact:true})]){
     const identity=await heading.evaluate(node=>{
       const style=getComputedStyle(node);
-      return {family:style.fontFamily,weight:style.fontWeight,overflow:node.scrollWidth>node.clientWidth+1};
+      return {family:style.fontFamily,weight:style.fontWeight,overflow:node.scrollWidth>node.clientWidth+1,
+        loaded:[...document.fonts].some(face=>face.family.replace(/['"]/g,'')==='Tsugi Sleeve'&&face.status==='loaded')};
     });
-    assert.ok(identity.family.includes('Tsugi Display')&&identity.weight==='900'&&!identity.overflow,'Discover uses real editorial type without clipping');
+    assert.ok(identity.family.includes('Tsugi Sleeve')&&identity.weight==='650'&&identity.loaded&&!identity.overflow,'Discover uses the real shared sleeve type without clipping');
   }
-  await page.setViewportSize({ width: 2560, height: 1440 });
-  assert.ok((await music.locator('.tsugi-music-workspace').boundingBox()).width > 2200);
-  await capture('09-music-discover-wide');
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await capture('09-music-discover');
+  const feature=music.getByRole('region',{name:'Featured music',exact:true});
+  assert.equal(await music.locator('.oto-page-note,.oto-feature-japanese').count(),0,'no decorative slogans');
+  const beforeSpotlight=await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request');
+  await feature.getByRole('button',{name:'Next featured music',exact:true}).click();
+  await feature.getByRole('heading',{name:'Fixture playlist',exact:true}).waitFor();
+  await feature.getByRole('button',{name:'Previous featured music',exact:true}).click();
+  await feature.getByRole('heading',{name:'Native fixture track',exact:true}).waitFor();
+  assert.equal(await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request'),beforeSpotlight,'browsing featured sleeves does not start playback');
+  for(const [width,height,shot] of [[2560,1440,'09-music-discover-wide'],[1440,900,'09-music-discover'],[1024,600,'09-music-discover-short'],[440,900,'09-music-discover-narrow']]){
+    await page.setViewportSize({width,height});
+    const geometry=await feature.evaluate(node=>{
+      const r=node.getBoundingClientRect(),art=node.querySelector('.oto-feature-cover').getBoundingClientRect(),copy=node.querySelector('.oto-feature-copy').getBoundingClientRect();
+      return {width:node.closest('.tsugi-discovery-workspace').clientWidth,columns:getComputedStyle(node).gridTemplateColumns.split(' ').length,
+        square:Math.abs(art.width-art.height)<=1,artClearsCopy:art.left>=copy.right-1||art.bottom<=copy.top+1,
+        contained:[...node.querySelectorAll('.oto-feature-copy,.oto-feature-cover,.oto-feature-controls,button')].every(el=>{const box=el.getBoundingClientRect();return box.left>=r.left-1&&box.right<=r.right+1&&box.bottom<=r.bottom+1;}),
+        controls:[...node.querySelectorAll('.oto-feature-controls button')].every(el=>{const box=el.getBoundingClientRect();return box.width>=40&&box.height>=40;})};
+    });
+    assert.equal(geometry.columns,geometry.width<=620?1:2,'feature responds to available workspace rather than physical display');
+    assert.ok(geometry.square&&geometry.artClearsCopy&&geometry.contained&&geometry.controls,shot+': artwork and controls remain separate and contained: '+JSON.stringify(geometry));
+    if(width===2560)assert.ok((await music.locator('.tsugi-music-workspace').boundingBox()).width > 2200);
+    await capture(shot);
+  }
+  await page.setViewportSize({width:1440,height:900});
   await music.getByRole('navigation', { name: 'Music sections' }).getByRole('button', { name: 'Search', exact: true }).click();
   await music.getByRole('textbox', { name: 'Search music', exact: true }).fill('Native fixture track');
   await music.getByRole('button', { name: 'Search', exact: true }).last().click();
