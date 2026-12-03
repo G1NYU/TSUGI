@@ -36,11 +36,7 @@ pub enum UserEvent {
     #[cfg(windows)]
     MusicProvider(String, aiostreams_desktop_core::bridge::MusicProviderAction, Option<String>, Option<aiostreams_desktop_core::bridge::MusicProviderFrame>),
     #[cfg(windows)]
-    MusicProviderFilterInstalled(String, Result<String, String>),
-    #[cfg(windows)]
-    MusicProviderFilterProbe(String, bool),
-    #[cfg(windows)]
-    MusicProviderFilterReady(String, bool),
+    MusicProviderFilterWake(String),
     #[cfg(windows)]
     MusicProviderReset,
     #[cfg(windows)]

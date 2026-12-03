@@ -521,7 +521,7 @@ export function MusicPage({
     if (!providerMode || providerReady) return;
     const timer = window.setTimeout(() => {
       stopProviderMusic();
-      toast.error(t`Full uBlock Origin did not initialize in time.`);
+      toast.error(t`The AdGuard content filter did not initialize in time.`);
     }, 45000);
     return () => clearTimeout(timer);
   }, [providerMode, providerReady]);
@@ -1801,7 +1801,7 @@ export function MusicPage({
               </section>
               {appBridge()?.musicProviderPlayback && connections.some(source => source.id === YOUTUBE_MUSIC_ID) && <section aria-labelledby="youtube-playback-heading" className="tsugi-source-section">
                 <h3 id="youtube-playback-heading"><Trans>YouTube playback</Trans></h3>
-                <p className="text-sm text-[--tsugi-muted]"><Trans>The embedded player uses a separate browser profile with full uBlock Origin content filtering. No separate window opens. Playback uses the provider controls; ad-free behavior is not guaranteed. Native playback remains the default.</Trans></p>
+                <p className="text-sm text-[--tsugi-muted]"><Trans>The embedded player uses a separate browser profile with standalone AdGuard network filtering. No separate window opens. Playback uses the provider controls; ad-free behavior is not guaranteed. Native playback remains the default.</Trans></p>
                 <div className="flex flex-wrap items-center gap-3" role="group" aria-label={t`YouTube playback mode`}>
                   <button type="button" className="tsugi-library-action" aria-pressed={!providerMode} onClick={stopProviderMusic}><Trans>Native player</Trans></button>
                   <button type="button" className="tsugi-library-action" aria-pressed={providerMode} onClick={openProviderMusic}><Trans>Filtered embedded player (experimental)</Trans></button>

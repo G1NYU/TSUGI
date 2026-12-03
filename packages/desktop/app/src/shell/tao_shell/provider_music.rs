@@ -1,14 +1,13 @@
 //! Experimental content-filtered provider surface inside the main Music workspace.
 //! The ordinary visible website has a separate browser profile and no TSUGI bridge.
-use std::{cell::RefCell, path::PathBuf, rc::Rc, sync::{Arc, atomic::{AtomicBool, Ordering}}, time::Duration};
 use aiostreams_desktop_core::bridge::{MusicProviderAction, MusicProviderFrame, Outbound};
 use tao::{dpi::{PhysicalPosition, PhysicalSize}, event_loop::EventLoopProxy, window::Window};
 use wry::{NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows};
 use crate::UserEvent;
 
 const HOME: &str = "https://music.youtube.com/";
-#[path = "full_ubo.rs"]
-mod full_ubo;
+#[path = "adguard_filter.rs"]
+mod adguard_filter;
 
 fn track_url(id: &str) -> Option<String> {
     (id.len() == 11 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'))
@@ -51,100 +50,47 @@ fn frame_rect(frame: MusicProviderFrame, size: PhysicalSize<u32>, scale: f64) ->
     })
 }
 
-fn filter_path() -> Option<PathBuf> {
-    // Only the separately packaged, pinned extension beside the executable.
-    // No renderer-controlled path, network download or browser-profile import.
-    let path = std::env::current_exe().ok()?.parent()?.join("provider-filter").join("ubo");
-    let manifest = std::fs::read(path.join("manifest.json")).ok()?;
-    (full_ubo::valid_manifest(&manifest) && path.join("dashboard.html").is_file()).then_some(path)
-}
-
 pub(super) struct ProviderMusic {
+    // Complete filter deferrals before dropping the child WebView.
+    filter: adguard_filter::HostFilter,
     webview: WebView,
     _context: WebContext,
     pub request: String,
     frame: MusicProviderFrame,
     ready: bool,
     pending: Option<String>,
-    dashboard: Rc<RefCell<Option<String>>>,
-    probe_pending: bool,
-    stop_probe: Arc<AtomicBool>,
 }
 
 impl ProviderMusic {
-    pub fn open(window: &Window, request: String, frame: Option<MusicProviderFrame>, scale: f64, proxy: EventLoopProxy<UserEvent>) -> Result<Self, &'static str> {
+    pub fn open(window: &Window, request: String, frame: Option<MusicProviderFrame>, scale: f64, proxy: EventLoopProxy<UserEvent>) -> Result<Self, String> {
         let frame = frame.ok_or("The embedded player has no reserved space.")?;
         let bounds = frame_rect(frame, window.inner_size(), scale).ok_or("The embedded player does not fit the Music workspace.")?;
-        let filter = filter_path().ok_or("The pinned browser content filter is not installed with this evaluation build.")?;
+        let assets = adguard_filter::Assets::packaged()?;
         // Never reuse the trusted shell's or the prior unfiltered evaluation's profile.
         let profile = dirs::data_local_dir().ok_or("Could not locate local application data.")?
-            .join("Tsugi-Provider-Music").join("WebView2-Full-uBO");
+            .join("Tsugi-Provider-Music").join("WebView2-AdGuard");
         std::fs::create_dir_all(&profile).map_err(|_| "Could not create the isolated player profile.")?;
         let mut context = WebContext::new(Some(profile));
-        let dashboard = Rc::new(RefCell::new(None::<String>));
-        let allowed_dashboard = Rc::clone(&dashboard);
         let webview = WebViewBuilder::new_with_web_context(&mut context)
             .with_bounds(bounds)
             .with_focused(false)
             .with_visible(false)
             .with_devtools(false)
-            .with_browser_extensions_enabled(true)
-            .with_navigation_handler(move |url| allowed_navigation(&url)
-                || allowed_dashboard.borrow().as_ref().is_some_and(|expected| url.split('#').next() == Some(expected.as_str())))
+            .with_browser_extensions_enabled(false)
+            .with_navigation_handler(|url| allowed_navigation(&url))
             .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
             .with_url("about:blank")
             .build_as_child(window).map_err(|_| "Could not start the embedded player. Check WebView2 Runtime.")?;
         let session = request.clone();
-        full_ubo::install(&webview, &filter, move |result| {
-            let _ = proxy.send_event(UserEvent::MusicProviderFilterInstalled(session, result));
-        }).map_err(|error| {
-            log::warn!("Full uBlock Origin: {error}");
-            "Could not install full uBlock Origin in this WebView2 Runtime."
+        let filter = adguard_filter::HostFilter::start(&webview, assets, move || {
+            let _ = proxy.send_event(UserEvent::MusicProviderFilterWake(session.clone()));
         })?;
-        Ok(Self { webview, _context: context, request, frame, ready: false, pending: None,
-            dashboard, probe_pending: false, stop_probe: Arc::new(AtomicBool::new(false)) })
+        Ok(Self { filter, webview, _context: context, request, frame, ready: false, pending: None })
     }
 
-    pub fn begin_probe(&mut self, result: Result<String, String>, proxy: EventLoopProxy<UserEvent>) -> Result<(), String> {
-        let dashboard = result?;
-        if self.ready || self.dashboard.borrow().is_some() { return Ok(()); }
-        *self.dashboard.borrow_mut() = Some(dashboard.clone());
-        self.webview.load_url(&dashboard).map_err(|e| format!("Opening full uBlock Origin dashboard: {e}"))?;
-        let stop = Arc::clone(&self.stop_probe);
-        let request = self.request.clone();
-        std::thread::Builder::new().name("tsugi-full-ubo-ready".into()).spawn(move || {
-            for _ in 0..120 {
-                if stop.load(Ordering::Acquire) { return; }
-                if proxy.send_event(UserEvent::MusicProviderFilterProbe(request.clone(), false)).is_err() { return; }
-                std::thread::sleep(Duration::from_millis(250));
-            }
-            if !stop.load(Ordering::Acquire) {
-                let _ = proxy.send_event(UserEvent::MusicProviderFilterProbe(request, true));
-            }
-        }).map_err(|e| format!("Starting extension readiness check: {e}"))?;
-        Ok(())
-    }
-
-    pub fn probe_ready(&mut self, expired: bool, proxy: EventLoopProxy<UserEvent>) -> Result<(), &'static str> {
-        if self.ready { return Ok(()); }
-        if expired { return Err("Full uBlock Origin did not become ready. No unfiltered session was opened."); }
-        if self.probe_pending { return Ok(()); }
-        let expected = self.dashboard.borrow().clone();
-        let Some(expected) = expected else { return Ok(()); };
-        if !self.webview.url().is_ok_and(|url| url.split('#').next() == Some(expected.as_str())) { return Ok(()); }
-        let request = self.request.clone();
-        self.webview.evaluate_script_with_callback(full_ubo::READY_JS, move |value| {
-            let _ = proxy.send_event(UserEvent::MusicProviderFilterReady(request.clone(), value == "true"));
-        }).map_err(|_| "Could not verify full uBlock Origin readiness.")?;
-        self.probe_pending = true;
-        Ok(())
-    }
-
-    pub fn activate(&mut self, ready: bool) -> Result<bool, &'static str> {
-        self.probe_pending = false;
-        if self.ready || !ready || self.dashboard.borrow().is_none() { return Ok(false); }
-        self.stop_probe.store(true, Ordering::Release);
-        *self.dashboard.borrow_mut() = None;
+    pub fn poll_filter(&mut self) -> Result<bool, String> {
+        let ready = self.filter.poll()?;
+        if self.ready || !ready { return Ok(false); }
         let url = self.pending.take().and_then(|id| track_url(&id)).unwrap_or_else(|| HOME.to_owned());
         self.webview.load_url(&url).map_err(|_| "Could not open YouTube Music in the embedded player.")?;
         self.webview.set_visible(true).map_err(|_| "Could not display the embedded player.")?;
@@ -174,10 +120,6 @@ impl ProviderMusic {
     }
 
     pub fn focus(&self) { if self.ready { let _ = self.webview.focus(); } }
-}
-
-impl Drop for ProviderMusic {
-    fn drop(&mut self) { self.stop_probe.store(true, Ordering::Release); }
 }
 
 pub(super) fn close(slot: &mut Option<ProviderMusic>, error: Option<String>, emit: &impl Fn(Outbound)) {

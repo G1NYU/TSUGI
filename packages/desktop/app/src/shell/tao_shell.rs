@@ -720,28 +720,12 @@ pub fn run(app: App) {
                 }
             }
             #[cfg(windows)]
-            Event::UserEvent(UserEvent::MusicProviderFilterInstalled(request, result)) => {
+            Event::UserEvent(UserEvent::MusicProviderFilterWake(request)) => {
                 if let Some(view) = provider.as_mut().filter(|view| view.request == request) {
-                    if let Err(error) = view.begin_probe(result, proxy.clone()) {
-                        provider_music::close(&mut provider, Some(error), &emit);
-                    }
-                }
-            }
-            #[cfg(windows)]
-            Event::UserEvent(UserEvent::MusicProviderFilterProbe(request, expired)) => {
-                if let Some(view) = provider.as_mut().filter(|view| view.request == request) {
-                    if let Err(error) = view.probe_ready(expired, proxy.clone()) {
-                        provider_music::close(&mut provider, Some(error.into()), &emit);
-                    }
-                }
-            }
-            #[cfg(windows)]
-            Event::UserEvent(UserEvent::MusicProviderFilterReady(request, ready)) => {
-                if let Some(view) = provider.as_mut().filter(|view| view.request == request) {
-                    match view.activate(ready) {
+                    match view.poll_filter() {
                         Ok(true) => emit(Outbound::MusicProviderState { request, open: true, error: None }),
                         Ok(false) => {}
-                        Err(error) => provider_music::close(&mut provider, Some(error.into()), &emit),
+                        Err(error) => provider_music::close(&mut provider, Some(error), &emit),
                     }
                 }
             }
