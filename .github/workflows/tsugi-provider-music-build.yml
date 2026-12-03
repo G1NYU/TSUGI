@@ -25,6 +25,81 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  full-ubo-admission:
+    if: github.ref == 'refs/heads/research/s27-native-music-transport' && contains(github.event.head_commit.message, '[s27 ubo admission]')
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Fetch pinned libmpv for x64
+        run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Stage the unmodified upstream content filter
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'uBlock0_1.77.4.chromium.zip'
+          $url = 'https://github.com/gorhill/uBlock/releases/download/1.77.4/uBlock0_1.77.4.chromium.zip'
+          Invoke-WebRequest -UseBasicParsing -TimeoutSec 120 -Uri $url -OutFile $archive
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'fe5c6ed9c6edfaf0dce1cff875b2629f647be40b8ac571c1a5f8fece8d22e5c4') { throw 'Upstream extension checksum mismatch.' }
+          $source = Join-Path $env:RUNNER_TEMP 'tsugi-ubo-unpacked'
+          Expand-Archive -LiteralPath $archive -DestinationPath $source
+          $manifests = @(Get-ChildItem -LiteralPath $source -Filter manifest.json -File -Recurse -Force)
+          if ($manifests.Count -ne 1) { throw 'Expected exactly one unpacked extension manifest.' }
+          $manifest = Get-Content -LiteralPath $manifests[0].FullName -Raw | ConvertFrom-Json
+          if ($manifest.manifest_version -ne 2 -or $manifest.name -cne 'uBlock Origin' -or $manifest.author -cne 'Raymond Hill & contributors' -or $manifest.version -notin @('1.77.4','1.77.4.0') -or $manifest.permissions -cnotcontains 'webRequestBlocking' -or -not (Test-Path -LiteralPath (Join-Path $manifests[0].Directory.FullName 'dashboard.html'))) { throw 'Unexpected full extension identity.' }
+          New-Item -ItemType Directory -Path 'stage/current' -Force | Out-Null
+          $target = New-Item -ItemType Directory -Path 'stage/current/provider-filter'
+          Copy-Item -LiteralPath $manifests[0].Directory.FullName -Destination (Join-Path $target.FullName 'ubo') -Recurse
+          $root = (Resolve-Path 'stage/current/provider-filter/ubo').Path
+          $files = @(Get-ChildItem -LiteralPath $manifests[0].Directory.FullName -Recurse -File -Force)
+          if ($files.Count -ne @(Get-ChildItem -LiteralPath $root -Recurse -File -Force).Count) { throw 'Extension inventory mismatch.' }
+          foreach ($file in $files) {
+            $relative = [IO.Path]::GetRelativePath($manifests[0].Directory.FullName, $file.FullName)
+            if ((Get-FileHash -LiteralPath $file.FullName).Hash -cne (Get-FileHash -LiteralPath (Join-Path $root $relative)).Hash) { throw "Extension copy mismatch: $relative" }
+          }
+          $license = Join-Path $target.FullName 'LICENSE'
+          Invoke-WebRequest -UseBasicParsing -TimeoutSec 60 -Uri 'https://raw.githubusercontent.com/gorhill/uBlock/107ff911f2c091fb38ef9b3d3c7e84e2d0eb18fa/LICENSE.txt' -OutFile $license
+          if ((git hash-object --no-filters $license).Trim() -cne '5e1c8e218d28dd1ff6451be169a0670119787225') { throw 'Upstream license checksum mismatch.' }
+          @'
+          uBlock Origin, by Raymond Hill and contributors, distributed separately
+          under the GNU General Public License, version 3. See LICENSE. The extension
+          files in ubo/ are the unmodified official Chromium release package.
+          Release and package: https://github.com/gorhill/uBlock/releases/tag/1.77.4
+          Corresponding source, including upstream build files and submodule pins:
+          https://github.com/gorhill/uBlock/tree/107ff911f2c091fb38ef9b3d3c7e84e2d0eb18fa
+          This independent extension is enabled only in the experimental, isolated
+          provider browser profile. It is not installed into the trusted TSUGI shell.
+          '@ | Set-Content -LiteralPath (Join-Path $target.FullName 'README-SOURCE.txt') -Encoding utf8
+          Write-Host "PASS: pinned upstream extension bytes, identity, inventory and license."
+      - name: Verify full extension runtime and actual filtering before packaging
+        working-directory: packages/desktop
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cargo build --locked -p aiostreams-desktop --example full_ubo_admission
+          if ($LASTEXITCODE -ne 0) { throw 'Full extension admission build failed.' }
+          $exe = (Resolve-Path 'target/debug/examples/full_ubo_admission.exe').Path
+          $extension = (Resolve-Path '../../stage/current/provider-filter/ubo').Path
+          $profile = Join-Path $env:RUNNER_TEMP 'tsugi-full-ubo-admission-profile'
+          $process = Start-Process -FilePath $exe -ArgumentList @(('"' + $extension + '"'), ('"' + $profile + '"')) -RedirectStandardOutput "$env:RUNNER_TEMP/ubo-stdout.txt" -RedirectStandardError "$env:RUNNER_TEMP/ubo-stderr.txt" -PassThru
+          if (-not $process.WaitForExit(150000)) {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+            Get-Content "$env:RUNNER_TEMP/ubo-stdout.txt"
+            Get-Content "$env:RUNNER_TEMP/ubo-stderr.txt"
+            throw 'Full extension runtime admission timed out.'
+          }
+          $process.Refresh()
+          Get-Content "$env:RUNNER_TEMP/ubo-stdout.txt"
+          Get-Content "$env:RUNNER_TEMP/ubo-stderr.txt"
+          if ($process.ExitCode -ne 0) { throw "Full extension runtime admission failed (exit $($process.ExitCode))." }
+          if (-not (Select-String -LiteralPath "$env:RUNNER_TEMP/ubo-stdout.txt" -SimpleMatch 'PASS: same child WebView permits control request and blocks exact synthetic request' -Quiet)) { throw 'Actual filtering acceptance missing.' }
+
   web:
     if: github.ref == 'refs/heads/research/s27-native-music-transport' && contains(github.event.head_commit.message, '[s27 browser build]')
     runs-on: ubuntu-24.04

@@ -54,6 +54,10 @@ fn run() -> Result<(), String> {
     let view = WebViewBuilder::new_with_web_context(&mut context)
         .with_browser_extensions_enabled(true)
         .with_devtools(false)
+        .with_on_page_load_handler(|event, url| {
+            // Only synthetic fixture and the extension's own dashboard are used.
+            println!("CI fixture page load {event:?}: {}", url.split('?').next().unwrap_or(""));
+        })
         .with_bounds(Rect { position: PhysicalPosition::new(24, 48).into(), size: PhysicalSize::new(800, 500).into() })
         .with_url(format!("{fixture}?baseline"))
         .build_as_child(&window).map_err(|e| format!("Child WebView2 initialization: {e}"))?;
@@ -61,6 +65,8 @@ fn run() -> Result<(), String> {
     let mut phase = Phase::Baseline;
     let mut pending = false;
     let mut dashboard = String::new();
+    let mut last_dashboard_sample = String::new();
+    let mut dashboard_callbacks = 0u32;
     let mut next = Instant::now();
     let deadline = Instant::now() + Duration::from_secs(100);
     let mut outcome = Err("Runtime admission did not finish".to_owned());
@@ -68,7 +74,7 @@ fn run() -> Result<(), String> {
         if matches!(&event, Event::LoopDestroyed) { return; }
         let now = Instant::now();
         if now >= deadline {
-            outcome = Err(format!("Timed out in {phase:?}; full extension admission unverified"));
+            outcome = Err(format!("Timed out in {phase:?}; full extension admission unverified; dashboard callbacks={dashboard_callbacks}; outstanding callback={pending}; last dashboard state={last_dashboard_sample}"));
             *flow = ControlFlow::Exit;
             return;
         }
@@ -76,7 +82,8 @@ fn run() -> Result<(), String> {
             match event {
                 Event::UserEvent(ProbeEvent::Installed(result)) if phase == Phase::Installing => {
                     dashboard = result?;
-                    println!("PASS: full extension installed and enabled");
+                    println!("PASS: full extension installed and enabled; keeping CI dashboard visible to exclude hidden-view throttling");
+                    view.set_visible(true).map_err(|e| format!("Show CI extension dashboard: {e}"))?;
                     view.load_url(&dashboard).map_err(|e| format!("Opening full extension dashboard: {e}"))?;
                     phase = Phase::Dashboard;
                     pending = false;
@@ -84,16 +91,24 @@ fn run() -> Result<(), String> {
                 Event::UserEvent(ProbeEvent::Sample(sample_phase, raw)) if sample_phase == phase => {
                     pending = false;
                     let value = serde_json::from_str::<String>(&raw).unwrap_or_default();
+                    let dashboard_ready = if phase == Phase::Dashboard {
+                        dashboard_callbacks += 1;
+                        if raw != last_dashboard_sample {
+                            println!("Dashboard state: {raw}");
+                            last_dashboard_sample = raw.clone();
+                        }
+                        serde_json::from_str::<serde_json::Value>(&raw).ok()
+                            .is_some_and(|state| state["ready"].as_bool() == Some(true))
+                    } else { false };
                     match phase {
                         Phase::Baseline if value == "allowed:allowed" => {
                             if blocked_hits.load(Ordering::SeqCst) != 1 { return Err("Unexpected baseline request count".into()); }
                             println!("PASS: both fixture requests work before installation");
-                            view.set_visible(false).map_err(|e| format!("Hide fixture during extension initialization: {e}"))?;
                             phase = Phase::Installing;
                             let p = proxy.clone();
                             full_ubo::install(&view, &extension, move |result| { let _ = p.send_event(ProbeEvent::Installed(result)); })?;
                         }
-                        Phase::Dashboard if raw == "true" => {
+                        Phase::Dashboard if dashboard_ready => {
                             println!("PASS: upstream dashboard reports background filtering engine ready");
                             let rule = serde_json::to_string(&format!("|{fixture}blocked-fixture.txt|$xhr\n")).map_err(|e| e.to_string())?;
                             let expected = serde_json::to_string(&dashboard).map_err(|e| e.to_string())?;
@@ -128,9 +143,26 @@ fn run() -> Result<(), String> {
                 _ => {}
             }
             if !pending && phase != Phase::Installing && now >= next {
+                let dashboard_script = format!(r#"(() => {{
+                    const read = (f) => {{ try {{ return f(); }} catch (_) {{ return 'unavailable'; }} }};
+                    return {{
+                        protocol: location.protocol,
+                        path: location.pathname,
+                        documentReady: document.readyState,
+                        visibility: document.visibilityState,
+                        dashboardPresent: !!document.querySelector('#dashboard-nav'),
+                        notReady: !!document.body?.classList.contains('notReady'),
+                        manifestVersion: read(() => window.chrome?.runtime?.getManifest?.()?.manifest_version ?? null),
+                        backgroundPage: read(() => typeof window.chrome?.extension?.getBackgroundPage === 'function'
+                            ? !!window.chrome.extension.getBackgroundPage() : 'api absent'),
+                        webRequestApi: read(() => typeof window.chrome?.webRequest?.onBeforeRequest?.addListener),
+                        messaging: read(() => typeof window.vAPI?.messaging?.send),
+                        ready: read(() => {ready})
+                    }};
+                }})()"#, ready=full_ubo::READY_JS);
                 let script = match phase {
                     Phase::Baseline | Phase::Filtered => "document.body?.dataset.probe || ''",
-                    Phase::Dashboard => full_ubo::READY_JS,
+                    Phase::Dashboard => dashboard_script.as_str(),
                     Phase::Configuring => "document.documentElement?.dataset.tsugiProbe || ''",
                     Phase::Installing => unreachable!(),
                 };
