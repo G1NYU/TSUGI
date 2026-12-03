@@ -1,6 +1,12 @@
+## Physical same-track comparison already supplied (2026-12-03)
+
+On U-95Vs6P2K0 the maintainer hears TubeFast start in about one second or less and TSUGI in about eight seconds. Other users report a similar delay. Treat this as the same-track listening baseline; do not ask for a repeat, another URL, or a stopwatch. Cache state and the provider response on this specific play were not captured. The five-second availability wait was observed on a separate successful TSUGI trace.
+
+TubeFast 82d4b79 resolves an uncached ID in-process, selects a playable audio format and immediately starts its background fetch (src/player.rs and src/ytm.rs). TSUGI's successful Windows path runs yt-dlp extraction and observes format availability before media transfer. The visitor-only experiment failed to obtain playable audio. Future implementation should target pre-media work on successful manual selections. Judge a fix by the audible same-track gap.
+
 ## Anonymous visitor initialization result (2026-12-03)
 
-At ed955c7, the experimental Windows adapter initializes an ordinary WEB_REMIX visitor on the music origin and supplies its memory-only context on the first player request. Run 47103720281 passed normal and feature compilation, 379 native tests and eight focused spool/decoder tests. The live test logged successful visitor initialization for U-95Vs6P2K0, then a terminal non-OK player response before media. The live test finished in 0.29 s. Decoder startup, seek and full transfer could not be measured. No visitor rotation, retries, packaging or default transport change. Close the missing-visitor hypothesis for this hosted recording. A same-network successful cold comparison is still required to explain the reference-player difference.
+At ed955c7, the experimental Windows adapter initializes an ordinary WEB_REMIX visitor on the music origin and supplies its memory-only context on the first player request. Run 47103720281 passed normal and feature compilation, 379 native tests and eight focused spool/decoder tests. The live test logged successful visitor initialization for U-95Vs6P2K0, then a terminal non-OK player response before media. The live test finished in 0.29 s. Decoder startup, seek and full transfer could not be measured. No visitor rotation, retries, packaging or default transport change. Close the missing-visitor hypothesis for this hosted recording. The user supplied the same-track listening comparison recorded above. Internal timings for the reference player remain unknown.
 
 ## Normal native cold-start results (2026-12-03)
 
