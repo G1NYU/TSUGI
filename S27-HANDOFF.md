@@ -1,5 +1,13 @@
 # S27 focused playback checkpoint — 2026-12-03
 
+## Priority override — maintainer, 2026-12-03
+
+Only pursue faster manual YouTube selection-to-audible-content startup (S27.7b and its real playback acceptance in S27.7f). Park the unpushed AutoMix prefetch patch and all other features. Do not equate prepared playback, decoder speed, fixture timing or post-ad responsiveness with a cold-start improvement. Preserve the existing working path until a demonstrably faster compatible route is ready.
+
+The maintainer proposed uBlock or similar content filtering. The current native yt-dlp process is outside WebView2, so browser filtering cannot change its availability wait. [WebView2 extension support](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2profile7?view=webview2-1.0.4258.31) exists, but an embedded provider API player must respect [YouTube's developer policies](https://developers.google.com/youtube/terms/developer-policies/). Do not assume extension compatibility or playback speed; do not inject broad third-party privileges into the TSUGI shell. The prior isolated provider-player evaluation was reported responsive after ads only. A supported provider-managed path may be reconsidered as a performance candidate, not an accepted native replacement. No browser extension or resolver change from this checkpoint.
+
+Next: concentrate on reducing avoidable extraction and connection latency on successful unprepared track requests, compare supported playback candidates by total click-to-audio time including availability, and retain the existing target of under two seconds where content is available. The previously supplied user baseline remains sufficient; no repeat of the same diagnostic exercises. No new runtime or app changes without a material performance reason.
+
 Code baseline: [9d70413](https://github.com/G1NYU/TSUGI/commit/9d70413dd296cdfbfcaf7f90f42bf3d1647028e5), research/s27-native-music-transport. Existing direct [CI 47107598064](https://github.com/G1NYU/TSUGI/actions/runs/47107598064) and resident [CI 47107597951](https://github.com/G1NYU/TSUGI/actions/runs/47107597951) completed successfully; controlled regressions only. The original ROADMAP.md and HANDOFF.md remain authoritative. No production transport, packaging or release promotion.
 
 ## S27.7b — cold startup still open
