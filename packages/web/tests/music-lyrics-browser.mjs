@@ -135,6 +135,34 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
     assert.equal(await expanded.locator('.oto-lyric-line[aria-current="true"] .oto-lyric-time').textContent(),'0:23');
     const lyricScroll=expanded.locator('[data-ui="lyric-scroll"]');
     assert.equal(await lyricScroll.locator('.oto-lyric-line').count(),17,'complete transcript is available even before later lines play');
+    // Close the editing controls so the acceptance image shows the listening view.
+    await openTiming();
+    // A native clock update, not a row click, drives the focus transfer.
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.mouse.move(1,1);
+    const previousScroll=await lyricScroll.evaluate(node=>node.scrollTop);
+    await lyricScroll.evaluate(node=>{
+      const scrollTo=node.scrollTo.bind(node);
+      window.__lyricScrollCalls=[];
+      node.scrollTo=options=>{window.__lyricScrollCalls.push(options);scrollTo(options);};
+    });
+    const beforeClock=await page.evaluate(()=>window.__lyricsFixture.seeks.length);
+    await page.evaluate(()=>window.__lyricsFixture.emit(33,188,'playing'));
+    await lyricScroll.locator('[aria-current="true"]').filter({hasText:'Third original line'}).waitFor();
+    await page.waitForFunction(()=>{
+      const view=document.querySelector('[data-ui="lyric-scroll"]'), line=view?.querySelector('[aria-current="true"]');
+      const previous=[...(view?.querySelectorAll('.oto-lyric-line')||[])].find(node=>node.textContent.includes('Second original line'));
+      if(!view||!line||!previous)return false;
+      const v=view.getBoundingClientRect(),r=line.getBoundingClientRect();
+      return Math.abs(r.y+r.height/2-v.y-v.height*.4)<=3
+        &&getComputedStyle(line).filter==='none'&&getComputedStyle(line).opacity==='1'
+        &&getComputedStyle(previous).filter==='blur(1.8px)'&&Number(getComputedStyle(previous).opacity)<=.26;
+    });
+    assert.ok(await lyricScroll.evaluate(node=>node.scrollTop)>previousScroll,'automatic scrolling advances with the real audio clock');
+    assert.ok(await page.evaluate(()=>window.__lyricScrollCalls.some(call=>call?.behavior==='smooth')),'ordinary adjacent lines glide smoothly');
+    assert.equal(await page.evaluate(()=>window.__lyricsFixture.seeks.length),beforeClock,'automatic following never seeks playback');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-lyrics-focus-timed.png'),animations:'disabled'});
+    await page.emulateMedia({reducedMotion:'reduce'});
     const seeksBeforeBrowse=await page.evaluate(()=>window.__lyricsFixture.seeks.length);
     await page.evaluate(()=>window.__lyricsFixture.emit(135,188,'paused'));
     await lyricScroll.locator('[aria-current="true"]').filter({hasText:'Later original line 10'}).waitFor();
@@ -143,6 +171,7 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
     await page.keyboard.press('Home');
     await expanded.getByRole('button',{name:'Return to current line',exact:true}).waitFor();
     assert.equal(await lyricScroll.evaluate(node=>node.scrollTop),0,'manual Home browses the transcript');
+    assert.ok(await lyricScroll.locator('.oto-lyric-line').evaluateAll(nodes=>nodes.every(node=>getComputedStyle(node).filter==='none'&&getComputedStyle(node).opacity==='1')),'manual browsing restores all lyric text to sharp full opacity');
     await page.evaluate(()=>window.__lyricsFixture.emit(153,188,'paused'));
     await lyricScroll.locator('[aria-current="true"]').filter({hasText:'Later original line 12'}).waitFor();
     assert.equal(await lyricScroll.evaluate(node=>node.scrollTop),0,'manual browsing suppresses automatic scrolling but not active highlighting');

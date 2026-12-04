@@ -6,8 +6,8 @@ import { lyricFollowTop, lyricBrowseTop } from '@/lib/music/lyric-follow';
 import type { TrackLyricsState } from './use-track-lyrics';
 import './lyrics.css';
 
-export function LyricsPanel({ state, position, duration, onSeek }: {
-  state: TrackLyricsState; position: number; duration: number; onSeek(value: number): void;
+export function LyricsPanel({ state, position, duration, onSeek, focusMode = false }: {
+  state: TrackLyricsState; position: number; duration: number; onSeek(value: number): void; focusMode?: boolean;
 }) {
   const controlsId = React.useId();
   if (state.busy) return <p className="text-sm"><Trans>Loading lyrics…</Trans></p>;
@@ -43,7 +43,7 @@ export function LyricsPanel({ state, position, duration, onSeek }: {
       </div>}
     </div>}
     {state.aligning || state.synchronized
-      ? <TimedLyrics key={state.key} lyrics={lyrics} state={state} position={position} duration={duration} onSeek={onSeek} />
+      ? <TimedLyrics key={state.key} lyrics={lyrics} state={state} position={position} duration={duration} onSeek={onSeek} focusMode={focusMode} />
       : <PlainLyrics key={state.key} lyrics={lyrics} state={state} />}
   </>;
 }
@@ -62,8 +62,16 @@ function PlainLyrics({ lyrics, state }: { lyrics: TrackLyrics; state: TrackLyric
 }
 
 /** Full recording-scoped transcript; manual browsing never moves the audio clock. */
-function TimedLyrics({ lyrics, state, position, duration, onSeek }: {
-  lyrics: TrackLyrics; state: TrackLyricsState; position: number; duration: number; onSeek(value: number): void;
+/** Scroll spacers allow even the first and last timed line to occupy the
+ * reference's 40% focus position without moving the artwork or transport. */
+function sizeFocusViewport(viewport: HTMLDivElement, focusMode: boolean, aligning: boolean) {
+  if (!focusMode || aligning) return;
+  const height = viewport.clientHeight;
+  viewport.style.setProperty('--lyric-focus-leading', Math.round(height * .4) + 'px');
+  viewport.style.setProperty('--lyric-focus-trailing', Math.round(height * .6) + 'px');
+}
+function TimedLyrics({ lyrics, state, position, duration, onSeek, focusMode }: {
+  lyrics: TrackLyrics; state: TrackLyricsState; position: number; duration: number; onSeek(value: number): void; focusMode: boolean;
 }) {
   const box = React.useRef<HTMLDivElement>(null);
   const { following, setFollowing, browseScroll, key, aligning } = state;
@@ -71,36 +79,61 @@ function TimedLyrics({ lyrics, state, position, duration, onSeek }: {
   // follow instead aligns to the current confirmed audio clock.
   React.useLayoutEffect(() => {
     const memory = browseScroll.current;
+    if (box.current) sizeFocusViewport(box.current, focusMode, aligning);
     if (!following && !aligning && box.current && memory?.key === key && memory.mode === 'timed') {
       box.current.scrollTop = memory.top;
     }
-  }, [following, aligning, browseScroll, key]);
+  }, [following, aligning, browseScroll, key, focusMode]);
   const remember = (top: number) => {
     if (key && !aligning) browseScroll.current = { key, mode: 'timed', top };
   };
   const index = state.synchronized && !state.aligning ? lyricAt(lyrics.synced, position, state.offset) : -1;
   const follow = following && !state.aligning;
-  const place = React.useCallback(() => {
+  const lastFollow = React.useRef<{ index: number; height: number } | null>(null);
+  const place = React.useCallback((animate = false) => {
     const viewport = box.current;
-    if (!viewport || !follow) return;
-    if (index < 0) { viewport.scrollTop = 0; return; }
+    if (!viewport) return;
+    sizeFocusViewport(viewport, focusMode, aligning);
+    if (!follow) { lastFollow.current = null; return; }
+    if (index < 0) { lastFollow.current = null; viewport.scrollTop = 0; return; }
     const line = viewport.querySelector<HTMLElement>('[aria-current="true"]');
     if (!line) return;
     const rect = line.getBoundingClientRect();
     const top = rect.top - viewport.getBoundingClientRect().top - viewport.clientTop + viewport.scrollTop;
-    viewport.scrollTop = lyricFollowTop(Math.max(0, top), rect.height, viewport.clientHeight, viewport.scrollHeight);
-  }, [follow, index]);
+    const next = lyricFollowTop(Math.max(0, top), rect.height, viewport.clientHeight, viewport.scrollHeight);
+    const previous = lastFollow.current;
+    const height = viewport.clientHeight;
+    lastFollow.current = { index, height };
+    // Sequential timestamp transitions glide. Reopening, resize, a distant seek
+    // and reduced motion place the correct line immediately.
+    const smooth = focusMode && animate && previous !== null && index === previous.index + 1
+      && previous.height === height && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (smooth) viewport.scrollTo({ top: next, behavior: 'smooth' });
+    else viewport.scrollTop = next;
+  }, [follow, index, focusMode, aligning]);
   React.useLayoutEffect(() => {
-    place();
+    place(true);
     const viewport = box.current;
-    if (!viewport || !follow || typeof ResizeObserver === 'undefined') return;
-    const resize = new ResizeObserver(place);
+    if (!viewport || (!follow && !focusMode) || typeof ResizeObserver === 'undefined') return;
+    let height = viewport.clientHeight;
+    let width = viewport.clientWidth;
+    const resize = new ResizeObserver(() => {
+      if (height === viewport.clientHeight && width === viewport.clientWidth) return;
+      height = viewport.clientHeight;
+      width = viewport.clientWidth;
+      place();
+    });
     resize.observe(viewport);
     return () => resize.disconnect();
-  }, [place, follow]);
+  }, [place, follow, focusMode]);
   const browse = () => {
     if (aligning) return;
-    if (box.current) remember(box.current.scrollTop);
+    if (box.current) {
+      // Cancel an in-flight browser smooth scroll before handing control over.
+      const top = box.current.scrollTop;
+      if (following) box.current.scrollTo({ top, behavior: 'auto' });
+      remember(top);
+    }
     if (following) setFollowing(false);
   };
   return <>
@@ -109,7 +142,7 @@ function TimedLyrics({ lyrics, state, position, duration, onSeek }: {
         {following ? <Trans>Pause lyric following</Trans> : <Trans>Return to current line</Trans>}
       </button>
     </div>}
-    <div ref={box} data-ui="lyric-scroll" data-following={follow} role="region" tabIndex={0}
+    <div ref={box} data-ui="lyric-scroll" data-following={follow} data-focus-mode={focusMode || undefined} data-has-current={index >= 0} role="region" tabIndex={0}
       className={'tsugi-stage-lyric-lines space-y-2' + (state.aligning ? ' tsugi-lyric-align' : '')}
       aria-label={state.aligning ? t`Choose the line being sung` : t`Lyrics`}
       onScroll={event => { if (!following) remember(event.currentTarget.scrollTop); }}
