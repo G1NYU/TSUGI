@@ -7,6 +7,7 @@ import { MusicArtwork, PlayingArtwork } from './music-artwork';
 import { PixelMatrix, type MatrixMode } from './pixel-matrix';
 import { isReactiveMatrix } from '@/lib/music/pixel-patterns';
 import { isArtVisualMode } from '@/lib/music/art-visuals';
+import { AudioBadgeMark, audioBadgeTone } from './audio-badge-mark';
 import './art-visuals.css';
 import { PlaybackQueue } from './playback-queue';
 import type { MusicPlayerProps } from './player';
@@ -154,7 +155,9 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAcce
               <div className="oto-lyrics-audio-badges" data-ui="lyric-audio-badges">
                 {p.sourceName && <span className="oto-audio-source">{p.sourceName}</span>}
                 {p.audioBadges?.length ? <>
-                  {p.audioBadges.map(badge => <span key={badge.label} data-kind={badge.kind} data-origin={badge.origin}>{badge.label}</span>)}
+                  {p.audioBadges.map(badge => <span key={badge.label} data-kind={badge.kind} data-origin={badge.origin} data-tone={audioBadgeTone(badge.label)}>
+                    {badge.kind !== 'detail' && <AudioBadgeMark label={badge.label} />}{badge.label}
+                  </span>)}
                   {p.audioBadges.some(badge => badge.origin === 'provider') && <span className="oto-audio-origin"><Trans>Provider-reported</Trans></span>}
                 </> : p.quality && p.quality !== p.sourceName && <span>{p.quality}</span>}
               </div>

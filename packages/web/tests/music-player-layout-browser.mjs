@@ -425,9 +425,9 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     const waveToggle=accentSettings.getByRole('checkbox',{name:/Reactive seek bar/});
     if(!await waveToggle.isChecked())await waveToggle.check();
     await accentSettings.getByRole('button',{name:'Close',exact:true}).click();
-    await page.waitForFunction(()=>{const path=document.querySelector('.oto-reference-stage [data-ui="seek-wave"]');return path&&path.getAttribute('d')!=='M0 6 L1000 6';});
+    await page.waitForFunction(()=>{const root=document.querySelector('.oto-player'), pixels=root?.querySelector('[data-seek-motion="on"] .tsugi-dot-played');return pixels&&Number(root.style.getPropertyValue('--tsugi-audio-energy'))>.012&&!root.querySelector('[data-ui="seek-wave"]');});
     await expanded.getByRole('button',{name:'Pause',exact:true}).click();
-    await page.waitForFunction(()=>document.querySelector('.oto-reference-stage [data-ui="seek-wave"]')?.getAttribute('d')==='M0 6 L1000 6');
+    await page.waitForFunction(()=>Number(document.querySelector('.oto-player')?.style.getPropertyValue('--tsugi-audio-energy'))===0);
     // Real native range input, no CSS time interpolation or synthetic waveform.
     const seekRange=expanded.getByRole('slider',{name:'Seek position',exact:true});
     await seekRange.press('Home');

@@ -3,7 +3,7 @@ import { artworkHue, deriveArtworkAccent, artworkAccentVariables } from '../src/
 import { PLAYER_PALETTES } from '../src/lib/music/player-theme';
 import { paintReactiveMatrix, REACTIVE_MATRIX_MODES, isReactiveMatrix, type MatrixSignal, type ReactiveMatrixMode } from '../src/lib/music/pixel-patterns';
 import { ART_VISUAL_MODES, visualEnvelope } from '../src/lib/music/art-visuals';
-import { mascotImageInfo, nativeMotionLevel, pcmMotionLevel, seekWavePath, parsePlayerVisuals, MAX_MASCOT_BYTES } from '../src/lib/music/player-visuals';
+import { mascotImageInfo, nativeMotionLevel, pcmMotionLevel, parsePlayerVisuals, MAX_MASCOT_BYTES } from '../src/lib/music/player-visuals';
 
 describe('Music-only artwork accent', () => {
   const ratio = (a: string, b: string) => {
@@ -52,21 +52,7 @@ describe('measured music visuals', () => {
     expect(parsePlayerVisuals({seekMotion:false,mascot:'custom'})).toEqual({seekMotion:false,mascot:'custom'});
     expect(parsePlayerVisuals({seekMotion:'false',mascot:'remote'})).toEqual({seekMotion:false,mascot:'off'});
   });
-  it('draws a bounded subtle wave from measured energy only', () => {
-    const flat = 'M0 6 L1000 6';
-    expect(seekWavePath(500,0)).toBe(flat);
-    expect(seekWavePath(500,NaN)).toBe(flat);
-    expect(seekWavePath(0,.8)).toBe(flat);
-    expect(seekWavePath(500,.01)).toBe(flat);
-    const first = seekWavePath(500,.7,0);
-    expect(first).not.toBe(flat);
-    expect(first).not.toBe(seekWavePath(500,.7,1));
-    expect(first).toMatch(/^M0\.00 6\.00 L/);
-    expect(first).toMatch(/L1000\.00 6\.00$/);
-    const values=seekWavePath(100000,100,1).slice(1).split(' L').map(pair=>Number(pair.split(' ')[1]));
-    expect(values.length).toBeLessThanOrEqual(513);
-    expect(values.every(y=>y>=3.6 && y<=8.4)).toBe(true);
-  });
+
   it('rejects stale, future and malformed native samples and bounds valid RMS', () => {
     expect(nativeMotionLevel({level:.8,at:100},749)).toBe(.8);
     expect(nativeMotionLevel({level:.8,at:100},750)).toBe(0);

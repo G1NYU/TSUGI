@@ -1,23 +1,5 @@
 import { storage } from '../storage';
 
-/** A small smooth wave in the played region; no signal means a straight
- * line. Coordinates are normalized so the range and its hit target do not move. */
-export function seekWavePath(width: number, energy: number, phase = 0): string {
-  if (!Number.isFinite(width) || width <= 0 || !Number.isFinite(energy) || energy <= .012
-      // eslint-disable-next-line lingui/no-unlocalized-strings -- SVG path data, not display text
-      || !Number.isFinite(phase)) return 'M0 6 L1000 6';
-  const amplitude = Math.min(1, Math.max(0, energy)) * 2.4;
-  const cycles = Math.max(1, Math.min(64, Math.round(width / 28)));
-  const steps = cycles * 8;
-  const points = Array.from({length:steps+1}, (_,i) => {
-    const x = i / steps;
-    const envelope = Math.min(1, x * 12, (1-x) * 12);
-    const y = 6 + amplitude * envelope * Math.sin(x * cycles * 2 * Math.PI - phase);
-    return (x*1000).toFixed(2) + ' ' + y.toFixed(2);
-  });
-  return 'M' + points.join(' L');
-}
-
 export type MascotMode = 'off' | 'builtin' | 'custom';
 export type PlayerVisuals = { seekMotion: boolean; mascot: MascotMode };
 export const PLAYER_VISUALS_KEY = 'tsugi-player-visuals-v1';

@@ -388,8 +388,9 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     await expanded.getByText('Audio-reactive dot wave', { exact: true }).waitFor();
     await page.waitForFunction(() => {
       const root = document.querySelector('.oto-player');
-      const path = root?.querySelector('[data-ui="seek-wave"]')?.getAttribute('d');
-      return root?.dataset.audioMotion === 'reactive' && !!path && path !== 'M0 6 L1000 6' &&
+      const pixels = root?.querySelector('[data-seek-motion="on"] .tsugi-dot-played');
+      return root?.dataset.audioMotion === 'reactive' && !!pixels && !root.querySelector('[data-ui="seek-wave"]') &&
+        Number(root.style.getPropertyValue('--tsugi-audio-energy')) > .012 &&
         root.querySelector('svg.tsugi-ink-cat .music-notes')?.getAttribute('opacity') === '1' &&
         window.__readerFixture.browserMeterRequests?.length >= 3;
     });
@@ -440,7 +441,7 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     await playerSettings.getByRole('button', { name: 'Close', exact: true }).click();
     await playerSettings.waitFor({ state: 'hidden' });
     await page.evaluate(() => { window.aiostreamsApp.browserAudioMeter = false; });
-    console.log('PASS: direct Eclipse audio keeps playback and uses request-scoped measured-level fixture for seek wave, matrix and cat; pause, stale activation and reduced motion stop it.');
+    console.log('PASS: direct Eclipse audio keeps playback and uses request-scoped measured-level fixture for seek pixels, matrix and cat; pause, stale activation and reduced motion stop it.');
 
 
     // Reject graph resumption only after a successful CORS load, while paused

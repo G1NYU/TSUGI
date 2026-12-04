@@ -143,8 +143,8 @@ export function ListeningSpirit() {
 
 export function PlayerVisualSettings({state}: {state:VisualSettingsState}) {
   const {prefs,urls,busy,error,change,importImage,removeImage} = state;
-  return <section className="mb-8 border-t border-[--tsugi-line] pt-8 space-y-4" aria-label={t`Audio-reactive visuals`}>
-    <h3 className="text-lg font-semibold"><Trans>Audio-reactive visuals</Trans></h3>
+  return <section className="mb-8 border-t border-[--tsugi-line] pt-8 space-y-4" aria-label={t`Seekbar and mascot`}>
+    <h3 className="text-lg font-semibold"><Trans>Seekbar and mascot</Trans></h3>
     <label className="flex items-center justify-between gap-4 text-sm">
       <Trans>Reactive seek bar</Trans>
       <input type="checkbox" checked={prefs.seekMotion} onChange={e=>change({...prefs,seekMotion:e.target.checked})}

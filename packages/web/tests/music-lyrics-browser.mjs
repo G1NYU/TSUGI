@@ -128,6 +128,7 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
     const badges=expanded.locator('[data-ui="lyric-audio-badges"]');
     await badges.getByText('AAC',{exact:true}).waitFor();
     assert.equal(await badges.getByText('AAC',{exact:true}).getAttribute('data-origin'),'decoder');
+    assert.equal(await badges.locator('[data-mark="aac"]').count(),1,'AAC includes its original technical glyph');
     await badges.getByText('44.1 kHz',{exact:true}).waitFor();
     assert.equal(await expanded.locator('.oto-lyric-line').count(),0,'unconfirmed video timestamps do not highlight or seek automatically');
     const plainScroll=expanded.locator('[data-ui="lyric-scroll"][data-plain-auto-scroll]');

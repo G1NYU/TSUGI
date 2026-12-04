@@ -217,7 +217,10 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false}:{open:b
           <option value="rings">{t`Pulse rings`}</option>
           <option value="terrain">{t`Contour field`}</option>
           <option value="frequency">{t`Frequency bars`}</option>
-          <option value="waveform">{t`Waveform`}</option>
+          <option value="ribbon">{t`Ribbon`}</option>
+          <option value="spectrum-blocks">{t`Spectrum blocks`}</option>
+          <option value="flow">{t`Flow`}</option>
+          <option value="pulse-field">{t`Pulse field`}</option>
           <option value="halo">{t`Pulsing halo`}</option>
           <option value="off">{t`Off`}</option>
         </select>

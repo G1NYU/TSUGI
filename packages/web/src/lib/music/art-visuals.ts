@@ -13,7 +13,6 @@ export function visualEnvelope(mode: ArtVisualMode, signal: MatrixSignal, count:
   const size = Math.max(2, Math.min(160, Math.floor(count) || 2));
   if (unit(signal.level) <= .012) return Array<number>(size).fill(0);
   let samples: ArrayLike<number> = signal.history;
-  let divisor = 1;
   if (mode === 'spectrum-blocks' && signal.bins?.length && (signal.sampleRate ?? 0) > 160) {
     samples = listenSpectrum(signal.bins, signal.sampleRate ?? 0, signal.level).bands;
   } else if (signal.pcm?.length) {
@@ -25,14 +24,12 @@ export function visualEnvelope(mode: ArtVisualMode, signal: MatrixSignal, count:
       for(let j=start;j<end;j++) peak = Math.max(peak, Math.abs(pcm[j] - 128));
       return unit(peak / 128);
     });
-  } else if (mode === 'spectrum-blocks' && signal.bins?.length && (signal.sampleRate ?? 0) > 160) {
-    samples = signal.bins; divisor = 255;
   }
   return Array.from({length:size},(_,i) => {
     if (!samples.length) return 0;
     const at = i / (size - 1) * (samples.length - 1);
     const lo = Math.floor(at), hi = Math.min(samples.length - 1, lo + 1);
-    return unit((samples[lo] * (1 - (at-lo)) + samples[hi] * (at-lo)) / divisor);
+    return unit(samples[lo] * (1 - (at-lo)) + samples[hi] * (at-lo));
   });
 }
 
@@ -66,7 +63,7 @@ export function paintArtVisual(ctx: CanvasRenderingContext2D, mode: ArtVisualMod
   if(mode==='ribbon' || mode==='flow') {
     // Smooth overlapping contours of a measured magnitude envelope. The
     // mirrored contour is an artistic representation, not separate channels.
-    const edge=(i:number)=>Math.min(1,i/4,(count-1-i)/4);
+    const edge=(i:number)=>Math.min(1,.35+i/4,.35+(count-1-i)/4);
     const points=(factor:number)=>values.map((v,i)=>({
       x:x0+span*i/(count-1),
       y:center-factor*Math.sqrt(v)*amplitude*edge(i),
@@ -95,14 +92,14 @@ export function paintArtVisual(ctx: CanvasRenderingContext2D, mode: ArtVisualMod
       if(mode==='spectrum-blocks') {
         const rows=Math.max(1,Math.floor(amplitude/4)),lit=Math.min(rows,Math.round(extent/4));
         for(let row=0;row<Math.max(1,lit);row++) {
-          ctx.globalAlpha=lit?.35+.5*(1-row/rows):.13;
+          ctx.globalAlpha=lit ? .35+.5*(1-row/rows) : .13;
           const bar=Math.max(1,step-1.6);
           ctx.fillRect(x-bar/2,center-2-row*4,bar,2.4);
           if(row>0)ctx.fillRect(x-bar/2,center+row*4,bar,2.4);
         }
       } else {
         const reach=Math.max(.6,extent);
-        ctx.globalAlpha=value>.01?.25+.65*Math.sqrt(value):.13;
+        ctx.globalAlpha=value>.01 ? .25+.65*Math.sqrt(value) : .13;
         ctx.beginPath();ctx.moveTo(x,center-reach);ctx.lineTo(x+Math.max(1,step*.26),center);
         ctx.lineTo(x,center+reach);ctx.lineTo(x-Math.max(1,step*.26),center);
         ctx.closePath();ctx.fill();

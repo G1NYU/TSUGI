@@ -1,5 +1,9 @@
 # TSUGI app-wide finish pass
 
+## Follow-up — icon audio badges and cross-entry consistency
+
+Audio badges now display actual Dolby and DTS marks from Simple Icons (CC0 path source identifiers recorded in audio-badge-mark.tsx), original TSUGI technical glyphs for AAC, Opus, Hi-Res, Lossless and other formats, restrained theme-compatible tints and plain numerical details. No certified Hi-Res logo or device-certification claim. Existing decoder/provider origin rules remain intact. Global default visualizer dropdown now includes the four new modes; retired seek-wave helper and obsolete path-based test expectations removed. Existing native level tail remains visible from the first measured sample. This is a source candidate; integrated CI, Windows packaging and physical visual acceptance still required.
+
 ## Follow-up — reference-inspired visualizer presets
 
 Maintainer approved a neon visualizer mockup; implemented independent Canvas ribbon, spectrum blocks, flow, pulse field. The old waveform preference migrates to Ribbon, including preference backups. Existing other modes and transport stay intact. All four use existing measured browser PCM/logarithmic FFT or native chronological RMS; no invented stereo channels/frequency bins. Render in an in-flow band separate from lyrics/seekbar; settings use static preview buttons from the same renderer. Inspected audioMotion-analyzer src/audioMotion-analyzer.js blob abc6186a23bb6a5c0b556db32d9e4d146fdc05ea for analyser and mirrored spectrum design; no external implementation copied or dependency added. Extend preference and reactivity unit/browser fixtures. Integrated build/runtime not yet verified. Unslop by @heydamir, CC BY 4.0.
