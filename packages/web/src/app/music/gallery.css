@@ -3,16 +3,7 @@
    Artwork is the light source; the native controls are unframed.
    The font and material tokens are shared by the three native stages.
    Cover Flow rules stay scoped to Gallery; imported Studio is independent. */
-@font-face {
-  font-family:'Tsugi Sleeve';
-  src:url('../../assets/design/bricolage-grotesque/BricolageGrotesque.ttf') format('truetype');
-  font-style:normal;
-  font-weight:200 800;
-  font-stretch:75% 100%;
-  font-display:swap;
-}
 .oto-reference-stage:is([data-layout='default'],[data-layout='junction'],[data-layout='nocturne'],[data-layout='offcut']) {
-  --gallery-display:'Tsugi Sleeve',var(--tsugi-font),sans-serif;
   --gallery-glass:color-mix(in srgb,var(--tsugi-canvas) 66%,transparent);
   --gallery-rim:color-mix(in srgb,var(--tsugi-ink) 15%,transparent);
   --gallery-ease:cubic-bezier(.22,1,.36,1);
@@ -28,7 +19,7 @@
   gap:12px;
 }
 .oto-gallery {
-  --gallery-cover:clamp(136px,min(46vw,calc(100cqh - 314px)),440px);
+  --gallery-cover:clamp(136px,min(46vw,calc(100cqh - 334px)),440px);
   width:100%;
   min-width:0;
   display:grid;
@@ -112,14 +103,14 @@
 .oto-gallery-meta .oto-reference-meta {grid-column:2;}
 .oto-gallery-meta > button {grid-column:3;}
 :root[data-host='desktop'] .oto-player[data-stage='default'] .oto-reference-stage .oto-reference-composition[data-composition='default'] .tsugi-track-title {
-  font-family:var(--gallery-display);
-  font-weight:650;
-  font-stretch:92%;
-  font-optical-sizing:auto;
+  font-family:var(--offcut-reference-font);
+  font-weight:850;
+  font-stretch:normal;
+  font-optical-sizing:none;
   font-synthesis:none;
   font-size:clamp(27px,3.5vw,50px);
   line-height:1.16;
-  letter-spacing:-.032em;
+  letter-spacing:-.026em;
   margin:0 0 4px;
   text-wrap:balance;
 }
@@ -142,7 +133,7 @@
 .oto-gallery-controls .oto-reference-tools {justify-self:start;}
 .oto-gallery-controls .oto-transport {justify-self:center;}
 .oto-gallery-controls .tsugi-volume {justify-self:end;}
-.oto-gallery-source {display:flex;justify-content:center;min-width:0;}
+.oto-gallery-source {display:flex;justify-content:center;min-width:0;margin-block-start:20px;}
 .oto-gallery-source .oto-reference-quality {font-size:11px;justify-content:center;}
 .oto-gallery-glass .oto-reference-status {text-align:center;margin:0;}
 .oto-reference-stage[data-layout='default'] .tsugi-album-backdrop img {
@@ -159,15 +150,13 @@
   -webkit-backdrop-filter:none;
   backdrop-filter:none;
 }
-:root[data-host='desktop'] .oto-player[data-stage='default'] .oto-reference-stage[data-layout='default'] .oto-reference-drawer :is(.oto-lyrics-track h2,.oto-lyric-line,.tsugi-stage-plain-lyrics) {
-  font-family:var(--gallery-display);font-weight:650;font-stretch:94%;font-optical-sizing:auto;font-synthesis:none;
-}
 @media(min-width:621px) and (max-height:760px) {
-  .oto-gallery{--gallery-cover:clamp(128px,min(42vw,calc(100cqh - 282px)),360px);}
+  .oto-gallery{--gallery-cover:clamp(128px,min(42vw,calc(100cqh - 290px)),360px);}
   .oto-gallery-flow{height:calc(var(--gallery-cover) + 32px);}
   .oto-reference-stage[data-layout='default'] .oto-reference-composition[data-composition='default']{gap:8px;}
   :root[data-host='desktop'] .oto-player[data-stage='default'] .oto-reference-stage .oto-reference-composition[data-composition='default'] .tsugi-track-title{font-size:clamp(26px,3vw,36px);}
   .oto-gallery-glass{padding:8px 16px 6px;}
+  .oto-gallery-source{margin-block-start:8px;}
 }
 @media(max-width:900px){
   .oto-reference-stage[data-layout='default'] .oto-reference-body{padding-inline:20px;}
@@ -176,12 +165,13 @@
   .oto-gallery-neighbor[data-offset='1']{--sleeve-x:78%;--sleeve-depth:-100px;--sleeve-angle:-40deg;}
 }
 @media(max-width:620px){
-  .oto-gallery{--gallery-cover:clamp(112px,min(60vw,calc(100cqh - 300px)),300px);}
+  .oto-gallery{--gallery-cover:clamp(112px,min(60vw,calc(100cqh - 308px)),300px);}
   .oto-gallery-flow{height:calc(var(--gallery-cover) + 36px);}
   .oto-reference-stage[data-layout='default'] .oto-reference-body{padding:12px 16px 16px;}
   .oto-gallery-meta{grid-template-columns:40px minmax(0,1fr) 40px;gap:4px;}
   :root[data-host='desktop'] .oto-player[data-stage='default'] .oto-reference-stage .oto-reference-composition[data-composition='default'] .tsugi-track-title{font-size:clamp(25px,6.6vw,34px);}
   .oto-gallery-glass{padding:8px 12px 8px;gap:4px;}
+  .oto-gallery-source{margin-block-start:8px;}
   .oto-gallery-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px;}
   .oto-gallery-controls .oto-transport{grid-column:1/-1;grid-row:1;}
   .oto-gallery-controls .oto-reference-tools{grid-row:2;grid-column:1;}

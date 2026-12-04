@@ -4,7 +4,8 @@
    weight 850 selected InterDisplay-ExtraBold in the measured reference.
    Register that exact cut at 800–900 so all platforms paint it consistently.
    The 650 role resolves to Bold, matching the original reference render.
-   Only Music uses this variable; Gallery/Nocturne keep their approved faces. */
+   All native Music layouts use this exact family. The maintainer explicitly
+   retired the earlier condensed sleeve typeface; no layout re-registers it. */
 @font-face {
   font-family:'Inter Display';
   src:url('../../assets/design/inter-display/InterDisplay-Regular.woff2') format('woff2');

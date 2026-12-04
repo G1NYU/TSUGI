@@ -133,6 +133,7 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
     assert.equal(await badges.getByText('AAC',{exact:true}).getAttribute('data-origin'),'decoder');
     assert.equal(await badges.locator('[data-mark="aac"]').count(),1,'AAC includes its original technical glyph');
     await badges.getByText('44.1 kHz',{exact:true}).waitFor();
+    assert.ok(await badges.evaluate(node=>node.getBoundingClientRect().top-node.previousElementSibling.getBoundingClientRect().bottom>=19),'lyrics sleeve audio badges are separated from the artist');
     await details().click();
     assert.equal(await details().getAttribute('aria-expanded'),'false');
     assert.equal(await expanded.locator('.oto-lyrics-control-content').isVisible(),false,'lyrics source and timing text are hidden by default');
@@ -157,6 +158,17 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
       await row.getByText('AAC',{exact:true}).waitFor();
       assert.equal(await row.locator('[data-mark="aac"]').count(),1,layout+' uses the same codec icon');
       assert.equal(await row.getByText('AAC',{exact:true}).getAttribute('data-origin'),'decoder');
+      const badgeGap=await row.evaluate((node,layout)=>{
+        const selector=layout==='default'?'.oto-gallery-controls':layout==='junction'?'.oto-reference-left > .oto-reference-meta-row':layout==='nocturne'?'.oto-reference-copy > .oto-reference-meta':'.oto-offcut-metadata > div > :is(h2,p):last-of-type';
+        const prior=node.closest('.oto-reference-composition').querySelector(selector);
+        return prior ? node.getBoundingClientRect().top-prior.getBoundingClientRect().bottom : -1;
+      },layout);
+      assert.ok(badgeGap>=19,layout+' reserves distinct space before audio badges: '+badgeGap);
+      const title=expanded.locator('.tsugi-track-title');
+      assert.ok(await title.evaluate(node=>{
+        const style=getComputedStyle(node);
+        return style.fontFamily.startsWith('"Inter Display"')&&style.fontStretch==='100%'&&style.fontWeight==='850';
+      }),layout+' uses the exact playlist face, never the retired compressed font');
       assert.equal(await page.evaluate(()=>window.__lyricsFixture.request),beforeLayoutRequest,layout+' preserves the playback request');
     }
     await chooseLayout('default');

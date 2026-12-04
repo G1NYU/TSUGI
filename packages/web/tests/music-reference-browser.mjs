@@ -329,8 +329,8 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
         closeTo(parseFloat(actual.title.fontSize),50,1,'Gallery sleeve title size');
         assert.ok(await expanded.locator('.oto-reference-meta .tsugi-track-title').evaluate(node=>{
           const style=getComputedStyle(node);
-          return style.fontFamily.includes('Tsugi Sleeve')&&style.fontWeight==='650';
-        }),'Gallery uses the variable-width sleeve typeface');
+          return style.fontFamily.includes('Inter Display')&&style.fontWeight==='850'&&style.fontStretch==='100%';
+        }),'Gallery uses the approved playlist typeface and normal width');
         assert.ok(await expanded.locator('.oto-gallery-neighbor[data-offset="1"]').count()>0,'Gallery exposes actual queued artwork');
         assert.ok(await expanded.locator('[data-ui="gallery-glass-transport"]').evaluate(node=>{const style=getComputedStyle(node);return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.backgroundImage==='none'&&style.borderTopWidth==='0px'&&style.borderTopLeftRadius==='0px'&&style.boxShadow==='none'&&style.backdropFilter==='none';}),'Gallery transport is unframed');
       }else if(layout==='junction'){
@@ -375,8 +375,8 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
         closeTo(parseFloat(actual.title.fontSize),72,1,label+' sleeve title size');
         assert.ok(await expanded.locator('.oto-reference-meta .tsugi-track-title').evaluate(node=>{
           const style=getComputedStyle(node);
-          return style.fontFamily.includes('Tsugi Sleeve')&&style.fontWeight==='650';
-        }),label+': shares the variable sleeve face');
+          return style.fontFamily.includes('Inter Display')&&style.fontWeight==='850'&&style.fontStretch==='100%';
+        }),label+': shares the approved playlist face and normal width');
         const dock=expanded.locator('[data-ui="native-listening-dock"]');
         assert.ok(await dock.evaluate(node=>{
           const style=getComputedStyle(node);return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.backgroundImage==='none'&&style.borderTopWidth==='0px'&&style.borderTopLeftRadius==='0px'&&style.boxShadow==='none'&&style.backdropFilter==='none';

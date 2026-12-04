@@ -58,7 +58,10 @@
 .oto-lyrics-control-content .tsugi-lyrics-follow-controls {margin:0;gap:4px 12px;}
 .oto-lyrics-control-content .tsugi-plain-follow > span {flex-basis:100%;}
 /* Shared badge row; layout-specific alignment only, never different format claims. */
-.oto-audio-badges {display:flex;flex-wrap:wrap;justify-content:flex-start;align-items:center;gap:4px;margin-top:8px;min-width:0;max-width:100%;font-family:var(--tsugi-font);}
+.oto-audio-badges {display:flex;flex-wrap:wrap;justify-content:flex-start;align-items:center;gap:6px 8px;margin-block-start:20px;min-width:0;max-width:100%;font-family:var(--tsugi-font);}
+@media(max-width:620px),(max-height:760px) {
+  .oto-audio-badges {margin-block-start:12px;gap:4px 6px;}
+}
 .oto-lyrics-track .oto-audio-badges,.oto-gallery-source .oto-audio-badges {justify-content:center;}
 .oto-reference-quality .oto-audio-badges {margin:0;}
 .oto-reference-quality:has(>.oto-audio-badges) {max-width:100%;}

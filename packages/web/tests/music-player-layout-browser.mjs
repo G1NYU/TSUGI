@@ -500,10 +500,9 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     });
     const titleSpacing = async (selector = '.tsugi-track-title') => {
       const ink = await stage.locator(selector).evaluate(async node => {
-        const sleeve=node.closest('[data-layout="default"],[data-layout="junction"],[data-layout="nocturne"]')!==null;
         const lyricFocus=node.closest('[data-lyrics-focus="true"]')!==null;
-        const family=lyricFocus?'Inter Display':sleeve?'Tsugi Sleeve':'Tsugi Display';
-        const expectedWeight=lyricFocus||sleeve?650:900;
+        const family='Inter Display';
+        const expectedWeight=lyricFocus?650:850;
         await document.fonts.load(expectedWeight+' 32px "'+family+'"', 'Where Is The Horizon');
         const style = getComputedStyle(node), range = document.createRange();
         range.selectNodeContents(node);
@@ -512,11 +511,22 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         ctx.font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
         const metrics = ctx.measureText(node.textContent);
         const artist = node.nextElementSibling?.getBoundingClientRect();
-        return { lineGap:parseFloat(style.lineHeight)-metrics.actualBoundingBoxAscent-metrics.actualBoundingBoxDescent, size:parseFloat(style.fontSize), family:style.fontFamily, weight:Number(style.fontWeight), displayLoaded:[...document.fonts].some(face=>face.family.replace(/['"]/g,'')===family && face.status==='loaded'),expectedFamily:family,expectedWeight, lines:lines.length, overlaps:!!artist && node.getBoundingClientRect().bottom > artist.top + 1, clipped:node.scrollWidth > node.clientWidth+1 };
+        return { lineGap:parseFloat(style.lineHeight)-metrics.actualBoundingBoxAscent-metrics.actualBoundingBoxDescent, size:parseFloat(style.fontSize), family:style.fontFamily, stretch:style.fontStretch, weight:Number(style.fontWeight), displayLoaded:[...document.fonts].some(face=>face.family.replace(/['"]/g,'')===family && face.status==='loaded'),expectedFamily:family,expectedWeight, lines:lines.length, overlaps:!!artist && node.getBoundingClientRect().bottom > artist.top + 1, clipped:node.scrollWidth > node.clientWidth+1 };
       });
       assert.equal(ink.family.split(',')[0].replace(/['"]/g,''),ink.expectedFamily,'current listening composition uses its intended display face');
-      assert.ok(ink.size>=20&&ink.size<=80&&ink.weight===ink.expectedWeight&&ink.displayLoaded,'the intended bundled face is loaded');
+      assert.ok(ink.size>=20&&ink.size<=80&&ink.weight===ink.expectedWeight&&ink.stretch==='100%'&&ink.displayLoaded,'the intended bundled face is loaded');
       assert.ok(!ink.overlaps && !ink.clipped && ink.lineGap>=0,'title and artist stay readable without clipping: '+JSON.stringify(ink));
+      // Verify the actual painted font, not just its declared CSS family.
+      const fontSession=await page.context().newCDPSession(page);
+      try {
+        await fontSession.send('DOM.enable');await fontSession.send('CSS.enable');
+        const {root}=await fontSession.send('DOM.getDocument');
+        const {nodeId}=await fontSession.send('DOM.querySelector',{nodeId:root.nodeId,selector:'.oto-player [data-ui="tsugi-junction"] '+selector});
+        const {fonts}=await fontSession.send('CSS.getPlatformFontsForNode',{nodeId});
+        const expected=ink.expectedWeight===850?'InterDisplay-ExtraBold':'InterDisplay-Bold';
+        assert.ok(fonts.some(face=>face.isCustomFont&&face.postScriptName===expected&&face.glyphCount>0),'painted track title uses the exact approved Inter cut: '+JSON.stringify(fonts));
+        assert.ok(!fonts.some(face=>/Bricolage|Archivo/i.test(face.familyName+' '+face.postScriptName)),'retired font must not paint any title');
+      } finally {await fontSession.detach();}
       return ink;
     };
     const chooseLayout = async layout => {
@@ -622,6 +632,8 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         if(layout==='default'){
           const glass=stage.locator('[data-ui="gallery-glass-transport"]');
           assert.ok(await glass.evaluate(node=>{const style=getComputedStyle(node);return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.backgroundImage==='none'&&style.borderTopWidth==='0px'&&style.borderTopLeftRadius==='0px'&&style.boxShadow==='none'&&style.backdropFilter==='none';}),'Gallery transport is unframed');
+          const badgeGap=await stage.locator('.oto-gallery-source').evaluate(node=>node.getBoundingClientRect().top-node.previousElementSibling.getBoundingClientRect().bottom);
+          assert.ok(badgeGap>=(height>760&&width>620?24:12)-1,'Gallery badges clear the transport on '+width+'x'+height+': '+badgeGap);
           const sleeves=stage.locator('button.oto-gallery-neighbor:visible');
           assert.ok(await sleeves.count()>0 && await sleeves.evaluateAll(nodes=>nodes.every(node=>getComputedStyle(node).transform!=='none')),'real neighbors stay dimensional');
         }else if(layout==='junction'){
@@ -955,7 +967,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await titleSpacing('.oto-lyrics-track h2');
     await capture('60-lyrics-title-deep-descender');
     await stage.getByRole('button', { name: 'Close lyrics', exact: true }).click();
-    console.log('PASS: lyrics title ink clears its source and artist on desktop, short and narrow windows; Gallery uses the bundled variable sleeve face.');
+    console.log('PASS: lyrics title ink clears its source and artist on desktop, short and narrow windows; Gallery uses the same bundled Inter Display face as the playlist.');
     // The imported Studio overlay uses the same editable source-owned queue.
     await stage.getByRole('button',{name:'Queue',exact:true}).click();
     const nativeQueue=stage.getByRole('region',{name:'Playback queue',exact:true});
