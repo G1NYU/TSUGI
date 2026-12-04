@@ -25,6 +25,22 @@ describe('Tsugi preferences backup',()=>{
     expect(encoded).not.toMatch(/secret|example\.test|fixture-playlist|credentials/);
     expect(parsePreferencesBackup(encoded)).toEqual(file);
   });
+  it('round-trips the default and every native layout and visualizer',()=>{
+    const initial=capturePreferencesBackup();
+    expect(initial.settings.layout).toBe('offcut');
+    expect(initial.settings.matrix).toBe('frequency');
+    expect(parsePreferencesBackup(JSON.stringify(initial))).toEqual(initial);
+    for(const layout of ['default','junction','nocturne','offcut'] as const){
+      for(const matrix of ['off','minimal','immersive','wave','columns','rings','terrain','frequency','waveform','halo'] as const){
+        const file=capturePreferencesBackup();
+        file.settings.layout=layout;file.settings.matrix=matrix;
+        const parsed=parsePreferencesBackup(JSON.stringify(file));
+        expect(parsed).toEqual(file);
+        expect(applyPreferencesBackup(parsed)).toBe('applied');
+        expect(capturePreferencesBackup()).toEqual(file);
+      }
+    }
+  });
   it('previews without writes and restores only the validated preference fields',()=>{
     const file=capturePreferencesBackup();
     file.settings.theme='mocha';file.settings.matrix='off';file.settings.reader.mode='spread';
@@ -59,6 +75,7 @@ describe('Tsugi preferences backup',()=>{
   it('rejects unknown fields, wrong version, malformed values and oversized files',()=>{
     const file=capturePreferencesBackup();
     for(const invalid of [{...file,version:3},{...file,token:'secret'},{...file,settings:{...file.settings,matrix:'unknown'}},
+      {...file,settings:{...file.settings,layout:'unknown'}},{...file,settings:{...file.settings,layout:'imported'}},
       {...file,settings:{...file.settings,reader:{...file.settings.reader,width:200}}}])
       expect(()=>parsePreferencesBackup(JSON.stringify(invalid))).toThrow();
     expect(()=>parsePreferencesBackup(' '.repeat(MAX_PREFERENCES_BACKUP_BYTES+1))).toThrow();

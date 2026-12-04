@@ -196,9 +196,10 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false}:{open:b
           notifyEclipseAppearance();
           window.dispatchEvent(new Event('tsugi-player-preferences-change'));
         }}>
-          <option value="default">{t`Default`}</option>
+          <option value="default">{t`Gallery`}</option>
           <option value="junction">{t`Junction`}</option>
           <option value="nocturne">{t`Nocturne`}</option>
+          <option value="offcut">{t`Offcut`}</option>
           {readPlayerStage().template && <option value="imported">{t`Imported Studio layout`}</option>}
         </select>
       </label>
@@ -212,6 +213,12 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false}:{open:b
           <option value="immersive">{t`Immersive`}</option>
           <option value="minimal">{t`Minimal`}</option>
           <option value="wave">{t`Dot wave`}</option>
+          <option value="columns">{t`Signal columns`}</option>
+          <option value="rings">{t`Pulse rings`}</option>
+          <option value="terrain">{t`Contour field`}</option>
+          <option value="frequency">{t`Frequency bars`}</option>
+          <option value="waveform">{t`Waveform`}</option>
+          <option value="halo">{t`Pulsing halo`}</option>
           <option value="off">{t`Off`}</option>
         </select>
       </label>

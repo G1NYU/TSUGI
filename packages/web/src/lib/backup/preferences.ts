@@ -1,12 +1,13 @@
 import { isPlayerTheme, isPlayerAccent, readPlayerTheme, readPlayerAccent, type PlayerThemeId, type PlayerAccentId } from '../music/player-theme';
-import { readMatrixMode, readPlayerStage, type MatrixMode } from '../music/player-layout';
+import { readMatrixMode, readPlayerStage, type MatrixMode, type PlayerStageId } from '../music/player-layout';
+import { isReactiveMatrix } from '../music/pixel-patterns';
 import { isStartupArea, readStartupArea, type StartupArea } from '../desktop-area';
 import { isAudioProfile, readAudioProfile, type AudioProfile } from '../music/audio-profiles';
 import { normalizeReaderPreferences, readReaderPreferences, type ReaderPreferences } from '../../app/read/reader-preferences';
 import { announceSourceFeedPreferencesChange, parseSourceFeedPreferences, readSourceFeedPreferences, SOURCE_FEED_PREFERENCE_KEY, type SourceFeedPreferences } from '../../app/read/source-feed-preferences';
 
 export const MAX_PREFERENCES_BACKUP_BYTES = 16 * 1024;
-type BuiltInLayout = 'default' | 'junction' | 'nocturne';
+type BuiltInLayout = Exclude<PlayerStageId, 'imported'>;
 type Preferences = {
   theme: PlayerThemeId; accent: PlayerAccentId; startup: StartupArea;
   matrix: MatrixMode; layout: BuiltInLayout | null; audioProfile: AudioProfile;
@@ -33,10 +34,10 @@ function exact(value: Record<string,unknown>, fields: string[]) {
   return Object.keys(value).length === fields.length && fields.every(key=>Object.prototype.hasOwnProperty.call(value,key));
 }
 function builtIn(value: unknown): value is BuiltInLayout {
-  return value === 'default' || value === 'junction' || value === 'nocturne';
+  return value === 'default' || value === 'junction' || value === 'nocturne' || value === 'offcut';
 }
 function matrixMode(value: unknown): value is MatrixMode {
-  return value === 'off' || value === 'minimal' || value === 'immersive' || value === 'wave';
+  return value === 'off' || value === 'minimal' || value === 'immersive' || value === 'wave' || isReactiveMatrix(value);
 }
 export function parsePreferencesBackup(text: string): PreferencesBackup {
   if (new TextEncoder().encode(text).length > MAX_PREFERENCES_BACKUP_BYTES) throw new Error('size');

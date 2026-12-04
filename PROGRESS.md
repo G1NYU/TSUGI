@@ -1,3 +1,7 @@
+## M5c.1 — OFFCUT preference integration correction (2026-12-04)
+
+[Current research handoff](S27-HANDOFF.md#m5c1--offcut-preference-integration-correction-2026-12-04). Run 47260083903 passed typecheck, lint, 187 Music tests and compilation, then stopped at the obsolete default visualizer assertion because global App Settings omitted OFFCUT and reactive visualizer choices. Align global selectors and preference-backup allowlists with existing player behavior; cover round-trip and explicit Off/legacy choices. Integrated browser, Music captures and Windows package acceptance remain pending. Stable release unchanged.
+
 ## M5c — Music-wide OFFCUT direction (2026-12-04)
 
 [Current research handoff](S27-HANDOFF.md#m5c--offcut-music-wide-catalogue-and-settings-pass-2026-12-04). Implemented catalogue, library, collection, source/settings and shared navigation treatment. Original transport and playback behavior retained. Integrated visual and regression acceptance pending. Stable release unchanged.

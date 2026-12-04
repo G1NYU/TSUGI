@@ -567,7 +567,18 @@ try {
   assert.ok(await bootSettings.getByRole('button',{name:'Close',exact:true}).isVisible(),'close stays available when settings scroll');
   await bootSettings.locator('[data-ui="app-settings-content"]').evaluate(node=>{node.scrollTop=0;});
   await capture('00-illustrated-app-settings');
-  assert.equal(await bootSettings.getByLabel('Default visualizer').inputValue(),'off');
+  const defaultLayout=bootSettings.getByLabel('Default player layout');
+  const defaultVisualizer=bootSettings.getByLabel('Default visualizer');
+  assert.equal(await defaultLayout.inputValue(),'offcut','fresh settings show the approved default layout');
+  assert.equal(await defaultVisualizer.inputValue(),'frequency','fresh settings show the approved transport spectrum');
+  assert.deepEqual(await defaultLayout.locator('option').evaluateAll(options=>options.map(option=>option.value)),['default','junction','nocturne','offcut']);
+  assert.deepEqual(await defaultVisualizer.locator('option').evaluateAll(options=>options.map(option=>option.value)),['immersive','minimal','wave','columns','rings','terrain','frequency','waveform','halo','off']);
+  await defaultVisualizer.selectOption('off');
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-matrix-mode-v1'))),'off','explicit Off remains available and persists');
+  await defaultVisualizer.selectOption('frequency');
+  await defaultLayout.selectOption('default');
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-desktop-player-stage-v1')).id),'default');
+  await defaultLayout.selectOption('offcut');
   const startup = bootSettings.getByLabel('Open on startup');
   await startup.selectOption('music');
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('tsugi-startup-area-v1'))), 'music');
@@ -580,6 +591,8 @@ try {
   const exportedPrefs=JSON.parse(await readFile(await exported.path(),'utf8'));
   assert.equal(exportedPrefs.format,'tsugi-preferences');
   assert.equal(exportedPrefs.settings.theme,'mocha');
+  assert.equal(exportedPrefs.settings.layout,'offcut');
+  assert.equal(exportedPrefs.settings.matrix,'frequency');
   const file={format:'tsugi-preferences',version:1,settings:{theme:'carbon',accent:'amber',startup:'auto',matrix:'wave',layout:'default',audioProfile:'flat',reader:{mode:'scroll',width:55,gap:false,rtl:false,fit:'width',background:'black',focus:false,autoNext:false,wheelZoom:true,resume:true}}};
   await prefs.locator('input[type=file]').setInputFiles({name:'preferences.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(file))});
   await prefs.getByRole('heading',{name:'Restore preview',exact:true}).waitFor();
@@ -587,6 +600,8 @@ try {
   await prefs.getByRole('button',{name:'Apply preferences',exact:true}).click();
   await page.waitForFunction(()=>document.documentElement.dataset.tsugiTheme==='carbon'&&document.documentElement.dataset.tsugiAccent==='amber');
   await prefs.getByRole('status').waitFor();
+  assert.equal(await defaultLayout.inputValue(),'default','legacy Gallery selection restores');
+  assert.equal(await defaultVisualizer.inputValue(),'wave','legacy visualizer selection restores');
   const musicBackup=bootSettings.getByRole('region',{name:'Music library backup',exact:true});
   const musicExportEvent=page.waitForEvent('download');
   await musicBackup.getByRole('button',{name:'Export music library',exact:true}).click();
