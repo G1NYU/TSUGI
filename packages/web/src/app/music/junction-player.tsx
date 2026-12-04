@@ -188,7 +188,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAcce
       {status}
       <div className="oto-offcut-footnote">
         <span className="oto-offcut-source">{p.sourceName}{p.quality && <> · {p.quality}</>}</span>
-        <span className="oto-offcut-shortcuts"><span><kbd>Space</kbd> <Trans>Play / pause</Trans></span><span><kbd>← →</kbd> <Trans>Seek</Trans></span></span>
+        <span className="oto-offcut-shortcuts"><span><kbd><Trans>Space</Trans></kbd> <Trans>Play / pause</Trans></span><span><kbd>← →</kbd> <Trans>Seek</Trans></span></span>
         <div className="oto-offcut-foot-tools">{matrixLabel}{tools}</div>
       </div>
     </footer>}

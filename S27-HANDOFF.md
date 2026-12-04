@@ -237,3 +237,7 @@ Maintainer explicitly rejects interpretation of OFFCUT as inspiration: reproduce
 ## M5d.2a — OFFCUT reference cascade (2026-12-04)
 
 Post-push source cascade audit: generic native header selectors had greater specificity than OFFCUT's masthead; shared artwork/title/transport/volume rules could also compete. Scope the reference selectors above those defaults at every breakpoint. Explicitly clear the inherited solid seek-track background so the three rows have transparent gaps; assert the actual computed background. No additional composition, control, provider or theme changes.
+
+## M5d.2b — OFFCUT shortcut localization (2026-12-04)
+
+Run 47266112311 passed typecheck but lint stopped at junction-player.tsx:191 (lingui/no-unlocalized-strings, Space). Mark the shortcut label for translation, retaining all visual geometry and behavior. No screenshots were produced for b18928c. Integrated browser and packaging remain pending.
