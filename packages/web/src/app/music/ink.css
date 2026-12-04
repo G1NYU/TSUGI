@@ -5,7 +5,7 @@
 .oto-ink-section { display:grid;gap:16px;min-width:0; }
 .oto-ink-heading { display:flex;align-items:flex-end;justify-content:space-between;gap:16px; }
 .oto-ink-heading > div { min-width:0; }
-.oto-ink-workspace h2 { font-family:var(--ink-display);font-weight:650;font-stretch:94%;font-optical-sizing:auto;font-synthesis:none;font-size:clamp(24px,3cqi,36px);line-height:1.16;letter-spacing:-.025em;overflow-wrap:anywhere; }
+.oto-ink-workspace h2 { font-family:var(--ink-display);font-weight:750;font-stretch:94%;font-optical-sizing:auto;font-synthesis:none;font-size:clamp(24px,3cqi,36px);line-height:1.16;letter-spacing:-.025em;overflow-wrap:anywhere; }
 .oto-ink-heading p,.oto-ink-connect p { margin-top:8px;color:var(--tsugi-muted);font-size:13px;line-height:1.5;overflow-wrap:anywhere; }
 .oto-ink-stations { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px; }
 .oto-ink-station { display:grid;align-content:start;gap:12px;min-width:0;padding:16px 0 0;border-top:1px solid var(--ink-rim); }
@@ -24,8 +24,8 @@
 .oto-ink-programmes button { min-height:40px;padding:8px 0;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--tsugi-muted);font-size:13px;text-align:start; }
 .oto-ink-programmes button[aria-pressed='true'] { color:var(--tsugi-ink);border-bottom-color:var(--tsugi-accent); }
 .oto-ink-shelf { display:grid;grid-auto-flow:column;grid-auto-columns:clamp(190px,29cqi,348px);gap:20px;overflow-x:auto;padding:2px 2px 12px;scrollbar-width:thin; }
-.oto-ink-recording { display:grid;align-content:start;gap:12px;text-align:start;min-width:0;border-radius:12px; }
-.oto-ink-recording-art { position:relative;overflow:hidden;aspect-ratio:16/9;background:var(--tsugi-panel);border-radius:12px; }
+.oto-ink-recording { display:grid;align-content:start;gap:12px;text-align:start;min-width:0;border-radius:4px; }
+.oto-ink-recording-art { position:relative;overflow:hidden;aspect-ratio:16/9;background:var(--tsugi-panel);border-radius:4px; }
 .oto-ink-image { width:100%;height:100%;object-fit:cover;display:block; }
 .oto-ink-no-art { display:grid;place-items:center;width:100%;height:100%;color:var(--tsugi-muted); }
 .oto-ink-no-art svg { width:36px;height:36px; }

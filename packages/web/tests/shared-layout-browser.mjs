@@ -49,6 +49,27 @@ export async function assertUnframedGroups(groups, label, minimum = 1) {
   assert.ok(sample.every(row => ['transparent', 'rgba(0, 0, 0, 0)'].includes(row.background) && row.image === 'none'), `${label}: no broad background panel surrounds the content: ${JSON.stringify(sample)}`);
 }
 
+async function assertEditorialLibrary(page) {
+  const overview=page.locator('.tsugi-library-intro');
+  await overview.waitFor();
+  await page.evaluate(()=>document.fonts.ready);
+  const metrics=await overview.evaluate(node=>{
+    const title=node.querySelector('h2'),style=getComputedStyle(title),wrapper=getComputedStyle(node);
+    const description=title.nextElementSibling.getBoundingClientRect(),head=title.getBoundingClientRect();
+    const counts=[...node.querySelectorAll('.tsugi-library-metrics > span')].map(e=>e.getBoundingClientRect().toJSON());
+    return {family:style.fontFamily,weight:style.fontWeight,head:head.toJSON(),description:description.toJSON(),
+      wrapper:wrapper.backgroundColor,radius:wrapper.borderTopLeftRadius,image:wrapper.backgroundImage,
+      counts,scrollWidth:node.scrollWidth,clientWidth:node.clientWidth};
+  });
+  assert.ok(metrics.family.includes('Tsugi Sleeve')&&metrics.weight==='650','Library overview uses the shared sleeve typography');
+  assert.equal(metrics.wrapper,'rgba(0, 0, 0, 0)');
+  assert.equal(metrics.radius,'0px');
+  assert.equal(metrics.image,'none');
+  assert.ok(metrics.description.top>=metrics.head.bottom+6&&metrics.scrollWidth<=metrics.clientWidth+1,'Library title and description are aligned and contained');
+  assert.equal(metrics.counts.length,3);
+  assert.ok(metrics.counts.every(box=>Math.abs(box.y-metrics.counts[0].y)<=1&&Math.abs(box.width-metrics.counts[0].width)<=1),'Library statistics align in equal columns');
+  await assertFitsViewport(page,'Library');
+}
 async function assertFitsViewport(page, label) {
   const size = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, viewport:innerWidth, desktop:document.documentElement.dataset.host==='desktop' }));
   if(size.desktop) assert.equal(size.viewport-size.width,0,`${label}: no reserved right-edge desktop scrollbar gutter`);
@@ -387,6 +408,13 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     const collection = page.getByRole('region', { name: 'Music collection', exact: true });
     await collection.getByRole('heading', { name: 'Fixture playlist', exact: true }).waitFor();
     await assertUnframedGroups(collection.locator('.tsugi-music-detail-hero'), 'Collection artwork header');
+    assert.ok(await collection.locator('.tsugi-music-detail-hero h1').evaluate(node=>{
+      const s=getComputedStyle(node),r=node.getBoundingClientRect();return s.fontFamily.includes('Tsugi Sleeve')&&s.fontWeight==='780'&&node.scrollWidth<=node.clientWidth+1&&r.right<=innerWidth+1;
+    }),'Collection uses the bold editorial title without clipping');
+    assert.ok(await collection.locator('.oto-reference-collection-actions > button').evaluateAll(nodes=>nodes.length>=3&&nodes.every(node=>{
+      const s=getComputedStyle(node);return s.backgroundColor==='rgba(0, 0, 0, 0)'&&s.borderTopLeftRadius==='0px'&&s.borderTopWidth==='0px';
+    })),'Collection actions are unboxed, not pills');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'offcut-collection-desktop.png'),animations:'disabled'});
     const rows = collection.locator('.tsugi-music-detail-track');
     await rows.nth(2).waitFor();
     await assertUnframedGroups(collection.locator('.tsugi-library-section-head'), 'Collection Tracks heading');
@@ -414,9 +442,10 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     await rail.getByRole('button', { name: 'Library', exact: true }).click();
     const overview = music.locator('.tsugi-library-overview');
     await overview.waitFor();
-    await assertBrushHeadingSpacing(page, '.tsugi-library-intro h2');
+    await assertEditorialLibrary(page);
     await assertUnframedGroups(overview.locator('.tsugi-library-section-head'), 'Library Playlists and Recently played headings', 2);
     await assertUnframedGroups(overview.locator('.tsugi-library-card-grid'), 'Library artwork shelves');
+    await assertUnframedGroups(music.locator('.tsugi-hub-inspector'), 'Library source and collection information');
     // Secondary navigation shares the desktop rail's theme-led selection.
     // Verify real visible groups; the layout may omit a group at a breakpoint.
     const assertQuietTabs=async (scope,selector,label)=>{
@@ -486,7 +515,7 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     rail = await assertRailGeometry(page, read, 'Read');
     await rail.getByRole('button', { name: 'Music', exact: true }).click();
     rail = await assertRailGeometry(page, music, 'Music');
-    await assertBrushHeadingSpacing(page, '.tsugi-library-intro h2');
+    await assertEditorialLibrary(page);
     // Exercise Read before the later intentionally disabled reader fixture.
     await verifySharedPaletteBrowser(page, screenshotDir);
     rail = await assertRailGeometry(page, music, 'Music');

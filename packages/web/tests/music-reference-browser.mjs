@@ -230,13 +230,14 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
       const {actual,approved}=metrics[name];
       closeTo(actual.shortcuts.width,approved.shortcuts.width,1,name+' title-strip shortcuts');
       closeTo(actual.rail.width,approved.rail.width,1,name+' sidebar');
-      closeTo(actual.art.width,approved.art.width,1,name+' hero art');
+      // OFFCUT supersedes the earlier small cover and boxed action styling.
+      // Keep rail, dock, row and transport measurements intact.
+      if(actual.art.width<112||actual.art.width>249||Math.abs(actual.art.width-actual.art.height)>1||actual.title.x<actual.art.x+actual.art.width+12)differences.push(name+' Offcut sleeve/title geometry: '+JSON.stringify({art:actual.art,title:actual.title}));
       closeTo(actual.panel.width,approved.panel.width,1,name+' listening panel');
-      // Maintainer requested a roomier tracklist on 2026-12-02; the immutable
-      // HTML remains the reference for all other geometry and composition.
+      // Retain the approved track rhythm and action hit height.
       closeTo(actual.row.height,60,2,name+' refined track row');
       closeTo(actual.play.height,approved.play.height,1,name+' primary action');
-      if(actual.play.radius!=='999px')differences.push(name+' pill radius: '+actual.play.radius);
+      if(actual.play.radius!=='0px')differences.push(name+' unboxed action radius: '+actual.play.radius);
     };
     await dock.getByRole('button',{name:fixture.lyrics[2].line,exact:false}).waitFor();
     assert.equal(await dock.locator('.tsugi-dot-seeker').getAttribute('data-seek-motion'),'off','reference starts with the stationary pixel ruler');

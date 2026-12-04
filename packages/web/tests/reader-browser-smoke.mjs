@@ -1408,7 +1408,7 @@ try {
   await page.setViewportSize({ width: 1440, height: 900 });
   if (await musicSettings.isVisible()) await musicSettings.getByRole('button', { name: 'Close', exact: true }).click();
   await music.getByRole('button', { name: 'Library', exact: true }).click();
-  await music.getByRole('heading',{name:'Your music, organized.',exact:true}).waitFor();
+  await music.getByRole('heading',{name:'Collection overview',exact:true}).waitFor();
   const libraryShell = music.locator('.tsugi-library-shell');
   await music.locator('.tsugi-hub-inspector').getByRole('heading',{name:'Your music sources',exact:true}).waitFor();
   const libraryLayout = await libraryShell.evaluate(node => {
@@ -1423,7 +1423,7 @@ try {
   assert.equal(libraryLayout.columns,1,'approved Music library uses one content column');
   assert.ok(libraryLayout.mainBottom <= libraryLayout.managementTop + 1 && libraryLayout.managementBottom <= libraryLayout.inspectorTop + 1,'collection content precedes playlist/folder management and source metadata: '+JSON.stringify(libraryLayout));
   assert.ok(['transparent','rgba(0, 0, 0, 0)'].includes(libraryLayout.managementBackground),'playlist management is unframed');
-  await assertWorkspaceSurfaces(libraryShell,'.tsugi-hub-inspector','--tsugi-surface',1);
+  assert.ok(await libraryShell.locator('.tsugi-hub-inspector').evaluate(node=>{const s=getComputedStyle(node);return s.backgroundColor==='rgba(0, 0, 0, 0)'&&s.borderRadius==='0px'&&s.boxShadow==='none';}),'Library source information is unframed');
   assert.equal(await music.locator('.tsugi-atmosphere[data-placement="library"]').count(),0);
   const libraryNavFits = await music.locator('.tsugi-library-sidebar').evaluate(sidebar => {
     const edge = sidebar.getBoundingClientRect();
@@ -1587,7 +1587,7 @@ try {
   const collectionInfo = detail.locator('.oto-reference-collection-info');
   assert.equal(await collectionInfo.evaluate(node => node.open), false, 'source and collection information is collapsed by default');
   await collectionInfo.locator('summary').click();
-  await assertWorkspaceSurfaces(detail.locator('.tsugi-hub-collection'), '.tsugi-hub-inspector','--tsugi-surface',1);
+  assert.ok(await collectionInfo.locator('.tsugi-hub-inspector').evaluate(node=>{const s=getComputedStyle(node);return s.backgroundColor==='rgba(0, 0, 0, 0)'&&s.borderRadius==='0px'&&s.boxShadow==='none';}),'Collection source information is unframed');
   await collectionInfo.getByText('Current source',{exact:true}).waitFor();
   await collectionInfo.locator('summary').click();
   assert.equal(await collectionInfo.locator('.tsugi-hub-inspector').isVisible(), false, 'metadata does not occupy the listening workspace');

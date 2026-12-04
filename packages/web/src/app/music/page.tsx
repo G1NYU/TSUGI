@@ -1490,7 +1490,7 @@ export function MusicPage({
                         {track.artist}{track.album ? ' · ' + track.album : ''}
                       </span>
                     </span>
-                    {typeof track.duration === 'number' && <span className="tsugi-track-duration">{Math.floor(track.duration / 60)}:{String(Math.floor(track.duration % 60)).padStart(2, '0')}</span>}
+                    <span className="tsugi-track-duration">{typeof track.duration === 'number' && Number.isFinite(track.duration) && track.duration >= 0 ? Math.floor(track.duration / 60)+':'+String(Math.floor(track.duration % 60)).padStart(2, '0') : '—'}</span>
                   </button></QueueTrackContext>
                   {activeSource && <QueueTrackMenu onQueue={mode=>queueMusic(activeSource.id,[track],mode)} />}
                   {activeSource?.id === YOUTUBE_MUSIC_ID && desktopArea?.openVaultMusic && <button type="button" className="tsugi-icon-action shrink-0" onClick={() => desktopArea.openVaultMusic?.({ id: track.id, title: track.title })} aria-label={t`Send track to Vault`} title={t`Send track to Vault`}><BrushDownload aria-hidden/></button>}
@@ -1511,7 +1511,7 @@ export function MusicPage({
                             <BiDisc aria-hidden className="text-4xl" />
                           </span>}
                       <span className="mt-2 block truncate text-sm font-medium">{item.title}</span>
-                      <span className="block truncate text-xs text-white/45">{item.artist ?? item.type}</span>
+                      <span className="block truncate text-xs text-[--tsugi-muted]">{item.artist ?? item.type}</span>
                       {activeSource && isCollectionSaved(activeSource,item) && <span className="text-xs text-[--tsugi-accent]"><Trans>Saved</Trans></span>}
                     </button>
   );
@@ -1662,7 +1662,7 @@ export function MusicPage({
         </section>}
         {tab === 'search' && activeAddon && (
           <section aria-labelledby="music-workspace-heading" className="tsugi-music-search mb-10 space-y-4" data-empty={!query.trim() ? 'true' : undefined}>
-            <form onSubmit={event => void search(event)} className="flex flex-col gap-3 sm:flex-row">
+            <form onSubmit={event => void search(event)} className="oto-catalog-search flex flex-col gap-3 sm:flex-row">
               <input ref={railSearchInput} aria-label={t`Search music`} value={query} onChange={(e) => setQuery(e.target.value)}
                 placeholder={t`Artist, album or track`}
                 className="min-w-0 flex-1 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm placeholder:text-[--muted] focus-visible:outline focus-visible:outline-2" />
@@ -1676,7 +1676,7 @@ export function MusicPage({
                 ++generation.current; cancelSearch(); setSearching(false);
               }}><Trans>Cancel search</Trans></button>}
             </form>
-            {activeSource?.kind === 'youtube-music' && <div role="group" aria-label={t`YouTube Music search filters`} className="flex flex-wrap gap-2">
+            {activeSource?.kind === 'youtube-music' && <div role="group" aria-label={t`YouTube Music search filters`} className="oto-catalog-filters flex flex-wrap gap-2">
               {YOUTUBE_SEARCH_FILTERS.map(filter => <button key={filter} type="button" aria-pressed={searchFilter === filter}
                 className={'tsugi-read-action' + (searchFilter === filter ? ' oto-primary' : '')}
                 onClick={event => chooseSearchFilter(event, filter)}>{filterLabels[filter]}</button>)}
@@ -1708,7 +1708,6 @@ export function MusicPage({
             {eclipsePlaying&&suggestionSource?.id===activeSource?.id&&suggestionSource&&suggestionSeed&&suggestions&&<div className="pt-6"><MusicRecommendations source={suggestionSource} seed={suggestionSeed} state={suggestions} automix={automixControl} onPlay={playCollection} onQueue={queueMusic}/></div>}
             {!searching && tracks.length === 0 && collections.length === 0 && !searchError &&
               <div className="tsugi-music-search-help">
-                <BiSearch aria-hidden />
                 <h2>{searchedQuery ? <Trans>No matching results</Trans> : <Trans>Find your next listen</Trans>}</h2>
                 <p>{searchedQuery ? <Trans>Try another search or category.</Trans> : <Trans>Search by artist, album or track using your connected music source.</Trans>}</p>
                 <div className="tsugi-search-shortcuts">

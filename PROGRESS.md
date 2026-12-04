@@ -1,3 +1,7 @@
+## M5c — Music-wide OFFCUT direction (2026-12-04)
+
+[Current research handoff](S27-HANDOFF.md#m5c--offcut-music-wide-catalogue-and-settings-pass-2026-12-04). Implemented catalogue, library, collection, source/settings and shared navigation treatment. Original transport and playback behavior retained. Integrated visual and regression acceptance pending. Stable release unchanged.
+
 ## M4b.1 — INK programme workspace (2026-12-04)
 
 [Current S27 handoff](S27-HANDOFF.md#m4b1--ink-on-the-air-and-recorded-performances-2026-12-04). M3r.5b corrects the second strict-mode Discover shelf locator. INK source includes public stations and provider-owned recorded sessions and DJ sets, plus a shared-engine broadcast transport. Full cumulative browser and native device acceptance pending. Current-track station metadata and broadcast-specific native floating/taskbar protocol are not implemented. Stable release unchanged.
