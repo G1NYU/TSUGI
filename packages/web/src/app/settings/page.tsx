@@ -58,7 +58,7 @@ import {
 import { PlaybackSection } from './playback';
 import { PlayerSection } from './player';
 import { AudioSection } from './audio';
-import { SubtitlesSection } from './subtitles';
+import { SubtitlesSection, WatchSubtitleScope } from './subtitles';
 import { InterfaceSection } from './interface';
 import { BrowsingSection } from './browsing';
 import { ThemeSection } from './theme';
@@ -726,18 +726,18 @@ export function isWatchPlaybackSection(value: string): value is WatchPlaybackSec
 
 /** Watch already supplies the settings navigation. Render the selected section
  * directly and retain the same searchable cards without a second navigator. */
-export function WatchPlaybackSettings({section}: {section: WatchPlaybackSection}){
+export function WatchPlaybackSettings({section,subtitleScope}: {section: WatchPlaybackSection;subtitleScope?:React.ContextType<typeof WatchSubtitleScope>}){
   const all=React.useMemo(()=>sections().filter(s=>isWatchPlaybackSection(s.id)),[]);
   const [query,setQuery]=React.useState('');
   const words=React.useDeferredValue(React.useMemo(()=>searchWords(query),[query]));
   const donation=useDisclosure(false);
   const picked=all.find(s=>s.id===section)??all[0];
-  return <LocalWatchSettings.Provider value={true}>
+  return <LocalWatchSettings.Provider value={true}><WatchSubtitleScope.Provider value={subtitleScope}>
     <div data-ui="settings-content" className="min-w-0 space-y-6">
       <div className="tsugi-watch-settings-search"><SearchField value={query} onChange={setQuery}/></div>
       {words.length?<SearchResults all={all} words={words}/>:<div data-ui="settings-panel" data-name={picked.id} className="space-y-6"><SectionPanel section={picked}/></div>}
       <DonateButton onClick={donation.open}/>
     </div>
     <DonationModal open={donation.isOpen} onOpenChange={donation.toggle}/>
-  </LocalWatchSettings.Provider>;
+  </WatchSubtitleScope.Provider></LocalWatchSettings.Provider>;
 }
