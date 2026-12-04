@@ -12,6 +12,7 @@ on:
       - 'packages/web/tests/preferences-backup.test.ts'
       - 'packages/web/tests/music*'
       - 'packages/web/tests/reader-browser-smoke.mjs'
+      - 'packages/web/tests/shared-layout-browser.mjs'
 
 permissions:
   contents: read

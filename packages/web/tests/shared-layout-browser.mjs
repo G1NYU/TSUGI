@@ -49,6 +49,26 @@ export async function assertUnframedGroups(groups, label, minimum = 1) {
   assert.ok(sample.every(row => ['transparent', 'rgba(0, 0, 0, 0)'].includes(row.background) && row.image === 'none'), `${label}: no broad background panel surrounds the content: ${JSON.stringify(sample)}`);
 }
 
+async function assertOffcutRenderedFace(page, selector, weight, postScriptName) {
+  const title=page.locator(selector);
+  assert.equal(await title.count(),1,selector+': one visible heading');
+  const actual=await title.evaluate(async (node,expectedWeight)=>{
+    await document.fonts.load(`${expectedWeight} 32px "Inter Display"`,node.textContent);
+    await document.fonts.ready;
+    const style=getComputedStyle(node);
+    return {family:style.fontFamily,weight:Number(style.fontWeight),stretch:style.fontStretch};
+  },weight);
+  assert.ok(actual.family.includes('Inter Display')&&actual.weight===weight&&actual.stretch==='100%',selector+': approved OFFCUT type role: '+JSON.stringify(actual));
+  const session=await page.context().newCDPSession(page);
+  try {
+    await session.send('DOM.enable');await session.send('CSS.enable');
+    const {root}=await session.send('DOM.getDocument');
+    const {nodeId}=await session.send('DOM.querySelector',{nodeId:root.nodeId,selector});
+    const {fonts}=await session.send('CSS.getPlatformFontsForNode',{nodeId});
+    assert.ok(fonts.some(font=>font.isCustomFont&&font.postScriptName===postScriptName&&font.glyphCount>0),selector+': actual reference face '+postScriptName+': '+JSON.stringify(fonts));
+  } finally {await session.detach();}
+}
+
 async function assertEditorialLibrary(page) {
   const overview=page.locator('.tsugi-library-intro');
   await overview.waitFor();
@@ -61,7 +81,8 @@ async function assertEditorialLibrary(page) {
       wrapper:wrapper.backgroundColor,radius:wrapper.borderTopLeftRadius,image:wrapper.backgroundImage,
       counts,scrollWidth:node.scrollWidth,clientWidth:node.clientWidth};
   });
-  assert.ok(metrics.family.includes('Tsugi Sleeve')&&metrics.weight==='650','Library overview uses the shared sleeve typography');
+  await assertOffcutRenderedFace(page,'.tsugi-library-intro h2',650,'InterDisplay-Bold');
+  assert.ok(metrics.family.includes('Inter Display')&&metrics.weight==='650','Library overview uses the approved OFFCUT type role');
   assert.equal(metrics.wrapper,'rgba(0, 0, 0, 0)');
   assert.equal(metrics.radius,'0px');
   assert.equal(metrics.image,'none');
@@ -408,8 +429,9 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     const collection = page.getByRole('region', { name: 'Music collection', exact: true });
     await collection.getByRole('heading', { name: 'Fixture playlist', exact: true }).waitFor();
     await assertUnframedGroups(collection.locator('.tsugi-music-detail-hero'), 'Collection artwork header');
+    await assertOffcutRenderedFace(page,'.tsugi-music-detail-hero h1',850,'InterDisplay-ExtraBold');
     assert.ok(await collection.locator('.tsugi-music-detail-hero h1').evaluate(node=>{
-      const s=getComputedStyle(node),r=node.getBoundingClientRect();return s.fontFamily.includes('Tsugi Sleeve')&&s.fontWeight==='780'&&node.scrollWidth<=node.clientWidth+1&&r.right<=innerWidth+1;
+      const r=node.getBoundingClientRect();return node.scrollWidth<=node.clientWidth+1&&r.right<=innerWidth+1;
     }),'Collection uses the bold editorial title without clipping');
     assert.ok(await collection.locator('.oto-reference-collection-actions > button').evaluateAll(nodes=>nodes.length>=3&&nodes.every(node=>{
       const s=getComputedStyle(node);return s.backgroundColor==='rgba(0, 0, 0, 0)'&&s.borderTopLeftRadius==='0px'&&s.borderTopWidth==='0px';
