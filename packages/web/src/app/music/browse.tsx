@@ -492,13 +492,14 @@ export function MusicDiscover({
   const featuredRow = hero?.row ?? filled[0];
   const featured = hero?.item ?? featuredRow?.items[0];
   const recentFromSource = recent.filter((item) => item.sourceId === source?.id);
+  const featureDescription = featured ? featured.artist || featured.album : source ? t`Search your music source or open your library.` : t`Connect a source or play music from your own library.`;
 
   const featureHero = <section className="oto-feature" aria-label={t`Featured music`} data-featured={!!featured} data-artwork={!!featured?.artworkURL}>
     {featured?.artworkURL && <MusicArtwork source={featured.artworkURL} target={1024} responsive className="oto-feature-backdrop [&>svg]:hidden" />}
     <div className="oto-feature-copy">
       <p className="oto-overline">{featuredRow?.catalog.name || t`Music discovery`}</p>
       <h2>{featured?.title || (source ? <Trans>Search your music source</Trans> : <Trans>Start listening</Trans>)}</h2>
-      <p className="oto-feature-description">{featured ? featured.artist || featured.album || '' : source ? <Trans>Search your music source or open your library.</Trans> : <Trans>Connect a source or play music from your own library.</Trans>}</p>
+      {featureDescription && <p className="oto-feature-description">{featureDescription}</p>}
       {source && <p className="oto-feature-source"><span aria-hidden />{featuredRow?.metadata ? <Trans>YouTube Music metadata · Playback: {sourceName}</Trans> : source.manifest.name}</p>}
       <div className="oto-feature-actions">
         <button type="button" className="tsugi-read-action oto-primary" onClick={() => featured && featuredRow ? openCatalogItem(featuredRow, featured) : source ? onSearch() : onConfigure()}>

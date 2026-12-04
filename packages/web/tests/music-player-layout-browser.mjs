@@ -549,14 +549,14 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
           const style=getComputedStyle(node);return style.transform!=='none'&&style.opacity!=='1';
         }),'adjacent sleeve has a real perspective transform');
         assert.ok(await stage.locator('[data-ui="gallery-glass-transport"]').evaluate(node=>{
-          const style=getComputedStyle(node);return style.borderTopLeftRadius==='24px'&&style.backdropFilter==='none';
-        }),'reduced transparency keeps the same floating panel geometry with an opaque surface');
+          const style=getComputedStyle(node);return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.backgroundImage==='none'&&style.borderTopWidth==='0px'&&style.borderTopLeftRadius==='0px'&&style.boxShadow==='none'&&style.backdropFilter==='none';
+        }),'Gallery transport is unframed in reduced transparency');
       }else if(layout==='junction'){
         assert.ok(box.art.width>=380 && box.art.width<=401 && box.desk.x>=box.art.right+24 && box.meta.y>=box.art.bottom,'wide Junction gives the lyric desk priority over the record sleeve');
         assert.ok(box.footer && box.footer.y>=box.composition.bottom-1 && box.footer.x>=24 && box.footer.right<=box.width-24,'Junction inset bottom transport');
         assert.ok(await stage.locator('[data-ui="junction-glass-desk"]').evaluate(node=>{
-          const style=getComputedStyle(node);return style.borderTopLeftRadius==='28px'&&style.backdropFilter==='none';
-        }),'reduced transparency retains the desk geometry without glass effects');
+          const style=getComputedStyle(node);return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.backgroundImage==='none'&&style.borderTopWidth==='0px'&&style.borderTopLeftRadius==='0px'&&style.boxShadow==='none'&&style.backdropFilter==='none';
+        }),'Junction lyrics remain unframed in reduced transparency');
         assert.equal(await stage.getByRole('button',{name:'Lyrics desk',exact:true}).getAttribute('aria-pressed'),'true');
         await stage.locator('.oto-lyric-line').first().waitFor();
         const lyricsIdentity=await stage.locator('.oto-lyric-line').evaluateAll(lines=>lines.map(line=>{
@@ -570,8 +570,8 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         assert.ok(box.art.width>=440 && box.art.width<=541 && box.copy.right<=box.art.x-24 && box.next,'wide Nocturne left title and next track, right artwork');
         assert.ok(box.footer && box.footer.y>=box.composition.bottom-1 && box.footer.x>=24 && box.footer.right<=box.width-24,'Nocturne inset bottom transport');
         assert.ok(await stage.locator('[data-ui="native-listening-dock"]').evaluate(node=>{
-          const style=getComputedStyle(node);return style.borderTopLeftRadius==='24px'&&style.backdropFilter==='none';
-        }),'Nocturne reduced transparency keeps its inset dock geometry');
+          const style=getComputedStyle(node);return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.backgroundImage==='none'&&style.borderTopWidth==='0px'&&style.borderTopLeftRadius==='0px'&&style.boxShadow==='none'&&style.backdropFilter==='none';
+        }),'Nocturne transport is unframed in reduced transparency');
       }
       await capture('50-player-'+layout+'-2048');
       console.log('REFERENCE PLAYER GEOMETRY',layout,JSON.stringify({...box,title}));
@@ -595,18 +595,18 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         await assertTransportIdentity(stage, layout+' '+width+'x'+height);
         if(layout==='default'){
           const glass=stage.locator('[data-ui="gallery-glass-transport"]');
-          assert.ok(await glass.evaluate(node=>getComputedStyle(node).backdropFilter.includes('blur(')),'Gallery uses actual glass blur in normal transparency mode');
+          assert.ok(await glass.evaluate(node=>{const style=getComputedStyle(node);return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.backgroundImage==='none'&&style.borderTopWidth==='0px'&&style.borderTopLeftRadius==='0px'&&style.boxShadow==='none'&&style.backdropFilter==='none';}),'Gallery transport is unframed');
           const sleeves=stage.locator('button.oto-gallery-neighbor:visible');
           assert.ok(await sleeves.count()>0 && await sleeves.evaluateAll(nodes=>nodes.every(node=>getComputedStyle(node).transform!=='none')),'real neighbors stay dimensional');
         }else if(layout==='junction'){
-          assert.ok(await stage.locator('[data-ui="junction-glass-desk"],[data-ui="native-listening-dock"]').evaluateAll(nodes=>nodes.length===2&&nodes.every(node=>getComputedStyle(node).backdropFilter.includes('blur('))),'Junction desk and dock use real glass in normal transparency mode');
+          assert.ok(await stage.locator('[data-ui="junction-glass-desk"],[data-ui="native-listening-dock"]').evaluateAll(nodes=>nodes.length===2&&nodes.every(node=>{const style=getComputedStyle(node);return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.backgroundImage==='none'&&style.borderTopWidth==='0px'&&style.borderTopLeftRadius==='0px'&&style.boxShadow==='none'&&style.backdropFilter==='none';})),'Junction desk and transport sit directly on the canvas');
           if(width>620)assert.ok(box.desk.x>=box.art.right+16,'wide lyric desk clears the sleeve');
           else assert.ok(box.desk.y>=box.art.bottom,'narrow lyrics sit below the compact sleeve');
           const line=stage.locator('.oto-lyric-line').first();
           await line.waitFor();
           assert.ok(await line.evaluate(node=>{const style=getComputedStyle(node);return style.opacity==='1'&&style.fontFamily.includes('Tsugi Sleeve')&&style.fontWeight==='650';}),'lyric text remains readable and uses the selected typeface');
         }else{
-          assert.ok(await stage.locator('[data-ui="native-listening-dock"]').evaluate(node=>getComputedStyle(node).backdropFilter.includes('blur(')),'Nocturne uses the same glass material in normal transparency mode');
+          assert.ok(await stage.locator('[data-ui="native-listening-dock"]').evaluate(node=>{const style=getComputedStyle(node);return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.backgroundImage==='none'&&style.borderTopWidth==='0px'&&style.borderTopLeftRadius==='0px'&&style.boxShadow==='none'&&style.backdropFilter==='none';}),'Nocturne transport is unframed');
           if(width>620)assert.ok(box.copy.right+16<=box.art.x+1,'Nocturne metadata and artwork remain distinct');
           else assert.ok(box.copy.y>=box.art.bottom-1,'narrow Nocturne puts the square sleeve above metadata');
         }
@@ -707,6 +707,10 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     for (const [width, height, name] of [[2048, 1124, '56-lyrics-title-desktop'], [1440, 680, '57-lyrics-title-short'], [440, 900, '58-lyrics-title-narrow']]) {
       await page.setViewportSize({ width, height });
       const ink = await titleSpacing('.oto-lyrics-track h2');
+      assert.ok(await stage.locator('.oto-reference-drawer').evaluate(node=>{
+        const style=getComputedStyle(node),r=node.getBoundingClientRect();
+        return style.borderTopWidth==='0px'&&style.borderTopLeftRadius==='0px'&&style.boxShadow==='none'&&style.backdropFilter==='none'&&Math.abs(r.right-innerWidth)<=1;
+      }),'Lyrics occupy a flat edge-aligned surface rather than a floating card');
       const bounds = await stage.locator('.oto-lyrics-track').boundingBox();
       assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width, 'Lyrics title stays inside the viewport');
       assert.ok(await expanded.evaluate(node => node.scrollWidth <= innerWidth + 1), 'Lyrics mode has no horizontal overflow');

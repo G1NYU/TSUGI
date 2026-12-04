@@ -214,7 +214,24 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
       assert.deepEqual(await labels.allTextContents(),expected);
       assert.ok(await labels.evaluateAll(nodes=>nodes.every((node,i)=>i===0||nodes[i-1].getBoundingClientRect().right<=node.getBoundingClientRect().left)),'LISTEN axis labels are separately positioned');
     };
+    const assertListenAlignment=async()=>{
+      const boxes=await listenDesk.evaluate(node=>{
+        const b=s=>{const r=node.querySelector(s).getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom};};
+        const style=getComputedStyle(node.querySelector('.oto-listen-signal'));
+        const actions=[...node.querySelectorAll('.oto-listen-record-actions > button')].map(e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,height:r.height,right:r.right};});
+        const axes=[...node.querySelectorAll('.oto-listen-axis > span')].map(e=>({width:e.getBoundingClientRect().width,align:getComputedStyle(e).textAlign}));
+        return {width:node.clientWidth,signal:b('.oto-listen-signal'),record:b('.oto-listen-record'),cover:b('.oto-listen-cover'),copy:b('.oto-listen-record-copy'),actions:b('.oto-listen-record-actions'),buttonBoxes:actions,axes,flat:style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.borderTopWidth==='0px'&&style.borderTopLeftRadius==='0px'&&style.boxShadow==='none'&&style.backdropFilter==='none'};
+      });
+      const equal=(a,b)=>Math.abs(a-b)<=1;
+      assert.ok(boxes.flat,'LISTEN meter is unframed');
+      assert.ok(equal(boxes.cover.width,boxes.cover.height),'LISTEN artwork stays square');
+      assert.ok(boxes.buttonBoxes.every(b=>b.height>=44&&equal(b.y,boxes.buttonBoxes[0].y))||boxes.width<=340,'LISTEN action row shares a control baseline');
+      if(boxes.width>760)assert.ok(equal(boxes.signal.y,boxes.record.y)&&equal(boxes.signal.bottom,boxes.record.bottom)&&equal(boxes.cover.y,boxes.record.y)&&equal(boxes.cover.right,boxes.record.right)&&equal(boxes.actions.bottom,boxes.record.bottom),'LISTEN desktop columns share top, right and bottom alignment: '+JSON.stringify(boxes));
+      else if(boxes.width>340)assert.ok(equal(boxes.cover.y,boxes.copy.y)&&equal(boxes.copy.x-boxes.cover.right,16),'LISTEN compact cover and metadata align: '+JSON.stringify(boxes));
+      if(boxes.axes.length===3)assert.ok(boxes.axes[1].align==='center'&&equal(boxes.axes[0].width,boxes.axes[1].width)&&equal(boxes.axes[1].width,boxes.axes[2].width),'frequency labels use equal columns');
+    };
     await assertListenAxis(['Bass','Midrange','Treble']);
+    await assertListenAlignment();
     const listenType=await listenDesk.locator('[data-ui="listen-signal-value"]').evaluate(async node=>{
       await document.fonts.ready;
       const style=getComputedStyle(node);
@@ -228,6 +245,7 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
       await page.setViewportSize({width,height:900});
       assert.ok(await listenDesk.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'LISTEN stacks without horizontal overflow');
       await assertListenAxis(['Bass','Midrange','Treble']);
+      await assertListenAlignment();
     }
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-listen-narrow.png'),animations:'disabled'});
     if(listenViewport)await page.setViewportSize(listenViewport);

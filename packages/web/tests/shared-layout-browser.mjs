@@ -50,7 +50,8 @@ export async function assertUnframedGroups(groups, label, minimum = 1) {
 }
 
 async function assertFitsViewport(page, label) {
-  const size = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }));
+  const size = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, viewport:innerWidth, desktop:document.documentElement.dataset.host==='desktop' }));
+  if(size.desktop) assert.equal(size.viewport-size.width,0,`${label}: no reserved right-edge desktop scrollbar gutter`);
   assert.ok(size.scroll <= size.width + 1, `${label}: document does not overflow horizontally: ${JSON.stringify(size)}`);
 }
 

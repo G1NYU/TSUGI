@@ -66,17 +66,17 @@
 .oto-reference-desk-tabs button { font-size:14px; color:var(--tsugi-muted); min-height:40px; padding:8px 0; border-bottom:2px solid transparent; }
 .oto-reference-desk-tabs button[aria-pressed='true'] { color:var(--tsugi-ink); font-weight:600; border-bottom-color:var(--tsugi-accent); }
 .oto-reference-desk-tabs button:focus-visible { outline:2px solid var(--tsugi-accent); outline-offset:2px; }
-.oto-reference-desk-body { flex:1; display:flex; flex-direction:column; min-height:0; min-width:0; overflow:auto; scrollbar-width:thin; padding:24px 0 0; }
+.oto-reference-desk-body { flex:1; display:flex; flex-direction:column; min-height:0; min-width:0; overflow:auto; scrollbar-width:none; padding:24px 0 0; }
 :root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .tsugi-stage-lyric-lines { display:grid; align-content:start; gap:24px; }
-:root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .oto-lyric-line { display:block; text-align:start; color:var(--tsugi-muted); opacity:1; padding:0 0 0 8px; padding-inline:8px 0; border-inline-start:2px solid transparent; font-family:var(--tsugi-display-font); font-size:clamp(24px,2.8vw,40px); font-weight:900; font-synthesis:none; line-height:1.28; letter-spacing:-.018em; margin:0; overflow-wrap:anywhere; }
+:root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .oto-lyric-line { display:block; text-align:start; color:var(--tsugi-muted); opacity:1; padding:0; border:0; border-radius:0; background:transparent; box-shadow:none; font-family:var(--tsugi-display-font); font-size:clamp(24px,2.8vw,40px); font-weight:900; font-synthesis:none; line-height:1.28; letter-spacing:-.018em; margin:0; overflow-wrap:anywhere; }
 /* Reserve the same ink metrics for every line: following a lyric must not
    rewrap the transcript as the active state moves. */
-:root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .oto-lyric-line[aria-current='true'] { color:var(--tsugi-ink); border-inline-start-color:var(--tsugi-accent); font-weight:900; }
+:root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .oto-lyric-line[aria-current='true'] { color:var(--tsugi-ink); font-weight:900; }
 :root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .tsugi-stage-plain-lyrics { font-family:var(--tsugi-display-font); font-weight:900; font-synthesis:none; font-size:clamp(18px,2vw,28px); line-height:1.45; }
 :root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .tsugi-stage-plain-lyrics p { margin-block:0 12px; }
 .oto-reference-stage .oto-lyric-time { font-family:var(--tsugi-font); font-weight:500; font-variant-numeric:tabular-nums; letter-spacing:0; color:var(--tsugi-muted); font-size:11px; margin-inline-end:12px; }
 .oto-reference-desk .oto-lyric-time { display:none; }
-.oto-reference-desk-body [data-ui='lyric-scroll'] { min-height:120px; max-height:none; flex:1; padding:8px 4px; }
+.oto-reference-desk-body [data-ui='lyric-scroll'] { min-height:120px; max-height:none; flex:1; padding:8px 0; }
 .oto-reference-desk-body [data-ui='lyric-scroll'][data-following='true'] { padding-block:clamp(20px,12vh,116px); }
 :root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .tsugi-lyrics-timing { margin:0 0 8px; font-size:12px; }
 :root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .tsugi-lyrics-follow-controls > button { background:transparent; border:0; box-shadow:none; border-radius:4px; min-height:32px; font-size:12px; font-weight:500; padding:4px 0; color:var(--tsugi-muted); text-decoration:underline; text-underline-offset:4px; }
@@ -105,7 +105,7 @@
 :root[data-host='desktop'] .oto-player[data-stage] .oto-reference-dock .tsugi-play-toggle { width:44px; height:44px; }
 .oto-reference-dock-right { display:flex; justify-content:flex-end; align-items:center; gap:12px; min-width:0; }
 .oto-reference-dock .oto-reference-status { grid-column:1/-1; }
-.oto-reference-drawer { position:fixed; right:24px; top:calc(var(--tsugi-window-strip,36px) + 72px); bottom:24px; width:min(370px,calc(100% - 48px)); z-index:30; display:flex; flex-direction:column; background:var(--tsugi-surface); border:1px solid var(--tsugi-line); border-radius:14px; padding:24px; box-shadow:0 16px 60px #0008; overflow:auto; }
+.oto-reference-drawer { position:fixed; inset-inline-end:0; top:calc(var(--tsugi-window-strip,36px) + 72px); bottom:0; width:min(400px,100%); z-index:30; display:flex; flex-direction:column; background:var(--tsugi-canvas); border:0; border-radius:0; padding:24px 32px; box-shadow:none; overflow:auto; scrollbar-width:none; }
 .oto-reference-stage[data-layout='nocturne'] .oto-reference-drawer { bottom:112px; }
 .oto-reference-drawer-head { display:flex; justify-content:space-between; align-items:center; gap:12px; }
 .oto-reference-drawer-head h2 { font-size:18px; font-weight:600; }
@@ -190,7 +190,7 @@
   .oto-reference-dock { grid-template-columns:minmax(0,1fr); gap:12px; padding:12px 20px; }
   .oto-reference-dock-right { grid-column:auto; }
   .oto-reference-thumb { width:40px; height:40px; }
-  .oto-reference-drawer { right:12px; top:calc(var(--tsugi-window-strip,36px) + 64px); bottom:12px; width:calc(100% - 24px); padding:16px; }
+  .oto-reference-drawer { inset-inline-end:0; top:calc(var(--tsugi-window-strip,36px) + 64px); bottom:0; width:100%; padding:16px; }
   .oto-reference-stage[data-layout='nocturne'] .oto-reference-drawer { bottom:12px; }
   .oto-reference-aux { flex-wrap:wrap; }
   .oto-reference-aux .oto-reference-quality { order:3; flex-basis:100%; }
@@ -198,8 +198,8 @@
 }
 @media(prefers-reduced-transparency:reduce) {
   /* The static composited photograph is not a translucent UI control. Keep
-     the requested artwork visible, but make controls and drawers opaque. */
-  .oto-reference-dock,.oto-reference-drawer { background:var(--tsugi-canvas); }
+     the requested artwork visible; drawers remain a readable flat canvas. */
+  .oto-reference-drawer { background:var(--tsugi-canvas); }
 }
 
 /* Reference stage sits above the real artwork backdrop, not a second opaque surface. */

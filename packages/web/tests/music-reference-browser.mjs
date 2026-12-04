@@ -305,7 +305,7 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
           return style.fontFamily.includes('Tsugi Sleeve')&&style.fontWeight==='650';
         }),'Gallery uses the variable-width sleeve typeface');
         assert.ok(await expanded.locator('.oto-gallery-neighbor[data-offset="1"]').count()>0,'Gallery exposes actual queued artwork');
-        assert.ok(await expanded.locator('[data-ui="gallery-glass-transport"]').evaluate(node=>getComputedStyle(node).backdropFilter.includes('blur(')),'Gallery glass surface is composed');
+        assert.ok(await expanded.locator('[data-ui="gallery-glass-transport"]').evaluate(node=>{const style=getComputedStyle(node);return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.backgroundImage==='none'&&style.borderTopWidth==='0px'&&style.borderTopLeftRadius==='0px'&&style.boxShadow==='none'&&style.backdropFilter==='none';}),'Gallery transport is unframed');
       }else if(layout==='junction'){
         assert.ok(actual.art.width>=360&&actual.art.width<=401&&Math.abs(actual.art.width-actual.art.height)<1,'Junction sleeve is proportioned for the wider lyric desk');
         closeTo(parseFloat(actual.title.fontSize),40,1,'Junction sleeve title size');
@@ -313,7 +313,7 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
           const style=getComputedStyle(node);return style.fontFamily.includes('Tsugi Sleeve')&&style.fontWeight==='650';
         }),'Junction shares Gallery type identity');
         const glass=expanded.locator('[data-ui="junction-glass-desk"]');
-        assert.ok(await glass.evaluate(node=>getComputedStyle(node).backdropFilter.includes('blur(')),'Junction lyric desk has material depth');
+        assert.ok(await glass.evaluate(node=>{const style=getComputedStyle(node);return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.backgroundImage==='none'&&style.borderTopWidth==='0px'&&style.borderTopLeftRadius==='0px'&&style.boxShadow==='none'&&style.backdropFilter==='none';}),'Junction lyric desk is unframed');
         const desk=await glass.boundingBox();
         assert.ok(desk.x>=actual.art.x+actual.art.width+24&&desk.width>actual.art.width,'lyrics are the primary visual surface');
       }else{
@@ -327,8 +327,8 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
         }),label+': shares the variable sleeve face');
         const dock=expanded.locator('[data-ui="native-listening-dock"]');
         assert.ok(await dock.evaluate(node=>{
-          const style=getComputedStyle(node);return style.borderTopLeftRadius==='24px'&&style.backdropFilter.includes('blur(');
-        }),'Nocturne has an inset glass transport');
+          const style=getComputedStyle(node);return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.backgroundImage==='none'&&style.borderTopWidth==='0px'&&style.borderTopLeftRadius==='0px'&&style.boxShadow==='none'&&style.backdropFilter==='none';
+        }),'Nocturne transport is unframed');
         assert.ok(actual.title.x+actual.title.width<=actual.art.x-24,'Nocturne title clears the artwork');
       }
       assert.equal(await expanded.locator('.tsugi-matrix').count(),0,'No visualizer in the reference state');

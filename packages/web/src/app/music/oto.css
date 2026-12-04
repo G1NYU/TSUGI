@@ -628,7 +628,7 @@
 .tsugi-dock-header { flex:none; display:flex; align-items:center; justify-content:space-between; gap:4px; min-height:48px; padding:4px 12px; border-bottom:1px solid var(--tsugi-line); }
 .tsugi-dock-header nav { display:flex; min-width:0; align-items:center; gap:4px; flex-wrap:wrap; }
 .tsugi-dock-header nav button { min-height:32px; border-radius:5px; padding:8px; color:var(--tsugi-muted); font-size:12px; line-height:1.3; }
-.tsugi-dock-header nav button[aria-pressed='true'] { background:var(--tsugi-panel); color:var(--tsugi-ink); font-weight:600; }
+.tsugi-dock-header nav button[aria-pressed='true'] { background:transparent; color:var(--tsugi-ink); font-weight:600; text-decoration:underline; text-underline-offset:6px; text-decoration-color:var(--tsugi-accent); }
 .tsugi-dock-header > button { flex:none; }
 .tsugi-dock-body { display:flex; flex:1; flex-direction:column; gap:12px; padding:16px; min-height:0; min-width:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
 .tsugi-dock-body > * { flex:none; min-width:0; }
@@ -653,7 +653,7 @@
 .tsugi-dock-lyric-track { display:flex; align-items:center; gap:12px; margin-bottom:8px; }
 .tsugi-dock-lyric-track > :is(img,span) { width:40px; height:40px; border-radius:4px; }
 .tsugi-dock-lyric-track h2 { font-family:var(--tsugi-font); font-size:14px; font-weight:600; overflow-wrap:anywhere; }
-.tsugi-listening-dock [data-ui='lyric-scroll'] { max-height:min(44vh,360px); padding:4px 0; scrollbar-width:thin; }
+.tsugi-listening-dock [data-ui='lyric-scroll'] { max-height:min(44vh,360px); padding:4px 0; scrollbar-width:none; }
 .tsugi-listening-dock .tsugi-lyrics-timing { margin:0; font-size:11px; }
 .tsugi-listening-dock .tsugi-lyrics-follow-controls { margin:0; }
 .tsugi-listening-dock .tsugi-lyrics-follow-controls > button { min-height:28px; padding:0; background:transparent; color:var(--tsugi-muted); font-size:11px; font-weight:400; }

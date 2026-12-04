@@ -121,7 +121,7 @@ export function ListeningDesk(p:DeskProps){
     </div>
     <section className="oto-listen-upnext" aria-label={t`Listening queue`}>
       <header><h2><Trans>Up next</Trans></h2><span>{upcoming.length}</span></header>
-      {p.automix&&<AutoMixControl state={p.automix}/>}
+      {p.automix&&<div className="oto-listen-automix"><AutoMixControl state={p.automix}/></div>}
       {upcoming.length?<div className="oto-listen-queue">{upcoming.slice(0,5).map((track,i)=>
         <button key={i} type="button" disabled={p.loading} className="oto-listen-queue-row" onClick={()=>p.onQueue(Math.max(0,p.index+1)+i)}>
           <div className="oto-listen-thumb">{track.artworkURL?<MusicArtwork source={track.artworkURL} target={128} className="oto-listen-art"/>:<BrushDisc aria-hidden/>}</div>

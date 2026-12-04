@@ -318,6 +318,16 @@ body::-webkit-scrollbar {
     scrollbar-color: rgb(128 128 128 / 0.4) transparent;
   }
 }
+/* Desktop window chrome reaches the physical edge. Preserve root scroll
+   ownership and nested scrollbars, but never reserve the WebView gutter. */
+html[data-host='desktop'], html[data-host='desktop'] body {
+  scrollbar-width: none;
+  scrollbar-gutter: auto;
+}
+html[data-host='desktop']::-webkit-scrollbar,
+html[data-host='desktop'] body::-webkit-scrollbar {
+  display: none;
+}
 /* A TV has nothing to drag a scrollbar with. */
 [data-tv]::-webkit-scrollbar,
 [data-tv] ::-webkit-scrollbar {
@@ -3593,8 +3603,7 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 @media(min-width:390px) and (max-width:760px) {
   :root[data-host='desktop'] .tsugi-workspace-titlebar { padding-left:var(--tsugi-rail-width,58px); }
 }
-/* The reserved WebView scrollbar gutter is not part of the media-query
-   width. Keep six controls disjoint at the compact 390px boundary. */
+/* Keep six controls disjoint at the compact 390px boundary. */
 @media(min-width:390px) and (max-width:405px) {
   :root[data-host='desktop'] .tsugi-workspace-titlebar .tsugi-workspace-shortcut { width:24px; }
 }

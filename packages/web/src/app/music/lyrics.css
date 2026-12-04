@@ -14,6 +14,7 @@
 
 .tsugi-lyrics-follow-controls { display:flex; align-items:center; justify-content:flex-start; margin:0 0 10px; }
 .tsugi-lyrics-follow-controls > button { min-height:32px; font-size:12px; }
-[data-ui="lyric-scroll"] { min-width:0; max-height:clamp(168px,42vh,440px); overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:stable; padding:4px 8px 8px 4px; overflow-wrap:anywhere; scroll-behavior:auto; }
-[data-ui="lyric-scroll"]:focus-visible, [data-ui="lyric-scroll"] button:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+[data-ui="lyric-scroll"] { min-width:0; max-height:clamp(168px,42vh,440px); overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:auto; scrollbar-width:none; padding:4px 0 8px; overflow-wrap:anywhere; scroll-behavior:auto; }
+[data-ui="lyric-scroll"]::-webkit-scrollbar { display:none; }
+[data-ui="lyric-scroll"]:focus-visible, [data-ui="lyric-scroll"] button:focus-visible { outline:2px solid currentColor; outline-offset:-2px; }
 .tsugi-studio-lyrics-timing [data-ui="lyric-scroll"] { max-height:34vh; }
