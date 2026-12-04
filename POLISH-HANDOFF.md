@@ -1,5 +1,9 @@
 # TSUGI app-wide finish pass
 
+## Follow-up — exact prior release compatibility guard
+
+Pre-push comparison against portable base ba5cc360 found four existing release-only paths absent from that base. Instead of weakening the allowlist, pin all four exact blobs from the current branch 2f3248f: public release approval manifest, publication workflow, release notes, and installer-only compiler script. The evaluation workflow does not use them. Any modification or deletion remains a hard failure. Corrected an unpublished candidate's duplicated YAML before advancing any branch. Full Windows and browser validation still pending; no public release changes.
+
 ## Follow-up — icon audio badges and cross-entry consistency
 
 Audio badges now display actual Dolby and DTS marks from Simple Icons (CC0 path source identifiers recorded in audio-badge-mark.tsx), original TSUGI technical glyphs for AAC, Opus, Hi-Res, Lossless and other formats, restrained theme-compatible tints and plain numerical details. No certified Hi-Res logo or device-certification claim. Existing decoder/provider origin rules remain intact. Global default visualizer dropdown now includes the four new modes; retired seek-wave helper and obsolete path-based test expectations removed. Existing native level tail remains visible from the first measured sample. This is a source candidate; integrated CI, Windows packaging and physical visual acceptance still required.

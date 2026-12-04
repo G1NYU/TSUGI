@@ -69,7 +69,6 @@ jobs:
           # native launcher/installer sources, and bundled notices must match.
           $allowed = @(
             '^\.github/workflows/tsugi-(direct-music-evaluation|music-library-evaluation|native-music-evaluation|provider-player-evaluation|refract-evaluation|resident-music-evaluation|s27-playback-evaluation|unified-windows|polish-windows-evaluation)\.yml$',
-            '^\.github/tsugi-approved-polish-installer\.json$',
             '^(HANDOFF|PROGRESS|ROADMAP|POLISH-HANDOFF|S27-HANDOFF)\.md$',
             '^docs/(refract|youtube-performance|youtube-playback)\.md$',
             '^packages/desktop/app/examples/provider_player_evaluation\.(rs|md)$',
@@ -79,10 +78,23 @@ jobs:
             '^packages/desktop/scripts/(evaluate-music-cold-start\.py|evaluate-resident-music(-pipe)?\.py|prepare-s27-playback\.ps1|resident-music-worker\.py|resident-runtime-win-x64\.txt|stage-resident-music-runtime\.py)$',
             '^packages/web/(src/[^\r\n]+|tests/[^\r\n]+|licenses-plugin\.ts)$'
           )
+          # Published v0.1.6 release-only inputs are absent from the older portable
+          # base. This evaluation never invokes the installer publication path.
+          # Exempt only the exact existing blobs, not later installer changes.
+          $historicalRelease = @{
+            '.github/tsugi-approved-polish-installer.json' = 'a99fdd21446d5b5470ce94d93357d23b0e6641cf'
+            '.github/workflows/tsugi-publish-polish-installer.yml' = 'e88aa150eb43ab6fefbe851fd92ab681a81d75be'
+            'docs/releases/v0.1.6.md' = 'd294d6dbdbd9856037c63add7f48a00573d13291'
+            'packages/desktop/scripts/build-tsugi-installer.ps1' = 'daf1ae1b097c7e2e1381484d42395ceed8e80514'
+          }
+          foreach ($path in $historicalRelease.Keys) {
+            $blob = (git rev-parse "HEAD:$path")
+            if ($LASTEXITCODE -ne 0 -or $blob -cne $historicalRelease[$path]) { throw "Pinned release-only input changed: $path" }
+          }
           $paths = @(git diff --name-only --no-renames $base HEAD)
           if ($LASTEXITCODE -ne 0) { throw 'Unable to compare exact source revisions.' }
           foreach ($path in $paths) {
-            if (-not ($allowed | Where-Object { $path -cmatch $_ })) { throw "Pinned base invalidated by changed input: $path" }
+            if (-not $historicalRelease.ContainsKey($path) -and -not ($allowed | Where-Object { $path -cmatch $_ })) { throw "Pinned base invalidated by changed input: $path" }
           }
           # Only feature declarations were added to core Cargo.toml. The
           # actual dependency declarations must be byte-identical.
