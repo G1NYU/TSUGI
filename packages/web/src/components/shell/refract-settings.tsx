@@ -15,7 +15,7 @@ function feedback(code:string){
     case 'refract-account-changed': return t`This key belongs to another account. Disconnect the current account before connecting a different one.`;
     case 'refract-rate': return t`Refract is rate limiting requests. Try again after the retry time.`;
     case 'refract-rejected': return t`Refract rejected this request. Permanently rejected queued watches are skipped so later watches can still be sent.`;
-    case 'refract-unmatched': return t`Refract could not uniquely match the external title or episode identity.`;
+    case 'refract-unmatched': return t`Refract could not uniquely match this title or episode. Local Watch history is preserved.`;
     case 'refract-queue-full': return t`The local Refract queue is full. Wait for pending changes to sync.`;
     case 'refract-disconnected': return t`Connect your Refract key for this Watch profile first.`;
     case 'refract-paused': return t`Enable completed-watch tracking before syncing queued watches.`;
@@ -64,7 +64,7 @@ export function RefractSettings({profileId,busy,run}:CommonProps){
   return <section className="space-y-3" data-ui="watch-refract">
     <h4 className="flex items-center gap-2"><ProviderMark provider="refract"/><Trans>Refract</Trans></h4>
     <p><Trans>Connect your own personal Refract API key. The key is protected by your Windows account and used only for this local Watch profile.</Trans></p>
-    <p><Trans>In Refract, open Integrations, then Access and connected apps. Create a personal key with profile:read, library:write and history:write permissions.</Trans></p>
+    <p><Trans>In Refract, open Integrations, then Access and connected apps. Create a personal key with profile:read, library:read, library:write and history:write permissions.</Trans></p>
     <p className="tsugi-settings-note"><Trans>Personal API keys are free when API access is available for your account.</Trans></p>
     <a href="https://getrefract.app/developers/authentication.html" target="_blank" rel="noreferrer"><Trans>Refract key guide</Trans></a>
     {status&&<form className="space-y-2" onSubmit={connect}>
@@ -78,6 +78,7 @@ export function RefractSettings({profileId,busy,run}:CommonProps){
         onChange={event=>{const value=event.target.value;void perform(()=>setRefractThreshold(profileId,value?Number(value):null));}}>
         <option value=""><Trans>Playback completion</Trans></option>{[50,70,80,90].map(n=><option key={n} value={n}>{n}%</option>)}</select></label>
       <p><Trans>Early logging keeps your local resume position.</Trans></p>
+      <p className="tsugi-settings-note"><Trans>Anime tracking uses exact public AniZip entry mappings to find the corresponding Refract episode. Your Refract key is never shared with AniZip. Unmatched episodes remain in local Watch history.</Trans></p>
       <p><Trans>Completed movies and individual episodes are queued with their original time. Completing one episode does not mark the entire series as watched. While TSUGI is open, queued watches for the active Watch profile sync automatically and retry after temporary failures. Older local history is not uploaded automatically; episode rewatches are not appended. Avoid enabling another tracker that sends the same watches.</Trans></p>
       <div className="flex flex-wrap gap-4" aria-live="polite">
         <span><Trans>Pending:</Trans> {status.pending}</span><span><Trans>Sent:</Trans> {status.sent}</span><span><Trans>Skipped:</Trans> {status.skipped}</span>

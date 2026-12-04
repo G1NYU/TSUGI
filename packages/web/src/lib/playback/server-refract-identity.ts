@@ -17,7 +17,7 @@ function packed(id: string | null | undefined) {
   const kind = Number.parseInt(hex[2], 16), provider = Number.parseInt(hex[3], 16), media = Number.parseInt(hex.slice(4, 6), 16);
   const number = Number.parseInt(hex.slice(6, 18), 16);
   const season = Number.parseInt(hex.slice(18, 22), 16), episode = Number.parseInt(hex.slice(22, 26), 16);
-  if (!Number.isSafeInteger(number) || number < 1 || ![1, 2, 3].includes(provider) || ![1, 2, 3].includes(media)) return null;
+  if (!Number.isSafeInteger(number) || number < 1 || ![1, 2, 3, 4, 5, 6, 7].includes(provider) || ![1, 2, 3].includes(media)) return null;
   return { kind, provider, media, number, season, episode };
 }
 function externalId(p: NonNullable<ReturnType<typeof packed>>, movie: boolean): string | null {
@@ -25,7 +25,10 @@ function externalId(p: NonNullable<ReturnType<typeof packed>>, movie: boolean): 
   if (p.number > 0xffffffff) return null;
   if (p.provider === 2) return `tmdb:${movie ? 'movie' : 'tv'}:${p.number}`;
   if (p.provider === 3 && !movie) return `tvdb:${p.number}`;
-  return null;
+  // Match AIOStreams' pinned IdParser namespaces. The native Refract
+  // resolver validates the exact anime entry and episode mapping.
+  const animeProvider = ({ 4: 'kitsu', 5: 'mal', 6: 'anilist', 7: 'anidb' } as Record<number, string>)[p.provider];
+  return animeProvider ? `${animeProvider}:${p.number}` : null;
 }
 function cleanTitle(s: string | null | undefined) {
   if (typeof s !== 'string') return '';
@@ -42,7 +45,10 @@ export function serverWatchIdentity(item: ServerMedia): ServerWatchIdentity | nu
   const parent = packed(item.SeriesId);
   if (!parent || parent.kind !== 2 || parent.media !== p.media || parent.provider !== p.provider || parent.number !== p.number || parent.season !== 0xffff || parent.episode !== 0xffff) return null;
   const id = externalId(p, false), title = cleanTitle(item.SeriesName);
-  return id && title ? { mediaType: 'series', itemId: id, videoId: `${id}:${p.season}:${p.episode}`, title, episodeTitle: cleanTitle(item.Name) || null } : null;
+  // Anime-specific generators encode an entry-relative episode only. The
+  // packed season still has to agree with the DTO, but is not Refract numbering.
+  const videoId = p.provider >= 4 ? `${id}:${p.episode}` : `${id}:${p.season}:${p.episode}`;
+  return id && title ? { mediaType: 'series', itemId: id, videoId, title, episodeTitle: cleanTitle(item.Name) || null } : null;
 }
 export function serverWatchProgress(identity: ServerWatchIdentity, positionMs: number, durationMs: number, completed = false) {
   if (!Number.isFinite(positionMs) || !Number.isFinite(durationMs) || durationMs < 1 || durationMs > 604800000 || positionMs < 0 || (!completed && positionMs < 1000)) return null;

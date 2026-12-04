@@ -73,7 +73,14 @@ describe('Exact AIOStreams server Refract identities',()=>{
     expect(serverWatchIdentity({...movie,Id:packed(1,2,1,42)})?.itemId).toBe('tmdb:movie:42');
     expect(serverWatchIdentity(ep)?.videoId).toBe('tmdb:tv:42:1:2');
     expect(serverWatchIdentity({...ep,Id:packed(4,3,2,42,0,2),SeriesId:packed(2,3,2,42),ParentIndexNumber:0})?.videoId).toBe('tvdb:42:0:2');
-    for(const bad of [{...ep,IndexNumber:3},{...ep,SeriesId:packed(2,2,2,99)},{...ep,Id:packed(4,4,3,42,1,2)},{...ep,Id:'b2'+'0'.repeat(30)},{...ep,Type:'Series'},{...ep,Id:packed(4,2,2,42,65535,2)},{...movie,Id:packed(1,3,1,42)},{...movie,Id:packed(1,2,1,0)},{...movie,Type:'Trailer'},{...movie,Id:'a1'+'0'.repeat(29)+'1'}])expect(serverWatchIdentity(bad)).toBeNull();
+    for(const [provider,namespace] of [[4,'kitsu'],[5,'mal'],[6,'anilist'],[7,'anidb']] as const){
+      const anime={...ep,Id:packed(4,provider,3,42,1,2),SeriesId:packed(2,provider,3,42)};
+      expect(serverWatchIdentity(anime)?.videoId).toBe(`${namespace}:42:2`);
+      expect(serverWatchIdentity({...anime,ParentIndexNumber:2})).toBeNull();
+      expect(serverWatchIdentity({...anime,SeriesId:packed(2,provider,3,43)})).toBeNull();
+      expect(serverWatchIdentity({...movie,Id:packed(1,provider,3,42)})?.itemId).toBe(`${namespace}:42`);
+    }
+    for(const bad of [{...ep,Id:packed(4,8,3,42,1,2),SeriesId:packed(2,8,3,42)},{...ep,IndexNumber:3},{...ep,SeriesId:packed(2,2,2,99)},{...ep,Id:packed(4,4,3,42,1,2)},{...ep,Id:'b2'+'0'.repeat(30)},{...ep,Type:'Series'},{...ep,Id:packed(4,2,2,42,65535,2)},{...movie,Id:packed(1,3,1,42)},{...movie,Id:packed(1,2,1,0)},{...movie,Type:'Trailer'},{...movie,Id:'a1'+'0'.repeat(29)+'1'}])expect(serverWatchIdentity(bad)).toBeNull();
   });
   it('bounds actual progress and only projects completion when told',()=>{
     const identity=serverWatchIdentity(ep)!;
