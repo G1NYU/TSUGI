@@ -112,11 +112,11 @@ export function ListeningDesk(p:DeskProps){
           <div className="oto-listen-record-actions">
             <button type="button" className="oto-listen-play" disabled={p.loading} onClick={p.onToggle}
               aria-label={p.paused?t`Resume listening`:t`Pause listening`}><TransportGlyph action="toggle" paused={p.paused}/>{p.paused?<Trans>Play</Trans>:<Trans>Pause</Trans>}</button>
-            <button type="button" className="tsugi-read-action" onClick={p.onExpand}><Trans>Open player</Trans></button>
+            <button type="button" onClick={p.onExpand}><Trans>Open player</Trans></button>
           </div>
         </>:<><h2><Trans>Start a listening session</Trans></h2><p><Trans>Choose a recording from Discover or your library.</Trans></p>
-          <div className="oto-listen-record-actions"><button type="button" className="tsugi-read-action oto-primary" onClick={p.onBrowse}><Trans>Discover music</Trans></button>
-          <button type="button" className="tsugi-read-action" onClick={p.onLibrary}><Trans>Open library</Trans></button></div></>}
+          <div className="oto-listen-record-actions"><button type="button" onClick={p.onBrowse}><Trans>Discover music</Trans></button>
+          <button type="button" onClick={p.onLibrary}><Trans>Open library</Trans></button></div></>}
       </section>
     </div>
     <section className="oto-listen-upnext" aria-label={t`Listening queue`}>

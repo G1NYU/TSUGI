@@ -5,7 +5,7 @@ import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 
-import { BrushClose, BrushDownload, BrushSettings, BrushLeft, BrushLyrics, TsugiIcon } from '@/components/tsugi-icons';
+import { BrushClose, BrushDownload, BrushSettings, BrushLeft, BrushLyrics, BrushSearch, TsugiIcon } from '@/components/tsugi-icons';
 import { TsugiBrand } from '@/components/tsugi-brand';
 import { TrackDownload } from './track-download';
 import { LyricsPanel } from './lyrics-panel';
@@ -117,16 +117,16 @@ function Artwork({ track, large = false, fade = false }: { track: EclipseTrack; 
       </span>;
 }
 
-export function Transport({ p, palette, large = false, spectrum = false }: { p: Pick<MusicPlayerProps, 'live' | 'shuffle' | 'onShuffle' | 'onPrevious' | 'onToggle' | 'paused' | 'loading' | 'onNext' | 'repeat' | 'onRepeat'> & Partial<Pick<MusicPlayerProps, 'track' | 'sourceId' | 'visible' | 'error' | 'analyser' | 'nativeMeter' | 'visualizerUnavailable'>>; palette: PlayerPalette; large?: boolean; spectrum?: boolean }) {
+export function Transport({ p, palette, large = false, spectrum = false, primaryOnly = false }: { p: Pick<MusicPlayerProps, 'live' | 'shuffle' | 'onShuffle' | 'onPrevious' | 'onToggle' | 'paused' | 'loading' | 'onNext' | 'repeat' | 'onRepeat'> & Partial<Pick<MusicPlayerProps, 'track' | 'sourceId' | 'visible' | 'error' | 'analyser' | 'nativeMeter' | 'visualizerUnavailable'>>; palette: PlayerPalette; large?: boolean; spectrum?: boolean; primaryOnly?: boolean }) {
   const transportButton = `${buttonClass} tsugi-transport-button`;
   return (
     <div className={`oto-transport flex items-center justify-center ${large ? 'gap-3' : 'gap-1'}`} data-transport-spectrum={spectrum && !p.live ? 'on' : undefined}
       style={{'--transport-ink':palette.foreground,'--transport-muted':palette.muted,'--transport-accent':palette.accent} as React.CSSProperties}>
       {spectrum && !p.live && <PixelMatrix key={JSON.stringify([p.sourceId,p.track?.id])} mode="frequency" placement="transport" accent={palette.accent} paused={p.paused || p.loading || p.visible === false || !!p.error || !!p.visualizerUnavailable} analyser={p.analyser} nativeMeter={p.nativeMeter} />}
-      <button type="button" disabled={p.live} onClick={() => p.onShuffle(!p.shuffle)} aria-label={t`Shuffle`}
+      {!primaryOnly && <button type="button" disabled={p.live} onClick={() => p.onShuffle(!p.shuffle)} aria-label={t`Shuffle`}
         aria-pressed={p.shuffle} data-transport-action="shuffle" className={transportButton}>
         <TransportGlyph action="shuffle" className={large ? 'text-2xl' : 'text-xl'} />
-      </button>
+      </button>}
       <button type="button" disabled={p.live} onClick={p.onPrevious} aria-label={t`Previous track`}
         data-transport-action="previous" className={transportButton}><TransportGlyph action="previous" className={large ? 'text-2xl' : 'text-xl'} /></button>
       <button type="button" disabled={p.loading && !p.live} onClick={p.onToggle}
@@ -136,12 +136,12 @@ export function Transport({ p, palette, large = false, spectrum = false }: { p: 
       </button>
       <button type="button" disabled={p.live} onClick={() => p.onNext()} aria-label={t`Next track`}
         data-transport-action="next" className={transportButton}><TransportGlyph action="next" className={large ? 'text-2xl' : 'text-xl'} /></button>
-      <button type="button" disabled={p.live} onClick={() => p.onRepeat(p.repeat === 'off' ? 'all' : p.repeat === 'all' ? 'one' : 'off')}
+      {!primaryOnly && <button type="button" disabled={p.live} onClick={() => p.onRepeat(p.repeat === 'off' ? 'all' : p.repeat === 'all' ? 'one' : 'off')}
         aria-pressed={p.repeat !== 'off'} aria-label={t`Repeat`} data-transport-action="repeat"
         aria-description={p.repeat === 'one' ? t`Repeat one` : p.repeat === 'all' ? t`Repeat all` : t`Repeat off`}
         className={transportButton}>
         <TransportGlyph action="repeat" repeatOne={p.repeat === 'one'} className={large ? 'text-2xl' : 'text-xl'} />
-      </button>
+      </button>}
     </div>
   );
 }
@@ -182,6 +182,16 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
   const restoreExpandedFocus = React.useRef(false);
   const [initialStage] = React.useState(readPlayerStage);
   const [stageId, setStageId] = React.useState<PlayerStageId>(initialStage.id);
+  const offcut = !p.live && stageId === 'offcut';
+  const [findOpen, setFindOpen] = React.useState(false);
+  const findTrigger = React.useRef<HTMLButtonElement>(null);
+  const closeFind = React.useCallback(() => {
+    setFindOpen(false);
+    findTrigger.current?.focus({ preventScroll: true });
+  }, []);
+  React.useEffect(() => {
+    if (!offcut || !p.expanded || p.visible === false) setFindOpen(false);
+  }, [offcut, p.expanded, p.visible]);
   const [importedTemplate, setImportedTemplate] = React.useState(initialStage.template);
   const [importedJson, setImportedJson] = React.useState<unknown>(initialStage.imported);
   const [importError, setImportError] = React.useState('');
@@ -330,11 +340,12 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || downloadTrack) return;
       if (settingsOpen) { e.preventDefault(); closeSettings(); }
+      else if (findOpen) { e.preventDefault(); closeFind(); }
       else { e.preventDefault(); changeExpanded(false); }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [p.expanded, changeExpanded, settingsOpen, downloadTrack, closeSettings]);
+  }, [p.expanded, changeExpanded, settingsOpen, downloadTrack, closeSettings, findOpen, closeFind]);
 
   // One transport listener for every expanded layout, never for a hidden workspace.
   const latestPlayer = React.useRef(p);
@@ -518,7 +529,16 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
           style={{backgroundColor:palette.canvas,...artworkAccentVariables(activeArtworkAccent)}}>
           {!p.live && stageId === 'imported' && <div aria-hidden className="tsugi-player-ambient" />}
           <div className="tsugi-player-shell flex min-h-dvh w-full flex-col px-[3vw] pb-10 pt-14">
-            {p.live || stageId !== 'imported' ? <header className="tsugi-player-hud oto-reference-hud relative z-40">
+            {offcut ? <header className="tsugi-player-hud oto-reference-hud oto-offcut-masthead relative z-40">
+              <button type="button" className="oto-offcut-brand" aria-label={t`Minimise player`} onClick={() => changeExpanded(false)}><TsugiBrand /></button>
+              <span className="oto-offcut-crumb">{showHeader && <Trans>Listening room</Trans>}</span>
+              <div className="oto-offcut-head-tools">
+                {p.automix && <AutoMixControl state={p.automix} variant="header" />}
+                {p.canDownload && <button type="button" className={buttonClass} aria-label={t`Download track`} title={t`Download track`} onClick={() => setDownloadTrack({id:track.id,title:track.title})}><BrushDownload aria-hidden /></button>}
+                <button ref={findTrigger} type="button" className="oto-offcut-find-toggle" aria-label={t`Find track`} aria-expanded={findOpen} aria-controls="oto-offcut-find" onClick={() => findOpen ? closeFind() : setFindOpen(true)}><BrushSearch aria-hidden /><span><Trans>Find track</Trans></span></button>
+                <button ref={expandedSettingsTrigger} type="button" className={buttonClass} aria-label={t`Player settings`} onClick={() => setSettingsOpen(true)}><BrushSettings aria-hidden /></button>
+              </div>
+            </header> : p.live || stageId !== 'imported' ? <header className="tsugi-player-hud oto-reference-hud relative z-40">
               <div className="oto-reference-hud-left">
                 <button type="button" className={buttonClass} aria-label={t`Minimise player`} onClick={() => changeExpanded(false)}><FiChevronDown aria-hidden className="text-xl" /></button>
                 {showHeader && <span className="oto-player-context"><Trans>Now playing</Trans></span>}
@@ -565,7 +585,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
                   </p>
                 )}
               </div>
-            ) : <JunctionPlayer key={stageId} p={p} palette={palette} lyricSession={lyricSession} matrixMode={matrixMode} readArtworkAccent={artworkAccentEnabled} layout={stageId === 'imported' ? 'default' : stageId} />}
+            ) : <JunctionPlayer key={stageId} p={p} palette={palette} lyricSession={lyricSession} matrixMode={matrixMode} readArtworkAccent={artworkAccentEnabled} layout={stageId === 'imported' ? 'default' : stageId} findOpen={offcut && findOpen} onCloseFind={closeFind} />}
           </div>
           {settingsOpen && playerSettings}
         </section>

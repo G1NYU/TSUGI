@@ -5,7 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
 
-async function assertTransportIdentity(surface, label) {
+async function assertTransportIdentity(surface, label, expectedActions = ['shuffle','previous','toggle','next','repeat']) {
   const transport = surface.locator('.oto-transport');
   assert.equal(await transport.count(), 1, label + ': exactly one transport');
   const buttons = transport.locator('button[data-transport-action]');
@@ -16,7 +16,7 @@ async function assertTransportIdentity(surface, label) {
       background:style.backgroundColor, image:style.backgroundImage, shadow:style.boxShadow,
       viewBox:svg?.getAttribute('viewBox'), hidden:svg?.getAttribute('aria-hidden')};
   }));
-  assert.deepEqual(metrics.map(m=>m.action), ['shuffle','previous','toggle','next','repeat'], label + ': shared glyph family');
+  assert.deepEqual(metrics.map(m=>m.action), expectedActions, label + ': shared glyph family');
   for(const m of metrics) {
     assert.ok(m.width>=24 && m.height>=24, label + ': accessible target ' + m.action);
     assert.equal(m.background,'rgba(0, 0, 0, 0)',label + ': transparent ' + m.action);
@@ -627,10 +627,32 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await running.waitFor();
     assert.deepEqual(await running.locator('.oto-offcut-track-title').allTextContents(),tracks.map(track=>track.title),'Offcut displays the actual running order');
     assert.equal(await running.locator('[aria-current="true"]').count(),1);
+    const find=expanded.getByRole('button',{name:'Find track',exact:true});
+    const findInput=running.getByRole('searchbox',{name:'Find a track in the running order'});
+    await find.click();
+    await findInput.waitFor({state:'visible'});
+    assert.ok(await findInput.evaluate(node=>document.activeElement===node),'reference Find track focuses the real queue filter');
+    await findInput.fill(tracks[1].title);
+    assert.deepEqual(await running.locator('.oto-offcut-track-title').allTextContents(),tracks.filter(track=>track.title.toLocaleLowerCase().includes(tracks[1].title.toLocaleLowerCase())).map(track=>track.title));
+    await findInput.fill('no matching fixture track');
+    await running.getByText('No matching tracks',{exact:true}).waitFor();
+    await page.keyboard.press('Escape');
+    await findInput.waitFor({state:'hidden'});
+    assert.ok(await find.evaluate(node=>document.activeElement===node),'closing the finder restores its trigger');
+    assert.deepEqual(await running.locator('.oto-offcut-track-title').allTextContents(),tracks.map(track=>track.title),'closing the finder restores actual queue order');
+    await stage.getByRole('button',{name:'Queue',exact:true}).click();
+    const offcutQueue=stage.getByRole('region',{name:'Queue controls',exact:true});
+    await offcutQueue.getByRole('button',{name:'Shuffle',exact:true}).waitFor();
+    await offcutQueue.getByRole('button',{name:'Repeat',exact:true}).waitFor();
+    await offcutQueue.getByRole('button',{name:'Close queue',exact:true}).click();
+    await offcutQueue.waitFor({state:'hidden'});
     const spectrum=stage.locator('canvas[data-ui="tsugi-pixel-matrix"][data-placement="transport"][data-mode="frequency"]');
     await spectrum.waitFor();
     assert.equal(await stage.locator('canvas[data-ui="tsugi-pixel-matrix"]').count(),1,'one measured spectrum, no duplicate background matrix');
-    assert.ok(await stage.locator('.tsugi-dot-seeker[data-seek-style="pixel"] .tsugi-dot-track').first().evaluate(node=>getComputedStyle(node).backgroundImage.includes('repeating-linear-gradient')),'pixel seek ruler is rendered');
+    assert.ok(await stage.locator('.tsugi-dot-seeker[data-seek-style="pixel"] .tsugi-dot-track').first().evaluate(node=>{
+      const s=getComputedStyle(node);
+      return s.height==='13px'&&s.backgroundImage.match(/repeating-linear-gradient/g)?.length===3&&s.backgroundPosition==='0px 0px, 0px 5px, 0px 10px';
+    }),'exactly three rows of square pixels render the continuous native seekbar');
     const hasSpectrum=()=>{const canvas=document.querySelector('.oto-player canvas[data-placement="transport"]');if(!canvas?.width||!canvas.height)return false;const ctx=canvas.getContext('2d');const pixels=ctx?.getImageData(0,0,canvas.width,Math.max(1,Math.floor(canvas.height*.65))).data;return !!pixels?.some((v,i)=>i%4===3&&v>0);};
     await page.waitForFunction(hasSpectrum);
     for(const [width,height] of [[1440,900],[1024,600],[440,900],[390,844]]){
@@ -639,14 +661,25 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         const r=s=>node.querySelector(s).getBoundingClientRect().toJSON();
         const style=getComputedStyle(node.querySelector('.oto-offcut-track'));
         const title=getComputedStyle(node.querySelector('.tsugi-track-title'));
-        return {art:r('.oto-reference-cover'),content:r('.oto-offcut-content'),footer:r('.oto-offcut-footer'),transport:r('.oto-transport'),matrix:r('.oto-transport-matrix'),width:node.scrollWidth,flat:style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.borderTopWidth==='0px',font:title.fontFamily,weight:title.fontWeight};
+        const ruler=getComputedStyle(node.querySelector('.tsugi-dot-track'));
+        const marker=getComputedStyle(node.querySelector('.oto-offcut-state > span:first-child'),'::before');
+        return {art:r('.oto-reference-cover'),content:r('.oto-offcut-content'),caption:r('.oto-offcut-caption'),footer:r('.oto-offcut-footer'),footnote:r('.oto-offcut-footnote'),transport:r('.oto-transport'),matrix:r('.oto-transport-matrix'),width:node.scrollWidth,flat:style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.borderTopWidth==='0px',font:title.fontFamily,weight:title.fontWeight,artRadius:getComputedStyle(node.querySelector('.oto-reference-cover')).borderRadius,marker:marker.content,ruler:ruler.height};
       });
       assert.ok(Math.abs(box.art.width-box.art.height)<=1&&box.width<=width+1&&box.footer.bottom<=height+1&&box.transport.right<=width+1,'Offcut square artwork and fixed transport fit the viewport: '+JSON.stringify(box));
-      assert.ok(box.flat&&box.font.includes('Tsugi Sleeve')&&box.weight==='780','Offcut uses bold sleeve typography and unframed track rows');
+      assert.ok(box.flat&&box.font.includes('Inter Display')&&box.weight==='850'&&box.artRadius==='0px','Offcut preserves the HTML type stack, weight, square sleeve and unframed rows: '+JSON.stringify(box));
+      assert.ok(box.marker==='none'||box.marker==='normal','no decorative playback slash');
+      assert.ok(box.ruler==='13px'&&box.caption.y>=box.art.bottom&&Math.abs(box.caption.x-box.art.x)<=1&&box.footnote.y>=box.transport.bottom,'reference sleeve caption, three-row ruler and ruled lower footer');
+      assert.ok(Math.abs((box.transport.x+box.transport.width/2)-width/2)<=2,'the three central playback buttons are centered on the window: '+JSON.stringify(box));
+      const masthead=await expanded.locator('.oto-offcut-masthead').evaluate(node=>{
+        const r=node.getBoundingClientRect(),s=getComputedStyle(node);
+        return {height:r.height,rule:s.borderBottomWidth};
+      });
+      assert.equal(masthead.rule,'1px','reference masthead is separated by one rule');
+      assert.ok(Math.abs(masthead.height-(width===1440?76:width===1024?56:64))<=1,'reference masthead height: '+JSON.stringify(masthead));
       assert.ok(box.matrix.width>0&&box.matrix.height>0&&Math.abs(box.matrix.bottom-box.transport.bottom)<=1,'spectrum sits behind the transport');
       if(width>760)assert.ok(Math.abs(box.art.y-box.content.y)<=1&&box.art.right+15<=box.content.x,'wide artwork and editorial column share the top line');
       else assert.ok(box.content.y>=box.art.bottom-1,'compact Offcut stacks content below the sleeve');
-      await assertTransportIdentity(stage,'Offcut '+width+'x'+height);
+      await assertTransportIdentity(stage,'Offcut '+width+'x'+height,['previous','toggle','next']);
       await capture('51-reference-offcut-'+width+'x'+height);
     }
     await stage.getByRole('button',{name:'Pause',exact:true}).click();

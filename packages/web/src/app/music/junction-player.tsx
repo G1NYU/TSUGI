@@ -1,4 +1,4 @@
-import { BrushHeart, BrushList, BrushLyrics, BrushDisc, BrushClose } from '@/components/tsugi-icons';
+import { BrushHeart, BrushList, BrushLyrics, BrushDisc, BrushClose, BrushBookmark } from '@/components/tsugi-icons';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -15,19 +15,35 @@ import { LyricsPanel } from './lyrics-panel';
 import { usePanelViewport } from './panel-motion';
 import { ListeningSpirit } from './player-visuals';
 import { GalleryCoverFlow } from './gallery-cover-flow';
+import { TransportGlyph } from './transport-glyph';
 import './native-listening.css';
 import './gallery.css';
 import './junction-glass.css';
 import './nocturne.css';
 
-/** Approved Gallery, Junction and Nocturne compositions; one existing playback session. */
-export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAccent, lyricSession }: {
+/** The source HTML has two block-level title parts. Real recordings do not
+ * supply demo line breaks, so split at the nearest word boundary. */
+function offcutTitleParts(title: string): string[] {
+  const words = title.trim().split(/\s+/);
+  if (words.length < 2) return [title];
+  let at = 1;
+  for (let i = 2; i < words.length; i++) {
+    if (Math.abs(words.slice(0,i).join(' ').length - title.length / 2) <
+        Math.abs(words.slice(0,at).join(' ').length - title.length / 2)) at = i;
+  }
+  return [words.slice(0,at).join(' '), words.slice(at).join(' ')];
+}
+
+/** Approved native compositions; one existing playback session. */
+export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAccent, lyricSession, findOpen = false, onCloseFind }: {
   p: MusicPlayerProps;
   palette: PlayerPalette;
   layout: 'default' | 'junction' | 'nocturne' | 'offcut';
   matrixMode: MatrixMode;
   readArtworkAccent: boolean;
   lyricSession?: TrackLyricsSession;
+  findOpen?: boolean;
+  onCloseFind?(): void;
 }) {
   const song = p.track;
   const [pane, setPane] = React.useState<'lyrics' | 'queue' | null>(layout === 'junction' ? 'lyrics' : null);
@@ -38,7 +54,20 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAcce
   const lyricTrigger = React.useRef<HTMLButtonElement>(null);
   const queueTrigger = React.useRef<HTMLButtonElement>(null);
   const deskLyricsTrigger = React.useRef<HTMLButtonElement>(null);
+  const [findQuery, setFindQuery] = React.useState('');
+  const findInput = React.useRef<HTMLInputElement>(null);
+  React.useLayoutEffect(() => {
+    if (findOpen && layout === 'offcut') findInput.current?.focus();
+    else setFindQuery('');
+  }, [findOpen, layout]);
   if (!song) return null;
+  const order = p.queue.length ? p.queue : [song];
+  const query = findQuery.trim().toLocaleLowerCase();
+  const shownOrder = order.map((item, at) => ({ item, at })).filter(({item, at}) =>
+    !query || [item.title, item.artist, String(at + 1).padStart(2,'0')].some(value => value.toLocaleLowerCase().includes(query)));
+  const totalDuration = order.every(item => typeof item.duration === 'number' && Number.isFinite(item.duration) && item.duration > 0)
+    ? order.reduce((sum,item) => sum + (item.duration ?? 0), 0) : null;
+  const titleParts = offcutTitleParts(song.title);
   const measuredMatrix = matrixMode === 'wave' || isReactiveMatrix(matrixMode);
   const next = p.queue[p.index + 1];
   const closePane = () => {
@@ -67,7 +96,13 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAcce
   const quality = <div className="oto-reference-quality"><span aria-hidden="true" /><b>{p.sourceName}</b>{p.quality && <span>{p.quality}</span>}</div>;
   const status = (p.loading || p.error) && <p role={p.error ? 'alert' : 'status'} className="oto-reference-status">{p.error || <Trans>Resolving audio…</Trans>}</p>;
   const lyricPanel = <LyricsPanel state={lyrics} position={p.position} duration={p.duration} onSeek={p.onSeek} />;
-  const queuePanel = <section className="oto-reference-queue" {...queueViewport} aria-label={t`Playback queue`}><PlaybackQueue p={p} onClose={closePane} grouped automixInHeader /></section>;
+  const queuePanel = <section className="oto-reference-queue" {...queueViewport} aria-label={t`Playback queue`}>
+    {layout === 'offcut' && <div className="oto-offcut-mode-actions">
+      <button type="button" className={buttonClass} aria-label={t`Shuffle`} aria-pressed={p.shuffle} onClick={() => p.onShuffle(!p.shuffle)}><TransportGlyph action="shuffle" /></button>
+      <button type="button" className={buttonClass} aria-label={t`Repeat`} aria-pressed={p.repeat !== 'off'} aria-description={p.repeat === 'one' ? t`Repeat one` : p.repeat === 'all' ? t`Repeat all` : t`Repeat off`} onClick={() => p.onRepeat(p.repeat === 'off' ? 'all' : p.repeat === 'all' ? 'one' : 'off')}><TransportGlyph action="repeat" repeatOne={p.repeat === 'one'} /></button>
+    </div>}
+    <PlaybackQueue p={p} onClose={closePane} grouped automixInHeader /></section>;
+  const matrixLabel = matrixMode !== 'off' && <p className="oto-reference-matrix-label">{measuredMatrix && p.visualizerUnavailable ? <Trans>Audio visualization unavailable for this stream</Trans> : measuredMatrix && p.browserMeterUnavailable ? <Trans>Audio levels unavailable · playback continues</Trans> : p.analyser || p.nativeMeterAvailable ? (matrixMode === 'frequency' ? (p.analyser?.context.state === 'running' ? <Trans>Frequency spectrum</Trans> : p.nativeMeterAvailable ? <Trans>Level-history bars · no frequency data</Trans> : <Trans>Waiting for audio data</Trans>) : matrixMode === 'waveform' ? (p.analyser?.context.state === 'running' ? <Trans>Audio waveform</Trans> : p.nativeMeterAvailable ? <Trans>Audio level envelope</Trans> : <Trans>Waiting for audio data</Trans>) : matrixMode === 'wave' ? <Trans>Audio-reactive dot wave</Trans> : <Trans>Audio-reactive matrix</Trans>) : measuredMatrix ? <Trans>Waiting for audio data</Trans> : <Trans>Ambient matrix</Trans>}</p>;
   return <div data-ui="tsugi-junction" data-layout={layout} data-lyrics-open={pane === 'lyrics'} className="oto-reference-stage">
     {song.artworkURL && <div className="tsugi-album-backdrop" data-ui="tsugi-album-backdrop" aria-hidden="true">
       <PlayingArtwork source={song.artworkURL} target={544} projection readable={readArtworkAccent} className="size-full object-cover" />
@@ -98,16 +133,27 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAcce
             <div className="oto-reference-desk-body" {...deskViewport}>{pane === 'queue' ? queuePanel : lyricPanel}</div>
           </section>
         </> : layout === 'offcut' ? <>
-          {art}
+          <figure className="oto-offcut-sleeve">
+            {art}
+            <figcaption className="oto-offcut-caption"><span>{song.artworkURL ? <Trans>Album artwork</Trans> : <Trans>No album artwork</Trans>}</span><span>{song.album || song.artist}</span></figcaption>
+          </figure>
           <section className="oto-offcut-content" aria-label={t`Listening room`}>
-            <div className="oto-offcut-state"><span>{p.loading ? <Trans>Resolving audio…</Trans> : p.paused ? <Trans>Paused</Trans> : <Trans>Playing</Trans>}</span>
-              {p.index >= 0 && p.queue.length > 0 && <span>{String(p.index + 1).padStart(2,'0')} / {String(p.queue.length).padStart(2,'0')}</span>}
+            <div className="oto-offcut-state"><span>{p.loading ? <Trans>Resolving audio…</Trans> : p.paused ? <Trans>Paused</Trans> : <Trans>Now playing</Trans>}</span>
+              <span>{String(Math.max(0,p.index) + 1).padStart(2,'0')} / {String(order.length).padStart(2,'0')}</span>
             </div>
-            <div className="oto-offcut-metadata"><div>{metadata}{quality}</div>{favorite}</div>
+            <h1 className="tsugi-track-title" data-compact-title={titleParts.some(part => part.length > 9)}>{titleParts.map((part, at) => <React.Fragment key={at}>{at > 0 && ' '}<span>{part}</span></React.Fragment>)}</h1>
+            <div className="oto-offcut-metadata">
+              <div><h2>{song.artist}</h2>{song.album && <p>{song.album}</p>}</div>
+              <button type="button" className="oto-offcut-save" aria-label={t`Favorite`} aria-pressed={p.isFavorite} disabled={!p.canFavorite} onClick={p.onFavorite}><BrushBookmark aria-hidden fill={p.isFavorite ? 'currentColor' : 'none'} /></button>
+            </div>
             <section className="oto-offcut-running" aria-label={t`Running order`}>
-              <header><h2><Trans>Running order</Trans></h2><span>{p.queue.length || 1} <Trans>tracks</Trans></span></header>
+              <header><h2><Trans>Running order</Trans></h2><span>{order.length} <Trans>tracks</Trans>{totalDuration !== null && <> · {musicTime(totalDuration)}</>}</span></header>
+              <div id="oto-offcut-find" className="oto-offcut-find" hidden={!findOpen}>
+                <input ref={findInput} type="search" value={findQuery} onChange={event => setFindQuery(event.target.value)} aria-label={t`Find a track in the running order`} placeholder={t`Find a track`} />
+                <button type="button" onClick={onCloseFind}><Trans>Close</Trans></button>
+              </div>
               <ol className="oto-offcut-order">
-                {(p.queue.length ? p.queue : [song]).map((item, at) => {
+                {shownOrder.map(({item, at}) => {
                   const current = p.queue.length ? at === p.index : true;
                   return <li key={JSON.stringify([item.id,at])} data-current={current}>
                     <button type="button" className="oto-offcut-track" aria-current={current ? 'true' : undefined}
@@ -119,6 +165,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAcce
                   </li>;
                 })}
               </ol>
+              {shownOrder.length === 0 && <p className="oto-offcut-no-results"><Trans>No matching tracks</Trans></p>}
             </section>
           </section>
         </> : <>
@@ -135,10 +182,15 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAcce
       <Timeline p={p} palette={palette} ruler />
       <div className="oto-offcut-controls">
         <div className="oto-offcut-time"><strong>{musicTime(p.position)}</strong><span> / {musicTime(p.duration)}</span></div>
-        <Transport p={p} palette={palette} large spectrum={matrixMode === 'frequency'} />
-        <div className="oto-offcut-aux">{tools}<VolumeControl compact value={p.volume} onChange={p.onVolume} /></div>
+        <Transport p={p} palette={palette} large primaryOnly spectrum={matrixMode === 'frequency'} />
+        <div className="oto-offcut-aux"><VolumeControl compact showValue value={p.volume} onChange={p.onVolume} /></div>
       </div>
       {status}
+      <div className="oto-offcut-footnote">
+        <span className="oto-offcut-source">{p.sourceName}{p.quality && <> · {p.quality}</>}</span>
+        <span className="oto-offcut-shortcuts"><span><kbd>Space</kbd> <Trans>Play / pause</Trans></span><span><kbd>← →</kbd> <Trans>Seek</Trans></span></span>
+        <div className="oto-offcut-foot-tools">{matrixLabel}{tools}</div>
+      </div>
     </footer>}
     {layout !== 'default' && layout !== 'offcut' && <footer data-ui="native-listening-dock" className="oto-reference-dock">
       <div className="oto-reference-now">
@@ -149,7 +201,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAcce
       <div className="oto-reference-dock-right">{tools}<VolumeControl compact value={p.volume} onChange={p.onVolume} /></div>
       {status}
     </footer>}
-    {matrixMode !== 'off' && <p className="oto-reference-matrix-label">{measuredMatrix && p.visualizerUnavailable ? <Trans>Audio visualization unavailable for this stream</Trans> : measuredMatrix && p.browserMeterUnavailable ? <Trans>Audio levels unavailable · playback continues</Trans> : p.analyser || p.nativeMeterAvailable ? (matrixMode === 'frequency' ? (p.analyser?.context.state === 'running' ? <Trans>Frequency spectrum</Trans> : p.nativeMeterAvailable ? <Trans>Level-history bars · no frequency data</Trans> : <Trans>Waiting for audio data</Trans>) : matrixMode === 'waveform' ? (p.analyser?.context.state === 'running' ? <Trans>Audio waveform</Trans> : p.nativeMeterAvailable ? <Trans>Audio level envelope</Trans> : <Trans>Waiting for audio data</Trans>) : matrixMode === 'wave' ? <Trans>Audio-reactive dot wave</Trans> : <Trans>Audio-reactive matrix</Trans>) : measuredMatrix ? <Trans>Waiting for audio data</Trans> : <Trans>Ambient matrix</Trans>}</p>}
+    {layout !== 'offcut' && matrixLabel}
     {layout !== 'junction' && pane && <section className="oto-reference-drawer" {...viewport} aria-label={pane === 'lyrics' ? t`Track lyrics` : t`Queue controls`}
       onKeyDown={event => {
         if (event.key !== 'Escape' || event.defaultPrevented) return;

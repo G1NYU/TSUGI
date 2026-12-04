@@ -245,6 +245,10 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
     await capture('artist-now',browseSelectors,approvedBrowse);
     checkBrowse('artist-now');
     await checkTrackRhythm(collection.locator('.tsugi-music-detail-track-grid'),'.tsugi-music-detail-track',60,{artSelector:'.oto-row-art',artSize:40});
+    assert.ok(await music.locator('.tsugi-music-section-header h1,.tsugi-collection-header h1,.tsugi-music-detail-track[data-active="true"],.tsugi-search-track-line[data-active="true"],.tsugi-collection-row[data-active="true"]').evaluateAll(nodes=>nodes.every(node=>{
+      const style=getComputedStyle(node,'::before');
+      return style.content==='none'||style.content==='normal';
+    })),'Music headings and selected rows do not introduce decorative diagonal marks');
     const dividerPalette=await collection.locator('.tsugi-music-detail-track').first().evaluate(row=>{
       const root=document.documentElement,key='--tsugi-ink',old=root.style.getPropertyValue(key),priority=root.style.getPropertyPriority(key);
       const probe=document.createElement('span');probe.style.backgroundColor='color-mix(in srgb,var(--tsugi-ink) 8%,transparent)';row.append(probe);

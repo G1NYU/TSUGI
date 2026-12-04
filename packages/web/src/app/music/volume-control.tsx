@@ -4,11 +4,12 @@ import { FiVolume2, FiVolumeX } from 'react-icons/fi';
 
 /** One consistent mute/level control for the compact dock and immersive player. */
 export function VolumeControl({
-  value, onChange, compact = false,
+  value, onChange, compact = false, showValue = false,
 }: {
   value: number;
   onChange(next: number): void;
   compact?: boolean;
+  showValue?: boolean;
 }) {
   const prior = React.useRef(0.7);
   const mute = value <= 0.001;
@@ -32,6 +33,7 @@ export function VolumeControl({
         aria-label={t`Volume`} aria-valuetext={`${Math.round(value * 100)}%`}
         style={{ '--tsugi-level': `${value * 100}%` } as React.CSSProperties}
         className="tsugi-volume-range w-28 sm:w-36" />
+      {showValue && <span className="tsugi-volume-value" aria-hidden="true">{Math.round(value * 100)}%</span>}
     </div>
   );
 }
