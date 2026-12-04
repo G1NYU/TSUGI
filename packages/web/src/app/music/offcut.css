@@ -1,0 +1,120 @@
+/* TSUGI Music: approved OFFCUT record-sleeve direction.
+   Impeccable Experience; Unslop by @heydamir, CC BY 4.0.
+   Preserve user palettes, playback controls and the existing imported Studio. */
+.oto-reference-stage[data-layout='offcut'] {
+  --offcut-edge:clamp(24px,4vw,64px);
+  --offcut-line:color-mix(in srgb,var(--tsugi-ink) 14%,transparent);
+}
+.oto-reference-stage[data-layout='offcut'] .oto-reference-body {
+  padding:24px var(--offcut-edge) 16px;
+  align-items:start;justify-items:stretch;scrollbar-width:none;
+}
+.oto-reference-composition[data-composition='offcut'] {
+  width:100%;max-width:1800px;margin-inline:auto;min-width:0;min-height:0;
+  height:100%;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);
+  gap:clamp(24px,4.5vw,80px);align-items:start;
+}
+.oto-reference-composition[data-composition='offcut'] > .oto-reference-art {
+  width:min(100%,100cqh);margin:0;justify-self:start;
+}
+:root[data-host='desktop'] .oto-player[data-stage='offcut'] .oto-reference-stage .tsugi-junction-art {
+  border-radius:4px;box-shadow:none;
+}
+.oto-reference-stage[data-layout='offcut'] .tsugi-album-backdrop img {
+  filter:blur(56px) saturate(.94);transform:scale(1.16);opacity:.94;object-position:30% 44%;
+}
+.oto-reference-stage[data-layout='offcut'] .tsugi-album-backdrop::after {
+  content:'';position:absolute;inset:0;
+  background:linear-gradient(100deg,color-mix(in srgb,var(--tsugi-canvas) 66%,transparent),color-mix(in srgb,var(--tsugi-canvas) 88%,transparent) 58%,color-mix(in srgb,var(--tsugi-canvas) 80%,transparent)),linear-gradient(180deg,color-mix(in srgb,var(--tsugi-canvas) 26%,transparent),transparent 30%,transparent 65%,color-mix(in srgb,var(--tsugi-canvas) 64%,transparent));
+}
+.oto-offcut-content {display:grid;grid-template-rows:auto auto minmax(0,1fr);gap:20px;min-width:0;min-height:0;height:100%;}
+.oto-offcut-state {display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--tsugi-muted);font-size:12px;font-variant-numeric:tabular-nums;}
+.oto-offcut-state > span:first-child::before {content:'';display:inline-block;width:4px;height:14px;vertical-align:-2px;margin-inline-end:8px;transform:skewX(-18deg);background:var(--tsugi-accent);}
+.oto-offcut-metadata {display:flex;align-items:flex-end;justify-content:space-between;gap:16px;min-width:0;}
+.oto-offcut-metadata > div {min-width:0;}
+:root[data-host='desktop'] .oto-player[data-stage='offcut'] .oto-reference-stage .tsugi-track-title {
+  font-family:var(--gallery-display,'Tsugi Sleeve',var(--tsugi-font),sans-serif);
+  font-weight:780;font-stretch:94%;font-optical-sizing:auto;font-synthesis:none;
+  font-size:clamp(40px,7vw,112px);line-height:1.04;letter-spacing:-.04em;
+  margin:0 0 12px;overflow-wrap:anywhere;text-wrap:balance;
+}
+:root[data-host='desktop'] .oto-player[data-stage='offcut'] .oto-reference-meta[data-long-title='true'] .tsugi-track-title {font-size:clamp(32px,4.6vw,72px);line-height:1.12;}
+.oto-offcut-metadata .oto-reference-artist {font-size:clamp(16px,1.7vw,24px);font-weight:650;line-height:1.3;color:var(--tsugi-ink);}
+.oto-offcut-metadata .oto-reference-quality {margin-top:8px;}
+.oto-offcut-running {display:grid;grid-template-rows:auto minmax(0,1fr);min-width:0;min-height:0;}
+.oto-offcut-running > header {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 0 12px;border-bottom:1px solid var(--offcut-line);}
+.oto-offcut-running h2 {font-size:18px;font-weight:650;line-height:1.3;}
+.oto-offcut-running > header > span {color:var(--tsugi-muted);font-size:12px;font-variant-numeric:tabular-nums;}
+.oto-offcut-order {margin:0;padding:0;list-style:none;overflow:auto;scrollbar-width:none;overscroll-behavior:contain;min-height:0;}
+.oto-offcut-order > li {border-bottom:1px solid var(--offcut-line);}
+.oto-offcut-track {position:relative;display:grid;grid-template-columns:32px minmax(0,1fr) 56px;gap:12px;align-items:center;min-height:44px;width:100%;padding:8px 0;text-align:start;color:var(--tsugi-ink);background:transparent;border:0;border-radius:0;}
+.oto-offcut-number,.oto-offcut-duration {font-size:12px;color:var(--tsugi-muted);font-variant-numeric:tabular-nums;}
+.oto-offcut-duration {text-align:end;}
+.oto-offcut-track-title {font-size:14px;font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.oto-offcut-order > li[data-current='true'] .oto-offcut-track-title {color:var(--tsugi-accent);font-weight:650;}
+.oto-offcut-order > li[data-current='true'] .oto-offcut-number {color:var(--tsugi-accent);}
+.oto-offcut-track:disabled {opacity:1;cursor:default;}
+.oto-offcut-track:not(:disabled):hover .oto-offcut-track-title {color:var(--tsugi-accent);}
+.oto-offcut-track:focus-visible {outline:2px solid var(--tsugi-focus,var(--tsugi-accent));outline-offset:-2px;}
+.oto-offcut-footer {position:relative;z-index:2;display:grid;gap:4px;flex:none;width:100%;max-width:1920px;margin-inline:auto;padding:8px var(--offcut-edge) 24px;background:transparent;min-width:0;}
+.oto-offcut-controls {display:grid;grid-template-columns:minmax(96px,.7fr) minmax(240px,2.4fr) minmax(196px,1fr);gap:16px;min-width:0;align-items:center;}
+.oto-offcut-time {font-variant-numeric:tabular-nums;white-space:nowrap;}
+.oto-offcut-time strong {font-family:var(--gallery-display,'Tsugi Sleeve',var(--tsugi-font),sans-serif);font-size:clamp(20px,2.3vw,32px);font-weight:750;line-height:1.1;}
+.oto-offcut-time span {font-size:12px;color:var(--tsugi-muted);}
+.oto-offcut-aux {display:flex;align-items:center;justify-content:flex-end;gap:12px;min-width:0;}
+.oto-offcut-footer .oto-transport {min-width:0;width:100%;min-height:64px;}
+.oto-offcut-footer .oto-reference-status {margin:0;}
+.oto-reference-stage[data-layout='offcut'] .oto-reference-drawer {bottom:0;}
+/* The real spectrum is an unobstructed layer behind the physical controls. */
+.oto-transport[data-transport-spectrum='on'] {position:relative;isolation:isolate;}
+.oto-transport[data-transport-spectrum='on'] > button {position:relative;z-index:1;}
+.oto-transport-matrix {position:absolute;inset-inline:0;bottom:0;display:block;width:100%;height:100%;pointer-events:none;z-index:0;opacity:.92;filter:drop-shadow(0 0 5px color-mix(in srgb,var(--tsugi-accent) 30%,transparent));}
+/* Native range retains its continuous value and keyboard semantics. Only the
+   ink is segmented. The optional measured wave remains a separate stroke. */
+:root :is(.tsugi-oto .oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-style='pixel'][data-seek-motion] .tsugi-dot-track {
+  height:6px;top:50%;transform:translateY(-50%);border-radius:0;
+  background:repeating-linear-gradient(90deg,currentColor 0 5px,transparent 5px 8px);mask:none;-webkit-mask:none;opacity:.3;animation:none;
+}
+:root :is(.tsugi-oto .oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-style='pixel'][data-seek-motion] .tsugi-dot-played {opacity:1;}
+:root :is(.tsugi-oto .oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-style='pixel'] .tsugi-seek-wave {position:absolute;top:-3px;inset-inline-start:0;mask-image:repeating-linear-gradient(90deg,#000 0 5px,transparent 5px 8px);}
+:root :is(.tsugi-oto .oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-style='pixel'][data-seek-motion] .tsugi-dot-input {opacity:1;appearance:none;background:transparent;margin:0;}
+:root :is(.tsugi-oto .oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-style='pixel'][data-seek-motion] .tsugi-dot-input::-webkit-slider-runnable-track {height:6px;background:transparent;}
+:root :is(.tsugi-oto .oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-style='pixel'][data-seek-motion] .tsugi-dot-input::-webkit-slider-thumb {appearance:none;width:5px;height:16px;margin-top:-5px;border:0;border-radius:0;background:var(--tsugi-ink);}
+:root :is(.tsugi-oto .oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-style='pixel'][data-seek-motion] .tsugi-dot-input::-moz-range-track {height:6px;background:transparent;}
+:root :is(.tsugi-oto .oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-style='pixel'][data-seek-motion] .tsugi-dot-input::-moz-range-thumb {width:5px;height:16px;border:0;border-radius:0;background:var(--tsugi-ink);}
+.oto-timeline-ruler .tsugi-dot-seeker {min-height:24px;}
+@media (max-height:740px) and (min-width:761px) {
+  .oto-reference-stage[data-layout='offcut'] .oto-reference-body {padding-block:12px;}
+  .oto-offcut-content {gap:12px;}
+  :root[data-host='desktop'] .oto-player[data-stage='offcut'] .oto-reference-stage .tsugi-track-title {font-size:clamp(36px,5.6vw,80px);}
+  :root[data-host='desktop'] .oto-player[data-stage='offcut'] .oto-reference-meta[data-long-title='true'] .tsugi-track-title {font-size:clamp(30px,4vw,56px);}
+  .oto-offcut-footer {padding-bottom:12px;}
+  .oto-offcut-footer .oto-transport {min-height:48px;}
+}
+@media (max-width:900px) {
+  .oto-offcut-controls {grid-template-columns:minmax(0,1fr) auto;gap:8px;}
+  .oto-offcut-controls > .oto-transport {grid-column:1/-1;grid-row:1;}
+}
+@media (max-width:760px) {
+  .oto-reference-stage[data-layout='offcut'] {--offcut-edge:16px;}
+  .oto-reference-stage[data-layout='offcut'] .oto-reference-body {padding-block:12px;}
+  .oto-reference-composition[data-composition='offcut'] {height:auto;grid-template-columns:minmax(0,1fr);gap:24px;align-items:start;}
+  .oto-reference-composition[data-composition='offcut'] > .oto-reference-art {width:min(100%,46dvh,400px);}
+  .oto-offcut-content {height:auto;grid-template-rows:auto auto auto;gap:16px;}
+  .oto-offcut-order {overflow:visible;}
+  :root[data-host='desktop'] .oto-player[data-stage='offcut'] .oto-reference-stage .tsugi-track-title {font-size:clamp(36px,8vw,60px);}
+  :root[data-host='desktop'] .oto-player[data-stage='offcut'] .oto-reference-meta[data-long-title='true'] .tsugi-track-title {font-size:clamp(28px,6.6vw,46px);}
+  .oto-offcut-footer {padding-bottom:12px;}
+  .oto-offcut-footer .oto-transport {min-height:48px;}
+  .oto-offcut-aux {gap:4px;}
+  .oto-offcut-footer .tsugi-volume-range {width:60px;}
+}
+@media (max-width:390px) {
+  .oto-offcut-controls {grid-template-columns:minmax(0,1fr);}
+  .oto-offcut-time {text-align:center;}
+  .oto-offcut-aux {justify-content:center;}
+}
+@media(prefers-reduced-motion:reduce) {
+  .oto-transport-matrix {filter:none;}
+  .tsugi-dot-seeker[data-seek-style='pixel'] .tsugi-seek-wave {display:none;}
+}

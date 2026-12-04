@@ -1,5 +1,5 @@
 import React from 'react';
-import { isReactiveMatrix, paintReactiveMatrix } from '@/lib/music/pixel-patterns';
+import { isReactiveMatrix, paintReactiveMatrix, paintTransportSpectrum } from '@/lib/music/pixel-patterns';
 import { nativeMotionLevel, pcmMotionLevel } from '@/lib/music/player-visuals';
 
 import type { MatrixMode } from '@/lib/music/player-layout';
@@ -8,8 +8,9 @@ export type { MatrixMode } from '@/lib/music/player-layout';
 /** Local PCM waveform or a time history of measured native RMS levels.
  * The native envelope is not a fabricated spectrum or reconstructed PCM.
  * No reactive mode is synthesized for unsupported streams. */
-export function PixelMatrix({ mode, accent, paused, analyser, nativeMeter }: {
+export function PixelMatrix({ mode, accent, paused, analyser, nativeMeter, placement = 'stage' }: {
   mode: Exclude<MatrixMode, 'off'>; accent: string; paused: boolean; analyser?: AnalyserNode | null;
+  placement?: 'stage' | 'transport';
   nativeMeter?: React.RefObject<{level:number;at:number} | null>;
 }) {
   const ref = React.useRef<HTMLCanvasElement>(null);
@@ -42,8 +43,10 @@ export function PixelMatrix({ mode, accent, paused, analyser, nativeMeter }: {
       ctx.fillStyle = accent;
       if (isReactiveMatrix(mode)) {
         const level = !moving ? 0 : local && pcm ? pcmMotionLevel(pcm) : nativeLevel;
-        paintReactiveMatrix(ctx, mode, width, height, {level, bins: local ? bins : null, pcm: local ? pcm : null,
-          sampleRate: local ? analyser?.context.sampleRate : undefined, history});
+        const signal = {level, bins: local ? bins : null, pcm: local ? pcm : null,
+          sampleRate: local ? analyser?.context.sampleRate : undefined, history};
+        if (placement === 'transport' && mode === 'frequency') paintTransportSpectrum(ctx,width,height,signal);
+        else paintReactiveMatrix(ctx, mode, width, height, signal);
       } else if (mode === 'wave') {
         // A wide, dotted audio ribbon across the lower stage. Local PCM draws
         // a signed wave; native RMS samples form a mirrored level envelope.
@@ -110,6 +113,6 @@ export function PixelMatrix({ mode, accent, paused, analyser, nativeMeter }: {
       cancelAnimationFrame(frame); observer.disconnect();
       document.removeEventListener('visibilitychange', sync); reduced.removeEventListener('change', sync);
     };
-  }, [mode, accent, paused, analyser, nativeMeter]);
-  return <canvas ref={ref} className="tsugi-matrix" data-ui="tsugi-pixel-matrix" data-mode={mode} aria-hidden="true" />;
+  }, [mode, accent, paused, analyser, nativeMeter, placement]);
+  return <canvas ref={ref} className={placement === 'transport' ? 'oto-transport-matrix' : 'tsugi-matrix'} data-ui="tsugi-pixel-matrix" data-mode={mode} data-placement={placement} aria-hidden="true" />;
 }

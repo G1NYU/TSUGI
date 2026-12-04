@@ -8,24 +8,21 @@
 .oto-ink-workspace h2 { font-family:var(--ink-display);font-weight:650;font-stretch:94%;font-optical-sizing:auto;font-synthesis:none;font-size:clamp(24px,3cqi,36px);line-height:1.16;letter-spacing:-.025em;overflow-wrap:anywhere; }
 .oto-ink-heading p,.oto-ink-connect p { margin-top:8px;color:var(--tsugi-muted);font-size:13px;line-height:1.5;overflow-wrap:anywhere; }
 .oto-ink-stations { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px; }
-.oto-ink-station { display:grid;gap:8px;min-width:0; }
-.oto-ink-station-button { display:grid;text-align:start;gap:8px;min-width:0;border-radius:12px; }
-.oto-ink-station-face { display:flex;flex-direction:column;justify-content:space-between;gap:16px;min-height:144px;aspect-ratio:1.8;padding:24px;border:1px solid var(--ink-rim);border-radius:12px;background:var(--tsugi-surface);overflow:hidden; }
-.oto-ink-station-face > span:first-child { font-family:var(--ink-display);font-weight:750;font-stretch:90%;font-optical-sizing:auto;font-size:clamp(32px,5.6cqi,72px);line-height:1.12;letter-spacing:-.04em;color:var(--tsugi-ink); }
-.oto-ink-station-rule { display:block;height:16px;background:repeating-linear-gradient(90deg,var(--tsugi-muted) 0 1px,transparent 1px 12px);opacity:.5;mask-image:linear-gradient(90deg,#000 0 70%,transparent); }
-.oto-ink-station[data-selected='true'] .oto-ink-station-face { border-color:var(--tsugi-accent);background:color-mix(in srgb,var(--tsugi-accent) 9%,var(--tsugi-surface)); }
-.oto-ink-station-name { display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;font-size:17px;font-weight:650;overflow-wrap:anywhere; }
+.oto-ink-station { display:grid;align-content:start;gap:12px;min-width:0;padding:16px 0 0;border-top:1px solid var(--ink-rim); }
+.oto-ink-station-button { display:grid;text-align:start;align-content:start;gap:8px;min-width:0;min-height:64px;border-radius:0;background:transparent; }
+.oto-ink-station[data-selected='true'] { border-top-color:var(--tsugi-accent); }
+.oto-ink-station-name { display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;font-family:var(--ink-display);font-size:clamp(18px,2.4cqi,28px);font-weight:650;line-height:1.18;overflow-wrap:anywhere; }
 .oto-ink-station-name svg { width:20px;height:20px;flex-shrink:0; }
 .oto-ink-station-network,.oto-ink-station-meta { color:var(--tsugi-muted);font-size:12px;line-height:1.5; }
 .oto-ink-station-meta { display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 12px; }
 .oto-ink-station-meta a { text-decoration:underline;text-underline-offset:3px; }
 .oto-ink-radio-status { display:inline-flex;align-items:center;gap:8px; }
 .oto-ink-radio-status i { width:8px;height:8px;border-radius:50%;background:var(--tsugi-accent); }
-.oto-ink-refresh { display:grid;place-items:center;min-width:40px;min-height:40px;border-radius:8px;border:1px solid var(--ink-rim); }
+.oto-ink-refresh { display:grid;place-items:center;min-width:40px;min-height:40px;border-radius:0;border:0;background:transparent; }
 .oto-ink-refresh svg { width:18px;height:18px; }
-.oto-ink-programmes { display:flex;flex-wrap:wrap;gap:8px; }
-.oto-ink-programmes button { min-height:36px;padding:8px 12px;border:1px solid var(--ink-rim);border-radius:8px;color:var(--tsugi-muted);font-size:13px;text-align:start; }
-.oto-ink-programmes button[aria-pressed='true'] { color:var(--tsugi-ink);background:var(--tsugi-panel);border-color:var(--tsugi-accent); }
+.oto-ink-programmes { display:flex;flex-wrap:wrap;gap:8px 20px; }
+.oto-ink-programmes button { min-height:40px;padding:8px 0;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--tsugi-muted);font-size:13px;text-align:start; }
+.oto-ink-programmes button[aria-pressed='true'] { color:var(--tsugi-ink);border-bottom-color:var(--tsugi-accent); }
 .oto-ink-shelf { display:grid;grid-auto-flow:column;grid-auto-columns:clamp(190px,29cqi,348px);gap:20px;overflow-x:auto;padding:2px 2px 12px;scrollbar-width:thin; }
 .oto-ink-recording { display:grid;align-content:start;gap:12px;text-align:start;min-width:0;border-radius:12px; }
 .oto-ink-recording-art { position:relative;overflow:hidden;aspect-ratio:16/9;background:var(--tsugi-panel);border-radius:12px; }
@@ -38,7 +35,7 @@
 .oto-ink-recording-copy small { color:var(--tsugi-muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
 .oto-ink-workspace :is(button,a):focus-visible { outline:2px solid var(--tsugi-focus,var(--tsugi-accent));outline-offset:3px; }
 .oto-ink-workspace button:disabled { opacity:.5;cursor:default; }
-.oto-ink-workspace :is(.oto-ink-refresh,.oto-ink-programmes button):hover:not(:disabled) { background:var(--tsugi-panel); }
+.oto-ink-workspace :is(.oto-ink-refresh,.oto-ink-programmes button):hover:not(:disabled) { background:transparent;color:var(--tsugi-accent); }
 .oto-ink-workspace :is(.oto-ink-recording,.oto-ink-station-button):hover strong,.oto-ink-station-button:hover .oto-ink-station-name { color:var(--tsugi-accent); }
 .oto-ink-notice { color:var(--tsugi-muted);font-size:14px;line-height:1.5;max-width:65ch; }
 .oto-ink-connect { justify-items:start;gap:12px; }
@@ -48,5 +45,5 @@
 .oto-ink-broadcast-stage .oto-transport { width:100%; }
 .oto-live-timeline { display:flex;align-items:center;justify-content:center;gap:8px;min-height:24px;font-size:12px; }
 .oto-live-timeline i { width:8px;height:8px;border-radius:50%;background:var(--tsugi-accent); }
-@container(max-width:740px) { .oto-ink-stations { grid-template-columns:repeat(2,minmax(0,1fr));gap:16px; }.oto-ink-station-face { min-height:116px;padding:16px; } }
-@container(max-width:440px) { .oto-ink-stations { grid-template-columns:minmax(0,1fr); }.oto-ink-station-face { aspect-ratio:2.4;min-height:100px; }.oto-ink-workspace { gap:28px; }.oto-ink-broadcast-stage { padding:16px; } }
+@container(max-width:740px) { .oto-ink-stations { grid-template-columns:repeat(2,minmax(0,1fr));gap:16px; } }
+@container(max-width:440px) { .oto-ink-stations { grid-template-columns:minmax(0,1fr); }.oto-ink-workspace { gap:28px; }.oto-ink-broadcast-stage { padding:16px; } }

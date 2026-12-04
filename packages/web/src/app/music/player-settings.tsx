@@ -82,10 +82,11 @@ export function PlayerSettings({
             <option value="default">{t`Gallery`}</option>
             <option value="junction">{t`Junction`}</option>
             <option value="nocturne">{t`Nocturne`}</option>
+            <option value="offcut">{t`Offcut`}</option>
             {importedName && <option value="imported">{importedName}</option>}
           </select>
           <span className="mt-2 block text-xs leading-5 text-[--tsugi-muted]">
-            {stage === 'default' ? <Trans>Large artwork and full-window listening controls.</Trans> : stage === 'junction' ? <Trans>Wide split workspace for artwork, lyrics and queue.</Trans> : stage === 'nocturne' ? <Trans>Full-bleed album backdrop, large cover and cinematic listening console.</Trans> : <Trans>Custom imported Studio composition.</Trans>}
+            {stage === 'default' ? <Trans>Large artwork and full-window listening controls.</Trans> : stage === 'junction' ? <Trans>Wide split workspace for artwork, lyrics and queue.</Trans> : stage === 'nocturne' ? <Trans>Full-bleed album backdrop, large cover and cinematic listening console.</Trans> : stage === 'offcut' ? <Trans>Record sleeve, editorial track title and running order, with a full-width pixel timeline.</Trans> : <Trans>Custom imported Studio composition.</Trans>}
           </span>
         </label>
 

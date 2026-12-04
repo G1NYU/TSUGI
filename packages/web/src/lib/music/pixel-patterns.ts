@@ -1,3 +1,5 @@
+import { listenSpectrum } from './listen-signal';
+
 /** Audio-driven matrix shapes; a native level history is temporal, not FFT. */
 export const REACTIVE_MATRIX_MODES = ['columns', 'rings', 'terrain', 'frequency', 'waveform', 'halo'] as const;
 export type ReactiveMatrixMode = typeof REACTIVE_MATRIX_MODES[number];
@@ -129,6 +131,37 @@ export function paintReactiveMatrix(ctx: Pick<CanvasRenderingContext2D, 'fillRec
         const y = height * (.55 + .31 * depth) - lift;
         dot(width * (.5 + (p - .5) * span), y, 1.8 + depth * 2.2, active ? .12 + .44 * value * (.4 + .6 * depth) : .08);
       }
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** The transport's two wings are a real FFT spectrum or chronological RMS
+ * history, separated by a quiet center for the physical playback glyphs. */
+export function paintTransportSpectrum(ctx: Pick<CanvasRenderingContext2D,'fillRect'|'globalAlpha'>,
+  width: number, height: number, signal: MatrixSignal): void {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width < 24 || height < 16) return;
+  const level = unit(signal.level);
+  const local = !!signal.bins?.length && Number.isFinite(signal.sampleRate) && (signal.sampleRate ?? 0) > 160;
+  const bands = local && signal.bins ? listenSpectrum(signal.bins, signal.sampleRate ?? 0, level).bands : signal.history;
+  const columns = Math.max(12, Math.min(80, Math.floor(width / 9)));
+  const gap = Math.min(width * .36, 216);
+  const wing = (width - gap) / 2;
+  const step = wing / Math.ceil(columns / 2);
+  const rows = Math.max(3, Math.floor((height - 6) / 4));
+  for (let x = 0; x < columns; x++) {
+    const fraction = x / (columns - 1);
+    // Each column is a measured frequency band (or measured time sample).
+    // Only the geometry is stylized; no invented peaks or oscillators.
+    const measured = bands.length ? unit(bands[Math.round(fraction * (bands.length - 1))]) : 0;
+    const filled = level > .012 ? Math.round(Math.sqrt(measured) * rows) : 0;
+    const left = x < Math.ceil(columns / 2);
+    const at = left ? x : x - Math.ceil(columns / 2);
+    const px = (left ? 0 : wing + gap) + at * step;
+    const edge = Math.min(1, .2 + Math.min(fraction, 1 - fraction) * 5);
+    for (let row = 0; row < Math.max(1,filled); row++) {
+      ctx.globalAlpha = filled ? (.24 + .52 * (row + 1) / Math.max(1,filled)) * edge : .075 * edge;
+      ctx.fillRect(px, height - 4 - row * 4, Math.max(1,step - 2), 2);
     }
   }
   ctx.globalAlpha = 1;

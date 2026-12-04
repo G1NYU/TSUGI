@@ -239,7 +239,8 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
       if(actual.play.radius!=='999px')differences.push(name+' pill radius: '+actual.play.radius);
     };
     await dock.getByRole('button',{name:fixture.lyrics[2].line,exact:false}).waitFor();
-    assert.equal(await dock.locator('.tsugi-dot-seeker').getAttribute('data-seek-motion'),'off','reference starts with the continuous seek line');
+    assert.equal(await dock.locator('.tsugi-dot-seeker').getAttribute('data-seek-motion'),'off','reference starts with the stationary pixel ruler');
+    assert.ok(await dock.locator('.tsugi-dot-seeker[data-seek-style="pixel"] .tsugi-dot-track').first().evaluate(node=>getComputedStyle(node).backgroundImage.includes('repeating-linear-gradient')),'native dock uses the approved pixel ruler');
     await capture('artist-now',browseSelectors,approvedBrowse);
     checkBrowse('artist-now');
     await checkTrackRhythm(collection.locator('.tsugi-music-detail-track-grid'),'.tsugi-music-detail-track',60,{artSelector:'.oto-row-art',artSize:40});

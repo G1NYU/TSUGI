@@ -84,7 +84,6 @@ export function InkWorkspace({ source, active, stationId, paused, loading, error
           return <article className="oto-ink-station" key={station.id} data-selected={selected}>
             <button type="button" className="oto-ink-station-button" onClick={() => onRadio(station.id)}
               aria-label={running ? t`Stop ${name}` : t`Listen to ${name}`}>
-              <span className="oto-ink-station-face" aria-hidden="true"><span>{station.mark}</span><span className="oto-ink-station-rule" /></span>
               <span className="oto-ink-station-name">{name}<TransportGlyph action="toggle" paused={!running} /></span>
               <span className="oto-ink-station-network">{station.network}</span>
             </button>

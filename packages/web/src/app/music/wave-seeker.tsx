@@ -10,15 +10,15 @@ type Props = {
   onSeek(seconds: number): void;
 };
 
-// A continuous native range with a decorative, measured-energy wave in the
-// played region. Native focus, keyboard, hit area and thumb remain intact.
+// A continuous native range with a segmented pixel ruler and an optional
+// measured-energy stroke. Native focus, keyboard and hit area stay intact.
 export function DotSeeker({ position, duration, paused, palette, onSeek, reactive = false }: Props) {
   const available = Number.isFinite(duration) && duration > 0;
   const max = available ? duration : 1;
   const value = available && Number.isFinite(position) ? Math.min(max, Math.max(0, position)) : 0;
   const progress = (value / max) * 100;
   return (
-    <div className="tsugi-dot-seeker relative flex h-6 min-w-0 flex-1 items-center" data-seek-motion={reactive ? 'on' : 'off'}>
+    <div className="tsugi-dot-seeker relative flex h-6 min-w-0 flex-1 items-center" data-seek-motion={reactive ? 'on' : 'off'} data-seek-style="pixel">
       <span aria-hidden className="tsugi-dot-track" style={{color:palette.muted}} />
       <span aria-hidden className="tsugi-dot-track tsugi-dot-played"
         style={{color:palette.accent, width: `${progress}%`}}

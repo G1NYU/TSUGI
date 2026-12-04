@@ -511,7 +511,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     assert.equal(await expanded.getByRole('button',{name:'Player settings',exact:true}).count(),1,'one settings entry in the expanded player');
     await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
     const layoutSettings=expanded.getByRole('dialog',{name:'Player settings',exact:true});
-    assert.deepEqual(await layoutSettings.getByRole('combobox',{name:'Player layout'}).locator('option').allTextContents(),['Gallery','Junction','Nocturne'],'settings exposes all three native layouts');
+    assert.deepEqual(await layoutSettings.getByRole('combobox',{name:'Player layout'}).locator('option').allTextContents(),['Gallery','Junction','Nocturne','Offcut'],'settings preserves the three existing native layouts and adds Offcut');
     await layoutSettings.getByRole('button',{name:'Close',exact:true}).click();
     for (const layout of ['default', 'junction', 'nocturne']) {
       const positionBefore = await activeAudio.evaluate(media => media.currentTime);
@@ -613,9 +613,54 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         await capture('51-reference-'+layout+'-'+width+'x'+height);
       }
     }
+    // The approved OFFCUT reference is a fourth native layout, not a new
+    // audio engine. Verify real queue metadata and the pixel transport.
+    await page.setViewportSize({width:1440,height:900});
+    await chooseLayout('offcut');
+    await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
+    const offcutSettings=expanded.getByRole('dialog',{name:'Player settings',exact:true});
+    const matrixPicker=offcutSettings.getByRole('combobox',{name:'Pixel matrix',exact:true});
+    const previousMatrix=await matrixPicker.inputValue();
+    await matrixPicker.selectOption('frequency');
+    await offcutSettings.getByRole('button',{name:'Close',exact:true}).click();
+    const running=stage.getByRole('region',{name:'Running order',exact:true});
+    await running.waitFor();
+    assert.deepEqual(await running.locator('.oto-offcut-track-title').allTextContents(),tracks.map(track=>track.title),'Offcut displays the actual running order');
+    assert.equal(await running.locator('[aria-current="true"]').count(),1);
+    const spectrum=stage.locator('canvas[data-ui="tsugi-pixel-matrix"][data-placement="transport"][data-mode="frequency"]');
+    await spectrum.waitFor();
+    assert.equal(await stage.locator('canvas[data-ui="tsugi-pixel-matrix"]').count(),1,'one measured spectrum, no duplicate background matrix');
+    assert.ok(await stage.locator('.tsugi-dot-seeker[data-seek-style="pixel"] .tsugi-dot-track').first().evaluate(node=>getComputedStyle(node).backgroundImage.includes('repeating-linear-gradient')),'pixel seek ruler is rendered');
+    const hasSpectrum=()=>{const canvas=document.querySelector('.oto-player canvas[data-placement="transport"]');if(!canvas?.width||!canvas.height)return false;const ctx=canvas.getContext('2d');const pixels=ctx?.getImageData(0,0,canvas.width,Math.max(1,Math.floor(canvas.height*.65))).data;return !!pixels?.some((v,i)=>i%4===3&&v>0);};
+    await page.waitForFunction(hasSpectrum);
+    for(const [width,height] of [[1440,900],[1024,600],[440,900],[390,844]]){
+      await page.setViewportSize({width,height});
+      const box=await stage.evaluate(node=>{
+        const r=s=>node.querySelector(s).getBoundingClientRect().toJSON();
+        const style=getComputedStyle(node.querySelector('.oto-offcut-track'));
+        const title=getComputedStyle(node.querySelector('.tsugi-track-title'));
+        return {art:r('.oto-reference-cover'),content:r('.oto-offcut-content'),footer:r('.oto-offcut-footer'),transport:r('.oto-transport'),matrix:r('.oto-transport-matrix'),width:node.scrollWidth,flat:style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.borderTopWidth==='0px',font:title.fontFamily,weight:title.fontWeight};
+      });
+      assert.ok(Math.abs(box.art.width-box.art.height)<=1&&box.width<=width+1&&box.footer.bottom<=height+1&&box.transport.right<=width+1,'Offcut square artwork and fixed transport fit the viewport: '+JSON.stringify(box));
+      assert.ok(box.flat&&box.font.includes('Tsugi Sleeve')&&box.weight==='780','Offcut uses bold sleeve typography and unframed track rows');
+      assert.ok(box.matrix.width>0&&box.matrix.height>0&&Math.abs(box.matrix.bottom-box.transport.bottom)<=1,'spectrum sits behind the transport');
+      if(width>760)assert.ok(Math.abs(box.art.y-box.content.y)<=1&&box.art.right+15<=box.content.x,'wide artwork and editorial column share the top line');
+      else assert.ok(box.content.y>=box.art.bottom-1,'compact Offcut stacks content below the sleeve');
+      await assertTransportIdentity(stage,'Offcut '+width+'x'+height);
+      await capture('51-reference-offcut-'+width+'x'+height);
+    }
+    await stage.getByRole('button',{name:'Pause',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('[data-ui="tsugi-audio-engine"]')?.paused);
+    await page.waitForFunction(()=>{const canvas=document.querySelector('.oto-player canvas[data-placement="transport"]');const pixels=canvas?.getContext('2d')?.getImageData(0,0,canvas.width,Math.max(1,Math.floor(canvas.height*.65))).data;return !!pixels&&!pixels.some((v,i)=>i%4===3&&v>0);});
+    await stage.getByRole('button',{name:'Play',exact:true}).click();
+    await page.waitForFunction(()=>!document.querySelector('[data-ui="tsugi-audio-engine"]').paused);
+    assert.ok(await activeAudio.evaluate((media,request)=>media===document.querySelector('[data-ui="tsugi-audio-engine"]')&&media.dataset.audioRequest===request,audioRequest),'Offcut and spectrum changes retain the active audio element and request');
+    await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
+    await matrixPicker.selectOption(previousMatrix);
+    await offcutSettings.getByRole('button',{name:'Close',exact:true}).click();
     await chooseLayout('default');
     await titleSpacing();
-    console.log('PASS: approved Gallery, Junction and Nocturne responsive compositions; unchanged active Eclipse audio session.');
+    console.log('PASS: approved Gallery, Junction, Nocturne and Offcut responsive compositions, pixel timeline and measured transport spectrum; unchanged active Eclipse audio session.');
     // Actual player, through the real appearance settings. Pause during the
     // visual samples so an offline fixture cannot run to EOF on slow runners.
     const paletteCases=[

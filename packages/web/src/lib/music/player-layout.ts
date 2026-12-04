@@ -4,15 +4,15 @@ import { parsePlayerTemplate, type EclipsePlayerTemplate } from './player-templa
 
 /** Save validated Studio JSON; never execute imported markup or remote scripts. */
 const KEY = 'tsugi-desktop-player-stage-v1';
-export type PlayerStageId = 'default' | 'junction' | 'nocturne' | 'imported';
+export type PlayerStageId = 'default' | 'junction' | 'nocturne' | 'offcut' | 'imported';
 type StoredStage = { id: PlayerStageId; imported: unknown };
 export type PlayerStageState = StoredStage & { template: EclipsePlayerTemplate | null };
-const valid: readonly string[] = ['default', 'junction', 'nocturne', 'imported'];
+const valid: readonly string[] = ['default', 'junction', 'nocturne', 'offcut', 'imported'];
 
 export function readPlayerStage(): PlayerStageState {
   const value = storage.get<unknown>(KEY);
   if (!value || typeof value !== 'object' || Array.isArray(value))
-    return { id: 'default', imported: null, template: null };
+    return { id: 'offcut', imported: null, template: null };
   const entry = value as Partial<StoredStage>;
   let template: EclipsePlayerTemplate | null = null;
   try {
@@ -21,8 +21,8 @@ export function readPlayerStage(): PlayerStageState {
     // Invalid imports revert to the built-in player instead of crashing startup.
   }
   const id = typeof entry.id === 'string' && valid.includes(entry.id)
-    ? entry.id as PlayerStageId : 'default';
-  return { id: id === 'imported' && !template ? 'default' : id,
+    ? entry.id as PlayerStageId : 'offcut';
+  return { id: id === 'imported' && !template ? 'offcut' : id,
     imported: template ? entry.imported : null, template };
 }
 
@@ -35,6 +35,6 @@ export type MatrixMode = 'off' | 'minimal' | 'immersive' | 'wave' | ReactiveMatr
 const MATRIX_KEY = 'tsugi-matrix-mode-v1';
 export function readMatrixMode(): MatrixMode {
   const value = storage.get<unknown>(MATRIX_KEY);
-  return value === 'off' || value === 'minimal' || value === 'immersive' || value === 'wave' || isReactiveMatrix(value) ? value : 'off';
+  return value === 'off' || value === 'minimal' || value === 'immersive' || value === 'wave' || isReactiveMatrix(value) ? value : 'frequency';
 }
 export function saveMatrixMode(value: MatrixMode): void { storage.set(MATRIX_KEY, value); }

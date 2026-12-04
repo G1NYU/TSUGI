@@ -1,3 +1,4 @@
+import { paintTransportSpectrum } from '../src/lib/music/pixel-patterns';
 import { INK_RADIO_SOURCE, INK_STATIONS, inkRecordedTracks, inkStation, inkStationTrack } from '../src/lib/music/ink';
 import { galleryQueueWindow } from '../src/lib/music/gallery';
 import { listenSpectrum, LISTEN_COLUMNS } from '../src/lib/music/listen-signal';
@@ -606,5 +607,37 @@ describe('INK programme discovery', () => {
     expect(inkRecordedTracks('sessions',[session,session,studio])).toEqual([session]);
     expect(inkRecordedTracks('sets',[dj,short,studio,dj])).toEqual([dj]);
     expect(inkRecordedTracks('sets',Array.from({length:20},(_,i)=>({...dj,id:String(i)})))).toHaveLength(16);
+  });
+});
+
+describe('Offcut transport spectrum',()=>{
+  function paint(signal:Parameters<typeof paintTransportSpectrum>[3],width=600,height=64){
+    const rectangles:Array<{x:number;y:number;width:number;height:number;alpha:number}>=[];
+    const context={globalAlpha:1,fillRect(x:number,y:number,width:number,height:number){rectangles.push({x,y,width,height,alpha:this.globalAlpha});}};
+    paintTransportSpectrum(context,width,height,signal);
+    expect(context.globalAlpha).toBe(1);
+    return rectangles;
+  }
+  it('uses only measured frequency or native level samples, with a quiet paused baseline',()=>{
+    const history=new Float32Array(84);
+    const quiet=paint({level:0,history});
+    expect(quiet.every(row=>row.y===60&&row.alpha<=.075)).toBe(true);
+    const bins=new Uint8Array(1024);
+    bins[9]=220;
+    const fft=paint({level:.3,bins,sampleRate:48000,history});
+    expect(fft.some(row=>row.y<56)).toBe(true);
+    history.fill(.6,20,45);
+    const native=paint({level:.6,history});
+    expect(native.some(row=>row.y<56)).toBe(true);
+    expect(native).not.toEqual(fft);
+    for(const width of [24,180,360,600,1280]){
+      const wing=(width-Math.min(width*.36,216))/2;
+      for(const row of paint({level:.8,history},width)){
+        expect(row.x).toBeGreaterThanOrEqual(0);
+        expect(row.x+row.width).toBeLessThanOrEqual(width+1);
+        expect(row.x+row.width<=wing+1||row.x>=width-wing-1).toBe(true);
+        expect(row.y).toBeGreaterThanOrEqual(0);
+      }
+    }
   });
 });

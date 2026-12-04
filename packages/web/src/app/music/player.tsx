@@ -22,7 +22,8 @@ import { PlaybackQueue } from './playback-queue';
 import { AutoMixControl, type AutoMixState } from './automix-control';
 import { PlayerSettings } from './player-settings';
 import type { NativeCrossfadeSeconds } from '@/lib/music/youtube-music';
-import type { MatrixMode } from './pixel-matrix';
+import { PixelMatrix, type MatrixMode } from './pixel-matrix';
+import './offcut.css';
 import { DotSeeker } from './wave-seeker';
 import { ListeningSpirit, PlayerVisualsProvider, useMotionAllowed, usePlayerMotion, usePlayerVisualSettings, useVisuals } from './player-visuals';
 import { VolumeControl } from './volume-control';
@@ -116,11 +117,12 @@ function Artwork({ track, large = false, fade = false }: { track: EclipseTrack; 
       </span>;
 }
 
-export function Transport({ p, palette, large = false }: { p: Pick<MusicPlayerProps, 'live' | 'shuffle' | 'onShuffle' | 'onPrevious' | 'onToggle' | 'paused' | 'loading' | 'onNext' | 'repeat' | 'onRepeat'>; palette: PlayerPalette; large?: boolean }) {
+export function Transport({ p, palette, large = false, spectrum = false }: { p: Pick<MusicPlayerProps, 'live' | 'shuffle' | 'onShuffle' | 'onPrevious' | 'onToggle' | 'paused' | 'loading' | 'onNext' | 'repeat' | 'onRepeat'> & Partial<Pick<MusicPlayerProps, 'track' | 'sourceId' | 'visible' | 'error' | 'analyser' | 'nativeMeter' | 'visualizerUnavailable'>>; palette: PlayerPalette; large?: boolean; spectrum?: boolean }) {
   const transportButton = `${buttonClass} tsugi-transport-button`;
   return (
-    <div className={`oto-transport flex items-center justify-center ${large ? 'gap-3' : 'gap-1'}`}
+    <div className={`oto-transport flex items-center justify-center ${large ? 'gap-3' : 'gap-1'}`} data-transport-spectrum={spectrum && !p.live ? 'on' : undefined}
       style={{'--transport-ink':palette.foreground,'--transport-muted':palette.muted,'--transport-accent':palette.accent} as React.CSSProperties}>
+      {spectrum && !p.live && <PixelMatrix key={JSON.stringify([p.sourceId,p.track?.id])} mode="frequency" placement="transport" accent={palette.accent} paused={p.paused || p.loading || p.visible === false || !!p.error || !!p.visualizerUnavailable} analyser={p.analyser} nativeMeter={p.nativeMeter} />}
       <button type="button" disabled={p.live} onClick={() => p.onShuffle(!p.shuffle)} aria-label={t`Shuffle`}
         aria-pressed={p.shuffle} data-transport-action="shuffle" className={transportButton}>
         <TransportGlyph action="shuffle" className={large ? 'text-2xl' : 'text-xl'} />
@@ -144,19 +146,19 @@ export function Transport({ p, palette, large = false }: { p: Pick<MusicPlayerPr
   );
 }
 
-export function Timeline({ p, palette, showDuration = false }: { p: Pick<MusicPlayerProps, 'position' | 'duration' | 'paused' | 'onSeek'> & Partial<Pick<MusicPlayerProps, 'live' | 'loading' | 'error'>>; palette: PlayerPalette; showDuration?: boolean }) {
+export function Timeline({ p, palette, showDuration = false, ruler = false }: { p: Pick<MusicPlayerProps, 'position' | 'duration' | 'paused' | 'onSeek'> & Partial<Pick<MusicPlayerProps, 'live' | 'loading' | 'error'>>; palette: PlayerPalette; showDuration?: boolean; ruler?: boolean }) {
   const {prefs} = useVisuals();
   if (p.live) return <div className="oto-live-timeline" data-ui="live-broadcast-timeline" style={{color:palette.muted}}>
     {!p.loading && !p.paused && !p.error && <i aria-hidden="true" />}
     {p.error ? <Trans>Broadcast unavailable</Trans> : p.loading ? <Trans>Tuning in…</Trans> : p.paused ? <Trans>Broadcast stopped</Trans> : <Trans>Live broadcast</Trans>}
   </div>;
   return (
-    <div className="oto-timeline flex w-full items-center gap-3 text-xs tabular-nums"
+    <div className={`oto-timeline flex w-full items-center gap-3 text-xs tabular-nums${ruler ? ' oto-timeline-ruler' : ''}`}
       style={{color:palette.muted}}>
-      <span className="w-10 shrink-0 text-right">{musicTime(p.position)}</span>
+      {!ruler && <span className="w-10 shrink-0 text-right">{musicTime(p.position)}</span>}
       <DotSeeker position={p.position} duration={p.duration} paused={p.paused}
         palette={palette} onSeek={p.onSeek} reactive={prefs.seekMotion} />
-      <span className="w-10 shrink-0">{showDuration ? musicTime(p.duration) : '-' + musicTime(Math.max(0,p.duration-p.position))}</span>
+      {!ruler && <span className="w-10 shrink-0">{showDuration ? musicTime(p.duration) : '-' + musicTime(Math.max(0,p.duration-p.position))}</span>}
     </div>
   );
 }
@@ -241,7 +243,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
   const activeArtworkAccent = nativeLayout ? artworkAccent : null;
   const palette = activeArtworkAccent ? { ...basePalette, ...activeArtworkAccent } : basePalette;
   const floating = useFloatingMusic(p, palette);
-  const matrixActive = visible && !p.live && p.expanded && stageId !== 'imported' && matrixMode !== 'off';
+  const matrixActive = visible && !p.live && nativeLayout && matrixMode !== 'off' && (p.expanded || matrixMode === 'frequency');
   const mascotVisible = visualSettings.prefs.mascot === 'builtin' ||
     (visualSettings.prefs.mascot === 'custom' && !!visualSettings.urls);
   const motionActive = visible && nativeLayout && motionAllowed && !p.paused && !p.loading && !p.error &&
@@ -437,7 +439,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
             </span>
           </button>
           <div className="tsugi-mini-transport flex w-full flex-col items-center gap-1">
-            <Transport p={p} palette={palette} />
+            <Transport p={p} palette={palette} spectrum={matrixMode === 'frequency'} />
             <Timeline p={p} palette={palette} />
           </div>
           <div className="tsugi-mini-tools flex items-center justify-self-end gap-3">
@@ -494,7 +496,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
               {p.canFavorite && <button type="button" className={buttonClass} onClick={p.onFavorite} aria-label={t`Save playing track`} aria-pressed={p.isFavorite}><FiHeart aria-hidden fill={p.isFavorite ? 'currentColor' : 'none'} /></button>}
             </div>
             <Timeline p={p} palette={palette} showDuration />
-            <Transport p={p} palette={palette} />
+            <Transport p={p} palette={palette} spectrum={matrixMode === 'frequency'} />
             <p className="tsugi-dock-source">{[track.album,p.sourceName,p.quality].filter(Boolean).join(' · ')}</p>
             {(p.loading || p.error) && <p role={p.error ? 'alert' : 'status'} className="text-sm text-amber-200">{p.error || <Trans>Resolving audio…</Trans>}</p>}
           </>}
