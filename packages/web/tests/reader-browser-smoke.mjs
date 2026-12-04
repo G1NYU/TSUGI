@@ -1615,15 +1615,31 @@ try {
   assert.equal(await music.getByRole('heading', { name: 'Discover', exact: true }).count(), 1);
   const discoveryShelf=music.locator('.tsugi-catalog-lane').filter({ hasText: 'Fixture recommendations' }).filter({hasText:'Native fixture track'});
   await discoveryShelf.waitFor();
-  await page.evaluate(()=>document.fonts.load('650 32px "Tsugi Sleeve"','Music discovery'));
-  for(const heading of [music.getByRole('heading',{name:'Native fixture track',exact:true}),discoveryShelf.getByRole('heading',{name:'Fixture recommendations',exact:true})]){
-    const identity=await heading.evaluate(node=>{
-      const style=getComputedStyle(node);
-      return {family:style.fontFamily,weight:style.fontWeight,overflow:node.scrollWidth>node.clientWidth+1,
-        loaded:[...document.fonts].some(face=>face.family.replace(/['"]/g,'')==='Tsugi Sleeve'&&face.status==='loaded')};
-    });
-    assert.ok(identity.family.includes('Tsugi Sleeve')&&identity.weight==='650'&&identity.loaded&&!identity.overflow,'Discover uses the real shared sleeve type without clipping');
-  }
+  const discoveryFontRoles = [
+    [music.getByRole('heading',{name:'Native fixture track',exact:true}),850,'InterDisplay-ExtraBold'],
+    [discoveryShelf.getByRole('heading',{name:'Fixture recommendations',exact:true}),650,'InterDisplay-Bold'],
+  ];
+  const discoveryFontSession=await page.context().newCDPSession(page);
+  try {
+    await discoveryFontSession.send('DOM.enable');
+    await discoveryFontSession.send('CSS.enable');
+    const {root}=await discoveryFontSession.send('DOM.getDocument');
+    for(const [heading,weight,face] of discoveryFontRoles){
+      const identity=await heading.evaluate(async (node,expectedWeight)=>{
+        await document.fonts.load(`${expectedWeight} 32px "Inter Display"`,node.textContent);
+        await document.fonts.ready;
+        const style=getComputedStyle(node),parts=[];
+        for(let element=node;element.parentElement;element=element.parentElement){
+          parts.unshift(`${element.localName}:nth-child(${[...element.parentElement.children].indexOf(element)+1})`);
+        }
+        return {selector:['html',...parts].join(' > '),family:style.fontFamily,weight:Number(style.fontWeight),stretch:style.fontStretch,overflow:node.scrollWidth>node.clientWidth+1};
+      },weight);
+      assert.ok(identity.family.includes('Inter Display')&&identity.weight===weight&&identity.stretch==='100%'&&!identity.overflow,'Discover reference typography and containment: '+JSON.stringify(identity));
+      const {nodeId}=await discoveryFontSession.send('DOM.querySelector',{nodeId:root.nodeId,selector:identity.selector});
+      const {fonts}=await discoveryFontSession.send('CSS.getPlatformFontsForNode',{nodeId});
+      assert.ok(fonts.some(font=>font.isCustomFont&&font.postScriptName===face&&font.glyphCount>0),'Discover must paint '+face+', not a system fallback: '+JSON.stringify(fonts));
+    }
+  } finally {await discoveryFontSession.detach();}
   const feature=music.getByRole('region',{name:'Featured music',exact:true});
   assert.equal(await music.locator('.oto-page-note,.oto-feature-japanese').count(),0,'no decorative slogans');
   const beforeSpotlight=await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request');
