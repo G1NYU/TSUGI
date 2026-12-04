@@ -20,8 +20,8 @@
   align-items:center;gap:24px;min-height:76px;padding:0;
   border-bottom:1px solid var(--offcut-line);background:transparent;
 }
-.oto-offcut-brand {display:flex;align-items:center;justify-self:start;gap:8px;min-height:40px;border:0;background:transparent;padding:0;}
-:root[data-host='desktop'] .oto-offcut-brand .tsugi-brand-wordmark {width:108px;}
+.oto-offcut-minimise {display:inline-flex;align-items:center;justify-content:center;justify-self:start;width:40px;min-height:40px;border:0;background:transparent;padding:0;color:var(--tsugi-ink);}
+.oto-offcut-minimise svg {width:22px;height:22px;flex:none;}
 .oto-offcut-crumb {justify-self:center;white-space:nowrap;color:var(--tsugi-muted);font-size:13px;font-weight:500;}
 .oto-offcut-head-tools {display:flex;justify-content:flex-end;align-items:center;gap:24px;min-width:0;}
 .oto-offcut-head-tools > button {flex:none;min-height:40px;}
@@ -92,7 +92,7 @@
 .oto-offcut-track:disabled {opacity:1;cursor:default;}
 .oto-offcut-track:not(:disabled):hover .oto-offcut-track-title {color:var(--tsugi-accent);}
 .oto-offcut-no-results {font-size:14px;color:var(--tsugi-muted);padding-block:20px;}
-.oto-player[data-stage='offcut'] :is(.oto-offcut-brand,.oto-offcut-find-toggle,.oto-offcut-save,.oto-offcut-track,.oto-offcut-find input,.oto-offcut-find button):focus-visible {
+.oto-player[data-stage='offcut'] :is(.oto-offcut-minimise,.oto-offcut-find-toggle,.oto-offcut-save,.oto-offcut-track,.oto-offcut-find input,.oto-offcut-find button):focus-visible {
   outline:2px solid var(--tsugi-accent);outline-offset:4px;
 }
 .oto-offcut-track:focus-visible {outline-offset:-2px;}
@@ -189,7 +189,6 @@
   .oto-player[data-stage='offcut'] {--offcut-edge:20px;}
   :root[data-host='desktop'] .oto-player[data-stage='offcut'] .tsugi-player-hud.oto-reference-hud.oto-offcut-masthead {grid-template-columns:minmax(0,1fr) auto;min-height:64px;gap:8px;}
   .oto-offcut-crumb {display:none;}
-  :root[data-host='desktop'] .oto-offcut-brand .tsugi-brand-wordmark {width:84px;}
   .oto-offcut-head-tools {gap:8px;}
   .oto-offcut-head-tools .oto-automix-state,.oto-offcut-find-toggle > span {display:none;}
   .oto-reference-stage[data-layout='offcut'] .oto-reference-body {padding-top:20px;}

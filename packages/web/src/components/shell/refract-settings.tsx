@@ -15,6 +15,9 @@ function feedback(code:string){
     case 'refract-account-changed': return t`This key belongs to another account. Disconnect the current account before connecting a different one.`;
     case 'refract-rate': return t`Refract is rate limiting requests. Try again after the retry time.`;
     case 'refract-rejected': return t`Refract rejected this request. Permanently rejected queued watches are skipped so later watches can still be sent.`;
+    case 'refract-identity': return t`This source did not supply a supported exact title and episode ID. Local Watch history is preserved.`;
+    case 'refract-anime-mapping': return t`AniZip has no unambiguous episode mapping for this anime entry. Local Watch history is preserved.`;
+    case 'refract-catalogue': return t`Refract found no catalogue entry for the verified external IDs. Local Watch history is preserved.`;
     case 'refract-unmatched': return t`Refract could not uniquely match this title or episode. Local Watch history is preserved.`;
     case 'refract-queue-full': return t`The local Refract queue is full. Wait for pending changes to sync.`;
     case 'refract-disconnected': return t`Connect your Refract key for this Watch profile first.`;
@@ -78,7 +81,7 @@ export function RefractSettings({profileId,busy,run}:CommonProps){
         onChange={event=>{const value=event.target.value;void perform(()=>setRefractThreshold(profileId,value?Number(value):null));}}>
         <option value=""><Trans>Playback completion</Trans></option>{[50,70,80,90].map(n=><option key={n} value={n}>{n}%</option>)}</select></label>
       <p><Trans>Early logging keeps your local resume position.</Trans></p>
-      <p className="tsugi-settings-note"><Trans>Anime tracking uses exact public AniZip entry mappings to find the corresponding Refract episode. Your Refract key is never shared with AniZip. Unmatched episodes remain in local Watch history.</Trans></p>
+      <p className="tsugi-settings-note"><Trans>Anime tracking uses exact public AniZip mappings and Refract's episode numbering. Your Refract key is never shared with AniZip. If an episode is skipped, check the last error below; your local Watch history is preserved.</Trans></p>
       <p><Trans>Completed movies and individual episodes are queued with their original time. Completing one episode does not mark the entire series as watched. While TSUGI is open, queued watches for the active Watch profile sync automatically and retry after temporary failures. Older local history is not uploaded automatically; episode rewatches are not appended. Avoid enabling another tracker that sends the same watches.</Trans></p>
       <div className="flex flex-wrap gap-4" aria-live="polite">
         <span><Trans>Pending:</Trans> {status.pending}</span><span><Trans>Sent:</Trans> {status.sent}</span><span><Trans>Skipped:</Trans> {status.skipped}</span>

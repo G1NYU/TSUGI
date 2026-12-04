@@ -52,7 +52,7 @@ export function PlayerSettings({
       }}>
       <aside role="dialog" aria-modal="true" aria-label={t`Player settings`}
         className="tsugi-settings-sheet h-full w-full max-w-[440px] overflow-y-auto px-7 pb-14 pt-14">
-        <div className="mb-9 flex items-center justify-between gap-5">
+        <div className="tsugi-player-settings-head flex items-center justify-between gap-4">
           <h2 className="text-2xl font-semibold"><Trans>Player settings</Trans></h2>
           <button ref={closeRef} type="button" className="tsugi-icon-action"
             onClick={onClose} aria-label={t`Close`}>
@@ -104,14 +104,14 @@ export function PlayerSettings({
             <option value="halo">{t`Pulsing halo`}</option>
             <option value="off">{t`Off`}</option>
           </select>
-          <span className="mt-2 block text-xs leading-5 text-[--tsugi-muted]"><Trans>Immersive and Minimal are ambient fields. The other modes use measured audio. Frequency bars and Waveform use local frequency and waveform data; native audio substitutes labeled level-history bars or an envelope. Pulsing halo softly fills the player and follows audio intensity. Unsupported streams and reduced motion stay still.</Trans></span>
+          <span className="mt-2 block text-xs leading-5 text-[--tsugi-muted]"><Trans>Immersive and Minimal are ambient. Other modes follow measured audio; native playback can substitute level history or an envelope for frequency and waveform data. Pulsing halo follows intensity. Unsupported streams and reduced motion stay still.</Trans></span>
         </label>}
         {stage !== 'imported' && <label className="mb-8 flex items-start justify-between gap-4 text-sm">
           <span><Trans>Artwork accent</Trans><span className="mt-2 block text-xs leading-5 text-[--tsugi-muted]"><Trans>Use a readable accent from the current cover in Music only. Unavailable or restricted artwork keeps your selected theme.</Trans></span></span>
           <input type="checkbox" checked={artworkAccentEnabled} onChange={event => onArtworkAccentEnabled(event.target.checked)} className="size-4 shrink-0" />
         </label>}
         <PlayerVisualSettings state={visualSettings} />
-        <div className="mb-8 border-t border-[--tsugi-line] pt-8"><GlobalAppearanceSettings /></div>
+        <div className="tsugi-player-appearance"><GlobalAppearanceSettings /></div>
 
         <section className="mb-9 border-t border-[--tsugi-line] pt-8" aria-label={t`Audio profiles`}>
           <h3 className="mb-5 text-lg font-semibold"><Trans>Audio profiles</Trans></h3>

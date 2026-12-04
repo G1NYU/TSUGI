@@ -21,3 +21,9 @@ export function lyricBrowseTop(key: string, top: number, viewportHeight: number,
   }
   return Math.max(0, Math.min(max, next));
 }
+
+/** An explicit plain-text reading aid, not line timestamps or highlighting. */
+export function plainLyricScrollTop(position: number, duration: number, viewportHeight: number, contentHeight: number): number {
+  if (![position, duration, viewportHeight, contentHeight].every(Number.isFinite) || duration <= 0 || viewportHeight <= 0) return 0;
+  return Math.max(0, contentHeight - viewportHeight) * Math.max(0, Math.min(1, position / duration));
+}

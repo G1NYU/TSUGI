@@ -393,7 +393,13 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await music.getByRole('button', { name: 'Expand player', exact: true }).click();
     const expanded = music.getByRole('dialog', { name: 'Now playing', exact: true });
     const stage = expanded.locator('[data-ui="tsugi-junction"]');
-    assert.equal(await expanded.locator('.oto-reference-hud [data-ui="tsugi-brand"]').count(), 1, 'approved header includes one TSUGI signature');
+    assert.equal(await expanded.locator('.oto-reference-hud [data-ui="tsugi-brand"]').count(), 0, 'physical-device feedback removes expanded-player wordmark');
+    assert.equal(await expanded.getByRole('button',{name:'Minimise player',exact:true}).count(),1,'expanded player retains accessible minimise command');
+    const headerAlignment = await expanded.locator('.oto-reference-hud-left').evaluate(node=>{
+      const center=el=>{const b=el.getBoundingClientRect();return b.top+b.height/2;};
+      return [...node.children].filter(el=>el.getClientRects().length).map(center);
+    });
+    assert.ok(headerAlignment.every(y=>Math.abs(y-headerAlignment[0])<=1),'expanded header controls share their vertical centre');
     await expanded.getByText('Audio-reactive dot wave', { exact: true }).waitFor();
     await page.waitForFunction(() => window.__playerLayoutAnalysers.some(analyser => { const samples = new Uint8Array(analyser.fftSize); analyser.getByteTimeDomainData(samples); return analyser.context.state === 'running' && samples.some(value => Math.abs(value - 128) > 3); }));
     await page.evaluate(() => document.fonts.ready);
@@ -401,6 +407,14 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     const accentRequest = await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request');
     await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
     const accentSettings=expanded.getByRole('dialog',{name:'Player settings',exact:true});
+    const appearanceGeometry = await accentSettings.locator('.tsugi-global-appearance').evaluate(node=>{
+      const headings=[...node.querySelectorAll(':scope > h3')];
+      const centers=headings.map(h=>{const a=h.getBoundingClientRect(),b=h.querySelector('svg').getBoundingClientRect();return Math.abs(a.top+a.height/2-b.top-b.height/2);});
+      const palettes=[...node.querySelectorAll('.tsugi-global-palettes button')].map(b=>b.getBoundingClientRect().height);
+      return {centers,palettes,scroll:node.scrollWidth,client:node.clientWidth};
+    });
+    assert.ok(appearanceGeometry.centers.length===2&&appearanceGeometry.centers.every(y=>y<=1)&&appearanceGeometry.palettes.every(h=>h>=64)&&appearanceGeometry.scroll<=appearanceGeometry.client+1,'player appearance headings and controls remain aligned');
+    assert.equal(await accentSettings.locator('.tsugi-player-settings-head').evaluate(node=>getComputedStyle(node).position),'sticky');
     const artworkToggle=accentSettings.getByRole('checkbox',{name:/Artwork accent/});
     const waveToggle=accentSettings.getByRole('checkbox',{name:/Reactive seek bar/});
     if(!await waveToggle.isChecked())await waveToggle.check();

@@ -18,3 +18,7 @@
 [data-ui="lyric-scroll"]::-webkit-scrollbar { display:none; }
 [data-ui="lyric-scroll"]:focus-visible, [data-ui="lyric-scroll"] button:focus-visible { outline:2px solid currentColor; outline-offset:-2px; }
 .tsugi-studio-lyrics-timing [data-ui="lyric-scroll"] { max-height:34vh; }
+.tsugi-plain-follow { flex-wrap:wrap; gap:8px 12px; color:var(--tsugi-muted); }
+.tsugi-plain-follow > span { flex:1 1 180px; min-width:0; font-size:12px; line-height:1.45; }
+.tsugi-plain-follow > button { flex:none; min-height:40px; }
+.tsugi-stage-plain-lyrics[data-plain-auto-scroll='true'] { scroll-behavior:auto; }

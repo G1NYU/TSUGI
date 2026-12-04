@@ -6,7 +6,6 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 
 import { BrushClose, BrushDownload, BrushSettings, BrushLeft, BrushLyrics, BrushSearch, TsugiIcon } from '@/components/tsugi-icons';
-import { TsugiBrand } from '@/components/tsugi-brand';
 import { TrackDownload } from './track-download';
 import { LyricsPanel } from './lyrics-panel';
 import { createTrackLyricsSession, useTrackLyrics } from './use-track-lyrics';
@@ -531,7 +530,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
           {!p.live && stageId === 'imported' && <div aria-hidden className="tsugi-player-ambient" />}
           <div className="tsugi-player-shell flex min-h-dvh w-full flex-col px-[3vw] pb-10 pt-14">
             {offcut ? <header className="tsugi-player-hud oto-reference-hud oto-offcut-masthead relative z-40">
-              <button type="button" className="oto-offcut-brand" aria-label={t`Minimise player`} onClick={() => changeExpanded(false)}><TsugiBrand /></button>
+              <button type="button" className="oto-offcut-minimise" aria-label={t`Minimise player`} title={t`Minimise player`} onClick={() => changeExpanded(false)}><FiChevronDown aria-hidden /></button>
               <span className="oto-offcut-crumb">{showHeader && <Trans>Listening room</Trans>}</span>
               <div className="oto-offcut-head-tools">
                 {p.automix && <AutoMixControl state={p.automix} variant="header" />}
@@ -546,7 +545,6 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
                 {p.automix && <AutoMixControl state={p.automix} variant="header" />}
               </div>
               <div className="oto-reference-hud-right">
-                <TsugiBrand className="oto-reference-brand" />
                 {p.canDownload && <button type="button" className={buttonClass} aria-label={t`Download track`} title={t`Download track`} onClick={() => setDownloadTrack({id:track.id,title:track.title})}><BrushDownload aria-hidden className="text-xl" /></button>}
                 <button ref={expandedSettingsTrigger} type="button" className={buttonClass} aria-label={t`Player settings`} onClick={() => setSettingsOpen(true)}><BrushSettings aria-hidden className="text-xl" /></button>
               </div>

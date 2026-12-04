@@ -56,6 +56,10 @@ impl Identity{
         let (provider,id)=if imdb(external){("imdb",external)}
             else if let Some(id)=item.strip_prefix(if kind==Kind::Movie{"tmdb:movie:"}else{"tmdb:tv:"}){
                 if !positive(id){return None;}("tmdb",id)
+            }else if let Some(id)=item.strip_prefix("tmdb:"){
+                // Stremio's untyped TMDB namespace is disambiguated by the
+                // exact media type, never by the title or an arbitrary guess.
+                if !positive(id){return None;}("tmdb",id)
             }else if kind==Kind::Show{
                 let id=item.strip_prefix("tvdb:")?;if !positive(id){return None;}("tvdb",id)
             }else{return None;};
@@ -201,7 +205,7 @@ pub(super) struct Saved{
 }
 fn known_error(code:&str)->bool{
     matches!(code,"refract-auth"|"refract-scope"|"refract-rate"|"refract-network"|"refract-request"|"refract-response"|"refract-rejected"|
-        "refract-conflict"|"refract-unmatched"|"refract-queue-full"|"refract-clock"|"refract-protected"|"unsupported")
+        "refract-conflict"|"refract-unmatched"|"refract-identity"|"refract-anime-mapping"|"refract-catalogue"|"refract-queue-full"|"refract-clock"|"refract-protected"|"unsupported")
 }
 impl Saved{
     fn valid(&self)->bool{
@@ -285,44 +289,61 @@ fn mapping_number(value:&Value)->Option<u32>{
     if let Some(n)=value.as_u64(){return u32::try_from(n).ok().filter(|n|*n>0);}
     value.as_str().filter(|s|positive(s)).and_then(|s|s.parse().ok())
 }
-fn mapped_anime_url(identity:&Identity,data:&Value)->Result<Url>{
-    if !identity.valid(){return Err("refract-unmatched");}
-    let field=anime_field(&identity.provider).ok_or("refract-unmatched")?;
+fn mapped_anime_urls(identity:&Identity,data:&Value)->Result<Vec<Url>>{
+    const MISSING:&str="refract-anime-mapping";
+    if !identity.valid(){return Err("refract-identity");}
+    let field=anime_field(&identity.provider).ok_or("refract-identity")?;
     let mappings=&data["mappings"];
-    let requested=identity.id.parse::<u32>().map_err(|_|"refract-unmatched")?;
-    if mapping_number(&mappings[field])!=Some(requested){return Err("refract-unmatched");}
+    let requested=identity.id.parse::<u32>().map_err(|_|"refract-identity")?;
+    if mapping_number(&mappings[field])!=Some(requested){return Err(MISSING);}
+    let url=|path:String|Url::parse(&path).map_err(|_|"refract-request");
+    let mut urls=Vec::new();
     if identity.kind==Kind::Movie{
-        if !mappings["type"].as_str().is_some_and(|s|s.eq_ignore_ascii_case("movie")){return Err("refract-unmatched");}
-        // IMDb IDs are globally unique; a typed TMDB movie mapping is also
-        // safe. Never reinterpret an untyped TMDB show ID as a movie ID.
+        if !mappings["type"].as_str().is_some_and(|s|s.eq_ignore_ascii_case("movie")){return Err(MISSING);}
         if let Some(id)=mappings["imdb_id"].as_str().filter(|s|imdb(s)){
-            return Url::parse(&format!("{API}/search/imdb/{id}?type=movie")).map_err(|_|"refract-request");
+            urls.push(url(format!("{API}/search/imdb/{id}?type=movie"))?);
         }
         if let Some(id)=mappings["themoviedb_id"].as_str().and_then(|s|s.strip_prefix("movie:").or_else(||s.strip_prefix("tmdb:movie:"))).filter(|s|positive(s)){
-            return Url::parse(&format!("{API}/search/tmdb/{id}?type=movie")).map_err(|_|"refract-request");
+            urls.push(url(format!("{API}/search/tmdb/{id}?type=movie"))?);
         }
-        return Err("refract-unmatched");
+    }else{
+        let entry=identity.number.ok_or(MISSING)?.to_string();
+        let episodes=data["episodes"].as_object().ok_or(MISSING)?;
+        let episode=episodes.get(&entry).filter(|v|v.is_object()).ok_or(MISSING)?;
+        if !episode["episode"].is_null()&&mapping_number(&episode["episode"])!=identity.number{return Err(MISSING);}
+        // Prefer a unique episode-specific ID. Refract may not index that ID,
+        // so retain independently explicit aired and absolute coordinates.
+        if let Some(id)=mapping_number(&episode["tvdbId"]){
+            if episodes.values().filter(|row|mapping_number(&row["tvdbId"])==Some(id)).count()!=1{return Err(MISSING);}
+            urls.push(url(format!("{API}/search/tvdb/{id}?type=episode"))?);
+        }
+        let title_show=mapping_number(&mappings["thetvdb_id"]);
+        let show_id=|row:&Value|mapping_number(&row["tvdbShowId"]).or(title_show);
+        let coordinates=|row:&Value|->Option<(u32,u32,u32)>{
+            let show=show_id(row)?;
+            let season=u32::try_from(row["seasonNumber"].as_u64()?).ok()?;
+            let number=mapping_number(&row["episodeNumber"])?;
+            Some((show,season,number))
+        };
+        if let Some((show,season,number))=coordinates(episode){
+            if episodes.values().filter(|row|coordinates(row)==Some((show,season,number))).count()!=1{return Err(MISSING);}
+            urls.push(url(format!("{API}/search/tvdb/{show}?type=episode&season={season}&number={number}&numbering=tvdb"))?);
+        }
+        let absolute=|row:&Value|->Option<(u32,u32)>{
+            Some((show_id(row)?,mapping_number(&row["absoluteEpisodeNumber"])?))
+        };
+        if let Some((show,number))=absolute(episode){
+            if episodes.values().filter(|row|absolute(row)==Some((show,number))).count()!=1{return Err(MISSING);}
+            // Refract ignores season with absolute numbering. Never use the
+            // local entry number in place of the provider's absolute number.
+            urls.push(url(format!("{API}/search/tvdb/{show}?type=episode&season=1&number={number}&numbering=absolute"))?);
+        }
     }
-    let entry=identity.number.ok_or("refract-unmatched")?.to_string();
-    let episodes=data["episodes"].as_object().ok_or("refract-unmatched")?;
-    let episode=episodes.get(&entry).filter(|v|v.is_object()).ok_or("refract-unmatched")?;
-    if !episode["episode"].is_null()&&mapping_number(&episode["episode"])!=identity.number{return Err("refract-unmatched");}
-    // An episode's own TVDB ID is preferable to a show/season guess.
-    if let Some(id)=mapping_number(&episode["tvdbId"]){
-        if episodes.values().filter(|row|mapping_number(&row["tvdbId"])==Some(id)).count()!=1{return Err("refract-unmatched");}
-        return Url::parse(&format!("{API}/search/tvdb/{id}?type=episode")).map_err(|_|"refract-request");
-    }
-    // Explicit provider coordinates are also supported, including specials.
-    // The local entry's episode number must never stand in for these values.
-    let coordinates=|row:&Value|->Option<(u32,u32,u32)>{
-        let show=mapping_number(&row["tvdbShowId"])?;
-        let season=u32::try_from(row["seasonNumber"].as_u64()?).ok()?;
-        let number=mapping_number(&row["episodeNumber"])?;
-        Some((show,season,number))
-    };
-    let (show,season,number)=coordinates(episode).ok_or("refract-unmatched")?;
-    if episodes.values().filter(|row|coordinates(row)==Some((show,season,number))).count()!=1{return Err("refract-unmatched");}
-    Url::parse(&format!("{API}/search/tvdb/{show}?type=episode&season={season}&number={number}&numbering=tvdb")).map_err(|_|"refract-request")
+    if urls.is_empty(){Err(MISSING)}else{Ok(urls)}
+}
+#[cfg(test)]
+fn mapped_anime_url(identity:&Identity,data:&Value)->Result<Url>{
+    mapped_anime_urls(identity,data)?.into_iter().next().ok_or("refract-anime-mapping")
 }
 fn fetch_anime_mapping(identity:&Identity)->Remote<Value>{
     let field=anime_field(&identity.provider).ok_or(Failure::new("refract-unmatched"))?;
@@ -331,7 +352,7 @@ fn fetch_anime_mapping(identity:&Identity)->Remote<Value>{
     let response=agent().get(url.as_str()).header("Accept","application/json")
         .call().map_err(|_|Failure::new("refract-network"))?;
     let status=response.status().as_u16();
-    if status==404{return Err(Failure::new("refract-unmatched"));}
+    if status==404{return Err(Failure::new("refract-anime-mapping"));}
     if !(200..300).contains(&status){
         let retry_ms=response.headers().get("Retry-After").and_then(|v|v.to_str().ok())
             .and_then(|v|v.parse::<u64>().ok()).unwrap_or(60).clamp(1,86400)*1000;
@@ -340,11 +361,22 @@ fn fetch_anime_mapping(identity:&Identity)->Remote<Value>{
     let bytes=read_bounded(response.into_body().into_reader(),ANIME_MAPPING_LIMIT).map_err(|_|Failure::new("refract-response"))?;
     serde_json::from_slice(&bytes).map_err(|_|Failure::new("refract-response"))
 }
+fn resolve_candidates(identity:&Identity,urls:Vec<Url>,mut lookup:impl FnMut(&Url)->Remote<Value>)->Remote<Match>{
+    for url in &urls{
+        let data=lookup(url)?;
+        // An empty catalogue result is the only signal that permits the
+        // next distinct, explicitly verified mapping. Do not retry an
+        // ambiguous response, an invalid payload or a failed network call.
+        if data["data"].as_array().is_some_and(Vec::is_empty){continue;}
+        return unique_match(data,&identity.kind).map_err(Failure::new);
+    }
+    Err(Failure::new("refract-catalogue"))
+}
 fn resolve(key:&str,identity:&Identity)->Remote<Match>{
-    let url=if anime_field(&identity.provider).is_some(){
-        mapped_anime_url(identity,&fetch_anime_mapping(identity)?).map_err(Failure::new)?
-    }else{identity.lookup().map_err(Failure::new)?};
-    unique_match(get(key,url.as_str())?,&identity.kind).map_err(Failure::new)
+    let urls=if anime_field(&identity.provider).is_some(){
+        mapped_anime_urls(identity,&fetch_anime_mapping(identity)?).map_err(Failure::new)?
+    }else{vec![identity.lookup().map_err(Failure::new)?]};
+    resolve_candidates(identity,urls,|url|get(key,url.as_str()))
 }
 fn send_watch(key:&str,job:&Job,matched:Match)->Remote<()>{
     let watched_at=instant(job.watched_at).map_err(Failure::new)?;
@@ -506,7 +538,7 @@ impl Connection{
     }
     pub(super) fn enqueue(&mut self,progress:&Progress,watched_at:u64,viewing_id:Option<&str>){
         let Some(saved)=self.saved.as_mut().filter(|s|s.enabled)else{return;};
-        let Some(identity)=Identity::completed(progress)else{saved.skipped=saved.skipped.saturating_add(1);saved.last_error=Some("refract-unmatched".into());return;};
+        let Some(identity)=Identity::completed(progress)else{saved.skipped=saved.skipped.saturating_add(1);saved.last_error=Some("refract-identity".into());return;};
         // Harbor review-completion distinguishes separate movie viewings,
         // while a queued episode PUT represents one idempotent watched state.
         // A movie's stable viewing UUID is also its request id; even a retry
@@ -555,7 +587,7 @@ impl Connection{
                 saved.retry_at=0;},
             Err(error)=>{
                 saved.last_error=Some(error.code.into());
-                if matches!(error.code,"refract-unmatched"|"refract-rejected"|"refract-protected"){
+                if matches!(error.code,"refract-unmatched"|"refract-identity"|"refract-anime-mapping"|"refract-catalogue"|"refract-rejected"|"refract-protected"){
                     saved.jobs.remove(index);saved.skipped=saved.skipped.saturating_add(1);saved.retry_at=0;
                 }else{
                     let job=&mut saved.jobs[index];job.attempts=job.attempts.saturating_add(1).min(32);
@@ -708,6 +740,31 @@ mod tests{
         let wrong=json!({"mappings":{"mal_id":12,"type":"TV","imdb_id":"tt456"}});
         assert!(mapped_anime_url(&movie,&wrong).is_err());
         assert!(mapped_anime_url(&movie,&json!({"mappings":{"mal_id":12,"type":"MOVIE","themoviedb_id":456}})).is_err());
+    }
+    #[test]
+    fn anime_catalogue_falls_back_only_on_empty_results_to_exact_numbering(){
+        let identity=Identity::completed(&progress("series","kitsu:12","kitsu:12:2")).unwrap();
+        let data=json!({"mappings":{"kitsu_id":12,"thetvdb_id":77},"episodes":{"2":{"episode":"2","tvdbId":882,"seasonNumber":3,"episodeNumber":14,"absoluteEpisodeNumber":40}}});
+        let urls=mapped_anime_urls(&identity,&data).unwrap();
+        assert_eq!(urls.iter().map(Url::as_str).collect::<Vec<_>>(),vec![
+            "https://getrefract.app/v1/search/tvdb/882?type=episode",
+            "https://getrefract.app/v1/search/tvdb/77?type=episode&season=3&number=14&numbering=tvdb",
+            "https://getrefract.app/v1/search/tvdb/77?type=episode&season=1&number=40&numbering=absolute"]);
+        let mut calls=0;
+        let matched=resolve_candidates(&identity,urls.clone(),|_|{
+            calls+=1;
+            Ok(if calls==1{json!({"data":[]})}else{json!({"data":[{"show":{"ids":{"refract":"show-ref"}},"episode":{"season":2,"number":8}}]})})
+        }).unwrap();
+        assert_eq!((calls,matched.season,matched.number),(2,Some(2),Some(8)));
+        let mut calls=0;
+        assert!(matches!(resolve_candidates(&identity,urls.clone(),|_|{
+            calls+=1;Ok(json!({"data":[{"show":{"ids":{"refract":"show-ref"}},"episode":{"season":2,"number":8}},{"show":{"ids":{"refract":"other"}},"episode":{"season":1,"number":1}}]}))
+        }),Err(Failure{code:"refract-unmatched",..})));
+        assert_eq!(calls,1);
+        assert!(matches!(resolve_candidates(&identity,urls,|_|Ok(json!({"data":[]}))),Err(Failure{code:"refract-catalogue",..})));
+        let exact=Identity::completed(&progress("series","tmdb:42","tmdb:42:2:7")).unwrap();
+        assert_eq!(exact.lookup().unwrap().as_str(),"https://getrefract.app/v1/search/tmdb/42?type=episode&season=2&number=7&numbering=tmdb");
+        assert!(Identity::completed(&progress("series","tmdb:movie:42","tmdb:movie:42:2:7")).is_none());
     }
     #[cfg(windows)]
     #[test]

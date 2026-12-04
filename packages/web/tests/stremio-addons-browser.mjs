@@ -2302,6 +2302,20 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     for(const [label,id] of [['Player','player'],['Audio','audio'],['Subtitles','subtitles'],['Theme','theme'],['Playback','playback']]){
       await config.getByRole('button',{name:label,exact:true}).click();
       await playbackSettings.locator('[data-ui="settings-panel"][data-name="'+id+'"]').waitFor({state:'visible'});
+      if(id==='theme'){
+        const appearance=playbackSettings.locator('.tsugi-global-appearance');
+        const alignment=await appearance.evaluate(node=>[...node.querySelectorAll(':scope > h3')].map(h=>{
+          const a=h.getBoundingClientRect(),b=h.querySelector('svg').getBoundingClientRect();
+          return {display:getComputedStyle(h).display,center:Math.abs(a.top+a.height/2-b.top-b.height/2)};
+        }));
+        assert.ok(alignment.length===2&&alignment.every(h=>h.display==='flex'&&h.center<=1),'Watch Appearance and Accent icons share heading baselines');
+        await page.evaluate(()=>{window.__tsugiSavedWindowOpen=window.open;window.open=(...args)=>{window.__tsugiDonateTarget=args[0];return null;};});
+        try {
+          await playbackSettings.locator('[data-ui="settings-donate"]').click();
+          assert.equal(await page.evaluate(()=>window.__tsugiDonateTarget),'https://paypal.com/paypalme/giiinyu');
+        } finally {await page.evaluate(()=>{window.open=window.__tsugiSavedWindowOpen;delete window.__tsugiSavedWindowOpen;delete window.__tsugiDonateTarget;});}
+        if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-theme-shared-alignment.png'),animations:'disabled'});
+      }
     }
     const settingsSearch=playbackSettings.getByRole('searchbox',{name:'Search settings',exact:true});
     await settingsSearch.fill('Auto-play the first version');

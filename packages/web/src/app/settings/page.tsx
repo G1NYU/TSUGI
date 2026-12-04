@@ -376,7 +376,7 @@ function DonateButton({ onClick }: { onClick(): void }) {
         intent="gray-outline"
         className="rounded-full"
         leftIcon={<LuHeart />}
-        onClick={onClick}
+        onClick={currentHost().name === 'desktop' ? () => window.open('https://paypal.com/paypalme/giiinyu', '_blank', 'noopener,noreferrer') : onClick}
       >
         <Trans>Donate</Trans>
       </Button>

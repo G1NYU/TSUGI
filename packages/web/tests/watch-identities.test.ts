@@ -3,6 +3,7 @@ import { adjacentWatchVideo, mergeAliasMetadata, titleIdentityRoutes, watchVideo
 import { nearEpisodeEnd, nextEpisodeCandidates, nextEpisodeFromMetadata, nextEpisodeSources } from '../src/lib/hosts/shell/watch-next-episodes';
 import { BETTER_POSTERS_PATTERN, POSTERS_PLUS_PATTERN, validatePosterPattern, customPosterUrl, watchPosterSources } from '../src/lib/watch-poster-pattern';
 import type { AddonMetadata, AddonVideo, AddonSource, WatchHistoryEntry } from '../src/lib/hosts/shell/stremio';
+import { refractState } from '../src/lib/hosts/shell/stremio';
 
 const video=(id:string,season:number|null,episode:number|null):AddonVideo=>({id,name:id,season,episode});
 const metadata=(id:string,mediaType:string,videos:AddonVideo[]):AddonMetadata=>({id,mediaType,name:'Fixture',description:null,videos});
@@ -145,5 +146,14 @@ describe('Compact next-episode home shelf',()=>{
     expect(nextEpisodeSources(sources,'tt42')).toEqual([4,5,6,7,0]);
     expect(nextEpisodeSources(sources,'private-id')).toEqual([4,5,6,7]);
     expect(nextEpisodeSources([],'kitsu:42')).toEqual([0]);
+  });
+});
+
+
+describe('Refract failure-stage status',()=>{
+  it('accepts explicit mapping and catalogue failure codes, without accepting arbitrary payloads',()=>{
+    const status={threshold:null,connected:true,username:'Fixture',enabled:true,pending:0,sent:0,skipped:1,retryAt:0};
+    for(const lastError of ['refract-unmatched','refract-identity','refract-anime-mapping','refract-catalogue'])expect(refractState({...status,lastError}).lastError).toBe(lastError);
+    expect(()=>refractState({...status,lastError:'invented-error'})).toThrow();
   });
 });

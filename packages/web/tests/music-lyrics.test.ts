@@ -5,7 +5,7 @@ import { catalogTrack } from '../src/lib/music/eclipse';
 import { savedTrack } from '../src/lib/music/library';
 import { makeRecentPlay } from '../src/lib/music/history';
 import { YOUTUBE_MUSIC_ID } from '../src/lib/music/connections';
-import { lyricFollowTop, lyricBrowseTop } from '../src/lib/music/lyric-follow';
+import { lyricFollowTop, lyricBrowseTop, plainLyricScrollTop } from '../src/lib/music/lyric-follow';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -69,6 +69,22 @@ describe('LRCLIB lyrics opt-in', () => {
     expect(lyrics?.timingReason).toBeNull();
     expect(lyrics?.synced).toHaveLength(1);
     expect(native).not.toHaveBeenCalled();
+  });
+  it('prefers real timestamps over a plain candidate when both match the recording duration', () => {
+    const track = { id:'matching-record', title:'Track', artist:'Artist', album:'Album' };
+    const exact = { id:1, trackName:'Track', artistName:'Artist', albumName:'Album', duration:180, plainLyrics:'Fixture text' };
+    const timed = { ...exact, id:2, duration:181, syncedLyrics:'[00:02]Fixture text' };
+    expect(selectTrackLyrics([exact,timed],track,180)?.synced).toEqual([{at:2,text:'Fixture text'}]);
+    expect(selectTrackLyrics([exact,{...timed,duration:190}],track,180)?.synced).toEqual([]);
+  });
+  it('bounds optional plain-text scroll without inventing timestamps', () => {
+    expect(plainLyricScrollTop(0,240,400,1200)).toBe(0);
+    expect(plainLyricScrollTop(120,240,400,1200)).toBe(400);
+    expect(plainLyricScrollTop(300,240,400,1200)).toBe(800);
+    expect(plainLyricScrollTop(-3,240,400,1200)).toBe(0);
+    expect(plainLyricScrollTop(50,0,400,1200)).toBe(0);
+    expect(plainLyricScrollTop(50,240,400,350)).toBe(0);
+    expect(plainLyricScrollTop(NaN,240,400,1200)).toBe(0);
   });
   it('does not present mismatched recording timestamps as synchronized', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify([

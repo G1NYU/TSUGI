@@ -100,6 +100,7 @@ export function selectTrackLyrics(payload: unknown, track: EclipseTrack, playbac
     return [{ synced, plain: plain.length ? plain : synced.map(line => line.text), recording, difference, albumMatch, timingKey, malformedTiming }];
   }).sort((a, b) => Number(b.difference <= 2) - Number(a.difference <= 2)
     || Number(b.albumMatch) - Number(a.albumMatch)
+    || (a.difference <= 2 && b.difference <= 2 ? Number(b.synced.length > 0 && !b.malformedTiming) - Number(a.synced.length > 0 && !a.malformedTiming) : 0)
     || (a.difference < b.difference ? -1 : a.difference > b.difference ? 1 : 0)
     || Number(b.synced.length > 0) - Number(a.synced.length > 0)
     || (a.recording.id ?? Infinity) - (b.recording.id ?? Infinity));

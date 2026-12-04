@@ -2,7 +2,7 @@ import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { lyricAt, lyricSeekTime, type TrackLyrics } from '@/lib/music/lyrics';
-import { lyricFollowTop, lyricBrowseTop } from '@/lib/music/lyric-follow';
+import { lyricFollowTop, lyricBrowseTop, plainLyricScrollTop } from '@/lib/music/lyric-follow';
 import type { TrackLyricsState } from './use-track-lyrics';
 import './lyrics.css';
 
@@ -44,21 +44,48 @@ export function LyricsPanel({ state, position, duration, onSeek, focusMode = fal
     </div>}
     {state.aligning || state.synchronized
       ? <TimedLyrics key={state.key} lyrics={lyrics} state={state} position={position} duration={duration} onSeek={onSeek} focusMode={focusMode} />
-      : <PlainLyrics key={state.key} lyrics={lyrics} state={state} />}
+      : <PlainLyrics key={state.key} lyrics={lyrics} state={state} position={position} duration={duration} />}
   </>;
 }
 
-function PlainLyrics({ lyrics, state }: { lyrics: TrackLyrics; state: TrackLyricsState }) {
+function PlainLyrics({ lyrics, state, position, duration }: { lyrics: TrackLyrics; state: TrackLyricsState; position: number; duration: number }) {
   const box = React.useRef<HTMLDivElement>(null);
   const { browseScroll, key } = state;
+  const [autoScroll, setAutoScroll] = React.useState(false);
+  const canScroll = Number.isFinite(duration) && duration > 0;
   React.useLayoutEffect(() => {
     const memory = browseScroll.current;
     if (box.current && memory?.key === key && memory.mode === 'plain') box.current.scrollTop = memory.top;
   }, [browseScroll, key]);
-  return <div ref={box} data-ui="lyric-scroll" role="region" tabIndex={0} aria-label={t`Lyrics`} className="tsugi-stage-plain-lyrics text-sm"
-    onScroll={event => { if (key) browseScroll.current = { key, mode: 'plain', top: event.currentTarget.scrollTop }; }}>
-    {lyrics.plain.map((line, at) => <p key={at}>{line}</p>)}
-  </div>;
+  React.useLayoutEffect(() => {
+    const viewport = box.current;
+    if (viewport && autoScroll && canScroll) {
+      viewport.scrollTop = plainLyricScrollTop(position, duration, viewport.clientHeight, viewport.scrollHeight);
+    }
+  }, [position, duration, autoScroll, canScroll]);
+  const pause = () => setAutoScroll(false);
+  return <>
+    <div className="tsugi-lyrics-follow-controls tsugi-plain-follow">
+      <button type="button" className="tsugi-read-action" disabled={!canScroll} aria-pressed={autoScroll}
+        onClick={() => setAutoScroll(value => !value)}>{autoScroll ? <Trans>Pause auto-scroll</Trans> : <Trans>Auto-scroll (estimated)</Trans>}</button>
+      <span>{lyrics.synced.length ? <Trans>Timing is unconfirmed for this recording.</Trans> : <Trans>No timed lyrics available. Scrolling estimates progress, not the current sung line.</Trans>}</span>
+    </div>
+    <div ref={box} data-ui="lyric-scroll" data-plain-auto-scroll={autoScroll} role="region" tabIndex={0} aria-label={t`Lyrics`} className="tsugi-stage-plain-lyrics text-sm"
+      onScroll={event => { if (key) browseScroll.current = { key, mode: 'plain', top: event.currentTarget.scrollTop }; }}
+      onWheel={pause} onTouchMove={pause} onPointerDown={pause}
+      onKeyDown={event => {
+        if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        const viewport = event.currentTarget;
+        const next = lyricBrowseTop(event.key, viewport.scrollTop, viewport.clientHeight, viewport.scrollHeight);
+        if (next === undefined) return;
+        event.preventDefault();
+        event.stopPropagation();
+        pause();
+        viewport.scrollTop = next;
+      }}>
+      {lyrics.plain.map((line, at) => <p key={at}>{line}</p>)}
+    </div>
+  </>;
 }
 
 /** Full recording-scoped transcript; manual browsing never moves the audio clock. */

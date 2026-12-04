@@ -107,7 +107,7 @@
 :root[data-host='desktop'] .tsugi-world-setup .tsugi-onboarding-title p{font-size:13px;line-height:1.4;margin-top:5px}
 .tsugi-world-personalization{display:grid;gap:9px;min-width:0;margin:0 0 16px}
 .tsugi-world-personalization>label:not(.tsugi-world-motion),.tsugi-world-personalization>strong{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;line-height:1.4;margin-top:5px}
-.tsugi-world-personalization :is(label,strong)>svg,:root[data-host='desktop'] .tsugi-world-setup .tsugi-global-appearance h3>svg,:root[data-host='desktop'] .tsugi-world-setup .tsugi-app-general h3>svg{width:21px;height:21px;flex:none}
+.tsugi-world-personalization :is(label,strong)>svg,:root[data-host='desktop'] .tsugi-world-setup .tsugi-app-general h3>svg{width:21px;height:21px;flex:none}
 .tsugi-world-personalization small,.tsugi-world-personalization p{font-size:12px;font-weight:400;color:var(--tsugi-muted)}
 .tsugi-world-personalization p{line-height:1.5;margin-bottom:3px}
 .tsugi-world-personalization>input,.tsugi-world-personalization>select{width:100%;min-width:0;min-height:40px;border:1px solid var(--tsugi-line);border-radius:10px;background:color-mix(in srgb,var(--tsugi-surface) 72%,transparent);padding-inline:14px}
@@ -122,16 +122,14 @@
 .tsugi-world-choice-check>svg{width:14px;height:14px}
 .tsugi-world-motion{display:flex;align-items:center;gap:9px;min-height:24px;font-size:13px;font-weight:500}
 .tsugi-world-motion input{accent-color:var(--tsugi-accent)}
-:root[data-host='desktop'] .tsugi-world-setup .tsugi-global-appearance,:root[data-host='desktop'] .tsugi-world-setup .tsugi-app-general{padding:15px 0;border-top:1px solid var(--tsugi-line);gap:9px}
-:root[data-host='desktop'] .tsugi-world-setup :is(.tsugi-global-appearance,.tsugi-app-general) h3{display:flex;align-items:center;gap:12px;font-size:18px;font-weight:550;letter-spacing:-.02em}
-:root[data-host='desktop'] .tsugi-world-setup :is(.tsugi-global-appearance,.tsugi-app-general) p{font-size:12px;line-height:1.45}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-app-general{padding:16px 0;border-top:1px solid var(--tsugi-line);gap:12px}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-global-appearance{border-top:1px solid var(--tsugi-line)}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-app-general h3{display:flex;align-items:center;gap:12px;font-size:18px;font-weight:550;letter-spacing:-.02em}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-app-general p{font-size:12px;line-height:1.45}
 :root[data-host='desktop'] .tsugi-world-setup .tsugi-global-palettes{grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
 :root[data-host='desktop'] .tsugi-world-setup .tsugi-global-palettes button{gap:4px;min-height:62px;min-width:0;padding:7px 4px;border-radius:12px;text-align:center;background:color-mix(in srgb,var(--tsugi-surface) 50%,transparent);font-size:12px;overflow-wrap:anywhere}
 :root[data-host='desktop'] .tsugi-world-setup .tsugi-global-palettes button[aria-pressed='true']{background:color-mix(in srgb,var(--tsugi-accent) 13%,var(--tsugi-surface));border-color:var(--tsugi-accent)}
 /* Palette swatch geometry is owned by shared GlobalAppearanceSettings CSS. */
-:root[data-host='desktop'] .tsugi-world-setup .tsugi-accent-heading{margin-top:10px}
-:root[data-host='desktop'] .tsugi-world-setup .tsugi-accent-options{display:flex;gap:7px;margin:0 0 3px}
-:root[data-host='desktop'] .tsugi-world-setup .tsugi-accent-options button{border-radius:999px;flex:1 1 auto;justify-content:center;min-height:34px;padding:6px 10px;font-size:12px}
 :root[data-host='desktop'] .tsugi-world-setup .tsugi-app-general>button.tsugi-read-action{display:flex;justify-content:flex-start;align-items:center;gap:12px;width:100%;min-height:40px;padding:8px 14px;border:1px solid var(--tsugi-line);border-radius:10px;background:color-mix(in srgb,var(--tsugi-surface) 65%,transparent);font-size:13px}
 :root[data-host='desktop'] .tsugi-world-setup .tsugi-app-general>button.tsugi-read-action>span{flex:1;text-align:start}
 :root[data-host='desktop'] .tsugi-world-setup .tsugi-app-general>button.tsugi-read-action>svg{width:19px;height:19px;flex:none}
@@ -229,11 +227,6 @@
 /* P4: shared Introduction and App settings controls, independent of the art panel. */
 :root[data-host='desktop'] .tsugi-world-setup .tsugi-intro-content { scroll-padding-block:16px; }
 :root[data-host='desktop'] .tsugi-world-setup .tsugi-intro-content :is(label,h2,h3) { min-width:0; overflow-wrap:anywhere; }
-:root[data-host='desktop'] .tsugi-world-setup .tsugi-global-appearance .tsugi-global-palettes {
-  grid-template-columns:repeat(auto-fit,minmax(min(84px,100%),1fr)); gap:8px;
-}
-:root[data-host='desktop'] .tsugi-world-setup .tsugi-global-appearance .tsugi-global-palettes button { min-height:64px; padding:8px; }
-:root[data-host='desktop'] .tsugi-world-setup .tsugi-global-appearance .tsugi-accent-options button { min-height:40px; padding:8px 12px; }
 :root[data-host='desktop'] .tsugi-world-setup :is(.tsugi-world-personalization,.tsugi-app-general) :is(select,input:not([type='checkbox'],[type='radio'])) {
   min-width:0; min-height:44px; max-width:100%;
 }
