@@ -229,6 +229,10 @@ fn request_id()->Result<String>{Err("unsupported")}
 #[serde(deny_unknown_fields)]
 struct Job{
     identity:Identity,watched_at:u64,request_id:String,attempts:u32,
+    // Legacy queued episodes without this field retain first-watch semantics.
+    // Only an observed playback with a stable viewing ID may append a rewatch.
+    #[serde(default,skip_serializing_if="std::ops::Not::not")]
+    episode_rewatch:bool,
     #[serde(default,skip_serializing_if="Option::is_none")]
     fallback_identity:Option<Identity>,
     #[serde(default,skip_serializing_if="Option::is_none")]
@@ -237,6 +241,7 @@ struct Job{
 impl Job{
     fn valid(&self)->bool{self.identity.valid()&&(if self.watchlist.is_some(){self.identity.kind!=Kind::Episode}else{self.identity.kind!=Kind::Show})&&self.watched_at>0&&
         self.watched_at<=MAX_MS&&uuid(&self.request_id)&&self.attempts<=32&&
+        (!self.episode_rewatch||(self.watchlist.is_none()&&self.identity.kind==Kind::Episode))&&
         self.fallback_identity.as_ref().is_none_or(|id|self.watchlist.is_none()&&self.identity.kind==Kind::Episode&&
             id.valid()&&id.kind==self.identity.kind&&id.provider!=self.identity.provider)}
 }
@@ -318,15 +323,28 @@ fn decode_response(status:u16,retry_ms:u64,bytes:&[u8],read_json:bool)->Remote<V
         _=>"refract-request",
     }))
 }
-fn response(response:ureq::http::Response<ureq::Body>,read_json:bool)->Remote<Value>{
+// Only the episode rewatch POST may interpret the documented conflict as
+// permission to set first-watch state. Other request decoders are unchanged.
+fn decode_rewatch_response(status:u16,retry_ms:u64,bytes:&[u8],read_json:bool)->Remote<Value>{
+    if status==409&&!read_json&&serde_json::from_slice::<Value>(bytes).ok().is_some_and(|v|
+        v["code"].as_str()==Some("CONFLICT")&&v["detail"].as_str()==Some("not_watched")){
+        return Err(Failure::new("refract-not-watched"));
+    }
+    decode_response(status,retry_ms,bytes,read_json)
+}
+fn response_with(response:ureq::http::Response<ureq::Body>,read_json:bool,
+    decode:fn(u16,u64,&[u8],bool)->Remote<Value>)->Remote<Value>{
     let status=response.status().as_u16();
     let retry_ms=response.headers().get("Retry-After").and_then(|v|v.to_str().ok())
         .and_then(|v|v.parse::<u64>().ok()).unwrap_or(60).clamp(1,86400)*1000;
     if (!read_json&&(200..300).contains(&status))||matches!(status,401|403|408|429|503){
-        return decode_response(status,retry_ms,&[],read_json);
+        return decode(status,retry_ms,&[],read_json);
     }
     let bytes=read_bounded(response.into_body().into_reader(),LIMIT).map_err(|_|Failure::new("refract-response"))?;
-    decode_response(status,retry_ms,&bytes,read_json)
+    decode(status,retry_ms,&bytes,read_json)
+}
+fn response(response:ureq::http::Response<ureq::Body>,read_json:bool)->Remote<Value>{
+    response_with(response,read_json,decode_response)
 }
 fn get(key:&str,url:&str)->Remote<Value>{
     let bearer=format!("Bearer {key}");
@@ -482,6 +500,23 @@ fn resolve_job_with(job:&Job,mut lookup:impl FnMut(&Identity)->Remote<Match>)->R
         result=>result,
     }
 }
+// First watches are state-setting; subsequent real viewings are append-only.
+// Refract's documented not_watched conflict is the only safe fallback.
+// Preserve the original timestamp and the same POST key on every retry.
+fn send_episode(job:&Job,matched:&Match,mut write:impl FnMut(bool,&str,Value,Option<&str>)->Remote<()>)->Remote<()>{
+    let watched_at=instant(job.watched_at).map_err(Failure::new)?;
+    let (season,number)=(matched.season.ok_or(Failure::new("refract-unmatched"))?,
+        matched.number.ok_or(Failure::new("refract-unmatched"))?);
+    if job.episode_rewatch{
+        let body=json!({"show_id":matched.id.value(),"season":season,"number":number,"watched_at":watched_at});
+        match write(true,"/history/rewatches",body,Some(&job.request_id)){
+            Err(error) if error.code=="refract-not-watched"=>{},
+            result=>return result,
+        }
+    }
+    let path=format!("/history/episodes/{}/{season}/{number}",matched.id.path());
+    write(false,&path,json!({"watched_at":watched_at}),None)
+}
 fn send_watch(key:&str,job:&Job,matched:Match)->Remote<()>{
     let watched_at=instant(job.watched_at).map_err(Failure::new)?;
     let bearer=format!("Bearer {key}");let agent=agent();
@@ -492,13 +527,17 @@ fn send_watch(key:&str,job:&Job,matched:Match)->Remote<()>{
             .header("Content-Type","application/json").header("Idempotency-Key",idem.as_str())
             .send(body).map_err(|_|Failure::new("refract-network"))?,false)?;
     }else{
-        let (season,number)=(matched.season.ok_or(Failure::new("refract-unmatched"))?,matched.number.ok_or(Failure::new("refract-unmatched"))?);
-        let url=format!("{API}/history/episodes/{}/{season}/{number}",matched.id.path());
-        let reply=agent.put(url.as_str()).header("Accept","application/json").header("Authorization",bearer.as_str())
-            .header("Content-Type","application/json").send(json!({"watched_at":watched_at}).to_string())
-            .map_err(|_|Failure::new("refract-network"))?;
-        log::info!("episode write S{season}E{number}: HTTP {}",reply.status().as_u16());
-        response(reply,false)?;
+        send_episode(job,&matched,|append,path,body,id|{
+            let url=format!("{API}{path}");
+            let request=if append{agent.post(url.as_str())}else{agent.put(url.as_str())};
+            let request=request.header("Accept","application/json").header("Authorization",bearer.as_str())
+                .header("Content-Type","application/json");
+            let request=if let Some(id)=id{request.header("Idempotency-Key",format!("\"{id}\"").as_str())}else{request};
+            let reply=request.send(body.to_string()).map_err(|_|Failure::new("refract-network"))?;
+            log::info!("episode {} S{:?}E{:?}: HTTP {}",if append{"rewatch"}else{"first watch"},
+                matched.season,matched.number,reply.status().as_u16());
+            response_with(reply,false,if append{decode_rewatch_response}else{decode_response}).map(|_|())
+        })?;
     }
     Ok(())
 }
@@ -606,10 +645,9 @@ impl Connection{
         let at=now_ms()?;
         self.enqueue(&progress,at,Some(viewing_id));
         let saved=self.saved.as_mut().ok_or("refract-disconnected")?;
-        // Never acknowledge a viewing if enqueue failed. Episodes may share
-        // an existing idempotent watched-state job; movies must match the UUID.
-        if !saved.jobs.iter().any(|j|j.watchlist.is_none()&&j.identity==identity&&
-            (identity.kind!=Kind::Movie||(j.request_id==viewing_id&&j.watched_at==at))){
+        // Each observed viewing must have its own durable entry before the
+        // server receipt is acknowledged, for movies and episodes alike.
+        if !saved.jobs.iter().any(|j|j.watchlist.is_none()&&j.identity==identity&&j.request_id==viewing_id&&j.watched_at==at){
             return Err("refract-request");
         }
         saved.server_receipts.push(viewing_id.into());
@@ -663,12 +701,10 @@ impl Connection{
         }else{None};
         log::info!("watch identity {}:{} season={:?} episode={:?} fallback={}",
             identity.provider,identity.id,identity.season,identity.number,fallback_identity.is_some());
-        // Harbor review-completion distinguishes separate movie viewings,
-        // while a queued episode PUT represents one idempotent watched state.
-        // A movie's stable viewing UUID is also its request id; even a retry
-        // after a lost acknowledgment must not append the same play twice.
-        let movie_id=if identity.kind==Kind::Movie{viewing_id}else{None};
-        if let Some(id)=movie_id{
+        // Preserve the actual playback UUID for both media kinds, not just
+        // movies. Manual/legacy episode events without a UUID remain PUT-only.
+        let episode_rewatch=identity.kind==Kind::Episode&&viewing_id.is_some();
+        if let Some(id)=viewing_id{
             if !uuid(id){saved.record_skip("refract-request");return;}
             if let Some(previous)=saved.jobs.iter().find(|j|j.request_id==id){
                 if previous.identity!=identity||previous.watched_at!=watched_at{
@@ -678,8 +714,8 @@ impl Connection{
             }
         }else if saved.jobs.iter().any(|j|j.watchlist.is_none()&&j.identity==identity&&(identity.kind!=Kind::Movie||j.watched_at==watched_at)){return;}
         if saved.jobs.len()>=QUEUE_LIMIT{saved.record_skip("refract-queue-full");return;}
-        match movie_id.map(str::to_owned).map(Ok).unwrap_or_else(request_id){
-            Ok(request_id)=>saved.jobs.push(Job{identity,watched_at,request_id,attempts:0,fallback_identity,watchlist:None}),
+        match viewing_id.map(str::to_owned).map(Ok).unwrap_or_else(request_id){
+            Ok(request_id)=>saved.jobs.push(Job{identity,watched_at,request_id,attempts:0,episode_rewatch,fallback_identity,watchlist:None}),
             Err(code)=>{saved.record_skip(code);}
         }
     }
@@ -733,7 +769,7 @@ impl Connection{
         }else if saved.jobs.len()>=QUEUE_LIMIT{return Err("refract-queue-full");}
         // The profile actor cancels a pending lookup or refuses an in-flight
         // write before changing the latest requested membership.
-        let job=Job{identity,watched_at:now_ms()?,request_id:request_id()?,attempts:0,fallback_identity:None,watchlist:Some(add)};
+        let job=Job{identity,watched_at:now_ms()?,request_id:request_id()?,attempts:0,episode_rewatch:false,fallback_identity:None,watchlist:Some(add)};
         if let Some(index)=existing{saved.jobs.remove(index);}
         saved.jobs.push(job);
         Ok(json!({"result":"queued"}))
@@ -906,7 +942,7 @@ mod tests{
         let hint=WatchHint{external_id:"tt2359704".into(),season:Some(1),episode:Some(2)};
         let id=Identity::completed_with_hint(&p,Some(&hint)).unwrap();
         let fallback=Identity::from_hint(&p,&hint).unwrap();
-        let job=Job{identity:id,watched_at:1609459200123,request_id:ID.into(),attempts:0,fallback_identity:Some(fallback),watchlist:None};
+        let job=Job{identity:id,watched_at:1609459200123,request_id:ID.into(),attempts:0,episode_rewatch:false,fallback_identity:Some(fallback),watchlist:None};
         assert!(job.valid());
         let stored=serde_json::to_value(&job).unwrap();
         let restored:Job=serde_json::from_value(stored).unwrap();
@@ -993,6 +1029,84 @@ mod tests{
             assert_eq!(timeout.code,"refract-network");assert_eq!(timeout.retry_ms,13000);
         }
         assert_eq!(decode_response(409,60000,br#"{"code":"IN_LIBRARY"}"#,false).unwrap_err().code,"refract-protected");
+    }
+    #[test]
+    fn episode_rewatch_wire_contract_and_safe_first_watch_fallback(){
+        let identity=Identity::completed(&progress("series","tt456","tt456:1:2")).unwrap();
+        let matched=Match{id:RemoteId::Text(ID.into()),season:Some(2),number:Some(4)};
+        let mut job=Job{identity,watched_at:1609459200123,request_id:ID.into(),attempts:0,
+            episode_rewatch:true,fallback_identity:None,watchlist:None};
+        let stamp="2021-01-01T00:00:00.123Z";
+        let append=(true,"/history/rewatches".to_owned(),json!({"show_id":ID,"season":2,"number":4,"watched_at":stamp}),Some(ID.to_owned()));
+        let first=(false,format!("/history/episodes/{ID}/2/4"),json!({"watched_at":stamp}),None);
+        let missing=br#"{"code":"CONFLICT","detail":"not_watched"}"#;
+        assert_eq!(decode_rewatch_response(409,0,missing,false).unwrap_err().code,"refract-not-watched");
+        assert_eq!(decode_response(409,0,missing,false).unwrap_err().code,"refract-conflict");
+        for (status,body) in [(201,b"" as &[u8]),(200,br#"{"result":"duplicate"}"#),(409,missing)]{
+            let mut calls=Vec::new();
+            send_episode(&job,&matched,|post,path,body_json,id|{
+                calls.push((post,path.to_owned(),body_json,id.map(str::to_owned)));
+                if post{decode_rewatch_response(status,0,body,false).map(|_|())}else{Ok(())}
+            }).unwrap();
+            assert_eq!(calls,if status==409{vec![append.clone(),first.clone()]}else{vec![append.clone()]});
+        }
+        for (status,body) in [(401,b"" as &[u8]),(403,b""),(408,b""),(429,b""),(503,b""),(404,b""),
+            (409,br#"{"code":"CONFLICT"}"#),(409,br#"{"code":"CONFLICT","detail":"remove_in_app"}"#),
+            (409,br#"{"code":"IDEMPOTENCY_KEY_MISMATCH","detail":"not_watched"}"#)]{
+            let mut calls=0;
+            let result=send_episode(&job,&matched,|post,_,_,id|{
+                calls+=1;assert!(post);assert_eq!(id,Some(ID));
+                decode_rewatch_response(status,0,body,false).map(|_|())
+            });
+            assert!(result.is_err());assert_eq!(calls,1);
+        }
+        // Lost acknowledgment: both attempts use the original timestamp/key.
+        // A definitive not_watched conflict permits a safe first-watch PUT;
+        // the next attempt cannot invent another viewing timestamp.
+        let mut calls=Vec::new();
+        for first_fails in [true,false]{
+            let result=send_episode(&job,&matched,|post,path,body,id|{
+                calls.push((post,path.to_owned(),body,id.map(str::to_owned)));
+                if post{Err(Failure::new("refract-not-watched"))}
+                else if first_fails{Err(Failure::new("refract-network"))}else{Ok(())}
+            });
+            assert_eq!(result.is_err(),first_fails);
+        }
+        assert_eq!(calls,vec![append.clone(),first.clone(),append,first.clone()]);
+        job.episode_rewatch=false;
+        let mut calls=Vec::new();
+        send_episode(&job,&matched,|post,path,body,id|{calls.push((post,path.to_owned(),body,id.map(str::to_owned)));Ok(())}).unwrap();
+        assert_eq!(calls,vec![first]);
+        let legacy=serde_json::to_value(&job).unwrap();
+        assert!(legacy.get("episode_rewatch").is_none());
+        assert!(!serde_json::from_value::<Job>(legacy).unwrap().episode_rewatch);
+    }
+    #[cfg(windows)]
+    #[test]
+    fn anime_rewatch_viewings_stay_distinct_and_retry_same_request(){
+        let mut c=connection();c.enable(true).unwrap();
+        let p=progress("anime.series","mal:14719","kitsu:7442:2");
+        let first="00000000-0000-4000-8000-000000000001";
+        let second="00000000-0000-4000-8000-000000000002";
+        c.enqueue(&p,1609459200123,Some(first));
+        c.enqueue(&p,1609459200123,Some(first));
+        c.enqueue(&p,1609462800123,Some(second));
+        assert_eq!(c.status()["pending"],2);assert_eq!(c.status()["skipped"],0);
+        let saved=c.saved().unwrap();
+        assert!(saved.jobs.iter().all(|j|j.episode_rewatch));
+        assert_eq!(saved.jobs[0].request_id,first);
+        assert_eq!(saved.jobs[1].request_id,second);
+        let mut c=Connection::restored(Some(serde_json::from_value(serde_json::to_value(saved).unwrap()).unwrap())).unwrap();
+        let due=c.delivery().unwrap();
+        c.finish_delivery(&due,&DeliveryResult(Some(Err(Failure::new("refract-network"))))).unwrap();
+        c.saved.as_mut().unwrap().retry_at=0;
+        let retry=c.delivery().unwrap();
+        assert_eq!(retry.job.request_id,first);assert_eq!(retry.job.watched_at,1609459200123);assert!(retry.job.episode_rewatch);
+        c.finish_delivery(&retry,&DeliveryResult(Some(Ok(())))).unwrap();
+        let due=c.delivery().unwrap();
+        assert_eq!(due.job.request_id,second);assert_eq!(due.job.watched_at,1609462800123);
+        c.finish_delivery(&due,&DeliveryResult(Some(Ok(())))).unwrap();
+        assert_eq!(c.status()["sent"],2);assert_eq!(c.status()["pending"],0);
     }
     #[test]
     fn original_utc_time_and_credential_validation(){
