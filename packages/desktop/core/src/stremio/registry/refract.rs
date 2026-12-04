@@ -424,11 +424,11 @@ fn fetch_anime_mapping(identity:&Identity)->Remote<Value>{
     let field=anime_field(&identity.provider).ok_or(Failure::new("refract-unmatched"))?;
     if !identity.valid(){return Err(Failure::new("refract-unmatched"));}
     let url=format!("https://api.ani.zip/mappings?{field}={}",identity.id);
-    log::info!(target:"refract","AniZip lookup {}:{}",identity.provider,identity.id);
+    log::info!("AniZip lookup {}:{}",identity.provider,identity.id);
     let response=agent().get(url.as_str()).header("Accept","application/json")
         .call().map_err(|_|Failure::new("refract-network"))?;
     let status=response.status().as_u16();
-    log::info!(target:"refract","AniZip HTTP {}",status);
+    log::info!("AniZip HTTP {}",status);
     if status==404{return Err(Failure::new("refract-anime-mapping"));}
     if !(200..300).contains(&status){
         let retry_ms=response.headers().get("Retry-After").and_then(|v|v.to_str().ok())
@@ -445,21 +445,21 @@ fn resolve_candidates(identity:&Identity,urls:Vec<Url>,mut lookup:impl FnMut(&Ur
         // any result rows, so ambiguity below still stops the entire lookup.
         // Only URLs constructed from validated public IDs reach this log.
         // Never log a key, account ID, addon URL, or raw provider response.
-        log::info!(target:"refract","lookup {}?{}",url.path(),url.query().unwrap_or(""));
+        log::info!("lookup {}?{}",url.path(),url.query().unwrap_or(""));
         let data=match lookup(url){
             Ok(data)=>data,
-            Err(error) if error.code=="refract-unmatched"=>{log::info!(target:"refract","lookup not found (HTTP 404)");continue;},
-            Err(error)=>{log::warn!(target:"refract","lookup failed: {}",error.code);return Err(error);},
+            Err(error) if error.code=="refract-unmatched"=>{log::info!("lookup not found (HTTP 404)");continue;},
+            Err(error)=>{log::warn!("lookup failed: {}",error.code);return Err(error);},
         };
         // Empty results and lookup 404 permit the next verified mapping only.
         // Do not continue after ambiguous or malformed successful responses.
         if data["data"].as_array().is_some_and(Vec::is_empty){
-            log::info!(target:"refract","lookup returned no catalogue entry");continue;
+            log::info!("lookup returned no catalogue entry");continue;
         }
         let result=unique_match(data,&identity.kind).map_err(Failure::new);
         match &result{
-            Ok(matched)=>log::info!(target:"refract","lookup matched canonical season={:?} episode={:?}",matched.season,matched.number),
-            Err(error)=>log::warn!(target:"refract","lookup result rejected: {}",error.code),
+            Ok(matched)=>log::info!("lookup matched canonical season={:?} episode={:?}",matched.season,matched.number),
+            Err(error)=>log::warn!("lookup result rejected: {}",error.code),
         }
         return result;
     }
@@ -476,7 +476,7 @@ fn resolve(key:&str,identity:&Identity)->Remote<Match>{
 fn resolve_job_with(job:&Job,mut lookup:impl FnMut(&Identity)->Remote<Match>)->Remote<Match>{
     match lookup(&job.identity){
         Err(error) if error.code=="refract-catalogue"&&job.fallback_identity.is_some()=>{
-            log::info!(target:"refract","primary lookup empty; trying retained exact identity");
+            log::info!("primary lookup empty; trying retained exact identity");
             lookup(job.fallback_identity.as_ref().unwrap())
         }
         result=>result,
@@ -497,7 +497,7 @@ fn send_watch(key:&str,job:&Job,matched:Match)->Remote<()>{
         let reply=agent.put(url.as_str()).header("Accept","application/json").header("Authorization",bearer.as_str())
             .header("Content-Type","application/json").send(json!({"watched_at":watched_at}).to_string())
             .map_err(|_|Failure::new("refract-network"))?;
-        log::info!(target:"refract","episode write S{season}E{number}: HTTP {}",reply.status().as_u16());
+        log::info!("episode write S{season}E{number}: HTTP {}",reply.status().as_u16());
         response(reply,false)?;
     }
     Ok(())
@@ -652,7 +652,7 @@ impl Connection{
     pub(super) fn enqueue_with_hint(&mut self,progress:&Progress,watched_at:u64,viewing_id:Option<&str>,hint:Option<&WatchHint>){
         let Some(saved)=self.saved.as_mut().filter(|s|s.enabled)else{return;};
         let Some(identity)=Identity::completed_with_hint(progress,hint)else{
-            log::warn!(target:"refract","watch identity rejected: media={} hint={} item_anime_entry={} video_anime_entry={}",
+            log::warn!("watch identity rejected: media={} hint={} item_anime_entry={} video_anime_entry={}",
                 progress.media_type,hint.is_some(),progress.item_id.split_once(':').is_some_and(|(p,_)|anime_field(p).is_some()),
                 progress.video_id.split_once(':').is_some_and(|(p,_)|anime_field(p).is_some()));
             saved.record_skip("refract-identity");return;
@@ -661,7 +661,7 @@ impl Connection{
             [Identity::completed(progress),hint.and_then(|h|Identity::from_hint(progress,h))].into_iter().flatten()
                 .find(|other|other.valid()&&other.kind==identity.kind&&other.provider!=identity.provider)
         }else{None};
-        log::info!(target:"refract","watch identity {}:{} season={:?} episode={:?} fallback={}",
+        log::info!("watch identity {}:{} season={:?} episode={:?} fallback={}",
             identity.provider,identity.id,identity.season,identity.number,fallback_identity.is_some());
         // Harbor review-completion distinguishes separate movie viewings,
         // while a queued episode PUT represents one idempotent watched state.
@@ -710,7 +710,7 @@ impl Connection{
                 if saved.last_error.as_deref()!=Some("refract-queue-full"){saved.last_error=None;}
                 saved.retry_at=0;},
             Err(error)=>{
-                log::warn!(target:"refract","delivery failed: {}:{} season={:?} episode={:?} code={}",
+                log::warn!("delivery failed: {}:{} season={:?} episode={:?} code={}",
                     delivery.job.identity.provider,delivery.job.identity.id,delivery.job.identity.season,delivery.job.identity.number,error.code);
                 saved.last_error=Some(error.code.into());
                 if matches!(error.code,"refract-unmatched"|"refract-identity"|"refract-anime-mapping"|"refract-catalogue"|"refract-rejected"|"refract-protected"){
