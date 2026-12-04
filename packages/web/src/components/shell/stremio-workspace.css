@@ -620,7 +620,7 @@
 .tsugi-watch-stream-background-art :is(img,canvas){width:100%;height:100%;object-fit:cover;object-position:center 42%}
 .tsugi-watch-stream-background-art [data-ui="artwork-fallback"]{background:var(--tsugi-canvas)}
 .tsugi-watch-stream-background::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,color-mix(in srgb,var(--tsugi-canvas) 58%,transparent) 0%,color-mix(in srgb,var(--tsugi-canvas) 42%,transparent) 22%,color-mix(in srgb,var(--tsugi-canvas) 80%,transparent) 58%,var(--tsugi-canvas) 100%);pointer-events:none}
-.tsugi-stream-selector{--cue-rail:clamp(244px,18vw,288px);--cue-tone:color-mix(in srgb,var(--tsugi-canvas) 74%,var(--tsugi-surface));--cue-band:color-mix(in srgb,var(--tsugi-canvas) 58%,var(--tsugi-surface));--cue-selection:color-mix(in srgb,var(--tsugi-accent) 8%,var(--cue-tone));display:flex;flex-direction:column;align-items:stretch;min-width:0;gap:0;flex:1;color:var(--tsugi-ink);font-family:var(--tsugi-font)}
+.tsugi-stream-selector{--cue-rail:clamp(244px,18vw,288px);--cue-tone:color-mix(in srgb,var(--tsugi-canvas) 74%,var(--tsugi-surface));--cue-band:color-mix(in srgb,var(--tsugi-canvas) 58%,var(--tsugi-surface));--cue-selection:color-mix(in srgb,var(--tsugi-accent) 6%,var(--cue-tone));--cue-selection-edge:color-mix(in srgb,var(--tsugi-accent) 36%,var(--cue-tone));display:flex;flex-direction:column;align-items:stretch;min-width:0;gap:0;flex:1;color:var(--tsugi-ink);font-family:var(--tsugi-font)}
 .tsugi-watch-stream-intro{display:grid;grid-template-columns:var(--cue-rail) minmax(0,1.55fr) minmax(180px,.9fr);align-items:center;gap:32px;min-width:0;padding:24px 0 32px;border:0;background:transparent;border-radius:0}
 .tsugi-stream-programme{min-width:0;display:grid;gap:8px}
 .tsugi-watch-stream-intro h2{margin:0;font-size:clamp(24px,2.5vw,40px);line-height:1.12;font-weight:650;letter-spacing:-.025em;overflow-wrap:anywhere;text-wrap:pretty}
@@ -661,7 +661,7 @@
 .tsugi-stream-heading p{font-size:13px;margin:4px 0 0}
 .tsugi-stream-layout-switch{display:flex;flex-wrap:wrap;gap:4px;padding:4px;border-radius:8px;background:var(--cue-tone)}
 .tsugi-stream-layout-switch button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;min-width:0;padding:4px 12px;border:0;border-radius:6px;background:transparent;color:var(--tsugi-muted);font-size:13px;font-weight:500}
-.tsugi-stream-layout-switch button[aria-pressed="true"]{color:var(--tsugi-accent);background:var(--cue-selection);box-shadow:inset 0 -2px var(--tsugi-accent)}
+.tsugi-stream-layout-switch button[aria-pressed="true"]{color:var(--tsugi-ink);background:var(--cue-band);box-shadow:inset 0 -1px var(--cue-selection-edge)}
 .tsugi-stream-layout-switch button:hover{color:var(--tsugi-ink)}
 .tsugi-stream-layout-switch svg,.tsugi-stream-search svg,.tsugi-stream-continuity>svg{width:16px;height:16px;flex:none}
 .tsugi-stream-continuity{display:flex;align-items:center;gap:12px;min-height:52px;padding:8px 12px;border-radius:8px;margin-bottom:16px;background:var(--cue-band)}
@@ -706,7 +706,7 @@
 .tsugi-stream-selector .tsugi-stream-row-frame{display:flex;min-width:0;border:0;border-radius:8px;background:var(--cue-tone);content-visibility:visible}
 .tsugi-stream-results [data-stream-source] li:nth-child(even)>.tsugi-stream-row-frame{background:var(--tsugi-canvas)}
 .tsugi-stream-selector .tsugi-stream-row-frame:hover{background:var(--cue-band)}
-.tsugi-stream-selector .tsugi-stream-row-frame[data-featured]{background:var(--cue-selection);box-shadow:inset 3px 0 var(--tsugi-accent)}
+.tsugi-stream-selector .tsugi-stream-row-frame[data-featured]{background:var(--cue-selection);box-shadow:inset 1px 0 var(--cue-selection-edge)}
 .tsugi-stream-results [data-stream-source] li:nth-child(even)>.tsugi-stream-row-frame[data-featured]{background:var(--cue-selection)}
 .tsugi-stream-selector .tsugi-addon-version-row{display:grid;grid-template-columns:minmax(0,.62fr) minmax(0,1.45fr) minmax(132px,156px);align-items:start;gap:16px;width:100%;min-width:0;padding:16px}
 .tsugi-stream-selector .tsugi-addon-version-row[data-structured]{grid-template-columns:minmax(0,.52fr) minmax(0,1.1fr) minmax(100px,.7fr) minmax(132px,156px)}

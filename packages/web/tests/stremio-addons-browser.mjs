@@ -1625,6 +1625,12 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     assert.equal(await selection.getAttribute('aria-pressed'),'true');
     assert.match(await cue.innerText(),/Alternate HD fixture/);
     assert.ok(await formattedRow.evaluate(node=>parseFloat(getComputedStyle(node).borderBottomWidth)===0),'selected formatter rows use tonal separation instead of divider lines');
+    assert.ok(await groups.evaluate(node=>{
+      const tab=node.querySelector('.tsugi-stream-layout-switch button[aria-pressed="true"]'),row=node.querySelector('.tsugi-stream-row-frame[data-featured]'),name=row?.querySelector('[data-ui="version-name"]');
+      if(!tab||!row||!name)return false;
+      const t=getComputedStyle(tab),r=getComputedStyle(row);
+      return t.color===getComputedStyle(name).color&&t.boxShadow.includes(' 0px -1px 0px 0px inset')&&r.boxShadow.includes(' 1px 0px 0px 0px inset');
+    }),'active layout tab and selected stream retain quiet one-pixel accent indicators');
     await groups.getByRole('searchbox',{name:'Search returned streams',exact:true}).fill('no matching fixture');
     assert.equal(await cue.getByRole('button',{name:'Play highlighted stream',exact:true}).count(),0,'no stale playback cue after filtering away all streams');
     await groups.getByRole('searchbox',{name:'Search returned streams',exact:true}).fill('');
