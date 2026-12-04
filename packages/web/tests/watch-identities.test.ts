@@ -159,6 +159,12 @@ describe('Refract failure-stage status',()=>{
     const status={threshold:null,connected:true,username:'Fixture',enabled:true,pending:0,sent:0,skipped:1,retryAt:0};
     for(const lastError of ['refract-unmatched','refract-identity','refract-anime-mapping','refract-catalogue'])expect(refractState({...status,lastError}).lastError).toBe(lastError);
     expect(()=>refractState({...status,lastError:'invented-error'})).toThrow();
+    const recovered=refractState({...status,sent:1,skipped:2,lastError:null,lastSkippedError:'refract-catalogue'});
+    expect(recovered.lastError).toBeNull();
+    expect(recovered.lastSkippedError).toBe('refract-catalogue');
+    expect(refractState({...status,lastError:null}).lastSkippedError).toBeUndefined();
+    expect(()=>refractState({...status,lastError:null,lastSkippedError:'invented-error'})).toThrow();
+    expect(()=>refractState({...status,lastError:null,skipped:0,lastSkippedError:'refract-catalogue'})).toThrow();
   });
 });
 

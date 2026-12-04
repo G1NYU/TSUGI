@@ -35,3 +35,5 @@ The preserved [VOID release implementation](https://github.com/G1NYU/RE-Harbor/t
 
 
 [Upstream tracker](https://github.com/G1NYU/RE-Harbor/tree/1b72d2887ffa08520ac5b11a78ec5a56beabd890) separates local playback completion from configurable early logging (default 70%). [Review completion](https://github.com/G1NYU/RE-Harbor/tree/8f808b14eb7a3069160064cf75cd83c5f4c68f5e) preserves distinct viewings and guards concurrent queues. [Watchlist retry fixes](https://github.com/G1NYU/RE-Harbor/tree/00d264dd31bb65a6b6267c3947b8d225bab13e23) serialize retries with account guards. [Native two-way branch](https://github.com/G1NYU/RE-Harbor/tree/47d10b2e9742a65ba2bbdd06b2b8d7683e463d2f) demonstrates non-destructive cursor-based inbound history. TSUGI defaults to completion-based capture and supports earlier logging by explicit profile preference. Inbound synchronization remains separate.
+
+The Refract status retains the most recent skipped reason separately from the active delivery error, including after a later successful watch or application restart. Older skipped counts without a retained reason are labeled accordingly. This does not retry or recreate discarded events.

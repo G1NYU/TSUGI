@@ -254,6 +254,8 @@ pub(super) struct Saved{
     #[serde(default,skip_serializing_if="Option::is_none")]
     threshold:Option<u8>,
     sent:u32,skipped:u32,retry_at:u64,last_error:Option<String>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    last_skipped_error:Option<String>,
     #[serde(default,skip_serializing_if="Vec::is_empty")]
     server_links:Vec<ServerLink>,
     #[serde(default,skip_serializing_if="Vec::is_empty")]
@@ -264,6 +266,11 @@ fn known_error(code:&str)->bool{
         "refract-conflict"|"refract-unmatched"|"refract-identity"|"refract-anime-mapping"|"refract-catalogue"|"refract-queue-full"|"refract-clock"|"refract-protected"|"unsupported")
 }
 impl Saved{
+    fn record_skip(&mut self,code:&str){
+        self.skipped=self.skipped.saturating_add(1);
+        self.last_error=Some(code.into());
+        self.last_skipped_error=Some(code.into());
+    }
     fn valid(&self)->bool{
         let mut ids=BTreeSet::new();
         let mut scopes=BTreeSet::new();
@@ -274,6 +281,7 @@ impl Saved{
         self.server_receipts.len()<=SERVER_RECEIPT_LIMIT&&self.server_receipts.iter().all(|id|uuid(id)&&receipts.insert(id))&&
         self.threshold.is_none_or(|n|matches!(n,50|70|80|90))&&valid_key(&self.key)&&safe_provider_id(&self.member_id)&&safe_name(&self.username)&&self.jobs.len()<=QUEUE_LIMIT&&
         self.retry_at<=MAX_MS&&self.last_error.as_deref().is_none_or(known_error)&&
+        self.last_skipped_error.as_deref().is_none_or(|code|self.skipped>0&&known_error(code))&&
         self.jobs.iter().all(|job|job.valid()&&ids.insert(&job.request_id))
     }
 }
@@ -554,9 +562,13 @@ impl Connection{
     pub(super) fn saved(&self)->Option<Saved>{self.saved.clone()}
     pub(super) fn status(&self)->Value{
         let s=self.saved.as_ref();
-        json!({"connected":s.is_some(),"username":s.map(|v|v.username.as_str()),"enabled":s.is_some_and(|v|v.enabled),
+        let mut status=json!({"connected":s.is_some(),"username":s.map(|v|v.username.as_str()),"enabled":s.is_some_and(|v|v.enabled),
             "threshold":s.and_then(|v|v.threshold),"pending":s.map_or(0,|v|v.jobs.len()),"sent":s.map_or(0,|v|v.sent),"skipped":s.map_or(0,|v|v.skipped),
-            "retryAt":s.map_or(0,|v|v.retry_at),"lastError":s.and_then(|v|v.last_error.as_deref())})
+            "retryAt":s.map_or(0,|v|v.retry_at),"lastError":s.and_then(|v|v.last_error.as_deref())});
+        if let Some(reason)=s.and_then(|v|v.last_skipped_error.as_deref()){
+            status["lastSkippedError"]=json!(reason);
+        }
+        status
     }
     pub(super) fn has_server_scope(&self,scope:&str)->bool{
         self.saved.as_ref().is_some_and(|s|s.server_links.iter().any(|link|link.scope==scope))
@@ -613,7 +625,7 @@ impl Connection{
                 saved.retry_at=0;saved.last_error=None;
             }
         }else{
-            self.saved=Some(Saved{key,member_id,username,enabled:false,threshold:None,jobs:Vec::new(),sent:0,skipped:0,retry_at:0,last_error:None,server_links:Vec::new(),server_receipts:Vec::new()});
+            self.saved=Some(Saved{key,member_id,username,enabled:false,threshold:None,jobs:Vec::new(),sent:0,skipped:0,retry_at:0,last_error:None,last_skipped_error:None,server_links:Vec::new(),server_receipts:Vec::new()});
         }
         Ok(self.status())
     }
@@ -643,7 +655,7 @@ impl Connection{
             log::warn!(target:"refract","watch identity rejected: media={} hint={} item_anime_entry={} video_anime_entry={}",
                 progress.media_type,hint.is_some(),progress.item_id.split_once(':').is_some_and(|(p,_)|anime_field(p).is_some()),
                 progress.video_id.split_once(':').is_some_and(|(p,_)|anime_field(p).is_some()));
-            saved.skipped=saved.skipped.saturating_add(1);saved.last_error=Some("refract-identity".into());return;
+            saved.record_skip("refract-identity");return;
         };
         let fallback_identity=if identity.kind==Kind::Episode{
             [Identity::completed(progress),hint.and_then(|h|Identity::from_hint(progress,h))].into_iter().flatten()
@@ -657,18 +669,18 @@ impl Connection{
         // after a lost acknowledgment must not append the same play twice.
         let movie_id=if identity.kind==Kind::Movie{viewing_id}else{None};
         if let Some(id)=movie_id{
-            if !uuid(id){saved.skipped=saved.skipped.saturating_add(1);saved.last_error=Some("refract-request".into());return;}
+            if !uuid(id){saved.record_skip("refract-request");return;}
             if let Some(previous)=saved.jobs.iter().find(|j|j.request_id==id){
                 if previous.identity!=identity||previous.watched_at!=watched_at{
-                    saved.skipped=saved.skipped.saturating_add(1);saved.last_error=Some("refract-conflict".into());
+                    saved.record_skip("refract-conflict");
                 }
                 return;
             }
         }else if saved.jobs.iter().any(|j|j.watchlist.is_none()&&j.identity==identity&&(identity.kind!=Kind::Movie||j.watched_at==watched_at)){return;}
-        if saved.jobs.len()>=QUEUE_LIMIT{saved.skipped=saved.skipped.saturating_add(1);saved.last_error=Some("refract-queue-full".into());return;}
+        if saved.jobs.len()>=QUEUE_LIMIT{saved.record_skip("refract-queue-full");return;}
         match movie_id.map(str::to_owned).map(Ok).unwrap_or_else(request_id){
             Ok(request_id)=>saved.jobs.push(Job{identity,watched_at,request_id,attempts:0,fallback_identity,watchlist:None}),
-            Err(code)=>{saved.skipped=saved.skipped.saturating_add(1);saved.last_error=Some(code.into());}
+            Err(code)=>{saved.record_skip(code);}
         }
     }
     // Explicit "sync next" requests now acknowledge queue state; the same
@@ -702,7 +714,7 @@ impl Connection{
                     delivery.job.identity.provider,delivery.job.identity.id,delivery.job.identity.season,delivery.job.identity.number,error.code);
                 saved.last_error=Some(error.code.into());
                 if matches!(error.code,"refract-unmatched"|"refract-identity"|"refract-anime-mapping"|"refract-catalogue"|"refract-rejected"|"refract-protected"){
-                    saved.jobs.remove(index);saved.skipped=saved.skipped.saturating_add(1);saved.retry_at=0;
+                    saved.jobs.remove(index);saved.record_skip(error.code);saved.retry_at=0;
                 }else{
                     let job=&mut saved.jobs[index];job.attempts=job.attempts.saturating_add(1).min(32);
                     let delay=if matches!(error.code,"refract-auth"|"refract-scope"){3600000}else{5000u64*(1u64<<job.attempts.min(9))};
@@ -738,7 +750,7 @@ mod tests{
     }
     fn connection()->Connection{
         Connection::restored(Some(Saved{key:"rfk_fixture-only".into(),member_id:ID.into(),username:"Fixture".into(),
-            enabled:false,threshold:None,jobs:Vec::new(),sent:0,skipped:0,retry_at:0,last_error:None,server_links:Vec::new(),server_receipts:Vec::new()})).unwrap()
+            enabled:false,threshold:None,jobs:Vec::new(),sent:0,skipped:0,retry_at:0,last_error:None,last_skipped_error:None,server_links:Vec::new(),server_receipts:Vec::new()})).unwrap()
     }
     #[cfg(windows)]
     #[test]
@@ -1024,6 +1036,27 @@ mod tests{
         assert!(c.finish_delivery(&next,&DeliveryResult(Some(Ok(())))).unwrap());
         assert!(!c.finish_delivery(&next,&DeliveryResult(Some(Ok(())))).unwrap());
         assert_eq!(c.status()["pending"],0);assert_eq!(c.status()["sent"],1);
+    }
+    #[cfg(windows)]
+    #[test]
+    fn skipped_reason_survives_successful_movie_and_restart(){
+        let mut c=connection();c.enable(true).unwrap();
+        c.enqueue(&progress("series","unsupported","unknown:2"),1609459200123,None);
+        assert_eq!(c.status()["lastSkippedError"],"refract-identity");
+        c.enqueue(&progress("series","kitsu:12","kitsu:12:2"),1609459200124,None);
+        let episode=c.delivery().unwrap();
+        assert!(episode.begin_write());
+        c.finish_delivery(&episode,&DeliveryResult(Some(Err(Failure::new("refract-catalogue"))))).unwrap();
+        c.enqueue(&progress("movie","tt123","tt123"),1609459200125,None);
+        let movie=c.delivery().unwrap();
+        assert!(movie.begin_write());
+        c.finish_delivery(&movie,&DeliveryResult(Some(Ok(())))).unwrap();
+        let saved=serde_json::to_value(c.saved()).unwrap();
+        let restored=Connection::restored(Some(serde_json::from_value(saved).unwrap())).unwrap();
+        let status=restored.status();
+        assert_eq!(status["pending"],0);assert_eq!(status["sent"],1);assert_eq!(status["skipped"],2);
+        assert_eq!(status["lastError"],Value::Null);
+        assert_eq!(status["lastSkippedError"],"refract-catalogue");
     }
     #[cfg(windows)]
     #[test]

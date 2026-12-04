@@ -693,7 +693,7 @@ export async function mdblistPage(profileId:number,listId:number,offset:number){
   return {items,nextOffset:v.nextOffset===null?null:integer(v.nextOffset,offset+1,100000)};
 }
 
-export type RefractStatus={threshold:number|null;connected:boolean;username:string|null;enabled:boolean;pending:number;sent:number;skipped:number;retryAt:number;lastError:string|null};
+export type RefractStatus={threshold:number|null;connected:boolean;username:string|null;enabled:boolean;pending:number;sent:number;skipped:number;retryAt:number;lastError:string|null;lastSkippedError?:string};
 const refractErrors=new Set(['refract-auth','refract-scope','refract-rate','refract-network','refract-request','refract-response','refract-rejected','refract-conflict','refract-unmatched','refract-identity','refract-anime-mapping','refract-catalogue','refract-queue-full','refract-clock','refract-protected','unsupported']);
 export function refractState(v:unknown):RefractStatus{
   const row=obj(v),connected=bool(row.connected),enabled=bool(row.enabled);
@@ -703,7 +703,9 @@ export function refractState(v:unknown):RefractStatus{
   if(connected!==(username!==null)||(!connected&&(enabled||pending||sent||skipped||retryAt||lastError))||(lastError!==null&&!refractErrors.has(lastError)))return fail();
   const threshold=row.threshold==null?null:integer(row.threshold,50,90);
   if(threshold!==null&&![50,70,80,90].includes(threshold))return fail();
-  return {threshold,connected,username,enabled,pending,sent,skipped,retryAt,lastError};
+  const lastSkippedError=row.lastSkippedError==null?undefined:str(row.lastSkippedError,64);
+  if(lastSkippedError!==undefined&&(!connected||skipped===0||!refractErrors.has(lastSkippedError)))return fail();
+  return {threshold,connected,username,enabled,pending,sent,skipped,retryAt,lastError,...(lastSkippedError===undefined?{}:{lastSkippedError})};
 }
 export async function refractStatus(profileId:number){return refractState(await scoped(profileId,{kind:'refract-status'}));}
 export type RefractServerStatus=RefractStatus&{bindingId:string|null};

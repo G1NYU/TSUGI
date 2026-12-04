@@ -81,12 +81,13 @@ export function RefractSettings({profileId,busy,run}:CommonProps){
         onChange={event=>{const value=event.target.value;void perform(()=>setRefractThreshold(profileId,value?Number(value):null));}}>
         <option value=""><Trans>Playback completion</Trans></option>{[50,70,80,90].map(n=><option key={n} value={n}>{n}%</option>)}</select></label>
       <p><Trans>Early logging keeps your local resume position.</Trans></p>
-      <p className="tsugi-settings-note"><Trans>Anime tracking uses exact public AniZip mappings and Refract's episode numbering. Your Refract key is never shared with AniZip. If an episode is skipped, check the last error below; your local Watch history is preserved.</Trans></p>
+      <p className="tsugi-settings-note"><Trans>Anime tracking uses exact public AniZip mappings and Refract's episode numbering. Your Refract key is never shared with AniZip. If a watch is skipped, its latest recorded reason appears below; your local Watch history is preserved.</Trans></p>
       <p><Trans>Completed movies and individual episodes are queued with their original time. Completing one episode does not mark the entire series as watched. While TSUGI is open, queued watches for the active Watch profile sync automatically and retry after temporary failures. Older local history is not uploaded automatically; episode rewatches are not appended. Avoid enabling another tracker that sends the same watches.</Trans></p>
       <div className="flex flex-wrap gap-4" aria-live="polite">
         <span><Trans>Pending:</Trans> {status.pending}</span><span><Trans>Sent:</Trans> {status.sent}</span><span><Trans>Skipped:</Trans> {status.skipped}</span>
       </div>
-      {status.lastError&&<p role="alert">{feedback(status.lastError)}</p>}
+      {status.lastError&&status.lastError!==status.lastSkippedError&&<p role="alert">{feedback(status.lastError)}</p>}
+      {status.skipped>0&&<p data-ui="refract-last-skipped" role={status.lastSkippedError===status.lastError?'alert':undefined}><strong><Trans>Last skipped watch:</Trans></strong>{' '}{status.lastSkippedError?feedback(status.lastSkippedError):<Trans>The reason for earlier skips was not retained.</Trans>}</p>}
       {status.retryAt>0&&<p><Trans>Retry time:</Trans> {new Date(status.retryAt).toLocaleString()}</p>}
       <div className="flex flex-wrap gap-2">
         <button type="button" className="tsugi-read-action" disabled={busy||!status.enabled||!status.pending} onClick={()=>void perform(()=>refractSync(profileId))}><Trans>Sync next watch</Trans></button>
