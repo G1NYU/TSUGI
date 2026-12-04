@@ -6,8 +6,8 @@ import type { QueueMode } from '@/lib/music/queue';
 import type React from 'react';
 import { CardContextMenu } from '@/components/media/card-context-menu';
 
-export function QueueTrackMenu({onQueue,disabled=false}:{onQueue:(mode:QueueMode)=>void;disabled?:boolean}){
-  return <DropdownMenu align="end" trigger={<button type="button" className="tsugi-icon-action shrink-0" disabled={disabled} title={t`Queue actions`} aria-label={t`Queue actions`}><BrushList aria-hidden/></button>}>
+export function QueueTrackMenu({onQueue,disabled=false,className=''}:{onQueue:(mode:QueueMode)=>void;disabled?:boolean;className?:string}){
+  return <DropdownMenu align="end" trigger={<button type="button" className={'tsugi-icon-action shrink-0 '+className} disabled={disabled} title={t`Queue actions`} aria-label={t`Queue actions`}><BrushList aria-hidden/></button>}>
     <DropdownMenuItem onSelect={()=>onQueue('next')}><BrushNext aria-hidden/><Trans>Play next</Trans></DropdownMenuItem>
     <DropdownMenuItem onSelect={()=>onQueue('append')}><BrushList aria-hidden/><Trans>Add to queue</Trans></DropdownMenuItem>
   </DropdownMenu>;

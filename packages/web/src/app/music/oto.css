@@ -1259,3 +1259,49 @@
 @media (prefers-reduced-motion:reduce) {
   :root[data-host='desktop'] .tsugi-oto :is(.oto-catalog-filters,.oto-library-tabs,.tsugi-hub-source-filters) > button {transition:none;}
 }
+
+/* P3 — A library table reserves each action column once for the whole list.
+ * Optional Spotify/remove actions must not shift the Time or Album column.
+ * Use actual available content width, not the outer window or dock width. */
+:root[data-host='desktop'] .tsugi-oto .oto-library-track-table {
+  container:oto-library-tracks / inline-size;
+  --oto-library-spotify:0px;--oto-library-queue:0px;--oto-library-remove:0px;
+}
+:root[data-host='desktop'] .tsugi-oto .oto-library-track-table:has(.tsugi-collection-row > .oto-library-spotify){--oto-library-spotify:36px}
+:root[data-host='desktop'] .tsugi-oto .oto-library-track-table:has(.tsugi-collection-row > .oto-library-queue){--oto-library-queue:36px}
+:root[data-host='desktop'] .tsugi-oto .oto-library-track-table:has(.tsugi-collection-row > .oto-library-remove){--oto-library-remove:36px}
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .oto-library-track-table .tsugi-collection-row {
+  display:grid;grid-template-columns:minmax(0,1fr) var(--oto-library-spotify) var(--oto-library-queue) var(--oto-library-remove);
+  align-items:center;gap:0;padding:0 4px 0 0;
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .oto-library-track-table .tsugi-collection-row .tsugi-collection-play,
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .oto-library-track-table .tsugi-collection-columns.tsugi-hub-columns {
+  display:grid;grid-template-columns:26px minmax(0,1.7fr) minmax(0,1fr) minmax(65px,.6fr) 52px 20px;
+  align-items:center;gap:12px;padding:8px 14px;text-align:start;min-width:0;
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .oto-library-track-table .tsugi-collection-play {grid-column:1;grid-row:1;min-height:64px;width:100%}
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .oto-library-track-table .tsugi-collection-columns.tsugi-hub-columns {
+  padding-inline-end:calc(18px + var(--oto-library-spotify) + var(--oto-library-queue) + var(--oto-library-remove));
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .oto-library-track-table .tsugi-collection-columns > span {display:block;grid-column:auto;text-align:start;min-width:0}
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .oto-library-track-table .tsugi-collection-columns > :nth-child(5) {text-align:end}
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .oto-library-track-table :is(.tsugi-collection-album,.tsugi-hub-source,.tsugi-hub-track-number,.tsugi-collection-play-icon){display:block;min-width:0}
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .oto-library-track-table .tsugi-hub-track-number {display:grid}
+:root[data-host='desktop'] .tsugi-oto .oto-library-track-table .tsugi-collection-row > .tsugi-icon-action {width:36px;height:40px;min-width:0;min-height:0;padding:0;grid-row:1;align-self:center;justify-self:center}
+:root[data-host='desktop'] .tsugi-oto .oto-library-track-table .oto-library-spotify{grid-column:2}
+:root[data-host='desktop'] .tsugi-oto .oto-library-track-table .oto-library-queue{grid-column:3}
+:root[data-host='desktop'] .tsugi-oto .oto-library-track-table .oto-library-remove{grid-column:4}
+@container oto-library-tracks (max-width:820px) {
+  :root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .oto-library-track-table :is(.tsugi-collection-columns.tsugi-hub-columns,.tsugi-collection-row .tsugi-collection-play){grid-template-columns:24px minmax(0,1fr) minmax(65px,.6fr) 48px 20px;gap:8px}
+  :root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .oto-library-track-table :is(.tsugi-collection-album,.tsugi-collection-columns > :nth-child(3)){display:none}
+}
+@container oto-library-tracks (max-width:620px) {
+  :root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .oto-library-track-table :is(.tsugi-collection-columns.tsugi-hub-columns,.tsugi-collection-row .tsugi-collection-play){grid-template-columns:minmax(0,1fr) 44px}
+  :root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .oto-library-track-table :is(.tsugi-hub-track-number,.tsugi-hub-source,.tsugi-collection-play-icon,.tsugi-collection-columns > :is(:nth-child(1),:nth-child(4),:nth-child(6))){display:none}
+}
+@container oto-library-tracks (max-width:440px) {
+  :root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .oto-library-track-table .tsugi-collection-columns.tsugi-hub-columns{display:none}
+  :root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .oto-library-track-table .tsugi-collection-row .tsugi-collection-play{grid-column:1/-1;padding-inline:8px}
+  :root[data-host='desktop'] .tsugi-oto .oto-library-track-table .tsugi-collection-row > .tsugi-icon-action{grid-row:2}
+  :root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .oto-library-track-table .tsugi-collection-row{--oto-track-rule-start:56px}
+}

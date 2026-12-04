@@ -606,6 +606,27 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     await spotifyLibrary.getByText('Playlist imported. Skipped 1 unsupported entries.',{exact:false}).waitFor();
     assert.deepEqual(await spotifyLibrary.locator('.tsugi-collection-row .tsugi-collection-title strong').allTextContents(),['CORS audio fixture','Direct audio fixture']);
     assert.equal(await spotifyLibrary.getByRole('link',{name:'Open original track on Spotify'}).count(),1);
+    // Mixed imports deliberately have different optional action sets. Keep
+    // Time and queue columns aligned; no invisible focusable placeholders.
+    const mixedTable=spotifyLibrary.locator('.oto-library-track-table');
+    const originalViewport=page.viewportSize();
+    for(const width of [1440,900,440]){
+      await page.setViewportSize({width,height:900});
+      const geometry=await mixedTable.evaluate(table=>{
+        const bounds=element=>element?.getBoundingClientRect().toJSON();
+        const header=table.querySelector('.tsugi-collection-columns');
+        const rows=[...table.querySelectorAll('.tsugi-collection-row')].map(row=>({
+          row:bounds(row),play:bounds(row.querySelector('.tsugi-collection-play')),time:bounds(row.querySelector('.tsugi-track-duration')),queue:bounds(row.querySelector('.oto-library-queue')),spotify:bounds(row.querySelector('.oto-library-spotify')),remove:bounds(row.querySelector('.oto-library-remove')),overflow:row.scrollWidth>row.clientWidth+1
+        }));
+        return {width:table.clientWidth,header:getComputedStyle(header).display==='none'?null:bounds(header.children[4]),rows,overflow:table.scrollWidth>table.clientWidth+1};
+      });
+      const [a,b]=geometry.rows;
+      assert.ok(geometry.rows.length===2&&!geometry.overflow&&!a.overflow&&!b.overflow&&a.spotify&&!b.spotify&&Math.abs(a.time.right-b.time.right)<=1&&a.queue&&b.queue&&Math.abs(a.queue.left-b.queue.left)<=1,'mixed Library action slots align duration and queue: '+JSON.stringify(geometry));
+      if(geometry.header)assert.ok(Math.abs(geometry.header.right-a.time.right)<=1,'Library Time heading aligns with durations: '+JSON.stringify(geometry));
+      if(geometry.width<=440)assert.ok(!geometry.header&&a.queue.top>=a.play.bottom-1&&b.queue.top>=b.play.bottom-1,'compact Library gives the title a full row, tools below: '+JSON.stringify(geometry));
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-library-mixed-'+width+'.png'),animations:'disabled'});
+    }
+    if(originalViewport)await page.setViewportSize(originalViewport);
     const previousTransferRequest=await audio.getAttribute('data-audio-request');
     await spotifyLibrary.getByRole('button',{name:'Play all',exact:true}).click();
     await page.waitForFunction(previous=>{
