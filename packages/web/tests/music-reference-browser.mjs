@@ -52,7 +52,7 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
       put('tsugi-onboarding-complete-v1',true);
       put('tsugi-matrix-mode-v1','off');
       // Explicitly compare the stationary reference state, independent of the
-      // default-on, separately tested measured seek waveform.
+      // default-on, separately tested measured pixel seek motion.
       put('tsugi-player-visuals-v1',{seekMotion:false,mascot:'off'});
       put('tsugi-desktop-player-stage-v1',{id:'default',imported:null});
       put('tsugi-player-header-visible-v1',true);
@@ -348,9 +348,10 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
           const gap=parseFloat(getComputedStyle(sleeve).rowGap);
           const slot=node.querySelector('.oto-lyrics-sleeve > .oto-reference-art').getBoundingClientRect();
           const available=Math.min(height,720)-controls.height-title.height-gap*2;
-          return {expected:Math.min(column,innerWidth*.33,available,520),slotHeight:slot.height,available,controlsAbove:controls.bottom<=art.top+1,centerDelta:Math.abs(art.x+art.width/2-title.x-title.width/2),titleBelow:title.y>=art.bottom};
+          return {expected:Math.min(slot.width,slot.height),slotHeight:slot.height,available,slotWidth:slot.width,expectedSlotWidth:Math.min(column,innerWidth*.33,520),controlsAbove:controls.bottom<=art.top+1,centerDelta:Math.abs(art.x+art.width/2-title.x-title.width/2),titleBelow:title.y>=art.bottom};
         });
         closeTo(focus.slotHeight,focus.available,2,'Lyrics sleeve reserves actual controls and metadata height');
+        closeTo(focus.slotWidth,focus.expectedSlotWidth,2,'Lyrics reference sleeve slot width');
         closeTo(actual.art.width,focus.expected,2,'Lyrics reference sleeve width');
         assert.ok(focus.controlsAbove,'lyrics controls occupy a separate rail above artwork');
         assert.ok(Math.abs(actual.art.width-actual.art.height)<1&&focus.centerDelta<=2&&focus.titleBelow,'square sleeve with centered metadata underneath');

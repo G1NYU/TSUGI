@@ -10,8 +10,8 @@ type Props = {
   onSeek(seconds: number): void;
 };
 
-// A continuous native range with a segmented pixel ruler and an optional
-// measured-energy stroke. Native focus, keyboard and hit area stay intact.
+// A continuous native range with a segmented pixel ruler. Measured audio
+// modulates the played pixels only. Native focus, keyboard and hit area stay intact.
 export function DotSeeker({ position, duration, paused, palette, onSeek, reactive = false }: Props) {
   const available = Number.isFinite(duration) && duration > 0;
   const max = available ? duration : 1;
@@ -23,7 +23,6 @@ export function DotSeeker({ position, duration, paused, palette, onSeek, reactiv
       <span aria-hidden className="tsugi-dot-track tsugi-dot-played"
         style={{color:palette.accent, width: `${progress}%`}}
         data-playing={!paused && available ? 'true' : 'false'}>
-        {reactive && <svg className="tsugi-seek-wave" aria-hidden="true" viewBox="0 0 1000 12" preserveAspectRatio="none"><path data-ui="seek-wave" d="M0 6 L1000 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" /></svg>}
       </span>
       <input type="range" min={0} max={max} step={0.1} value={value}
         disabled={!available} onChange={(event) => onSeek(Number(event.target.value))}

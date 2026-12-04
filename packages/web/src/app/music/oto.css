@@ -701,22 +701,14 @@
 }
 .tsugi-dock-cover .tsugi-listening-spirit { width:42px; right:12px; bottom:12px; }
 .tsugi-listening-dock .oto-timeline > span:last-child { text-align:end; }
-/* Keep a thin continuous native seek line and thumb. The optional wave is a
-   separate decorative stroke driven only by measured playback energy. */
+/* Keep the accessible native range and thumb; segmented ink is defined
+   by the shared player ruler below. */
 :is(.oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-motion] .tsugi-dot-track { height:2px; top:50%; transform:translateY(-50%); border-radius:4px; background:currentColor; mask:none; -webkit-mask:none; }
 :is(.oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-motion] .tsugi-dot-input { opacity:1; appearance:none; background:transparent; }
 :is(.oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-motion] .tsugi-dot-input::-webkit-slider-runnable-track { height:4px; background:transparent; }
 :is(.oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-motion] .tsugi-dot-input::-webkit-slider-thumb { appearance:none; width:12px; height:12px; margin-top:-4px; border:0; border-radius:50%; background:var(--tsugi-ink); }
 :is(.oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-motion] .tsugi-dot-input::-moz-range-track { height:4px; background:transparent; }
 :is(.oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-motion] .tsugi-dot-input::-moz-range-thumb { width:12px; height:12px; border:0; border-radius:50%; background:var(--tsugi-ink); }
-:is(.oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-motion='on'] .tsugi-dot-played {
-  height:12px; background:none; top:50%; transform:translateY(-50%);
-}
-.tsugi-seek-wave { display:block; width:100%; height:12px; overflow:visible; pointer-events:none; }
-@media(prefers-reduced-motion:reduce) {
-  :is(.oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-motion='on'] .tsugi-dot-played { height:2px; background:currentColor; }
-  .tsugi-seek-wave { display:none; }
-}
 
 /* Collection details are browsing content, not a player modal. Keep the
    shared rail and sole playback session available throughout the visit. */
@@ -1009,12 +1001,6 @@
 
 /* The shared workspace strip is defined once in styles.css. Keep the artwork
    projection and slider refinements local to Music. */
-:root[data-host='desktop'] .tsugi-oto .oto-mini-player .tsugi-dot-seeker[data-seek-motion='on'] .tsugi-dot-played {
-  height:12px; top:50%; transform:translateY(-50%); background:none;
-}
-@media(prefers-reduced-motion:reduce) {
-  :root[data-host='desktop'] .tsugi-oto .oto-mini-player .tsugi-dot-seeker[data-seek-motion='on'] .tsugi-dot-played { height:2px; background:currentColor; }
-}
 :root[data-host='desktop'] :is(.oto-player,.oto-workspace-player-settings) .tsugi-settings-sheet {
   margin-block-start:var(--tsugi-window-strip,36px);
   height:calc(100% - var(--tsugi-window-strip,36px)); padding-block-start:20px;

@@ -3,7 +3,7 @@ import { InkCat } from '@/components/ink-cat';
 import { paintInkCat } from '@/lib/ink-cat-motion';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { nativeMotionLevel, pcmMotionLevel, seekWavePath, prepareMascot, readMascot, readPlayerVisuals, savePlayerVisuals,
+import { nativeMotionLevel, pcmMotionLevel, prepareMascot, readMascot, readPlayerVisuals, savePlayerVisuals,
   writeMascot, type MascotRecord, type NativeMotionSample, type PlayerVisuals } from '@/lib/music/player-visuals';
 
 type MascotUrls = {image:string;poster:string};
@@ -39,14 +39,10 @@ export function usePlayerMotion(ref: React.RefObject<HTMLElement|null>, enabled:
     if (!root) return;
     const samples = analyser ? new Uint8Array(analyser.fftSize) : null;
     let frame = 0, last = -Infinity;
-    const paint = (level: number, phase = 0) => {
+    const paint = (level: number) => {
       const moving = level > .012;
       root.style.setProperty('--tsugi-audio-energy',moving ? level.toFixed(4) : '0');
       root.dataset.audioMotion = moving ? 'reactive' : 'still';
-      for (const path of root.querySelectorAll<SVGPathElement>('[data-ui="seek-wave"]')) {
-        const width = path.ownerSVGElement?.getBoundingClientRect().width ?? 0;
-        path.setAttribute('d', seekWavePath(width, moving ? level : 0, phase));
-      }
       for (const cat of root.querySelectorAll<SVGSVGElement>('svg.tsugi-ink-cat')) {
         paintInkCat(cat, moving ? level : 0, performance.now());
       }
@@ -66,7 +62,7 @@ export function usePlayerMotion(ref: React.RefObject<HTMLElement|null>, enabled:
             level = pcmMotionLevel(samples);
           } else if (nativeMeter) level = nativeMotionLevel(nativeMeter.current,performance.now());
         }
-        paint(level, now / 220);
+        paint(level);
         last = now;
       }
       frame = requestAnimationFrame(tick);

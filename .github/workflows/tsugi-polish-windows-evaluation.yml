@@ -69,7 +69,460 @@ jobs:
           # native launcher/installer sources, and bundled notices must match.
           $allowed = @(
             '^\.github/workflows/tsugi-(direct-music-evaluation|music-library-evaluation|native-music-evaluation|provider-player-evaluation|refract-evaluation|resident-music-evaluation|s27-playback-evaluation|unified-windows|polish-windows-evaluation)\.yml$',
-            '^(HANDOFF|PROGRESS|ROADMAP|POLISH-HANDOFF|S27-HANDOFF)\.md$',
+            '^\.github/tsugi-approved-polish-installer\.json
+            '^docs/(refract|youtube-performance|youtube-playback)\.md$',
+            '^packages/desktop/app/examples/provider_player_evaluation\.(rs|md)$',
+            '^packages/desktop/core/Cargo\.toml$',
+            '^packages/desktop/core/src/(music_(audio|direct|native_evaluation|resident|resident_pipe_evaluation|resolver)|bridge|player|youtube)\.rs$',
+            '^packages/desktop/core/src/stremio/(registry|items|registry/(refract|profiles|simkl_delivery))\.rs$',
+            '^packages/desktop/scripts/(evaluate-music-cold-start\.py|evaluate-resident-music(-pipe)?\.py|prepare-s27-playback\.ps1|resident-music-worker\.py|resident-runtime-win-x64\.txt|stage-resident-music-runtime\.py)$',
+            '^packages/web/(src/[^\r\n]+|tests/[^\r\n]+|licenses-plugin\.ts)$'
+          )
+          $paths = @(git diff --name-only --no-renames $base HEAD)
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to compare exact source revisions.' }
+          foreach ($path in $paths) {
+            if (-not ($allowed | Where-Object { $path -cmatch $_ })) { throw "Pinned base invalidated by changed input: $path" }
+          }
+          # Only feature declarations were added to core Cargo.toml. The
+          # actual dependency declarations must be byte-identical.
+          $previous = (git show "${base}:packages/desktop/core/Cargo.toml") -join "`n"
+          $current = (Get-Content -LiteralPath packages/desktop/core/Cargo.toml) -join "`n"
+          $dependencySection = '(?s)\[dependencies\].*$'
+          $priorDependencies = [regex]::Match($previous,$dependencySection).Value
+          $newDependencies = [regex]::Match($current,$dependencySection).Value
+          if (-not $priorDependencies -or $priorDependencies -cne $newDependencies) { throw 'Pinned base invalidated by changed native dependencies.' }
+          Write-Host "PASS: reviewed compatibility scope ($($paths.Count) changed paths); all other package inputs retained."
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Fetch pinned libmpv for x64
+        run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Native core regression tests
+        working-directory: packages/desktop
+        run: cargo test --locked -p aiostreams-desktop-core --lib
+      - name: Build standard Windows desktop application
+        working-directory: packages/desktop
+        run: cargo build --locked --release
+      - name: Retrieve exact previously verified portable base
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: '15631193337'
+          run-id: '46920300823'
+          github-token: ${{ github.token }}
+          path: base-package
+      - uses: actions/download-artifact@v5
+        with:
+          name: polish-evaluation-web
+          path: web-stage
+      - name: Assemble isolated evaluation copy
+        run: |
+          $base = (Resolve-Path 'base-package/Tsugi-windows-x64-test.zip').Path
+          if ((Get-FileHash -LiteralPath $base -Algorithm SHA256).Hash -cne 'E9C2012BCD1096D8ED7DA41798E39144217512B44AE6E49EAFD6B162DFE763DA') { throw 'Portable base checksum mismatch.' }
+          $stage = Join-Path $PWD 'stage'
+          if (Test-Path -LiteralPath $stage) { throw 'Unexpected existing stage.' }
+          [IO.Compression.ZipFile]::ExtractToDirectory($base, $stage)
+          $identity = Get-Content -LiteralPath 'stage/BUILD-INFO.json' -Raw | ConvertFrom-Json
+          if ($identity.commit -cne 'ba5cc360cc138f5cebe25ec3ec555242dca03589' -or $identity.run_id -cne '46920300823' -or $identity.ref -cne 'refs/heads/feature/tsugi-read-runtime' -or $identity.architecture -cne 'windows-x64' -or $identity.package_format -ne 1) { throw 'Unexpected portable base identity.' }
+          if (-not (Test-Path -LiteralPath 'stage/.portable' -PathType Leaf) -or (Test-Path -LiteralPath 'stage/data') -or (Test-Path -LiteralPath 'stage/current/resident-music-runtime') -or (Test-Path -LiteralPath 'stage/current/read-tools')) { throw 'Base is not a clean portable.' }
+          Copy-Item -LiteralPath 'packages/desktop/target/release/aiostreams-desktop.exe' -Destination 'stage/current/Tsugi.exe' -Force
+          if ((Get-FileHash -LiteralPath 'stage/current/Tsugi.exe').Hash -cne (Get-FileHash -LiteralPath 'packages/desktop/target/release/aiostreams-desktop.exe').Hash) { throw 'Executable copy mismatch.' }
+          Remove-Item -LiteralPath 'stage/current/web' -Recurse -Force
+          Copy-Item -LiteralPath 'web-stage' -Destination 'stage/current/web' -Recurse -Force
+          if (-not (Test-Path -LiteralPath 'stage/current/web/index.html' -PathType Leaf)) { throw 'New web entry missing.' }
+          $web = (Resolve-Path 'web-stage').Path
+          $files = @(Get-ChildItem -LiteralPath $web -File -Recurse -Force)
+          if ($files.Count -ne @(Get-ChildItem -LiteralPath 'stage/current/web' -File -Recurse -Force).Count) { throw 'New web inventory mismatch.' }
+          foreach ($file in $files) {
+            $relative = [IO.Path]::GetRelativePath($web, $file.FullName)
+            if ((Get-FileHash -LiteralPath (Join-Path 'stage/current/web' $relative)).Hash -cne (Get-FileHash -LiteralPath $file.FullName).Hash) { throw "Web copy mismatch: $relative" }
+          }
+          # Preserve the exact pinned tool files, sources and notices.
+          # No experimental resident runtime is installed in this evaluation.
+          $build = [ordered]@{
+            repository = $env:GITHUB_REPOSITORY
+            commit = $env:GITHUB_SHA
+            run_id = $env:GITHUB_RUN_ID
+            run_attempt = $env:GITHUB_RUN_ATTEMPT
+            ref = $env:GITHUB_REF
+            package_format = 1
+            architecture = 'windows-x64'
+            evaluation = 'polish-refract'
+            base_commit = 'ba5cc360cc138f5cebe25ec3ec555242dca03589'
+            base_run_id = '46920300823'
+            base_artifact_id = '15631193337'
+          }
+          if ((git rev-parse HEAD).Trim() -cne $build.commit) { throw 'Source identity mismatch.' }
+          $build | ConvertTo-Json | Set-Content -LiteralPath 'stage/BUILD-INFO.json' -Encoding utf8
+      - name: Verify assembled launcher artwork against the validated checkout
+        run: |
+          foreach ($name in @('launch-purple.jpg','world-hero.webp','world-video.webp','world-music.webp','world-read.webp','world-vault.webp')) {
+            $source = Join-Path 'packages/web/public/design/launch' $name
+            $staged = Join-Path 'stage/current/web/design/launch' $name
+            if (-not (Test-Path -LiteralPath $source -PathType Leaf) -or -not (Test-Path -LiteralPath $staged -PathType Leaf)) { throw "Missing launcher artwork: $name" }
+            if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -cne (Get-FileHash -LiteralPath $staged -Algorithm SHA256).Hash) { throw "Staged launcher artwork mismatch: $name" }
+          }
+          Write-Host 'PASS: all six launcher assets match the validated source checkout.'
+      - name: Verify assembled managed Vault engine and corresponding source
+        run: |
+          $root = (Resolve-Path stage).Path
+          $exe = Join-Path $root 'current/Tsugi.exe'
+          $tools = Join-Path $root 'current/vault-tools'
+          $probe = Start-Process -FilePath $exe -ArgumentList '--check-vault-engine' -Wait -PassThru
+          if ($probe.ExitCode -ne 0) { throw 'Packaged Tsugi cannot verify its managed Vault engine' }
+          $source = Join-Path $tools 'source/aria2-next-3.1.2-source.tar.gz'
+          $expected = ((Get-Content (Join-Path $tools 'source/SOURCE.sha256') -Raw).Trim() -split '\s+')[0]
+          if ($expected.Length -ne 64 -or (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'Corresponding source archive checksum mismatch' }
+          foreach ($file in @('SOURCE.txt','source/COPYING','source/AUTHORS')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $tools $file) -PathType Leaf)) { throw "Missing engine notice: $file" }
+          }
+      - name: Verify assembled FFmpeg tools
+        run: |
+          $exe = (Resolve-Path stage/current/Tsugi.exe).Path
+          $probe = Start-Process -FilePath $exe -ArgumentList '--check-media-tools' -Wait -PassThru
+          if ($probe.ExitCode -ne 0) { throw 'Packaged Tsugi cannot verify FFmpeg tools' }
+          $tools = (Resolve-Path stage/current/media-tools).Path
+          foreach ($line in Get-Content (Join-Path $tools 'SHA256SUMS')) {
+            $hash,$name = $line -split '  ',2
+            if ($name -notin @('ffmpeg.exe','ffprobe.exe','source/ffmpeg-8.1.2-source.tar.gz')) { throw 'Unexpected media checksum path' }
+            if ((Get-FileHash -LiteralPath (Join-Path $tools $name) -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash) { throw 'Media package checksum mismatch' }
+          }
+      - name: Verify assembled unpackaged music tools and companion files
+        run: ./packages/desktop/scripts/verify-music-tools.ps1 -Directory stage/current/music-tools
+      - name: Verify clean first-launch reading state
+        run: |
+          $exe = (Resolve-Path stage/current/Tsugi.exe).Path
+          $probe = Start-Process -FilePath $exe -ArgumentList '--check-reading-setup' -Wait -PassThru
+          if ($probe.ExitCode -ne 2) { throw "Expected unprepared reading state, exit $($probe.ExitCode)" }
+          if (Test-Path -LiteralPath 'stage/data') {
+            # Native probes may create a local data directory; it belongs only
+            # to this fresh CI stage, never to the downloadable evaluation.
+            Remove-Item -LiteralPath 'stage/data' -Recurse -Force
+          }
+      - name: Assemble isolated evaluation ZIP
+        run: |
+          @'
+          TSUGI WINDOWS X64 - POLISH / REFRACT EVALUATION ONLY
+
+          Extract the entire archive into a NEW writable folder.
+          Keep the .portable marker. Do not copy data from your stable install.
+          Close any other running Tsugi copy, then launch current/Tsugi.exe.
+          No extra S27 preparation or experimental runtime is required.
+          This uses the standard native playback build, with the cumulative
+          web redesign and the new Refract anime tracking implementation.
+
+          REFRACT TRACKING ACCEPTANCE
+          Connect your own Refract personal key from the active Watch profile.
+          Enable completed-watch tracking; choose a percentage threshold or
+          playback completion. Play an anime episode from Anime Hub or direct
+          Watch. Verify the exact title and episode in your Refract history.
+          Repeat with a split-cour title and an anime film. For AIOStreams,
+          explicitly link the server account to the same local Watch profile.
+          Avoid duplicate server-side tracking. Check Pending, Sent and Skipped
+          counters and any error in Watch > Settings > Refract. Normal movie/TV
+          logging should remain unchanged. Never share keys or signed URLs.
+
+          MUSIC AND DESIGN
+          Inspect Discover, LISTEN, INK, Library, Search, collection views
+          and the Gallery/Junction/Nocturne/OFFCUT expanded player layouts.
+          Check artwork, controls, lyrics and visualizers with your actual
+          connected music source. Provider access and audio startup latency
+          remain physical-device acceptance items. Check Reader, Vault,
+          onboarding and compact layouts. The Read runtime is fetched and
+          verified by the app when first requested.
+
+          This is an evaluation candidate, NOT a stable release or installer.
+          Automated compilation and test gates run before artifact upload;
+          cumulative browser and live provider acceptance remain separate.
+          The retained tools are from the verified base portable, while the
+          executable and entire standalone web directory are rebuilt.
+          See BUILD-INFO.json for the exact revision and provenance.
+          '@ | Set-Content -LiteralPath 'stage/README-TEST.txt' -Encoding utf8
+          $zip = [IO.Path]::GetFullPath('Tsugi-Polish-Windows-x64-evaluation.zip')
+          [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path 'stage').Path, $zip, [IO.Compression.CompressionLevel]::Optimal, $false)
+          $archive = [IO.Compression.ZipFile]::OpenRead($zip)
+          try {
+            $names = @($archive.Entries | ForEach-Object FullName)
+            foreach ($name in @('.portable','BUILD-INFO.json','README-TEST.txt','LICENSE','current/Tsugi.exe','current/web/index.html','current/music-tools/deno.exe','current/music-tools/yt-dlp.exe','current/read-launcher/TsugiReadLauncher.class','current/read-launcher/fetch-read-tools.ps1','current/vault-tools/aria2-next.exe','current/vault-tools/source/aria2-next-3.1.2-source.tar.gz','current/media-tools/ffmpeg.exe','current/media-tools/ffprobe.exe','current/media-tools/source/ffmpeg-8.1.2-source.tar.gz')) {
+              if (@($names | Where-Object { $_ -ceq $name }).Count -ne 1) { throw "Evaluation ZIP missing unique entry: $name" }
+            }
+            foreach ($font in @('amanojaku','interface-regular','interface-medium','interface-semibold','noto-jp','InterDisplay-Bold','InterDisplay-ExtraBold','InterDisplay-Medium','InterDisplay-Regular','InterDisplay-SemiBold')) {
+              if (-not ($names | Where-Object { $_ -match ("^current/web/.*" + [regex]::Escape($font) + "[.-].*\.(otf|woff2)$") })) { throw "Rebuilt font missing: $font" }
+            }
+            if ($names -like 'data/*' -or $names -like 'current/read-tools/*' -or $names -like 'current/resident-music-runtime/*') { throw 'Personal data or optional runtime must not be bundled.' }
+          } finally { $archive.Dispose() }
+          Write-Host "POLISH EVALUATION ZIP SHA256=$((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash)"
+      - uses: actions/upload-artifact@v7
+        id: upload-evaluation
+        with:
+          name: Tsugi-Polish-Windows-x64-evaluation
+          path: Tsugi-Polish-Windows-x64-evaluation.zip
+          if-no-files-found: error
+          retention-days: 7
+      - name: Download exact evaluation artifact
+        id: download-evaluation
+        uses: actions/download-artifact@v5
+        continue-on-error: true
+        with:
+          artifact-ids: ${{ steps.upload-evaluation.outputs.artifact-id }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+          path: roundtrip
+      - name: Allow artifact propagation before one retry
+        if: steps.download-evaluation.outcome == 'failure'
+        run: |
+          if (Test-Path -LiteralPath 'roundtrip') { Remove-Item -LiteralPath 'roundtrip' -Recurse -Force }
+          Start-Sleep -Seconds 30
+      - name: Retry exact evaluation artifact download
+        if: steps.download-evaluation.outcome == 'failure'
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: ${{ steps.upload-evaluation.outputs.artifact-id }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+          path: roundtrip
+      - name: Verify downloadable evaluation bytes
+        run: |
+          $original = (Get-FileHash -LiteralPath 'Tsugi-Polish-Windows-x64-evaluation.zip' -Algorithm SHA256).Hash
+          $downloaded = (Get-FileHash -LiteralPath 'roundtrip/Tsugi-Polish-Windows-x64-evaluation.zip' -Algorithm SHA256).Hash
+          if ($original -cne $downloaded) { throw 'Downloaded evaluation archive differs from the assembled ZIP.' }
+          $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path 'roundtrip/Tsugi-Polish-Windows-x64-evaluation.zip').Path)
+          try {
+            $entry = $archive.GetEntry('BUILD-INFO.json')
+            if (-not $entry) { throw 'Downloaded build identity missing.' }
+            $reader = [IO.StreamReader]::new($entry.Open())
+            try { $identity = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
+            if ($identity.repository -cne $env:GITHUB_REPOSITORY -or $identity.commit -cne $env:GITHUB_SHA -or $identity.run_id -cne $env:GITHUB_RUN_ID -or $identity.run_attempt -cne $env:GITHUB_RUN_ATTEMPT -or $identity.ref -cne $env:GITHUB_REF -or $identity.architecture -cne 'windows-x64' -or $identity.package_format -ne 1 -or $identity.evaluation -cne 'polish-refract' -or $identity.base_artifact_id -cne '15631193337') { throw 'Downloaded evaluation identity mismatch.' }
+          } finally { $archive.Dispose() }
+          Write-Host "PASS: exact Polish downloadable archive SHA256=$downloaded"
+,
+            '^(HANDOFF|PROGRESS|ROADMAP|POLISH-HANDOFF|S27-HANDOFF)\.md
+            '^docs/(refract|youtube-performance|youtube-playback)\.md$',
+            '^packages/desktop/app/examples/provider_player_evaluation\.(rs|md)$',
+            '^packages/desktop/core/Cargo\.toml$',
+            '^packages/desktop/core/src/(music_(audio|direct|native_evaluation|resident|resident_pipe_evaluation|resolver)|bridge|player|youtube)\.rs$',
+            '^packages/desktop/core/src/stremio/(registry|items|registry/(refract|profiles|simkl_delivery))\.rs$',
+            '^packages/desktop/scripts/(evaluate-music-cold-start\.py|evaluate-resident-music(-pipe)?\.py|prepare-s27-playback\.ps1|resident-music-worker\.py|resident-runtime-win-x64\.txt|stage-resident-music-runtime\.py)$',
+            '^packages/web/(src/[^\r\n]+|tests/[^\r\n]+|licenses-plugin\.ts)$'
+          )
+          $paths = @(git diff --name-only --no-renames $base HEAD)
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to compare exact source revisions.' }
+          foreach ($path in $paths) {
+            if (-not ($allowed | Where-Object { $path -cmatch $_ })) { throw "Pinned base invalidated by changed input: $path" }
+          }
+          # Only feature declarations were added to core Cargo.toml. The
+          # actual dependency declarations must be byte-identical.
+          $previous = (git show "${base}:packages/desktop/core/Cargo.toml") -join "`n"
+          $current = (Get-Content -LiteralPath packages/desktop/core/Cargo.toml) -join "`n"
+          $dependencySection = '(?s)\[dependencies\].*$'
+          $priorDependencies = [regex]::Match($previous,$dependencySection).Value
+          $newDependencies = [regex]::Match($current,$dependencySection).Value
+          if (-not $priorDependencies -or $priorDependencies -cne $newDependencies) { throw 'Pinned base invalidated by changed native dependencies.' }
+          Write-Host "PASS: reviewed compatibility scope ($($paths.Count) changed paths); all other package inputs retained."
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Fetch pinned libmpv for x64
+        run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Native core regression tests
+        working-directory: packages/desktop
+        run: cargo test --locked -p aiostreams-desktop-core --lib
+      - name: Build standard Windows desktop application
+        working-directory: packages/desktop
+        run: cargo build --locked --release
+      - name: Retrieve exact previously verified portable base
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: '15631193337'
+          run-id: '46920300823'
+          github-token: ${{ github.token }}
+          path: base-package
+      - uses: actions/download-artifact@v5
+        with:
+          name: polish-evaluation-web
+          path: web-stage
+      - name: Assemble isolated evaluation copy
+        run: |
+          $base = (Resolve-Path 'base-package/Tsugi-windows-x64-test.zip').Path
+          if ((Get-FileHash -LiteralPath $base -Algorithm SHA256).Hash -cne 'E9C2012BCD1096D8ED7DA41798E39144217512B44AE6E49EAFD6B162DFE763DA') { throw 'Portable base checksum mismatch.' }
+          $stage = Join-Path $PWD 'stage'
+          if (Test-Path -LiteralPath $stage) { throw 'Unexpected existing stage.' }
+          [IO.Compression.ZipFile]::ExtractToDirectory($base, $stage)
+          $identity = Get-Content -LiteralPath 'stage/BUILD-INFO.json' -Raw | ConvertFrom-Json
+          if ($identity.commit -cne 'ba5cc360cc138f5cebe25ec3ec555242dca03589' -or $identity.run_id -cne '46920300823' -or $identity.ref -cne 'refs/heads/feature/tsugi-read-runtime' -or $identity.architecture -cne 'windows-x64' -or $identity.package_format -ne 1) { throw 'Unexpected portable base identity.' }
+          if (-not (Test-Path -LiteralPath 'stage/.portable' -PathType Leaf) -or (Test-Path -LiteralPath 'stage/data') -or (Test-Path -LiteralPath 'stage/current/resident-music-runtime') -or (Test-Path -LiteralPath 'stage/current/read-tools')) { throw 'Base is not a clean portable.' }
+          Copy-Item -LiteralPath 'packages/desktop/target/release/aiostreams-desktop.exe' -Destination 'stage/current/Tsugi.exe' -Force
+          if ((Get-FileHash -LiteralPath 'stage/current/Tsugi.exe').Hash -cne (Get-FileHash -LiteralPath 'packages/desktop/target/release/aiostreams-desktop.exe').Hash) { throw 'Executable copy mismatch.' }
+          Remove-Item -LiteralPath 'stage/current/web' -Recurse -Force
+          Copy-Item -LiteralPath 'web-stage' -Destination 'stage/current/web' -Recurse -Force
+          if (-not (Test-Path -LiteralPath 'stage/current/web/index.html' -PathType Leaf)) { throw 'New web entry missing.' }
+          $web = (Resolve-Path 'web-stage').Path
+          $files = @(Get-ChildItem -LiteralPath $web -File -Recurse -Force)
+          if ($files.Count -ne @(Get-ChildItem -LiteralPath 'stage/current/web' -File -Recurse -Force).Count) { throw 'New web inventory mismatch.' }
+          foreach ($file in $files) {
+            $relative = [IO.Path]::GetRelativePath($web, $file.FullName)
+            if ((Get-FileHash -LiteralPath (Join-Path 'stage/current/web' $relative)).Hash -cne (Get-FileHash -LiteralPath $file.FullName).Hash) { throw "Web copy mismatch: $relative" }
+          }
+          # Preserve the exact pinned tool files, sources and notices.
+          # No experimental resident runtime is installed in this evaluation.
+          $build = [ordered]@{
+            repository = $env:GITHUB_REPOSITORY
+            commit = $env:GITHUB_SHA
+            run_id = $env:GITHUB_RUN_ID
+            run_attempt = $env:GITHUB_RUN_ATTEMPT
+            ref = $env:GITHUB_REF
+            package_format = 1
+            architecture = 'windows-x64'
+            evaluation = 'polish-refract'
+            base_commit = 'ba5cc360cc138f5cebe25ec3ec555242dca03589'
+            base_run_id = '46920300823'
+            base_artifact_id = '15631193337'
+          }
+          if ((git rev-parse HEAD).Trim() -cne $build.commit) { throw 'Source identity mismatch.' }
+          $build | ConvertTo-Json | Set-Content -LiteralPath 'stage/BUILD-INFO.json' -Encoding utf8
+      - name: Verify assembled launcher artwork against the validated checkout
+        run: |
+          foreach ($name in @('launch-purple.jpg','world-hero.webp','world-video.webp','world-music.webp','world-read.webp','world-vault.webp')) {
+            $source = Join-Path 'packages/web/public/design/launch' $name
+            $staged = Join-Path 'stage/current/web/design/launch' $name
+            if (-not (Test-Path -LiteralPath $source -PathType Leaf) -or -not (Test-Path -LiteralPath $staged -PathType Leaf)) { throw "Missing launcher artwork: $name" }
+            if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -cne (Get-FileHash -LiteralPath $staged -Algorithm SHA256).Hash) { throw "Staged launcher artwork mismatch: $name" }
+          }
+          Write-Host 'PASS: all six launcher assets match the validated source checkout.'
+      - name: Verify assembled managed Vault engine and corresponding source
+        run: |
+          $root = (Resolve-Path stage).Path
+          $exe = Join-Path $root 'current/Tsugi.exe'
+          $tools = Join-Path $root 'current/vault-tools'
+          $probe = Start-Process -FilePath $exe -ArgumentList '--check-vault-engine' -Wait -PassThru
+          if ($probe.ExitCode -ne 0) { throw 'Packaged Tsugi cannot verify its managed Vault engine' }
+          $source = Join-Path $tools 'source/aria2-next-3.1.2-source.tar.gz'
+          $expected = ((Get-Content (Join-Path $tools 'source/SOURCE.sha256') -Raw).Trim() -split '\s+')[0]
+          if ($expected.Length -ne 64 -or (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'Corresponding source archive checksum mismatch' }
+          foreach ($file in @('SOURCE.txt','source/COPYING','source/AUTHORS')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $tools $file) -PathType Leaf)) { throw "Missing engine notice: $file" }
+          }
+      - name: Verify assembled FFmpeg tools
+        run: |
+          $exe = (Resolve-Path stage/current/Tsugi.exe).Path
+          $probe = Start-Process -FilePath $exe -ArgumentList '--check-media-tools' -Wait -PassThru
+          if ($probe.ExitCode -ne 0) { throw 'Packaged Tsugi cannot verify FFmpeg tools' }
+          $tools = (Resolve-Path stage/current/media-tools).Path
+          foreach ($line in Get-Content (Join-Path $tools 'SHA256SUMS')) {
+            $hash,$name = $line -split '  ',2
+            if ($name -notin @('ffmpeg.exe','ffprobe.exe','source/ffmpeg-8.1.2-source.tar.gz')) { throw 'Unexpected media checksum path' }
+            if ((Get-FileHash -LiteralPath (Join-Path $tools $name) -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash) { throw 'Media package checksum mismatch' }
+          }
+      - name: Verify assembled unpackaged music tools and companion files
+        run: ./packages/desktop/scripts/verify-music-tools.ps1 -Directory stage/current/music-tools
+      - name: Verify clean first-launch reading state
+        run: |
+          $exe = (Resolve-Path stage/current/Tsugi.exe).Path
+          $probe = Start-Process -FilePath $exe -ArgumentList '--check-reading-setup' -Wait -PassThru
+          if ($probe.ExitCode -ne 2) { throw "Expected unprepared reading state, exit $($probe.ExitCode)" }
+          if (Test-Path -LiteralPath 'stage/data') {
+            # Native probes may create a local data directory; it belongs only
+            # to this fresh CI stage, never to the downloadable evaluation.
+            Remove-Item -LiteralPath 'stage/data' -Recurse -Force
+          }
+      - name: Assemble isolated evaluation ZIP
+        run: |
+          @'
+          TSUGI WINDOWS X64 - POLISH / REFRACT EVALUATION ONLY
+
+          Extract the entire archive into a NEW writable folder.
+          Keep the .portable marker. Do not copy data from your stable install.
+          Close any other running Tsugi copy, then launch current/Tsugi.exe.
+          No extra S27 preparation or experimental runtime is required.
+          This uses the standard native playback build, with the cumulative
+          web redesign and the new Refract anime tracking implementation.
+
+          REFRACT TRACKING ACCEPTANCE
+          Connect your own Refract personal key from the active Watch profile.
+          Enable completed-watch tracking; choose a percentage threshold or
+          playback completion. Play an anime episode from Anime Hub or direct
+          Watch. Verify the exact title and episode in your Refract history.
+          Repeat with a split-cour title and an anime film. For AIOStreams,
+          explicitly link the server account to the same local Watch profile.
+          Avoid duplicate server-side tracking. Check Pending, Sent and Skipped
+          counters and any error in Watch > Settings > Refract. Normal movie/TV
+          logging should remain unchanged. Never share keys or signed URLs.
+
+          MUSIC AND DESIGN
+          Inspect Discover, LISTEN, INK, Library, Search, collection views
+          and the Gallery/Junction/Nocturne/OFFCUT expanded player layouts.
+          Check artwork, controls, lyrics and visualizers with your actual
+          connected music source. Provider access and audio startup latency
+          remain physical-device acceptance items. Check Reader, Vault,
+          onboarding and compact layouts. The Read runtime is fetched and
+          verified by the app when first requested.
+
+          This is an evaluation candidate, NOT a stable release or installer.
+          Automated compilation and test gates run before artifact upload;
+          cumulative browser and live provider acceptance remain separate.
+          The retained tools are from the verified base portable, while the
+          executable and entire standalone web directory are rebuilt.
+          See BUILD-INFO.json for the exact revision and provenance.
+          '@ | Set-Content -LiteralPath 'stage/README-TEST.txt' -Encoding utf8
+          $zip = [IO.Path]::GetFullPath('Tsugi-Polish-Windows-x64-evaluation.zip')
+          [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path 'stage').Path, $zip, [IO.Compression.CompressionLevel]::Optimal, $false)
+          $archive = [IO.Compression.ZipFile]::OpenRead($zip)
+          try {
+            $names = @($archive.Entries | ForEach-Object FullName)
+            foreach ($name in @('.portable','BUILD-INFO.json','README-TEST.txt','LICENSE','current/Tsugi.exe','current/web/index.html','current/music-tools/deno.exe','current/music-tools/yt-dlp.exe','current/read-launcher/TsugiReadLauncher.class','current/read-launcher/fetch-read-tools.ps1','current/vault-tools/aria2-next.exe','current/vault-tools/source/aria2-next-3.1.2-source.tar.gz','current/media-tools/ffmpeg.exe','current/media-tools/ffprobe.exe','current/media-tools/source/ffmpeg-8.1.2-source.tar.gz')) {
+              if (@($names | Where-Object { $_ -ceq $name }).Count -ne 1) { throw "Evaluation ZIP missing unique entry: $name" }
+            }
+            foreach ($font in @('amanojaku','interface-regular','interface-medium','interface-semibold','noto-jp','InterDisplay-Bold','InterDisplay-ExtraBold','InterDisplay-Medium','InterDisplay-Regular','InterDisplay-SemiBold')) {
+              if (-not ($names | Where-Object { $_ -match ("^current/web/.*" + [regex]::Escape($font) + "[.-].*\.(otf|woff2)$") })) { throw "Rebuilt font missing: $font" }
+            }
+            if ($names -like 'data/*' -or $names -like 'current/read-tools/*' -or $names -like 'current/resident-music-runtime/*') { throw 'Personal data or optional runtime must not be bundled.' }
+          } finally { $archive.Dispose() }
+          Write-Host "POLISH EVALUATION ZIP SHA256=$((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash)"
+      - uses: actions/upload-artifact@v7
+        id: upload-evaluation
+        with:
+          name: Tsugi-Polish-Windows-x64-evaluation
+          path: Tsugi-Polish-Windows-x64-evaluation.zip
+          if-no-files-found: error
+          retention-days: 7
+      - name: Download exact evaluation artifact
+        id: download-evaluation
+        uses: actions/download-artifact@v5
+        continue-on-error: true
+        with:
+          artifact-ids: ${{ steps.upload-evaluation.outputs.artifact-id }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+          path: roundtrip
+      - name: Allow artifact propagation before one retry
+        if: steps.download-evaluation.outcome == 'failure'
+        run: |
+          if (Test-Path -LiteralPath 'roundtrip') { Remove-Item -LiteralPath 'roundtrip' -Recurse -Force }
+          Start-Sleep -Seconds 30
+      - name: Retry exact evaluation artifact download
+        if: steps.download-evaluation.outcome == 'failure'
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: ${{ steps.upload-evaluation.outputs.artifact-id }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+          path: roundtrip
+      - name: Verify downloadable evaluation bytes
+        run: |
+          $original = (Get-FileHash -LiteralPath 'Tsugi-Polish-Windows-x64-evaluation.zip' -Algorithm SHA256).Hash
+          $downloaded = (Get-FileHash -LiteralPath 'roundtrip/Tsugi-Polish-Windows-x64-evaluation.zip' -Algorithm SHA256).Hash
+          if ($original -cne $downloaded) { throw 'Downloaded evaluation archive differs from the assembled ZIP.' }
+          $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path 'roundtrip/Tsugi-Polish-Windows-x64-evaluation.zip').Path)
+          try {
+            $entry = $archive.GetEntry('BUILD-INFO.json')
+            if (-not $entry) { throw 'Downloaded build identity missing.' }
+            $reader = [IO.StreamReader]::new($entry.Open())
+            try { $identity = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
+            if ($identity.repository -cne $env:GITHUB_REPOSITORY -or $identity.commit -cne $env:GITHUB_SHA -or $identity.run_id -cne $env:GITHUB_RUN_ID -or $identity.run_attempt -cne $env:GITHUB_RUN_ATTEMPT -or $identity.ref -cne $env:GITHUB_REF -or $identity.architecture -cne 'windows-x64' -or $identity.package_format -ne 1 -or $identity.evaluation -cne 'polish-refract' -or $identity.base_artifact_id -cne '15631193337') { throw 'Downloaded evaluation identity mismatch.' }
+          } finally { $archive.Dispose() }
+          Write-Host "PASS: exact Polish downloadable archive SHA256=$downloaded"
+,
             '^docs/(refract|youtube-performance|youtube-playback)\.md$',
             '^packages/desktop/app/examples/provider_player_evaluation\.(rs|md)$',
             '^packages/desktop/core/Cargo\.toml$',

@@ -143,7 +143,7 @@
 .oto-transport[data-transport-spectrum='on'] > button {position:relative;z-index:1;}
 .oto-transport-matrix {position:absolute;inset-inline:0;bottom:0;display:block;width:100%;height:100%;pointer-events:none;z-index:0;opacity:.92;filter:drop-shadow(0 0 5px color-mix(in srgb,var(--tsugi-accent) 30%,transparent));}
 /* Native range retains its continuous value and keyboard semantics. Only the
-   ink is segmented. The optional measured wave remains a separate stroke. */
+   ink is segmented. Audio motion is confined to the played pixel rows. */
 :root :is(.tsugi-oto .oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-style='pixel'][data-seek-motion] .tsugi-dot-track {
   height:13px;top:50%;transform:translateY(-50%);border-radius:0;
   background-color:transparent;
@@ -154,7 +154,13 @@
   mask:none;-webkit-mask:none;opacity:.3;animation:none;
 }
 :root :is(.tsugi-oto .oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-style='pixel'][data-seek-motion] .tsugi-dot-played {opacity:1;}
-:root :is(.tsugi-oto .oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-style='pixel'] .tsugi-seek-wave {position:absolute;top:-3px;inset-inline-start:0;mask-image:repeating-linear-gradient(90deg,#000 0 3px,transparent 3px 6px);}
+:root :is(.tsugi-oto .oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-style='pixel'][data-seek-motion='on'] .tsugi-dot-played[data-playing='true'] {
+  --seek-energy:clamp(0,var(--tsugi-audio-energy,0),1);
+  background-position:0 calc(2px - var(--seek-energy) * 2px),0 5px,0 calc(8px + var(--seek-energy) * 2px);
+}
+@media(prefers-reduced-motion:reduce) {
+  :root :is(.tsugi-oto .oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-style='pixel'][data-seek-motion='on'] .tsugi-dot-played[data-playing='true'] {background-position:0 2px,0 5px,0 8px;}
+}
 :root :is(.tsugi-oto .oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-style='pixel'][data-seek-motion] .tsugi-dot-input {opacity:1;appearance:none;background:transparent;margin:0;}
 :root :is(.tsugi-oto .oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-style='pixel'][data-seek-motion] .tsugi-dot-input::-webkit-slider-runnable-track {height:6px;background:transparent;}
 :root :is(.tsugi-oto .oto-mini-player,.tsugi-listening-dock,.oto-player[data-stage]:not([data-stage='imported'])) .tsugi-dot-seeker[data-seek-style='pixel'][data-seek-motion] .tsugi-dot-input::-webkit-slider-thumb {appearance:none;width:5px;height:16px;margin-top:-5px;border:0;border-radius:0;background:var(--tsugi-ink);}
@@ -237,5 +243,4 @@
 }
 @media(prefers-reduced-motion:reduce) {
   .oto-transport-matrix {filter:none;}
-  .tsugi-dot-seeker[data-seek-style='pixel'] .tsugi-seek-wave {display:none;}
 }

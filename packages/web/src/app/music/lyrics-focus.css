@@ -10,16 +10,16 @@
   padding-inline:clamp(16px,4vw,64px);min-height:0;
 }
 :root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .oto-reference-composition[data-lyrics-focus='true'] .oto-lyrics-sleeve {
-  display:grid;grid-template-rows:auto minmax(0,1fr) auto;justify-items:center;align-items:center;gap:12px;min-width:0;min-height:0;height:min(100%,720px);width:100%;
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;justify-items:center;align-items:center;gap:12px;min-width:0;min-height:0;height:min(100%,720px);width:100%;
 }
 :root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .oto-reference-composition[data-lyrics-focus='true'] .oto-lyrics-sleeve > .oto-reference-art {
-  width:min(100%,33vw,520px);height:100%;min-height:0;max-width:none;margin:0;display:grid;place-items:center;container-type:size;
+  grid-column:1;grid-row:2;width:min(100%,33vw,520px);height:100%;min-width:0;min-height:0;max-width:none;margin:0;display:grid;place-items:center;container-type:size;
 }
 :root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .oto-reference-composition[data-lyrics-focus='true'] .oto-lyrics-sleeve .tsugi-junction-art {
-  border-radius:12px;box-shadow:none;width:min(100%,100cqh);height:auto;aspect-ratio:1;
+  border-radius:12px;box-shadow:none;width:min(100%,100cqh);max-width:100%;height:auto;aspect-ratio:1;
 }
 :root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .oto-reference-composition[data-lyrics-focus='true'] .oto-lyrics-track {
-  width:min(100%,33vw,520px);min-width:0;text-align:center;background:transparent;
+  grid-column:1;grid-row:3;width:min(100%,33vw,520px);min-width:0;text-align:center;background:transparent;
 }
 :root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .oto-reference-composition[data-lyrics-focus='true'] .oto-lyrics-track .tsugi-track-title {
   font-family:var(--lyric-reference-font);font-weight:650;font-stretch:normal;font-synthesis:none;
@@ -34,7 +34,7 @@
 }
 /* Above the sleeve: the same controls, no duplicate lyric state. */
 :root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .oto-lyrics-controls {
-  width:min(100%,33vw,520px);display:grid;gap:4px;min-width:0;min-height:0;
+  grid-column:1;grid-row:1;width:min(100%,33vw,520px);display:grid;gap:4px;min-width:0;min-height:0;
   max-height:min(28cqh,200px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
 }
 :root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .oto-lyrics-controls .oto-lyrics-focus-actions {
