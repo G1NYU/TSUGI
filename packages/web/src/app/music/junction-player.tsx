@@ -1,5 +1,6 @@
 import { BrushHeart, BrushList, BrushLyrics, BrushDisc, BrushClose, BrushBookmark } from '@/components/tsugi-icons';
 import React from 'react';
+import { FiChevronDown } from 'react-icons/fi';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { VolumeControl } from './volume-control';
@@ -53,6 +54,10 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAcce
   const [pane, setPane] = React.useState<'lyrics' | 'queue' | null>(layout === 'junction' ? 'lyrics' : null);
   const lyrics = useTrackLyrics(song, p.sourceId ?? p.sourceName, p.mediaDuration, pane === 'lyrics', lyricSession);
   const [lyricControlsTarget, setLyricControlsTarget] = React.useState<HTMLDivElement | null>(null);
+  const [lyricDetailsOpen, setLyricDetailsOpen] = React.useState(false);
+  const lyricDetailsId = React.useId();
+  const lyricDetailsTrigger = React.useRef<HTMLButtonElement>(null);
+  React.useEffect(() => { if (pane !== 'lyrics') setLyricDetailsOpen(false); }, [pane]);
   const viewport = usePanelViewport<HTMLElement>(pane);
   const deskViewport = usePanelViewport<HTMLDivElement>(pane === 'lyrics' || layout === 'junction' ? pane : null);
   const queueViewport = usePanelViewport<HTMLElement>(pane === 'queue' ? 'queue' : null, false);
@@ -116,7 +121,19 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAcce
     <p className="oto-reference-artist">{song.artist}</p>
     {song.album && <p className="oto-reference-album">{song.album}</p>}
   </div>;
-  const quality = <div className="oto-reference-quality"><span aria-hidden="true" /><b>{p.sourceName}</b>{p.quality && <span>{p.quality}</span>}</div>;
+  // All native compositions read the same playback-scoped format metadata.
+  const audioBadges = (
+    <div className="oto-audio-badges" data-ui={pane === 'lyrics' ? 'lyric-audio-badges' : 'audio-badges'} data-audio-badges="true">
+      {p.sourceName && <span className="oto-audio-source">{p.sourceName}</span>}
+      {p.audioBadges?.length ? <>
+        {p.audioBadges.map(badge => <span key={badge.label} data-kind={badge.kind} data-origin={badge.origin} data-tone={audioBadgeTone(badge.label)}>
+          {badge.kind !== 'detail' && <AudioBadgeMark label={badge.label} />}{badge.label}
+        </span>)}
+        {p.audioBadges.some(badge => badge.origin === 'provider') && <span className="oto-audio-origin"><Trans>Provider-reported</Trans></span>}
+      </> : p.quality && p.quality !== p.sourceName && <span>{p.quality}</span>}
+    </div>
+  );
+  const quality = <div className="oto-reference-quality">{audioBadges}</div>;
   const status = (p.loading || p.error) && <p role={p.error ? 'alert' : 'status'} className="oto-reference-status">{p.error || <Trans>Resolving audio…</Trans>}</p>;
   const lyricPanel = <LyricsPanel state={lyrics} position={p.position} duration={p.duration} onSeek={p.onSeek} focusMode controlsTarget={lyricControlsTarget} />;
   const queuePanel = <section className="oto-reference-queue" {...queueViewport} aria-label={t`Playback queue`}>
@@ -145,22 +162,23 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAcce
                   <button ref={deskLyricsTrigger} type="button" aria-label={t`Lyrics desk`} aria-pressed={true} onClick={() => setPane('lyrics')}><Trans>Lyrics</Trans></button>
                   <button type="button" aria-label={t`Queue desk`} aria-pressed={false} onClick={() => setPane('queue')}><Trans>Queue</Trans></button>
                 </div> : <button ref={closeLyricsTrigger} type="button" className={buttonClass} aria-label={t`Close lyrics`} onClick={closePane}><BrushClose aria-hidden /></button>}
+                <button ref={lyricDetailsTrigger} type="button" className="oto-lyric-details-toggle" aria-expanded={lyricDetailsOpen}
+                  aria-controls={lyricDetailsId} onClick={() => setLyricDetailsOpen(value => !value)}>
+                  <Trans>Lyrics details</Trans><FiChevronDown aria-hidden />
+                </button>
               </header>
-              <div ref={setLyricControlsTarget} className="oto-lyrics-control-content" />
+              <div ref={setLyricControlsTarget} id={lyricDetailsId} hidden={!lyricDetailsOpen} className="oto-lyrics-control-content"
+                onKeyDown={event => {
+                  if (event.key !== 'Escape' || event.defaultPrevented) return;
+                  event.preventDefault(); event.stopPropagation();
+                  setLyricDetailsOpen(false); lyricDetailsTrigger.current?.focus({preventScroll:true});
+                }} />
             </div>
             {art}
             <div className="oto-reference-meta oto-lyrics-track">
               <h2 className="tsugi-track-title">{song.title}</h2>
               <p className="oto-reference-artist">{song.artist}</p>
-              <div className="oto-lyrics-audio-badges" data-ui="lyric-audio-badges">
-                {p.sourceName && <span className="oto-audio-source">{p.sourceName}</span>}
-                {p.audioBadges?.length ? <>
-                  {p.audioBadges.map(badge => <span key={badge.label} data-kind={badge.kind} data-origin={badge.origin} data-tone={audioBadgeTone(badge.label)}>
-                    {badge.kind !== 'detail' && <AudioBadgeMark label={badge.label} />}{badge.label}
-                  </span>)}
-                  {p.audioBadges.some(badge => badge.origin === 'provider') && <span className="oto-audio-origin"><Trans>Provider-reported</Trans></span>}
-                </> : p.quality && p.quality !== p.sourceName && <span>{p.quality}</span>}
-              </div>
+              {audioBadges}
             </div>
           </div>
           <section aria-label={layout === 'junction' ? t`Listening desk` : t`Track lyrics`} className="oto-reference-desk oto-lyrics-focus" data-ui={layout === 'junction' ? 'junction-glass-desk' : 'lyrics-focus-desk'}
@@ -203,7 +221,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAcce
             </div>
             <h1 className="tsugi-track-title" data-compact-title={titleParts.some(part => part.length > 9)}>{titleParts.map((part, at) => <React.Fragment key={at}>{at > 0 && ' '}<span>{part}</span></React.Fragment>)}</h1>
             <div className="oto-offcut-metadata">
-              <div><h2>{song.artist}</h2>{song.album && <p>{song.album}</p>}</div>
+              <div><h2>{song.artist}</h2>{song.album && <p>{song.album}</p>}{audioBadges}</div>
               <button type="button" className="oto-offcut-save" aria-label={t`Favorite`} aria-pressed={p.isFavorite} disabled={!p.canFavorite} onClick={p.onFavorite}><BrushBookmark aria-hidden fill={p.isFavorite ? 'currentColor' : 'none'} /></button>
             </div>
             <section className="oto-offcut-running" aria-label={t`Running order`}>
@@ -248,7 +266,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAcce
       </div>
       {status}
       <div className="oto-offcut-footnote">
-        <span className="oto-offcut-source">{p.sourceName}{p.quality && <> · {p.quality}</>}</span>
+        <span className="oto-offcut-source" aria-hidden="true" />
         <span className="oto-offcut-shortcuts"><span><kbd><Trans>Space</Trans></kbd> <Trans>Play / pause</Trans></span><span><kbd>← →</kbd> <Trans>Seek</Trans></span></span>
         <div className="oto-offcut-foot-tools">{matrixLabel}{tools}</div>
       </div>

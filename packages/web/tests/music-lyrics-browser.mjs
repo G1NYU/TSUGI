@@ -108,10 +108,13 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
     await music.getByRole('textbox',{name:'Search music',exact:true}).fill('Original');
     await music.locator('.tsugi-music-search form').getByRole('button',{name:'Search',exact:true}).click();
     const expanded=music.getByRole('dialog',{name:'Now playing',exact:true});
+    const details=()=>expanded.getByRole('button',{name:'Lyrics details',exact:true});
+    const revealDetails=async()=>{if(await details().getAttribute('aria-expanded')==='false')await details().click();};
     const play=async title=>{
       await music.locator('[data-ui="music-track-row"]').filter({hasText:title}).click();
       await music.getByRole('button',{name:'Expand player',exact:true}).click();
       await expanded.getByRole('button',{name:'Lyrics',exact:true}).click();
+      await revealDetails();
     };
     const close=()=>expanded.getByRole('button',{name:'Minimise player',exact:true}).click();
     const openTiming=()=>expanded.getByRole('button',{name:'Adjust lyrics timing',exact:true}).click();
@@ -130,6 +133,36 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
     assert.equal(await badges.getByText('AAC',{exact:true}).getAttribute('data-origin'),'decoder');
     assert.equal(await badges.locator('[data-mark="aac"]').count(),1,'AAC includes its original technical glyph');
     await badges.getByText('44.1 kHz',{exact:true}).waitFor();
+    await details().click();
+    assert.equal(await details().getAttribute('aria-expanded'),'false');
+    assert.equal(await expanded.locator('.oto-lyrics-control-content').isVisible(),false,'lyrics source and timing text are hidden by default');
+    const beforeLayoutRequest=await page.evaluate(()=>window.__lyricsFixture.request);
+    const chooseLayout=async layout=>{
+      await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
+      const settings=expanded.getByRole('dialog',{name:'Player settings',exact:true});
+      await settings.getByRole('combobox',{name:'Player layout',exact:true}).selectOption(layout);
+      await settings.getByRole('button',{name:'Close',exact:true}).click();
+      await expanded.locator('[data-ui="tsugi-junction"][data-layout="'+layout+'"]').waitFor();
+    };
+    for(const layout of ['default','junction','nocturne','offcut']){
+      await chooseLayout(layout);
+      if(layout==='junction'){
+        await expanded.getByRole('button',{name:'Queue desk',exact:true}).click();
+      }else if(layout==='default'){
+        // Selecting the already active layout can retain its current pane.
+        const closeLyrics=expanded.getByRole('button',{name:'Close lyrics',exact:true});
+        if(await closeLyrics.isVisible())await closeLyrics.click();
+      }
+      const row=expanded.locator('[data-ui="audio-badges"]');
+      await row.getByText('AAC',{exact:true}).waitFor();
+      assert.equal(await row.locator('[data-mark="aac"]').count(),1,layout+' uses the same codec icon');
+      assert.equal(await row.getByText('AAC',{exact:true}).getAttribute('data-origin'),'decoder');
+      assert.equal(await page.evaluate(()=>window.__lyricsFixture.request),beforeLayoutRequest,layout+' preserves the playback request');
+    }
+    await chooseLayout('default');
+    await expanded.getByRole('button',{name:'Lyrics',exact:true}).click();
+    assert.equal(await details().getAttribute('aria-expanded'),'false','reopening lyrics starts with details collapsed');
+    await revealDetails();
     assert.equal(await expanded.locator('.oto-lyric-line').count(),0,'unconfirmed video timestamps do not highlight or seek automatically');
     const plainScroll=expanded.locator('[data-ui="lyric-scroll"][data-plain-auto-scroll]');
     await expanded.getByRole('button',{name:'Auto-scroll (estimated)',exact:true}).click();
@@ -210,6 +243,7 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
     await close();
     await music.getByRole('button',{name:'Expand player',exact:true}).click();
     await expanded.getByRole('button',{name:'Lyrics',exact:true}).click();
+    await revealDetails();
     await expanded.getByRole('button',{name:'Return to current line',exact:true}).waitFor();
     await lyricScroll.locator('[aria-current="true"]').filter({hasText:'Later original line 12'}).waitFor();
     assert.equal(await lyricScroll.evaluate(node=>node.scrollTop),0,'manual browsing position survives player reopening');
@@ -274,6 +308,7 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
     await page.waitForFunction(()=>{const audio=document.querySelector('audio[data-ui="tsugi-audio-engine"]');return audio?.duration===188&&!audio.paused;});
     await music.getByRole('button',{name:'Expand player',exact:true}).click();
     await expanded.getByRole('button',{name:'Lyrics',exact:true}).click();
+    await revealDetails();
     await expanded.locator('.oto-lyric-line').filter({hasText:'Second original line'}).waitFor();
     await badges.getByText('WAV',{exact:true}).waitFor();
     assert.equal(await badges.getByText('WAV',{exact:true}).getAttribute('data-origin'),'provider');

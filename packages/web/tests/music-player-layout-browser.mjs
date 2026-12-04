@@ -414,6 +414,10 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       return {centers,palettes,scroll:node.scrollWidth,client:node.clientWidth};
     });
     assert.ok(appearanceGeometry.centers.length===2&&appearanceGeometry.centers.every(y=>y<=1)&&appearanceGeometry.palettes.every(h=>h>=64)&&appearanceGeometry.scroll<=appearanceGeometry.client+1,'player appearance headings and controls remain aligned');
+    assert.ok(await accentSettings.getByRole('heading',{name:'Player settings',exact:true}).evaluate(node=>{
+      const style=getComputedStyle(node);
+      return style.fontFamily.includes('Inter Display')&&style.fontWeight==='600'&&style.fontSize==='26px'&&style.fontStretch==='100%';
+    }),'settings use the approved playlist family and real Semibold panel scale');
     assert.equal(await accentSettings.locator('.tsugi-player-settings-head').evaluate(node=>getComputedStyle(node).position),'sticky');
     assert.equal(await accentSettings.locator('.tsugi-player-settings-head').evaluate(node=>getComputedStyle(node).top),'0px','the sheet itself already clears the native strip');
     assert.ok(await accentSettings.evaluate(node=>{
@@ -813,6 +817,10 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await stage.getByRole('button', { name: 'Lyrics', exact: true }).click();
     await stage.getByRole('button', { name: /An original line/ }).waitFor();
     const lyricScroll=stage.locator('[data-ui="lyric-scroll"]');
+    const details=stage.getByRole('button',{name:'Lyrics details',exact:true});
+    assert.equal(await details.getAttribute('aria-expanded'),'false');
+    assert.equal(await stage.locator('.oto-lyrics-control-content').isVisible(),false,'details are collapsed on entry');
+    await details.click();
     await stage.getByRole('button',{name:'Pause lyric following',exact:true}).click();
     await lyricScroll.focus();
     await lyricScroll.press('End');
@@ -822,10 +830,14 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await stage.getByRole('region',{name:'Track lyrics',exact:true}).waitFor({state:'hidden'});
     assert.ok(await stage.getByRole('button',{name:'Lyrics',exact:true}).evaluate(node=>node===document.activeElement),'closing lyrics focus restores its trigger without minimizing');
     await stage.getByRole('button',{name:'Lyrics',exact:true}).click();
+    assert.equal(await details.getAttribute('aria-expanded'),'false');
+    await details.click();
     await stage.getByRole('button',{name:'Return to current line',exact:true}).waitFor();
     await page.waitForFunction(top=>Math.abs(document.querySelector('[data-ui="lyric-scroll"]')?.scrollTop-top)<2,browsedTop);
     await stage.getByRole('button',{name:'Return to current line',exact:true}).click();
     assert.equal(await lyricScroll.getAttribute('data-following'),'true','reopening restores browsing and explicit follow resumes current position');
+    await details.click();
+    assert.equal(await stage.locator('.oto-lyrics-control-content').isVisible(),false,'closed details do not remain in the artwork area');
     assert.equal(await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request'),accentRequest,'lyric panel operations keep the active stream');
     console.log('PASS: lyric focus browsing position, explicit follow and Escape focus restoration.');
     for (const [width, height, name] of [[2048, 1124, '56-lyrics-title-desktop'], [1440, 680, '57-lyrics-title-short'], [440, 900, '58-lyrics-title-narrow']]) {

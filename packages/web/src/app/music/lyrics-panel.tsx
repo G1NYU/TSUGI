@@ -9,7 +9,9 @@ import './lyrics.css';
 
 /** Move the existing controls into the sleeve without duplicating playback state. */
 function LyricsControls({ target, children }: { target?: HTMLElement | null; children: React.ReactNode }) {
-  return target ? createPortal(children, target) : <>{children}</>;
+  // undefined means an inline consumer (dock/Studio). null means an
+  // expanded-player portal has not mounted yet: never flash controls inline.
+  return target === undefined ? <>{children}</> : target ? createPortal(children, target) : null;
 }
 
 export function LyricsPanel({ state, position, duration, onSeek, focusMode = false, controlsTarget }: {
@@ -151,12 +153,15 @@ function TimedLyrics({ lyrics, state, position, duration, onSeek, focusMode, con
 }) {
   const box = React.useRef<HTMLDivElement>(null);
   const { following, setFollowing, browseScroll, key, aligning } = state;
+  const pendingBrowseTop = React.useRef<number | null>(null);
   // A manually browsed recording restores its position on reopening. Automatic
   // follow instead aligns to the current confirmed audio clock.
   React.useLayoutEffect(() => {
     const memory = browseScroll.current;
     if (box.current) sizeFocusViewport(box.current, focusMode, aligning);
+    pendingBrowseTop.current = null;
     if (!following && !aligning && box.current && memory?.key === key && memory.mode === 'timed') {
+      pendingBrowseTop.current = memory.top;
       box.current.scrollTop = memory.top;
     }
   }, [following, aligning, browseScroll, key, focusMode]);
@@ -170,7 +175,14 @@ function TimedLyrics({ lyrics, state, position, duration, onSeek, focusMode, con
     const viewport = box.current;
     if (!viewport) return;
     sizeFocusViewport(viewport, focusMode, aligning);
-    if (!follow) { lastFollow.current = null; return; }
+    if (!follow) {
+      lastFollow.current = null;
+      // A reopened viewport may initially be smaller/larger while its portal
+      // mounts or the disclosure changes height. Preserve the requested top
+      // rather than saving a transient clamped position.
+      if (!aligning && pendingBrowseTop.current !== null) viewport.scrollTop = pendingBrowseTop.current;
+      return;
+    }
     if (index < 0) { lastFollow.current = null; viewport.scrollTop = 0; return; }
     const line = viewport.querySelector<HTMLElement>('[aria-current="true"]');
     if (!line) return;
@@ -204,6 +216,7 @@ function TimedLyrics({ lyrics, state, position, duration, onSeek, focusMode, con
   }, [place, follow, focusMode]);
   const browse = () => {
     if (aligning) return;
+    pendingBrowseTop.current = null;
     if (box.current) {
       // Cancel an in-flight browser smooth scroll before handing control over.
       const top = box.current.scrollTop;
@@ -223,7 +236,14 @@ function TimedLyrics({ lyrics, state, position, duration, onSeek, focusMode, con
     <div ref={box} data-ui="lyric-scroll" data-following={follow} data-focus-mode={focusMode || undefined} data-has-current={index >= 0} role="region" tabIndex={0}
       className={'tsugi-stage-lyric-lines space-y-2' + (state.aligning ? ' tsugi-lyric-align' : '')}
       aria-label={state.aligning ? t`Choose the line being sung` : t`Lyrics`}
-      onScroll={event => { if (!following) remember(event.currentTarget.scrollTop); }}
+      onScroll={event => {
+        if (following) return;
+        const viewport = event.currentTarget;
+        const pending = pendingBrowseTop.current;
+        if (pending !== null && Math.abs(viewport.scrollTop - Math.min(pending, Math.max(0, viewport.scrollHeight - viewport.clientHeight))) < 2) return;
+        pendingBrowseTop.current = null;
+        remember(viewport.scrollTop);
+      }}
       onWheel={browse} onTouchMove={browse}
       onPointerDown={event => { if (event.target === event.currentTarget || event.pointerType === 'touch') browse(); }}
       onFocusCapture={event => { if (event.target !== event.currentTarget && event.target.matches(':focus-visible')) browse(); }}

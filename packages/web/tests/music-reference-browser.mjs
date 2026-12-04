@@ -347,10 +347,15 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
           const sleeve=node.querySelector('.oto-lyrics-sleeve');
           const gap=parseFloat(getComputedStyle(sleeve).rowGap);
           const slot=node.querySelector('.oto-lyrics-sleeve > .oto-reference-art').getBoundingClientRect();
-          const available=Math.min(height,720)-controls.height-title.height-gap*2;
-          return {expected:Math.min(slot.width,slot.height),slotHeight:slot.height,available,slotWidth:slot.width,expectedSlotWidth:Math.min(column,innerWidth*.33,520),controlsAbove:controls.bottom<=art.top+1,centerDelta:Math.abs(art.x+art.width/2-title.x-title.width/2),titleBelow:title.y>=art.bottom};
+          const sleeveStyle=getComputedStyle(sleeve);
+          const sleeveHeight=sleeve.getBoundingClientRect().height-parseFloat(sleeveStyle.paddingTop)-parseFloat(sleeveStyle.paddingBottom)-parseFloat(sleeveStyle.borderTopWidth)-parseFloat(sleeveStyle.borderBottomWidth);
+          const rowHeight=parseFloat(sleeveStyle.gridTemplateRows.split(/\s+/)[1]);
+          const occupied=controls.height+slot.height+title.height+gap*2;
+          return {expected:Math.min(slot.width,slot.height),slotHeight:slot.height,rowHeight,sleeveHeight,occupied,bodyHeight:height,slotWidth:slot.width,expectedSlotWidth:Math.min(column,innerWidth*.33,520),controlsAbove:controls.bottom<=art.top+1,centerDelta:Math.abs(art.x+art.width/2-title.x-title.width/2),titleBelow:title.y>=art.bottom,detailsHidden:node.querySelector('.oto-lyrics-control-content').hidden};
         });
-        closeTo(focus.slotHeight,focus.available,2,'Lyrics sleeve reserves actual controls and metadata height');
+        closeTo(focus.slotHeight,focus.rowHeight,2,'Lyrics artwork fills the actual allocated grid track');
+        assert.ok(focus.occupied<=focus.sleeveHeight+2&&focus.sleeveHeight<=Math.min(focus.bodyHeight,720)+2,'lyrics sleeve rows fit within its actual available height');
+        assert.ok(focus.detailsHidden,'lyrics details are collapsed in the listening reference');
         assert.ok(focus.slotWidth>0&&focus.slotWidth<=focus.expectedSlotWidth+2,'Lyrics sleeve slot stays inside the available column');
         closeTo(actual.art.width,focus.expected,2,'Lyrics reference sleeve width');
         assert.ok(focus.controlsAbove,'lyrics controls occupy a separate rail above artwork');
