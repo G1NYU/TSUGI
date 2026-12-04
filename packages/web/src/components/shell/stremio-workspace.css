@@ -786,8 +786,8 @@
 
 /* Native trailer previews occupy only the unused hero area, never title
  * actions or episode rows. The compact controls live above the native frame. */
-.tsugi-watch-title-trailer-slot{position:absolute;inset-inline-end:24px;inset-block-start:calc(max(40px,var(--tsugi-window-strip,40px)) + 56px);aspect-ratio:16/9;visibility:hidden;pointer-events:none}
-.tsugi-watch-title-trailer-status{position:absolute;inset-inline-end:24px;inset-block-start:calc(max(40px,var(--tsugi-window-strip,40px)) + 8px);z-index:2;max-width:calc(100% - 48px);display:flex;align-items:center;gap:8px;padding:4px 8px;border-radius:var(--tsugi-radius-control,8px);background:var(--tsugi-surface);color:var(--tsugi-ink);font-size:12px}
+.tsugi-watch-title-trailer-slot{position:absolute;inset-inline-end:24px;inset-block-start:96px;aspect-ratio:16/9;visibility:hidden;pointer-events:none}
+.tsugi-watch-title-trailer-status{position:absolute;inset-inline-end:24px;inset-block-start:48px;z-index:2;max-width:calc(100% - 48px);display:flex;align-items:center;gap:8px;padding:4px 8px;border-radius:var(--tsugi-radius-control,8px);background:var(--tsugi-surface);color:var(--tsugi-ink);font-size:12px}
 .tsugi-watch-title-trailer-status>span{padding-inline:4px;color:var(--tsugi-muted)}
 .tsugi-watch-title-trailer-status>button.tsugi-watch-title-secondary{min-height:32px;padding:4px 12px;border-radius:var(--tsugi-radius-control,8px);font-size:12px}
 .tsugi-watch-title-trailer-status[data-framed="true"]{box-sizing:border-box;height:40px;gap:4px}

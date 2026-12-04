@@ -25,7 +25,7 @@ export function WatchTitleTrailer({title,itemId,trailers,active,automatic,manual
   const hasResolver=!!currentHost().resolveYouTube;
   const [slot,setSlot]=React.useState<HTMLDivElement|null>(null);
   const [controls,setControls]=React.useState<HTMLDivElement|null>(null);
-  const [width,setWidth]=React.useState(0);
+  const [{width,railTop},setGeometry]=React.useState({width:0,railTop:48});
   const [attempted,setAttempted]=React.useState(false);
   const [playing,setPlaying]=React.useState(false);
   const [shown,setShown]=React.useState(false);
@@ -40,19 +40,25 @@ export function WatchTitleTrailer({title,itemId,trailers,active,automatic,manual
     const hero=slot?.parentElement;
     const copy=hero?.querySelector<HTMLElement>('.tsugi-watch-title-copy');
     if(!slot||!hero||!copy)return;
+    const header=hero.closest('.tsugi-watch-hub')?.querySelector<HTMLElement>(':scope > .tsugi-watch-hub-header');
     const measure=()=>{
       const h=hero.getBoundingClientRect(),c=copy.getBoundingClientRect();
       const rtl=getComputedStyle(hero).direction==='rtl';
       const free=rtl?c.left-h.left-48:h.right-c.right-48;
-      // Keep the entire inline frame below the native strip and control rail,
-      // with the same 16px bottom clearance at every supported strip height.
-      const slotTop=slot.getBoundingClientRect().top-h.top;
+      // The desktop masthead overlays the same hero grid row. Its visible
+      // bounds, not only the native window strip, determine the safe area.
+      const chrome=header?.getBoundingClientRect();
+      const strip=Math.max(40,parseFloat(getComputedStyle(hero).getPropertyValue('--tsugi-window-strip'))||40);
+      const top=Math.ceil(Math.max(8,strip-h.top+8,chrome&&chrome.height>0?chrome.bottom-h.top+8:0));
+      const slotTop=top+48;
       const next=Math.floor(Math.min(free,h.width*.54,(h.height-slotTop-16)*16/9,900));
-      setWidth(next>=320?next:0);
+      const width=next>=320?next:0;
+      setGeometry(previous=>previous.width===width&&previous.railTop===top?previous:{width,railTop:top});
     };
     measure();
     const observer=new ResizeObserver(measure);
     observer.observe(hero);observer.observe(copy);
+    if(header)observer.observe(header);
     return()=>observer.disconnect();
   },[slot]);
 
@@ -123,8 +129,8 @@ export function WatchTitleTrailer({title,itemId,trailers,active,automatic,manual
   };
 
   return <>
-    <div ref={setSlot} className="tsugi-watch-title-trailer-slot" data-ui="watch-title-trailer-slot" aria-hidden="true" style={{width}}/>
-    {(inline||(manualActive&&!shown))&&<div className="tsugi-watch-title-trailer-status" data-ui="watch-title-trailer-status" data-mode={manualActive?manualMode:'automatic'} data-framed={inline||undefined} style={inline?{width}:undefined}>
+    <div ref={setSlot} className="tsugi-watch-title-trailer-slot" data-ui="watch-title-trailer-slot" aria-hidden="true" style={{width,insetBlockStart:railTop+48}}/>
+    {(inline||(manualActive&&!shown))&&<div className="tsugi-watch-title-trailer-status" data-ui="watch-title-trailer-status" data-mode={manualActive?manualMode:'automatic'} data-framed={inline||undefined} style={{insetBlockStart:railTop,...(inline?{width}:{})}}>
       <span role="status">{manualActive&&!shown?<Trans>Opening trailer…</Trans>:<Trans>Trailer</Trans>}</span>
       {inline&&<div ref={setControls} className="tsugi-watch-title-trailer-transport" data-ui="watch-title-trailer-controls" role="group" aria-label={t`Trailer controls`}/>}
       {inlineManual&&shown&&<button type="button" className="tsugi-read-action tsugi-watch-title-secondary tsugi-watch-title-trailer-icon"

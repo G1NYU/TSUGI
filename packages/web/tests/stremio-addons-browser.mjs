@@ -1374,18 +1374,25 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     const trailerPlayer=page.locator('[data-page="player"][data-name="trailer"]');
     const status=item.locator('[data-ui="watch-title-trailer-status"]');
     const assertNativeHeroFrame=async(from=0)=>{
+      await status.getByRole('slider',{name:'Volume',exact:true}).waitFor();
       const result=await trailerSlot.evaluate((node,from)=>{
         const slot=node.getBoundingClientRect(),hero=node.parentElement.getBoundingClientRect(),copy=node.parentElement.querySelector('.tsugi-watch-title-copy').getBoundingClientRect();
         const frame=window.__stremioFixture.mediaCalls.slice(from).filter(m=>m.type==='player-frame'&&m.frame&&!m.frame.hidden).at(-1)?.frame;
         const controls=node.parentElement.querySelector('[data-ui="watch-title-trailer-status"]')?.getBoundingClientRect();
         const strip=Math.max(40,parseFloat(getComputedStyle(node).getPropertyValue('--tsugi-window-strip'))||40);
-        return {slot:slot.toJSON(),hero:hero.toJSON(),copy:copy.toJSON(),controls:controls?.toJSON(),frame,strip};
+        const header=node.closest('.tsugi-watch-hub')?.querySelector(':scope > .tsugi-watch-hub-header')?.getBoundingClientRect();
+        const hits=[...node.parentElement.querySelectorAll('[data-ui="watch-title-trailer-status"] :is(button,input)')].map(control=>{
+          const r=control.getBoundingClientRect();
+          return {label:control.getAttribute('aria-label')||control.textContent,hit:control.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))};
+        });
+        return {slot:slot.toJSON(),hero:hero.toJSON(),copy:copy.toJSON(),controls:controls?.toJSON(),frame,strip,header:header?.toJSON(),hits};
       },from);
       const {slot,hero,copy,controls,frame}=result;
       assert.ok(frame&&Math.abs(frame.x-slot.left)<=2&&Math.abs(frame.y-slot.top)<=2&&Math.abs(frame.width-slot.width)<=3&&Math.abs(frame.height-slot.height)<=3,'native frame matches its actual hero slot: '+JSON.stringify(result));
       assert.ok(frame.x>=copy.right-2&&frame.x+frame.width<=hero.right+2&&frame.y>=hero.top-2&&frame.y+frame.height<=hero.bottom+2&&(!controls||controls.bottom<=frame.y),'native video cannot overlap copy, controls or episode rows: '+JSON.stringify(result));
       assert.ok(controls&&Math.abs(controls.left-slot.left)<=2&&Math.abs(controls.right-slot.right)<=2,'inline control rail aligns with native frame: '+JSON.stringify(result));
-      assert.ok(controls.top>=Math.max(result.strip,hero.top+result.strip)-1&&controls.bottom<=slot.top-4,'inline control rail clears native window controls and framed video: '+JSON.stringify(result));
+      assert.ok(controls.top>=Math.max(result.strip,result.header?.bottom??0)+7&&controls.bottom<=slot.top-4,'inline control rail clears native window controls, the hub masthead and framed video: '+JSON.stringify(result));
+      assert.ok(result.hits.length>=4&&result.hits.every(control=>control.hit),'inline trailer controls accept real pointer hits without masthead interception: '+JSON.stringify(result));
       assert.equal(await trailerPlayer.count(),0,'inline previews do not mount full-window controls');
       assert.equal(await browseLayer.evaluate(el=>getComputedStyle(el).opacity),'1','inline preview keeps the Watch page visible');
     };
