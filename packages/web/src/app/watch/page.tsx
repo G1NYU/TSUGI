@@ -17,7 +17,7 @@ import { useShowPicks, useShowTrackPicks, withShowPick } from '@/lib/playback/sh
 import { usePlayingAnimeFlag } from '@/lib/playback/upscaling';
 import { PlayerControls } from '@/features/player/controls';
 import { useTrailerCovers } from '@/features/trailers/preview';
-import { AddonVersionList,StreamTitleStrip } from '@/features/versions/addon-versions';
+import { AddonVersionList,StreamBackdrop,StreamTitleStrip } from '@/features/versions/addon-versions';
 import { watchImdbBackdrop } from '@/lib/hosts/shell/watch-artwork';
 import { FiRefreshCw } from 'react-icons/fi';
 import { choosePreferredVersion,readContinuityPreference } from '@/lib/hosts/shell/watch-version-preference';
@@ -142,6 +142,7 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
   const {state}=player;
   const versionVideo=target??playback.videos.find(video=>video.id===playback.videoId);
   const switchingVersion=!target||target.id===playback.videoId;
+  const versionArtwork=[versionVideo?.thumbnail,watchImdbBackdrop(playback.itemId)].filter((value):value is string=>!!value);
   usePlayerPage();
   useMediaPresence(state.started&&state.loaded&&!state.error&&!leaving&&!ended?{media:'video',title:playback.title,subtitle:playback.episodeTitle,
     imdb:/^tt[0-9]{1,10}$/.test(playback.itemId)?playback.itemId:null,position,duration:state.durationMs||null,paused:state.paused,browsing:false}:null);
@@ -318,9 +319,10 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
       open={dialog!==null} onOpenChange={open=>{if(!open&&!flight.current)showDialog(null);}}
       side="right" size={dialog==='versions'?'full':'md'} contentClass={dialog==='versions'?'tsugi-stream-player-drawer flex flex-col gap-3 overflow-y-auto p-4':'flex flex-col gap-3 overflow-y-auto p-4'}>
       {dialog==='versions'&&<div className="tsugi-player-stream-shell" data-ui="watch-player-versions">
-        <div className="tsugi-stream-player-header"><button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>openVersions(target)}><FiRefreshCw aria-hidden/><Trans>Refresh streams</Trans></button></div>
+        <StreamBackdrop artwork={versionArtwork}/>
+        <div className="tsugi-stream-player-header"><button type="button" className="tsugi-stream-refresh" disabled={busy} onClick={()=>openVersions(target)}><FiRefreshCw aria-hidden/><Trans>Refresh streams</Trans></button></div>
         {streamPending!==null&&<p role="status">{streamPending<0?<Trans>Finding streams…</Trans>:<Trans>{streamPending} providers still loading…</Trans>}</p>}
-        <AddonVersionList key={playback.profileId} cueTitle={playback.title} context={<StreamTitleStrip key={versionVideo?.id??playback.videoId} title={playback.title} episodeTitle={isWatchMovie(playback.mediaType)?null:versionVideo?.name??playback.episodeTitle} season={versionVideo?.season} number={versionVideo?.episode} artwork={[versionVideo?.thumbnail,watchImdbBackdrop(playback.itemId)].filter((value):value is string=>!!value)} description={versionVideo?.description} resumeMs={switchingVersion?position:0} durationMs={switchingVersion?state.durationMs:0} switching={switchingVersion}/>} loading={streamPending!==null} groups={groups??[]} sources={playback.streamSources} busy={busy} preferFor={playback} switching={switchingVersion} onRetry={streamPending===null?retryVersion:undefined} onPick={(_group,result,index)=>void pickStream(result,index)}/>
+        <AddonVersionList key={playback.profileId} cueTitle={playback.title} context={<StreamTitleStrip key={versionVideo?.id??playback.videoId} title={playback.title} episodeTitle={isWatchMovie(playback.mediaType)?null:versionVideo?.name??playback.episodeTitle} season={versionVideo?.season} number={versionVideo?.episode} artwork={versionArtwork} description={versionVideo?.description} resumeMs={switchingVersion?position:0} durationMs={switchingVersion?state.durationMs:0} switching={switchingVersion}/>} loading={streamPending!==null} groups={groups??[]} sources={playback.streamSources} busy={busy} preferFor={playback} switching={switchingVersion} onRetry={streamPending===null?retryVersion:undefined} onPick={(_group,result,index)=>void pickStream(result,index)}/>
 
       </div>}
       {dialog==='episodes'&&<div className="space-y-2" data-ui="watch-player-episodes">

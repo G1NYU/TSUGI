@@ -131,7 +131,7 @@ export function AddonVersionList({groups,sources,busy,resumeMs=0,switching=false
     {appearanceError&&<p role="alert"><Trans>Could not save selector preferences.</Trans></p>}
     </aside>
     <div className="tsugi-stream-results">
-      <div className="tsugi-stream-heading"><div><h3><Trans>Choose your stream</Trans></h3><p className="tsugi-watch-muted"><Trans>Original addon order by default. Your selection stays yours.</Trans></p></div>
+      <div className="tsugi-stream-heading"><div><h3><Trans>Choose your stream</Trans></h3><p className="tsugi-watch-muted"><Trans>Original addon order by default</Trans></p></div>
       <div className="tsugi-stream-layout-switch" role="group" aria-label={t`Result layout`}><button type="button" className="tsugi-stream-mode-button" aria-pressed={appearance.layout==='formatter'} onClick={()=>updateAppearance({layout:'formatter'})}><FiList aria-hidden/><Trans>Original format</Trans></button><button type="button" className="tsugi-stream-mode-button" aria-pressed={appearance.layout==='details'} onClick={()=>updateAppearance({layout:'details'})}><FiGrid aria-hidden/><Trans>Details view</Trans></button></div></div>
     {continuity&&<div className="tsugi-stream-continuity" data-ui="watch-preferred-version">
       <FiStar aria-hidden/><div><span>{preference?<Trans>Preferred format</Trans>:<Trans>Last selected stream</Trans>}</span>
@@ -197,6 +197,12 @@ function cueTime(ms:number){
   const seconds=Math.max(0,Math.floor(ms/1000)),minutes=Math.floor(seconds/60),hours=Math.floor(minutes/60);
   const two=(n:number)=>String(n).padStart(2,'0');
   return hours>0?`${hours}:${two(minutes%60)}:${two(seconds%60)}`:`${minutes}:${two(seconds%60)}`;
+}
+
+/** One decorative backdrop per selector, using the same actual artwork
+ * candidates as the title strip. The layer is inert and inherits the palette. */
+export function StreamBackdrop({artwork}:{artwork:string[]}){
+  return <div className="tsugi-watch-stream-background" aria-hidden="true"><div className="tsugi-watch-stream-background-art"><Artwork eager src={artwork} alt=""/></div></div>;
 }
 
 /** Shared full-width programme strip; actual title, episode and saved position

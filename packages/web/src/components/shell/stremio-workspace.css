@@ -170,10 +170,7 @@
 :root[data-host='desktop'] [data-ui='watch-stream-groups'] :is(button,select){font-family:var(--tsugi-font);}
 
 /* Standalone title-specific stream route, shared TSUGI palette and type. */
-.tsugi-watch-stream-page{position:fixed;inset:0;border-block-start:max(40px,var(--tsugi-window-strip,40px)) solid var(--tsugi-canvas,#101014);z-index:80;overflow:auto;isolation:isolate;background:var(--tsugi-bg,#101014);color:var(--tsugi-text,#f5f5f5)}
-.tsugi-watch-stream-background{position:fixed;inset:0;z-index:-1;opacity:.52;pointer-events:none;overflow:hidden}
-.tsugi-watch-stream-background img{width:100%;height:100%;object-fit:cover}
-.tsugi-watch-stream-background::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(12,12,17,.52),#101014 86%)}
+.tsugi-watch-stream-page{--tsugi-stream-window-inset:max(40px,var(--tsugi-window-strip,40px));position:fixed;inset:0;box-sizing:border-box;padding-block-start:var(--tsugi-stream-window-inset);border:0;z-index:80;overflow:auto;isolation:isolate;background:var(--tsugi-bg,#101014);color:var(--tsugi-text,#f5f5f5)}
 .tsugi-watch-stream-inner{width:min(820px,100%);margin:0 auto;padding:36px clamp(18px,4vw,48px) 72px;display:flex;flex-direction:column;gap:18px}
 .tsugi-watch-stream-header{display:flex;justify-content:space-between;align-items:center}
 .tsugi-watch-stream-intro{padding:28px 0 12px;display:grid;gap:10px}
@@ -201,7 +198,6 @@
 .tsugi-watch-provider-details{font-size:12px;color:var(--tsugi-muted)}
 .tsugi-watch-provider-details summary{cursor:pointer;padding:8px 0}
 .tsugi-watch-stream-page{background:var(--tsugi-canvas);color:var(--tsugi-ink);font-family:var(--tsugi-font)}
-.tsugi-watch-stream-background::after{background:linear-gradient(180deg,color-mix(in srgb,var(--tsugi-canvas) 48%,transparent),var(--tsugi-canvas) 86%)}
 
 /* Watch uses the shared desktop rail and restrained profile artwork. */
 .tsugi-watch-hub:has(.tsugi-watch-shared-rail){display:grid;grid-template-columns:var(--tsugi-rail-width,208px) minmax(0,1fr);gap:20px 28px;align-items:start}
@@ -260,7 +256,6 @@
 .tsugi-watch-episode-meta>span+span::before{content:' · ';margin-inline-end:5px}
 .tsugi-watch-episode-synopsis{color:var(--tsugi-muted);font-size:13px;line-height:1.55}
 .tsugi-watch-stream-inner{width:min(1440px,100%)}
-.tsugi-watch-stream-background{position:absolute;inset:0 0 auto;height:min(76vh,680px)}
 
 /* Non-desktop fallback retains the toolbar. Desktop Watch uses the existing flat rail. */
 .tsugi-watch-rail-search:empty{display:none}
@@ -423,12 +418,6 @@
   .tsugi-watch-detail .tsugi-watch-episode-copy{grid-area:copy;min-width:0;overflow-wrap:anywhere}
   .tsugi-watch-detail .tsugi-watch-episode-action{grid-area:action;justify-self:start;align-self:start;margin-inline-start:0;min-height:24px;padding:0;background:transparent;font-size:12px}
 }
-/* Blur only the art layer, not the title, filters, provider labels or controls.
- * The clipped overscan prevents blur from exposing the artwork edges. */
-.tsugi-watch-stream-background-art{position:absolute;inset:0;filter:blur(18px);transform:scale(1.08)}
-.tsugi-watch-stream-background-art :is(img,canvas){width:100%;height:100%;object-fit:cover}
-
-
 /* Watch settings: the same quiet, unboxed sections and real fields as the
  * other TSUGI worlds. Group tabs by purpose, leave the hero/catalogue alone. */
 :root[data-host='desktop'] .tsugi-watch-settings-nav{
@@ -611,16 +600,28 @@
  * Unslop by @heydamir, CC BY 4.0; Impeccable Operate guidance. */
 .tsugi-watch-stream-inner{--tsugi-stream-gutter:clamp(16px,2.4vw,48px);width:100%;min-height:100%;padding:8px var(--tsugi-stream-gutter) 0;gap:8px}
 .tsugi-watch-stream-page{background:var(--tsugi-canvas);color:var(--tsugi-ink);scroll-padding-block:84px 104px}
-.tsugi-watch-stream-header{position:sticky;inset-block-start:8px;z-index:60;gap:8px 12px;flex-wrap:wrap;min-height:56px;padding-block:8px;border:0;background:var(--tsugi-canvas)}
-.tsugi-watch-stream-header::before{content:'';position:absolute;inset-inline:0;inset-block-start:-8px;height:8px;background:var(--tsugi-canvas);pointer-events:none}
+.tsugi-watch-stream-header{position:sticky;inset-block-start:calc(var(--tsugi-stream-window-inset) + 8px);z-index:60;isolation:isolate;gap:8px 12px;flex-wrap:wrap;min-height:56px;padding-block:8px;border:0;background:transparent}
+.tsugi-watch-stream-header::before{content:'';position:absolute;z-index:-1;inset-inline:calc(-1 * var(--tsugi-stream-gutter));inset-block-start:calc(-1 * (var(--tsugi-stream-window-inset) + 8px));inset-block-end:-16px;background:linear-gradient(180deg,var(--tsugi-canvas) 0%,var(--tsugi-canvas) 78%,transparent 100%);opacity:0;pointer-events:none}
+.tsugi-watch-stream-page[data-stream-scrolled="true"] .tsugi-watch-stream-header::before{opacity:1}
 .tsugi-watch-stream-header button,.tsugi-stream-player-header button{display:inline-flex;align-items:center;gap:8px;min-height:40px;max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.35}
 .tsugi-watch-stream-header button svg,.tsugi-stream-player-header button svg{width:16px;height:16px;flex:none}
+.tsugi-stream-refresh{background:transparent;border:0;border-radius:4px;padding:8px 0;color:var(--tsugi-ink);font-size:13px;font-weight:500;cursor:pointer}
+.tsugi-stream-refresh:hover:not(:disabled){color:var(--tsugi-accent)}
+.tsugi-stream-refresh:disabled{opacity:.5;cursor:not-allowed}
+.tsugi-stream-refresh:focus-visible{outline:2px solid var(--tsugi-accent);outline-offset:4px}
 .tsugi-stream-header-left{display:flex;align-items:center;gap:16px;flex-wrap:wrap;min-width:0}
 .tsugi-stream-header-left>span:not(.tsugi-stream-brand){font-size:13px}
 .tsugi-stream-brand{flex:none}
-.tsugi-watch-stream-background{opacity:.12;max-height:300px}
-.tsugi-stream-selector{--cue-rail:clamp(244px,18vw,288px);--cue-tone:color-mix(in srgb,var(--tsugi-canvas) 74%,var(--tsugi-surface));--cue-band:color-mix(in srgb,var(--tsugi-canvas) 58%,var(--tsugi-surface));--cue-selection:color-mix(in srgb,var(--tsugi-accent) 15%,var(--tsugi-panel));display:flex;flex-direction:column;align-items:stretch;min-width:0;gap:0;flex:1;color:var(--tsugi-ink);font-family:var(--tsugi-font)}
-.tsugi-watch-stream-intro{display:grid;grid-template-columns:var(--cue-rail) minmax(0,1.55fr) minmax(180px,.9fr);align-items:center;gap:32px;min-width:0;padding:24px 0 28px;border:0;background:linear-gradient(115deg,color-mix(in srgb,var(--tsugi-accent) 6%,var(--tsugi-canvas)),var(--tsugi-canvas) 72%);border-radius:8px}
+/* One full-bleed photographic atmosphere for both entry points. The overlay
+ * reaches exactly the theme canvas before its bottom edge; there is no
+ * second title-card gradient, clipped strip, or separate tinted header. */
+.tsugi-watch-stream-background{position:absolute;inset:0 0 auto;z-index:-1;height:clamp(380px,58vh,600px);pointer-events:none;overflow:hidden;background:var(--tsugi-canvas)}
+.tsugi-watch-stream-background-art{position:absolute;inset:-32px;filter:blur(32px);pointer-events:none}
+.tsugi-watch-stream-background-art :is(img,canvas){width:100%;height:100%;object-fit:cover;object-position:center 42%}
+.tsugi-watch-stream-background-art [data-ui="artwork-fallback"]{background:var(--tsugi-canvas)}
+.tsugi-watch-stream-background::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,color-mix(in srgb,var(--tsugi-canvas) 58%,transparent) 0%,color-mix(in srgb,var(--tsugi-canvas) 42%,transparent) 22%,color-mix(in srgb,var(--tsugi-canvas) 80%,transparent) 58%,var(--tsugi-canvas) 100%);pointer-events:none}
+.tsugi-stream-selector{--cue-rail:clamp(244px,18vw,288px);--cue-tone:color-mix(in srgb,var(--tsugi-canvas) 74%,var(--tsugi-surface));--cue-band:color-mix(in srgb,var(--tsugi-canvas) 58%,var(--tsugi-surface));--cue-selection:color-mix(in srgb,var(--tsugi-accent) 8%,var(--cue-tone));display:flex;flex-direction:column;align-items:stretch;min-width:0;gap:0;flex:1;color:var(--tsugi-ink);font-family:var(--tsugi-font)}
+.tsugi-watch-stream-intro{display:grid;grid-template-columns:var(--cue-rail) minmax(0,1.55fr) minmax(180px,.9fr);align-items:center;gap:32px;min-width:0;padding:24px 0 32px;border:0;background:transparent;border-radius:0}
 .tsugi-stream-programme{min-width:0;display:grid;gap:8px}
 .tsugi-watch-stream-intro h2{margin:0;font-size:clamp(24px,2.5vw,40px);line-height:1.12;font-weight:650;letter-spacing:-.025em;overflow-wrap:anywhere;text-wrap:pretty}
 .tsugi-watch-stream-intro p{font-size:13px;overflow-wrap:anywhere}
@@ -633,26 +634,26 @@
 .tsugi-stream-resume-line{display:flex;align-items:center;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--tsugi-muted);font-variant-numeric:tabular-nums}
 .tsugi-stream-progress{display:block;width:92px;height:4px;border-radius:2px;overflow:hidden;background:var(--tsugi-line)}
 .tsugi-stream-progress i{display:block;height:100%;background:var(--tsugi-accent);border-radius:2px}
-.tsugi-stream-synopsis{min-width:0;padding:12px 16px;border-radius:8px;background:var(--cue-tone)}
+.tsugi-stream-synopsis{min-width:0;padding:12px 16px;border:0;background:transparent}
 .tsugi-stream-synopsis p{margin:0;line-height:1.55;color:var(--tsugi-muted);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .tsugi-stream-synopsis[data-expanded="true"] p{display:block;max-height:260px;overflow-y:auto}
 .tsugi-stream-synopsis button{display:flex;align-items:center;gap:8px;min-height:32px;font-size:13px;color:var(--tsugi-ink)}
 .tsugi-stream-synopsis svg{width:16px;height:16px;flex:none}
 .tsugi-stream-synopsis[data-expanded="true"] svg{transform:rotate(180deg)}
 .tsugi-stream-body{display:grid;grid-template-columns:var(--cue-rail) minmax(0,1fr);align-items:start;gap:32px;padding-block:16px 24px;min-width:0;flex:1}
-.tsugi-stream-filter-rail{min-width:0;padding:16px 16px 20px 12px;border:0;border-radius:8px;background:var(--tsugi-canvas)}
-.tsugi-stream-filter-heading{display:flex;align-items:center;justify-content:space-between;margin:0 0 12px;gap:8px}
+.tsugi-stream-filter-rail{min-width:0;padding:8px 12px 24px;border:0;background:transparent}
+.tsugi-stream-filter-heading{display:flex;align-items:center;justify-content:space-between;margin:0 0 16px;gap:8px}
 .tsugi-stream-filter-heading h4{margin:0;font-size:16px;font-weight:600}
 .tsugi-stream-filter-heading button{font-size:12px;min-height:32px;color:var(--tsugi-muted)}
-.tsugi-stream-availability{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:0 0 12px;margin:0 0 12px;font-size:12px;color:var(--tsugi-muted);font-variant-numeric:tabular-nums}
-.tsugi-stream-availability>span{display:flex;flex-direction:column;gap:4px;padding:8px 12px;background:var(--cue-tone);border-radius:6px;min-width:0}
+.tsugi-stream-availability{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:0 0 16px;margin:0 0 20px;font-size:12px;color:var(--tsugi-muted);font-variant-numeric:tabular-nums}
+.tsugi-stream-availability>span{display:flex;flex-direction:column;gap:4px;padding:4px 0;background:transparent;min-width:0}
 .tsugi-stream-availability strong{color:var(--tsugi-ink);font-weight:550;font-size:28px;line-height:1.08;letter-spacing:-.02em}
-.tsugi-addon-version-list [data-ui="watch-version-filters"]{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:8px;min-width:0}
-.tsugi-addon-version-list [data-ui="watch-version-filters"]>label{display:grid;gap:8px;min-width:0;padding:8px;font-size:13px;color:var(--tsugi-muted)}
+.tsugi-addon-version-list [data-ui="watch-version-filters"]{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:20px;min-width:0}
+.tsugi-addon-version-list [data-ui="watch-version-filters"]>label{display:grid;gap:8px;min-width:0;padding:0;font-size:13px;color:var(--tsugi-muted)}
 .tsugi-addon-version-list [data-ui="watch-version-filters"]>label>select{width:100%;min-width:0;max-width:100%;min-height:44px;background:var(--tsugi-surface);color:var(--tsugi-ink);border:1px solid var(--tsugi-line);border-radius:8px;appearance:auto}
 .tsugi-addon-version-list [data-ui="watch-version-filters"] input[type="checkbox"],.tsugi-stream-badge-toggle input{accent-color:var(--tsugi-accent);width:16px;height:16px;flex:none}
 .tsugi-stream-filters>div{min-width:0}
-.tsugi-stream-playable{padding:4px 8px}
+.tsugi-stream-playable{padding:0}
 .tsugi-stream-playable label{display:flex;align-items:center;gap:8px;min-height:32px;font-size:13px}
 .tsugi-stream-results{container:tsugi-stream-results / inline-size;min-width:0;padding:0 0 16px}
 .tsugi-stream-heading{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:16px}
@@ -739,14 +740,14 @@ button.tsugi-stream-select-row{min-height:40px;border-radius:4px}
 .tsugi-stream-tech-badge[data-image-loaded] img{position:static;width:auto;max-width:92px;height:24px;opacity:1}
 .tsugi-stream-tech-badge>span{min-width:0;overflow-wrap:anywhere}
 
-.tsugi-stream-badge-settings{border:0;margin-top:8px;font-size:13px;overflow-wrap:anywhere;background:var(--cue-tone);border-radius:8px}
-.tsugi-stream-badge-settings summary{display:flex;align-items:center;justify-content:space-between;gap:8px;list-style:none;padding:12px;color:var(--tsugi-ink);font-weight:500;cursor:pointer;min-height:40px}
+.tsugi-stream-badge-settings{border:0;margin-top:8px;font-size:13px;overflow-wrap:anywhere;background:transparent}
+.tsugi-stream-badge-settings summary{display:flex;align-items:center;justify-content:space-between;gap:8px;list-style:none;padding:0;color:var(--tsugi-ink);font-weight:500;cursor:pointer;min-height:44px}
 .tsugi-stream-badge-settings summary::-webkit-details-marker{display:none}
 .tsugi-stream-badge-settings summary svg{width:16px;height:16px}
 .tsugi-stream-badge-settings[open] summary{color:var(--tsugi-accent)}
 .tsugi-stream-badge-settings[open] summary svg{transform:rotate(45deg)}
 .tsugi-stream-badge-settings summary small{font-size:11px;color:var(--tsugi-muted)}
-.tsugi-stream-badge-body{display:grid;gap:12px;padding:0 12px 12px}
+.tsugi-stream-badge-body{display:grid;gap:12px;padding:8px 0 12px}
 .tsugi-stream-badge-body p{font-size:12px;line-height:1.5}
 .tsugi-stream-badge-toggle{display:flex;align-items:center;gap:8px;color:var(--tsugi-ink);min-height:44px}
 .tsugi-stream-manifest-label{position:relative;display:grid;gap:6px;color:var(--tsugi-muted);font-size:12px}
@@ -758,13 +759,13 @@ button.tsugi-stream-select-row{min-height:40px;border-radius:4px}
 .tsugi-stream-badge-settings button{white-space:normal;max-width:100%}
 .tsugi-stream-badge-settings a{color:var(--tsugi-accent);font-size:12px}
 
-.tsugi-stream-filter-choices{min-width:0;margin:0;padding:8px;border:0;border-radius:8px;background:var(--cue-tone)}
-.tsugi-stream-filter-choices legend{padding:0;color:var(--tsugi-muted);font-size:13px;line-height:1.4}
+.tsugi-stream-filter-choices{min-width:0;margin:0;padding:0;border:0;background:transparent}
+.tsugi-stream-filter-choices legend{padding:0;margin-block-end:8px;color:var(--tsugi-ink);font-size:13px;line-height:1.4}
 .tsugi-stream-filter-choices>div{display:flex;flex-wrap:wrap;gap:4px}
 .tsugi-stream-filter-choices button{min-height:32px;padding:4px 8px;color:var(--tsugi-muted);font-size:13px;border:0;border-radius:6px;background:transparent;white-space:normal}
 .tsugi-stream-filter-choices button[aria-pressed="true"]{background:var(--tsugi-accent);color:var(--tsugi-on-accent);font-weight:600}
 .tsugi-stream-filter-choices button:hover:not([aria-pressed="true"]){color:var(--tsugi-ink);background:var(--cue-band)}
-.tsugi-stream-selector .tsugi-stream-more-filters{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;padding:8px 12px;border:0;border-radius:8px;background:var(--cue-tone);color:var(--tsugi-ink);font-size:13px;text-align:start}
+.tsugi-stream-selector .tsugi-stream-more-filters{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;padding:0;border:0;border-radius:4px;background:transparent;color:var(--tsugi-ink);font-size:13px;text-align:start}
 .tsugi-stream-more-filters svg{width:16px;height:16px;margin-inline-start:auto}
 .tsugi-stream-more-filters[aria-expanded="true"] svg{transform:rotate(180deg)}
 .tsugi-stream-selector :is(.tsugi-stream-restart,.tsugi-stream-prefer){display:flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:4px 8px;font-size:12px;color:var(--tsugi-muted);border:0;background:transparent}
@@ -783,7 +784,7 @@ button.tsugi-stream-select-row{min-height:40px;border-radius:4px}
 .tsugi-stream-cue-actions{display:flex;align-items:center;gap:16px;min-width:0}
 .tsugi-stream-cue-actions .tsugi-read-action{min-height:48px;min-width:148px;display:inline-flex;gap:8px;align-items:center;justify-content:center;white-space:normal;overflow-wrap:anywhere;font-size:14px;font-weight:600}
 .tsugi-stream-cue-actions .tsugi-stream-restart{min-height:44px}
-:root[data-host='desktop'] .tsugi-stream-player-drawer.UI-Drawer__content[data-ui='dialog'][data-side]{--tsugi-stream-gutter:16px;box-sizing:border-box;inset-block:0;inset-inline-start:auto;inset-inline-end:0;margin:0;width:100%;max-width:100%;height:100dvh;max-height:100dvh;border-radius:0;padding-block-start:calc(var(--tsugi-window-strip,40px) + 16px);padding-block-end:0;background:var(--tsugi-canvas);color:var(--tsugi-ink);font-family:var(--tsugi-font);scroll-padding-block-end:104px}
+:root[data-host='desktop'] .tsugi-stream-player-drawer.UI-Drawer__content[data-ui='dialog'][data-side]{--tsugi-stream-gutter:16px;box-sizing:border-box;isolation:isolate;border:0;inset-block:0;inset-inline-start:auto;inset-inline-end:0;margin:0;width:100%;max-width:100%;height:100dvh;max-height:100dvh;border-radius:0;padding-block-start:calc(var(--tsugi-window-strip,40px) + 16px);padding-block-end:0;background:var(--tsugi-canvas);color:var(--tsugi-ink);font-family:var(--tsugi-font);scroll-padding-block-end:104px}
 .tsugi-stream-player-drawer .UI-Drawer__close{top:calc(var(--tsugi-window-strip,40px) + 12px)}
 .tsugi-player-stream-shell{display:flex;flex-direction:column;gap:12px;flex:1;min-width:0}
 .tsugi-stream-player-header{display:flex;justify-content:flex-end;align-items:center;min-height:44px}
@@ -822,7 +823,7 @@ button.tsugi-stream-select-row{min-height:40px;border-radius:4px}
   .tsugi-watch-stream-intro{grid-template-columns:minmax(116px,180px) minmax(0,1fr);gap:16px;padding:16px 0}
   .tsugi-watch-stream-intro h2{font-size:clamp(22px,3vw,30px)}
   .tsugi-stream-synopsis{grid-column:1/-1}
-  .tsugi-addon-version-list [data-ui="watch-version-filters"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tsugi-addon-version-list [data-ui="watch-version-filters"]{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
   .tsugi-addon-version-list [data-ui="watch-version-filters"]>div,.tsugi-addon-version-list [data-ui="watch-version-filters"]>p{grid-column:1/-1}
   .tsugi-stream-playback-cue{grid-template-columns:auto minmax(0,1fr) auto;gap:12px}
   .tsugi-stream-cue-label{padding-inline-start:8px}
@@ -838,7 +839,7 @@ button.tsugi-stream-select-row{min-height:40px;border-radius:4px}
   .tsugi-stream-search kbd{display:none}
   .tsugi-stream-heading{gap:8px}
   .tsugi-stream-continuity{flex-wrap:wrap;gap:8px}
-  .tsugi-stream-filter-choices{padding:4px}
+  .tsugi-stream-filter-choices{padding:0}
   .tsugi-stream-filter-choices button{padding:4px 6px;font-size:12px}
   .tsugi-stream-playback-cue{grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;padding-block:12px}
   .tsugi-stream-cue-label{grid-column:1/-1;display:flex;align-items:center;gap:8px}

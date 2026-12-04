@@ -1539,7 +1539,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await groups.getByRole('heading',{name:'Streaming only',exact:true}).waitFor();
     await groups.getByRole('button',{name:'Play',exact:true}).first().waitFor();
     await assertArtwork(page.locator('.tsugi-watch-stream-background'));
-    assert.equal(await page.locator('.tsugi-watch-stream-background-art').evaluate(node=>getComputedStyle(node).filter),'blur(18px)','only stream backdrop artwork is blurred');
+    assert.equal(await page.locator('.tsugi-watch-stream-background-art').evaluate(node=>getComputedStyle(node).filter),'blur(32px)','only stream backdrop artwork is blurred');
     assert.equal(await groups.evaluate(node=>getComputedStyle(node).filter),'none','stream names, filters and actions remain sharp');
     const streamPage=page.getByRole('dialog',{name:'Choose your stream',exact:true});
     const streamBounds=await streamPage.boundingBox();
@@ -1547,6 +1547,14 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     const windowBounds=await page.locator('[data-ui="window-controls"]').boundingBox();
     assert.ok(streamBounds&&streamHeader&&windowBounds&&streamBounds.y===0&&streamHeader.y>=windowBounds.y+windowBounds.height+8,'stream selector covers the viewport and clears native controls: '+JSON.stringify({streamBounds,streamHeader,windowBounds}));
     assert.ok(await page.evaluate(()=>!!document.elementFromPoint(Math.floor(window.innerWidth/2),20)?.closest('.tsugi-watch-stream-page')),'previous page cannot show through the title-bar strip');
+    assert.equal(await streamPage.locator('.tsugi-watch-stream-background').count(),1,'one shared decorative atmosphere');
+    assert.ok(await streamPage.evaluate(node=>{
+      const backdrop=node.querySelector('.tsugi-watch-stream-background'),hero=node.querySelector('[data-ui="stream-title-strip"]'),header=node.querySelector('.tsugi-watch-stream-header'),refresh=header.querySelector('.tsugi-stream-refresh'),page=node.getBoundingClientRect(),art=backdrop.getBoundingClientRect(),strip=hero.getBoundingClientRect();
+      const transparent=element=>getComputedStyle(element).backgroundColor==='rgba(0, 0, 0, 0)'&&getComputedStyle(element).backgroundImage==='none';
+      return Math.abs(art.left-page.left)<=1&&Math.abs(art.top-page.top)<=1&&Math.abs(art.width-node.clientWidth)<=1&&art.bottom>strip.bottom&&transparent(hero)&&transparent(header)&&transparent(refresh)&&parseFloat(getComputedStyle(refresh).borderTopWidth)===0&&getComputedStyle(header,'::before').opacity==='0'&&getComputedStyle(backdrop,'::after').backgroundImage.startsWith('linear-gradient');
+    }),'edge-to-edge artwork fades below the title strip without a header or hero rectangle');
+    assert.ok(await groups.locator('.tsugi-stream-filter-choices').evaluateAll(nodes=>nodes.length>=2&&nodes.every(node=>getComputedStyle(node).backgroundColor==='rgba(0, 0, 0, 0)'&&parseFloat(getComputedStyle(node).borderTopWidth)===0)),'filter groups are unboxed');
+    assert.equal(await groups.locator('[data-ui="watch-version-filters"]').evaluate(node=>getComputedStyle(node).rowGap),'20px','consistent desktop section spacing');
     const cue=groups.locator('[data-ui="stream-playback-cue"]');
     const strip=groups.locator('[data-ui="stream-title-strip"]');
     await cue.getByRole('button',{name:'Play highlighted stream',exact:true}).waitFor();
@@ -1672,7 +1680,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
         return {page:getComputedStyle(dialog).backgroundColor,rail:getComputedStyle(rail).backgroundColor,text:getComputedStyle(name).color,control:getComputedStyle(select).backgroundColor,search:getComputedStyle(dialog.querySelector('.tsugi-stream-search')).backgroundColor,sort:getComputedStyle(dialog.querySelector('.tsugi-stream-sort select')).backgroundColor};
       }finally{for(const [key,value,priority] of previous){if(value)root.style.setProperty(key,value,priority);else root.style.removeProperty(key);}}
     });
-    assert.deepEqual(themed,{page:'rgb(247, 246, 243)',rail:'rgb(247, 246, 243)',text:'rgb(36, 40, 39)',control:'rgb(219, 229, 221)',search:'rgb(219, 229, 221)',sort:'rgb(219, 229, 221)'},'selector inherits a custom light palette through the portal');
+    assert.deepEqual(themed,{page:'rgb(247, 246, 243)',rail:'rgba(0, 0, 0, 0)',text:'rgb(36, 40, 39)',control:'rgb(219, 229, 221)',search:'rgb(219, 229, 221)',sort:'rgb(219, 229, 221)'},'selector inherits a custom light palette through the portal');
     await assertFormatterLayout(false);
     await groups.getByRole('button',{name:/Fewer filters/}).click();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-stream-formatter-wide.png'),animations:'disabled'});
@@ -1694,12 +1702,13 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     // Inspect the actual scrollable portal, not a header scrolled back into
     // view by Playwright. Long formatter text must not strand navigation.
     await streamPage.evaluate(node=>{node.scrollTop=node.scrollHeight;});
+    await page.waitForFunction(()=>document.querySelector('.tsugi-watch-stream-page')?.dataset.streamScrolled==='true');
     const commandGeometry=await streamPage.evaluate(node=>{
       const header=node.querySelector('.tsugi-watch-stream-header'),bounds=header.getBoundingClientRect(),page=node.getBoundingClientRect();
       const controls=[...header.querySelectorAll('button')].map(button=>{const r=button.getBoundingClientRect();return {width:r.width,height:r.height,hit:button.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))};});
-      return {scrollTop:node.scrollTop,top:bounds.top,expectedTop:page.top+node.clientTop+8,height:bounds.height,controls,overflow:node.scrollWidth>node.clientWidth+1};
+      return {scrollTop:node.scrollTop,top:bounds.top,expectedTop:page.top+parseFloat(getComputedStyle(node).paddingTop)+8,height:bounds.height,controls,overflow:node.scrollWidth>node.clientWidth+1,scrolledCover:getComputedStyle(header,'::before').opacity};
     });
-    assert.ok(commandGeometry.scrollTop>0&&Math.abs(commandGeometry.top-commandGeometry.expectedTop)<=2&&commandGeometry.height<=72&&!commandGeometry.overflow&&commandGeometry.controls.length===2&&commandGeometry.controls.every(button=>button.hit&&button.height>=40),'Back and Refresh remain reachable on a single row after scrolling long formatter text: '+JSON.stringify(commandGeometry));
+    assert.ok(commandGeometry.scrollTop>0&&Math.abs(commandGeometry.top-commandGeometry.expectedTop)<=2&&commandGeometry.height<=72&&!commandGeometry.overflow&&commandGeometry.scrolledCover==='1'&&commandGeometry.controls.length===2&&commandGeometry.controls.every(button=>button.hit&&button.height>=40),'Back and Refresh remain reachable on a single row after scrolling long formatter text: '+JSON.stringify(commandGeometry));
     await formattedRow.scrollIntoViewIfNeeded();
     const playGeometry=await formattedRow.getByRole('button',{name:'Play',exact:true}).evaluate(button=>{
       const style=getComputedStyle(button);
@@ -1777,6 +1786,9 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     });
     console.log('IN-PLAYER STREAM DRAWER',JSON.stringify(drawerGeometry));
     assert.ok(drawerGeometry&&drawerGeometry.left>=-1&&drawerGeometry.right<=drawerGeometry.width+1&&Math.abs(drawerGeometry.top)<=1&&drawerGeometry.bottom<=drawerGeometry.height+1&&drawerGeometry.marginTop==='0px','in-player versions drawer owns the viewport with no inherited side-drawer margin: '+JSON.stringify(drawerGeometry));
+    assert.equal(await versions.locator('.tsugi-watch-stream-background').count(),1,'in-player selector uses the same single backdrop');
+    assert.equal(await versions.locator('[data-ui="stream-title-strip"]').evaluate(node=>getComputedStyle(node).backgroundImage),'none','no framed hero in player');
+    assert.equal(await versions.getByRole('button',{name:'Refresh streams',exact:true}).evaluate(node=>getComputedStyle(node).backgroundColor),'rgba(0, 0, 0, 0)','same flat refresh action in player');
     await versions.locator('[data-stream-source="104"]').getByRole('button',{name:'Retry provider',exact:true}).click();
     await versions.getByText('Recovered fixture',{exact:true}).waitFor();
     await versions.getByRole('group',{name:'Quality filter',exact:true}).getByRole('button',{name:'1080p',exact:true}).click();
