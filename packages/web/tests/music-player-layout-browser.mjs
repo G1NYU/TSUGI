@@ -415,6 +415,12 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     });
     assert.ok(appearanceGeometry.centers.length===2&&appearanceGeometry.centers.every(y=>y<=1)&&appearanceGeometry.palettes.every(h=>h>=64)&&appearanceGeometry.scroll<=appearanceGeometry.client+1,'player appearance headings and controls remain aligned');
     assert.equal(await accentSettings.locator('.tsugi-player-settings-head').evaluate(node=>getComputedStyle(node).position),'sticky');
+    assert.equal(await accentSettings.locator('.tsugi-player-settings-head').evaluate(node=>getComputedStyle(node).top),'0px','the sheet itself already clears the native strip');
+    assert.ok(await accentSettings.evaluate(node=>{
+      node.scrollTop=0;
+      const head=node.querySelector('.tsugi-player-settings-head').getBoundingClientRect(), first=node.querySelector(':scope > label').getBoundingClientRect();
+      return first.top>=head.bottom-1;
+    }),'the first settings row is not hidden under the header');
     const artworkToggle=accentSettings.getByRole('checkbox',{name:/Artwork accent/});
     const waveToggle=accentSettings.getByRole('checkbox',{name:/Reactive seek bar/});
     if(!await waveToggle.isChecked())await waveToggle.check();
@@ -837,6 +843,11 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       else assert.ok(focusGeometry.desk.y>=focusGeometry.meta.bottom,'narrow lyrics sit below artwork and metadata');
       assert.ok(Math.abs(focusGeometry.art.x+focusGeometry.art.width/2-focusGeometry.meta.x-focusGeometry.meta.width/2)<=2,'metadata centered under sleeve');
       assert.equal(focusGeometry.stamp,'none','timestamps do not clutter the transcript');
+      assert.ok(await stage.evaluate(node=>{
+        const controls=node.querySelector('.oto-lyrics-controls')?.getBoundingClientRect(),art=node.querySelector('.oto-lyrics-sleeve > .oto-reference-art')?.getBoundingClientRect();
+        const badges=node.querySelector('[data-ui="lyric-audio-badges"]')?.getBoundingClientRect(),artist=node.querySelector('.oto-lyrics-track .oto-reference-artist')?.getBoundingClientRect();
+        return controls&&art&&badges&&artist&&controls.bottom<=art.top+1&&badges.top>=artist.bottom-1;
+      }),'lyric controls sit above the sleeve and genuine source metadata below the artist');
       assert.ok(await view.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'lyric view remains horizontally contained');
       const bounds = await stage.locator('.oto-lyrics-track').boundingBox();
       assert.ok(bounds.x>=0&&bounds.x+bounds.width<=width,'Lyrics title stays inside the viewport');
@@ -844,8 +855,8 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       await page.waitForFunction(()=>{
         const view=document.querySelector('.oto-lyrics-focus [data-ui="lyric-scroll"]');
         const line=view?.querySelector('[aria-current="true"]');
-        const other=[...(view?.querySelectorAll('.oto-lyric-line:not([aria-current])')||[])].find(row=>!row.matches(':hover,:focus-visible'));
-        return line&&other&&getComputedStyle(line).filter==='none'&&getComputedStyle(line).opacity==='1'&&getComputedStyle(other).filter==='blur(1.8px)'&&Number(getComputedStyle(other).opacity)<=.26;
+        const other=[...(view?.querySelectorAll('.oto-lyric-line[data-lyric-distance="1"]')||[])].find(row=>!row.matches(':hover,:focus-visible'));
+        return line&&other&&getComputedStyle(line).filter==='none'&&getComputedStyle(line).opacity==='1'&&getComputedStyle(other).filter==='blur(0.9px)'&&Math.abs(Number(getComputedStyle(other).opacity)-.52)<.02;
       });
       if (width > 760) assert.ok(bounds.y + bounds.height <= height, 'Desktop lyrics title and artist remain visible');
       await capture(name);

@@ -1337,10 +1337,10 @@
 /* Physical-device P5c: keep Settings controls on the same baseline as Watch.
    The title stays reachable when scrolling a long player preference sheet. */
 :root[data-host='desktop'] :is(.oto-player,.oto-workspace-player-settings) .tsugi-settings-sheet {
-  scroll-padding-top:calc(var(--tsugi-window-strip,36px) + 72px);
+  scroll-padding-top:72px;padding-block-start:12px;border-start-start-radius:8px;
 }
 :root[data-host='desktop'] :is(.oto-player,.oto-workspace-player-settings) .tsugi-settings-sheet > .tsugi-player-settings-head {
-  position:sticky;top:var(--tsugi-window-strip,36px);z-index:3;min-height:56px;
+  position:sticky;top:0;z-index:3;min-height:56px;
   padding:12px 0;margin:0 0 8px;background:var(--tsugi-canvas);border-bottom:1px solid var(--oto-editorial-rule);
 }
 :root[data-host='desktop'] :is(.oto-player,.oto-workspace-player-settings) .tsugi-settings-sheet > .tsugi-player-settings-head > button {

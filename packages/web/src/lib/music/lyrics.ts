@@ -18,6 +18,11 @@ const isRow = (v: unknown): v is Row =>
 const normalize = (s: string) =>
   s.normalize('NFKC').toLocaleLowerCase().replace(/\s+/g, ' ').trim();
 
+/** Treat punctuation and line wrapping as typography, not different words.
+ * This only permits offering unconfirmed source timestamps for explicit use. */
+const normalizeTranscript = (lines: string[]) =>
+  normalize(lines.join(' ')).replace(/\p{P}+/gu, ' ').replace(/\s+/g, ' ').trim();
+
 export function parseSyncedLyrics(input: unknown): TimedLyric[] {
   if (typeof input !== 'string') return [];
   const entries: TimedLyric[] = [];
@@ -190,8 +195,8 @@ export async function fetchTrackLyrics(track: EclipseTrack, signal?: AbortSignal
       if (exact && primary?.synced.length) {
         // Agreement identifies the words, not the timeline of a video edit.
         // Keep real timestamps available for explicit following only.
-        const timedText = normalize(primary.synced.map(line => line.text).join(' '));
-        if (timedText === normalize(exact.plain.join(' '))) {
+        const timedText = normalizeTranscript(primary.synced.map(line => line.text));
+        if (timedText && timedText === normalizeTranscript(exact.plain)) {
           return { ...primary, plain: exact.plain, attribution: exact.attribution, provider: exact.provider,
             identity: JSON.stringify([primary.identity, exact.identity]) };
         }

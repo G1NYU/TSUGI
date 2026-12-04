@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { lyricAt, lyricSeekTime, type TrackLyrics } from '@/lib/music/lyrics';
@@ -6,8 +7,13 @@ import { lyricFollowTop, lyricBrowseTop, plainLyricScrollTop } from '@/lib/music
 import type { TrackLyricsState } from './use-track-lyrics';
 import './lyrics.css';
 
-export function LyricsPanel({ state, position, duration, onSeek, focusMode = false }: {
-  state: TrackLyricsState; position: number; duration: number; onSeek(value: number): void; focusMode?: boolean;
+/** Move the existing controls into the sleeve without duplicating playback state. */
+function LyricsControls({ target, children }: { target?: HTMLElement | null; children: React.ReactNode }) {
+  return target ? createPortal(children, target) : <>{children}</>;
+}
+
+export function LyricsPanel({ state, position, duration, onSeek, focusMode = false, controlsTarget }: {
+  state: TrackLyricsState; position: number; duration: number; onSeek(value: number): void; focusMode?: boolean; controlsTarget?: HTMLElement | null;
 }) {
   const controlsId = React.useId();
   if (state.busy) return <p className="text-sm"><Trans>Loading lyrics…</Trans></p>;
@@ -15,6 +21,7 @@ export function LyricsPanel({ state, position, duration, onSeek, focusMode = fal
   const lyrics = state.lyrics;
   if (!lyrics) return <p className="text-sm"><Trans>No matching lyrics found.</Trans></p>;
   return <>
+    <LyricsControls target={controlsTarget}>
     {lyrics.provider === 'youtube-music' && <p className="text-xs text-[--tsugi-muted]">{lyrics.synced.length ? <Trans>Lyrics from YouTube Music · Timing from LRCLIB</Trans> : <Trans>Lyrics from YouTube Music · Plain text</Trans>}{lyrics.attribution && <> · {lyrics.attribution}</>}</p>}
     {lyrics.synced.length > 0 && <div className="tsugi-lyrics-timing">
       {!state.synchronized && <p role="status">{lyrics.timingReason === 'video'
@@ -42,36 +49,78 @@ export function LyricsPanel({ state, position, duration, onSeek, focusMode = fal
         {state.alignmentError && <p role="alert">{state.alignmentError}</p>}
       </div>}
     </div>}
+    </LyricsControls>
     {state.aligning || state.synchronized
-      ? <TimedLyrics key={state.key} lyrics={lyrics} state={state} position={position} duration={duration} onSeek={onSeek} focusMode={focusMode} />
-      : <PlainLyrics key={state.key} lyrics={lyrics} state={state} position={position} duration={duration} />}
+      ? <TimedLyrics key={state.key} lyrics={lyrics} state={state} position={position} duration={duration} onSeek={onSeek} focusMode={focusMode} controlsTarget={controlsTarget} />
+      : <PlainLyrics key={state.key} lyrics={lyrics} state={state} position={position} duration={duration} focusMode={focusMode} controlsTarget={controlsTarget} />}
   </>;
 }
 
-function PlainLyrics({ lyrics, state, position, duration }: { lyrics: TrackLyrics; state: TrackLyricsState; position: number; duration: number }) {
+/** Estimated reading focus is spatial, never a claim about a sung line. */
+function paintPlainFocus(viewport: HTMLDivElement) {
+  const rows = Array.from(viewport.querySelectorAll<HTMLParagraphElement>(':scope > p'));
+  const anchor = viewport.getBoundingClientRect().top + viewport.clientHeight * .4;
+  let nearest = -1, distance = Infinity;
+  rows.forEach((row, i) => {
+    const rect = row.getBoundingClientRect();
+    const delta = Math.abs(rect.top + rect.height / 2 - anchor);
+    if (delta < distance) { nearest = i; distance = delta; }
+  });
+  rows.forEach((row, i) => {
+    const value = String(Math.min(3, Math.abs(i - nearest)));
+    if (row.dataset.lyricDistance !== value) row.dataset.lyricDistance = value;
+  });
+}
+
+function PlainLyrics({ lyrics, state, position, duration, focusMode, controlsTarget }: {
+  lyrics: TrackLyrics; state: TrackLyricsState; position: number; duration: number; focusMode: boolean; controlsTarget?: HTMLElement | null;
+}) {
   const box = React.useRef<HTMLDivElement>(null);
   const { browseScroll, key } = state;
-  const [autoScroll, setAutoScroll] = React.useState(false);
+  const [autoScroll, setAutoScroll] = React.useState(() => focusMode && !lyrics.synced.length && state.following);
   const canScroll = Number.isFinite(duration) && duration > 0;
   React.useLayoutEffect(() => {
     const memory = browseScroll.current;
     if (box.current && memory?.key === key && memory.mode === 'plain') box.current.scrollTop = memory.top;
   }, [browseScroll, key]);
+  const clock = React.useRef({ position, duration });
+  clock.current = { position, duration };
+  const place = React.useCallback(() => {
+    const viewport = box.current;
+    if (!viewport) return;
+    sizeFocusViewport(viewport, focusMode, false);
+    if (autoScroll && canScroll) {
+      viewport.scrollTop = plainLyricScrollTop(clock.current.position, clock.current.duration, viewport.clientHeight, viewport.scrollHeight);
+      if (focusMode) paintPlainFocus(viewport);
+    }
+  }, [focusMode, autoScroll, canScroll]);
+  React.useLayoutEffect(() => { place(); }, [position, duration, place]);
   React.useLayoutEffect(() => {
     const viewport = box.current;
-    if (viewport && autoScroll && canScroll) {
-      viewport.scrollTop = plainLyricScrollTop(position, duration, viewport.clientHeight, viewport.scrollHeight);
-    }
-  }, [position, duration, autoScroll, canScroll]);
-  const pause = () => setAutoScroll(false);
+    if (!viewport || typeof ResizeObserver === 'undefined') return;
+    const resize = new ResizeObserver(place);
+    resize.observe(viewport);
+    return () => resize.disconnect();
+  }, [place]);
+  const changeAutoScroll = (value: boolean) => {
+    setAutoScroll(value);
+    if (focusMode) state.setFollowing(value);
+  };
+  const pause = () => { if (autoScroll) changeAutoScroll(false); };
   return <>
+    <LyricsControls target={controlsTarget}>
     <div className="tsugi-lyrics-follow-controls tsugi-plain-follow">
       <button type="button" className="tsugi-read-action" disabled={!canScroll} aria-pressed={autoScroll}
-        onClick={() => setAutoScroll(value => !value)}>{autoScroll ? <Trans>Pause auto-scroll</Trans> : <Trans>Auto-scroll (estimated)</Trans>}</button>
+        onClick={() => changeAutoScroll(!autoScroll)}>{autoScroll ? <Trans>Pause auto-scroll</Trans> : <Trans>Auto-scroll (estimated)</Trans>}</button>
       <span>{lyrics.synced.length ? <Trans>Timing is unconfirmed for this recording.</Trans> : <Trans>No timed lyrics available. Scrolling estimates progress, not the current sung line.</Trans>}</span>
     </div>
-    <div ref={box} data-ui="lyric-scroll" data-plain-auto-scroll={autoScroll} role="region" tabIndex={0} aria-label={t`Lyrics`} className="tsugi-stage-plain-lyrics text-sm"
-      onScroll={event => { if (key) browseScroll.current = { key, mode: 'plain', top: event.currentTarget.scrollTop }; }}
+    </LyricsControls>
+    <div ref={box} data-ui="lyric-scroll" data-plain-auto-scroll={autoScroll} data-focus-mode={focusMode || undefined}
+      data-estimated-focus={focusMode && autoScroll && canScroll || undefined} role="region" tabIndex={0} aria-label={t`Lyrics`} className="tsugi-stage-plain-lyrics text-sm"
+      onScroll={event => {
+        if (key) browseScroll.current = { key, mode: 'plain', top: event.currentTarget.scrollTop };
+        if (focusMode && autoScroll && canScroll) paintPlainFocus(event.currentTarget);
+      }}
       onWheel={pause} onTouchMove={pause} onPointerDown={pause}
       onKeyDown={event => {
         if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -97,8 +146,8 @@ function sizeFocusViewport(viewport: HTMLDivElement, focusMode: boolean, alignin
   viewport.style.setProperty('--lyric-focus-leading', Math.round(height * .4) + 'px');
   viewport.style.setProperty('--lyric-focus-trailing', Math.round(height * .6) + 'px');
 }
-function TimedLyrics({ lyrics, state, position, duration, onSeek, focusMode }: {
-  lyrics: TrackLyrics; state: TrackLyricsState; position: number; duration: number; onSeek(value: number): void; focusMode: boolean;
+function TimedLyrics({ lyrics, state, position, duration, onSeek, focusMode, controlsTarget }: {
+  lyrics: TrackLyrics; state: TrackLyricsState; position: number; duration: number; onSeek(value: number): void; focusMode: boolean; controlsTarget?: HTMLElement | null;
 }) {
   const box = React.useRef<HTMLDivElement>(null);
   const { following, setFollowing, browseScroll, key, aligning } = state;
@@ -164,11 +213,13 @@ function TimedLyrics({ lyrics, state, position, duration, onSeek, focusMode }: {
     if (following) setFollowing(false);
   };
   return <>
+    <LyricsControls target={controlsTarget}>
     {!state.aligning && <div className="tsugi-lyrics-follow-controls">
       <button type="button" className="tsugi-read-action" onClick={() => following ? browse() : setFollowing(true)}>
         {following ? <Trans>Pause lyric following</Trans> : <Trans>Return to current line</Trans>}
       </button>
     </div>}
+    </LyricsControls>
     <div ref={box} data-ui="lyric-scroll" data-following={follow} data-focus-mode={focusMode || undefined} data-has-current={index >= 0} role="region" tabIndex={0}
       className={'tsugi-stage-lyric-lines space-y-2' + (state.aligning ? ' tsugi-lyric-align' : '')}
       aria-label={state.aligning ? t`Choose the line being sung` : t`Lyrics`}
@@ -194,6 +245,7 @@ function TimedLyrics({ lyrics, state, position, duration, onSeek, focusMode }: {
             else { setFollowing(true); onSeek(time); }
           }}
           aria-current={at === index ? 'true' : undefined}
+          data-lyric-distance={index >= 0 ? Math.min(3, Math.abs(at - index)) : undefined}
           className="oto-lyric-line block text-start">
           {!state.aligning && <span className="oto-lyric-time" aria-hidden="true">{Math.floor(time / 60)}:{String(Math.floor(time % 60)).padStart(2, '0')}</span>}
           {line.text}

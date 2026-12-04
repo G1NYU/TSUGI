@@ -59,6 +59,8 @@ describe('LRCLIB lyrics opt-in', () => {
     expect(await lookup(['First LINE', 'Last line'])).toMatchObject({
       timingReason: 'video', synced: [{ at: 2, text: 'First line' }, { at: 10, text: 'Last line' }],
     });
+    expect((await lookup(['First LINE!', 'Last line.']))?.synced).toHaveLength(2);
+    expect((await lookup(['First line', 'Different last line']))?.synced).toEqual([]);
     expect((await lookup(['Last line', 'First line']))?.synced).toEqual([]);
   });
   it('retains a verified LRCLIB timing without unnecessary native requests',async()=>{

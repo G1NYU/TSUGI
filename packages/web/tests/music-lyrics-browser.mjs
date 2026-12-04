@@ -125,6 +125,11 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
     await expanded.getByRole('button',{name:'Auto-scroll (estimated)',exact:true}).click();
     await page.evaluate(()=>window.__lyricsFixture.emit(94,188,'paused'));
     await page.waitForFunction(()=>{
+      const view=document.querySelector('[data-ui="lyric-scroll"][data-estimated-focus="true"]');
+      const focus=view?.querySelector('[data-lyric-distance="0"]');
+      return focus&&getComputedStyle(focus).filter==='none'&&view.querySelector('[aria-current]')===null;
+    });
+    await page.waitForFunction(()=>{
       const view=document.querySelector('[data-ui="lyric-scroll"][data-plain-auto-scroll="true"]');
       return view&&view.scrollHeight>view.clientHeight&&Math.abs(view.scrollTop-(view.scrollHeight-view.clientHeight)/2)<=2;
     });
@@ -134,6 +139,7 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
     const beforePlainBrowse=await plainScroll.evaluate(node=>node.scrollTop);
     await page.evaluate(()=>window.__lyricsFixture.emit(13,188,'paused'));
     assert.equal(await plainScroll.evaluate(node=>node.scrollTop),beforePlainBrowse,'manual scrolling suspends estimated follow');
+    assert.equal(await plainScroll.getAttribute('data-estimated-focus'),null,'manual browsing clears estimated focus');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-lyrics-estimated-scroll.png'),animations:'disabled'});
     await expanded.getByRole('button',{name:'Follow available timestamps',exact:true}).click();
     await expanded.locator('.oto-lyric-line[aria-current="true"]').filter({hasText:'First original line'}).waitFor();
@@ -170,7 +176,7 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
       const v=view.getBoundingClientRect(),r=line.getBoundingClientRect();
       return Math.abs(r.y+r.height/2-v.y-v.height*.4)<=3
         &&getComputedStyle(line).filter==='none'&&getComputedStyle(line).opacity==='1'
-        &&getComputedStyle(previous).filter==='blur(1.8px)'&&Number(getComputedStyle(previous).opacity)<=.26;
+        &&getComputedStyle(previous).filter==='blur(0.9px)'&&Math.abs(Number(getComputedStyle(previous).opacity)-.52)<.02;
     });
     assert.ok(await lyricScroll.evaluate(node=>node.scrollTop)>previousScroll,'automatic scrolling advances with the real audio clock');
     assert.ok(await page.evaluate(()=>window.__lyricScrollCalls.some(call=>call?.behavior==='smooth')),'ordinary adjacent lines glide smoothly');
