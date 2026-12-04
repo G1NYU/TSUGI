@@ -38,4 +38,5 @@ jobs:
         run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
       - name: Native Watch registry and Refract regression tests
         working-directory: packages/desktop
-        run: cargo test --locked -p aiostreams-desktop-core --lib stremio::
+        run: |
+          cargo test --locked -p aiostreams-desktop-core --lib 'stremio::'
