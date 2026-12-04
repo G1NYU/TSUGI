@@ -690,6 +690,7 @@
 .tsugi-stream-selector .tsugi-addon-version-actions button{width:100%;min-width:0;max-width:100%;min-height:40px;white-space:normal;overflow-wrap:anywhere;line-height:1.35}
 /* R4 controls use the reference's compact rectilinear shape in both entry
    points. Only geometry is fixed; user palette roles remain unchanged. */
+:root[data-host='desktop'] :is(.tsugi-watch-stream-header,.tsugi-stream-selector){--tsugi-action-radius:8px}
 :root[data-host='desktop'] :is(.tsugi-watch-stream-header,.tsugi-stream-selector) .tsugi-read-action{border-radius:8px}
 .tsugi-stream-selector .tsugi-stream-featured .tsugi-read-action{white-space:normal;overflow-wrap:anywhere}
 .tsugi-stream-technical-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;flex:0 1 36%;min-width:0;font-variant-numeric:tabular-nums}

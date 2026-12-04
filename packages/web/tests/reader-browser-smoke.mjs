@@ -1645,7 +1645,7 @@ try {
   const beforeSpotlight=await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request');
   await feature.getByRole('button',{name:'Next featured music',exact:true}).click();
   await feature.getByRole('heading',{name:'Fixture playlist',exact:true}).waitFor();
-  assert.ok(await feature.locator('.oto-feature-controls [role="status"]').getByText('Featured item 2 of',{exact:false}).count()===1,'featured paging announces the new ordinal');
+  assert.match(await feature.locator('.oto-feature-controls [role="status"]').textContent(),/^Featured item 2 of \d+$/,'featured paging announces the new ordinal');
   await feature.getByRole('button',{name:'Previous featured music',exact:true}).click();
   await feature.getByRole('heading',{name:'Native fixture track',exact:true}).waitFor();
   assert.equal(await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request'),beforeSpotlight,'browsing featured sleeves does not start playback');

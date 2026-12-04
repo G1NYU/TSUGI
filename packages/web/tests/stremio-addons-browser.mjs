@@ -1682,7 +1682,11 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     });
     assert.ok(commandGeometry.scrollTop>0&&Math.abs(commandGeometry.top-commandGeometry.expectedTop)<=2&&commandGeometry.height<=72&&!commandGeometry.overflow&&commandGeometry.controls.length===2&&commandGeometry.controls.every(button=>button.hit&&button.height>=40),'Back and Refresh remain reachable on a single row after scrolling long formatter text: '+JSON.stringify(commandGeometry));
     await formattedRow.scrollIntoViewIfNeeded();
-    assert.ok(await formattedRow.getByRole('button',{name:'Play',exact:true}).evaluate(button=>getComputedStyle(button).borderRadius==='8px'&&button.getBoundingClientRect().height>=40),'compact stream actions match the reference control geometry');
+    const playGeometry=await formattedRow.getByRole('button',{name:'Play',exact:true}).evaluate(button=>{
+      const style=getComputedStyle(button);
+      return {radius:style.borderRadius,actionToken:style.getPropertyValue('--tsugi-action-radius').trim(),height:button.getBoundingClientRect().height,minHeight:style.minHeight};
+    });
+    assert.ok(playGeometry.radius==='8px'&&playGeometry.actionToken==='8px'&&playGeometry.height>=40,'compact stream actions match the reference control geometry: '+JSON.stringify(playGeometry));
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-stream-formatter-narrow.png'),animations:'disabled'});
     await page.setViewportSize({width:1600,height:900});
     await page.waitForFunction(()=>document.activeElement?.closest('.tsugi-watch-stream-page')!=null);
