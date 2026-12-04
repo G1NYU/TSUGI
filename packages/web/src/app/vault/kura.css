@@ -350,3 +350,29 @@
 @media(max-width:900px){
   .kura-page .tsugi-vault-workspace > .tsugi-dashboard-right {grid-column:1;grid-row:3;}
 }
+
+/* P4: do not shrink real command targets just to retain a single row. */
+.kura-page .kura-library-links .tsugi-read-action {
+  min-height:40px; gap:8px; padding:8px 12px; font-size:12px;
+  min-width:0; white-space:normal; overflow-wrap:anywhere;
+}
+.kura-page .kura-library-links .tsugi-read-action > svg { width:16px; height:16px; flex:none; }
+.kura-page .tsugi-vault-form :is(input:not([type='checkbox']),select) { min-height:44px; }
+.kura-page .tsugi-vault-commandbar > div:first-child { min-width:0; overflow-wrap:anywhere; }
+.kura-page :is(.tsugi-vault-commandbar,.tsugi-vault-actions) { min-width:0; }
+.kura-page .tsugi-vault-icon-action,
+.kura-page .tsugi-vault-queue-heading .tsugi-vault-icon-action {
+  flex:none; width:40px; min-width:40px; min-height:40px;
+}
+.kura-page .tsugi-dashboard-filters button { min-height:40px; }
+.kura-page .kura-manual-save > summary { min-height:40px; cursor:pointer; }
+.kura-page .kura-manual-save > summary > span { min-width:0; overflow-wrap:anywhere; }
+.kura-page .kura-empty-icon { width:44px; height:44px; background:transparent; }
+.kura-page .tsugi-vault-empty :is(p,.tsugi-vault-hint) { font-size:12px; overflow-wrap:anywhere; }
+.kura-page .tsugi-vault-empty > button { min-height:44px; max-width:100%; white-space:normal; }
+.kura-page .kura-session-files .tsugi-vault-file-row > small { font-variant-numeric:tabular-nums; }
+@media(max-width:560px) {
+  .kura-page .kura-library-links { gap:8px; }
+  .kura-page .kura-library-links .tsugi-read-action { flex:1 1 116px; min-height:44px; }
+  .kura-page .tsugi-vault-queue-heading .tsugi-vault-commandbar .tsugi-vault-actions { flex-wrap:wrap; gap:8px; }
+}

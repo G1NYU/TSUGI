@@ -1486,6 +1486,8 @@ export function MusicPage({
   const topCollection = showTop && topResult && topResult.type !== 'track'
     ? collections.find(item => item.type === topResult.type && item.id === topResult.id) : undefined;
   const remainingTracks = tracks.length - (topTrackIndex >= 0 ? 1 : 0);
+  const resultTrackCount = tracks.length;
+  const resultCollectionCount = collections.length;
   const saveSearchTracks = activeSource && tracks.length > 0
     ? <button type="button" className="tsugi-read-action" disabled={tracks.every(track=>isTrackSaved(activeSource,track))}
         onClick={()=>saveTracksInLibrary(activeSource.id,tracks)}><FiPlus aria-hidden/><Trans>Save all tracks</Trans></button>
@@ -1695,7 +1697,7 @@ export function MusicPage({
                 className={'tsugi-read-action' + (searchFilter === filter ? ' oto-primary' : '')}
                 onClick={event => chooseSearchFilter(event, filter)}>{filterLabels[filter]}</button>)}
             </div>}
-            <p role="status" className="sr-only">{searching ? t`Searching music…` : searchedQuery && !searchError ? t`Found ${tracks.length} tracks and ${collections.length} collections` : ''}</p>
+            <p role="status" className="sr-only">{searching ? t`Searching music…` : searchedQuery && !searchError ? t`Found ${resultTrackCount} tracks and ${resultCollectionCount} collections` : ''}</p>
             {searchError && <p role="alert" className="text-sm text-red-300">{searchError}</p>}
             {saveNotice && <p role="status" className="text-sm text-[--tsugi-muted]">{saveNotice}</p>}
             {(topTrackIndex >= 0 || topCollection) && <section aria-label={t`Top result`} data-ui="music-top-result" className="space-y-3">

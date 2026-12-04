@@ -156,6 +156,16 @@ export async function verifyReaderSettingsSearchBrowser({ browser, origin, insta
     await reader.getByRole('button', { name: 'Reader settings', exact: true }).click();
     await search().waitFor();
     assert.equal(await search().inputValue(), '', 'search text is session-only and not carried into a new settings instance');
+    await page.setViewportSize({ width: 390, height: 844 }); await frames();
+    const chapterLayout = await settings.evaluate(node => {
+      const layout = node.querySelector('[data-reader-setting="layout"] .tsugi-reader-layout-options');
+      const buttons = [...layout.querySelectorAll('button')].map(button => button.getBoundingClientRect().toJSON());
+      const searchBox = node.querySelector('[role="searchbox"]').getBoundingClientRect();
+      return { buttons, width:node.clientWidth, scroll:node.scrollWidth, searchHeight:searchBox.height };
+    });
+    assert.ok(chapterLayout.scroll<=chapterLayout.width+1&&chapterLayout.searchHeight>=44&&chapterLayout.buttons.length===3&&chapterLayout.buttons.every((button,index,all)=>button.height>=64&&(index===0||button.top>=all[index-1].bottom)), 'compact chapter settings use readable stacked layout choices: '+JSON.stringify(chapterLayout));
+    if (screenshotDir) await page.screenshot({ path: join(screenshotDir, 'p4-reader-chapter-settings-390.png'), animations: 'disabled' });
+    await page.setViewportSize({ width: 1440, height: 1000 }); await frames();
     await section('Controls').click(); await frames();
     const chapterPreferences = await preferences(), chapterWrites = await writes(), chapterCalls = await providerCalls();
     await search().fill('f'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('s');

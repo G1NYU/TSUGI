@@ -358,6 +358,13 @@ async function verifySharedPaletteBrowser(page, screenshotDir) {
   await openSettings(rail);
   await appearance.scrollIntoViewIfNeeded();
   assert.ok(await settings.evaluate(node => {const body=node.querySelector('[data-ui="app-settings-content"]');return node.scrollWidth<=node.clientWidth+1&&body.scrollWidth<=body.clientWidth+1;}), 'narrow alternate-theme settings do not overflow horizontally');
+  const compactSettings = await settings.evaluate(node => {
+    const title=node.querySelector('.tsugi-onboarding-title h2');
+    const accents=[...node.querySelectorAll('.tsugi-accent-options button')].map(button=>button.getBoundingClientRect().height);
+    const palette=[...node.querySelectorAll('.tsugi-global-palettes button')].map(button=>button.getBoundingClientRect().height);
+    return {font:getComputedStyle(title).fontFamily,accents,palette};
+  });
+  assert.ok(!compactSettings.font.includes('Cambria')&&compactSettings.accents.length>0&&compactSettings.accents.every(height=>height>=40)&&compactSettings.palette.length>0&&compactSettings.palette.every(height=>height>=64),'shared settings typography and compact controls: '+JSON.stringify(compactSettings));
   if (screenshotDir) await page.screenshot({ path: join(screenshotDir, 'appearance-shared-narrow.png'), animations: 'disabled' });
   const savedTheme = paletteAuditCases.find(entry => entry[0] === saved.theme);
   const savedAccent = paletteAuditCases.find(entry => entry[3] === saved.accent);
@@ -548,6 +555,11 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
       await page.setViewportSize({ width, height });
       await assertVaultHeading(page);
       await assertVaultBaseline();
+      const vaultCommands = await vault.evaluate(node => {
+        const buttons=[...node.querySelectorAll('.kura-library-links .tsugi-read-action,.tsugi-vault-queue-heading .tsugi-vault-icon-action')].filter(button=>button.getClientRects().length);
+        return buttons.map(button=>({text:button.textContent,height:button.getBoundingClientRect().height,width:button.getBoundingClientRect().width,scroll:button.scrollWidth,client:button.clientWidth}));
+      });
+      assert.ok(vaultCommands.length>=3&&vaultCommands.every(button=>button.height>=40&&button.width>=40&&button.scroll<=button.client+1),'Vault command labels and targets fit at '+width+': '+JSON.stringify(vaultCommands));
       if (screenshotDir) await page.screenshot({ path: join(screenshotDir, `46-vault-heading-${width}.png`), animations: 'disabled' });
     }
     console.log('PASS: Vault brush title clears its label, adjacent line ink and description at 2048, 1440 and 390px.');

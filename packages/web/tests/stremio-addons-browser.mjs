@@ -2829,6 +2829,17 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     const gate=directSetup.locator('[data-ui="watch-required-setup"]');
     await gate.getByRole('combobox',{name:'Import provider',exact:true}).selectOption('aiostreams');
     await gate.locator('[data-ui="watch-direct-addon-setup"]').waitFor({state:'visible'});
+    await directSetup.setViewportSize({width:390,height:844});
+    const compactDirect = await gate.evaluate(node=>{
+      const form=node.querySelector('[data-ui="watch-direct-addon-setup"]');
+      const checkbox=form.querySelector('input[type="checkbox"]');
+      const label=checkbox.closest('label');
+      const steps=[...node.querySelectorAll('.tsugi-required-steps li')].map(step=>step.getBoundingClientRect().toJSON());
+      return {scroll:form.scrollWidth,client:form.clientWidth,consentDisplay:getComputedStyle(label).display,consentHeight:label.getBoundingClientRect().height,fieldHeight:form.querySelector('input[type="password"]').getBoundingClientRect().height,steps};
+    });
+    assert.ok(compactDirect.scroll<=compactDirect.client+1&&compactDirect.consentDisplay==='flex'&&compactDirect.consentHeight>=40&&compactDirect.fieldHeight>=44&&compactDirect.steps.length===2&&compactDirect.steps[1].top>=compactDirect.steps[0].bottom,'compact source setup keeps readable consent, inputs and steps: '+JSON.stringify(compactDirect));
+    if(screenshotDir)await directSetup.screenshot({path:join(screenshotDir,'p4-watch-direct-addon-setup-390.png'),animations:'disabled'});
+    await directSetup.setViewportSize({width:1440,height:900});
     await gate.getByLabel('Configured manifest URL',{exact:true}).fill('https://example.invalid/private-fixture/manifest.json?token=fixture');
     await gate.getByRole('checkbox',{name:'I trust this addon host and want Tsugi to contact it.',exact:true}).check();
     await gate.getByRole('button',{name:'Review addon',exact:true}).click();

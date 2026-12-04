@@ -130,3 +130,28 @@
   .tsugi-required-panel .tsugi-setup-key-field input{min-height:48px}
   .tsugi-required-panel .tsugi-watch-key-form[data-illustrated]>button{min-height:50px}
 }
+
+/* P4: keep the approved purple artwork; narrow forms keep their full labels,
+   native checkbox semantics and reachable actions. */
+.tsugi-required-panel :is([data-ui='watch-required-account'],.tsugi-watch-key-form) { min-width:0; overflow-wrap:anywhere; }
+.tsugi-required-panel [data-ui='watch-required-account'] > label { display:grid; gap:8px; min-width:0; }
+.tsugi-required-panel [data-ui='watch-required-account'] :is(input:not([type='checkbox'],[type='radio']),select) {
+  min-width:0; max-width:100%; min-height:44px;
+}
+.tsugi-required-panel .tsugi-watch-key-form label:has(> input[type='checkbox']) {
+  display:flex; align-items:flex-start; gap:8px; min-height:40px; cursor:pointer;
+}
+.tsugi-required-panel .tsugi-watch-key-form label > input[type='checkbox'] {
+  flex:0 0 16px; width:16px; height:16px; margin-block-start:4px; accent-color:var(--tsugi-accent);
+}
+.tsugi-required-panel [data-ui='watch-required-account'] .tsugi-read-action {
+  min-height:44px; max-width:100%; white-space:normal; overflow-wrap:anywhere;
+}
+.tsugi-required-steps li > span { min-width:0; overflow-wrap:anywhere; }
+@media(max-width:420px) {
+  .tsugi-required-setup { --setup-inset:16px; }
+  .tsugi-required-panel { padding:16px; gap:16px; }
+  .tsugi-required-steps { grid-template-columns:minmax(0,1fr); gap:8px; }
+  .tsugi-required-steps li { justify-content:flex-start; }
+  .tsugi-required-steps li+li::before { display:none; }
+}
