@@ -1,5 +1,9 @@
 # TSUGI app-wide finish pass
 
+## v0.1.7 evaluation compatibility maintenance
+
+The release workflow 47377469282 passed its exact approval gate and queued its Windows installer job. Refresh the evaluation-only guard to pin the exact v0.1.7 manifest, publisher workflow and release notes; retain v0.1.6 notes and the unchanged installer script pins. No allowlist expansion or application changes. The running publication uses its own immutable event commit 8656f2592e7393c105b7476ad353e03abdbbef55 and the previously validated application f5f0f1ebb4fd6274ec5fc151de5eea9679af0301. Installer and public release verification still pending.
+
 ## v0.1.7 release authorization — 2026-12-04
 
 Maintainer accepted the final Music refinement and explicitly requested public release. Accepted application f5f0f1ebb4fd6274ec5fc151de5eea9679af0301; Windows evaluation 47374508986 attempt 1 (600 web tests, 389 native tests, 26 intentionally ignored, production build and downloaded ZIP verified); Music/browser evaluation 47374509058 attempt 1 (229 Music tests and integrated browser smoke). Artifact 15861796431; inner portable ZIP SHA-256 9465c8a19eb61e25ba2a7f579e6ba8553f2fef37c356c8dd9de6894eca0992e2. Release-only manifest/workflow versioned for v0.1.7 using the existing gated installer pipeline; no application, dependency, compiler or installer script changes. Public v0.1.6 assets and tag are preserved. Publication pending installer verification and public asset/tag checks. Before the next application evaluation, refresh the exact release-only blob pins in tsugi-polish-windows-evaluation.yml for the new manifest, publication workflow and v0.1.7 notes; do not broaden the portable compatibility guard. 
