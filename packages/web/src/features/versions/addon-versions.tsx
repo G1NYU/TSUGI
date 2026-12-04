@@ -99,6 +99,7 @@ export function AddonVersionList({groups,sources,busy,resumeMs=0,switching=false
   const shown=visibleRows.reduce((sum,{rows})=>sum+rows.length,0);
   const ready=allEntries.filter(entry=>entry.row.supported).length;
   const candidates=visibleRows.flatMap(({group,rows})=>rows.filter(entry=>entry.row.supported).map(entry=>({group,entry})));
+  const playableCount=candidates.length,sourceCount=visible.length;
   const manual=selection?candidates.find(({group,entry})=>streamSelectionMatches(group,entry.index,selection)):undefined;
   const preferred=continuity?candidates.filter(({group,entry})=>matchesPreferred(continuity,group.sourceId,entry.row)):[];
   const featured=manual??(preferred.length===1?preferred[0]:candidates[0]);
@@ -145,7 +146,7 @@ export function AddonVersionList({groups,sources,busy,resumeMs=0,switching=false
         <label className="tsugi-stream-badge-toggle"><input type="checkbox" checked={appearance.badges} onChange={event=>updateAppearance({badges:event.target.checked})}/><Trans>Show technical badges</Trans></label>
         <label className="tsugi-stream-sort"><span className="sr-only"><Trans>Sort results</Trans></span><select className="tsugi-menu-select" aria-label={t`Sort results`} value={sort} onChange={event=>setSort(event.target.value)}><option value="addon"><Trans>Addon order</Trans></option><option value="quality"><Trans>Resolution within addon</Trans></option><option value="size"><Trans>Size within addon</Trans></option></select></label>
       </div>
-      <div className="tsugi-stream-result-status"><span role="status"><strong>{shown===1?<Trans>1 stream</Trans>:<Trans>{shown} streams</Trans>}</strong> · <Trans>{candidates.length} playable</Trans></span><span><Trans>{visible.length} sources</Trans></span></div>
+      <div className="tsugi-stream-result-status"><span role="status"><strong>{shown===1?<Trans>1 stream</Trans>:<Trans>{shown} streams</Trans>}</strong> · <Trans>{playableCount} playable</Trans></span><span><Trans>{sourceCount} sources</Trans></span></div>
       {groups.length===0&&!loading&&<p><Trans>No enabled addon declares support for this video.</Trans></p>}
     {visibleRows.map(({group,rows})=>{
       const result=group.options;
@@ -161,10 +162,11 @@ export function AddonVersionList({groups,sources,busy,resumeMs=0,switching=false
           {onRetry&&group.error!=='unsupported-resource'&&<button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>onRetry(group.sourceId)}><Trans>Retry provider</Trans></button>}
         </div>:rows.length===0?<p><Trans>No streams match these filters.</Trans></p>:<><ul className="space-y-2">{rows.slice(0,limit).map(({row,index,quality,codec,badges,tags})=>{const structured=appearance.layout==='details'&&!!(quality||codec||tags.sizeBytes!==undefined||tags.audio.length||reportedHdr(badges).length);
           const selected=!!featured&&featured.group.sourceId===group.sourceId&&featured.entry.index===index;
+          const streamName=row.name.split('\n')[0];
           const name=<strong data-ui="version-name" className="block whitespace-pre-wrap [overflow-wrap:anywhere]">{row.name}</strong>;
           return <li key={index}>
           <VersionFrame className="tsugi-stream-row-frame" data-featured={selected||undefined} data-supported={row.supported}><div className="tsugi-addon-version-row" data-structured={structured||undefined}>
-            {row.supported?<button type="button" className="tsugi-stream-select-row" data-ui="stream-select-row" aria-pressed={selected} aria-label={t`Select stream: ${row.name.split('\n')[0]}`} disabled={busy} onClick={()=>setSelection({sourceId:group.sourceId,reviewId:result.reviewId,index,row})}>{selected?<FiCheckCircle aria-hidden/>:<FiCircle aria-hidden/>}{name}</button>:<div className="tsugi-stream-select-row"><span aria-hidden className="tsugi-stream-select-spacer"/>{name}</div>}
+            {row.supported?<button type="button" className="tsugi-stream-select-row" data-ui="stream-select-row" aria-pressed={selected} aria-label={t`Select stream: ${streamName}`} disabled={busy} onClick={()=>setSelection({sourceId:group.sourceId,reviewId:result.reviewId,index,row})}>{selected?<FiCheckCircle aria-hidden/>:<FiCircle aria-hidden/>}{name}</button>:<div className="tsugi-stream-select-row"><span aria-hidden className="tsugi-stream-select-spacer"/>{name}</div>}
             <div className="tsugi-addon-version-copy">
               {row.detail&&<span data-ui="version-description" className="block whitespace-pre-wrap [overflow-wrap:anywhere]">{row.detail}</span>}
               <small className="tsugi-stream-transport" data-supported={row.supported}><span aria-hidden/>{row.supported?<Trans>Direct HTTPS</Trans>:row.reason==='proxy-headers'?<Trans>Proxy headers required</Trans>:row.reason==='invalid-media-url'?<Trans>Invalid media URL</Trans>:<Trans>Unsupported transport</Trans>}</small>
