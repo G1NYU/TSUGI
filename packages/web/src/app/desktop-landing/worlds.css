@@ -127,7 +127,7 @@
 :root[data-host='desktop'] .tsugi-world-setup .tsugi-app-general h3{display:flex;align-items:center;gap:12px;font-size:18px;font-weight:550;letter-spacing:-.02em}
 :root[data-host='desktop'] .tsugi-world-setup .tsugi-app-general p{font-size:12px;line-height:1.45}
 :root[data-host='desktop'] .tsugi-world-setup .tsugi-global-palettes{grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
-:root[data-host='desktop'] .tsugi-world-setup .tsugi-global-palettes button{gap:4px;min-height:62px;min-width:0;padding:7px 4px;border-radius:12px;text-align:center;background:color-mix(in srgb,var(--tsugi-surface) 50%,transparent);font-size:12px;overflow-wrap:anywhere}
+:root[data-host='desktop'] .tsugi-world-setup .tsugi-global-palettes button{gap:4px;min-height:64px;min-width:0;padding:7px 4px;border-radius:12px;text-align:center;background:color-mix(in srgb,var(--tsugi-surface) 50%,transparent);font-size:12px;overflow-wrap:anywhere}
 :root[data-host='desktop'] .tsugi-world-setup .tsugi-global-palettes button[aria-pressed='true']{background:color-mix(in srgb,var(--tsugi-accent) 13%,var(--tsugi-surface));border-color:var(--tsugi-accent)}
 /* Palette swatch geometry is owned by shared GlobalAppearanceSettings CSS. */
 :root[data-host='desktop'] .tsugi-world-setup .tsugi-app-general>button.tsugi-read-action{display:flex;justify-content:flex-start;align-items:center;gap:12px;width:100%;min-height:40px;padding:8px 14px;border:1px solid var(--tsugi-line);border-radius:10px;background:color-mix(in srgb,var(--tsugi-surface) 65%,transparent);font-size:13px}

@@ -1,7 +1,7 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import type { AddonOption, AddonOptions, AddonStreamGroup } from '@/lib/hosts/shell/stremio';
+import type { AddonOptions, AddonStreamGroup } from '@/lib/hosts/shell/stremio';
 import { VersionFrame } from './version-frame';
 import { AddonLogo } from '@/components/addon-logo';
 import { Artwork } from '@/components/media/cards';
@@ -149,7 +149,7 @@ export function AddonVersionList({groups,sources,busy,resumeMs=0,switching=false
       {groups.length===0&&!loading&&<p><Trans>No enabled addon declares support for this video.</Trans></p>}
     {visibleRows.map(({group,rows})=>{
       const result=group.options;
-      const selectedPosition=featured?.group.sourceId===group.sourceId?rows.findIndex(entry=>entry.index===featured.entry.index):-1;
+      const selectedPosition=featured&&featured.group.sourceId===group.sourceId?rows.findIndex(entry=>entry.index===featured.entry.index):-1;
       const limit=Math.max(limits[group.sourceId]??24,selectedPosition+1);
       const source=sources.find(s=>s.sourceId===group.sourceId);
       const filteredCount=rows.length,returnedCount=count(group);
@@ -174,7 +174,7 @@ export function AddonVersionList({groups,sources,busy,resumeMs=0,switching=false
             {row.supported&&<div className="tsugi-addon-version-actions">
               <button className={'tsugi-read-action tsugi-stream-play'+(selected?' tsugi-series-primary':'')} type="button" disabled={busy} onClick={()=>pick(group,result,index,switching||resumeMs>0)}><FiPlay aria-hidden/>{primaryLabel}</button>
               {resumeMs>0&&!switching&&<button className="tsugi-stream-restart" type="button" disabled={busy} onClick={()=>pick(group,result,index,false)}><Trans>Play from beginning</Trans></button>}
-              {preferFor&&preferredFormat(group.sourceId,row)&&<button className="tsugi-stream-prefer" type="button" aria-pressed={!!preference&&matchesPreferred(preference,group.sourceId,row)} disabled={busy} onClick={()=>{setSelection({sourceId:group.sourceId,reviewId:result.reviewId,index,row});savePreference(preferredFormat(group.sourceId,row));}}}><FiStar aria-hidden/><Trans>Prefer format</Trans></button>}
+              {preferFor&&preferredFormat(group.sourceId,row)&&<button className="tsugi-stream-prefer" type="button" aria-pressed={!!preference&&matchesPreferred(preference,group.sourceId,row)} disabled={busy} onClick={()=>{setSelection({sourceId:group.sourceId,reviewId:result.reviewId,index,row});savePreference(preferredFormat(group.sourceId,row));}}><FiStar aria-hidden/><Trans>Prefer format</Trans></button>}
             </div>}
           </div></VersionFrame>
         </li>;})}</ul>{rows.length>limit&&<button type="button" className="tsugi-read-action" onClick={()=>setLimits(old=>({...old,[group.sourceId]:limit+24}))}><Trans>Show more streams</Trans> ({rows.length-limit})</button>}</>}
