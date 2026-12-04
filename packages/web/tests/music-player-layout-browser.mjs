@@ -651,7 +651,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     assert.equal(await stage.locator('canvas[data-ui="tsugi-pixel-matrix"]').count(),1,'one measured spectrum, no duplicate background matrix');
     assert.ok(await stage.locator('.tsugi-dot-seeker[data-seek-style="pixel"] .tsugi-dot-track').first().evaluate(node=>{
       const s=getComputedStyle(node);
-      return s.height==='13px'&&s.backgroundImage.match(/repeating-linear-gradient/g)?.length===3&&s.backgroundPosition==='0px 0px, 0px 5px, 0px 10px';
+      return s.backgroundColor==='rgba(0, 0, 0, 0)'&&s.height==='13px'&&s.backgroundImage.match(/repeating-linear-gradient/g)?.length===3&&s.backgroundPosition==='0px 0px, 0px 5px, 0px 10px';
     }),'exactly three rows of square pixels render the continuous native seekbar');
     const hasSpectrum=()=>{const canvas=document.querySelector('.oto-player canvas[data-placement="transport"]');if(!canvas?.width||!canvas.height)return false;const ctx=canvas.getContext('2d');const pixels=ctx?.getImageData(0,0,canvas.width,Math.max(1,Math.floor(canvas.height*.65))).data;return !!pixels?.some((v,i)=>i%4===3&&v>0);};
     await page.waitForFunction(hasSpectrum);
