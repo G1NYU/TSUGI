@@ -44,7 +44,10 @@ export function WatchTitleTrailer({title,itemId,trailers,active,automatic,manual
       const h=hero.getBoundingClientRect(),c=copy.getBoundingClientRect();
       const rtl=getComputedStyle(hero).direction==='rtl';
       const free=rtl?c.left-h.left-48:h.right-c.right-48;
-      const next=Math.floor(Math.min(free,h.width*.54,(h.height-112)*16/9,900));
+      // Keep the entire inline frame below the native strip and control rail,
+      // with the same 16px bottom clearance at every supported strip height.
+      const slotTop=slot.getBoundingClientRect().top-h.top;
+      const next=Math.floor(Math.min(free,h.width*.54,(h.height-slotTop-16)*16/9,900));
       setWidth(next>=320?next:0);
     };
     measure();

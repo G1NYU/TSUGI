@@ -41,13 +41,13 @@ export function providerMarkId(provider: string): MarkId | undefined {
 }
 /** Keep the same icon box when a known provider image is absent or fails.
  * A new source remounts the image state; no extra remote lookup or referrer. */
-export function ProviderArtwork({ src, className = '', fallback = 'plug' }: { src?: string; className?: string; fallback?: TsugiIconName }) {
-  return <ProviderArtworkImage key={src ?? ''} src={src} className={className} fallback={fallback}/>;
+export function ProviderArtwork({ src, className = '', fallback = 'plug', eager = false }: { src?: string; className?: string; fallback?: TsugiIconName; eager?: boolean }) {
+  return <ProviderArtworkImage key={src ?? ''} src={src} className={className} fallback={fallback} eager={eager}/>;
 }
-function ProviderArtworkImage({ src, className, fallback }: { src?: string; className: string; fallback: TsugiIconName }) {
+function ProviderArtworkImage({ src, className, fallback, eager }: { src?: string; className: string; fallback: TsugiIconName; eager: boolean }) {
   const [failed, setFailed] = useState(false);
   return <span aria-hidden="true" data-ui="provider-artwork" data-icon-state={src && !failed ? 'image' : 'fallback'} className={'inline-flex shrink-0 items-center justify-center overflow-hidden ' + className}>
-    {src && !failed ? <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-contain" onError={()=>setFailed(true)}/> :
+    {src && !failed ? <img src={src} alt="" loading={eager?'eager':'lazy'} width={eager?20:undefined} height={eager?20:undefined} referrerPolicy={eager?undefined:'no-referrer'} className="h-full w-full object-contain" onError={()=>setFailed(true)}/> :
       <TsugiIcon name={fallback} className="h-3/4 w-3/4 text-[--tsugi-muted]"/>}
   </span>;
 }
@@ -56,7 +56,7 @@ export function ProviderMark({ provider }: { provider: string }) {
   if (!id) return null;
   return <span aria-hidden="true" data-provider-mark={id} className="inline-flex h-5 w-5 shrink-0 items-center justify-center">
     {id === 'mal' ? <MalIcon className="max-h-full max-w-full"/> : id === 'tmdb' ? <TmdbIcon className="max-h-full max-w-full"/> : id === 'nuvio' || id === 'refract' ?
-      <ProviderArtwork src={`/design/providers/${id}.png`} className="h-full w-full"/> :
+      <ProviderArtwork src={`/design/providers/${id}.png`} className="h-full w-full" eager/> :
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
         {id === 'simkl' && <rect width="24" height="24" rx="3.84" fill="#ffffff"/>}
         <path d={marks[id].d} fill={marks[id].color}/>

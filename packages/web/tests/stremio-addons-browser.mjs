@@ -1378,12 +1378,14 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
         const slot=node.getBoundingClientRect(),hero=node.parentElement.getBoundingClientRect(),copy=node.parentElement.querySelector('.tsugi-watch-title-copy').getBoundingClientRect();
         const frame=window.__stremioFixture.mediaCalls.slice(from).filter(m=>m.type==='player-frame'&&m.frame&&!m.frame.hidden).at(-1)?.frame;
         const controls=node.parentElement.querySelector('[data-ui="watch-title-trailer-status"]')?.getBoundingClientRect();
-        return {slot:slot.toJSON(),hero:hero.toJSON(),copy:copy.toJSON(),controls:controls?.toJSON(),frame};
+        const strip=Math.max(40,parseFloat(getComputedStyle(node).getPropertyValue('--tsugi-window-strip'))||40);
+        return {slot:slot.toJSON(),hero:hero.toJSON(),copy:copy.toJSON(),controls:controls?.toJSON(),frame,strip};
       },from);
       const {slot,hero,copy,controls,frame}=result;
       assert.ok(frame&&Math.abs(frame.x-slot.left)<=2&&Math.abs(frame.y-slot.top)<=2&&Math.abs(frame.width-slot.width)<=3&&Math.abs(frame.height-slot.height)<=3,'native frame matches its actual hero slot: '+JSON.stringify(result));
       assert.ok(frame.x>=copy.right-2&&frame.x+frame.width<=hero.right+2&&frame.y>=hero.top-2&&frame.y+frame.height<=hero.bottom+2&&(!controls||controls.bottom<=frame.y),'native video cannot overlap copy, controls or episode rows: '+JSON.stringify(result));
       assert.ok(controls&&Math.abs(controls.left-slot.left)<=2&&Math.abs(controls.right-slot.right)<=2,'inline control rail aligns with native frame: '+JSON.stringify(result));
+      assert.ok(controls.top>=Math.max(result.strip,hero.top+result.strip)-1&&controls.bottom<=slot.top-4,'inline control rail clears native window controls and framed video: '+JSON.stringify(result));
       assert.equal(await trailerPlayer.count(),0,'inline previews do not mount full-window controls');
       assert.equal(await browseLayer.evaluate(el=>getComputedStyle(el).opacity),'1','inline preview keeps the Watch page visible');
     };
@@ -1663,6 +1665,17 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     assert.ok(filterGeometry.scroll<=filterGeometry.width+1,'reported stream filters wrap without horizontal overflow');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-stream-selector-narrow.png'),animations:'disabled'});
     await assertFormatterLayout(true);
+    // Inspect the actual scrollable portal, not a header scrolled back into
+    // view by Playwright. Long formatter text must not strand navigation.
+    await streamPage.evaluate(node=>{node.scrollTop=node.scrollHeight;});
+    const commandGeometry=await streamPage.evaluate(node=>{
+      const header=node.querySelector('.tsugi-watch-stream-header'),bounds=header.getBoundingClientRect(),page=node.getBoundingClientRect();
+      const controls=[...header.querySelectorAll('button')].map(button=>{const r=button.getBoundingClientRect();return {width:r.width,height:r.height,hit:button.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))};});
+      return {scrollTop:node.scrollTop,top:bounds.top,expectedTop:page.top+node.clientTop,height:bounds.height,controls,overflow:node.scrollWidth>node.clientWidth+1};
+    });
+    assert.ok(commandGeometry.scrollTop>0&&Math.abs(commandGeometry.top-commandGeometry.expectedTop)<=2&&commandGeometry.height<=72&&!commandGeometry.overflow&&commandGeometry.controls.length===2&&commandGeometry.controls.every(button=>button.hit&&button.height>=40),'Back and Refresh remain reachable on a single row after scrolling long formatter text: '+JSON.stringify(commandGeometry));
+    await formattedRow.scrollIntoViewIfNeeded();
+    assert.ok(await formattedRow.getByRole('button',{name:'Play',exact:true}).evaluate(button=>getComputedStyle(button).borderRadius==='8px'&&button.getBoundingClientRect().height>=40),'compact stream actions match the reference control geometry');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-stream-formatter-narrow.png'),animations:'disabled'});
     await page.setViewportSize({width:1600,height:900});
     await page.waitForFunction(()=>document.activeElement?.closest('.tsugi-watch-stream-page')!=null);
@@ -2314,7 +2327,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await watch.locator('[data-ui="watch-poster-settings"]').getByText('Using original catalogue artwork.',{exact:true}).waitFor();
     await config.getByRole('button',{name:'Nuvio import',exact:true}).click();
     await watch.getByRole('heading',{name:'Connect Nuvio',exact:true}).waitFor();
-    assert.ok(await config.locator('[data-provider-mark="nuvio"] img').evaluate(async img=>{await img.decode();return img.naturalWidth>0&&getComputedStyle(img).filter==='none';}),'bundled upstream Nuvio artwork decodes without artwork blur');
+    assert.ok(await config.locator('[data-provider-mark="nuvio"] img').evaluate(async img=>{await img.decode();return img.loading==='eager'&&img.naturalWidth>0&&getComputedStyle(img).filter==='none';}),'bundled upstream Nuvio artwork is eager and decodes without artwork blur');
     await importAccount('nuvio');
     await watch.getByRole('button',{name:'Switch profile',exact:true}).click();
     await watch.locator('[data-ui="watch-profile-picker"]').getByRole('button',{name:'Browse only 0 addons',exact:true}).click();
@@ -3062,7 +3075,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     assert.equal(await firstLaunch.evaluate(()=>window.__stremioFixture.calls.some(a=>a.kind==='profile-request'&&a.action.kind==='refract-watchlist')),false);
     await watchSetting('Refract');
     const refract=watch.locator('[data-ui="watch-refract"]');
-    assert.ok(await refract.locator('[data-provider-mark="refract"] img').evaluate(async img=>{await img.decode();return img.naturalWidth>0&&getComputedStyle(img).filter==='none';}),'bundled official Refract artwork decodes without artwork blur');
+    assert.ok(await refract.locator('[data-provider-mark="refract"] img').evaluate(async img=>{await img.decode();return img.loading==='eager'&&img.naturalWidth>0&&getComputedStyle(img).filter==='none';}),'bundled official Refract artwork is eager and decodes without artwork blur');
     assert.ok(await watch.locator('[data-ui="watch-settings-navigation"] [data-provider-mark="refract"] img').evaluate(async img=>{await img.decode();return img.naturalWidth>0&&getComputedStyle(img).filter==='none';}),'Refract settings navigation mark is sharp');
     const refractKey=refract.getByLabel('Refract API key',{exact:true});
     const refractConnect=refract.getByRole('button',{name:'Verify and connect',exact:true});
