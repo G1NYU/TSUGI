@@ -9,6 +9,7 @@ import { searchTvmaze } from '@/lib/hosts/shell/tvmaze';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
 import { MovieGlyph , RailGlyph} from '@/components/movie-icons';
+import { TsugiIcon } from '@/components/tsugi-icons';
 import { Artwork, PosterCard, WideCard } from '@/components/media/cards';
 import { CardContextMenu,CardContextMenuPortal,type CardContextAction } from '@/components/media/card-context-menu';
 import { historyCardActions } from './watch-history-actions';
@@ -410,10 +411,12 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
     }} onCancel={e=>{e.preventDefault();if(!e.currentTarget.querySelector('[data-ui="watch-card-menu"][data-state="open"]'))setSearchOpen(false);}} onClick={e=>{if(e.target===e.currentTarget)setSearchOpen(false);}}>
       {searchOpen&&<div className="tsugi-watch-search-panel">
         <form className="tsugi-watch-search-bar" onSubmit={e=>{e.preventDefault();setSubmitted(query.trim());}}>
-          <MovieGlyph name="search"/>
-          <input ref={searchInput} type="search" aria-label={seriesDiscovery?t`Search TVmaze series`:t`Search across addons`} value={query} maxLength={scope==='all'?512:300} placeholder={seriesDiscovery?t`Search television series…`:scope==='all'?t`Search movies, series and anime…`:t`Search anime…`} onChange={e=>setQuery(e.target.value)}/>
-          {query&&<button type="button" className="tsugi-read-action" onClick={()=>{setQuery('');setSubmitted('');searchInput.current?.focus();}}><Trans>Clear search</Trans></button>}
-          <button type="button" className="tsugi-read-action" onClick={()=>setSearchOpen(false)}><Trans>Close search</Trans></button>
+          <div className="tsugi-watch-search-field">
+            <TsugiIcon name="search"/>
+            <input ref={searchInput} type="search" aria-label={seriesDiscovery?t`Search TVmaze series`:t`Search across addons`} value={query} maxLength={scope==='all'?512:300} placeholder={seriesDiscovery?t`Search television series…`:scope==='all'?t`Search movies, series and anime…`:t`Search anime…`} onChange={e=>setQuery(e.target.value)}/>
+            {query&&<button type="button" className="tsugi-watch-search-clear" title={t`Clear search`} aria-label={t`Clear search`} onClick={()=>{setQuery('');setSubmitted('');searchInput.current?.focus();}}><TsugiIcon name="clear"/></button>}
+          </div>
+          <button type="button" className="tsugi-watch-search-close" title={t`Close search`} aria-label={t`Close search`} aria-keyshortcuts="Escape" onClick={()=>setSearchOpen(false)}><TsugiIcon name="close"/></button>
         </form>
         {scope==='all'&&!seriesDiscovery&&<div className="tsugi-search-kind" aria-label={t`Media type`}>
           {([{value:'all',label:t`All titles`},{value:'series',label:t`Series`},{value:'movie',label:t`Movies`},{value:'anime',label:t`Anime`}] as const).map(({value,label})=><button type="button" key={value} aria-pressed={kind===value} onClick={()=>setKind(value)}>{label}</button>)}

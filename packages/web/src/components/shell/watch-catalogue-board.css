@@ -87,15 +87,26 @@
 
 /* Centered title search, with the catalogue remaining mounted behind it. */
 .tsugi-watch-search-trigger{display:flex;align-items:center;gap:12px;width:min(100%,620px);min-height:48px;text-align:left;padding:12px 18px;border:1px solid color-mix(in srgb,var(--tsugi-muted) 26%,transparent);border-radius:999px;background:var(--tsugi-surface);color:var(--tsugi-ink);font-weight:600}
-.tsugi-watch-search-trigger>svg,.tsugi-watch-search-bar>svg{width:21px;height:21px;flex:none;color:var(--tsugi-muted)}
+.tsugi-watch-search-trigger>svg{width:21px;height:21px;flex:none;color:var(--tsugi-muted)}
 .tsugi-watch-search-trigger>span:last-child{margin-left:auto;font-size:12px}
-.tsugi-watch-search-dialog{margin:auto;position:fixed;inset:0;width:min(1060px,calc(100vw - 48px));max-width:100%;max-height:min(86vh,900px);padding:0;overflow:auto;border:1px solid color-mix(in srgb,var(--tsugi-muted) 28%,transparent);border-radius:22px;background:var(--tsugi-surface);color:var(--tsugi-ink);box-shadow:0 24px 100px #0008;overscroll-behavior:contain}
+.tsugi-watch-search-dialog{margin:auto;position:fixed;inset:0;width:min(1060px,calc(100vw - 48px));max-width:100%;max-height:min(86vh,900px);padding:0;overflow:auto;border:1px solid color-mix(in srgb,var(--tsugi-muted) 28%,transparent);border-radius:22px;background:var(--tsugi-surface);color:var(--tsugi-ink);box-shadow:0 24px 100px #0008;overscroll-behavior:contain;scroll-padding-block-start:76px}
 .tsugi-watch-search-dialog::backdrop{background:#0008;backdrop-filter:none}
 .tsugi-watch-search-panel{padding:24px;min-width:0}
-.tsugi-watch-search-bar{display:flex;align-items:center;gap:12px;border-bottom:1px solid color-mix(in srgb,var(--tsugi-muted) 22%,transparent);padding:0 0 16px;min-width:0}
-.tsugi-watch-search-bar input{flex:1;width:0;min-width:0;background:transparent;color:inherit;border:0;border-radius:var(--tsugi-radius-control);padding:10px 12px;font:inherit;font-size:clamp(18px,2vw,24px)}
-.tsugi-watch-search-bar input[type='search']::-webkit-search-cancel-button{-webkit-appearance:none;display:none}
-.tsugi-watch-search-bar input:focus-visible{outline:2px solid var(--tsugi-focus);outline-offset:1px}
+/* One keyboard-reachable, persistent command row. The field treatment matches Reader. */
+.tsugi-watch-search-bar{position:sticky;inset-block-start:0;z-index:2;display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;gap:8px;min-width:0;padding:4px 0 10px;background:var(--tsugi-surface);border-bottom:1px solid var(--tsugi-line)}
+.tsugi-watch-search-field{display:flex;align-items:center;gap:10px;min-width:0;min-height:48px;padding-inline:12px 4px;box-sizing:border-box;border:1px solid color-mix(in srgb,var(--tsugi-muted) 72%,var(--tsugi-canvas));border-radius:var(--tsugi-radius-control,8px);background:var(--tsugi-canvas);color:var(--tsugi-ink)}
+.tsugi-watch-search-field>svg{width:18px;height:18px;flex:none;color:var(--tsugi-muted)}
+.tsugi-watch-search-field:focus-within{border-color:var(--tsugi-focus);outline:2px solid var(--tsugi-focus);outline-offset:2px}
+.tsugi-watch-search-field input{flex:1;width:0;min-width:0;min-height:44px;background:transparent;color:inherit;border:0;padding:0;box-shadow:none;font:inherit;font-size:clamp(16px,1.4vw,18px)}
+.tsugi-watch-search-field input:focus-visible{outline:none;box-shadow:none}
+.tsugi-watch-search-field input::placeholder{color:var(--tsugi-muted);opacity:1}
+.tsugi-watch-search-field input[type='search']::-webkit-search-cancel-button{-webkit-appearance:none;display:none}
+.tsugi-watch-search-bar :is(.tsugi-watch-search-clear,.tsugi-watch-search-close){display:grid;place-items:center;flex:none;padding:0;border:0;border-radius:var(--tsugi-radius-control,8px);background:transparent;color:var(--tsugi-muted);cursor:pointer}
+.tsugi-watch-search-clear{width:40px;height:40px}
+.tsugi-watch-search-close{width:44px;height:44px}
+.tsugi-watch-search-bar :is(.tsugi-watch-search-clear,.tsugi-watch-search-close)>svg{width:20px;height:20px}
+.tsugi-watch-search-bar :is(.tsugi-watch-search-clear,.tsugi-watch-search-close):hover{background:var(--tsugi-row);color:var(--tsugi-ink)}
+.tsugi-watch-search-bar :is(.tsugi-watch-search-clear,.tsugi-watch-search-close):focus-visible{outline:2px solid var(--tsugi-focus);outline-offset:2px}
 .tsugi-search-kind{display:flex;gap:8px;flex-wrap:wrap;padding:16px 0}
 .tsugi-search-kind button{border:1px solid color-mix(in srgb,var(--tsugi-muted) 26%,transparent);border-radius:999px;padding:7px 15px;color:var(--tsugi-muted);font-weight:600}
 .tsugi-search-kind button[aria-pressed=true]{background:var(--tsugi-ink);color:var(--tsugi-surface);border-color:var(--tsugi-ink)}
@@ -109,13 +120,12 @@
 .tsugi-search-best-copy p{font-size:14px;color:#e5e5e5;line-height:1.5}
 .tsugi-watch-search-dialog .tsugi-watch-search-results{gap:22px;padding-bottom:0}
 .tsugi-watch-search-dialog .tsugi-watch-search-row{grid-auto-columns:clamp(100px,12vw,152px)}
-@media(max-width:700px){.tsugi-watch-search-dialog{width:calc(100vw - 16px);border-radius:14px}.tsugi-watch-search-panel{padding:14px}.tsugi-watch-search-bar{flex-wrap:wrap}.tsugi-watch-search-bar input{min-width:120px}.tsugi-search-best-copy{padding:16px}}
+@media(max-width:700px){.tsugi-watch-search-dialog{width:calc(100vw - 16px);border-radius:14px}.tsugi-watch-search-panel{padding:14px}.tsugi-search-best-copy{padding:16px}}
 
 
 /* A single desktop viewport should expose both common result shelves. */
 .tsugi-watch-search-dialog{width:min(1160px,calc(100vw - 48px));max-height:calc(100dvh - 64px)}
 .tsugi-watch-search-panel{padding:18px 22px}
-.tsugi-watch-search-bar{padding-bottom:10px}
 .tsugi-search-kind{padding:10px 0}
 .tsugi-watch-search-dialog .tsugi-watch-search-results{gap:12px;padding-top:4px}
 .tsugi-watch-search-dialog .tsugi-watch-search-heading h3{font-size:22px}

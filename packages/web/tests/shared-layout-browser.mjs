@@ -413,9 +413,27 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
 
     // Real collection content makes the formerly broad shelf/header backgrounds
     // observable while preserving the row-level reading and interaction cues.
-    await music.getByRole('button', { name: 'Music sources', exact: true }).click();
-    await assertUnframedGroups(music.getByRole('dialog', { name: 'Music sources', exact: true }).locator('.tsugi-source-section'), 'Music source section wrappers');
-    await music.getByRole('dialog', { name: 'Music sources', exact: true }).getByRole('button', { name: 'Connect YouTube Music', exact: true }).click();
+    const musicSourceTrigger=music.getByRole('button', { name: 'Music sources', exact: true });
+    const musicViewBeforeSources=await music.getAttribute('data-music-view');
+    await musicSourceTrigger.click();
+    const sourceDialog=music.getByRole('dialog', { name: 'Music sources', exact: true });
+    const closeSources=sourceDialog.getByRole('button', { name: 'Close', exact: true });
+    await closeSources.waitFor();
+    await page.waitForFunction(()=>document.activeElement?.closest('[aria-modal="true"]')?.classList.contains('tsugi-source-sheet'));
+    await closeSources.focus();
+    await page.keyboard.press('Shift+Tab');
+    assert.ok(await sourceDialog.evaluate(node=>node.contains(document.activeElement)),'reverse Tab stays in the source drawer');
+    await page.keyboard.press('Tab');
+    assert.ok(await closeSources.evaluate(node=>node===document.activeElement),'Tab wraps to the first modal control');
+    await page.keyboard.press('Control+k');
+    assert.equal(await music.getAttribute('data-music-view'),musicViewBeforeSources,'Ctrl+K cannot activate search behind the source drawer');
+    assert.ok(await sourceDialog.evaluate(node=>node.contains(document.activeElement)),'shortcut leaves modal focus intact');
+    await page.keyboard.press('Escape');
+    await sourceDialog.waitFor({state:'hidden'});
+    assert.ok(await musicSourceTrigger.evaluate(node=>node===document.activeElement),'Escape restores drawer trigger focus');
+    await musicSourceTrigger.click();
+    await assertUnframedGroups(sourceDialog.locator('.tsugi-source-section'), 'Music source section wrappers');
+    await sourceDialog.getByRole('button', { name: 'Connect YouTube Music', exact: true }).click();
     await music.getByRole('button', { name: 'Discover', exact: true }).click();
     const shelf = music.locator('.tsugi-catalog-lane').filter({ hasText: 'Fixture recommendations' });
     await shelf.filter({hasText:'Native fixture track'}).waitFor();

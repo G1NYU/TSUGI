@@ -27,7 +27,11 @@ export function TsugiRail({ area, disabled = false, children, utilities, footer,
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
       const node = rail.current;
-      if (event.defaultPrevented || event.isComposing || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'k' || document.querySelector('dialog[open]') || !node?.getClientRects().length || node.closest('[hidden],[inert]')) return;
+      if (event.defaultPrevented || event.isComposing || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'k' || !node?.getClientRects().length || node.closest('[hidden],[inert]')) return;
+      // Custom drawers are modal too; never launch search behind one.
+      const modal = Array.from(document.querySelectorAll('dialog[open],[role="dialog"][aria-modal="true"]')).some(element =>
+        element.getClientRects().length > 0 && !element.closest('[hidden],[inert],[aria-hidden="true"]') && getComputedStyle(element).visibility === 'visible');
+      if (modal) return;
       const trigger = node.querySelector<HTMLButtonElement>('[data-rail-primary="search"]');
       if (!trigger || trigger.disabled || !trigger.getClientRects().length) return;
       event.preventDefault();

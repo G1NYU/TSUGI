@@ -1955,6 +1955,12 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     assert.ok(await longTitle.evaluate(node=>node.scrollHeight<=node.clientHeight+1&&node.scrollWidth<=node.clientWidth+1),'long related title stays readable in the narrow overlay');
     const searchDialog=page.getByRole('dialog',{name:'Search titles',exact:true});
     assert.ok(await searchDialog.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'only result rows, not the whole search dialog, scroll horizontally');
+    const commandRow=await searchDialog.locator('.tsugi-watch-search-bar').evaluate(node=>{
+      const rect=element=>{const r=element.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height,center:r.top+r.height/2};};
+      const field=node.querySelector('.tsugi-watch-search-field');
+      return {row:rect(node),field:rect(field),input:rect(field.querySelector('input')),clear:rect(node.querySelector('.tsugi-watch-search-clear')),close:rect(node.querySelector('.tsugi-watch-search-close')),sticky:getComputedStyle(node).position};
+    });
+    assert.ok(commandRow.sticky==='sticky'&&commandRow.row.height<=68&&commandRow.field.height>=48&&commandRow.input.width>=120&&commandRow.clear.width>=40&&commandRow.close.width>=44&&Math.abs(commandRow.clear.center-commandRow.close.center)<=1&&commandRow.clear.right<=commandRow.field.right&&commandRow.field.right<commandRow.close.left,'compact search keeps all commands on one usable row: '+JSON.stringify(commandRow));
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-search-overlay-narrow.png'),animations:'disabled'});
     await page.setViewportSize({width:1600,height:900});
     await searchDialog.getByRole('button',{name:'Clear search',exact:true}).click();

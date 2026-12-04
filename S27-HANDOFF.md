@@ -261,3 +261,8 @@ Maintainer identified that the actual workspace captures still used a different 
 ## M5f.4 — Final shared typography regression (2026-12-04)
 
 [Run 47273113895](https://github.com/G1NYU/TSUGI/actions/runs/47273113895) at f21be86 passed typecheck, lint, 203 units, production build and the corrected main Discover typography flow. One independent verifier failed at shared-layout-browser.mjs:411 because the collection still required Tsugi Sleeve 780. The same file's Library overview retained a stale Tsugi Sleeve 650 expectation. Both roles are now the approved Inter Display ExtraBold 850 and Bold 650, respectively (oto.css). Retain bounds, flat surface, alignment and row checks; verify actual custom PostScript font paint via CDP for both. Add this existing shared verifier to the research-only workflow path filter so its correction cannot be silently skipped. No production source, stable release, dependency or deploy changes. The prior CI artifact 15811878965 exists; full corrected integrated verification pending. User accepted the OFFCUT visual and authorized ongoing pushes in this chat. Separate app-wide polish work starts from this baseline without redesigning OFFCUT.
+
+
+## App-wide polish — separate research branch, 2026-12-04
+
+The maintainer approved the comprehensive Impeccable/Unslop cohesion sweep and future pushes in this chat. P1 is on research/app-wide-polish, based on 09f9896; keep the OFFCUT evaluation branch independently verifiable. See [POLISH-HANDOFF.md](POLISH-HANDOFF.md) for visual contract, implemented scope, outstanding surfaces and acceptance gates. Do not equate P1 with app-wide completion.

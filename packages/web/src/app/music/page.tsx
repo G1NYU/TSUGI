@@ -611,8 +611,21 @@ export function MusicPage({
     if (!settingsOpen || !visible) return;
     settingsCloseRef.current?.focus({ preventScroll: true });
     setSourcePane('connected');
+    const sheet = settingsCloseRef.current?.closest<HTMLElement>('[role="dialog"]');
     const dismiss = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); setSettingsOpen(false); }
+      if (!sheet || event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return;
+      if (event.key === 'Escape') { event.preventDefault(); setSettingsOpen(false); return; }
+      if (event.key !== 'Tab') return;
+      const controls = Array.from(sheet.querySelectorAll<HTMLElement>('button,a[href],input,select,textarea,[tabindex]')).filter(node =>
+        node.tabIndex >= 0 && !node.matches(':disabled') && node.getClientRects().length > 0 &&
+        !node.closest('[hidden],[inert],[aria-hidden="true"]') && getComputedStyle(node).visibility === 'visible');
+      const first = controls[0], last = controls[controls.length - 1];
+      if (!first || !last) { event.preventDefault(); return; }
+      const active = document.activeElement;
+      if (!sheet.contains(active) || (event.shiftKey ? active === first : active === last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
     };
     document.addEventListener('keydown', dismiss);
     return () => document.removeEventListener('keydown', dismiss);

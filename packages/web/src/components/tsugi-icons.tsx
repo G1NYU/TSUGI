@@ -34,6 +34,7 @@ const paths = {
   back: 'M20 12H5m6-6-6 6 6 6',
   left: 'm15 5-7 7 7 7', right: 'm9 5 7 7-7 7', down: 'm5 9 7 7 7-7',
   check: 'm4.5 12 5 5 10-10', close: 'm6 6 12 12M18 6 6 18',
+  clear: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17Zm-3 5.5 6 6m0-6-6 6',
   expand: 'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5',
   shrink: 'M4 9h5V4m11 5h-5V4M9 20v-5H4m11 5v-5h5',
   minus: 'M5 12h14',

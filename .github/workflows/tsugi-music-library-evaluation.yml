@@ -2,7 +2,7 @@ name: S27 Music Library and Lyrics Evaluation
 
 on:
   push:
-    branches: [research/s27-native-music-transport]
+    branches: [research/s27-native-music-transport, research/app-wide-polish]
     paths:
       - '.github/workflows/tsugi-music-library-evaluation.yml'
       - 'packages/web/src/app/music/**'
@@ -13,6 +13,14 @@ on:
       - 'packages/web/tests/music*'
       - 'packages/web/tests/reader-browser-smoke.mjs'
       - 'packages/web/tests/shared-layout-browser.mjs'
+      - 'packages/web/src/components/**'
+      - 'packages/web/src/styles.css'
+      - 'packages/web/src/app/read/**'
+      - 'packages/web/src/app/vault/**'
+      - 'packages/web/src/app/watch/**'
+      - 'packages/web/src/app/desktop-landing/**'
+      - 'packages/web/src/features/**'
+      - 'packages/web/tests/**'
 
 permissions:
   contents: read
@@ -23,7 +31,7 @@ concurrency:
 
 jobs:
   music-web:
-    if: github.ref == 'refs/heads/research/s27-native-music-transport'
+    if: github.ref == 'refs/heads/research/s27-native-music-transport' || github.ref == 'refs/heads/research/app-wide-polish'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
