@@ -98,6 +98,8 @@ export interface PlayerController {
   playhead: Playhead;
   audioTracks: Track[];
   subtitleTracks: Track[];
+  /** A snapshot of real embedded-track timing, never an estimated media duration. */
+  subtitleReference?: (language?: string) => Promise<import('@/lib/subtitles/align').Span[] | null>;
   togglePlay(): void;
   setPaused(paused: boolean): void;
   seek(ms: number, snapMs?: number): void;

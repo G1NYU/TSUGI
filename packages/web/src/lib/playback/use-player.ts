@@ -6,6 +6,7 @@ import { settings, useSetting } from '@/lib/settings';
 import { storage } from '@/lib/storage';
 import { parseSubtitle, plainLines } from '@/lib/subtitles/cues';
 import { savedSubtitleDelay } from '@/lib/subtitles/delay';
+import { referenceTrack } from '@/lib/subtitles/auto-sync';
 import { subtitleUrl, textSubtitles } from '@/lib/subtitles/tracks';
 import { SUBTITLE_LIFT_MS, subtitleHeight } from '@/lib/subtitles/style';
 import type { MediaStream } from '@/lib/jellyfin/types';
@@ -559,6 +560,11 @@ export function usePlayer(
         )
         .map((t) => ({ ...asTrack(t), facts: trackFacts(t) })),
     ],
+    subtitleReference: engine.subtitleIndex ? async (language) => {
+      const index = await engine.subtitleIndex!();
+      const reference = index && referenceTrack(tracks, language, index);
+      return reference && index ? index[reference.id] ?? null : null;
+    } : undefined,
     subtitleText,
     subtitleLift: shownLift,
     thumbnails,

@@ -36,7 +36,7 @@ type ImportAction = {kind:'import-connect';provider:ImportProvider;email:string;
   | {kind:'import-nuvio-profile';importId:number;remoteProfile:number}
   | {kind:'import-review';importId:number;selected:number[]}
   | {kind:'import-apply';importId:number} | {kind:'import-retry';importId:number} | {kind:'import-cancel';importId:number};
-type ItemAction = {kind:'metadata'|'browse-metadata';sourceId:number;mediaType:string;itemId:string} | {kind:'item-options';sourceId:number;mediaType:string;videoId:string;subtitles:boolean} | {kind:'all-stream-options';mediaType:string;videoId:string;alternatives?:VideoRoute[]} | {kind:'begin-stream-options';mediaType:string;videoId:string;alternatives?:VideoRoute[]} | {kind:'poll-stream-options'|'cancel-stream-options';queryId:number} | {kind:'retry-stream-options';sourceId:number;mediaType:string;videoId:string} | {kind:'prepare-media';reviewId:number;optionIndex:number;startMs:number};
+type ItemAction = {kind:'metadata'|'browse-metadata';sourceId:number;mediaType:string;itemId:string} | {kind:'item-options';sourceId:number;mediaType:string;videoId:string;subtitles:boolean} | {kind:'all-stream-options';mediaType:string;videoId:string;alternatives?:VideoRoute[]} | {kind:'begin-stream-options';mediaType:string;videoId:string;alternatives?:VideoRoute[]} | {kind:'poll-stream-options'|'cancel-stream-options';queryId:number} | {kind:'retry-stream-options';sourceId:number;mediaType:string;videoId:string} | {kind:'all-subtitle-options';mediaType:string;videoId:string;sourceIds:number[];alternatives?:VideoRoute[]} | {kind:'inspect-subtitle';reviewId:number;optionIndex:number} | {kind:'prepare-media';reviewId:number;optionIndex:number;startMs:number};
 type SimklAction={kind:'simkl-status'}|{kind:'simkl-auto-enable';enabled:boolean}|{kind:'simkl-auto-clear-review'}|{kind:'simkl-pin-start';clientId:string}|{kind:'simkl-pin-poll'}|{kind:'simkl-pin-cancel'}|{kind:'simkl-disconnect'}|{kind:'simkl-list-set';mediaType:string;itemId:string;status:SimklListStatus}|{kind:'simkl-completion';mediaType:string;itemId:string;videoId:string;updatedAt:number}|{kind:'simkl-library'}|{kind:'simkl-library-review'}|{kind:'simkl-library-apply';reviewId:number}|{kind:'simkl-library-cancel';reviewId:number}|{kind:'simkl-title-state';mediaType:string;itemId:string};
 type MdblistAction={kind:'mdblist-status'}|{kind:'mdblist-connect';key:string}|{kind:'mdblist-disconnect'}|{kind:'mdblist-lists'}|{kind:'mdblist-page';listId:number;offset:number};
 export type WatchProgress={mediaType:string;itemId:string;videoId:string;title:string;episodeTitle:string|null;positionMs:number;durationMs:number;completed:boolean};
@@ -115,7 +115,7 @@ const codes=new Set(['invalid-endpoint','invalid-manifest','nuvio-runtime-requir
 async function request(action: NativeAction): Promise<unknown> {
   if(!appBridge()?.stremioAddons)throw new AddonError('unsupported');
   const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
-  const reply=await ask({type:'stremio-request',request:id,action},'stremio-result',{timeoutMs:action.kind==='profile-request'&&['import-review','import-retry','all-stream-options'].includes(action.action.kind)?360_000:action.kind==='profile-request'&&(action.action.kind.startsWith('watch-')||action.action.kind==='refract-server-record')?12_000:85_000,matches:m=>m.request===id})
+  const reply=await ask({type:'stremio-request',request:id,action},'stremio-result',{timeoutMs:action.kind==='profile-request'&&['import-review','import-retry','all-stream-options','all-subtitle-options'].includes(action.action.kind)?360_000:action.kind==='profile-request'&&(action.action.kind.startsWith('watch-')||action.action.kind==='refract-server-record')?12_000:85_000,matches:m=>m.request===id})
     .catch(()=>{throw new AddonError('network');});
   if(reply.error!==null)throw new AddonError(codes.has(reply.error)?reply.error:'request');
   return reply.data;
@@ -582,6 +582,22 @@ function parseOptions(options:unknown):AddonOption[]{
 }
 
 export type AddonStreamGroup={sourceId:number;options:AddonOptions|null;error?:string};
+export async function loadAllAddonSubtitles(profileId:number,mediaType:string,videoId:string,sourceIds:number[],alternatives?:VideoRoute[]):Promise<AddonStreamGroup[]>{
+  const v=await scoped(profileId,{kind:'all-subtitle-options',mediaType,videoId,sourceIds,alternatives});
+  if(v.mediaType!==mediaType||v.videoId!==videoId)return fail();
+  const groups=array(v.groups,MAX_ADDON_SOURCES,parseStreamGroup);
+  if(groups.length!==sourceIds.length||groups.some((g,i)=>g.sourceId!==sourceIds[i]))return fail();
+  return groups;
+}
+export async function inspectAddonSubtitle(profileId:number,reviewId:number,optionIndex:number){
+  const v=await scoped(profileId,{kind:'inspect-subtitle',reviewId,optionIndex});
+  if(v.reviewId!==reviewId||v.optionIndex!==optionIndex)return fail();
+  return array(v.cues,4096,row=>{
+    const cue=obj(row),startMs=integer(cue.startMs,0,604800000),endMs=integer(cue.endMs,0,604800000);
+    if(endMs<=startMs||typeof cue.text!=='string'||cue.text.length>480)return fail();
+    return {startMs,endMs,text:cue.text};
+  });
+}
 function parseStreamGroup(value:unknown):AddonStreamGroup{
   const row=obj(value),sourceId=integer(row.sourceId,1,0xffffffff),rows=parseOptions(row.options);
   if(row.error!==null){

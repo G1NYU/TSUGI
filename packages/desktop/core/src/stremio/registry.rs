@@ -101,6 +101,8 @@ pub enum Action {
     BrowseMetadata { source_id: u32, media_type: String, item_id: String },
     ItemOptions { source_id: u32, media_type: String, video_id: String, subtitles: bool },
     AllStreamOptions { media_type: String, video_id: String, #[serde(default)] alternatives:Vec<VideoRoute> },
+    AllSubtitleOptions { media_type: String, video_id: String, source_ids: Vec<u32>, #[serde(default)] alternatives:Vec<VideoRoute> },
+    InspectSubtitle { review_id: u32, option_index: usize },
     BeginStreamOptions { media_type:String, video_id:String, #[serde(default)] alternatives:Vec<VideoRoute> },
     PollStreamOptions { query_id:u32 },
     CancelStreamOptions { query_id:u32 },
@@ -409,6 +411,60 @@ impl Registry {
         };
         Ok(json!({"mediaType":kind,"videoId":video,"group":group}))
     }
+    /// A grouped review retains exact native-only subtitle handles from
+    /// enabled, explicitly requested providers. Results never expose URLs.
+    fn review_all_subtitles(&mut self,kind:&str,video:&str,source_ids:&[u32],alternatives:&[VideoRoute],fetcher:impl Fn(&Source,&str,&str,Duration)->Result<Vec<OptionSummary>>+Sync)->Result<Value>{
+        if !super::type_valid(kind)||!super::id_valid(video)||source_ids.len()>MAX_SOURCES||
+            source_ids.iter().copied().collect::<BTreeSet<_>>().len()!=source_ids.len()||alternatives.len()>8||
+            alternatives.iter().any(|route|!super::type_valid(&route.media_type)||!super::id_valid(&route.video_id)){return Err("invalid-resource");}
+        self.media_review=None;self.stream_reviews.clear();self.stream_query=None;self.progressive=None;
+        let mut routes=vec![VideoRoute{media_type:kind.to_owned(),video_id:video.to_owned()}];
+        for route in alternatives{
+            if !routes.iter().any(|old|old.media_type==route.media_type&&old.video_id==route.video_id){routes.push(route.clone());}
+        }
+        let providers:Vec<_>=source_ids.iter().filter_map(|id|self.sources.iter().find(|source|source.id==*id&&source.enabled)).collect();
+        let eligible:Vec<_>=providers.iter().filter_map(|source|{
+            let compatible:Vec<_>=routes.iter().filter(|route|source.manifest.supports(ItemResource::Subtitles,&route.media_type,&route.video_id))
+                .take(MAX_STREAM_ROUTES).cloned().collect();
+            (!compatible.is_empty()).then_some((*source,compatible))
+        }).collect();
+        let mut groups=BTreeMap::new();
+        let mut reviews=Vec::with_capacity(eligible.len());
+        let mut sequence=self.sequence;
+        for chunk in eligible.chunks(8){
+            let results=thread::scope(|scope|{
+                let fetch=&fetcher;
+                let workers:Vec<_>=chunk.iter().map(|(source,routes)|scope.spawn(move||Self::resolve_stream_routes(source,routes,fetch))).collect();
+                workers.into_iter().map(|worker|worker.join().unwrap_or((0,Err("request")))).collect::<Vec<_>>()
+            });
+            for ((source,_),(_,result)) in chunk.iter().zip(results){
+                match result{
+                    Ok(rows)=>{
+                        sequence=sequence.checked_add(1).ok_or("source-limit")?;
+                        groups.insert(source.id,json!({"sourceId":source.id,"reviewId":sequence,"options":rows,"error":null}));
+                        reviews.push(MediaReview{id:sequence,source_id:source.id,media_type:kind.to_owned(),video_id:video.to_owned(),subtitles:true,rows,created:Instant::now()});
+                    }
+                    Err(error)=>{groups.insert(source.id,json!({"sourceId":source.id,"reviewId":null,"options":[],"error":error}));}
+                }
+            }
+        }
+        let created=Instant::now();
+        for review in &mut reviews{review.created=created;}
+        let groups:Vec<_>=source_ids.iter().map(|id|groups.remove(id).unwrap_or_else(||json!({
+            "sourceId":id,"reviewId":null,"options":[],"error":"unsupported-resource"
+        }))).collect();
+        self.sequence=sequence;self.stream_reviews=reviews;
+        Ok(json!({"mediaType":kind,"videoId":video,"groups":groups}))
+    }
+    fn inspect_subtitle(&self,review_id:u32,option_index:usize)->Result<Value>{
+        let review=self.media_review.iter().chain(self.stream_reviews.iter())
+            .find(|review|review.id==review_id&&review.subtitles).ok_or("expired-review")?;
+        if !self.sources[self.source_index(review.source_id)?].enabled{return Err("disabled-source");}
+        let option=review.rows.get(option_index).filter(|row|row.supported).ok_or("invalid-media-selection")?;
+        let url=option.url.as_deref().ok_or("invalid-media-selection")?;
+        let cues=super::items::inspect_subtitle(url)?;
+        Ok(json!({"reviewId":review_id,"optionIndex":option_index,"cues":cues}))
+    }
     fn setup_status(&self)->Value{
         json!({"tmdbConnected":self.tmdb.connected(),"accountProvider":self.account_provider})
     }
@@ -564,6 +620,10 @@ impl Registry {
             Action::AllStreamOptions {media_type,video_id,alternatives}=>{
                 self.review_all_streams(&media_type,&video_id,&alternatives,|source,kind,video,timeout|source.endpoint.item_options_with_timeout(&source.manifest,ItemResource::Stream,kind,video,timeout))
             }
+            Action::AllSubtitleOptions{media_type,video_id,source_ids,alternatives}=>{
+                self.review_all_subtitles(&media_type,&video_id,&source_ids,&alternatives,|source,kind,video,timeout|source.endpoint.item_options_with_timeout(&source.manifest,ItemResource::Subtitles,kind,video,timeout))
+            }
+            Action::InspectSubtitle{review_id,option_index}=>self.inspect_subtitle(review_id,option_index),
             Action::BeginStreamOptions{media_type,video_id,alternatives}=>self.begin_streams(&media_type,&video_id,&alternatives),
             Action::PollStreamOptions{query_id}=>self.stream_snapshot(query_id),
             Action::CancelStreamOptions{query_id}=>{

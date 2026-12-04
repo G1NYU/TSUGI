@@ -150,8 +150,17 @@ fn parse_options(bytes:&[u8],resource:ItemResource)->Result<Vec<OptionSummary>>{
     if rows.len()>MAX_OPTIONS{return Err("item-limit");}
     Ok(rows.iter().enumerate().map(|(i,row)|{
         let language=row.get("lang").and_then(Value::as_str).filter(|s|type_valid(s)).map(str::to_owned);
-        let name=stream_display(row.get("name"),1024).or_else(||stream_display(row.get("title"),1024))
+        let subtitle=matches!(resource,ItemResource::Subtitles);
+        let name=(if subtitle{stream_display(row.get("label"),1024)}else{None})
+            .or_else(||stream_display(row.get("name"),1024)).or_else(||stream_display(row.get("title"),1024))
             .or_else(||language.clone()).unwrap_or_else(||format!("Option {}",i+1));
+        let name=if subtitle{
+            let mut label=name;
+            if row.get("forced").and_then(Value::as_bool)==Some(true){label.push_str(" [Forced]");}
+            if row.get("hearingImpaired").and_then(Value::as_bool)==Some(true){label.push_str(" [SDH]");}
+            if label.len()>1024{let mut end=1024;while !label.is_char_boundary(end){end-=1;}label.truncate(end);}
+            label
+        }else{name};
         let detail=stream_display(row.get("description"),4096).filter(|text|text!=&name)
             .or_else(||stream_display(row.get("title"),4096).filter(|text|text!=&name));
         let valid=safe_url(row.get("url"));
@@ -166,6 +175,80 @@ fn parse_options(bytes:&[u8],resource:ItemResource)->Result<Vec<OptionSummary>>{
         OptionSummary{name,detail,supported,reason,language,url}
     }).collect())
 }
+#[derive(Serialize)]
+#[serde(rename_all="camelCase")]
+pub(super) struct InspectCue { start_ms:u64,end_ms:u64,text:String }
+
+fn timestamp(raw:&str)->Option<u64>{
+    let raw=raw.trim();
+    let (clock,frac)=raw.split_once(['.',','])?;
+    if frac.is_empty()||frac.len()>3||!frac.bytes().all(|b|b.is_ascii_digit()){return None;}
+    let parts:Vec<_>=clock.split(':').collect();
+    if !(2..=3).contains(&parts.len())||parts.iter().any(|v|v.is_empty()||v.len()>3||!v.bytes().all(|b|b.is_ascii_digit())){return None;}
+    let mut seconds=0u64;
+    for (i,p) in parts.iter().enumerate(){let n=p.parse::<u64>().ok()?;if i>0&&n>=60{return None;}seconds=seconds.checked_mul(60)?.checked_add(n)?;}
+    let ms=seconds.checked_mul(1000)?.checked_add(frac.parse::<u64>().ok()?.checked_mul(10u64.pow(3-frac.len() as u32))?)?;
+    (ms<=604800000).then_some(ms)
+}
+fn preview_text(raw:&str)->String{
+    let mut plain=String::new();
+    let mut tag=false;let mut ass=false;
+    for ch in raw.chars(){
+        match ch{'<'=>tag=true,'>'=>tag=false,'{'=>ass=true,'}'=>ass=false,
+            c if !tag&&!ass&&!c.is_control()=>{if plain.chars().count()>=240{break;}plain.push(c);},_=>{}}
+    }
+    let plain=plain.replace("\\N"," ").replace("\\n"," ");
+    let lower=plain.to_ascii_lowercase();
+    if lower.contains("://")||["token=","password=","apikey=","api_key=","authorization:"].iter().any(|key|lower.contains(key)){return String::new();}
+    plain.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+fn inspect_cues(body:&str)->Vec<InspectCue>{
+    let body=body.replace('\r',"");
+    let mut cues=Vec::new();
+    let mut fields:Vec<String>=Vec::new();
+    let mut events=false;
+    let mut lines=body.lines().peekable();
+    while let Some(line)=lines.next(){
+        if cues.len()>=4096{break;}
+        let line=line.trim().trim_start_matches('\u{feff}');
+        if line.starts_with('['){events=line.eq_ignore_ascii_case("[events]");continue;}
+        let pair=if events{
+            if let Some((key,value))=line.split_once(':'){
+                if key.eq_ignore_ascii_case("format"){fields=value.split(',').map(|v|v.trim().to_ascii_lowercase()).collect();None}
+                else if key.eq_ignore_ascii_case("dialogue")&&!fields.is_empty()&&fields.last().is_some_and(|field|field=="text"){
+                    let parts:Vec<_>=value.splitn(fields.len(),',').collect();
+                    let get=|key:&str|fields.iter().position(|f|f==key).and_then(|i|parts.get(i).copied());
+                    match (get("start").and_then(timestamp),get("end").and_then(timestamp),get("text")){
+                        (Some(a),Some(b),Some(text)) if !text.contains("\\p1")=>Some((a,b,preview_text(text))),_=>None,
+                    }
+                }else{None}
+            }else{None}
+        }else if let Some((a,b))=line.split_once("-->"){
+            let end=b.split_whitespace().next().and_then(timestamp);
+            let start=timestamp(a);
+            let mut text=String::new();
+            while lines.peek().is_some_and(|v|!v.trim().is_empty()&&!v.contains("-->")){
+                if let Some(row)=lines.next(){if text.len()<1024{text.push_str(row);text.push(' ');}}
+            }
+            match(start,end){(Some(a),Some(b))=>Some((a,b,preview_text(&text))),_=>None}
+        }else{None};
+        if let Some((start_ms,end_ms,text))=pair{if end_ms>start_ms&&end_ms-start_ms<=120000{cues.push(InspectCue{start_ms,end_ms,text});}}
+    }
+    cues.sort_by_key(|cue|cue.start_ms);cues
+}
+/// Only a native-reviewed HTTPS subtitle can be inspected. Explicit user
+/// action, bounded text payload, no redirects and no URL in the response.
+pub(super) fn inspect_subtitle(raw:&str)->Result<Vec<InspectCue>>{
+    if !safe_url(Some(&Value::String(raw.to_owned()))){return Err("invalid-media-selection");}
+    let url=Url::parse(raw).map_err(|_|"invalid-media-selection")?;
+    let agent:ureq::Agent=ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(8))).max_redirects(0).build().into();
+    let response=agent.get(url.as_str()).header("Accept","text/plain, text/vtt, application/x-subrip, */*;q=0.1").call().map_err(|_|"request")?;
+    if response.status()!=200{return Err("request");}
+    let bytes=super::read_bounded(response.into_body().into_reader(),1024*1024)?;
+    let body=String::from_utf8_lossy(&bytes);
+    Ok(inspect_cues(&body))
+}
+
 impl Endpoint {
     pub(super) fn metadata(&self,manifest:&Manifest,kind:&str,id:&str)->Result<Metadata>{
         let url=self.item_url(manifest,ItemResource::Meta,kind,id)?;
@@ -182,6 +265,13 @@ impl Endpoint {
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn inspect_text_cues_without_provider_secrets(){
+        let cues=inspect_cues("WEBVTT\n\n00:01.000 --> 00:03.250\n<i>Example</i>\n\n00:05.000 --> 00:06.000\nhttps://private.example/?token=secret");
+        assert_eq!(cues.len(),2);assert_eq!(cues[0].start_ms,1000);assert_eq!(cues[0].end_ms,3250);assert_eq!(cues[0].text,"Example");assert!(cues[1].text.is_empty());
+        assert!(inspect_cues("bad input").is_empty());
+        assert_eq!(inspect_cues("[Events]\nFormat: Layer, Start, End, Text\nDialogue: 0,0:00:01.00,0:00:03.00,Hello")[0].text,"Hello");
+    }
     #[test]
     fn preserves_exact_series_video_ids_and_rejects_wrong_metadata(){
         let bytes=br#"{"meta":{"id":"custom:1","type":"series","name":"Example","videos":[{"id":"custom:1:0:7","name":"Special","season":0,"episode":7},{"id":"custom:1:0:7","title":"duplicate"},{"id":"bad/path","title":"bad"}]}}"#;
