@@ -186,11 +186,11 @@
 :root[data-host='desktop'] .tsugi-oto .tsugi-hub-source-filters button[aria-pressed='true'] { background:var(--tsugi-panel); color:var(--tsugi-ink); }
 :root[data-host='desktop'] .tsugi-oto .tsugi-library-overview { gap:28px; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-library-intro { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); align-items:start; gap:32px; min-height:0; padding:0 0 24px; border:0; border-bottom:1px solid var(--tsugi-line); border-radius:0; background:transparent; color:var(--tsugi-ink); }
-:root[data-host='desktop'] .tsugi-oto .tsugi-library-intro h2 { font-family:'Tsugi Sleeve',var(--tsugi-font),sans-serif; font-size:clamp(24px,2.4vw,36px); font-weight:650; line-height:1.16; letter-spacing:-.025em; overflow-wrap:anywhere; color:var(--tsugi-ink); }
+:root[data-host='desktop'] .tsugi-oto .tsugi-library-intro h2 { font-family:var(--offcut-reference-font); font-size:clamp(24px,2.4vw,36px); font-weight:650; line-height:1.16; letter-spacing:-.025em; overflow-wrap:anywhere; color:var(--tsugi-ink); }
 :root[data-host='desktop'] .tsugi-oto .tsugi-library-intro p { color:var(--tsugi-muted); font-size:13px; margin:12px 0 16px; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-library-metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-self:center; border:0; padding:0; gap:16px; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-library-metrics span { display:grid; align-content:start; color:var(--tsugi-muted); font-size:12px; gap:8px; min-width:0; overflow-wrap:anywhere; }
-:root[data-host='desktop'] .tsugi-oto .tsugi-library-metrics strong { color:var(--tsugi-ink); font-family:'Tsugi Sleeve',var(--tsugi-font),sans-serif; font-size:clamp(24px,3vw,40px); line-height:1.1; font-weight:650; min-width:0; font-variant-numeric:tabular-nums; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-library-metrics strong { color:var(--tsugi-ink); font-family:var(--offcut-reference-font); font-size:clamp(24px,3vw,40px); line-height:1.1; font-weight:650; min-width:0; font-variant-numeric:tabular-nums; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-library-section-head { margin-bottom:16px; padding:0; gap:12px; background:transparent; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-library-section-head :is(h2,h3) { font-size:21px; font-weight:600; letter-spacing:-.035em; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-library-card-grid { grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr)); gap:24px 20px; }
@@ -1125,12 +1125,12 @@
    Impeccable Operate + Experience; Unslop by Damir Sokolovsky (@heydamir), CC BY 4.0.
    The rail, destinations, provider actions and native fields are unchanged. */
 :root[data-host='desktop'] :is(.tsugi-oto[data-page='music'],.oto-player,.oto-workspace-player-settings) {
-  --oto-editorial:'Tsugi Sleeve',var(--tsugi-font),sans-serif;
+  --oto-editorial:var(--offcut-reference-font);
   --oto-editorial-rule:color-mix(in srgb,var(--tsugi-ink) 12%,transparent);
 }
 :root[data-host='desktop'] .tsugi-oto :is(.tsugi-music-section-header h1,.tsugi-collection-header h1) {
-  font-family:var(--oto-editorial);font-weight:780;font-stretch:94%;font-optical-sizing:auto;font-synthesis:none;
-  font-size:clamp(32px,4.4vw,60px);line-height:1.12;letter-spacing:-.035em;overflow-wrap:anywhere;
+  font-family:var(--oto-editorial);font-weight:850;font-stretch:normal;font-optical-sizing:none;font-synthesis:none;
+  font-size:clamp(32px,4.4vw,60px);line-height:1.08;letter-spacing:-.026em;overflow-wrap:anywhere;
 }
 :root[data-host='desktop'] .tsugi-oto :is(.tsugi-music-section-header,.tsugi-collection-header) {
   margin-bottom:24px;align-items:center;gap:16px;
@@ -1182,8 +1182,8 @@
 :root[data-host='desktop'] .tsugi-oto .tsugi-library-intro::before {content:none;}
 :root[data-host='desktop'] .tsugi-oto .tsugi-library-detail-head h2,
 :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-music-detail-hero h1 {
-  font-family:var(--oto-editorial);font-weight:780;font-stretch:94%;font-optical-sizing:auto;font-synthesis:none;
-  font-size:clamp(32px,5vw,68px);line-height:1.1;letter-spacing:-.035em;overflow-wrap:anywhere;
+  font-family:var(--oto-editorial);font-weight:850;font-stretch:normal;font-optical-sizing:none;font-synthesis:none;
+  font-size:clamp(32px,5vw,68px);line-height:1.08;letter-spacing:-.026em;overflow-wrap:anywhere;
 }
 :root[data-host='desktop'] .tsugi-oto .tsugi-library-detail-head .tsugi-vault-overline {
   font-size:12px;letter-spacing:normal;text-transform:none;color:var(--tsugi-muted);
@@ -1220,7 +1220,7 @@
   box-shadow:none;border:0;border-inline-start:1px solid var(--oto-editorial-rule);border-radius:0;scrollbar-width:none;
 }
 :root[data-host='desktop'] :is(.tsugi-oto .tsugi-source-sheet,.oto-player .tsugi-settings-sheet,.oto-workspace-player-settings .tsugi-settings-sheet) > div:first-child > h2 {
-  font-family:var(--oto-editorial);font-weight:780;font-size:clamp(28px,3vw,40px);line-height:1.12;letter-spacing:-.03em;overflow-wrap:anywhere;
+  font-family:var(--oto-editorial);font-weight:850;font-stretch:normal;font-synthesis:none;font-size:clamp(28px,3vw,40px);line-height:1.12;letter-spacing:-.03em;overflow-wrap:anywhere;
 }
 :root[data-host='desktop'] :is(.tsugi-oto .tsugi-source-sheet,.oto-player .tsugi-settings-sheet,.oto-workspace-player-settings .tsugi-settings-sheet) h3 {
   font-family:var(--oto-editorial);font-weight:650;font-size:20px;line-height:1.2;

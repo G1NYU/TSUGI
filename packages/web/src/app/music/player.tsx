@@ -23,6 +23,7 @@ import { AutoMixControl, type AutoMixState } from './automix-control';
 import { PlayerSettings } from './player-settings';
 import type { NativeCrossfadeSeconds } from '@/lib/music/youtube-music';
 import { PixelMatrix, type MatrixMode } from './pixel-matrix';
+import './offcut-type.css';
 import './offcut.css';
 import { DotSeeker } from './wave-seeker';
 import { ListeningSpirit, PlayerVisualsProvider, useMotionAllowed, usePlayerMotion, usePlayerVisualSettings, useVisuals } from './player-visuals';

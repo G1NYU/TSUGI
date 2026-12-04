@@ -6,10 +6,14 @@
 .oto-player[data-stage='offcut'] {
   --offcut-edge:clamp(24px,3.35vw,64px);
   --offcut-line:color-mix(in srgb,var(--tsugi-ink) 22%,var(--tsugi-canvas));
-  --offcut-font:'Inter Display',Inter,Arial,sans-serif;
+  --offcut-font:var(--offcut-reference-font);
   --offcut-mono:'SFMono-Regular',Consolas,'Liberation Mono',monospace;
-  font-family:var(--offcut-font);font-size:14px;
 }
+:root[data-host='desktop'] .oto-player[data-stage='offcut'] {
+  font-family:var(--offcut-font);font-size:14px;line-height:normal;font-synthesis:none;
+}
+:root[data-host='desktop'] .oto-player[data-stage='offcut'] :is(.oto-offcut-masthead,.oto-offcut-content,.oto-offcut-footer) :is(button,input,h2) {font-family:var(--offcut-font);font-synthesis:none;}
+
 :root[data-host='desktop'] .oto-player[data-stage='offcut'] .tsugi-player-hud.oto-reference-hud.oto-offcut-masthead {
   width:calc(min(100%,1800px) - var(--offcut-edge) - var(--offcut-edge));
   margin-inline:auto;grid-template-columns:repeat(3,minmax(0,1fr));
@@ -54,7 +58,7 @@
 .oto-offcut-state {display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:24px;flex:none;color:var(--tsugi-muted);font-size:13px;font-weight:500;}
 .oto-offcut-state > span:last-child {font-family:var(--offcut-mono);font-variant-numeric:tabular-nums;letter-spacing:-.03em;}
 :root[data-host='desktop'] .oto-player[data-stage='offcut'] .oto-reference-stage .oto-offcut-content .tsugi-track-title {
-  font-family:var(--offcut-font);font-size:clamp(64px,7.2vw,118px);font-weight:850;font-stretch:normal;font-synthesis:initial;
+  font-family:var(--offcut-font);font-size:clamp(64px,7.2vw,118px);font-weight:850;font-stretch:normal;font-synthesis:none;
   line-height:.91;letter-spacing:-.026em;margin:20px 0 16px;overflow-wrap:anywhere;max-width:100%;text-wrap:balance;flex:none;
 }
 .oto-offcut-content .tsugi-track-title > span {display:block;}
@@ -70,7 +74,7 @@
 .oto-offcut-save[aria-pressed='true'],.oto-offcut-save:hover {color:var(--tsugi-accent);}
 .oto-offcut-running {margin-top:auto;min-width:0;min-height:0;display:flex;flex-direction:column;}
 .oto-offcut-running > header {display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 0 12px;border-bottom:1px solid var(--offcut-line);flex:none;}
-.oto-offcut-running h2 {font-size:17px;font-weight:650;letter-spacing:-.02em;}
+.oto-offcut-running h2 {font-size:17px;font-weight:650;letter-spacing:-.02em;line-height:normal;}
 .oto-offcut-running > header > span {font-size:12px;color:var(--tsugi-muted);font-variant-numeric:tabular-nums;}
 .oto-offcut-find {display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--offcut-line);margin:0 0 4px;flex:none;}
 .oto-offcut-find[hidden] {display:none;}
@@ -119,13 +123,16 @@
 .oto-reference-stage .oto-offcut-footer .tsugi-volume-range::-moz-range-progress {height:2px;border-radius:0;background:var(--tsugi-ink);}
 .oto-reference-stage .oto-offcut-footer .tsugi-volume-range::-moz-range-thumb {width:3px;height:13px;border:0;border-radius:0;background:var(--tsugi-ink);box-shadow:none;}
 .oto-reference-stage .oto-offcut-footer .tsugi-volume-value {font-family:var(--offcut-mono);font-size:12px;min-width:28px;text-align:end;color:var(--tsugi-muted);font-variant-numeric:tabular-nums;}
-.oto-offcut-footnote {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:16px;border-top:1px solid var(--offcut-line);padding:12px 0 0;color:var(--tsugi-muted);font-size:11px;}
+.oto-offcut-footnote {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:16px;border-top:1px solid var(--offcut-line);padding:12px 0 0;color:var(--tsugi-muted);font-size:11px;line-height:14px;}
 .oto-offcut-source {min-width:0;overflow-wrap:anywhere;}
 .oto-offcut-shortcuts {font-size:11px;display:flex;gap:12px;align-items:center;white-space:nowrap;}
 .oto-offcut-shortcuts kbd {font-family:var(--offcut-mono);font-size:11px;color:var(--tsugi-ink);}
 .oto-offcut-foot-tools {display:flex;justify-content:flex-end;align-items:center;gap:8px;min-width:0;}
 .oto-offcut-foot-tools .oto-reference-matrix-label {position:static;inset:auto;min-width:0;text-align:end;overflow-wrap:anywhere;}
 :root[data-host='desktop'] .oto-player[data-stage='offcut'] .oto-offcut-footnote .oto-reference-tools .oto-reference-icon {width:28px;height:24px;border-radius:0;background:transparent;}
+/* The reference footer has a 14px text row. Keep the 24px live controls
+   centered in that row without inflating the room's artwork budget. */
+.oto-offcut-footnote .oto-reference-tools {margin-block:-5px;}
 .oto-offcut-footnote .oto-reference-tools .oto-reference-icon svg {width:18px;height:18px;}
 .oto-offcut-mode-actions {display:flex;gap:8px;margin-bottom:12px;}
 .oto-offcut-mode-actions .tsugi-transport-glyph {width:22px;height:22px;}

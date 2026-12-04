@@ -1,0 +1,33 @@
+/* Actual OFFCUT.html typeface, not a lookalike or system-font guess.
+   Upstream Inter Display webfonts are unmodified from rsms/inter at
+   353b61b9f4430d5f420d56605a6e7993e0941470 (SIL OFL 1.1). The source HTML's
+   weight 850 selected InterDisplay-ExtraBold in the measured reference.
+   Register that exact cut at 800–900 so all platforms paint it consistently.
+   The 650 role resolves to Bold, matching the original reference render.
+   Only Music uses this variable; Gallery/Nocturne keep their approved faces. */
+@font-face {
+  font-family:'Inter Display';
+  src:url('../../assets/design/inter-display/InterDisplay-Regular.woff2') format('woff2');
+  font-style:normal;font-weight:400;font-stretch:normal;font-display:swap;
+}
+@font-face {
+  font-family:'Inter Display';
+  src:url('../../assets/design/inter-display/InterDisplay-Medium.woff2') format('woff2');
+  font-style:normal;font-weight:500;font-stretch:normal;font-display:swap;
+}
+@font-face {
+  font-family:'Inter Display';
+  src:url('../../assets/design/inter-display/InterDisplay-SemiBold.woff2') format('woff2');
+  font-style:normal;font-weight:600;font-stretch:normal;font-display:swap;
+}
+@font-face {
+  font-family:'Inter Display';
+  src:url('../../assets/design/inter-display/InterDisplay-Bold.woff2') format('woff2');
+  font-style:normal;font-weight:700;font-stretch:normal;font-display:swap;
+}
+@font-face {
+  font-family:'Inter Display';
+  src:url('../../assets/design/inter-display/InterDisplay-ExtraBold.woff2') format('woff2');
+  font-style:normal;font-weight:800 900;font-stretch:normal;font-display:swap;
+}
+:root {--offcut-reference-font:'Inter Display',Inter,Arial,sans-serif;}

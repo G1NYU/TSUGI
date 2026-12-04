@@ -1,7 +1,7 @@
 /* LISTEN: a measured audio instrument, existing TSUGI theme/transport.
    Unslop by @heydamir, CC BY 4.0; Impeccable Experience. */
 .oto-listen-workspace {
-  --listen-display:'Tsugi Sleeve',var(--tsugi-font),sans-serif;
+  --listen-display:var(--offcut-reference-font);
   --listen-rim:color-mix(in srgb,var(--tsugi-ink) 12%,transparent);
   display:grid;gap:32px;min-width:0;container-type:inline-size;
 }
@@ -20,7 +20,7 @@
 .oto-listen-signal-head p,.oto-listen-caption,.oto-listen-source {color:var(--tsugi-muted);font-size:13px;line-height:1.5;overflow-wrap:anywhere;}
 .oto-listen-reading {display:flex;align-items:baseline;gap:8px;margin-block:8px 20px;font-variant-numeric:tabular-nums;}
 .oto-listen-reading strong {
-  font-family:var(--listen-display);font-weight:750;font-stretch:94%;font-optical-sizing:auto;
+  font-family:var(--listen-display);font-weight:850;font-stretch:normal;font-optical-sizing:none;
   font-synthesis:none;font-size:clamp(48px,8cqi,104px);letter-spacing:-.04em;line-height:1.05;
 }
 .oto-listen-reading span {font-size:16px;font-weight:600;color:var(--tsugi-muted);}
@@ -40,7 +40,7 @@
 .oto-listen-art {width:100%;height:100%;object-fit:cover;}
 .oto-listen-record-copy {min-width:0;display:grid;gap:8px;}
 .oto-listen-workspace h2 {
-  font-family:var(--listen-display);font-weight:650;font-stretch:92%;font-optical-sizing:auto;
+  font-family:var(--listen-display);font-weight:650;font-stretch:normal;font-optical-sizing:none;
   font-synthesis:none;font-size:clamp(23px,3cqi,36px);letter-spacing:-.028em;line-height:1.16;overflow-wrap:anywhere;
 }
 .oto-listen-record-copy h2 {margin:0;}

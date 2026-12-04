@@ -128,6 +128,13 @@ export const pluginLicenses = (served: string[] = []): RsbuildPlugin => ({
         url: 'https://github.com/googlefonts/bricolage',
         texts: [texts.push(sleeveLicense) - 1],
       });
+      const offcutLicense = readFileSync(new URL('./src/assets/design/inter-display/OFL.txt', import.meta.url), 'utf8').trim();
+      libraries.set('inter-display@vendored', {
+        name: 'Inter Display',
+        licence: 'OFL-1.1',
+        url: 'https://github.com/rsms/inter',
+        texts: [texts.push(offcutLicense) - 1],
+      });
       const list = JSON.stringify({
         texts,
         libraries: [...libraries.values()].sort((a, b) =>

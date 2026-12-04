@@ -480,7 +480,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         const lyricFocus=node.closest('[data-lyrics-focus="true"]')!==null;
         const family=lyricFocus?'Inter Display':sleeve?'Tsugi Sleeve':'Tsugi Display';
         const expectedWeight=lyricFocus||sleeve?650:900;
-        if(!lyricFocus)await document.fonts.load(expectedWeight+' 32px "'+family+'"', 'Where Is The Horizon');
+        await document.fonts.load(expectedWeight+' 32px "'+family+'"', 'Where Is The Horizon');
         const style = getComputedStyle(node), range = document.createRange();
         range.selectNodeContents(node);
         const lines = [...range.getClientRects()];
@@ -488,7 +488,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         ctx.font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
         const metrics = ctx.measureText(node.textContent);
         const artist = node.nextElementSibling?.getBoundingClientRect();
-        return { lineGap:parseFloat(style.lineHeight)-metrics.actualBoundingBoxAscent-metrics.actualBoundingBoxDescent, size:parseFloat(style.fontSize), family:style.fontFamily, weight:Number(style.fontWeight), displayLoaded:lyricFocus||[...document.fonts].some(face=>face.family.replace(/['"]/g,'')===family && face.status==='loaded'),expectedFamily:family,expectedWeight, lines:lines.length, overlaps:!!artist && node.getBoundingClientRect().bottom > artist.top + 1, clipped:node.scrollWidth > node.clientWidth+1 };
+        return { lineGap:parseFloat(style.lineHeight)-metrics.actualBoundingBoxAscent-metrics.actualBoundingBoxDescent, size:parseFloat(style.fontSize), family:style.fontFamily, weight:Number(style.fontWeight), displayLoaded:[...document.fonts].some(face=>face.family.replace(/['"]/g,'')===family && face.status==='loaded'),expectedFamily:family,expectedWeight, lines:lines.length, overlaps:!!artist && node.getBoundingClientRect().bottom > artist.top + 1, clipped:node.scrollWidth > node.clientWidth+1 };
       });
       assert.equal(ink.family.split(',')[0].replace(/['"]/g,''),ink.expectedFamily,'current listening composition uses its intended display face');
       assert.ok(ink.size>=20&&ink.size<=80&&ink.weight===ink.expectedWeight&&ink.displayLoaded,'the intended bundled face is loaded');
@@ -626,6 +626,19 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await offcutSettings.getByRole('button',{name:'Close',exact:true}).click();
     const running=stage.getByRole('region',{name:'Running order',exact:true});
     await running.waitFor();
+    await stage.locator('.oto-offcut-content .tsugi-track-title').evaluate(async node=>{
+      await document.fonts.load('850 82.8px "Inter Display"',node.textContent);
+      await document.fonts.ready;
+    });
+    // CSS fontFamily is not proof of the face that Chromium actually painted.
+    const fontSession=await page.context().newCDPSession(page);
+    try {
+      await fontSession.send('DOM.enable'); await fontSession.send('CSS.enable');
+      const {root}=await fontSession.send('DOM.getDocument');
+      const {nodeId}=await fontSession.send('DOM.querySelector',{nodeId:root.nodeId,selector:'.oto-offcut-content .tsugi-track-title span'});
+      const {fonts}=await fontSession.send('CSS.getPlatformFontsForNode',{nodeId});
+      assert.ok(fonts.some(face=>face.isCustomFont&&face.postScriptName==='InterDisplay-ExtraBold'&&face.glyphCount>0),'OFFCUT must paint the reference face, not a platform fallback: '+JSON.stringify(fonts));
+    } finally {await fontSession.detach();}
     assert.deepEqual(await running.locator('.oto-offcut-track-title').allTextContents(),tracks.map(track=>track.title),'Offcut displays the actual running order');
     assert.equal(await running.locator('[aria-current="true"]').count(),1);
     const find=expanded.getByRole('button',{name:'Find track',exact:true});
@@ -676,6 +689,17 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         return {height:r.height,rule:s.borderBottomWidth};
       });
       assert.equal(masthead.rule,'1px','reference masthead is separated by one rule');
+      if(width===1440&&height===900){
+        // Measured from the original HTML with identical three-track fixture
+        // at 1440x864, plus the 36px native window strip. The reference sleeve
+        // is 564px, title 82.8px/.97, footer starts at 853px.
+        const type=await stage.locator('.oto-offcut-content .tsugi-track-title').evaluate(node=>{
+          const s=getComputedStyle(node),r=node.getBoundingClientRect();return {size:parseFloat(s.fontSize),lh:parseFloat(s.lineHeight),stretch:s.fontStretch,y:r.y};
+        });
+        assert.ok(Math.abs(box.art.width-564)<=2&&Math.abs(box.art.x-48.234)<=1&&Math.abs(box.art.y-144)<=1,'exact OFFCUT source sleeve geometry: '+JSON.stringify(box.art));
+        assert.ok(Math.abs(type.size-82.8)<.2&&Math.abs(type.lh-80.316)<.2&&type.stretch==='100%'&&Math.abs(type.y-188)<=2,'exact OFFCUT compact headline: '+JSON.stringify(type));
+        assert.ok(Math.abs(box.footnote.y-853)<=2,'exact source footer rhythm: '+JSON.stringify(box.footnote));
+      }
       assert.ok(Math.abs(masthead.height-(width===1440?76:width===1024?56:64))<=1,'reference masthead height: '+JSON.stringify(masthead));
       assert.ok(box.matrix.width>0&&box.matrix.height>0&&Math.abs(box.matrix.bottom-box.transport.bottom)<=1,'spectrum sits behind the transport');
       if(width>760)assert.ok(Math.abs(box.art.y-box.content.y)<=1&&box.art.right+15<=box.content.x,'wide artwork and editorial column share the top line');

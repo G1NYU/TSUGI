@@ -235,11 +235,11 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     await assertListenAxis(['Bass','Midrange','Treble']);
     await assertListenAlignment();
     const listenType=await listenDesk.locator('[data-ui="listen-signal-value"]').evaluate(async node=>{
-      await document.fonts.ready;
+      const loaded=await document.fonts.load('850 48px "Inter Display"',node.textContent);
       const style=getComputedStyle(node);
-      return {family:style.fontFamily,weight:style.fontWeight,loaded:document.fonts.check('750 48px "Tsugi Sleeve"')};
+      return {family:style.fontFamily,weight:style.fontWeight,stretch:style.fontStretch,loaded:loaded.some(face=>face.status==='loaded')};
     });
-    assert.ok(listenType.family.includes('Tsugi Sleeve')&&listenType.weight==='750'&&listenType.loaded,'LISTEN uses the bundled editorial face');
+    assert.ok(listenType.family.includes('Inter Display')&&listenType.weight==='850'&&listenType.stretch==='100%'&&listenType.loaded,'LISTEN uses the actual bundled OFFCUT display face');
     assert.equal(await audio.getAttribute('data-audio-request'),firstRequest,'LISTEN keeps the same playback request');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-listen-spectrum.png'),animations:'disabled'});
     const listenViewport=page.viewportSize();

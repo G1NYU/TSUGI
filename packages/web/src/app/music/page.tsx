@@ -6,6 +6,7 @@ import { useReadingAudioDemand, useReadingAudioSource } from '@/components/readi
 import { toast } from 'sonner';
 import { QueueTrackMenu, QueueTrackContext } from './queue-track-menu';
 import { useMediaPresence } from '@/lib/rich-presence';
+import './offcut-type.css';
 import './oto.css';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';

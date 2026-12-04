@@ -103,6 +103,27 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
     const toolbar=music.getByRole('navigation',{name:'Music player shortcuts',exact:true});
     await toolbar.waitFor();
     assert.equal(await toolbar.getByRole('button').count(),5,'all five approved title-strip shortcuts');
+    // Verify the actual rendered, bundled face on every named Music heading.
+    const fontSession=await page.context().newCDPSession(page);
+    try {
+      await fontSession.send('DOM.enable'); await fontSession.send('CSS.enable');
+      const rail=music.locator('[data-ui="tsugi-desktop-rail"]');
+      for(const [destination,label] of [['Discover','Discover'],['Listen','Listen'],['INK','INK'],['Library','Library'],['Search','Search music']]) {
+        await rail.getByRole('button',{name:destination,exact:true}).click();
+        const heading=music.getByRole('heading',{name:label,exact:true,level:1});
+        await heading.waitFor();
+        const identity=await heading.evaluate(async node=>{
+          const faces=await document.fonts.load('850 60px "Inter Display"',node.textContent);const s=getComputedStyle(node);
+          return {family:s.fontFamily,weight:s.fontWeight,stretch:s.fontStretch,loaded:faces.some(face=>face.status==='loaded')};
+        });
+        assert.ok(identity.family.startsWith('"Inter Display"')&&identity.weight==='850'&&identity.stretch==='100%'&&identity.loaded,label+' must use the exact bundled reference family: '+JSON.stringify(identity));
+        const {root}=await fontSession.send('DOM.getDocument');
+        const {nodeId}=await fontSession.send('DOM.querySelector',{nodeId:root.nodeId,selector:destination==='Library'?'.tsugi-collection-header h1':'.tsugi-music-section-header h1'});
+        const {fonts}=await fontSession.send('CSS.getPlatformFontsForNode',{nodeId});
+        assert.ok(fonts.some(face=>face.isCustomFont&&face.postScriptName==='InterDisplay-ExtraBold'&&face.glyphCount>0),label+' must paint the exact reference face: '+JSON.stringify(fonts));
+        if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-offcut-heading-'+destination.toLowerCase()+'.png'),animations:'disabled'});
+      }
+    } finally {await fontSession.detach();}
     const toolbarSettings=toolbar.getByRole('button',{name:'Open player settings',exact:true});
     await toolbarSettings.click();
     const settings=music.getByRole('dialog',{name:'Player settings',exact:true});

@@ -1,11 +1,11 @@
 /* INK: an independent radio and recorded-performance programme guide.
    Impeccable Experience / Unslop by @heydamir, CC BY 4.0.
    Use actual station names and provider artwork, never invented broadcast tracks. */
-.oto-ink-workspace { display:grid;gap:40px;min-width:0;container-type:inline-size;--ink-display:'Tsugi Sleeve',var(--tsugi-font),sans-serif;--ink-rim:color-mix(in srgb,var(--tsugi-ink) 12%,transparent); }
+.oto-ink-workspace { display:grid;gap:40px;min-width:0;container-type:inline-size;--ink-display:var(--offcut-reference-font);--ink-rim:color-mix(in srgb,var(--tsugi-ink) 12%,transparent); }
 .oto-ink-section { display:grid;gap:16px;min-width:0; }
 .oto-ink-heading { display:flex;align-items:flex-end;justify-content:space-between;gap:16px; }
 .oto-ink-heading > div { min-width:0; }
-.oto-ink-workspace h2 { font-family:var(--ink-display);font-weight:750;font-stretch:94%;font-optical-sizing:auto;font-synthesis:none;font-size:clamp(24px,3cqi,36px);line-height:1.16;letter-spacing:-.025em;overflow-wrap:anywhere; }
+.oto-ink-workspace h2 { font-family:var(--ink-display);font-weight:650;font-stretch:normal;font-optical-sizing:none;font-synthesis:none;font-size:clamp(24px,3cqi,36px);line-height:1.16;letter-spacing:-.025em;overflow-wrap:anywhere; }
 .oto-ink-heading p,.oto-ink-connect p { margin-top:8px;color:var(--tsugi-muted);font-size:13px;line-height:1.5;overflow-wrap:anywhere; }
 .oto-ink-stations { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px; }
 .oto-ink-station { display:grid;align-content:start;gap:12px;min-width:0;padding:16px 0 0;border-top:1px solid var(--ink-rim); }
@@ -40,7 +40,7 @@
 .oto-ink-notice { color:var(--tsugi-muted);font-size:14px;line-height:1.5;max-width:65ch; }
 .oto-ink-connect { justify-items:start;gap:12px; }
 .oto-ink-broadcast-stage { min-width:0;flex:1;display:grid;place-content:center;justify-items:center;gap:24px;padding:32px;text-align:center; }
-.oto-ink-broadcast-stage h1 { font-family:'Tsugi Sleeve',var(--tsugi-font),sans-serif;font-weight:750;font-stretch:90%;font-optical-sizing:auto;font-size:clamp(44px,9vw,108px);line-height:1.1;letter-spacing:-.04em;overflow-wrap:anywhere;max-width:14ch; }
+.oto-ink-broadcast-stage h1 { font-family:var(--offcut-reference-font);font-weight:850;font-stretch:normal;font-optical-sizing:none;font-size:clamp(44px,9vw,108px);line-height:1.1;letter-spacing:-.04em;overflow-wrap:anywhere;max-width:14ch; }
 .oto-ink-broadcast-stage p { color:var(--tsugi-muted);font-size:14px; }
 .oto-ink-broadcast-stage .oto-transport { width:100%; }
 .oto-live-timeline { display:flex;align-items:center;justify-content:center;gap:8px;min-height:24px;font-size:12px; }

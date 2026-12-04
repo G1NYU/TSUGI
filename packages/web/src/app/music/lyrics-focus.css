@@ -3,7 +3,7 @@
    reference's white surface. Impeccable Experience; Unslop by @heydamir,
    CC BY 4.0. No lyric clock or provider changes. */
 :root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .oto-reference-composition[data-lyrics-focus='true'] {
-  --lyric-reference-font:'Inter Display',Inter,Arial,sans-serif;
+  --lyric-reference-font:var(--offcut-reference-font);
   width:min(100%,1600px);height:100%;margin-inline:auto;
   grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);grid-template-rows:minmax(0,1fr);justify-items:stretch;
   gap:clamp(32px,6vw,104px);align-items:center;
@@ -22,7 +22,7 @@
   width:min(100%,33vw,520px);min-width:0;text-align:center;background:transparent;
 }
 :root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .oto-reference-composition[data-lyrics-focus='true'] .oto-lyrics-track .tsugi-track-title {
-  font-family:var(--lyric-reference-font);font-weight:650;font-stretch:normal;font-synthesis:initial;
+  font-family:var(--lyric-reference-font);font-weight:650;font-stretch:normal;font-synthesis:none;
   font-size:clamp(20px,2vw,28px);line-height:1.3;letter-spacing:0;margin:0 0 6px;overflow-wrap:anywhere;text-wrap:balance;
 }
 :root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .oto-reference-composition[data-lyrics-focus='true'] .oto-lyrics-track .oto-reference-artist {
@@ -59,7 +59,7 @@
 .oto-lyrics-focus [data-focus-mode='true']:not(.tsugi-lyric-align)::after {height:var(--lyric-focus-trailing,0px);}
 :root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .oto-lyrics-focus .oto-lyric-line,
 :root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .oto-lyrics-focus .tsugi-stage-plain-lyrics {
-  font-family:var(--lyric-reference-font);font-weight:650;font-stretch:normal;font-synthesis:initial;
+  font-family:var(--lyric-reference-font);font-weight:650;font-stretch:normal;font-synthesis:none;
   font-size:clamp(20px,2.05vw,30px);line-height:1.3;letter-spacing:0;min-height:0;
   padding:0;margin:0;background:transparent;border:0;border-radius:0;box-shadow:none;
   text-align:start;overflow-wrap:anywhere;color:var(--tsugi-ink);filter:none;opacity:1;

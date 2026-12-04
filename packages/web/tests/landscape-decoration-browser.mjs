@@ -271,7 +271,7 @@ async function verifyMusicArtworkContext({ browser, origin, installDesktopFixtur
         const h = node.querySelector('h2'), style = getComputedStyle(h), bounds = node.getBoundingClientRect();
         return { family:style.fontFamily,weight:style.fontWeight,lineHeight: parseFloat(style.lineHeight), fontSize: parseFloat(style.fontSize), right: bounds.right, width: innerWidth, scroll: document.documentElement.scrollWidth,flat:getComputedStyle(node).backgroundColor==='rgba(0, 0, 0, 0)' };
       });
-      assert.ok(geometry.family.includes('Tsugi Sleeve')&&geometry.weight==='650'&&geometry.lineHeight >= geometry.fontSize * 1.12&&geometry.flat, 'OFFCUT Library uses a readable editorial heading and unframed introduction');
+      assert.ok(geometry.family.includes('Inter Display')&&geometry.weight==='650'&&geometry.lineHeight >= geometry.fontSize * 1.12&&geometry.flat, 'OFFCUT Library uses a readable editorial heading and unframed introduction');
       const input=music.getByRole('textbox',{name:'Find tracks',exact:true});
       assert.ok(await input.evaluate(node=>{const s=getComputedStyle(node);return s.backgroundColor==='rgba(0, 0, 0, 0)'&&s.borderRadius==='0px';}),'Library search has no inner filled rectangle');
       assert.ok(geometry.right <= geometry.width + 1 && geometry.scroll <= geometry.width + 1, 'the Music introduction fits the viewport');

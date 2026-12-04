@@ -2,7 +2,7 @@
    Impeccable Operate + Experience; Unslop by @heydamir, CC BY 4.0.
    Feature the real cover, preserve all source-owned playback and catalogue actions. */
 :root[data-host='desktop'] .tsugi-oto .tsugi-discovery-workspace {
-  --discover-display:'Tsugi Sleeve',var(--tsugi-font),sans-serif;
+  --discover-display:var(--offcut-reference-font);
   --discover-rim:color-mix(in srgb,var(--tsugi-ink) 12%,transparent);
   container-type:inline-size;
   min-width:0;
@@ -67,9 +67,9 @@
 :root[data-host='desktop'] .tsugi-oto .tsugi-discovery-workspace .oto-feature .oto-overline::before {content:none;}
 :root[data-host='desktop'] .tsugi-oto .tsugi-discovery-workspace .oto-feature h2 {
   font-family:var(--discover-display);
-  font-weight:650;
-  font-stretch:92%;
-  font-optical-sizing:auto;
+  font-weight:850;
+  font-stretch:normal;
+  font-optical-sizing:none;
   font-synthesis:none;
   font-size:clamp(30px,5.2cqi,64px);
   line-height:1.13;
@@ -145,7 +145,7 @@
   grid-template-areas:'copy';
 }
 :root[data-host='desktop'] .tsugi-oto .tsugi-discovery-workspace h3 {
-  font-family:var(--discover-display);font-weight:650;font-stretch:94%;font-optical-sizing:auto;
+  font-family:var(--discover-display);font-weight:650;font-stretch:normal;font-optical-sizing:none;
   font-synthesis:none;font-size:clamp(23px,2.4cqi,32px);line-height:1.2;letter-spacing:-.024em;
   overflow-wrap:anywhere;
 }
