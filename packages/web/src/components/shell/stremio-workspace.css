@@ -599,8 +599,8 @@
  * columns and persistent playback cue. Tone, not rules, separates content.
  * Unslop by @heydamir, CC BY 4.0; Impeccable Operate guidance. */
 .tsugi-watch-stream-inner{--tsugi-stream-gutter:clamp(16px,2.4vw,48px);width:100%;min-height:100%;padding:8px var(--tsugi-stream-gutter) 0;gap:8px}
-.tsugi-watch-stream-page{background:var(--tsugi-canvas);color:var(--tsugi-ink);scroll-padding-block:84px 104px}
-.tsugi-watch-stream-header{position:sticky;inset-block-start:calc(var(--tsugi-stream-window-inset) + 8px);z-index:60;isolation:isolate;gap:8px 12px;flex-wrap:wrap;min-height:56px;padding-block:8px;border:0;background:transparent}
+.tsugi-watch-stream-page{background:var(--tsugi-canvas);color:var(--tsugi-ink);scroll-padding-block:calc(var(--tsugi-stream-window-inset) + 80px) 104px}
+.tsugi-watch-stream-header{position:sticky;inset-block-start:8px;z-index:60;isolation:isolate;gap:8px 12px;flex-wrap:wrap;min-height:56px;padding-block:8px;border:0;background:transparent}
 .tsugi-watch-stream-header::before{content:'';position:absolute;z-index:-1;inset-inline:calc(-1 * var(--tsugi-stream-gutter));inset-block-start:calc(-1 * (var(--tsugi-stream-window-inset) + 8px));inset-block-end:-16px;background:linear-gradient(180deg,var(--tsugi-canvas) 0%,var(--tsugi-canvas) 78%,transparent 100%);opacity:0;pointer-events:none}
 .tsugi-watch-stream-page[data-stream-scrolled="true"] .tsugi-watch-stream-header::before{opacity:1}
 .tsugi-watch-stream-header button,.tsugi-stream-player-header button{display:inline-flex;align-items:center;gap:8px;min-height:40px;max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.35}
