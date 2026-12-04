@@ -420,6 +420,65 @@ try {
       },
     };
   }
+  // Each verifier owns an independent browser page. In the Music research
+  // workflow, execute the four current acceptance flows before the lengthy
+  // shared smoke. Do not retry or skip an attempted verifier: any failure
+  // remains in the same final aggregate, and main-smoke failures still fail.
+  const independentFailures = [];
+  const attemptedVerifiers = new Set();
+  const independentVerifiers = [
+    ['verifyLandscapeDecorationBrowser', () => verifyLandscapeDecorationBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyStoriesBrowser', () => verifyStoriesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyAppSeparatorsBrowser', () => verifyAppSeparatorsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyMoviesLayoutBrowser', () => verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyMusicAudioBrowser', () => verifyMusicAudioBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyEclipseHlsBrowser', () => verifyEclipseHlsBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyMusicReactivityBrowser', () => verifyMusicReactivityBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyUpNextBrowser', () => verifyUpNextBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyMusicArtworkBrowser', () => verifyMusicArtworkBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyMusicPlayerLayoutBrowser', () => verifyMusicPlayerLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyMusicReferenceBrowser', () => verifyMusicReferenceBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyMusicLyricsBrowser', () => verifyMusicLyricsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyBrushHeadingsBrowser', () => verifyBrushHeadingsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyYouTubeSessionBrowser', () => verifyYouTubeSessionBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifySoundCloudBrowser', () => verifySoundCloudBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyRestoreSessionBrowser', () => verifyRestoreSessionBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyExtensionUpdatesBrowser', () => verifyExtensionUpdatesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyMihonImportBrowser', () => verifyMihonImportBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyMalMangaBrowser', () => verifyMalMangaBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyMihonReconstructionBrowser', () => verifyMihonReconstructionBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyDiscordPresenceBrowser', () => verifyDiscordPresenceBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyDownloadCleanupBrowser', () => verifyDownloadCleanupBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyReaderCacheCleanupBrowser', () => verifyReaderCacheCleanupBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyReaderReleaseBrowser', () => verifyReaderReleaseBrowser({ browser, origin, installDesktopFixture })],
+    ['verifySourceFeedBrowser', () => verifySourceFeedBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifySourceMetadataBrowser', () => verifySourceMetadataBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifySourceSettingsBrowser', () => verifySourceSettingsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifySourceIconsBrowser', () => verifySourceIconsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyReaderSettingsSearchBrowser', () => verifyReaderSettingsSearchBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyReaderProgressRaceBrowser', () => verifyReaderProgressRaceBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyReaderRepositoriesBrowser', () => verifyReaderRepositoriesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyVaultBookImportsBrowser', () => verifyVaultBookImportsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyVaultAudioImportsBrowser', () => verifyVaultAudioImportsBrowser({ browser, origin, installDesktopFixture })],
+    ['verifySupportSummaryBrowser', () => verifySupportSummaryBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyReaderDownloadsBrowser', () => verifyReaderDownloadsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyLocalComicImportBrowser', () => verifyLocalComicImportBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+  ];
+  const verifyIndependent = async (name, verify) => {
+    attemptedVerifiers.add(name);
+    try { await verify(); }
+    catch (error) {
+      console.error(`FAIL: ${name}`, error);
+      independentFailures.push(new Error(name, { cause: error }));
+    }
+  };
+  if (process.env.TSUGI_MUSIC_FIRST === '1') {
+    for (const name of ['verifyMusicLyricsBrowser','verifyMusicPlayerLayoutBrowser','verifyMusicReferenceBrowser','verifyMusicAudioBrowser']) {
+      const verifier = independentVerifiers.find(([candidate]) => candidate === name);
+      assert.ok(verifier, 'Required Music verifier is registered: ' + name);
+      await verifyIndependent(...verifier);
+    }
+  }
   await verifyStremioAddonsBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await page.addInitScript(installDesktopFixture);
   const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=', 'base64');
@@ -1840,7 +1899,7 @@ try {
     if (layout === 'default') {
       assert.ok(geometry.art >= 200 && geometry.art <= 500 && geometry.titleY >= geometry.artBottom && geometry.controlsY > geometry.titleY,'Gallery stacks art, metadata and transport');
     } else if (layout === 'junction') {
-      assert.ok(geometry.art >= 280 && geometry.art <= 500 && geometry.titleY >= geometry.artBottom && await stage.locator('.oto-reference-desk').count() === 1,'Junction has left cover and right listening desk');
+      assert.ok(geometry.art >= 280 && geometry.art <= 520 && geometry.titleY >= geometry.artBottom && await stage.locator('.oto-reference-desk').count() === 1,'Junction has left cover and right listening desk');
     } else {
       assert.ok(geometry.art >= 280 && geometry.art <= 540 && geometry.titleRight < geometry.artX,'Nocturne has left title and right artwork');
     }
@@ -1874,10 +1933,11 @@ try {
         return { art: { width:art.width,height:art.height,left:art.left,right:art.right }, panel:{ left:panel.left,right:panel.right },
           viewport:innerWidth, scroll:node.scrollWidth, client:node.clientWidth };
       });
-      // M3r.2 deliberately caps the Junction sleeve at 400px to give the
-      // transcript priority. Nocturne retains the approved 522.5px wide
-      // sleeve: (1200px - 100px gap) * .95 / (1.05 + .95).
-      const referenceWidth = layout === 'junction' ? 400 : 522.5;
+      // M5f supersedes the former 400px Junction sleeve: the wide shared
+      // composition cap is 1320px, with 64px insets and a 104px gap.
+      // Its reference lyric/art columns are .92fr and 1.08fr. The 520px
+      // sleeve cap does not bind here. Nocturne's geometry is unchanged.
+      const referenceWidth = layout === 'junction' ? Math.min(520,(1320-128-104)*.46) : 522.5;
       await capture('08-expanded-' + layout + '-wide');
       assert.ok(Math.abs(wide.art.width - referenceWidth) <= 2,layout+': wide player respects measured approved artwork scale: '+JSON.stringify(wide));
       assert.ok(Math.abs(wide.art.width - wide.art.height) <= 1,'wide cover stays square');
@@ -2239,52 +2299,8 @@ try {
   assert.ok(Math.abs(bannerWidth - cardWidth) < 2, `Reader setup card and artwork banner must share a width: ${bannerWidth} vs ${cardWidth}`);
   await capture('13-reader-setup-compatibility');
   assert.deepEqual(errors, []);
-  // Each verifier creates its own browser page and owns its cleanup. Preserve
-  // every assertion, but report all independent regression failures in one run.
-  const independentFailures = [];
-  for (const [name, verify] of [
-    ['verifyLandscapeDecorationBrowser', () => verifyLandscapeDecorationBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
-    ['verifyStoriesBrowser', () => verifyStoriesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
-    ['verifyAppSeparatorsBrowser', () => verifyAppSeparatorsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
-    ['verifyMoviesLayoutBrowser', () => verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
-    ['verifyMusicAudioBrowser', () => verifyMusicAudioBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
-    ['verifyEclipseHlsBrowser', () => verifyEclipseHlsBrowser({ browser, origin, installDesktopFixture })],
-    ['verifyMusicReactivityBrowser', () => verifyMusicReactivityBrowser({ browser, origin, installDesktopFixture })],
-    ['verifyUpNextBrowser', () => verifyUpNextBrowser({ browser, origin, installDesktopFixture })],
-    ['verifyMusicArtworkBrowser', () => verifyMusicArtworkBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
-    ['verifyMusicPlayerLayoutBrowser', () => verifyMusicPlayerLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
-    ['verifyMusicReferenceBrowser', () => verifyMusicReferenceBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
-    ['verifyMusicLyricsBrowser', () => verifyMusicLyricsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
-    ['verifyBrushHeadingsBrowser', () => verifyBrushHeadingsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
-    ['verifyYouTubeSessionBrowser', () => verifyYouTubeSessionBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
-    ['verifySoundCloudBrowser', () => verifySoundCloudBrowser({ browser, origin, installDesktopFixture })],
-    ['verifyRestoreSessionBrowser', () => verifyRestoreSessionBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
-    ['verifyExtensionUpdatesBrowser', () => verifyExtensionUpdatesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
-    ['verifyMihonImportBrowser', () => verifyMihonImportBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
-    ['verifyMalMangaBrowser', () => verifyMalMangaBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
-    ['verifyMihonReconstructionBrowser', () => verifyMihonReconstructionBrowser({ browser, origin, installDesktopFixture })],
-    ['verifyDiscordPresenceBrowser', () => verifyDiscordPresenceBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
-    ['verifyDownloadCleanupBrowser', () => verifyDownloadCleanupBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
-    ['verifyReaderCacheCleanupBrowser', () => verifyReaderCacheCleanupBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
-    ['verifyReaderReleaseBrowser', () => verifyReaderReleaseBrowser({ browser, origin, installDesktopFixture })],
-    ['verifySourceFeedBrowser', () => verifySourceFeedBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
-    ['verifySourceMetadataBrowser', () => verifySourceMetadataBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
-    ['verifySourceSettingsBrowser', () => verifySourceSettingsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
-    ['verifySourceIconsBrowser', () => verifySourceIconsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
-    ['verifyReaderSettingsSearchBrowser', () => verifyReaderSettingsSearchBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
-    ['verifyReaderProgressRaceBrowser', () => verifyReaderProgressRaceBrowser({ browser, origin, installDesktopFixture })],
-    ['verifyReaderRepositoriesBrowser', () => verifyReaderRepositoriesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
-    ['verifyVaultBookImportsBrowser', () => verifyVaultBookImportsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
-    ['verifyVaultAudioImportsBrowser', () => verifyVaultAudioImportsBrowser({ browser, origin, installDesktopFixture })],
-    ['verifySupportSummaryBrowser', () => verifySupportSummaryBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
-    ['verifyReaderDownloadsBrowser', () => verifyReaderDownloadsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
-    ['verifyLocalComicImportBrowser', () => verifyLocalComicImportBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
-  ]) {
-    try { await verify(); }
-    catch (error) {
-      console.error(`FAIL: ${name}`, error);
-      independentFailures.push(new Error(name, { cause: error }));
-    }
+  for (const [name, verify] of independentVerifiers) {
+    if (!attemptedVerifiers.has(name)) await verifyIndependent(name, verify);
   }
   if (independentFailures.length) throw new AggregateError(independentFailures, `${independentFailures.length} independent browser regression(s) failed`);
 } finally { await browser.close(); }

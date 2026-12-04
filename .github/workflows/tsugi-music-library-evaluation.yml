@@ -52,6 +52,7 @@ jobs:
           trap 'kill "$server" 2>/dev/null || true' EXIT
           export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/tsugi-reader-browser/node_modules/playwright/index.mjs"
           export TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/tsugi-design-screenshots"
+          export TSUGI_MUSIC_FIRST=1
           if ! node packages/web/tests/reader-browser-smoke.mjs; then
             tail -80 "$RUNNER_TEMP/tsugi-reader-dev.log"
             exit 1

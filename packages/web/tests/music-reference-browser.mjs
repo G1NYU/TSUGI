@@ -313,11 +313,23 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
         assert.ok(await expanded.locator('.oto-gallery-neighbor[data-offset="1"]').count()>0,'Gallery exposes actual queued artwork');
         assert.ok(await expanded.locator('[data-ui="gallery-glass-transport"]').evaluate(node=>{const style=getComputedStyle(node);return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.backgroundImage==='none'&&style.borderTopWidth==='0px'&&style.borderTopLeftRadius==='0px'&&style.boxShadow==='none'&&style.backdropFilter==='none';}),'Gallery transport is unframed');
       }else if(layout==='junction'){
-        assert.ok(actual.art.width>=360&&actual.art.width<=401&&Math.abs(actual.art.width-actual.art.height)<1,'Junction sleeve is proportioned for the wider lyric desk');
-        closeTo(parseFloat(actual.title.fontSize),40,1,'Junction sleeve title size');
+        // The latest supplied Lyrics screenshot supersedes the historical
+        // Junction prototype in this comparison. Measure the actual new
+        // reference constraints; keep the old prototype image labelled as such.
+        const focus=await expanded.locator('.oto-reference-composition[data-lyrics-focus="true"]').evaluate(node=>{
+          const body=node.closest('.oto-reference-body'), bs=getComputedStyle(body), cs=getComputedStyle(node);
+          const height=body.clientHeight-parseFloat(bs.paddingTop)-parseFloat(bs.paddingBottom);
+          const column=parseFloat(cs.gridTemplateColumns);
+          const art=node.querySelector('.oto-reference-cover').getBoundingClientRect();
+          const title=node.querySelector('.oto-lyrics-track').getBoundingClientRect();
+          return {expected:Math.min(column,innerWidth*.33,Math.max(96,height-120),520),centerDelta:Math.abs(art.x+art.width/2-title.x-title.width/2),titleBelow:title.y>=art.bottom};
+        });
+        closeTo(actual.art.width,focus.expected,2,'Lyrics reference sleeve width');
+        assert.ok(Math.abs(actual.art.width-actual.art.height)<1&&focus.centerDelta<=2&&focus.titleBelow,'square sleeve with centered metadata underneath');
+        closeTo(parseFloat(actual.title.fontSize),28,1,'Lyrics reference title size');
         assert.ok(await expanded.locator('.oto-reference-meta .tsugi-track-title').evaluate(node=>{
-          const style=getComputedStyle(node);return style.fontFamily.includes('Tsugi Sleeve')&&style.fontWeight==='650';
-        }),'Junction shares Gallery type identity');
+          const style=getComputedStyle(node);return style.fontFamily.includes('Inter Display')&&style.fontWeight==='650';
+        }),'Lyrics view uses the approved restrained typography');
         const glass=expanded.locator('[data-ui="junction-glass-desk"]');
         assert.ok(await glass.evaluate(node=>{const style=getComputedStyle(node);return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.backgroundImage==='none'&&style.borderTopWidth==='0px'&&style.borderTopLeftRadius==='0px'&&style.boxShadow==='none'&&style.backdropFilter==='none';}),'Junction lyric desk is unframed');
         const desk=await glass.boundingBox();

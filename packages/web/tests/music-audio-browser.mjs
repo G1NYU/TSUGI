@@ -269,14 +269,22 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     assert.equal(await headerAutomix.getAttribute('aria-pressed'),'false');
     await headerAutomix.click();
     assert.equal(await headerAutomix.getAttribute('aria-pressed'),'true');
-    const shuffleControl=expanded.getByRole('button',{name:'Shuffle',exact:true});
+    // OFFCUT's approved center contains only Previous / Play / Next.
+    // Exercise the real Shuffle control in its queue, not the removed button.
+    await expanded.getByRole('button',{name:'Queue',exact:true}).click();
+    const expandedQueue=expanded.getByRole('region',{name:'Playback queue',exact:true});
+    await expandedQueue.waitFor();
+    const shuffleControl=expandedQueue.getByRole('button',{name:'Shuffle',exact:true});
+    assert.equal(await shuffleControl.getAttribute('aria-pressed'),'false');
     await shuffleControl.click();
+    assert.equal(await shuffleControl.getAttribute('aria-pressed'),'true');
     await headerAutomix.getByText('Standby',{exact:false}).waitFor();
     await shuffleControl.click();
+    assert.equal(await shuffleControl.getAttribute('aria-pressed'),'false');
     await headerAutomix.getByText('On',{exact:false}).waitFor();
-    await expanded.getByRole('button',{name:'Queue',exact:true}).click();
     assert.equal(await expanded.getByRole('button',{name:'Automix',exact:true}).count(),1,'expanded queue does not duplicate its header toggle');
-    await expanded.getByRole('button',{name:'Close queue',exact:true}).click();
+    await expandedQueue.getByRole('button',{name:'Close queue',exact:true}).click();
+    await expandedQueue.waitFor({state:'hidden'});
     await headerAutomix.click();
     assert.equal(await headerAutomix.getAttribute('aria-pressed'),'false');
     assert.equal(await audio.getAttribute('data-audio-request'),firstRequest,'Automix controls preserve the playing audio');
