@@ -42,7 +42,11 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
   const home = () => page.locator('[data-page="home"]:not([inert])');
   const settingsPage = () => page.locator('[data-page="settings"]:not([inert])');
   const noHorizontalOverflow = async label => {
-    const dimensions = await page.evaluate(() => ({ width: innerWidth, scroll: document.documentElement.scrollWidth }));
+    const dimensions = await page.evaluate(() => {
+      const width=innerWidth,scroll=document.documentElement.scrollWidth;
+      const outside=scroll>width+1?[...document.querySelectorAll('[data-ui="home-rows"] [data-ui="media-row"],[data-ui="home-rows"] [class~="lg:-me-10"]')].map(node=>({ui:node.getAttribute('data-ui'),right:node.getBoundingClientRect().right,marginEnd:getComputedStyle(node).marginInlineEnd})).filter(row=>row.right>width+1):[];
+      return {width,scroll,outside};
+    });
     assert.ok(dimensions.scroll <= dimensions.width + 1, `${label}: no horizontal document overflow (${JSON.stringify(dimensions)})`);
   };
   try {
@@ -145,6 +149,11 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     await sidebar().locator('[data-name="home"]').hover();
     assert.ok(['transparent', 'rgba(0, 0, 0, 0)'].includes(await sidebar().locator('[data-name="home"]').evaluate(el => getComputedStyle(el).backgroundColor)), 'Movie navigation hover stays unboxed');
     await noHorizontalOverflow('Connected Movies home');
+    assert.ok(await home().locator('[data-ui="home-rows"]').evaluate(node=>{
+      const gutter=parseFloat(getComputedStyle(node).paddingInlineEnd);
+      const bleeds=[...node.querySelectorAll('[data-ui="media-row"]:not([data-contained]) [class~="lg:-me-10"]')];
+      return bleeds.length>0&&bleeds.every(row=>Math.abs(parseFloat(getComputedStyle(row).marginInlineEnd)+gutter)<=1);
+    }),'non-contained desktop carousel bleed equals its page gutter');
     assert.equal(await page.locator('[data-ui="tsugi-workspace-titlebar"]').isVisible(),false,'full-bleed Movies hero is exempt from workspace title strip');
     await capture('40-movies-home-restored-sidebar');
     console.log('PASS: connected Movies home shares the desktop rail, retains original navigation order and aligns hero/catalog gutters.');

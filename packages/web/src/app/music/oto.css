@@ -1179,7 +1179,9 @@
 :root[data-host='desktop'] .tsugi-oto .tsugi-hub-search > label {
   background:transparent;border:0;border-bottom:1px solid var(--oto-editorial-rule);border-radius:0;padding:0;min-height:40px;
 }
-:root[data-host='desktop'] .tsugi-oto .tsugi-hub-search input {min-height:40px;font-size:14px;}
+:root[data-host='desktop'] .tsugi-oto .tsugi-hub-search > label > input {
+  min-height:40px;font-size:14px;background:transparent;border:0;border-radius:0;padding-inline:0;
+}
 :root[data-host='desktop'] .tsugi-oto .tsugi-library-intro::before {content:none;}
 :root[data-host='desktop'] .tsugi-oto .tsugi-library-detail-head h2,
 :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-music-detail-hero h1 {

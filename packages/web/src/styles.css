@@ -2654,6 +2654,11 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
   :root[data-host='desktop'] .tsugi-video-shell[data-navigation='sidebar'] :is([data-ui='page-body'],[data-ui='item-body'],[data-ui='home-rows'],[data-ui='hero-content']) {
     padding-inline:var(--tsugi-video-gutter);
   }
+  /* MediaRow's default 2.5rem end bleed assumes the original 40px
+     page inset. Match the desktop shell's actual gutter instead. */
+  :root[data-host='desktop'] .tsugi-video-shell[data-navigation='sidebar'] :is([data-ui='page-body'],[data-ui='item-body'],[data-ui='home-rows']) [data-ui='media-row']:not([data-contained]) [class~='lg:-me-10'] {
+    margin-inline-end:calc(0px - var(--tsugi-video-gutter));
+  }
   :root[data-host='desktop'] .tsugi-video-shell[data-navigation='sidebar'] [data-ui='page-body'] {
     padding-block-start:calc(var(--tsugi-window-strip,36px) + 32px);
   }

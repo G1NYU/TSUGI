@@ -1,3 +1,7 @@
+## M5d.1 — OFFCUT visual acceptance repairs (2026-12-04)
+
+[Current research handoff](S27-HANDOFF.md#m5d1--offcut-visual-acceptance-repairs-2026-12-04). Run 47261800900 passed typecheck, lint, units, build, OFFCUT responsive and shared music/player tests, but three independent browser verifiers failed. Actual screenshots reveal desktop carousel 8px overflow, shared LISTEN button cascade and filled Library input; update stale Library banner expectations to validate real collection art instead. Isolated Chromium reproduced 1608/1600px width and 44/38px buttons, then passed 1600/1600px and aligned flat 44px controls plus transparent Library input with the proposed rules. Full cumulative validation and fresh INK/LISTEN screenshots pending. Stable release unchanged.
+
 ## M5c.1 — OFFCUT preference integration correction (2026-12-04)
 
 [Current research handoff](S27-HANDOFF.md#m5c1--offcut-preference-integration-correction-2026-12-04). Run 47260083903 passed typecheck, lint, 187 Music tests and compilation, then stopped at the obsolete default visualizer assertion because global App Settings omitted OFFCUT and reactive visualizer choices. Align global selectors and preference-backup allowlists with existing player behavior; cover round-trip and explicit Off/legacy choices. Integrated browser, Music captures and Windows package acceptance remain pending. Stable release unchanged.

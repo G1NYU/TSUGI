@@ -136,6 +136,7 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     await inkNav.click();
     await ink.getByRole('button',{name:'Connect a music source',exact:true}).waitFor();
     assert.ok(await ink.getByRole('button',{name:'Listen to KEXP',exact:true}).isEnabled(),'broadcast does not require an addon');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-ink-disconnected.png'),animations:'disabled'});
     await music.getByRole('button',{name:'Discover',exact:true}).click();
     await music.getByRole('button', { name: 'Music sources', exact: true }).click();
     const sourceSettings = music.getByRole('dialog', { name: 'Music sources', exact: true });
@@ -218,14 +219,15 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
       const boxes=await listenDesk.evaluate(node=>{
         const b=s=>{const r=node.querySelector(s).getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom};};
         const style=getComputedStyle(node.querySelector('.oto-listen-signal'));
-        const actions=[...node.querySelectorAll('.oto-listen-record-actions > button')].map(e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,height:r.height,right:r.right};});
+        const actions=[...node.querySelectorAll('.oto-listen-record-actions > button')].map(e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {x:r.x,y:r.y,height:r.height,right:r.right,flat:s.backgroundColor==='rgba(0, 0, 0, 0)'&&s.borderTopWidth==='0px'&&s.borderRadius==='0px'};});
         const axes=[...node.querySelectorAll('.oto-listen-axis > span')].map(e=>({width:e.getBoundingClientRect().width,align:getComputedStyle(e).textAlign}));
         return {width:node.clientWidth,signal:b('.oto-listen-signal'),record:b('.oto-listen-record'),cover:b('.oto-listen-cover'),copy:b('.oto-listen-record-copy'),actions:b('.oto-listen-record-actions'),buttonBoxes:actions,axes,flat:style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.borderTopWidth==='0px'&&style.borderTopLeftRadius==='0px'&&style.boxShadow==='none'&&style.backdropFilter==='none'};
       });
       const equal=(a,b)=>Math.abs(a-b)<=1;
       assert.ok(boxes.flat,'LISTEN meter is unframed');
       assert.ok(equal(boxes.cover.width,boxes.cover.height),'LISTEN artwork stays square');
-      assert.ok(boxes.buttonBoxes.every(b=>b.height>=44&&equal(b.y,boxes.buttonBoxes[0].y))||boxes.width<=340,'LISTEN action row shares a control baseline');
+      assert.ok(boxes.buttonBoxes.every(b=>b.height>=44&&b.flat),'LISTEN actions are unboxed and at least 44px high: '+JSON.stringify(boxes.buttonBoxes));
+      assert.ok(boxes.buttonBoxes.every(b=>equal(b.y,boxes.buttonBoxes[0].y))||boxes.width<=340,'LISTEN action row shares a control baseline: '+JSON.stringify(boxes.buttonBoxes));
       if(boxes.width>760)assert.ok(equal(boxes.signal.y,boxes.record.y)&&equal(boxes.signal.bottom,boxes.record.bottom)&&equal(boxes.cover.y,boxes.record.y)&&equal(boxes.cover.right,boxes.record.right)&&equal(boxes.actions.bottom,boxes.record.bottom),'LISTEN desktop columns share top, right and bottom alignment: '+JSON.stringify(boxes));
       else if(boxes.width>340)assert.ok(equal(boxes.cover.y,boxes.copy.y)&&equal(boxes.copy.x-boxes.cover.right,16),'LISTEN compact cover and metadata align: '+JSON.stringify(boxes));
       if(boxes.axes.length===3)assert.ok(boxes.axes[1].align==='center'&&equal(boxes.axes[0].width,boxes.axes[1].width)&&equal(boxes.axes[1].width,boxes.axes[2].width),'frequency labels use equal columns');
@@ -302,6 +304,7 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     await expanded.getByRole('button', { name: 'Player settings', exact: true }).click();
     const playerSettings = expanded.getByRole('dialog', { name: 'Player settings', exact: true });
     await playerSettings.getByRole('heading', { name: 'Keyboard shortcuts', exact: true }).waitFor();
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-player-settings-expanded.png'),animations:'disabled'});
     await playerSettings.getByRole('button', { name: 'Close', exact: true }).focus();
     await page.keyboard.press('ArrowRight');
     assert.ok(Math.abs(await audio.evaluate(media => media.currentTime) - 12.1) < .05, 'settings never receive music seek commands');

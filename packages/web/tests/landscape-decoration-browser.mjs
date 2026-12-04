@@ -254,13 +254,26 @@ async function verifyMusicArtworkContext({ browser, origin, installDesktopFixtur
       await music.getByRole('navigation', { name: 'Music sections' }).getByRole('button', { name: 'Library', exact: true }).click();
       const intro = music.locator('.tsugi-library-intro');
       await intro.waitFor();
-      if (connected) assert.equal(await intro.locator('img.oto-library-backdrop').getAttribute('src'), 'https://music-artwork.test/recent.svg', 'Library uses recent music artwork before older saved artwork');
-      else assert.equal(await intro.locator('img').count(), 0, 'empty Library does not substitute unrelated illustrations');
-      const geometry = await intro.evaluate(node => {
+      assert.equal(await intro.locator('img').count(), 0, 'OFFCUT overview has no decorative artwork banner');
+      if (connected) {
+        for (const [title, source] of [['Context playlist','saved.svg'],['Context song','recent.svg']]) {
+          const art = music.locator('.tsugi-library-card').filter({hasText:title}).locator('img');
+          await art.waitFor();
+          await art.scrollIntoViewIfNeeded();
+          assert.equal(await art.getAttribute('src'), 'https://music-artwork.test/' + source, 'Library keeps the actual artwork associated with '+title);
+          assert.ok(await art.evaluate(async img=>{await img.decode();return img.naturalWidth>0;}),'collection artwork decodes');
+        }
+        await intro.scrollIntoViewIfNeeded();
+      } else assert.equal(await music.locator('.tsugi-library-overview img').count(), 0, 'empty Library does not substitute unrelated illustrations');
+      await intro.getByRole('heading',{name:'Collection overview',exact:true}).waitFor();
+      const geometry = await intro.evaluate(async node => {
+        await document.fonts.ready;
         const h = node.querySelector('h2'), style = getComputedStyle(h), bounds = node.getBoundingClientRect();
-        return { lineHeight: parseFloat(style.lineHeight), fontSize: parseFloat(style.fontSize), right: bounds.right, width: innerWidth, scroll: document.documentElement.scrollWidth };
+        return { family:style.fontFamily,weight:style.fontWeight,lineHeight: parseFloat(style.lineHeight), fontSize: parseFloat(style.fontSize), right: bounds.right, width: innerWidth, scroll: document.documentElement.scrollWidth,flat:getComputedStyle(node).backgroundColor==='rgba(0, 0, 0, 0)' };
       });
-      assert.ok(geometry.lineHeight >= geometry.fontSize * 1.27, 'brush headline has room for descenders');
+      assert.ok(geometry.family.includes('Tsugi Sleeve')&&geometry.weight==='650'&&geometry.lineHeight >= geometry.fontSize * 1.12&&geometry.flat, 'OFFCUT Library uses a readable editorial heading and unframed introduction');
+      const input=music.getByRole('textbox',{name:'Find tracks',exact:true});
+      assert.ok(await input.evaluate(node=>{const s=getComputedStyle(node);return s.backgroundColor==='rgba(0, 0, 0, 0)'&&s.borderRadius==='0px';}),'Library search has no inner filled rectangle');
       assert.ok(geometry.right <= geometry.width + 1 && geometry.scroll <= geometry.width + 1, 'the Music introduction fits the viewport');
       assert.equal(await music.locator('[data-ui="landscape-artwork-controls"],[data-ui="landscape-decoration"]').count(), 0, 'Music has no anime provider or shared illustration preference controls');
       if (screenshotDir) await page.screenshot({ path: join(screenshotDir, `music-context-${connected ? 'connected' : 'empty'}-library.png`), animations: 'disabled' });
@@ -268,5 +281,5 @@ async function verifyMusicArtworkContext({ browser, origin, installDesktopFixtur
       assert.deepEqual(errors, []);
     } finally { await page.close(); }
   }
-  console.log('PASS: Music Discover and Library use actual music artwork or neutral fallbacks, make no anime-artwork requests and retain readable brush headings at desktop and narrow widths.');
+  console.log('PASS: Music Discover uses actual artwork or neutral fallbacks; OFFCUT Library retains genuine collection art, unframed overview, unboxed search, editorial headings and desktop/narrow containment without anime-artwork requests.');
 }
