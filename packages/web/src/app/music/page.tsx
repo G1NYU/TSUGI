@@ -31,6 +31,7 @@ import { requestYouTubeMusic, supportsYouTubeMusic } from '@/lib/hosts/shell/you
 import { supportsSoundCloudMusic } from '@/lib/hosts/shell/soundcloud-music';
 import { publicSoundCloudId } from '@/lib/music/soundcloud';
 import { appBridge, type ShellMessage } from '@/lib/hosts/shell/bridge';
+import { decoderAudioBadges, providerAudioBadges, type AudioBadge } from '@/lib/music/audio-format';
 import { MusicPlayer, type RepeatMode } from './player';
 import { ListeningDesk } from './listening-desk';
 import { InkWorkspace } from './ink-workspace';
@@ -211,6 +212,7 @@ export function MusicPage({
   const queueCheckpoint = Math.floor(position / 5);
   const [mediaDuration, setMediaDuration] = React.useState(0);
   const [quality, setQuality] = React.useState('');
+  const [audioBadges, setAudioBadges] = React.useState<AudioBadge[]>([]);
   useMediaPresence(playing && playbackAllowed && !resolving && !playError && (!paused || visible) ? {
     media: 'music', title: playing.title, subtitle: playing.artist || null, imdb: null,
     position: position * 1000, duration: duration > 0 ? duration * 1000 : null, paused, browsing: false,
@@ -436,6 +438,10 @@ export function MusicPage({
   React.useEffect(() => {
     const unsubscribe = appBridge()?.subscribe(message => {
       if (message.type === 'music-audio-state') nativeEvent.current(message);
+      if (message.type === 'music-audio-format' && nativeAudio.current?.request === message.request && playbackAllowedRef.current) {
+        const badges = decoderAudioBadges(message);
+        if (badges.length) setAudioBadges(badges);
+      }
       if (message.type === 'music-audio-crossfade-ready') crossfadeReady.current(message);
       if (message.type === 'music-audio-meter' && nativeAudio.current?.request === message.request && Number.isFinite(message.level)) {
         nativeMeter.current = { level: Math.min(1,Math.max(0,message.level)), at: performance.now() };
@@ -836,6 +842,7 @@ export function MusicPage({
     setPlayError('');
     setEqError('');
     setQuality('');
+    setAudioBadges([]);
     setResolving(true);
     startBrowserAudio(station.url, request, 'cors');
   }
@@ -880,6 +887,7 @@ export function MusicPage({
     setDuration(track.duration ?? 0);
     setPaused(true);
     setQuality('');
+    setAudioBadges([]);
     setResolving(true);
     try {
       if (source.kind === 'soundcloud' && !supportsSoundCloudMusic()) throw new Error(t`Native music playback is unavailable in this build.`);
@@ -897,6 +905,7 @@ export function MusicPage({
         return;
       }
       setQuality(stream.quality ?? stream.format ?? '');
+      setAudioBadges(providerAudioBadges(stream.format, stream.quality));
       if (nativeMusicKind(source.kind)) {
         const bridge = appBridge();
         if (!bridge?.nativeMusicAudio) throw new Error(t`Native music playback is unavailable in this build.`);
@@ -1025,6 +1034,7 @@ export function MusicPage({
     setPaused(true);
     setResolving(!!(file||saved));
     setQuality(t`Local`);
+    setAudioBadges([]);
     try {
       if (file||saved) {
         const selected = saved ? await getVaultAudioFile(saved) : await file!.getFile();
@@ -1444,6 +1454,7 @@ export function MusicPage({
       current.timer = undefined;
     }
     if (message.status === 'error') {
+      setAudioBadges([]);
       nativeAudio.current = null;
       nativeMeter.current = null;
       setNativeMeterAvailable(false);
@@ -1850,7 +1861,7 @@ export function MusicPage({
         sourceName: broadcast ? t`Live radio` : playingSourceId === LOCAL_SOURCE ? t`Local audio` :
           connections.find((item) => item.id === playingSourceId)?.manifest.name ?? '',
         queue, queueSourceName:id=>id===LOCAL_SOURCE?t`Local audio`:connections.find(source=>source.id===id)?.manifest.name??t`Disconnected source`, index: queueIndex, paused, loading: resolving, error: playError,
-        position, duration, mediaDuration, volume, quality, expanded, shuffle: !broadcast && shuffle, repeat: broadcast ? 'off' : repeat,
+        position, duration, mediaDuration, volume, quality, audioBadges, expanded, shuffle: !broadcast && shuffle, repeat: broadcast ? 'off' : repeat,
         audioProfile, eqEnabled, eqAvailable: (playingSourceId === LOCAL_SOURCE && browserPlayback?.mode !== 'direct') || (nativeMusicSourceId(playingSourceId) && appBridge()?.platform === 'windows' && !!appBridge()?.nativeMusicAudio), eqError,
         analyser: eqGraph.current?.element === audioRef.current ? matrixAnalyser : null,
         visualizerUnavailable: browserFallback && !browserMeterSupported,

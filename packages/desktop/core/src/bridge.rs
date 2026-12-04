@@ -795,6 +795,15 @@ pub enum Outbound {
         request: String,
         level: f64,
     },
+    // Optional source/decoder facts, scoped to the current logical load.
+    MusicAudioFormat {
+        request: String,
+        codec: Option<String>,
+        #[serde(rename = "sampleRate")]
+        sample_rate: Option<u32>,
+        bitrate: Option<u32>,
+        channels: Option<u32>,
+    },
     MusicBrowserMeter {
         request: String,
         level: Option<f64>,

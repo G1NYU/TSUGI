@@ -149,8 +149,11 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAcce
               <h2 className="tsugi-track-title">{song.title}</h2>
               <p className="oto-reference-artist">{song.artist}</p>
               <div className="oto-lyrics-audio-badges" data-ui="lyric-audio-badges">
-                <span>{p.sourceName}</span>
-                {p.quality && p.quality !== p.sourceName && <span>{p.quality}</span>}
+                {p.sourceName && <span className="oto-audio-source">{p.sourceName}</span>}
+                {p.audioBadges?.length ? <>
+                  {p.audioBadges.map(badge => <span key={badge.label} data-kind={badge.kind} data-origin={badge.origin}>{badge.label}</span>)}
+                  {p.audioBadges.some(badge => badge.origin === 'provider') && <span className="oto-audio-origin"><Trans>Provider-reported</Trans></span>}
+                </> : p.quality && p.quality !== p.sourceName && <span>{p.quality}</span>}
               </div>
             </div>
           </div>

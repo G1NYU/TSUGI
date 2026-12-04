@@ -47,8 +47,12 @@
 .oto-lyrics-control-content .tsugi-lyrics-timing {margin:0;gap:4px;}
 .oto-lyrics-control-content .tsugi-lyrics-follow-controls {margin:0;gap:4px 12px;}
 .oto-lyrics-control-content .tsugi-plain-follow > span {flex-basis:100%;}
-.oto-lyrics-audio-badges {display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:12px;}
-.oto-lyrics-audio-badges > span {max-width:100%;padding:3px 8px;border:1px solid var(--tsugi-line);border-radius:4px;color:var(--tsugi-muted);font-size:11px;line-height:1.4;overflow-wrap:anywhere;}
+.oto-lyrics-audio-badges {display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px;margin-top:8px;min-width:0;}
+.oto-lyrics-audio-badges > span {max-width:100%;padding:2px 6px;border:1px solid var(--tsugi-line);border-radius:4px;color:var(--tsugi-muted);font-size:11px;line-height:1.4;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}
+.oto-lyrics-audio-badges > span[data-kind='codec'] {color:var(--tsugi-ink);font-weight:600;background:color-mix(in srgb,var(--tsugi-ink) 8%,transparent);}
+.oto-lyrics-audio-badges > span[data-kind='quality'] {color:var(--tsugi-ink);font-weight:600;border-color:color-mix(in srgb,var(--tsugi-accent) 50%,var(--tsugi-line));}
+.oto-lyrics-audio-badges > .oto-audio-source {border:0;background:transparent;font-weight:400;}
+.oto-lyrics-audio-badges > .oto-audio-origin {border:0;flex-basis:100%;font-size:10px;padding:0;}
 /* Keep the measured spectrum alive, but behind the sleeve, not the words. */
 .oto-reference-stage[data-lyrics-open='true'] .tsugi-matrix {mask-image:linear-gradient(to right,#000 0%,#000 38%,transparent 53%);}
 :root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .oto-lyrics-focus .oto-reference-desk-body {

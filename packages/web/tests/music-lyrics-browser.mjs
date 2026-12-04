@@ -20,6 +20,9 @@ function installLyricsFixture(videoTranscript) {
     state.position=position;state.duration=duration;
     for(const listener of listeners)listener({type:'music-audio-state',request:state.request,status,position,duration,error:null});
   };
+  state.format=(request=state.request,codec='aac')=>{
+    for(const listener of listeners)listener({type:'music-audio-format',request,codec,sampleRate:44100,bitrate:128000,channels:2});
+  };
   host.send=message=>{
     if(message.type==='youtube-music-request'&&message.operation==='lyrics'){
       const data={videoId:message.value,plain:message.value==='lyricvideo1'?videoTranscript:[]};
@@ -120,6 +123,12 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
       await expanded.locator('.oto-lyric-line[aria-current="true"]').filter({hasText:'First original line'}).waitFor();
     };
     await play('Original video');await unconfirmed().waitFor();
+    const firstRequest=await page.evaluate(()=>window.__lyricsFixture.request);
+    await page.evaluate(()=>window.__lyricsFixture.format());
+    const badges=expanded.locator('[data-ui="lyric-audio-badges"]');
+    await badges.getByText('AAC',{exact:true}).waitFor();
+    assert.equal(await badges.getByText('AAC',{exact:true}).getAttribute('data-origin'),'decoder');
+    await badges.getByText('44.1 kHz',{exact:true}).waitFor();
     assert.equal(await expanded.locator('.oto-lyric-line').count(),0,'unconfirmed video timestamps do not highlight or seek automatically');
     const plainScroll=expanded.locator('[data-ui="lyric-scroll"][data-plain-auto-scroll]');
     await expanded.getByRole('button',{name:'Auto-scroll (estimated)',exact:true}).click();
@@ -234,6 +243,11 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
     await close();
 
     await play('Original audio');
+    assert.equal(await badges.getByText('AAC',{exact:true}).count(),0,'new playback clears prior codec metadata');
+    await page.evaluate(request=>window.__lyricsFixture.format(request,'aac'),firstRequest);
+    assert.equal(await badges.getByText('AAC',{exact:true}).count(),0,'stale native request cannot add a badge');
+    await page.evaluate(()=>window.__lyricsFixture.format(undefined,'opus'));
+    await badges.getByText('Opus',{exact:true}).waitFor();
     await expanded.getByText('Lyrics found; timing is unconfirmed for this recording.',{exact:true}).waitFor();
     assert.equal(await expanded.locator('.oto-lyric-line').count(),0,'playing with unknown media duration never synchronizes the catalog estimate');
     await page.evaluate(()=>window.__lyricsFixture.emit(13,180));
@@ -260,6 +274,9 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
     await music.getByRole('button',{name:'Expand player',exact:true}).click();
     await expanded.getByRole('button',{name:'Lyrics',exact:true}).click();
     await expanded.locator('.oto-lyric-line').filter({hasText:'Second original line'}).waitFor();
+    await badges.getByText('WAV',{exact:true}).waitFor();
+    assert.equal(await badges.getByText('WAV',{exact:true}).getAttribute('data-origin'),'provider');
+    assert.equal(await badges.getByText('Opus',{exact:true}).count(),0,'browser stream replaces native badges');
     await openTiming();assert.equal(await offset(),'0.00 s','same track ID on a different source has no inherited correction');
     await expanded.getByRole('button',{name:'Pause',exact:true}).click();
     await expanded.locator('.oto-lyric-line').filter({hasText:'Second original line'}).click();

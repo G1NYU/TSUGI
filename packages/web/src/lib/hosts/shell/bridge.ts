@@ -41,6 +41,7 @@ export type ShellMessage =
     }
   | { type: 'music-audio-crossfade-ready'; request: string; url: string; seconds: number; epoch: number }
   | { type: 'music-audio-meter'; request: string; level: number }
+  | { type: 'music-audio-format'; request: string; codec: string | null; sampleRate: number | null; bitrate: number | null; channels: number | null }
   | { type: 'music-browser-meter'; request: string; level: number | null }
   | { type: 'music-audio-dsp'; request: string; error: string | null }
   | {

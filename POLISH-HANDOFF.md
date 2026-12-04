@@ -1,5 +1,9 @@
 # TSUGI app-wide finish pass
 
+## Post-v0.1.6 audio format badges — 2026-12-04
+
+New request-scoped native format event uses selected audio codec, source sample rate/decoder fallback, available bitrate and decoded channel count from pinned mpv after playback starts; resets on crossfade adoption. Browser addon metadata is explicitly provider-reported. Do not infer Atmos from E-AC-3 or Hi-Res from sample rate alone. Native decoded PCM bit depth is derived only from explicit PCM codec; FLAC may be lossless without verified bit depth. New source resets badges; stale request is ignored. Extend pinned mpv progressive Opus/AAC fixture and web/browser regressions. Existing packaging workflow allowlist now includes the fully rebuilt bridge.rs only; no release manifest or release marker change. Strict isolated badge helper/13 assertions passed locally; full checkout unavailable (GitHub DNS, pnpm and Rust absent). Integrated typecheck/lint/browser/native packaging and physical visual acceptance still required. Live timestamps for the screenshot recording could not be retrieved via public lookup; estimated focus is labeled and not sung-line synchronization. Local files without exposed codec metadata remain unclassified. Unslop by @heydamir, CC BY 4.0.
+
 ## Post-v0.1.6 lyric refinement — 2026-12-04
 
 Maintainer approved focus motion and requested smaller/lighter lyric text. Expanded Inter Display Medium 500, 18–22px, stable line metrics, 400ms focus transition; dedicated workspace Lyrics panel receives the shared focus contract. Separate controls, artwork slot and metadata rows prevent footer overlap. Actual recording timestamps remain mandatory for sung-line highlighting; plain text is a separately labeled estimate. Browser geometry and type assertions updated to measure the new explicit artwork slot, preserve manual reading and original player. Full checkout unavailable locally (GitHub DNS); integrated validation pending. Unslop by @heydamir, CC BY 4.0.

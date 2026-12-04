@@ -6,6 +6,7 @@ import { savedTrack } from '../src/lib/music/library';
 import { makeRecentPlay } from '../src/lib/music/history';
 import { YOUTUBE_MUSIC_ID } from '../src/lib/music/connections';
 import { lyricFollowTop, lyricBrowseTop, plainLyricScrollTop } from '../src/lib/music/lyric-follow';
+import { decoderAudioBadges, providerAudioBadges } from '../src/lib/music/audio-format';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -226,5 +227,27 @@ describe('lyric-only scrolling', () => {
     expect(lyricBrowseTop('ArrowLeft', 100, 300, 1500)).toBeUndefined();
     expect(lyricBrowseTop(' ', 100, 300, 1500)).toBeUndefined();
     expect(lyricBrowseTop('End', 100, 0, 1500)).toBeUndefined();
+  });
+});
+
+
+describe('Current recording audio badges', () => {
+  const labels = (items: ReturnType<typeof decoderAudioBadges>) => items.map(item => item.label);
+  it('displays decoded codecs, numeric parameters and only supported lossless claims', () => {
+    expect(labels(decoderAudioBadges({codec:'aac',sampleRate:44100,bitrate:128000,channels:2}))).toEqual(['AAC','44.1 kHz','128 kbps','Stereo']);
+    expect(labels(decoderAudioBadges({codec:'opus',sampleRate:48000}))).toEqual(['Opus','48 kHz']);
+    expect(labels(decoderAudioBadges({codec:'eac3',sampleRate:48000,channels:6}))).toEqual(['Dolby Digital Plus','48 kHz','6 ch']);
+    expect(labels(decoderAudioBadges({codec:'flac',sampleRate:96000}))).toEqual(['FLAC','Lossless','96 kHz']);
+    expect(labels(decoderAudioBadges({codec:'pcm_s24le',sampleRate:96000}))).toEqual(['PCM','Hi-Res','24-bit','96 kHz']);
+    expect(labels(decoderAudioBadges({codec:'__proto__',sampleRate:NaN,bitrate:Infinity,channels:99}))).toEqual([]);
+  });
+  it('distinguishes explicit provider format/quality claims from decoded metadata', () => {
+    expect(labels(providerAudioBadges('FLAC','24-bit / 96 kHz'))).toEqual(['FLAC','Hi-Res','24-bit','96 kHz']);
+    expect(labels(providerAudioBadges('aac','Hi-Res Lossless 128 kbps'))).toEqual(['AAC','128 kbps']);
+    expect(labels(providerAudioBadges('eac3','Dolby Atmos'))).toEqual(['Dolby Digital Plus','Dolby Atmos']);
+    expect(labels(providerAudioBadges('audio/wav'))).toEqual(['WAV']);
+    expect(providerAudioBadges('hls','high')).toEqual([]);
+    expect(providerAudioBadges('FLAC','24-bit 96 kHz').every(item=>item.origin==='provider')).toBe(true);
+    expect(decoderAudioBadges({codec:'aac'}).every(item=>item.origin==='decoder')).toBe(true);
   });
 });

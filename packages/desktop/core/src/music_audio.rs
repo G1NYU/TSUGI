@@ -149,6 +149,29 @@ fn report(
     });
 }
 
+// Sample only after actual decoder progress. The container values may be
+// absent; never derive encoded bit depth from the decoder output format.
+fn decoder_format(request: &str, mpv: &Mpv) -> Outbound {
+    let codec = mpv.get_property("current-tracks/audio/codec", Kind::String)
+        .and_then(|value| value.as_str().map(str::to_owned))
+        .filter(|value| !value.is_empty() && value.len() <= 64
+            && value.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.')));
+    let number = |name, min: f64, max: f64| {
+        mpv.get_property(name, Kind::Double).and_then(|value| value.as_f64())
+            .filter(|value| value.is_finite() && *value >= min && *value <= max)
+            .map(|value| value.round() as u32)
+    };
+    Outbound::MusicAudioFormat {
+        request: request.to_owned(),
+        codec,
+        sample_rate: number("current-tracks/audio/demux-samplerate", 8000.0, 768000.0)
+            .or_else(|| number("audio-params/samplerate", 8000.0, 768000.0)),
+        bitrate: number("current-tracks/audio/demux-bitrate", 1000.0, 50000000.0)
+            .or_else(|| number("audio-bitrate", 1000.0, 50000000.0)),
+        channels: number("audio-params/channel-count", 1.0, 32.0),
+    }
+}
+
 fn fail(emit: &Emit, request: &str, message: &str) {
     // Never log a signed stream URL or raw network diagnostic.
     log::warn!("native music: {message}");
@@ -200,6 +223,7 @@ struct Session {
     request_started: Instant,
     decoder_started: Instant,
     first_audio_reported: bool,
+    format_reported: bool,
     loaded: bool,
     position: f64,
     duration: f64,
@@ -284,6 +308,7 @@ impl Session {
             request_started,
             decoder_started,
             first_audio_reported: false,
+            format_reported: false,
             loaded: false,
             position: 0.0,
             duration: 0.0,
@@ -408,6 +433,10 @@ impl Session {
                 self.duration,
                 None,
             );
+            if self.first_audio_reported && !self.format_reported {
+                self.format_reported = true;
+                emit(decoder_format(&self.request, &self.mpv));
+            }
             self.last_report = Instant::now();
         }
         true
@@ -822,6 +851,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                         // Reuse the already loaded decoder; never start a second
                         // provider transfer or emit a second logical play for it.
                         next.player.request = request.clone();
+                        next.player.format_reported = false;
                         next.player.request_started = started;
                         next.player.last_report = Instant::now();
                         next.player.cache_key = Some(url.clone());
@@ -1229,6 +1259,15 @@ mod tests {
                     if position().is_some_and(|value| value > 0.05) { decoded = true; break; }
                 }
                 if !decoded { return Err(format!("{name} did not decode from its initial {initial} bytes before producer EOF")); }
+                match decoder_format("fixture", &mpv) {
+                    Outbound::MusicAudioFormat { request, codec, sample_rate, channels, .. } => {
+                        assert_eq!(request, "fixture");
+                        assert_eq!(codec.as_deref(), Some(if name == "M4A/AAC" { "aac" } else { "opus" }));
+                        assert!(sample_rate.is_some_and(|value| value >= 8000));
+                        assert!(channels.is_some_and(|value| value >= 1));
+                    }
+                    _ => unreachable!("decoder format must emit its own event"),
+                }
                 if audio.verified() { return Err("fixture ended the producer before asserting startup".into()); }
                 println!("PASS: {name} decoded before transfer completion in {} ms ({initial} / {} bytes)", started.elapsed().as_millis(), bytes.len());
                 let partial_end = bytes.len() * 3 / 4;

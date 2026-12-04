@@ -30,6 +30,7 @@ import { VolumeControl } from './volume-control';
 import { useFloatingMusic } from './use-floating-music';
 import { storage } from '@/lib/storage';
 import type { AudioProfile } from '@/lib/music/audio-profiles';
+import type { AudioBadge } from '@/lib/music/audio-format';
 import { notifyEclipseAppearance } from '@/lib/music/eclipse-appearance';
 import type { PlayerPalette } from '@/lib/music/player-theme';
 import { artworkAccentVariables, type ArtworkAccent } from '@/lib/music/artwork-accent';
@@ -56,6 +57,7 @@ export type MusicPlayerProps = {
   mediaDuration: number;
   volume: number;
   quality: string;
+  audioBadges?: AudioBadge[];
   expanded: boolean;
   /** Music remains mounted while other workspaces play its audio. */
   visible?: boolean;
