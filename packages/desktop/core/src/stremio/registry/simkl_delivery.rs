@@ -104,7 +104,7 @@ mod tests{
         let mut profiles=profiles();
         profiles.execute(scoped(1,Action::SimklAutoEnable{enabled:true})).unwrap();
         let progress=super::super::WatchProgress{media_type:"movie".into(),item_id:"tt123".into(),video_id:"tt123".into(),title:"Fixture".into(),episode_title:None,position_ms:10,duration_ms:10,completed:true};
-        let action=||scoped(1,Action::WatchRecord{progress:progress.clone(),viewing_id:Some("00000000-0000-4000-8000-000000000001".into())});
+        let action=||scoped(1,Action::WatchRecord{progress:progress.clone(),viewing_id:Some("00000000-0000-4000-8000-000000000001".into()),refract_hint:None});
         profiles.execute(action()).unwrap();profiles.execute(action()).unwrap();
         assert_eq!(profiles.execute(scoped(1,Action::SimklStatus)).unwrap()["autoPending"],1);
         let(profile_id,delivery)=profiles.claim_simkl().unwrap();

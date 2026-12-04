@@ -9,6 +9,7 @@ on:
       - 'packages/desktop/core/src/stremio/registry/refract_delivery.rs'
       - 'packages/desktop/core/src/stremio/registry/history.rs'
       - 'packages/desktop/core/src/stremio/registry/profiles.rs'
+      - 'packages/desktop/core/src/stremio/registry/simkl_delivery.rs'
       - 'packages/desktop/core/src/stremio/registry.rs'
       - 'packages/desktop/core/src/stremio/items.rs'
       - 'packages/desktop/Cargo.lock'
