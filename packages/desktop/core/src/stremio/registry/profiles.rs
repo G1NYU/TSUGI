@@ -604,6 +604,33 @@ mod tests {
     }
     #[cfg(windows)]
     #[test]
+    fn provider_anime_video_queues_without_same_prefix_or_renderer_hint(){
+        let mut p=Profiles::default();
+        let saved=serde_json::from_value::<super::super::refract::Saved>(json!({"key":"rfk_fixture-only","member_id":"fixture","username":"Fixture","enabled":true,"jobs":[],"sent":0,"skipped":0,"retry_at":0,"last_error":null})).unwrap();
+        p.profiles[0].registry.refract=super::super::refract::Connection::restored(Some(saved)).unwrap();
+        p.execute(scoped(1,Action::RefractThreshold{percent:Some(70)})).unwrap();
+        let record=|position|serde_json::from_value::<Action>(json!({
+            "kind":"watch-record","viewingId":"00000000-0000-4000-8000-000000000001",
+            "progress":{"mediaType":"anime.series","itemId":"mal:14719","videoId":"kitsu:7442:2",
+                "title":"Anime fixture","episodeTitle":"Episode 2","positionMs":position,"durationMs":100000,"completed":false}
+        })).unwrap();
+        p.execute(scoped(1,record(69000))).unwrap();
+        assert_eq!(p.execute(scoped(1,Action::RefractStatus)).unwrap()["pending"],0);
+        p.execute(scoped(1,record(70000))).unwrap();
+        p.execute(scoped(1,record(80000))).unwrap();
+        let status=p.execute(scoped(1,Action::RefractStatus)).unwrap();
+        assert_eq!(status["pending"],1);assert_eq!(status["skipped"],0);
+        let history=p.execute(scoped(1,Action::WatchHistory)).unwrap();
+        assert_eq!(history["history"][0]["progress"]["itemId"],"mal:14719");
+        assert_eq!(history["history"][0]["progress"]["videoId"],"kitsu:7442:2");
+        assert_eq!(history["history"][0]["progress"]["positionMs"],80000);
+        let saved=serde_json::to_value(p.profiles[0].registry.refract.saved()).unwrap();
+        assert_eq!(saved["jobs"][0]["identity"],json!({"provider":"kitsu","id":"7442","kind":"episode","season":null,"number":2}));
+        let mut restored=Profiles::decode(&p.encode().unwrap()).unwrap();
+        assert_eq!(restored.execute(scoped(1,Action::RefractStatus)).unwrap(),status);
+    }
+    #[cfg(windows)]
+    #[test]
     fn server_refract_link_never_crosses_profiles_or_local_history(){
         let mut p=Profiles::default();
         let saved=serde_json::from_value::<super::super::refract::Saved>(json!({"key":"rfk_fixture-only","member_id":"fixture","username":"Fixture","enabled":true,"jobs":[],"sent":0,"skipped":0,"retry_at":0,"last_error":null})).unwrap();

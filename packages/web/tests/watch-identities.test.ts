@@ -194,6 +194,17 @@ describe('RE-Harbor playback RefractHint parity',()=>{
     expect(refractPlaybackHint({...playback,videos:[{...row,imdbEpisode:undefined}]})).toBeUndefined();
     expect(refractPlaybackHint({...playback,refractTitleIds:['tt90004','tt90005']})).toBeUndefined();
   });
+  it('tracks a canonical selected anime video even when its season entry differs from the browse title',()=>{
+    const row=video('tt2359704:1:2',1,2);
+    const playback={mediaType:'anime.series',itemId:'mal:14719',videoId:row.id,videos:[row],refractTitleIds:[]};
+    expect(refractPlaybackHint(playback)).toEqual({externalId:'tt2359704',season:1,episode:2});
+    expect(refractPlaybackHint({...playback,videos:[]})).toBeUndefined();
+    expect(refractPlaybackHint({...playback,mediaType:'series',anime:true})).toEqual({externalId:'tt2359704',season:1,episode:2});
+    expect(refractPlaybackHint({...playback,mediaType:'series',itemId:'tmdb:45790',videos:[row],refractTitleIds:[]})).toEqual({externalId:'tmdb:tv:45790',season:1,episode:2});
+    const entry=video('kitsu:7442:2',1,2);
+    expect(refractPlaybackHint({...playback,videoId:entry.id,videos:[entry]})).toBeUndefined();
+    expect(refractPlaybackHint({mediaType:'anime.series',itemId:'tmdb:45790',videoId:'opaque:2',videos:[video('opaque:2',1,2)],refractTitleIds:[]})).toBeUndefined();
+  });
   it('retains explicit movie identities and refuses incompatible provider types',()=>{
     expect(parseRefractHistoryId('tmdb:movie:42','episode')).toBeNull();
     expect(parseRefractHistoryId('tvdb:42','movie')).toBeNull();

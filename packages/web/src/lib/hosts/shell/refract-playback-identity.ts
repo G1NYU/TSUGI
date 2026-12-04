@@ -79,7 +79,7 @@ export function refractTitleIds(item: CatalogPage['items'][number], metadata: Ad
 /** Keep the player-selected local item/video untouched. Just as Harbor passes
  * RefractHint to recordRefractWatch, capture a separate exact external identity
  * for each current episode, never reusing the previous episode's hint. */
-export function refractPlaybackHint(playback: Pick<WatchPlayback, 'mediaType' | 'itemId' | 'videoId' | 'videos' | 'routes' | 'refractTitleIds'>): RefractWatchHint | undefined {
+export function refractPlaybackHint(playback: Pick<WatchPlayback, 'mediaType' | 'itemId' | 'videoId' | 'videos' | 'routes' | 'refractTitleIds' | 'anime'>): RefractWatchHint | undefined {
   const kind: Kind = isWatchMovie(playback.mediaType) || (playback.mediaType === 'anime' && playback.itemId === playback.videoId) ? 'movie' : 'episode';
   const primary = parseRefractHistoryId(playback.itemId, kind);
   const aliases = [playback.itemId, ...(playback.refractTitleIds ?? [])]
@@ -105,7 +105,13 @@ export function refractPlaybackHint(playback: Pick<WatchPlayback, 'mediaType' | 
   const exactEpisode = (raw: string): RefractWatchHint | undefined => {
     const match = /^(.*):([0-9]+):([0-9]+)$/.exec(raw);
     if (!match) return undefined;
-    const id = exact(match[1]), season = Number(match[2]), episode = Number(match[3]);
+    // A selected canonical video from the current anime metadata may name a
+    // different IMDb season entry than the parent catalogue title. Only the
+    // actual selected row may establish this identity, never an arbitrary route.
+    const selectedAnime = !!selected && raw === selected.id &&
+      (playback.anime || nativeNumbering || playback.mediaType.startsWith('anime'));
+    const id = exact(match[1]) ?? (selectedAnime ? parseRefractHistoryId(match[1], kind) : null);
+    const season = Number(match[2]), episode = Number(match[3]);
     if (!id || !numberValid(season, 0) || !numberValid(episode, 1)) return undefined;
     return { externalId: id.externalId, season, episode };
   };
@@ -119,7 +125,7 @@ export function refractPlaybackHint(playback: Pick<WatchPlayback, 'mediaType' | 
   if (mapped && imdb) return { externalId: imdb.externalId, ...mapped[0] };
   // Harbor requires explicit mapped coordinates for native anime numbering.
   // Leave unsupported entries to the native AniZip resolver, never assume S1.
-  if (nativeNumbering || playback.mediaType === 'anime') return undefined;
+  if (nativeNumbering || playback.mediaType.startsWith('anime') || playback.anime) return undefined;
   if (!numberValid(selected.season, 0) || !numberValid(selected.episode, 1) ||
       playback.videos.filter(v => v.season === selected.season && v.episode === selected.episode).length !== 1) return undefined;
   for (const route of [...(playback.routes ?? []), ...(selected.routes ?? [])]) {

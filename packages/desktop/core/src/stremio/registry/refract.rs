@@ -70,8 +70,20 @@ impl Identity{
             }else{return None;};
         Some(Self{provider:provider.into(),id:id.into(),kind,season:None,number:None})
     }
+    /// A grouped anime title may have a different provider or entry ID from
+    /// its selected video (e.g. MAL metadata with a Kitsu stream ID).
+    /// The exact provider-supplied video identifies the entry and episode.
+    fn anime_episode_video(p:&Progress)->Option<Self>{
+        if !matches!(p.media_type.as_str(),"series"|"anime.series"|"anime")||
+            (p.media_type=="anime"&&p.item_id==p.video_id){return None;}
+        let mut parts=p.video_id.split(':');
+        let (provider,id,number)=(parts.next()?,parts.next()?,parts.next()?);
+        if parts.next().is_some()||anime_field(provider).is_none()||!positive(id)||!positive(number){return None;}
+        Some(Self{provider:provider.into(),id:id.into(),kind:Kind::Episode,season:None,number:Some(number.parse().ok()?)})
+    }
     fn completed(p:&Progress)->Option<Self>{
         if !p.completed{return None;}
+        if let Some(identity)=Self::anime_episode_video(p){return Some(identity);}
         // Anime entry namespaces number episodes within their own entry, not a
         // TMDB/TVDB season. Preserve that identity until the delivery lookup.
         if let Some((provider,id))=p.item_id.split_once(':').filter(|(provider,id)|anime_field(provider).is_some()&&positive(id)){
@@ -122,6 +134,12 @@ impl Identity{
     }
     fn completed_with_hint(p:&Progress,hint:Option<&WatchHint>)->Option<Self>{
         let local=Self::completed(p);
+        // Entry-relative playback is resolved by its actual episode identity,
+        // not an approximate franchise-wide IMDb/TMDB season. Keep a valid
+        // independently mapped hint as a catalogue fallback at enqueue.
+        if local.as_ref().is_some_and(|id|id.kind==Kind::Episode&&anime_field(&id.provider).is_some()){
+            return local;
+        }
         if let Some(mapped)=hint.and_then(|h|Self::from_hint(p,h)){
             // Never replace a complete exact local identity with conflicting
             // coordinates in the same namespace. Cross-provider hints have
@@ -212,11 +230,15 @@ fn request_id()->Result<String>{Err("unsupported")}
 struct Job{
     identity:Identity,watched_at:u64,request_id:String,attempts:u32,
     #[serde(default,skip_serializing_if="Option::is_none")]
+    fallback_identity:Option<Identity>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
     watchlist:Option<bool>,
 }
 impl Job{
     fn valid(&self)->bool{self.identity.valid()&&(if self.watchlist.is_some(){self.identity.kind!=Kind::Episode}else{self.identity.kind!=Kind::Show})&&self.watched_at>0&&
-        self.watched_at<=MAX_MS&&uuid(&self.request_id)&&self.attempts<=32}
+        self.watched_at<=MAX_MS&&uuid(&self.request_id)&&self.attempts<=32&&
+        self.fallback_identity.as_ref().is_none_or(|id|self.watchlist.is_none()&&self.identity.kind==Kind::Episode&&
+            id.valid()&&id.kind==self.identity.kind&&id.provider!=self.identity.provider)}
 }
 // The server/account scope is a SHA-256 digest made by the bundled client.
 fn valid_scope(scope:&str)->bool{
@@ -345,19 +367,9 @@ fn mapped_anime_urls(identity:&Identity,data:&Value)->Result<Vec<Url>>{
         let episodes=data["episodes"].as_object().ok_or(MISSING)?;
         let episode=episodes.get(&entry).filter(|v|v.is_object()).ok_or(MISSING)?;
         if !episode["episode"].is_null()&&mapping_number(&episode["episode"])!=identity.number{return Err(MISSING);}
-        // Harbor's anime episode builder carries AniZip's explicit
-        // seasonNumber/episodeNumber as imdbSeason/imdbEpisode, and its
-        // Refract hint uses the verified IMDb show ID with those coordinates.
-        // Match that path before trying the other verified TVDB identities.
-        let mapped_pair=|row:&Value|->Option<(u32,u32)>{
-            Some((u32::try_from(row["seasonNumber"].as_u64()?).ok()?,mapping_number(&row["episodeNumber"])?))
-        };
-        if let (Some(id),Some((season,number)))=(mappings["imdb_id"].as_str().filter(|s|imdb(s)),mapped_pair(episode)){
-            if episodes.values().filter(|row|mapped_pair(row)==Some((season,number))).count()!=1{return Err(MISSING);}
-            urls.push(url(format!("{API}/search/imdb/{id}?type=episode&season={season}&number={number}&numbering=tmdb"))?);
-        }
-        // Prefer a unique episode-specific ID among the remaining alternatives.
-        // Refract may not index that ID, so retain explicit aired/absolute coordinates.
+        // AniZip's seasonNumber/episodeNumber are TVDB aired coordinates.
+        // Prefer the actual episode-specific TVDB ID, then its verified
+        // aired/absolute order, and allow Refract to translate to TMDB order.
         if let Some(id)=mapping_number(&episode["tvdbId"]){
             if episodes.values().filter(|row|mapping_number(&row["tvdbId"])==Some(id)).count()!=1{return Err(MISSING);}
             urls.push(url(format!("{API}/search/tvdb/{id}?type=episode"))?);
@@ -383,6 +395,16 @@ fn mapped_anime_urls(identity:&Identity,data:&Value)->Result<Vec<Url>>{
             // local entry number in place of the provider's absolute number.
             urls.push(url(format!("{API}/search/tvdb/{show}?type=episode&season=1&number={number}&numbering=absolute"))?);
         }
+        // An IMDb show ID can also be looked up using explicit TVDB numbering.
+        // Never relabel AniZip aired coordinates as TMDB coordinates.
+        let mapped_pair=|row:&Value|->Option<(u32,u32)>{
+            Some((u32::try_from(row["seasonNumber"].as_u64()?).ok()?,mapping_number(&row["episodeNumber"])?))
+        };
+        if let (Some(id),Some((season,number)))=(mappings["imdb_id"].as_str().filter(|s|imdb(s)),mapped_pair(episode)){
+            if episodes.values().filter(|row|mapped_pair(row)==Some((season,number))).count()==1{
+                urls.push(url(format!("{API}/search/imdb/{id}?type=episode&season={season}&number={number}&numbering=tvdb"))?);
+            }
+        }
     }
     if urls.is_empty(){Err(MISSING)}else{Ok(urls)}
 }
@@ -394,9 +416,11 @@ fn fetch_anime_mapping(identity:&Identity)->Remote<Value>{
     let field=anime_field(&identity.provider).ok_or(Failure::new("refract-unmatched"))?;
     if !identity.valid(){return Err(Failure::new("refract-unmatched"));}
     let url=format!("https://api.ani.zip/mappings?{field}={}",identity.id);
+    log::info!(target:"refract","AniZip lookup {}:{}",identity.provider,identity.id);
     let response=agent().get(url.as_str()).header("Accept","application/json")
         .call().map_err(|_|Failure::new("refract-network"))?;
     let status=response.status().as_u16();
+    log::info!(target:"refract","AniZip HTTP {}",status);
     if status==404{return Err(Failure::new("refract-anime-mapping"));}
     if !(200..300).contains(&status){
         let retry_ms=response.headers().get("Retry-After").and_then(|v|v.to_str().ok())
@@ -411,15 +435,25 @@ fn resolve_candidates(identity:&Identity,urls:Vec<Url>,mut lookup:impl FnMut(&Ur
         // RE-Harbor lookupRefract treats HTTP 404 as an empty result.
         // get() maps HTTP 404 to refract-unmatched; this is before parsing
         // any result rows, so ambiguity below still stops the entire lookup.
+        // Only URLs constructed from validated public IDs reach this log.
+        // Never log a key, account ID, addon URL, or raw provider response.
+        log::info!(target:"refract","lookup {}?{}",url.path(),url.query().unwrap_or(""));
         let data=match lookup(url){
             Ok(data)=>data,
-            Err(error) if error.code=="refract-unmatched"=>continue,
-            Err(error)=>return Err(error),
+            Err(error) if error.code=="refract-unmatched"=>{log::info!(target:"refract","lookup not found (HTTP 404)");continue;},
+            Err(error)=>{log::warn!(target:"refract","lookup failed: {}",error.code);return Err(error);},
         };
         // Empty results and lookup 404 permit the next verified mapping only.
         // Do not continue after ambiguous or malformed successful responses.
-        if data["data"].as_array().is_some_and(Vec::is_empty){continue;}
-        return unique_match(data,&identity.kind).map_err(Failure::new);
+        if data["data"].as_array().is_some_and(Vec::is_empty){
+            log::info!(target:"refract","lookup returned no catalogue entry");continue;
+        }
+        let result=unique_match(data,&identity.kind).map_err(Failure::new);
+        match &result{
+            Ok(matched)=>log::info!(target:"refract","lookup matched canonical season={:?} episode={:?}",matched.season,matched.number),
+            Err(error)=>log::warn!(target:"refract","lookup result rejected: {}",error.code),
+        }
+        return result;
     }
     Err(Failure::new("refract-catalogue"))
 }
@@ -428,6 +462,17 @@ fn resolve(key:&str,identity:&Identity)->Remote<Match>{
         mapped_anime_urls(identity,&fetch_anime_mapping(identity)?).map_err(Failure::new)?
     }else{vec![identity.lookup().map_err(Failure::new)?]};
     resolve_candidates(identity,urls,|url|get(key,url.as_str()))
+}
+// Only an empty catalogue lookup permits a second independently verified
+// identity. Ambiguous results, network/auth errors, and writes never do.
+fn resolve_job_with(job:&Job,mut lookup:impl FnMut(&Identity)->Remote<Match>)->Remote<Match>{
+    match lookup(&job.identity){
+        Err(error) if error.code=="refract-catalogue"&&job.fallback_identity.is_some()=>{
+            log::info!(target:"refract","primary lookup empty; trying retained exact identity");
+            lookup(job.fallback_identity.as_ref().unwrap())
+        }
+        result=>result,
+    }
 }
 fn send_watch(key:&str,job:&Job,matched:Match)->Remote<()>{
     let watched_at=instant(job.watched_at).map_err(Failure::new)?;
@@ -441,9 +486,11 @@ fn send_watch(key:&str,job:&Job,matched:Match)->Remote<()>{
     }else{
         let (season,number)=(matched.season.ok_or(Failure::new("refract-unmatched"))?,matched.number.ok_or(Failure::new("refract-unmatched"))?);
         let url=format!("{API}/history/episodes/{}/{season}/{number}",matched.id.path());
-        response(agent.put(url.as_str()).header("Accept","application/json").header("Authorization",bearer.as_str())
+        let reply=agent.put(url.as_str()).header("Accept","application/json").header("Authorization",bearer.as_str())
             .header("Content-Type","application/json").send(json!({"watched_at":watched_at}).to_string())
-            .map_err(|_|Failure::new("refract-network"))?,false)?;
+            .map_err(|_|Failure::new("refract-network"))?;
+        log::info!(target:"refract","episode write S{season}E{number}: HTTP {}",reply.status().as_u16());
+        response(reply,false)?;
     }
     Ok(())
 }
@@ -470,7 +517,7 @@ impl Delivery{
         *phase=Phase::Writing;true
     }
     pub(super) fn run(&self)->DeliveryResult{
-        let matched=resolve(&self.key,&self.job.identity);
+        let matched=resolve_job_with(&self.job,|identity|resolve(&self.key,identity));
         if !self.begin_write(){return DeliveryResult(None);}
         DeliveryResult(Some(matched.and_then(|matched|{
             if let Some(add)=self.job.watchlist{
@@ -592,7 +639,18 @@ impl Connection{
     }
     pub(super) fn enqueue_with_hint(&mut self,progress:&Progress,watched_at:u64,viewing_id:Option<&str>,hint:Option<&WatchHint>){
         let Some(saved)=self.saved.as_mut().filter(|s|s.enabled)else{return;};
-        let Some(identity)=Identity::completed_with_hint(progress,hint)else{saved.skipped=saved.skipped.saturating_add(1);saved.last_error=Some("refract-identity".into());return;};
+        let Some(identity)=Identity::completed_with_hint(progress,hint)else{
+            log::warn!(target:"refract","watch identity rejected: media={} hint={} item_anime_entry={} video_anime_entry={}",
+                progress.media_type,hint.is_some(),progress.item_id.split_once(':').is_some_and(|(p,_)|anime_field(p).is_some()),
+                progress.video_id.split_once(':').is_some_and(|(p,_)|anime_field(p).is_some()));
+            saved.skipped=saved.skipped.saturating_add(1);saved.last_error=Some("refract-identity".into());return;
+        };
+        let fallback_identity=if identity.kind==Kind::Episode{
+            [Identity::completed(progress),hint.and_then(|h|Identity::from_hint(progress,h))].into_iter().flatten()
+                .find(|other|other.valid()&&other.kind==identity.kind&&other.provider!=identity.provider)
+        }else{None};
+        log::info!(target:"refract","watch identity {}:{} season={:?} episode={:?} fallback={}",
+            identity.provider,identity.id,identity.season,identity.number,fallback_identity.is_some());
         // Harbor review-completion distinguishes separate movie viewings,
         // while a queued episode PUT represents one idempotent watched state.
         // A movie's stable viewing UUID is also its request id; even a retry
@@ -609,7 +667,7 @@ impl Connection{
         }else if saved.jobs.iter().any(|j|j.watchlist.is_none()&&j.identity==identity&&(identity.kind!=Kind::Movie||j.watched_at==watched_at)){return;}
         if saved.jobs.len()>=QUEUE_LIMIT{saved.skipped=saved.skipped.saturating_add(1);saved.last_error=Some("refract-queue-full".into());return;}
         match movie_id.map(str::to_owned).map(Ok).unwrap_or_else(request_id){
-            Ok(request_id)=>saved.jobs.push(Job{identity,watched_at,request_id,attempts:0,watchlist:None}),
+            Ok(request_id)=>saved.jobs.push(Job{identity,watched_at,request_id,attempts:0,fallback_identity,watchlist:None}),
             Err(code)=>{saved.skipped=saved.skipped.saturating_add(1);saved.last_error=Some(code.into());}
         }
     }
@@ -640,6 +698,8 @@ impl Connection{
                 if saved.last_error.as_deref()!=Some("refract-queue-full"){saved.last_error=None;}
                 saved.retry_at=0;},
             Err(error)=>{
+                log::warn!(target:"refract","delivery failed: {}:{} season={:?} episode={:?} code={}",
+                    delivery.job.identity.provider,delivery.job.identity.id,delivery.job.identity.season,delivery.job.identity.number,error.code);
                 saved.last_error=Some(error.code.into());
                 if matches!(error.code,"refract-unmatched"|"refract-identity"|"refract-anime-mapping"|"refract-catalogue"|"refract-rejected"|"refract-protected"){
                     saved.jobs.remove(index);saved.skipped=saved.skipped.saturating_add(1);saved.retry_at=0;
@@ -661,7 +721,7 @@ impl Connection{
         }else if saved.jobs.len()>=QUEUE_LIMIT{return Err("refract-queue-full");}
         // The profile actor cancels a pending lookup or refuses an in-flight
         // write before changing the latest requested membership.
-        let job=Job{identity,watched_at:now_ms()?,request_id:request_id()?,attempts:0,watchlist:Some(add)};
+        let job=Job{identity,watched_at:now_ms()?,request_id:request_id()?,attempts:0,fallback_identity:None,watchlist:Some(add)};
         if let Some(index)=existing{saved.jobs.remove(index);}
         saved.jobs.push(job);
         Ok(json!({"result":"queued"}))
@@ -812,7 +872,47 @@ mod tests{
         assert_eq!(Identity::completed_with_hint(&exact,Some(&conflict)).unwrap().id,"tt2359704");
         let native=Identity::completed(&progress("series","mal:14719","mal:14719:2")).unwrap();
         let data=json!({"mappings":{"mal_id":14719,"imdb_id":"tt2359704","thetvdb_id":262954},"episodes":{"2":{"episode":"2","seasonNumber":1,"episodeNumber":2,"tvdbId":123}}});
-        assert_eq!(mapped_anime_urls(&native,&data).unwrap()[0].as_str(),"https://getrefract.app/v1/search/imdb/tt2359704?type=episode&season=1&number=2&numbering=tmdb");
+        let urls=mapped_anime_urls(&native,&data).unwrap();
+        assert_eq!(urls[0].as_str(),"https://getrefract.app/v1/search/tvdb/123?type=episode");
+        assert!(urls.iter().any(|url|url.as_str()=="https://getrefract.app/v1/search/imdb/tt2359704?type=episode&season=1&number=2&numbering=tvdb"));
+    }
+    #[test]
+    fn provider_selected_anime_episode_is_independent_of_browse_title(){
+        // AIOMetadata emits Kitsu video IDs even for MAL or canonical title
+        // IDs, including different entries of a grouped franchise.
+        for item in ["mal:14719","tt2359704","tmdb:45790","kitsu:12"]{
+            let p=progress("anime.series",item,"kitsu:7442:2");
+            let id=Identity::completed_with_hint(&p,None).unwrap();
+            assert_eq!((id.provider.as_str(),id.id.as_str(),id.season,id.number),("kitsu","7442",None,Some(2)));
+            assert_eq!(p.item_id,item);
+            assert_eq!(p.video_id,"kitsu:7442:2");
+        }
+        assert!(Identity::completed(&progress("series","mal:14719","kitsu:7442:1:2")).is_none());
+        assert!(Identity::completed(&progress("movie","mal:14719","kitsu:7442:2")).is_none());
+        assert!(Identity::completed(&progress("anime.series","mal:14719","kitsu:7442:0")).is_none());
+        let p=progress("anime.series","mal:14719","kitsu:7442:2");
+        let hint=WatchHint{external_id:"tt2359704".into(),season:Some(1),episode:Some(2)};
+        let id=Identity::completed_with_hint(&p,Some(&hint)).unwrap();
+        let fallback=Identity::from_hint(&p,&hint).unwrap();
+        let job=Job{identity:id,watched_at:1609459200123,request_id:ID.into(),attempts:0,fallback_identity:Some(fallback),watchlist:None};
+        assert!(job.valid());
+        let stored=serde_json::to_value(&job).unwrap();
+        let restored:Job=serde_json::from_value(stored).unwrap();
+        assert!(restored.valid());
+        assert_eq!(restored.identity.provider,"kitsu");
+        let mut calls=Vec::new();
+        let matched=resolve_job_with(&restored,|identity|{
+            calls.push(identity.provider.clone());
+            if identity.provider=="kitsu"{Err(Failure::new("refract-catalogue"))}
+            else{Ok(Match{id:RemoteId::Text(ID.into()),season:Some(1),number:Some(2)})}
+        }).unwrap();
+        assert_eq!(calls,vec!["kitsu","imdb"]);
+        assert_eq!((matched.season,matched.number),(Some(1),Some(2)));
+        for code in ["refract-unmatched","refract-response","refract-auth","refract-network","refract-anime-mapping"]{
+            let mut count=0;
+            assert_eq!(resolve_job_with(&restored,|_|{count+=1;Err(Failure::new(code))}).err().unwrap().code,code);
+            assert_eq!(count,1);
+        }
     }
     #[test]
     fn anime_catalogue_falls_back_only_on_empty_results_to_exact_numbering(){
