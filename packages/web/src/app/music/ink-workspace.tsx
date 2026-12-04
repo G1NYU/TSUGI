@@ -39,9 +39,10 @@ function RecordedShelf({ kind, source, active, onPlay }: {
   }, [source, selected.query, key, kind, active, revision]);
   const current: ShelfResult = result.key === key ? result : { key, status: 'loading', tracks: [] };
   const title = kind === 'sessions' ? t`Live sessions` : t`Live DJ sets`;
+  const sourceName = source.manifest.name;
   return <section className="oto-ink-section" aria-label={title} data-ink-shelf={kind}>
     <header className="oto-ink-heading">
-      <div><h2>{title}</h2><p><Trans>Recorded performances · {source.manifest.name}</Trans></p></div>
+      <div><h2>{title}</h2><p><Trans>Recorded performances · {sourceName}</Trans></p></div>
       <button type="button" className="oto-ink-refresh" disabled={current.status === 'loading'} onClick={refresh}
         aria-label={kind === 'sessions' ? t`Refresh live sessions` : t`Refresh DJ sets`}><BrushRefresh aria-hidden /></button>
     </header>
