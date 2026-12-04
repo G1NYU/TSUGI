@@ -1645,6 +1645,7 @@ try {
   const beforeSpotlight=await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request');
   await feature.getByRole('button',{name:'Next featured music',exact:true}).click();
   await feature.getByRole('heading',{name:'Fixture playlist',exact:true}).waitFor();
+  assert.ok(await feature.locator('.oto-feature-controls [role="status"]').getByText('Featured item 2 of',{exact:false}).count()===1,'featured paging announces the new ordinal');
   await feature.getByRole('button',{name:'Previous featured music',exact:true}).click();
   await feature.getByRole('heading',{name:'Native fixture track',exact:true}).waitFor();
   assert.equal(await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request'),beforeSpotlight,'browsing featured sleeves does not start playback');
@@ -1737,6 +1738,20 @@ try {
   await music.getByRole('button',{name:'Refresh results',exact:true}).click();
   await music.locator('[data-ui="music-track-row"]').filter({hasText:'Native fixture track'}).waitFor();
   assert.equal(await metadataCount('search','Native fixture track'),searchBefore+1,'explicit search refresh contacts provider once');
+  const catalogueViewport=page.viewportSize();
+  for(const width of [1440,720,440]){
+    await page.setViewportSize({width,height:900});
+    const layout=await music.locator('.tsugi-music-search').evaluate(node=>{
+      const form=node.querySelector('.oto-catalog-search'),input=form.querySelector('input'),submit=form.querySelector('[type="submit"]'),refresh=form.querySelector('[type="button"]'),row=node.querySelector('.tsugi-search-track-line'),play=row.querySelector('[data-ui="music-track-row"]');
+      const b=e=>e.getBoundingClientRect().toJSON(),controls=[...row.querySelectorAll(':scope > .tsugi-icon-action')].map(b);
+      return {width:node.clientWidth,form:b(form),input:b(input),submit:b(submit),refresh:b(refresh),row:b(row),play:b(play),controls,overflow:node.scrollWidth>node.clientWidth+1||row.scrollWidth>row.clientWidth+1};
+    });
+    assert.ok(!layout.overflow&&layout.input.width>=84&&Math.abs(layout.input.y+layout.input.height/2-layout.submit.y-layout.submit.height/2)<=2&&layout.submit.height>=44&&layout.controls.every(b=>b.height>=40),'Search input and submit share an accessible baseline: '+JSON.stringify(layout));
+    if(layout.width<=640)assert.ok(layout.refresh.top>=layout.submit.bottom-1,'secondary refresh action sits below compact search');
+    if(layout.width<=440)assert.ok(layout.play.width>=layout.row.width-9&&layout.controls.every(b=>b.top>=layout.play.bottom-1),'narrow Search keeps track identity full width with tools below');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-search-commands-'+width+'.png'),animations:'disabled'});
+  }
+  if(catalogueViewport)await page.setViewportSize(catalogueViewport);
   console.log('PASS: decoded YouTube metadata cache skips repeated collection/home requests and explicit refresh bypasses cache.');
   const bulkSave=music.getByRole('button',{name:'Save all tracks',exact:true});
   await bulkSave.click();

@@ -44,7 +44,7 @@ function RecordedShelf({ kind, source, active, onPlay }: {
     <header className="oto-ink-heading">
       <div><h2>{title}</h2><p><Trans>Recorded performances · {sourceName}</Trans></p></div>
       <button type="button" className="oto-ink-refresh" disabled={current.status === 'loading'} onClick={refresh}
-        aria-label={kind === 'sessions' ? t`Refresh live sessions` : t`Refresh DJ sets`}><BrushRefresh aria-hidden /></button>
+        aria-label={kind === 'sessions' ? t`Refresh live sessions` : t`Refresh DJ sets`} title={kind === 'sessions' ? t`Refresh live sessions` : t`Refresh DJ sets`}><BrushRefresh aria-hidden /></button>
     </header>
     <div className="oto-ink-programmes" role="group" aria-label={kind === 'sessions' ? t`Session programmes` : t`DJ programmes`}>
       {programmes.map((item, index) => <button key={item.query} type="button" aria-pressed={programme === index}
@@ -52,7 +52,7 @@ function RecordedShelf({ kind, source, active, onPlay }: {
     </div>
     {current.status === 'loading' ? <p role="status" className="oto-ink-notice"><Trans>Finding recordings…</Trans></p>
       : current.status === 'error' ? <p role="status" className="oto-ink-notice"><Trans>This source could not load recordings. Try refreshing or select another music source.</Trans></p>
-      : current.tracks.length === 0 ? <p className="oto-ink-notice"><Trans>No matching recordings from this source. Try another programme.</Trans></p>
+      : current.tracks.length === 0 ? <p role="status" className="oto-ink-notice"><Trans>No matching recordings from this source. Try another programme.</Trans></p>
       : <div className="oto-ink-shelf">
         {current.tracks.map(track => <button key={track.id} className="oto-ink-recording" type="button"
           title={track.title} onClick={() => onPlay(source, track)}>
@@ -92,7 +92,7 @@ export function InkWorkspace({ source, active, stationId, paused, loading, error
                 {selected && error ? <Trans>Unavailable</Trans> : selected && loading ? <Trans>Tuning in…</Trans>
                   : running ? <><i aria-hidden="true" /><Trans>Playing broadcast</Trans></> : <Trans>Live radio</Trans>}
               </span>
-              <a href={station.website} target="_blank" rel="noopener noreferrer"><Trans>Station website</Trans></a>
+              <a href={station.website} target="_blank" rel="noopener noreferrer" aria-label={t`${name} station website`}><Trans>Station website</Trans></a>
             </div>
           </article>;
         })}

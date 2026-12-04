@@ -512,9 +512,10 @@ export function MusicDiscover({
     </div>
     {featured?.artworkURL && <div className="oto-feature-cover"><MusicArtwork source={featured.artworkURL} target={768} className="size-full object-cover" /></div>}
     {heroItems.length > 1 && <div className="oto-feature-controls">
-      <span>{String(spotlight + 1).padStart(2, '0')} <span aria-hidden>/</span> {String(heroItems.length).padStart(2, '0')}</span>
-      <button type="button" onClick={() => setSpotlight((spotlight + heroItems.length - 1) % heroItems.length)} aria-label={t`Previous featured music`}><FiChevronLeft aria-hidden /></button>
-      <button type="button" onClick={() => setSpotlight((spotlight + 1) % heroItems.length)} aria-label={t`Next featured music`}><FiChevronRight aria-hidden /></button>
+      <span aria-hidden="true">{String(spotlight + 1).padStart(2, '0')} <span>/</span> {String(heroItems.length).padStart(2, '0')}</span>
+      <span className="sr-only" role="status" aria-atomic="true"><Trans>Featured item {spotlight + 1} of {heroItems.length}</Trans></span>
+      <button type="button" onClick={() => setSpotlight((spotlight + heroItems.length - 1) % heroItems.length)} aria-label={t`Previous featured music`} title={t`Previous featured music`}><FiChevronLeft aria-hidden /></button>
+      <button type="button" onClick={() => setSpotlight((spotlight + 1) % heroItems.length)} aria-label={t`Next featured music`} title={t`Next featured music`}><FiChevronRight aria-hidden /></button>
     </div>}
   </section>;
 

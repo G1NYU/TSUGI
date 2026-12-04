@@ -14,14 +14,14 @@
 .oto-ink-station-name { display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;font-family:var(--ink-display);font-size:clamp(18px,2.4cqi,28px);font-weight:650;line-height:1.18;overflow-wrap:anywhere; }
 .oto-ink-station-name svg { width:20px;height:20px;flex-shrink:0; }
 .oto-ink-station-network,.oto-ink-station-meta { color:var(--tsugi-muted);font-size:12px;line-height:1.5; }
-.oto-ink-station-meta { display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 12px; }
-.oto-ink-station-meta a { text-decoration:underline;text-underline-offset:3px; }
+.oto-ink-station-meta { display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px; }
+.oto-ink-station-meta a { display:inline-flex;align-items:center;min-height:32px;max-width:100%;overflow-wrap:anywhere;text-decoration:underline;text-underline-offset:3px; }
 .oto-ink-radio-status { display:inline-flex;align-items:center;gap:8px; }
 .oto-ink-radio-status i { width:8px;height:8px;border-radius:50%;background:var(--tsugi-accent); }
 .oto-ink-refresh { display:grid;place-items:center;min-width:40px;min-height:40px;border-radius:0;border:0;background:transparent; }
 .oto-ink-refresh svg { width:18px;height:18px; }
 .oto-ink-programmes { display:flex;flex-wrap:wrap;gap:8px 20px; }
-.oto-ink-programmes button { min-height:40px;padding:8px 0;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--tsugi-muted);font-size:13px;text-align:start; }
+.oto-ink-programmes button { min-height:44px;padding:8px 0;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--tsugi-muted);font-size:13px;text-align:start; }
 .oto-ink-programmes button[aria-pressed='true'] { color:var(--tsugi-ink);border-bottom-color:var(--tsugi-accent); }
 .oto-ink-shelf { display:grid;grid-auto-flow:column;grid-auto-columns:clamp(190px,29cqi,348px);gap:20px;overflow-x:auto;padding:2px 2px 12px;scrollbar-width:thin; }
 .oto-ink-recording { display:grid;align-content:start;gap:12px;text-align:start;min-width:0;border-radius:4px; }

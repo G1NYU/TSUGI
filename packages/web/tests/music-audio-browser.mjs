@@ -248,6 +248,11 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
       assert.ok(await listenDesk.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'LISTEN stacks without horizontal overflow');
       await assertListenAxis(['Bass','Midrange','Treble']);
       await assertListenAlignment();
+      const automixGeometry=await listenDesk.evaluate(node=>{
+        const toggle=node.querySelector('.oto-listen-automix button'),copy=node.querySelector('.oto-listen-automix small');
+        return {width:node.clientWidth,toggle:toggle?.getBoundingClientRect().toJSON(),copy:copy?.getBoundingClientRect().toJSON()};
+      });
+      if(automixGeometry.width<=540&&automixGeometry.toggle&&automixGeometry.copy)assert.ok(automixGeometry.copy.top>=automixGeometry.toggle.bottom-1,'compact LISTEN keeps Automix explanation below its toggle');
     }
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-listen-narrow.png'),animations:'disabled'});
     if(listenViewport)await page.setViewportSize(listenViewport);
@@ -258,6 +263,8 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     await listenDesk.locator('[data-signal="spectrum"]').waitFor();
     await listenDesk.getByRole('button',{name:'Pause listening',exact:true}).click();
     await listenDesk.locator('[data-signal="paused"]').waitFor();
+    assert.equal(await listenDesk.locator('.oto-listen-axis').count(),0,'paused meter has no duplicate status or fictitious axis');
+    assert.equal(await listenDesk.locator('.oto-listen-status[role="status"]').textContent(),'Playback paused');
     await listenDesk.getByRole('button',{name:'Resume listening',exact:true}).click();
     await listenDesk.locator('[data-signal="spectrum"]').waitFor();
     assert.equal(await audio.getAttribute('data-audio-request'),firstRequest);
@@ -737,6 +744,9 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     const inkViewport=page.viewportSize();
     await page.setViewportSize({width:440,height:900});
     assert.ok(await ink.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'INK shelves are internally scrollable');
+    const stationLinks=await ink.locator('.oto-ink-station-meta a').evaluateAll(nodes=>nodes.map(node=>({label:node.getAttribute('aria-label'),height:node.getBoundingClientRect().height})));
+    assert.ok(stationLinks.length>=3&&new Set(stationLinks.map(link=>link.label)).size===stationLinks.length&&stationLinks.every(link=>link.label&&link.height>=32),'station links have distinct accessible labels and usable hit areas');
+    assert.ok(await ink.locator('.oto-ink-programmes button').evaluateAll(nodes=>nodes.length>0&&nodes.every(node=>node.getBoundingClientRect().height>=44)),'programme navigation has consistent 44px targets');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-ink-narrow.png'),animations:'disabled'});
     if(inkViewport)await page.setViewportSize(inkViewport);
     const beforeRadio=await audio.getAttribute('data-audio-request');
