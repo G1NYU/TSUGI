@@ -3,7 +3,8 @@ param(
     [Parameter(Mandatory)][string]$PortableZip,
     [Parameter(Mandatory)][string]$OutputDir,
     [Parameter(Mandatory)][string]$Compiler,
-    [Parameter(Mandatory)][ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$Version
+    [Parameter(Mandatory)][ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$Version,
+    [string]$AcceptedEvaluationManifest
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -16,7 +17,21 @@ try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::ExtractToDirectory($zip, $stage)
     $identity = Get-Content -LiteralPath (Join-Path $stage 'BUILD-INFO.json') -Raw | ConvertFrom-Json
-    if ($identity.repository -cne $env:GITHUB_REPOSITORY -or $identity.commit -cne $env:GITHUB_SHA -or $identity.run_id -cne $env:GITHUB_RUN_ID -or $identity.run_attempt -cne $env:GITHUB_RUN_ATTEMPT -or $identity.ref -cne $env:GITHUB_REF -or $identity.architecture -cne 'windows-x64' -or $identity.package_format -ne 1) {
+    $expectedCommit = $env:GITHUB_SHA
+    $expectedRun = $env:GITHUB_RUN_ID
+    $expectedAttempt = $env:GITHUB_RUN_ATTEMPT
+    $expectedRef = $env:GITHUB_REF
+    if ($AcceptedEvaluationManifest) {
+        $approved = Get-Content -LiteralPath $AcceptedEvaluationManifest -Raw | ConvertFrom-Json
+        if ($approved.tag -cne "v$Version" -or $approved.commit -cnotmatch '^[0-9a-f]{40}$' -or $approved.run_id -cnotmatch '^[1-9][0-9]{0,19}$' -or $approved.run_attempt -cnotmatch '^[1-9][0-9]{0,19}$' -or $approved.ref -cne 'refs/heads/research/app-wide-polish' -or $approved.sha256 -cnotmatch '^[0-9a-f]{64}$') { throw 'Invalid accepted evaluation identity' }
+        if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -cne $approved.sha256) { throw 'Accepted evaluation checksum mismatch' }
+        if ($identity.evaluation -cne 'polish-refract' -or $identity.base_artifact_id -cne '15631193337' -or (Test-Path -LiteralPath (Join-Path $stage 'data')) -or (Test-Path -LiteralPath (Join-Path $stage 'current/resident-music-runtime'))) { throw 'Not the clean standard evaluation payload' }
+        $expectedCommit = $approved.commit
+        $expectedRun = $approved.run_id
+        $expectedAttempt = $approved.run_attempt
+        $expectedRef = $approved.ref
+    }
+    if ($identity.repository -cne $env:GITHUB_REPOSITORY -or $identity.commit -cne $expectedCommit -or $identity.run_id -cne $expectedRun -or $identity.run_attempt -cne $expectedAttempt -or $identity.ref -cne $expectedRef -or $identity.architecture -cne 'windows-x64' -or $identity.package_format -ne 1) {
         throw 'Installer payload does not match the validated build'
     }
     foreach ($name in @('current/Tsugi.exe','current/web/index.html','current/read-launcher/fetch-read-tools.ps1','current/read-launcher/TsugiReadLauncher.class','current/vault-tools/aria2-next.exe','current/media-tools/ffmpeg.exe','current/media-tools/ffprobe.exe','current/music-tools/yt-dlp.exe','current/music-tools/deno.exe','current/music-tools/MUSIC-TOOLS-SHA256SUMS.txt','LICENSE','BUILD-INFO.json','.portable')) {
