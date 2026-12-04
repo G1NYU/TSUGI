@@ -513,7 +513,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
           </>}
           {dockMode === 'queue' ? <PlaybackQueue p={p} grouped compact /> : !p.live && <section className="tsugi-dock-lyrics" aria-label={t`Track lyrics`}>
             {dockMode === 'lyrics' && <div className="tsugi-dock-lyric-track"><Artwork track={track} /><div className="min-w-0"><h2>{track.title}</h2><p>{track.artist}</p></div></div>}
-            <LyricsPanel state={dockLyrics} position={p.position} duration={p.duration} onSeek={p.onSeek} />
+            <LyricsPanel state={dockLyrics} position={p.position} duration={p.duration} onSeek={p.onSeek} focusMode={dockMode === 'lyrics'} />
           </section>}
         </div>
         {dockNow && <footer className="tsugi-dock-tools" data-ui="music-dock-footer">

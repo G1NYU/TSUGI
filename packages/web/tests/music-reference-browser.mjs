@@ -343,9 +343,16 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
           const column=parseFloat(cs.gridTemplateColumns);
           const art=node.querySelector('.oto-reference-cover').getBoundingClientRect();
           const title=node.querySelector('.oto-lyrics-track').getBoundingClientRect();
-          return {expected:Math.min(column,innerWidth*.33,Math.max(96,height-120),520),centerDelta:Math.abs(art.x+art.width/2-title.x-title.width/2),titleBelow:title.y>=art.bottom};
+          const controls=node.querySelector('.oto-lyrics-controls').getBoundingClientRect();
+          const sleeve=node.querySelector('.oto-lyrics-sleeve');
+          const gap=parseFloat(getComputedStyle(sleeve).rowGap);
+          const slot=node.querySelector('.oto-lyrics-sleeve > .oto-reference-art').getBoundingClientRect();
+          const available=Math.min(height,720)-controls.height-title.height-gap*2;
+          return {expected:Math.min(column,innerWidth*.33,available,520),slotHeight:slot.height,available,controlsAbove:controls.bottom<=art.top+1,centerDelta:Math.abs(art.x+art.width/2-title.x-title.width/2),titleBelow:title.y>=art.bottom};
         });
+        closeTo(focus.slotHeight,focus.available,2,'Lyrics sleeve reserves actual controls and metadata height');
         closeTo(actual.art.width,focus.expected,2,'Lyrics reference sleeve width');
+        assert.ok(focus.controlsAbove,'lyrics controls occupy a separate rail above artwork');
         assert.ok(Math.abs(actual.art.width-actual.art.height)<1&&focus.centerDelta<=2&&focus.titleBelow,'square sleeve with centered metadata underneath');
         closeTo(parseFloat(actual.title.fontSize),28,1,'Lyrics reference title size');
         assert.ok(await expanded.locator('.oto-reference-meta .tsugi-track-title').evaluate(node=>{

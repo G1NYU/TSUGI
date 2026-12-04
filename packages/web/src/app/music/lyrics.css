@@ -22,3 +22,23 @@
 .tsugi-plain-follow > span { flex:1 1 180px; min-width:0; font-size:12px; line-height:1.45; }
 .tsugi-plain-follow > button { flex:none; min-height:40px; }
 .tsugi-stage-plain-lyrics[data-plain-auto-scroll='true'] { scroll-behavior:auto; }
+
+/* Dedicated workspace Lyrics view shares the expanded player's focus contract. */
+.tsugi-listening-dock .tsugi-dock-lyrics [data-focus-mode='true']:not(.tsugi-lyric-align)::before,
+.tsugi-listening-dock .tsugi-dock-lyrics [data-focus-mode='true']:not(.tsugi-lyric-align)::after {content:'';display:block;pointer-events:none;}
+.tsugi-listening-dock .tsugi-dock-lyrics [data-focus-mode='true']:not(.tsugi-lyric-align)::before {height:var(--lyric-focus-leading,0px);}
+.tsugi-listening-dock .tsugi-dock-lyrics [data-focus-mode='true']:not(.tsugi-lyric-align)::after {height:var(--lyric-focus-trailing,0px);}
+.tsugi-oto .tsugi-listening-dock .tsugi-dock-lyrics [data-focus-mode='true'] .oto-lyric-line,
+.tsugi-oto .tsugi-listening-dock .tsugi-dock-lyrics [data-focus-mode='true'] > p {
+  font-weight:500;color:var(--tsugi-ink);transition:filter 400ms cubic-bezier(.22,1,.36,1),opacity 400ms cubic-bezier(.22,1,.36,1);
+}
+.tsugi-oto .tsugi-listening-dock .tsugi-dock-lyrics [data-following='true'][data-has-current='true'] .oto-lyric-line[data-lyric-distance='1']:not(:hover):not(:focus-visible),
+.tsugi-oto .tsugi-listening-dock .tsugi-dock-lyrics [data-estimated-focus='true'] > p[data-lyric-distance='1']:not(:hover) {filter:blur(.9px);opacity:.52;}
+.tsugi-oto .tsugi-listening-dock .tsugi-dock-lyrics [data-following='true'][data-has-current='true'] .oto-lyric-line[data-lyric-distance='2']:not(:hover):not(:focus-visible),
+.tsugi-oto .tsugi-listening-dock .tsugi-dock-lyrics [data-estimated-focus='true'] > p[data-lyric-distance='2']:not(:hover) {filter:blur(1.8px);opacity:.25;}
+.tsugi-oto .tsugi-listening-dock .tsugi-dock-lyrics [data-following='true'][data-has-current='true'] .oto-lyric-line[data-lyric-distance='3']:not(:hover):not(:focus-visible),
+.tsugi-oto .tsugi-listening-dock .tsugi-dock-lyrics [data-estimated-focus='true'] > p[data-lyric-distance='3']:not(:hover) {filter:blur(2.6px);opacity:.18;}
+.tsugi-listening-dock .tsugi-dock-lyrics .tsugi-stage-plain-lyrics:focus-visible > p {filter:none!important;opacity:1!important;}
+@media(prefers-reduced-motion:reduce) {
+  .tsugi-oto .tsugi-listening-dock .tsugi-dock-lyrics [data-focus-mode='true'] :is(.oto-lyric-line,p) {transition:none;}
+}

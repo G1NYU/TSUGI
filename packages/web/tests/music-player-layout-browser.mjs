@@ -573,7 +573,8 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
           const style=getComputedStyle(node);return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.backgroundImage==='none'&&style.borderTopWidth==='0px'&&style.borderTopLeftRadius==='0px'&&style.boxShadow==='none'&&style.backdropFilter==='none';
         }),'Gallery transport is unframed in reduced transparency');
       }else if(layout==='junction'){
-        assert.ok(box.art.width>=460 && box.art.width<=521 && box.desk.x>=box.art.right+24 && box.meta.y>=box.art.bottom,'wide Junction gives the lyric desk priority over the record sleeve');
+        const artSlot=await stage.locator('.oto-lyrics-sleeve > .oto-reference-art').boundingBox();
+        assert.ok(artSlot&&box.art.width>=240&&Math.abs(box.art.width-Math.min(artSlot.width,artSlot.height))<=2&&box.art.width<=521&&box.desk.x>=box.art.right+24&&box.meta.y>=box.art.bottom,'wide Junction fills the available artwork slot without covering lyric controls');
         assert.ok(box.footer && box.footer.y>=box.composition.bottom-1 && box.footer.x>=24 && box.footer.right<=box.width-24,'Junction inset bottom transport');
         assert.ok(await stage.locator('[data-ui="junction-glass-desk"]').evaluate(node=>{
           const style=getComputedStyle(node);return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.backgroundImage==='none'&&style.borderTopWidth==='0px'&&style.borderTopLeftRadius==='0px'&&style.boxShadow==='none'&&style.backdropFilter==='none';
@@ -583,7 +584,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         const lyricsIdentity=await stage.locator('.oto-lyric-line').evaluateAll(lines=>lines.map(line=>{
           const style=getComputedStyle(line);return {family:style.fontFamily,weight:Number(style.fontWeight),lineHeight:style.lineHeight};
         }));
-        assert.ok(lyricsIdentity.length>1&&lyricsIdentity.every(line=>line.family.includes('Inter Display')&&line.weight===650&&line.lineHeight===lyricsIdentity[0].lineHeight),'lyrics use reference typography with stable active-line metrics');
+        assert.ok(lyricsIdentity.length>1&&lyricsIdentity.every(line=>line.family.includes('Inter Display')&&line.weight===500&&line.lineHeight===lyricsIdentity[0].lineHeight),'lyrics use reference typography with stable active-line metrics');
         await stage.getByRole('button',{name:'Queue desk',exact:true}).click();
         await stage.getByRole('region',{name:'Playback queue',exact:true}).waitFor();
         await stage.getByRole('button',{name:'Lyrics desk',exact:true}).click();
@@ -625,7 +626,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
           else assert.ok(box.desk.y>=box.art.bottom,'narrow lyrics sit below the compact sleeve');
           const line=stage.locator('.oto-lyric-line').first();
           await line.waitFor();
-          assert.ok(await line.evaluate(node=>{const style=getComputedStyle(node);return style.fontFamily.includes('Inter Display')&&style.fontWeight==='650'&&parseFloat(style.fontSize)<=30;}),'lyrics retain the approved reference type scale');
+          assert.ok(await line.evaluate(node=>{const style=getComputedStyle(node);return style.fontFamily.includes('Inter Display')&&style.fontWeight==='500'&&parseFloat(style.fontSize)>=18&&parseFloat(style.fontSize)<=22;}),'lyrics retain the approved reference type scale');
         }else{
           assert.ok(await stage.locator('[data-ui="native-listening-dock"]').evaluate(node=>{const style=getComputedStyle(node);return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.backgroundImage==='none'&&style.borderTopWidth==='0px'&&style.borderTopLeftRadius==='0px'&&style.boxShadow==='none'&&style.backdropFilter==='none';}),'Nocturne transport is unframed');
           if(width>620)assert.ok(box.copy.right+16<=box.art.x+1,'Nocturne metadata and artwork remain distinct');
