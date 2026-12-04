@@ -433,7 +433,9 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     assert.ok(await musicSourceTrigger.evaluate(node=>node===document.activeElement),'Escape restores drawer trigger focus');
     await musicSourceTrigger.click();
     await assertUnframedGroups(sourceDialog.locator('.tsugi-source-section'), 'Music source section wrappers');
-    await sourceDialog.getByRole('button', { name: 'Connect YouTube Music', exact: true }).click();
+    const connectYouTube=sourceDialog.getByRole('button', { name: 'Connect YouTube Music', exact: true });
+    await connectYouTube.locator('[data-provider-mark="youtube-music"] svg path').waitFor({state:'attached'});
+    await connectYouTube.click();
     await music.getByRole('button', { name: 'Discover', exact: true }).click();
     const shelf = music.locator('.tsugi-catalog-lane').filter({ hasText: 'Fixture recommendations' });
     await shelf.filter({hasText:'Native fixture track'}).waitFor();

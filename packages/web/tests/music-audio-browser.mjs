@@ -576,6 +576,7 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     await spotifyLibrary.getByText('Imported 1 Spotify playlists. Skipped 1 unsupported entries.',{exact:false}).waitFor();
     assert.deepEqual(await spotifyLibrary.locator('.tsugi-collection-row .tsugi-collection-title strong').allTextContents(),['CORS audio fixture','Direct audio fixture']);
     assert.equal(await spotifyLibrary.getByRole('link',{name:'Open original track on Spotify'}).first().getAttribute('href'),'https://open.spotify.com/track/0123456789ABCDEFGHIJKL');
+    await spotifyLibrary.getByRole('link',{name:'Open original track on Spotify'}).first().locator('[data-provider-mark="spotify"] svg path').waitFor({state:'attached'});
     const beforeImportPlay=await audio.getAttribute('data-audio-request');
     await spotifyLibrary.getByRole('button',{name:'Play all',exact:true}).click();
     await page.waitForFunction(previous=>{

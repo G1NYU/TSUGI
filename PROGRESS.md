@@ -1,3 +1,7 @@
+## P1b — Provider identity and resilient artwork (2026-12-04)
+
+Consolidated actual YouTube Music, SoundCloud and Spotify marks using the existing Simple Icons source pin, preserving the existing Refract/Nuvio assets. A fixed-size artwork fallback prevents failed bundled logos or existing Eclipse store icons from leaving broken-image placeholders; new source resets failure state. No new network lookup, dependencies, transport or release changes. Music/Vault mark alignment and source/import browser assertions added. Integrated validation and visual signoff pending.
+
 ## P1a — Shared command surfaces (2026-12-04)
 
 Polish branch starts from 09f9896, independent of OFFCUT validation/Windows evaluation. Actual integrated captures from 06b6bb1 exposed a wrapping 390px Watch search toolbar and weak field definition. Source review found custom Music modal keyboard leakage. Implemented one sticky Watch command row with Reader-style focus, accessible icon actions and native clear/close behavior; gated rail shortcuts on visible native/custom modal state; wrapped Music sources Tab navigation and retained Escape focus return. Added real browser regression assertions. No OFFCUT redesign, dependencies, native playback, packaging or release changes. Research-only full browser CI is enabled on the polish branch. Integrated validation pending; see [POLISH-HANDOFF.md](POLISH-HANDOFF.md).

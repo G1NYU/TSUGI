@@ -1,4 +1,4 @@
-import { SiYoutubemusic, SiSoundcloud } from 'react-icons/si';
+import { ProviderMark, ProviderArtwork } from '@/components/provider-mark';
 import { BrushDisc as BiDisc, BrushSearch as BiSearch, BrushPlug as BiPlug, BrushClose as FiX, BrushPlus as FiPlus } from '@/components/tsugi-icons';
 import { TransportGlyph } from './transport-glyph';
 import React from 'react';
@@ -1758,7 +1758,7 @@ export function MusicPage({
                 {connections.length === 0 && <p className="text-sm text-[--tsugi-muted]"><Trans>No sources connected yet.</Trans></p>}
                 <div className="tsugi-source-connected">
                   {connections.map(source => <div key={source.id} className="tsugi-source-row" data-active={selectedId === source.id}>
-                    {source.kind==='youtube-music'?<SiYoutubemusic aria-hidden/>:source.kind==='soundcloud'?<SiSoundcloud aria-hidden/>:<BiPlug aria-hidden/>}
+                    {source.kind==='youtube-music'||source.kind==='soundcloud'?<ProviderMark provider={source.kind}/>:<BiPlug aria-hidden/>}
                     <button type="button" className="min-w-0 flex-1 text-start" onClick={() => switchSource(source.id)} aria-pressed={selectedId === source.id}>
                       <strong className="block truncate">{source.manifest.name}</strong>
                       <small>{selectedId === source.id ? t`Active source` : t`Connected`}</small>
@@ -1782,8 +1782,8 @@ export function MusicPage({
               <section aria-labelledby="music-source-heading" className="tsugi-source-section">
                 <h3 id="music-source-heading"><Trans>Connect a music source</Trans></h3>
                 <p className="text-sm text-[--tsugi-muted]"><Trans>Connect multiple Eclipse music sources. Their private URLs are kept only in memory unless you choose to remember them on this device.</Trans></p>
-                {supportsYouTubeMusic() && !connections.some(source => source.id === YOUTUBE_MUSIC_ID) && <button type="button" className="tsugi-library-action" onClick={connectYouTubeMusic}><SiYoutubemusic aria-hidden /> <Trans>Connect YouTube Music</Trans></button>}
-                {supportsSoundCloudMusic() && !connections.some(source => source.id === SOUNDCLOUD_MUSIC_ID) && <button type="button" className="tsugi-library-action" onClick={connectSoundCloudMusic}><SiSoundcloud aria-hidden /> <Trans>Connect SoundCloud</Trans></button>}
+                {supportsYouTubeMusic() && !connections.some(source => source.id === YOUTUBE_MUSIC_ID) && <button type="button" className="tsugi-library-action" onClick={connectYouTubeMusic}><ProviderMark provider="youtube-music"/> <Trans>Connect YouTube Music</Trans></button>}
+                {supportsSoundCloudMusic() && !connections.some(source => source.id === SOUNDCLOUD_MUSIC_ID) && <button type="button" className="tsugi-library-action" onClick={connectSoundCloudMusic}><ProviderMark provider="soundcloud"/> <Trans>Connect SoundCloud</Trans></button>}
                 <form onSubmit={connect} className="tsugi-source-form">
                   <input aria-label={t`Eclipse addon manifest URL`} type="url" required autoComplete="off" spellCheck={false}
                     value={manifestInput} onChange={e => setManifestInput(e.target.value)} placeholder="https://example.com/manifest.json" />
@@ -1815,7 +1815,7 @@ export function MusicPage({
               <div className="tsugi-source-store-grid grid gap-3">
                 {store.map(addon => <article key={addon.id} className="tsugi-source-addon">
                   <div className="flex items-center gap-3">
-                    {addon.icon ? <img src={addon.icon} alt="" loading="lazy" referrerPolicy="no-referrer" className="size-10 rounded-lg object-contain" /> : <BiDisc aria-hidden className="text-3xl text-[--tsugi-muted]" />}
+                    <ProviderArtwork src={addon.icon} className="size-10 rounded-lg" fallback="disc"/>
                     <div className="min-w-0"><h4 className="break-words font-semibold">{addon.name}</h4><p className="text-xs text-[--tsugi-muted]">{addon.author ?? t`Community`}</p></div>
                   </div>
                   <p className="text-sm text-[--tsugi-muted]">{addon.description}</p>

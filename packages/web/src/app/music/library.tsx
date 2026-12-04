@@ -3,7 +3,8 @@ import React from 'react';
 import { BrushMusicLibrary, BrushFolder, BrushHeart, BrushPlug, BrushCompass } from '@/components/tsugi-icons';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { FiExternalLink, FiFolderPlus } from 'react-icons/fi';
+import { FiFolderPlus } from 'react-icons/fi';
+import { ProviderMark } from '@/components/provider-mark';
 import { MusicArtwork } from './music-artwork';
 import type { RecentMusicPlay } from '@/lib/music/history';
 import type { QueueMode } from '@/lib/music/queue';
@@ -191,7 +192,7 @@ export function MusicLibrary({
         <span className="tsugi-track-duration">{typeof track.duration === 'number' ? Math.floor(track.duration / 60) + ':' + String(Math.floor(track.duration % 60)).padStart(2, '0') : '—'}</span>
         <FiPlay aria-hidden className="tsugi-collection-play-icon" />
       </button></QueueTrackContext>
-      {spotify&&<a href={spotify} target="_blank" rel="noopener noreferrer" className="tsugi-icon-action" title={t`Open original track on Spotify`} aria-label={t`Open original track on Spotify`}><FiExternalLink aria-hidden/></a>}
+      {spotify&&<a href={spotify} target="_blank" rel="noopener noreferrer" className="tsugi-icon-action" title={t`Open original track on Spotify`} aria-label={t`Open original track on Spotify`}><ProviderMark provider="spotify"/></a>}
       {onQueueTrack&&<QueueTrackMenu disabled={disabled} onQueue={mode=>onQueueTrack(track,mode)}/>}
       {!removable&&localView&&track.id.startsWith('vault-audio:')&&onRemoveVaultAudio&&<button type="button" className="tsugi-icon-action" aria-label={t`Remove saved audio copy`} title={t`Remove saved audio copy`} disabled={activeTrackId===track.id||busy} onClick={()=>{setRemoveError(false);setRemoveAudio(track);}}><FiTrash2 aria-hidden/></button>}
       {removable && <button type="button" className="tsugi-icon-action" onClick={() => removeTrack(track)} aria-label={t`Remove track from playlist`}><FiTrash2 aria-hidden /></button>}
