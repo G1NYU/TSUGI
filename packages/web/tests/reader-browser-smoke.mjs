@@ -1891,8 +1891,8 @@ try {
   await music.getByRole('button', { name: 'Expand player', exact: true }).click();
   const expanded = music.getByRole('dialog', { name: 'Now playing', exact: true });
   await expanded.waitFor();
-  assert.equal(await expanded.locator('.oto-reference-hud [data-ui="tsugi-brand"]').count(), 1, 'approved native player has a single TSUGI signature');
-  assert.equal(await expanded.locator('.oto-reference-brand .tsugi-brand-wordmark').evaluate(node=>getComputedStyle(node,'::before').maskImage),launcherWordmarkMask,'expanded Music uses the exact shared TSUGI wordmark');
+  assert.equal(await expanded.locator('[data-ui="tsugi-brand"], .tsugi-brand-wordmark').count(), 0, 'physical-device feedback removes the expanded-player wordmark');
+  assert.equal(await expanded.getByRole('button', { name: 'Minimise player', exact: true }).count(), 1, 'expanded player retains its accessible minimise command');
   await expanded.locator('canvas[data-mode="wave"]').waitFor();
   await expanded.locator('.oto-reference-cover img[src*="tsugi-fixture=w544-h544"],img.oto-reference-cover[src*="tsugi-fixture=w544-h544"]').waitFor();
   await page.waitForFunction(() => [...document.querySelectorAll('.tsugi-player-dialog .oto-reference-cover img,.tsugi-player-dialog img.oto-reference-cover')].some(img => img.src.includes('tsugi-fixture=w544-h544') && img.complete && img.naturalWidth === 544 && img.naturalHeight === 544));
