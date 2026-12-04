@@ -7,7 +7,7 @@ import type { WatchEntryPane } from '@/lib/desktop-area';
 import { StremioAddonSettings } from '@/components/shell/stremio-addon-settings';
 import { appBridge } from '@/lib/hosts/shell/bridge';
 import { appEngine } from '@/lib/hosts/shell/player';
-import { consumeAddonMedia, beginAddonStreams, pollAddonStreams, cancelAddonStreams, retryAddonStreams, loadAddonOptions, prepareAddonMedia, saveWatchProgress, type AddonOptions, type AddonStreamGroup, type AddonVideo, type WatchPlayback, type WatchProgress } from '@/lib/hosts/shell/stremio';
+import { consumeAddonMedia, beginAddonStreams, pollAddonStreams, cancelAddonStreams, retryAddonStreams, loadAllAddonSubtitles, prepareAddonMedia, saveWatchProgress, type AddonOptions, type AddonStreamGroup, type AddonVideo, type WatchPlayback, type WatchProgress } from '@/lib/hosts/shell/stremio';
 import { useMediaPresence } from '@/lib/rich-presence';
 import { usePlayerPage, PageSubtitle, PlayerStats } from '@/app/player/page';
 import { chapterSegments } from '@/lib/playback/chapters';
@@ -15,6 +15,8 @@ import { useSegmentSkip } from '@/features/player/segments';
 import { asksFirst, countPlayedOn, NextEpisodeCard, promptAt, StillWatching } from '@/features/player/next-episode';
 import { useShowPicks, useShowTrackPicks, withShowPick } from '@/lib/playback/show-tracks';
 import { usePlayingAnimeFlag } from '@/lib/playback/upscaling';
+import { AddonSubtitleSelector } from '@/features/player/addon-subtitle-selector';
+import { orderedSubtitleSources, readSubtitleSourcePolicy, rememberSubtitleProvider } from '@/lib/subtitles/studio';
 import { PlayerControls } from '@/features/player/controls';
 import { useTrailerCovers } from '@/features/trailers/preview';
 import { AddonVersionList,StreamBackdrop,StreamTitleStrip } from '@/features/versions/addon-versions';
@@ -76,8 +78,8 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
   const [streamPending,setStreamPending]=React.useState<number|null>(null);
   const streamRequest=React.useRef<{queryId?:number;cancelled:boolean}|null>(null);
   const [target,setTarget]=React.useState<AddonVideo|null>(null);
-  const [subtitleOptions,setSubtitleOptions]=React.useState<AddonOptions|null>(null);
-  const [subtitleApplied,setSubtitleApplied]=React.useState(false);
+  const [subtitleGroups,setSubtitleGroups]=React.useState<AddonStreamGroup[]|null>(null);
+  const [subtitleLoading,setSubtitleLoading]=React.useState(false);
   const [subtitleStyle]=useSetting(settings.subtitle.style);
   const {prefs}=usePlaybackPrefs();
   const picks=useShowPicks();
@@ -257,24 +259,31 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
         selection:{reviewId:result.reviewId,optionIndex:index}
       });
   }
-  function openSubtitles(){
+  function fetchSubtitles(){
     if(flight.current||closing.current)return;
-    setSubtitleOptions(null);setSubtitleApplied(false);showDialog('subtitles');
-  }
-  function fetchSubtitles(sourceId:number){
-    setSubtitleOptions(null);setSubtitleApplied(false);
+    setSubtitleGroups(null);setSubtitleLoading(true);
+    const sources=orderedSubtitleSources(playback.subtitleSources,readSubtitleSourcePolicy(playback.profileId));
     void run(async()=>{
-      const result=await loadAddonOptions(playback.profileId,sourceId,playback.mediaType,playback.videoId,true);
-      if(mounted.current)setSubtitleOptions(result);
+      try{
+        const result=sources.length?await loadAllAddonSubtitles(playback.profileId,playback.mediaType,playback.videoId,sources.map(s=>s.sourceId),playback.routes):[];
+        if(mounted.current)setSubtitleGroups(result);
+      }finally{if(mounted.current)setSubtitleLoading(false);}
     });
   }
-  function applySubtitle(index:number){
-    if(!subtitleOptions?.rows[index]?.supported)return;
-    void run(async()=>{
-      const grant=await prepareAddonMedia(playback.profileId,subtitleOptions.reviewId,index,true);
+  function openSubtitles(){
+    if(flight.current||closing.current)return;
+    showDialog('subtitles');fetchSubtitles();
+  }
+  async function applySubtitle(result:AddonOptions,index:number,sourceId:number){
+    if(!result.rows[index]?.supported)return;
+    await run(async()=>{
+      const grant=await prepareAddonMedia(playback.profileId,result.reviewId,index,true);
       if(!mounted.current||closing.current)return;
       await consumeAddonMedia(grant,true);
-      if(mounted.current){setSubtitleApplied(true);setSubtitleOptions(null);}
+      if(mounted.current){
+        if(prefs.RememberSubtitleSelections!==false)rememberSubtitleProvider(playback.profileId,playback.itemId,sourceId);
+        setSubtitleGroups(null);showDialog(null);
+      }
     });
   }
   const next=isWatchMovie(playback.mediaType)?undefined:adjacentWatchVideo(playback.videos,playback.videoId,1);
@@ -310,14 +319,14 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
       </div>
     </div>:<PlayerControls item={item} player={player} caption={playback.episodeTitle??undefined} onBack={()=>void leave()}
       showAtOpen skipping={skipping} offeringNext={shown} dialogOpen={!!dialog} onVersions={()=>openVersions()}
-      onAddonSubtitles={playback.subtitleSources.length?openSubtitles:undefined}
+      onAddonSubtitles={openSubtitles}
       onOpenEpisodes={playback.videos.length>1?()=>showDialog('episodes'):undefined}
       onPrevious={previous?()=>openVersions(previous):undefined} onNext={next?()=>openVersions(next,false,true):undefined}/>}
     {shown&&nextItem&&<NextEpisodeCard next={nextItem} listed={false} image={null} heading={t`Next episode`} counting={counting} leftMs={leftMs} seconds={Math.max(1,Math.ceil(leftMs/1000))} countdown={countdown} autoplay={autoplay} onPlay={()=>{setDismissed(true);openVersions(next!,true);}} onHide={()=>setDismissed(true)}/>}
     {historyBusy&&<span className="sr-only" role="status"><Trans>Saving Watch progress…</Trans></span>}
-    <Drawer onEscapeKeyDown={event=>{const picker=document.querySelector<HTMLButtonElement>('[data-ui="watch-player-versions"] [data-ui="stream-provider-trigger"][aria-expanded="true"]');if(picker){event.preventDefault();picker.click();picker.focus();}}} data-ui="dialog" data-name={dialog??'versions'} title={dialog==='subtitles'?t`Addon subtitles`:dialog==='episodes'?t`Episodes`:t`Versions`}
+    <Drawer onEscapeKeyDown={event=>{const picker=document.querySelector<HTMLButtonElement>('[data-ui="watch-player-versions"] [data-ui="stream-provider-trigger"][aria-expanded="true"]');if(picker){event.preventDefault();picker.click();picker.focus();}}} data-ui="dialog" data-name={dialog??'versions'} title={dialog==='subtitles'?t`Subtitles`:dialog==='episodes'?t`Episodes`:t`Versions`}
       open={dialog!==null} onOpenChange={open=>{if(!open&&!flight.current)showDialog(null);}}
-      side="right" size={dialog==='versions'?'full':'md'} contentClass={dialog==='versions'?'tsugi-stream-player-drawer flex flex-col gap-3 overflow-y-auto p-4':'flex flex-col gap-3 overflow-y-auto p-4'}>
+      side="right" size={dialog==='versions'||dialog==='subtitles'?'full':'md'} contentClass={dialog==='versions'?'tsugi-stream-player-drawer flex flex-col gap-3 overflow-y-auto p-4':dialog==='subtitles'?'tsugi-subtitle-drawer flex flex-col gap-3 overflow-y-auto p-5':'flex flex-col gap-3 overflow-y-auto p-4'}>
       {dialog==='versions'&&<div className="tsugi-player-stream-shell" data-ui="watch-player-versions">
         <StreamBackdrop artwork={versionArtwork}/>
         <div className="tsugi-stream-player-header"><button type="button" className="tsugi-stream-refresh" disabled={busy} onClick={()=>openVersions(target)}><FiRefreshCw aria-hidden/><Trans>Refresh streams</Trans></button></div>
@@ -328,11 +337,7 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
       {dialog==='episodes'&&<div className="space-y-2" data-ui="watch-player-episodes">
         {playback.videos.map(v=><button key={v.id} type="button" className="tsugi-read-action block w-full text-start" aria-current={v.id===playback.videoId?'true':undefined} disabled={busy} onClick={()=>openVersions(v)}>{v.name}</button>)}
       </div>}
-      {dialog==='subtitles'&&<div className="space-y-3" data-ui="watch-player-subtitles">
-        <div className="flex flex-wrap gap-2">{playback.subtitleSources.map(s=><Button intent="gray-outline" key={s.sourceId} disabled={busy} onClick={()=>fetchSubtitles(s.sourceId)}>{s.name}</Button>)}</div>
-        {subtitleOptions&&(subtitleOptions.rows.length===0?<p><Trans>No subtitles returned.</Trans></p>:subtitleOptions.rows.map((s,i)=><Button intent="gray-outline" key={i} disabled={busy||!s.supported} onClick={()=>applySubtitle(i)}>{s.name} {s.language??''}</Button>))}
-        {subtitleApplied&&<p role="status"><Trans>Subtitle request accepted.</Trans></p>}
-      </div>}
+      {dialog==='subtitles'&&<AddonSubtitleSelector playback={playback} player={player} position={position} groups={subtitleGroups} loading={subtitleLoading} busy={busy} run={run} onRefresh={fetchSubtitles} onApply={applySubtitle} onClose={()=>{if(!flight.current)showDialog(null);}}/>}
       {busy&&<p role="status"><Trans>Loading sources…</Trans></p>}
       {notice&&<p role="status">{notice}</p>}
       {error&&<p role="alert"><Trans>The addon request failed. Refresh the choices and try again.</Trans></p>}
