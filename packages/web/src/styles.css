@@ -3406,7 +3406,8 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 
 /* Equal-width columns keep the final filter row aligned with the first row.
    The same native selects are used for the standalone and in-player lists. */
-:root[data-host='desktop'] [data-ui='watch-version-filters'] {
+/* Cue Sheet owns its rail geometry, including the narrow breakpoint. */
+:root[data-host='desktop'] [data-ui='watch-version-filters']:not(.tsugi-stream-filters) {
   display:grid;
   grid-template-columns:repeat(auto-fill,minmax(min(12rem,100%),1fr));
   gap:12px;
