@@ -1,5 +1,6 @@
 import { storage } from '../storage';
 import { isReactiveMatrix, type ReactiveMatrixMode } from './pixel-patterns';
+import { isArtVisualMode, type ArtVisualMode } from './art-visuals';
 import { parsePlayerTemplate, type EclipsePlayerTemplate } from './player-template';
 
 /** Save validated Studio JSON; never execute imported markup or remote scripts. */
@@ -31,10 +32,14 @@ export function savePlayerStage(id: PlayerStageId, imported: unknown): void {
   storage.set(KEY, { id, imported: imported ?? null } satisfies StoredStage);
 }
 
-export type MatrixMode = 'off' | 'minimal' | 'immersive' | 'wave' | ReactiveMatrixMode;
+export type MatrixMode = 'off' | 'minimal' | 'immersive' | 'wave' | ReactiveMatrixMode | ArtVisualMode;
 const MATRIX_KEY = 'tsugi-matrix-mode-v1';
+/** Preserve the old preference and backups by migrating the retired waveform. */
+export function normalizeMatrixMode(value: unknown): MatrixMode | undefined {
+  if (value === 'waveform') return 'ribbon';
+  return value === 'off' || value === 'minimal' || value === 'immersive' || value === 'wave' || isReactiveMatrix(value) || isArtVisualMode(value) ? value : undefined;
+}
 export function readMatrixMode(): MatrixMode {
-  const value = storage.get<unknown>(MATRIX_KEY);
-  return value === 'off' || value === 'minimal' || value === 'immersive' || value === 'wave' || isReactiveMatrix(value) ? value : 'frequency';
+  return normalizeMatrixMode(storage.get<unknown>(MATRIX_KEY)) ?? 'frequency';
 }
 export function saveMatrixMode(value: MatrixMode): void { storage.set(MATRIX_KEY, value); }

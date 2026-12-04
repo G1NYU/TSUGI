@@ -22,10 +22,12 @@ const file = {
 describe('Tsugi visualizer preferences', () => {
   it('defaults to the approved transport spectrum and preserves every explicit mode', () => {
     expect(readMatrixMode()).toBe('frequency');
-    for (const mode of ['off','minimal','immersive','wave','columns','rings','terrain','frequency','waveform','halo'] as const) {
+    for (const mode of ['off','minimal','immersive','wave','columns','rings','terrain','frequency','ribbon','spectrum-blocks','flow','pulse-field','halo'] as const) {
       saveMatrixMode(mode);
       expect(readMatrixMode()).toBe(mode);
     }
+    values.set('tsugi-matrix-mode-v1', JSON.stringify('waveform'));
+    expect(readMatrixMode()).toBe('ribbon');
     values.set('tsugi-matrix-mode-v1', JSON.stringify('invalid'));
     expect(readMatrixMode()).toBe('frequency');
   });

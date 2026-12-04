@@ -1,0 +1,13 @@
+/* Approved music visualizer direction: quiet TSUGI chrome, color only in
+   measured art. Unslop by @heydamir, CC BY 4.0. */
+.oto-reference-stage .oto-art-visualizer {
+  position:relative;display:block;flex:0 0 clamp(56px,12vh,144px);width:min(94%,1600px);min-width:0;
+  height:clamp(56px,12vh,144px);margin:0 auto 8px;z-index:2;pointer-events:none;
+}
+.oto-visualizer-previews {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-block:12px;}
+.oto-visualizer-choice {display:grid;gap:6px;justify-items:center;min-width:0;padding:8px 6px;background:var(--tsugi-surface);border:1px solid var(--tsugi-line);border-radius:8px;color:var(--tsugi-muted);font-size:11px;line-height:1.3;}
+.oto-visualizer-choice canvas {display:block;width:100%;height:48px;pointer-events:none;}
+.oto-visualizer-choice[aria-pressed='true'] {border-color:var(--tsugi-accent);color:var(--tsugi-ink);}
+.oto-visualizer-choice:focus-visible {outline:2px solid var(--tsugi-accent);outline-offset:2px;}
+@media(max-height:700px) { .oto-reference-stage .oto-art-visualizer {flex-basis:48px;height:48px;} }
+@media(max-width:620px) { .oto-reference-stage .oto-art-visualizer {flex-basis:40px;height:40px;margin-bottom:4px;} }

@@ -1,5 +1,6 @@
 import React from 'react';
 import { isReactiveMatrix, paintReactiveMatrix, paintTransportSpectrum } from '@/lib/music/pixel-patterns';
+import { isArtVisualMode, paintArtVisual } from '@/lib/music/art-visuals';
 import { nativeMotionLevel, pcmMotionLevel } from '@/lib/music/player-visuals';
 
 import type { MatrixMode } from '@/lib/music/player-layout';
@@ -10,7 +11,7 @@ export type { MatrixMode } from '@/lib/music/player-layout';
  * No reactive mode is synthesized for unsupported streams. */
 export function PixelMatrix({ mode, accent, paused, analyser, nativeMeter, placement = 'stage' }: {
   mode: Exclude<MatrixMode, 'off'>; accent: string; paused: boolean; analyser?: AnalyserNode | null;
-  placement?: 'stage' | 'transport';
+  placement?: 'stage' | 'transport' | 'band';
   nativeMeter?: React.RefObject<{level:number;at:number} | null>;
 }) {
   const ref = React.useRef<HTMLCanvasElement>(null);
@@ -41,11 +42,12 @@ export function PixelMatrix({ mode, accent, paused, analyser, nativeMeter, place
         analyser.getByteTimeDomainData(pcm);
       } else { bins?.fill(0); pcm?.fill(128); }
       ctx.fillStyle = accent;
-      if (isReactiveMatrix(mode)) {
+      if (isReactiveMatrix(mode) || isArtVisualMode(mode)) {
         const level = !moving ? 0 : local && pcm ? pcmMotionLevel(pcm) : nativeLevel;
         const signal = {level, bins: local ? bins : null, pcm: local ? pcm : null,
           sampleRate: local ? analyser?.context.sampleRate : undefined, history};
-        if (placement === 'transport' && mode === 'frequency') paintTransportSpectrum(ctx,width,height,signal);
+        if (isArtVisualMode(mode)) paintArtVisual(ctx,mode,width,height,signal);
+        else if (placement === 'transport' && mode === 'frequency') paintTransportSpectrum(ctx,width,height,signal);
         else paintReactiveMatrix(ctx, mode, width, height, signal);
       } else if (mode === 'wave') {
         // A wide, dotted audio ribbon across the lower stage. Local PCM draws
@@ -114,5 +116,5 @@ export function PixelMatrix({ mode, accent, paused, analyser, nativeMeter, place
       document.removeEventListener('visibilitychange', sync); reduced.removeEventListener('change', sync);
     };
   }, [mode, accent, paused, analyser, nativeMeter, placement]);
-  return <canvas ref={ref} className={placement === 'transport' ? 'oto-transport-matrix' : 'tsugi-matrix'} data-ui="tsugi-pixel-matrix" data-mode={mode} data-placement={placement} aria-hidden="true" />;
+  return <canvas ref={ref} className={placement === 'transport' ? 'oto-transport-matrix' : placement === 'band' ? 'oto-art-visualizer' : 'tsugi-matrix'} data-ui="tsugi-pixel-matrix" data-mode={mode} data-placement={placement} aria-hidden="true" />;
 }

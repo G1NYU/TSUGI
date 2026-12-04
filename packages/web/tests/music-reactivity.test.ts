@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { artworkHue, deriveArtworkAccent, artworkAccentVariables } from '../src/lib/music/artwork-accent';
 import { PLAYER_PALETTES } from '../src/lib/music/player-theme';
 import { paintReactiveMatrix, REACTIVE_MATRIX_MODES, isReactiveMatrix, type MatrixSignal, type ReactiveMatrixMode } from '../src/lib/music/pixel-patterns';
+import { ART_VISUAL_MODES, visualEnvelope } from '../src/lib/music/art-visuals';
 import { mascotImageInfo, nativeMotionLevel, pcmMotionLevel, seekWavePath, parsePlayerVisuals, MAX_MASCOT_BYTES } from '../src/lib/music/player-visuals';
 
 describe('Music-only artwork accent', () => {
@@ -182,6 +183,12 @@ describe('activity-driven matrix patterns', () => {
     bass[4]=255;treble[410]=255;
     expect(render('frequency',720,480,{level:.5,history,bins:bass,sampleRate:48000})).not.toEqual(render('frequency',720,480,{level:.5,history,bins:treble,sampleRate:48000}));
     expect(render('frequency',720,480,{level:.5,history})).toEqual(render('frequency',720,480,{level:.5,history,bins:treble,sampleRate:0}));
-    expect(render('waveform',720,480,{level:.5,history,pcm})).not.toEqual(render('waveform',720,480,{level:.5,history,pcm:Uint8Array.from(pcm,x=>256-x)}));
+    for(const mode of ART_VISUAL_MODES) {
+      expect(visualEnvelope(mode,{level:0,history,pcm},32)).toEqual(Array(32).fill(0));
+      expect(visualEnvelope(mode,{level:.5,history},32).every(value=>Number.isFinite(value)&&value>=0&&value<=1)).toBe(true);
+      expect(visualEnvelope(mode,{level:.5,history},32)).not.toEqual(visualEnvelope(mode,{level:.5,history:new Float32Array(history.length)},32));
+      expect(visualEnvelope(mode,{level:.5,history:new Float32Array(0)},32)).toEqual(Array(32).fill(0));
+    }
+    expect(visualEnvelope('ribbon',{level:.5,history,pcm},32)).not.toEqual(visualEnvelope('ribbon',{level:.5,history,pcm:new Uint8Array(pcm.length).fill(128)},32));
   });
 });

@@ -1,7 +1,7 @@
 import { listenSpectrum } from './listen-signal';
 
 /** Audio-driven matrix shapes; a native level history is temporal, not FFT. */
-export const REACTIVE_MATRIX_MODES = ['columns', 'rings', 'terrain', 'frequency', 'waveform', 'halo'] as const;
+export const REACTIVE_MATRIX_MODES = ['columns', 'rings', 'terrain', 'frequency', 'halo'] as const;
 export type ReactiveMatrixMode = typeof REACTIVE_MATRIX_MODES[number];
 export function isReactiveMatrix(mode: unknown): mode is ReactiveMatrixMode {
   return REACTIVE_MATRIX_MODES.some(value => value === mode);
@@ -74,31 +74,6 @@ export function paintReactiveMatrix(ctx: Pick<CanvasRenderingContext2D, 'fillRec
       const barHeight = Math.max(1, Math.sqrt(value) * height * .31);
       ctx.globalAlpha = .12 + .58 * value;
       ctx.fillRect(width * .06 + x * step + (step - barWidth) / 2, bottom - barHeight, barWidth, barHeight);
-    }
-  } else if (mode === 'waveform') {
-    const count = Math.max(32, Math.min(240, Math.floor(width / 3)));
-    const step = width * .88 / count, center = height * .81, amplitude = height * .16;
-    let previous = 0;
-    const pcm = signal.pcm;
-    for (let x = 0; x < count; x++) {
-      let lo = 0, hi = 0;
-      if (active && pcm?.length) {
-        const start = Math.floor(x * pcm.length / count);
-        const end = Math.min(pcm.length, Math.max(start + 1, Math.floor((x + 1) * pcm.length / count)));
-        lo = 1; hi = -1;
-        for (let i = start; i < end; i++) {
-          const value = (pcm[i] - 128) / 128;
-          lo = Math.min(lo, value); hi = Math.max(hi, value);
-        }
-        // Connect adjacent measured intervals without fabricating a signal.
-        lo = Math.min(lo, previous); hi = Math.max(hi, previous);
-        previous = (pcm[end - 1] - 128) / 128;
-      } else if (active) {
-        const value = unit(signal.history[Math.floor(x / (count - 1) * (signal.history.length - 1))]);
-        lo = -value; hi = value;
-      }
-      ctx.globalAlpha = active ? .60 : .15;
-      ctx.fillRect(width * .06 + x * step, center - hi * amplitude, step + .05, Math.max(1, (hi - lo) * amplitude));
     }
   } else if (mode === 'halo') {
     // A broad, feathered elliptical halo covers the entire player, even on

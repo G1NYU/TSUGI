@@ -3,12 +3,28 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { FiX } from 'react-icons/fi';
 import type { MatrixMode } from './pixel-matrix';
+import { ART_VISUAL_MODES, paintArtVisual, type ArtVisualMode } from '@/lib/music/art-visuals';
+import './art-visuals.css';
 import type { PlayerStageId } from '@/lib/music/player-layout';
 import { AUDIO_PROFILES, type AudioProfile } from '@/lib/music/audio-profiles';
 import { GlobalAppearanceSettings } from '@/components/shell/global-settings';
 import { PlayerVisualSettings, type VisualSettingsState } from './player-visuals';
 import { nativeCrossfadeSeconds, type NativeCrossfadeSeconds } from '@/lib/music/youtube-music';
 
+function artVisualLabel(mode: ArtVisualMode) {
+  return mode === 'ribbon' ? t`Ribbon` : mode === 'spectrum-blocks' ? t`Spectrum blocks` : mode === 'flow' ? t`Flow` : t`Pulse field`;
+}
+function VisualizerPreview({mode}: {mode: ArtVisualMode}) {
+  const ref = React.useRef<HTMLCanvasElement>(null);
+  React.useEffect(() => {
+    const ctx = ref.current?.getContext('2d');
+    if (!ctx) return;
+    // Static illustrative preview only; live canvas always uses real audio.
+    const history=Float32Array.from([.05,.15,.28,.62,.34,.12,.25,.7,.95,.48,.19,.3,.58,.22,.07,.17,.4,.12,.04]);
+    paintArtVisual(ctx,mode,180,48,{level:.8,history});
+  },[mode]);
+  return <canvas ref={ref} width={180} height={48} aria-hidden="true" />;
+}
 export function PlayerSettings({
   onClose, stage, onStage, importedName, importError,
   showHeader, onShowHeader, studioContained, onStudioContained, onImport, matrixMode, onMatrixMode,
@@ -90,9 +106,9 @@ export function PlayerSettings({
           </span>
         </label>
 
-        {stage !== 'imported' && <label className="mb-8 block text-sm">
-          <span className="mb-2 block text-[--tsugi-muted]"><Trans>Pixel matrix</Trans></span>
-          <select aria-label={t`Pixel matrix`} className="tsugi-menu-select w-full" value={matrixMode} onChange={event => onMatrixMode(event.target.value as MatrixMode)}>
+        {stage !== 'imported' && <section className="mb-8 block text-sm" aria-label={t`Audio-reactive visuals`}>
+          <label className="mb-2 block text-[--tsugi-muted]" htmlFor="tsugi-visualizer-mode"><Trans>Audio-reactive visuals</Trans></label>
+          <select id="tsugi-visualizer-mode" aria-label={t`Pixel matrix`} className="tsugi-menu-select w-full" value={matrixMode} onChange={event => onMatrixMode(event.target.value as MatrixMode)}>
             <option value="immersive">{t`Immersive`}</option>
             <option value="minimal">{t`Minimal`}</option>
             <option value="wave">{t`Dot wave`}</option>
@@ -100,12 +116,17 @@ export function PlayerSettings({
             <option value="rings">{t`Pulse rings`}</option>
             <option value="terrain">{t`Contour field`}</option>
             <option value="frequency">{t`Frequency bars`}</option>
-            <option value="waveform">{t`Waveform`}</option>
+            {ART_VISUAL_MODES.map(mode => <option key={mode} value={mode}>{artVisualLabel(mode)}</option>)}
             <option value="halo">{t`Pulsing halo`}</option>
             <option value="off">{t`Off`}</option>
           </select>
-          <span className="mt-2 block text-xs leading-5 text-[--tsugi-muted]"><Trans>Immersive and Minimal are ambient. Other modes follow measured audio; native playback can substitute level history or an envelope for frequency and waveform data. Pulsing halo follows intensity. Unsupported streams and reduced motion stay still.</Trans></span>
-        </label>}
+          <div className="oto-visualizer-previews" aria-label={t`Visualizer previews`}>
+            {ART_VISUAL_MODES.map(mode => <button key={mode} type="button" className="oto-visualizer-choice" aria-pressed={matrixMode === mode} onClick={() => onMatrixMode(mode)}>
+              <VisualizerPreview mode={mode} /><span>{artVisualLabel(mode)}</span>
+            </button>)}
+          </div>
+          <p className="mt-2 block text-xs leading-5 text-[--tsugi-muted]"><Trans>Static previews. Live visualizers use measured audio, or level history on native streams. Immersive and Minimal are ambient. Unsupported streams and reduced motion stay still.</Trans></p>
+        </section>}
         {stage !== 'imported' && <label className="mb-8 flex items-start justify-between gap-4 text-sm">
           <span><Trans>Artwork accent</Trans><span className="mt-2 block text-xs leading-5 text-[--tsugi-muted]"><Trans>Use a readable accent from the current cover in Music only. Unavailable or restricted artwork keeps your selected theme.</Trans></span></span>
           <input type="checkbox" checked={artworkAccentEnabled} onChange={event => onArtworkAccentEnabled(event.target.checked)} className="size-4 shrink-0" />

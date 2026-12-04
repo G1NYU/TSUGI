@@ -52,15 +52,21 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
     await music.getByRole('button',{name:/Reactivity fixture/}).click();
     await mini.waitFor();
     await state('.oto-mini-player','reactive');
-    assert.ok(await energy('.oto-mini-player')>.05,'real PCM moves the mini seek ribbon without expanding');
+    assert.ok(await energy('.oto-mini-player')>.05,'real PCM moves the mini pixel ruler without expanding');
+    assert.equal(await mini.locator('.tsugi-seek-wave,[data-ui="seek-wave"]').count(),0,'no hidden SVG waveform behind the pixel ruler');
     assert.equal(await mini.locator('[data-ui="listening-mascot"]').count(),0);
     await mini.getByRole('button',{name:'Expand player',exact:true}).click();
     await state('.oto-player','reactive');
     let settings=await openSettings();
     assert.equal(await settings.getByRole('checkbox',{name:'Reactive seek bar'}).isChecked(),true);
+    assert.equal(await settings.locator('.oto-visualizer-choice').count(),4,'four real preset previews');
+    await settings.getByRole('button',{name:'Ribbon',exact:true}).click();
+    assert.equal(await settings.getByRole('combobox',{name:'Pixel matrix'}).inputValue(),'ribbon');
+    assert.equal(await settings.getByRole('button',{name:'Ribbon',exact:true}).getAttribute('aria-pressed'),'true');
+    assert.equal(await expanded.locator('.tsugi-seek-wave,[data-ui="seek-wave"]').count(),0);
     // Compare each new mode against its real paused and reduced-motion state.
     // The local fixture is actual decoded PCM, not a fabricated spectrum.
-    for(const mode of ['columns','rings','terrain','frequency','waveform','halo']){
+    for(const mode of ['columns','rings','terrain','frequency','ribbon','spectrum-blocks','flow','pulse-field','halo']){
       await settings.getByRole('combobox',{name:'Pixel matrix'}).selectOption(mode);
       await closeSettings(settings);
       const canvas=expanded.locator('canvas[data-ui="tsugi-pixel-matrix"][data-mode="'+mode+'"]');
@@ -158,7 +164,7 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
     await state('.oto-player','still');
     await page.evaluate(()=>window.__motionFixture.meter(.9,'stale-request'));
     assert.equal(await energy('.oto-player'),0);
-    for(const [mode,label] of [['frequency','Level-history bars · no frequency data'],['waveform','Audio level envelope']]){
+    for(const [mode,label] of [['frequency','Level-history bars · no frequency data'],['ribbon','Audio level history'],['spectrum-blocks','Audio level history'],['flow','Audio level history'],['pulse-field','Audio level history']]){
       settings=await openSettings();
       await settings.getByRole('combobox',{name:'Pixel matrix'}).selectOption(mode);
       await closeSettings(settings);
