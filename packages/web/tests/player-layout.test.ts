@@ -20,18 +20,27 @@ const file = {
 };
 
 describe('Tsugi visualizer preferences', () => {
-  it('defaults to the reference without a visualizer and preserves every explicit mode', () => {
-    expect(readMatrixMode()).toBe('off');
+  it('defaults to the approved transport spectrum and preserves every explicit mode', () => {
+    expect(readMatrixMode()).toBe('frequency');
     for (const mode of ['off','minimal','immersive','wave','columns','rings','terrain','frequency','waveform','halo'] as const) {
       saveMatrixMode(mode);
       expect(readMatrixMode()).toBe(mode);
     }
     values.set('tsugi-matrix-mode-v1', JSON.stringify('invalid'));
-    expect(readMatrixMode()).toBe('off');
+    expect(readMatrixMode()).toBe('frequency');
   });
 });
 
 describe('Tsugi Studio player persistence', () => {
+  it('defaults to Offcut and preserves all explicitly chosen native layouts', () => {
+    expect(readPlayerStage()).toEqual({id:'offcut', imported:null, template:null});
+    for (const id of ['default','junction','nocturne','offcut'] as const) {
+      savePlayerStage(id, null);
+      expect(readPlayerStage().id).toBe(id);
+    }
+    values.set('tsugi-desktop-player-stage-v1', JSON.stringify({id:'invalid', imported:null}));
+    expect(readPlayerStage().id).toBe('offcut');
+  });
   it('restores a previously imported Studio player and its selection', () => {
     savePlayerStage('imported', file);
     const restored = readPlayerStage();
@@ -47,7 +56,7 @@ describe('Tsugi Studio player persistence', () => {
   });
   it('rejects invalid saved imports without crashing', () => {
     savePlayerStage('imported', { ...file, layers: [{kind:'script',visible:true}] });
-    expect(readPlayerStage().id).toBe('default');
+    expect(readPlayerStage().id).toBe('offcut');
     expect(readPlayerStage().template).toBeNull();
   });
   it('keeps imported selection independent from the display size setting', () => {
@@ -64,6 +73,6 @@ describe('Tsugi Studio player persistence', () => {
       setItem: () => { throw Error('blocked'); },
     });
     expect(() => savePlayerStage('junction', file)).not.toThrow();
-    expect(readPlayerStage().id).toBe('default');
+    expect(readPlayerStage().id).toBe('offcut');
   });
 });
