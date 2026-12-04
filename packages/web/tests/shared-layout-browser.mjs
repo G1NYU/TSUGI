@@ -375,8 +375,9 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     await music.getByRole('dialog', { name: 'Music sources', exact: true }).getByRole('button', { name: 'Connect YouTube Music', exact: true }).click();
     await music.getByRole('button', { name: 'Discover', exact: true }).click();
     const shelf = music.locator('.tsugi-catalog-lane').filter({ hasText: 'Fixture recommendations' });
-    await shelf.waitFor();
-    await assertUnframedGroups(shelf, 'Music catalogue shelf');
+    await shelf.filter({hasText:'Native fixture track'}).waitFor();
+    await shelf.filter({hasText:'Fixture playlist'}).waitFor();
+    await assertUnframedGroups(shelf, 'Music catalogue shelves', 2);
     await assertBrushHeadingSpacing(page, '.oto-feature h2');
     await page.keyboard.press('Control+k');
     await music.getByRole('textbox', { name: 'Search music', exact: true }).fill('Native fixture track');

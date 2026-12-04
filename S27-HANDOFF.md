@@ -187,3 +187,7 @@ Exact stylesheet blob 2d29ea5f4a951f65e1e7280a89239d977f593746 passed isolated C
 ## M3r.5a — Discover fixture correction (2026-12-03)
 
 [Discover/LISTEN CI 47199866906](https://github.com/G1NYU/TSUGI/actions/runs/47199866906) passed typecheck, lint, Music unit regressions and standalone build, then failed at reader-browser-smoke.mjs:1543 (Playwright strict-mode violation). The expanded fixture intentionally includes a track and playlist; parseYouTubeMusicHome groups item types into separate shelves with the same provider label. Select the track shelf explicitly in the initial typography and both cache-revisit assertions. No production code, provider behavior, CI or release changes. Keep both fixture items and the new spotlight interaction checks. Full cumulative browser rerun required.
+
+## M3r.5b — Shared layout fixture correction (2026-12-04)
+
+[Run 47202568098](https://github.com/G1NYU/TSUGI/actions/runs/47202568098) passed compilation, units and the primary Music browser flow, including metadata collection ownership and CORS/direct audio. The independent shared-layout suite was the sole remaining failure: shared-layout-browser.mjs:378 repeats the old singular shelf assumption. Wait for both typed shelves independently and assert that both remain unframed. No production changes. Full cumulative rerun still required.
