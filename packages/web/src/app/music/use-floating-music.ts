@@ -11,7 +11,7 @@ export function useFloatingMusic(p: MusicPlayerProps, palette: PlayerPalette) {
   const taskbarAvailable = available && !!appBridge()?.musicTaskbar;
   const [open, setOpen] = React.useState(false);
   const duration = finiteRange(p.duration, 864000);
-  const active = !!p.track && p.playbackAllowed === true && !p.error;
+  const active = !!p.track && !p.live && p.playbackAllowed === true && !p.error;
   const snapshot: FloatingSnapshot = {
     epoch: p.playbackEpoch ?? 0, available: active, title: active ? p.track!.title.slice(0, 512) : '',
     artist: active ? (p.track!.artist ?? '').slice(0, 512) : '', artwork: active ? floatingArtwork(p.track!.artworkURL) : null,

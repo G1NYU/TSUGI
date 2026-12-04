@@ -1,3 +1,4 @@
+import { INK_RADIO_SOURCE, INK_STATIONS, inkRecordedTracks, inkStation, inkStationTrack } from '../src/lib/music/ink';
 import { galleryQueueWindow } from '../src/lib/music/gallery';
 import { listenSpectrum, LISTEN_COLUMNS } from '../src/lib/music/listen-signal';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -582,5 +583,28 @@ describe('Gallery Cover Flow',()=>{
     expect(galleryQueueWindow(entries,5).map(entry=>entry.index)).toEqual([3,4]);
     expect(galleryQueueWindow([entries[0]],0)).toEqual([]);
     for(const invalid of [-1,6,NaN,.5])expect(galleryQueueWindow(entries,invalid)).toEqual([]);
+  });
+});
+
+
+describe('INK programme discovery', () => {
+  it('only exposes fixed HTTPS public broadcasts and projects safe station metadata', () => {
+    expect(new Set(INK_STATIONS.map(s=>s.id)).size).toBe(INK_STATIONS.length);
+    for(const station of INK_STATIONS){
+      expect(new URL(station.url).protocol).toBe('https:');
+      expect(inkStation(station.id)).toBe(station);
+      expect(inkStationTrack(station)).toEqual({id:station.id,title:station.name,artist:station.network});
+      expect(musicQueueSnapshot({version:1,queue:[{...inkStationTrack(station),queueSourceId:INK_RADIO_SOURCE}],index:0,position:30},new Set([INK_RADIO_SOURCE])).queue).toEqual([]);
+    }
+    expect(inkStation('https://untrusted.example')).toBeUndefined();
+  });
+  it('preserves provider track identities, removes duplicates and avoids unrelated studio tracks', () => {
+    const session={id:'a',title:'KEXP live performance',artist:'Fixture',duration:900};
+    const dj={id:'b',title:'Boiler Room DJ set',artist:'Fixture',duration:3600};
+    const studio={id:'c',title:'Studio album',artist:'Fixture',duration:180};
+    const short={id:'d',title:'DJ set preview',artist:'Fixture',duration:30};
+    expect(inkRecordedTracks('sessions',[session,session,studio])).toEqual([session]);
+    expect(inkRecordedTracks('sets',[dj,short,studio,dj])).toEqual([dj]);
+    expect(inkRecordedTracks('sets',Array.from({length:20},(_,i)=>({...dj,id:String(i)})))).toHaveLength(16);
   });
 });

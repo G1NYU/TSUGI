@@ -32,6 +32,8 @@ import { publicSoundCloudId } from '@/lib/music/soundcloud';
 import { appBridge, type ShellMessage } from '@/lib/hosts/shell/bridge';
 import { MusicPlayer, type RepeatMode } from './player';
 import { ListeningDesk } from './listening-desk';
+import { InkWorkspace } from './ink-workspace';
+import { INK_RADIO_SOURCE, inkStation, inkStationTrack, type InkStation } from '@/lib/music/ink';
 import { useMotionAllowed } from './player-visuals';
 import { useBrowserAudioMeter } from './use-browser-audio-meter';
 import { MusicArtwork, PlayingArtwork } from './music-artwork';
@@ -52,7 +54,7 @@ import {
   savedTrack, type SavedMusicTrack,
 } from '@/lib/music/library';
 import { TsugiRail } from '@/components/shell/tsugi-rail';
-import { BrushCompass, BrushSearch, BrushMusicLibrary, BrushDownload, BrushHistory, BrushFolder, BrushHeart, BrushRight, BrushRefresh } from '@/components/tsugi-icons';
+import { BrushCompass, BrushSearch, BrushMusicLibrary, BrushDownload, BrushHistory, BrushFolder, BrushHeart, BrushRight, BrushRefresh, BrushGrid } from '@/components/tsugi-icons';
 import { useDesktopArea } from '@/lib/desktop-area';
 import { MusicCollection, MusicDiscover, MusicRecommendations, type PlayCollection } from './browse';
 import { useMusicSuggestions } from './use-music-suggestions';
@@ -118,9 +120,9 @@ export function MusicPage({
   const [selectedCollection, setSelectedCollection] = React.useState<EclipseCatalogItem | null>(null);
   const [collectionMetadata, setCollectionMetadata] = React.useState(false);
   const discoveryPlaybackIntent = React.useRef<number | null>(null);
-  const [tab, setTabState] = React.useState<'discover' | 'listen' | 'search' | 'library'>('discover');
+  const [tab, setTabState] = React.useState<'discover' | 'listen' | 'ink' | 'search' | 'library'>('discover');
   const collectionOpener = React.useRef<HTMLElement | null>(null);
-  const setTab = React.useCallback((next: 'discover' | 'listen' | 'search' | 'library') => {
+  const setTab = React.useCallback((next: 'discover' | 'listen' | 'ink' | 'search' | 'library') => {
     discoveryPlaybackIntent.current = null;
     setCollectionMetadata(false);
     setSelectedCollection(null);
@@ -194,6 +196,7 @@ export function MusicPage({
   const activeCover = history.find(entry => entry.sourceId === playingSourceId && entry.track.id === selectedTrack?.id)?.albumCover;
   const playing = React.useMemo(() => selectedTrack && activeCover
     ? { ...selectedTrack, artworkURL: activeCover, recordingType: isVideoRecording(selectedTrack) ? 'video' as const : selectedTrack.recordingType } : selectedTrack, [selectedTrack, activeCover]);
+  const broadcast = playingSourceId === INK_RADIO_SOURCE ? inkStation(playing?.id) : undefined;
   const [streamUrl, setStreamUrl] = React.useState('');
   const [playError, setPlayError] = React.useState('');
   const [resolving, setResolving] = React.useState(false);
@@ -334,7 +337,7 @@ export function MusicPage({
   function fallbackBrowserAudio(element: HTMLAudioElement): boolean {
     const session = currentBrowserSession(element);
     if (!session || bypassBrowserGraph(session.mode)) return false;
-    const resumeAt = session.resumeAt ?? (Number.isFinite(element.currentTime) ? Math.max(0, element.currentTime) : null);
+    const resumeAt = broadcast ? null : session.resumeAt ?? (Number.isFinite(element.currentTime) ? Math.max(0, element.currentTime) : null);
     // A media element stays owned by its AudioContext even after disconnection.
     // A different React key creates an untouched element for direct playback.
     const mode = isHlsAudioMode(session.mode) ? 'hls-direct' : 'direct';
@@ -533,6 +536,14 @@ export function MusicPage({
 
   const browserMode = browserPlayback?.mode, browserRequest = browserPlayback?.request;
   React.useEffect(() => {
+    if (!broadcast || !resolving) return;
+    const request = playbackRequest.current;
+    const timer = setTimeout(() => {
+      if (request === playbackRequest.current) stopBroadcast(t`The radio station did not respond. Try tuning in again.`);
+    }, 20_000);
+    return () => clearTimeout(timer);
+  }, [broadcast, resolving, browserRequest]);
+  React.useEffect(() => {
     const element = audioRef.current;
     if (!element || !streamUrl || !isHlsAudioMode(browserMode) || !currentBrowserSession(element)) return;
     const stop = mountAddonHls(streamUrl, element, () => {
@@ -612,6 +623,7 @@ export function MusicPage({
 
   React.useEffect(() => {
     if (!playbackAllowed) {
+      if (broadcast) { stopBroadcast(); setExpanded(false); return; }
       // Stop native music before entering the native video environment.
       if (nativeAudio.current || nativeMusicSourceId(playingSourceId)) {
         ++playbackRequest.current;
@@ -777,6 +789,47 @@ export function MusicPage({
       if (searchAbort.current === controller) searchAbort.current = null;
       if (request === generation.current) setSearching(false);
     }
+  }
+
+  /** A broadcast is a session, not a saveable or seekable recording. Reuse
+   * the mounted browser audio engine and its existing CORS/direct fallback. */
+  function stopBroadcast(error = '') {
+    ++playbackRequest.current;
+    clearBrowserAudio();
+    setPosition(0);
+    setDuration(0);
+    setPaused(true);
+    setResolving(false);
+    setPlayError(error);
+  }
+  function playBroadcast(station: InkStation) {
+    if (!playbackAllowedRef.current) return;
+    resumeOnPlay.current = null;
+    const request = ++playbackRequest.current;
+    if (searchAbort.current) { ++generation.current; cancelSearch(); }
+    stopNativeAudio();
+    clearBrowserAudio();
+    releaseFolderURL();
+    setRadioEnd(null);
+    setQueue([]);
+    setQueueIndex(-1);
+    setPlaying(inkStationTrack(station));
+    setPlayingSourceId(INK_RADIO_SOURCE);
+    setSearching(false);
+    setPosition(0);
+    setDuration(0);
+    setPaused(true);
+    setPlayError('');
+    setEqError('');
+    setQuality('');
+    setResolving(true);
+    startBrowserAudio(station.url, request, 'cors');
+  }
+  function chooseBroadcast(id: string) {
+    const station = inkStation(id);
+    if (!station || !playbackAllowedRef.current) return;
+    if (broadcast?.id === id && (resolving || !paused) && !playError) stopBroadcast();
+    else playBroadcast(station);
   }
 
   async function play(track: EclipseTrack, at: number, source: MusicConnection, fromQueue = false, resumeAt = 0,
@@ -1089,7 +1142,7 @@ export function MusicPage({
     onQueue: (source:MusicConnection,tracks:EclipseTrack[],mode:QueueMode)=>queueMusic(source.id,tracks,mode),
   };
   function togglePlayingFavorite() {
-    if (playing && playingSourceId && playingSourceId !== LOCAL_SOURCE) toggleTrackInLibrary(playingSourceId, playing);
+    if (playing && playingSourceId && playingSourceId !== LOCAL_SOURCE && !broadcast) toggleTrackInLibrary(playingSourceId, playing);
   }
 
   async function playSavedTrack(entry: SavedMusicTrack) {
@@ -1138,6 +1191,7 @@ export function MusicPage({
   }
 
   function seek(seconds: number) {
+    if (broadcast) return;
     if (resumeOnPlay.current !== null && Number.isFinite(seconds)) {
       const at = Math.max(0, Math.min(seconds, duration || 86400));
       resumeOnPlay.current = at;
@@ -1156,7 +1210,13 @@ export function MusicPage({
   }
 
   function toggle() {
-    if (!playbackAllowedRef.current || resolving) return;
+    if (!playbackAllowedRef.current) return;
+    if (broadcast) {
+      if (resolving || (!paused && !playError)) stopBroadcast();
+      else playBroadcast(broadcast);
+      return;
+    }
+    if (resolving) return;
     setRadioEnd(null);
     if (resumeOnPlay.current !== null && playing && queueIndex >= 0) { playQueueAt(queueIndex); return; }
     if (nativeAudio.current) {
@@ -1190,8 +1250,8 @@ export function MusicPage({
   // Report metadata only; the playback queue and URLs remain in this mounted player.
   React.useEffect(() => {
     onResumeRows?.(musicResumeRows(recent, connections.map(source => source.id),
-      playing && !resolving && !playError ? {sourceId:playingSourceId, track:playing} : undefined));
-  }, [recent, connections, playing, playingSourceId, resolving, playError, onResumeRows]);
+      playing && !broadcast && !resolving && !playError ? {sourceId:playingSourceId, track:playing} : undefined));
+  }, [recent, connections, playing, playingSourceId, broadcast, resolving, playError, onResumeRows]);
 
   const handledResume = React.useRef<unknown>(null);
   React.useEffect(() => {
@@ -1218,6 +1278,7 @@ export function MusicPage({
   }, [visible, playbackAllowed, desktopArea?.resumeTarget]);
 
   function next(auto = false) {
+    if (broadcast) return;
     const source = connections.find((item) => item.id === playingSourceId);
     if (!queue.length) return;
     if (auto && repeat === 'one' && playing) {
@@ -1273,6 +1334,7 @@ export function MusicPage({
   },[radioEnd,suggestions,autoMix,playingSource,playing,resolving,queue,queueIndex,shuffle,repeat,eclipsePlaying]);
 
   function previous() {
+    if (broadcast) return;
     if (position > 3) return seek(0);
     if(queueIndex<0||!queue.length)return;
     const at = queueIndex > 0 ? queueIndex - 1 : repeat === 'all' ? queue.length - 1 : 0;
@@ -1462,6 +1524,7 @@ export function MusicPage({
           <button type="button" aria-current={tab === 'discover' ? 'page' : undefined}
             title={t`Discover`} onClick={() => setTab('discover')}><BrushCompass /><Trans>Discover</Trans></button>
           <button type="button" aria-current={tab === 'listen' ? 'page' : undefined} title={t`Listen`} onClick={() => setTab('listen')}><BiDisc /><Trans>Listen</Trans></button>
+          <button type="button" aria-current={tab === 'ink' ? 'page' : undefined} title={t`INK`} onClick={() => setTab('ink')}><BrushGrid aria-hidden /><Trans>INK</Trans></button>
           <button type="button" aria-current={tab === 'library' && libraryView === 'overview' ? 'page' : undefined}
             title={t`Library`} onClick={() => { setLibraryView('overview'); setTab('library'); }}><BrushMusicLibrary /><Trans>Library</Trans></button>
           <div className="oto-rail-collection-links" hidden={!!selectedCollection}>
@@ -1494,9 +1557,9 @@ export function MusicPage({
     <>
     {reading && playing && <div className="tsugi-reading-music" data-ui="reading-music-controls">
       <div className="tsugi-reading-track"><strong className="truncate" title={playing.title}>{playing.title}</strong>{playing.artist && <small className="truncate">{playing.artist}</small>}</div>
-      <button type="button" disabled={resolving} onClick={previous} aria-label={t({ id: "Previous track", message: "Previous track" })} className="tsugi-transport-button" data-transport-action="previous"><TransportGlyph action="previous" /></button>
+      <button type="button" disabled={resolving || !!broadcast} onClick={previous} aria-label={t({ id: "Previous track", message: "Previous track" })} className="tsugi-transport-button" data-transport-action="previous"><TransportGlyph action="previous" /></button>
       <button type="button" disabled={resolving} onClick={toggle} aria-label={paused ? t({ id: "Play", message: "Play" }) : t({ id: "Pause", message: "Pause" })} className="tsugi-transport-button" data-transport-action="toggle"><TransportGlyph action="toggle" paused={paused} /></button>
-      <button type="button" disabled={resolving} onClick={() => next()} aria-label={t({ id: "Next track", message: "Next track" })} className="tsugi-transport-button" data-transport-action="next"><TransportGlyph action="next" /></button>
+      <button type="button" disabled={resolving || !!broadcast} onClick={() => next()} aria-label={t({ id: "Next track", message: "Next track" })} className="tsugi-transport-button" data-transport-action="next"><TransportGlyph action="next" /></button>
     </div>}
     <main ref={musicRoot} data-page="music" data-music-view={tab} data-music-artwork-accent={!expanded && !!artworkAppearance.accent || undefined} style={{ display: visible ? 'block' : 'none', ...artworkAccentVariables(expanded ? null : artworkAppearance.accent) }}
       className="tsugi-music-root tsugi-oto min-h-screen px-6 pb-36 pt-14 sm:px-[3vw]">
@@ -1509,14 +1572,14 @@ export function MusicPage({
           <nav aria-label={t`Music location`} className="oto-breadcrumb">
             <button type="button" onClick={() => setTab('discover')}><Trans>Your space</Trans></button>
             <BrushRight aria-hidden />
-            <span>{tab === 'discover' ? t`Discover` : tab === 'listen' ? t`Listen` : tab === 'search' ? t`Search` : t`Library`}</span>
+            <span>{tab === 'discover' ? t`Discover` : tab === 'listen' ? t`Listen` : tab === 'ink' ? t`INK` : tab === 'search' ? t`Search` : t`Library`}</span>
           </nav>
           <button type="button" className="oto-search-shortcut" aria-label={t`Search music`} onClick={() => setTab('search')}>
             <BiSearch aria-hidden /><span><Trans>Search music</Trans></span>
           </button>
         </header>
         {tab !== 'library' && <div className="tsugi-music-section-header">
-          <h1 id="music-workspace-heading">{tab === 'search' ? <Trans>Search music</Trans> : tab === 'listen' ? <Trans>Listen</Trans> : <Trans>Discover</Trans>}</h1>
+          <h1 id="music-workspace-heading">{tab === 'search' ? <Trans>Search music</Trans> : tab === 'listen' ? <Trans>Listen</Trans> : tab === 'ink' ? <Trans>INK</Trans> : <Trans>Discover</Trans>}</h1>
         </div>}
 
         {tab === 'discover' && <MusicDiscover source={activeSource} onPlay={playCollection} saving={collectionSaving} onOpenCollection={openCollection}
@@ -1532,7 +1595,12 @@ export function MusicPage({
           onConfigure={() => setSettingsOpen(true)} onLibrary={() => setTab('library')} onSearch={() => setTab('search')}
           recommendations={suggestionSource&&suggestionSeed&&suggestions&&<MusicRecommendations source={suggestionSource} seed={suggestionSeed} state={suggestions} automix={automixControl} onPlay={playCollection} onQueue={queueMusic}/>}/>}
 
-        {tab === 'listen' && <ListeningDesk track={playing} sourceName={playingSourceId===LOCAL_SOURCE?t`Local audio`:playingSource?.manifest.name??''}
+        {tab === 'ink' && <InkWorkspace source={activeSource} active={visible && playbackAllowed && !expanded && !settingsOpen}
+          stationId={broadcast?.id} paused={paused} loading={resolving} error={broadcast ? playError : ''}
+          onRadio={chooseBroadcast} onConfigure={()=>setSettingsOpen(true)}
+          onPlay={(source, track) => { if (playbackAllowedRef.current) playCollection(source, [track], 0); }} />}
+
+        {tab === 'listen' && <ListeningDesk track={playing} sourceName={broadcast?t`Live radio`:playingSourceId===LOCAL_SOURCE?t`Local audio`:playingSource?.manifest.name??''}
           identity={JSON.stringify([playingSourceId,playing?.id,playbackRequest.current,browserPlayback?.request,browserPlayback?.mode])}
           active={listenVisible} motion={listenMotion} paused={paused} loading={resolving} error={playError}
           analyser={eqGraph.current?.element===audioRef.current?matrixAnalyser:null}
@@ -1761,11 +1829,12 @@ export function MusicPage({
         visible: visible && playbackAllowed,
         playbackAllowed, playbackEpoch: playbackRequest.current,
         track: playing,
+        live: !!broadcast,
         sourceId: playingSourceId,
-        sourceName: playingSourceId === LOCAL_SOURCE ? t`Local audio` :
+        sourceName: broadcast ? t`Live radio` : playingSourceId === LOCAL_SOURCE ? t`Local audio` :
           connections.find((item) => item.id === playingSourceId)?.manifest.name ?? '',
         queue, queueSourceName:id=>id===LOCAL_SOURCE?t`Local audio`:connections.find(source=>source.id===id)?.manifest.name??t`Disconnected source`, index: queueIndex, paused, loading: resolving, error: playError,
-        position, duration, mediaDuration, volume, quality, expanded, shuffle, repeat,
+        position, duration, mediaDuration, volume, quality, expanded, shuffle: !broadcast && shuffle, repeat: broadcast ? 'off' : repeat,
         audioProfile, eqEnabled, eqAvailable: (playingSourceId === LOCAL_SOURCE && browserPlayback?.mode !== 'direct') || (nativeMusicSourceId(playingSourceId) && appBridge()?.platform === 'windows' && !!appBridge()?.nativeMusicAudio), eqError,
         analyser: eqGraph.current?.element === audioRef.current ? matrixAnalyser : null,
         visualizerUnavailable: browserFallback && !browserMeterSupported,
@@ -1775,14 +1844,14 @@ export function MusicPage({
         onMatrixActive: setPlayerMatrixWanted,
         isFavorite: !!playing && !!playlists.find(list => list.id === SAVED_PLAYLIST_ID)
           ?.tracks.some(track => track.id === playing.id && track.sourceId === playingSourceId),
-        canFavorite: playingSourceId !== LOCAL_SOURCE,
+        canFavorite: playingSourceId !== LOCAL_SOURCE && !broadcast,
         canDownload: playingSourceId === YOUTUBE_MUSIC_ID && appBridge()?.platform === 'windows',
         onFavorite: togglePlayingFavorite,
         onAudioProfile: setAudioProfile, onEqEnabled: setEqEnabled,
         onExpanded: setExpanded, onToggle: toggle, onNext: next,
         onPrevious: previous, onSeek: seek, onVolume: changeVolume,
-        crossfadeSeconds, crossfadeAvailable, onCrossfadeSeconds: changeCrossfade,
-        onShuffle: value => { revokeCrossfade(); setShuffle(value); }, onRepeat: value => { revokeCrossfade(); setRepeat(value); }, automix:automixControl,
+        crossfadeSeconds, crossfadeAvailable: !broadcast && crossfadeAvailable, onCrossfadeSeconds: changeCrossfade,
+        onShuffle: value => { if (!broadcast) { revokeCrossfade(); setShuffle(value); } }, onRepeat: value => { if (!broadcast) { revokeCrossfade(); setRepeat(value); } }, automix:automixControl,
         recommendations: eclipsePlaying&&suggestionSource&&suggestionSeed&&suggestions ? <MusicRecommendations compact source={suggestionSource} seed={suggestionSeed} state={suggestions} onPlay={playCollection} onQueue={queueMusic}/> : undefined,
         onMoveQueue: (at,direction) => { if (!resolving) { revokeCrossfade(); setQueue(items => moveUpcoming(items,queueIndex,at,direction)); } },
         onRemoveQueue: at => { if (!resolving) { revokeCrossfade(); setQueue(items => removeUpcoming(items,queueIndex,at)); } },
@@ -1800,15 +1869,15 @@ export function MusicPage({
             const session = currentBrowserSession(audio);
             if (!session) return;
             audio.volume = volumeRef.current;
-            if (Number.isFinite(audio.duration) && audio.duration > 0) {
+            if (!broadcast && Number.isFinite(audio.duration) && audio.duration > 0) {
               setDuration(audio.duration);
               setMediaDuration(previous => stableMediaDuration(previous, audio.duration));
             }
-            restoreBrowserPosition(audio, session);
+            if (!broadcast) restoreBrowserPosition(audio, session);
           }}
           onDurationChange={(event) => {
             const audio = event.currentTarget;
-            if (currentBrowserSession(audio) && Number.isFinite(audio.duration) && audio.duration > 0) {
+            if (!broadcast && currentBrowserSession(audio) && Number.isFinite(audio.duration) && audio.duration > 0) {
               setDuration(audio.duration);
               setMediaDuration(previous => stableMediaDuration(previous, audio.duration));
             }
@@ -1817,7 +1886,7 @@ export function MusicPage({
             const audio = event.currentTarget;
             const session = currentBrowserSession(audio);
             if (!session) return;
-            restoreBrowserPosition(audio, session);
+            if (!broadcast) restoreBrowserPosition(audio, session);
             if (isHlsAudioMode(session.mode)) setResolving(false);
             setBrowserPlayback(previous => previous?.request === session.request && previous.mode === session.mode && !previous.ready
               ? { ...previous, ready: true } : previous);
@@ -1825,7 +1894,7 @@ export function MusicPage({
           }}
           onTimeUpdate={(event) => {
             const session = currentBrowserSession(event.currentTarget);
-            if (session && session.resumeAt === null) setPosition(event.currentTarget.currentTime);
+            if (!broadcast && session && session.resumeAt === null) setPosition(event.currentTarget.currentTime);
           }}
           onPlay={(event) => {
             const audio = event.currentTarget;
@@ -1835,17 +1904,23 @@ export function MusicPage({
             setPaused(false);
             if (eqGraph.current?.element === audio) resumeBrowserGraph(eqGraph.current);
           }}
+          onPlaying={(event) => {
+            if (broadcast && currentBrowserSession(event.currentTarget)) setResolving(false);
+          }}
           onPause={(event) => {
             if (currentBrowserSession(event.currentTarget)) setPaused(true);
           }}
           onEnded={(event) => {
-            if (currentBrowserSession(event.currentTarget)) next(true);
+            if (!currentBrowserSession(event.currentTarget)) return;
+            if (broadcast) stopBroadcast(t`The broadcast ended. Tune in again to reconnect.`);
+            else next(true);
           }}
           onError={(event) => {
             const audio = event.currentTarget;
             const session = currentBrowserSession(audio);
             if (!session) return;
             if (session.mode === 'cors' && fallbackBrowserAudio(audio)) return;
+            if (broadcast) { stopBroadcast(t`The radio station is unavailable or uses an unsupported format.`); return; }
             if (isHlsAudioMode(session.mode)) {
               stopBrowserHls();
               setResolving(false);

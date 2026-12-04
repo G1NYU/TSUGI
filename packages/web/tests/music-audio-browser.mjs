@@ -108,11 +108,20 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
         if (url.pathname === '/manifest.json') return route.fulfill({ headers, json: { id: 'tsugi.audio-fixture', name: 'Tsugi audio fixture', version: '1', resources: ['search', 'stream'] } });
         if (url.pathname === '/search') {
           const query = url.searchParams.get('q');
+          if (query === 'KEXP live performance') return route.fulfill({headers,json:{tracks:[
+            {...tracks[0],title:'KEXP fixture live performance',duration:900}, {...tracks[1],title:'Unrelated studio recording'}
+          ]}});
+          if (query === 'Boiler Room DJ set') return route.fulfill({headers,json:{tracks:[
+            {...tracks[0],title:'Boiler Room fixture DJ set',duration:3600}
+          ]}});
           return route.fulfill({ headers, json: { tracks: query === 'Another artist New radio fixture' || query === 'Another artist' ? [relatedTrack] : tracks } });
         }
         if (url.pathname === '/stream/related') return route.fulfill({ headers, json: { url: mediaOrigin + '/cors.wav', format: 'WAV' } });
         if (url.pathname === '/stream/cors' || url.pathname === '/stream/opaque') return route.fulfill({ headers, json: { url: mediaOrigin + '/' + url.pathname.split('/').at(-1) + '.wav', format: 'WAV' } });
         return route.fulfill({ status: 404, headers });
+      }
+      if (url.href === 'https://kexp.streamguys1.com/kexp160.aac') {
+        return route.fulfill({status:302,headers:{'access-control-allow-origin':'*','cache-control':'no-store',location:mediaLoopback+'/cors.wav'}});
       }
       if (url.origin === mediaOrigin) {
         return route.fulfill({ status: 302, headers: { 'access-control-allow-origin': '*', 'cache-control': 'no-store', location: mediaLoopback + url.pathname } });
@@ -122,6 +131,12 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
     const music = page.locator('[data-page="music"]');
     await music.waitFor({ state: 'visible' });
+    const inkNav=music.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'INK',exact:true});
+    const ink=music.locator('[data-ui="music-ink"]');
+    await inkNav.click();
+    await ink.getByRole('button',{name:'Connect a music source',exact:true}).waitFor();
+    assert.ok(await ink.getByRole('button',{name:'Listen to KEXP',exact:true}).isEnabled(),'broadcast does not require an addon');
+    await music.getByRole('button',{name:'Discover',exact:true}).click();
     await music.getByRole('button', { name: 'Music sources', exact: true }).click();
     const sourceSettings = music.getByRole('dialog', { name: 'Music sources', exact: true });
     await sourceSettings.getByRole('textbox', { name: 'Eclipse addon manifest URL' }).fill(addonOrigin + '/manifest.json');
@@ -661,6 +676,49 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     assert.deepEqual(await discoveryQueue.locator('.tsugi-queue-track strong').allTextContents(), ['CORS audio fixture','Direct audio fixture','Direct audio fixture']);
     await discoveryQueue.locator('summary').click();
     console.log('PASS: metadata collection playback preserves browsing, matches album tracks in order, skips missing tracks, saves addon-owned snapshots and queues matched recordings.');
+    // INK uses the selected provider for recordings and the same audio element
+    // for public broadcasts. The station URL is intercepted, never contacted.
+    await inkNav.click();
+    await ink.getByRole('button',{name:/KEXP fixture live performance/}).waitFor();
+    await ink.getByRole('button',{name:/Boiler Room fixture DJ set/}).waitFor();
+    assert.equal(await ink.getByText('Unrelated studio recording',{exact:true}).count(),0);
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-ink-recordings.png'),animations:'disabled'});
+    const inkViewport=page.viewportSize();
+    await page.setViewportSize({width:440,height:900});
+    assert.ok(await ink.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'INK shelves are internally scrollable');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-ink-narrow.png'),animations:'disabled'});
+    if(inkViewport)await page.setViewportSize(inkViewport);
+    const beforeRadio=await audio.getAttribute('data-audio-request');
+    await ink.getByRole('button',{name:'Listen to KEXP',exact:true}).click();
+    await ink.getByText('Playing broadcast',{exact:true}).waitFor();
+    await page.waitForFunction(previous=>{
+      const media=document.querySelector('[data-ui="tsugi-audio-engine"]');
+      return media&&media.dataset.audioRequest!==previous&&!media.paused&&media.currentTime>.1;
+    },beforeRadio);
+    const radioRequest=await audio.getAttribute('data-audio-request');
+    assert.equal(await audio.count(),1,'one mounted music engine');
+    await expand();
+    await expanded.locator('[data-ui="ink-broadcast-player"]').waitFor();
+    assert.equal(await expanded.getByRole('slider',{name:'Seek position',exact:true}).count(),0);
+    assert.ok(await expanded.getByRole('button',{name:'Previous track',exact:true}).isDisabled());
+    assert.ok(await expanded.getByRole('button',{name:'Next track',exact:true}).isDisabled());
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-ink-broadcast.png'),animations:'disabled'});
+    await expanded.getByRole('button',{name:'Stop broadcast',exact:true}).click();
+    await audio.waitFor({state:'detached'});
+    await expanded.getByRole('button',{name:'Tune in',exact:true}).click();
+    await page.waitForFunction(previous=>{
+      const media=document.querySelector('[data-ui="tsugi-audio-engine"]');
+      return media&&media.dataset.audioRequest!==previous&&!media.paused&&media.currentTime>.1;
+    },radioRequest);
+    await minimise();
+    await ink.getByRole('button',{name:/KEXP fixture live performance/}).click();
+    await page.waitForFunction(()=>{
+      const media=document.querySelector('[data-ui="tsugi-audio-engine"]');
+      return media&&!media.paused&&media.currentTime>.1&&document.querySelector('.tsugi-mini-title')?.textContent==='KEXP fixture live performance';
+    });
+    assert.equal(await music.locator('[data-ui="live-broadcast-timeline"]').count(),0,'ordinary recording transport returns');
+    assert.equal(await audio.count(),1);
+    console.log('PASS: INK source-owned recorded sessions, public broadcast replacement, real fixture audio, no seek on live streams, stop/reconnect, return to ordinary music and compact containment.');
     assert.deepEqual(errors, []);
     console.log('PASS: real Eclipse CORS audio drives PCM waveform; same-URL replay, pause/seek, one direct fallback, rejected graph resume and Read continuity preserve playback.');
   } catch (error) {

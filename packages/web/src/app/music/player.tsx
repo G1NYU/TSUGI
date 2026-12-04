@@ -39,6 +39,8 @@ export type RepeatMode = 'off' | 'all' | 'one';
 
 export type MusicPlayerProps = {
   track: EclipseTrack | null;
+  /** Live radio has no recording duration, seek or track-repeat controls. */
+  live?: boolean;
   sourceId?: string;
   sourceName: string;
   queue: QueueEntry<EclipseTrack>[];
@@ -114,25 +116,25 @@ function Artwork({ track, large = false, fade = false }: { track: EclipseTrack; 
       </span>;
 }
 
-export function Transport({ p, palette, large = false }: { p: Pick<MusicPlayerProps, 'shuffle' | 'onShuffle' | 'onPrevious' | 'onToggle' | 'paused' | 'loading' | 'onNext' | 'repeat' | 'onRepeat'>; palette: PlayerPalette; large?: boolean }) {
+export function Transport({ p, palette, large = false }: { p: Pick<MusicPlayerProps, 'live' | 'shuffle' | 'onShuffle' | 'onPrevious' | 'onToggle' | 'paused' | 'loading' | 'onNext' | 'repeat' | 'onRepeat'>; palette: PlayerPalette; large?: boolean }) {
   const transportButton = `${buttonClass} tsugi-transport-button`;
   return (
     <div className={`oto-transport flex items-center justify-center ${large ? 'gap-3' : 'gap-1'}`}
       style={{'--transport-ink':palette.foreground,'--transport-muted':palette.muted,'--transport-accent':palette.accent} as React.CSSProperties}>
-      <button type="button" onClick={() => p.onShuffle(!p.shuffle)} aria-label={t`Shuffle`}
+      <button type="button" disabled={p.live} onClick={() => p.onShuffle(!p.shuffle)} aria-label={t`Shuffle`}
         aria-pressed={p.shuffle} data-transport-action="shuffle" className={transportButton}>
         <TransportGlyph action="shuffle" className={large ? 'text-2xl' : 'text-xl'} />
       </button>
-      <button type="button" onClick={p.onPrevious} aria-label={t`Previous track`}
+      <button type="button" disabled={p.live} onClick={p.onPrevious} aria-label={t`Previous track`}
         data-transport-action="previous" className={transportButton}><TransportGlyph action="previous" className={large ? 'text-2xl' : 'text-xl'} /></button>
-      <button type="button" disabled={p.loading} onClick={p.onToggle}
-        aria-label={p.paused ? t`Play` : t`Pause`} data-transport-action="toggle"
+      <button type="button" disabled={p.loading && !p.live} onClick={p.onToggle}
+        aria-label={p.live ? (p.paused && !p.loading ? t`Tune in` : t`Stop broadcast`) : p.paused ? t`Play` : t`Pause`} data-transport-action="toggle"
         className={`tsugi-transport-button tsugi-play-toggle inline-flex ${large ? 'size-[66px]' : 'size-11'} items-center justify-center disabled:opacity-50`}>
-        <TransportGlyph action="toggle" paused={p.paused} className={large ? 'text-4xl' : 'text-3xl'} />
+        <TransportGlyph action="toggle" paused={p.paused && !(p.live && p.loading)} className={large ? 'text-4xl' : 'text-3xl'} />
       </button>
-      <button type="button" onClick={() => p.onNext()} aria-label={t`Next track`}
+      <button type="button" disabled={p.live} onClick={() => p.onNext()} aria-label={t`Next track`}
         data-transport-action="next" className={transportButton}><TransportGlyph action="next" className={large ? 'text-2xl' : 'text-xl'} /></button>
-      <button type="button" onClick={() => p.onRepeat(p.repeat === 'off' ? 'all' : p.repeat === 'all' ? 'one' : 'off')}
+      <button type="button" disabled={p.live} onClick={() => p.onRepeat(p.repeat === 'off' ? 'all' : p.repeat === 'all' ? 'one' : 'off')}
         aria-pressed={p.repeat !== 'off'} aria-label={t`Repeat`} data-transport-action="repeat"
         aria-description={p.repeat === 'one' ? t`Repeat one` : p.repeat === 'all' ? t`Repeat all` : t`Repeat off`}
         className={transportButton}>
@@ -142,8 +144,12 @@ export function Transport({ p, palette, large = false }: { p: Pick<MusicPlayerPr
   );
 }
 
-export function Timeline({ p, palette, showDuration = false }: { p: Pick<MusicPlayerProps, 'position' | 'duration' | 'paused' | 'onSeek'>; palette: PlayerPalette; showDuration?: boolean }) {
+export function Timeline({ p, palette, showDuration = false }: { p: Pick<MusicPlayerProps, 'position' | 'duration' | 'paused' | 'onSeek'> & Partial<Pick<MusicPlayerProps, 'live' | 'loading' | 'error'>>; palette: PlayerPalette; showDuration?: boolean }) {
   const {prefs} = useVisuals();
+  if (p.live) return <div className="oto-live-timeline" data-ui="live-broadcast-timeline" style={{color:palette.muted}}>
+    {!p.loading && !p.paused && !p.error && <i aria-hidden="true" />}
+    {p.error ? <Trans>Broadcast unavailable</Trans> : p.loading ? <Trans>Tuning in…</Trans> : p.paused ? <Trans>Broadcast stopped</Trans> : <Trans>Live broadcast</Trans>}
+  </div>;
   return (
     <div className="oto-timeline flex w-full items-center gap-3 text-xs tabular-nums"
       style={{color:palette.muted}}>
@@ -187,7 +193,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
     storage.get<boolean>('tsugi-player-header-visible-v1') !== false
   );
   const [matrixMode, setMatrixMode] = React.useState<MatrixMode>(readMatrixMode);
-  const template = stageId === 'imported' ? importedTemplate : null;
+  const template = !p.live && stageId === 'imported' ? importedTemplate : null;
   const visualSettings = usePlayerVisualSettings();
   const motionAllowed = useMotionAllowed();
   const motionRoot = React.useRef<HTMLElement>(null);
@@ -196,7 +202,8 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
   const dockNow = dockVisible && dockMode === 'now';
   const dockViewport = usePanelViewport<HTMLDivElement>(dockVisible ? dockMode : null, !dockNow);
   const [lyricSession] = React.useState(createTrackLyricsSession);
-  const dockLyrics = useTrackLyrics(p.track, p.sourceId ?? p.sourceName, p.mediaDuration, dockVisible && dockMode !== 'queue', lyricSession);
+  const dockLyrics = useTrackLyrics(p.live ? null : p.track, p.sourceId ?? p.sourceName, p.mediaDuration, !p.live && dockVisible && dockMode !== 'queue', lyricSession);
+  React.useEffect(() => { if (p.live && dockMode === 'lyrics') setDockMode('now'); }, [p.live, dockMode]);
   const presentation = !visible ? 'hidden' : p.expanded ? 'expanded:' + stageId : dockNow ? 'dock' : 'mini';
   const trackIdentity = JSON.stringify([p.sourceId, p.track?.id, p.track?.artworkURL]);
   const capturePresentation = usePresentationMotion(motionRoot, presentation, trackIdentity, motionAllowed);
@@ -230,11 +237,11 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
       (dockTrigger.current ?? toolbarDockTrigger.current);
     target?.focus({ preventScroll: true });
   }, [dockVisible, dockNow]);
-  const nativeLayout = !p.expanded || stageId !== 'imported';
+  const nativeLayout = p.live || !p.expanded || stageId !== 'imported';
   const activeArtworkAccent = nativeLayout ? artworkAccent : null;
   const palette = activeArtworkAccent ? { ...basePalette, ...activeArtworkAccent } : basePalette;
   const floating = useFloatingMusic(p, palette);
-  const matrixActive = visible && p.expanded && stageId !== 'imported' && matrixMode !== 'off';
+  const matrixActive = visible && !p.live && p.expanded && stageId !== 'imported' && matrixMode !== 'off';
   const mascotVisible = visualSettings.prefs.mascot === 'builtin' ||
     (visualSettings.prefs.mascot === 'custom' && !!visualSettings.urls);
   const motionActive = visible && nativeLayout && motionAllowed && !p.paused && !p.loading && !p.error &&
@@ -345,6 +352,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
       const action = playerShortcut(event, ownsKeys, ownsSpace);
       const current = latestPlayer.current;
       if (!action || current.loading || current.visible === false || !current.expanded || !current.track) return;
+      if (current.live && action !== 'toggle' && action !== 'volume-up' && action !== 'volume-down') return;
       if ((action === 'seek-back' || action === 'seek-forward') && (!Number.isFinite(current.duration) || current.duration <= 0)) return;
       event.preventDefault();
       switch (action) {
@@ -371,10 +379,10 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
       </div>
       <nav className="oto-workspace-shortcuts tsugi-workspace-shortcuts" aria-label={t`Music player shortcuts`}>
         <button ref={toolbarDockTrigger} type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" title={t`Toggle listening panel`} aria-label={t`Toggle listening panel`} aria-expanded={dockVisible} disabled={!p.track} onClick={() => changeDock(dockVisible ? 'closed' : 'now')}><TsugiIcon name="panel" /></button>
-        <button type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" title={t`Show lyrics`} aria-label={t`Show lyrics`} aria-pressed={dockVisible && dockMode === 'lyrics'} disabled={!p.track} onClick={() => changeDock(dockVisible && dockMode === 'lyrics' ? 'closed' : 'lyrics')}><BrushLyrics aria-hidden /></button>
+        <button type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" title={t`Show lyrics`} aria-label={t`Show lyrics`} aria-pressed={dockVisible && dockMode === 'lyrics'} disabled={!p.track || p.live} onClick={() => changeDock(dockVisible && dockMode === 'lyrics' ? 'closed' : 'lyrics')}><BrushLyrics aria-hidden /></button>
         <button type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" title={t`Show queue`} aria-label={t`Show queue`} aria-pressed={dockVisible && dockMode === 'queue'} disabled={!p.track} onClick={() => changeDock(dockVisible && dockMode === 'queue' ? 'closed' : 'queue')}><TsugiIcon name="queue" /></button>
         <button type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" title={t`Expand player`} aria-label={t`Expand full player`} disabled={!p.track} data-player-expand-origin="toolbar" onClick={() => changeExpanded(true, 'toolbar')}><TsugiIcon name="up" /></button>
-        {floating.available && <button type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" title={t`Floating player`} aria-label={t`Floating player`} aria-pressed={floating.open} disabled={!p.track && !floating.open} onClick={floating.toggle}><TsugiIcon name="floating" /></button>}
+        {floating.available && !p.live && <button type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" title={t`Floating player`} aria-label={t`Floating player`} aria-pressed={floating.open} disabled={!p.track && !floating.open} onClick={floating.toggle}><TsugiIcon name="floating" /></button>}
         <button ref={toolbarSettingsTrigger} type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" title={t`Player settings`} aria-label={t`Open player settings`} aria-haspopup="dialog" aria-expanded={settingsOpen} onClick={() => setSettingsOpen(true)}><BrushSettings aria-hidden /></button>
       </nav>
     </header>
@@ -473,7 +481,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
         <header className="tsugi-dock-header">
           <nav aria-label={t`Listening views`}>
             <button type="button" aria-pressed={dockMode === 'now'} onClick={() => changeDock('now')}><Trans>Now playing</Trans></button>
-            <button type="button" aria-pressed={dockMode === 'lyrics'} onClick={() => changeDock('lyrics')}><Trans>Lyrics</Trans></button>
+            <button type="button" disabled={p.live} aria-pressed={dockMode === 'lyrics'} onClick={() => changeDock('lyrics')}><Trans>Lyrics</Trans></button>
             <button type="button" aria-pressed={dockMode === 'queue'} onClick={() => changeDock('queue')}><Trans>Queue</Trans></button>
           </nav>
           <button type="button" className={buttonClass} aria-label={t`Close listening panel`} onClick={() => changeDock('closed')}><BrushClose aria-hidden /></button>
@@ -490,7 +498,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
             <p className="tsugi-dock-source">{[track.album,p.sourceName,p.quality].filter(Boolean).join(' · ')}</p>
             {(p.loading || p.error) && <p role={p.error ? 'alert' : 'status'} className="text-sm text-amber-200">{p.error || <Trans>Resolving audio…</Trans>}</p>}
           </>}
-          {dockMode === 'queue' ? <PlaybackQueue p={p} grouped compact /> : <section className="tsugi-dock-lyrics" aria-label={t`Track lyrics`}>
+          {dockMode === 'queue' ? <PlaybackQueue p={p} grouped compact /> : !p.live && <section className="tsugi-dock-lyrics" aria-label={t`Track lyrics`}>
             {dockMode === 'lyrics' && <div className="tsugi-dock-lyric-track"><Artwork track={track} /><div className="min-w-0"><h2>{track.title}</h2><p>{track.artist}</p></div></div>}
             <LyricsPanel state={dockLyrics} position={p.position} duration={p.duration} onSeek={p.onSeek} />
           </section>}
@@ -504,11 +512,11 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
       </aside>}
       {p.expanded && (
         <section ref={motionRoot} role="dialog" aria-modal="true" aria-label={t`Now playing`} tabIndex={-1}
-          data-stage={stageId} data-music-artwork-accent={!!activeArtworkAccent || undefined} className="tsugi-player-dialog oto-player fixed inset-0 z-50 overflow-y-auto"
+          data-stage={p.live ? 'broadcast' : stageId} data-music-artwork-accent={!!activeArtworkAccent || undefined} className="tsugi-player-dialog oto-player fixed inset-0 z-50 overflow-y-auto"
           style={{backgroundColor:palette.canvas,...artworkAccentVariables(activeArtworkAccent)}}>
-          {stageId === 'imported' && <div aria-hidden className="tsugi-player-ambient" />}
+          {!p.live && stageId === 'imported' && <div aria-hidden className="tsugi-player-ambient" />}
           <div className="tsugi-player-shell flex min-h-dvh w-full flex-col px-[3vw] pb-10 pt-14">
-            {stageId !== 'imported' ? <header className="tsugi-player-hud oto-reference-hud relative z-40">
+            {p.live || stageId !== 'imported' ? <header className="tsugi-player-hud oto-reference-hud relative z-40">
               <div className="oto-reference-hud-left">
                 <button type="button" className={buttonClass} aria-label={t`Minimise player`} onClick={() => changeExpanded(false)}><FiChevronDown aria-hidden className="text-xl" /></button>
                 {showHeader && <span className="oto-player-context"><Trans>Now playing</Trans></span>}
@@ -539,7 +547,13 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
               </button></div>
             </header>}
             {!settingsOpen && importError && <p role="alert" className="mt-4 text-sm text-amber-200">{importError}</p>}
-            {template ? (
+            {p.live ? <section className="oto-ink-broadcast-stage" data-ui="ink-broadcast-player" aria-label={t`Radio broadcast`}>
+              <Timeline p={p} palette={palette} />
+              <h1>{track.title}</h1><p>{track.artist}</p>
+              <Transport p={p} palette={palette} large />
+              <VolumeControl compact value={p.volume} onChange={p.onVolume} />
+              {p.error && <p role="alert">{p.error}</p>}
+            </section> : template ? (
               <div className="flex min-h-0 flex-1 flex-col items-center justify-center py-4">
                 <EclipseStudioStage p={p} template={template} palette={palette} lyricSession={lyricSession}
                   contained={studioContained} />

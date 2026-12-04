@@ -1,3 +1,7 @@
+## M4b.1 — INK programme workspace (2026-12-04)
+
+[Current S27 handoff](S27-HANDOFF.md#m4b1--ink-on-the-air-and-recorded-performances-2026-12-04). M3r.5b corrects the second strict-mode Discover shelf locator. INK source includes public stations and provider-owned recorded sessions and DJ sets, plus a shared-engine broadcast transport. Full cumulative browser and native device acceptance pending. Current-track station metadata and broadcast-specific native floating/taskbar protocol are not implemented. Stable release unchanged.
+
 ## M3r.3 — Nocturne and Junction regression correction (2026-12-03)
 
 See the current [S27 handoff, M3r.3](S27-HANDOFF.md#m3r3--nocturne-the-late-night-record-sleeve-2026-12-03). The preceding Junction run failed only at the obsolete 500px wide-artwork requirement; correct the expected 400px for the redesigned lyric-first composition and keep the functional gates. Nocturne candidate uses the existing native player and shared sleeve type/glass material; actual full browser verification pending. No package or release change.
