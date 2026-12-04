@@ -27,7 +27,9 @@ export const subtitleSizeLabel = (size: SubtitleSize) =>
 
 /** One size up or down; null at either end. */
 export function stepSubtitleSize(sign: number): SubtitleSize | null {
-  const at = SUBTITLE_SIZES.indexOf(settings.subtitle.size.read());
+  const style = settings.subtitle.style.read();
+  const scale = subtitleScale(style);
+  const at = SUBTITLE_SIZES.reduce((best,size,index)=>Math.abs(SCALE[size]-scale)<Math.abs(SCALE[SUBTITLE_SIZES[best]]-scale)?index:best,0);
   const next = SUBTITLE_SIZES[at + sign];
   if (!next) return null;
   settings.subtitle.scalePercent.write(0);

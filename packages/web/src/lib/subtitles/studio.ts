@@ -22,7 +22,7 @@ export function validatedStyle(value: unknown): SubtitleStyle | null {
   const raw = value as Record<string, unknown>;
   const style = {...DEFAULT_SUBTITLE_STYLE};
   const choices = {size: ['small','normal','large','huge'], font: ['default','sans-serif','serif','monospace','serif-monospace','casual','cursive'], outline: ['none','thin','normal','thick']};
-  const numbers = {position: [-20,80], scalePercent: [0,200], outlineThickness: [-1,6], shadowOpacity: [0,100], shadowOffset: [0,10], letterSpacing: [-2,8], lineSpacing: [0,16], horizontalMargin: [0,160], backgroundOpacity: [0,100]};
+  const numbers = {position: [-3,30], scalePercent: [0,200], outlineThickness: [-1,6], shadowOpacity: [0,100], shadowOffset: [0,10], letterSpacing: [-2,8], lineSpacing: [0,16], horizontalMargin: [0,160], backgroundOpacity: [0,100]};
   for (const [k,v] of Object.entries(raw)) {
     if (k in choices && (choices[k as keyof typeof choices] as string[]).includes(v as string)) Object.assign(style,{[k]:v});
     if (k in numbers && typeof v === 'number' && Number.isFinite(v)) {
@@ -54,7 +54,7 @@ export interface SubtitleSourcePolicy {order:number[];disabled:number[]}
 const policies=storedMap<SubtitleSourcePolicy>('tsugi-subtitle-source-policy',40);
 export function readSubtitleSourcePolicy(profileId:number):SubtitleSourcePolicy {
   const saved=policies.get(String(profileId));
-  const ids=(v:unknown)=>Array.isArray(v)?Array.from(new Set(v.filter(x=>typeof x==='number'&&Number.isSafeInteger(x)&&x>=0))).slice(0,100):[];
+  const ids=(v:unknown)=>Array.isArray(v)?Array.from(new Set(v.filter(x=>typeof x==='number'&&Number.isSafeInteger(x)&&x>0))).slice(0,128):[];
   return {order:ids(saved?.order),disabled:ids(saved?.disabled)};
 }
 export function writeSubtitleSourcePolicy(profileId:number, policy:SubtitleSourcePolicy){policies.set(String(profileId),policy);}
@@ -73,9 +73,10 @@ export interface SubtitleMatch { percent:number; delayMs:number; ratio:number; c
  * Compare only the part of the recording covered by a substantial real reference.
  * Preserve the uncorrected overlap so an offset candidate is never called in-sync. */
 export function subtitleMatch(reference:Span[]|null, candidate:Span[]):SubtitleMatch|null{
-  const valid=(spans:Span[])=>spans.filter(s=>Number.isFinite(s.startMs)&&Number.isFinite(s.endMs)&&s.startMs>=0&&s.endMs>s.startMs&&s.endMs-s.startMs<=20000).sort((a,b)=>a.startMs-b.startMs);
+  const valid=(spans:Span[])=>spans.filter(s=>Number.isFinite(s.startMs)&&Number.isFinite(s.endMs)&&s.startMs>=0&&s.endMs>s.startMs&&s.endMs-s.startMs<=12000).sort((a,b)=>a.startMs-b.startMs);
   const ref=valid(reference??[]).slice(0,240);
   if(ref.length<30||ref[ref.length-1].endMs-ref[0].startMs<60000)return null;
+  if(ref.some((span,index)=>index>0&&span.startMs-ref[index-1].endMs>60000))return null;
   const start=ref[0].startMs,end=Math.max(...ref.map(s=>s.endMs));
   const cand=valid(candidate).filter(s=>s.endMs>=start-30000&&s.startMs<=end+30000).slice(0,1200);
   if(cand.length<12)return null;

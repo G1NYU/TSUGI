@@ -9,7 +9,7 @@ import { currentHost } from '@/lib/hosts';
 import { settings, useSetting, SUBTITLE_POSITION_MIN, SUBTITLE_POSITION_MAX, type SubtitleStyle, type SubtitleFont } from '@/lib/settings';
 import { subtitleCss, subtitleLine, subtitleScale, outlineThickness } from '@/lib/subtitles/style';
 import { DEFAULT_SUBTITLE_STYLE, subtitlePresets, readSubtitlePresets } from '@/lib/subtitles/studio';
-import { SettingsCard } from '@/app/settings/_components/settings-card';
+import { SettingsCard, SettingsSearch } from '@/app/settings/_components/settings-card';
 import './subtitle-studio.css';
 
 const fonts=()=>[
@@ -30,6 +30,10 @@ export function SubtitleAppearance(){
   const [rawPresets,setPresets]=useSetting(settings.subtitle.customPresets);
   const [name,setName]=React.useState('');
   const [advanced,setAdvanced]=React.useState(false);
+  const words=React.useContext(SettingsSearch);
+  const sizePercent=Math.round(subtitleScale(style)*100),outlineValue=outlineThickness(style).toFixed(2);
+  const shadowOpacity=style.shadowOpacity??100,shadowOffset=style.shadowOffset??3,letterSpacing=style.letterSpacing??0,lineSpacing=style.lineSpacing??0,margin=style.horizontalMargin??19;
+  const presetInputId=React.useId();
   const desktop=currentHost().name==='desktop';
   const custom=readSubtitlePresets(rawPresets);
   const labels=presetLabels();
@@ -43,18 +47,18 @@ export function SubtitleAppearance(){
     setPresets(JSON.stringify(next));setName('');
   };
   return <div className="tsugi-subtitle-appearance" data-ui="subtitle-appearance">
-    <div className="tsugi-subtitle-preview-column">
+    <div className="tsugi-subtitle-preview-column" hidden={words.length>0}>
       <div className="tsugi-subtitle-section-kicker"><Trans>Live preview</Trans></div>
       <SubtitlePreview style={style}/>
       <div className="tsugi-subtitle-presets">
         {(Object.keys(subtitlePresets) as (keyof typeof subtitlePresets)[]).map(id=><button type="button" className="tsugi-subtitle-preset" key={id} onClick={()=>setStyle({...subtitlePresets[id],overrideStyled:style.overrideStyled})}>
-          <span style={{...subtitleCss(subtitlePresets[id]),fontSize:24}} aria-hidden="true">Aa</span>
+          <span style={{...subtitleCss(subtitlePresets[id]),fontSize:24}} aria-hidden="true">{t`Aa`}</span>
           <span>{labels[id]}</span>
         </button>)}
       </div>
       <div className="tsugi-subtitle-preset-save">
-        <label htmlFor="tsugi-subtitle-preset-name"><Trans>Custom preset</Trans></label>
-        <div className="tsugi-subtitle-inline"><input id="tsugi-subtitle-preset-name" value={name} onChange={e=>setName(e.target.value)} maxLength={50} placeholder={t`Preset name`}/><button type="button" disabled={!name.trim()} onClick={save}><Trans>Save</Trans></button></div>
+        <label htmlFor={presetInputId}><Trans>Custom preset</Trans></label>
+        <div className="tsugi-subtitle-inline"><input id={presetInputId} value={name} onChange={e=>setName(e.target.value)} maxLength={50} placeholder={t`Preset name`}/><button type="button" disabled={!name.trim()} onClick={save}><Trans>Save</Trans></button></div>
         {custom.map(p=><div key={p.name} className="tsugi-subtitle-inline"><button type="button" onClick={()=>setStyle(p.style)}>{p.name}</button><button type="button" aria-label={t`Delete preset ${p.name}`} onClick={()=>setPresets(JSON.stringify(custom.filter(v=>v.name!==p.name)))}>×</button></div>)}
       </div>
       <button type="button" className="tsugi-subtitle-text-button" onClick={()=>setStyle({...DEFAULT_SUBTITLE_STYLE})}><Trans>Reset to defaults</Trans></button>
@@ -63,16 +67,16 @@ export function SubtitleAppearance(){
       <SettingsCard name="text" title={t`Typography`} holds="profile" plain>
         <Select label={t`Font`} options={fonts()} value={style.font} onValueChange={v=>setStyle({...style,font:v as SubtitleFont,customFont:''})}/>
         {desktop&&<label className="tsugi-subtitle-field"><span><Trans>Installed font name</Trans></span><input aria-label={t`Installed font name`} value={style.customFont??''} placeholder={t`Use selected font`} maxLength={64} onChange={e=>{if(/^[\p{L}\p{N} _.-]*$/u.test(e.target.value))write('customFont',e.target.value);}}/></label>}
-        <Slider label={t`Size: ${Math.round(subtitleScale(style)*100)}%`} min={50} max={200} step={5} value={[Math.round(subtitleScale(style)*100)]} onValueChange={([v])=>write('scalePercent',v)}/>
+        <Slider label={t`Size: ${sizePercent}%`} min={50} max={200} step={5} value={[Math.round(subtitleScale(style)*100)]} onValueChange={([v])=>write('scalePercent',v)}/>
         <Switch side="right" label={t`Bold`} value={style.bold} onValueChange={v=>write('bold',v)}/>
         <ColorInput picker={!currentHost().tv} label={t`Text colour`} value={style.textColor} onValueChange={v=>write('textColor',v)}/>
         <Slider label={t`Vertical position: ${style.position}%`} min={SUBTITLE_POSITION_MIN} max={SUBTITLE_POSITION_MAX} step={1} value={[style.position]} onValueChange={([v])=>write('position',v)}/>
       </SettingsCard>
       <SettingsCard name="outline-and-shadow" title={t`Outline and shadow`} holds="profile" plain>
-        <Slider label={t`Outline: ${outlineThickness(style).toFixed(2)}`} min={0} max={6} step={0.25} value={[outlineThickness(style)]} onValueChange={([v])=>write('outlineThickness',v)}/>
+        {desktop?<Slider label={t`Outline: ${outlineValue}`} min={0} max={6} step={0.25} value={[outlineThickness(style)]} onValueChange={([v])=>write('outlineThickness',v)}/>:<Select label={t`Outline width`} options={[{value:'none',label:t`None`},{value:'thin',label:t`Thin`},{value:'normal',label:t`Normal`},{value:'thick',label:t`Thick`}]} value={style.outline} onValueChange={v=>setStyle({...style,outline:v as SubtitleStyle['outline'],outlineThickness:-1})}/>}
         <ColorInput picker={!currentHost().tv} label={t`Outline colour`} value={style.outlineColor} onValueChange={v=>write('outlineColor',v)}/>
         <Switch side="right" label={t`Shadow`} value={style.shadow} onValueChange={v=>write('shadow',v)}/>
-        {desktop&&style.shadow&&<><ColorInput picker={!currentHost().tv} label={t`Shadow colour`} value={style.shadowColor??style.outlineColor} onValueChange={v=>write('shadowColor',v)}/><Slider label={t`Shadow opacity: ${style.shadowOpacity??100}%`} min={0} max={100} step={5} value={[style.shadowOpacity??100]} onValueChange={([v])=>write('shadowOpacity',v)}/><Slider label={t`Shadow offset: ${style.shadowOffset??3}`} min={0} max={10} step={0.5} value={[style.shadowOffset??3]} onValueChange={([v])=>write('shadowOffset',v)}/></>}
+        {desktop&&style.shadow&&<><ColorInput picker={!currentHost().tv} label={t`Shadow colour`} value={style.shadowColor??style.outlineColor} onValueChange={v=>write('shadowColor',v)}/><Slider label={t`Shadow opacity: ${shadowOpacity}%`} min={0} max={100} step={5} value={[style.shadowOpacity??100]} onValueChange={([v])=>write('shadowOpacity',v)}/><Slider label={t`Shadow offset: ${shadowOffset}`} min={0} max={10} step={0.5} value={[style.shadowOffset??3]} onValueChange={([v])=>write('shadowOffset',v)}/></>}
       </SettingsCard>
       <SettingsCard name="background" title={t`Background`} holds="profile" plain>
         <ColorInput picker={!currentHost().tv} label={t`Background colour`} value={style.backgroundColor} onValueChange={v=>write('backgroundColor',v)}/>
@@ -80,7 +84,7 @@ export function SubtitleAppearance(){
       </SettingsCard>
       {desktop&&<SettingsCard name="spacing" title={t`Advanced`} holds="profile" plain>
         <button type="button" className="tsugi-subtitle-text-button" aria-expanded={advanced} onClick={()=>setAdvanced(v=>!v)}>{advanced?t`Hide spacing controls`:t`Show spacing controls`}</button>
-        {advanced&&<><Slider label={t`Letter spacing: ${style.letterSpacing??0}`} min={-2} max={8} step={0.5} value={[style.letterSpacing??0]} onValueChange={([v])=>write('letterSpacing',v)}/><Slider label={t`Line spacing: ${style.lineSpacing??0}`} min={0} max={16} step={1} value={[style.lineSpacing??0]} onValueChange={([v])=>write('lineSpacing',v)}/><Slider label={t`Horizontal margin: ${style.horizontalMargin??19}`} min={0} max={160} step={1} value={[style.horizontalMargin??19]} onValueChange={([v])=>write('horizontalMargin',v)}/></>}
+        {(advanced||words.length>0)&&<><Slider label={t`Letter spacing: ${letterSpacing}`} min={-2} max={8} step={0.5} value={[style.letterSpacing??0]} onValueChange={([v])=>write('letterSpacing',v)}/><Slider label={t`Line spacing: ${lineSpacing}`} min={0} max={16} step={1} value={[style.lineSpacing??0]} onValueChange={([v])=>write('lineSpacing',v)}/><Slider label={t`Horizontal margin: ${margin}`} min={0} max={160} step={1} value={[style.horizontalMargin??19]} onValueChange={([v])=>write('horizontalMargin',v)}/></>}
         <Switch side="right" label={t`Apply to styled subtitles too`} help={t`Anime and other styled subtitles normally keep their original design. Bitmap subtitles retain their original appearance.`} value={style.overrideStyled} onValueChange={v=>write('overrideStyled',v)}/>
       </SettingsCard>}
     </div>

@@ -64,13 +64,16 @@ export function installStremioFixture(initializeStartup=true){
         const result=grant?.id===message.grantId?{grantId:grant.id,accepted:true,subtitles:grant.subtitles}:null;
         for(const l of listeners)l({type:'stremio-result',request:message.request,data:result,error:result?null:'expired-review'});
         if(result&&!grant.subtitles){
-          const track=(id,type,title,language)=>({id,type,title,language,default:id==='1',forced:false,hearingImpaired:false,visualImpaired:false,external:false});
+          const track=(id,type,title,language)=>({id,type,title,language,...(type==='subtitle'?{codec:'subrip'}:{}),default:id==='1',forced:false,hearingImpaired:false,visualImpaired:false,external:false});
           f.emitPlayer({type:'player-event',name:'start'});
           f.emitPlayer({type:'player-tracks',tracks:[track('1','audio','English audio','eng'),track('2','audio','Japanese audio','jpn'),track('3','subtitle','English subtitles','eng')]});
           f.emitPlayer({type:'player-state',paused:false,positionMs:grant.startMs,durationMs:120000,volume:1,maxVolume:1,muted:false,speed:1,audio:'1',subtitle:null});
           f.emitPlayer({type:'player-event',name:'loaded'});f.emitPlayer({type:'player-event',name:'restart'});
         }
       });return;
+    }
+    if(message.type==='player-subtitle-index'){
+      queueMicrotask(()=>f.emitPlayer({type:'player-subtitle-index',tracks:{'3':Array.from({length:36},(_,i)=>({startMs:i*2900+(i%7)*51,endMs:i*2900+(i%7)*51+900+(i%5)*93}))}}));return;
     }
     if(['player-stop','player-set','player-seek','player-frame','player-style','player-sync','player-stats-overlay','player-controls'].includes(message.type)){
       f.mediaCalls.push(structuredClone(message));
@@ -112,7 +115,7 @@ export function installStremioFixture(initializeStartup=true){
     if(raw.kind!=='profile-request'||raw.profileId!==f.active)return emit(null,'profile-changed');
     const a=raw.action,profile=f.profiles.find(p=>p.profileId===f.active);
     const reply=data=>emit({...data,profileId:raw.profileId});
-    if(['catalog','metadata','item-options','all-stream-options','begin-stream-options','install','remove','move','set-enabled','import-apply','import-retry'].includes(a.kind)){f.mediaReview=null;f.streamReviews=[];f.streamQuery=null;}
+    if(['catalog','metadata','item-options','all-stream-options','all-subtitle-options','begin-stream-options','install','remove','move','set-enabled','import-apply','import-retry'].includes(a.kind)){f.mediaReview=null;f.streamReviews=[];f.streamQuery=null;}
     switch(a.kind){
       case 'list':return reply({sources:profile.sources});
       case 'mal-anime-list':return reply({entries:profile.malAnime??[],matches:profile.malMatches??[]});
@@ -415,6 +418,18 @@ export function installStremioFixture(initializeStartup=true){
         f.streamReviews=f.streamReviews.filter(r=>r.sourceId!==a.sourceId);
         const id=++f.sequence;f.streamReviews.push({id,sourceId:a.sourceId,subtitles:false});
         return reply({mediaType:a.mediaType,videoId:a.videoId,group:{sourceId:a.sourceId,reviewId:id,error:null,options:[{name:'Recovered fixture',detail:'720p',supported:true,reason:'direct-https',language:null}]}});
+      }
+      case 'all-subtitle-options':{
+        const groups=a.sourceIds.map(sourceId=>{
+          if(!profile.sources.some(s=>s.sourceId===sourceId&&s.enabled&&s.manifest.resources.includes('subtitles')))return {sourceId,reviewId:null,options:[],error:'unsupported-resource'};
+          const id=++f.sequence;f.streamReviews.push({id,sourceId,subtitles:true});
+          return {sourceId,reviewId:id,error:null,options:[{name:'English fixture',supported:true,reason:'direct-https',language:'eng'}]};
+        });
+        return reply({mediaType:a.mediaType,videoId:a.videoId,groups});
+      }
+      case 'inspect-subtitle':{
+        if(!f.streamReviews.some(r=>r.id===a.reviewId&&r.subtitles)||a.optionIndex!==0)return emit(null,'expired-review');
+        return reply({reviewId:a.reviewId,optionIndex:a.optionIndex,cues:Array.from({length:36},(_,i)=>({startMs:i*2900+(i%7)*51,endMs:i*2900+(i%7)*51+900+(i%5)*93,text:'Fixture subtitle '+i}))});
       }
       case 'item-options':{
         if(!profile.sources.some(s=>s.sourceId===a.sourceId&&s.enabled)||a.videoId!=='tt123')return emit(null,'unsupported-resource');
@@ -3325,10 +3340,22 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await player.getByRole('button',{name:'Subtitles',exact:true}).click();
     await firstLaunch.locator('[data-ui="player-menu"][data-name="subtitles"]').getByText('Addon subtitles',{exact:true}).click();
     const subtitles=firstLaunch.locator('[data-ui="watch-player-subtitles"]');
-    await subtitles.getByRole('button',{name:'Original addon fixture',exact:true}).click();
-    await subtitles.getByRole('button',{name:'English fixture eng',exact:true}).click();
-    await subtitles.getByText('Subtitle request accepted.',{exact:true}).waitFor();
-    await firstLaunch.keyboard.press('Escape');
+    await subtitles.getByText('English fixture',{exact:true}).waitFor();
+    await subtitles.getByLabel('Search subtitles',{exact:true}).fill('not found');
+    await subtitles.getByText('No matching subtitles.',{exact:false}).waitFor();
+    await subtitles.getByLabel('Search subtitles',{exact:true}).fill('English');
+    await subtitles.getByRole('button',{name:'Check timing',exact:true}).click();
+    await subtitles.getByText('100%',{exact:true}).waitFor();
+    await subtitles.getByText('Fixture subtitle 0',{exact:true}).waitFor();
+    if(screenshotDir)await firstLaunch.screenshot({path:join(screenshotDir,'watch-subtitle-selector.png'),animations:'disabled'});
+    await subtitles.getByRole('tab',{name:'Appearance',exact:true}).click();
+    await subtitles.getByRole('button',{name:'High contrast',exact:false}).click();
+    const preview=subtitles.locator('[data-ui="subtitle-preview"] .tsugi-subtitle-preview-caption');
+    assert.equal(await preview.evaluate(el=>getComputedStyle(el).color),'rgb(255, 242, 163)');
+    if(screenshotDir)await firstLaunch.screenshot({path:join(screenshotDir,'watch-subtitle-appearance.png'),animations:'disabled'});
+    await subtitles.getByRole('button',{name:'Reset to defaults',exact:true}).click();
+    await subtitles.getByRole('tab',{name:'Available',exact:false}).click();
+    await subtitles.getByRole('button',{name:'Use selected subtitle',exact:true}).click();
     await subtitles.waitFor({state:'detached'});
     await firstLaunch.evaluate(()=>window.__stremioFixture.emitPlayer({type:'player-state',paused:false,positionMs:45000,durationMs:120000}));
     await player.hover();

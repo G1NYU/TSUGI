@@ -1,5 +1,9 @@
 # TSUGI app-wide finish pass
 
+## Shared subtitle studio — 2026-12-04
+
+Implemented the approved player selector and Movies subtitle settings with shared appearance controls, custom presets, source ordering, filtered native reviews, original cue previews, and measured timing overlap against a real embedded reference. Without a readable reference, results stay unverified. Automatic selection is opt-in and limited to confidently aligned, supported matches after explicit comparison. The native reviewed HTTPS grant and anime styling defaults are preserved. No public release changes. Reference: ffsubsync alignment approach, with independent TSUGI overlap scoring and existing alignSubtitles. Validation: added subtitle-studio unit tests, native cue parser tests, and extended Watch fixture for comparison and appearance; Windows and web evaluation pending. Next: inspect both CI results, screenshots and native playback before accepting a new release. 
+
 ## v0.1.7 evaluation compatibility maintenance
 
 The release workflow 47377469282 passed its exact approval gate and queued its Windows installer job. Refresh the evaluation-only guard to pin the exact v0.1.7 manifest, publisher workflow and release notes; retain v0.1.6 notes and the unchanged installer script pins. No allowlist expansion or application changes. The running publication uses its own immutable event commit 8656f2592e7393c105b7476ad353e03abdbbef55 and the previously validated application f5f0f1ebb4fd6274ec5fc151de5eea9679af0301. Installer and public release verification still pending.
