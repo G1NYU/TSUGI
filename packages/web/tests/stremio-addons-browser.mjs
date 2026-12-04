@@ -1545,7 +1545,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     const streamBounds=await streamPage.boundingBox();
     const streamHeader=await streamPage.locator('.tsugi-watch-stream-header').boundingBox();
     const windowBounds=await page.locator('[data-ui="window-controls"]').boundingBox();
-    assert.ok(streamBounds&&streamHeader&&windowBounds&&streamBounds.y===0&&streamHeader.y>=windowBounds.y+windowBounds.height+8,'stream selector covers the viewport and clears native controls');
+    assert.ok(streamBounds&&streamHeader&&windowBounds&&streamBounds.y===0&&streamHeader.y>=windowBounds.y+windowBounds.height+8,'stream selector covers the viewport and clears native controls: '+JSON.stringify({streamBounds,streamHeader,windowBounds}));
     assert.ok(await page.evaluate(()=>!!document.elementFromPoint(Math.floor(window.innerWidth/2),20)?.closest('.tsugi-watch-stream-page')),'previous page cannot show through the title-bar strip');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-stream-before-filters.png'),animations:'disabled'});
     const contextArt=groups.locator('.tsugi-stream-context-art');
@@ -1678,7 +1678,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     const commandGeometry=await streamPage.evaluate(node=>{
       const header=node.querySelector('.tsugi-watch-stream-header'),bounds=header.getBoundingClientRect(),page=node.getBoundingClientRect();
       const controls=[...header.querySelectorAll('button')].map(button=>{const r=button.getBoundingClientRect();return {width:r.width,height:r.height,hit:button.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))};});
-      return {scrollTop:node.scrollTop,top:bounds.top,expectedTop:page.top+node.clientTop,height:bounds.height,controls,overflow:node.scrollWidth>node.clientWidth+1};
+      return {scrollTop:node.scrollTop,top:bounds.top,expectedTop:page.top+node.clientTop+8,height:bounds.height,controls,overflow:node.scrollWidth>node.clientWidth+1};
     });
     assert.ok(commandGeometry.scrollTop>0&&Math.abs(commandGeometry.top-commandGeometry.expectedTop)<=2&&commandGeometry.height<=72&&!commandGeometry.overflow&&commandGeometry.controls.length===2&&commandGeometry.controls.every(button=>button.hit&&button.height>=40),'Back and Refresh remain reachable on a single row after scrolling long formatter text: '+JSON.stringify(commandGeometry));
     await formattedRow.scrollIntoViewIfNeeded();

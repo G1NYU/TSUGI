@@ -610,12 +610,13 @@
    the prototype's dark sample colors. Unslop by @heydamir, CC BY 4.0. */
 /* Keep the reference's 56px command bar reachable below the native strip,
    including when a long formatter row takes several screens to read. */
-.tsugi-watch-stream-inner{width:min(1760px,100%);padding:0 clamp(16px,2vw,32px) 48px;gap:12px}
-.tsugi-watch-stream-header{position:sticky;inset-block-start:0;z-index:60;gap:8px 12px;flex-wrap:wrap;min-height:56px;padding-block:8px;border-bottom:1px solid var(--tsugi-line);background:var(--tsugi-canvas)}
+.tsugi-watch-stream-inner{width:min(1760px,100%);padding:8px clamp(16px,2vw,32px) 48px;gap:12px}
+.tsugi-watch-stream-header{position:sticky;inset-block-start:8px;z-index:60;gap:8px 12px;flex-wrap:wrap;min-height:56px;padding-block:8px;border-bottom:1px solid var(--tsugi-line);background:var(--tsugi-canvas)}
+.tsugi-watch-stream-header::before{content:'';position:absolute;inset-inline:0;inset-block-start:-8px;height:8px;background:var(--tsugi-canvas);pointer-events:none}
 .tsugi-watch-stream-header button{display:inline-flex;align-items:center;gap:8px;min-height:40px;max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.35}
 .tsugi-watch-stream-header button svg{width:16px;height:16px;flex:none}
 .tsugi-watch-stream-background{opacity:.12;max-height:300px}
-.tsugi-watch-stream-page{background:var(--tsugi-canvas);color:var(--tsugi-ink);scroll-padding-block-start:76px}
+.tsugi-watch-stream-page{background:var(--tsugi-canvas);color:var(--tsugi-ink);scroll-padding-block-start:84px}
 .tsugi-stream-selector{display:grid;grid-template-columns:304px minmax(0,1fr);align-items:start;gap:0;color:var(--tsugi-ink);font-family:var(--tsugi-font)}
 .tsugi-stream-filter-rail{min-width:0;padding:24px;border-inline-end:1px solid var(--tsugi-line);background:var(--tsugi-canvas)}
 .tsugi-watch-stream-intro{padding:0 0 16px;gap:8px;min-width:0;border-bottom:1px solid var(--tsugi-line)}
