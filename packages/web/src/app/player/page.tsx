@@ -672,6 +672,7 @@ function cueCss(style: SubtitleStyle): string {
     color: ${css.color};
     background-color: ${css.backgroundColor};
     text-shadow: ${css.textShadow};
+    ${css.letterSpacing ? `letter-spacing: ${css.letterSpacing};` : ''}
     ${css.fontFamily ? `font-family: ${css.fontFamily};` : ''}
   }`;
 }
@@ -688,7 +689,7 @@ function SubtitleText({
   lift: number;
   framed?: boolean;
 }) {
-  const { fontWeight, fontFamily, color, backgroundColor, textShadow } =
+  const { fontWeight, fontFamily, color, backgroundColor, textShadow, letterSpacing, lineHeight } =
     subtitleCss(style);
   const raise = subtitleHeight(style, lift) - subtitleHeight(style);
   const unit = framed ? 'cqh' : 'vh';
@@ -705,6 +706,7 @@ function SubtitleText({
         transform: `translateY(${-raise}${unit})`,
         transitionDuration: `${SUBTITLE_LIFT_MS}ms`,
         transitionTimingFunction: SUBTITLE_LIFT_EASE,
+        paddingInline: style.horizontalMargin === undefined ? undefined : `${style.horizontalMargin / 12.8}%`,
       }}
     >
       {/* Each line takes its own direction, as native cues do. */}
@@ -717,6 +719,8 @@ function SubtitleText({
           color,
           backgroundColor,
           textShadow,
+          letterSpacing,
+          lineHeight,
         }}
       >
         {text}

@@ -8,9 +8,10 @@ import {
 import { settings, type SubtitleStyle } from '@/lib/settings';
 import { subtitleLanguages } from '@/lib/jellyfin/user-config';
 import {
-  MPV_OUTLINE,
   MPV_SHADOW,
   mpvColor,
+  outlineThickness,
+  subtitleShadowColor,
   subtitleScale,
 } from '@/lib/subtitles/style';
 import { parseChapters } from '@/lib/playback/chapters';
@@ -564,13 +565,20 @@ function subtitleLook(style: SubtitleStyle, height: number) {
     bold: style.bold,
     color: mpvColor(style.textColor),
     outlineColor: mpvColor(style.outlineColor),
-    outlineSize: MPV_OUTLINE[style.outline],
-    shadowSize: style.shadow ? MPV_SHADOW : 0,
+    outlineSize: outlineThickness(style),
+    shadowSize: style.shadow ? (style.shadowOffset ?? MPV_SHADOW) : 0,
     font: style.font === 'default' ? undefined : style.font,
     backColor: mpvColor(style.backgroundColor, style.backgroundOpacity),
     box: style.backgroundOpacity > 0,
     override: style.overrideStyled ? 'force' : 'scale',
     position: 100 - height,
+    ...(currentHost().name === 'desktop' ? {
+      fontName: style.customFont || undefined,
+      shadowColor: mpvColor(subtitleShadowColor(style), style.shadowOpacity ?? 100),
+      spacing: style.letterSpacing ?? 0,
+      lineSpacing: style.lineSpacing ?? 0,
+      marginX: style.horizontalMargin ?? 19,
+    } : {}),
   };
 }
 

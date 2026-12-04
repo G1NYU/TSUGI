@@ -30,6 +30,7 @@ export function stepSubtitleSize(sign: number): SubtitleSize | null {
   const at = SUBTITLE_SIZES.indexOf(settings.subtitle.size.read());
   const next = SUBTITLE_SIZES[at + sign];
   if (!next) return null;
+  settings.subtitle.scalePercent.write(0);
   settings.subtitle.size.write(next);
   return next;
 }
@@ -76,7 +77,11 @@ const FONT_FAMILIES: Record<Exclude<SubtitleFont, 'default'>, string> = {
 /** mpv's shadow offset, in the same units, from the outline's edge. */
 export const MPV_SHADOW = 3;
 
-export const subtitleScale = (style: SubtitleStyle) => SCALE[style.size];
+export const subtitleScale = (style: SubtitleStyle) =>
+  style.scalePercent && style.scalePercent >= 50 && style.scalePercent <= 200 ? style.scalePercent / 100 : SCALE[style.size];
+export const outlineThickness = (style: SubtitleStyle) =>
+  style.outlineThickness !== undefined && style.outlineThickness >= 0 ? style.outlineThickness : MPV_OUTLINE[style.outline];
+export const subtitleShadowColor = (style: SubtitleStyle) => style.shadowColor ?? style.outlineColor;
 
 /** How long subtitles take to slide above the controls, or back. */
 export const SUBTITLE_LIFT_MS = 300;
@@ -109,8 +114,10 @@ export function subtitleCss(style: SubtitleStyle): {
   fontSize: string;
   fontWeight: number;
   fontFamily?: string;
+  letterSpacing?: string;
+  lineHeight?: string;
 } {
-  const px = OUTLINE_PX[style.outline];
+  const px = style.outlineThickness !== undefined && style.outlineThickness >= 0 ? style.outlineThickness : OUTLINE_PX[style.outline];
   const c = style.outlineColor;
   const shadows = px
     ? [
@@ -121,16 +128,18 @@ export function subtitleCss(style: SubtitleStyle): {
       ]
     : [];
   // A text shadow starts from the letters, so it clears the outline as mpv's does.
-  const offset = `calc(${px}px + 0.08em)`;
-  if (style.shadow) shadows.push(`${offset} ${offset} 0 ${c}`);
+  const offset = `calc(${px + (style.shadowOffset ?? MPV_SHADOW)}px)`;
+  if (style.shadow) shadows.push(`${offset} ${offset} 0 ${rgba(subtitleShadowColor(style), style.shadowOpacity ?? 100)}`);
   return {
     color: style.textColor,
     backgroundColor: rgba(style.backgroundColor, style.backgroundOpacity),
     textShadow: shadows.join(', ') || 'none',
-    fontSize: `${SCALE[style.size] * 100}%`,
+    fontSize: `${subtitleScale(style) * 100}%`,
     fontWeight: style.bold ? 700 : 500,
-    fontFamily:
+    fontFamily: style.customFont ? `${JSON.stringify(style.customFont)}, sans-serif` :
       style.font === 'default' ? undefined : FONT_FAMILIES[style.font],
+    letterSpacing: `${style.letterSpacing ?? 0}px`,
+    lineHeight: `calc(1.25em + ${style.lineSpacing ?? 0}px)`,
   };
 }
 /* eslint-enable lingui/no-unlocalized-strings */

@@ -196,6 +196,16 @@ export interface SubtitleStyle {
   overrideStyled: boolean;
   /** Percent of the height to raise subtitles by. */
   position: number;
+  /** Zero keeps the legacy size preset; precise controls are opt-in. */
+  scalePercent?: number;
+  customFont?: string;
+  outlineThickness?: number;
+  shadowColor?: string;
+  shadowOpacity?: number;
+  shadowOffset?: number;
+  letterSpacing?: number;
+  lineSpacing?: number;
+  horizontalMargin?: number;
 }
 
 const isPercent = (value: number) => value >= 0 && value <= 100;
@@ -294,7 +304,19 @@ const parseFeatured = (raw = 'auto'): Featured =>
       ? []
       : raw.split(',').filter(Boolean).slice(0, MAX_FEATURED);
 
+export const validSubtitleFontName = (value: string) =>
+  value.length <= 64 && /^[\p{L}\p{N} _.-]*$/u.test(value);
+
 const subtitleLook = {
+  scalePercent: syncedNumber('subtitleScalePercent', 0, v => v === 0 || (v >= 50 && v <= 200)),
+  customFont: synced<string>('subtitleCustomFont', raw => raw && validSubtitleFontName(raw) ? raw : '', value => value && validSubtitleFontName(value) ? value : undefined),
+  outlineThickness: syncedNumber('subtitleOutlineThickness', -1, v => v >= -1 && v <= 6),
+  shadowColor: syncedColor('subtitleShadowColor', '#000000'),
+  shadowOpacity: syncedNumber('subtitleShadowOpacity', 100, isPercent),
+  shadowOffset: syncedNumber('subtitleShadowOffset', 3, v => v >= 0 && v <= 10),
+  letterSpacing: syncedNumber('subtitleLetterSpacing', 0, v => v >= -2 && v <= 8),
+  lineSpacing: syncedNumber('subtitleLineSpacing', 0, v => v >= 0 && v <= 16),
+  horizontalMargin: syncedNumber('subtitleHorizontalMargin', 19, v => v >= 0 && v <= 160),
   size: syncedChoice<SubtitleSize>('subtitleSize', SUBTITLE_SIZES, 'normal', [
     'aiostreams-web-subtitle-size',
   ]),
@@ -761,6 +783,9 @@ export const settings = {
   subtitle: {
     ...subtitleLook,
     style: group(subtitleLook) as Setting<SubtitleStyle>,
+    customPresets: syncedText('subtitleCustomPresets'),
+    preferBestSync: syncedFlag('subtitlePreferBestSync', true),
+    autoSelectVerified: syncedFlag('subtitleAutoSelectVerified', false),
   },
   account: {
     /** Opens on who's watching rather than straight in as the last user. */

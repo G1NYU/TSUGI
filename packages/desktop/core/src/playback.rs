@@ -160,6 +160,16 @@ pub struct SubtitleLook {
     #[serde(default)]
     pub shadow_size: f64,
     pub font: Option<Font>,
+    #[serde(default)]
+    pub font_name: Option<String>,
+    #[serde(default)]
+    pub shadow_color: Option<String>,
+    #[serde(default)]
+    pub spacing: Option<f64>,
+    #[serde(default)]
+    pub line_spacing: Option<f64>,
+    #[serde(default)]
+    pub margin_x: Option<f64>,
     pub back_color: String,
     #[serde(rename = "box")]
     pub boxed: bool,
@@ -538,6 +548,16 @@ pub fn style(style: &Style, own_font: &str) -> Result<Vec<(&'static str, String)
             return Err(format!("{colour} is not a colour"));
         }
     }
+    if let Some(colour)=&s.shadow_color{if !is_colour(colour){return Err("Invalid subtitle shadow colour".into());}}
+    if s.font_name.as_ref().is_some_and(|name|name.len()>256||name.chars().count()>64||!name.chars().all(|c|c.is_alphanumeric()||matches!(c,' '|'_'|'-'|'.'))){
+        return Err("Invalid subtitle font name".into());
+    }
+    let spacing=s.spacing.unwrap_or(0.0);
+    let line_spacing=s.line_spacing.unwrap_or(0.0);
+    let margin_x=s.margin_x.unwrap_or(19.0);
+    if !(-2.0..=8.0).contains(&spacing)||!(0.0..=16.0).contains(&line_spacing)||!(0.0..=160.0).contains(&margin_x){
+        return Err("Invalid subtitle spacing".into());
+    }
     Ok(vec![
         ("keepaspect", flag(style.fit != Fit::Stretch)),
         (
@@ -550,11 +570,14 @@ pub fn style(style: &Style, own_font: &str) -> Result<Vec<(&'static str, String)
         ("sub-outline-color", s.outline_color.clone()),
         ("sub-outline-size", s.outline_size.to_string()),
         ("sub-shadow-offset", s.shadow_size.to_string()),
-        ("sub-shadow-color", s.outline_color.clone()),
+        ("sub-shadow-color", s.shadow_color.clone().unwrap_or_else(||s.outline_color.clone())),
+        ("sub-spacing",spacing.to_string()),
+        ("sub-line-spacing",line_spacing.to_string()),
+        ("sub-margin-x",margin_x.to_string()),
         (
             "sub-font",
-            s.font
-                .map_or_else(|| own_font.into(), |f| f.family().into()),
+            s.font_name.as_ref().filter(|name|!name.trim().is_empty()).cloned()
+                .unwrap_or_else(||s.font.map_or_else(|| own_font.into(), |f| f.family().into())),
         ),
         ("sub-back-color", s.back_color.clone()),
         (
