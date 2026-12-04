@@ -18,6 +18,10 @@ pub(super) struct Video {
     pub name: String,
     pub season: Option<u32>,
     pub episode: Option<u32>,
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub imdb_season: Option<u32>,
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub imdb_episode: Option<u32>,
     pub thumbnail: Option<String>,
     pub description: Option<String>,
 }
@@ -111,7 +115,12 @@ fn parse_meta(bytes:&[u8],kind:&str,id:&str)->Result<Metadata>{
             let title=display(row.get("title"),512).or_else(||display(row.get("name"),512)).unwrap_or_else(||match(season,episode){
                 (Some(s),Some(e))=>format!("S{s} E{e}"),_=>"Video".to_owned()
             });
+            // Preserve a complete explicit mapping, like Harbor's PlayEpisode;
+            // a single coordinate is not enough to translate native numbering.
+            let mapped=row.get("imdbSeason").and_then(Value::as_u64).and_then(|v|u32::try_from(v).ok())
+                .zip(row.get("imdbEpisode").and_then(Value::as_u64).and_then(|v|u32::try_from(v).ok()).filter(|v|*v>0));
             videos.push(Video{id:video_id.to_owned(),name:title,season,episode,
+                imdb_season:mapped.map(|(s,_)|s),imdb_episode:mapped.map(|(_,e)|e),
                 thumbnail:row.get("thumbnail").and_then(public_poster),
                 description:display(row.get("overview"),2048).or_else(||display(row.get("description"),2048))});
         }
@@ -119,7 +128,7 @@ fn parse_meta(bytes:&[u8],kind:&str,id:&str)->Result<Metadata>{
     // Movie identity is a valid video ID only when no explicit videos exist.
     // Never fabricate episode IDs for series or other media types.
     if videos.is_empty()&&matches!(kind,"movie"|"anime.movie"){
-        videos.push(Video{id:id.to_owned(),name:name.clone(),season:None,episode:None,thumbnail:None,description:None});
+        videos.push(Video{id:id.to_owned(),name:name.clone(),season:None,episode:None,imdb_season:None,imdb_episode:None,thumbnail:None,description:None});
     }
     Ok(Metadata{id:id.to_owned(),media_type:kind.to_owned(),name,
         description:display(meta.get("description"),4096),videos,
@@ -186,6 +195,14 @@ mod tests{
         assert_eq!(movie.videos[0].id,"tt123");
         let series=parse_meta(br#"{"meta":{"id":"tt123","type":"series","name":"Show"}}"#,"series","tt123").unwrap();
         assert!(series.videos.is_empty());
+    }
+    #[test]
+    fn preserves_only_complete_explicit_imdb_episode_pairs(){
+        let bytes=br#"{"meta":{"id":"kitsu:12","type":"series","name":"Example","videos":[{"id":"kitsu:12:1","name":"First","season":1,"episode":1,"imdbSeason":2,"imdbEpisode":13},{"id":"kitsu:12:2","name":"Second","imdbSeason":2},{"id":"kitsu:12:3","name":"Third","imdbSeason":2,"imdbEpisode":0}]}}"#;
+        let meta=parse_meta(bytes,"series","kitsu:12").unwrap();
+        assert_eq!((meta.videos[0].imdb_season,meta.videos[0].imdb_episode),(Some(2),Some(13)));
+        assert_eq!((meta.videos[1].imdb_season,meta.videos[1].imdb_episode),(None,None));
+        assert_eq!((meta.videos[2].imdb_season,meta.videos[2].imdb_episode),(None,None));
     }
     #[test]
     fn optional_metadata_fields_are_bounded_and_keep_only_public_artwork(){

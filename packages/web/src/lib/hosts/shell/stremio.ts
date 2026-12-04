@@ -40,12 +40,13 @@ type ItemAction = {kind:'metadata'|'browse-metadata';sourceId:number;mediaType:s
 type SimklAction={kind:'simkl-status'}|{kind:'simkl-auto-enable';enabled:boolean}|{kind:'simkl-auto-clear-review'}|{kind:'simkl-pin-start';clientId:string}|{kind:'simkl-pin-poll'}|{kind:'simkl-pin-cancel'}|{kind:'simkl-disconnect'}|{kind:'simkl-list-set';mediaType:string;itemId:string;status:SimklListStatus}|{kind:'simkl-completion';mediaType:string;itemId:string;videoId:string;updatedAt:number}|{kind:'simkl-library'}|{kind:'simkl-library-review'}|{kind:'simkl-library-apply';reviewId:number}|{kind:'simkl-library-cancel';reviewId:number}|{kind:'simkl-title-state';mediaType:string;itemId:string};
 type MdblistAction={kind:'mdblist-status'}|{kind:'mdblist-connect';key:string}|{kind:'mdblist-disconnect'}|{kind:'mdblist-lists'}|{kind:'mdblist-page';listId:number;offset:number};
 export type WatchProgress={mediaType:string;itemId:string;videoId:string;title:string;episodeTitle:string|null;positionMs:number;durationMs:number;completed:boolean};
+export type RefractWatchHint={externalId:string;season?:number;episode?:number};
 export type WatchHistoryEntry={progress:WatchProgress;updatedAt:number;importedStremio?:boolean};
 export type WatchCollectionItem=Pick<CatalogPage['items'][number],'id'|'mediaType'|'name'|'poster'|'background'>;
 export type WatchCollection='favorites'|'queue';
 export type WatchCollections=Record<WatchCollection,WatchCollectionItem[]>;
 type WatchCollectionAction={kind:'watch-collections'}|{kind:'watch-collection-set';collection:WatchCollection;item:WatchCollectionItem;enabled:boolean};
-type WatchHistoryAction={kind:'watch-history'}|{kind:'watch-record';progress:WatchProgress;viewingId?:string}|({kind:'watch-remove'}&Pick<WatchProgress,'mediaType'|'itemId'|'videoId'>);
+type WatchHistoryAction={kind:'watch-history'}|{kind:'watch-record';progress:WatchProgress;viewingId?:string;refractHint?:RefractWatchHint}|({kind:'watch-remove'}&Pick<WatchProgress,'mediaType'|'itemId'|'videoId'>);
 type RefractAction={kind:'refract-server-status';scope:string}|{kind:'refract-server-link';scope:string;enabled:boolean}|{kind:'refract-server-record';scope:string;bindingId:string;progress:WatchProgress;viewingId:string}|{kind:'refract-threshold';percent:number|null}|{kind:'watch-complete';mediaType:string;itemId:string;videoId:string;updatedAt:number}|{kind:'refract-status'}|{kind:'refract-connect';key:string}|{kind:'refract-enable';enabled:boolean}|{kind:'refract-disconnect';discardPending:boolean}|{kind:'refract-sync'}|{kind:'refract-watchlist';mediaType:string;itemId:string;add:boolean};
 type MalAnimeAction={kind:'mal-anime-list'}|{kind:'mal-anime-import';entries:MalEntry[]}|{kind:'mal-anime-remove';malId:number}|{kind:'mal-anime-match';malId:number;sourceId:number;mediaType:string;itemId:string}|{kind:'mal-anime-unmatch';malId:number};
 type TmdbAction={kind:'tmdb-search';query:string}|{kind:'tmdb-popular';mediaType:'movie'|'series'}|{kind:'tmdb-title'|'tmdb-identity';mediaType:string;itemId:string}|{kind:'tmdb-season';tmdbId:number;season:number}|{kind:'tmdb-watch-providers';mediaType:string;tmdbId:number}|{kind:'tmdb-collection';collectionId:number;tmdbId:number};
@@ -516,7 +517,7 @@ export async function retryAddonImport(profileId:number,importId:number){return 
 export async function cancelAddonImport(profileId:number,importId:number){await scoped(profileId,{kind:'import-cancel',importId});}
 
 export type VideoRoute={mediaType:string;videoId:string};
-export type AddonVideo={id:string;name:string;season:number|null;episode:number|null;thumbnail?:string;description?:string;routes?:VideoRoute[]};
+export type AddonVideo={id:string;name:string;season:number|null;episode:number|null;imdbSeason?:number;imdbEpisode?:number;thumbnail?:string;description?:string;routes?:VideoRoute[]};
 export type AddonMetadata={id:string;mediaType:string;name:string;description:string|null;videos:AddonVideo[];
   poster?:string;background?:string;releaseInfo?:string;imdbRating?:number;runtime?:string;genres?:string[];cast?:string[];directors?:string[];identities?:string[]};
 export type AddonOption={name:string;detail?:string;supported:boolean;reason:'direct-https'|'unsupported-transport'|'invalid-media-url'|'proxy-headers';language:string|null};
@@ -542,7 +543,11 @@ export async function loadAddonMetadata(profileId:number,sourceId:number,mediaTy
   const m=obj(v.metadata);
   if(m.id!==itemId||m.mediaType!==mediaType)return fail();
   const videos=array(m.videos,2048,value=>{
-    const row=obj(value);return {id:str(row.id,512),name:str(row.name,512),season:row.season===null?null:integer(row.season,0,0xffffffff),episode:row.episode===null?null:integer(row.episode,0,0xffffffff),thumbnail:publicAddonPoster(row.thumbnail),description:optionalDisplay(row.description,2048)};
+    const row=obj(value);
+    const mapped=typeof row.imdbSeason==='number'&&Number.isInteger(row.imdbSeason)&&row.imdbSeason>=0&&row.imdbSeason<=0xffffffff&&
+      typeof row.imdbEpisode==='number'&&Number.isInteger(row.imdbEpisode)&&row.imdbEpisode>0&&row.imdbEpisode<=0xffffffff
+      ? {imdbSeason:row.imdbSeason,imdbEpisode:row.imdbEpisode}:{};
+    return {id:str(row.id,512),name:str(row.name,512),season:row.season===null?null:integer(row.season,0,0xffffffff),episode:row.episode===null?null:integer(row.episode,0,0xffffffff),...mapped,thumbnail:publicAddonPoster(row.thumbnail),description:optionalDisplay(row.description,2048)};
   });
   if(new Set(videos.map(video=>video.id)).size!==videos.length)return fail();
   return {id:itemId,mediaType,name:str(m.name,512),description:m.description===null?null:str(m.description,4096),videos,
@@ -643,8 +648,8 @@ export async function setWatchCollection(profileId:number,collection:WatchCollec
   return watchCollections(await scoped(profileId,{kind:'watch-collection-set',collection,item,enabled}));
 }
 export async function listWatchHistory(profileId:number){return watchHistory(await scoped(profileId,{kind:'watch-history'}));}
-export async function saveWatchProgress(profileId:number,progress:WatchProgress,viewingId?:string){
-  if((await scoped(profileId,{kind:'watch-record',progress,viewingId})).saved!==true)return fail();
+export async function saveWatchProgress(profileId:number,progress:WatchProgress,viewingId?:string,refractHint?:RefractWatchHint){
+  if((await scoped(profileId,{kind:'watch-record',progress,viewingId,refractHint})).saved!==true)return fail();
 }
 export async function removeWatchHistory(profileId:number,progress:Pick<WatchProgress,'mediaType'|'itemId'|'videoId'>){
   return watchHistory(await scoped(profileId,{kind:'watch-remove',mediaType:progress.mediaType,itemId:progress.itemId,videoId:progress.videoId}));
@@ -652,7 +657,7 @@ export async function removeWatchHistory(profileId:number,progress:Pick<WatchPro
 
 export type WatchPlayback={
   profileId:number;mediaType:string;itemId:string;videoId:string;title:string;episodeTitle:string|null;
-  startMs:number;anime?:boolean;videos:AddonVideo[];routes?:VideoRoute[];streamSources:{sourceId:number;name:string;logo?:string}[];
+  startMs:number;anime?:boolean;videos:AddonVideo[];routes?:VideoRoute[];refractTitleIds?:string[];streamSources:{sourceId:number;name:string;logo?:string}[];
   subtitleSources:{sourceId:number;name:string}[];
 } & ({grantId:number;selection?:never}|{grantId?:never;selection:{reviewId:number;optionIndex:number}});
 export async function prepareAddonMedia(profileId:number,reviewId:number,optionIndex:number,subtitles:boolean,startMs=0){

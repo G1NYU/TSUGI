@@ -18,6 +18,7 @@ mod refract;
 mod mal_anime;
 pub use mal_anime::Entry as MalAnimeEntry;
 pub use history::Progress as WatchProgress;
+pub use refract::WatchHint as RefractWatchHint;
 pub use collections::Entry as WatchCollectionEntry;
 pub use accounts::Provider as ImportProvider;
 mod profiles;
@@ -113,7 +114,7 @@ pub enum Action {
     WatchHistory,
     WatchCollections,
     WatchCollectionSet { collection:String,item:WatchCollectionEntry,enabled:bool },
-    WatchRecord { progress: WatchProgress, #[serde(default)] viewing_id: Option<String> },
+    WatchRecord { progress: WatchProgress, #[serde(default)] viewing_id: Option<String>, #[serde(default)] refract_hint: Option<RefractWatchHint> },
     WatchRemove { media_type: String, item_id: String, video_id: String },
     RefractStatus,
     RefractServerStatus { scope:String },
@@ -257,7 +258,7 @@ fn summary(manifest: &Manifest) -> Value {
 }
 
 impl Registry {
-    fn record_watch(&mut self,progress:WatchProgress,viewing_id:Option<String>,playback:bool)->Result<Value>{
+    fn record_watch(&mut self,progress:WatchProgress,viewing_id:Option<String>,playback:bool,refract_hint:Option<RefractWatchHint>)->Result<Value>{
         let completed=self.history.completed_at(&progress,viewing_id.as_deref()).is_some();
         let result=self.history.record(progress.clone(),viewing_id.clone())?;
         if playback&&!completed&&progress.completed&&viewing_id.is_some(){
@@ -267,7 +268,8 @@ impl Registry {
             // Project only the outbound event. Local progress keeps its real position.
             let mut watched=progress;
             watched.completed=true;
-            self.refract.enqueue(&watched,at,viewing_id.as_deref());
+            if let Some(hint)=refract_hint.as_ref(){self.refract.enqueue_with_hint(&watched,at,viewing_id.as_deref(),Some(hint));}
+            else{self.refract.enqueue(&watched,at,viewing_id.as_deref());}
         }
         Ok(result)
     }
@@ -431,10 +433,10 @@ impl Registry {
             Action::WatchHistory => Ok(self.history.list()),
             Action::WatchCollections => Ok(self.collections.list()),
             Action::WatchCollectionSet {collection,item,enabled} => self.collections.set(&collection,item,enabled),
-            Action::WatchRecord {progress,viewing_id} => self.record_watch(progress,viewing_id,true),
+            Action::WatchRecord {progress,viewing_id,refract_hint} => self.record_watch(progress,viewing_id,true,refract_hint),
             Action::WatchComplete {media_type,item_id,video_id,updated_at} => {
                 let (progress,viewing)=self.history.manual_completion(&media_type,&item_id,&video_id,updated_at)?;
-                self.record_watch(progress,viewing,false)?;
+                self.record_watch(progress,viewing,false,None)?;
                 Ok(self.history.list())
             },
             Action::WatchRemove { media_type,item_id,video_id } => self.history.remove(&media_type,&item_id,&video_id),

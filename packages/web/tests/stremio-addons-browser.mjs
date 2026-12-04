@@ -330,7 +330,7 @@ export function installStremioFixture(initializeStartup=true){
         }
         if(a.sourceId===0&&f.boardFixture&&a.itemId==='kitsu:90005'&&a.mediaType==='movie')return reply({sourceId:0,metadata:{id:a.itemId,mediaType:'movie',name:'Public anime film fixture',description:'Public mapped anime film metadata.',videos:[{id:a.itemId,name:'Public anime film fixture',season:null,episode:null}]}});
         if(a.sourceId===0&&f.boardFixture&&a.itemId==='tt90003')return reply({sourceId:0,metadata:{id:a.itemId,mediaType:'movie',name:'Public movie fixture',description:'Public metadata without a catalogue addon.',videos:[]}});
-        if(a.sourceId===0&&f.boardFixture&&a.itemId==='kitsu:90004'&&a.mediaType==='series')return reply({sourceId:0,metadata:{id:a.itemId,mediaType:'series',name:'Public anime discovery fixture',description:'Public mapped anime metadata.',videos:[{id:'kitsu:90004:1',name:'Episode one',season:1,episode:1},{id:'kitsu:90004:2',name:'Episode two',season:1,episode:2}]}});
+        if(a.sourceId===0&&f.boardFixture&&a.itemId==='kitsu:90004'&&a.mediaType==='series')return reply({sourceId:0,metadata:{id:a.itemId,mediaType:'series',name:'Public anime discovery fixture',description:'Public mapped anime metadata.',identities:['kitsu:90004','tt90004'],videos:[{id:'kitsu:90004:1',name:'Episode one',season:1,episode:1,imdbSeason:2,imdbEpisode:13},{id:'kitsu:90004:2',name:'Episode two',season:1,episode:2,imdbSeason:2,imdbEpisode:14}]}});
         if(f.boardFixture&&a.itemId==='tmdb:movie:90008')return emit(null,'unsupported-resource');
         if(f.boardFixture&&a.itemId==='tt90008'){
           if(a.sourceId!==0)return emit(null,'unsupported-resource');
@@ -2220,6 +2220,10 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await page.waitForFunction(n=>window.__stremioFixture.mediaCalls.filter(m=>m.type==='stremio-consume-grant').length===n+1,beforeNext);
     await player.locator('[data-ui="player-controls"]:not([data-loading])').waitFor();
     assert.ok(await page.evaluate(()=>window.__stremioFixture.calls.some(a=>a.kind==='profile-request'&&['all-stream-options','begin-stream-options'].includes(a.action.kind)&&a.action.videoId==='kitsu:90004:2')));
+    const loggedAnime=await page.evaluate(()=>window.__stremioFixture.calls.filter(a=>a.kind==='profile-request'&&a.action.kind==='watch-record'&&a.action.progress.videoId==='kitsu:90004:1'&&a.action.progress.completed).at(-1)?.action);
+    assert.ok(loggedAnime,'Anime Hub completion sends an actual watch-record action');
+    assert.equal(loggedAnime.progress.itemId,'kitsu:90004','local entry identity is unchanged');
+    assert.deepEqual(loggedAnime.refractHint,{externalId:'tt90004',season:2,episode:13},'Harbor-style resolved external mapping reaches the native tracker');
     await player.hover();
     await player.getByRole('button',{name:'Back',exact:true}).click();
     await player.waitFor({state:'detached'});

@@ -1,9 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+// The bridge imports Lingui macros; these pure status/identity tests never
+// send a native request. Do not load the app renderer into the unit runner.
+vi.mock('../src/lib/hosts/shell/bridge',()=>({appBridge:()=>undefined,ask:vi.fn()}));
 import { adjacentWatchVideo, mergeAliasMetadata, titleIdentityRoutes, watchVideoRoutes } from '../src/lib/hosts/shell/watch-identities';
 import { nearEpisodeEnd, nextEpisodeCandidates, nextEpisodeFromMetadata, nextEpisodeSources } from '../src/lib/hosts/shell/watch-next-episodes';
 import { BETTER_POSTERS_PATTERN, POSTERS_PLUS_PATTERN, validatePosterPattern, customPosterUrl, watchPosterSources } from '../src/lib/watch-poster-pattern';
 import type { AddonMetadata, AddonVideo, AddonSource, WatchHistoryEntry } from '../src/lib/hosts/shell/stremio';
 import { refractState } from '../src/lib/hosts/shell/stremio';
+import { parseRefractHistoryId, refractMappedEpisodes, refractPlaybackHint, refractTitleIds } from '../src/lib/hosts/shell/refract-playback-identity';
 
 const video=(id:string,season:number|null,episode:number|null):AddonVideo=>({id,name:id,season,episode});
 const metadata=(id:string,mediaType:string,videos:AddonVideo[]):AddonMetadata=>({id,mediaType,name:'Fixture',description:null,videos});
@@ -155,5 +159,53 @@ describe('Refract failure-stage status',()=>{
     const status={threshold:null,connected:true,username:'Fixture',enabled:true,pending:0,sent:0,skipped:1,retryAt:0};
     for(const lastError of ['refract-unmatched','refract-identity','refract-anime-mapping','refract-catalogue'])expect(refractState({...status,lastError}).lastError).toBe(lastError);
     expect(()=>refractState({...status,lastError:'invented-error'})).toThrow();
+  });
+});
+
+describe('RE-Harbor playback RefractHint parity',()=>{
+  it('uses the exact selected JoJo S1E2 IMDb alias without changing its local route',()=>{
+    const item={id:'tmdb:45790',mediaType:'series',name:"JoJo's Bizarre Adventure",imdbId:'tt2359704'};
+    const meta={...metadata(item.id,item.mediaType,[video('tt2359704:1:2',1,2),video('tt2359704:1:3',1,3)]),identities:['tmdb:tv:45790','tt2359704']};
+    const playback={itemId:item.id,mediaType:item.mediaType,videoId:meta.videos[0].id,videos:meta.videos,refractTitleIds:refractTitleIds(item,meta)};
+    expect(refractPlaybackHint(playback)).toEqual({externalId:'tt2359704',season:1,episode:2});
+    expect(playback.itemId).toBe('tmdb:45790');
+    expect(playback.videoId).toBe('tt2359704:1:2');
+    expect(refractPlaybackHint({...playback,videoId:meta.videos[1].id})).toEqual({externalId:'tt2359704',season:1,episode:3});
+    expect(refractPlaybackHint({...playback,refractTitleIds:['tmdb:tv:45790']})).toEqual({externalId:'tmdb:tv:45790',season:1,episode:2});
+  });
+  it('only carries enrichment aliases that share a verified title identity',()=>{
+    const item={id:'tmdb:45790',mediaType:'series',name:'Fixture'};
+    expect(refractTitleIds(item,null,{id:'tmdb:tv:45790',imdbId:'tt2359704'})).toEqual(['tmdb:45790','tmdb:tv:45790','tt2359704']);
+    expect(refractTitleIds(item,null,{id:'tmdb:tv:99',imdbId:'tt999'})).toEqual(['tmdb:45790']);
+  });
+  // Adapted from Harbor tests/refract-identity.test.mjs: native anime
+  // coordinates are not interchangeable with IMDb season and episode.
+  it('requires both explicit mapped coordinates and never guesses a split cour',()=>{
+    expect(refractMappedEpisodes([{imdbSeason:2}])).toBeUndefined();
+    expect(refractMappedEpisodes([{imdbEpisode:4}])).toBeUndefined();
+    expect(refractMappedEpisodes([{imdbSeason:2,imdbEpisode:4}])).toEqual([{season:2,episode:4}]);
+    expect(refractMappedEpisodes([{imdbSeason:2,imdbEpisode:4},{}])).toBeUndefined();
+    expect(refractMappedEpisodes([{imdbSeason:0,imdbEpisode:2}])).toEqual([{season:0,episode:2}]);
+    expect(refractMappedEpisodes([{imdbSeason:1,imdbEpisode:0}])).toBeUndefined();
+    const row={...video('kitsu:45619:1',1,1),imdbSeason:2,imdbEpisode:13};
+    const playback={mediaType:'series',itemId:'kitsu:45619',videoId:row.id,videos:[row],refractTitleIds:['tt90004']};
+    expect(refractPlaybackHint(playback)).toEqual({externalId:'tt90004',season:2,episode:13});
+    expect(refractPlaybackHint({...playback,videos:[video(row.id,1,1)]})).toBeUndefined();
+    expect(refractPlaybackHint({...playback,videos:[{...row,imdbEpisode:undefined}]})).toBeUndefined();
+    expect(refractPlaybackHint({...playback,refractTitleIds:['tt90004','tt90005']})).toBeUndefined();
+  });
+  it('retains explicit movie identities and refuses incompatible provider types',()=>{
+    expect(parseRefractHistoryId('tmdb:movie:42','episode')).toBeNull();
+    expect(parseRefractHistoryId('tvdb:42','movie')).toBeNull();
+    expect(parseRefractHistoryId('tmdb:42','episode')?.externalId).toBe('tmdb:tv:42');
+    expect(refractPlaybackHint({mediaType:'movie',itemId:'mal:12',videoId:'mal:12',videos:[],refractTitleIds:['tt90004']})).toEqual({externalId:'tt90004'});
+    expect(refractPlaybackHint({mediaType:'movie',itemId:'mal:12',videoId:'trailer',videos:[],refractTitleIds:['tt90004']})).toBeUndefined();
+  });
+  it('accepts only a unique selected canonical metadata slot',()=>{
+    const row={...video('opaque:2',1,2),routes:[{mediaType:'series',videoId:'tt90004:1:2'}]};
+    const playback={mediaType:'series',itemId:'custom:1',videoId:row.id,videos:[row],refractTitleIds:['tt90004']};
+    expect(refractPlaybackHint(playback)).toEqual({externalId:'tt90004',season:1,episode:2});
+    expect(refractPlaybackHint({...playback,videos:[row,video('duplicate',1,2)]})).toBeUndefined();
+    expect(refractPlaybackHint({...playback,refractTitleIds:['tt90005','tt90004']})).toBeUndefined();
   });
 });

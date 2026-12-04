@@ -33,6 +33,7 @@ import { AddonVersionList } from '@/features/versions/addon-versions';
 import { choosePreferredVersion,readContinuityPreference } from '@/lib/hosts/shell/watch-version-preference';
 import { reconcileProgressiveStreamGroups } from '@/lib/hosts/shell/watch-stream-progress';
 import { isWatchMovie, titleIdentityRoutes, mergeAliasMetadata, watchVideoRoutes } from '@/lib/hosts/shell/watch-identities';
+import { refractTitleIds } from '@/lib/hosts/shell/refract-playback-identity';
 import './stremio-workspace.css';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -431,7 +432,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     // destroy an already-issued capability before it can be consumed.
     onPlay({profileId,selection:{reviewId:picked.reviewId,optionIndex:index},mediaType:item.mediaType,itemId:item.id,videoId:video,title:metadata?.name??item.name,
       episodeTitle:isWatchMovie(item.mediaType)?null:metadata?.videos.find(v=>v.id===video)?.name??episodeTitle,
-      startMs,anime:pane==='anime'||item.mediaType.startsWith('anime')||item.id.startsWith('kitsu:'),videos:metadata?.videos??[],routes:watchVideoRoutes(item,video,metadata),streamSources:sources.filter(s=>s.enabled&&s.manifest.resources.includes('stream')).map(s=>({sourceId:s.sourceId,name:s.manifest.name,logo:s.manifest.logo})),
+      startMs,anime:pane==='anime'||item.mediaType.startsWith('anime')||item.id.startsWith('kitsu:'),videos:metadata?.videos??[],routes:watchVideoRoutes(item,video,metadata),refractTitleIds:refractTitleIds(item,metadata,cinema),streamSources:sources.filter(s=>s.enabled&&s.manifest.resources.includes('stream')).map(s=>({sourceId:s.sourceId,name:s.manifest.name,logo:s.manifest.logo})),
       subtitleSources:sources.filter(s=>s.enabled&&s.manifest.resources.includes('subtitles')).map(s=>({sourceId:s.sourceId,name:s.manifest.name}))});
   }
   async function fetchStreams(item:Title,video:string,autoStart=false,metadata:AddonMetadata|null=null,entry:WatchProgress|null=null){
@@ -645,6 +646,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       for(const video of next.videos){
         const previous=videos.get(video.id);
         videos.set(video.id,{...video,season:video.season??previous?.season??null,episode:video.episode??previous?.episode??null,
+          ...(video.imdbSeason===undefined&&previous?.imdbSeason!==undefined&&previous.imdbEpisode!==undefined?{imdbSeason:previous.imdbSeason,imdbEpisode:previous.imdbEpisode}:{}),
           thumbnail:video.thumbnail??previous?.thumbnail,description:video.description??previous?.description,routes:previous?.routes});
       }
       const merged:AddonMetadata={...next,description:next.description??details?.description??null,videos:[...videos.values()],

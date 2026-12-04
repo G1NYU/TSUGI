@@ -74,7 +74,7 @@ jobs:
             '^packages/desktop/app/examples/provider_player_evaluation\.(rs|md)$',
             '^packages/desktop/core/Cargo\.toml$',
             '^packages/desktop/core/src/(music_(audio|direct|native_evaluation|resident|resident_pipe_evaluation|resolver)|player|youtube)\.rs$',
-            '^packages/desktop/core/src/stremio/registry/refract\.rs$',
+            '^packages/desktop/core/src/stremio/(registry|items|registry/(refract|profiles))\.rs$',
             '^packages/desktop/scripts/(evaluate-music-cold-start\.py|evaluate-resident-music(-pipe)?\.py|prepare-s27-playback\.ps1|resident-music-worker\.py|resident-runtime-win-x64\.txt|stage-resident-music-runtime\.py)$',
             '^packages/web/(src/[^\r\n]+|tests/[^\r\n]+|licenses-plugin\.ts)$'
           )

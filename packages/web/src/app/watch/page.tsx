@@ -29,6 +29,7 @@ import type { BaseItemDto, SourceInfo } from '@/lib/jellyfin/types';
 import type { PlayerController } from '@/lib/playback/controller';
 import { useLatest } from '@/hooks/use-latest';
 import { adjacentWatchVideo, isWatchMovie } from '@/lib/hosts/shell/watch-identities';
+import { refractPlaybackHint } from '@/lib/hosts/shell/refract-playback-identity';
 import './watch.css';
 
 function newViewingId(){
@@ -118,7 +119,7 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
     const fingerprint=JSON.stringify(progress);
     if(fingerprint===lastSaved.current)return;
     if(mounted.current)setHistoryBusy(true);
-    historyFlight.current=saveWatchProgress(playback.profileId,progress,viewingId).then(()=>{
+    historyFlight.current=saveWatchProgress(playback.profileId,progress,viewingId,refractPlaybackHint(playback)).then(()=>{
       lastSaved.current=fingerprint;onHistoryError(false);
     },()=>onHistoryError(true)).finally(()=>{
       historyFlight.current=null;if(mounted.current)setHistoryBusy(false);
@@ -247,7 +248,7 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
         profileId:playback.profileId,mediaType:playback.mediaType,itemId:playback.itemId,
         videoId:video?.id??playback.videoId,title:playback.title,
         episodeTitle:video?.name??playback.episodeTitle,startMs,anime:playback.anime,
-        videos:playback.videos,routes:same?playback.routes:video?.routes,streamSources:playback.streamSources,subtitleSources:playback.subtitleSources,
+        videos:playback.videos,routes:same?playback.routes:video?.routes,refractTitleIds:playback.refractTitleIds,streamSources:playback.streamSources,subtitleSources:playback.subtitleSources,
         selection:{reviewId:result.reviewId,optionIndex:index}
       });
   }

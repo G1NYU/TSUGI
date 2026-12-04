@@ -46,6 +46,11 @@ fn imdb(s:&str)->bool{
 #[serde(rename_all="snake_case")]
 enum Kind{Movie,Show,Episode}
 impl Kind{fn name(&self)->&'static str{match self{Self::Movie=>"movie",Self::Show=>"show",Self::Episode=>"episode"}}}
+/// Harbor's playback RefractHint, reduced to one selected viewing. It is
+/// separate from local progress and carries only exact external coordinates.
+#[derive(Clone,Deserialize)]
+#[serde(rename_all="camelCase",deny_unknown_fields)]
+pub struct WatchHint{external_id:String,season:Option<u32>,episode:Option<u32>}
 #[derive(Clone,PartialEq,Eq,Serialize,Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Identity{provider:String,id:String,kind:Kind,season:Option<u32>,number:Option<u32>}
@@ -96,6 +101,35 @@ impl Identity{
             identity.kind=Kind::Episode;identity.season=Some(season.parse().ok()?);identity.number=Some(number.parse().ok()?);
         }
         Some(identity)
+    }
+    fn from_hint(p:&Progress,hint:&WatchHint)->Option<Self>{
+        if !p.completed{return None;}
+        let media=match p.media_type.as_str(){
+            "movie"|"anime.movie"=>"movie",
+            "series"|"anime.series"=>"series",
+            "anime" if p.item_id==p.video_id=>"movie",
+            "anime"=>"series",_=>return None,
+        };
+        let mut identity=Self::title(media,&hint.external_id)?;
+        if identity.kind==Kind::Movie{
+            if hint.season.is_some()||hint.episode.is_some(){return None;}
+        }else{
+            identity.kind=Kind::Episode;
+            identity.season=Some(hint.season?);
+            identity.number=Some(hint.episode?);
+        }
+        identity.valid().then_some(identity)
+    }
+    fn completed_with_hint(p:&Progress,hint:Option<&WatchHint>)->Option<Self>{
+        let local=Self::completed(p);
+        if let Some(mapped)=hint.and_then(|h|Self::from_hint(p,h)){
+            // Never replace a complete exact local identity with conflicting
+            // coordinates in the same namespace. Cross-provider hints have
+            // already been checked against the selected metadata by the player.
+            if local.as_ref().is_some_and(|id|id.provider==mapped.provider&&*id!=mapped){return local;}
+            return Some(mapped);
+        }
+        local
     }
     fn valid(&self)->bool{
         if anime_field(&self.provider).is_some(){
@@ -311,8 +345,19 @@ fn mapped_anime_urls(identity:&Identity,data:&Value)->Result<Vec<Url>>{
         let episodes=data["episodes"].as_object().ok_or(MISSING)?;
         let episode=episodes.get(&entry).filter(|v|v.is_object()).ok_or(MISSING)?;
         if !episode["episode"].is_null()&&mapping_number(&episode["episode"])!=identity.number{return Err(MISSING);}
-        // Prefer a unique episode-specific ID. Refract may not index that ID,
-        // so retain independently explicit aired and absolute coordinates.
+        // Harbor's anime episode builder carries AniZip's explicit
+        // seasonNumber/episodeNumber as imdbSeason/imdbEpisode, and its
+        // Refract hint uses the verified IMDb show ID with those coordinates.
+        // Match that path before trying the other verified TVDB identities.
+        let mapped_pair=|row:&Value|->Option<(u32,u32)>{
+            Some((u32::try_from(row["seasonNumber"].as_u64()?).ok()?,mapping_number(&row["episodeNumber"])?))
+        };
+        if let (Some(id),Some((season,number)))=(mappings["imdb_id"].as_str().filter(|s|imdb(s)),mapped_pair(episode)){
+            if episodes.values().filter(|row|mapped_pair(row)==Some((season,number))).count()!=1{return Err(MISSING);}
+            urls.push(url(format!("{API}/search/imdb/{id}?type=episode&season={season}&number={number}&numbering=tmdb"))?);
+        }
+        // Prefer a unique episode-specific ID among the remaining alternatives.
+        // Refract may not index that ID, so retain explicit aired/absolute coordinates.
         if let Some(id)=mapping_number(&episode["tvdbId"]){
             if episodes.values().filter(|row|mapping_number(&row["tvdbId"])==Some(id)).count()!=1{return Err(MISSING);}
             urls.push(url(format!("{API}/search/tvdb/{id}?type=episode"))?);
@@ -363,10 +408,16 @@ fn fetch_anime_mapping(identity:&Identity)->Remote<Value>{
 }
 fn resolve_candidates(identity:&Identity,urls:Vec<Url>,mut lookup:impl FnMut(&Url)->Remote<Value>)->Remote<Match>{
     for url in &urls{
-        let data=lookup(url)?;
-        // An empty catalogue result is the only signal that permits the
-        // next distinct, explicitly verified mapping. Do not retry an
-        // ambiguous response, an invalid payload or a failed network call.
+        // RE-Harbor lookupRefract treats HTTP 404 as an empty result.
+        // get() maps HTTP 404 to refract-unmatched; this is before parsing
+        // any result rows, so ambiguity below still stops the entire lookup.
+        let data=match lookup(url){
+            Ok(data)=>data,
+            Err(error) if error.code=="refract-unmatched"=>continue,
+            Err(error)=>return Err(error),
+        };
+        // Empty results and lookup 404 permit the next verified mapping only.
+        // Do not continue after ambiguous or malformed successful responses.
         if data["data"].as_array().is_some_and(Vec::is_empty){continue;}
         return unique_match(data,&identity.kind).map_err(Failure::new);
     }
@@ -537,8 +588,11 @@ impl Connection{
         self.saved=None;Ok(self.status())
     }
     pub(super) fn enqueue(&mut self,progress:&Progress,watched_at:u64,viewing_id:Option<&str>){
+        self.enqueue_with_hint(progress,watched_at,viewing_id,None);
+    }
+    pub(super) fn enqueue_with_hint(&mut self,progress:&Progress,watched_at:u64,viewing_id:Option<&str>,hint:Option<&WatchHint>){
         let Some(saved)=self.saved.as_mut().filter(|s|s.enabled)else{return;};
-        let Some(identity)=Identity::completed(progress)else{saved.skipped=saved.skipped.saturating_add(1);saved.last_error=Some("refract-identity".into());return;};
+        let Some(identity)=Identity::completed_with_hint(progress,hint)else{saved.skipped=saved.skipped.saturating_add(1);saved.last_error=Some("refract-identity".into());return;};
         // Harbor review-completion distinguishes separate movie viewings,
         // while a queued episode PUT represents one idempotent watched state.
         // A movie's stable viewing UUID is also its request id; even a retry
@@ -742,6 +796,25 @@ mod tests{
         assert!(mapped_anime_url(&movie,&json!({"mappings":{"mal_id":12,"type":"MOVIE","themoviedb_id":456}})).is_err());
     }
     #[test]
+    fn harbor_player_hint_preserves_jojo_local_route_and_exact_episode(){
+        let local=progress("series","tmdb:45790","tt2359704:1:2");
+        assert!(Identity::completed(&local).is_none());
+        let hint=WatchHint{external_id:"tt2359704".into(),season:Some(1),episode:Some(2)};
+        let mapped=Identity::completed_with_hint(&local,Some(&hint)).unwrap();
+        assert_eq!(mapped.lookup().unwrap().as_str(),"https://getrefract.app/v1/search/imdb/tt2359704?type=episode&season=1&number=2&numbering=tmdb");
+        assert_eq!((local.item_id.as_str(),local.video_id.as_str()),("tmdb:45790","tt2359704:1:2"));
+        let missing=WatchHint{external_id:"tt2359704".into(),season:None,episode:Some(2)};
+        assert!(Identity::completed_with_hint(&local,Some(&missing)).is_none());
+        let wrong=WatchHint{external_id:"tmdb:movie:45790".into(),season:Some(1),episode:Some(2)};
+        assert!(Identity::completed_with_hint(&local,Some(&wrong)).is_none());
+        let exact=progress("series","tt2359704","tt2359704:1:2");
+        let conflict=WatchHint{external_id:"tt999".into(),season:Some(1),episode:Some(2)};
+        assert_eq!(Identity::completed_with_hint(&exact,Some(&conflict)).unwrap().id,"tt2359704");
+        let native=Identity::completed(&progress("series","mal:14719","mal:14719:2")).unwrap();
+        let data=json!({"mappings":{"mal_id":14719,"imdb_id":"tt2359704","thetvdb_id":262954},"episodes":{"2":{"episode":"2","seasonNumber":1,"episodeNumber":2,"tvdbId":123}}});
+        assert_eq!(mapped_anime_urls(&native,&data).unwrap()[0].as_str(),"https://getrefract.app/v1/search/imdb/tt2359704?type=episode&season=1&number=2&numbering=tmdb");
+    }
+    #[test]
     fn anime_catalogue_falls_back_only_on_empty_results_to_exact_numbering(){
         let identity=Identity::completed(&progress("series","kitsu:12","kitsu:12:2")).unwrap();
         let data=json!({"mappings":{"kitsu_id":12,"thetvdb_id":77},"episodes":{"2":{"episode":"2","tvdbId":882,"seasonNumber":3,"episodeNumber":14,"absoluteEpisodeNumber":40}}});
@@ -756,6 +829,13 @@ mod tests{
             Ok(if calls==1{json!({"data":[]})}else{json!({"data":[{"show":{"ids":{"refract":"show-ref"}},"episode":{"season":2,"number":8}}]})})
         }).unwrap();
         assert_eq!((calls,matched.season,matched.number),(2,Some(2),Some(8)));
+        let mut calls=0;
+        let matched=resolve_candidates(&identity,urls.clone(),|_|{
+            calls+=1;
+            if calls==1{Err(Failure::new("refract-unmatched"))}
+            else{Ok(json!({"data":[{"show":{"ids":{"refract":"show-ref"}},"episode":{"season":2,"number":8}}]}))}
+        }).unwrap();
+        assert_eq!((calls,matched.season,matched.number),(2,Some(2),Some(8)),"Harbor HTTP 404 lookup fallback");
         let mut calls=0;
         assert!(matches!(resolve_candidates(&identity,urls.clone(),|_|{
             calls+=1;Ok(json!({"data":[{"show":{"ids":{"refract":"show-ref"}},"episode":{"season":2,"number":8}},{"show":{"ids":{"refract":"other"}},"episode":{"season":1,"number":1}}]}))

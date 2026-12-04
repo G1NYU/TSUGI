@@ -575,6 +575,35 @@ mod tests {
     }
     #[cfg(windows)]
     #[test]
+    fn harbor_refract_hint_queues_selected_jojo_episode_without_rewriting_history(){
+        let mut p=Profiles::default();
+        let saved=serde_json::from_value::<super::super::refract::Saved>(json!({"key":"rfk_fixture-only","member_id":"fixture","username":"Fixture","enabled":true,"jobs":[],"sent":0,"skipped":0,"retry_at":0,"last_error":null})).unwrap();
+        p.profiles[0].registry.refract=super::super::refract::Connection::restored(Some(saved)).unwrap();
+        p.execute(scoped(1,Action::RefractThreshold{percent:Some(70)})).unwrap();
+        let record=|position|serde_json::from_value::<Action>(json!({
+            "kind":"watch-record","viewingId":"00000000-0000-4000-8000-000000000001",
+            "progress":{"mediaType":"series","itemId":"tmdb:45790","videoId":"tt2359704:1:2",
+                "title":"JoJo's Bizarre Adventure","episodeTitle":"A Letter from the Past","positionMs":position,"durationMs":100000,"completed":false},
+            "refractHint":{"externalId":"tt2359704","season":1,"episode":2}
+        })).unwrap();
+        p.execute(scoped(1,record(69000))).unwrap();
+        assert_eq!(p.execute(scoped(1,Action::RefractStatus)).unwrap()["pending"],0);
+        p.execute(scoped(1,record(70000))).unwrap();
+        p.execute(scoped(1,record(80000))).unwrap();
+        let status=p.execute(scoped(1,Action::RefractStatus)).unwrap();
+        assert_eq!(status["pending"],1);assert_eq!(status["skipped"],0);
+        let history=p.execute(scoped(1,Action::WatchHistory)).unwrap();
+        assert_eq!(history["history"][0]["progress"]["itemId"],"tmdb:45790");
+        assert_eq!(history["history"][0]["progress"]["videoId"],"tt2359704:1:2");
+        assert_eq!(history["history"][0]["progress"]["completed"],false);
+        assert_eq!(history["history"][0]["progress"]["positionMs"],80000);
+        let saved=serde_json::to_value(p.profiles[0].registry.refract.saved()).unwrap();
+        assert_eq!(saved["jobs"][0]["identity"],json!({"provider":"imdb","id":"tt2359704","kind":"episode","season":1,"number":2}));
+        let mut restored=Profiles::decode(&p.encode().unwrap()).unwrap();
+        assert_eq!(restored.execute(scoped(1,Action::RefractStatus)).unwrap(),status);
+    }
+    #[cfg(windows)]
+    #[test]
     fn server_refract_link_never_crosses_profiles_or_local_history(){
         let mut p=Profiles::default();
         let saved=serde_json::from_value::<super::super::refract::Saved>(json!({"key":"rfk_fixture-only","member_id":"fixture","username":"Fixture","enabled":true,"jobs":[],"sent":0,"skipped":0,"retry_at":0,"last_error":null})).unwrap();
