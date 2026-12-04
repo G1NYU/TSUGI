@@ -4,8 +4,10 @@ import { Trans } from '@lingui/react/macro';
 import type { AddonOption, AddonOptions, AddonStreamGroup } from '@/lib/hosts/shell/stremio';
 import { VersionFrame } from './version-frame';
 import { AddonLogo } from '@/components/addon-logo';
+import { Artwork } from '@/components/media/cards';
+import { streamSelectionMatches,type StreamSelection } from '@/lib/hosts/shell/watch-stream-progress';
 import { isWatchMovie } from '@/lib/hosts/shell/watch-identities';
-import { FiSearch,FiPlay,FiList,FiGrid,FiChevronDown,FiCheck,FiStar,FiDownload,FiPlus } from 'react-icons/fi';
+import { FiSearch,FiPlay,FiList,FiGrid,FiChevronDown,FiCheck,FiStar,FiDownload,FiPlus,FiCircle,FiCheckCircle } from 'react-icons/fi';
 import { reportedStreamBadges,reportedHdr,streamBadgeLabel,streamBadgeSize,readStreamSelectorPreferences,writeStreamSelectorPreferences,parseStreamBadgeManifest,fetchStreamBadgeManifest,ELITE_BADGES_MANIFEST,MAX_BADGE_MANIFEST_BYTES,type StreamBadgeId,type StreamBadgeImages,type StreamSelectorPreferences } from '@/lib/hosts/shell/watch-stream-badges';
 import { addonAudioTags,reportedAddonStreamTags } from '@/lib/hosts/shell/watch-stream-tags';
 
@@ -13,13 +15,26 @@ import { qualities,codecs,editions,qualityOf,codecOf,editionOf,preferredFormat,m
 
 /** The same reviewed addon choices appear on the title and inside the player.
  * Rows carry only native review handles, never playback URLs. */
-export function AddonVersionList({groups,sources,busy,resumeMs=0,switching=false,preferFor,context,loading=false,onPick,onRetry}:{
+export function AddonVersionList({groups,sources,busy,resumeMs=0,switching=false,preferFor,context,cueTitle,loading=false,onPick,onRetry}:{
   groups:AddonStreamGroup[];sources:{sourceId:number;name:string;logo?:string}[];busy:boolean;resumeMs?:number;switching?:boolean;
-  preferFor?:VersionScope;context?:React.ReactNode;loading?:boolean;
+  preferFor?:VersionScope;context?:React.ReactNode;cueTitle?:string;loading?:boolean;
   onPick(group:AddonStreamGroup,options:AddonOptions,index:number,resume:boolean):void;
   onRetry?(sourceId:number):void;
 }){
   const [provider,setProvider]=React.useState('all');
+  const [selection,setSelection]=React.useState<StreamSelection|null>(null);
+  const selectorRef=React.useRef<HTMLDivElement>(null),searchRef=React.useRef<HTMLInputElement>(null);
+  React.useEffect(()=>{
+    const scope=selectorRef.current?.closest('[role="dialog"]')??selectorRef.current;
+    if(!scope)return;
+    const searchKey=(event:Event)=>{
+      if(!(event instanceof KeyboardEvent)||event.key!=='/'||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||event.defaultPrevented)return;
+      if(event.target instanceof HTMLElement&&(event.target.isContentEditable||event.target.closest('input,textarea,select,[contenteditable="true"]')))return;
+      event.preventDefault();searchRef.current?.focus();
+    };
+    scope.addEventListener('keydown',searchKey);
+    return ()=>scope.removeEventListener('keydown',searchKey);
+  },[]);
   const [quality,setQuality]=React.useState('all');
   const [codec,setCodec]=React.useState('all'),[edition,setEdition]=React.useState('all'),[playable,setPlayable]=React.useState(false);
   const [audio,setAudio]=React.useState('all'),[size,setSize]=React.useState('all'),[cacheStatus,setCacheStatus]=React.useState('all');
@@ -78,18 +93,26 @@ export function AddonVersionList({groups,sources,busy,resumeMs=0,switching=false
     const rank=(value:typeof rows[number])=>value.quality?qualities.indexOf(value.quality):qualities.length;
     return sort==='quality'?rows.sort((a,b)=>rank(a)-rank(b)||a.index-b.index):sort==='size'?rows.sort((a,b)=>(b.tags.sizeBytes??-1)-(a.tags.sizeBytes??-1)||a.index-b.index):rows;
   };
-  const shown=visible.reduce((sum,group)=>sum+rowsFor(group).length,0);
+  // Resolve the playback cue from the current filtered, immutable native review.
+  // Never reuse a previous review handle after a source retry or refresh.
+  const visibleRows=visible.map(group=>({group,rows:rowsFor(group)}));
+  const shown=visibleRows.reduce((sum,{rows})=>sum+rows.length,0);
   const ready=allEntries.filter(entry=>entry.row.supported).length;
-  const preferred=continuity?visible.flatMap(group=>rowsFor(group).filter(entry=>matchesPreferred(continuity,group.sourceId,entry.row)).map(entry=>({group,entry}))):[];
-  const featured=preferred.length===1?preferred[0]:visible.flatMap(group=>rowsFor(group).filter(entry=>entry.row.supported).map(entry=>({group,entry})))[0];
+  const candidates=visibleRows.flatMap(({group,rows})=>rows.filter(entry=>entry.row.supported).map(entry=>({group,entry})));
+  const manual=selection?candidates.find(({group,entry})=>streamSelectionMatches(group,entry.index,selection)):undefined;
+  const preferred=continuity?candidates.filter(({group,entry})=>matchesPreferred(continuity,group.sourceId,entry.row)):[];
+  const featured=manual??(preferred.length===1?preferred[0]:candidates[0]);
   const featuredResult=featured?.group.options;
   const featuredSource=sources.find(source=>source.sourceId===featured?.group.sourceId);
   const featuredName=featured?.entry.row.name.split('\n')[0]??'';
-  return <div className="tsugi-addon-version-list tsugi-stream-selector" data-layout={appearance.layout}>
-    <aside className="tsugi-stream-filter-rail">
+  const primaryLabel=switching?t`Switch stream`:resumeMs>0?t`Resume`:t`Play`;
+  const cueLabel=switching?t`Switch to highlighted stream`:resumeMs>0?t`Resume highlighted stream`:t`Play highlighted stream`;
+  return <div ref={selectorRef} className="tsugi-addon-version-list tsugi-stream-selector" data-layout={appearance.layout}>
     {context}
-    <div className="tsugi-stream-availability"><span><strong>{total}</strong> <Trans>returned streams</Trans></span><span><strong>{ready}</strong> <Trans>supported transport</Trans></span></div>
-    <div className="tsugi-stream-filter-heading"><h4><Trans>Filters</Trans></h4><button type="button" className="tsugi-watch-text-action" onClick={resetFilters}><Trans>Reset</Trans></button></div>
+    <div className="tsugi-stream-body">
+    <aside className="tsugi-stream-filter-rail">
+    <div className="tsugi-stream-filter-heading"><h4><Trans>Filters</Trans></h4><button type="button" className="tsugi-watch-text-action" onClick={resetFilters}><Trans>Reset all</Trans></button></div>
+    <div className="tsugi-stream-availability"><span><strong>{total}</strong><Trans>Returned</Trans></span><span><strong>{ready}</strong><Trans>Playable</Trans></span></div>
     <div className="tsugi-stream-filters" data-ui="watch-version-filters" data-more-filters={moreFilters}>
       <StreamFilterChoices title={t`Resolution`} label={t`Quality filter`} value={quality} onChange={setQuality} choices={[{value:'all',label:t`All`},...qualities.map(value=>({value,label:value})),{value:'unknown',label:t`Unspecified`}]}/>
       {hdrOptions.length>0&&<StreamFilterChoices title={t`HDR format`} label={t`HDR filter`} value={selectedHdr} onChange={setHdr} choices={[{value:'all',label:t`All`},...hdrOptions.map(value=>({value,label:streamBadgeLabel(value)}))]}/>}
@@ -99,39 +122,35 @@ export function AddonVersionList({groups,sources,busy,resumeMs=0,switching=false
       {audioOptions.length>0&&<label data-extra-filter className="min-w-[8rem] flex-1"><Trans>Audio format</Trans><select aria-label={t`Audio format filter`} className="tsugi-menu-select block w-full" value={selectedAudio} onChange={e=>setAudio(e.target.value)}><option value="all"><Trans>All audio formats</Trans></option>{audioOptions.map(value=><option key={value} value={value}>{value}</option>)}</select></label>}
       {hasSize&&<label data-extra-filter className="min-w-[8rem] flex-1"><Trans>Reported size</Trans><select aria-label={t`File size filter`} className="tsugi-menu-select block w-full" value={size} onChange={e=>setSize(e.target.value)}><option value="all"><Trans>Any size</Trans></option><option value="under-1"><Trans>Under 1 GB</Trans></option><option value="1-to-5"><Trans>1 GB to under 5 GB</Trans></option><option value="5-to-15"><Trans>5 GB to under 15 GB</Trans></option><option value="15-plus"><Trans>15 GB or more</Trans></option></select></label>}
       {hasCache&&<label data-extra-filter className="min-w-[8rem] flex-1"><Trans>Provider cache</Trans><select aria-label={t`Provider cache filter`} className="tsugi-menu-select block w-full" value={cacheStatus} onChange={e=>setCacheStatus(e.target.value)}><option value="all"><Trans>Any cache status</Trans></option><option value="cached"><Trans>Reported cached</Trans></option><option value="uncached"><Trans>Reported uncached</Trans></option></select></label>}
+      <div className="tsugi-stream-playable"><label><input type="checkbox" checked={playable} onChange={e=>setPlayable(e.target.checked)}/><Trans>Playable only</Trans></label></div>
       <button type="button" className="tsugi-stream-more-filters" aria-expanded={moreFilters} onClick={()=>setMoreFilters(value=>!value)}>{moreFilters?<Trans>Fewer filters</Trans>:<Trans>More filters</Trans>}{activeExtraCount>0&&<span> ({activeExtraCount})</span>}<FiChevronDown aria-hidden/></button>
-      <div className="flex basis-full flex-wrap items-center justify-between gap-3">
-        <label className="flex items-center gap-2"><input type="checkbox" checked={playable} onChange={e=>setPlayable(e.target.checked)}/><Trans>Playable only</Trans></label>
-
-      </div>
       {(audioOptions.length>0||hasSize||hasCache)&&<p data-extra-filter className="basis-full text-xs text-[--muted]"><Trans>Audio, sizes and cache status are provider-reported, not independently verified.</Trans></p>}
     </div>
     <StreamBadgePackControls preferences={appearance} onChange={updateAppearance} busy={busy}/>
     {appearanceError&&<p role="alert"><Trans>Could not save selector preferences.</Trans></p>}
     </aside>
     <div className="tsugi-stream-results">
-      <div className="tsugi-stream-heading"><div><h3><Trans>Choose your stream</Trans></h3><p className="tsugi-watch-muted"><Trans>Original addon order by default</Trans></p></div>
+      <div className="tsugi-stream-heading"><div><h3><Trans>Choose your stream</Trans></h3><p className="tsugi-watch-muted"><Trans>Original addon order by default. Your selection stays yours.</Trans></p></div>
       <div className="tsugi-stream-layout-switch" role="group" aria-label={t`Result layout`}><button type="button" className="tsugi-stream-mode-button" aria-pressed={appearance.layout==='formatter'} onClick={()=>updateAppearance({layout:'formatter'})}><FiList aria-hidden/><Trans>Original format</Trans></button><button type="button" className="tsugi-stream-mode-button" aria-pressed={appearance.layout==='details'} onClick={()=>updateAppearance({layout:'details'})}><FiGrid aria-hidden/><Trans>Details view</Trans></button></div></div>
-    {continuity&&<div className="flex flex-wrap items-center justify-between gap-2" data-ui="watch-preferred-version">
-      <span>{preference?<Trans>Preferred format:</Trans>:<Trans>Last selected stream:</Trans>} {sources.find(s=>s.sourceId===continuity.sourceId)?.name??t`Unavailable addon`}{(continuity.quality||continuity.codec||continuity.edition)&&<> · {[continuity.quality,continuity.codec,continuity.edition].filter(Boolean).join(' · ')}</>}</span>
-      <button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>savePreference(null)}><Trans>Clear preference</Trans></button>
+    {continuity&&<div className="tsugi-stream-continuity" data-ui="watch-preferred-version">
+      <FiStar aria-hidden/><div><span>{preference?<Trans>Preferred format</Trans>:<Trans>Last selected stream</Trans>}</span>
+      <strong>{sources.find(s=>s.sourceId===continuity.sourceId)?.name??t`Unavailable addon`}{(continuity.quality||continuity.codec||continuity.edition)&&<> · {[continuity.quality,continuity.codec,continuity.edition].filter(Boolean).join(' · ')}</>}</strong></div>
+      <button type="button" className="tsugi-watch-text-action" disabled={busy} onClick={()=>savePreference(null)}><Trans>Clear preference</Trans></button>
     </div>}
-    {preferFor&&!isWatchMovie(preferFor.mediaType)&&<p className="text-xs text-[--muted]"><Trans>Your last series stream is remembered. Prefer a format to override it. Playback asks you to choose if the match is unavailable or ambiguous.</Trans></p>}
+    {preferFor&&!isWatchMovie(preferFor.mediaType)&&<p className="sr-only"><Trans>Your last series stream is remembered. Prefer a format to override it. Playback asks you to choose if the match is unavailable or ambiguous.</Trans></p>}
     {preferenceError&&<p role="alert"><Trans>Could not save your preferred format.</Trans></p>}
-
-      {featured&&featuredResult&&<section className="tsugi-stream-featured"><div className="min-w-0"><span className="tsugi-stream-feature-label">{preferred.length===1?<Trans>Matching preferred stream</Trans>:<Trans>First supported stream</Trans>}</span><strong className="tsugi-stream-feature-name"><Trans>Stream: {featuredName}</Trans></strong><p className="tsugi-watch-muted">{featuredSource?.name??t`Unknown addon`}{featured.entry.quality&&<> · {featured.entry.quality}</>}{featured.entry.tags.sizeBytes!==undefined&&<> · {streamBadgeSize(featured.entry.tags.sizeBytes)}</>}</p>{appearance.badges&&<StreamTechnicalBadges tags={featured.entry.badges} images={appearance.images}/>}</div>
-        <button type="button" className="tsugi-read-action tsugi-series-primary" disabled={busy} onClick={()=>pick(featured.group,featuredResult,featured.entry.index,switching||resumeMs>0)}><FiPlay aria-hidden/>{switching?<Trans>Switch to highlighted stream</Trans>:resumeMs>0?<Trans>Resume highlighted stream</Trans>:<Trans>Play highlighted stream</Trans>}</button>
-      </section>}
       <div className="tsugi-stream-result-toolbar">
         <StreamProviderPicker value={chosen} onChange={setProvider} options={[{id:'all',name:t`All sources`,count:total},...groups.map(group=>{const source=sources.find(s=>s.sourceId===group.sourceId);return {id:String(group.sourceId),name:source?.name??t`Unknown addon`,logo:source?.logo,count:count(group)};})]}/>
-        <label className="tsugi-stream-search"><FiSearch aria-hidden/><input type="search" aria-label={t`Search returned streams`} placeholder={t`Search streams`} value={search} onChange={event=>setSearch(event.target.value)} /></label>
-        <span role="status" className="tsugi-watch-muted">{shown===1?<Trans>1 stream</Trans>:<Trans>{shown} streams</Trans>}</span>
+        <label className="tsugi-stream-search"><FiSearch aria-hidden/><input ref={searchRef} type="search" aria-label={t`Search returned streams`} aria-keyshortcuts="/" placeholder={t`Search returned streams`} value={search} onChange={event=>setSearch(event.target.value)}/><kbd aria-hidden>/</kbd></label>
         <label className="tsugi-stream-badge-toggle"><input type="checkbox" checked={appearance.badges} onChange={event=>updateAppearance({badges:event.target.checked})}/><Trans>Show technical badges</Trans></label>
         <label className="tsugi-stream-sort"><span className="sr-only"><Trans>Sort results</Trans></span><select className="tsugi-menu-select" aria-label={t`Sort results`} value={sort} onChange={event=>setSort(event.target.value)}><option value="addon"><Trans>Addon order</Trans></option><option value="quality"><Trans>Resolution within addon</Trans></option><option value="size"><Trans>Size within addon</Trans></option></select></label>
       </div>
+      <div className="tsugi-stream-result-status"><span role="status"><strong>{shown===1?<Trans>1 stream</Trans>:<Trans>{shown} streams</Trans>}</strong> · <Trans>{candidates.length} playable</Trans></span><span><Trans>{visible.length} sources</Trans></span></div>
       {groups.length===0&&!loading&&<p><Trans>No enabled addon declares support for this video.</Trans></p>}
-    {visible.map(group=>{
-      const result=group.options,rows=rowsFor(group),limit=limits[group.sourceId]??24;
+    {visibleRows.map(({group,rows})=>{
+      const result=group.options;
+      const selectedPosition=featured?.group.sourceId===group.sourceId?rows.findIndex(entry=>entry.index===featured.entry.index):-1;
+      const limit=Math.max(limits[group.sourceId]??24,selectedPosition+1);
       const source=sources.find(s=>s.sourceId===group.sourceId);
       const filteredCount=rows.length,returnedCount=count(group);
       return <section key={group.sourceId} className="space-y-2" data-stream-source={group.sourceId}>
@@ -141,28 +160,64 @@ export function AddonVersionList({groups,sources,busy,resumeMs=0,switching=false
             {group.error==='network'?<small><Trans>Network request failed.</Trans></small>:group.error==='rate'?<small><Trans>Provider rate limit reached.</Trans></small>:group.error==='auth'?<small><Trans>Provider authorization failed.</Trans></small>:null}</>:<p><Trans>No streams returned.</Trans></p>}
           {onRetry&&group.error!=='unsupported-resource'&&<button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>onRetry(group.sourceId)}><Trans>Retry provider</Trans></button>}
         </div>:rows.length===0?<p><Trans>No streams match these filters.</Trans></p>:<><ul className="space-y-2">{rows.slice(0,limit).map(({row,index,quality,codec,badges,tags})=>{const structured=appearance.layout==='details'&&!!(quality||codec||tags.sizeBytes!==undefined||tags.audio.length||reportedHdr(badges).length);
+          const selected=!!featured&&featured.group.sourceId===group.sourceId&&featured.entry.index===index;
+          const name=<strong data-ui="version-name" className="block whitespace-pre-wrap [overflow-wrap:anywhere]">{row.name}</strong>;
           return <li key={index}>
-          <VersionFrame className="tsugi-stream-row-frame" data-featured={!!featured&&featured.group.sourceId===group.sourceId&&featured.entry.index===index||undefined}><div className="tsugi-addon-version-row flex w-full items-start gap-3 p-3" data-structured={structured||undefined}>
-            <div className="tsugi-addon-version-copy min-w-0 flex-1">
-              <strong data-ui="version-name" className="block whitespace-pre-wrap [overflow-wrap:anywhere]">{row.name}</strong>
-              {row.detail&&<span data-ui="version-description" className="block whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{row.detail}</span>}
-              <small className="block text-[--muted]">{row.supported?<Trans>Direct HTTPS</Trans>:row.reason==='proxy-headers'?<Trans>Proxy headers required</Trans>:row.reason==='invalid-media-url'?<Trans>Invalid media URL</Trans>:<Trans>Unsupported transport</Trans>}</small>
+          <VersionFrame className="tsugi-stream-row-frame" data-featured={selected||undefined} data-supported={row.supported}><div className="tsugi-addon-version-row" data-structured={structured||undefined}>
+            {row.supported?<button type="button" className="tsugi-stream-select-row" data-ui="stream-select-row" aria-pressed={selected} aria-label={t`Select stream: ${row.name.split('\n')[0]}`} disabled={busy} onClick={()=>setSelection({sourceId:group.sourceId,reviewId:result.reviewId,index,row})}>{selected?<FiCheckCircle aria-hidden/>:<FiCircle aria-hidden/>}{name}</button>:<div className="tsugi-stream-select-row"><span aria-hidden className="tsugi-stream-select-spacer"/>{name}</div>}
+            <div className="tsugi-addon-version-copy">
+              {row.detail&&<span data-ui="version-description" className="block whitespace-pre-wrap [overflow-wrap:anywhere]">{row.detail}</span>}
+              <small className="tsugi-stream-transport" data-supported={row.supported}><span aria-hidden/>{row.supported?<Trans>Direct HTTPS</Trans>:row.reason==='proxy-headers'?<Trans>Proxy headers required</Trans>:row.reason==='invalid-media-url'?<Trans>Invalid media URL</Trans>:<Trans>Unsupported transport</Trans>}</small>
               {appearance.badges&&<StreamTechnicalBadges tags={badges} images={appearance.images}/>}
             </div>
             {structured&&<dl className="tsugi-stream-technical-columns"><div><dt><Trans>Video</Trans></dt><dd>{quality??'—'}</dd><dd>{[codec,...reportedHdr(badges).map(streamBadgeLabel)].filter(Boolean).join(' · ')}</dd></div><div><dt><Trans>Reported size</Trans></dt><dd>{streamBadgeSize(tags.sizeBytes)??'—'}</dd><dd>{tags.audio.join(' · ')||'—'}</dd></div></dl>}
-            {row.supported&&<div className="tsugi-addon-version-actions flex flex-none flex-wrap gap-2">{resumeMs>0&&!switching&&<button className="tsugi-read-action tsugi-series-primary" type="button" disabled={busy} onClick={()=>pick(group,result,index,true)}><Trans>Resume</Trans></button>}
-              <button className="tsugi-read-action" type="button" disabled={busy} onClick={()=>pick(group,result,index,switching)}><FiPlay aria-hidden/>{switching?<Trans>Switch stream</Trans>:resumeMs>0?<Trans>Play from beginning</Trans>:<Trans>Play</Trans>}</button>
-              {preferFor&&preferredFormat(group.sourceId,row)&&<button className="tsugi-stream-prefer" type="button" aria-pressed={!!preference&&matchesPreferred(preference,group.sourceId,row)} disabled={busy} onClick={()=>savePreference(preferredFormat(group.sourceId,row))}><FiStar aria-hidden/><Trans>Prefer format</Trans></button>}
+            {row.supported&&<div className="tsugi-addon-version-actions">
+              <button className={'tsugi-read-action tsugi-stream-play'+(selected?' tsugi-series-primary':'')} type="button" disabled={busy} onClick={()=>pick(group,result,index,switching||resumeMs>0)}><FiPlay aria-hidden/>{primaryLabel}</button>
+              {resumeMs>0&&!switching&&<button className="tsugi-stream-restart" type="button" disabled={busy} onClick={()=>pick(group,result,index,false)}><Trans>Play from beginning</Trans></button>}
+              {preferFor&&preferredFormat(group.sourceId,row)&&<button className="tsugi-stream-prefer" type="button" aria-pressed={!!preference&&matchesPreferred(preference,group.sourceId,row)} disabled={busy} onClick={()=>{setSelection({sourceId:group.sourceId,reviewId:result.reviewId,index,row});savePreference(preferredFormat(group.sourceId,row));}}}><FiStar aria-hidden/><Trans>Prefer format</Trans></button>}
             </div>}
           </div></VersionFrame>
         </li>;})}</ul>{rows.length>limit&&<button type="button" className="tsugi-read-action" onClick={()=>setLimits(old=>({...old,[group.sourceId]:limit+24}))}><Trans>Show more streams</Trans> ({rows.length-limit})</button>}</>}
       </section>;
     })}
     </div>
+    </div>
+    <footer className="tsugi-stream-playback-cue" data-ui="stream-playback-cue">
+      <div className="tsugi-stream-cue-label"><strong><Trans>Playback cue</Trans></strong><small>{manual?<Trans>Selected stream</Trans>:featured?(preferred.length===1?<Trans>Matching preferred stream</Trans>:<Trans>First supported stream</Trans>):<Trans>No playable selection</Trans>}</small></div>
+      {featured&&featuredResult?<><div className="tsugi-stream-cue-copy" aria-live="polite"><strong>{featuredName}{cueTitle&&<> · {cueTitle}</>}</strong><small>{[featuredSource?.name??t`Unknown addon`,featured.entry.codec,streamBadgeSize(featured.entry.tags.sizeBytes),t`Direct HTTPS`].filter(Boolean).join(' · ')}</small></div>
+      <div className="tsugi-stream-cue-actions">{resumeMs>0&&!switching&&<button type="button" className="tsugi-stream-restart" aria-label={t`Play highlighted stream from beginning`} disabled={busy} onClick={()=>pick(featured.group,featuredResult,featured.entry.index,false)}><Trans>Play from beginning</Trans></button>}
+      <button type="button" className="tsugi-read-action tsugi-series-primary" aria-label={cueLabel} disabled={busy} onClick={()=>pick(featured.group,featuredResult,featured.entry.index,switching||resumeMs>0)}><FiPlay aria-hidden/>{primaryLabel}</button></div></>:<p className="tsugi-watch-muted">{loading?<Trans>Finding playable streams…</Trans>:<Trans>No playable streams match these filters.</Trans>}</p>}
+    </footer>
   </div>;
 }
 
-/** Primary filters follow the approved rail; text-only active accents retain
+function cueTime(ms:number){
+  const seconds=Math.max(0,Math.floor(ms/1000)),minutes=Math.floor(seconds/60),hours=Math.floor(minutes/60);
+  const two=(n:number)=>String(n).padStart(2,'0');
+  return hours>0?`${hours}:${two(minutes%60)}:${two(seconds%60)}`:`${minutes}:${two(seconds%60)}`;
+}
+
+/** Shared full-width programme strip; actual title, episode and saved position
+ * only, never inferred episode numbers, release years or playback duration. */
+export function StreamTitleStrip({title,episodeTitle,season,number,artwork,description,releaseInfo,resumeMs=0,durationMs=0,switching=false}:{
+  title:string;episodeTitle?:string|null;season?:number|null;number?:number|null;artwork:string[];description?:string|null;releaseInfo?:string;resumeMs?:number;durationMs?:number;switching?:boolean;
+}){
+  const [expanded,setExpanded]=React.useState(false),synopsisId=React.useId();
+  const year=releaseInfo?.match(/^\d{4}(?=\b|$)/)?.[0];
+  const resumeTime=cueTime(resumeMs);
+  const progress=durationMs>0?Math.max(0,Math.min(100,resumeMs/durationMs*100)):null;
+  return <section className="tsugi-watch-stream-intro" data-ui="stream-title-strip">
+    <div className="tsugi-stream-context-art" aria-hidden="true"><Artwork eager src={artwork} alt=""/>{year&&<span className="tsugi-stream-context-year">{year}</span>}</div>
+    <div className="tsugi-stream-programme">
+      {episodeTitle!=null&&<p className="tsugi-stream-series" data-ui="watch-stream-context"><span>{title}</span>{season!=null&&number!=null&&<span><Trans>Season {season} · Episode {number}</Trans></span>}</p>}
+      <h2>{episodeTitle??title}</h2>
+      {resumeMs>0&&<div className="tsugi-stream-resume-line">{progress!==null&&<span className="tsugi-stream-progress" aria-hidden><i style={{width:progress+'%'}}/></span>}<span>{switching?<Trans>Continue at {resumeTime}</Trans>:<Trans>Resume at {resumeTime}</Trans>}</span></div>}
+    </div>
+    {description&&<div className="tsugi-stream-synopsis" data-expanded={expanded}><p id={synopsisId}>{description}</p><button type="button" aria-controls={synopsisId} aria-expanded={expanded} onClick={()=>setExpanded(value=>!value)}>{expanded?<Trans>Close synopsis</Trans>:<Trans>Read synopsis</Trans>}<FiChevronDown aria-hidden/></button></div>}
+  </section>;
+}
+
+/** Primary filters follow the approved rail; active accents retain
  * the user's theme and expose the same filter values as the former selects. */
 function StreamFilterChoices({title,label,value,onChange,choices}:{title:string;label:string;value:string;onChange(value:string):void;choices:{value:string;label:string}[]}){
   return <fieldset className="tsugi-stream-filter-choices" aria-label={label}><legend>{title}</legend><div>{choices.map(choice=><button key={choice.value} type="button" aria-pressed={value===choice.value} onClick={()=>onChange(choice.value)}>{choice.label}</button>)}</div></fieldset>;

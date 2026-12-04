@@ -81,7 +81,9 @@ export function reportedStreamBadges(row:AddonOption):StreamBadgeId[]{
   const quality=qualityOf(row),codec=codecOf(row);
   const audio=reportedAddonStreamTags(row).audio;
   const tags:StreamBadgeId[]=[];
-  if(quality)tags.push(({'4K':'4k-ultra-hd','1080p':'1080p-full-hd','720p':'720p-hd','480p':'480p-sd'} as const)[quality]);
+  // 576p has no supported Elite Badges resolution image; preserve it in
+  // the original formatter and filter without mislabeling it as 480p.
+  if(quality&&quality!=='576p')tags.push(({'4K':'4k-ultra-hd','1080p':'1080p-full-hd','720p':'720p-hd','480p':'480p-sd'} as const)[quality]);
   const test=(regex:RegExp)=>regex.test(label);
   if(test(/\bremux\b/i))tags.push('remux');
   else if(test(/\b(?:blu[ ._-]?ray|bdrip|bdremux)\b/i))tags.push('blu-ray-disc');

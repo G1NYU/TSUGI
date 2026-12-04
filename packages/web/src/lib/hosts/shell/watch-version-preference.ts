@@ -2,9 +2,9 @@
 import type { AddonOption, AddonStreamGroup } from './stremio';
 import { isWatchMovie } from './watch-identities';
 
-export const qualities=['4K','1080p','720p','480p'] as const;
+export const qualities=['4K','1080p','720p','576p','480p'] as const;
 export const codecs=['HEVC','AVC','AV1','VP9'] as const;
-export const editions=['WEB','BluRay','Remux','HDTV'] as const;
+export const editions=['WEB','BluRay','Remux','DVDRip','HDTV'] as const;
 type Quality=(typeof qualities)[number];
 type Codec=(typeof codecs)[number];
 type Edition=(typeof editions)[number];
@@ -22,6 +22,7 @@ export function qualityOf(row:AddonOption):Quality|undefined{
     '4K':/\b(?:4k|uhd|2160p?)\b/i,
     '1080p':/\b(?:1080p?|fhd)\b/i,
     '720p':/\b720p?\b/i,
+    '576p':/\b576p?\b/i,
     '480p':/\b480p?\b/i,
   })[value].test(label)));
 }
@@ -39,7 +40,7 @@ export function editionOf(row:AddonOption):Edition|undefined{
   if(/\bremux\b/i.test(label))return 'Remux';
   return only(editions.filter(value=>({
     WEB:/web[ .-]?(?:dl|rip)|\bweb\b/i,BluRay:/blu[ .-]?ray|bdrip/i,
-    Remux:/\bremux\b/i,HDTV:/\bhdtv\b/i,
+    Remux:/\bremux\b/i,DVDRip:/\bdvd[ ._-]?rip\b/i,HDTV:/\bhdtv\b/i,
   })[value].test(label)));
 }
 export function preferredFormat(sourceId:number,row:AddonOption):PreferredVersion|null{

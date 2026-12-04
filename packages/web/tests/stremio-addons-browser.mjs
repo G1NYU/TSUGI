@@ -1547,6 +1547,16 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     const windowBounds=await page.locator('[data-ui="window-controls"]').boundingBox();
     assert.ok(streamBounds&&streamHeader&&windowBounds&&streamBounds.y===0&&streamHeader.y>=windowBounds.y+windowBounds.height+8,'stream selector covers the viewport and clears native controls: '+JSON.stringify({streamBounds,streamHeader,windowBounds}));
     assert.ok(await page.evaluate(()=>!!document.elementFromPoint(Math.floor(window.innerWidth/2),20)?.closest('.tsugi-watch-stream-page')),'previous page cannot show through the title-bar strip');
+    const cue=groups.locator('[data-ui="stream-playback-cue"]');
+    const strip=groups.locator('[data-ui="stream-title-strip"]');
+    await cue.getByRole('button',{name:'Play highlighted stream',exact:true}).waitFor();
+    assert.ok(await groups.evaluate(node=>{
+      const rail=node.querySelector('.tsugi-stream-filter-rail').getBoundingClientRect(),results=node.querySelector('.tsugi-stream-results').getBoundingClientRect(),strip=node.querySelector('[data-ui="stream-title-strip"]').getBoundingClientRect(),footer=node.querySelector('[data-ui="stream-playback-cue"]').getBoundingClientRect();
+      return strip.top<rail.top&&strip.bottom<=results.top+1&&strip.left<=rail.left+1&&strip.right>=results.right-1&&footer.bottom<=innerHeight+1&&footer.top<innerHeight;
+    }),'approved programme strip spans both columns and the playback cue is visible');
+    await strip.getByRole('button',{name:'Read synopsis',exact:true}).click();
+    assert.equal(await strip.getByRole('button',{name:'Close synopsis',exact:true}).getAttribute('aria-expanded'),'true');
+    await strip.getByRole('button',{name:'Close synopsis',exact:true}).click();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-stream-before-filters.png'),animations:'disabled'});
     const contextArt=groups.locator('.tsugi-stream-context-art');
     await assertArtwork(contextArt);
@@ -1602,6 +1612,15 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     assert.equal(await formattedRow.getByRole('button',{name:'Prefer format',exact:true}).getAttribute('aria-pressed'),'true');
     await preference.getByRole('button',{name:'Clear preference',exact:true}).click();
     await preference.waitFor({state:'detached'});
+    const selection=formattedRow.locator('[data-ui="stream-select-row"]');
+    await selection.click();
+    assert.equal(await selection.getAttribute('aria-pressed'),'true');
+    assert.match(await cue.innerText(),/Alternate HD fixture/);
+    assert.ok(await formattedRow.evaluate(node=>parseFloat(getComputedStyle(node).borderBottomWidth)===0),'selected formatter rows use tonal separation instead of divider lines');
+    await groups.getByRole('searchbox',{name:'Search returned streams',exact:true}).fill('no matching fixture');
+    assert.equal(await cue.getByRole('button',{name:'Play highlighted stream',exact:true}).count(),0,'no stale playback cue after filtering away all streams');
+    await groups.getByRole('searchbox',{name:'Search returned streams',exact:true}).fill('');
+    assert.equal(await selection.getAttribute('aria-pressed'),'true','selection is restored only for the same native review');
     const formattedName=formattedRow.locator('[data-ui="version-name"]');
     const formattedDetail=formattedRow.locator('[data-ui="version-description"]');
     async function assertFormatterLayout(narrow){
@@ -1769,7 +1788,8 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     const alternateVersion=versions.locator('[data-ui="version"]').filter({hasText:'Alternate HD fixture'});
     await alternateVersion.getByText(/1080p HEVC/).waitFor();
     assert.equal(((await alternateVersion.innerText()).match(/1080p/gi)??[]).length,1,'resolution already in provider detail is not repeated as a generated badge');
-    await versions.locator('[data-ui="version"]').filter({hasText:'Alternate HD fixture'}).getByRole('button',{name:'Switch stream',exact:true}).click();
+    await alternateVersion.locator('[data-ui="stream-select-row"]').click();
+    await versions.locator('[data-ui="stream-playback-cue"]').getByRole('button',{name:'Switch to highlighted stream',exact:true}).click();
     await page.waitForFunction(()=>window.__stremioFixture.mediaCalls.filter(m=>m.type==='stremio-consume-grant').length===2);
     await player.locator('[data-ui="player-controls"]:not([data-loading])').waitFor();
     const switched=await page.evaluate(()=>window.__stremioFixture.mediaCalls.filter(m=>['player-stop','prepare-media','stremio-consume-grant'].includes(m.type)).slice(-3));
@@ -1886,7 +1906,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await nextCard.waitFor();
     const clickStart=await page.evaluate(()=>window.__stremioFixture.calls.length);
     await nextCard.locator('button').press('Enter');
-    await groups.locator('[data-ui="watch-stream-context"]').filter({hasText:/S1 E2/}).waitFor();
+    await groups.locator('[data-ui="watch-stream-context"]').filter({hasText:/Season 1 · Episode 2/}).waitFor();
     await groups.getByRole('button',{name:'Play',exact:true}).first().waitFor();
     assert.ok(await page.evaluate(({start,profileId})=>window.__stremioFixture.calls.slice(start).some(call=>call.kind==='profile-request'&&call.profileId===profileId&&call.action.kind==='begin-stream-options'&&call.action.videoId==='tt90002:1:2'),{start:clickStart,profileId:nextSeed.profileId}),'keyboard opens the exact next episode through the ordinary stream selector');
     assert.equal(await groups.getByRole('button',{name:'Resume',exact:true}).count(),0,'unplayed successor starts at zero');
@@ -2019,7 +2039,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await item.locator('.tsugi-watch-title-meta').getByText('1 season',{exact:true}).waitFor();
     await item.locator('[data-video-id="tt90021:1:1"]').click();
     await groups.getByRole('heading',{name:'TV fixture pilot',exact:true}).waitFor();
-    await groups.locator('[data-ui="watch-stream-context"]').filter({hasText:/S1 E1/}).waitFor();
+    await groups.locator('[data-ui="watch-stream-context"]').filter({hasText:/Season 1 · Episode 1/}).waitFor();
     await assertFormatterLayout(false);
     assert.ok(await page.evaluate(()=>window.__stremioFixture.calls.some(a=>a.kind==='profile-request'&&a.action.kind==='begin-stream-options'&&a.action.mediaType==='series'&&a.action.videoId==='tt90021:1:1')));
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-stream-tv-episode.png'),animations:'disabled'});
@@ -2117,7 +2137,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-episode-list.png'),animations:'disabled'});
     await episode.click();
     await groups.getByRole('button',{name:'Play',exact:true}).first().waitFor();
-    await groups.locator('[data-ui="watch-stream-context"]').filter({hasText:/S1 E2/}).waitFor();
+    await groups.locator('[data-ui="watch-stream-context"]').filter({hasText:/Season 1 · Episode 2/}).waitFor();
     await assertFormatterLayout(false);
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-stream-anime-series.png'),animations:'disabled'});
     await page.setViewportSize({width:390,height:844});
@@ -2140,7 +2160,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await page.evaluate(()=>{const f=window.__stremioFixture;f.emptyMetadata=false;f.holdStreamCompletion=true;f.preparedWhilePending=null;});
     await episode.click();
     await page.getByRole('status').filter({hasText:'1 providers still loading'}).waitFor();
-    await groups.locator('[data-ui="watch-stream-context"]').filter({hasText:/S1 E2/}).waitFor();
+    await groups.locator('[data-ui="watch-stream-context"]').filter({hasText:/Season 1 · Episode 2/}).waitFor();
     assert.equal(await groups.locator('[data-stream-source="104"]').count(),0);
     // Keep the slow provider held while several identical snapshots arrive.
     // The completed provider stays available and retains its exact review.

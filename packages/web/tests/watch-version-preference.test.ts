@@ -1,7 +1,7 @@
 import {describe,expect,it} from 'vitest';
 import {choosePreferredVersion,preferredFormat,readPreferredVersion,writePreferredVersion,rememberSelectedVersion,readContinuityPreference,readRememberedVersion,clearContinuityPreference} from '../src/lib/hosts/shell/watch-version-preference';
 import type {AddonOption,AddonStreamGroup} from '../src/lib/hosts/shell/stremio';
-import {reconcileProgressiveStreamGroups} from '../src/lib/hosts/shell/watch-stream-progress';
+import {reconcileProgressiveStreamGroups,streamSelectionMatches} from '../src/lib/hosts/shell/watch-stream-progress';
 
 const row=(name:string,supported=true):AddonOption=>({name,supported,reason:supported?'direct-https':'unsupported-transport',language:null});
 const group=(sourceId:number,rows:AddonOption[]):AddonStreamGroup=>({sourceId,options:{reviewId:sourceId+10,rows}});
@@ -20,6 +20,14 @@ describe('Watch preferred formats',()=>{
     expect(choosePreferredVersion([group(2,[row('1080p AVC WEB-DL')])],pref)).toBeUndefined();
     expect(preferredFormat(2,row('1080p 720p HEVC'))).toBeNull();
     expect(preferredFormat(2,row('Direct HTTPS'))).toBeNull();
+  });
+  it('supports explicitly reported PAL DVD resolution without guessing an ambiguous format',()=>{
+    const stream=row('576p HEVC DVDRip');
+    expect(preferredFormat(2,stream)).toEqual({sourceId:2,quality:'576p',codec:'HEVC',edition:'DVDRip'});
+    expect(preferredFormat(2,row('576p 480p DVD-Rip'))).toBeNull();
+    const store=storage(),value=preferredFormat(2,stream)!;
+    expect(writePreferredVersion(scope,value,store)).toBe(true);
+    expect(readPreferredVersion(scope,store)).toEqual(value);
   });
   it('persists only technical fields for the exact profile and title',()=>{
     const store=storage();
@@ -71,6 +79,17 @@ describe('Watch preferred formats',()=>{
 });
 
 describe('Progressive stream snapshots',()=>{
+  it('binds cue selection to the current source, exact review, index and supported row',()=>{
+    const original=group(2,[row('576p HEVC DVDRip'),row('1080p AVC')]);
+    const selection={sourceId:2,reviewId:original.options!.reviewId,index:1,row:original.options!.rows[1]};
+    expect(streamSelectionMatches(structuredClone(original),1,selection)).toBe(true);
+    expect(streamSelectionMatches(original,0,selection)).toBe(false);
+    expect(streamSelectionMatches({...original,sourceId:3},1,selection)).toBe(false);
+    expect(streamSelectionMatches({...original,options:{...original.options!,reviewId:999}},1,selection)).toBe(false);
+    expect(streamSelectionMatches({...original,options:{...original.options!,rows:[row('576p HEVC DVDRip'),row('1080p AVC',false)]}},1,selection)).toBe(false);
+    expect(streamSelectionMatches({...original,options:{...original.options!,rows:[row('576p HEVC DVDRip'),{...row('1080p AVC'),detail:'new description'}]}},1,selection)).toBe(false);
+    expect(streamSelectionMatches({...original,options:null},1,selection)).toBe(false);
+  });
   it('retains the same state and exact group references over unchanged polls',()=>{
     const first=group(1,[row('1080p HEVC')]),failed:AddonStreamGroup={sourceId:3,options:null,error:'network'};
     const initial=[first,failed];
