@@ -2005,6 +2005,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     assert.equal(await detailTabs.getByRole('button',{name:'Episodes',exact:true}).getAttribute('aria-pressed'),'true','series still open on Episodes');
     await assertDetailHero('series');
     assert.equal(await groups.count(),0,'ordinary TV detail does not query streams before episode selection');
+    await item.locator('.tsugi-watch-title-meta').getByText('1 season',{exact:true}).waitFor();
     await item.locator('[data-video-id="tt90021:1:1"]').click();
     await groups.getByRole('heading',{name:'TV fixture pilot',exact:true}).waitFor();
     await groups.locator('[data-ui="watch-stream-context"]').filter({hasText:/S1 E1/}).waitFor();
@@ -2039,6 +2040,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-redesign-cast.png'),animations:'disabled'});
     await detailTabs.getByRole('button',{name:'Episodes',exact:true}).click();
     await item.getByText('A fixture tagline',{exact:true}).waitFor();
+    await item.locator('.tsugi-watch-title-meta').getByText('2 seasons',{exact:true}).waitFor();
     
     const season=item.getByRole('combobox',{name:'Select season',exact:true});
     const episodeFilter=item.getByRole('combobox',{name:'Filter episodes',exact:true});
@@ -2071,6 +2073,18 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-redesign-series-detail.png'),animations:'disabled'});
     await item.locator('[data-ui="watch-episode-grid"]').scrollIntoViewIfNeeded();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-redesign-episodes.png'),animations:'disabled'});
+    const episodeIds=await item.locator('[data-video-id]').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('data-video-id')));
+    await page.setViewportSize({width:390,height:844});
+    await item.locator('[data-ui="watch-episode-grid"]').scrollIntoViewIfNeeded();
+    assert.ok(await item.locator('[data-video-id]').evaluateAll(nodes=>nodes.length>=2&&nodes.every(node=>{
+      const copy=node.querySelector('.tsugi-watch-episode-copy'),art=node.querySelector('.tsugi-watch-episode-art'),action=node.querySelector('.tsugi-watch-episode-action');
+      if(!copy||!art||!action)return false;
+      const c=copy.getBoundingClientRect(),a=art.getBoundingClientRect(),b=action.getBoundingClientRect(),r=node.getBoundingClientRect();
+      return getComputedStyle(node).display==='grid'&&getComputedStyle(node).borderRadius==='6px'&&c.width>r.width/2&&c.left>=a.right-1&&b.top>=c.bottom-1&&node.scrollWidth<=node.clientWidth+1&&copy.scrollWidth<=copy.clientWidth+1&&node.querySelectorAll('button,a,input').length===0;
+    })),'narrow episode rows keep full-width title space, inline artwork, and a single actionable button');
+    assert.deepEqual(await item.locator('[data-video-id]').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('data-video-id'))),episodeIds,'viewport changes preserve exact episode identity and selection');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-redesign-episodes-narrow.png'),animations:'disabled'});
+    await page.setViewportSize({width:1600,height:900});
     assert.equal(await season.evaluate(el=>getComputedStyle(el).appearance),'none','season selector hides only the native chevron');
     await season.focus();
     assert.equal(await season.evaluate(el=>el===document.activeElement),true,'season selector remains keyboard focusable');
