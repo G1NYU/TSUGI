@@ -1,4 +1,5 @@
 import { validBookProgress } from '../app/read/book-guards';
+import { readBookMetadata } from '../app/read/book-metadata';
 import type { RecentMusicPlay } from './music/history';
 import type { EclipseTrack } from './music/eclipse';
 
@@ -60,12 +61,13 @@ export function bookResumeRows(value: unknown): ResumeRow[] {
   return orderedResumeRows(value.flatMap((item): ResumeRow[] => {
     const row = record(item);
     if (!row || typeof row.id !== 'string' || !/^[a-f0-9]{32}$/.test(row.id)) return [];
-    const title = label(row.title);
+    const metadata=readBookMetadata(row.metadata);
+    const title = label(metadata?.title||row.title);
     const format = row.format;
     if (!title || (format !== 'epub' && format !== 'pdf')) return [];
     const progress = validBookProgress(format, row.position, row.fraction);
     if (!progress || progress.fraction >= 1) return [];
-    return [{ target: {kind:'book', id:row.id}, title, subtitle:'', format, at:timestamp(row.lastReadAt),
+    return [{ target: {kind:'book', id:row.id}, title, subtitle:metadata?.authors.join(', ')||'', format, at:timestamp(row.lastReadAt),
       progress:progress.fraction, available:true }];
   }));
 }

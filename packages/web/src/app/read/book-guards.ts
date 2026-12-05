@@ -1,3 +1,5 @@
+import type { BookMetadata } from './book-metadata';
+
 export type BookFormat = 'epub' | 'pdf';
 export type BookPosition = string | number;
 export type BookEntry = {
@@ -11,6 +13,7 @@ export type BookEntry = {
   fraction?: number;
   lastReadAt?: number;
   cover?: Blob;
+  metadata?: BookMetadata;
   vaultJobId?: string;
 };
 

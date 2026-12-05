@@ -65,6 +65,14 @@ export async function verifyVaultBookImportsBrowser({ browser, origin, installDe
     await page.addInitScript(installDesktopFixture);
     await page.addInitScript(installVaultBookFixture, { pdfBytes: pdf.length, epubBytes: epub.length });
     await page.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
+    let metadataRequests=0;
+    await page.route('https://openlibrary.org/search.json?*',route=>{
+      metadataRequests++;
+      assert.equal(new URL(route.request().url()).searchParams.get('q'),'Recovered Vault');
+      return route.fulfill({json:{docs:[{key:'/works/OL123W',title:'Recovered novel',author_name:['Fixture author'],first_publish_year:2001,cover_i:12}]},headers:{'access-control-allow-origin':'*'}});
+    });
+    await page.route('https://openlibrary.org/works/OL123W.json',route=>route.fulfill({json:{key:'/works/OL123W',description:{value:'Fixture book description.'}},headers:{'access-control-allow-origin':'*'}}));
+    await page.route('https://covers.openlibrary.org/**',route=>route.fulfill({status:404}));
     await page.route('**/__tsugi_vault/file/*', async route => {
       assert.equal(route.request().headers()['x-tsugi-vault-import'], '1');
       const id = new URL(route.request().url()).pathname.split('/').at(-1);
@@ -172,6 +180,20 @@ export async function verifyVaultBookImportsBrowser({ browser, origin, installDe
     await row('vault-book-failure').getByRole('button', { name: 'Open Books', exact: true }).click();
     const books = page.locator('[data-page="books"]');
     await books.locator('.tsugi-manga-card').filter({ hasText: 'Recovered Vault' }).click();
+    const metadata=books.locator('[data-ui="book-metadata"]');
+    assert.equal(metadataRequests,0,'opening a local book never sends its filename automatically');
+    await metadata.getByRole('button',{name:'Find metadata',exact:true}).click();
+    await metadata.getByRole('button',{name:'Use metadata',exact:true}).click();
+    await metadata.getByText('Fixture book description.',{exact:true}).waitFor();
+    assert.equal(metadataRequests,1);
+    await books.getByRole('heading',{name:'Recovered novel',exact:true}).waitFor();
+    const stored=await page.evaluate(async()=>{
+      const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('tsugi-local-books-v1',1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+      try{return await new Promise((resolve,reject)=>{const r=db.transaction('books').objectStore('books').getAll();r.onsuccess=()=>resolve(r.result.find(x=>x.vaultJobId==='vault-book-failure'));r.onerror=()=>reject(r.error);});}finally{db.close();}
+    });
+    assert.equal(stored.metadata.workId,'OL123W');assert.equal(stored.title,'Recovered Vault');
+    await metadata.getByRole('button',{name:'Remove online metadata',exact:true}).click();
+    await books.getByRole('heading',{name:'Recovered Vault',exact:true}).waitFor();
     await books.getByRole('button', { name: 'Remove from library', exact: true }).click();
     await books.getByRole('button', { name: 'Remove saved copy', exact: true }).click();
     await books.locator('.tsugi-manga-card').filter({ hasText: 'Recovered Vault' }).waitFor({ state: 'hidden' });

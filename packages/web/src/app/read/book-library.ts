@@ -1,6 +1,7 @@
 import { t } from '@lingui/core/macro';
 
 import { bookFormat, validBookProgress, validBookCover, type BookEntry, type BookPosition } from './book-guards';
+import { readBookMetadata, type BookMetadata } from './book-metadata';
 export type { BookEntry, BookFormat, BookPosition } from './book-guards';
 export { MAX_BOOK_BYTES, validBookProgress } from './book-guards';
 
@@ -91,6 +92,26 @@ export async function updateBook(id: string, patch: { title?: string; position?:
     store.put(next);
   };
   await complete;
+}
+
+/** Merge only the selected public metadata into the current row. The book file,
+ * embedded cover, position, Vault identity and original filename remain unchanged. */
+export async function setBookMetadata(id:string,metadata:BookMetadata|null):Promise<BookEntry>{
+  const validated=metadata===null?null:readBookMetadata(metadata);
+  if(metadata!==null&&!validated)throw new Error('invalid-book-metadata');
+  const db=await database(),tx=db.transaction('books','readwrite'),complete=finished(tx),store=tx.objectStore('books');
+  let updated:BookEntry|undefined;
+  const request=store.get(id);
+  request.onsuccess=()=>{
+    const current=request.result as BookEntry|undefined;
+    if(!current){tx.abort();return;}
+    updated={...current};
+    if(validated)updated.metadata=validated;else delete updated.metadata;
+    store.put(updated);
+  };
+  await complete;
+  if(!updated)throw new Error('missing-book');
+  return updated;
 }
 
 export async function removeBook(id: string): Promise<void> {

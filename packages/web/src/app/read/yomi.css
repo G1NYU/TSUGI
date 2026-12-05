@@ -785,3 +785,18 @@
 .yomi-transfer-settings .yomi-transfer-credits { font-size:12px; }
 .yomi-workspace .tsugi-read-subnav > button:has([data-provider-mark='mal']) { display:inline-flex; align-items:center; gap:6px; }
 @media(max-width:820px) { .yomi-transfer-options { grid-template-columns:minmax(0,1fr); } }
+
+/* Book metadata: flat settings-style rows, bounded covers and readable summaries. */
+.yomi-book-metadata { display:grid; gap:16px; max-width:1100px; margin-block:24px; min-width:0; }
+.yomi-book-metadata header p,.yomi-book-metadata-current p,.yomi-book-metadata-result p { color:var(--tsugi-muted); font-size:13px; line-height:1.55; overflow-wrap:anywhere; }
+.yomi-book-metadata-current { display:grid; gap:8px; min-width:0; }
+.yomi-book-description { white-space:pre-line; max-width:80ch; }
+.yomi-book-metadata-search { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+.yomi-book-metadata-search .tsugi-reading-global { flex:1 1 260px; min-width:0; }
+.yomi-book-metadata-results { display:grid; gap:4px; min-width:0; }
+.yomi-book-metadata-result { display:grid; grid-template-columns:44px minmax(0,1fr) auto; align-items:center; gap:12px; padding:8px 0; border-top:1px solid var(--tsugi-line); }
+.yomi-book-metadata-result strong { overflow-wrap:anywhere; }
+.yomi-book-match-cover { width:44px; height:64px; position:relative; display:grid; place-items:center; background:var(--tsugi-surface); color:var(--tsugi-muted); overflow:hidden; }
+.yomi-book-match-cover img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
+.yomi-book-metadata a { text-decoration:underline; text-underline-offset:3px; justify-self:start; }
+@media(max-width:550px){.yomi-book-metadata-result { grid-template-columns:44px minmax(0,1fr); } .yomi-book-metadata-result button { grid-column:2; justify-self:start; }}
