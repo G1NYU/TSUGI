@@ -7,7 +7,8 @@ import { importedTitleKeys,type ImportedLibraryTitle } from './library-items';
 
 export function customCoverKeys(imported?:ImportedLibraryTitle,native?:{sourceId?:string;readerIdentity?:string}){
   const source=nativeCoverKey(native?.sourceId??imported?.binding?.sourceId,native?.readerIdentity??imported?.binding?.identity);
-  return [...new Set([...(imported?importedTitleKeys(imported):[]),...(source?[source]:[])])];
+  const original=nativeCoverKey(imported?.deferred?.backup?.sourceId,imported?.deferred?.backup?.identity);
+  return [...new Set([...(imported?importedTitleKeys(imported):[]),...(source?[source]:[]),...(original?[original]:[])])];
 }
 function useCoverRecord(keys:readonly string[],active:boolean,target?:React.RefObject<HTMLDivElement|null>){
   const signature=keys.join('|');

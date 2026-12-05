@@ -258,3 +258,24 @@ describe('Mihon complete reconstruction projection', () => {
     expect(JSON.stringify(parsed.reconstruction)).not.toContain(secret);
   });
 });
+
+// Wire fixtures based on independently inspected fork model declarations. They
+// exercise the supported common projection, not physical Android exports.
+describe('Tachiyomi 0.15.3 and Komikku common backup schema',()=>{
+  it.each(['tachiyomi','komikku'])('restores signed source identities, exact chapter history, shelf order and public tracker references from %s fields',async fork=>{
+    const sourceId='-9007199254740993';
+    const chapter=bytes(string(1,'/public/chapter'),string(2,'Chapter 12'),integer(4,1),integer(5,1),integer(6,7),integer(10,12),...(fork==='komikku'?[integer(12,2),message(13,new TextEncoder().encode('{}'))]:[]));
+    const tracker=message(18,bytes(integer(1,2),integer(2,777),...(fork==='tachiyomi'?[integer(3,123)]:[integer(100,123)]),string(4,'https://private.example/token/fixture')));
+    const title=bytes(integer(1,sourceId),string(2,'/public/title'),string(3,'Shared backup fixture'),message(16,chapter),integer(17,8),tracker,message(104,bytes(string(1,'/public/chapter'),integer(2,1700000000123n),integer(3,3000))),...(fork==='komikku'?[string(603,'https://private.example/custom-cover'),string(800,'Fork override')]:[]));
+    const categories=[bytes(string(1,'Reading'),integer(2,8),...(fork==='komikku'?[integer(3,99),integer(900,1)]:[])),bytes(string(1,'Other shelf'),integer(2,99))];
+    const extras=fork==='komikku'?message(600,string(1,'private-saved-search')):new Uint8Array();
+    const parsed=await parseMihonBackup(gzipSync(mihonFixture({manga:[title],categories,sourceId,extra:extras})));
+    expect(parsed.compression).toBe('gzip');
+    expect(parsed.backup.manga[0]).toMatchObject({sourceId,title:'Shared backup fixture',categories:['Reading']});
+    expect(parsed.backup.manga[0].chapters[0]).toMatchObject({isRead:true,isBookmarked:true,lastReadAt:'1700000000',pageCount:0});
+    expect(parsed.reconstruction.manga[0]).toMatchObject({sourceId,url:'/public/title',trackers:[{trackerId:2,remoteId:'123'}]});
+    expect(parsed.reconstruction.manga[0].chapters[0]).toMatchObject({url:'/public/chapter',sourceOrder:12});
+    expect(JSON.stringify(parsed)).not.toMatch(/private\.example|private-saved-search|Fork override/);
+    expect(parsed.report.metadataFieldsOmitted).toBeGreaterThanOrEqual(fork==='komikku'?4:1);
+  });
+});

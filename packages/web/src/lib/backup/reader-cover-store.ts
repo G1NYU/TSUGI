@@ -83,11 +83,15 @@ export async function captureReaderCoverBackup():Promise<ReaderCoverBackup>{
   const covers=await Promise.all((await all()).map(async({key,width,height,image})=>({key,width,height,data:encodeCoverBytes(new Uint8Array(await image.arrayBuffer()))})));
   return parseReaderCoverBackup(JSON.stringify({format:'tsugi-reader-covers',version:1,covers}));
 }
-export async function reviewReaderCoverBackup(payload:string){
+export async function reviewReaderCoverBackup(payload:string,remap:ReadonlyMap<string,string>=new Map()){
   const incoming=parseReaderCoverBackup(payload),current=await all(),keys=new Set(current.map(row=>row.key));
   const images:CoverRecord[]=[];
   // Decode every input, including kept records, before offering a review.
-  for(const row of incoming.covers){const image=await decodeReaderCover(row);if(!keys.has(row.key))images.push(image);}
+  for(const row of incoming.covers){
+    const image=await decodeReaderCover(row),key=remap.get(row.key)??row.key;
+    if(!validCoverKey(key))throw Error('cover-key');
+    if(!keys.has(key)){images.push({...image,key});keys.add(key);}
+  }
   validateRows([...current,...images.map(row=>({...row,revision:'review'}))]);
   return {baseline:signature(current),images,added:images.length,kept:incoming.covers.length-images.length};
 }

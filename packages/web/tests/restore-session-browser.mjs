@@ -172,11 +172,61 @@ export async function verifyRestoreSessionBrowser({browser,origin,installDesktop
       const report=JSON.parse(await readFile(await reportFile.path(),'utf8'));
       assert.equal(report.unresolved[0].sourceId,'9007199254740993');
       assert.equal(report.unresolved[0].missingTitle,true);assert.equal(report.unresolved[0].chapters.length,3);
+      await review.getByRole('button',{name:'Keep missing titles in library',exact:true}).click();
+      await review.getByRole('status').filter({hasText:'Saved 1 missing titles in the library.'}).waitFor();
+      const deferred=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-mal-manga-v1')).deferredEntries);
+      assert.equal(deferred.length,1);
+      assert.equal(deferred[0].backup.sourceId,'9007199254740993');
+      assert.deepEqual(deferred[0].backup.categories,['Reading','Later']);
+      assert.equal(deferred[0].backup.chapters.length,3);
+      assert.equal((await journal()).steps.find(step=>step.kind==='manga').state,'done');
       await finish();
       await mihon.getByRole('button',{name:'Prepare Mihon import checkpoint',exact:true}).waitFor();
       console.log('PASS: actual gzip/protobuf Mihon input, safe checkpoint, exact missing-source review and unresolved-entry report.');
     }
     assert.deepEqual(await page.evaluate(()=>window.__readerFixture.restoreMutations),[],'none of the read-only recovery or Mihon review actions mutated native metadata');
+    // The full portable archive path must retain decoded artwork bytes and
+    // existing covers through a checkpoint, not merely validate JSON headers.
+    const jpeg=await page.evaluate(()=>{
+      const canvas=document.createElement('canvas');canvas.width=96;canvas.height=144;
+      const ctx=canvas.getContext('2d');ctx.fillStyle='#336699';ctx.fillRect(0,0,96,144);
+      return canvas.toDataURL('image/jpeg',.85).split(',')[1];
+    });
+    const existing=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-mal-manga-v1')??'null'));
+    const original=existing?.deferredEntries?.[0];
+    const incomingId=original?.id===1?2:1;
+    const coverKey=original?'deferred:'+incomingId:'mal:501';
+    const expectedKey=original?'deferred:'+original.id:coverKey;
+    const covers={format:'tsugi-reader-covers',version:1,covers:[{key:coverKey,width:96,height:144,data:jpeg}]};
+    const archiveEntry=(kind,data)=>{const payload=JSON.stringify(data);return {kind,bytes:Buffer.byteLength(payload),sha256:createHash('sha256').update(payload).digest('hex'),payload};};
+    const imported=original?{...existing,deferredEntries:[{...original,id:incomingId}],deferredLinks:[],shelves:[]}:null;
+    const coverArchive={...source,entries:[...source.entries,...(imported?[archiveEntry('mal',imported)]:[]),archiveEntry('covers',covers)]};
+    await portable.locator('input[type=file]').setInputFiles(file(coverArchive));
+    await portable.getByRole('button',{name:'Prepare restore checkpoint',exact:true}).click();
+    await portable.getByRole('status').filter({hasText:'Restore checkpoint prepared.'}).waitFor();
+    if(imported){
+      await portable.getByRole('button',{name:'Review custom manga covers',exact:true}).click();
+      await portable.getByRole('alert').filter({hasText:'Restore imported manga collections before reviewing their custom covers.'}).waitFor();
+      await portable.getByRole('button',{name:'Review Imported manga collections',exact:true}).click();
+      await portable.getByRole('button',{name:'Apply reviewed manga collection',exact:true}).click();
+      await portable.getByRole('status').filter({hasText:'Imported manga collections restored.'}).waitFor();
+    }
+    await portable.getByRole('button',{name:'Review custom manga covers',exact:true}).click();
+    await portable.getByText('Add 1 custom covers. Keep 0 existing covers.',{exact:true}).waitFor();
+    await portable.getByRole('button',{name:'Apply reviewed custom covers',exact:true}).click();
+    await portable.getByRole('status').filter({hasText:'Custom manga covers restored.'}).waitFor();
+    assert.equal((await journal()).steps.find(step=>step.kind==='covers').state,'done');
+    await portable.getByRole('button',{name:'Review custom manga covers',exact:true}).click();
+    await portable.getByText('Add 0 custom covers. Keep 1 existing covers.',{exact:true}).waitFor();
+    await portable.getByRole('button',{name:'Apply reviewed custom covers',exact:true}).click();
+    await portable.getByRole('status').filter({hasText:'Custom manga covers restored.'}).waitFor();
+    await finish();
+    await portable.getByLabel('Include manga progress',{exact:true}).check();
+    const coverDownload=page.waitForEvent('download');
+    await portable.getByRole('button',{name:'Export portable backup',exact:true}).click();
+    const result=JSON.parse(await readFile(await (await coverDownload).path(),'utf8'));
+    assert.deepEqual(JSON.parse(result.entries.find(entry=>entry.kind==='covers').payload),{...covers,covers:[{...covers.covers[0],key:expectedKey}]});
+    console.log('PASS: deferred original chapter records and reviewed custom-cover archive restore/retention/export.');
     assert.deepEqual(errors,[]);
   }catch(reason){
     console.error('Restore fixture UI alerts:',await page.getByRole('alert').allTextContents());

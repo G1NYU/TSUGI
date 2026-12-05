@@ -6,10 +6,11 @@ import { join } from 'node:path';
 export async function verifyMalMangaBrowser({browser,origin,installDesktopFixture,screenshotDir}){
   const page=await browser.newPage({viewport:{width:1440,height:900},locale:'en-GB',reducedMotion:'reduce'});
   try{
+    const fixtureCover=await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=96;canvas.height=144;const ctx=canvas.getContext('2d');ctx.fillStyle='#336699';ctx.fillRect(0,0,96,144);return canvas.toDataURL('image/png').split(',')[1];});
     await page.route('**/*',route=>{
       const url=new URL(route.request().url());
       if(url.hostname==='api.jikan.moe'&&url.pathname==='/v4/manga/501')return route.fulfill({json:{data:{mal_id:501,type:'Manga',title:'Imported manga & fixture',explicit_genres:[],images:{jpg:{large_image_url:'https://cdn.myanimelist.net/images/manga/1/501.jpg'}},authors:[{name:'Fixture author'}],synopsis:'Fixture synopsis'}},headers:{'access-control-allow-origin':'*'}});
-      if(url.hostname==='cdn.myanimelist.net'&&url.pathname==='/images/manga/1/501.jpg')return route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64')});
+      if(url.hostname==='cdn.myanimelist.net'&&url.pathname==='/images/manga/1/501.jpg')return route.fulfill({contentType:'image/png',body:Buffer.from(fixtureCover,'base64'),headers:{'access-control-allow-origin':'*'}});
       return route.request().url().startsWith(origin+'/')?route.continue():route.abort();
     });
     await page.route('**/__tsugi_read/page/*',route=>route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=','base64')}));
@@ -100,10 +101,23 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
     assert.equal(await row.locator('img').getAttribute('src'),coverUrl);
     await row.waitFor();assert.match(await row.innerText(),/Source selected/);
     assert.equal((await stored()).entries[0].progress,12);
-    // A transient CDN failure may fall back to a real extension cover, but
-    // must not erase the previously verified catalogue reference.
+    // A decoded local image wins during a transient CDN failure. With
+    // neither the catalogue CDN nor a cached image, use the extension.
+    await page.waitForFunction(url=>new Promise(resolve=>{
+      const request=indexedDB.open('tsugi-reader-catalogue-image-cache-v1',1);
+      request.onerror=()=>resolve(false);
+      request.onsuccess=()=>{const db=request.result;if(!db.objectStoreNames.contains('images')){db.close();resolve(false);return;}const get=db.transaction('images').objectStore('images').get(url);get.onsuccess=()=>{db.close();resolve(get.result?.image instanceof Blob&&get.result.image.size>0);};get.onerror=()=>{db.close();resolve(false);};};
+    }),coverUrl);
     const unavailable=route=>route.abort();
     await page.route(coverUrl,unavailable);
+    await page.reload({waitUntil:'domcontentloaded'});await enter.click();
+    const offline= row.locator('img[data-cover-origin="metadata"][src^="blob:"]');
+    await offline.waitFor();await offline.evaluate(img=>img.decode());
+    await page.evaluate(url=>new Promise((resolve,reject)=>{
+      const req=indexedDB.open('tsugi-reader-catalogue-image-cache-v1',1);
+      req.onerror=()=>reject(req.error);
+      req.onsuccess=()=>{const db=req.result,tx=db.transaction('images','readwrite');tx.objectStore('images').delete(url);tx.oncomplete=()=>{db.close();resolve();};tx.onabort=()=>{db.close();reject(tx.error);};};
+    }),coverUrl);
     await page.reload({waitUntil:'domcontentloaded'});await enter.click();
     await row.locator('img[data-cover-origin="source"]').waitFor();
     await row.locator('img[data-cover-origin="source"]').evaluate(img=>img.decode());

@@ -78,7 +78,7 @@ export function MangaBackupSettings({archiveEntry,importOnly=false,importLabel,o
         }
       });
       const savedMissing=missing?.added??0;
-      setNotice(t`Restored progress or bookmarks for ${confirmed} chapters. Saved ${savedMissing} missing titles in the library. Existing source assignments were kept.`);
+      setNotice(savedMissing?t`Restored progress or bookmarks for ${confirmed} chapters. Saved ${savedMissing} missing titles in the library. Existing source assignments were kept.`:t`Restored progress or bookmarks for ${confirmed} chapters. Refresh your manga library to see the changes.`);
     }catch(reason){
       setError(restoreSessionFeedback(reason)??t`Restore stopped after ${confirmed} of ${total} chapter changes were confirmed. Some additional changes may have been committed. Refresh the library and preview the backup again before retrying.`);
     }finally{setBusy(false);setProgress('');}

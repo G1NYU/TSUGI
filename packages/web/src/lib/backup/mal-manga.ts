@@ -120,7 +120,7 @@ export function reviewMalManga(payload:string) {
   }
   const extra={anilistEntries,anilistLinks,deferredEntries,deferredLinks,shelves:[...shelves].map(([key,names])=>({key,names}))};
   decode(JSON.stringify(snapshot(entries,links,extra)));
-  return {current,entries,links,extra,added:entries.length-current.entries.length+anilistEntries.length-current.anilistEntries.length+deferredEntries.length-current.deferredEntries.length,
+  return {current,entries,links,extra,deferredRemap:remap,added:entries.length-current.entries.length+anilistEntries.length-current.anilistEntries.length+deferredEntries.length-current.deferredEntries.length,
     assigned:links.length-current.links.length+anilistLinks.length-current.anilistLinks.length+deferredLinks.length-current.deferredLinks.length};
 }
 

@@ -6,7 +6,7 @@ import { supportsReading } from '@/lib/hosts/shell/reading';
 import { supportsManagedBackups,listManagedBackups,saveManagedArchive,openManagedArchive,type ManagedBackupList,type ManagedBackup } from '@/lib/backup/managed-archive';
 import { BACKUP_SCHEDULE_EVENT,configureSchedule,readBackupSchedule,writeBackupSchedule,type ScheduleOptions,type Cadence,type Retention } from '@/lib/backup/schedule';
 import { reviewRestoreSection,runRestoreSection,RESTORE_SESSION_EVENT,RESTORE_SESSION_KEY,finishRestoreSession,prepareRestoreSession,readRestoreSessionState,resumeRestoreSession,reviewRestoreRecovery,restoreSessionBusy,restoreSessionMatches,type RestoreStep } from '@/lib/backup/restore-session';
-import { reviewMalManga, persist as persistMalManga } from '@/lib/backup/mal-manga';
+import { reviewMalManga, persist as persistMalManga, load as loadCatalogue } from '@/lib/backup/mal-manga';
 import { reviewReaderCoverBackup,applyReaderCoverBackup } from '@/lib/backup/reader-cover-store';
 import { restoreSessionFeedback } from './restore-session-feedback';
 
@@ -63,14 +63,27 @@ export function PortableArchiveSettings({archive,onArchive}:{archive:PortableArc
     finally{setBusy(false);}
   }
   const coverPayload=archive?.entries.find(entry=>entry.kind==='covers')?.payload;
-  const [coverReview,setCoverReview]=React.useState<{merge:Awaited<ReturnType<typeof reviewReaderCoverBackup>>;checkpoint:ReturnType<typeof reviewRestoreSection>;payload:string}|null>(null);
+  const [coverReview,setCoverReview]=React.useState<{merge:Awaited<ReturnType<typeof reviewReaderCoverBackup>>;checkpoint:ReturnType<typeof reviewRestoreSection>;payload:string;catalogueRaw?:string|null}|null>(null);
   const coverAdded=coverReview?.merge.added??0,coverKept=coverReview?.merge.kept??0;
   async function restoreCovers(){
     if(!coverPayload||!matchingSession||operationBusy)return;
+    if(malPayload&&session?.steps.find(step=>step.kind==='mal')?.state!=='done'){setError(t`Restore imported manga collections before reviewing their custom covers.`);return;}
     setError('');setNotice('');setBusy(true);
     try{
-      if(coverReview?.payload!==coverPayload){const checkpoint=reviewRestoreSection('covers',coverPayload);setCoverReview({merge:await reviewReaderCoverBackup(coverPayload),checkpoint,payload:coverPayload});}
-      else{await runRestoreSection('covers',coverPayload,coverReview.checkpoint,()=>applyReaderCoverBackup(coverReview.merge));setNotice(t`Custom manga covers restored. Existing covers were kept.`);setCoverReview(null);}
+      if(coverReview?.payload!==coverPayload){
+        const checkpoint=reviewRestoreSection('covers',coverPayload);
+        const remap=new Map<string,string>();
+        let catalogueRaw:string|null|undefined;
+        if(malPayload){
+          const collection=reviewMalManga(malPayload);catalogueRaw=collection.current.raw;
+          for(const [old,id] of collection.deferredRemap)remap.set('deferred:'+old,'deferred:'+id);
+        }
+        setCoverReview({merge:await reviewReaderCoverBackup(coverPayload,remap),checkpoint,payload:coverPayload,catalogueRaw});
+      }
+      else{await runRestoreSection('covers',coverPayload,coverReview.checkpoint,()=>{
+        if(coverReview.catalogueRaw!==undefined&&loadCatalogue().raw!==coverReview.catalogueRaw)throw Error('cover-collection-changed');
+        return applyReaderCoverBackup(coverReview.merge);
+      });setNotice(t`Custom manga covers restored. Existing covers were kept.`);setCoverReview(null);}
     }catch(reason){setCoverReview(null);setError(restoreSessionFeedback(reason)??t`Could not restore custom artwork. Review the current covers and backup limits before trying again.`);}
     finally{setBusy(false);}
   }
@@ -175,7 +188,7 @@ export function PortableArchiveSettings({archive,onArchive}:{archive:PortableArc
   }
   return <section className="tsugi-app-general" aria-label={t`Portable backup`}>
     <h3><Trans>Data &amp; storage</Trans></h3>
-    <p><Trans>Export a single versioned backup of built-in preferences, saved music, and local book and manga progress. Every section has an integrity digest. Backups are private library metadata, not encrypted files. Credentials, source URLs, media files, imported Studio layouts and server-owned viewing history are not included.</Trans></p>
+    <p><Trans>Export a single versioned backup of built-in preferences, saved music, and local book and manga progress. Reader backups include imported collections and saved custom covers. Each section has an integrity digest. Backups contain private library data and are not encrypted. Credentials, source URLs, downloaded media, imported Studio layouts and server-owned viewing history are not included.</Trans></p>
     {session&&<div className="space-y-3" aria-label={t`Restore checkpoint`}>
       <h4><Trans>Open restore checkpoint</Trans></h4>
       <p><Trans>Prepared</Trans> · {new Date(session.createdAt).toLocaleString()}</p>
