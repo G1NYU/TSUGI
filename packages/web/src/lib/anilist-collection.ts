@@ -65,6 +65,7 @@ function numeric(value:string,optional=false){
 /** Fern's published CSV headers; notes and dates are not imported. */
 export function parseFernCsv(text:string):AniListImport{
   const [header,...rows]=csvRows(text);
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- Fixed Fern CSV column names must not be translated.
   const fields=['AniList ID','Title','Format','Status','Progress','Volumes','Repeats','Score'];
   if(!header||!rows.length||new Set(header).size!==header.length||!fields.every(key=>header.includes(key)))throw Error('anilist-csv-header');
   const columns=new Map(header.map((key,i)=>[key,i]));
@@ -72,11 +73,13 @@ export function parseFernCsv(text:string):AniListImport{
   for(const row of rows){
     if(row.length!==header.length)throw Error('anilist-csv-row');
     const get=(key:string)=>row[columns.get(key)!].trim();
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- Fixed Fern CSV column names must not be translated.
     const format=get('Format');
     if(format!=='MANGA'&&format!=='ONE_SHOT'){
       if(!['NOVEL','TV','TV_SHORT','MOVIE','SPECIAL','OVA','ONA','MUSIC'].includes(format))throw Error('anilist-format');
       skipped++;continue;
     }
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- Fixed Fern CSV column names must not be translated.
     entries.push({anilistId:numeric(get('AniList ID')),malId:null,title:get('Title').replace(/\s+/gu,' '),format,status:get('Status') as AniListStatus,progress:numeric(get('Progress')),total:0,volumesRead:numeric(get('Volumes'),true),volumesTotal:0,score:numeric(get('Score'),true),repeat:numeric(get('Repeats'),true),lists:[]});
   }
   return {entries:validateAniListEntries(entries),skipped};
