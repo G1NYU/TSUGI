@@ -1,5 +1,5 @@
 import type { MalEntry, MalStatus } from '@/lib/mal-collection';
-import { sameBinding, type Link, type CatalogueCollection, type SourceBinding } from '@/lib/backup/mal-manga';
+import { sameBinding, type Link, type CatalogueCollection, type SourceBinding } from '../../lib/backup/mal-manga';
 import type { AniListEntry } from '@/lib/anilist-collection';
 
 export type NativeLibraryTitle = {
