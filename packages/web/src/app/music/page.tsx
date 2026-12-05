@@ -70,7 +70,7 @@ type BrowserAudioMode = 'local' | 'cors' | 'direct' | 'hls' | 'hls-direct';
 const isHlsAudioMode = (mode?: BrowserAudioMode) => mode === 'hls' || mode === 'hls-direct';
 const bypassBrowserGraph = (mode?: BrowserAudioMode) => mode === 'direct' || mode === 'hls-direct';
 type BrowserPlayback = { request: number; mode: BrowserAudioMode; ready: boolean; autoPlay: boolean };
-type BrowserSession = { request: number; mode: BrowserAudioMode; shouldPlay: boolean; resumeAt: number | null };
+type BrowserSession = { request: number; mode: BrowserAudioMode; shouldPlay: boolean; resumeAt: number | null; history?: { sourceId: string; track: EclipseTrack; recorded: boolean } };
 
 /** Music lives outside the AIOStreams/Jellyfin session. */
 export function MusicPage({
@@ -253,6 +253,7 @@ export function MusicPage({
   const [autoMixSource, setAutoMixSource] = React.useState<string | null>(null);
   const [radioEnd,setRadioEnd]=React.useState<{request:number;sourceId:string;seedId:string}|null>(null);
   const playbackRequest = React.useRef(0);
+  const [confirmedPlayback,setConfirmedPlayback] = React.useState<number|null>(null);
   const playingSource = connections.find(source => source.id === playingSourceId);
   const suggestionSource = playing ? playingSource : activeSource;
   const suggestionSeed = playing ?? recent.find(entry=>entry.sourceId===suggestionSource?.id)?.track ?? null;
@@ -325,8 +326,9 @@ export function MusicPage({
     setStreamUrl('');
   }
 
-  function startBrowserAudio(url: string, request: number, mode: 'local' | 'cors' | 'hls', resumeAt = 0) {
-    browserSession.current = { request, mode, shouldPlay: true, resumeAt: resumeAt > 0 ? resumeAt : null };
+  function startBrowserAudio(url: string, request: number, mode: 'local' | 'cors' | 'hls', resumeAt = 0, history?: { sourceId: string; track: EclipseTrack }) {
+    browserSession.current = { request, mode, shouldPlay: true, resumeAt: resumeAt > 0 ? resumeAt : null,
+      ...(history ? { history: { ...history, recorded: false } } : {}) };
     setBrowserPlayback({ request, mode, ready: false, autoPlay: true });
     setStreamUrl(url);
   }
@@ -926,8 +928,9 @@ export function MusicPage({
           ...(adopt && fade ? { fadeFrom: fade.from, fadeEpoch: fade.epoch } : {}) });
       } else {
         const mode = 'manifest' in stream && stream.manifest === 'hls' ? 'hls' : 'cors';
-        startBrowserAudio(stream.url, request, mode, resumeAt);
-        setRecent((current) => mergeRecentPlays(current, makeRecentPlay(source.id, track, Date.now())));
+        // Resolving a URL does not prove that the media is playable. Record
+        // only after the current browser session emits playing.
+        startBrowserAudio(stream.url, request, mode, resumeAt, {sourceId:source.id,track});
       }
     } catch (error) {
       if (request === playbackRequest.current) {
@@ -1273,9 +1276,11 @@ export function MusicPage({
 
   // Report metadata only; the playback queue and URLs remain in this mounted player.
   React.useEffect(() => {
+    const restored = playbackRequest.current === 0 && resumeOnPlay.current !== null && recent.some(entry=>entry.sourceId===playingSourceId&&entry.track.id===playing?.id);
+    const confirmed = confirmedPlayback === playbackRequest.current || restored;
     onResumeRows?.(musicResumeRows(recent, connections.map(source => source.id),
-      playing && !broadcast && !resolving && !playError ? {sourceId:playingSourceId, track:playing} : undefined));
-  }, [recent, connections, playing, playingSourceId, broadcast, resolving, playError, onResumeRows]);
+      confirmed && playing && !broadcast && !resolving && !playError ? {sourceId:playingSourceId, track:playing} : undefined));
+  }, [recent, connections, playing, playingSourceId, broadcast, resolving, playError, confirmedPlayback, onResumeRows]);
 
   const handledResume = React.useRef<unknown>(null);
   React.useEffect(() => {
@@ -1477,6 +1482,7 @@ export function MusicPage({
     setPaused(message.status !== 'playing');
     if (message.status === 'playing' && !current.recorded) {
       current.recorded = true;
+      setConfirmedPlayback(playbackRequest.current);
       setRecent(previous => mergeRecentPlays(previous, makeRecentPlay(current.sourceId, current.track, Date.now())));
     }
     if (message.status === 'ended') {
@@ -1932,7 +1938,16 @@ export function MusicPage({
             if (eqGraph.current?.element === audio) resumeBrowserGraph(eqGraph.current);
           }}
           onPlaying={(event) => {
-            if (broadcast && currentBrowserSession(event.currentTarget)) setResolving(false);
+            const audio = event.currentTarget;
+            const session = currentBrowserSession(audio);
+            if (!session || !session.shouldPlay || !playbackAllowedRef.current || audio.paused || audio.error) return;
+            if (broadcast) { setResolving(false); return; }
+            setConfirmedPlayback(session.request);
+            const history = session.history;
+            if (history && !history.recorded) {
+              history.recorded = true;
+              setRecent(previous => mergeRecentPlays(previous, makeRecentPlay(history.sourceId, history.track, Date.now())));
+            }
           }}
           onPause={(event) => {
             if (currentBrowserSession(event.currentTarget)) setPaused(true);

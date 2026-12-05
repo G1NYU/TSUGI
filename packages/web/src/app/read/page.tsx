@@ -334,6 +334,15 @@ export function ReadPage({ visible, releaseChapter = false }: {
     void run(loadLibrary);
     return () => { active.current = false; openGeneration.current++; searchGeneration.current++; previewGeneration.current++; };
   }, []);
+  // Leaving Reader retains the results already received, but must not keep
+  // queuing additional provider calls while another media workspace is open.
+  React.useLayoutEffect(() => {
+    if (!visible && globalSearching) {
+      searchGeneration.current++;
+      setGlobalSearching(false);
+      setGlobalStopped(true);
+    }
+  }, [visible, globalSearching]);
   // Watch can release a native chapter without discarding the Reader's
   // browsing state. Late chapter opens still release their capability.
   React.useLayoutEffect(() => {
@@ -345,7 +354,7 @@ export function ReadPage({ visible, releaseChapter = false }: {
   // The reader service owns the unread count; failed refreshes leave the last
   // confirmed value intact, and stale responses cannot overwrite newer state.
   React.useEffect(() => {
-    if (!visible || !library || details || reader || busy) return;
+    if (!visible || !library || details || reader || busy || globalSearching || previewManga) return;
     let cancelled = false;
     void readRequest<Nodes<Activity>>({ kind: 'updates' }).then(result => {
       if (!cancelled && active.current && Number.isSafeInteger(result.totalCount) && result.totalCount >= 0) {
@@ -353,7 +362,7 @@ export function ReadPage({ visible, releaseChapter = false }: {
       }
     }).catch(() => { /* Preserve the last confirmed count on transient errors. */ });
     return () => { cancelled = true; };
-  }, [visible, library, details, reader, busy]);
+  }, [visible, library, details, reader, busy, globalSearching, previewManga]);
   React.useEffect(() => {
     const imported = () => setImportRevision(value => value + 1);
     window.addEventListener('tsugi-reader-imported', imported);
@@ -672,7 +681,7 @@ export function ReadPage({ visible, releaseChapter = false }: {
       description={featured?.lastReadChapter?.name || t({ id: 'Find your next story or return to your collection.', message: 'Find your next story or return to your collection.' })}
       actionLabel={featured ? t({ id: 'Resume reading', message: 'Resume reading' }) : tab === 'browse' ? t({ id: 'Search manga', message: 'Search manga' }) : t({ id: 'Explore sources', message: 'Explore sources' })}
       featuredKey={featured ? String(featured.id) : undefined}
-      featuredArtwork={featured ? <MangaCover manga={featured} /> : undefined}
+      featuredArtwork={featured ? <MangaCover manga={featured} fallbackEnabled={visible && coverFallback} /> : undefined}
       onNextFeatured={featured && continuing.length>1 ? ()=>setSpotlightChoice({anchor:spotlightAnchor,id:String(continuing[(continuing.indexOf(featured)+1)%continuing.length].id)}) : undefined}
       onAction={() => { if (featured) void run(() => resumeManga(featured)); else switchBrowse(tab === 'library' ? 'sources' : 'search'); }} disabled={busy} />}
     {!details && (tab === 'history' || tab === 'updates') && <YomiBanner eyebrow={tab === 'history' ? t({ id: 'The path so far', message: 'The path so far' }) : t({ id: 'Back on the shelf', message: 'Back on the shelf' })} title={tab === 'history' ? t({ id: 'Your reading journal.', message: 'Your reading journal.' }) : t({ id: 'One chapter becomes another.', message: 'One chapter becomes another.' })} description={tab === 'history' ? t({ id: 'Return to the exact chapter you opened.', message: 'Return to the exact chapter you opened.' }) : t({ id: 'Newly discovered unread chapters from your library.', message: 'Newly discovered unread chapters from your library.' })} />}

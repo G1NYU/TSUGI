@@ -3420,7 +3420,8 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     if(screenshotDir)await firstLaunch.screenshot({path:join(screenshotDir,'home-resume-profile.png'),animations:'disabled'});
     await firstLaunch.locator('.tsugi-world-toolbar').getByRole('button',{name:'Up next',exact:true}).click();
     const resumeDialog=firstLaunch.getByRole('dialog',{name:'Up next',exact:true});
-    const watchResume=resumeDialog.locator('article').filter({has:resumeDialog.getByRole('heading',{name:'First original film',exact:true})});
+    await resumeDialog.getByRole('heading',{name:'First original film',exact:true}).waitFor();
+    const watchResume=resumeDialog.locator('article').filter({has:firstLaunch.getByRole('heading',{name:'First original film',exact:true})});
     await watchResume.getByRole('heading',{name:'First original film',exact:true}).waitFor();
     assert.equal(await watchResume.getByRole('progressbar').getAttribute('value'),'37.5');
     await watchResume.getByRole('button',{name:'Continue watching',exact:true}).click();

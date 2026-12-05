@@ -77,6 +77,7 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
   const mediaServer = createServer((request, response) => {
     const path = new URL(request.url, 'http://127.0.0.1').pathname;
     mediaRequests.push({ path, cors: !!request.headers.origin });
+    if (path === '/broken.wav') { response.writeHead(404, { 'access-control-allow-origin': '*', 'cache-control': 'no-store' }); response.end(); return; }
     const headers = { 'content-type': 'audio/wav', 'cache-control': 'no-store',
       'accept-ranges': 'bytes', ...(path === '/cors.wav' ? { 'access-control-allow-origin': '*' } : {}) };
     const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? '');
@@ -108,6 +109,7 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
         if (url.pathname === '/manifest.json') return route.fulfill({ headers, json: { id: 'tsugi.audio-fixture', name: 'Tsugi audio fixture', version: '1', resources: ['search', 'stream'] } });
         if (url.pathname === '/search') {
           const query = url.searchParams.get('q');
+          if (query === 'Unplayable fixture') return route.fulfill({headers,json:{tracks:[{id:'broken',title:'Unplayable fixture',artist:'Tsugi',duration:120}]}});
           if (query === 'KEXP live performance') return route.fulfill({headers,json:{tracks:[
             {...tracks[0],title:'KEXP fixture live performance',duration:900}, {...tracks[1],title:'Unrelated studio recording'}
           ]}});
@@ -117,6 +119,7 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
           return route.fulfill({ headers, json: { tracks: query === 'Another artist New radio fixture' || query === 'Another artist' ? [relatedTrack] : tracks } });
         }
         if (url.pathname === '/stream/related') return route.fulfill({ headers, json: { url: mediaOrigin + '/cors.wav', format: 'WAV' } });
+        if (url.pathname === '/stream/broken') return route.fulfill({ headers, json: { url: mediaOrigin + '/broken.wav', format: 'WAV' } });
         if (url.pathname === '/stream/cors' || url.pathname === '/stream/opaque') return route.fulfill({ headers, json: { url: mediaOrigin + '/' + url.pathname.split('/').at(-1) + '.wav', format: 'WAV' } });
         return route.fulfill({ status: 404, headers });
       }
@@ -781,6 +784,24 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     assert.equal(await music.locator('[data-ui="live-broadcast-timeline"]').count(),0,'ordinary recording transport returns');
     assert.equal(await audio.count(),1);
     console.log('PASS: INK source-owned recorded sessions, public broadcast replacement, real fixture audio, no seek on live streams, stop/reconnect, return to ordinary music and compact containment.');
+    // A provider can resolve a valid URL which subsequently fails both audio paths.
+    await music.getByRole('button',{name:'Music sources',exact:true}).click();
+    await sourceSettings.getByRole('checkbox',{name:/Remember my music sources/}).check();
+    await sourceSettings.getByRole('button',{name:'Close',exact:true}).click();
+    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('tsugi-recent-music-v1')||'[]').some(row=>row.track.title==='KEXP fixture live performance'));
+    await music.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Search',exact:true}).click();
+    await music.getByRole('textbox',{name:'Search music',exact:true}).fill('Unplayable fixture');
+    await music.locator('.tsugi-music-search form').getByRole('button',{name:'Search',exact:true}).click();
+    await music.locator('[data-ui="music-track-row"]').filter({hasText:'Unplayable fixture'}).click();
+    await page.waitForFunction(()=>{const media=document.querySelector('[data-ui="tsugi-audio-engine"]');return media?.dataset.audioMode==='direct'&&!!media.error;});
+    await music.getByRole('button',{name:'All media',exact:true}).click();
+    await page.locator('.tsugi-world-toolbar').getByRole('button',{name:'Up next',exact:true}).click();
+    const resume=page.getByRole('dialog',{name:'Up next',exact:true});
+    await resume.getByRole('heading',{name:'KEXP fixture live performance',exact:true}).waitFor();
+    assert.equal(await resume.getByRole('heading',{name:'Unplayable fixture',exact:true}).count(),0,'failed media is absent from Up next');
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-recent-music-v1')||'[]').some(row=>row.track.id==='broken')),false,'failed media is never stored in listening history');
+    await resume.getByRole('button',{name:'Close',exact:true}).click();
+    console.log('PASS: audio which fails after URL resolution is not listening history or Up next.');
     assert.deepEqual(errors, []);
     console.log('PASS: real Eclipse CORS audio drives PCM waveform; same-URL replay, pause/seek, one direct fallback, rejected graph resume and Read continuity preserve playback.');
   } catch (error) {

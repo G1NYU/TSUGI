@@ -1,7 +1,8 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { readStreamingDestination, useDesktopArea } from '@/lib/desktop-area';
+import { moviesEntryArea, readStreamingDestination, useDesktopArea } from '@/lib/desktop-area';
+import { currentServer } from '@/lib/jellyfin/servers';
 import { ResumeProgress, useWatchResume } from './home-continue-watching';
 import { bookResumeRows, mangaResumeRows, orderedResumeRows, resumeKey, type ResumeRow } from '@/lib/up-next';
 import { listBooks } from '@/app/read/book-library';
@@ -26,7 +27,8 @@ export function UpNext({open, onClose}: {open:boolean; onClose:()=>void}) {
   const [revision, setRevision] = React.useState(0);
   const [hidden, setHidden] = React.useState(() => new Set(dismissed));
   const destination = readStreamingDestination();
-  const {confirmed:watchProfile,row:watchRow} = useWatchResume(undefined,open && !!actions?.openWatchPane && (destination==='home'||destination==='anime'),revision);
+  const watchPreferred = moviesEntryArea(!!currentServer(), !!actions?.openWatchPane, destination)==='watch';
+  const {confirmed:watchProfile,row:watchRow} = useWatchResume(undefined,open && watchPreferred,revision);
   const canBooks = !!actions?.openBooks;
   const canManga = !!actions?.readerReady && !!actions.openManga;
   React.useEffect(() => {
