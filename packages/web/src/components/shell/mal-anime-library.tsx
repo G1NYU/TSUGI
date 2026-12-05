@@ -1,3 +1,4 @@
+import { ProviderRating } from '@/components/provider-mark';
 import React from 'react';
 import { watchPosterSources } from '@/lib/watch-poster-pattern';
 import { Trans } from '@lingui/react/macro';
@@ -149,7 +150,7 @@ export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyAct
         {feature?<Artwork key={feature.id} eager src={[feature.background,feature.poster,...(feature.posterAlternatives??[])].filter((value):value is string=>!!value)} alt="" className={'tsugi-anime-backdrop tsugi-anime-title-art'+(!feature.background?' tsugi-anime-poster-backdrop':'')}/>:<LandscapeDecoration key={hero} fallback={artwork[hero]} className="tsugi-anime-backdrop" active={historyActive}/>}
         <div className="tsugi-anime-hero-copy"><span className="tsugi-anime-eyebrow">{feature?<Trans>Featured anime</Trans>:<Trans>Anime</Trans>}</span>
           <h2 className="tsugi-anime-heading">{feature?feature.name:<Trans id="Anime Hub">Anime Hub</Trans>}</h2>
-          {feature&&<div className="tsugi-anime-hero-meta">{feature.malRating!==undefined&&<span className="tsugi-anime-stats"><Trans>MAL</Trans> {feature.malRating.toFixed(1)}/10</span>}{feature?.year&&<span>{feature.year}</span>}{feature?.format&&<span>{feature.format}</span>}{feature?.genres?.length? <span>{feature.genres.slice(0,3).join(' · ')}</span>:null}</div>}
+          {feature&&<div className="tsugi-anime-hero-meta">{feature.malRating!==undefined&&<span className="tsugi-anime-stats"><ProviderRating provider="mal" label={t`MAL`} value={feature.malRating.toFixed(1)+'/10'}/></span>}{feature?.year&&<span>{feature.year}</span>}{feature?.format&&<span>{feature.format}</span>}{feature?.genres?.length? <span>{feature.genres.slice(0,3).join(' · ')}</span>:null}</div>}
           {feature?.description?<p className="line-clamp-3">{feature.description}</p>:<p className="tsugi-watch-muted"><Trans>Browse anime, films and your imported MyAnimeList collection.</Trans></p>}
           <div className="tsugi-discover-actions">{feature&&<button type="button" className="tsugi-discover-button tsugi-discover-primary" disabled={busy} onClick={()=>openTitle(feature)}><MovieGlyph name="tv"/><Trans>Anime details</Trans></button>}<button type="button" className="tsugi-discover-button" disabled={busy} onClick={()=>navigate('discover')}><MovieGlyph name="discover"/><Trans id="Discover anime">Discover anime</Trans></button><button type="button" className="tsugi-discover-button" disabled={busy} onClick={()=>navigate('watchlist')}><MovieGlyph name="list"/><Trans>My library</Trans></button></div>
         </div>

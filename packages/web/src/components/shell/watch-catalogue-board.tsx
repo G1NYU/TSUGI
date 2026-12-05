@@ -1,3 +1,4 @@
+import { ProviderRating } from '@/components/provider-mark';
 import React from 'react';
 import { useReducedMotion } from 'motion/react';
 import { FiPause, FiPlay } from 'react-icons/fi';
@@ -114,8 +115,8 @@ function HomeSpotlight({profileId,mediaType,feed,busy,openTitle,cardActions}:{pr
   const result=feed.result;
   if(result&&!result.failed&&!result.items.length)return null;
   return <section className="tsugi-watch-shelf tsugi-home-spotlight" data-ui="watch-tmdb-spotlight" data-home-spotlight={mediaType}>
-    {result?.failed?<div className="tsugi-home-spotlight-error"><h3>{label} <span className="tsugi-home-source"><Trans>TMDB</Trans></span></h3><span role="status"><Trans>Discovery unavailable.</Trans></span><button className="tsugi-read-action" type="button" disabled={busy} onClick={feed.retry}><Trans>Retry</Trans></button></div>:
-      <MediaRow contained animateCards={false} id={profileId+':home-popular:'+mediaType} shape="wide" title={<>{label}<span className="tsugi-home-source"><Trans>TMDB</Trans></span></>} loading={!result} waiting={!result}>
+    {result?.failed?<div className="tsugi-home-spotlight-error"><h3>{label} <span className="tsugi-home-source"><ProviderRating provider="tmdb" label={t`TMDB`}/></span></h3><span role="status"><Trans>Discovery unavailable.</Trans></span><button className="tsugi-read-action" type="button" disabled={busy} onClick={feed.retry}><Trans>Retry</Trans></button></div>:
+      <MediaRow contained animateCards={false} id={profileId+':home-popular:'+mediaType} shape="wide" title={<>{label}<span className="tsugi-home-source"><ProviderRating provider="tmdb" label={t`TMDB`}/></span></>} loading={!result} waiting={!result}>
         {(result?.items??[]).map(item=><PosterCard shape="landscape" key={item.id} title={item.name} image={item.background??null} subtitle={item.releaseInfo?.slice(0,4)} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}
       </MediaRow>}
   </section>;
@@ -284,7 +285,7 @@ function CatalogueRows({profileId,posterPattern,sources,targets,busy,active,paus
       </BackdropFrame>
       <div className="tsugi-watch-featured-copy">
         <h2>{featuredMetadata?.logo?<span className="tsugi-watch-featured-logo"><Artwork key={featuredMetadata.logo} eager src={featuredMetadata.logo} alt={featuredMetadata.name} standIn={<span className="tsugi-watch-featured-logo-fallback">{featuredMetadata.name}</span>}/></span>:featuredMetadata?.name??featured.item.name}</h2>
-        <div className="tsugi-watch-featured-meta"><span>{featured.kind==='series'?t`Series`:featured.kind==='movie'?t`Movie`:t`Anime`}</span>{featuredYear&&<span>{featuredYear}</span>}{featuredRating!==undefined&&featuredRating>0&&<span className="tsugi-watch-rating"><Trans>TMDB</Trans> {featuredRating.toFixed(1)}/10</span>}{!!featuredMetadata?.genres?.length&&<span>{featuredMetadata.genres.slice(0,2).join(' · ')}</span>}</div>
+        <div className="tsugi-watch-featured-meta"><span>{featured.kind==='series'?t`Series`:featured.kind==='movie'?t`Movie`:t`Anime`}</span>{featuredYear&&<span>{featuredYear}</span>}{featuredRating!==undefined&&featuredRating>0&&<span className="tsugi-watch-rating"><ProviderRating provider="tmdb" label={t`TMDB`} value={featuredRating.toFixed(1)+'/10'}/></span>}{!!featuredMetadata?.genres?.length&&<span>{featuredMetadata.genres.slice(0,2).join(' · ')}</span>}</div>
         {(featuredMetadata?.description||featured.item.description)&&<p className="line-clamp-2">{featuredMetadata?.description??featured.item.description}</p>}
         <div className="tsugi-watch-featured-actions">
           {featuredResume&&openHistory?<><button type="button" className="tsugi-discover-button tsugi-home-hero-primary" disabled={busy} onClick={()=>openHistory(featuredResume)}><MovieGlyph name="tv"/><Trans>Resume</Trans></button><button type="button" className="tsugi-discover-button tsugi-home-hero-secondary" disabled={busy} onClick={()=>openTitle(featured.item,featured.target.sourceId)}><Trans>View title</Trans></button></>:<><button type="button" className="tsugi-discover-button tsugi-home-hero-primary" disabled={busy} onClick={()=>openTitle(featured.item,featured.target.sourceId)}><Trans>View title</Trans></button>{featuredQueue&&<button type="button" className="tsugi-discover-button tsugi-home-hero-secondary" aria-pressed={featuredQueue.selected} disabled={featuredQueue.disabled} onClick={featuredQueue.run}><MovieGlyph name={featuredQueue.selected?'list':'add'}/>{featuredQueue.label}</button>}</>}

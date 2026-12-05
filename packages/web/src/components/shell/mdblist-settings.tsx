@@ -1,4 +1,4 @@
-import { ProviderMark } from '@/components/provider-mark';
+import { ProviderMark, ProviderRating } from '@/components/provider-mark';
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
@@ -60,7 +60,7 @@ export function MdblistSettings({profileId,openTitle}:{profileId:number;openTitl
         <button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void run(async()=>{const result=await mdblistDisconnect(profileId);if(mounted.current){setConnected(result);setLists([]);setPage(null);setListId('');}})}><Trans>Disconnect</Trans></button></div>
       {lists.length>0&&<label><Trans>My lists</Trans><select className="tsugi-menu-select w-full" value={listId} onChange={e=>{setListId(e.target.value);setPage(null);}} disabled={busy}><option value=""><Trans>Select a list</Trans></option>{lists.map(list=><option key={list.id} value={list.id}>{list.name} · {list.count}</option>)}</select></label>}
       <form className="space-y-2" onSubmit={e=>{e.preventDefault();void load(0);}}><label><Trans>MDBList list ID</Trans><input className="tsugi-read-input w-full" inputMode="numeric" value={listId} onChange={e=>{setListId(e.target.value);setPage(null);}} disabled={busy}/></label><button className="tsugi-read-action" type="submit" disabled={busy||!validListId}><Trans>Load list</Trans></button></form>
-      {page&&<><ul className="max-h-96 overflow-auto">{page.items.map(item=><li className="tsugi-read-row flex-wrap" key={item.mediaType+':'+item.id}><button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>openTitle(item)}>{item.name}</button><span className="text-sm">{Object.entries(item.ratings).map(([source,value])=>source.toUpperCase()+' '+value+'/100').join(' · ')}</span></li>)}</ul>
+      {page&&<><ul className="max-h-96 overflow-auto">{page.items.map(item=><li className="tsugi-read-row flex-wrap" key={item.mediaType+':'+item.id}><button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>openTitle(item)}>{item.name}</button><span className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-sm">{Object.entries(item.ratings).map(([source,value])=><ProviderRating key={source} provider={source} label={source.toUpperCase()} value={value+'/100'}/>)}</span></li>)}</ul>
       {page.nextOffset!==null&&<button className="tsugi-read-action" type="button" disabled={busy} onClick={()=>void load(page.nextOffset!)}><Trans>Next page</Trans></button>}</>}
     </>}
     {busy&&<p role="status"><Trans>Contacting MDBList…</Trans></p>}{error&&<p role="alert">{error}</p>}

@@ -1,6 +1,6 @@
 /* eslint-disable lingui/no-unlocalized-strings -- Fixed SVG path data and provider identifiers are not user-facing copy. */
 import { useState } from 'react';
-import { MalIcon, TmdbIcon } from './brand-icons';
+import { ImdbIcon, LetterboxdIcon, MalIcon, MetacriticIcon, TmdbIcon, TraktIcon, TvdbIcon } from './brand-icons';
 import { TsugiIcon, type TsugiIconName } from './tsugi-icons';
 
 /** Locally rendered provider marks, not navigation glyphs or downloaded artwork.
@@ -51,15 +51,27 @@ function ProviderArtworkImage({ src, className, fallback, eager }: { src?: strin
       <TsugiIcon name={fallback} className="h-3/4 w-3/4 text-[--tsugi-muted]"/>}
   </span>;
 }
-export function ProviderMark({ provider }: { provider: string }) {
+export function ProviderMark({ provider, compact = false }: { provider: string; compact?: boolean }) {
   const id = providerMarkId(provider);
   if (!id) return null;
-  return <span aria-hidden="true" data-provider-mark={id} className="inline-flex h-5 w-5 shrink-0 items-center justify-center">
+  return <span aria-hidden="true" data-provider-mark={id} className={compact ? "inline-flex h-[1em] w-[1em] shrink-0 items-center justify-center" : "inline-flex h-5 w-5 shrink-0 items-center justify-center"}>
     {id === 'mal' ? <MalIcon className="max-h-full max-w-full"/> : id === 'tmdb' ? <TmdbIcon className="max-h-full max-w-full"/> : id === 'nuvio' || id === 'refract' ?
       <ProviderArtwork src={`/design/providers/${id}.png`} className="h-full w-full" eager/> :
-      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+      <svg viewBox="0 0 24 24" width="18" height="18" className={compact ? "h-full w-full" : undefined} aria-hidden="true" focusable="false">
         {id === 'simkl' && <rect width="24" height="24" rx="3.84" fill="#ffffff"/>}
         <path d={marks[id].d} fill={marks[id].color}/>
       </svg>}
+  </span>;
+}
+
+// Keep the original mark proportions and inherit the enclosing score's
+// text size, palette and padding. Unknown providers retain readable text.
+const ratingMarks = {imdb:ImdbIcon,tmdb:TmdbIcon,mal:MalIcon,myanimelist:MalIcon,trakt:TraktIcon,tvdb:TvdbIcon,letterboxd:LetterboxdIcon,metacritic:MetacriticIcon} as const;
+export function ProviderRating({provider,label,value}:{provider:string;label:string;value?:string|number}) {
+  const source=provider.toLowerCase();
+  const Icon=Object.hasOwn(ratingMarks,source)?ratingMarks[source as keyof typeof ratingMarks]:undefined;
+  const known=providerMarkId(source);
+  return <span data-ui="provider-rating" data-rating-provider={source} title={label} className="inline-flex shrink-0 items-center gap-[.35em] whitespace-nowrap align-middle tabular-nums">
+    {Icon||known?<><span className="sr-only">{label}</span>{Icon?<Icon className="h-[.95em] w-auto shrink-0"/>:<ProviderMark provider={source} compact/>}</>:<span>{label}</span>}{value!==undefined&&<> {value}</>}
   </span>;
 }

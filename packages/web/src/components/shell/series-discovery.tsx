@@ -1,3 +1,4 @@
+import { ProviderRating } from '@/components/provider-mark';
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
@@ -115,7 +116,7 @@ export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle
         </div>
     {!showShelves&&categories&&<>
       <div className={layout==='wide'?'tsugi-discover-landscape-grid':'tsugi-watch-discover-grid'} data-ui="watch-filtered-series" data-layout={layout}>
-        {results.slice(0,visibleCount).map((item,index)=>layout==='wide'?<DiscoverTile key={item.id} item={item} info={genreInfo[item.id]} rank={sort==='provider'?index+1:undefined} {...shared}/>:<PosterCard key={item.id} title={item.name} image={watchPosterSources(item,posterPattern)} subtitle={item.releaseInfo?.slice(0,4)} badge={(genreInfo[item.id]?.rating??0)>0?<><Trans>TVmaze</Trans> {genreInfo[item.id]?.rating.toFixed(1)}</>:undefined} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}
+        {results.slice(0,visibleCount).map((item,index)=>layout==='wide'?<DiscoverTile key={item.id} item={item} info={genreInfo[item.id]} rank={sort==='provider'?index+1:undefined} {...shared}/>:<PosterCard key={item.id} title={item.name} image={watchPosterSources(item,posterPattern)} subtitle={item.releaseInfo?.slice(0,4)} badge={(genreInfo[item.id]?.rating??0)>0?<><ProviderRating provider="tvmaze" label={t`TVmaze`} value={genreInfo[item.id]?.rating.toFixed(1)}/></>:undefined} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}
         {!results.length&&<p role="status" className="tsugi-watch-muted"><Trans>No series in this selection.</Trans></p>}
       </div>
       {visibleCount<results.length&&<button type="button" className="tsugi-discover-button tsugi-discover-more" onClick={()=>setVisibleCount(count=>count+24)}><Trans>Load more series</Trans><MovieGlyph name="forward"/></button>}

@@ -1,4 +1,4 @@
-import { ProviderMark, providerMarkId } from '@/components/provider-mark';
+import { ProviderMark, ProviderRating, providerMarkId } from '@/components/provider-mark';
 import React from 'react';
 import { WatchPosterSettings } from './watch-poster-settings';
 import { WatchProfileAvatar,WatchProfilePicture } from './watch-profile-avatar';
@@ -1065,9 +1065,9 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
           <div className="tsugi-watch-title-meta">
             {hasEpisodeTab&&knownSeasonCount>0&&<span>{knownSeasonCount===1?<Trans>1 season</Trans>:<Trans>{knownSeasonCount} seasons</Trans>}</span>}
             {(details?.releaseInfo||cinema?.releaseInfo)&&<span>{details?.releaseInfo??cinema?.releaseInfo?.slice(0,4)}</span>}
-            {details?.imdbRating!==undefined&&<span><Trans>IMDb</Trans> {details.imdbRating.toFixed(1)}/10</span>}
-            {cinema?.tmdbRating!==undefined&&<span className="tsugi-watch-rating" data-rating-source="tmdb"><Trans>TMDB</Trans> {cinema.tmdbRating.toFixed(1)}/10</span>}
-            {title.malRating!==undefined&&<span className="tsugi-watch-rating"><Trans>MAL</Trans> {title.malRating.toFixed(1)}/10</span>}
+            {details?.imdbRating!==undefined&&<span><ProviderRating provider="imdb" label={t`IMDb`} value={details.imdbRating.toFixed(1)+'/10'}/></span>}
+            {cinema?.tmdbRating!==undefined&&<span className="tsugi-watch-rating" data-rating-source="tmdb"><ProviderRating provider="tmdb" label={t`TMDB`} value={cinema.tmdbRating.toFixed(1)+'/10'}/></span>}
+            {title.malRating!==undefined&&<span className="tsugi-watch-rating"><ProviderRating provider="mal" label={t`MAL`} value={title.malRating.toFixed(1)+'/10'}/></span>}
             {details?.runtime?<span>{details.runtime}</span>:cinema?.runtime?<span><Trans>{cinemaRuntime} min</Trans></span>:null}
           </div>
           {genres?.length? <p className="tsugi-watch-muted">{genres.join(' · ')}</p>:null}
@@ -1128,7 +1128,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       {!cinema?.related?.length&&<p className="tsugi-watch-muted"><Trans>No related titles available.</Trans></p>}
       {!!cinema?.related?.length&&<section data-ui="watch-related-titles" className="min-w-0 pt-4">
         <MediaRow contained shape="poster" title={t`More Like This`}>
-          {cinema.related.map(item=><PosterCard key={item.id} title={item.name} image={watchPosterSources(item,posterPattern)} subtitle={item.releaseInfo?.slice(0,4)} badge={item.tmdbRating!==undefined&&item.tmdbRating>0?<><Trans>TMDB</Trans> {item.tmdbRating.toFixed(1)}</>:undefined} disabled={busy} contextActions={cardActions(item)} onClick={()=>void openTitle(item,undefined,true)}/>)}
+          {cinema.related.map(item=><PosterCard key={item.id} title={item.name} image={watchPosterSources(item,posterPattern)} subtitle={item.releaseInfo?.slice(0,4)} badge={item.tmdbRating!==undefined&&item.tmdbRating>0?<><ProviderRating provider="tmdb" label={t`TMDB`} value={item.tmdbRating.toFixed(1)}/></>:undefined} disabled={busy} contextActions={cardActions(item)} onClick={()=>void openTitle(item,undefined,true)}/>)}
         </MediaRow>
       </section>}
       </div>}

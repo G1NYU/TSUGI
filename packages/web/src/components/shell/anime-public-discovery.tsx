@@ -1,3 +1,4 @@
+import { ProviderRating } from '@/components/provider-mark';
 import React from 'react';
 import { watchPosterSources } from '@/lib/watch-poster-pattern';
 import { t } from '@lingui/core/macro';
@@ -108,10 +109,10 @@ export function searchPublicAnime(query:string,films:boolean,signal:AbortSignal)
   return requestPublicAnime('anime?'+params.toString(),films,signal);
 }
 function PublicPoster({item,busy,posterPattern,openTitle,cardActions}:Shared&{item:PublicAnimeItem}){
-  return <PosterCard title={item.name} badge={item.malRating!==undefined?<><Trans>MAL</Trans> {item.malRating.toFixed(1)}</>:undefined} image={watchPosterSources(item,posterPattern)} subtitle={[item.year,item.genres?.[0]].filter(Boolean).join(' · ')||undefined} itemType={item.mediaType==='movie'?t`Movie`:t`Series`} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>;
+  return <PosterCard title={item.name} badge={item.malRating!==undefined?<><ProviderRating provider="mal" label={t`MAL`} value={item.malRating.toFixed(1)}/></>:undefined} image={watchPosterSources(item,posterPattern)} subtitle={[item.year,item.genres?.[0]].filter(Boolean).join(' · ')||undefined} itemType={item.mediaType==='movie'?t`Movie`:t`Series`} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>;
 }
 function PublicMeta({item}:{item:PublicAnimeItem}){
-  return <div className="tsugi-discover-meta">{item.malRating!==undefined&&<span className="tsugi-discover-rating"><Trans>MAL</Trans> {item.malRating.toFixed(1)}</span>}{item.year&&<span>{item.year}</span>}{item.format&&<span>{item.format}</span>}{!!item.genres?.length&&<span>{item.genres.slice(0,2).join(' · ')}</span>}</div>;
+  return <div className="tsugi-discover-meta">{item.malRating!==undefined&&<span className="tsugi-discover-rating"><ProviderRating provider="mal" label={t`MAL`} value={item.malRating.toFixed(1)}/></span>}{item.year&&<span>{item.year}</span>}{item.format&&<span>{item.format}</span>}{!!item.genres?.length&&<span>{item.genres.slice(0,2).join(' · ')}</span>}</div>;
 }
 function QueueAction({item,cardActions}:{item:PublicAnimeItem;cardActions?:Shared['cardActions']}){
   const action=cardActions?.(item).find(entry=>entry.id==='queue');
@@ -129,7 +130,7 @@ function PublicTile({item,...shared}:Shared&{item:PublicAnimeItem}){
   return <article className="tsugi-discover-tile">
     <CardContextMenu title={item.name} actions={shared.cardActions?.(item)} disabled={shared.busy}>
       <button type="button" className="tsugi-discover-tile-main" disabled={shared.busy} aria-label={item.name} onClick={()=>shared.openTitle(item)}>
-        <div className="tsugi-discover-tile-art"><div className="tsugi-discover-art"><Artwork src={[item.background,...watchPosterSources(item,shared.posterPattern)].filter((url):url is string=>!!url)} alt=""/></div>{item.airing&&<span className="tsugi-discover-edition"><Trans>Airing</Trans></span>}{item.malRating!==undefined&&<span className="tsugi-discover-score"><Trans>MAL</Trans> {item.malRating.toFixed(1)}</span>}</div>
+        <div className="tsugi-discover-tile-art"><div className="tsugi-discover-art"><Artwork src={[item.background,...watchPosterSources(item,shared.posterPattern)].filter((url):url is string=>!!url)} alt=""/></div>{item.airing&&<span className="tsugi-discover-edition"><Trans>Airing</Trans></span>}{item.malRating!==undefined&&<span className="tsugi-discover-score"><ProviderRating provider="mal" label={t`MAL`} value={item.malRating.toFixed(1)}/></span>}</div>
         <div className="tsugi-discover-tile-copy"><h3>{item.name}</h3><PublicMeta item={{...item,malRating:undefined}}/>{item.description&&<p>{item.description}</p>}</div>
       </button>
     </CardContextMenu><QueueAction item={item} cardActions={shared.cardActions}/>
@@ -140,14 +141,14 @@ function AiringRows({items,preview=false,...shared}:Shared&{items:PublicAnimeIte
     <span className="tsugi-anime-air-art"><Artwork eager src={watchPosterSources(item,shared.posterPattern)} alt=""/></span>
     <span className="tsugi-anime-row-copy"><strong>{item.name}</strong><small>{item.broadcast?[item.broadcast.day,item.broadcast.time,item.broadcast.timezone].join(' · '):t`Schedule not available`}</small></span>
     {item.airing===true&&<span data-ui="anime-airing-status" className="tsugi-anime-air-badge"><Trans>Airing now</Trans></span>}
-    {item.malRating!==undefined&&<span data-ui="poster-card-badge" className="tsugi-anime-row-score"><Trans>MAL</Trans> {item.malRating.toFixed(1)}</span>}
+    {item.malRating!==undefined&&<span data-ui="poster-card-badge" className="tsugi-anime-row-score"><ProviderRating provider="mal" label={t`MAL`} value={item.malRating.toFixed(1)}/></span>}
   </button></CardContextMenu>)}</div>;
 }
 function RankedAnime({items,onBrowse,...shared}:Shared&{items:PublicAnimeItem[];onBrowse():void}){
   if(!items.length)return null;
   return <section className="tsugi-anime-ranked" data-ui="anime-ranked"><header className="tsugi-discover-section-head"><h2><Trans>Popular anime</Trans></h2><button type="button" className="tsugi-watch-text-action" onClick={onBrowse}><Trans>View all</Trans><MovieGlyph name="forward"/></button></header>
     <div className="tsugi-anime-rank-grid" data-count={Math.min(items.length,5)}>{items.slice(0,5).map((item,index)=><CardContextMenu key={item.id} title={item.name} actions={shared.cardActions?.(item)} disabled={shared.busy}><button type="button" aria-label={item.name} className="tsugi-anime-rank-card" data-rank={index+1} disabled={shared.busy} onClick={()=>shared.openTitle(item)}>
-      <div className="tsugi-anime-rank-art"><Artwork eager src={watchPosterSources(item,shared.posterPattern)} alt=""/></div><span className="tsugi-anime-rank-number" aria-hidden="true">{String(index+1).padStart(2,'0')}</span>{item.malRating!==undefined&&<span className="tsugi-anime-rank-score"><Trans>MAL</Trans> {item.malRating.toFixed(1)}</span>}<div className="tsugi-anime-rank-copy"><strong>{item.name}</strong><small>{[item.format,item.genres?.[0],item.year].filter(Boolean).join(' · ')}</small></div>
+      <div className="tsugi-anime-rank-art"><Artwork eager src={watchPosterSources(item,shared.posterPattern)} alt=""/></div><span className="tsugi-anime-rank-number" aria-hidden="true">{String(index+1).padStart(2,'0')}</span>{item.malRating!==undefined&&<span className="tsugi-anime-rank-score"><ProviderRating provider="mal" label={t`MAL`} value={item.malRating.toFixed(1)}/></span>}<div className="tsugi-anime-rank-copy"><strong>{item.name}</strong><small>{[item.format,item.genres?.[0],item.year].filter(Boolean).join(' · ')}</small></div>
     </button></CardContextMenu>)}</div>
   </section>;
 }

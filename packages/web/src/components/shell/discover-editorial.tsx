@@ -1,3 +1,4 @@
+import { ProviderRating } from '@/components/provider-mark';
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
@@ -15,7 +16,7 @@ const statusLabel=(status:TvmazeStatus)=>({Running:t`Running`,Ended:t`Ended`,'To
 
 function DiscoverMeta({item,info,showRating=true}:{item:Item;info?:TvmazeGenreInfo;showRating?:boolean}){
   return <div className="tsugi-discover-meta">
-    {showRating&&!!info?.rating&&<span className="tsugi-discover-rating"><Trans>TVmaze</Trans> {info.rating.toFixed(1)}</span>}
+    {showRating&&!!info?.rating&&<span className="tsugi-discover-rating"><ProviderRating provider="tvmaze" label={t`TVmaze`} value={info.rating.toFixed(1)}/></span>}
     {item.releaseInfo&&<span>{item.releaseInfo.slice(0,4)}</span>}
     {!!info?.genres.length&&<span>{info.genres.slice(0,2).join(' · ')}</span>}
   </div>;
@@ -82,7 +83,7 @@ export function DiscoverTile({item,info,rank,busy,posterPattern,cardActions,open
       <button type="button" className="tsugi-discover-tile-main" aria-label={item.name} disabled={busy} onClick={()=>openTitle(item)}>
         <div className="tsugi-discover-tile-art"><div className="tsugi-discover-art"><Artwork src={[item.background,watchImdbBackdrop(item.id),...watchPosterSources(item,posterPattern)].filter((value):value is string=>!!value)} alt=""/></div>
           {info?.status&&<span className="tsugi-discover-edition">{statusLabel(info.status)}</span>}
-          {!!info?.rating&&<span className="tsugi-discover-score"><Trans>TVmaze</Trans> {info.rating.toFixed(1)}</span>}
+          {!!info?.rating&&<span className="tsugi-discover-score"><ProviderRating provider="tvmaze" label={t`TVmaze`} value={info.rating.toFixed(1)}/></span>}
           {rank!==undefined&&<span className="tsugi-discover-rank" aria-hidden="true">{String(rank).padStart(2,'0')}</span>}
         </div>
         <div className="tsugi-discover-tile-copy"><h3>{item.name}</h3><DiscoverMeta item={item} info={info} showRating={false}/>{item.description&&<p>{item.description}</p>}</div>
