@@ -85,7 +85,7 @@ describe('verified portable restore session',()=>{
     const source=make(true,true),work=vi.fn(()=>true);
     expect(()=>reviewRestoreSection('preferences',payload(source))).toThrow('restore-prepare');
     const session=await prepareRestoreSession(source);
-    expect(mock.capture).toHaveBeenCalledWith(true,undefined,false);
+    expect(mock.capture).toHaveBeenCalledWith(true,undefined,true,false);
     expect(copies.get(session.recovery.name)).toEqual(make());
     expect(copies.get(session.source.name)).toEqual(source);
     expect(mock.open).toHaveBeenCalledTimes(2);
@@ -229,13 +229,27 @@ describe('verified portable restore session',()=>{
   it('keeps unsupported Reader sections unavailable and never silently captures default progress',async()=>{
     mock.reader.mockReturnValue(false);
     const source=make(),session=await prepareRestoreSession(source);
-    expect(mock.capture).toHaveBeenCalledWith(false,undefined,false);
+    expect(mock.capture).toHaveBeenCalledWith(false,undefined,true,false);
     expect(session.steps.filter(step=>step.state==='unavailable').map(step=>step.kind)).toEqual(['manga','categories']);
     expect(()=>reviewRestoreSection('manga',payload(source,'manga'))).toThrow('restore-reader');
     await finishRestoreSession(ready().token);
     await expect(prepareMangaRestore(JSON.stringify(manga))).rejects.toThrow('restore-reader');
   });
 
+  it('captures a cover recovery section even without an initialized native Reader',async()=>{
+    mock.reader.mockReturnValue(false);
+    const covers={format:'tsugi-reader-covers' as const,version:1 as const,covers:[]};
+    const sections={preferences,music:{format:'tsugi-music-library' as const,version:1 as const,playlists:[]},books:{format:'tsugi-book-progress' as const,version:1 as const,books:[]},covers};
+    const source=createPortableArchive(sections,'2026-01-01T00:00:00.000Z');
+    mock.capture.mockResolvedValue(source);
+    const session=await prepareRestoreSession(source);
+    expect(mock.capture).toHaveBeenCalledWith(false,undefined,false,true);
+    expect(session.steps.find(step=>step.kind==='covers')?.state).toBe('pending');
+    const incoming=payload(source,'covers'),work=vi.fn(()=>true);
+    await runRestoreSection('covers',incoming,reviewRestoreSection('covers',incoming),work);
+    expect(work).toHaveBeenCalledTimes(1);
+    expect(ready().session.steps.find(step=>step.kind==='covers')?.state).toBe('done');
+  });
   it('uses the same guarded two-copy session for canonicalized Mihon payloads and restricts its actions to Reader metadata',async()=>{
     const text=JSON.stringify(manga,null,2),session=await prepareMangaRestore(text);
     expect(session.steps.map(step=>step.kind)).toEqual(['manga','categories']);
