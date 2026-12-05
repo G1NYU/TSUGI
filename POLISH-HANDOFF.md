@@ -243,3 +243,7 @@ Maintainer accepted the final selected-state preview and explicitly authorized r
 ## Stream hierarchy and TVmaze mark — 2026-12-05
 
 Use the existing bundled Inter Display ExtraBold face for the programme title only; secondary stream heading 18–22px, semibold. Shared pre-playback and in-player selector; no layout or formatter changes. Bundle the maintainer-supplied TVmaze image unchanged (Git blob e70e89761545f4b57d23957a154d24f4699d8df4), using the existing provider artwork component and accessible name. Fix the weekday locale lint diagnostic; fresh CI and visual acceptance pending. Public v0.1.8 unchanged; Suwayomi untouched.
+
+## Windows branding package recovery — 2026-12-05
+
+Revision `076913924f745756366c336f719fd77a1f3f6ef5`: web run 47490877621 passed typecheck, lint, 606/606 tests and standalone compilation. Windows packaging rejected `docs/provider-branding.md` at pinned portable base compatibility; a comparison of all 192 changed paths found exactly three unapproved paths (branding docs, app-level notice and TVmaze image). Permit the exact documentation path and pin the two reviewed branding file blobs. The notice differs from the verified base only by the added TVmaze attribution. Replace the staged app notice and verify both staged branding files against the checkout using SHA-256. Retain all other compatibility gates, tool binaries, tool notices, dependency checks and public v0.1.8 inputs unchanged. Fresh Windows packaging and browser results pending. Suwayomi untouched.

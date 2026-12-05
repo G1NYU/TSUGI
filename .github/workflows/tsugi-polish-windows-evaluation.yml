@@ -66,11 +66,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Evaluation source does not descend from the verified portable base.' }
           # Only fully rebuilt sources and evaluation-only files can differ.
           # Lockfiles, vendored dependency inputs, tool fetch/build scripts,
-          # native launcher/installer sources, and bundled notices must match.
+          # native launcher/installer sources and retained tool notices must match.
           $allowed = @(
             '^\.github/workflows/tsugi-(direct-music-evaluation|music-library-evaluation|native-music-evaluation|provider-player-evaluation|refract-evaluation|resident-music-evaluation|s27-playback-evaluation|unified-windows|polish-windows-evaluation)\.yml$',
             '^(HANDOFF|PROGRESS|ROADMAP|POLISH-HANDOFF|S27-HANDOFF)\.md$',
-            '^docs/(refract|youtube-performance|youtube-playback)\.md$',
+            '^docs/(refract|youtube-performance|youtube-playback|provider-branding)\.md$',
             '^packages/desktop/app/examples/provider_player_evaluation\.(rs|md)$',
             '^packages/desktop/core/Cargo\.toml$',
             '^packages/desktop/core/src/(music_(audio|direct|native_evaluation|resident|resident_pipe_evaluation|resolver)|bridge|playback|player|youtube)\.rs$',
@@ -93,10 +93,20 @@ jobs:
             $blob = (git rev-parse "HEAD:$path")
             if ($LASTEXITCODE -ne 0 -or $blob -cne $historicalRelease[$path]) { throw "Pinned release-only input changed: $path" }
           }
+          # These exact branding inputs are reviewed, staged from HEAD and
+          # checked below. All other retained package inputs stay pinned.
+          $reviewedBranding = @{
+            'packages/desktop/THIRD-PARTY.md' = 'c45cd17a7d9a3e1c0a0e3311035b61b16b8248f7'
+            'packages/web/public/design/providers/tvmaze.webp' = 'e70e89761545f4b57d23957a154d24f4699d8df4'
+          }
+          foreach ($path in $reviewedBranding.Keys) {
+            $blob = (git rev-parse "HEAD:$path")
+            if ($LASTEXITCODE -ne 0 -or $blob -cne $reviewedBranding[$path]) { throw "Reviewed branding input changed: $path" }
+          }
           $paths = @(git diff --name-only --no-renames $base HEAD)
           if ($LASTEXITCODE -ne 0) { throw 'Unable to compare exact source revisions.' }
           foreach ($path in $paths) {
-            if (-not $historicalRelease.ContainsKey($path) -and -not ($allowed | Where-Object { $path -cmatch $_ })) { throw "Pinned base invalidated by changed input: $path" }
+            if (-not $historicalRelease.ContainsKey($path) -and -not $reviewedBranding.ContainsKey($path) -and -not ($allowed | Where-Object { $path -cmatch $_ })) { throw "Pinned base invalidated by changed input: $path" }
           }
           # Only feature declarations were added to core Cargo.toml. The
           # actual dependency declarations must be byte-identical.
@@ -152,7 +162,13 @@ jobs:
             $relative = [IO.Path]::GetRelativePath($web, $file.FullName)
             if ((Get-FileHash -LiteralPath (Join-Path 'stage/current/web' $relative)).Hash -cne (Get-FileHash -LiteralPath $file.FullName).Hash) { throw "Web copy mismatch: $relative" }
           }
-          # Preserve the exact pinned tool files, sources and notices.
+          # Refresh the reviewed app-level attribution; retain all pinned
+          # tool-specific source archives, binaries and notices unchanged.
+          Copy-Item -LiteralPath 'packages/desktop/THIRD-PARTY.md' -Destination 'stage/current/THIRD-PARTY.md' -Force
+          foreach ($pair in @(@{source='packages/desktop/THIRD-PARTY.md'; staged='stage/current/THIRD-PARTY.md'}, @{source='packages/web/public/design/providers/tvmaze.webp'; staged='stage/current/web/design/providers/tvmaze.webp'})) {
+            if (-not (Test-Path -LiteralPath $pair.staged -PathType Leaf)) { throw "Missing reviewed branding file: $($pair.staged)" }
+            if ((Get-FileHash -LiteralPath $pair.source -Algorithm SHA256).Hash -cne (Get-FileHash -LiteralPath $pair.staged -Algorithm SHA256).Hash) { throw "Reviewed branding file mismatch: $($pair.staged)" }
+          }
           # No experimental resident runtime is installed in this evaluation.
           $build = [ordered]@{
             repository = $env:GITHUB_REPOSITORY
