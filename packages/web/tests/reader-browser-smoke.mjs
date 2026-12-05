@@ -1205,7 +1205,13 @@ try {
   assert.deepEqual(coverQueries, ['ZZ Missing Fixture']);
   await page.evaluate(()=>window.__readerFixture.heroFeatured=true);
   await page.getByRole('button',{name:'Refresh library',exact:true}).click();
+  // This is the same history anchor as the earlier spotlight rotation. The
+  // selected missing-cover title is intentionally retained across settings.
+  await hero.getByRole('heading',{name:'ZZ Missing Fixture',exact:true}).waitFor();
+  await hero.locator('.tsugi-spotlight-source-cover img[data-cover-origin="metadata"]').waitFor();
+  await hero.getByRole('button',{name:'Next featured title',exact:true}).click();
   await hero.getByRole('heading',{name:'Tsugi Original Fixture',exact:true}).waitFor();
+  await hero.locator('.tsugi-spotlight-source-cover img[data-cover-origin="source"]').waitFor();
   await hero.getByRole('button',{name:'Next featured title',exact:true}).click();
   await hero.getByRole('heading',{name:'ZZ Missing Fixture',exact:true}).waitFor();
   await hero.locator('.tsugi-spotlight-source-cover img[data-cover-origin="metadata"]').waitFor();
