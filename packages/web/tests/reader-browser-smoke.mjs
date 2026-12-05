@@ -1666,6 +1666,12 @@ try {
   await rail.waitFor();
   await page.waitForFunction((before) => { const audio = document.querySelector('[data-ui="tsugi-audio-engine"]'); return audio && !audio.paused && audio.currentTime > before + 0.2; }, timeBefore);
   const dock = page.locator('[data-ui="reading-music-controls"]');
+  await dock.getByRole('button',{name:'Minimize music controls',exact:true}).click();
+  assert.equal(await dock.getAttribute('data-mode'),'minimized');
+  assert.equal(await dock.getByRole('button',{name:'Next track',exact:true}).count(),0);
+  assert.equal(await page.locator('[data-ui="tsugi-audio-engine"]').evaluate(audio=>audio.paused),false);
+  await dock.getByRole('button',{name:'Restore music controls',exact:true}).click();
+  assert.equal(await dock.getAttribute('data-mode'),'full');
   await dock.getByRole('button', { name: 'Pause', exact: true }).click();
   await page.waitForFunction(() => document.querySelector('[data-ui="tsugi-audio-engine"]')?.paused === true);
   await dock.getByRole('button', { name: 'Play', exact: true }).click();

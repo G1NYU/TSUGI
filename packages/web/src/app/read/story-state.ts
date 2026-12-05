@@ -95,6 +95,19 @@ export function saveStoryCheckpoint(store: Store, active: Story, measurement: { 
   if (store.getItem(STORIES_HISTORY_KEY) !== raw) throw Error('story-history-write');
   return updated;
 }
+/** Remove only the chosen playback checkpoint; the saved library is independent. */
+export function removeStoryHistory(store: Store, id: string): StoryCheckpoint[] {
+  const rows = parseStoryHistory(store.getItem(STORIES_HISTORY_KEY));
+  if (!readStoriesEnabled(store)) return rows;
+  if (!VIDEO_ID.test(id)) throw Error('invalid-story-id');
+  const updated = rows.filter(row => row.id !== id);
+  if (updated.length === rows.length) return rows;
+  const raw = JSON.stringify({version:1,rows:updated});
+  parseStoryHistory(raw);
+  store.setItem(STORIES_HISTORY_KEY,raw);
+  if (store.getItem(STORIES_HISTORY_KEY)!==raw) throw Error('story-history-write');
+  return updated;
+}
 export type StoryDurationFilter = 'all' | 'short' | 'medium' | 'long';
 export type StorySort = 'source' | 'title' | 'duration' | 'shortest' | 'creator';
 export function filterStoryRows(items:readonly Story[],term:string,duration:StoryDurationFilter,sort:StorySort):Story[] {

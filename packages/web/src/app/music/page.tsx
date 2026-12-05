@@ -56,7 +56,7 @@ import {
   savedTrack, type SavedMusicTrack,
 } from '@/lib/music/library';
 import { TsugiRail } from '@/components/shell/tsugi-rail';
-import { BrushCompass, BrushSearch, BrushMusicLibrary, BrushDownload, BrushHistory, BrushFolder, BrushHeart, BrushRight, BrushRefresh, BrushGrid } from '@/components/tsugi-icons';
+import { BrushCompass, BrushSearch, BrushMusicLibrary, BrushDownload, BrushHistory, BrushFolder, BrushHeart, BrushRight, BrushRefresh, BrushGrid, BrushMinus, BrushExpand } from '@/components/tsugi-icons';
 import { useDesktopArea } from '@/lib/desktop-area';
 import { MusicCollection, MusicDiscover, MusicRecommendations, type PlayCollection } from './browse';
 import { useMusicSuggestions } from './use-music-suggestions';
@@ -235,6 +235,7 @@ export function MusicPage({
   const browserFallback = bypassBrowserGraph(browserPlayback?.mode);
   const readerMotionWanted = readerDemand && reading && !visible && playbackAllowed && !!playing && !paused && !resolving && !playError && (!browserFallback || browserMeterSupported);
   const [expanded, setExpanded] = React.useState(false);
+  const [readingPlayerMode,setReadingPlayerMode]=React.useState<'full'|'minimized'|'closed'>('full');
   const listenVisible = visible && playbackAllowed && !expanded && !settingsOpen && !selectedCollection && tab === 'listen';
   const listenMotion = useMotionAllowed();
   const listenMotionWanted = listenVisible && listenMotion && !!playing && !paused && !resolving && !playError && (!browserFallback || browserMeterSupported);
@@ -1549,6 +1550,11 @@ export function MusicPage({
                     </button>
   );
 
+  // This is the cross-workspace control surface, not a second audio player.
+  // Minimize and dismiss change presentation only. Returning to Music or
+  // selecting a different track restores the controls for the next visit.
+  React.useEffect(()=>{setReadingPlayerMode('full');},[visible,playing?.id,playingSourceId]);
+
   const musicNavigation = (
     <nav className="tsugi-rail-local tsugi-music-navigation"
           aria-label={t`Music sections`}>
@@ -1588,11 +1594,15 @@ export function MusicPage({
 
   return (
     <>
-    {reading && playing && <div className="tsugi-reading-music" data-ui="reading-music-controls">
-      <div className="tsugi-reading-track"><strong className="truncate" title={playing.title}>{playing.title}</strong>{playing.artist && <small className="truncate">{playing.artist}</small>}</div>
-      <button type="button" disabled={resolving || !!broadcast} onClick={previous} aria-label={t({ id: "Previous track", message: "Previous track" })} className="tsugi-transport-button" data-transport-action="previous"><TransportGlyph action="previous" /></button>
+    {reading && playing && readingPlayerMode!=='closed' && <div className="tsugi-reading-music" data-ui="reading-music-controls" data-mode={readingPlayerMode}>
+      <div className="tsugi-reading-track"><strong className="truncate" title={playing.title}>{playing.title}</strong>{playing.artist && readingPlayerMode==='full' && <small className="truncate">{playing.artist}</small>}</div>
+      {readingPlayerMode==='full'&&<button type="button" disabled={resolving || !!broadcast} onClick={previous} aria-label={t({ id: "Previous track", message: "Previous track" })} className="tsugi-transport-button" data-transport-action="previous"><TransportGlyph action="previous" /></button>}
       <button type="button" disabled={resolving} onClick={toggle} aria-label={paused ? t({ id: "Play", message: "Play" }) : t({ id: "Pause", message: "Pause" })} className="tsugi-transport-button" data-transport-action="toggle"><TransportGlyph action="toggle" paused={paused} /></button>
-      <button type="button" disabled={resolving || !!broadcast} onClick={() => next()} aria-label={t({ id: "Next track", message: "Next track" })} className="tsugi-transport-button" data-transport-action="next"><TransportGlyph action="next" /></button>
+      {readingPlayerMode==='full'&&<button type="button" disabled={resolving || !!broadcast} onClick={() => next()} aria-label={t({ id: "Next track", message: "Next track" })} className="tsugi-transport-button" data-transport-action="next"><TransportGlyph action="next" /></button>}
+      <div className="tsugi-reading-music-window">
+        {readingPlayerMode==='full'?<button type="button" aria-label={t`Minimize music controls`} title={t`Minimize music controls`} onClick={()=>setReadingPlayerMode('minimized')}><BrushMinus aria-hidden/></button>:<button type="button" aria-label={t`Restore music controls`} title={t`Restore music controls`} onClick={()=>setReadingPlayerMode('full')}><BrushExpand aria-hidden/></button>}
+        <button type="button" aria-label={t`Close music controls`} title={t`Hide controls; music keeps playing`} onClick={()=>setReadingPlayerMode('closed')}><FiX aria-hidden/></button>
+      </div>
     </div>}
     <main ref={musicRoot} data-page="music" data-music-view={tab} data-music-artwork-accent={!expanded && !!artworkAppearance.accent || undefined} style={{ display: visible ? 'block' : 'none', ...artworkAccentVariables(expanded ? null : artworkAppearance.accent) }}
       className="tsugi-music-root tsugi-oto min-h-screen px-6 pb-36 pt-14 sm:px-[3vw]">

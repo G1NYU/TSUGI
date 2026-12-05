@@ -348,6 +348,24 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     assert.equal(await player.count(),0);
     assert.equal(await page.evaluate(()=>window.__storyFixture.loads.length),loadsBefore);
     assert.equal(await history(),before);assert.equal(await library(),beforeLibrary);
-    assert.equal(await searchCount(),expectedFinalSearchCount);assert.deepEqual(errors,[]);
+    assert.equal(await searchCount(),expectedFinalSearchCount);
+    // Re-enable only after the opt-out persistence checks, then exercise the
+    // real card menu and ensure history removal never unsaves the story.
+    await openSettings(books);await toggle.check();await closeSettings();
+    await entry(books).click();await stories.waitFor({state:'visible'});
+    await tab('Overview');
+    const resumeCard=stories.locator('[data-ui="story-resume"] .tsugi-story-resume-card').first();
+    await resumeCard.click({button:'right'});
+    const context=page.locator('[data-ui="watch-card-menu"]');
+    await context.waitFor();
+    assert.equal(await context.locator('[data-action-id="restart"]').count(),1);
+    await context.locator('[data-action-id="remove-history"]').click();
+    await context.getByRole('menuitem',{name:'Confirm removal from history',exact:true}).click();
+    await context.waitFor({state:'hidden'});
+    await stories.getByText('No stories in progress.',{exact:true}).waitFor();
+    assert.deepEqual(JSON.parse(await history()).rows,[]);
+    assert.equal(await library(),beforeLibrary);
+    await tab('Library');await countCards(libraryPage,1);
+    assert.deepEqual(errors,[]);
   }finally{await page.close();}
 }

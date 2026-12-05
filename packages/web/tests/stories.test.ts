@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseStoryCatalogue, parseStoryPage, filterStoryRows, MAX_STORY_PAGES, storySearchQuery, storyVideoId, parseStoryHistory, readStoriesEnabled, writeStoriesEnabled, saveStoryCheckpoint, StoryCatalogue, STORIES_ENABLED_KEY, STORIES_HISTORY_KEY, STORIES_LIBRARY_KEY, parseStoryLibrary, setStorySaved } from '../src/app/read/story-state';
+import { parseStoryCatalogue, parseStoryPage, filterStoryRows, MAX_STORY_PAGES, storySearchQuery, storyVideoId, parseStoryHistory, readStoriesEnabled, writeStoriesEnabled, saveStoryCheckpoint, removeStoryHistory, StoryCatalogue, STORIES_ENABLED_KEY, STORIES_HISTORY_KEY, STORIES_LIBRARY_KEY, parseStoryLibrary, setStorySaved } from '../src/app/read/story-state';
 
 const row = { id: 'abcdefghijk', title: 'A story', creator: 'Creator', duration: 7200 };
 function store() {
@@ -91,6 +91,24 @@ describe('opt-in long-form stories state', () => {
 });
 
 describe('explicit story library', () => {
+  it('removes a single history checkpoint without touching saved stories or corrupted history',()=>{
+    const storage=store();writeStoriesEnabled(storage,true);
+    const other={...row,id:'abcdefghijl'};
+    for(const item of [row,other]){
+      setStorySaved(storage,item,true);
+      saveStoryCheckpoint(storage,item,{id:item.id,positionMs:2000,durationMs:7200000,updatedAt:10});
+    }
+    const saved=storage.getItem(STORIES_LIBRARY_KEY);
+    expect(removeStoryHistory(storage,row.id).map(item=>item.id)).toEqual([other.id]);
+    expect(storage.getItem(STORIES_LIBRARY_KEY)).toBe(saved);
+    expect(removeStoryHistory(storage,row.id)).toHaveLength(1);
+    expect(()=>removeStoryHistory(storage,'not-a-video')).toThrow();
+    writeStoriesEnabled(storage,false);
+    expect(removeStoryHistory(storage,other.id)).toHaveLength(1);
+    writeStoriesEnabled(storage,true);storage.setItem(STORIES_HISTORY_KEY,'invalid');
+    expect(()=>removeStoryHistory(storage,other.id)).toThrow();
+    expect(storage.getItem(STORIES_HISTORY_KEY)).toBe('invalid');
+  });
   it('stores exact public metadata separately from playback history and survives opt-out', () => {
     const storage = store();
     expect(setStorySaved(storage,row,true)).toEqual([]);

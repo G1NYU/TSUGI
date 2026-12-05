@@ -3,6 +3,7 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { BrushBookmark, BrushCheck, BrushGrid, BrushList, BrushPlay, BrushRefresh, BrushSearch } from '@/components/tsugi-icons';
 import { STORY_CATEGORIES, storySearchQuery, storyVideoId, filterStoryRows, type Story, type StoryCategory, type StoryCheckpoint, type StorySnapshot, type StoryDurationFilter, type StorySort } from './story-state';
+import { CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
 import './stories-hub.css';
 
 const categoryLabel = (category: StoryCategory) => {
@@ -32,7 +33,7 @@ type Props = {
   state: StorySnapshot; history: StoryCheckpoint[]; saved: Story[]; pending: Story | null;
   historyFailed: boolean; libraryFailed: boolean; failed: Story | null;
   onRefresh(category: StoryCategory): void; onSearch(query: string): void; onImport(id: string): void; onLoadMore():void; onCancelDiscovery(): void; onCancelPlayback(): void;
-  onPlay(story: Story, startMs: number): void; onSave(story: Story, saved: boolean): void;
+  onPlay(story: Story, startMs: number): void; onSave(story: Story, saved: boolean): void; onRemoveHistory(id: string): void;
   onOpenSettings(): void;
 };
 function StoryThumbnail({ story }: {story: Story}) {
@@ -42,10 +43,10 @@ function StoryThumbnail({ story }: {story: Story}) {
 function StoryProgress({ checkpoint }: {checkpoint: StoryCheckpoint}) {
   return <progress className="tsugi-story-progress" aria-label={t({ id: 'Story progress', message: 'Story progress' })} max={checkpoint.durationMs} value={checkpoint.positionMs}/>;
 }
-function StoryCard({ story, checkpoint, saved, disabled, onPlay, onSave }: {story: Story; checkpoint?: StoryCheckpoint; saved: boolean; disabled: boolean; onPlay(): void; onSave(): void}) {
+function StoryCard({ story, checkpoint, saved, disabled, onPlay, onSave, actions }: {story: Story; checkpoint?: StoryCheckpoint; saved: boolean; disabled: boolean; onPlay(): void; onSave(): void; actions: CardContextAction[]}) {
   const headingId = React.useId();
   const resume = resumePosition(checkpoint) > 0;
-  return <article className="tsugi-story-card" data-ui="story-result" data-story-id={story.id}>
+  return <CardContextMenu title={story.title} actions={actions} disabled={disabled}><article className="tsugi-story-card" data-ui="story-result" data-story-id={story.id}>
     <div className="tsugi-story-poster">
       <button type="button" className="tsugi-story-poster-play" disabled={disabled} onClick={onPlay} aria-label={resume ? t({ id: 'Resume', message: 'Resume' }) : t({ id: 'Play', message: 'Play' })} aria-describedby={headingId}>
         <StoryThumbnail key={story.id} story={story}/><span className="tsugi-story-poster-shade" aria-hidden="true"/><span className="tsugi-story-play-mark" aria-hidden="true"><BrushPlay/></span><span className="tsugi-story-duration">{storyTime(story.duration)}</span>
@@ -53,16 +54,16 @@ function StoryCard({ story, checkpoint, saved, disabled, onPlay, onSave }: {stor
       <button type="button" className="tsugi-story-save" disabled={disabled} aria-pressed={saved} aria-label={t({ id: 'Save story', message: 'Save story' })} aria-describedby={headingId} title={saved ? t({ id: 'Remove from library', message: 'Remove from library' }) : t({ id: 'Save to library', message: 'Save to library' })} onClick={onSave}>{saved ? <BrushCheck aria-hidden/> : <BrushBookmark aria-hidden/>}</button>
     </div>
     <div className="tsugi-story-card-copy"><h3 id={headingId} title={story.title}>{story.title}</h3><p>{story.creator} · <Trans id="YouTube">YouTube</Trans></p>{checkpoint && <StoryProgress checkpoint={checkpoint}/>}</div>
-  </article>;
+  </article></CardContextMenu>;
 }
-function ResumeCard({ story, disabled, onPlay }: {story: StoryCheckpoint; disabled: boolean; onPlay(): void}) {
+function ResumeCard({ story, disabled, onPlay, actions }: {story: StoryCheckpoint; disabled: boolean; onPlay(): void; actions: CardContextAction[]}) {
   const headingId = React.useId();
-  return <article className="tsugi-story-resume-card">
+  return <CardContextMenu title={story.title} actions={actions} disabled={disabled}><article className="tsugi-story-resume-card" data-story-id={story.id}>
     <StoryThumbnail key={story.id} story={story}/><div className="tsugi-story-resume-copy"><span className="yomi-eyebrow"><Trans id="YouTube">YouTube</Trans></span><h3 id={headingId} title={story.title}>{story.title}</h3><StoryProgress checkpoint={story}/><small>{storyTime((story.durationMs-story.positionMs)/1000)} <Trans id="remaining">remaining</Trans></small></div>
     <button className="tsugi-read-action" type="button" disabled={disabled} onClick={onPlay} aria-label={t({ id: 'Resume', message: 'Resume' })} aria-describedby={headingId}><BrushPlay aria-hidden/></button>
-  </article>;
+  </article></CardContextMenu>;
 }
-export function StoriesHub({state, history, saved, pending, failed, historyFailed, libraryFailed, onRefresh, onSearch, onImport, onLoadMore, onCancelDiscovery, onCancelPlayback, onPlay, onSave, onOpenSettings}: Props) {
+export function StoriesHub({state, history, saved, pending, failed, historyFailed, libraryFailed, onRefresh, onSearch, onImport, onLoadMore, onCancelDiscovery, onCancelPlayback, onPlay, onSave, onRemoveHistory, onOpenSettings}: Props) {
   const [view, setView] = React.useState<View>('overview');
   const [query, setQuery] = React.useState('');
   const [inputError, setInputError] = React.useState<'link' | 'query' | null>(null);
@@ -103,6 +104,18 @@ export function StoriesHub({state, history, saved, pending, failed, historyFaile
     else { setQuery(''); onRefresh(state.category); }
   }
   function play(story: Story) { onPlay(story,resumePosition(byId.get(story.id))); }
+  function storyActions(story: Story): CardContextAction[] {
+    const checkpoint=byId.get(story.id);
+    const isSaved=savedIds.has(story.id);
+    const result: CardContextAction[]=[
+      {id:'play',label:resumePosition(checkpoint)>0?t({id:'Resume',message:'Resume'}):t({id:'Play',message:'Play'}),run:()=>play(story)},
+    ];
+    if(checkpoint&&checkpoint.positionMs>0)result.push({id:'restart',label:t({id:'Restart story',message:'Restart story'}),run:()=>onPlay(story,0)});
+    result.push({id:'save',label:isSaved?t({id:'Remove from library',message:'Remove from library'}):t({id:'Save to library',message:'Save to library'}),disabled:libraryFailed,run:()=>onSave(story,!isSaved)});
+    if(checkpoint)result.push({id:'remove-history',label:t({id:'Remove from story history',message:'Remove from history'}),confirmLabel:t({id:'Confirm remove story history',message:'Confirm removal from history'}),disabled:historyFailed,run:()=>onRemoveHistory(story.id)});
+    result.push({id:'youtube',label:t({id:'Open on YouTube',message:'Open on YouTube'}),run:()=>window.open('https://www.youtube.com/watch?v='+story.id,'_blank','noopener')});
+    return result;
+  }
   const base = view === 'library' ? saved : view === 'history' ? history : state.rows;
   const term = view === 'library' || view === 'history' ? query : loadedFilter;
   const filtersActive=!!term.trim()||duration!=='all'||sort!=='source';
@@ -113,7 +126,7 @@ export function StoriesHub({state, history, saved, pending, failed, historyFaile
   const shown=rows.length,loaded=base.length;
   const longStories = state.rows.filter(story=>story.duration>=10800);
   const featuredRows = (longStories.length ? longStories : state.rows).slice(0,3);
-  const cardGrid = (items: Story[], style: Layout | 'editorial' = layout) => <div className="tsugi-story-grid" data-layout={style}>{items.map(story => <StoryCard key={story.id} story={story} checkpoint={byId.get(story.id)} saved={savedIds.has(story.id)} disabled={disabled} onPlay={()=>play(story)} onSave={()=>onSave(story,!savedIds.has(story.id))}/>)}</div>;
+  const cardGrid = (items: Story[], style: Layout | 'editorial' = layout) => <div className="tsugi-story-grid" data-layout={style}>{items.map(story => <StoryCard key={story.id} story={story} checkpoint={byId.get(story.id)} saved={savedIds.has(story.id)} disabled={disabled} actions={storyActions(story)} onPlay={()=>play(story)} onSave={()=>onSave(story,!savedIds.has(story.id))}/>)}</div>;
   const tabs: {id: View; label: string}[] = [
     {id:'overview', label:t({ id: 'Overview', message: 'Overview' })},
     {id:'discover', label:t({ id: 'Discover', message: 'Discover' })},
@@ -138,7 +151,7 @@ export function StoriesHub({state, history, saved, pending, failed, historyFaile
         <section className="tsugi-story-hero" style={{backgroundImage:'url('+illustration('reader')+')'}}><div className="tsugi-story-hero-copy"><span className="tsugi-story-art-kicker"><Trans id="The story collection">The story collection</Trans></span><h2><Trans id="One more chapter.">One more chapter.</Trans></h2><p><Trans id="Long-form illustrated stories, recaps and animated adventures from YouTube.">Long-form illustrated stories, recaps and animated adventures from YouTube.</Trans></p><div className="tsugi-story-actions">{resumes[0] && <button type="button" className="tsugi-read-action tsugi-series-primary" disabled={disabled} onClick={()=>play(resumes[0])}><BrushPlay aria-hidden/><Trans id="Resume story">Resume story</Trans></button>}<button type="button" className={'tsugi-read-action'+(!resumes.length?' tsugi-series-primary':'')} disabled={disabled} onClick={()=>navigate('discover')}><Trans id="Explore stories">Explore stories</Trans></button></div></div></section>
         <aside className="tsugi-story-library-feature" style={{backgroundImage:'url('+illustration('landscape')+')'}}><span className="tsugi-story-art-kicker"><Trans id="Your collection">Your collection</Trans></span><div><strong>{saved.length}</strong><h2><Trans id="Saved stories">Saved stories</Trans></h2><p><Trans id="Keep your favorite long-form videos together.">Keep your favorite long-form videos together.</Trans></p><button type="button" className="tsugi-read-action tsugi-series-primary" disabled={disabled} onClick={()=>navigate('library')}><Trans id="Open library">Open library</Trans></button></div></aside>
       </div>
-      <section className="tsugi-story-section" data-ui="story-continue"><header><div><h2><Trans id="Continue watching">Continue watching</Trans></h2><p><Trans id="Pick up where you left off.">Pick up where you left off.</Trans></p></div><button type="button" className="tsugi-read-action" disabled={disabled} onClick={()=>navigate('history')}><Trans id="View history">View history</Trans></button></header>{resumes.length ? <div className="tsugi-story-resume-grid" data-ui="story-resume">{resumes.slice(0,3).map(story=><ResumeCard key={story.id} story={story} disabled={disabled} onPlay={()=>play(story)}/>)}</div> : <p className="tsugi-story-empty"><Trans id="No stories in progress.">No stories in progress.</Trans></p>}</section>
+      <section className="tsugi-story-section" data-ui="story-continue"><header><div><h2><Trans id="Continue watching">Continue watching</Trans></h2><p><Trans id="Pick up where you left off.">Pick up where you left off.</Trans></p></div><button type="button" className="tsugi-read-action" disabled={disabled} onClick={()=>navigate('history')}><Trans id="View history">View history</Trans></button></header>{resumes.length ? <div className="tsugi-story-resume-grid" data-ui="story-resume">{resumes.slice(0,3).map(story=><ResumeCard key={story.id} story={story} disabled={disabled} actions={storyActions(story)} onPlay={()=>play(story)}/>)}</div> : <p className="tsugi-story-empty"><Trans id="No stories in progress.">No stories in progress.</Trans></p>}</section>
       <section className="tsugi-story-section"><header><div><h2><Trans id="Discover by theme">Discover by theme</Trans></h2><p><Trans id="Choose a theme to find one-to-ten-hour videos.">Choose a theme to find one-to-ten-hour videos.</Trans></p></div><button className="tsugi-read-action" type="button" disabled={disabled} onClick={()=>discover('all-stories')}><Trans id="Explore all">Explore all</Trans></button></header><div className="tsugi-story-moods" data-ui="story-theme-tiles">{STORY_CATEGORIES.filter((category):category is Exclude<StoryCategory,'all-stories'>=>category!=='all-stories').map(category=><button type="button" key={category} disabled={disabled} style={{backgroundImage:'url('+illustration(themeArtwork[category])+')'}} onClick={()=>discover(category)}><span>{categoryLabel(category)}</span></button>)}</div></section>
       {featuredRows.length>0 && <section className="tsugi-story-section"><header><div><h2>{longStories.length ? <Trans id="For the long haul">For the long haul</Trans> : <Trans id="Discover stories">Discover stories</Trans>}</h2><p>{explicitSearch?searchedTitle:importing?t({id:"Imported video",message:"Imported video"}):categoryLabel(state.category)} · <Trans id="YouTube">YouTube</Trans></p></div><button type="button" className="tsugi-read-action" disabled={disabled} onClick={()=>navigate('discover')}><Trans id="View all">View all</Trans></button></header>{cardGrid(featuredRows,'editorial')}</section>}
       {saved.length>0 && <section className="tsugi-story-section"><header><h2><Trans id="Your saved stories">Your saved stories</Trans></h2><button type="button" className="tsugi-read-action" disabled={disabled} onClick={()=>navigate('library')}><Trans id="Open library">Open library</Trans></button></header>{cardGrid(saved.slice(0,4),'cards')}</section>}

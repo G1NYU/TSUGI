@@ -3673,3 +3673,11 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 /* Compact TSUGI identity. The approved mark is independent of palette and
  * wordmark masking; never blur it as decorative media artwork. */
 .tsugi-pictorial-mark { display:block; width:28px; height:28px; max-width:100%; flex:none; object-fit:contain; filter:none; }
+
+/* Reader and Vault background music: presentation controls never restart audio. */
+.tsugi-reading-music { max-width:min(424px,calc(100vw - 32px)); }
+.tsugi-reading-music-window { display:flex; align-items:center; flex:none; gap:0; padding-inline-start:4px; border-inline-start:1px solid var(--tsugi-line); }
+.tsugi-reading-music .tsugi-reading-music-window button { width:28px; height:32px; color:var(--tsugi-muted); }
+.tsugi-reading-music .tsugi-reading-music-window button svg { width:16px; height:16px; }
+.tsugi-reading-music[data-mode='minimized'] { max-width:min(244px,calc(100vw - 32px)); }
+@media(max-width:440px) { .tsugi-reading-music { inset-inline-end:12px; max-width:calc(100vw - 24px); gap:2px; padding-inline:8px; } .tsugi-reading-music .tsugi-reading-track { padding-inline-end:4px; } }

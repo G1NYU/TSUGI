@@ -16,7 +16,7 @@ import { settings, useSetting } from '@/lib/settings';
 import { useLatest } from '@/hooks/use-latest';
 import { storiesEnabledNow, useStoriesEnabled } from './story-preferences';
 import { requestStoryCatalogue, requestStoryVideo } from './story-transport';
-import { StoryCatalogue, parseStoryHistory, saveStoryCheckpoint, STORIES_HISTORY_KEY, parseStoryLibrary, setStorySaved, STORIES_LIBRARY_KEY, type Story, type StoryCheckpoint } from './story-state';
+import { StoryCatalogue, parseStoryHistory, saveStoryCheckpoint, removeStoryHistory, STORIES_HISTORY_KEY, parseStoryLibrary, setStorySaved, STORIES_LIBRARY_KEY, type Story, type StoryCheckpoint } from './story-state';
 import { StoriesHub } from './stories-hub';
 import './yomi.css';
 
@@ -76,6 +76,11 @@ export function StoriesPage() {
     try { setLibrary({rows:setStorySaved(localStorage,story,saved),failed:false}); }
     catch { setLibrary(previous=>({...previous,failed:true})); }
   }
+  function forgetStory(id:string) {
+    if(!storiesEnabledNow()||playing||pending)return;
+    try{setHistory({rows:removeStoryHistory(localStorage,id),failed:false});}
+    catch{setHistory(previous=>({...previous,failed:true}));}
+  }
   async function importStory(id: string) {
     const imported = await catalogue.importVideo(id);
     const current = catalogue.getSnapshot();
@@ -100,7 +105,7 @@ export function StoriesPage() {
         historyFailed={history.failed} libraryFailed={library.failed}
         onRefresh={category=>void catalogue.refresh(category)} onSearch={query=>void catalogue.search(query)} onImport={id=>void importStory(id)} onLoadMore={()=>void catalogue.loadMore()} onCancelDiscovery={()=>catalogue.cancel()}
         onCancelPlayback={cancelPlayback} onPlay={(story,startMs)=>void play(story,startMs)}
-        onSave={saveStory} onOpenSettings={()=>actions?.openSettings()}/>
+        onSave={saveStory} onRemoveHistory={forgetStory} onOpenSettings={()=>actions?.openSettings()}/>
     </div>
   </main>;
 }
