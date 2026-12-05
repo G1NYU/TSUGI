@@ -498,6 +498,7 @@ try {
   const heroRequests = [];
   const wideArt = '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="600"><rect width="1600" height="600" fill="#37495b"/></svg>';
   await page.route('https://kitsu.io/api/edge/manga?*', async route => {
+    if(new URL(route.request().url()).searchParams.has('filter[text]')){await route.fulfill({json:{data:[]},headers:{'access-control-allow-origin':'*'}});return;}
     heroRequests.push('kitsu');
     await route.fulfill({ json: { data: [1,2].map(id=>({ attributes: { adult: false, ageRating: 'PG', coverImage: { large: 'https://media.kitsu.io/manga/cover_images/'+id+'/large.jpg' } } })) }, headers: { 'access-control-allow-origin': '*' } });
   });
@@ -513,6 +514,17 @@ try {
     heroRequests.push('nekos');
     await route.fulfill({ contentType: 'image/svg+xml', body: wideArt });
   });
+  await page.route('https://graphql.anilist.co/',async route=>{
+    const headers={'access-control-allow-origin':'*','access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'content-type'};
+    if(route.request().method()==='OPTIONS'){await route.fulfill({status:204,headers});return;}
+    const body=route.request().postDataJSON();seriesQueries.push(body.variables.search);
+    assert.ok(body.query.includes('type:MANGA'));
+    const title=body.variables.search;
+    const exact={id:8001,type:'MANGA',format:'MANGA',isAdult:false,title:{english:'Original fixture official title'},synonyms:['Tsugi Original Fixture'],staff:{nodes:[{name:{full:'Tsugi'}}]},bannerImage:'https://s4.anilist.co/file/anilistcdn/media/manga/banner/8001.jpg',coverImage:{large:'https://s4.anilist.co/file/anilistcdn/media/manga/cover/8001.jpg'}};
+    const unrelated={...exact,id:8002,title:{english:'Unrelated original fixture sequel'},synonyms:[],bannerImage:'https://s4.anilist.co/file/anilistcdn/media/manga/banner/8002.jpg'};
+    await route.fulfill({json:{data:{Page:{media:title==='Tsugi Original Fixture'?[unrelated,exact]:[]}}},headers});
+  });
+  await page.route('https://s4.anilist.co/file/anilistcdn/media/manga/**',route=>route.fulfill({contentType:'image/svg+xml',body:wideArt}));
   const artworkRequests = [];
   await page.route('https://lh3.googleusercontent.com/tsugi-fixture=*', async route => {
     artworkRequests.push(route.request().url());
@@ -523,6 +535,7 @@ try {
       await route.fulfill({ status:200, contentType:'image/svg+xml', body:`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><rect width="100%" height="100%" fill="#40516d"/></svg>` });
     }
   });
+  const seriesQueries=[];
   const coverQueries = [];
   await page.route('https://api.jikan.moe/v4/manga?*', async route => {
     coverQueries.push(new URL(route.request().url()).searchParams.get('q'));
@@ -1402,6 +1415,18 @@ try {
   const readPrimary = await page.getByRole('button', { name: /Start or resume reading/ }).boundingBox();
   const trackingAction = await page.getByRole('button', { name: 'Tracking', exact: true }).boundingBox();
   assert.ok(readPrimary.y + readPrimary.height < 900 && trackingAction.y + trackingAction.height < 900, 'primary reading and tracking controls fit above the fold');
+  const backdrop=page.locator('[data-ui="series-backdrop"]');
+  await page.waitForFunction(()=>document.querySelector('[data-ui="series-backdrop"]')?.getAttribute('data-artwork-provider')==='anilist');
+  assert.equal(await backdrop.getAttribute('data-artwork-kind'),'banner');
+  assert.equal(await backdrop.locator('.yomi-series-matched-art').getAttribute('src'),'https://s4.anilist.co/file/anilistcdn/media/manga/banner/8001.jpg');
+  assert.ok(seriesQueries.includes('Tsugi Original Fixture'),'series resolves public title/alias, not popularity results');
+  assert.equal(await page.locator('.yomi-series-hero [data-ui="landscape-artwork-controls"]').count(),0,'series does not rotate unrelated illustrations');
+  await page.locator('[data-ui="series-artwork-controls"]').getByRole('button',{name:'Use source or local artwork',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('[data-ui="series-backdrop"]')?.getAttribute('data-artwork-provider')==='source');
+  assert.equal(await backdrop.getAttribute('data-artwork-kind'),'cover');
+  assert.ok((await backdrop.locator('.yomi-series-matched-art').getAttribute('src')).startsWith('blob:'));
+  await page.locator('[data-ui="series-artwork-controls"]').getByRole('button',{name:'Find title artwork',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('[data-ui="series-backdrop"]')?.getAttribute('data-artwork-provider')==='anilist');
   await capture('04-reading-details');
   await page.getByRole('button', { name: 'Bookmark chapter', exact: true }).first().click();
   await page.getByRole('button', { name: 'Remove bookmark', exact: true }).first().waitFor();

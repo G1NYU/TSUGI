@@ -1,0 +1,160 @@
+/** On-demand, title-specific public artwork. Never use popularity-ranked or
+ * random images for a series. No extension URLs, credentials or reading activity
+ * leave the app. A small session cache avoids repeat requests on chapter return. */
+export type SeriesArtworkIdentity={title:string;author?:string|null;artist?:string|null};
+export type SeriesArtworkProvider='anilist'|'kitsu'|'jikan'|'open-library';
+export type SeriesArtwork={url:string;kind:'banner'|'cover';provider:SeriesArtworkProvider;page:string};
+type Candidate={id:string;titles:string[];creators:string[];art:SeriesArtwork[]};
+const object=(value:unknown):Record<string,unknown>=>value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:{};
+const array=(value:unknown):unknown[]=>Array.isArray(value)?value:[];
+const strings=(value:unknown[]):string[]=>value.filter((v):v is string=>typeof v==='string'&&v.length<=300&&!!v.trim());
+const normalize=(value:string)=>value.normalize('NFKC').toLowerCase().replace(/[\p{P}\p{Z}\s]/gu,'');
+const creatorKey=(value:string)=>value.normalize('NFKC').toLowerCase().split(/[\p{P}\p{Z}\s]+/u).filter(Boolean).sort().join(' ');
+function creatorsFor(title:SeriesArtworkIdentity){
+  const values=strings([title.author,title.artist]);
+  return new Set(values.flatMap(value=>[value,...value.split(/[,;\/&、]+/u)]).map(creatorKey).filter(Boolean));
+}
+function identityMatch(items:Candidate[],title:SeriesArtworkIdentity,requireCreator=false):Candidate|undefined{
+  const term=normalize(title.title);
+  if(!term)return;
+  const exact=new Map(items.filter(item=>item.titles.some(name=>normalize(name)===term)).map(item=>[item.id,item]));
+  const matches=[...exact.values()];
+  const expected=creatorsFor(title);
+  const agrees=(item:Candidate)=>item.creators.some(name=>expected.has(creatorKey(name)));
+  const corroborated=matches.filter(agrees);
+  if(corroborated.length===1)return corroborated[0];
+  if(requireCreator||corroborated.length>1||matches.length!==1)return;
+  // A unique exact official name/alias is sufficient when a database has no
+  // author credits. Contradictory known credits must not select another work.
+  const only=matches[0];
+  if(expected.size&&only.creators.length&&!agrees(only))return;
+  return only;
+}
+function numericId(value:unknown):string|undefined{
+  return (typeof value==='number'||typeof value==='string')&&/^[1-9]\d{0,10}$/.test(String(value))?String(value):undefined;
+}
+function image(value:unknown,provider:SeriesArtworkProvider):string|undefined{
+  if(typeof value!=='string'||value.length>2048)return;
+  try{
+    const u=new URL(value);
+    if(u.protocol!=='https:'||u.port||u.username||u.password||u.hash||!/\.(?:jpe?g|png|webp)$/i.test(u.pathname))return;
+    if(provider==='anilist'&&['s4.anilist.co','s3.anilist.co','img.anilist.co'].includes(u.hostname)&&/^\/file\/anilistcdn\/media\/manga\//.test(u.pathname))return u.href;
+    if(provider==='kitsu'&&['media.kitsu.io','media.kitsu.app'].includes(u.hostname)&&/^\/manga\/(?:cover_images|poster_images)\//.test(u.pathname))return u.href;
+    if(provider==='jikan'&&u.hostname==='cdn.myanimelist.net'&&u.pathname.startsWith('/images/manga/'))return u.href;
+    if(provider==='open-library'&&u.hostname==='covers.openlibrary.org'&&/^\/b\/id\/[1-9]\d{0,10}-L\.jpg$/.test(u.pathname))return u.href;
+  }catch{return;}
+}
+function art(provider:SeriesArtworkProvider,page:string,kind:SeriesArtwork['kind'],values:unknown[]):SeriesArtwork[]{
+  const url=values.map(value=>image(value,provider)).find(Boolean);
+  return url?[{url,provider,page,kind}]:[];
+}
+function candidates(value:unknown,provider:SeriesArtworkProvider):Candidate[]{
+  if(provider==='anilist'){
+    return array(object(object(object(value).data).Page).media).slice(0,20).flatMap(raw=>{
+      const m=object(raw),id=numericId(m.id);
+      if(!id||m.type!=='MANGA'||!['MANGA','ONE_SHOT'].includes(String(m.format))||m.isAdult!==false)return [];
+      const names=object(m.title),covers=object(m.coverImage);
+      const creators=array(object(m.staff).nodes).flatMap(node=>{
+        const name=object(object(node).name);
+        return strings([name.full,name.native,...array(name.alternative)]);
+      });
+      const page='https://anilist.co/manga/'+id;
+      return [{id,titles:strings([...Object.values(names),...array(m.synonyms)]),creators,
+        art:[...art(provider,page,'banner',[m.bannerImage]),...art(provider,page,'cover',[covers.extraLarge,covers.large,covers.medium])]}];
+    });
+  }
+  if(provider==='kitsu'){
+    return array(object(value).data).slice(0,20).flatMap(raw=>{
+      const m=object(raw),id=numericId(m.id),a=object(m.attributes);
+      if(!id||m.type!=='manga'||a.adult!==false||!['G','PG','R'].includes(String(a.ageRating))||['novel','light_novel'].includes(String(a.subtype)))return [];
+      const banner=object(a.coverImage),poster=object(a.posterImage);
+      const page='https://kitsu.app/manga/'+id;
+      return [{id,titles:strings([a.canonicalTitle,...Object.values(object(a.titles)),...array(a.abbreviatedTitles)]),creators:[],
+        art:[...art(provider,page,'banner',[banner.original,banner.large,banner.small]),...art(provider,page,'cover',[poster.original,poster.large,poster.medium])]}];
+    });
+  }
+  if(provider==='jikan'){
+    return array(object(value).data).slice(0,25).flatMap(raw=>{
+      const m=object(raw),id=numericId(m.mal_id);
+      if(!id||!['Manga','Manhwa','Manhua','One-shot','Doujinshi'].includes(String(m.type)))return [];
+      const images=object(m.images),jpg=object(images.jpg),webp=object(images.webp);
+      const page='https://myanimelist.net/manga/'+id;
+      return [{id,titles:strings([m.title,m.title_english,m.title_japanese,...array(m.title_synonyms),...array(m.titles).map(row=>object(row).title)]),
+        creators:strings(array(m.authors).map(row=>object(row).name)),
+        art:art(provider,page,'cover',[jpg.large_image_url,webp.large_image_url,jpg.image_url,webp.image_url])}];
+    });
+  }
+  return array(object(value).docs).slice(0,20).flatMap(raw=>{
+    const m=object(raw),id=typeof m.key==='string'?/^(?:\/works\/)?(OL[1-9]\d*W)$/.exec(m.key)?.[1]:undefined;
+    const cover=numericId(m.cover_i);
+    if(!id)return [];
+    return [{id,titles:strings([m.title]),creators:strings(array(m.author_name)),
+      art:cover?art(provider,'https://openlibrary.org/works/'+id,'cover',['https://covers.openlibrary.org/b/id/'+cover+'-L.jpg?default=false']):[]}];
+  });
+}
+export function selectSeriesArtwork(value:unknown,provider:SeriesArtworkProvider,title:SeriesArtworkIdentity):SeriesArtwork[]{
+  return identityMatch(candidates(value,provider),title,provider==='open-library')?.art??[];
+}
+const ANILIST_QUERY='query($search:String!){Page(page:1,perPage:20){media(search:$search,type:MANGA,isAdult:false){id type format isAdult title{romaji english native userPreferred} synonyms bannerImage coverImage{extraLarge large medium} staff(perPage:12){nodes{name{full native alternative}}}}}}';
+const cache=new Map<string,{art:SeriesArtwork[];expires:number}>();
+const lastRequest=new Map<SeriesArtworkProvider,number>();
+const retryAfter=new Map<SeriesArtworkProvider,number>();
+async function pause(ms:number,signal:AbortSignal){
+  if(ms<=0)return;
+  await new Promise<void>((resolve,reject)=>{
+    const abort=()=>{clearTimeout(timer);reject(signal.reason);};
+    const timer=setTimeout(()=>{signal.removeEventListener('abort',abort);resolve();},ms);
+    signal.addEventListener('abort',abort,{once:true});
+    if(signal.aborted)abort();
+  });
+}
+async function request(provider:SeriesArtworkProvider,identity:SeriesArtworkIdentity,signal:AbortSignal):Promise<SeriesArtwork[]>{
+  try{
+    if((retryAfter.get(provider)??0)>Date.now())return [];
+    await pause(Math.max(0,(lastRequest.get(provider)??0)+1250-Date.now()),signal);
+    signal.throwIfAborted();lastRequest.set(provider,Date.now());
+    let url:URL,init:RequestInit={credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.any([signal,AbortSignal.timeout(4500)])};
+    if(provider==='anilist'){
+      url=new URL('https://graphql.anilist.co');
+      init={...init,method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({query:ANILIST_QUERY,variables:{search:identity.title.trim()}})};
+    }else if(provider==='kitsu'){
+      url=new URL('https://kitsu.io/api/edge/manga');url.searchParams.set('filter[text]',identity.title.trim());url.searchParams.set('page[limit]','20');
+      init.headers={Accept:'application/vnd.api+json'};
+    }else if(provider==='jikan'){
+      url=new URL('https://api.jikan.moe/v4/manga');url.searchParams.set('q',identity.title.trim());url.searchParams.set('limit','25');url.searchParams.set('sfw','true');
+    }else{
+      url=new URL('https://openlibrary.org/search.json');url.searchParams.set('title',identity.title.trim());url.searchParams.set('fields','key,title,author_name,cover_i');url.searchParams.set('limit','20');
+    }
+    const response=await fetch(url,init);
+    if(response.status===429){retryAfter.set(provider,Date.now()+60_000);return [];}
+    if(!response.ok)return [];
+    if(Number(response.headers.get('content-length')??0)>1024*1024)return [];
+    const raw=await response.text();
+    signal.throwIfAborted();
+    if(raw.length>1024*1024)return [];
+    return selectSeriesArtwork(JSON.parse(raw),provider,identity);
+  }catch{return [];}
+}
+export async function lookupSeriesArtwork(identity:SeriesArtworkIdentity,signal:AbortSignal):Promise<SeriesArtwork[]>{
+  const title=identity.title.trim();
+  if(!title||title.length>200||signal.aborted||/[\u0000-\u001f\u007f-\u009f]/u.test(title))return [];
+  const key=JSON.stringify([normalize(title),[...creatorsFor(identity)].sort()]);
+  const known=cache.get(key);
+  if(known&&known.expires>Date.now())return known.art;
+  let found=await request('anilist',identity,signal);
+  if(signal.aborted)return [];
+  // Prefer a genuine landscape from either exact-match database to a crop of
+  // a portrait cover. A cover is still title-specific, unlike random artwork.
+  if(!found.some(item=>item.kind==='banner')){
+    const kitsu=await request('kitsu',identity,signal);
+    if(signal.aborted)return [];
+    found=[...kitsu.filter(item=>item.kind==='banner'),...found,...kitsu.filter(item=>item.kind==='cover')];
+  }
+  if(!found.length)found=await request('jikan',identity,signal);
+  if(!found.length&&!signal.aborted&&creatorsFor(identity).size)found=await request('open-library',identity,signal);
+  if(signal.aborted)return [];
+  const art=[...new Map(found.map(item=>[item.url,item])).values()].slice(0,4);
+  cache.delete(key);cache.set(key,{art,expires:Date.now()+(art.length?15*60_000:60_000)});
+  while(cache.size>100)cache.delete(cache.keys().next().value!);
+  return art;
+}

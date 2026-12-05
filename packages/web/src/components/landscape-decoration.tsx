@@ -19,7 +19,7 @@ function subscribe(callback: () => void) {
     window.removeEventListener('storage', callback);
   };
 }
-function setExternal(enabled: boolean) {
+export function setExternalArtworkEnabled(enabled: boolean) {
   localOnly = !enabled;
   try { localStorage.setItem(preferenceKey, String(localOnly)); } catch { /* In-memory preference. */ }
   window.dispatchEvent(new Event(preferenceEvent));
@@ -47,8 +47,11 @@ function ArtworkImage({ artwork, onFailure, onReady }: { artwork: LandscapeArtwo
 type DecorationProps = { fallback?: string; className?: string; active?: boolean };
 
 /** Decorative landscapes never replace the real covers or metadata of a title. */
+export function useExternalArtworkEnabled() {
+  return useSyncExternalStore(subscribe, externalEnabled, () => true);
+}
 export function LandscapeDecoration(props: DecorationProps) {
-  const external = useSyncExternalStore(subscribe, externalEnabled, () => true);
+  const external = useExternalArtworkEnabled();
   return <DecorationContent key={external ? 'remote' : 'local'} {...props} external={external} />;
 }
 
@@ -119,7 +122,7 @@ function DecorationContent({ fallback, className = '', active = true, external }
     <div className="tsugi-landscape-credit" data-ui="landscape-artwork-controls">
       {external && ready && <span>{artwork?.provider === 'kitsu' ? <Trans>Kitsu</Trans> : artwork?.provider === 'nekos' ? <Trans>Nekos API</Trans> : <Trans>Local artwork</Trans>}</span>}
       {external && ready && available.length > 1 && <button type="button" onClick={advance}><Trans>Next illustration</Trans></button>}
-      {external ? <button type="button" title={t`External illustrations are filtered but may be incorrectly classified.`} onClick={() => setExternal(false)}><Trans>Use local artwork</Trans></button> : <button type="button" onClick={() => setExternal(true)}><Trans>Enable external illustration</Trans></button>}
+      {external ? <button type="button" title={t`External illustrations are filtered but may be incorrectly classified.`} onClick={() => setExternalArtworkEnabled(false)}><Trans>Use local artwork</Trans></button> : <button type="button" onClick={() => setExternalArtworkEnabled(true)}><Trans>Enable external illustration</Trans></button>}
     </div>
   </>;
 }

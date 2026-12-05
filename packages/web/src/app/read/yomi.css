@@ -733,3 +733,10 @@
     grid-template-columns:repeat(auto-fit,minmax(min(88px,100%),1fr)); gap:8px;
   }
 }
+
+/* Series identity, not a rotating illustration. A portrait jacket becomes a
+ * subdued cover-derived backdrop; genuine wide artwork stays sharp. */
+.yomi-series-backdrop > .yomi-series-matched-art[data-artwork-kind='cover'] { object-position:center 38%; filter:blur(8px); transform:scale(1.04); }
+.yomi-series-backdrop > .yomi-series-matched-art[data-artwork-kind='banner'] { object-position:center 42%; }
+:root[data-host='desktop'] .yomi-workspace .yomi-series-hero:has(> [data-ui='series-artwork-controls']) { padding-block-end:58px; }
+.yomi-series-hero > [data-ui='series-artwork-controls'] a { color:inherit; text-decoration:underline; text-underline-offset:2px; }
