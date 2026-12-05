@@ -1,3 +1,9 @@
+## UX audit repair batch (2026-12-05)
+
+Targets the current release-development branch, based on `7ca40ea`. Repairs Up Next Watch routing and resume labels, player settings keyboard containment, explicit Vault discard confirmation and transfer grouping, TMDB retry input, responsive Reader global-search navigation, retained Reader context and App settings search. Gallery preference parity and the newer subtitle selector were already present and are preserved.
+
+Reader's native engine still serializes extension requests: title previews and navigation remain responsive, but chapter details may need to wait for a request already running. Browser regressions are added; full typecheck, lint, build and Windows acceptance are pending. Do not publish until these pass.
+
 ## Physical same-track comparison already supplied (2026-12-03)
 
 On U-95Vs6P2K0 the maintainer hears TubeFast start in about one second or less and TSUGI in about eight seconds. Other users report a similar delay. Treat this as the same-track listening baseline; do not ask for a repeat, another URL, or a stopwatch. Cache state and the provider response on this specific play were not captured. The five-second availability wait was observed on a separate successful TSUGI trace.

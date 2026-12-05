@@ -11,11 +11,12 @@ import { watchResumePresentation } from '@/lib/hosts/shell/watch-presentation';
 
 /** The Home shortcut uses real unfinished history from the confirmed Watch
  * profile. Never show sample titles or read a different profile implicitly. */
-export function HomeContinueWatching({profileId,open}:{profileId?:number;open(profileId?:number):void}) {
+export function useWatchResume(profileId?:number,enabled=true,revision=0) {
   const confirmed=profileId??readRememberedWatchProfile();
   const [result,setResult]=React.useState<{profileId:number;row:WatchHistoryEntry|null}|null>(null);
   React.useEffect(()=>{
-    if(!appBridge()?.stremioAddons||confirmed===undefined)return;
+    setResult(null);
+    if(!enabled||!appBridge()?.stremioAddons||confirmed===undefined)return;
     let live=true;
     void (async()=>{
       try{
@@ -27,8 +28,11 @@ export function HomeContinueWatching({profileId,open}:{profileId?:number;open(pr
       }catch{/* A disconnected history provider must not prevent Home navigation. */}
     })();
     return()=>{live=false;};
-  },[confirmed]);
-  const row=result?.profileId===confirmed?result?.row:null;
+  },[confirmed,enabled,revision]);
+  return {confirmed,row:enabled&&result&&result.profileId===confirmed?result.row:null};
+}
+export function HomeContinueWatching({profileId,open}:{profileId?:number;open(profileId?:number):void}) {
+  const {confirmed,row}=useWatchResume(profileId);
   return <button type="button" className="tsugi-world-resume" aria-label={t`Continue watching`} onClick={()=>open(row?confirmed:undefined)} data-ui="home-continue-watching">
     <span className="tsugi-world-resume-art">{confirmed!==undefined&&row?<ResumeArt profileId={confirmed} row={row}/>:<FiPlayCircle aria-hidden/>}</span>
     <span className="tsugi-world-resume-copy">
@@ -41,7 +45,7 @@ function ResumeArt({profileId,row}:{profileId:number;row:WatchHistoryEntry}){
   const artwork=useResumeArtwork(profileId,[row.progress]);
   return <Artwork src={artwork(row.progress)} alt="" eager standIn={<FiPlayCircle aria-hidden/>}/>;
 }
-function ResumeProgress({row}:{row:WatchHistoryEntry}){
+export function ResumeProgress({row}:{row:WatchHistoryEntry}){
   const {numbers,percent,remainingMinutes}=watchResumePresentation(row.progress);
   const season=numbers?.season,episode=numbers?.episode;
   return <><small>{numbers?<Trans>S{season} E{episode}</Trans>:row.progress.episodeTitle}{remainingMinutes!==undefined&&<> · <Trans>{remainingMinutes} min left</Trans></>}</small>{percent!==undefined&&<progress value={percent} max={100} aria-label={t`Saved progress`}/>}</>;

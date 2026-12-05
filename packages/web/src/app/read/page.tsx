@@ -81,8 +81,9 @@ type SettingsPage = 'repositories' | 'reader' | 'trackers' | null;
 type SearchGroup = { source: Source; result?: Catalogue; error?: string };
 type Mode = 'popular' | 'latest' | 'search';
 
-export function ReadPage({ visible }: {
+export function ReadPage({ visible, releaseChapter = false }: {
   visible: boolean;
+  releaseChapter?: boolean;
 }) {
   const desktopArea = useDesktopArea();
   const [tab, setTab] = React.useState<Tab>('library');
@@ -96,9 +97,13 @@ export function ReadPage({ visible }: {
   const [globalCompleted, setGlobalCompleted] = React.useState(0);
   const [globalSourceCount, setGlobalSourceCount] = React.useState<number | null>(null);
   const [globalSearching, setGlobalSearching] = React.useState(false);
-  const [globalStopping, setGlobalStopping] = React.useState(false);
-  const stopSearch = React.useRef(false);
-  const pendingManga = React.useRef<Manga | null>(null);
+  const [globalStopped, setGlobalStopped] = React.useState(false);
+  const searchGeneration = React.useRef(0);
+  const searchTail = React.useRef<Promise<void>>(Promise.resolve());
+  const previewGeneration = React.useRef(0);
+  const [previewManga, setPreviewManga] = React.useState<Manga | null>(null);
+  const [previewLoading, setPreviewLoading] = React.useState(false);
+  const [settingsReturn, setSettingsReturn] = React.useState<{tab:Tab;details:Details|null;scrollTop:number;focus:HTMLElement|null}|null>(null);
   const [storeFilter, setStoreFilter] = React.useState('');
   const [appliedFilter, setAppliedFilter] = React.useState('');
   const [extensionLanguage, setExtensionLanguage] = React.useState('');
@@ -249,48 +254,93 @@ export function ReadPage({ visible }: {
     setOffset(next);
     setAppliedFilter(term);
   }
+  function stopGlobalSearch() {
+    searchGeneration.current++;
+    if (globalSearching) {
+      setGlobalSearching(false);
+      setGlobalStopped(true);
+    }
+  }
+  function clearPreview() {
+    previewGeneration.current++;
+    setPreviewManga(null);
+    setPreviewLoading(false);
+  }
   async function searchAll() {
     const term = globalQuery.trim();
-    if (!term) return;
+    if (!term || lock.current) return;
+    clearPreview();
+    const generation = ++searchGeneration.current;
+    const current = () => active.current && searchGeneration.current === generation;
+    setError('');
     setGlobalTerm('');
     setGlobalCompleted(0);
     setGlobalResults([]);
     setGlobalSourceCount(null);
-    // Always discover fresh searchable sources; never depend on Browse's
-    // extension metadata or repository list before submitting a search.
-    const inventory = await readRequest<Nodes<Source> & { complete: boolean }>({ kind: 'sources' });
-    if (inventory.complete !== true) throw new Error(t({ id: 'The installed source list is incomplete. Retry global search.', message: 'The installed source list is incomplete. Retry global search.' }));
-    const available = inventory.nodes.filter(item => item.id !== '0');
-    setGlobalSourceCount(available.length);
-    if (!available.length || !active.current) return;
-    setGlobalTerm(term);
-    stopSearch.current = false;
-    pendingManga.current = null;
-    setGlobalStopping(false);
     setGlobalSearching(true);
-    for (const [index, item] of available.entries()) {
-      if (!active.current || stopSearch.current) break;
-      let group: SearchGroup;
+    setGlobalStopped(false);
+    // Keep at most one catalogue request in flight. Obsolete searches must
+    // not enqueue more native work or publish results after navigation.
+    const task = searchTail.current.then(async () => {
+      if (!current()) return;
       try {
-        group = { source: item, result: await readRequest<Catalogue>({ kind: 'catalogue', source: item.id, page: 1, mode: 'search', query: term }) };
-      } catch (error) {
-        group = { source: item, error: error instanceof Error ? error.message : t({ id: "Search failed.", message: "Search failed." }) };
+        const inventory = await readRequest<Nodes<Source> & { complete: boolean }>({ kind: 'sources' });
+        if (!current()) return;
+        if (inventory.complete !== true) throw new Error(t({ id: 'The installed source list is incomplete. Retry global search.', message: 'The installed source list is incomplete. Retry global search.' }));
+        const available = inventory.nodes.filter(item => item.id !== '0');
+        setGlobalSourceCount(available.length);
+        if (!available.length) return;
+        setGlobalTerm(term);
+        for (const [index, item] of available.entries()) {
+          if (!current()) break;
+          let group: SearchGroup;
+          try {
+            group = { source: item, result: await readRequest<Catalogue>({ kind: 'catalogue', source: item.id, page: 1, mode: 'search', query: term }) };
+          } catch (error) {
+            group = { source: item, error: error instanceof Error ? error.message : t({ id: "Search failed.", message: "Search failed." }) };
+          }
+          if (!current()) break;
+          setGlobalResults(old => [...old, group]);
+          setGlobalCompleted(index + 1);
+        }
+      } catch (reason) {
+        if (current()) setError(reason instanceof Error ? reason.message : t({ id: "Search failed.", message: "Search failed." }));
+      } finally {
+        if (current()) setGlobalSearching(false);
       }
-      if (!active.current) break;
-      setGlobalResults((old) => [...old, group]);
-      setGlobalCompleted(index + 1);
-    }
-    setGlobalSearching(false);
-    setGlobalStopping(false);
-    const selected = pendingManga.current;
-    pendingManga.current = null;
-    if (selected && active.current) await showManga(selected);
+    });
+    searchTail.current = task;
+    await task;
+  }
+  function openSearchResult(manga: Manga) {
+    stopGlobalSearch();
+    const generation = ++previewGeneration.current;
+    const current = () => active.current && previewGeneration.current === generation;
+    setPreviewManga(manga);
+    setPreviewLoading(true);
+    setDetails(null);
+    setError('');
+    content.current?.scrollTo(0, 0);
+    void showManga(manga, false, generation).then(() => {
+      if (current()) setPreviewManga(null);
+    }).catch(reason => {
+      if (current()) setError(reason instanceof Error ? reason.message : t({ id: "Reading request failed.", message: "Reading request failed." }));
+    }).finally(() => {
+      if (current()) setPreviewLoading(false);
+    });
   }
   React.useEffect(() => {
     active.current = true;
     void run(loadLibrary);
-    return () => { active.current = false; openGeneration.current++; };
+    return () => { active.current = false; openGeneration.current++; searchGeneration.current++; previewGeneration.current++; };
   }, []);
+  // Watch can release a native chapter without discarding the Reader's
+  // browsing state. Late chapter opens still release their capability.
+  React.useLayoutEffect(() => {
+    if (!releaseChapter) return;
+    openGeneration.current++;
+    setReader(null);
+  }, [releaseChapter]);
   // Keep the Chapter updates indicator current without marking chapters read.
   // The reader service owns the unread count; failed refreshes leave the last
   // confirmed value intact, and stale responses cannot overwrite newer state.
@@ -345,33 +395,48 @@ export function ReadPage({ visible }: {
     return () => { cancelled = true; window.clearTimeout(timer); };
   }, [visible, tab, details, reader, busy, updateStatus]);
   function switchTab(next: Tab) {
+    if (next === 'settings') { openSettings(null); return; }
+    stopGlobalSearch(); clearPreview(); setSettingsReturn(null);
     setReader(null); setDetails(null); setTab(next);
     setError('');
     content.current?.scrollTo(0, 0);
-    if (next === 'settings') { setSettingsPage(null); setSettingsQuery(''); return; }
     if (next === 'downloads') return;
     if (next === 'browse') { setBrowseTab('sources'); setSource(''); setBrowse(null); }
     void run(next === 'migrate' || next === 'batch' ? async () => { await loadLibrary(); await loadSources(); } : next === 'library' || next === 'categories' ? loadLibrary : next === 'history' ? loadHistory : next === 'updates' ? loadUpdates : loadSources);
   }
   function switchBrowse(next: BrowseTab) {
+    if (next === 'search' && tab === 'browse' && browseTab === 'search' && !details && !previewManga) return;
+    stopGlobalSearch(); clearPreview(); setSettingsReturn(null);
     setDetails(null); setReader(null); setTab('browse'); setBrowseTab(next); setSource(''); setBrowse(null); setError('');
     content.current?.scrollTo(0, 0);
     if (next === 'extensions') void run(() => loadExtensions());
     else if (next === 'sources') void run(loadSources);
   }
   function openSettings(next: SettingsPage, initialQuery = '') {
+    if (tab !== 'settings') setSettingsReturn({tab,details,scrollTop:content.current?.scrollTop??0,focus:document.activeElement instanceof HTMLElement?document.activeElement:null});
+    stopGlobalSearch(); clearPreview();
     setReader(null); setDetails(null); setTab('settings'); setSettingsPage(next); setSettingsQuery(initialQuery); setError('');
     content.current?.scrollTo(0, 0);
     if (next === 'reader') setReaderPreferences(readReaderPreferences());
     if (next === 'trackers') void run(async () => setTrackers(await readRequest<Nodes<Tracker>>({ kind: 'trackers' })));
     if (next === 'repositories') void run(loadStores);
   }
+  function returnFromSettings() {
+    if (!settingsReturn) return;
+    const previous = settingsReturn;
+    setSettingsReturn(null); setTab(previous.tab); setDetails(previous.details); setError('');
+    requestAnimationFrame(() => {
+      content.current?.scrollTo(0, previous.scrollTop);
+      const target = previous.focus?.isConnected && previous.focus.getClientRects().length ? previous.focus : content.current?.querySelector<HTMLElement>('.tsugi-reading-header h1');
+      target?.focus({preventScroll:true});
+    });
+  }
   async function catalogue(mode: Mode, page = 1, selection = source, term = query.trim()) {
     if (!selection || (mode === 'search' && !term)) return;
     const result = await readRequest<Catalogue>({ kind: 'catalogue', source: selection, mode, page, query: mode === 'search' ? term : undefined });
     setBrowse({ source: selection, query: term, mode, page, result });
   }
-  async function showManga(manga: Manga, cached = false) {
+  async function showManga(manga: Manga, cached = false, previewToken?:number) {
     setTrackingOpen(false);
     const id = Number(manga.id);
     if (!Number.isSafeInteger(id) || id < 1) throw new Error(t({ id: "Invalid manga identifier.", message: "Invalid manga identifier." }));
@@ -381,6 +446,7 @@ export function ReadPage({ visible }: {
     setSelectedChapters([]);
     setDownloadSelectionAttempted(false);
     const data = await readRequest<Details>({ kind: cached ? 'cached-manga' : 'manga', id });
+    if (!active.current || (previewToken!==undefined && previewGeneration.current!==previewToken)) return data;
     setDetails(data);
     content.current?.scrollTo(0, 0);
     return data;
@@ -564,20 +630,15 @@ export function ReadPage({ visible }: {
   const pageUpdateCount = extensions?.nodes.filter(item => item.isInstalled && item.hasUpdate && !item.isObsolete).length || 0;
   const chapterRows = details ? chapterGroups(details.chapters).map((group) => group.filter((chapter) => (chapter.name + ' ' + (chapter.scanlator || '')).toLowerCase().includes(chapterFilter.toLowerCase()) && (chapterState === 'all' || (chapterState === 'bookmarked' ? chapter.isBookmarked : (chapterState === 'read') === chapter.isRead)))).filter((group) => group.length) : [];
   if (chapterOrder === 'desc') chapterRows.reverse();
-  const mangaRow = (manga: Manga, select?: (manga: Manga) => void) => <button className="tsugi-manga-card" key={manga.id} disabled={busy && (!globalSearching || globalStopping)} onClick={() => {
+  const mangaRow = (manga: Manga, select?: (manga: Manga) => void) => <button className="tsugi-manga-card" key={manga.id} disabled={busy} onClick={() => {
     if (select) { select(manga); return; }
-    if (globalSearching) {
-      pendingManga.current = manga;
-      stopSearch.current = true;
-      setGlobalStopping(true);
-      return;
-    }
+    if (tab === 'browse' && browseTab === 'search') { openSearchResult(manga); return; }
     void run(async () => { await showManga(manga); });
   }}><MangaCover manga={manga} fallbackEnabled={visible && tab === 'library' && coverFallback} /><span className="tsugi-manga-title">{manga.title}</span>{!!manga.unreadCount && <span className="tsugi-manga-unread" title={t({ id: "Unread chapters", message: "Unread chapters" })}>{manga.unreadCount}</span>}{manga.author && <span className="truncate text-xs text-[--tsugi-muted]">{manga.author}</span>}{tab === 'library' && manga.lastReadChapter && <span className="yomi-card-progress"><span>{manga.lastReadChapter.name}</span>{manga.lastReadChapter.pageCount > 0 && <progress value={manga.lastReadChapter.isRead ? manga.lastReadChapter.pageCount : Math.min(manga.lastReadChapter.lastPageRead + 1, manga.lastReadChapter.pageCount)} max={manga.lastReadChapter.pageCount} aria-label={t({ id: "Chapter progress", message: "Chapter progress" })} />}</span>}</button>;
   const mangaGrid = (items: Manga[], select?: (manga: Manga) => void) => <div className="tsugi-manga-grid">{items.map(manga => mangaRow(manga, select))}</div>;
   const settingRow = (label: string, description: string, next: SettingsPage) => <button className="tsugi-read-row" disabled={busy} onClick={() => openSettings(next)}><span><span className="block font-medium">{label}</span><span className="text-sm text-[--tsugi-muted]">{description}</span></span><FiChevronRight aria-hidden /></button>;
 
-  return <main data-page="read" data-read-view={details ? 'series' : tab === 'browse' ? browseTab : tab} className="tsugi-read-root tsugi-read-workspace yomi-workspace">
+  return <main data-page="read" data-read-view={details || previewManga ? 'series' : tab === 'browse' ? browseTab : tab} className="tsugi-read-root tsugi-read-workspace yomi-workspace">
     <TsugiRail area="read" disabled={busy} workspaceSettings={{ label: t({ id: 'Open Reader settings', message: 'Open Reader settings' }), open: () => switchTab('settings') }} className="tsugi-reading-rail" mediaClassName="tsugi-read-media-header" utilities={<nav className="tsugi-rail-local" aria-label={t({ id: "Reading tools", message: "Reading tools" })}><button title={t({ id: "Import local comic", message: "Import local comic" })} aria-label={t({ id: "Import local comic", message: "Import local comic" })} disabled={busy} onClick={() => { setVaultImportId(undefined); setLocalImportOpen(true); void localImport.controller.begin(); }}><FiPlus aria-hidden /><Trans id="Import local comic">Import local comic</Trans></button><button title={t({ id: "Settings", message: "Settings" })} aria-current={tab === 'settings' ? 'page' : undefined} disabled={busy} onClick={() => switchTab('settings')}><BrushSliders aria-hidden /><Trans id="Settings">Settings</Trans></button></nav>}>
       <nav className="tsugi-rail-local" aria-label={t({ id: "Reading sections", message: "Reading sections" })}>
         <button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" aria-label={t({ id: "Global search", message: "Global search" })} title={t({ id: "Global search", message: "Global search" })} aria-current={tab === 'browse' && browseTab === 'search' ? 'page' : undefined} disabled={busy} onClick={() => { switchBrowse('search'); requestAnimationFrame(() => railSearchInput.current?.focus()); }}><FiSearch aria-hidden/><span><Trans id="Search">Search</Trans></span><kbd aria-hidden="true"><Trans id="Ctrl K">Ctrl K</Trans></kbd></button>
@@ -594,13 +655,13 @@ export function ReadPage({ visible }: {
     </TsugiRail>
     <div className="tsugi-reading-content" ref={content}>
       <header className="tsugi-reading-header">
-        <div><p className="yomi-eyebrow"><Trans id="Your reading space">Your reading space</Trans></p><h1>{details ? t({ id: "Series", message: "Series" }) : tabs.find(item => item.id === tab)?.label ?? (tab === 'settings' ? t({ id: "Settings", message: "Settings" }) : browseTab === 'search' ? t({ id: "Global search", message: "Global search" }) : browseTab === 'extensions' ? t({ id: "Extensions", message: "Extensions" }) : browseTab === 'feed' ? t({ id: "Feed", message: "Feed" }) : t({ id: "Browse", message: "Browse" }))}</h1>
+        <div><p className="yomi-eyebrow"><Trans id="Your reading space">Your reading space</Trans></p><h1 tabIndex={-1}>{details || previewManga ? t({ id: "Series", message: "Series" }) : tabs.find(item => item.id === tab)?.label ?? (tab === 'settings' ? t({ id: "Settings", message: "Settings" }) : browseTab === 'search' ? t({ id: "Global search", message: "Global search" }) : browseTab === 'extensions' ? t({ id: "Extensions", message: "Extensions" }) : browseTab === 'feed' ? t({ id: "Feed", message: "Feed" }) : t({ id: "Browse", message: "Browse" }))}</h1>
           {!details && tab === 'settings' && <p className="yomi-settings-summary"><Trans id="Set up your sources, reading layout and connected trackers.">Set up your sources, reading layout and connected trackers.</Trans></p>}
           {!details && tab === 'library' && libraryView !== 'mal' && library && <p className="tsugi-library-summary"><Trans id="Saved titles">Saved titles</Trans> <strong>{allLibrary.length}</strong><span aria-hidden="true"> · </span><Trans id="Unread chapters">Unread chapters</Trans> <strong>{allLibrary.reduce((sum, manga) => sum + (manga.unreadCount || 0), 0)}</strong></p>}
         </div>
         {tab === 'settings' ? settingsPage === null && <form className="tsugi-reading-global" onSubmit={(event) => { event.preventDefault(); if (!settingsQuery.trim() || busy) return; openSettings('reader', settingsQuery.trim()); }}>
           <FiSearch aria-hidden /><input type="text" role="searchbox" value={settingsQuery} onChange={(event) => setSettingsQuery(event.target.value)} maxLength={120} disabled={busy} placeholder={t({ id: 'Search reader settings', message: 'Search reader settings' })} aria-label={t({ id: 'Search reader settings', message: 'Search reader settings' })} /><button disabled={busy || !settingsQuery.trim()} aria-label={t({ id: 'Search', message: 'Search' })}><FiChevronRight aria-hidden /></button>
-        </form> : !(tab === 'browse' && browseTab === 'search' && !details) && <form className="tsugi-reading-global" onSubmit={(event) => { event.preventDefault(); if (!globalQuery.trim() || busy) return; setDetails(null); setTab('browse'); setBrowseTab('search'); void run(searchAll); }}>
+        </form> : !(tab === 'browse' && browseTab === 'search' && !details && !previewManga) && <form className="tsugi-reading-global" onSubmit={(event) => { event.preventDefault(); if (!globalQuery.trim() || busy) return; setDetails(null); setTab('browse'); setBrowseTab('search'); void searchAll(); }}>
           <FiSearch aria-hidden /><input value={globalQuery} onChange={(event) => setGlobalQuery(event.target.value)} maxLength={200} placeholder={t({ id: "Search all installed sources", message: "Search all installed sources" })} aria-label={t({ id: "Global manga search", message: "Global manga search" })} /><button disabled={busy || !globalQuery.trim()} aria-label={t({ id: "Search", message: "Search" })}><FiChevronRight aria-hidden /></button>
         </form>}
       </header>
@@ -619,7 +680,16 @@ export function ReadPage({ visible }: {
     {!details && tab === 'downloads' && <YomiBanner eyebrow={t({ id: 'Stories to take with you', message: 'Stories to take with you' })} title={t({ id: 'Ready for the next chapter.', message: 'Ready for the next chapter.' })} description={t({ id: 'Manage your chapter queue and check the latest download status.', message: 'Manage your chapter queue and check the latest download status.' })} artwork="/design/shared/hero-train.webp" />}
     {busy && <p className="mb-4 text-sm text-[--tsugi-muted]" role="status"><Trans id="Working…">Working…</Trans></p>}
     {error && <div role="alert" className="tsugi-read-error mb-4">{error}</div>}
-    {details ? <section>
+    {previewManga ? <section aria-label={t({id:"Opening manga",message:"Opening manga"})}>
+      <button type="button" className="tsugi-read-action mb-6" onClick={()=>{clearPreview();setError('');}}><FiArrowLeft aria-hidden/><Trans id="Back">Back</Trans></button>
+      <div className="tsugi-manga-detail yomi-series-hero">
+        <MangaCover manga={previewManga}/>
+        <div className="min-w-0">
+          <BrushHeading as="h2" className="text-3xl font-semibold tracking-tight">{previewManga.title}</BrushHeading>
+          {previewLoading?<p role="status"><Trans>Loading title and chapters. You can leave this view while the Reader finishes its current request.</Trans></p>:<button type="button" className="tsugi-read-action" onClick={()=>openSearchResult(previewManga)}><Trans>Retry opening title</Trans></button>}
+        </div>
+      </div>
+    </section> : details ? <section>
       <button className="tsugi-read-action mb-6" disabled={busy} onClick={() => { setDetails(null); setError(''); if (tab === 'library') void run(loadLibrary); else if (tab === 'history') void run(loadHistory); else if (tab === 'updates') void run(loadUpdates); content.current?.scrollTo(0, 0); }}><FiArrowLeft aria-hidden /><Trans id="Back">Back</Trans></button>
       <div className="tsugi-series-layout">
       <aside className="tsugi-manga-detail yomi-series-hero">
@@ -639,7 +709,7 @@ export function ReadPage({ visible }: {
       </aside>
       <div className="yomi-series-body">
       <div className="tsugi-series-chapters">
-      {trackingOpen && <MangaTracking key={details.manga.id} mangaId={Number(details.manga.id)} title={details.manga.title} busy={busy} run={run} openAccounts={() => { switchTab('settings'); openSettings('trackers'); }} />}
+      {trackingOpen && <MangaTracking key={details.manga.id} mangaId={Number(details.manga.id)} title={details.manga.title} busy={busy} run={run} openAccounts={() => openSettings('trackers')} />}
       <div className="tsugi-reading-list-header"><h3 className="text-xl font-medium"><Trans id="Chapters">Chapters</Trans> <span className="text-sm text-[--tsugi-muted]">({chapterRows.length})</span></h3><div className="tsugi-reading-filters"><input className="tsugi-read-input" value={chapterFilter} onChange={(event) => setChapterFilter(event.target.value)} placeholder={t({ id: "Find a chapter", message: "Find a chapter" })} aria-label={t({ id: "Find a chapter", message: "Find a chapter" })} /><select className="tsugi-read-input" aria-label={t({ id: "Chapter status", message: "Chapter status" })} value={chapterState} onChange={(event) => setChapterState(event.target.value as typeof chapterState)}><option value="all"><Trans id="All chapters">All chapters</Trans></option><option value="unread"><Trans id="Unread">Unread</Trans></option><option value="read"><Trans id="Read">Read</Trans></option><option value="bookmarked"><Trans id="Bookmarked">Bookmarked</Trans></option></select><button className="tsugi-read-action" onClick={() => setChapterOrder(chapterOrder === 'asc' ? 'desc' : 'asc')}>{chapterOrder === 'asc' ? t({ id: "Oldest first", message: "Oldest first" }) : t({ id: "Newest first", message: "Newest first" })}</button></div></div>
       {!details.chapters.length && <p><Trans id="No chapters found.">No chapters found.</Trans></p>}
       {!chapterRows.length && details.chapters.length > 0 && <p className="py-6 text-[--tsugi-muted]"><Trans id="No chapters match your filters.">No chapters match your filters.</Trans></p>}
@@ -673,6 +743,7 @@ export function ReadPage({ visible }: {
       </div>
     </section> : tab === 'downloads' ? <ReaderDownloads downloads={downloads} disabled={busy} /> : tab === 'settings' ? (
       <section className="tsugi-read-settings">
+        {settingsReturn && <button type="button" disabled={busy} className="tsugi-read-action mb-4" onClick={returnFromSettings}><FiArrowLeft aria-hidden/><Trans>Return to previous view</Trans></button>}
         {settingsPage !== null && <nav className="yomi-settings-nav" aria-label={t({ id: "Reader settings sections", message: "Reader settings sections" })}>
           <button type="button" disabled={busy} onClick={() => openSettings(null)}><Trans id="Overview">Overview</Trans></button>
           {([{ id: 'repositories', label: t({ id: "Extension repositories", message: "Extension repositories" }) }, { id: 'reader', label: t({ id: "Reader", message: "Reader" }) }, { id: 'trackers', label: t({ id: "Trackers", message: "Trackers" }) }] as const).map(({ id, label }) => <button key={id} type="button" disabled={busy} aria-current={settingsPage === id ? 'page' : undefined} onClick={() => openSettings(id)}>{label}</button>)}
@@ -831,19 +902,21 @@ export function ReadPage({ visible }: {
         </section> : browseTab === 'search' ? <section className="tsugi-global-search-workspace">
           <div className="tsugi-search-console">
           <div className="tsugi-search-intro"><h2><Trans id="Find your next story">Find your next story</Trans></h2><p><Trans id="Search across installed manga sources and compare their results.">Search across installed manga sources and compare their results.</Trans></p></div>
-          <form className="tsugi-search-form" onSubmit={(event) => { event.preventDefault(); void run(() => searchAll()); }}>
+          <form className="tsugi-search-form" onSubmit={(event) => { event.preventDefault(); void searchAll(); }}>
             <label className="tsugi-global-search-field"><FiSearch aria-hidden />
               <input ref={railSearchInput} className="tsugi-read-input" value={globalQuery} maxLength={200} onChange={(event) => setGlobalQuery(event.target.value)} placeholder={t({ id: "Search manga across installed sources", message: "Search manga across installed sources" })} aria-label={t({ id: "Global manga search", message: "Global manga search" })} />
             </label>
             <button type="submit" className="tsugi-read-action tsugi-series-primary tsugi-search-submit" disabled={busy || !globalQuery.trim()}><Trans id="Search">Search</Trans></button>
-            {globalSearching && <button type="button" className="tsugi-read-action" disabled={globalStopping} onClick={() => { stopSearch.current = true; setGlobalStopping(true); }}>{globalStopping ? t({ id: "Stopping after current source…", message: "Stopping after current source…" }) : t({ id: "Stop search", message: "Stop search" })}</button>}
+            {globalSearching && <button type="button" className="tsugi-read-action" onClick={stopGlobalSearch}><Trans id="Stop search">Stop search</Trans></button>}
           </form>
+          {globalSearching && globalSourceCount===null && <p role="status"><Trans>Finding installed sources…</Trans></p>}
+          {globalStopped && <p role="status"><Trans>Search stopped. Results already received are kept.</Trans></p>}
           {globalSourceCount === 0 && !busy && <div className="mt-3"><p className="mb-2 text-sm text-[--tsugi-muted]"><Trans id="No installed sources. Install an extension to start browsing.">No installed sources. Install an extension to start browsing.</Trans></p><button className="tsugi-read-action" onClick={() => switchBrowse('extensions')}><Trans id="Install a source extension">Install a source extension</Trans></button></div>}
           {globalTerm && <div className="tsugi-search-status" role="status"><span><strong>{globalTerm}</strong> · {globalCompleted} / {globalSourceCount ?? 0} <Trans id="sources checked">sources checked</Trans></span><progress value={globalCompleted} max={Math.max(1,globalSourceCount ?? 0)} aria-label={t({ id: "Source search progress", message: "Source search progress" })} /><span>{globalResults.reduce((sum,group)=>sum+(group.result?.mangas.length??0),0)} <Trans id="results shown">results shown</Trans></span></div>}
           </div>
           {globalResults.map((group) => <section key={group.source.id} className="tsugi-search-source" data-result-state={group.error?'error':group.result?.mangas.length?'matches':'empty'}><header className="tsugi-search-source-header"><div className="tsugi-search-source-label"><FiCompass aria-hidden /><h3>{group.source.displayName || group.source.name}</h3><span className="tsugi-search-language">{group.source.lang.toUpperCase()}</span></div><span className="tsugi-search-result-count">{group.error?<Trans id="Unavailable">Unavailable</Trans>:<><Trans id="Results">Results</Trans>: {group.result?.mangas.length??0}{group.result?.hasNextPage?'+':''}</>}</span></header>
             {group.error ? <p className="py-3 text-sm text-[--tsugi-muted]">{group.error}</p> : group.result?.mangas.length ? mangaGrid(group.result.mangas) : <p className="py-3 text-sm text-[--tsugi-muted]"><Trans id="No matches.">No matches.</Trans></p>}
-            {group.result?.hasNextPage && <button className="tsugi-read-action mt-2" disabled={busy} onClick={() => { setBrowseTab('sources'); setSource(group.source.id); setQuery(globalTerm); setBrowse({ source: group.source.id, query: globalTerm, mode: 'search', page: 1, result: group.result! }); }}><Trans id="More results">More results</Trans></button>}
+            {group.result?.hasNextPage && <button className="tsugi-read-action mt-2" disabled={busy} onClick={() => { stopGlobalSearch(); setBrowseTab('sources'); setSource(group.source.id); setQuery(globalTerm); setBrowse({ source: group.source.id, query: globalTerm, mode: 'search', page: 1, result: group.result! }); }}><Trans id="More results">More results</Trans></button>}
           </section>)}
         </section> : !source ? <section data-ui="source-browser">
           <div className="tsugi-reading-list-header flex-wrap gap-3"><h2 className="mr-auto text-xl font-semibold"><Trans id="Installed sources">Installed sources</Trans></h2><button className="tsugi-read-action" disabled={busy} onClick={() => void run(loadSources)}><Trans id="Reload installed sources">Reload installed sources</Trans></button></div>

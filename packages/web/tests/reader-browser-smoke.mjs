@@ -141,6 +141,7 @@ try {
           for(const job of message.jobs)state.vaultJobs.push({id:job.id,state:'queued',bytes:0,total:null,error:null,vault_title:job.title});
           emit({type:'download-state',folder:'Fixture downloads',jobs:state.vaultJobs,vault_rate_mib:state.vaultRate??0,aria2_available:true,persistence_error:state.vaultPersistenceError});return;
         }
+        if (message.type === 'download-remove') {(state.vaultRemoveRequests??=[]).push(message);return;}
         if (message.type === 'youtube-music-request') {
           state.musicMetadataRequests.push({operation:message.operation,value:message.value});
           if (message.operation === 'cache') {
@@ -370,6 +371,10 @@ try {
             if (a.kind === 'sources' && state.failSearchInventory) { error = 'Fixture search inventory unavailable'; break; }
             data = { ...nodes(state.installed ? [{ id: '12345', name: 'Original source', lang: 'en', supportsLatest: true }, ...(state.transferEnabled ? [{ id: '67890', name: 'Replacement source', lang: 'en', supportsLatest: true }] : []), ...(state.searchLayout ? [{ id: '23456', name: 'Additional source', lang: 'fr', supportsLatest: true }, { id: '34567', name: 'Empty source', lang: 'en', supportsLatest: true }, { id: '45678', name: 'Unavailable source', lang: 'en', supportsLatest: true }] : [])] : []), complete: true }; break;
           case 'catalogue':
+            if (state.deferSearchSource === a.source && a.mode === 'search') {
+              state.completeSearchSource = () => emit({ type: 'read-result', request: message.request, data: {mangas:[manga],hasNextPage:false}, error: null });
+              return;
+            }
             if (a.source === '45678') error = 'Fixture source unavailable';
             else data = { mangas: a.source === '34567' ? [] : a.source === '67890' ? a.query === 'Batch Fixture' ? [batchTitle] : [replacement] : [manga], hasNextPage: false };
             break;
@@ -1041,6 +1046,12 @@ try {
   const globalDialog = page.getByRole('dialog');
   assert.equal(await globalDialog.evaluate(node => getComputedStyle(node).borderRadius), '16px', 'server entry uses the same illustrated frame as Introduction');
   assert.deepEqual(await globalDialog.evaluate(appearanceSignature),introductionAppearance,'server entry App settings uses identical Introduction appearance controls');
+  const appSearch=globalDialog.getByRole('searchbox',{name:'Search app settings',exact:true});
+  await appSearch.fill('visualizer');
+  await globalDialog.getByRole('button',{name:'Music playback preferences',exact:true}).click();
+  assert.ok(await globalDialog.getByRole('heading',{name:'Music playback',exact:true}).evaluate(node=>document.activeElement===node));
+  await appSearch.fill('');
+  await appSearch.waitFor();
   const dialogFont = await globalDialog.evaluate(node => getComputedStyle(node).fontFamily);
   assert.equal(await entry.evaluate(node => getComputedStyle(node).fontFamily), dialogFont);
   const paletteButton = globalDialog.getByRole('button', { name: 'Mocha', exact: true });
@@ -1334,6 +1345,18 @@ try {
   await headerSearch.getByRole('button',{name:'Search',exact:true}).click();
   await search.getByText('Fixture source unavailable',{exact:true}).waitFor();
   assert.equal(await search.locator('progress').getAttribute('value'),'4');
+  await page.evaluate(()=>{window.__readerFixture.deferSearchSource='23456';});
+  await search.getByRole('button',{name:'Search',exact:true}).click();
+  await page.waitForFunction(()=>typeof window.__readerFixture.completeSearchSource==='function');
+  await search.locator('.tsugi-manga-card').first().click();
+  await page.getByRole('heading',{name:'Tsugi Original Fixture',exact:true}).waitFor();
+  assert.ok(await readMedia.getByRole('button',{name:'Music',exact:true}).isEnabled(),'a slow source does not lock navigation');
+  await page.getByRole('button',{name:'Back',exact:true}).click();
+  await search.getByText('Search stopped. Results already received are kept.',{exact:true}).waitFor();
+  await page.evaluate(()=>{const s=window.__readerFixture;delete s.deferSearchSource;s.completeSearchSource();delete s.completeSearchSource;});
+  await rail.getByRole('button',{name:'Library',exact:true}).click();
+  await page.locator('.tsugi-manga-card').first().waitFor();
+  assert.equal(await search.isVisible(),false,'late search responses must not replace the current page');
   await page.evaluate(() => { window.__readerFixture.searchLayout = false; window.__readerFixture.failManagementInventory = false; });
   await rail.getByRole('button', { name: 'Browse', exact: true }).click();
   await page.getByRole('button', { name: /Original source/ }).click();
@@ -1784,6 +1807,17 @@ try {
   await selectedVaultQueue.getByRole('button',{name:'Add batch to queue',exact:true}).click();
   await selectedVaultQueue.getByText('second.mp3',{exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>window.__readerFixture.vaultRequests[1].jobs.length),3);
+  const discardRow=selectedVaultQueue.locator('[data-state="queued"].tsugi-vault-task').first();
+  const discardId=await discardRow.getAttribute('data-vault-job-id');
+  assert.ok(discardId);
+  assert.equal(await selectedVaultQueue.getByRole('heading',{name:'Active downloads',exact:true}).count(),0,'queued transfers are not active');
+  await discardRow.getByRole('button',{name:'Discard download',exact:true}).click();
+  const discardDialog=page.getByRole('dialog',{name:'Discard download',exact:true});
+  await discardDialog.getByRole('button',{name:'Keep download',exact:true}).click();
+  assert.equal(await page.evaluate(()=>window.__readerFixture.vaultRemoveRequests?.length??0),0,'cancel leaves files untouched');
+  await discardRow.getByRole('button',{name:'Discard download',exact:true}).click();
+  await discardDialog.getByRole('button',{name:'Discard files',exact:true}).click();
+  assert.deepEqual(await page.evaluate(()=>window.__readerFixture.vaultRemoveRequests),[{type:'download-remove',id:discardId,files:true}]);
   await selectedVaultQueue.getByText('Transfer settings',{exact:true}).click();
   assert.ok(['transparent', 'rgba(0, 0, 0, 0)'].includes(await selectedVaultQueue.locator('.tsugi-vault-transfer-settings > summary').evaluate(node => getComputedStyle(node).backgroundColor)), 'transfer settings disclosure uses the same unboxed settings label treatment');
   for (const width of [1440,2560,1664,1024,800]) {

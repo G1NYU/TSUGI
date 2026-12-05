@@ -207,7 +207,7 @@ function StandaloneContent() {
   const [vaultTrack, setVaultTrack] = React.useState<{id:string;title:string} | null>(null);
   const openVault = React.useCallback(() => { setResumeTarget(null); setVaultComicTarget(null); setVaultTrack(null); setArea('vault'); }, []);
   const openVaultMusic = React.useCallback((track: {id:string;title:string}) => { setResumeTarget(null); setVaultComicTarget(null); setVaultTrack(track); setArea('vault'); }, []);
-  const openVideo = React.useCallback(() => { setResumeTarget(null); setVaultComicTarget(null); setReadVisited(false); setArea('video'); }, []);
+  const openVideo = React.useCallback(() => { setResumeTarget(null); setVaultComicTarget(null); setArea('video'); }, []);
   // Restore only non-secret navigation choices. Native Watch still verifies
   // the active profile and its required setup before revealing the hub.
   const [initialWatchProfile,setInitialWatchProfile]=React.useState<number|undefined>(()=>desktop?readRememberedWatchProfile():undefined);
@@ -224,7 +224,7 @@ function StandaloneContent() {
     if(base)confirmStreamingDestination('server');
     openVideo();
   },[base,confirmStreamingDestination,openVideo]);
-  const openWatchPane=React.useCallback((pane:WatchEntryPane,profileId?:number)=>{if(profileId!==undefined)setInitialWatchProfile(profileId);setResumeTarget(null);setVaultComicTarget(null);setReadVisited(false);setWatchPane(pane);setArea('watch');},[]);
+  const openWatchPane=React.useCallback((pane:WatchEntryPane,profileId?:number)=>{if(profileId!==undefined)setInitialWatchProfile(profileId);setResumeTarget(null);setVaultComicTarget(null);setWatchPane(pane);setArea('watch');},[]);
   const openMovies=React.useCallback((profileId?:number)=>{
     if(moviesEntryArea(!!base,!!appBridge()?.stremioAddons,streamingDestination)==='video')openPreferredServer();
     else openWatchPane(watchResumePane,initialWatchProfile??validWatchProfile(profileId));
@@ -389,9 +389,9 @@ function StandaloneContent() {
           </WorkspacePresence>
         </motion.div>
       </AnimatePresence>
-      {desktop && reading && readerReady && (area === 'read' || (readVisited && (area === 'music' || area === 'welcome' || area === 'vault'))) && (
+      {desktop && reading && readerReady && (area === 'read' || readVisited) && (
         <ServerInfoProvider value={NO_SERVER_INFO}>
-          <div hidden={area !== 'read' || readPane !== 'manga'} inert={area !== 'read' || readPane !== 'manga'}><ReadPage visible={area === 'read' && readPane === 'manga'} /></div>
+          <div hidden={area !== 'read' || readPane !== 'manga'} inert={area !== 'read' || readPane !== 'manga'}><ReadPage visible={area === 'read' && readPane === 'manga'} releaseChapter={area === 'video' || area === 'watch'} /></div>
         </ServerInfoProvider>
       )}
       {desktop && (

@@ -141,6 +141,25 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false}:{open:b
   const bridge = appBridge();
   const dialog = React.useRef<HTMLDialogElement>(null);
   const settingsContent = React.useRef<HTMLDivElement>(null);
+  const [settingsQuery,setSettingsQuery]=React.useState('');
+  const [settingsMatches,setSettingsMatches]=React.useState<{label:string;section:HTMLElement}[]>([]);
+  React.useLayoutEffect(()=>{
+    const words=settingsQuery.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+    if(!open||addonManager||!words.length){setSettingsMatches([]);return;}
+    const sections=Array.from(settingsContent.current?.querySelectorAll<HTMLElement>(':scope > section')??[]);
+    setSettingsMatches(sections.flatMap(section=>{
+      const label=section.getAttribute('aria-label')||section.querySelector('h3')?.textContent?.trim();
+      const names=Array.from(section.querySelectorAll('h3,h4,label,button,option')).map(node=>node.getAttribute('aria-label')||node.textContent||'').join(' ').toLocaleLowerCase();
+      return label&&words.every(word=>(label.toLocaleLowerCase()+' '+names).includes(word))?[{label,section}]:[];
+    }));
+  },[open,addonManager,settingsQuery]);
+  function jumpToSetting(section:HTMLElement){
+    if(!section.isConnected)return;
+    const heading=section.querySelector<HTMLElement>('h3')??section;
+    heading.tabIndex=-1;
+    heading.focus({preventScroll:true});
+    section.scrollIntoView({block:'start'});
+  }
   const build=buildSupportSummary({webBuild:__APP_COMMIT__,webVersion:__APP_VERSION__,bridge,infoStatus:'unavailable'});
   const repo='https://github.com/G1NYU/TSUGI';
   const revision=build.web.build?.split(' ')[0];
@@ -155,7 +174,7 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false}:{open:b
       setMatrix(readMatrixMode());
       node.showModal();
     }
-    else if (!open && node.open) {node.close();setLicensesOpen(false);setAddonManager(false);}
+    else if (!open && node.open) {node.close();setLicensesOpen(false);setAddonManager(false);setSettingsQuery('');}
   }, [open]);
   React.useEffect(()=>{if(open)settingsContent.current?.scrollTo({top:0});},[open,addonManager]);
   return <dialog ref={dialog} className="tsugi-global-settings tsugi-settings-chrome tsugi-world-setup" data-addon-manager={addonManager||undefined} onCancel={(event) => { event.preventDefault(); onClose(); }} aria-labelledby="tsugi-app-settings-title">
@@ -167,6 +186,14 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false}:{open:b
       <button type="button" className="tsugi-read-action" onClick={()=>setAddonManager(false)}><Trans>Back to app settings</Trans></button>
       {open&&bridge?.stremioAddons&&<StremioAddonSettings/>}
     </>:<>
+    <div className="space-y-2" data-ui="app-settings-search">
+      <input type="search" className="tsugi-read-input w-full" aria-label={t`Search app settings`} placeholder={t`Search app settings`} maxLength={120} value={settingsQuery} onChange={event=>setSettingsQuery(event.target.value)}/>
+      <p className="text-sm text-[--tsugi-muted]"><Trans>Search global preferences here. Source and per-title controls are in the relevant media workspace.</Trans></p>
+      {settingsQuery.trim() && <>
+        <p role="status" className="text-sm text-[--tsugi-muted]">{settingsMatches.length?<Trans>{settingsMatches.length} matching sections</Trans>:<Trans>No matching app settings</Trans>}</p>
+        <div className="flex flex-wrap gap-2">{settingsMatches.map(({label,section},index)=><button type="button" key={index} className="tsugi-read-action" onClick={()=>jumpToSetting(section)}>{label}</button>)}</div>
+      </>}
+    </div>
     <section className="tsugi-app-general" aria-label={t`General preferences`}>
       <h3><FiSettings aria-hidden/><Trans>General</Trans></h3>
       <label><Trans>Open on startup</Trans>

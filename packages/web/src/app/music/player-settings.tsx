@@ -59,7 +59,23 @@ export function PlayerSettings({
 }) {
   const closeRef = React.useRef<HTMLButtonElement>(null);
 
-  React.useEffect(() => closeRef.current?.focus(), []);
+  React.useEffect(() => {
+    closeRef.current?.focus({preventScroll:true});
+    const sheet=closeRef.current?.closest<HTMLElement>('[role="dialog"]');
+    const containFocus=(event:KeyboardEvent)=>{
+      if(!sheet||event.defaultPrevented||event.isComposing||event.key!=='Tab'||document.querySelector('dialog[open]'))return;
+      const controls=Array.from(sheet.querySelectorAll<HTMLElement>('button,a[href],input,select,textarea,[tabindex]')).filter(node=>
+        node.tabIndex>=0&&!node.matches(':disabled')&&node.getClientRects().length>0&&
+        !node.closest('[hidden],[inert],[aria-hidden="true"]')&&getComputedStyle(node).visibility==='visible');
+      const first=controls[0],last=controls[controls.length-1],active=document.activeElement;
+      if(!first||!last){event.preventDefault();return;}
+      if(!sheet.contains(active)||(event.shiftKey?active===first:active===last)){
+        event.preventDefault();(event.shiftKey?last:first).focus();
+      }
+    };
+    document.addEventListener('keydown',containFocus);
+    return ()=>document.removeEventListener('keydown',containFocus);
+  }, []);
 
   return (
     <div className="tsugi-settings-backdrop fixed inset-0 z-[60] flex justify-end"

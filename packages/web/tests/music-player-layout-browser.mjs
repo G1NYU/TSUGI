@@ -546,6 +546,12 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     assert.equal(await expanded.getByRole('button',{name:'Player settings',exact:true}).count(),1,'one settings entry in the expanded player');
     await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
     const layoutSettings=expanded.getByRole('dialog',{name:'Player settings',exact:true});
+    const closeLayoutSettings=layoutSettings.getByRole('button',{name:'Close',exact:true});
+    await closeLayoutSettings.focus();
+    await page.keyboard.press('Shift+Tab');
+    assert.ok(await layoutSettings.evaluate(node=>node.contains(document.activeElement)&&document.activeElement!==node.querySelector('button[aria-label="Close"]')),'reverse Tab stays inside player settings');
+    await page.keyboard.press('Tab');
+    assert.ok(await closeLayoutSettings.evaluate(node=>document.activeElement===node),'Tab wraps back to the first player settings control');
     assert.deepEqual(await layoutSettings.getByRole('combobox',{name:'Player layout'}).locator('option').allTextContents(),['Gallery','Junction','Nocturne','Offcut'],'settings preserves the three existing native layouts and adds Offcut');
     await layoutSettings.getByRole('button',{name:'Close',exact:true}).click();
     for (const layout of ['default', 'junction', 'nocturne']) {

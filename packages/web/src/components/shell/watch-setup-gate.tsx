@@ -74,8 +74,8 @@ export function TmdbKeyForm({profileId,busy,run,onVerified,connected=false,illus
   const keyId=React.useId();
   const input=<input id={keyId} type="password" autoComplete="off" spellCheck={false} className="tsugi-read-input w-full" required maxLength={128} disabled={busy} value={key} placeholder={illustrated?t`Enter your TMDB API key`:undefined} onChange={event=>setKey(event.target.value)}/>;
   return <form className="tsugi-watch-key-form" data-illustrated={illustrated||undefined} onSubmit={event=>{
-    event.preventDefault();const candidate=key.trim();if(busy||!candidate)return;setKey('');
-    void run(async()=>onVerified(await connectTmdb(profileId,candidate)));
+    event.preventDefault();const candidate=key.trim();if(busy||!candidate)return;
+    void run(async()=>{const status=await connectTmdb(profileId,candidate);setKey('');onVerified(status);});
   }}>
     {illustrated?<><div className="tsugi-setup-key-heading"><label htmlFor={keyId}><Trans>TMDB v3 API key</Trans></label><a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener noreferrer" aria-label={t`Get a TMDB API key`}><Trans>Need a key?</Trans><FiExternalLink aria-hidden/></a></div>
       <div className="tsugi-setup-key-field"><FiKey aria-hidden/>{input}</div>
@@ -177,7 +177,7 @@ export function WatchSetupGate({profileId,onReady,onBack}:{
         {ready&&<p role="status"><Trans>Streaming connections verified.</Trans></p>}
       </>}
       {error&&<p role="alert">{error}</p>}
-      {error&&!busy&&<button className="tsugi-read-action" type="button" onClick={()=>setRevision(n=>n+1)}><Trans>Retry setup check</Trans></button>}
+      {error&&!busy&&<button className="tsugi-read-action" type="button" onClick={()=>setRevision(n=>n+1)}><Trans>Check saved connections again</Trans></button>}
       {onBack&&<button type="button" className="tsugi-read-action" disabled={busy||loading} onClick={onBack}><Trans>Back</Trans></button>}
     </div>
   </section>;

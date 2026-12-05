@@ -1,7 +1,8 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { useDesktopArea } from '@/lib/desktop-area';
+import { readStreamingDestination, useDesktopArea } from '@/lib/desktop-area';
+import { ResumeProgress, useWatchResume } from './home-continue-watching';
 import { bookResumeRows, mangaResumeRows, orderedResumeRows, resumeKey, type ResumeRow } from '@/lib/up-next';
 import { listBooks } from '@/app/read/book-library';
 import { readRequest } from '@/lib/hosts/shell/reading';
@@ -24,6 +25,8 @@ export function UpNext({open, onClose}: {open:boolean; onClose:()=>void}) {
   const [manga, setManga] = React.useState<Result>(empty);
   const [revision, setRevision] = React.useState(0);
   const [hidden, setHidden] = React.useState(() => new Set(dismissed));
+  const destination = readStreamingDestination();
+  const {confirmed:watchProfile,row:watchRow} = useWatchResume(undefined,open && !!actions?.openWatchPane && (destination==='home'||destination==='anime'),revision);
   const canBooks = !!actions?.openBooks;
   const canManga = !!actions?.readerReady && !!actions.openManga;
   React.useEffect(() => {
@@ -88,8 +91,15 @@ export function UpNext({open, onClose}: {open:boolean; onClose:()=>void}) {
       </article>; })}
       {!rows.length && books.status!=='loading' && manga.status!=='loading' && <p className="tsugi-up-next-empty"><Trans>Start reading or listening to see your recent items here.</Trans></p>}
       <article className="tsugi-up-next-row">
-        <div className="min-w-0"><small className="tsugi-up-next-type"><Trans>Movies & TV</Trans></small><h3><Trans>Continue watching</Trans></h3><p><Trans>Resume from your active video profile.</Trans></p></div>
-        <div className="tsugi-up-next-actions"><button type="button" className="tsugi-read-action" onClick={()=>{onClose();actions?.openVideo();navigate(to.home);}}><Trans>Open Movies & TV</Trans></button></div>
+        <div className="min-w-0"><small className="tsugi-up-next-type"><Trans>Movies & TV</Trans></small>
+          {watchRow?<><h3>{watchRow.progress.title}</h3><ResumeProgress row={watchRow}/></>:<><h3><Trans>Streaming workspace</Trans></h3><p><Trans>Open your last used streaming workspace to find your watch history.</Trans></p></>}
+        </div>
+        <div className="tsugi-up-next-actions"><button type="button" className="tsugi-read-action" onClick={()=>{
+          onClose();
+          if(watchRow&&watchProfile!==undefined&&actions?.openWatchPane)actions.openWatchPane('continue',watchProfile);
+          else if(actions?.openMovies)actions.openMovies();
+          else {actions?.openVideo();navigate(to.home);}
+        }}>{watchRow?<Trans>Continue watching</Trans>:<Trans>Open Movies & TV</Trans>}</button></div>
       </article>
     </div>
     <p className="tsugi-up-next-note"><Trans>Progress stays in your libraries. Hiding a shortcut never deletes history or downloads.</Trans></p>

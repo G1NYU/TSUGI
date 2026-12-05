@@ -262,7 +262,7 @@ export async function verifyReaderReleaseBrowser({ browser, origin, installDeskt
     await read.getByRole('button', { name: 'Start or resume reading', exact: true }).click();
     await page.waitForFunction(() => typeof window.__readerFixture.completeChapterOpen === 'function');
     await page.evaluate(() => window.__readerFixture.emitLink('aiostreams://search?q=original-fixture'));
-    await read.waitFor({ state: 'detached' });
+    await read.waitFor({ state: 'hidden' });
     await page.evaluate(() => { window.__readerFixture.failCloseOnce = true; window.__readerFixture.completeChapterOpen(); });
     await page.waitForFunction(() => window.__readerFixture.requests.some(action => action.kind === 'close-chapter'));
     assert.notEqual(await page.evaluate(() => window.__readerFixture.activeChapter), null, 'failed late release remains pending');
@@ -275,7 +275,7 @@ export async function verifyReaderReleaseBrowser({ browser, origin, installDeskt
     assert.equal(await page.evaluate(() => window.__readerFixture.requests.filter(action => action.kind === 'close-chapter').length), 2);
     await page.getByRole('dialog', { name: 'App settings', exact: true }).getByRole('button', { name: 'Close', exact: true }).click();
     await page.getByRole('button', { name: 'Read', exact: true }).click();
-    await read.locator('.tsugi-manga-card').filter({ hasText: 'Tsugi Original Fixture' }).click();
+    await read.getByRole('heading', { name: 'Tsugi Original Fixture', exact: true }).waitFor();
     await page.evaluate(() => { window.__readerFixture.deferChapterReply = false; window.__readerFixture.invalidChapterPages = true; });
     await read.getByRole('button', { name: 'Start or resume reading', exact: true }).click();
     await read.getByRole('alert').filter({ hasText: 'This chapter has no supported pages.' }).waitFor();

@@ -2883,6 +2883,8 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await gate.getByLabel('TMDB v3 API key',{exact:true}).fill('invalid');
     await gate.getByRole('button',{name:'Validate and save key',exact:true}).click();
     await gate.getByRole('alert').waitFor();
+    assert.equal(await gate.getByLabel('TMDB v3 API key',{exact:true}).inputValue(),'invalid','failed validation keeps the masked input available for retry');
+    assert.ok(await gate.getByRole('button',{name:'Validate and save key',exact:true}).isEnabled());
     await gate.getByLabel('TMDB v3 API key',{exact:true}).fill('00000000000000000000000000000000');
     await gate.getByRole('button',{name:'Validate and save key',exact:true}).click();
     await gate.getByLabel('Import provider',{exact:true}).waitFor();
@@ -3416,6 +3418,14 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     }),'Home media cards remain inside their tracks with a real gap');
     assert.equal(await homeResume.getByRole('progressbar').getAttribute('value'),'37.5','Home uses actual saved playback progress');
     if(screenshotDir)await firstLaunch.screenshot({path:join(screenshotDir,'home-resume-profile.png'),animations:'disabled'});
+    await firstLaunch.locator('.tsugi-world-toolbar').getByRole('button',{name:'Up next',exact:true}).click();
+    const resumeDialog=firstLaunch.getByRole('dialog',{name:'Up next',exact:true});
+    const watchResume=resumeDialog.locator('article').filter({has:resumeDialog.getByRole('heading',{name:'First original film',exact:true})});
+    await watchResume.getByRole('heading',{name:'First original film',exact:true}).waitFor();
+    assert.equal(await watchResume.getByRole('progressbar').getAttribute('value'),'37.5');
+    await watchResume.getByRole('button',{name:'Continue watching',exact:true}).click();
+    await watch.locator('[data-watch-pane="continue"]').waitFor();
+    await watch.getByRole('button',{name:'All media',exact:true}).click();
     await homeResume.click();
     await watch.locator('[data-watch-pane="continue"]').waitFor();
     assert.equal(await watch.locator('[data-ui="watch-profile-picker"]').count(),0,'Home resume opens the confirmed profile without asking again');
