@@ -1,3 +1,4 @@
+/* eslint-disable lingui/no-unlocalized-strings -- Fixed MAL XML and universal transfer field values are external file formats, not UI copy. */
 import { validateMalEntries, type MalEntry, type MalStatus } from '../../lib/mal-collection';
 import type { Link } from '../../lib/backup/mal-manga';
 
