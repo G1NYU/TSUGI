@@ -2237,6 +2237,11 @@ try {
   await page.getByText('batch.csv', { exact: true }).waitFor();
   assert.equal(await page.getByRole('combobox', { name: 'Import format', exact: true }).inputValue(), 'csv');
   assert.equal(await batchInput.inputValue(), csv);
+  await page.getByRole('button',{name:'Review import',exact:true}).click();
+  const csvReview=page.locator('[data-ui="deferred-import-preview"]');
+  await csvReview.waitFor();
+  await csvReview.getByRole('button',{name:'Cancel',exact:true}).click();
+  assert.equal(await batchInput.inputValue(),csv);
   await diskPicker.setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{"backupManga": [', 'utf8') });
   await page.getByRole('alert').waitFor();
   assert.equal(await batchInput.inputValue(), csv, 'invalid file cannot replace accepted input');

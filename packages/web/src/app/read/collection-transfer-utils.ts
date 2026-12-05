@@ -52,7 +52,7 @@ export function batchTitles(input: string, format: 'titles' | 'csv' | 'mihon'): 
 /** Generic import accepts a title column, and only explicit supported
  * status/count/rating columns. Unknown fields are reported, not guessed. */
 // eslint-disable-next-line lingui/no-unlocalized-strings -- Fixed CSV values.
-const batchStatuses:Record<string,MalStatus>={'reading':'active','current':'active','active':'active','rereading':'active','repeating':'active','completed':'completed','onhold':'on-hold','paused':'on-hold','dropped':'dropped','planned':'planned','planning':'planned','plantoread':'planned'};
+const batchStatuses:Record<string,MalStatus>={'read':'completed','unread':'planned','reading':'active','current':'active','active':'active','rereading':'active','repeating':'active','completed':'completed','onhold':'on-hold','paused':'on-hold','dropped':'dropped','planned':'planned','planning':'planned','plantoread':'planned'};
 const columnKey=(value:string)=>titleKey(value).replace(/[ _-]/g,'');
 export function deferredBatchDrafts(input:string,format:'titles'|'csv'|'mihon'):{drafts:DeferredDraft[];excluded:number;ignoredColumns:number}{
   if(new TextEncoder().encode(input).length>2_000_000)throw Error('Import exceeds 2 MB.');

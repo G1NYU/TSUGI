@@ -262,6 +262,9 @@ describe('source-independent batch and deferred backup titles',()=>{
     expect(()=>deferredBatchDrafts('title,status\nA,unknown','csv')).toThrow();
     expect(()=>deferredBatchDrafts('title,progress\nA,1\nA,2','csv')).toThrow();
   });
+  it('accepts legacy binary read/unread CSV status without fabricating chapter counts',()=>{
+    expect(deferredBatchDrafts('title,status\nRead title,read\nUnread title,unread','csv').drafts).toEqual([{title:'Read title',status:'completed'},{title:'Unread title',status:'planned'}]);
+  });
   it('imports 10,000 independent titles and retains existing reviewed snapshots on reimport',()=>{
     const drafts=Array.from({length:10000},(_,i)=>({title:'Fixture '+i}));
     const initial=addDeferredDrafts([],drafts);
