@@ -131,12 +131,12 @@ function Sources({scope}:{scope:NonNullable<React.ContextType<typeof WatchSubtit
   }
   return <SettingsCard name="subtitle-sources" title={t`Subtitle sources`} description={t`Choose which installed providers to query and in which order. Disabling subtitles here does not disable a provider's video streams.`} holds="profile" plain>
     {sources.length===0&&<p><Trans>No subtitle providers are installed for this profile.</Trans></p>}
-    {sources.map((s,i)=><div className="tsugi-subtitle-source-row" key={s.sourceId}>
+    {sources.map((s,i)=>{const sourceName=s.name;return <div className="tsugi-subtitle-source-row" key={s.sourceId}>
       <span>{s.name}</span>
-      <button type="button" aria-label={t`Move ${s.name} up`} disabled={i===0} onClick={()=>move(i,-1)}>↑</button>
-      <button type="button" aria-label={t`Move ${s.name} down`} disabled={i===sources.length-1} onClick={()=>move(i,1)}>↓</button>
+      <button type="button" aria-label={t`Move ${sourceName} up`} disabled={i===0} onClick={()=>move(i,-1)}>↑</button>
+      <button type="button" aria-label={t`Move ${sourceName} down`} disabled={i===sources.length-1} onClick={()=>move(i,1)}>↓</button>
       <Switch label={t`Enabled`} value={!policy.disabled.includes(s.sourceId)} onValueChange={enabled=>update({...policy,disabled:enabled?policy.disabled.filter(id=>id!==s.sourceId):[...policy.disabled,s.sourceId]})}/>
-    </div>)}
+    </div>;})}
   </SettingsCard>;
 }
 export function SubtitlesSection(){

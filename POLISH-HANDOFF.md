@@ -1,5 +1,9 @@
 # TSUGI app-wide finish pass
 
+## Subtitle evaluation repair — 2026-12-05
+
+Evaluation dfe898042fcc293d00c3d1052060898f0cd5e6c5: typecheck passed in Windows evaluation 47406645254 and browser evaluation 47406645368; both stopped at six Lingui localization lint errors. Native registry/Refract evaluation 47406645303 passed. Corrected the exact diagnostics in subtitle settings, appearance, and selector: bind five message values to simple local identifiers and translate the signed timing-offset message. No CSS, native logic, dependency, packaging, or release changes. The corrective revision requires a fresh web/lint and browser run before Windows packaging and visual acceptance. 
+
 ## Shared subtitle studio — 2026-12-04
 
 Implemented the approved player selector and Movies subtitle settings with shared appearance controls, custom presets, source ordering, filtered native reviews, original cue previews, and measured timing overlap against a real embedded reference. Without a readable reference, results stay unverified. Automatic selection is opt-in and limited to confidently aligned, supported matches after explicit comparison. The native reviewed HTTPS grant and anime styling defaults are preserved. No public release changes. Reference: ffsubsync alignment approach, with independent TSUGI overlap scoring and existing alignSubtitles. Validation: added subtitle-studio unit tests, native cue parser tests, and extended Watch fixture for comparison and appearance; Windows and web evaluation pending. Next: inspect both CI results, screenshots and native playback before accepting a new release. 

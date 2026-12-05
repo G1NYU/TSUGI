@@ -34,6 +34,7 @@ export function SubtitleAppearance(){
   const sizePercent=Math.round(subtitleScale(style)*100),outlineValue=outlineThickness(style).toFixed(2);
   const shadowOpacity=style.shadowOpacity??100,shadowOffset=style.shadowOffset??3,letterSpacing=style.letterSpacing??0,lineSpacing=style.lineSpacing??0,margin=style.horizontalMargin??19;
   const presetInputId=React.useId();
+  const {position,backgroundOpacity}=style;
   const desktop=currentHost().name==='desktop';
   const custom=readSubtitlePresets(rawPresets);
   const labels=presetLabels();
@@ -59,7 +60,7 @@ export function SubtitleAppearance(){
       <div className="tsugi-subtitle-preset-save">
         <label htmlFor={presetInputId}><Trans>Custom preset</Trans></label>
         <div className="tsugi-subtitle-inline"><input id={presetInputId} value={name} onChange={e=>setName(e.target.value)} maxLength={50} placeholder={t`Preset name`}/><button type="button" disabled={!name.trim()} onClick={save}><Trans>Save</Trans></button></div>
-        {custom.map(p=><div key={p.name} className="tsugi-subtitle-inline"><button type="button" onClick={()=>setStyle(p.style)}>{p.name}</button><button type="button" aria-label={t`Delete preset ${p.name}`} onClick={()=>setPresets(JSON.stringify(custom.filter(v=>v.name!==p.name)))}>×</button></div>)}
+        {custom.map(p=>{const presetName=p.name;return <div key={p.name} className="tsugi-subtitle-inline"><button type="button" onClick={()=>setStyle(p.style)}>{p.name}</button><button type="button" aria-label={t`Delete preset ${presetName}`} onClick={()=>setPresets(JSON.stringify(custom.filter(v=>v.name!==p.name)))}>×</button></div>;})}
       </div>
       <button type="button" className="tsugi-subtitle-text-button" onClick={()=>setStyle({...DEFAULT_SUBTITLE_STYLE})}><Trans>Reset to defaults</Trans></button>
     </div>
@@ -70,7 +71,7 @@ export function SubtitleAppearance(){
         <Slider label={t`Size: ${sizePercent}%`} min={50} max={200} step={5} value={[Math.round(subtitleScale(style)*100)]} onValueChange={([v])=>write('scalePercent',v)}/>
         <Switch side="right" label={t`Bold`} value={style.bold} onValueChange={v=>write('bold',v)}/>
         <ColorInput picker={!currentHost().tv} label={t`Text colour`} value={style.textColor} onValueChange={v=>write('textColor',v)}/>
-        <Slider label={t`Vertical position: ${style.position}%`} min={SUBTITLE_POSITION_MIN} max={SUBTITLE_POSITION_MAX} step={1} value={[style.position]} onValueChange={([v])=>write('position',v)}/>
+        <Slider label={t`Vertical position: ${position}%`} min={SUBTITLE_POSITION_MIN} max={SUBTITLE_POSITION_MAX} step={1} value={[style.position]} onValueChange={([v])=>write('position',v)}/>
       </SettingsCard>
       <SettingsCard name="outline-and-shadow" title={t`Outline and shadow`} holds="profile" plain>
         {desktop?<Slider label={t`Outline: ${outlineValue}`} min={0} max={6} step={0.25} value={[outlineThickness(style)]} onValueChange={([v])=>write('outlineThickness',v)}/>:<Select label={t`Outline width`} options={[{value:'none',label:t`None`},{value:'thin',label:t`Thin`},{value:'normal',label:t`Normal`},{value:'thick',label:t`Thick`}]} value={style.outline} onValueChange={v=>setStyle({...style,outline:v as SubtitleStyle['outline'],outlineThickness:-1})}/>}
@@ -80,7 +81,7 @@ export function SubtitleAppearance(){
       </SettingsCard>
       <SettingsCard name="background" title={t`Background`} holds="profile" plain>
         <ColorInput picker={!currentHost().tv} label={t`Background colour`} value={style.backgroundColor} onValueChange={v=>write('backgroundColor',v)}/>
-        <Slider label={t`Opacity: ${style.backgroundOpacity}%`} min={0} max={100} step={5} value={[style.backgroundOpacity]} onValueChange={([v])=>write('backgroundOpacity',v)}/>
+        <Slider label={t`Opacity: ${backgroundOpacity}%`} min={0} max={100} step={5} value={[style.backgroundOpacity]} onValueChange={([v])=>write('backgroundOpacity',v)}/>
       </SettingsCard>
       {desktop&&<SettingsCard name="spacing" title={t`Advanced`} holds="profile" plain>
         <button type="button" className="tsugi-subtitle-text-button" aria-expanded={advanced} onClick={()=>setAdvanced(v=>!v)}>{advanced?t`Hide spacing controls`:t`Show spacing controls`}</button>
