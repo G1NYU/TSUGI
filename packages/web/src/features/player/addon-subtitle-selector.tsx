@@ -1,136 +1,214 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { FiSearch, FiRefreshCw, FiCheck, FiSliders } from 'react-icons/fi';
-import { Button } from '@aiostreams/ui/button';
+import { LuLayers,LuDownload,LuSearch,LuFilter,LuCheck,LuEllipsis,LuRefreshCw,LuSlidersHorizontal,LuTimer,LuCaptions,LuFileText,LuHeadphones,LuPin,LuLanguages,LuShieldCheck,LuPlay,LuPause,LuChevronLeft,LuChevronRight } from 'react-icons/lu';
+import { Modal } from '@aiostreams/ui/modal';
 import { SubtitleAppearance } from './subtitle-appearance';
 import { inspectAddonSubtitle, type AddonOptions, type AddonStreamGroup, type WatchPlayback } from '@/lib/hosts/shell/stremio';
 import { subtitleMatch, canAutoSelectSubtitle, rememberedSubtitleProvider, type SubtitleMatch } from '@/lib/subtitles/studio';
 import { subtitleType, subtitleTypes } from '@/lib/subtitles/tracks';
+import { subtitleCss } from '@/lib/subtitles/style';
 import { tagName, sameLanguage } from '@/lib/languages';
 import { subtitleLanguages, usePlaybackPrefs } from '@/lib/jellyfin/user-config';
-import { settings, useSetting } from '@/lib/settings';
+import { settings, useSetting, type SubtitleStyle } from '@/lib/settings';
 import type { PlayerController } from '@/lib/playback/controller';
+import type { SubtitleCue } from '@/lib/subtitles/cues';
 import type { Span } from '@/lib/subtitles/align';
+import type { ThumbnailFeed } from '@/lib/playback/thumbnails';
 import './subtitle-studio.css';
 
-type Result = {sourceId:number;provider:string;result:AddonOptions;index:number;key:string};
-type Inspection = {match:SubtitleMatch|null;cues:{startMs:number;endMs:number;text:string}[];failed?:boolean};
-const option=(r:Result)=>r.result.rows[r.index];
-const language=(r:Result)=>option(r).language??'';
-const kind=(r:Result)=>subtitleType({title:option(r).name});
+export interface AddonSubtitleBrowser {
+  playback:WatchPlayback;open:boolean;groups:AddonStreamGroup[]|null;loading:boolean;busy:boolean;error:boolean;
+  run:(work:()=>Promise<void>)=>Promise<void>;onOpen:()=>void;onRefresh:()=>void;
+  onApply:(result:AddonOptions,index:number,sourceId:number)=>Promise<void>;onClose:()=>void;
+}
+type Row={
+  key:string;providerId:string;provider:string;name:string;detail?:string;language:string;kind:ReturnType<typeof subtitleType>;
+  supported:boolean;origin:'addon'|'embedded'|'server'|'external';trackId?:string;
+  addon?:{result:AddonOptions;index:number;sourceId:number};
+};
+type Inspection={match:SubtitleMatch|null;cues:SubtitleCue[];failed?:boolean};
 const kindLabel=(value:string):string=>(({normal:t`Full`,sdh:t`SDH / CC`,forced:t`Forced`,signs:t`Signs and songs`,commentary:t`Commentary`} as Record<string,string>)[value]??value);
 const langLabel=(code:string)=>code?(tagName(code)??code):t`Unknown language`;
-function timestamp(ms:number){const seconds=Math.max(0,Math.floor(ms/1000));return [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(n=>String(n).padStart(2,'0')).join(':');}
-
-export function AddonSubtitleSelector({playback,player,position,groups,loading,busy,run,onRefresh,onApply,onClose}:{
-  playback:WatchPlayback;player:PlayerController;position:number;groups:AddonStreamGroup[]|null;loading:boolean;busy:boolean;
-  run:(work:()=>Promise<void>)=>Promise<void>;
-  onRefresh:()=>void;onApply:(result:AddonOptions,index:number,sourceId:number)=>Promise<void>;onClose:()=>void;
+const isTranslated=(row:Row)=>/\btranslated\b/i.test([row.name,row.detail].join(' '));
+const isOptimized=(row:Row)=>/\b(?:4k|hdr)\s*[- ]?\s*optimi[sz]ed\b/i.test([row.name,row.detail].join(' '));
+const isForced=(row:Row)=>row.kind==='forced'||row.kind==='signs';
+const isHI=(row:Row)=>row.kind==='sdh'||/\b(?:hi|sdh|cc|hearing[ -]impaired)\b/i.test([row.name,row.detail].join(' '));
+const initials=(name:string)=>Array.from(name.replace(/[^\p{L}\p{N}]/gu,'')).slice(0,2).join('').toUpperCase();
+function timestamp(ms:number){const seconds=Math.max(0,Math.floor(ms/1000));const clock=[Math.floor(seconds/60)%60,seconds%60].map(n=>String(n).padStart(2,'0')).join(':');return seconds>=3600?String(Math.floor(seconds/3600))+':'+clock:clock;}
+function MatchRing({match}:{match:SubtitleMatch}){
+  const circumference=2*Math.PI*12;
+  return <div className="tsugi-subtitle-match" data-confidence={match.confident?'high':'low'}>
+    <svg className="tsugi-subtitle-match-ring" viewBox="0 0 30 30" aria-hidden="true">
+      <circle cx="15" cy="15" r="12" fill="none" stroke="currentColor" strokeOpacity=".2" strokeWidth="3.5"/>
+      <circle cx="15" cy="15" r="12" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeDasharray={String(circumference)} strokeDashoffset={circumference*(1-match.percent/100)} transform="rotate(-90 15 15)"/>
+    </svg>
+    <span><strong>{match.percent}%</strong><small>{match.confident?t`Match`:t`Low confidence`}</small></span>
+  </div>;
+}
+const noSubscribe=()=>()=>{};
+function CuePreview({cues,position,feed,style}:{cues:SubtitleCue[];position:number;feed?:ThumbnailFeed;style:SubtitleStyle}){
+  const nearest=React.useMemo(()=>cues.reduce((best,c,i)=>Math.abs(c.startMs-position)<Math.abs((cues[best]?.startMs??Infinity)-position)?i:best,0),[cues,position]);
+  const [at,setAt]=React.useState(nearest),[playing,setPlaying]=React.useState(false);
+  React.useEffect(()=>{setAt(nearest);setPlaying(false);},[cues,nearest]);
+  const cue=cues[Math.min(at,Math.max(0,cues.length-1))];
+  const target=cue?.startMs??null;
+  const frame=React.useSyncExternalStore(feed?.subscribe??noSubscribe,()=>feed?.current()??null);
+  React.useEffect(()=>{if(!feed||target===null)return;feed.want(target);return()=>feed.want(null);},[feed,target]);
+  React.useEffect(()=>{
+    if(!playing||!cue)return;
+    const next=cues[at+1];
+    if(!next){setPlaying(false);return;}
+    const timer=setTimeout(()=>setAt(v=>v+1),Math.max(300,Math.min(6000,next.startMs-cue.startMs)));
+    return()=>clearTimeout(timer);
+  },[playing,at,cue,cues]);
+  const hasFrame=frame&&target!==null&&frame.positionMs<=target+1000&&target-frame.positionMs<=15000;
+  return <div className="tsugi-subtitle-live-preview" data-ui="subtitle-live-preview">
+    <div className="tsugi-subtitle-preview-label"><button type="button" className="tsugi-subtitle-preview-play" aria-label={playing?t`Pause subtitle preview`:t`Play subtitle preview`} disabled={cues.length<2} onClick={()=>{if(at===cues.length-1)setAt(0);setPlaying(v=>!v);}}>{playing?<LuPause aria-hidden/>:<LuPlay aria-hidden/>}</button><span><strong><Trans>Live Preview</Trans></strong><small><Trans>Selected subtitle</Trans></small></span></div>
+    <div className="tsugi-subtitle-cue-frame">{hasFrame&&<img src={frame.src} alt=""/>}{cue?.text?<span style={subtitleCss(style)}>{cue.text}</span>:<small>{cue?t`No readable dialogue at this cue`:t`Select a subtitle and check timing to preview`}</small>}</div>
+    <div className="tsugi-subtitle-preview-nav"><time>{cue?timestamp(cue.startMs):t`--:--`}</time><button type="button" className="tsugi-subtitle-icon" aria-label={t`Previous subtitle cue`} disabled={!cue||at===0} onClick={()=>{setPlaying(false);setAt(v=>v-1);}}><LuChevronLeft aria-hidden/></button><button type="button" className="tsugi-subtitle-icon" aria-label={t`Next subtitle cue`} disabled={!cue||at>=cues.length-1} onClick={()=>{setPlaying(false);setAt(v=>v+1);}}><LuChevronRight aria-hidden/></button></div>
+  </div>;
+}
+const EMPTY_CUES:SubtitleCue[]=[];
+export function SubtitleSelectorDialog({player,addon,onClose,onAddFile,onSyncByEar,onSyncToLine}:{
+  player:PlayerController;addon?:AddonSubtitleBrowser;onClose:()=>void;onAddFile:()=>void;onSyncByEar:()=>void;onSyncToLine:()=>void;
 }){
-  const [tab,setTab]=React.useState<'available'|'loaded'|'appearance'>('available');
-  const [query,setQuery]=React.useState('');
-  const [lang,setLang]=React.useState('');
-  const [provider,setProvider]=React.useState('');
-  const [type,setType]=React.useState('');
+  const [tab,setTab]=React.useState<'available'|'downloaded'|'search'>('available');
+  const [panel,setPanel]=React.useState<'results'|'appearance'|'timing'>('results');
+  const [query,setQuery]=React.useState(''),[lang,setLang]=React.useState(''),[provider,setProvider]=React.useState(''),[type,setType]=React.useState('');
+  const [filters,setFilters]=React.useState({hi:false,translated:false,forced:false,optimized:false,verified:false});
   const [prefer,setPrefer]=useSetting(settings.subtitle.preferBestSync);
+  const [sort,setSort]=React.useState<'best'|'provider'|'name'>(prefer?'best':'provider');
   const [auto]=useSetting(settings.subtitle.autoSelectVerified);
   const [style]=useSetting(settings.subtitle.style);
   const {prefs}=usePlaybackPrefs();
   const [checked,setChecked]=React.useState<Record<string,Inspection>>({});
-  const [selected,setSelected]=React.useState<string|null>(null);
-  const [checking,setChecking]=React.useState<string|null>(null);
-  const [status,setStatus]=React.useState('');
-  const preferred=subtitleLanguages(prefs);
-  const preferredProvider=prefs.RememberSubtitleSelections===false?undefined:rememberedSubtitleProvider(playback.profileId,playback.itemId);
-  const reference=React.useRef<Span[]|null|undefined>(undefined);
-  const alive=React.useRef(true);
+  const [selected,setSelected]=React.useState<string|null>(()=>player.state.subtitle?'track:'+player.state.subtitle:null);
+  const [expanded,setExpanded]=React.useState<string|null>(null),[off,setOff]=React.useState(false);
+  const [checking,setChecking]=React.useState<string|null>(null),[localBusy,setLocalBusy]=React.useState(false),[status,setStatus]=React.useState('');
+  const [previewPosition,setPreviewPosition]=React.useState(()=>player.playhead.positionMs);
+  const busy=localBusy||!!addon?.busy;
+  const reference=React.useRef<Span[]|null|undefined>(undefined),alive=React.useRef(true),flight=React.useRef(false);
   React.useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
-  React.useEffect(()=>{setChecked({});setSelected(null);setStatus('');reference.current=undefined;},[groups]);
-  const rows=React.useMemo<Result[]>(()=> (groups??[]).flatMap(g=>g.options?g.options.rows.map((_row,index)=>({sourceId:g.sourceId,provider:playback.subtitleSources.find(s=>s.sourceId===g.sourceId)?.name??t`Subtitle provider`,result:g.options!,index,key:JSON.stringify([g.options!.reviewId,index])})):[]),[groups,playback.subtitleSources]);
-  const languages=Array.from(new Set(rows.map(language).filter(Boolean)));
-  const types=Array.from(new Set(rows.map(kind)));
-  const languageRank=(row:Result)=>{
-    const at=preferred.findIndex(l=>sameLanguage(l,language(row)));
-    return at<0?preferred.length:at;
-  };
-  const filtered=rows.filter(r=>(!lang||sameLanguage(lang,language(r)))&&(!provider||String(r.sourceId)===provider)&&(!type||kind(r)===type)&&(!query||[option(r).name,option(r).detail,langLabel(language(r)),r.provider].join(' ').toLowerCase().includes(query.toLowerCase())));
-  const typeOrder=subtitleTypes(prefs);
-  const typeRank=(r:Result)=>{const index=typeOrder.findIndex(v=>v===kind(r));return index<0?typeOrder.length:index;};
-  const visible=[...filtered].sort((a,b)=>Number(option(b).supported)-Number(option(a).supported)||(prefer?(checked[b.key]?.match?.percent??-1)-(checked[a.key]?.match?.percent??-1):0)||languageRank(a)-languageRank(b)||typeRank(a)-typeRank(b)||Number(b.sourceId===preferredProvider)-Number(a.sourceId===preferredProvider));
-  const picked=rows.find(r=>r.key===selected);
-  const inspection=picked?checked[picked.key]:undefined;
-  const cue=inspection?.cues.find(c=>c.startMs<=position&&c.endMs>=position)??inspection?.cues.reduce<Inspection['cues'][number]|undefined>((best,c)=>!best||Math.abs(c.startMs-position)<Math.abs(best.startMs-position)?c:best,undefined);
-  async function compare(candidates:Result[],automatic=false){
-    if(busy||!candidates.length)return;
-    let best:Result|undefined;
-    await run(async()=>{
-      setStatus(t`Checking subtitle timing…`);
-      // One reference for every result in a comparison. Never switch reference
-      // tracks between candidates or label missing reference data as a score.
-      if(reference.current===undefined)reference.current=await player.subtitleReference?.(preferred[0])?.catch(()=>null)??null;
-      const next={...checked};
-      for(const row of candidates){
-        if(!alive.current)break;
-        setChecking(row.key);
-        try{
-          const cues=await inspectAddonSubtitle(playback.profileId,row.result.reviewId,row.index);
-          next[row.key]={cues,match:subtitleMatch(reference.current??null,cues)};
-        }catch{next[row.key]={cues:[],match:null,failed:true};}
-        if(alive.current)setChecked({...next});
-      }
-      if(!alive.current)return;
-      setChecking(null);
-      setStatus(reference.current?t`Timing comparison complete. Scores measure overlap with the video's embedded subtitle track, not translation quality.`:t`No readable embedded timing reference. Previews remain available; sync scores are not verified.`);
-      if(automatic&&auto&&prefs.SubtitleMode!=='None'){
-        const eligible=candidates.filter(r=>option(r).supported&&canAutoSelectSubtitle(next[r.key]?.match)&&(!preferred.length||preferred.some(l=>sameLanguage(l,language(r))))&&(prefs.SubtitleMode!=='OnlyForced'||['forced','signs'].includes(kind(r)))&&kind(r)!=='commentary');
-        eligible.sort((a,b)=>next[b.key].match!.percent-next[a.key].match!.percent||languageRank(a)-languageRank(b)||typeRank(a)-typeRank(b));
-        best=eligible[0];
-      }
-    });
-    if(best&&alive.current)await onApply(best.result,best.index,best.sourceId);
+  const groups=addon?.groups;
+  React.useEffect(()=>{setChecked({});setSelected(player.state.subtitle?'track:'+player.state.subtitle:null);setExpanded(null);setStatus('');reference.current=undefined;},[groups]); // eslint-disable-line react-hooks/exhaustive-deps
+  const preferred=subtitleLanguages(prefs);
+  const preferredProvider=addon&&prefs.RememberSubtitleSelections!==false?rememberedSubtitleProvider(addon.playback.profileId,addon.playback.itemId):undefined;
+  const loaded=player.subtitleTracks.map<Row>(track=>{
+    const origin=track.subtitleOrigin??(track.file?'embedded':'external');
+    return {key:'track:'+track.id,providerId:origin,provider:origin==='embedded'?t`Embedded`:origin==='server'?t`Server`:t`External file`,name:track.label,detail:track.detail,language:track.lang??'',kind:subtitleType(track.facts??{title:track.label}),origin,supported:true,trackId:track.id};
+  });
+  const external=(groups??[]).flatMap<Row>(group=>group.options?group.options.rows.map((row,index)=>({key:'addon:'+group.options!.reviewId+':'+index,providerId:'addon:'+group.sourceId,provider:addon?.playback.subtitleSources.find(s=>s.sourceId===group.sourceId)?.name??t`Subtitle provider`,name:row.name,detail:row.detail,language:row.language??'',kind:subtitleType({title:[row.name,row.detail].join(' ')}),origin:'addon',supported:row.supported,addon:{result:group.options!,index,sourceId:group.sourceId}})):[]);
+  const rows=[...loaded,...external];
+  const downloaded=loaded.filter(row=>row.origin==='external');
+  const basis=tab==='downloaded'?downloaded:rows;
+  const languages=Array.from(new Set(basis.map(r=>r.language).filter(Boolean)));
+  const providers=Array.from(new Map(basis.map(r=>[r.providerId,r.provider])));
+  const types=Array.from(new Set(basis.map(r=>r.kind)));
+  const languageRank=(row:Row)=>{const index=preferred.findIndex(l=>sameLanguage(l,row.language));return index<0?preferred.length:index;};
+  const order=subtitleTypes(prefs);
+  const typeRank=(r:Row)=>{const i=order.findIndex(v=>v===r.kind);return i<0?order.length:i;};
+  const visible=basis.filter(r=>(!lang||sameLanguage(lang,r.language))&&(!provider||r.providerId===provider)&&(!type||r.kind===type)&&(!filters.hi||isHI(r))&&(!filters.translated||isTranslated(r))&&(!filters.forced||isForced(r))&&(!filters.optimized||isOptimized(r))&&(!filters.verified||checked[r.key]?.match?.confident)&&(!query||[r.name,r.detail,r.provider,langLabel(r.language)].join(' ').toLowerCase().includes(query.trim().toLowerCase()))).sort((a,b)=>Number(b.supported)-Number(a.supported)||(sort==='best'?(checked[b.key]?.match?.percent??-1)-(checked[a.key]?.match?.percent??-1):sort==='name'?a.name.localeCompare(b.name):0)||languageRank(a)-languageRank(b)||typeRank(a)-typeRank(b)||Number(b.addon?.sourceId===preferredProvider)-Number(a.addon?.sourceId===preferredProvider));
+  const count=visible.length,picked=rows.find(r=>r.key===selected);
+  const reset=()=>{setLang('');setProvider('');setType('');setQuery('');setFilters({hi:false,translated:false,forced:false,optimized:false,verified:false});};
+  const changeTab=(next:typeof tab)=>{setTab(next);setPanel('results');reset();};
+  const readable=(row:Row)=>row.supported&&(!!row.addon||!!(row.trackId&&player.subtitleCues&&(player.canReadSubtitle?.(row.trackId)??true)));
+  async function apply(row:Row){
+    if(!row.supported||flight.current)return;
+    if(row.addon&&addon){await addon.onApply(row.addon.result,row.addon.index,row.addon.sourceId);}
+    else if(row.trackId){player.setSubtitle(row.trackId);onClose();}
   }
-  const count=visible.length;
-  const comparable=visible.filter(r=>option(r).supported&&!checked[r.key]).slice(0,8);
-  const loaded=player.subtitleTracks;
-  return <div className="tsugi-subtitle-selector" data-ui="watch-player-subtitles">
-    <div className="tsugi-subtitle-heading"><div><p className="tsugi-subtitle-context">{playback.title}{playback.episodeTitle?' · '+playback.episodeTitle:''}</p><p className="tsugi-subtitle-description"><Trans>Choose a track, compare its timing, or adjust how subtitles look.</Trans></p></div><button type="button" className="tsugi-subtitle-icon" aria-label={t`Refresh subtitles`} disabled={busy} onClick={onRefresh}><FiRefreshCw aria-hidden/></button></div>
-    <div className="tsugi-subtitle-tabs" role="tablist" aria-label={t`Subtitle selector`}>
-      <button type="button" role="tab" aria-selected={tab==='available'} onClick={()=>setTab('available')}><Trans>Available</Trans> <span>{rows.length}</span></button>
-      <button type="button" role="tab" aria-selected={tab==='loaded'} onClick={()=>setTab('loaded')}><Trans>Loaded</Trans> <span>{loaded.length}</span></button>
-      <button type="button" role="tab" aria-selected={tab==='appearance'} onClick={()=>setTab('appearance')}><FiSliders aria-hidden/><Trans>Appearance</Trans></button>
+  async function compare(candidates:Row[],automatic=false){
+    if(busy||flight.current||!candidates.length)return;
+    flight.current=true;setLocalBusy(true);setStatus(t`Checking subtitle timing…`);
+    let best:Row|undefined;
+    try{
+      const work=async()=>{
+        if(reference.current===undefined)reference.current=await player.subtitleReference?.(preferred[0])?.catch(()=>null)??null;
+        const next={...checked};
+        for(const row of candidates){
+          if(!alive.current)break;
+          setChecking(row.key);
+          try{
+            const cues=row.addon&&addon?await inspectAddonSubtitle(addon.playback.profileId,row.addon.result.reviewId,row.addon.index):row.trackId?await player.subtitleCues?.(row.trackId)??null:null;
+            next[row.key]={cues:cues??[],match:row.origin==='embedded'||!cues?null:subtitleMatch(reference.current??null,cues),failed:!cues};
+          }catch{next[row.key]={cues:[],match:null,failed:true};}
+          if(alive.current)setChecked({...next});
+        }
+        if(!alive.current)return;
+        setStatus(reference.current?t`Scores measure timing overlap against the embedded reference, not translation quality.`:t`No readable embedded timing reference. Scores remain unverified.`);
+        if(automatic&&auto&&prefs.SubtitleMode!=='None'){
+          const eligible=candidates.filter(r=>r.origin!=='embedded'&&canAutoSelectSubtitle(next[r.key]?.match)&&(!preferred.length||preferred.some(l=>sameLanguage(l,r.language)))&&(prefs.SubtitleMode!=='OnlyForced'||isForced(r))&&r.kind!=='commentary');
+          eligible.sort((a,b)=>next[b.key].match!.percent-next[a.key].match!.percent||languageRank(a)-languageRank(b)||typeRank(a)-typeRank(b));best=eligible[0];
+        }
+      };
+      if(addon)await addon.run(work);else await work();
+    }finally{flight.current=false;if(alive.current){setChecking(null);setLocalBusy(false);}}
+    if(best&&alive.current)await apply(best);
+  }
+  function select(row:Row){setSelected(row.key);setOff(false);setPreviewPosition(player.playhead.positionMs);if(readable(row)&&!checked[row.key]&&!busy)void compare([row]);}
+  const comparable=visible.filter(r=>r.origin!=='embedded'&&readable(r)&&!checked[r.key]).slice(0,8);
+  const confirm=()=>{if(off){player.setSubtitle(null);onClose();}else if(picked)void apply(picked);};
+  const canSync=!!player.state.subtitle&&!!player.setSubtitleDelay;
+  const checkLabels=[{key:'hi' as const,label:t`Hearing-impaired (HI)`},{key:'translated' as const,label:t`Translated`},{key:'forced' as const,label:t`Forced only`},{key:'optimized' as const,label:t`4K / HDR optimized`},{key:'verified' as const,label:t`Verified`}];
+  return <Modal open onOpenChange={open=>{if(!open&&!busy)onClose();}} data-ui="subtitle-selector-modal" overlayClass="tsugi-subtitle-overlay" contentClass="tsugi-subtitle-modal"
+    title={<span className="tsugi-subtitle-brand-header"><span className="tsugi-subtitle-wordmark">{t`TSUGI`}</span><span className="tsugi-subtitle-brand-copy"><span><Trans>Subtitle Selector</Trans></span><small><Trans>Find, compare, and choose the best subtitles for this title.</Trans></small></span></span>}
+    onEscapeKeyDown={event=>{if(busy)event.preventDefault();}} onInteractOutside={event=>{if(busy)event.preventDefault();}}
+    onCloseAutoFocus={event=>{event.preventDefault();document.querySelector<HTMLButtonElement>('[data-ui="player-button"][data-name="subtitles"]')?.focus();}}>
+    <div className="tsugi-subtitle-header-tools">
+      {!player.external&&<button type="button" className="tsugi-subtitle-icon" aria-label={t`Appearance`} title={t`Appearance`} aria-pressed={panel==='appearance'} onClick={()=>setPanel(v=>v==='appearance'?'results':'appearance')}><LuSlidersHorizontal aria-hidden/></button>}
+      {canSync&&<button type="button" className="tsugi-subtitle-icon" aria-label={t`Timing`} title={t`Timing`} aria-pressed={panel==='timing'} onClick={()=>setPanel(v=>v==='timing'?'results':'timing')}><LuTimer aria-hidden/></button>}
     </div>
-    {tab==='appearance'?<SubtitleAppearance/>:tab==='loaded'?<div className="space-y-4">
-      <div className="tsugi-subtitle-loaded-list"><button type="button" aria-pressed={!player.state.subtitle} disabled={busy} onClick={()=>{player.setSubtitle(null);onClose();}}><span><Trans>Off</Trans></span>{!player.state.subtitle&&<FiCheck aria-hidden/>}</button>
-      {loaded.map(track=><button type="button" key={track.id} aria-pressed={track.id===player.state.subtitle} disabled={busy} onClick={()=>{player.setSubtitle(track.id);onClose();}}><span>{track.label}{track.detail&&<small className="tsugi-subtitle-description"> · {track.detail}</small>}</span>{track.id===player.state.subtitle&&<FiCheck aria-hidden/>}</button>)}</div>
-      {player.subtitleFiles&&<label className="tsugi-subtitle-upload"><Trans>Load subtitle file</Trans><input type="file" accept={player.subtitleFiles.types.map(type=>'.'+type).join(',')} disabled={busy} onChange={event=>{const file=event.target.files?.[0];if(file)void run(async()=>{await player.subtitleFiles!.add(file);});}}/></label>}
-      {player.setSubtitleDelay&&<div className="tsugi-subtitle-timing-controls"><span><Trans>Timing adjustment</Trans><strong>{player.state.subtitleDelayMs>0?'+':''}{player.state.subtitleDelayMs} ms</strong></span><button type="button" onClick={()=>player.setSubtitleDelay?.(player.state.subtitleDelayMs-100)}>{t`−100 ms`}</button><button type="button" onClick={()=>player.setSubtitleDelay?.(0)}><Trans>Reset</Trans></button><button type="button" onClick={()=>player.setSubtitleDelay?.(player.state.subtitleDelayMs+100)}>{t`+100 ms`}</button></div>}
-      {player.autoSync&&<Button intent="gray-outline" disabled={player.autoSync.waiting||!player.state.subtitle} onClick={()=>player.autoSync?.run()}>{player.autoSync.waiting?t`Synchronizing…`:t`Synchronize selected track`}</Button>}
-    </div>:<>
-      <div className="tsugi-subtitle-search-wrap"><FiSearch aria-hidden/><input className="tsugi-subtitle-search" aria-label={t`Search subtitles`} placeholder={t`Search subtitles, releases or providers`} value={query} onChange={e=>setQuery(e.target.value)}/></div>
-      <div className="tsugi-subtitle-filters">
-        <select className="tsugi-subtitle-filter" aria-label={t`Language`} value={lang} onChange={e=>setLang(e.target.value)}><option value=""><Trans>All languages</Trans></option>{languages.map(code=><option key={code} value={code}>{langLabel(code)}</option>)}</select>
-        <select className="tsugi-subtitle-filter" aria-label={t`Provider`} value={provider} onChange={e=>setProvider(e.target.value)}><option value=""><Trans>All sources</Trans></option>{playback.subtitleSources.filter(s=>groups?.some(g=>g.sourceId===s.sourceId)).map(s=><option key={s.sourceId} value={String(s.sourceId)}>{s.name}</option>)}</select>
-        <select className="tsugi-subtitle-filter" aria-label={t`Subtitle type`} value={type} onChange={e=>setType(e.target.value)}><option value=""><Trans>All types</Trans></option>{types.map(v=><option key={v} value={v}>{kindLabel(v)}</option>)}</select>
+    <div className="tsugi-subtitle-selector" data-ui="watch-player-subtitles">
+      <div className="tsugi-subtitle-modal-tabs" role="tablist" aria-label={t`Subtitle selector`}>
+        <button type="button" role="tab" aria-selected={panel==='results'&&tab==='available'} onClick={()=>changeTab('available')}><LuLayers aria-hidden/><Trans>Available</Trans><span className="tsugi-subtitle-tab-count">{rows.length}</span></button>
+        <button type="button" role="tab" aria-selected={panel==='results'&&tab==='downloaded'} onClick={()=>changeTab('downloaded')}><LuDownload aria-hidden/><Trans>Downloaded</Trans><span className="tsugi-subtitle-tab-count">{downloaded.length}</span></button>
+        <button type="button" role="tab" aria-selected={panel==='results'&&tab==='search'} onClick={()=>changeTab('search')}><LuSearch aria-hidden/><Trans>Search</Trans></button>
       </div>
-      <div className="tsugi-subtitle-result-heading"><span><Trans>{count} subtitles</Trans></span><label><input type="checkbox" checked={prefer} onChange={e=>setPrefer(e.target.checked)}/><Trans>Best timing first</Trans></label><button className="tsugi-subtitle-compare" type="button" disabled={busy||!comparable.length} onClick={()=>void compare(comparable,true)}><Trans>Compare timing</Trans>{comparable.length>0&&<span>{comparable.length}</span>}</button></div>
-      {loading&&<p role="status" className="tsugi-subtitle-description"><Trans>Finding subtitles from your enabled providers…</Trans></p>}
-      {!loading&&!visible.length&&<p className="tsugi-subtitle-description"><Trans>No matching subtitles. Change your filters or refresh the sources.</Trans></p>}
-      {!!groups?.some(g=>g.error)&&<p className="tsugi-subtitle-description"><Trans>Some providers did not return results. Refresh to try again.</Trans></p>}
-      <div className="tsugi-subtitle-results">
-        {visible.map(r=>{const row=option(r),entry=checked[r.key];const offset=entry?.match?.delayMs??0;const signedOffset=offset>0?'+'+offset:String(offset);return <div className="tsugi-subtitle-result" data-selected={selected===r.key||undefined} key={r.key}>
-          <button type="button" className="tsugi-subtitle-result-main" aria-pressed={selected===r.key} onClick={()=>setSelected(r.key)}>
-            <span className="tsugi-subtitle-radio">{selected===r.key&&<FiCheck aria-hidden/>}</span><span className="tsugi-subtitle-result-copy"><strong>{row.name}</strong><span>{langLabel(language(r))} · {r.provider}{kind(r)!=='normal'?' · '+kindLabel(kind(r)):''}</span>{row.detail&&<small>{row.detail}</small>}</span>
-            <span className="tsugi-subtitle-match" data-verified={entry?.match?true:undefined}>{entry?.match?<><strong>{entry.match.percent}%</strong><small>{entry.match.confident?t`Timing match`:t`Low confidence`}</small></>:<small>{checking===r.key?t`Checking…`:entry?.failed?t`Unavailable`:entry?t`Not verified`:t`Unchecked`}</small>}</span>
-          </button>
-          <div className="tsugi-subtitle-result-actions">{entry?.match&&Math.abs(entry.match.delayMs)>150&&<span><Trans>{signedOffset} ms · Estimated correction</Trans></span>}{entry?.match&&Math.abs(entry.match.ratio-1)>=0.001&&<span><Trans>Speed mismatch</Trans></span>}{!row.supported?<span><Trans>Unsupported</Trans></span>:<><button type="button" disabled={busy} onClick={()=>{setSelected(r.key);void compare([r]);}}>{entry?t`Recheck`:t`Check timing`}</button><button type="button" disabled={busy} onClick={()=>void onApply(r.result,r.index,r.sourceId)}><Trans>Use subtitle</Trans></button></>}</div>
-        </div>;})}
-      </div>
-      <div className="tsugi-subtitle-footer">
-        {picked&&<div className="tsugi-subtitle-selected-preview"><div><span className="tsugi-subtitle-section-kicker"><Trans>Subtitle preview</Trans></span><p>{option(picked).name}</p>{cue?<><small>{timestamp(cue.startMs)} · <Trans>Original timing</Trans></small><p className="tsugi-subtitle-sample" style={{color:style.textColor}}>{cue.text||t`No readable dialogue at this cue.`}</p></>:<p className="tsugi-subtitle-description"><Trans>Check timing to read the nearest available cue.</Trans></p>}</div><Button intent="white" disabled={busy||!option(picked).supported} onClick={()=>void onApply(picked.result,picked.index,picked.sourceId)}><Trans>Use selected subtitle</Trans></Button></div>}
-        {status&&<p role="status" className="tsugi-subtitle-description">{status}</p>}
-        <div className="tsugi-subtitle-footer-actions"><button type="button" className="tsugi-subtitle-text-button" disabled={busy} onClick={()=>{player.setSubtitle(null);onClose();}}><Trans>Disable subtitles</Trans></button><button type="button" className="tsugi-subtitle-text-button" disabled={busy} onClick={onClose}><Trans>Done</Trans></button></div>
-      </div>
-    </>}
-  </div>;
+      {panel==='appearance'?<div className="tsugi-subtitle-extra"><SubtitleAppearance/></div>:panel==='timing'?<div className="tsugi-subtitle-extra">
+        <h3 className="tsugi-subtitle-panel-heading"><Trans>Subtitle timing</Trans></h3>
+        <div className="tsugi-subtitle-timing-controls"><span><Trans>Timing adjustment</Trans><strong>{player.state.subtitleDelayMs>0?'+':''}{player.state.subtitleDelayMs} {t`ms`}</strong></span><button type="button" onClick={()=>player.setSubtitleDelay?.(player.state.subtitleDelayMs-100)}>{t`−100 ms`}</button><button type="button" onClick={()=>player.setSubtitleDelay?.(0)}><Trans>Reset</Trans></button><button type="button" onClick={()=>player.setSubtitleDelay?.(player.state.subtitleDelayMs+100)}>{t`+100 ms`}</button></div>
+        {player.autoSync&&<button type="button" className="tsugi-subtitle-text-button" disabled={player.autoSync.waiting||!player.state.subtitle} onClick={()=>player.autoSync?.run()}>{player.autoSync.waiting?t`Synchronizing…`:t`Sync automatically`}</button>}
+        <div className="tsugi-subtitle-timing-controls"><button type="button" onClick={onSyncByEar}><Trans>Sync by ear…</Trans></button>{player.state.subtitle&&player.subtitleLines&&(player.canReadSubtitle?.(player.state.subtitle)??true)&&<button type="button" onClick={onSyncToLine}><Trans>Sync to a line…</Trans></button>}</div>
+      </div>:<>
+        <div className="tsugi-subtitle-filter-panel">
+          <div className="tsugi-subtitle-panel-heading"><span><LuFilter aria-hidden/><Trans>Filters</Trans></span><button type="button" className="tsugi-subtitle-link" onClick={reset}><Trans>Reset all</Trans></button></div>
+          {tab==='search'&&<div className="tsugi-subtitle-search-wrap"><LuSearch aria-hidden/><input autoFocus className="tsugi-subtitle-search" aria-label={t`Search subtitles`} placeholder={t`Search subtitles, releases or providers`} value={query} onChange={event=>setQuery(event.target.value)}/></div>}
+          <div className="tsugi-subtitle-filters">
+            <label><Trans>Language</Trans><select aria-label={t`Language`} className="tsugi-subtitle-filter" value={lang} onChange={e=>setLang(e.target.value)}><option value=""><Trans>All languages</Trans></option>{languages.map(code=><option key={code} value={code}>{langLabel(code)}</option>)}</select></label>
+            <label><Trans>Source (Provider)</Trans><select aria-label={t`Provider`} className="tsugi-subtitle-filter" value={provider} onChange={e=>setProvider(e.target.value)}><option value=""><Trans>All providers</Trans></option>{providers.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
+            <label><Trans>Type</Trans><select aria-label={t`Subtitle type`} className="tsugi-subtitle-filter" value={type} onChange={e=>setType(e.target.value)}><option value=""><Trans>All types</Trans></option>{types.map(value=><option key={value} value={value}>{kindLabel(value)}</option>)}</select></label>
+            <label><Trans>Sort by</Trans><select aria-label={t`Sort by`} className="tsugi-subtitle-filter" value={sort} onChange={e=>{const value=e.target.value as typeof sort;setSort(value);setPrefer(value==='best');}}><option value="best"><Trans>Best match</Trans></option><option value="provider"><Trans>Provider priority</Trans></option><option value="name"><Trans>Name</Trans></option></select></label>
+          </div>
+          <div className="tsugi-subtitle-checks">{checkLabels.map(({key,label})=><label key={key}><input type="checkbox" checked={filters[key]} onChange={e=>setFilters(v=>({...v,[key]:e.target.checked}))}/>{label}{key==='verified'&&<LuShieldCheck aria-hidden/>}</label>)}</div>
+        </div>
+        <div className="tsugi-subtitle-result-panel" data-ui="subtitle-result-table">
+          <div className="tsugi-subtitle-panel-heading"><span><LuLayers aria-hidden/><Trans>Subtitle Results</Trans><small><Trans>{count} matches</Trans></small></span>
+            <div className="tsugi-subtitle-result-heading-actions">{tab==='downloaded'&&player.subtitleFiles&&<button type="button" className="tsugi-subtitle-compare" disabled={busy} onClick={onAddFile}><Trans>Add a file…</Trans></button>}{addon&&<button type="button" className="tsugi-subtitle-icon" disabled={busy} aria-label={t`Refresh subtitles`} onClick={addon.onRefresh}><LuRefreshCw aria-hidden/></button>}<button type="button" className="tsugi-subtitle-compare" disabled={busy||!comparable.length} onClick={()=>void compare(comparable,true)}><Trans>Compare timing</Trans></button></div>
+          </div>
+          {tab==='downloaded'&&<p className="tsugi-subtitle-status"><Trans>External subtitle files already loaded for this playback session.</Trans></p>}
+          {addon?.loading&&<p role="status" className="tsugi-subtitle-status"><Trans>Finding subtitles from enabled providers…</Trans></p>}
+          {addon?.error&&<p role="alert" className="tsugi-subtitle-status"><Trans>Subtitle request failed. Refresh to try again.</Trans></p>}
+          {!!groups?.some(g=>g.error)&&<p className="tsugi-subtitle-status"><Trans>Some providers did not return results.</Trans></p>}
+          {!addon?.loading&&!visible.length&&<p className="tsugi-subtitle-status"><Trans>No matching subtitles. Change your filters or add a file.</Trans></p>}
+          <div className="tsugi-subtitle-results" role="list" aria-label={t`Subtitle results`}>
+            {visible.map(row=>{const entry=checked[row.key],offset=entry?.match?.delayMs??0,signedOffset=offset>0?'+'+offset:String(offset);return <div role="listitem" className="tsugi-subtitle-result" data-ui="subtitle-result-row" data-selected={!off&&selected===row.key||undefined} key={row.key}>
+              <button type="button" className="tsugi-subtitle-result-main" aria-pressed={!off&&selected===row.key} disabled={busy||!row.supported} onClick={()=>select(row)}>
+                <span className="tsugi-subtitle-radio" aria-hidden="true"/>
+                <span className="tsugi-subtitle-provider"><span className="tsugi-subtitle-provider-mark" aria-hidden="true">{row.origin==='embedded'?<LuCaptions/>:row.origin==='external'?<LuFileText/>:initials(row.provider)}</span><span className="tsugi-subtitle-provider-name" title={row.provider}>{row.provider}</span></span>
+                <span className="tsugi-subtitle-result-copy"><strong title={row.name}>{row.name}</strong><small title={row.detail}>{[langLabel(row.language),row.detail].filter(Boolean).join(' · ')}</small></span>
+                <span className="tsugi-subtitle-tags">{isHI(row)&&<span className="tsugi-subtitle-tag"><LuHeadphones aria-hidden/><Trans>HI</Trans></span>}{isTranslated(row)&&<span className="tsugi-subtitle-tag" data-type="translated"><LuLanguages aria-hidden/><Trans>Translated</Trans></span>}{isForced(row)&&<span className="tsugi-subtitle-tag" data-type="forced"><LuPin aria-hidden/>{kindLabel(row.kind)}</span>}{row.kind==='commentary'&&<span className="tsugi-subtitle-tag">{kindLabel(row.kind)}</span>}{isOptimized(row)&&<span className="tsugi-subtitle-tag"><Trans>4K / HDR</Trans></span>}</span>
+                {entry?.match?<MatchRing match={entry.match}/>:<span className="tsugi-subtitle-match"><small>{checking===row.key?t`Checking…`:!row.supported?t`Unsupported`:entry?.failed?t`Unavailable`:row.origin==='embedded'?t`Embedded`:entry?t`Not verified`:t`Unchecked`}</small></span>}
+              </button>
+              <button type="button" className="tsugi-subtitle-result-more" aria-label={t`Subtitle actions`} aria-expanded={expanded===row.key} disabled={busy} onClick={()=>setExpanded(v=>v===row.key?null:row.key)}><LuEllipsis aria-hidden/></button>
+              {expanded===row.key&&<div className="tsugi-subtitle-result-actions">{entry?.match&&Math.abs(offset)>150&&<span><Trans>{signedOffset} ms · Estimated correction</Trans></span>}{entry?.match&&Math.abs(entry.match.ratio-1)>=0.001&&<span><Trans>Speed mismatch</Trans></span>}{readable(row)&&<button type="button" disabled={busy} onClick={()=>{setSelected(row.key);setOff(false);setPreviewPosition(player.playhead.positionMs);void compare([row]);}}>{entry?t`Recheck`:t`Check timing`}</button>}{row.supported&&<button type="button" disabled={busy} onClick={()=>void apply(row)}><Trans>Use subtitle</Trans></button>}</div>}
+            </div>;})}
+          </div>
+          {status&&<p role="status" className="tsugi-subtitle-status">{status}</p>}
+        </div>
+        <CuePreview key={picked?.key??'none'} cues={picked?checked[picked.key]?.cues??EMPTY_CUES:EMPTY_CUES} position={previewPosition} feed={player.thumbnails} style={style}/>
+      </>}
+      <div className="tsugi-subtitle-modal-footer"><label className="tsugi-subtitle-off"><input type="checkbox" checked={off} disabled={busy} onChange={e=>setOff(e.target.checked)}/><Trans>Disable subtitles</Trans></label><div className="tsugi-subtitle-footer-actions">{tab!=='downloaded'&&player.subtitleFiles&&<button type="button" className="tsugi-subtitle-text-button" disabled={busy} onClick={onAddFile}><Trans>Add a file…</Trans></button>}<button type="button" className="tsugi-subtitle-cancel" disabled={busy} onClick={onClose}><Trans>Cancel</Trans></button><button type="button" className="tsugi-subtitle-apply" disabled={busy||(!off&&!picked?.supported)} onClick={confirm}><LuCheck aria-hidden/><Trans>Use Selected Subtitle</Trans></button></div></div>
+    </div>
+  </Modal>;
 }

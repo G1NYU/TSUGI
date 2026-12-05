@@ -65,6 +65,7 @@ import { SeekBar } from './seek-bar';
 import { skipLabel, type Segment, type SegmentSkip } from './segments';
 import { useHeldSpeed } from './speed';
 import { SyncByEar, SyncToLine } from './subtitle-sync';
+import { SubtitleSelectorDialog, type AddonSubtitleBrowser } from './addon-subtitle-selector';
 import { Volume } from './volume';
 import { usePlayhead, type Playhead } from '@/lib/playback/playhead';
 import { createLive, useLive, type LiveWriter } from '@/lib/live-value';
@@ -93,7 +94,7 @@ export function PlayerControls({
   onBack,
   onMinimise,
   onVersions,
-  onAddonSubtitles,
+  subtitleBrowser,
   onOpenEpisodes,
   dialogOpen = false,
   onPrevious,
@@ -115,7 +116,7 @@ export function PlayerControls({
   onBack(): void;
   onMinimise?: () => void;
   onVersions?: () => void;
-  onAddonSubtitles?: () => void;
+  subtitleBrowser?: AddonSubtitleBrowser;
   onOpenEpisodes?: () => void;
   dialogOpen?: boolean;
   onPrevious?: () => void;
@@ -155,6 +156,10 @@ export function PlayerControls({
     resume: boolean;
   } | null>(null);
   const [byEar, setByEar] = React.useState(false);
+  const [localSubtitleOpen,setLocalSubtitleOpen] = React.useState(false);
+  const subtitleOpen=subtitleBrowser?.open??localSubtitleOpen;
+  const openSubtitles=()=>{if(subtitleBrowser)subtitleBrowser.onOpen();else setLocalSubtitleOpen(true);};
+  const closeSubtitles=()=>{if(subtitleBrowser)subtitleBrowser.onClose();else setLocalSubtitleOpen(false);};
   const [episodes, setEpisodes] = React.useState(false);
   const [chapters, setChapters] = React.useState(false);
   const [listing, setListing] = React.useState(false);
@@ -172,6 +177,7 @@ export function PlayerControls({
   const ready = state.started || !!player.external;
   const busy =
     dialogOpen ||
+    subtitleOpen ||
     menus > 0 ||
     picking !== null ||
     byEar ||
@@ -746,7 +752,7 @@ export function PlayerControls({
             player={player}
             onMenu={onMenu}
             onVersions={onVersions}
-            onAddonSubtitles={onAddonSubtitles}
+            onOpenSubtitles={!tv&&(subtitleBrowser||player.subtitleTracks.length||player.subtitleFiles)?openSubtitles:undefined}
             onEpisodes={onOpenEpisodes ?? (listsEpisodes ? () => setEpisodes(true) : undefined)}
             onChapters={listsChapters ? () => setChapters(true) : undefined}
             onChannels={
@@ -764,6 +770,10 @@ export function PlayerControls({
           />
         </div>
       </div>
+
+      {subtitleOpen&&!tv&&<SubtitleSelectorDialog player={player} addon={subtitleBrowser} onClose={closeSubtitles}
+        onAddFile={()=>fileInput.current?.click()} onSyncByEar={()=>{closeSubtitles();setByEar(true);}}
+        onSyncToLine={()=>{closeSubtitles();pickLine();}}/>}
 
       {listsEpisodes && (
         <EpisodesSheet

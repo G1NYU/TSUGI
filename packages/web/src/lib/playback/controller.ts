@@ -25,6 +25,8 @@ export interface Track {
   lang?: string;
   /** One of the file's own, rather than one loaded beside it. */
   file?: boolean;
+  /** Distinguishes an embedded stream, a server subtitle, and an external file loaded for playback. */
+  subtitleOrigin?: 'embedded' | 'server' | 'external';
   /** A subtitle's title and flags, which its type is read from. */
   facts?: SubtitleFacts;
 }
@@ -100,6 +102,8 @@ export interface PlayerController {
   subtitleTracks: Track[];
   /** A snapshot of real embedded-track timing, never an estimated media duration. */
   subtitleReference?: (language?: string) => Promise<import('@/lib/subtitles/align').Span[] | null>;
+  /** Reads a listed subtitle through the existing player/server path without selecting it. */
+  subtitleCues?: (id: string) => Promise<import('@/lib/subtitles/cues').SubtitleCue[] | null>;
   togglePlay(): void;
   setPaused(paused: boolean): void;
   seek(ms: number, snapMs?: number): void;

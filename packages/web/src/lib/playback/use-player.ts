@@ -4,7 +4,7 @@ import type { JellyfinClient } from '@/lib/jellyfin/client';
 import { clock } from '@/lib/format';
 import { settings, useSetting } from '@/lib/settings';
 import { storage } from '@/lib/storage';
-import { parseSubtitle, plainLines } from '@/lib/subtitles/cues';
+import { parseSubtitle, plainLines, plainCueText } from '@/lib/subtitles/cues';
 import { savedSubtitleDelay } from '@/lib/subtitles/delay';
 import { referenceTrack } from '@/lib/subtitles/auto-sync';
 import { subtitleUrl, textSubtitles } from '@/lib/subtitles/tracks';
@@ -549,8 +549,8 @@ export function usePlayer(
     subtitleTracks: [
       ...subtitleTracks
         .filter((t) => !t.external)
-        .map((t) => ({ ...asTrack(t), file: true, facts: trackFacts(t) })),
-      ...servers.map((s) => ({ ...serverTrack(s), facts: serverFacts(s) })),
+        .map((t) => ({ ...asTrack(t), file: true, subtitleOrigin:'embedded' as const, facts: trackFacts(t) })),
+      ...servers.map((s) => ({ ...serverTrack(s), subtitleOrigin:'server' as const, facts: serverFacts(s) })),
       ...subtitleTracks
         .filter(
           (t) =>
@@ -558,13 +558,18 @@ export function usePlayer(
             !t.server &&
             !Object.values(retimed).some((c) => c.name === t.title)
         )
-        .map((t) => ({ ...asTrack(t), facts: trackFacts(t) })),
+        .map((t) => ({ ...asTrack(t), subtitleOrigin:'external' as const, facts: trackFacts(t) })),
     ],
     subtitleReference: engine.subtitleIndex ? async (language) => {
       const index = await engine.subtitleIndex!();
       const reference = index && referenceTrack(tracks, language, index);
       return reference && index ? index[reference.id] ?? null : null;
     } : undefined,
+    subtitleCues: async (id) => {
+      const body=await timing.readSubtitle(id);
+      if(!body||body.length>1024*1024)return null;
+      return parseSubtitle(body).slice(0,4096).map(cue=>({...cue,text:plainCueText(cue.text).slice(0,480)}));
+    },
     subtitleText,
     subtitleLift: shownLift,
     thumbnails,

@@ -178,7 +178,7 @@ function Menu({
         const at = document.activeElement;
         if (at && at !== document.body) e.preventDefault();
       }}
-      className="flex max-h-[60vh] min-w-[12rem] max-w-[min(22rem,90vw)] flex-col bg-gray-950/95"
+      className={cn("flex max-h-[60vh] min-w-[12rem] max-w-[min(22rem,90vw)] flex-col bg-gray-950/95",name==="subtitles"&&"tsugi-legacy-subtitles")}
       trigger={
         <ControlButton name={name} label={label}>
           {icon}
@@ -563,7 +563,7 @@ export function OptionButtons({
   player,
   onMenu,
   onVersions,
-  onAddonSubtitles,
+  onOpenSubtitles,
   onEpisodes,
   onChapters,
   onChannels,
@@ -579,7 +579,7 @@ export function OptionButtons({
   onMenu(open: boolean): void;
   onParty?: () => void;
   onVersions?: () => void;
-  onAddonSubtitles?: () => void;
+  onOpenSubtitles?: () => void;
   onEpisodes?: () => void;
   onChapters?: () => void;
   onChannels?: () => void;
@@ -670,7 +670,11 @@ export function OptionButtons({
           }
         />
       )}
-      {(player.subtitleTracks.length > 0 || player.subtitleFiles || onAddonSubtitles) && (
+      {onOpenSubtitles ? (
+        <ControlButton name="subtitles" label={t`Subtitles`} aria-haspopup="dialog" onClick={()=>{setOpenMenu(null);onOpenSubtitles();}}>
+          {state.subtitle ? <LuCaptions /> : <LuCaptionsOff />}
+        </ControlButton>
+      ) : (player.subtitleTracks.length > 0 || player.subtitleFiles) && (
         <Menu
           name="subtitles"
           label={t`Subtitles`}
@@ -683,7 +687,6 @@ export function OptionButtons({
           value={state.subtitle}
           onSelect={player.setSubtitle}
           {...menuState('subtitles')}
-          extraAction={onAddonSubtitles && { name: 'addon-subtitles', label: t`Addon subtitles`, icon: <LuCaptions className="flex-none" />, run: onAddonSubtitles }}
           action={
             player.subtitleFiles && {
               name: 'add-file',
