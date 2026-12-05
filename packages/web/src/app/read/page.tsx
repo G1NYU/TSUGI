@@ -686,7 +686,7 @@ export function ReadPage({ visible, releaseChapter = false }: {
         <MangaCover manga={previewManga}/>
         <div className="min-w-0">
           <BrushHeading as="h2" className="text-3xl font-semibold tracking-tight">{previewManga.title}</BrushHeading>
-          {previewLoading?<p role="status"><Trans>Loading title and chapters. You can leave this view while the Reader finishes its current request.</Trans></p>:<button type="button" className="tsugi-read-action" onClick={()=>openSearchResult(previewManga)}><Trans>Retry opening title</Trans></button>}
+          {previewLoading?<p role="status"><Trans id="Loading title and chapters. You can leave this view while the Reader finishes its current request.">Loading title and chapters. You can leave this view while the Reader finishes its current request.</Trans></p>:<button type="button" className="tsugi-read-action" onClick={()=>openSearchResult(previewManga)}><Trans id="Retry opening title">Retry opening title</Trans></button>}
         </div>
       </div>
     </section> : details ? <section>
@@ -743,7 +743,7 @@ export function ReadPage({ visible, releaseChapter = false }: {
       </div>
     </section> : tab === 'downloads' ? <ReaderDownloads downloads={downloads} disabled={busy} /> : tab === 'settings' ? (
       <section className="tsugi-read-settings">
-        {settingsReturn && <button type="button" disabled={busy} className="tsugi-read-action mb-4" onClick={returnFromSettings}><FiArrowLeft aria-hidden/><Trans>Return to previous view</Trans></button>}
+        {settingsReturn && <button type="button" disabled={busy} className="tsugi-read-action mb-4" onClick={returnFromSettings}><FiArrowLeft aria-hidden/><Trans id="Return to previous view">Return to previous view</Trans></button>}
         {settingsPage !== null && <nav className="yomi-settings-nav" aria-label={t({ id: "Reader settings sections", message: "Reader settings sections" })}>
           <button type="button" disabled={busy} onClick={() => openSettings(null)}><Trans id="Overview">Overview</Trans></button>
           {([{ id: 'repositories', label: t({ id: "Extension repositories", message: "Extension repositories" }) }, { id: 'reader', label: t({ id: "Reader", message: "Reader" }) }, { id: 'trackers', label: t({ id: "Trackers", message: "Trackers" }) }] as const).map(({ id, label }) => <button key={id} type="button" disabled={busy} aria-current={settingsPage === id ? 'page' : undefined} onClick={() => openSettings(id)}>{label}</button>)}
@@ -909,8 +909,8 @@ export function ReadPage({ visible, releaseChapter = false }: {
             <button type="submit" className="tsugi-read-action tsugi-series-primary tsugi-search-submit" disabled={busy || !globalQuery.trim()}><Trans id="Search">Search</Trans></button>
             {globalSearching && <button type="button" className="tsugi-read-action" onClick={stopGlobalSearch}><Trans id="Stop search">Stop search</Trans></button>}
           </form>
-          {globalSearching && globalSourceCount===null && <p role="status"><Trans>Finding installed sources…</Trans></p>}
-          {globalStopped && <p role="status"><Trans>Search stopped. Results already received are kept.</Trans></p>}
+          {globalSearching && globalSourceCount===null && <p role="status"><Trans id="Finding installed sources…">Finding installed sources…</Trans></p>}
+          {globalStopped && <p role="status"><Trans id="Search stopped. Results already received are kept.">Search stopped. Results already received are kept.</Trans></p>}
           {globalSourceCount === 0 && !busy && <div className="mt-3"><p className="mb-2 text-sm text-[--tsugi-muted]"><Trans id="No installed sources. Install an extension to start browsing.">No installed sources. Install an extension to start browsing.</Trans></p><button className="tsugi-read-action" onClick={() => switchBrowse('extensions')}><Trans id="Install a source extension">Install a source extension</Trans></button></div>}
           {globalTerm && <div className="tsugi-search-status" role="status"><span><strong>{globalTerm}</strong> · {globalCompleted} / {globalSourceCount ?? 0} <Trans id="sources checked">sources checked</Trans></span><progress value={globalCompleted} max={Math.max(1,globalSourceCount ?? 0)} aria-label={t({ id: "Source search progress", message: "Source search progress" })} /><span>{globalResults.reduce((sum,group)=>sum+(group.result?.mangas.length??0),0)} <Trans id="results shown">results shown</Trans></span></div>}
           </div>

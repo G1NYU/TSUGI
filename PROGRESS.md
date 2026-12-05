@@ -1,3 +1,7 @@
+## Reader translation regression recovery — 2026-12-05
+
+Audit-fix revision `c046459344f97603b5bd1b6e21b1142de04ec25a`: Windows evaluation 47464023910 passed typecheck and lint, then 603/604 web tests passed. The existing Reader translation guard rejected five bare Trans messages in read/page.tsx. Add explicit human-readable IDs with identical visible text, keeping the original regression test unchanged. Rechecked the exact guard across all ten protected files using the corrected source; all pass that source check. Full CI, integrated browser acceptance and a Windows test package remain required. Public v0.1.8 is unchanged.
+
 ## UX audit repair batch (2026-12-05)
 
 Prepared the targeted UI corrections documented in HANDOFF.md, with regression cases for keyboard focus, Watch resume routing, retry input, Reader navigation, settings search and Vault discard. Verification: patch contexts checked against the pinned source; production and native tests remain required before release. No redesign or release changes.

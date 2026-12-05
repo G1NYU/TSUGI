@@ -1,5 +1,9 @@
 # TSUGI app-wide finish pass
 
+## Reader translation regression recovery — 2026-12-05
+
+Audit-fix revision `c046459344f97603b5bd1b6e21b1142de04ec25a`: Windows evaluation 47464023910 passed typecheck and lint, then 603/604 web tests passed. The existing Reader translation guard rejected five bare Trans messages in read/page.tsx. Add explicit human-readable IDs with identical visible text, keeping the original regression test unchanged. Rechecked the exact guard across all ten protected files using the corrected source; all pass that source check. Full CI, integrated browser acceptance and a Windows test package remain required. Public v0.1.8 is unchanged.
+
 ## UX audit repair validation — 2026-12-05
 
 Approved repair commit `a3671efe385ecf49175f79657e0ff6c0797ca0c2` was applied to the v0.1.8 development branch without touching the released tag. Windows evaluation 47463607494 and integrated browser evaluation 47463607480 passed typecheck and both stopped at the sole Lingui lint diagnostic in App settings search (global-settings.tsx:193, property expression in a translated message). Bind the count to a local variable; no behavior or visual changes. Rerun both checks and the Windows test package. The earlier v0.1.8 publication blocker is superseded: GitHub confirms the public release at tag `v0.1.8`, commit `9e14597e912d9af8a1e8177f77da065ec20d79b7`. Do not replace or republish that tag. Browser, native, and test-package acceptance for the audit fixes remain pending.
