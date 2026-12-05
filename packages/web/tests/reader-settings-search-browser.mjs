@@ -110,9 +110,21 @@ export async function verifyReaderSettingsSearchBrowser({ browser, origin, insta
     await backupOption.click();
     await panel.getByRole('button',{name:'Export manga progress',exact:true}).waitFor();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-import-export-settings.png'),animations:'disabled'});
-    await page.setViewportSize({width:440,height:900});
+    await page.setViewportSize({width:440,height:650});
     await frames();await assertBackupMark();
     assert.ok(await transfer.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Reader transfer settings fit narrow windows');
+    const assertSelectedHeadingVisible=async()=>page.waitForFunction(()=>{
+      const heading=document.querySelector('[data-ui="reader-transfer-panel"] .yomi-transfer-panel-heading h3');
+      if(!heading||document.activeElement!==heading)return false;
+      const r=heading.getBoundingClientRect(),scrollport=heading.closest('.tsugi-reading-content')?.getBoundingClientRect();
+      return r.top>=Math.max(0,scrollport?.top??0)&&r.bottom<=Math.min(innerHeight,scrollport?.bottom??innerHeight);
+    });
+    await transfer.locator('button[data-reader-transfer="mihon"]').click();
+    await assertSelectedHeadingVisible();
+    await backupOption.click();
+    await assertSelectedHeadingVisible();
+    assert.equal(await panel.getByRole('heading',{name:'Backup',exact:true}).evaluate(el=>el.id),await panel.getAttribute('aria-labelledby'),'the selected importer has a named region');
+    assert.equal(await backupOption.locator('small').evaluate(el=>getComputedStyle(el).fontSize),'13px','format descriptions stay readable');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-import-export-settings-narrow.png'),animations:'disabled'});
     await page.setViewportSize({width:1440,height:1000});
     await read.getByRole('button',{name:'Return to previous view',exact:true}).click();

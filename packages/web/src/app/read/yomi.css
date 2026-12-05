@@ -760,7 +760,7 @@
 .yomi-transfer-mark [data-provider-mark] { width:28px; height:28px; }
 .yomi-transfer-copy { display:grid; gap:4px; min-width:0; flex:1; text-align:start; overflow-wrap:anywhere; }
 .yomi-transfer-copy strong { font:600 14px/1.45 var(--tsugi-font); }
-.yomi-transfer-copy small { color:var(--tsugi-muted); font:400 12px/1.5 var(--tsugi-font); }
+.yomi-transfer-copy small { color:var(--tsugi-muted); font:400 13px/1.5 var(--tsugi-font); }
 .yomi-transfer-settings { display:grid; gap:20px; min-width:0; max-width:880px; padding-block:8px 24px; }
 .yomi-transfer-settings > header h2 { font:600 24px/1.3 var(--tsugi-font); margin:0 0 8px; }
 .yomi-transfer-settings p { color:var(--tsugi-muted); font-size:14px; line-height:1.65; overflow-wrap:anywhere; }
@@ -774,7 +774,8 @@
 .yomi-transfer-option:disabled { opacity:.55; cursor:default; }
 .yomi-transfer-panel { min-width:0; display:grid; gap:12px; padding:24px 0 8px; border-top:1px solid var(--tsugi-line); }
 .yomi-transfer-panel-heading { display:flex; gap:12px; align-items:center; }
-.yomi-transfer-panel-heading h3 { font:600 18px/1.4 var(--tsugi-font); }
+.yomi-transfer-panel-heading h3 { font:600 18px/1.4 var(--tsugi-font); scroll-margin-block-start:12px; }
+.yomi-transfer-panel-heading h3:focus-visible { outline:2px solid var(--tsugi-accent); outline-offset:3px; }
 .yomi-transfer-panel .tsugi-app-general { padding:8px 0 16px; border:0; gap:12px; min-width:0; }
 .yomi-transfer-panel .tsugi-app-general p { font-size:14px; line-height:1.65; }
 .yomi-transfer-panel .tsugi-app-general > .tsugi-read-action,.yomi-transfer-list-actions > .tsugi-read-action,.yomi-transfer-panel > .tsugi-read-action { justify-self:start; }

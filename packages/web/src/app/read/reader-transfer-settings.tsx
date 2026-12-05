@@ -72,9 +72,21 @@ export function ReaderTransferSettings({target,onTarget,busy,onBusyChange,run,on
   const [exporting,setExporting]=React.useState(false);
   const [notice,setNotice]=React.useState('');
   const [error,setError]=React.useState('');
-  const panel=React.useRef<HTMLDivElement>(null);
+  const panelHeading=React.useRef<HTMLHeadingElement>(null);
+  const panelHeadingId=React.useId();
   const options=choices();
-  React.useEffect(()=>{setNotice('');setError('');if(target)panel.current?.focus({preventScroll:true});},[target]);
+  React.useEffect(()=>{
+    setNotice('');setError('');
+    const heading=panelHeading.current;
+    if(!target||!heading)return;
+    heading.focus({preventScroll:true});
+    // Do not move an already visible desktop panel. Short windows should
+    // reveal the selected importer instead of focusing off-screen content.
+    const bounds=heading.getBoundingClientRect();
+    const scrollport=heading.closest('.tsugi-reading-content')?.getBoundingClientRect();
+    const top=Math.max(0,scrollport?.top??0),bottom=Math.min(window.innerHeight,scrollport?.bottom??window.innerHeight);
+    if(bounds.top<top+12||bounds.bottom>bottom-12)heading.scrollIntoView({block:'start',inline:'nearest',behavior:'auto'});
+  },[target]);
   async function exportList(kind:'mal'|'mangabaka'){
     if(busy||exporting)return;
     setExporting(true);onBusyChange(true);setNotice('');setError('');
@@ -103,8 +115,8 @@ export function ReaderTransferSettings({target,onTarget,busy,onBusyChange,run,on
         <TransferMark id={row.id}/><span className="yomi-transfer-copy"><strong>{row.label}</strong><small>{row.description}</small></span><TsugiIcon name="right" aria-hidden="true" className="yomi-transfer-chevron"/>
       </button>)}
     </div>
-    {selected&&<div ref={panel} tabIndex={-1} data-ui="reader-transfer-panel" data-transfer-platform={target} className="yomi-transfer-panel">
-      <header className="yomi-transfer-panel-heading"><TransferMark id={selected.id}/><h3>{selected.label}</h3></header>
+    {selected&&<div role="region" aria-labelledby={panelHeadingId} data-ui="reader-transfer-panel" data-transfer-platform={target} className="yomi-transfer-panel">
+      <header className="yomi-transfer-panel-heading"><TransferMark id={selected.id}/><h3 id={panelHeadingId} ref={panelHeading} tabIndex={-1}>{selected.label}</h3></header>
       {(target==='mihon'||target==='tachiyomi'||target==='komikku')&&<><p><Trans id="Compatible backup restore explanation">Restore titles, chapter history, bookmarks and categories from a compatible backup. Install trusted sources separately. Fork-specific fields, credentials and downloaded chapter images are not restored.</Trans></p><MihonImportSettings key={target} embedded onBusyChange={onBusyChange}/></>}
       {(target==='mal'||target==='mangabaka')&&<div className="yomi-transfer-list-actions">
         {target==='mangabaka'?<><p><Trans id="MangaBaka transfer instructions">Export your MangaBaka library in MyAnimeList format, then import that file below. To send your Tsugi collection to MangaBaka, export a JSON list and map its fields in the Universal Importer. Titles without MAL identities are included by title on export; MangaBaka's MAL-format export may omit titles without a MAL identity.</Trans></p><a href="https://mangabaka.org/my/library/import/universal" target="_blank" rel="noopener noreferrer"><Trans id="Open MangaBaka Universal Importer">Open MangaBaka Universal Importer</Trans></a><button type="button" className="tsugi-read-action" disabled={busy||exporting} onClick={()=>void exportList('mangabaka')}><Trans id="Export for MangaBaka">Export for MangaBaka</Trans></button><p><Trans id="MangaBaka local file transfer note">Exported MAL progress and ratings are from the saved list snapshot. Source-only titles have no inferred chapter progress. This is a local file transfer, not account sync.</Trans></p></>:<><p><Trans id="MAL export snapshot explanation">Import or export your saved MyAnimeList manga list, including its recorded status, progress and ratings. Source matching and actual chapter progress remain separate.</Trans></p><button type="button" className="tsugi-read-action" disabled={busy||exporting} onClick={()=>void exportList('mal')}><Trans id="Export MAL manga list">Export MAL manga list</Trans></button></>}
