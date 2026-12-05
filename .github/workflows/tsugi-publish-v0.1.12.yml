@@ -45,10 +45,12 @@ jobs:
           import json, os, re
           with open(".github/tsugi-release-v0.1.12.json", encoding="utf-8") as f:
               a = json.load(f)
-          assert set(a) == {"tag","commit","run_id","run_attempt","browser_run_id","browser_run_attempt","ref"}
+          assert set(a) == {"tag","commit","run_id","run_attempt","browser_run_id","browser_run_attempt","ref","artifact_id","sha256","artifact_digest"}
           assert a["tag"] == "v0.1.12" and a["ref"] == "refs/heads/research/app-wide-polish"
           assert re.fullmatch(r"[0-9a-f]{40}", a["commit"])
-          for key in ("run_id", "run_attempt", "browser_run_id", "browser_run_attempt"):
+          assert re.fullmatch(r"[0-9a-f]{64}", a["sha256"])
+          assert re.fullmatch(r"sha256:[0-9a-f]{64}", a["artifact_digest"])
+          for key in ("run_id", "run_attempt", "browser_run_id", "browser_run_attempt", "artifact_id"):
               assert isinstance(a[key], str) and re.fullmatch(r"[1-9][0-9]{0,19}", a[key])
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               for k, v in a.items():
@@ -92,25 +94,20 @@ jobs:
           done
           jq -e '.status=="completed" and .conclusion=="success"' evaluation.json >/dev/null
           jq -e '.status=="completed" and .conclusion=="success"' browser.json >/dev/null
+          echo 'PASS: both exact approved validation runs succeeded.'
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/attempts/$attempt/jobs?per_page=100" > windows-jobs.json
           jq -e '[.jobs[]|select(.name=="web" and .conclusion=="success")]|length==1' windows-jobs.json >/dev/null
           job_id=$(jq -er '[.jobs[]|select(.name=="windows" and .conclusion=="success" and ([.steps[]|select(.name=="Verify downloadable evaluation bytes" and .conclusion=="success")]|length)==1)]|if length==1 then .[0].id else error("Missing successful Windows ZIP verification") end' windows-jobs.json)
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$browser/attempts/$browser_attempt/jobs?per_page=100" | jq -e '[.jobs[]|select(.name=="music-web" and .conclusion=="success")|.steps[]|select(.name=="Integrated browser smoke with existing fixtures" and .conclusion=="success")]|length==1' >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts?per_page=100" > artifacts.json
-          artifact=$(jq -er --arg sha "$commit" --arg id "$run_id" '[.artifacts[]|select(.name=="Tsugi-Polish-Windows-x64-evaluation" and .expired==false and (.workflow_run.id|tostring)==$id and .workflow_run.head_sha==$sha and (.digest|test("^sha256:[0-9a-f]{64}$")))]|if length==1 then .[0].id else error("Missing unique verified portable artifact") end' artifacts.json)
-          # Pin the INNER ZIP checksum emitted by the successful round-trip step,
-          # not merely the Actions artifact's outer archive digest.
-          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job_id/logs" > windows-job.log
-          sha256=$(python - <<'PY'
-          import re
-          from pathlib import Path
-          log = Path("windows-job.log").read_text(encoding="utf-8-sig")
-          matches = re.findall(r"(?m)^[^\n]*PASS: exact Polish downloadable archive SHA256=([0-9A-Fa-f]{64})[ \t]*$", log)
-          assert len(matches) == 1, "Missing or ambiguous verified portable ZIP digest"
-          print(matches[0].lower())
-          PY
-          )
-          printf 'artifact_id=%s\nsha256=%s\n' "$artifact" "$sha256" >> "$GITHUB_OUTPUT"
+          # Pin the exact non-expired artifact and inner ZIP digest reviewed
+          # from the approved successful Windows round-trip log. Do not fetch
+          # colored terminal logs during automated release preparation.
+          artifact=$(jq -er .artifact_id "$manifest")
+          sha256=$(jq -er .sha256 "$manifest")
+          outer_digest=$(jq -er .artifact_digest "$manifest")
+          jq -e --arg sha "$commit" --arg id "$run_id" --arg artifact "$artifact" --arg digest "$outer_digest" '[.artifacts[]|select(.name=="Tsugi-Polish-Windows-x64-evaluation" and .expired==false and (.id|tostring)==$artifact and (.workflow_run.id|tostring)==$id and .workflow_run.head_sha==$sha and .digest==$digest)]|length==1' artifacts.json >/dev/null
+          echo "PASS: exact artifact $artifact, successful Windows job $job_id, pinned inner ZIP digest $sha256"
           assert_target
           gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v0.1.12" | jq -e --arg commit "$commit" 'all(.[]; .ref!="refs/tags/v0.1.12" or (.object.type=="commit" and .object.sha==$commit))' >/dev/null
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -e 'all(.[][]; .tag_name!="v0.1.12")' >/dev/null
@@ -165,8 +162,7 @@ jobs:
           APPROVED_SHA256: ${{ needs.verify.outputs.sha256 }}
         run: |
           $approved = Get-Content .github/tsugi-release-v0.1.12.json -Raw | ConvertFrom-Json
-          $approved | Add-Member -NotePropertyName artifact_id -NotePropertyValue $env:APPROVED_ARTIFACT
-          $approved | Add-Member -NotePropertyName sha256 -NotePropertyValue $env:APPROVED_SHA256
+          if ([string]$approved.artifact_id -cne $env:APPROVED_ARTIFACT -or $approved.sha256 -cne $env:APPROVED_SHA256) { throw 'Accepted evaluation manifest differs from verified release outputs' }
           $approved | ConvertTo-Json | Set-Content -LiteralPath accepted-evaluation.json -Encoding utf8
           ./packages/desktop/scripts/build-tsugi-installer.ps1 -PortableZip payload/Tsugi-Polish-Windows-x64-evaluation.zip -OutputDir installer-output -Compiler $env:TSUGI_ISCC -Version 0.1.12 -AcceptedEvaluationManifest accepted-evaluation.json
       - name: Verify current-user installation, native tools, upgrade and uninstall

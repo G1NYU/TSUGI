@@ -5,5 +5,8 @@
   "run_attempt": "1",
   "browser_run_id": "47577723352",
   "browser_run_attempt": "1",
-  "ref": "refs/heads/research/app-wide-polish"
+  "ref": "refs/heads/research/app-wide-polish",
+  "artifact_id": "15957257439",
+  "sha256": "d67a22772d99fa15c44eadf4a5b5091bce39907b72755e2c8c42a458b73486fc",
+  "artifact_digest": "sha256:33009069c4f47882242407978e692e27dbc188a9c164ae824959fac24f1ddb2a"
 }
