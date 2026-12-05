@@ -143,6 +143,7 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false}:{open:b
   const settingsContent = React.useRef<HTMLDivElement>(null);
   const [settingsQuery,setSettingsQuery]=React.useState('');
   const [settingsMatches,setSettingsMatches]=React.useState<{label:string;section:HTMLElement}[]>([]);
+  const matchingSectionCount=settingsMatches.length;
   React.useLayoutEffect(()=>{
     const words=settingsQuery.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
     if(!open||addonManager||!words.length){setSettingsMatches([]);return;}
@@ -190,7 +191,7 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false}:{open:b
       <input type="search" className="tsugi-read-input w-full" aria-label={t`Search app settings`} placeholder={t`Search app settings`} maxLength={120} value={settingsQuery} onChange={event=>setSettingsQuery(event.target.value)}/>
       <p className="text-sm text-[--tsugi-muted]"><Trans>Search global preferences here. Source and per-title controls are in the relevant media workspace.</Trans></p>
       {settingsQuery.trim() && <>
-        <p role="status" className="text-sm text-[--tsugi-muted]">{settingsMatches.length?<Trans>{settingsMatches.length} matching sections</Trans>:<Trans>No matching app settings</Trans>}</p>
+        <p role="status" className="text-sm text-[--tsugi-muted]">{matchingSectionCount?<Trans>{matchingSectionCount} matching sections</Trans>:<Trans>No matching app settings</Trans>}</p>
         <div className="flex flex-wrap gap-2">{settingsMatches.map(({label,section},index)=><button type="button" key={index} className="tsugi-read-action" onClick={()=>jumpToSetting(section)}>{label}</button>)}</div>
       </>}
     </div>

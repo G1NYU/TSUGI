@@ -1,3 +1,7 @@
+## UX audit repair validation — 2026-12-05
+
+Approved repair commit `a3671efe385ecf49175f79657e0ff6c0797ca0c2` was applied to the v0.1.8 development branch without touching the released tag. Windows evaluation 47463607494 and integrated browser evaluation 47463607480 passed typecheck and both stopped at the sole Lingui lint diagnostic in App settings search (global-settings.tsx:193, property expression in a translated message). Bind the count to a local variable; no behavior or visual changes. Rerun both checks and the Windows test package. The earlier v0.1.8 publication blocker is superseded: GitHub confirms the public release at tag `v0.1.8`, commit `9e14597e912d9af8a1e8177f77da065ec20d79b7`. Do not replace or republish that tag. Browser, native, and test-package acceptance for the audit fixes remain pending.
+
 ## UX audit repair batch (2026-12-05)
 
 Targets the current release-development branch, based on `7ca40ea`. Repairs Up Next Watch routing and resume labels, player settings keyboard containment, explicit Vault discard confirmation and transfer grouping, TMDB retry input, responsive Reader global-search navigation, retained Reader context and App settings search. Gallery preference parity and the newer subtitle selector were already present and are preserved.
