@@ -9,12 +9,16 @@ import { MangaBackupSettings } from './manga-backup-settings';
 import { MihonReconstruction } from './mihon-reconstruction';
 import { restoreSessionFeedback } from './restore-session-feedback';
 
-export function MihonImportSettings() {
+export function MihonImportSettings({onBusyChange,embedded=false}:{onBusyChange?:(value:boolean)=>void;embedded?:boolean}={}) {
   const [parsed, setParsed] = React.useState<MihonImport | null>(null);
   const [includePages, setIncludePages] = React.useState(false);
   const [prepared, setPrepared] = React.useState<{ id: number; sessionId: string; payload: string; pages: MihonPageReview; report: string } | null>(null);
   const revision = React.useRef(0);
   const [busy, setBusy] = React.useState(false);
+  const [mergeBusy,setMergeBusy]=React.useState(false);
+  const blocked=busy||mergeBusy;
+  React.useEffect(()=>{onBusyChange?.(blocked);},[blocked,onBusyChange]);
+  React.useEffect(()=>()=>{onBusyChange?.(false);},[onBusyChange]);
   const [progress, setProgress] = React.useState('');
   const [error, setError] = React.useState('');
   function activeChapter() { return !!document.querySelector('.tsugi-chapter-reader'); }
@@ -94,10 +98,10 @@ export function MihonImportSettings() {
 
   if (!supportsReading()) return null;
   return <section className="tsugi-app-general" aria-label={t`Mihon backup import`}>
-    <h3><Trans>Mihon backup import</Trans></h3>
-    <p><Trans>Import a real Mihon .tachibk or .proto.gz backup. Files are decoded locally using the supported Mihon 0.21.3 protobuf schema, including compatible older backups. The limit is 16 MiB per file and 32 MiB after decompression.</Trans></p>
+    <h3>{embedded?<Trans>Restore a compatible backup</Trans>:<Trans>Mihon backup import</Trans>}</h3>
+    {embedded?<p><Trans>Choose a .tachibk or .proto.gz backup from your reading app. Compatible backups are decoded on this device. File limit: 16 MiB; decompressed limit: 32 MiB.</Trans></p>:<p><Trans>Import a real Mihon .tachibk or .proto.gz backup. Files are decoded locally using the supported Mihon 0.21.3 protobuf schema, including compatible older backups. The limit is 16 MiB per file and 32 MiB after decompression.</Trans></p>}
     <p><Trans>Use the complete library import to reconstruct titles and chapters from the backup, or the existing-title merge to apply only exact matches already in Read. Source installation remains a separate trusted action.</Trans></p>
-    <label className="min-w-0"><span><Trans>Choose a Mihon backup</Trans></span><input type="file" accept=".tachibk,.proto.gz,.gz,.proto,application/gzip,application/octet-stream" className="tsugi-read-input w-full min-w-0 max-w-full" disabled={busy} onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; void load(file); }} /></label>
+    <label className="min-w-0"><span><Trans>Choose a Mihon backup</Trans></span><input type="file" accept=".tachibk,.proto.gz,.gz,.proto,application/gzip,application/octet-stream" className="tsugi-read-input w-full min-w-0 max-w-full" disabled={blocked} onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; void load(file); }} /></label>
     {busy && <p role="status">{progress || t`Preparing the Mihon import…`}</p>}
     {parsed && <div className="space-y-3">
       <h4><Trans>Decoded backup</Trans></h4>
@@ -127,9 +131,9 @@ export function MihonImportSettings() {
         <p><Trans>Source preferences may contain credentials. Their values, app settings, tracker account data and repository addresses are discarded without applying them.</Trans></p>
       </details>
       {parsed.sources.length > 0 && <details><summary><Trans>Sources named in the backup</Trans></summary><ul className="max-h-48 overflow-auto">{parsed.sources.map(source => <li key={source.id} className="tsugi-read-row"><span className="min-w-0 break-words">{source.name}</span><small>{source.id}</small></li>)}</ul><p><Trans>These names come from the backup. The matched restore preview checks which sources are currently available.</Trans></p></details>}
-      {parsed.report.partialPositions > 0 && <label className="flex items-start gap-2"><input type="checkbox" checked={includePages} disabled={busy || prepared !== null} onChange={event => setIncludePages(event.target.checked)} /><span><Trans>Include eligible partial page positions</Trans><small className="block"><Trans>Mihon backups do not contain page counts. Allow a forward position only when the exact local chapter has a cached page count, the position is in range, and local progress is not newer. The preview and apply check the local chapter again.</Trans></small></span></label>}
+      {parsed.report.partialPositions > 0 && <label className="flex items-start gap-2"><input type="checkbox" checked={includePages} disabled={blocked || prepared !== null} onChange={event => setIncludePages(event.target.checked)} /><span><Trans>Include eligible partial page positions</Trans><small className="block"><Trans>Mihon backups do not contain page counts. Allow a forward position only when the exact local chapter has a cached page count, the position is in range, and local progress is not newer. The preview and apply check the local chapter again.</Trans></small></span></label>}
       {!prepared && <MihonReconstruction parsed={parsed} includePages={includePages} busy={busy} onBusy={setBusy} />}
-      {!prepared && <button type="button" className="tsugi-read-action" disabled={busy} onClick={() => void prepare()}><Trans>Prepare Mihon import checkpoint</Trans></button>}
+      {!prepared && <button type="button" className="tsugi-read-action" disabled={blocked} onClick={() => void prepare()}><Trans>Prepare Mihon import checkpoint</Trans></button>}
       {prepared && <>
         <p role="status"><Trans>The recovery checkpoint is saved. Review the proposed changes below before applying progress or categories.</Trans></p>
         {prepared.pages.requested > 0 && <dl className="grid grid-cols-2 gap-2 text-sm">
@@ -137,7 +141,7 @@ export function MihonImportSettings() {
           <dt><Trans>Partial pages left unchanged</Trans></dt><dd>{prepared.pages.requested - prepared.pages.eligible}</dd>
         </dl>}
         <button type="button" className="tsugi-read-action" onClick={downloadReport}><Trans>Download import and unresolved entries report</Trans></button>
-        <MangaBackupSettings key={prepared.id} archiveEntry={prepared.payload} importOnly importLabel={t`Review Mihon import`} />
+        <MangaBackupSettings key={prepared.id} archiveEntry={prepared.payload} importOnly importLabel={t`Review Mihon import`} onBusyChange={setMergeBusy} />
       </>}
     </div>}
     {error && <p role="alert">{error}</p>}

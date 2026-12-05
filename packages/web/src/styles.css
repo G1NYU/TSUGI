@@ -3548,7 +3548,7 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 :root[data-host='desktop'] :where(img[src^='/design/']:not([src^='/design/providers/'])) {
   filter:blur(var(--tsugi-artwork-blur));
 }
-:root[data-host='desktop'] :where(:is(.tsugi-world-hero,.tsugi-intro-art,.tsugi-hero-artwork,.tsugi-watch-destination-art) > img[src^='/design/'],img.yomi-category-art[src^='/design/']) {
+:root[data-host='desktop'] :where(:is(.tsugi-world-hero,.tsugi-intro-art,.tsugi-hero-artwork:not(.tsugi-spotlight-backdrop[data-ui='series-backdrop']),.tsugi-watch-destination-art) > img[src^='/design/'],img.yomi-category-art[src^='/design/']) {
   scale:1.025;
 }
 :root[data-host='desktop'] .tsugi-settings-backdrop {

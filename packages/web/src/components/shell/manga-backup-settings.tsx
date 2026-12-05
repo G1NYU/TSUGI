@@ -7,11 +7,13 @@ import { applyCategoryRestore,collectLocalCategories,planCategoryRestore,type Ca
 import { reviewRestoreSection,runRestoreSection,type RestoreSectionReview } from '@/lib/backup/restore-session';
 import { restoreSessionFeedback } from './restore-session-feedback';
 
-export function MangaBackupSettings({archiveEntry,importOnly=false,importLabel}:{archiveEntry?:string;importOnly?:boolean;importLabel?:string}={}){
+export function MangaBackupSettings({archiveEntry,importOnly=false,importLabel,onBusyChange}:{archiveEntry?:string;importOnly?:boolean;importLabel?:string;onBusyChange?:(value:boolean)=>void}={}){
   const [preview,setPreview]=React.useState<MangaRestorePlan|null>(null);
   const [reconnect,setReconnect]=React.useState<ReturnType<typeof missingTitleSources>>([]);
   const [categoryPlan,setCategoryPlan]=React.useState<CategoryRestorePlan|null>(null);
   const [busy,setBusy]=React.useState(false);
+  React.useEffect(()=>{onBusyChange?.(busy);},[busy,onBusyChange]);
+  React.useEffect(()=>()=>{onBusyChange?.(false);},[onBusyChange]);
   const [progress,setProgress]=React.useState('');
   const [notice,setNotice]=React.useState('');
   const [error,setError]=React.useState('');

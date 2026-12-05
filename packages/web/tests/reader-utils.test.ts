@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { chapterGroups, neighboringChapter, readerWindow, cleanSynopsis, nextPageIndex, visibleReadingPage, type ReadingChapter } from '../src/app/read/reader-utils';
 import { normalizeReaderPreferences, READER_DEFAULTS } from '../src/app/read/reader-preferences';
 import { readFileSync } from 'node:fs';
+import { mangaBakaTransferRows, exportMalMangaXml } from '../src/app/read/reader-transfer-format';
+import type { MalEntry } from '../src/lib/mal-collection';
 const chapter = (id: number, number: number, scanlator: string): ReadingChapter => ({ id, name: 'Chapter ' + number, chapterNumber: number, scanlator, isRead: false, lastPageRead: 0, pageCount: 10 });
 describe('reader navigation', () => {
   it('groups versions without losing identifiers, sorts numeric chapters, prefers the same translator', () => {
@@ -129,5 +131,31 @@ describe('shared Tsugi desktop identity', () => {
     expect(brand).toContain('<Trans>Tsugi</Trans>');
     expect(brand).not.toContain('<svg');
     expect(icon).toContain('viewBox="0 0 24 24"');
+  });
+});
+
+
+describe('Reader list interoperability',()=>{
+  const entry:MalEntry={malId:146909,title:'SSS-Class Revival Hunter & Friends',status:'active',progress:12,total:120,score:8,format:'Manhwa',volumesRead:2,volumesTotal:0};
+  const local=[{title:'SSS-Class Suicide Hunter',sourceId:'123',identity:'a'.repeat(64)},{title:'Unlinked manhwa',sourceId:'456',identity:'b'.repeat(64)}];
+  it('exports MAL list metadata and every unlinked title without source identifiers or guessed progress',()=>{
+    const rows=mangaBakaTransferRows(local,[entry],[{malId:146909,mangaId:1,sourceId:'123',identity:'a'.repeat(64)}]);
+    expect(rows).toEqual([{title:entry.title,mal_id:146909,status:'Reading',chapters_read:12,volumes_read:2,score_out_of_10:8},{title:'Unlinked manhwa',mal_id:null,status:null,chapters_read:null,volumes_read:null,score_out_of_10:null}]);
+    expect(Object.keys(rows[0])).toEqual(Object.keys(rows[1]));
+    expect(JSON.stringify(rows)).not.toContain('a'.repeat(64));
+  });
+  it('does not deduplicate different source identities by title or trust a stale source assignment',()=>{
+    expect(mangaBakaTransferRows(local,[entry],[{malId:146909,mangaId:1,sourceId:'999',identity:'a'.repeat(64)}])).toHaveLength(3);
+    expect(mangaBakaTransferRows(local,[],[]).map(row=>row.title)).toEqual(local.map(row=>row.title));
+  });
+  it('escapes XML values and exports only validated MAL snapshots',()=>{
+    const xml=exportMalMangaXml([entry]);
+    expect(xml).toContain('Hunter &amp; Friends');
+    expect(xml).toContain('<manga_mangadb_id>146909</manga_mangadb_id>');
+    expect(xml).toContain('<my_read_chapters>12</my_read_chapters>');
+    expect(xml).toContain('<my_status>Reading</my_status>');
+    expect(xml).not.toContain('<!DOCTYPE');
+    expect(()=>exportMalMangaXml([])).toThrow();
+    expect(()=>exportMalMangaXml([{...entry,malId:0}])).toThrow();
   });
 });

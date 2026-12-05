@@ -100,7 +100,7 @@ export function MalMangaLibrary({busy,run,onOpen,openExtensions,importOnly=false
       onImport={async entries=>{update(mergeMalEntries(collection.entries,entries,'manga'),collection.links);}}
       onReviewedImport={async(review,replacementIds)=>{update(applyMalReimport(collection.entries,review,replacementIds,'manga'),collection.links);setReview(null);setResults(null);}}
       onRemove={async id=>{update(collection.entries.filter(row=>row.malId!==id),collection.links.filter(row=>row.malId!==id));if(selected===id){setSelected(null);setReview(null);setResults(null);}}}/>
-    {importOnly&&<p><Trans id="MAL manga onboarding note">Choose reading sources in Reader after setup. Imported titles do not require a running reading engine.</Trans></p>}
+    {importOnly&&<p><Trans id="MAL manga onboarding note">Choose reading sources from the MyAnimeList shelf in Reader. Imported titles do not require a running reading engine.</Trans></p>}
     {!importOnly&&entry&&<section ref={selectionRef} tabIndex={-1} aria-labelledby="mal-source-title" className="space-y-3" data-ui="mal-manga-source">
       <div className="flex flex-wrap gap-2 items-center justify-between"><h3 id="mal-source-title" className="font-semibold break-words"><Trans id="Choose a reading source">Choose a reading source</Trans> · {entry.title}</h3><button className="tsugi-read-action" disabled={busy} onClick={()=>setSelected(null)}><Trans id="Close">Close</Trans></button></div>
       <p><Trans id="MAL chapter counts are kept separately. Choosing a source does not mark chapters read or change your MAL account.">MAL chapter counts are kept separately. Choosing a source does not mark chapters read or change your MAL account.</Trans></p>

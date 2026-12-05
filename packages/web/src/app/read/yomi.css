@@ -679,8 +679,6 @@
   width:100%;
   height:100%;
   filter:brightness(.75);
-  transform:none;
-  scale:none;
 }
 
 /* Subtle state indicator, not a decorative section separator. */
@@ -739,7 +737,49 @@
 
 /* Series identity, not a rotating illustration. A portrait jacket becomes a
  * subdued cover-derived backdrop; genuine wide artwork stays sharp. */
-.yomi-series-backdrop > .yomi-series-matched-art[data-artwork-kind='cover'] { object-position:center 38%; filter:blur(8px); transform:scale(1.04); }
+.yomi-series-backdrop > .yomi-series-matched-art[data-artwork-kind='cover'] { object-position:center 38%; }
+.yomi-series-backdrop:not(.tsugi-spotlight-backdrop) > .yomi-series-matched-art[data-artwork-kind='cover'] { filter:blur(8px); transform:scale(1.04); }
 .yomi-series-backdrop > .yomi-series-matched-art[data-artwork-kind='banner'] { object-position:center 42%; }
 :root[data-host='desktop'] .yomi-workspace .yomi-series-hero:has(> [data-ui='series-artwork-controls']) { padding-block-end:58px; }
 .yomi-series-hero > [data-ui='series-artwork-controls'] a { color:inherit; text-decoration:underline; text-underline-offset:2px; }
+
+/* Reader transfer entry points: quiet rows, readable descriptions, real
+ * platform marks. The portal menu is not a child of the Reader workspace. */
+.yomi-transfer-menu.UI-DropdownMenu__root {
+  width:340px; max-width:calc(100vw - 24px); max-height:var(--radix-dropdown-menu-content-available-height);
+  min-width:0; overflow:auto; padding:8px; border-radius:12px;
+  background:var(--tsugi-panel); color:var(--tsugi-ink); border-color:var(--tsugi-line);
+}
+.yomi-transfer-menu .UI-DropdownMenu__label { color:var(--tsugi-muted); font:500 12px/1.5 var(--tsugi-font); padding:8px 12px; }
+.yomi-transfer-menu .UI-DropdownMenu__item { display:flex; gap:12px; min-height:52px; padding:8px 12px; border-radius:6px; color:var(--tsugi-ink); }
+.yomi-transfer-menu .UI-DropdownMenu__item[data-highlighted] { background:var(--tsugi-row-hover,var(--tsugi-surface)); }
+.yomi-transfer-mark { display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; flex:none; }
+.yomi-transfer-mark img { width:100%; height:100%; object-fit:contain; filter:none; }
+.yomi-transfer-mark > svg { width:20px; height:20px; }
+.yomi-transfer-mark [data-provider-mark] { width:28px; height:28px; }
+.yomi-transfer-copy { display:grid; gap:4px; min-width:0; flex:1; text-align:start; overflow-wrap:anywhere; }
+.yomi-transfer-copy strong { font:600 14px/1.45 var(--tsugi-font); }
+.yomi-transfer-copy small { color:var(--tsugi-muted); font:400 12px/1.5 var(--tsugi-font); }
+.yomi-transfer-settings { display:grid; gap:20px; min-width:0; max-width:880px; padding-block:8px 24px; }
+.yomi-transfer-settings > header h2 { font:600 24px/1.3 var(--tsugi-font); margin:0 0 8px; }
+.yomi-transfer-settings p { color:var(--tsugi-muted); font-size:14px; line-height:1.65; overflow-wrap:anywhere; }
+.yomi-transfer-settings a { color:var(--tsugi-accent); text-decoration:underline; text-underline-offset:3px; }
+.yomi-transfer-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 16px; }
+.yomi-transfer-option { display:flex; align-items:center; gap:12px; min-height:64px; min-width:0; padding:12px 8px; text-align:start; background:transparent; color:var(--tsugi-ink); border:0; border-radius:8px; }
+.yomi-transfer-option:hover:not(:disabled),.yomi-transfer-option[aria-pressed='true'] { background:var(--tsugi-row-hover,var(--tsugi-surface)); }
+.yomi-transfer-option[aria-pressed='true'] .yomi-transfer-copy strong { color:var(--tsugi-accent); }
+.yomi-transfer-chevron { width:16px; height:16px; flex:none; color:var(--tsugi-muted); }
+.yomi-transfer-option:focus-visible { outline:2px solid var(--tsugi-accent); outline-offset:-2px; }
+.yomi-transfer-option:disabled { opacity:.55; cursor:default; }
+.yomi-transfer-panel { min-width:0; display:grid; gap:12px; padding:24px 0 8px; border-top:1px solid var(--tsugi-line); }
+.yomi-transfer-panel-heading { display:flex; gap:12px; align-items:center; }
+.yomi-transfer-panel-heading h3 { font:600 18px/1.4 var(--tsugi-font); }
+.yomi-transfer-panel .tsugi-app-general { padding:8px 0 16px; border:0; gap:12px; min-width:0; }
+.yomi-transfer-panel .tsugi-app-general p { font-size:14px; line-height:1.65; }
+.yomi-transfer-panel .tsugi-app-general > .tsugi-read-action,.yomi-transfer-list-actions > .tsugi-read-action,.yomi-transfer-panel > .tsugi-read-action { justify-self:start; }
+.yomi-transfer-panel .tsugi-app-general label { min-width:0; }
+.yomi-transfer-panel input[type='file'] { max-width:100%; }
+.yomi-transfer-list-actions { display:grid; gap:16px; min-width:0; }
+.yomi-transfer-settings .yomi-transfer-credits { font-size:12px; }
+.yomi-workspace .tsugi-read-subnav > button:has([data-provider-mark='mal']) { display:inline-flex; align-items:center; gap:6px; }
+@media(max-width:820px) { .yomi-transfer-options { grid-template-columns:minmax(0,1fr); } }
