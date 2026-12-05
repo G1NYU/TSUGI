@@ -54,6 +54,16 @@ export function saveStartupArea(value: StartupArea): void {
   if (isStartupArea(value)) storage.set(STARTUP_KEY,value);
 }
 
+// A navigation preference only: Watch still verifies its native profile on entry.
+const READER_FIRST_KEY = 'tsugi-reader-first-v1';
+export function readReaderFirst(): boolean {
+  return storage.get<unknown>(READER_FIRST_KEY) === true;
+}
+export function saveReaderFirst(): void {
+  storage.set(READER_FIRST_KEY,true);
+  saveStartupArea('read');
+}
+
 export type StreamingDestination = 'server' | 'home' | 'anime';
 const STREAMING_KEY = 'tsugi-streaming-destination-v1';
 const WATCH_PROFILE_KEY = 'tsugi-remembered-watch-profile-v1';

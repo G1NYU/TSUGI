@@ -100,7 +100,7 @@ jobs:
           $reviewedBranding = @{
             'packages/desktop/THIRD-PARTY.md' = 'c45cd17a7d9a3e1c0a0e3311035b61b16b8248f7'
             'packages/web/public/design/providers/tvmaze.webp' = 'e70e89761545f4b57d23957a154d24f4699d8df4'
-            'packages/web/public/design/stories/kingdom-building.webp' = '98a5d92c916064b51de458993e2280cae323760f'
+            'packages/web/public/design/stories/kingdom-building.webp' = '01b144020bc57c99ef06678a17a4a2db08f8e5e8'
           }
           foreach ($path in $reviewedBranding.Keys) {
             $blob = (git rev-parse "HEAD:$path")

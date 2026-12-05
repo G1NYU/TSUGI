@@ -53,12 +53,12 @@ import { WindowControls } from './components/shell/window-controls';
 import { InputSetup } from './components/shell/input-setup';
 import { CrashReportDialog } from './components/shell/crash-report';
 import { SplashEnd } from './lib/splash';
-import { DesktopAreaContext, initialDesktopArea, moviesEntryArea, readStartupArea, allowsMusicPlayback, readStreamingDestination, saveStreamingDestination, readRememberedWatchProfile, saveRememberedWatchProfile, rememberedHub, validWatchProfile, type StreamingDestination, type DesktopArea, type WatchEntryPane } from './lib/desktop-area';
+import { DesktopAreaContext, initialDesktopArea, moviesEntryArea, readStartupArea, readReaderFirst, saveReaderFirst, allowsMusicPlayback, readStreamingDestination, saveStreamingDestination, readRememberedWatchProfile, saveRememberedWatchProfile, rememberedHub, validWatchProfile, type StreamingDestination, type DesktopArea, type WatchEntryPane } from './lib/desktop-area';
 import type { ResumeRow, ResumeTarget } from './lib/up-next';
 import { DesktopLandingPage } from './app/desktop-landing/page';
 import { DirectWatchPage } from './app/watch/page';
 import { WatchSetupGate } from './components/shell/watch-setup-gate';
-import { hasCompletedIntroduction } from './app/desktop-landing/first-boot-appearance';
+import { completeIntroduction, hasCompletedIntroduction } from './app/desktop-landing/first-boot-appearance';
 import { MusicPage } from './app/music/page';
 import { VaultPage } from './app/vault/page';
 import { ReadPage, ReadSetupPage } from './app/read/page';
@@ -150,13 +150,18 @@ function Served() {
 
 /** Picks a server first; changing server comes back here without a reload. */
 function Standalone(){
-  const requiresSetup=currentHost().name==='desktop'&&appBridge()?.stremioAddons===true;
-  const [ready,setReady]=React.useState(!requiresSetup);
+  const desktop=currentHost().name==='desktop';
+  const canRead=desktop&&appBridge()?.platform==='windows';
+  const requiresSetup=desktop&&appBridge()?.stremioAddons===true;
+  const [ready,setReady]=React.useState(()=>!requiresSetup||(canRead&&readReaderFirst()));
+  const [readerEntry,setReaderEntry]=React.useState(false);
   if(requiresSetup&&!ready)return <ServerInfoProvider value={NO_SERVER_INFO}>
     <PageBackground router={webRouter} serverActive={false}/>
-    <GlobalAppearance/><WatchSetupGate onReady={()=>setReady(true)}/><SplashEnd/>
+    <GlobalAppearance/><WatchSetupGate onReady={()=>setReady(true)} onReaderEntry={canRead?()=>{
+      saveReaderFirst();completeIntroduction();setReaderEntry(true);setReady(true);
+    }:undefined}/><SplashEnd/>
   </ServerInfoProvider>;
-  return <StandaloneContent/>;
+  return <StandaloneContent initialArea={readerEntry?'read':undefined}/>;
 }
 /** Exiting motion trees remain mounted until their fade completes. Do not
  * let a retained workspace start or retain page-owned native previews. */
@@ -165,7 +170,7 @@ function WorkspacePresence({ children }: { children: React.ReactNode }) {
   return <PageShown.Provider value={present}>{children}</PageShown.Provider>;
 }
 
-function StandaloneContent() {
+function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
   const queryClient = useQueryClient();
   const [base, setBase] = React.useState(currentServer);
   const desktop = currentHost().name === 'desktop';
@@ -175,8 +180,8 @@ function StandaloneContent() {
   const [readerReady, setReaderReady] = React.useState(supportsReading);
   const [streamingDestination,setStreamingDestination]=React.useState<StreamingDestination|undefined>(()=>desktop?readStreamingDestination():undefined);
   const [area, setArea] = React.useState<DesktopArea>(() =>
-    desktop&&appBridge()?.stremioAddons&&!hasCompletedIntroduction()?'welcome':
-      initialDesktopArea(desktop, !!currentServer(), reading || books, desktop ? readStartupArea() : 'auto',streamingDestination,desktop&&!!appBridge()?.stremioAddons)
+    initialArea??(desktop&&appBridge()?.stremioAddons&&!hasCompletedIntroduction()&&!(books&&readReaderFirst())?'welcome':
+      initialDesktopArea(desktop, !!currentServer(), reading || books, desktop ? readStartupArea() : 'auto',streamingDestination,desktop&&!!appBridge()?.stremioAddons))
   );
   const [resumeTarget, setResumeTarget] = React.useState<ResumeTarget | null>(null);
   const [vaultComicTarget, setVaultComicTarget] = React.useState<{jobId:string} | null>(null);

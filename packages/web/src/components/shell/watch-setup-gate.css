@@ -44,6 +44,13 @@
 .tsugi-required-provider{display:flex;align-items:center;gap:15px;font-size:clamp(18px,1.65vw,25px);font-weight:650}
 .tsugi-required-provider svg{width:30px;height:30px;flex:none}
 .tsugi-required-provider .tsugi-setup-provider-mark{width:64px;height:28px}
+.tsugi-required-provider[data-reader-choice]{flex-wrap:wrap;gap:12px}
+.tsugi-required-provider .tsugi-setup-purpose-field{display:grid;gap:4px;margin-inline-start:auto;min-width:0;max-width:100%;font-size:12px;font-weight:500;color:#e3dfe9;line-height:1.35}
+.tsugi-required-provider .tsugi-setup-purpose{min-width:0;max-width:100%;min-height:44px;font-size:14px;font-weight:500;color:#f4f1f6;background:#1b2339;border:1px solid #ffffff38;border-radius:8px;padding:8px 12px}
+.tsugi-required-provider .tsugi-setup-purpose:focus-visible{outline:2px solid #f5e8ff;outline-offset:3px}
+.tsugi-required-panel .tsugi-reader-entry{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;white-space:normal}
+.tsugi-required-panel .tsugi-reader-entry svg{width:18px;height:18px;flex:none}
+@media(max-width:560px){.tsugi-required-provider .tsugi-setup-purpose-field{margin-inline-start:0;width:100%}.tsugi-required-provider .tsugi-setup-purpose{width:100%}}
 .tsugi-required-panel h2{font-size:clamp(30px,3.1vw,52px);font-weight:750;line-height:1.05;letter-spacing:-.045em;overflow-wrap:anywhere}
 .tsugi-required-panel h2 em{color:var(--setup-highlight);font-style:normal}
 .tsugi-required-panel p,.tsugi-watch-key-form p{color:var(--tsugi-muted)}

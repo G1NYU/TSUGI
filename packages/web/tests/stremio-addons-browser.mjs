@@ -2868,7 +2868,101 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-addon-manager-close.png'),animations:'disabled'});
     console.log('Stremio/Nuvio account import, profile isolation, single-action import, manifest diagnostics and large source/catalogue limits passed');
   }finally{await page.close();}
-  // Do not trust an existing introduction flag or preferred startup area.
+  // A fresh Reader-first user never needs a movie credential.
+  const readerFirst=await browser.newPage({viewport:{width:1440,height:900}});
+  try{
+    await readerFirst.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+    await readerFirst.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')(false);window.__stremioFixture.profiles[0].watchSetup={tmdbConnected:false,accountProvider:null};'});
+    await readerFirst.goto(origin);
+    const gate=readerFirst.locator('[data-ui="watch-required-setup"]');
+    const purpose=gate.getByRole('combobox',{name:'Use Tsugi for',exact:true});
+    await purpose.waitFor();
+    await purpose.focus();
+    assert.ok(await purpose.evaluate(node=>document.activeElement===node),'keyboard reaches the startup choice');
+    await purpose.selectOption('read');
+    await gate.getByRole('heading',{name:'Manga & Books',exact:true}).waitFor();
+    assert.equal(await gate.getAttribute('data-setup-stage'),'reader');
+    assert.equal(await gate.getByLabel('TMDB v3 API key',{exact:true}).count(),0);
+    assert.equal(await gate.locator('[data-ui="watch-required-account"]').count(),0);
+    await readerFirst.setViewportSize({width:390,height:844});
+    assert.ok(await gate.getByRole('button',{name:'Enter Manga & Books',exact:true}).isEnabled());
+    const compact=await gate.evaluate(node=>{
+      const panel=node.querySelector('.tsugi-required-panel'),select=node.querySelector('.tsugi-setup-purpose'),button=node.querySelector('[data-ui="reader-first-entry"]');
+      const p=panel.getBoundingClientRect(),s=select.getBoundingClientRect(),b=button.getBoundingClientRect();
+      return {contained:node.scrollWidth<=node.clientWidth+1&&panel.scrollWidth<=panel.clientWidth+1&&s.left>=p.left&&s.right<=p.right+1&&b.left>=p.left&&b.right<=p.right+1,selectHeight:s.height,buttonHeight:b.height};
+    });
+    assert.ok(compact.contained&&compact.selectHeight>=44&&compact.buttonHeight>=44,'compact Reader setup keeps the controls visible and usable: '+JSON.stringify(compact));
+    if(screenshotDir)await readerFirst.screenshot({path:join(screenshotDir,'reader-first-setup-390.png'),animations:'disabled'});
+    await readerFirst.setViewportSize({width:1440,height:900});
+    await purpose.selectOption('watch');
+    await gate.getByLabel('TMDB v3 API key',{exact:true}).waitFor();
+    await purpose.selectOption('read');
+    await gate.getByRole('button',{name:'Enter Manga & Books',exact:true}).click();
+    const read=readerFirst.locator('[data-page="read"]');
+    await read.waitFor({state:'visible'});
+    assert.deepEqual(await readerFirst.evaluate(()=>({
+      reader:JSON.parse(localStorage.getItem('tsugi-reader-first-v1')),
+      startup:JSON.parse(localStorage.getItem('tsugi-startup-area-v1')),
+      introduction:JSON.parse(localStorage.getItem('tsugi-onboarding-complete-v1')),
+      authenticated:window.__stremioFixture.calls.some(a=>['tmdb-connect','import-connect'].includes(a.action?.kind)),
+    })),{reader:true,startup:'read',introduction:true,authenticated:false});
+    await read.getByRole('button',{name:'Books',exact:true}).click();
+    await readerFirst.locator('[data-page="books"]').waitFor({state:'visible'});
+    await readerFirst.reload();
+    await read.waitFor({state:'visible'});
+    assert.equal(await gate.count(),0,'Reader-first preference survives restarting the app');
+    assert.equal(await readerFirst.evaluate(()=>window.__stremioFixture.calls.some(a=>a.action?.kind==='watch-setup-status')),false);
+    await readerFirst.setViewportSize({width:1440,height:900});
+    await readerFirst.evaluate(()=>localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('welcome')));
+    await readerFirst.reload();
+    await readerFirst.locator('[data-page="desktop-landing"]').waitFor({state:'visible'});
+    assert.equal(await gate.count(),0,'changing the startup workspace does not reinstate the global Watch gate');
+    await readerFirst.getByRole('button',{name:'Movies & TV',exact:true}).first().click();
+    const watch=readerFirst.locator('[data-page="direct-watch"]');
+    await watch.locator('[data-ui="watch-profile-picker"] [data-profile-id="1"]').click();
+    await watch.locator('[data-ui="watch-required-setup"]').getByLabel('TMDB v3 API key',{exact:true}).waitFor();
+    assert.equal(await watch.getByRole('combobox',{name:'Use Tsugi for',exact:true}).count(),0,'the Reader choice never bypasses the per-profile Watch gate');
+    assert.deepEqual(await readerFirst.evaluate(()=>window.__stremioFixture.profiles[0].watchSetup),{tmdbConnected:false,accountProvider:null});
+    const watchGate=watch.locator('[data-ui="watch-required-setup"]');
+    await watchGate.getByLabel('TMDB v3 API key',{exact:true}).fill('00000000000000000000000000000000');
+    await watchGate.getByRole('button',{name:'Validate and save key',exact:true}).click();
+    await watchGate.getByRole('combobox',{name:'Import provider',exact:true}).selectOption('aiostreams');
+    await watchGate.getByLabel('Configured manifest URL',{exact:true}).fill('https://example.invalid/private-fixture/manifest.json?token=fixture');
+    await watchGate.getByRole('checkbox',{name:'I trust this addon host and want Tsugi to contact it.',exact:true}).check();
+    await watchGate.getByRole('button',{name:'Review addon',exact:true}).click();
+    await watchGate.getByRole('button',{name:'Install into profile',exact:true}).click();
+    const hubs=watch.locator('[data-ui="watch-hub-picker"]');
+    await hubs.waitFor();
+    assert.equal(await watchGate.count(),0,'later Watch setup completes normally');
+    assert.equal(await readerFirst.evaluate(()=>window.__stremioFixture.profiles[0].sources.length),1);
+    await hubs.locator('[data-watch-destination="standalone"]').click();
+    await hubs.getByRole('button',{name:'Continue',exact:true}).click();
+    const workspace=watch.locator('[data-ui="stremio-addon-settings"]');
+    await workspace.locator('.tsugi-watch-home-topbar .tsugi-watch-heading-copy h3').waitFor();
+    assert.equal(await workspace.getAttribute('data-watch-pane'),'home');
+    await watch.locator('[data-ui="watch-hub-navigation"]').getByRole('button',{name:'Anime Hub',exact:true}).click();
+    await watch.locator('[data-ui="stremio-addon-settings"][data-watch-pane="anime"]').waitFor();
+    await watch.getByRole('navigation',{name:'Media sections'}).getByRole('button',{name:'Read',exact:true}).click();
+    await read.waitFor({state:'visible'});
+    assert.equal(await readerFirst.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-reader-first-v1'))),true);
+    assert.equal(await readerFirst.evaluate(()=>JSON.stringify(localStorage).includes('private-fixture')),false);
+    console.log('PASS: Reader-first entry, restart, later native Watch setup, Movies & TV, Anime Hub and return to Reader.');
+  }finally{await readerFirst.close();}
+  const readerUnprepared=await browser.newPage({viewport:{width:390,height:844}});
+  try{
+    await readerUnprepared.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+    await readerUnprepared.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')(false);window.__stremioFixture.profiles[0].watchSetup={tmdbConnected:false,accountProvider:null};'});
+    await readerUnprepared.goto(origin+'/?readerSetup');
+    const gate=readerUnprepared.locator('[data-ui="watch-required-setup"]');
+    await gate.getByRole('combobox',{name:'Use Tsugi for',exact:true}).selectOption('read');
+    await gate.getByRole('button',{name:'Enter Manga & Books',exact:true}).click();
+    const setup=readerUnprepared.locator('[data-page="read-setup"]');
+    await setup.getByRole('button',{name:'Open local books',exact:true}).click();
+    await readerUnprepared.locator('[data-page="books"]').waitFor({state:'visible'});
+    assert.equal(await readerUnprepared.evaluate(()=>window.__stremioFixture.calls.some(a=>['tmdb-connect','import-connect'].includes(a.action?.kind))),false);
+  }finally{await readerUnprepared.close();}
+  // Watch-first users still need native verification; an introduction flag or
+  // preferred startup area alone does not establish credentials.
   const requiredSetup=await browser.newPage({viewport:{width:1440,height:900}});
   try{
     await requiredSetup.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());

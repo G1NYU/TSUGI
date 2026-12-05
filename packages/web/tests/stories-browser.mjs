@@ -107,10 +107,11 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     const kingdomArt=await kingdom.evaluate(async button=>{
       const background=getComputedStyle(button).backgroundImage;
       const image=new Image();image.src='/design/stories/kingdom-building.webp';await image.decode();
-      return {background,width:image.naturalWidth,height:image.naturalHeight};
+      return {background,position:getComputedStyle(button).backgroundPosition,width:image.naturalWidth,height:image.naturalHeight};
     });
     assert.ok(kingdomArt.background.includes('/design/stories/kingdom-building.webp'));
-    assert.deepEqual([kingdomArt.width,kingdomArt.height],[600,200],'new illustrated kingdom asset is bundled and decodes');
+    assert.deepEqual([kingdomArt.width,kingdomArt.height],[2172,724],'full-resolution kingdom illustration is bundled and decodes');
+    assert.equal(kingdomArt.position,'64% 0%','kingdom crop retains the castle at wide and compact card sizes');
     await assertContained();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-overview-empty.png'),animations:'disabled'});
     await refresh();await page.waitForFunction(()=>window.__storyFixture.searches.length===1);
