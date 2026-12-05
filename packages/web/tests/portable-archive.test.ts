@@ -34,6 +34,12 @@ describe('portable archive',()=>{
     expect(archiveEntryCounts(archive.entries[1])).toEqual({items:1,secondary:1,metadataOnly:1});
     expect(archiveEntryCounts(archive.entries[3])).toEqual({items:2,secondary:0,sourceCount:1});
   });
+  it('round-trips an AniList-only snapshot in the existing imported-collection archive section',()=>{
+    const anilistEntries=[{anilistId:123,malId:null,title:'Example',format:'MANGA' as const,status:'REPEATING' as const,progress:7,total:20,volumesRead:1,volumesTotal:3,score:87,repeat:2,lists:['Favorites']}];
+    const archive=createPortableArchive({preferences,music,books,mal:{version:2,entries:[],links:[],anilistEntries,anilistLinks:[]}},date);
+    expect(parsePortableArchive(JSON.stringify(archive))).toEqual(archive);
+    expect(archiveEntryCounts(archive.entries.find(entry=>entry.kind==='mal')!)).toEqual({items:1});
+  });
   it('supports an explicitly omitted Reader section',()=>{
     const archive=createPortableArchive({preferences,music,books},date);
     expect(archive.entries.map(entry=>entry.kind)).toEqual(['preferences','music','books']);

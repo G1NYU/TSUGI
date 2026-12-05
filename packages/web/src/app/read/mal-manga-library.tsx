@@ -6,27 +6,27 @@ import { MalCollectionPanel } from '@/components/shell/mal-collection-panel';
 import { applyMalReimport, mergeMalEntries, type MalEntry } from '@/lib/mal-collection';
 import { isReaderIdentity } from './reader-preferences';
 
-import { load, safeLoad, persist, sourceId, positive, type Link } from '@/lib/backup/mal-manga';
+import { load, safeLoad, persist, sourceId, positive, sameBinding, type Link, type SourceBinding } from '@/lib/backup/mal-manga';
 
 type Source = { id:string; name:string; displayName?:string; lang:string };
 type Manga = { id:number|string; sourceId?:string; readerIdentity?:string; title:string; author?:string|null; inLibrary:boolean };
 type Details = { manga:Manga; chapters:{id:number}[] };
-type Props = { busy:boolean; run(work:()=>Promise<void>):Promise<void>; hideEntries?:boolean } & ({importOnly:true;onOpen?:never;openExtensions?:never;entryId?:never}|{importOnly?:false;onOpen(manga:Manga):Promise<void>;openExtensions():void;entryId?:number});
+type Props = { busy:boolean; run(work:()=>Promise<void>):Promise<void>; hideEntries?:boolean; aliases?:string[] } & ({importOnly:true;onOpen?:never;openExtensions?:never;entryId?:never;provider?:never}|{importOnly?:false;onOpen(manga:Manga):Promise<void>;openExtensions():void;entryId?:number;provider?:'mal'|'anilist'});
 
-function identify(manga:Manga,malId:number,selectedSource:string):Link{
+function identify(manga:Manga,selectedSource:string):SourceBinding{
   const mangaId=Number(manga.id);
   if(!positive(mangaId)||manga.sourceId!==selectedSource||!sourceId(selectedSource)||!isReaderIdentity(manga.readerIdentity))
     throw Error('mal-source-identity');
-  return {malId,mangaId,sourceId:selectedSource,identity:manga.readerIdentity};
+  return {mangaId,sourceId:selectedSource,identity:manga.readerIdentity};
 }
-function same(a:Link,b:Link){return a.malId===b.malId&&a.mangaId===b.mangaId&&a.sourceId===b.sourceId&&a.identity===b.identity;}
 
-export function MalMangaLibrary({busy,run,onOpen,openExtensions,importOnly=false,hideEntries=false,entryId}:Props){
+
+export function MalMangaLibrary({busy,run,onOpen,openExtensions,importOnly=false,hideEntries=false,entryId,provider='mal',aliases=[]}:Props){
   const [collection,setCollection]=React.useState(safeLoad);
   const [selected,setSelected]=React.useState<number|null>(entryId??null);
   const [sources,setSources]=React.useState<Source[]|null>(null);
   const [source,setSource]=React.useState('');
-  const [query,setQuery]=React.useState(()=>collection?.entries.find(row=>row.malId===entryId)?.title.slice(0,200)??'');
+  const [query,setQuery]=React.useState(()=>(provider==='anilist'?collection?.anilistEntries.find(row=>row.anilistId===entryId):collection?.entries.find(row=>row.malId===entryId))?.title.slice(0,200)??'');
   const [results,setResults]=React.useState<{mangas:Manga[];hasNextPage:boolean;page:number}|null>(null);
   const [review,setReview]=React.useState<Details|null>(null);
   const [allMatches,setAllMatches]=React.useState<{source:Source;mangas:Manga[]}[]|null>(null);
@@ -35,9 +35,10 @@ export function MalMangaLibrary({busy,run,onOpen,openExtensions,importOnly=false
   const [unavailable,setUnavailable]=React.useState(0);
   const stopSearch=React.useRef(false);
   const selectionRef=React.useRef<HTMLElement>(null);
-  const entry=collection?.entries.find(row=>row.malId===selected);
+  const entry=provider==='anilist'?collection?.anilistEntries.find(row=>row.anilistId===selected):collection?.entries.find(row=>row.malId===selected);
   const selectedSource=sources?.find(row=>row.id===source);
-  const link=collection?.links.find(row=>row.malId===selected);
+  const alternateTitles=[...new Set(aliases.filter(name=>name.trim()&&name.length<=200&&name.toLowerCase()!==query.trim().toLowerCase()))].slice(0,6);
+  const link=provider==='anilist'?collection?.anilistLinks.find(row=>row.anilistId===selected):collection?.links.find(row=>row.malId===selected);
   React.useEffect(()=>{if(selected!==null&&entryId===undefined){selectionRef.current?.focus({preventScroll:true});selectionRef.current?.scrollIntoView({block:'nearest'});}},[selected,entryId]);
   const openedInventory=React.useRef(false);
   React.useEffect(()=>{if(entryId!==undefined&&!busy&&!openedInventory.current){openedInventory.current=true;void run(inventory);}},[entryId,busy]);
@@ -87,7 +88,7 @@ export function MalMangaLibrary({busy,run,onOpen,openExtensions,importOnly=false
     const id=Number(manga.id);
     if(!positive(id))throw Error(t({ id:'Invalid manga identifier.',message: 'Invalid manga identifier.'}));
     const data=await readRequest<Details>({kind:'manga',id});
-    const identity=identify(data.manga,entry.malId,selectedId);
+    const identity=identify(data.manga,selectedId);
     if(identity.mangaId!==id||!Array.isArray(data.chapters)||!data.chapters.length)
       throw Error(t({ id:'MAL no confirmed chapters',message: 'This match has no confirmed chapters. Choose a different result.'}));
     setReview(data);
@@ -95,22 +96,23 @@ export function MalMangaLibrary({busy,run,onOpen,openExtensions,importOnly=false
   async function openSaved(){
     if(!link||!entry)return;
     const data=await readRequest<Details>({kind:'cached-manga',id:link.mangaId});
-    if(!data.manga.inLibrary||!same(identify(data.manga,entry.malId,link.sourceId),link))
+    if(!data.manga.inLibrary||!sameBinding(identify(data.manga,link.sourceId),link))
       throw Error(t({ id:'MAL source match unavailable',message: 'The saved source is no longer available. Choose a source again.'}));
     await onOpen?.(data.manga);
   }
   async function apply(){
-    if(!entry||!review||!collection)return;
-    const match=identify(review.manga,entry.malId,source);
-    if(collection.links.some(row=>row.malId!==match.malId&&row.identity===match.identity))
+    if(!entry||!review||!collection||selected===null)return;
+    const match=identify(review.manga,source);
+    const duplicate=provider==='anilist'?collection.anilistLinks.some(row=>row.anilistId!==selected&&row.identity===match.identity)||collection.links.some(row=>row.identity===match.identity&&(row.malId!==entry.malId||!sameBinding(row,match))):collection.links.some(row=>row.malId!==selected&&row.identity===match.identity)||collection.anilistLinks.some(row=>row.identity===match.identity&&(collection.anilistEntries.find(ani=>ani.anilistId===row.anilistId)?.malId!==selected||!sameBinding(row,match)));
+    if(duplicate)
       throw Error(t({ id:'MAL duplicate source match',message: 'This source title is already assigned to a different imported manga.'}));
-    if(link&&!same(link,match)){
+    if(link&&!sameBinding(link,match)){
       const prior=await readRequest<Details>({kind:'cached-manga',id:link.mangaId}).catch(()=>null);
       if(prior?.manga.inLibrary&&prior.manga.readerIdentity===link.identity&&prior.manga.sourceId===link.sourceId)
         throw Error(t({id:'Migrate the existing reading source before replacing this match.',message:'Migrate the existing reading source before replacing this match.'}));
     }
     const fresh=await readRequest<Details>({kind:'cached-manga',id:match.mangaId});
-    if(!same(identify(fresh.manga,entry.malId,source),match)||fresh.manga.title!==review.manga.title||
+    if(!sameBinding(identify(fresh.manga,source),match)||fresh.manga.title!==review.manga.title||
         !Array.isArray(fresh.chapters)||!fresh.chapters.length)throw Error(t({ id:'MAL stale source match',message: 'The source match changed. Review it again.'}));
     if(load().raw!==collection.raw)throw Error(t({ id:'MAL collection changed',message: 'The imported collection changed. Reload it before retrying.'}));
     if(!fresh.manga.inLibrary){
@@ -118,10 +120,13 @@ export function MalMangaLibrary({busy,run,onOpen,openExtensions,importOnly=false
       if(!saved.manga.inLibrary)throw Error(t({ id:'Library addition not confirmed.',message: 'Library addition not confirmed.'}));
     }
     const verified=await readRequest<Details>({kind:'cached-manga',id:match.mangaId});
-    if(!verified.manga.inLibrary||!same(identify(verified.manga,entry.malId,source),match))
+    if(!verified.manga.inLibrary||!sameBinding(identify(verified.manga,source),match))
       throw Error(t({ id:'MAL source verification failed',message: 'The Reader could not verify the saved source. Review it again.'}));
-    try{update(collection.entries,[...collection.links.filter(row=>row.malId!==entry.malId),match]);}
-    catch{throw Error(t({ id:'MAL source saved assignment unconfirmed',message: 'The title was saved in Reader, but the MAL assignment could not be confirmed. Reload the collection and review it again.'}));}
+    try{
+      if(provider==='anilist')setCollection(persist(collection,collection.entries,collection.links,{anilistEntries:collection.anilistEntries,anilistLinks:[...collection.anilistLinks.filter(row=>row.anilistId!==selected),{...match,anilistId:selected}]}));
+      else update(collection.entries,[...collection.links.filter(row=>row.malId!==selected),{...match,malId:selected}]);
+    }
+    catch{throw Error(t({ id:'MAL source saved assignment unconfirmed',message: 'The title was saved in Reader, but the source assignment could not be confirmed. Reload the collection and review it again.'}));}
     await onOpen?.(verified.manga);
   }
   if(!collection)return <section className="space-y-3"><p role="alert"><Trans id="MAL collection read failed">The imported manga collection could not be read. It has not been reset.</Trans></p><button className="tsugi-read-action" disabled={busy} onClick={()=>setCollection(safeLoad())}><Trans id="Reload imported collection">Reload imported collection</Trans></button></section>;
@@ -134,7 +139,7 @@ export function MalMangaLibrary({busy,run,onOpen,openExtensions,importOnly=false
     {importOnly&&<p><Trans id="MAL manga library membership">Imported titles appear in your manga library immediately. Choose a reading source only when you open a title.</Trans></p>}
     {!importOnly&&entry&&<section ref={selectionRef} tabIndex={-1} aria-labelledby="mal-source-title" className="space-y-3" data-ui="mal-manga-source">
       <div className="flex flex-wrap gap-2 items-center justify-between"><h3 id="mal-source-title" className="font-semibold break-words"><Trans id="Choose a reading source">Choose a reading source</Trans> · {entry.title}</h3>{entryId===undefined&&<button className="tsugi-read-action" disabled={busy} onClick={()=>setSelected(null)}><Trans id="Close">Close</Trans></button>}</div>
-      <p><Trans id="MAL chapter counts are kept separately. Choosing a source does not mark chapters read or change your MAL account.">MAL chapter counts are kept separately. Choosing a source does not mark chapters read or change your MAL account.</Trans></p>
+      <p><Trans id="Imported chapter counts stay separate">Imported progress is kept separately. Choosing a source does not mark chapters read or change your tracker account.</Trans></p>
       {link&&<button className="tsugi-read-action" disabled={busy} onClick={()=>void run(openSaved)}><Trans id="Open saved source">Open saved source</Trans></button>}
       <div className="flex flex-wrap gap-2">
         <button className="tsugi-read-action" disabled={busy} onClick={()=>void run(inventory)}><Trans id="Reload installed sources">Reload installed sources</Trans></button>
@@ -149,6 +154,7 @@ export function MalMangaLibrary({busy,run,onOpen,openExtensions,importOnly=false
         <button className="tsugi-read-action" disabled={busy||!source||!query.trim()}><Trans id="Search source">Search source</Trans></button>
         <button type="button" className="tsugi-read-action tsugi-series-primary" disabled={busy||!query.trim()} onClick={()=>void run(searchInstalled)}><Trans id="Find available reading sources">Find available sources</Trans></button>
       </form>}
+      {!!sources?.length&&alternateTitles.length>0&&<div className="flex flex-wrap gap-2 items-center text-sm"><span className="text-[--tsugi-muted]"><Trans id="Other title names">Other title names</Trans></span>{alternateTitles.map(name=><button key={name} type="button" className="tsugi-read-action" disabled={busy} onClick={()=>{setQuery(name);setResults(null);setReview(null);setAllMatches(null);}}>{name}</button>)}</div>}
       {searchingAll&&<div className="flex flex-wrap items-center gap-2"><p role="status">{searched} / {sources?.length??0} <Trans id="Sources searched">sources searched</Trans></p><button type="button" className="tsugi-read-action" onClick={()=>{stopSearch.current=true;}}><Trans id="Stop after current search">Stop after current search</Trans></button></div>}
       {allMatches&&<div data-ui="imported-source-results" className="space-y-3">{allMatches.map(group=><section key={group.source.id} data-source-id={group.source.id} className="space-y-1"><h4 className="font-medium">{group.source.displayName||group.source.name} · {group.source.lang}</h4>{group.mangas.map(row=><button key={row.id} type="button" className="tsugi-read-row w-full text-left" disabled={busy} onClick={()=>void run(()=>inspect(row,group.source.id))}><span className="min-w-0 break-words">{row.title}{row.author&&<small className="block">{row.author}</small>}</span><span><Trans id="Review">Review</Trans></span></button>)}</section>)}{!searchingAll&&allMatches.length===0&&<p><Trans id="No matching reading sources found">No matching reading sources found.</Trans></p>}{unavailable>0&&<p className="text-sm text-[--tsugi-muted]">{unavailable} <Trans id="Unavailable reading sources">sources unavailable</Trans></p>}</div>}
       {results?.mangas.map(row=><button key={row.id} type="button" className="tsugi-read-row w-full text-left" disabled={busy} onClick={()=>void run(()=>inspect(row))}><span className="min-w-0 break-words">{row.title}{row.author&&<small className="block">{row.author}</small>}</span><span><Trans id="Review">Review</Trans></span></button>)}

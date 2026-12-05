@@ -55,14 +55,14 @@ export function PortableArchiveSettings({archive,onArchive}:{archive:PortableArc
         setMalReview({merge:reviewMalManga(malPayload),checkpoint:reviewRestoreSection('mal',malPayload),payload:malPayload});
       }else{
         const {merge,checkpoint}=malReview;
-        await runRestoreSection('mal',malPayload,checkpoint,()=>persistMalManga(merge.current,merge.entries,merge.links));
-        setNotice(t`MyAnimeList manga collection restored.`);setMalReview(null);
+        await runRestoreSection('mal',malPayload,checkpoint,()=>persistMalManga(merge.current,merge.entries,merge.links,merge.extra));
+        setNotice(t`Imported manga collections restored.`);setMalReview(null);
       }
     }catch(reason){setMalReview(null);setError(restoreSessionFeedback(reason)??t`Could not confirm the manga collection restore. Review the current collection before retrying.`);}
     finally{setBusy(false);}
   }
   function activeReader(){return !!document.querySelector('[data-ui="tsugi-book-reader"], .tsugi-chapter-reader');}
-  function label(kind:ArchiveKind){return kind==='mal'?t`MyAnimeList manga collection`:kind==='preferences'?t`Preferences`:kind==='music'?t`Music collections`:kind==='books'?t`Book progress`:t`Manga progress`;}
+  function label(kind:ArchiveKind){return kind==='mal'?t`Imported manga collections`:kind==='preferences'?t`Preferences`:kind==='music'?t`Music collections`:kind==='books'?t`Book progress`:t`Manga progress`;}
   function stepLabel(kind:RestoreStep){return kind==='categories'?t`Manga categories`:label(kind);}
   async function prepareRestore(){
     if(!archive||operationBusy)return;
@@ -232,7 +232,7 @@ export function PortableArchiveSettings({archive,onArchive}:{archive:PortableArc
       </div>}
       {matchingSession&&malPayload&&<div className="space-y-2">
         {malReview?.payload===malPayload&&<p>{t`Add ${added} manga entries and ${assigned} source assignments. Existing entries and assignments are kept.`}</p>}
-        <button className="tsugi-read-action" type="button" disabled={operationBusy} onClick={()=>void restoreMal()}>{malReview?.payload===malPayload?t`Apply reviewed manga collection`:t`Review MyAnimeList manga collection`}</button>
+        <button className="tsugi-read-action" type="button" disabled={operationBusy} onClick={()=>void restoreMal()}>{malReview?.payload===malPayload?t`Apply reviewed manga collection`:t`Review Imported manga collections`}</button>
       </div>}
       {!archive.entries.some(entry=>entry.kind==='manga')&&<p><Trans>This archive does not contain manga progress.</Trans></p>}
       {archive.entries.some(entry=>entry.kind==='manga')&&!readerAvailable&&<p><Trans>Set up Reader before reviewing the manga section. The original source and title must be available.</Trans></p>}

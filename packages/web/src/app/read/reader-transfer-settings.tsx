@@ -10,6 +10,7 @@ import { MangaBackupSettings } from '@/components/shell/manga-backup-settings';
 import { collectLocalManga } from '@/lib/backup/manga';
 import { captureMalManga } from '@/lib/backup/mal-manga';
 import { MalMangaLibrary } from './mal-manga-library';
+import { AniListImportPanel } from './anilist-import';
 import { findReaderSettings } from './reader-settings-search';
 import { exportMalMangaXml, mangaBakaTransferRows } from './reader-transfer-format';
 import mihonLogo from '@/assets/design/reader-providers/mihon.png';
@@ -17,7 +18,7 @@ import tachiyomiLogo from '@/assets/design/reader-providers/tachiyomi.png';
 import komikkuLogo from '@/assets/design/reader-providers/komikku.png';
 import mangaBakaLogo from '@/assets/design/reader-providers/mangabaka.webp';
 
-export type ReaderTransferTarget='mihon'|'tachiyomi'|'komikku'|'mal'|'mangabaka'|'tsugi';
+export type ReaderTransferTarget='mihon'|'tachiyomi'|'komikku'|'mal'|'anilist'|'mangabaka'|'tsugi';
 type Destination=ReaderTransferTarget|'cbz'|'batch';
 type Choice={id:Destination;label:string;description:string};
 const logos={mihon:mihonLogo,tachiyomi:tachiyomiLogo,komikku:komikkuLogo,mangabaka:mangaBakaLogo} as const;
@@ -28,6 +29,7 @@ function choices():Choice[]{
     {id:'tachiyomi',label:t({id:'Tachiyomi',message:'Tachiyomi'}),description:backup},
     {id:'komikku',label:t({id:'Komikku',message:'Komikku'}),description:backup},
     {id:'mal',label:t({id:'MyAnimeList',message:'MyAnimeList'}),description:t({id:'MAL transfer description',message:'.xml or .xml.gz · manga list and progress'})},
+    {id:'anilist',label:t({id:'AniList',message:'AniList'}),description:t({id:'AniList transfer description',message:'Public username or Fern CSV · manga list and progress'})},
     {id:'mangabaka',label:t({id:'MangaBaka',message:'MangaBaka'}),description:t({id:'MangaBaka transfer description',message:'MAL-format import · Universal JSON export'})},
     {id:'tsugi',label:t({id:'Reader local backup',message:'Backup'}),description:t({id:'Tsugi backup transfer description',message:'.json · progress, bookmarks and categories'})},
     {id:'cbz',label:t({id:'Local comic (CBZ)',message:'Local comic (CBZ)'}),description:t({id:'CBZ transfer description',message:'Add a comic archive to your library'})},
@@ -41,7 +43,7 @@ export function matchesTransferSettings(query:string){
   ]}],query).length>0;
 }
 function TransferMark({id}:{id:Destination}){
-  if(id==='mal')return <span className="yomi-transfer-mark"><ProviderMark provider="mal"/></span>;
+  if(id==='mal'||id==='anilist')return <span className="yomi-transfer-mark"><ProviderMark provider={id}/></span>;
   if(id==='tsugi')return <span className="yomi-transfer-mark" aria-hidden="true"><TsugiPictorialMark/></span>;
   if(id==='cbz'||id==='batch')return <span className="yomi-transfer-mark"><TsugiIcon name={id==='cbz'?'book':'list'} aria-hidden="true"/></span>;
   return <ProviderArtwork src={logos[id]} className="yomi-transfer-mark" eager/>;
@@ -52,7 +54,7 @@ function choose(id:Destination,actions:Actions){
 }
 export function ReaderImportMenu({disabled,...actions}:Actions&{disabled:boolean}){
   const options=choices();
-  const order:Destination[]=['cbz','mihon','tachiyomi','komikku','mal','mangabaka','batch','tsugi'];
+  const order:Destination[]=['cbz','mihon','tachiyomi','komikku','mal','anilist','mangabaka','batch','tsugi'];
   return <DropdownMenu align="end" className="yomi-transfer-menu" data-ui="reader-import-menu"
     trigger={<button type="button" className="tsugi-read-action" disabled={disabled}><TsugiIcon name="download" aria-hidden="true"/><Trans id="Import">Import</Trans><TsugiIcon name="down" aria-hidden="true"/></button>}>
     <DropdownMenuLabel><Trans id="Import from">Import from</Trans></DropdownMenuLabel>
@@ -65,9 +67,9 @@ function downloadText(text:string,name:string,type:string){
   document.body.appendChild(anchor);anchor.click();anchor.remove();
   window.setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-export function ReaderTransferSettings({target,onTarget,busy,onBusyChange,run,onLocal,onBatch,onMalShelf,onFullBackup}:{
+export function ReaderTransferSettings({target,onTarget,busy,onBusyChange,run,onLocal,onBatch,onMalShelf,onAniListShelf,onFullBackup}:{
   target:ReaderTransferTarget|null;onTarget(target:ReaderTransferTarget):void;busy:boolean;onBusyChange(value:boolean):void;
-  run(work:()=>Promise<void>):Promise<void>;onLocal():void;onBatch():void;onMalShelf():void;onFullBackup?:()=>void;
+  run(work:()=>Promise<void>):Promise<void>;onLocal():void;onBatch():void;onMalShelf():void;onAniListShelf():void;onFullBackup?:()=>void;
 }){
   const [exporting,setExporting]=React.useState(false);
   const [notice,setNotice]=React.useState('');
@@ -123,6 +125,7 @@ export function ReaderTransferSettings({target,onTarget,busy,onBusyChange,run,on
         <MalMangaLibrary key={target} busy={busy||exporting} run={run} importOnly/>
         <button type="button" className="tsugi-read-action" disabled={busy||exporting} onClick={onMalShelf}><Trans id="Open MyAnimeList shelf">Open MyAnimeList shelf</Trans></button>
       </div>}
+      {target==='anilist'&&<AniListImportPanel busy={busy||exporting} onBusyChange={onBusyChange} onOpenLibrary={onAniListShelf}/>}
       {target==='tsugi'&&<><MangaBackupSettings onBusyChange={onBusyChange}/>{onFullBackup&&<button type="button" className="tsugi-read-action" disabled={busy} onClick={onFullBackup}><Trans id="Manage full app backups">Manage full app backups</Trans></button>}</>}
       {exporting&&<p role="status"><Trans id="Preparing Reader export">Preparing export…</Trans></p>}{notice&&<p role="status">{notice}</p>}{error&&<p role="alert">{error}</p>}
     </div>}

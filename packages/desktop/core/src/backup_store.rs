@@ -76,10 +76,19 @@ fn valid_payload(kind:&str,payload:&str)->bool {
             array(&value["books"],1000,|row|
                 fields(row,&["id","name","title","format","size","sha256","progress"],&[])&&scalars(row,&["progress"])&&
                 (row["progress"].is_null()||(fields(&row["progress"],&["position","fraction","lastReadAt"],&[])&&scalars(&row["progress"],&[])))),
-        "mal"=>version==Some(1)&&fields(&value,&["version","entries","links"],&[])&&
-            array(&value["entries"],3000,|row|
+        "mal"=>(version==Some(1)||version==Some(2))&&
+            (if version==Some(2){
+                fields(&value,&["version","entries","links","anilistEntries","anilistLinks"],&[])&&
+                array(&value["anilistEntries"],10_000,|row|
+                    fields(row,&["anilistId","malId","title","format","status","progress","total","volumesRead","volumesTotal","score","repeat","lists"],&["cover"])&&
+                    scalars(row,&["lists"])&&array(&row["lists"],100,Value::is_string)&&
+                    row.get("cover").map_or(true,Value::is_string))&&
+                array(&value["anilistLinks"],10_000,|row|
+                    fields(row,&["anilistId","mangaId","sourceId","identity"],&[])&&scalars(row,&[]))
+            }else{fields(&value,&["version","entries","links"],&[])})&&
+            array(&value["entries"],10_000,|row|
                 fields(row,&["malId","title","status","progress","total","score","format","volumesRead","volumesTotal"],&[])&&scalars(row,&[]))&&
-            array(&value["links"],3000,|row|fields(row,&["malId","mangaId","sourceId","identity"],&[])&&scalars(row,&[])),
+            array(&value["links"],10_000,|row|fields(row,&["malId","mangaId","sourceId","identity"],&[])&&scalars(row,&[])),
         "manga"=>(version==Some(1)||version==Some(2))&&value["format"]=="tsugi-manga-progress"&&
             (if version==Some(2) {fields(&value,&["format","version","manga","categories"],&[])&&array(&value["categories"],100,Value::is_string)}
              else {fields(&value,&["format","version","manga"],&[])})&&
@@ -372,6 +381,20 @@ mod tests {
         }));
         assert!(validate_archive(&archive.to_string()).is_ok());
         assert!(!valid_payload("mal",r#"{"version":1,"entries":[],"links":[{"token":"fixture"}]}"#));
+    }
+    #[test]
+    fn portable_anilist_collection_preserves_ids_and_rejects_unreviewed_fields(){
+        let mut collection=json!({"version":2,"entries":[],"links":[],"anilistEntries":[{
+            "anilistId":123,"malId":null,"title":"Fixture","format":"MANGA","status":"REPEATING",
+            "progress":7,"total":20,"volumesRead":1,"volumesTotal":3,"score":87,"repeat":2,
+            "lists":["Favorites"]
+        }],"anilistLinks":[]});
+        assert!(valid_payload("mal",&collection.to_string()));
+        collection["anilistEntries"][0]["lists"]=json!([{"token":"fixture"}]);
+        assert!(!valid_payload("mal",&collection.to_string()));
+        collection["anilistEntries"][0]["lists"]=json!(["Favorites"]);
+        collection["anilistEntries"][0]["token"]=json!("fixture");
+        assert!(!valid_payload("mal",&collection.to_string()));
     }
     #[test]
     fn managed_roundtrip_and_fixed_names(){

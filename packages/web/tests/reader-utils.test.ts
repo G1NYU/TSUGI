@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { chapterGroups, neighboringChapter, readerWindow, cleanSynopsis, nextPageIndex, visibleReadingPage, type ReadingChapter } from '../src/app/read/reader-utils';
 import { normalizeReaderPreferences, READER_DEFAULTS } from '../src/app/read/reader-preferences';
 import { readFileSync } from 'node:fs';
 import { mangaBakaTransferRows, exportMalMangaXml } from '../src/app/read/reader-transfer-format';
 import { validateMalEntries, type MalEntry } from '../src/lib/mal-collection';
-import { malLibraryTitles, projectReaderLibrary, filterReaderLibrary, libraryWindow } from '../src/app/read/library-items';
+import { malLibraryTitles, catalogueLibraryTitles, importedSnapshot, removeCatalogueTitle, projectReaderLibrary, filterReaderLibrary, libraryWindow } from '../src/app/read/library-items';
+import { parseFernCsv, fetchAniListManga, mergeAniListEntries, validateAniListEntries } from '../src/lib/anilist-collection';
+import { decode as decodeCatalogue } from '../src/lib/backup/mal-manga';
 const chapter = (id: number, number: number, scanlator: string): ReadingChapter => ({ id, name: 'Chapter ' + number, chapterNumber: number, scanlator, isRead: false, lastPageRead: 0, pageCount: 10 });
 describe('reader navigation', () => {
   it('groups versions without losing identifiers, sorts numeric chapters, prefers the same translator', () => {
@@ -193,5 +195,51 @@ describe('source-independent library projection', () => {
     expect(libraryWindow(items,166,true).rows).toHaveLength(40);
     expect(filterReaderLibrary(items,'all','Title 09999',0,'title')).toHaveLength(1);
     expect(()=>validateMalEntries([...entries,snapshot(10001,'Too many')],'manga')).toThrow();
+  });
+});
+
+describe('AniList reader import',()=>{
+  const header='AniList ID,Title,Format,Status,Progress,Volumes,Repeats,Score,Notes,Start Date,Completed Date';
+  const csv=header+'\r\n101,"A, ""quoted"" title",MANGA,REPEATING,12,2,3,87,"Private note",,\r\n102,Another manga,ONE_SHOT,PLANNING,0,,0,0,,,\r\n103,Novel,NOVEL,CURRENT,4,0,0,20,,,\r\n';
+  it('imports Fern CSV identities independently of MAL and ignores notes and non-comics',()=>{
+    const result=parseFernCsv('\uFEFF'+csv);
+    expect(result.skipped).toBe(1);
+    expect(result.entries).toHaveLength(2);
+    expect(result.entries[0]).toMatchObject({anilistId:101,malId:null,title:'A, "quoted" title',status:'REPEATING',progress:12,volumesRead:2,repeat:3,score:87});
+    expect(JSON.stringify(result)).not.toContain('Private note');
+    expect(()=>parseFernCsv(header+'\n101,"broken')).toThrow();
+    expect(()=>parseFernCsv(csv+'101,Duplicate,MANGA,CURRENT,1,0,0,0,,,\n')).toThrow();
+  });
+  it('keeps existing progress unless a replacement was explicitly selected',()=>{
+    const {entries}=parseFernCsv(csv);
+    const changed={...entries[0],progress:25};
+    expect(mergeAniListEntries(entries,[changed])[0].progress).toBe(12);
+    expect(mergeAniListEntries(entries,[changed],true)[0].progress).toBe(25);
+    expect(()=>validateAniListEntries([{...changed,score:101}])).toThrow();
+  });
+  it('deduplicates explicit cross-catalogue IDs, but never names alone',()=>{
+    const ani=parseFernCsv(csv).entries[0];
+    const mal:MalEntry={malId:501,title:ani.title,status:'planned',progress:0,total:0,score:0,format:'Manga',volumesRead:0,volumesTotal:0};
+    const base={version:2,entries:[mal],links:[],anilistEntries:[ani],anilistLinks:[]};
+    expect(catalogueLibraryTitles(decodeCatalogue(JSON.stringify(base)))).toHaveLength(2);
+    const combined=decodeCatalogue(JSON.stringify({...base,anilistEntries:[{...ani,malId:501}]}));
+    const titles=catalogueLibraryTitles(combined);
+    expect(titles).toHaveLength(1);
+    expect(titles[0].anilist?.repeat).toBe(3);
+    expect(filterReaderLibrary(projectReaderLibrary([],titles),'anilist','',0,'title')).toHaveLength(1);
+    expect(filterReaderLibrary(projectReaderLibrary([],titles),'reading','',0,'title')).toHaveLength(1);
+    expect(importedSnapshot(catalogueLibraryTitles(decodeCatalogue(JSON.stringify({...base,entries:[]})))[0]).score).toBe(8.7);
+    expect(removeCatalogueTitle(combined,titles[0]).extra.anilistEntries).toEqual([]);
+  });
+  it('uses the public manga query, combines custom lists, and never needs a MAL identity',async()=>{
+    const entry={status:'CURRENT',progress:7,progressVolumes:1,repeat:0,score:90,media:{id:123,idMal:null,type:'MANGA',format:'MANGA',chapters:30,volumes:4,isAdult:false,title:{romaji:'Example manga'},coverImage:{}}};
+    const request=vi.fn(async()=>Response.json({data:{MediaListCollection:{hasNextChunk:false,lists:[{name:'Reading',isCustomList:false,entries:[entry]},{name:'Favorites',isCustomList:true,entries:[entry]}]}}}));
+    vi.stubGlobal('fetch',request);
+    try{
+      const data=await fetchAniListManga('fixture',new AbortController().signal);
+      expect(data.entries).toHaveLength(1);
+      expect(data.entries[0]).toMatchObject({anilistId:123,malId:null,progress:7,total:30,lists:['Favorites'],score:90});
+      expect(request).toHaveBeenCalledTimes(1);
+    }finally{vi.unstubAllGlobals();}
   });
 });

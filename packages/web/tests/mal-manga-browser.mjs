@@ -122,6 +122,35 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
     await reader.getByRole('button',{name:'Back',exact:true}).click();
     await row.waitFor({state:'detached'});
     assert.equal((await stored()).entries.some(entry=>entry.malId===501),false);
+    // Fern CSV contains native AniList IDs, including titles with no MAL mapping.
+    await reader.getByRole('button',{name:'Import',exact:true}).click();
+    await reader.locator('[data-reader-transfer="anilist"]').click();
+    const ani=reader.locator('[data-ui="anilist-import"]');
+    await ani.getByRole('button',{name:'Fern CSV',exact:true}).click();
+    const csv='AniList ID,Title,Format,Status,Progress,Volumes,Repeats,Score,Notes,Start Date,Completed Date\n901,Fern manga fixture,MANGA,REPEATING,7,1,2,87,private note,,\n902,Fern novel,NOVEL,PLANNING,0,0,0,0,,,\n';
+    await ani.getByLabel('Choose Fern CSV',{exact:true}).setInputFiles({name:'fern-manga.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});
+    const aniReview=ani.locator('[data-ui="anilist-import-preview"]');
+    await aniReview.waitFor();
+    assert.match(await aniReview.innerText(),/New titles\s*1/);
+    assert.match(await aniReview.innerText(),/Excluded titles\s*1/);
+    const beforeAni=(await requests()).filter(a=>a.kind==='catalogue'||a.kind==='set-library'||a.kind.startsWith('tracker-')).length;
+    await aniReview.getByRole('button',{name:'Import reviewed list',exact:true}).click();
+    await ani.getByRole('button',{name:'Open library',exact:true}).click();
+    const fern=grid.locator('button[data-imported-anilist-id="901"]');
+    await fern.waitFor();
+    assert.match(await fern.innerText(),/Rereading/);
+    assert.equal((await stored()).anilistEntries[0].malId,null);
+    assert.equal((await stored()).anilistEntries[0].score,87);
+    assert.equal(JSON.stringify(await stored()).includes('private note'),false);
+    assert.equal((await requests()).filter(a=>a.kind==='catalogue'||a.kind==='set-library'||a.kind.startsWith('tracker-')).length,beforeAni);
+    await reader.getByRole('button',{name:'All manga',exact:true}).click();
+    await fern.click();
+    await reader.locator('[data-ui="imported-manga-detail"]').getByRole('heading',{name:'Fern manga fixture',exact:true}).waitFor();
+    await reader.getByRole('button',{name:'Find available sources',exact:true}).waitFor();
+    await reader.getByRole('button',{name:'Back',exact:true}).click();
+    await page.reload({waitUntil:'domcontentloaded'});
+    await fern.waitFor();
+    assert.equal(await fern.count(),1);
     assert.deepEqual(errors,[]);
     console.log('PASS: MAL manga XML/gzip validation, review, deduplication, source-independent import, explicit native source assignment, reviewed snapshot replacement and restored collection.');
   }finally{await page.close();}
