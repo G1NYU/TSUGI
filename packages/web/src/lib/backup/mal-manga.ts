@@ -33,7 +33,8 @@ function decodeLinks<K extends 'malId'|'anilistId'>(value:unknown,key:K,ids:Set<
     return {[key]:id,mangaId:r.mangaId,sourceId:r.sourceId,identity:r.identity} as SourceBinding & Record<K,number>;
   });
 }
-function snapshot(entries:MalEntry[],links:Link[],extra:Extra){
+type CatalogueSnapshot = {version:number;entries:MalEntry[];links:Link[]} & Partial<Extra>;
+function snapshot(entries:MalEntry[],links:Link[],extra:Extra):CatalogueSnapshot{
   return extra.anilistEntries.length?{version:2,entries,links,...extra}:{version:1,entries,links};
 }
 export function decode(raw:string|null):CatalogueCollection{
