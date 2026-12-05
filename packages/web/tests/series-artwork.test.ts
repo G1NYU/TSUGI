@@ -173,3 +173,31 @@ describe('confirmed provider IDs with different title variants',()=>{
     }finally{vi.unstubAllGlobals();}
   });
 });
+
+describe('imported cover cross-references',()=>{
+  const malCover='https://cdn.myanimelist.net/images/manga/1/501.jpg';
+  const manga={mal_id:501,type:'Manga',title:'Fixture',explicit_genres:[],images:{jpg:{large_image_url:malCover}}};
+  const link={id:4,type:'manga',state:'active',content_rating:'safe',title:'Fixture',source:{my_anime_list:{id:501},anilist:{id:42}}};
+  it('falls back from AniList to a confirmed MAL identity without title guessing',async()=>{
+    vi.resetModules();
+    const {lookupImportedAniListMetadata}=await import('../src/app/read/series-artwork');
+    vi.stubGlobal('fetch',async(input:URL)=>{
+      if(input.hostname==='graphql.anilist.co')return Response.json(response());
+      if(input.hostname==='api.mangabaka.org')return Response.json({data:[link]});
+      expect(input.pathname).toBe('/v4/manga/501');
+      return Response.json({data:manga});
+    });
+    try{expect((await lookupImportedAniListMetadata(42,'Fixture',new AbortController().signal))?.cover).toBe(malCover);}
+    finally{vi.unstubAllGlobals();}
+  });
+  it('does not trust an identically named MangaBaka title with a different AniList ID',async()=>{
+    vi.resetModules();
+    const {lookupImportedAniListMetadata}=await import('../src/app/read/series-artwork');
+    const requests:string[]=[];
+    vi.stubGlobal('fetch',async(input:URL)=>{requests.push(input.hostname);return input.hostname==='graphql.anilist.co'?Response.json(response()):Response.json({data:[{...link,source:{my_anime_list:{id:501},anilist:{id:99}}}]});});
+    try{
+      expect(await lookupImportedAniListMetadata(42,'Fixture',new AbortController().signal)).toBeUndefined();
+      expect(requests).toEqual(['graphql.anilist.co','api.mangabaka.org']);
+    }finally{vi.unstubAllGlobals();}
+  });
+});

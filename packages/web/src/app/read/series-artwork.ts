@@ -80,7 +80,7 @@ function candidates(value:unknown,provider:SeriesArtworkProvider):Candidate[]{
         return strings([name.full,name.native,...array(name.alternative)]);
       });
       const page='https://anilist.co/manga/'+id;
-      return [{id,titles:strings([...Object.values(names),...array(m.synonyms)]),creators,description:typeof m.description==='string'?m.description.slice(0,1600):undefined,
+      return [{id,malId:numericId(m.idMal),titles:strings([...Object.values(names),...array(m.synonyms)]),creators,description:typeof m.description==='string'?m.description.slice(0,1600):undefined,
         art:[...art(provider,page,'banner',[m.bannerImage]),...art(provider,page,'cover',[covers.extraLarge,covers.large,covers.medium])]}];
     });
   }
@@ -116,7 +116,7 @@ function candidates(value:unknown,provider:SeriesArtworkProvider):Candidate[]{
 export function selectSeriesArtwork(value:unknown,provider:SeriesArtworkProvider,title:SeriesArtworkIdentity):SeriesArtwork[]{
   return identityMatch(candidates(value,provider),title,provider==='open-library')?.art??[];
 }
-const ANILIST_FIELDS='id type format isAdult description(asHtml:false) title{romaji english native userPreferred} synonyms bannerImage coverImage{extraLarge large medium} staff(perPage:12){nodes{name{full native alternative}}}';
+const ANILIST_FIELDS='id idMal type format isAdult description(asHtml:false) title{romaji english native userPreferred} synonyms bannerImage coverImage{extraLarge large medium} staff(perPage:12){nodes{name{full native alternative}}}';
 const cache=new Map<string,{art:SeriesArtwork[];expires:number}>();
 const lastRequest=new Map<SeriesArtworkProvider,number>();
 const retryAfter=new Map<SeriesArtworkProvider,number>();
@@ -180,27 +180,48 @@ export async function lookupLibraryCover(identity:SeriesArtworkIdentity,signal:A
   if(signal.aborted)return;
   return (await request('jikan',identity,signal,match?.malId))?.art[0]?.url;
 }
-/** Resolve an imported public catalogue identity directly, not by guessing
- * which similarly named work is first in search results. */
-export async function lookupImportedMangaMetadata(malId:number,title:string,signal:AbortSignal):Promise<ImportedMangaMetadata|undefined>{
-  if(!Number.isSafeInteger(malId)||malId<1||malId>2147483647||signal.aborted)return;
-  const identity={title};
-  const direct=await request('jikan',identity,signal,String(malId));
-  if(signal.aborted)return;
-  if(direct){const cover=direct.art.find(item=>item.kind==='cover')?.url;const author=direct.creators.join(', ').slice(0,200)||undefined;if(cover||direct.description||author)return {cover,description:direct.description,author,aliases:direct.titles.filter(name=>name.length<=200).slice(0,8)};}
-  if(!title.trim()||title.length>200)return;
-  const match=await request('mangabaka',identity,signal);
-  if(signal.aborted||match?.malId!==String(malId))return;
-  const cover=match.art.find(item=>item.kind==='cover')?.url;
-  return cover?{cover,author:match.creators.join(', ').slice(0,200)||undefined,aliases:match.titles.filter(name=>name.length<=200).slice(0,8)}:undefined;
+function importedMetadata(items:readonly (Candidate|undefined)[]):ImportedMangaMetadata|undefined{
+  const verified=items.filter((row):row is Candidate=>!!row);
+  const cover=verified.flatMap(row=>row.art).find(row=>row.kind==='cover')?.url;
+  const author=verified.flatMap(row=>row.creators).filter((name,index,all)=>all.indexOf(name)===index).slice(0,2).join(', ').slice(0,200)||undefined;
+  const description=verified.find(row=>row.description)?.description;
+  const aliases=[...new Set(verified.flatMap(row=>row.titles))].filter(name=>name.length<=200).slice(0,8);
+  return cover||author||description||aliases.length?{cover,author,description,aliases}:undefined;
 }
-export async function lookupImportedAniListMetadata(anilistId:number,title:string,signal:AbortSignal):Promise<ImportedMangaMetadata|undefined>{
-  if(!Number.isSafeInteger(anilistId)||anilistId<1||anilistId>2147483647||signal.aborted)return;
-  const match=await request('anilist',{title},signal,String(anilistId));
-  if(!match||signal.aborted)return;
-  const cover=match.art.find(item=>item.kind==='cover')?.url;
-  const author=match.creators.slice(0,2).join(', ').slice(0,200)||undefined;
-  if(cover||match.description||author)return {cover,description:match.description,author,aliases:match.titles.filter(name=>name.length<=200).slice(0,8)};
+const validCatalogueId=(id:number)=>Number.isSafeInteger(id)&&id>0&&id<=2147483647;
+const validTitle=(title:string)=>!!title.trim()&&title.length<=200&&!/[\u0000-\u001f\u007f-\u009f]/u.test(title);
+const hasCover=(row:Candidate|undefined)=>!!row?.art.some(item=>item.kind==='cover');
+/** Known IDs first. Use secondary catalogue records only if they corroborate
+ * an explicit cross-reference, never just a matching translated title. */
+export async function lookupImportedMangaMetadata(malId:number,title:string,signal:AbortSignal):Promise<ImportedMangaMetadata|undefined>{
+  if(!validCatalogueId(malId)||signal.aborted)return;
+  const identity={title},id=String(malId);
+  const direct=await request('jikan',identity,signal,id);
+  if(signal.aborted)return;
+  if(hasCover(direct))return importedMetadata([direct]);
+  const candidate=validTitle(title)?await request('mangabaka',identity,signal):undefined;
+  if(signal.aborted)return;
+  const linked=candidate?.malId===id?candidate:undefined;
+  if(hasCover(linked))return importedMetadata([linked,direct]);
+  const ani=linked?.anilistId?await request('anilist',identity,signal,linked.anilistId):undefined;
+  if(signal.aborted)return;
+  return importedMetadata([direct,linked,ani?.malId&&ani.malId!==id?undefined:ani]);
+}
+export async function lookupImportedAniListMetadata(anilistId:number,title:string,signal:AbortSignal,knownMalId?:number|null):Promise<ImportedMangaMetadata|undefined>{
+  if(!validCatalogueId(anilistId)||signal.aborted)return;
+  const identity={title},id=String(anilistId);
+  const direct=await request('anilist',identity,signal,id);
+  if(signal.aborted)return;
+  if(hasCover(direct))return importedMetadata([direct]);
+  const candidate=validTitle(title)?await request('mangabaka',identity,signal):undefined;
+  if(signal.aborted)return;
+  const linked=candidate?.anilistId===id?candidate:undefined;
+  if(hasCover(linked))return importedMetadata([linked,direct]);
+  const ids=[direct?.malId,linked?.malId,knownMalId&&validCatalogueId(knownMalId)?String(knownMalId):undefined].filter((value):value is string=>!!value);
+  const confirmed=ids.length&&new Set(ids).size===1?ids[0]:undefined;
+  const mal=confirmed?await request('jikan',identity,signal,confirmed):undefined;
+  if(signal.aborted)return;
+  return importedMetadata([direct,linked,mal]);
 }
 export function trustedLibraryCover(value:unknown){
   return image(value,'mangabaka')??image(value,'jikan')??image(value,'anilist');

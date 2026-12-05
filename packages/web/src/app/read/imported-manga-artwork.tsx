@@ -26,7 +26,7 @@ function resolve(entry: ImportedLibraryTitle, signal: AbortSignal) {
     if (signal.aborted) return;
     const saved = cached(entry.key);
     if (saved) return saved;
-    const value = entry.anilist?await lookupImportedAniListMetadata(entry.anilist.anilistId,entry.title,signal):entry.mal?await lookupImportedMangaMetadata(entry.mal.malId,entry.title,signal):undefined;
+    const value = entry.anilist?await lookupImportedAniListMetadata(entry.anilist.anilistId,entry.title,signal,entry.anilist.malId):entry.mal?await lookupImportedMangaMetadata(entry.mal.malId,entry.title,signal):undefined;
     if (signal.aborted) return;
     if (value) cache.set(entry.key, value);
     else {

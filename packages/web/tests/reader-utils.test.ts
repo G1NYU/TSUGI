@@ -151,13 +151,21 @@ describe('Reader list interoperability',()=>{
   const local=[{title:'SSS-Class Suicide Hunter',sourceId:'123',identity:'a'.repeat(64)},{title:'Unlinked manhwa',sourceId:'456',identity:'b'.repeat(64)}];
   it('exports MAL list metadata and every unlinked title without source identifiers or guessed progress',()=>{
     const rows=mangaBakaTransferRows(local,[entry],[{malId:146909,mangaId:1,sourceId:'123',identity:'a'.repeat(64)}]);
-    expect(rows).toEqual([{title:entry.title,mal_id:146909,status:'Reading',chapters_read:12,volumes_read:2,score_out_of_10:8},{title:'Unlinked manhwa',mal_id:null,status:null,chapters_read:null,volumes_read:null,score_out_of_10:null}]);
+    expect(rows).toEqual([{title:entry.title,mal_id:146909,anilist_id:null,status:'Reading',chapters_read:12,volumes_read:2,score_out_of_10:8,rereads:null},{title:'Unlinked manhwa',mal_id:null,anilist_id:null,status:null,chapters_read:null,volumes_read:null,score_out_of_10:null,rereads:null}]);
     expect(Object.keys(rows[0])).toEqual(Object.keys(rows[1]));
     expect(JSON.stringify(rows)).not.toContain('a'.repeat(64));
   });
   it('does not deduplicate different source identities by title or trust a stale source assignment',()=>{
     expect(mangaBakaTransferRows(local,[entry],[{malId:146909,mangaId:1,sourceId:'999',identity:'a'.repeat(64)}])).toHaveLength(3);
     expect(mangaBakaTransferRows(local,[],[]).map(row=>row.title)).toEqual(local.map(row=>row.title));
+  });
+  it('exports AniList-only IDs, rereads and progress and joins only explicit cross-references',()=>{
+    const ani={anilistId:42,malId:null,title:'AniList-only title',format:'MANGA' as const,status:'REPEATING' as const,progress:17,total:20,volumesRead:1,volumesTotal:3,score:87,repeat:2,lists:[]};
+    const rows=mangaBakaTransferRows(local,[entry],[],[ani,{...ani,anilistId:43,malId:entry.malId}],[]);
+    expect(rows).toHaveLength(4);
+    expect(rows[0]).toMatchObject({mal_id:entry.malId,anilist_id:43,chapters_read:12,rereads:2});
+    expect(rows[1]).toMatchObject({mal_id:null,anilist_id:42,chapters_read:17,score_out_of_10:8.7,rereads:2});
+    expect(Object.keys(rows[0])).toEqual(Object.keys(rows[1]));
   });
   it('escapes XML values and exports only validated MAL snapshots',()=>{
     const xml=exportMalMangaXml([entry]);
