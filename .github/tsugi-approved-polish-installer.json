@@ -1,11 +1,11 @@
 {
-  "tag": "v0.1.7",
-  "commit": "f5f0f1ebb4fd6274ec5fc151de5eea9679af0301",
-  "run_id": "47374508986",
+  "tag": "v0.1.8",
+  "commit": "9e14597e912d9af8a1e8177f77da065ec20d79b7",
+  "run_id": "47459065612",
   "run_attempt": "1",
-  "artifact_id": "15861796431",
-  "sha256": "9465c8a19eb61e25ba2a7f579e6ba8553f2fef37c356c8dd9de6894eca0992e2",
-  "browser_run_id": "47374509058",
+  "artifact_id": "15906302813",
+  "sha256": "4e4653ceb02c8e0dbe73cb7b387ce3f144d36adc72dc969d80aa89fbda49db16",
+  "browser_run_id": "47459065623",
   "browser_run_attempt": "1",
   "ref": "refs/heads/research/app-wide-polish"
 }
