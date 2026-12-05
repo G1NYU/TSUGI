@@ -78,16 +78,17 @@ jobs:
             '^packages/desktop/scripts/(evaluate-music-cold-start\.py|evaluate-resident-music(-pipe)?\.py|prepare-s27-playback\.ps1|resident-music-worker\.py|resident-runtime-win-x64\.txt|stage-resident-music-runtime\.py)$',
             '^packages/web/(src/[^\r\n]+|tests/[^\r\n]+|licenses-plugin\.ts)$'
           )
-          # Release-only inputs through v0.1.9 are absent from the older portable
+          # Release-only inputs through v0.1.10 are absent from the older portable
           # base. This evaluation never invokes the installer publication path.
           # Exempt only the exact existing blobs, not later installer changes.
           $historicalRelease = @{
-            '.github/tsugi-approved-polish-installer.json' = 'cf6145e57bbceab02fcfd91aac8ac1f4be72507b'
-            '.github/workflows/tsugi-publish-polish-installer.yml' = '7ea9478ad8c85adfcf2f147c7ecfbe448968eee2'
+            '.github/tsugi-approved-polish-installer.json' = 'c6f66d5faa197f212e4eaa3a766b8175265f70a8'
+            '.github/workflows/tsugi-publish-polish-installer.yml' = '37d5722cd4c251f86130cddf73c82503518252ee'
             'docs/releases/v0.1.6.md' = 'd294d6dbdbd9856037c63add7f48a00573d13291'
             'docs/releases/v0.1.7.md' = '12f0feaf436d238cd1afff56e9bee997372e76bd'
             'docs/releases/v0.1.8.md' = '905f14035908a2545944438eff18224c2526a3bb'
             'docs/releases/v0.1.9.md' = '42c63c50a3901e850805e6363b34a603a8ff5613'
+            'docs/releases/v0.1.10.md' = '7c376ff0aba08553e69fe69f1ed084edfd29dc05'
             'packages/desktop/scripts/build-tsugi-installer.ps1' = 'daf1ae1b097c7e2e1381484d42395ceed8e80514'
           }
           foreach ($path in $historicalRelease.Keys) {
@@ -99,6 +100,7 @@ jobs:
           $reviewedBranding = @{
             'packages/desktop/THIRD-PARTY.md' = 'c45cd17a7d9a3e1c0a0e3311035b61b16b8248f7'
             'packages/web/public/design/providers/tvmaze.webp' = 'e70e89761545f4b57d23957a154d24f4699d8df4'
+            'packages/web/public/design/stories/kingdom-building.webp' = '98a5d92c916064b51de458993e2280cae323760f'
           }
           foreach ($path in $reviewedBranding.Keys) {
             $blob = (git rev-parse "HEAD:$path")
