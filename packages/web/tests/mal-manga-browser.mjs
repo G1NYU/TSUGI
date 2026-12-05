@@ -12,8 +12,9 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
       if(url.hostname==='cdn.myanimelist.net'&&url.pathname==='/images/manga/1/501.jpg')return route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64')});
       return route.request().url().startsWith(origin+'/')?route.continue():route.abort();
     });
+    await page.route('**/__tsugi_read/page/*',route=>route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=','base64')}));
     await page.addInitScript({content:'('+installDesktopFixture.toString()+')();'+
-      'localStorage.setItem("tsugi-onboarding-complete-v1","true");localStorage.setItem("tsugi-startup-area-v1",JSON.stringify("read"));localStorage.setItem("tsugi.landscape.local-only","true");window.__readerFixture.installed=true;window.__readerFixture.transferEnabled=true;if(JSON.parse(localStorage.getItem("tsugi-mal-manga-v1")||"null")?.links?.some(row=>row.mangaId===3))window.aiostreamsApp.send({type:"read-request",request:"restore-fixture",action:{kind:"set-library",id:3,inLibrary:true}});'});
+      'localStorage.setItem("tsugi-onboarding-complete-v1","true");localStorage.setItem("tsugi-startup-area-v1",JSON.stringify("read"));localStorage.setItem("tsugi.landscape.local-only","true");window.__readerFixture.installed=true;window.__readerFixture.transferEnabled=true;window.__readerFixture.enableImportedCoverFixture();if(JSON.parse(localStorage.getItem("tsugi-mal-manga-v1")||"null")?.links?.some(row=>row.mangaId===3))window.aiostreamsApp.send({type:"read-request",request:"restore-fixture",action:{kind:"set-library",id:3,inLibrary:true}});'});
     const errors=[];page.on('pageerror',error=>errors.push(error.message));
     await page.goto(origin,{waitUntil:'domcontentloaded'});
     const reader=page.locator('[data-page="read"]');
@@ -74,16 +75,42 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-mal-source-review.png'),animations:'disabled'});
     await match.getByRole('button',{name:'Save source and open manga',exact:true}).click();
     await reader.getByRole('heading',{name:'Tsugi Original Fixture',exact:true}).waitFor();
+    const coverUrl='https://cdn.myanimelist.net/images/manga/1/501.jpg';
+    await reader.locator('.yomi-series-hero .tsugi-manga-cover img[data-cover-origin="metadata"]').waitFor();
+    assert.equal(await reader.locator('.yomi-series-hero .tsugi-manga-cover img').getAttribute('src'),coverUrl);
     assert.ok((await requests()).some(a=>a.kind==='set-library'&&a.id===3&&a.inLibrary));
     assert.equal((await requests()).some(a=>a.kind==='chapter-flags'||a.kind==='tracker-bind'),false);
     assert.deepEqual((await stored()).links,[{malId:501,mangaId:3,sourceId:'67890',identity:'3'.padStart(64,'0')}]);
     await reader.getByRole('button',{name:'Back',exact:true}).click();
+    await row.locator('img[data-cover-origin="metadata"]').waitFor();
+    assert.equal(await row.locator('img').getAttribute('src'),coverUrl);
     await row.click();
     assert.equal(await source.count(),0);
     await reader.getByRole('heading',{name:'Tsugi Original Fixture',exact:true}).waitFor();
+    // Persistence is separate from the disposable metadata cache.
+    await page.waitForFunction(async()=>new Promise(resolve=>{
+      const request=indexedDB.open('tsugi-reader-cover-references-v1',1);
+      request.onerror=()=>resolve(false);
+      request.onsuccess=()=>{const db=request.result;if(!db.objectStoreNames.contains('covers')){db.close();resolve(false);return;}const get=db.transaction('covers','readonly').objectStore('covers').get('mal:501');get.onsuccess=()=>{db.close();resolve(get.result?.url==='https://cdn.myanimelist.net/images/manga/1/501.jpg');};get.onerror=()=>{db.close();resolve(false);};};
+    }));
+    await page.evaluate(()=>localStorage.removeItem('tsugi-imported-manga-artwork-v1'));
+    await page.route('https://api.jikan.moe/v4/manga/501',route=>route.abort());
     await page.reload({waitUntil:'domcontentloaded'});await enter.click();
+    await row.locator('img[data-cover-origin="metadata"]').waitFor();
+    assert.equal(await row.locator('img').getAttribute('src'),coverUrl);
     await row.waitFor();assert.match(await row.innerText(),/Source selected/);
     assert.equal((await stored()).entries[0].progress,12);
+    // A transient CDN failure may fall back to a real extension cover, but
+    // must not erase the previously verified catalogue reference.
+    const unavailable=route=>route.abort();
+    await page.route(coverUrl,unavailable);
+    await page.reload({waitUntil:'domcontentloaded'});await enter.click();
+    await row.locator('img[data-cover-origin="source"]').waitFor();
+    await row.locator('img[data-cover-origin="source"]').evaluate(img=>img.decode());
+    await page.unroute(coverUrl,unavailable);
+    await page.reload({waitUntil:'domcontentloaded'});await enter.click();
+    await row.locator('img[data-cover-origin="metadata"]').waitFor();
+    assert.equal(await row.locator('img').getAttribute('src'),coverUrl);
     const retained=(await stored()).links;
     const beforeReplacement=(await requests()).filter(a=>a.kind==='set-library'||a.kind==='chapter-flags'||a.kind.startsWith('tracker-')).length;
     const updated=manga.replace('Imported manga & fixture','Revised manga & fixture').replace('<my_status>Reading','<my_status>Completed').replace('<my_read_chapters>12','<my_read_chapters>30').replace('<my_read_volumes>2','<my_read_volumes>4').replace('<my_score>8','<my_score>9');
@@ -124,7 +151,7 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
     assert.equal((await stored()).entries.some(entry=>entry.malId===501),false);
     // Fern CSV contains native AniList IDs, including titles with no MAL mapping.
     await reader.getByRole('button',{name:'Import',exact:true}).click();
-    await reader.locator('[data-reader-transfer="anilist"]').click();
+    await page.getByRole('menu',{name:'Import',exact:true}).locator('[data-reader-transfer="anilist"]').click();
     const ani=reader.locator('[data-ui="anilist-import"]');
     await ani.getByRole('button',{name:'Fern CSV',exact:true}).click();
     const csv='AniList ID,Title,Format,Status,Progress,Volumes,Repeats,Score,Notes,Start Date,Completed Date\n901,Fern manga fixture,MANGA,REPEATING,7,1,2,87,private note,,\n902,Fern novel,NOVEL,PLANNING,0,0,0,0,,,\n';

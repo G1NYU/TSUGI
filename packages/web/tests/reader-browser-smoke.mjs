@@ -76,6 +76,7 @@ try {
     const replacementChapters = [{ id: 31, name: 'Chapter 1', chapterNumber: 1, isRead: false, isBookmarked: false, lastPageRead: 0, pageCount: 4 }];
     const batchTitle = { id: '4', sourceId: '67890', title: 'Batch Fixture', author: 'Tsugi', inLibrary: false, categories: { nodes: [] } };
     const state = window.__readerFixture = { requests: [], lastPath: '', serial: 0, installed: false, stores: [], progress: [], nativeMessages: [], nativeRequest: null, musicMetadataRequests: [], vaultJobs: [], vaultRequests: [], categories: [], categorySequence: 0, updateChecks: 0 };
+    state.enableImportedCoverFixture=()=>{replacement.thumbnailUrl='/api/v1/manga/3/thumbnail';};
     state.enableMigrationPages = () => {
       state.migrationPages = true;
       Object.assign(chapters[0], { isRead: false, lastPageRead: 2, pageCount: 4 });

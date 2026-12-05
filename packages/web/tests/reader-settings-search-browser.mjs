@@ -69,7 +69,8 @@ export async function verifyReaderSettingsSearchBrowser({ browser, origin, insta
     // Radix names its content from the associated trigger (aria-labelledby).
     const importMenu=page.getByRole('menu',{name:'Import',exact:true});
     await importMenu.waitFor();
-    assert.equal(await importMenu.getByRole('menuitem').count(),8);
+    assert.equal(await importMenu.getByRole('menuitem').count(),9);
+    assert.equal(await importMenu.locator('[data-reader-transfer="anilist"] [data-provider-mark="anilist"]').count(),1);
     await page.waitForFunction(()=>{const images=[...document.querySelectorAll('[data-ui="reader-import-menu"] [data-ui="provider-artwork"] img')];return images.length===4&&images.every(img=>img.complete&&img.naturalWidth>0);});
     const backupMenuItem=importMenu.locator('[data-reader-transfer="tsugi"]');
     assert.equal(await backupMenuItem.locator('strong').innerText(),'Backup');

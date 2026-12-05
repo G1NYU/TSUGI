@@ -28,7 +28,7 @@ export function ImportedMangaDetail({entry,collection,visible,busy,run,onBack,on
   return <section data-ui="imported-manga-detail" data-imported-mal-id={entry.mal?.malId} data-imported-anilist-id={entry.anilist?.anilistId}>
     <button type="button" className="tsugi-read-action mb-6" disabled={busy} onClick={onBack}><FiArrowLeft aria-hidden/><Trans id="Back">Back</Trans></button>
     <div className="tsugi-manga-detail yomi-series-hero">
-      <ImportedMangaCover entry={entry} active={false} metadata={metadata}/>
+      <ImportedMangaCover entry={entry} active={visible} metadata={metadata}/>
       <div className="min-w-0">
         <p className="yomi-eyebrow"><Trans id="In your library">In your library</Trans></p>
         <BrushHeading as="h2" className="text-3xl font-semibold tracking-tight">{entry.title}</BrushHeading>
