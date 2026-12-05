@@ -27,6 +27,15 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
     const preview=panel.locator('[data-ui="mal-import-preview"]');
     const grid=reader.locator('[data-ui="unified-manga-library"]');
     const row=grid.locator('button[data-imported-mal-id="501"]');
+    // Jackets intentionally load only after their cards enter the viewport.
+    // Back/reload can put a card below the import panel or other library rows.
+    const decodedCover=async(card,origin)=>{
+      await card.scrollIntoViewIfNeeded();
+      const image=card.locator('img[data-cover-origin="'+origin+'"]');
+      await image.waitFor();
+      await image.evaluate(img=>img.decode());
+      return image;
+    };
     const bad=async xml=>{
       await file.setInputFiles({name:'mangalist.xml',mimeType:'application/xml',buffer:Buffer.from(xml)});
       await panel.getByRole('alert').waitFor();
@@ -48,8 +57,7 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
     assert.equal(await panel.locator('[data-mal-id]').count(),0);
     await reader.getByRole('button',{name:'All manga',exact:true}).click();
     await row.waitFor();
-    await row.scrollIntoViewIfNeeded();
-    await row.locator('img[data-cover-origin="metadata"]').waitFor({timeout:15000});
+    await decodedCover(row,'metadata');
     await reader.getByRole('button',{name:'In progress',exact:true}).click();
     await row.waitFor();
     assert.equal((await requests()).filter(a=>a.kind==='catalogue').length,0);
@@ -78,12 +86,13 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
     await reader.getByRole('heading',{name:'Tsugi Original Fixture',exact:true}).waitFor();
     const coverUrl='https://cdn.myanimelist.net/images/manga/1/501.jpg';
     await reader.locator('.yomi-series-hero .tsugi-manga-cover img[data-cover-origin="metadata"]').waitFor();
+    await reader.locator('.yomi-series-hero .tsugi-manga-cover img[data-cover-origin="metadata"]').evaluate(img=>img.decode());
     assert.equal(await reader.locator('.yomi-series-hero .tsugi-manga-cover img').getAttribute('src'),coverUrl);
     assert.ok((await requests()).some(a=>a.kind==='set-library'&&a.id===3&&a.inLibrary));
     assert.equal((await requests()).some(a=>a.kind==='chapter-flags'||a.kind==='tracker-bind'),false);
     assert.deepEqual((await stored()).links,[{malId:501,mangaId:3,sourceId:'67890',identity:'3'.padStart(64,'0')}]);
     await reader.getByRole('button',{name:'Back',exact:true}).click();
-    await row.locator('img[data-cover-origin="metadata"]').waitFor();
+    await decodedCover(row,'metadata');
     assert.equal(await row.locator('img').getAttribute('src'),coverUrl);
     await row.click();
     assert.equal(await source.count(),0);
@@ -97,7 +106,7 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
     await page.evaluate(()=>localStorage.removeItem('tsugi-imported-manga-artwork-v1'));
     await page.route('https://api.jikan.moe/v4/manga/501',route=>route.abort());
     await page.reload({waitUntil:'domcontentloaded'});await enter.click();
-    await row.locator('img[data-cover-origin="metadata"]').waitFor();
+    await decodedCover(row,'metadata');
     assert.equal(await row.locator('img').getAttribute('src'),coverUrl);
     await row.waitFor();assert.match(await row.innerText(),/Source selected/);
     assert.equal((await stored()).entries[0].progress,12);
@@ -111,6 +120,7 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
     const unavailable=route=>route.abort();
     await page.route(coverUrl,unavailable);
     await page.reload({waitUntil:'domcontentloaded'});await enter.click();
+    await row.scrollIntoViewIfNeeded();
     const offline= row.locator('img[data-cover-origin="metadata"][src^="blob:"]');
     await offline.waitFor();await offline.evaluate(img=>img.decode());
     await page.evaluate(url=>new Promise((resolve,reject)=>{
@@ -119,11 +129,10 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
       req.onsuccess=()=>{const db=req.result,tx=db.transaction('images','readwrite');tx.objectStore('images').delete(url);tx.oncomplete=()=>{db.close();resolve();};tx.onabort=()=>{db.close();reject(tx.error);};};
     }),coverUrl);
     await page.reload({waitUntil:'domcontentloaded'});await enter.click();
-    await row.locator('img[data-cover-origin="source"]').waitFor();
-    await row.locator('img[data-cover-origin="source"]').evaluate(img=>img.decode());
+    await decodedCover(row,'source');
     await page.unroute(coverUrl,unavailable);
     await page.reload({waitUntil:'domcontentloaded'});await enter.click();
-    await row.locator('img[data-cover-origin="metadata"]').waitFor();
+    await decodedCover(row,'metadata');
     assert.equal(await row.locator('img').getAttribute('src'),coverUrl);
     const retained=(await stored()).links;
     const beforeReplacement=(await requests()).filter(a=>a.kind==='set-library'||a.kind==='chapter-flags'||a.kind.startsWith('tracker-')).length;
@@ -221,9 +230,9 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
     await editor.getByRole('button',{name:'Save cover',exact:true}).click();
     await reader.locator('[data-ui="imported-manga-detail"] img[data-cover-origin="custom"]').waitFor();
     await reader.getByRole('button',{name:'Back',exact:true}).click();
-    await deferred.locator('img[data-cover-origin="custom"]').waitFor();
+    await decodedCover(deferred,'custom');
     await page.reload({waitUntil:'domcontentloaded'});
-    await deferred.locator('img[data-cover-origin="custom"]').waitFor();
+    await decodedCover(deferred,'custom');
     await deferred.click();
     await editor.getByRole('button',{name:'Reset cover',exact:true}).click();
     await editor.getByRole('button',{name:'Confirm reset',exact:true}).click();

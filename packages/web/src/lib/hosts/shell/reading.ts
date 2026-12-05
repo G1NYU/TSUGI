@@ -157,7 +157,11 @@ async function transferImage(action: ImageAction, signal?: AbortSignal, cacheTag
   signal?.throwIfAborted();
   if (!isReaderPagePath(result.path) || (action.kind === 'page' && result.index !== action.index))
     throw new Error(t({ id: "Invalid reading image.", message: "Invalid reading image." }));
-  const response = await fetch(result.path, { cache: 'no-store', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000) });
+  // Once a single-slot capability is being transferred, keep the queue
+  // occupied until the response body is drained (or its bounded timeout).
+  // Component unmount must not abort that transport and issue another native
+  // image capability while the previous request is still in flight.
+  const response = await fetch(result.path, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
   if (!response.ok) throw new Error(t({ id: "Could not load reading image.", message: "Could not load reading image." }));
   const blob = await response.blob();
   signal?.throwIfAborted();

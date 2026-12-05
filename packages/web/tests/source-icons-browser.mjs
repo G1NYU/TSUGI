@@ -81,19 +81,26 @@ export async function verifySourceIconsBrowser({ browser, origin, installDesktop
     await page.addInitScript({ content: `(${installDesktopFixture.toString()})();(${installSourceIconsFixture.toString()})();` });
     await page.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.fallback() : route.abort());
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=', 'base64');
+    let firstTransfer=true;
     await page.route('**/__tsugi_read/page/*', async route => {
       const path = new URL(route.request().url()).pathname;
       const current = await page.evaluate(path => ({ path: window.__readerFixture.lastPath, action: window.__sourceIconsFixture.capabilities[path] }), path);
       if (current.path !== path) { expired.push(path); await route.fulfill({ status: 404, body: 'expired image capability' }); return; }
       // Keep transfers asynchronous: another native image request must not
       // replace the capability until this image has become a local Blob.
-      await new Promise(resolve => setTimeout(resolve, 15));
+      // Exercise navigation/unmount while the initial library cover is in
+      // flight as well as ordinary asynchronous icon/page transfers.
+      const delay=firstTransfer?250:15;
+      firstTransfer=false;
+      await new Promise(resolve => setTimeout(resolve, delay));
       const latest = await page.evaluate(() => window.__readerFixture.lastPath);
       if (latest !== path) expired.push(path);
       transfers.push(current.action?.kind || 'page-or-cover');
       await route.fulfill({ contentType: 'image/png', body: current.action?.package === 'org.tsugi.icons.malformed' ? Buffer.from('not a raster') : png });
     });
+    const initialImage=page.waitForRequest('**/__tsugi_read/page/*');
     await page.goto(origin + '/?actualImages', { waitUntil: 'domcontentloaded' });
+    await initialImage;
     await rail.getByRole('button', { name: 'Browse', exact: true }).click();
     await assertBrushHeadingSpacing(page, '[data-page="read"] .tsugi-spotlight-copy h2');
     await row('9007199254740993').waitFor();
