@@ -8,5 +8,12 @@
   "ref": "refs/heads/research/app-wide-polish",
   "artifact_id": "15957257439",
   "sha256": "d67a22772d99fa15c44eadf4a5b5091bce39907b72755e2c8c42a458b73486fc",
-  "artifact_digest": "sha256:33009069c4f47882242407978e692e27dbc188a9c164ae824959fac24f1ddb2a"
+  "artifact_digest": "sha256:33009069c4f47882242407978e692e27dbc188a9c164ae824959fac24f1ddb2a",
+  "release_id": "470724254",
+  "installer_run_id": "47580047702",
+  "installer_run_attempt": "1",
+  "installer_preparation_sha": "3917706dea623f9358d90dc2e19acb2c59b2a58a",
+  "installer_artifact_id": "15957817841",
+  "installer_artifact_digest": "sha256:9af9179b040232ad5a9a86d0b31ba51d72c4d85ad09b82928cf784a4a879d928",
+  "installer_sha256": "de486f16a98a1e5cb3a73fcb3ebd3c6afb3efbcbf2c62335df3039e9905695cd"
 }
