@@ -91,7 +91,9 @@ export function SubtitleSelectorDialog({player,addon,onClose,onAddFile,onSyncByE
   const reference=React.useRef<Span[]|null|undefined>(undefined),alive=React.useRef(true),flight=React.useRef(false);
   React.useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
   const groups=addon?.groups;
-  React.useEffect(()=>{setChecked({});setSelected(player.state.subtitle?'track:'+player.state.subtitle:null);setExpanded(null);setStatus('');reference.current=undefined;},[groups]); // eslint-disable-line react-hooks/exhaustive-deps
+  const activeTrack=React.useRef(player.state.subtitle);
+  activeTrack.current=player.state.subtitle;
+  React.useEffect(()=>{setChecked({});setSelected(activeTrack.current?'track:'+activeTrack.current:null);setExpanded(null);setStatus('');reference.current=undefined;},[groups]);
   const preferred=subtitleLanguages(prefs);
   const preferredProvider=addon&&prefs.RememberSubtitleSelections!==false?rememberedSubtitleProvider(addon.playback.profileId,addon.playback.itemId):undefined;
   const loaded=player.subtitleTracks.map<Row>(track=>{
@@ -173,7 +175,7 @@ export function SubtitleSelectorDialog({player,addon,onClose,onAddFile,onSyncByE
       </div>:<>
         <div className="tsugi-subtitle-filter-panel">
           <div className="tsugi-subtitle-panel-heading"><span><LuFilter aria-hidden/><Trans>Filters</Trans></span><button type="button" className="tsugi-subtitle-link" onClick={reset}><Trans>Reset all</Trans></button></div>
-          {tab==='search'&&<div className="tsugi-subtitle-search-wrap"><LuSearch aria-hidden/><input autoFocus className="tsugi-subtitle-search" aria-label={t`Search subtitles`} placeholder={t`Search subtitles, releases or providers`} value={query} onChange={event=>setQuery(event.target.value)}/></div>}
+          {tab==='search'&&<div className="tsugi-subtitle-search-wrap"><LuSearch aria-hidden/><input className="tsugi-subtitle-search" aria-label={t`Search subtitles`} placeholder={t`Search subtitles, releases or providers`} value={query} onChange={event=>setQuery(event.target.value)}/></div>}
           <div className="tsugi-subtitle-filters">
             <label><Trans>Language</Trans><select aria-label={t`Language`} className="tsugi-subtitle-filter" value={lang} onChange={e=>setLang(e.target.value)}><option value=""><Trans>All languages</Trans></option>{languages.map(code=><option key={code} value={code}>{langLabel(code)}</option>)}</select></label>
             <label><Trans>Source (Provider)</Trans><select aria-label={t`Provider`} className="tsugi-subtitle-filter" value={provider} onChange={e=>setProvider(e.target.value)}><option value=""><Trans>All providers</Trans></option>{providers.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
