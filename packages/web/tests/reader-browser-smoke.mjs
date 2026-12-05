@@ -2100,8 +2100,11 @@ try {
   await expanded.getByRole('dialog', { name: 'Player settings' }).getByRole('button', { name: 'Close', exact: true }).click();
   assert.equal(await expanded.locator('canvas[data-ui="tsugi-pixel-matrix"]').count(), 0);
   await expanded.getByRole('button', { name: 'Minimise player', exact: true }).click();
+  const retainedReaderView=await page.locator('[data-page="read"]').getAttribute('data-read-view');
   await music.getByRole('button', { name: 'Read', exact: true }).click();
   await rail.waitFor();
+  assert.equal(await page.locator('[data-page="read"]').getAttribute('data-read-view'),retainedReaderView,'Reader restores the existing view instead of resetting to Library');
+  await rail.getByRole('button',{name:'Library',exact:true}).click();
   await page.locator('.tsugi-manga-card').first().click();
   await page.getByRole('button', { name: /Start or resume reading/ }).click();
   await reader.waitFor({ state: 'visible' });

@@ -1,3 +1,4 @@
+import { animeScheduleEndpoint,dailyBroadcasts,japanBroadcastDay } from '../src/lib/hosts/shell/anime-schedule';
 import { describe, expect, it, vi } from 'vitest';
 // The bridge imports Lingui macros; these pure status/identity tests never
 // send a native request. Do not load the app renderer into the unit runner.
@@ -224,5 +225,17 @@ describe('RE-Harbor playback RefractHint parity',()=>{
     expect(refractPlaybackHint(playback)).toEqual({externalId:'tt90004',season:1,episode:2});
     expect(refractPlaybackHint({...playback,videos:[row,video('duplicate',1,2)]})).toBeUndefined();
     expect(refractPlaybackHint({...playback,refractTitleIds:['tt90005','tt90004']})).toBeUndefined();
+  });
+});
+
+describe('Anime daily broadcast schedule',()=>{
+  it('switches weekday at midnight Japan time, regardless of desktop timezone',()=>{
+    expect(japanBroadcastDay(new Date('2026-12-04T14:59:59Z'))).toBe('friday');
+    expect(japanBroadcastDay(new Date('2026-12-04T15:00:00Z'))).toBe('saturday');
+    expect(animeScheduleEndpoint('saturday',2)).toBe('schedules?filter=saturday&sfw=true&limit=25&page=2');
+  });
+  it('sorts all pages by broadcast time and rejects duplicates, other days and completed or unknown titles',()=>{
+    const row=(id:string,time:string,day='Saturdays',airing=true)=>({id,name:id,airing,broadcast:{day,time,timezone:'Asia/Tokyo'}});
+    expect(dailyBroadcasts([row('late','23:00'),row('early','08:00'),row('early','08:00'),row('other','12:00','Fridays'),row('finished','09:00','Saturdays',false),row('invalid','24:00'),{id:'unknown',name:'unknown',airing:true}], 'saturday').map(item=>item.id)).toEqual(['early','late']);
   });
 });

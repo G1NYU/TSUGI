@@ -585,11 +585,27 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       const row=web?{_embedded:{show}}:{show};
       return route.fulfill({json:[row,row,{show:{...show,name:'Unmapped series',externals:{imdb:null}}},...(web?fillers.map(show=>({_embedded:{show}})):[])],headers:{'access-control-allow-origin':'*'}});
     });
-    const animeGenreRequests=[];
+    const animeGenreRequests=[],animeScheduleRequests=[];
     await page.route('https://api.tenrai.org/v1/**',route=>{
       const url=new URL(route.request().url()),films=url.searchParams.get('type')==='movie';
       const base={mal_id:films?90005:90004,title:films?'Public anime film fixture':'Public anime discovery fixture',type:films?'Movie':'TV',rating:'PG-13 - Teens 13 or older',score:8.6,images:{webp:{large_image_url:missingDiscoveryPoster},jpg:{image_url:discoveryPoster}},synopsis:'Independent discovery without addon installation.',year:2026,season:'fall',airing:!films,genres:[{name:'Action'},{name:'Drama'}],broadcast:{day:'Sundays',time:'23:00',timezone:'Asia/Tokyo'}};
       const extra=(id,title,genre)=>({...base,mal_id:id,title,genres:[{name:genre}],airing:false});
+      if(url.pathname.endsWith('/schedules')){
+        const day=url.searchParams.get('filter'),pageNumber=Number(url.searchParams.get('page')||'1');
+        assert.ok(['sunday','monday','tuesday','wednesday','thursday','friday','saturday'].includes(day));
+        assert.equal(url.searchParams.get('sfw'),'true');
+        animeScheduleRequests.push({day,page:pageNumber});
+        const sourceDay=day[0].toUpperCase()+day.slice(1)+'s';
+        const scheduled=(id,title,time)=>({...base,mal_id:id,title,broadcast:{day:sourceDay,time,timezone:'Asia/Tokyo'},airing:true});
+        const first=scheduled(90004,base.title,'23:00');
+        const early=scheduled(90101,'Morning schedule fixture','08:00');
+        const midday=scheduled(90102,'Midday schedule fixture','12:00');
+        const late=scheduled(90103,'Late schedule fixture','23:30');
+        const wrong=scheduled(90104,'Wrong weekday fixture','09:00');
+        wrong.broadcast.day=day==='monday'?'Tuesdays':'Mondays';
+        const data=pageNumber===1?[first,early,{...midday,airing:false,title:'Completed seasonal fixture'},wrong]:[midday,first,late];
+        return route.fulfill({json:{data,pagination:{has_next_page:pageNumber===1}},headers:{'access-control-allow-origin':'*'}});
+      }
       const genreId=url.searchParams.get('genres');
       const genreNames={'1':'Action','2':'Adventure','4':'Comedy','8':'Drama','10':'Fantasy','14':'Horror','7':'Mystery','22':'Romance','24':'Sci-Fi','36':'Slice of Life','30':'Sports','37':'Supernatural'};
       if(genreId)animeGenreRequests.push(genreId);
@@ -1489,7 +1505,8 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await page.setViewportSize({width:1600,height:900});
     console.log('PASS: exact trailer metadata, manual default, timing, actual native hero frame, audible inline manual playback, full-player isolation and restoration, narrow fallback, cancellation and tracker setup.');
     assert.equal(await item.locator('[data-ui="watch-refract-watchlist"]').count(),0,'disconnected optional tracker is hidden');
-    await item.getByText('IMDb 8.6/10',{exact:true}).waitFor();
+    await item.locator('[data-rating-provider="imdb"]').filter({hasText:'8.6/10'}).waitFor();
+    await item.locator('[data-rating-provider="imdb"] svg').first().waitFor();
     const detailTabs=item.locator('[data-ui="watch-detail-tabs"]');
     assert.equal(await detailTabs.getByRole('button',{name:'Cast & crew',exact:true}).getAttribute('aria-pressed'),'true','movies open on Cast & crew');
     await item.getByText('Fixture Director',{exact:true}).waitFor();
@@ -2239,7 +2256,8 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-related-artwork-failure.png'),animations:'disabled'});
       throw new Error('Related title artwork was not visibly rendered: '+JSON.stringify(details),{cause:error});
     });
-    await relatedCard.getByText('TMDB 7.7',{exact:true}).waitFor();
+    await relatedCard.locator('[data-rating-provider="tmdb"]').filter({hasText:'7.7'}).waitFor();
+    await relatedCard.locator('[data-rating-provider="tmdb"] svg').waitFor();
     assert.equal(await item.locator('[data-ui="watch-episode-grid"]').isVisible(),false,'recommendation tab hides the episode list');
     assert.equal(await item.locator('[data-ui="watch-detail-cast"]').isVisible(),false,'recommendation tab hides cast');
     assert.equal(await detailTabs.getByRole('button',{name:'More like this',exact:true}).getAttribute('aria-pressed'),'true');
@@ -2489,8 +2507,9 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     const featuredHero=watch.locator('.tsugi-anime-hero[data-feature-id="mal:90004"]');
     await featuredHero.waitFor();
     await publicPoster.locator('[data-ui="poster-card-badge"]').filter({hasText:'MAL 8.6'}).waitFor();
-    await publicPoster.locator('[data-ui="anime-airing-status"]').filter({hasText:'Airing now'}).waitFor();
-    assert.equal(await publicPoster.getAttribute('aria-description'),'Airing now');
+    await publicPoster.locator('[data-ui="anime-airing-status"]').filter({hasText:'Scheduled'}).waitFor();
+    assert.equal(await publicPoster.getAttribute('aria-description'),'Scheduled broadcast');
+    await publicPoster.locator('[data-rating-provider="mal"] svg').waitFor();
     const airingStatusFits=async list=>list.evaluate(node=>Array.from(node.querySelectorAll('.tsugi-anime-air-row')).every(row=>{
       const tag=row.querySelector('[data-ui="anime-airing-status"]'),copy=row.querySelector('.tsugi-anime-row-copy'),score=row.querySelector('.tsugi-anime-row-score');
       if(!tag||!copy)return false;
@@ -2517,8 +2536,13 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     const primaryAnimeNav=animeSections.locator('.tsugi-anime-nav-tabs');
     assert.deepEqual(await primaryAnimeNav.getByRole('button').allTextContents(),['Overview','Discover','Seasonal','Schedule','My library','Settings'],'secondary MAL, import and films no longer clutter primary navigation');
     assert.equal(await publicAnime.getByRole('heading',{name:'Airing now',exact:true}).count(),0);
-    assert.ok(await publicAnime.locator('[data-ui="anime-schedule-preview"] .tsugi-anime-air-row').count()<=2);
-    await publicAnime.locator('[data-ui="anime-schedule-preview"]').getByText('Sundays · 23:00 · Asia/Tokyo',{exact:true}).waitFor();
+    const japanDay=new Intl.DateTimeFormat('en-US',{weekday:'long',timeZone:'Asia/Tokyo'}).format(new Date()).toLowerCase();
+    const broadcastLabel=day=>day[0].toUpperCase()+day.slice(1)+'s · 23:00 · Asia/Tokyo';
+    const previewRows=publicAnime.locator('[data-ui="anime-schedule-preview"]');
+    assert.deepEqual(await previewRows.locator('.tsugi-anime-air-row').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label'))),['Morning schedule fixture','Midday schedule fixture','Public anime discovery fixture']);
+    assert.ok(animeScheduleRequests.some(request=>request.day===japanDay&&request.page===2),'today uses paginated broadcast data, not the seasonal feed');
+    await previewRows.getByText(broadcastLabel(japanDay),{exact:true}).waitFor();
+    assert.equal(await previewRows.getByText('Wrong weekday fixture',{exact:true}).count(),0);
     assert.equal(await publicAnime.locator('[data-ui="anime-schedule-preview"]').getByText('Completed seasonal fixture',{exact:true}).count(),0);
     const genreLinks=publicAnime.locator('[data-ui="anime-genre-discovery"]');
     assert.equal(await genreLinks.getByRole('button').count(),12);
@@ -2589,12 +2613,19 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await publicAnime.getByRole('button',{name:'Upcoming season',exact:true}).click();
     await publicAnime.getByRole('button',{name:'Upcoming anime fixture',exact:true}).waitFor();
     await animeSections.getByRole('button',{name:'Schedule',exact:true}).click();
-    await publicAnime.locator('[data-ui="anime-schedule-rows"]').getByText('Sundays · 23:00 · Asia/Tokyo',{exact:true}).waitFor();
+    await publicAnime.locator('[data-ui="anime-schedule-rows"]').getByText(broadcastLabel(japanDay),{exact:true}).waitFor();
     assert.equal(await publicAnime.locator('[data-ui="anime-schedule-preview"]').count(),0);
     assert.equal(await publicAnime.locator('[data-ui="anime-schedule-rows"]').getByText('Completed seasonal fixture',{exact:true}).count(),0);
     const scheduleRows=publicAnime.locator('[data-ui="anime-schedule-rows"]');
     assert.equal(await scheduleRows.locator('[data-ui="anime-airing-status"]').count(),await scheduleRows.locator('.tsugi-anime-air-row').count(),'full schedule marks only confirmed airing titles');
     assert.ok(await airingStatusFits(scheduleRows));
+    assert.deepEqual(await scheduleRows.locator('.tsugi-anime-air-row').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label'))),['Morning schedule fixture','Midday schedule fixture','Public anime discovery fixture','Late schedule fixture']);
+    const alternateDay=japanDay==='monday'?'tuesday':'monday';
+    await publicAnime.getByRole('combobox',{name:'Broadcast day',exact:true}).selectOption(alternateDay);
+    await scheduleRows.getByText(broadcastLabel(alternateDay),{exact:true}).waitFor();
+    assert.ok(animeScheduleRequests.some(request=>request.day===alternateDay&&request.page===2));
+    await publicAnime.getByRole('combobox',{name:'Broadcast day',exact:true}).selectOption('today');
+    await scheduleRows.getByText(broadcastLabel(japanDay),{exact:true}).waitFor();
     await page.setViewportSize({width:720,height:900});
     assert.ok(await airingStatusFits(scheduleRows),'compact schedule retains visible, non-overlapping status');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-anime-schedule-status-compact.png'),animations:'disabled'});
