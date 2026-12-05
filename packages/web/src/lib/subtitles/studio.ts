@@ -1,5 +1,5 @@
 import type { SubtitleStyle } from '@/lib/settings';
-import { storedMap } from '@/lib/storage';
+import { storedMap } from '../storage';
 import { alignSubtitles, type Span } from './align';
 
 export const DEFAULT_SUBTITLE_STYLE: SubtitleStyle = {

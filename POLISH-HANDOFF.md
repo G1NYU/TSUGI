@@ -1,5 +1,9 @@
 # TSUGI app-wide finish pass
 
+## Subtitle test runner import repair — 2026-12-05
+
+Revision 4099fcde3efc29a893f570e4cb30489769c57141 passed TypeScript and lint; Windows evaluation 47454020487 reached 600 passing existing tests, and Music evaluation 47454020512 reached 229 passing existing tests. Both failed to import subtitle-studio.test.ts because studio.ts used a runtime @/lib/storage alias not resolved by the standalone Vitest command. Use the existing relative ../storage module instead. No UI, scoring, native playback, dependency or workflow changes. Full regression rerun and Windows package still pending.
+
 ## Subtitle evaluation repair — 2026-12-05
 
 Evaluation dfe898042fcc293d00c3d1052060898f0cd5e6c5: typecheck passed in Windows evaluation 47406645254 and browser evaluation 47406645368; both stopped at six Lingui localization lint errors. Native registry/Refract evaluation 47406645303 passed. Corrected the exact diagnostics in subtitle settings, appearance, and selector: bind five message values to simple local identifiers and translate the signed timing-offset message. No CSS, native logic, dependency, packaging, or release changes. The corrective revision requires a fresh web/lint and browser run before Windows packaging and visual acceptance. 
