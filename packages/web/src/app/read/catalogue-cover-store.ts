@@ -19,7 +19,7 @@ function open():Promise<IDBDatabase>{
   }).catch(error=>{opening=undefined;throw error;});
   return opening;
 }
-function validKey(key:string){return /^(mal|anilist):[1-9][0-9]{0,9}$/.test(key);}
+function validKey(key:string){return /^(mal|anilist|deferred):[1-9][0-9]{0,9}$/.test(key);}
 function trusted(value:unknown){
   return typeof value==='string'&&value.length<=512?trustedLibraryCover(value):undefined;
 }

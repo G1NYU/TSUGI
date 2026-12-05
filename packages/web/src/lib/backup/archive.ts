@@ -87,12 +87,12 @@ export async function capturePortableArchive(includeManga:boolean,onProgress?:(k
     manga=snapshotManga(local,categories.map(row=>row.name));
   }
   const collection=(includeMal??includeManga)?captureMalManga():undefined;
-  const mal=collection && (collection.entries.length || collection.anilistEntries?.length || includeMal===true) ? collection : undefined;
+  const mal=collection && (collection.entries.length || collection.anilistEntries?.length || collection.deferredEntries?.length || collection.shelves?.length || includeMal===true) ? collection : undefined;
   return createPortableArchive({preferences,music,books,manga,mal});
 }
 export function archiveEntryCounts(entry:ArchiveEntry):{items:number;secondary?:number;metadataOnly?:number;sourceCount?:number}{
   switch(entry.kind){
-    case 'mal':{const collection=parseMalManga(entry.payload);return {items:collection.entries.length+collection.anilistEntries.length};}
+    case 'mal':{const collection=parseMalManga(entry.payload);return {items:collection.entries.length+collection.anilistEntries.length+collection.deferredEntries.length};}
     case 'preferences':return {items:Object.keys(parsePreferencesBackup(entry.payload).settings).length};
     case 'music': {
       const playlists = parseMusicBackup(entry.payload).playlists;

@@ -7,6 +7,7 @@ import { validateMalEntries, type MalEntry } from '../src/lib/mal-collection';
 import { malLibraryTitles, catalogueLibraryTitles, importedSnapshot, removeCatalogueTitle, projectReaderLibrary, filterReaderLibrary, libraryWindow } from '../src/app/read/library-items';
 import { parseFernCsv, fetchAniListManga, mergeAniListEntries, validateAniListEntries } from '../src/lib/anilist-collection';
 import { decode as decodeCatalogue } from '../src/lib/backup/mal-manga';
+import { addDeferredDrafts, mergeDeferredEntries } from '../src/lib/backup/deferred-manga';
 const chapter = (id: number, number: number, scanlator: string): ReadingChapter => ({ id, name: 'Chapter ' + number, chapterNumber: number, scanlator, isRead: false, lastPageRead: 0, pageCount: 10 });
 describe('reader navigation', () => {
   it('groups versions without losing identifiers, sorts numeric chapters, prefers the same translator', () => {
@@ -72,7 +73,7 @@ describe('missing library cover fallback', () => {
   });
 });
 
-import { batchTitles, migrationPlan, migrationPagePatches } from '../src/app/read/collection-transfer-utils';
+import { batchTitles, deferredBatchDrafts, migrationPlan, migrationPagePatches } from '../src/app/read/collection-transfer-utils';
 
 describe('collection transfer', () => {
   it('deduplicates normalized titles, preserves commas and accepts converted Mihon JSON', () => {
@@ -249,5 +250,35 @@ describe('AniList reader import',()=>{
       expect(data.entries[0]).toMatchObject({anilistId:123,malId:null,progress:7,total:30,lists:['Favorites'],score:90});
       expect(request).toHaveBeenCalledTimes(1);
     }finally{vi.unstubAllGlobals();}
+  });
+});
+
+describe('source-independent batch and deferred backup titles',()=>{
+  const base={version:3,entries:[],links:[],anilistEntries:[],anilistLinks:[],deferredEntries:[],deferredLinks:[],shelves:[]};
+  it('parses explicit CSV progress and reports ignored columns without guessing a rating scale',()=>{
+    const result=deferredBatchDrafts('title,status,chaptersRead,volumesRead,score_out_of_10,notes\n"Story, Two",CURRENT,12,2,8.5,private\nOther,PLANNING,0,0,,private','csv');
+    expect(result.ignoredColumns).toBe(1);
+    expect(result.drafts).toEqual([{title:'Story, Two',status:'active',progress:12,volumesRead:2,score:8.5},{title:'Other',status:'planned',progress:0,volumesRead:0}]);
+    expect(()=>deferredBatchDrafts('title,status\nA,unknown','csv')).toThrow();
+    expect(()=>deferredBatchDrafts('title,progress\nA,1\nA,2','csv')).toThrow();
+  });
+  it('imports 10,000 independent titles and retains existing reviewed snapshots on reimport',()=>{
+    const drafts=Array.from({length:10000},(_,i)=>({title:'Fixture '+i}));
+    const initial=addDeferredDrafts([],drafts);
+    expect(initial.entries).toHaveLength(10000);
+    expect(addDeferredDrafts(initial.entries,drafts).added).toBe(0);
+    const collection=decodeCatalogue(JSON.stringify({...base,deferredEntries:initial.entries}));
+    expect(libraryWindow(projectReaderLibrary([],catalogueLibraryTitles(collection)),0,true).rows).toHaveLength(60);
+    expect(collection.deferredLinks).toEqual([]);
+  });
+  it('keeps exact original chapter records and categories without source or tracker IDs being guessed',()=>{
+    const backup={identity:'1'.repeat(64),sourceId:'123',title:'Missing work',categories:['Shelf'],chapters:[{identity:'2'.repeat(64),name:'Chapter 7',isRead:true,isBookmarked:true,lastPageRead:0,pageCount:20,lastReadAt:'123'}]};
+    const collection=decodeCatalogue(JSON.stringify({...base,deferredEntries:[{id:7,title:backup.title,backup}],shelves:[{key:'deferred:7',names:['Shelf']}]}));
+    const items=projectReaderLibrary([],catalogueLibraryTitles(collection));
+    expect(filterReaderLibrary(items,'all','',1,'title','Shelf')).toHaveLength(1);
+    expect(importedSnapshot(items[0].imported!).progress).toBeUndefined();
+    expect(items[0].imported?.deferred?.backup).toEqual(backup);
+    expect(mergeDeferredEntries(collection.deferredEntries,[{id:8,title:backup.title,backup}]).remap.get(8)).toBe(7);
+    expect(()=>decodeCatalogue(JSON.stringify({...base,deferredEntries:[{id:7,title:backup.title,backup:{...backup,token:'private'}}]}))).toThrow();
   });
 });

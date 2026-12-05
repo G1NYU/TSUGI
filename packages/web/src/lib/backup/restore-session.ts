@@ -159,7 +159,7 @@ export async function prepareRestoreSession(archive:PortableArchive):Promise<Res
     requireEmpty();requireClosedReaders();
     if(!supportsManagedBackups())throw new RestoreSessionError('unavailable');
     const source=parsePortableArchive(JSON.stringify(archive));
-    const recovery=await capturePortableArchive(source.entries.some(entry=>entry.kind==='manga')&&supportsReading(),undefined,source.entries.some(entry=>entry.kind==='mal'));
+    const recovery=await capturePortableArchive(source.entries.some(entry=>entry.kind==='manga')&&supportsReading(),undefined,source.entries.some(entry=>entry.kind==='mal'||entry.kind==='manga'));
     requireClosedReaders();
     return prepare(source,recovery,null);
   });
@@ -200,7 +200,7 @@ export async function reviewRestoreRecovery(id:string):Promise<PortableArchive>{
     if(state.kind!=='ready'||state.session.id!==id)throw new RestoreSessionError('changed');
     requireClosedReaders();
     const source=await verifyCopy(state.session.recovery);
-    const recovery=await capturePortableArchive(source.entries.some(entry=>entry.kind==='manga')&&supportsReading(),undefined,source.entries.some(entry=>entry.kind==='mal'));
+    const recovery=await capturePortableArchive(source.entries.some(entry=>entry.kind==='manga')&&supportsReading(),undefined,source.entries.some(entry=>entry.kind==='mal'||entry.kind==='manga'));
     requireClosedReaders();
     await prepare(source,recovery,state.token,state.session.steps.map(step=>step.kind));
     return source;

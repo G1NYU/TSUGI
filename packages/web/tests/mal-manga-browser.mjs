@@ -178,6 +178,25 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
     await page.reload({waitUntil:'domcontentloaded'});
     await fern.waitFor();
     assert.equal(await fern.count(),1);
+    await reader.getByRole('button',{name:'Import',exact:true}).click();
+    await page.getByRole('menu',{name:'Import',exact:true}).locator('[data-reader-transfer="batch"]').click();
+    await reader.getByRole('combobox',{name:'Import format',exact:true}).selectOption('csv');
+    await reader.getByRole('textbox',{name:'Titles to import',exact:true}).fill('title,status,chaptersRead,score_out_of_10\nDeferred fixture,CURRENT,8,7.5');
+    const beforeBatch=(await requests()).filter(a=>a.kind==='catalogue'||a.kind==='set-library').length;
+    await reader.getByRole('button',{name:'Review import',exact:true}).click();
+    const batchReview=reader.locator('[data-ui="deferred-import-preview"]');
+    await batchReview.getByRole('button',{name:'Import reviewed list',exact:true}).click();
+    await reader.getByRole('status').filter({hasText:'1 titles added'}).waitFor();
+    assert.equal((await requests()).filter(a=>a.kind==='catalogue'||a.kind==='set-library').length,beforeBatch);
+    assert.equal((await stored()).deferredEntries[0].progress,8);
+    await reader.locator('.tsugi-reading-rail').getByRole('button',{name:'Library',exact:true}).click();
+    await reader.getByRole('button',{name:'All manga',exact:true}).click();
+    const deferred=grid.locator('button[data-imported-deferred-id]');
+    await deferred.waitFor();
+    assert.match(await deferred.innerText(),/8 chapters/);
+    await deferred.click();
+    await reader.locator('[data-ui="imported-manga-detail"]').getByRole('heading',{name:'Deferred fixture',exact:true}).waitFor();
+    await reader.getByRole('button',{name:'Find available sources',exact:true}).waitFor();
     assert.deepEqual(errors,[]);
     console.log('PASS: MAL manga XML/gzip validation, review, deduplication, source-independent import, explicit native source assignment, reviewed snapshot replacement and restored collection.');
   }finally{await page.close();}

@@ -1,7 +1,7 @@
 import React from 'react';
 import { BrushBook } from '@/components/tsugi-icons';
 import { storedMap } from '@/lib/storage';
-import { lookupImportedMangaMetadata, lookupImportedAniListMetadata, trustedLibraryCover, type ImportedMangaMetadata } from './series-artwork';
+import { lookupImportedMangaMetadata, lookupImportedAniListMetadata, lookupDeferredMangaMetadata, trustedLibraryCover, type ImportedMangaMetadata } from './series-artwork';
 import type { ImportedLibraryTitle } from './library-items';
 import { savedCatalogueCover, rememberCatalogueCover } from './catalogue-cover-store';
 
@@ -26,7 +26,7 @@ function resolve(entry: ImportedLibraryTitle, signal: AbortSignal) {
     if (signal.aborted) return;
     const saved = cached(entry.key);
     if (saved) return saved;
-    const value = entry.anilist?await lookupImportedAniListMetadata(entry.anilist.anilistId,entry.title,signal,entry.anilist.malId):entry.mal?await lookupImportedMangaMetadata(entry.mal.malId,entry.title,signal):undefined;
+    const value = entry.anilist?await lookupImportedAniListMetadata(entry.anilist.anilistId,entry.title,signal,entry.anilist.malId):entry.mal?await lookupImportedMangaMetadata(entry.mal.malId,entry.title,signal):entry.deferred?await lookupDeferredMangaMetadata(entry.title,signal):undefined;
     if (signal.aborted) return;
     if (value) cache.set(entry.key, value);
     else {

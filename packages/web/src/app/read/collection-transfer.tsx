@@ -5,15 +5,18 @@ import { Trans } from '@lingui/react/macro';
 import { FiArrowRight } from 'react-icons/fi';
 import { readRequest } from '@/lib/hosts/shell/reading';
 import type { ReadingChapter } from './reader-utils';
-import { batchTitles, migrationPlan, migrationPagePatches, titleKey } from './collection-transfer-utils';
+import { batchTitles, deferredBatchDrafts, migrationPlan, migrationPagePatches, titleKey } from './collection-transfer-utils';
 import { loadLocalManga } from '@/lib/backup/manga';
 import { isReaderIdentity } from './reader-preferences';
+import { reviewDeferredImport, applyDeferredImport, load as loadCatalogue, safeLoad as safeLoadCatalogue } from '@/lib/backup/mal-manga';
+import { catalogueLibraryTitles, saveCatalogueBinding } from './library-items';
 
 type Title = { id: number | string; sourceId?: string; readerIdentity?: string; title: string; author?: string | null; inLibrary: boolean; categories?: { nodes: { id: number }[] } };
 type Source = { id: string; name: string; displayName?: string; lang: string };
 type Details = { manga: Title; chapters: ReadingChapter[] };
 type Binding = {id:number; trackerId:number; remoteId:string; title:string};
 type Props = { library: Title[]; sources: Source[]; busy: boolean; run: (work: () => Promise<void>) => Promise<void>; reload: () => Promise<void> };
+type BatchPreview={review:ReturnType<typeof reviewDeferredImport>;excluded:number;ignoredColumns:number;possibleMatches:number};
 type BatchRow = { title: string; options: Title[]; selected: string; status: string; finished?: boolean };
 const idOf = (item: Title) => Number(item.id);
 const sameTitle = (a: Title, b: Title) => idOf(a) === idOf(b) && a.sourceId === b.sourceId &&
@@ -45,10 +48,12 @@ export function MigrationWorkspace({ library, sources, busy, run, reload }: Prop
   const [bindings,setBindings]=React.useState<Binding[]|null>(null);
   const [copyBindings,setCopyBindings]=React.useState(false);
   const [copyPages, setCopyPages] = React.useState(false);
+  const [catalogueReview,setCatalogueReview]=React.useState<{key:string;raw:string|null}|null>(null);
+  const [moveCatalogue,setMoveCatalogue]=React.useState(false);
   const [message, setMessage] = React.useState('');
   const original = library.find(item => String(item.id) === originalId);
   const plan = preview && migrationPlan(preview.original.chapters, preview.replacement.chapters);
-  const reset = () => { setResults(null); setPreview(null); setCopyPages(false); setBindings(null); setCopyBindings(false); setMessage(''); };
+  const reset = () => { setCatalogueReview(null);setMoveCatalogue(false);setResults(null); setPreview(null); setCopyPages(false); setBindings(null); setCopyBindings(false); setMessage(''); };
   async function prepare(item: Title) {
     if (!original || idOf(original) === idOf(item)) throw new Error(t({ id: "Choose a different edition.", message: "Choose a different edition." }));
     const from = await cached(idOf(original));
@@ -58,6 +63,9 @@ export function MigrationWorkspace({ library, sources, busy, run, reload }: Prop
         !isReaderIdentity(from.manga.readerIdentity) || !isReaderIdentity(to.manga.readerIdentity))
       throw new Error(t({ id: "Choose a saved title and a different source.", message: "Choose a saved title and a different source." }));
     if (!to.chapters.length) throw new Error(t({ id: "Replacement has no chapters.", message: "Replacement has no chapters." }));
+    const collection=safeLoadCatalogue();
+    const imported=catalogueLibraryTitles(collection).find(row=>row.binding?.mangaId===idOf(from.manga)&&row.binding.sourceId===from.manga.sourceId&&row.binding.identity===from.manga.readerIdentity);
+    setCatalogueReview(imported&&collection?{key:imported.key,raw:collection.raw}:null);setMoveCatalogue(!!imported);
     setPreview({ original: from, replacement: to }); setCopyPages(false); setBindings(null); setCopyBindings(false); setMessage('');
   }
   async function reviewBindings(){
@@ -88,6 +96,8 @@ export function MigrationWorkspace({ library, sources, busy, run, reload }: Prop
       setPreview({ original: from, replacement: to }); setCopyPages(false); setBindings(null); setCopyBindings(false);
       throw new Error(t({ id: "Chapter state changed. Review the updated preview before applying.", message: "Chapter state changed. Review the updated preview before applying." }));
     }
+    const imported=moveCatalogue&&catalogueReview?loadCatalogue():null;
+    if(imported&&(imported.raw!==catalogueReview!.raw||catalogueLibraryTitles(imported).some(row=>row.key!==catalogueReview!.key&&row.binding?.identity===to.manga.readerIdentity)))throw Error(t({id:'Imported source changed before migration',message:'The catalogue assignment changed, or the replacement belongs to another imported title. Review migration again.'}));
     try {
       const saved = await readRequest<{ manga: Title }>({ kind: 'set-library', id: idOf(to.manga), inLibrary: true });
       if (!saved.manga.inLibrary || idOf(saved.manga) !== idOf(to.manga))
@@ -122,6 +132,8 @@ export function MigrationWorkspace({ library, sources, busy, run, reload }: Prop
           next.bookmarked.some(id => !verified.chapters.some(chapter => chapter.id === id && chapter.isBookmarked)) ||
           (from.manga.categories?.nodes || []).some(category => category.id > 0 && !verified.manga.categories?.nodes.some(item => item.id === category.id)))
         throw new Error(t({ id: "Replacement saved but transfer verification failed. The original is unchanged.", message: "Replacement saved but transfer verification failed. The original is unchanged." }));
+      if(imported&&catalogueReview){saveCatalogueBinding(imported,catalogueReview.key,{mangaId:idOf(verified.manga),sourceId:verified.manga.sourceId!,identity:verified.manga.readerIdentity!});}
+      setCatalogueReview(null);setMoveCatalogue(false);
       setMessage(t({ id: "Replacement verified. Original retained. Review unmatched chapters and page progress before removing it manually.", message: "Replacement verified. Original retained. Review unmatched chapters and page progress before removing it manually." }));
       setPreview(null); setCopyPages(false); setBindings(null); setCopyBindings(false);
     } catch (error) {
@@ -156,6 +168,7 @@ export function MigrationWorkspace({ library, sources, busy, run, reload }: Prop
       {bindings!==null&&(bindings.length?<div className="space-y-2"><ul>{bindings.map(row=><li key={row.id}>{row.trackerId===1?'MyAnimeList':'AniList'} · {row.title} · {row.remoteId}</li>)}</ul>
         <label><input type="checkbox" checked={copyBindings} disabled={busy} onChange={event=>setCopyBindings(event.target.checked)}/> <Trans id="Copy reviewed tracker bindings">Copy these local tracker bindings</Trans></label></div>:
         <p><Trans id="No eligible tracker bindings">No tracker bindings can be added. Existing replacement bindings are kept.</Trans></p>)}
+      {catalogueReview&&<label className="flex items-center gap-2"><input type="checkbox" checked={moveCatalogue} disabled={busy} onChange={event=>setMoveCatalogue(event.target.checked)}/><Trans id="Move catalogue identity with source">Move imported catalogue identity and artwork to the replacement</Trans></label>}
       <p><Trans id="Migration retains original metadata">Custom categories are copied additively. Downloads and historical timestamps stay on the original.</Trans></p>
       <button className="tsugi-read-action" disabled={busy} onClick={() => void run(apply)}><Trans id="Copy progress and keep original">Copy progress and keep original</Trans></button>
     </div>}
@@ -173,6 +186,7 @@ export function BatchAddWorkspace({ library, sources, busy, run, reload }: Props
   const [fileError, setFileError] = React.useState('');
   React.useEffect(() => () => { fileRequest.current++; }, []);
   const [rows, setRows] = React.useState<BatchRow[]>([]);
+  const [importPreview,setImportPreview]=React.useState<BatchPreview|null>(null);
   const [message, setMessage] = React.useState('');
   const [processed, setProcessed] = React.useState(0);
   const [searching, setSearching] = React.useState(false);
@@ -190,8 +204,9 @@ export function BatchAddWorkspace({ library, sources, busy, run, reload }: Props
       const bytes = await file.arrayBuffer();
       if (request !== fileRequest.current) return;
       const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-      const titles = batchTitles(text, selectedFormat);
-      if (!titles.length || titles.length > 100) throw new Error(t({ id: 'The selected file must contain 1–100 unique titles.', message: 'The selected file must contain 1–100 unique titles.' }));
+      const parsed=deferredBatchDrafts(text,selectedFormat);
+      if(!parsed.drafts.length||parsed.drafts.length>10000)throw Error(t({id:'Choose a list of 1–10,000 titles',message:'The selected file must contain 1–10,000 titles.'}));
+      setImportPreview(null);
       if (request !== fileRequest.current) return;
       setFormat(selectedFormat); setInput(text); setFileName(file.name.slice(0, 120));
       setRows([]); setProcessed(0); setMessage('');
@@ -201,11 +216,24 @@ export function BatchAddWorkspace({ library, sources, busy, run, reload }: Props
       }
     }
   }
+  async function prepareImport(){
+    const parsed=deferredBatchDrafts(input,format);
+    if(!parsed.drafts.length||parsed.drafts.length>10000)throw Error(t({id:'Choose a list of 1–10,000 titles',message:'The selected file must contain 1–10,000 titles.'}));
+    const review=reviewDeferredImport(parsed.drafts);
+    const possibleMatches=parsed.drafts.filter(row=>saved.has(titleKey(row.title))).length;
+    setImportPreview({review,excluded:parsed.excluded,ignoredColumns:parsed.ignoredColumns,possibleMatches});setRows([]);setMessage('');
+  }
+  async function saveImport(){
+    if(!importPreview||!importPreview.review.added)return;
+    applyDeferredImport(importPreview.review);
+    setMessage(t({id:'Source independent batch saved',message:`${importPreview.review.added} titles added to your library. Choose reading sources whenever you open them.`}));
+    setImportPreview(null);await reload();
+  }
   async function lookup() {
     fileRequest.current++;
     const titles = batchTitles(input, format);
     if (!titles.length || titles.length > 100) throw new Error(t({ id: "Enter 1–100 unique titles per batch.", message: "Enter 1–100 unique titles per batch." }));
-    setRows([]); setProcessed(0); setMessage(''); stop.current = false; setSearching(true);
+    setImportPreview(null);setRows([]); setProcessed(0); setMessage(''); stop.current = false; setSearching(true);
     for (const title of titles) {
       if (stop.current) break;
       let row: BatchRow;
@@ -242,15 +270,16 @@ export function BatchAddWorkspace({ library, sources, busy, run, reload }: Props
     await reload();
   }
   return <section className="tsugi-transfer-workspace">
-    <div className="tsugi-transfer-intro"><h2><Trans id="Build your collection">Build your collection</Trans></h2><p><Trans id="Paste a title per line, CSV, or a converted Mihon backup JSON. Search one installed source at a time, review matches and add them together. This imports titles only, not external chapter progress or tracker IDs.">Paste a title per line, CSV, or a converted Mihon backup JSON. Search one installed source at a time, review matches and add them together. This imports titles only, not external chapter progress or tracker IDs.</Trans></p></div>
+    <div className="tsugi-transfer-intro"><h2><Trans id="Build your collection">Build your collection</Trans></h2><p><Trans id="Save titles from a text list, CSV or converted Mihon JSON without choosing a source. CSV also accepts explicit status, chapter and volume counts, and score_out_of_10. Match installed sources later or use the optional source search.">Save titles from a text list, CSV or converted Mihon JSON without choosing a source. CSV also accepts explicit status, chapter and volume counts, and score_out_of_10. Match installed sources later or use the optional source search.</Trans></p></div>
     <div className="tsugi-transfer-form">
-      <label><Trans id="Import format">Import format</Trans><select className="tsugi-read-input" aria-label={t({ id: "Import format", message: "Import format" })} disabled={busy || searching} value={format} onChange={event => { fileRequest.current++; setFileName(''); setFileError(''); setFormat(event.target.value as typeof format); setRows([]); setMessage(''); }}><option value="titles"><Trans id="One title per line">One title per line</Trans></option><option value="csv"><Trans id="CSV title column">CSV title column</Trans></option><option value="mihon"><Trans id="Converted Mihon JSON">Converted Mihon JSON</Trans></option></select></label>
+      <label><Trans id="Import format">Import format</Trans><select className="tsugi-read-input" aria-label={t({ id: "Import format", message: "Import format" })} disabled={busy || searching} value={format} onChange={event => { fileRequest.current++; setFileName(''); setFileError(''); setFormat(event.target.value as typeof format); setImportPreview(null);setRows([]); setMessage(''); }}><option value="titles"><Trans id="One title per line">One title per line</Trans></option><option value="csv"><Trans id="CSV title column">CSV title column</Trans></option><option value="mihon"><Trans id="Converted Mihon JSON">Converted Mihon JSON</Trans></option></select></label>
       <label><Trans id="Search source">Search source</Trans><SourcePicker label={t({ id: "Search source", message: "Search source" })} sources={sources} source={source} onChange={value => { setSource(value); setRows([]); setMessage(''); }} busy={busy} /></label>
       <div className="flex flex-wrap items-center gap-3"><input ref={fileInput} className="sr-only" tabIndex={-1} type="file" accept=".csv,.json,.txt,text/csv,application/json,text/plain" aria-label={t({ id: 'Choose import file', message: 'Choose import file' })} onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; void importFile(file); }} /><button type="button" className="tsugi-read-action" disabled={busy || searching} onClick={() => fileInput.current?.click()}><Trans id="Choose CSV, JSON or text file">Choose CSV, JSON or text file</Trans></button>{fileName && <small className="max-w-xs truncate text-[--tsugi-muted]" title={fileName}>{fileName}</small>}</div>
       {fileError && <p role="alert" className="tsugi-read-error">{fileError}</p>}
-      <textarea className="tsugi-read-input tsugi-batch-input" aria-label={t({ id: "Titles to import", message: "Titles to import" })} rows={7} maxLength={2000000} disabled={busy || searching} value={input} onChange={event => { fileRequest.current++; setFileName(''); setFileError(''); setInput(event.target.value); setRows([]); setMessage(''); }} placeholder={format === 'titles' ? t({ id: "One title per line", message: "One title per line" }) : format === 'csv' ? t({ id: "title,status,chaptersRead", message: "title,status,chaptersRead" }) : t({ id: "Paste converted backup JSON", message: "Paste converted backup JSON" })} />
-      <div className="flex flex-wrap items-center gap-2"><button className="tsugi-read-action" disabled={busy || !source || !input.trim()} onClick={() => void run(lookup)}><Trans id="Find matches">Find matches</Trans></button>{searching && <button className="tsugi-read-action" onClick={() => { stop.current = true; }}><Trans id="Stop after current search">Stop after current search</Trans></button>}<small><Trans id="Batch search progress">{processed} searched</Trans></small></div>
+      <textarea className="tsugi-read-input tsugi-batch-input" aria-label={t({ id: "Titles to import", message: "Titles to import" })} rows={7} maxLength={2000000} disabled={busy || searching} value={input} onChange={event => { fileRequest.current++; setFileName(''); setFileError(''); setInput(event.target.value); setImportPreview(null);setRows([]); setMessage(''); }} placeholder={format === 'titles' ? t({ id: "One title per line", message: "One title per line" }) : format === 'csv' ? t({ id: "title,status,chaptersRead", message: "title,status,chaptersRead" }) : t({ id: "Paste converted backup JSON", message: "Paste converted backup JSON" })} />
+      <div className="flex flex-wrap items-center gap-2"><button type="button" className="tsugi-read-action tsugi-series-primary" disabled={busy||searching||!input.trim()} onClick={()=>void run(prepareImport)}><Trans id="Review import">Review import</Trans></button><button className="tsugi-read-action" disabled={busy || !source || !input.trim()} onClick={() => void run(lookup)}><Trans id="Find matches">Find matches</Trans></button>{searching && <button className="tsugi-read-action" onClick={() => { stop.current = true; }}><Trans id="Stop after current search">Stop after current search</Trans></button>}<small><Trans id="Batch search progress">{processed} searched</Trans></small></div>
     </div>
+    {importPreview&&<section data-ui="deferred-import-preview" className="space-y-3"><h3 className="text-xl font-semibold"><Trans id="Review import">Review import</Trans></h3><div className="tsugi-transfer-stats"><div><strong>{importPreview.review.added}</strong><small><Trans id="New titles">New titles</Trans></small></div><div><strong>{importPreview.review.kept}</strong><small><Trans id="Existing titles">Existing titles</Trans></small></div><div><strong>{importPreview.excluded}</strong><small><Trans id="Excluded titles">Excluded titles</Trans></small></div></div>{importPreview.ignoredColumns>0&&<p><Trans id="Unsupported CSV columns">{importPreview.ignoredColumns} unsupported CSV columns will not be imported.</Trans></p>}{importPreview.possibleMatches>0&&<p><Trans id="Review possible duplicate names">{importPreview.possibleMatches} names already occur in your linked library. They are not automatically merged with unverified titles.</Trans></p>}<p><Trans id="Batch deferred membership">No extensions are required. The titles are saved first; chapter counts are imported snapshots, not chapter flags.</Trans></p><div className="max-h-48 overflow-auto">{importPreview.review.entries.slice(importPreview.review.current.deferredEntries.length,importPreview.review.current.deferredEntries.length+60).map(row=><div key={row.id} className="tsugi-read-row"><span>{row.title}</span></div>)}</div><div className="flex flex-wrap gap-2"><button className="tsugi-read-action tsugi-series-primary" disabled={busy||!importPreview.review.added} onClick={()=>void run(saveImport)}><Trans id="Import reviewed list">Import reviewed list</Trans></button><button className="tsugi-read-action" disabled={busy} onClick={()=>setImportPreview(null)}><Trans id="Cancel">Cancel</Trans></button></div></section>}
     {rows.map(row => <div key={row.title} className="tsugi-read-row tsugi-batch-row"><span className="min-w-0"><strong>{row.title}</strong><small className="block text-[--tsugi-muted]">{row.status}</small></span>{row.options.length > 0 && <select className="tsugi-read-input" aria-label={t({ id: 'Review title match', message: 'Review title match' }) + ': ' + row.title} value={row.selected} disabled={busy || row.finished} onChange={event => setRows(old => old.map(item => item.title === row.title ? { ...item, selected: event.target.value } : item))}><option value=""><Trans id="Skip title">Skip title</Trans></option>{row.options.map(item => <option key={item.id} value={String(item.id)}>{item.title}{item.author ? ' · ' + item.author : ''}</option>)}</select>}</div>)}
     {rows.length > 0 && <button className="tsugi-read-action mt-5" disabled={busy || !rows.some(row => row.selected)} onClick={() => void run(add)}><Trans id="Add reviewed titles">Add reviewed titles</Trans> ({rows.filter(row => row.selected).length})</button>}
     {message && <p role="status" className="tsugi-transfer-result">{message}</p>}

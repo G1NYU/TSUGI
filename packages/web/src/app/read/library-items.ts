@@ -1,6 +1,7 @@
 import type { MalEntry, MalStatus } from '@/lib/mal-collection';
-import { sameBinding, type Link, type CatalogueCollection, type SourceBinding } from '../../lib/backup/mal-manga';
+import { persist, sameBinding, type Link, type CatalogueCollection, type SourceBinding } from '../../lib/backup/mal-manga';
 import type { AniListEntry } from '@/lib/anilist-collection';
+import type { DeferredManga } from '../../lib/backup/deferred-manga';
 
 export type NativeLibraryTitle = {
   id: number | string; title: string; author?: string | null;
@@ -10,7 +11,7 @@ export type NativeLibraryTitle = {
 };
 export type ImportedLibraryTitle = {
   key: string; title: string; status?: MalStatus; progress?: number; total?: number;
-  mal?: MalEntry; anilist?: AniListEntry; binding?: SourceBinding;
+  mal?: MalEntry; anilist?: AniListEntry; deferred?:DeferredManga; binding?: SourceBinding; categoryNames?:string[];
 };
 export type LibraryItem<T extends NativeLibraryTitle> =
   | { kind: 'native'; key: string; title: string; manga: T; imported?: ImportedLibraryTitle }
@@ -23,9 +24,10 @@ export function malLibraryTitles(entries: readonly MalEntry[], links: readonly L
     progress: entry.progress, total: entry.total, mal: entry, binding: bindings.get(entry.malId),
   }));
 }
-export type ImportedSnapshot = Pick<MalEntry,'title'|'status'|'progress'|'total'|'volumesRead'|'volumesTotal'|'score'> & {repeat?:number;repeating?:boolean};
+export type ImportedSnapshot = {title:string} & Partial<Pick<MalEntry,'status'|'progress'|'total'|'volumesRead'|'volumesTotal'|'score'>> & {repeat?:number;repeating?:boolean};
 export function importedSnapshot(entry:ImportedLibraryTitle):ImportedSnapshot{
   if(entry.mal)return entry.mal;
+  if(entry.deferred)return {title:entry.title,status:entry.deferred.status,progress:entry.deferred.progress,volumesRead:entry.deferred.volumesRead,score:entry.deferred.score};
   if(!entry.anilist)throw Error('missing-imported-snapshot');
   const row=entry.anilist;
   const statuses={CURRENT:'active',COMPLETED:'completed',PAUSED:'on-hold',DROPPED:'dropped',PLANNING:'planned',REPEATING:'active'} as const;
@@ -50,9 +52,21 @@ export function catalogueLibraryTitles(collection:CatalogueCollection|null):Impo
     const snap=importedSnapshot(row);
     titles.push({...row,status:snap.status,progress:snap.progress,total:snap.total});
   }
+  const deferredLinks=new Map(collection.deferredLinks.map(row=>[row.deferredId,row]));
+  for(const entry of collection.deferredEntries)titles.push({key:'deferred:'+entry.id,title:entry.title,status:entry.status,progress:entry.progress,deferred:entry,binding:deferredLinks.get(entry.id)});
+  const shelves=new Map(collection.shelves.map(row=>[row.key,row.names]));
+  for(const entry of titles){
+    const keys=importedTitleKeys(entry);
+    const assigned=keys.flatMap(key=>shelves.has(key)?[shelves.get(key)!]:[]);
+    entry.categoryNames=[...new Set(assigned.length?assigned.flat():entry.deferred?.backup?.categories.filter(name=>name.toLowerCase()!=='default')??[])];
+  }
   return titles;
 }
+export function importedTitleKeys(entry:ImportedLibraryTitle){
+  return [...new Set([entry.key,...(entry.mal?['mal:'+entry.mal.malId]:[]),...(entry.anilist?['anilist:'+entry.anilist.anilistId]:[])])];
+}
 export function importedSourceEntry(entry:ImportedLibraryTitle,collection:CatalogueCollection|null){
+  if(entry.deferred)return {id:entry.deferred.id,provider:'deferred' as const};
   // When either catalogue has a saved assignment, reopen that assignment.
   const aniLink=entry.anilist&&collection?.anilistLinks.some(row=>row.anilistId===entry.anilist?.anilistId);
   const malLink=entry.mal&&collection?.links.some(row=>row.malId===entry.mal?.malId);
@@ -60,7 +74,17 @@ export function importedSourceEntry(entry:ImportedLibraryTitle,collection:Catalo
 }
 export function removeCatalogueTitle(collection:CatalogueCollection,entry:ImportedLibraryTitle){
   return {entries:collection.entries.filter(row=>row.malId!==entry.mal?.malId),links:collection.links.filter(row=>row.malId!==entry.mal?.malId),
-    extra:{anilistEntries:collection.anilistEntries.filter(row=>row.anilistId!==entry.anilist?.anilistId),anilistLinks:collection.anilistLinks.filter(row=>row.anilistId!==entry.anilist?.anilistId)}};
+    extra:{anilistEntries:collection.anilistEntries.filter(row=>row.anilistId!==entry.anilist?.anilistId),anilistLinks:collection.anilistLinks.filter(row=>row.anilistId!==entry.anilist?.anilistId),deferredEntries:collection.deferredEntries.filter(row=>row.id!==entry.deferred?.id),deferredLinks:collection.deferredLinks.filter(row=>row.deferredId!==entry.deferred?.id),shelves:collection.shelves.filter(row=>!importedTitleKeys(entry).includes(row.key))}};
+}
+/** Update every ID of one reviewed logical title together. Reject a
+ * replacement already bound to another logical work. */
+export function saveCatalogueBinding(current:CatalogueCollection,key:string,match:SourceBinding){
+  const titles=catalogueLibraryTitles(current),entry=titles.find(row=>row.key===key);
+  if(!entry||titles.some(row=>row.key!==key&&row.binding?.identity===match.identity))throw Error('catalogue-binding-conflict');
+  return persist(current,current.entries,entry.mal?[...current.links.filter(row=>row.malId!==entry.mal!.malId),{...match,malId:entry.mal.malId}]:current.links,{
+    anilistLinks:entry.anilist?[...current.anilistLinks.filter(row=>row.anilistId!==entry.anilist!.anilistId),{...match,anilistId:entry.anilist.anilistId}]:current.anilistLinks,
+    deferredLinks:entry.deferred?[...current.deferredLinks.filter(row=>row.deferredId!==entry.deferred!.id),{...match,deferredId:entry.deferred.id}]:current.deferredLinks,
+  });
 }
 function nativeKey(id: number | string, sourceId?: string, identity?: string) {
   return JSON.stringify([String(id), sourceId, identity]);
@@ -83,14 +107,14 @@ export function projectReaderLibrary<T extends NativeLibraryTitle>(native: reado
     items.push({ kind: 'imported', key: entry.key, title: entry.title, imported: entry });
   return items;
 }
-export function filterReaderLibrary<T extends NativeLibraryTitle>(items: readonly LibraryItem<T>[], view: 'all' | 'reading' | 'mal' | 'anilist', query: string, categoryId: number, sort: 'title' | 'recent') {
+export function filterReaderLibrary<T extends NativeLibraryTitle>(items: readonly LibraryItem<T>[], view: 'all' | 'reading' | 'mal' | 'anilist', query: string, categoryId: number, sort: 'title' | 'recent',categoryName?:string) {
   const term = query.trim().toLocaleLowerCase();
   return items.filter(item => {
     if (view === 'mal' && !item.imported?.mal) return false;
     if (view === 'anilist' && !item.imported?.anilist) return false;
     const native = item.kind === 'native' ? item.manga : undefined;
     if (view === 'reading' && item.imported?.status !== 'active' && !(native?.lastReadChapter && (!native.lastReadChapter.isRead || native.unreadCount))) return false;
-    if (categoryId && !native?.categories?.nodes.some(category => category.id === categoryId)) return false;
+    if (categoryId && !(native?native.categories?.nodes.some(category => category.id === categoryId):categoryName&&item.imported?.categoryNames?.includes(categoryName))) return false;
     return !term || [item.title, native?.title, native?.author].some(value => value?.toLocaleLowerCase().includes(term));
   }).sort((a,b) => {
     const recent = sort === 'recent' ? Number(b.kind === 'native' ? b.manga.lastReadChapter?.lastReadAt || 0 : 0) - Number(a.kind === 'native' ? a.manga.lastReadChapter?.lastReadAt || 0 : 0) : 0;

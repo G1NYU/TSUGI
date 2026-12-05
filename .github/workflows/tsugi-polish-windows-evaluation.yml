@@ -109,7 +109,7 @@ jobs:
           # This exact reviewed Reader backup validator is compiled from HEAD
           # and exercised by the native core regression suite below.
           $reviewedNative = @{
-            'packages/desktop/core/src/backup_store.rs' = 'aea5bee479c2d2cebd01c31950276772816befed'
+            'packages/desktop/core/src/backup_store.rs' = '93ef51e5cdf7750f8dd7e2952431a8e3fe300614'
           }
           foreach ($path in $reviewedNative.Keys) {
             $blob = (git rev-parse "HEAD:$path")

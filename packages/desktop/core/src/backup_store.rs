@@ -76,9 +76,16 @@ fn valid_payload(kind:&str,payload:&str)->bool {
             array(&value["books"],1000,|row|
                 fields(row,&["id","name","title","format","size","sha256","progress"],&[])&&scalars(row,&["progress"])&&
                 (row["progress"].is_null()||(fields(&row["progress"],&["position","fraction","lastReadAt"],&[])&&scalars(&row["progress"],&[])))),
-        "mal"=>(version==Some(1)||version==Some(2))&&
-            (if version==Some(2){
-                fields(&value,&["version","entries","links","anilistEntries","anilistLinks"],&[])&&
+        "mal"=>matches!(version,Some(1)|Some(2)|Some(3))&&
+            (if version==Some(2)||version==Some(3){
+                (if version==Some(3){
+                    fields(&value,&["version","entries","links","anilistEntries","anilistLinks","deferredEntries","deferredLinks","shelves"],&[])&&
+                    array(&value["deferredEntries"],10_000,|row|fields(row,&["id","title"],&["status","progress","volumesRead","score","backup"])&&scalars(row,&["backup"])&&
+                        row.get("backup").is_none_or(|backup|fields(backup,&["identity","sourceId","title","categories","chapters"],&[])&&scalars(backup,&["categories","chapters"])&&
+                            array(&backup["categories"],100,Value::is_string)&&array(&backup["chapters"],10_000,|chapter|fields(chapter,&["identity","name","isRead","isBookmarked","lastPageRead","pageCount","lastReadAt"],&[])&&scalars(chapter,&[]))))&&
+                    array(&value["deferredLinks"],10_000,|row|fields(row,&["deferredId","mangaId","sourceId","identity"],&[])&&scalars(row,&[]))&&
+                    array(&value["shelves"],30_000,|row|fields(row,&["key","names"],&[])&&scalars(row,&["names"])&&array(&row["names"],100,Value::is_string))
+                }else{fields(&value,&["version","entries","links","anilistEntries","anilistLinks"],&[])})&&
                 array(&value["anilistEntries"],10_000,|row|
                     fields(row,&["anilistId","malId","title","format","status","progress","total","volumesRead","volumesTotal","score","repeat","lists"],&["cover"])&&
                     scalars(row,&["lists"])&&array(&row["lists"],100,Value::is_string)&&
@@ -381,6 +388,15 @@ mod tests {
         }));
         assert!(validate_archive(&archive.to_string()).is_ok());
         assert!(!valid_payload("mal",r#"{"version":1,"entries":[],"links":[{"token":"fixture"}]}"#));
+    }
+    #[test]
+    fn portable_deferred_collection_retains_reviewed_shelves_and_rejects_private_fields(){
+        let mut collection=json!({"version":3,"entries":[],"links":[],"anilistEntries":[],"anilistLinks":[],
+            "deferredEntries":[{"id":7,"title":"Fixture","progress":12,"backup":{"identity":"fixture","sourceId":"123","title":"Fixture","categories":["Shelf"],"chapters":[]}}],
+            "deferredLinks":[],"shelves":[{"key":"deferred:7","names":["Shelf"]}]});
+        assert!(valid_payload("mal",&collection.to_string()));
+        collection["deferredEntries"][0]["backup"]["token"]=json!("fixture");
+        assert!(!valid_payload("mal",&collection.to_string()));
     }
     #[test]
     fn portable_anilist_collection_preserves_ids_and_rejects_unreviewed_fields(){

@@ -99,7 +99,7 @@ export function ReaderTransferSettings({target,onTarget,busy,onBusyChange,run,on
         downloadText(exportMalMangaXml(snapshot.entries),'tsugi-mangalist.xml','application/xml');
       }else{
         const local=await collectLocalManga();
-        const rows=mangaBakaTransferRows(local,snapshot.entries,snapshot.links,snapshot.anilistEntries,snapshot.anilistLinks);
+        const rows=mangaBakaTransferRows(local,snapshot.entries,snapshot.links,snapshot.anilistEntries,snapshot.anilistLinks,snapshot.deferredEntries,snapshot.deferredLinks);
         if(!rows.length){setError(t({id:'No reader titles to export',message:'Add or import manga before exporting a list.'}));return;}
         downloadText(JSON.stringify(rows,null,2),'tsugi-mangabaka-library.json','application/json');
       }

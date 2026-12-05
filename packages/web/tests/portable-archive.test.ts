@@ -40,6 +40,11 @@ describe('portable archive',()=>{
     expect(parsePortableArchive(JSON.stringify(archive))).toEqual(archive);
     expect(archiveEntryCounts(archive.entries.find(entry=>entry.kind==='mal')!)).toEqual({items:1});
   });
+  it('round-trips deferred titles and shelf references without an installed extension',()=>{
+    const archive=createPortableArchive({preferences,music,books,mal:{version:3,entries:[],links:[],anilistEntries:[],anilistLinks:[],deferredEntries:[{id:7,title:'Missing',progress:12,status:'active'}],deferredLinks:[],shelves:[{key:'deferred:7',names:['Shelf']}]}},date);
+    expect(parsePortableArchive(JSON.stringify(archive))).toEqual(archive);
+    expect(archiveEntryCounts(archive.entries.find(entry=>entry.kind==='mal')!)).toEqual({items:1});
+  });
   it('supports an explicitly omitted Reader section',()=>{
     const archive=createPortableArchive({preferences,music,books},date);
     expect(archive.entries.map(entry=>entry.kind)).toEqual(['preferences','music','books']);

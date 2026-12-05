@@ -6,12 +6,16 @@ import { MalCollectionPanel } from '@/components/shell/mal-collection-panel';
 import { applyMalReimport, mergeMalEntries, type MalEntry } from '@/lib/mal-collection';
 import { isReaderIdentity } from './reader-preferences';
 
-import { load, safeLoad, persist, sourceId, positive, sameBinding, type Link, type SourceBinding } from '@/lib/backup/mal-manga';
+import { load, safeLoad, persist, sourceId, positive, sameBinding, MAL_LIBRARY_CHANGED, type Link, type SourceBinding } from '@/lib/backup/mal-manga';
+
+import { catalogueLibraryTitles, saveCatalogueBinding } from './library-items';
+import { loadLocalManga, planMangaRestore } from '@/lib/backup/manga';
+import { applyCategoryRestore, collectLocalCategories, planCategoryRestore } from '@/lib/backup/manga-categories';
 
 type Source = { id:string; name:string; displayName?:string; lang:string };
 type Manga = { id:number|string; sourceId?:string; readerIdentity?:string; title:string; author?:string|null; inLibrary:boolean };
 type Details = { manga:Manga; chapters:{id:number}[] };
-type Props = { busy:boolean; run(work:()=>Promise<void>):Promise<void>; hideEntries?:boolean; aliases?:string[] } & ({importOnly:true;onOpen?:never;openExtensions?:never;entryId?:never;provider?:never}|{importOnly?:false;onOpen(manga:Manga):Promise<void>;openExtensions():void;entryId?:number;provider?:'mal'|'anilist'});
+type Props = { busy:boolean; run(work:()=>Promise<void>):Promise<void>; hideEntries?:boolean; aliases?:string[] } & ({importOnly:true;onOpen?:never;openExtensions?:never;entryId?:never;provider?:never}|{importOnly?:false;onOpen(manga:Manga):Promise<void>;openExtensions():void;entryId?:number;provider?:'mal'|'anilist'|'deferred'});
 
 function identify(manga:Manga,selectedSource:string):SourceBinding{
   const mangaId=Number(manga.id);
@@ -26,7 +30,7 @@ export function MalMangaLibrary({busy,run,onOpen,openExtensions,importOnly=false
   const [selected,setSelected]=React.useState<number|null>(entryId??null);
   const [sources,setSources]=React.useState<Source[]|null>(null);
   const [source,setSource]=React.useState('');
-  const [query,setQuery]=React.useState(()=>(provider==='anilist'?collection?.anilistEntries.find(row=>row.anilistId===entryId):collection?.entries.find(row=>row.malId===entryId))?.title.slice(0,200)??'');
+  const [query,setQuery]=React.useState(()=>(provider==='deferred'?collection?.deferredEntries.find(row=>row.id===entryId):provider==='anilist'?collection?.anilistEntries.find(row=>row.anilistId===entryId):collection?.entries.find(row=>row.malId===entryId))?.title.slice(0,200)??'');
   const [results,setResults]=React.useState<{mangas:Manga[];hasNextPage:boolean;page:number}|null>(null);
   const [review,setReview]=React.useState<Details|null>(null);
   const [allMatches,setAllMatches]=React.useState<{source:Source;mangas:Manga[]}[]|null>(null);
@@ -35,10 +39,12 @@ export function MalMangaLibrary({busy,run,onOpen,openExtensions,importOnly=false
   const [unavailable,setUnavailable]=React.useState(0);
   const stopSearch=React.useRef(false);
   const selectionRef=React.useRef<HTMLElement>(null);
-  const entry=provider==='anilist'?collection?.anilistEntries.find(row=>row.anilistId===selected):collection?.entries.find(row=>row.malId===selected);
+  const titles=React.useMemo(()=>catalogueLibraryTitles(collection),[collection]);
+  const entry=titles.find(row=>provider==='deferred'?row.deferred?.id===selected:provider==='anilist'?row.anilist?.anilistId===selected:row.mal?.malId===selected);
   const selectedSource=sources?.find(row=>row.id===source);
   const alternateTitles=[...new Set(aliases.filter(name=>name.trim()&&name.length<=200&&name.toLowerCase()!==query.trim().toLowerCase()))].slice(0,6);
-  const link=provider==='anilist'?collection?.anilistLinks.find(row=>row.anilistId===selected):collection?.links.find(row=>row.malId===selected);
+  const link=entry?.binding;
+  React.useEffect(()=>{const refresh=()=>setCollection(safeLoad());window.addEventListener(MAL_LIBRARY_CHANGED,refresh);return()=>window.removeEventListener(MAL_LIBRARY_CHANGED,refresh);},[]);
   React.useEffect(()=>{if(selected!==null&&entryId===undefined){selectionRef.current?.focus({preventScroll:true});selectionRef.current?.scrollIntoView({block:'nearest'});}},[selected,entryId]);
   const openedInventory=React.useRef(false);
   React.useEffect(()=>{if(entryId!==undefined&&!busy&&!openedInventory.current){openedInventory.current=true;void run(inventory);}},[entryId,busy]);
@@ -103,7 +109,7 @@ export function MalMangaLibrary({busy,run,onOpen,openExtensions,importOnly=false
   async function apply(){
     if(!entry||!review||!collection||selected===null)return;
     const match=identify(review.manga,source);
-    const duplicate=provider==='anilist'?collection.anilistLinks.some(row=>row.anilistId!==selected&&row.identity===match.identity)||collection.links.some(row=>row.identity===match.identity&&(row.malId!==entry.malId||!sameBinding(row,match))):collection.links.some(row=>row.malId!==selected&&row.identity===match.identity)||collection.anilistLinks.some(row=>row.identity===match.identity&&(collection.anilistEntries.find(ani=>ani.anilistId===row.anilistId)?.malId!==selected||!sameBinding(row,match)));
+    const duplicate=titles.some(row=>row.key!==entry.key&&row.binding?.identity===match.identity);
     if(duplicate)
       throw Error(t({ id:'MAL duplicate source match',message: 'This source title is already assigned to a different imported manga.'}));
     if(link&&!sameBinding(link,match)){
@@ -122,10 +128,27 @@ export function MalMangaLibrary({busy,run,onOpen,openExtensions,importOnly=false
     const verified=await readRequest<Details>({kind:'cached-manga',id:match.mangaId});
     if(!verified.manga.inLibrary||!sameBinding(identify(verified.manga,source),match))
       throw Error(t({ id:'MAL source verification failed',message: 'The Reader could not verify the saved source. Review it again.'}));
-    try{
-      if(provider==='anilist')setCollection(persist(collection,collection.entries,collection.links,{anilistEntries:collection.anilistEntries,anilistLinks:[...collection.anilistLinks.filter(row=>row.anilistId!==selected),{...match,anilistId:selected}]}));
-      else update(collection.entries,[...collection.links.filter(row=>row.malId!==selected),{...match,malId:selected}]);
+    // Restore only exact original chapter identities; a reviewed different
+    // edition keeps the backup snapshot and never guesses chapter flags.
+    const backup=entry.deferred?.backup;
+    if(backup&&backup.identity===match.identity&&backup.sourceId===match.sourceId){
+      const local=await loadLocalManga(match.mangaId);
+      if(local.identity!==match.identity||local.sourceId!==match.sourceId)throw Error(t({id:'Original edition changed',message:'The original edition changed. Review it again.'}));
+      const plan=planMangaRestore({format:'tsugi-manga-progress',version:1,manga:[backup]},[local]);
+      for(const row of plan.changes){
+        const result=await readRequest<{complete:boolean;confirmed:number;total:number}>({kind:'restore-manga-progress',...row});
+        if(!result.complete||result.confirmed!==row.changes.length||result.total!==row.changes.length)throw Error(t({id:'Deferred chapter restore incomplete',message:'Chapter restoration was not fully confirmed. The backup snapshot is retained; review again.'}));
+      }
     }
+    const names=entry.categoryNames??[];
+    if(names.length){
+      const local=await loadLocalManga(match.mangaId);
+      if(local.identity!==match.identity||local.sourceId!==match.sourceId)throw Error('source-identity-changed');
+      const plan=planCategoryRestore({format:'tsugi-manga-progress',version:1,manga:[{identity:match.identity,sourceId:match.sourceId,title:entry.title,categories:names,chapters:[]}]},[local],await collectLocalCategories());
+      if(plan.blocked||plan.conflicts.length)throw Error(t({id:'Imported category conflicts',message:'Saved categories conflict with local shelves. Review the category names before linking.'}));
+      if(plan.create.length||plan.assignments.length){const result=await applyCategoryRestore(plan);if(!result.complete)throw Error(t({id:'Imported category assignment incomplete',message:'Shelf assignments were not fully confirmed. The imported title is retained; review again.'}));}
+    }
+    try{setCollection(saveCatalogueBinding(collection,entry.key,match));}
     catch{throw Error(t({ id:'MAL source saved assignment unconfirmed',message: 'The title was saved in Reader, but the source assignment could not be confirmed. Reload the collection and review it again.'}));}
     await onOpen?.(verified.manga);
   }
@@ -160,7 +183,7 @@ export function MalMangaLibrary({busy,run,onOpen,openExtensions,importOnly=false
       {results?.mangas.map(row=><button key={row.id} type="button" className="tsugi-read-row w-full text-left" disabled={busy} onClick={()=>void run(()=>inspect(row))}><span className="min-w-0 break-words">{row.title}{row.author&&<small className="block">{row.author}</small>}</span><span><Trans id="Review">Review</Trans></span></button>)}
       {results?.mangas.length===0&&<p><Trans id="No matches on this source. Try another title or extension.">No matches on this source. Try another title or extension.</Trans></p>}
       {results?.hasNextPage&&results.page<100&&<button className="tsugi-read-action" disabled={busy} onClick={()=>void run(()=>search(results.page+1))}><Trans id="Next page">Next page</Trans></button>}
-      {review&&<section className="space-y-2" data-ui="mal-manga-match"><h4><Trans id="Review source match">Review source match</Trans></h4><p>{entry.title} → {review.manga.title} · {selectedSource?.displayName||selectedSource?.name}</p><p>{review.chapters.length} <Trans id="chapters found">chapters found</Trans></p><button className="tsugi-read-action" disabled={busy} onClick={()=>void run(apply)}><Trans id="Save source and open manga">Save source and open manga</Trans></button></section>}
+      {review&&<section className="space-y-2" data-ui="mal-manga-match"><h4><Trans id="Review source match">Review source match</Trans></h4><p>{entry.title} → {review.manga.title} · {selectedSource?.displayName||selectedSource?.name}</p><p>{review.chapters.length} <Trans id="chapters found">chapters found</Trans></p>{entry.deferred?.backup&&<p><Trans id="Review deferred chapter restoration">Saved chapter history is applied only to the exact original edition. Other editions retain the backup separately.</Trans></p>}{!!entry.categoryNames?.length&&<p><Trans id="Assign saved shelves with source">Saved shelves will be created or assigned with this source</Trans>: {entry.categoryNames.join(', ')}</p>}<button className="tsugi-read-action" disabled={busy} onClick={()=>void run(apply)}><Trans id="Save source and open manga">Save source and open manga</Trans></button></section>}
     </section>}
   </div>;
 }

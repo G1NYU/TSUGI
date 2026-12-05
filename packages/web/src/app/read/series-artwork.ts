@@ -223,6 +223,20 @@ export async function lookupImportedAniListMetadata(anilistId:number,title:strin
   if(signal.aborted)return;
   return importedMetadata([direct,linked,mal]);
 }
+/** Manual title imports have no catalogue ID. Require an unambiguous exact
+ * MangaBaka title/alias before following provider cross-references. */
+export async function lookupDeferredMangaMetadata(title:string,signal:AbortSignal):Promise<ImportedMangaMetadata|undefined>{
+  if(!validTitle(title)||signal.aborted)return;
+  const identity={title},match=await request('mangabaka',identity,signal);
+  if(!match||signal.aborted)return;
+  if(hasCover(match))return importedMetadata([match]);
+  const ani=match.anilistId?await request('anilist',identity,signal,match.anilistId):undefined;
+  if(signal.aborted)return;
+  if(hasCover(ani))return importedMetadata([ani,match]);
+  const mal=match.malId?await request('jikan',identity,signal,match.malId):undefined;
+  if(signal.aborted)return;
+  return importedMetadata([match,ani,mal]);
+}
 export function trustedLibraryCover(value:unknown){
   return image(value,'mangabaka')??image(value,'jikan')??image(value,'anilist');
 }

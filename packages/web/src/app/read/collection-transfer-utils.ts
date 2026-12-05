@@ -1,3 +1,5 @@
+import type { DeferredDraft } from '../../lib/backup/deferred-manga';
+import type { MalStatus } from '../../lib/mal-collection';
 import type { ReadingChapter } from './reader-utils';
 
 export function titleKey(value: string) {
@@ -45,6 +47,49 @@ export function batchTitles(input: string, format: 'titles' | 'csv' | 'mihon'): 
     if (title.length > 200) throw new Error('A title exceeds the 200-character source search limit.');
     seen.add(key); return true;
   });
+}
+
+/** Generic import accepts a title column, and only explicit supported
+ * status/count/rating columns. Unknown fields are reported, not guessed. */
+// eslint-disable-next-line lingui/no-unlocalized-strings -- Fixed CSV values.
+const batchStatuses:Record<string,MalStatus>={'reading':'active','current':'active','active':'active','rereading':'active','repeating':'active','completed':'completed','onhold':'on-hold','paused':'on-hold','dropped':'dropped','planned':'planned','planning':'planned','plantoread':'planned'};
+const columnKey=(value:string)=>titleKey(value).replace(/[ _-]/g,'');
+export function deferredBatchDrafts(input:string,format:'titles'|'csv'|'mihon'):{drafts:DeferredDraft[];excluded:number;ignoredColumns:number}{
+  if(new TextEncoder().encode(input).length>2_000_000)throw Error('Import exceeds 2 MB.');
+  if(format!=='csv'){
+    const titles=batchTitles(input,format);
+    if(titles.length>10000)throw Error('Import exceeds 10,000 titles.');
+    return {drafts:titles.map(title=>({title})),excluded:0,ignoredColumns:0};
+  }
+  const lines=input.replace(/^\uFEFF/,'').split(/\r?\n/).filter(line=>line.trim());
+  if(!lines.length)return {drafts:[],excluded:0,ignoredColumns:0};
+  if(lines.length>10001)throw Error('Import exceeds 10,000 titles.');
+  const rows=lines.map(csvColumns),header=rows[0].map(columnKey);
+  const titleIndex=header.indexOf('title');
+  if(titleIndex<0)return {drafts:batchTitles(input,format).map(title=>({title})),excluded:0,ignoredColumns:Math.max(0,rows[0].length-1)};
+  if(new Set(header).size!==header.length)throw Error('Duplicate CSV columns.');
+  // Explicit score scale; never interpret an arbitrary "score" as /10.
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- CSV keys.
+  const allowed=['title','status','chaptersread','progress','volumesread','scoreoutof10'];
+  const index=(...names:string[])=>header.findIndex(name=>names.includes(name));
+  const read=(row:string[],...names:string[])=>{const i=index(...names);return i<0?'':(row[i]??'').trim();};
+  const number=(value:string,maximum:number,integer:boolean)=>{if(!value)return undefined;if(!/^\d+(?:\.\d+)?$/.test(value))throw Error('Invalid CSV numeric value.');const n=Number(value);if(!Number.isFinite(n)||n>maximum||integer&&!Number.isSafeInteger(n))throw Error('CSV numeric value out of range.');return n;};
+  const unique=new Map<string,DeferredDraft>();let excluded=0;
+  for(const row of rows.slice(1)){
+    if(row.length!==header.length)throw Error('CSV row does not match the header.');
+    const title=row[titleIndex].trim();
+    if(!title){excluded++;continue;}
+    if(title.length>200||/[\u0000-\u001f\u007f-\u009f]|:\/\//u.test(title))throw Error('Invalid import title.');
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- CSV keys.
+    const rawStatus=read(row,'status'),progress=number(read(row,'chaptersread','progress'),10000000,true),volumesRead=number(read(row,'volumesread'),10000000,true),score=number(read(row,'scoreoutof10'),10,false);
+    const status=rawStatus?batchStatuses[columnKey(rawStatus)]:undefined;
+    if(rawStatus&&!status)throw Error('Unknown CSV reading status.');
+    const draft:DeferredDraft={title,...(status?{status}:{}),...(progress!==undefined?{progress}:{}),...(volumesRead!==undefined?{volumesRead}:{}),...(score!==undefined?{score}:{})};
+    const key=titleKey(title),prior=unique.get(key);
+    if(prior){if(JSON.stringify({...prior,title:key})!==JSON.stringify({...draft,title:key}))throw Error('Conflicting duplicate CSV titles.');excluded++;continue;}
+    unique.set(key,draft);
+  }
+  return {drafts:[...unique.values()],excluded,ignoredColumns:header.filter(key=>!allowed.includes(key)).length};
 }
 
 function chapterKey(chapter: ReadingChapter) {
