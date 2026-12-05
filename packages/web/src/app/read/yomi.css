@@ -672,12 +672,15 @@
   :root[data-host='desktop'] .yomi-workspace .tsugi-landscape-spotlight[data-design-area='read'][data-artwork-mode='featured'] > .tsugi-landscape-credit { justify-self:start; }
 }
 
-/* Only the featured Reader hero's decorative layer becomes atmospheric. */
+/* Featured Library artwork stays sharp; keep the existing legibility scrim.
+   Override the shared illustration and portrait-cover blur only here. */
 :root[data-host='desktop'] .yomi-workspace .tsugi-landscape-spotlight[data-design-area='read'][data-artwork-mode='featured'] > .tsugi-spotlight-backdrop > :is(img,svg) {
-  inset:-112px;
-  width:calc(100% + 224px);
-  height:calc(100% + 224px);
-  filter:blur(clamp(32px,3vw,56px)) brightness(.75);
+  inset:0;
+  width:100%;
+  height:100%;
+  filter:brightness(.75);
+  transform:none;
+  scale:none;
 }
 
 /* Subtle state indicator, not a decorative section separator. */

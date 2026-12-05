@@ -1137,6 +1137,25 @@ try {
   await hero.locator('.tsugi-spotlight-source-cover img[data-cover-origin="source"]').waitFor();
   assert.equal(await hero.getAttribute('data-artwork-mode'),'featured');
   await hero.locator('[data-ui="series-backdrop"][data-artwork-provider="anilist"]').waitFor();
+  const assertFeaturedBackdropSharp = async (label) => {
+    const artwork = await hero.evaluate(el => {
+      const backdrop=el.querySelector('.tsugi-spotlight-backdrop');
+      const bounds=backdrop.getBoundingClientRect();
+      return {
+        scrim:getComputedStyle(backdrop,'::after').backgroundImage,
+        parentFilter:getComputedStyle(backdrop).filter,
+        images:[...backdrop.querySelectorAll(':scope > :is(img,svg)')].map(node=>{
+          const style=getComputedStyle(node),r=node.getBoundingClientRect();
+          return {filter:style.filter,transform:style.transform,scale:style.scale,fit:style.objectFit,
+            fillsBackdrop:[r.left-bounds.left,r.top-bounds.top,r.width-bounds.width,r.height-bounds.height].every(delta=>Math.abs(delta)<=1)};
+        }),
+      };
+    });
+    assert.equal(artwork.parentFilter,'none',`no backdrop-container blur: ${label}`);
+    assert.ok(artwork.scrim.includes('linear-gradient'),`legibility scrim retained: ${label}`);
+    assert.ok(artwork.images.length>0&&artwork.images.every(image=>image.filter==='brightness(0.75)'&&image.transform==='none'&&image.scale==='none'&&image.fit==='cover'&&image.fillsBackdrop),
+      `featured artwork stays sharp and fills the backdrop: ${label}: ${JSON.stringify(artwork.images)}`);
+  };
   // Real featured covers and both artwork actions must occupy distinct layout regions.
   for (const width of [2560, 1440, 1024, 760, 440]) {
     await page.setViewportSize({ width, height: 900 });
@@ -1157,21 +1176,32 @@ try {
       }
     }
     const filters = await hero.evaluate(el => ({
-      decoration: [...el.querySelectorAll('.tsugi-spotlight-backdrop > :is(img,svg)')].map(node => getComputedStyle(node).filter),
       foreground: ['.tsugi-spotlight-source-cover img', '.tsugi-spotlight-copy', '.tsugi-landscape-credit', '.tsugi-spotlight-featured-next'].map(selector => getComputedStyle(el.querySelector(selector)).filter),
       coverFit: getComputedStyle(el.querySelector('.tsugi-spotlight-source-cover img')).objectFit,
     }));
-    assert.ok(filters.decoration.length > 0 && filters.decoration.every(filter => /^blur\([\d.]+px\) brightness\(0\.75\)$/.test(filter) && parseFloat(filter.slice(5)) >= 32), `decorative background blurred at ${width}px`);
+    await assertFeaturedBackdropSharp(`${width}px`);
     assert.ok(filters.foreground.every(filter => filter === 'none'), `foreground remains sharp at ${width}px`);
     assert.equal(filters.coverFit, 'contain');
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   await capture('03b-reading-featured-library');
+  await hero.getByRole('button',{name:'Use source or local artwork',exact:true}).click();
+  await hero.locator('[data-ui="series-backdrop"][data-artwork-provider="source"][data-artwork-kind="cover"]').waitFor();
+  await assertFeaturedBackdropSharp('source cover');
+  await capture('03c-reading-featured-source-cover');
+  await hero.getByRole('button',{name:'Find title artwork',exact:true}).click();
+  await hero.locator('[data-ui="series-backdrop"][data-artwork-provider="anilist"][data-artwork-kind="banner"]').waitFor();
+  await assertFeaturedBackdropSharp('restored title banner');
   await hero.getByRole('button',{name:'Next featured title',exact:true}).click();
   await hero.getByRole('heading',{name:'ZZ Missing Fixture',exact:true}).waitFor();
   assert.equal(await hero.locator('.tsugi-spotlight-source-cover img').count(),0,'missing featured cover never invents a title cover');
   assert.equal(await hero.locator('.tsugi-design-illustration[src="/design/yomi/hero-torii.webp"]').count(),1,'missing featured cover retains the bundled illustration');
   assert.equal(await hero.locator('[data-ui="series-backdrop"]').count(),1,'featured titles use a series-specific backdrop');
+  await hero.getByRole('button',{name:'Use source or local artwork',exact:true}).click();
+  await hero.locator('[data-ui="series-backdrop"][data-artwork-provider="local"][data-artwork-kind="fallback"]').waitFor();
+  await assertFeaturedBackdropSharp('local fallback without source cover');
+  await capture('03d-reading-featured-local-fallback');
+  await hero.getByRole('button',{name:'Find title artwork',exact:true}).click();
   await page.evaluate(()=>window.__readerFixture.heroFeatured=false);
   await page.getByRole('button',{name:'Refresh library',exact:true}).click();
   await hero.getByRole('heading',{name:'A world between pages.',exact:true}).waitFor();
@@ -1427,6 +1457,7 @@ try {
   await page.waitForFunction(()=>document.querySelector('[data-ui="series-backdrop"]')?.getAttribute('data-artwork-provider')==='source');
   assert.equal(await seriesBackdrop.getAttribute('data-artwork-kind'),'cover');
   assert.ok((await seriesBackdrop.locator('.yomi-series-matched-art').getAttribute('src')).startsWith('blob:'));
+  assert.equal(await seriesBackdrop.locator('.yomi-series-matched-art').evaluate(image=>getComputedStyle(image).filter),'blur(8px)','series detail cover treatment is unchanged');
   await page.locator('[data-ui="series-artwork-controls"]').getByRole('button',{name:'Find title artwork',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('[data-ui="series-backdrop"]')?.getAttribute('data-artwork-provider')==='anilist');
   await capture('04-reading-details');
