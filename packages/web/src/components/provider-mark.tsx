@@ -32,11 +32,11 @@ const marks = {
     "color": "#FD755C"
   }
 } as const;
-type MarkId = keyof typeof marks | 'mal' | 'tmdb' | 'nuvio' | 'refract';
+type MarkId = keyof typeof marks | 'mal' | 'tmdb' | 'nuvio' | 'refract' | 'tvmaze';
 export function providerMarkId(provider: string): MarkId | undefined {
   const name = provider.toLowerCase();
   if (name === 'myanimelist' || name === 'mal' || name === 'anime-import') return 'mal';
-  if (name === 'tmdb' || name === 'nuvio' || name === 'refract') return name;
+  if (name === 'tmdb' || name === 'nuvio' || name === 'refract' || name === 'tvmaze') return name;
   return Object.prototype.hasOwnProperty.call(marks, name) ? name as keyof typeof marks : undefined;
 }
 /** Keep the same icon box when a known provider image is absent or fails.
@@ -55,8 +55,8 @@ export function ProviderMark({ provider, compact = false }: { provider: string; 
   const id = providerMarkId(provider);
   if (!id) return null;
   return <span aria-hidden="true" data-provider-mark={id} className={compact ? "inline-flex h-[1em] w-[1em] shrink-0 items-center justify-center" : "inline-flex h-5 w-5 shrink-0 items-center justify-center"}>
-    {id === 'mal' ? <MalIcon className="max-h-full max-w-full"/> : id === 'tmdb' ? <TmdbIcon className="max-h-full max-w-full"/> : id === 'nuvio' || id === 'refract' ?
-      <ProviderArtwork src={`/design/providers/${id}.png`} className="h-full w-full" eager/> :
+    {id === 'mal' ? <MalIcon className="max-h-full max-w-full"/> : id === 'tmdb' ? <TmdbIcon className="max-h-full max-w-full"/> : id === 'nuvio' || id === 'refract' || id === 'tvmaze' ?
+      <ProviderArtwork src={`/design/providers/${id}.${id==='tvmaze'?'webp':'png'}`} className="h-full w-full" eager/> :
       <svg viewBox="0 0 24 24" width="18" height="18" className={compact ? "h-full w-full" : undefined} aria-hidden="true" focusable="false">
         {id === 'simkl' && <rect width="24" height="24" rx="3.84" fill="#ffffff"/>}
         <path d={marks[id].d} fill={marks[id].color}/>

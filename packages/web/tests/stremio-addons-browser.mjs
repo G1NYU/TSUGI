@@ -1589,6 +1589,8 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     assert.equal(await groups.locator('[data-ui="watch-version-filters"]').evaluate(node=>getComputedStyle(node).rowGap),'20px','consistent desktop section spacing');
     const cue=groups.locator('[data-ui="stream-playback-cue"]');
     const strip=groups.locator('[data-ui="stream-title-strip"]');
+    const hierarchy=await groups.evaluate(node=>{const title=getComputedStyle(node.querySelector('.tsugi-watch-stream-intro h2')),heading=getComputedStyle(node.querySelector('.tsugi-stream-heading h3'));return {title:parseFloat(title.fontSize),heading:parseFloat(heading.fontSize),weight:Number(title.fontWeight),family:title.fontFamily};});
+    assert.ok(hierarchy.title>hierarchy.heading&&hierarchy.heading<=22&&hierarchy.weight===800&&hierarchy.family.includes('Inter Display'),'programme title dominates the stream section heading');
     await cue.getByRole('button',{name:'Play highlighted stream',exact:true}).waitFor();
     assert.ok(await groups.evaluate(node=>{
       const rail=node.querySelector('.tsugi-stream-filter-rail').getBoundingClientRect(),results=node.querySelector('.tsugi-stream-results').getBoundingClientRect(),strip=node.querySelector('[data-ui="stream-title-strip"]').getBoundingClientRect(),footer=node.querySelector('[data-ui="stream-playback-cue"]').getBoundingClientRect();

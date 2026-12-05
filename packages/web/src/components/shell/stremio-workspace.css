@@ -623,7 +623,7 @@
 .tsugi-stream-selector{--cue-rail:clamp(244px,18vw,288px);--cue-tone:color-mix(in srgb,var(--tsugi-canvas) 74%,var(--tsugi-surface));--cue-band:color-mix(in srgb,var(--tsugi-canvas) 58%,var(--tsugi-surface));--cue-selection:color-mix(in srgb,var(--tsugi-accent) 6%,var(--cue-tone));--cue-selection-edge:color-mix(in srgb,var(--tsugi-accent) 36%,var(--cue-tone));display:flex;flex-direction:column;align-items:stretch;min-width:0;gap:0;flex:1;color:var(--tsugi-ink);font-family:var(--tsugi-font)}
 .tsugi-watch-stream-intro{display:grid;grid-template-columns:var(--cue-rail) minmax(0,1.55fr) minmax(180px,.9fr);align-items:center;gap:32px;min-width:0;padding:24px 0 32px;border:0;background:transparent;border-radius:0}
 .tsugi-stream-programme{min-width:0;display:grid;gap:8px}
-.tsugi-watch-stream-intro h2{margin:0;font-size:clamp(24px,2.5vw,40px);line-height:1.12;font-weight:650;letter-spacing:-.025em;overflow-wrap:anywhere;text-wrap:pretty}
+.tsugi-watch-stream-intro h2{margin:0;font-size:clamp(24px,2.5vw,40px);line-height:1.12;font-family:'Inter Display',var(--tsugi-font);font-weight:800;letter-spacing:-.025em;overflow-wrap:anywhere;text-wrap:pretty}
 .tsugi-watch-stream-intro p{font-size:13px;overflow-wrap:anywhere}
 .tsugi-stream-series{display:flex;flex-wrap:wrap;gap:8px 12px;color:var(--tsugi-muted);line-height:1.5}
 .tsugi-stream-series>span+span{color:var(--tsugi-ink)}
@@ -657,7 +657,7 @@
 .tsugi-stream-playable label{display:flex;align-items:center;gap:8px;min-height:32px;font-size:13px}
 .tsugi-stream-results{container:tsugi-stream-results / inline-size;min-width:0;padding:0 0 16px}
 .tsugi-stream-heading{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:16px}
-.tsugi-stream-heading h3{margin:0;font-size:clamp(24px,2vw,30px);line-height:1.15;font-weight:650;letter-spacing:-.02em}
+.tsugi-stream-heading h3{margin:0;font-size:clamp(18px,1.4vw,22px);line-height:1.25;font-weight:600;letter-spacing:0}
 .tsugi-stream-heading p{font-size:13px;margin:4px 0 0}
 .tsugi-stream-layout-switch{display:flex;flex-wrap:wrap;gap:4px;padding:4px;border-radius:8px;background:var(--cue-tone)}
 .tsugi-stream-layout-switch button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;min-width:0;padding:4px 12px;border:0;border-radius:6px;background:transparent;color:var(--tsugi-muted);font-size:13px;font-weight:500}

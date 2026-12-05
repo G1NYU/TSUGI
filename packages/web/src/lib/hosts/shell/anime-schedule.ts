@@ -2,6 +2,7 @@
 export const animeScheduleDays=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'] as const;
 export type AnimeScheduleDay=typeof animeScheduleDays[number];
 export function japanBroadcastDay(at=new Date()):AnimeScheduleDay {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- Fixed locale and timezone for provider weekday keys.
   const day=new Intl.DateTimeFormat('en-US',{weekday:'long',timeZone:'Asia/Tokyo'}).format(at).toLowerCase();
   return animeScheduleDays.find(value=>value===day)??'sunday';
 }
