@@ -27,6 +27,7 @@ export function ImportedMangaDetail({entry,collection,categories,onShelves,visib
   const source=importedSourceEntry(entry,collection);
   const [confirmRemoval,setConfirmRemoval]=React.useState(false);
   const shelfNames=entry.categoryNames??[];
+  const savedChapterCount=entry.deferred?.backup?.chapters.length??0;
   return <section data-ui="imported-manga-detail" data-imported-mal-id={entry.mal?.malId} data-imported-anilist-id={entry.anilist?.anilistId} data-imported-deferred-id={entry.deferred?.id}>
     <button type="button" className="tsugi-read-action mb-6" disabled={busy} onClick={onBack}><FiArrowLeft aria-hidden/><Trans id="Back">Back</Trans></button>
     <div className="tsugi-manga-detail yomi-series-hero">
@@ -46,7 +47,7 @@ export function ImportedMangaDetail({entry,collection,categories,onShelves,visib
         </div>
       </div>
     </div>
-    {entry.deferred?.backup&&<p className="mt-4 text-sm text-[--tsugi-muted]"><Trans id="Deferred backup chapter records">{entry.deferred.backup.chapters.length} saved chapter records are retained. Exact chapter progress can be restored when the original edition is selected; a different edition does not inherit guessed chapter identities.</Trans></p>}
+    {entry.deferred?.backup&&<p className="mt-4 text-sm text-[--tsugi-muted]"><Trans id="Deferred backup chapter records">{savedChapterCount} saved chapter records are retained. Exact chapter progress can be restored when the original edition is selected; a different edition does not inherit guessed chapter identities.</Trans></p>}
     <section className="mt-6 space-y-2" aria-label={t({id:"Library categories",message:"Library categories"})}><h3 className="text-xl font-semibold"><Trans id="Categories">Categories</Trans></h3>
       {categories.length?<div className="flex flex-wrap gap-x-4 gap-y-2">{categories.map(category=><label key={category.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={shelfNames.includes(category.name)} disabled={busy} onChange={event=>{const names=event.target.checked?[...shelfNames,category.name]:shelfNames.filter(name=>name!==category.name);void run(()=>onShelves(names));}}/>{category.name}</label>)}</div>:<p className="text-sm text-[--tsugi-muted]"><Trans id="Create shelves before assignment">Create shelves in Categories to organize this title.</Trans></p>}
       {shelfNames.some(name=>!categories.some(row=>row.name===name))&&<p className="text-sm text-[--tsugi-muted]"><Trans id="Saved missing shelves">Saved shelf names</Trans>: {shelfNames.filter(name=>!categories.some(row=>row.name===name)).join(', ')}</p>}

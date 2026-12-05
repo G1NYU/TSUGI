@@ -77,7 +77,8 @@ export function MangaBackupSettings({archiveEntry,importOnly=false,importLabel,o
           if(!result.complete||result.confirmed!==row.changes.length)throw Error('partial');
         }
       });
-      setNotice(t`Restored progress or bookmarks for ${confirmed} chapters. Saved ${missing?.added??0} missing titles in the library. Existing source assignments were kept.`);
+      const savedMissing=missing?.added??0;
+      setNotice(t`Restored progress or bookmarks for ${confirmed} chapters. Saved ${savedMissing} missing titles in the library. Existing source assignments were kept.`);
     }catch(reason){
       setError(restoreSessionFeedback(reason)??t`Restore stopped after ${confirmed} of ${total} chapter changes were confirmed. Some additional changes may have been committed. Refresh the library and preview the backup again before retrying.`);
     }finally{setBusy(false);setProgress('');}
@@ -98,6 +99,7 @@ export function MangaBackupSettings({archiveEntry,importOnly=false,importLabel,o
   if(!supportsReading())return null;
   const count=(state:MangaRestorePlan['rows'][number]['state'])=>preview?.rows.filter(row=>row.state===state).length??0;
   const total=preview?.changes.reduce((sum,row)=>sum+row.changes.length,0)??0;
+  const missingAdded=missingReview?.added??0,missingKept=missingReview?.kept??0;
   return <section className="tsugi-app-general" aria-label={importLabel??t`Manga progress backup`}>
     <h3>{importLabel??t`Manga progress backup`}</h3>
     <p><Trans>Save cached reading progress, bookmarks and category names without source URLs, credentials or chapter images. Missing titles can be saved to your library before adding their original trusted source. Chapter restoration uses exact original identities only. Restore adds matched progress, categories and assignments. Existing shelves are kept, original shelf order and history timestamps are not restored.</Trans></p>
@@ -126,7 +128,7 @@ export function MangaBackupSettings({archiveEntry,importOnly=false,importLabel,o
         </li>)}</ul>
       </details>}
       <div className="max-h-48 overflow-auto">{preview.rows.map(row=><div key={row.identity} className="tsugi-read-row"><span className="min-w-0 break-words">{row.title}{row.categoryNames.length>0&&<small className="block">{row.categoryNames.join(', ')}</small>}</span><small>{row.state==='ready'?t`Ready`:row.state==='missing'?t`Keep in library without source`:row.state==='limit'?t`Over limit`:t`Unchanged`}</small></div>)}</div>
-      {missingReview&&<p><Trans id="Deferred backup review counts">{missingReview.added} missing titles will be saved with their original chapter records; {missingReview.kept} already exist. No extension is required.</Trans></p>}
+      {missingReview&&<p><Trans id="Deferred backup review counts">{missingAdded} missing titles will be saved with their original chapter records; {missingKept} already exist. No extension is required.</Trans></p>}
       <div className="flex flex-wrap gap-2"><button type="button" className="tsugi-read-action" disabled={busy||!total} onClick={()=>void apply()}><Trans>Restore matched manga progress</Trans></button>{!total&&!!missingReview?.added&&<button type="button" className="tsugi-read-action tsugi-series-primary" disabled={busy} onClick={()=>void apply()}><Trans id="Keep missing titles in library">Keep missing titles in library</Trans></button>}<button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>{setPreview(null);setMissingReview(null);setCategoryPlan(null);}}><Trans>Cancel manga restore</Trans></button></div>
     </div>}
     {categoryPlan&&<div className="space-y-3">
