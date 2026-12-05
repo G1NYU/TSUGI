@@ -104,7 +104,8 @@ export async function verifyReaderRepositoriesBrowser({ browser, origin, install
         const style=getComputedStyle(node),rect=node.getBoundingClientRect();
         return {height:rect.height,right:rect.right,background:style.backgroundColor,radius:style.borderRadius,description:parseFloat(getComputedStyle(node.querySelector('.text-sm')).fontSize)};
       }));
-      assert.equal(rows.length,3,'all existing settings destinations remain available');
+      assert.equal(rows.length,4,'all three existing settings destinations and Import & export remain available');
+      for(const label of ['Extension repositories','Reader','Trackers','Import & export'])assert.equal(await settingsIndex.getByRole('button',{name:new RegExp('^'+label+' ')}).count(),1);
       assert.ok(rows.every(row=>row.height>=64&&row.right<=width+1&&row.background==='rgba(0, 0, 0, 0)'&&row.radius==='0px'&&row.description>=12),'Reader settings use compact flat rows at '+width+': '+JSON.stringify(rows));
       await capture('reader-settings-index-'+width);
     }

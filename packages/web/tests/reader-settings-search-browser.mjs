@@ -66,10 +66,15 @@ export async function verifyReaderSettingsSearchBrowser({ browser, origin, insta
     const importTrigger=read.getByRole('button',{name:'Import',exact:true});
     await importTrigger.waitFor();
     await importTrigger.focus();await page.keyboard.press('Enter');
-    const importMenu=page.getByRole('menu',{name:'Import manga',exact:true});
+    // Radix names its content from the associated trigger (aria-labelledby).
+    const importMenu=page.getByRole('menu',{name:'Import',exact:true});
     await importMenu.waitFor();
     assert.equal(await importMenu.getByRole('menuitem').count(),8);
-    await page.waitForFunction(()=>[...document.querySelectorAll('[data-ui="reader-import-menu"] img')].length===4&&[...document.querySelectorAll('[data-ui="reader-import-menu"] img')].every(img=>img.complete&&img.naturalWidth>0));
+    await page.waitForFunction(()=>{const images=[...document.querySelectorAll('[data-ui="reader-import-menu"] [data-ui="provider-artwork"] img')];return images.length===4&&images.every(img=>img.complete&&img.naturalWidth>0);});
+    const backupMenuItem=importMenu.locator('[data-reader-transfer="tsugi"]');
+    assert.equal(await backupMenuItem.locator('strong').innerText(),'Backup');
+    await backupMenuItem.locator('[data-ui="tsugi-pictorial-mark"]').evaluate(img=>img.decode());
+    assert.equal(await backupMenuItem.locator('.tsugi-brand-wordmark').count(),0,'compact backup action never repeats the wordmark');
     assert.equal(await importMenu.locator('[data-provider-mark="mal"]').count(),1);
     await page.keyboard.press('Escape');
     await importMenu.waitFor({state:'hidden'});
@@ -93,10 +98,20 @@ export async function verifyReaderSettingsSearchBrowser({ browser, origin, insta
     await panel.getByRole('button',{name:'Export for MangaBaka',exact:true}).click();
     assert.equal((await downloaded).suggestedFilename(),'tsugi-mangabaka-library.json');
     await panel.getByRole('status').filter({hasText:'Export requested'}).waitFor();
-    await transfer.locator('button[data-reader-transfer="tsugi"]').click();
+    const backupOption=transfer.locator('button[data-reader-transfer="tsugi"]');
+    assert.equal(await backupOption.locator('strong').innerText(),'Backup');
+    await backupOption.locator('[data-ui="tsugi-pictorial-mark"]').evaluate(img=>img.decode());
+    const assertBackupMark=async()=>assert.ok(await backupOption.evaluate(row=>{
+      const img=row.querySelector('[data-ui="tsugi-pictorial-mark"]'),label=row.querySelector('.yomi-transfer-copy');
+      const a=img.getBoundingClientRect(),b=label.getBoundingClientRect();
+      return img.naturalWidth===img.naturalHeight&&Math.abs(a.width-a.height)<.5&&a.width===28&&a.right<=b.left-8&&getComputedStyle(img).filter==='none'&&!row.querySelector('.tsugi-brand-wordmark');
+    }),'Backup mark is sharp, square, and cannot overlap the label');
+    await assertBackupMark();
+    await backupOption.click();
     await panel.getByRole('button',{name:'Export manga progress',exact:true}).waitFor();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-import-export-settings.png'),animations:'disabled'});
     await page.setViewportSize({width:440,height:900});
+    await frames();await assertBackupMark();
     assert.ok(await transfer.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Reader transfer settings fit narrow windows');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-import-export-settings-narrow.png'),animations:'disabled'});
     await page.setViewportSize({width:1440,height:1000});

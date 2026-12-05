@@ -755,6 +755,7 @@
 .yomi-transfer-menu .UI-DropdownMenu__item[data-highlighted] { background:var(--tsugi-row-hover,var(--tsugi-surface)); }
 .yomi-transfer-mark { display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; flex:none; }
 .yomi-transfer-mark img { width:100%; height:100%; object-fit:contain; filter:none; }
+.yomi-transfer-mark .tsugi-pictorial-mark { width:28px; height:28px; flex:none; }
 .yomi-transfer-mark > svg { width:20px; height:20px; }
 .yomi-transfer-mark [data-provider-mark] { width:28px; height:28px; }
 .yomi-transfer-copy { display:grid; gap:4px; min-width:0; flex:1; text-align:start; overflow-wrap:anywhere; }

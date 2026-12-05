@@ -130,6 +130,14 @@ describe('shared Tsugi desktop identity', () => {
     expect(brand).toContain('tsugi-brand-wordmark');
     expect(brand).toContain('<Trans>Tsugi</Trans>');
     expect(brand).not.toContain('<svg');
+    expect(brand).toContain('markOnly?<TsugiPictorialMark/>');
+    const mark = readFileSync(new URL('../src/assets/design/tsugi-pictorial-mark.svg', import.meta.url), 'utf8');
+    expect(mark).toContain('viewBox="0 0 100 100"');
+    expect(mark).toContain('fill="#FF6B5E"');
+    expect(mark).toContain('fill="#0B0D12"');
+    expect(mark).toContain('stroke="#F5E7CF"');
+    expect(mark.match(/<path /g)).toHaveLength(2);
+    expect(mark).not.toMatch(/<rect|<filter|<linearGradient|<text/);
     expect(icon).toContain('viewBox="0 0 24 24"');
   });
 });

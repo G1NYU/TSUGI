@@ -4,7 +4,7 @@ import { t } from '@lingui/core/macro';
 import { DropdownMenu, DropdownMenuItem, DropdownMenuLabel } from '@aiostreams/ui/dropdown-menu';
 import { ProviderArtwork, ProviderMark } from '@/components/provider-mark';
 import { TsugiIcon } from '@/components/tsugi-icons';
-import { TsugiBrand } from '@/components/tsugi-brand';
+import { TsugiPictorialMark } from '@/components/tsugi-brand';
 import { MihonImportSettings } from '@/components/shell/mihon-import-settings';
 import { MangaBackupSettings } from '@/components/shell/manga-backup-settings';
 import { collectLocalManga } from '@/lib/backup/manga';
@@ -29,20 +29,20 @@ function choices():Choice[]{
     {id:'komikku',label:t({id:'Komikku',message:'Komikku'}),description:backup},
     {id:'mal',label:t({id:'MyAnimeList',message:'MyAnimeList'}),description:t({id:'MAL transfer description',message:'.xml or .xml.gz · manga list and progress'})},
     {id:'mangabaka',label:t({id:'MangaBaka',message:'MangaBaka'}),description:t({id:'MangaBaka transfer description',message:'MAL-format import · Universal JSON export'})},
-    {id:'tsugi',label:t({id:'Tsugi manga backup',message:'Tsugi backup'}),description:t({id:'Tsugi backup transfer description',message:'.json · progress, bookmarks and categories'})},
+    {id:'tsugi',label:t({id:'Reader local backup',message:'Backup'}),description:t({id:'Tsugi backup transfer description',message:'.json · progress, bookmarks and categories'})},
     {id:'cbz',label:t({id:'Local comic (CBZ)',message:'Local comic (CBZ)'}),description:t({id:'CBZ transfer description',message:'Add a comic archive to your library'})},
     {id:'batch',label:t({id:'Batch import',message:'Batch import'}),description:t({id:'Batch transfer description',message:'Text, CSV or converted Mihon JSON · titles only'})},
   ];
 }
 export function matchesTransferSettings(query:string){
   return !!query.trim()&&findReaderSettings([{id:'transfer',text:[
-    t({id:'Import & export',message:'Import & export'}),t({id:'Reader transfer search terms',message:'Backup restore manga list migration import export'}),
+    t({id:'Import & export',message:'Import & export'}),t({id:'Reader transfer search terms',message:'Tsugi backup restore manga list migration import export'}),
     'MAL','CBZ','XML','CSV','JSON','tachibk','proto.gz',...choices().flatMap(row=>[row.label,row.description]),
   ]}],query).length>0;
 }
 function TransferMark({id}:{id:Destination}){
   if(id==='mal')return <span className="yomi-transfer-mark"><ProviderMark provider="mal"/></span>;
-  if(id==='tsugi')return <span className="yomi-transfer-mark" aria-hidden="true"><TsugiBrand/></span>;
+  if(id==='tsugi')return <span className="yomi-transfer-mark" aria-hidden="true"><TsugiPictorialMark/></span>;
   if(id==='cbz'||id==='batch')return <span className="yomi-transfer-mark"><TsugiIcon name={id==='cbz'?'book':'list'} aria-hidden="true"/></span>;
   return <ProviderArtwork src={logos[id]} className="yomi-transfer-mark" eager/>;
 }
@@ -53,7 +53,7 @@ function choose(id:Destination,actions:Actions){
 export function ReaderImportMenu({disabled,...actions}:Actions&{disabled:boolean}){
   const options=choices();
   const order:Destination[]=['cbz','mihon','tachiyomi','komikku','mal','mangabaka','batch','tsugi'];
-  return <DropdownMenu align="end" className="yomi-transfer-menu" data-ui="reader-import-menu" aria-label={t({id:'Import manga',message:'Import manga'})}
+  return <DropdownMenu align="end" className="yomi-transfer-menu" data-ui="reader-import-menu"
     trigger={<button type="button" className="tsugi-read-action" disabled={disabled}><TsugiIcon name="download" aria-hidden="true"/><Trans id="Import">Import</Trans><TsugiIcon name="down" aria-hidden="true"/></button>}>
     <DropdownMenuLabel><Trans id="Import from">Import from</Trans></DropdownMenuLabel>
     {order.map(id=>{const row=options.find(option=>option.id===id)!;return <DropdownMenuItem key={id} data-reader-transfer={id} disabled={disabled} onSelect={()=>choose(id,actions)}><TransferMark id={id}/><span className="yomi-transfer-copy"><strong>{row.label}</strong><small>{row.description}</small></span></DropdownMenuItem>;})}

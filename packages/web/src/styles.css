@@ -3669,3 +3669,7 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 @container tsugi-appearance (max-width:280px) {
   :root[data-host='desktop'] .tsugi-global-appearance .tsugi-global-palettes {grid-template-columns:repeat(2,minmax(0,1fr));}
 }
+
+/* Compact TSUGI identity. The approved mark is independent of palette and
+ * wordmark masking; never blur it as decorative media artwork. */
+.tsugi-pictorial-mark { display:block; width:28px; height:28px; max-width:100%; flex:none; object-fit:contain; filter:none; }

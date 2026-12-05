@@ -80,11 +80,12 @@ export async function verifyLocalComicImportBrowser({ browser, origin, installDe
   const frames = () => page.evaluate(async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); });
   const reviewed = async () => { await dialog.locator('[data-local-comic-review]').waitFor(); await frames(); };
   const choose = async () => { await dialog.getByRole('button', { name: 'Choose CBZ', exact: true }).click(); await reviewed(); };
-  const open = async () => { await read.getByRole('button', { name: 'Import CBZ', exact: true }).click(); await dialog.waitFor(); };
+  const importTrigger=read.getByRole('button',{name:'Import',exact:true});
+  const open = async () => { await importTrigger.click();const menu=page.getByRole('menu',{name:'Import',exact:true});await menu.locator('[role="menuitem"][data-reader-transfer="cbz"]').click();await dialog.waitFor(); };
   const backToLibrary = async () => {
     await reader.getByRole('button', { name: 'Chapters', exact: true }).click(); await reader.waitFor({ state: 'hidden' });
     await read.getByRole('button', { name: 'Back', exact: true }).click();
-    await read.getByRole('button', { name: 'Import CBZ', exact: true }).waitFor();
+    await importTrigger.waitFor();
   };
   try {
     await page.addInitScript({ content: `(${installDesktopFixture.toString()})();(${installLocalComicImportFixture.toString()})();` });
@@ -92,7 +93,7 @@ export async function verifyLocalComicImportBrowser({ browser, origin, installDe
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=', 'base64');
     await page.route('**/__tsugi_read/page/*', route => route.fulfill({ contentType: 'image/png', body: png }));
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
-    await read.getByRole('button', { name: 'Import CBZ', exact: true }).waitFor();
+    await importTrigger.waitFor();
     assert.equal((await calls('begin-local-import')).length, 0, 'opening Read never opens a file picker automatically');
     await page.evaluate(() => { window.__localComicImportFixture.nextBegin = 'cancelled'; });
     await open(); await dialog.locator('[data-local-comic-result="cancelled"]').waitFor();
