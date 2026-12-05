@@ -22,6 +22,7 @@ function installArtworkFixture() {
   }]));
   const tracks = [
     ['artvideo001', 'Video artwork fixture', 'https://i.ytimg.com/vi/artvideo001/hqdefault.jpg?sqp=synthetic_resize&rs=synthetic_signature', 400, 225],
+    ['artvideo002', 'Video fallback fixture', 'https://i.ytimg.com/vi/artvideo002/hqdefault.jpg?sqp=synthetic_resize&rs=synthetic_signature', 400, 225],
     ['artgoogle01', 'Density artwork fixture', 'https://yt3.googleusercontent.com/tsugi-art-density=w120-h120-l90-rj', 120, 120],
     ['artretry001', 'Retry artwork fixture', 'https://lh3.googleusercontent.com/tsugi-art-retry=w120-h120', 120, 120],
     ['artbest0001', 'Best decode fixture', 'https://lh3.googleusercontent.com/tsugi-art-best=w120-h120', 120, 120],
@@ -67,7 +68,7 @@ export async function verifyMusicArtworkBrowser({ browser, origin, installDeskto
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, locale: 'en-GB', reducedMotion: 'reduce' });
   page.setDefaultTimeout(20_000);
   const errors = [], requests = [];
-  let retryAvailable = false, videoAvailable = true;
+  let retryAvailable = false;
   page.on('pageerror', error => errors.push(error.message));
   try {
     await page.addInitScript({ content: `(${installDesktopFixture.toString()})();(${installArtworkFixture.toString()})();` });
@@ -75,10 +76,10 @@ export async function verifyMusicArtworkBrowser({ browser, origin, installDeskto
       const url = route.request().url();
       if (url.startsWith(origin + '/')) return route.continue();
       const image = (width, height = width) => route.fulfill({ status: 200, contentType: 'image/svg+xml', headers: { 'cache-control': 'no-store' }, body: originalArtwork(width, height) });
-      if (url.startsWith('https://i.ytimg.com/vi/artvideo001/')) {
+      if (/^https:\/\/i\.ytimg\.com\/vi\/artvideo00[12]\//.test(url)) {
         requests.push(url);
         if (url.includes('?sqp=')) return image(400, 225);
-        if (!videoAvailable) return route.fulfill({ status: 404 });
+        if (url.includes('/artvideo002/')) return route.fulfill({ status: 404 });
         return url.endsWith('/maxresdefault.jpg') ? image(1280, 720) : image(480, 360);
       }
       if (/^https:\/\/(?:lh3|yt3)\.googleusercontent\.com\/tsugi-art-/.test(url)) {
@@ -191,9 +192,9 @@ export async function verifyMusicArtworkBrowser({ browser, origin, installDeskto
     assert.ok(requests.some(url => url.includes('tsugi-art-best=w544')), 'undersized HTTP200 continues through fallback candidates');
     await close();
 
-    videoAvailable = false;
-    await play('Video artwork fixture');
-    const originalVideo = 'https://i.ytimg.com/vi/artvideo001/hqdefault.jpg?sqp=synthetic_resize&rs=synthetic_signature';
+    // Use a separate track so a successfully decoded upgrade cannot satisfy this fixture from cache.
+    await play('Video fallback fixture');
+    const originalVideo = 'https://i.ytimg.com/vi/artvideo002/hqdefault.jpg?sqp=synthetic_resize&rs=synthetic_signature';
     // Decoding a wide fallback can increase the crop-aware pixel target and
     // replace the image once more. Capture one decoded image, not dimensions
     // from one node followed by a later node's pending candidate URL.
