@@ -6,7 +6,8 @@ import { BrushHeading } from '@/components/brush-heading';
 import { importedSnapshot, importedSourceEntry, type ImportedLibraryTitle, type ImportedSnapshot } from './library-items';
 import type { CatalogueCollection } from '@/lib/backup/mal-manga';
 import { cleanSynopsis } from './reader-utils';
-import { ImportedMangaCover, useImportedMangaMetadata } from './imported-manga-artwork';
+import { ImportedMangaCover, useImportedMangaMetadata, refreshCatalogueJacket } from './imported-manga-artwork';
+import { CustomCoverEditor,customCoverKeys } from './custom-manga-cover';
 import { MalMangaLibrary } from './mal-manga-library';
 
 export function ImportedMangaSnapshot({entry,linked=false}:{entry:ImportedSnapshot;linked?:boolean}){
@@ -45,6 +46,7 @@ export function ImportedMangaDetail({entry,collection,categories,onShelves,visib
         <div className="mt-4 flex flex-wrap gap-2">
           {confirmRemoval?<><button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void run(onRemove)}><Trans id="Confirm removal">Confirm removal</Trans></button><button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>setConfirmRemoval(false)}><Trans id="Cancel">Cancel</Trans></button></>:<button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>setConfirmRemoval(true)}><Trans id="Remove from library">Remove from library</Trans></button>}
         </div>
+        <CustomCoverEditor keys={customCoverKeys(entry)} disabled={busy} onRefresh={()=>refreshCatalogueJacket(entry)}/>
       </div>
     </div>
     {entry.deferred?.backup&&<p className="mt-4 text-sm text-[--tsugi-muted]"><Trans id="Deferred backup chapter records">{savedChapterCount} saved chapter records are retained. Exact chapter progress can be restored when the original edition is selected; a different edition does not inherit guessed chapter identities.</Trans></p>}

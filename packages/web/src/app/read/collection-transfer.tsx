@@ -9,6 +9,8 @@ import { batchTitles, deferredBatchDrafts, migrationPlan, migrationPagePatches, 
 import { loadLocalManga } from '@/lib/backup/manga';
 import { isReaderIdentity } from './reader-preferences';
 import { reviewDeferredImport, applyDeferredImport, load as loadCatalogue, safeLoad as safeLoadCatalogue } from '@/lib/backup/mal-manga';
+import { copyCustomCover,getCustomCover } from '@/lib/backup/reader-cover-store';
+import { customCoverKeys } from './custom-manga-cover';
 import { catalogueLibraryTitles, saveCatalogueBinding } from './library-items';
 
 type Title = { id: number | string; sourceId?: string; readerIdentity?: string; title: string; author?: string | null; inLibrary: boolean; categories?: { nodes: { id: number }[] } };
@@ -50,10 +52,12 @@ export function MigrationWorkspace({ library, sources, busy, run, reload }: Prop
   const [copyPages, setCopyPages] = React.useState(false);
   const [catalogueReview,setCatalogueReview]=React.useState<{key:string;raw:string|null}|null>(null);
   const [moveCatalogue,setMoveCatalogue]=React.useState(false);
+  const [copyCover,setCopyCover]=React.useState(false);
+  const [hasCustomCover,setHasCustomCover]=React.useState(false);
   const [message, setMessage] = React.useState('');
   const original = library.find(item => String(item.id) === originalId);
   const plan = preview && migrationPlan(preview.original.chapters, preview.replacement.chapters);
-  const reset = () => { setCatalogueReview(null);setMoveCatalogue(false);setResults(null); setPreview(null); setCopyPages(false); setBindings(null); setCopyBindings(false); setMessage(''); };
+  const reset = () => { setCopyCover(false);setHasCustomCover(false);setCatalogueReview(null);setMoveCatalogue(false);setResults(null); setPreview(null); setCopyPages(false); setBindings(null); setCopyBindings(false); setMessage(''); };
   async function prepare(item: Title) {
     if (!original || idOf(original) === idOf(item)) throw new Error(t({ id: "Choose a different edition.", message: "Choose a different edition." }));
     const from = await cached(idOf(original));
@@ -65,6 +69,8 @@ export function MigrationWorkspace({ library, sources, busy, run, reload }: Prop
     if (!to.chapters.length) throw new Error(t({ id: "Replacement has no chapters.", message: "Replacement has no chapters." }));
     const collection=safeLoadCatalogue();
     const imported=catalogueLibraryTitles(collection).find(row=>row.binding?.mangaId===idOf(from.manga)&&row.binding.sourceId===from.manga.sourceId&&row.binding.identity===from.manga.readerIdentity);
+    const cover=await getCustomCover(customCoverKeys(imported,from.manga));
+    const hasCover=!!cover;setHasCustomCover(hasCover);setCopyCover(hasCover);
     setCatalogueReview(imported&&collection?{key:imported.key,raw:collection.raw}:null);setMoveCatalogue(!!imported);
     setPreview({ original: from, replacement: to }); setCopyPages(false); setBindings(null); setCopyBindings(false); setMessage('');
   }
@@ -132,6 +138,7 @@ export function MigrationWorkspace({ library, sources, busy, run, reload }: Prop
           next.bookmarked.some(id => !verified.chapters.some(chapter => chapter.id === id && chapter.isBookmarked)) ||
           (from.manga.categories?.nodes || []).some(category => category.id > 0 && !verified.manga.categories?.nodes.some(item => item.id === category.id)))
         throw new Error(t({ id: "Replacement saved but transfer verification failed. The original is unchanged.", message: "Replacement saved but transfer verification failed. The original is unchanged." }));
+      if(copyCover){const originalCatalogue=catalogueLibraryTitles(safeLoadCatalogue()).find(row=>row.binding?.mangaId===idOf(from.manga)&&row.binding.sourceId===from.manga.sourceId&&row.binding.identity===from.manga.readerIdentity);await copyCustomCover(customCoverKeys(originalCatalogue,from.manga),customCoverKeys(undefined,verified.manga));}
       if(imported&&catalogueReview){saveCatalogueBinding(imported,catalogueReview.key,{mangaId:idOf(verified.manga),sourceId:verified.manga.sourceId!,identity:verified.manga.readerIdentity!});}
       setCatalogueReview(null);setMoveCatalogue(false);
       setMessage(t({ id: "Replacement verified. Original retained. Review unmatched chapters and page progress before removing it manually.", message: "Replacement verified. Original retained. Review unmatched chapters and page progress before removing it manually." }));
@@ -164,6 +171,7 @@ export function MigrationWorkspace({ library, sources, busy, run, reload }: Prop
         <label className="flex items-center gap-2"><input type="checkbox" checked={copyPages} disabled={busy || plan.pages.length > 2000} onChange={event => setCopyPages(event.target.checked)} /><Trans id="Copy eligible unfinished page positions">Copy eligible unfinished page positions</Trans></label>
         <p><Trans id="Migration page layout warning">Only enable if you have verified that both editions have the same page layout. Matching names, scanlators and page counts do not prove identical pages. Previously visited replacements are refused.</Trans></p>
       </div>}
+      {hasCustomCover&&<label className="flex items-center gap-2"><input type="checkbox" checked={copyCover} disabled={busy} onChange={event=>setCopyCover(event.target.checked)}/><Trans>Copy custom artwork if the replacement has none</Trans></label>}
       <button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void run(reviewBindings)}><Trans id="Review tracker bindings">Review tracker bindings</Trans></button>
       {bindings!==null&&(bindings.length?<div className="space-y-2"><ul>{bindings.map(row=><li key={row.id}>{row.trackerId===1?'MyAnimeList':'AniList'} · {row.title} · {row.remoteId}</li>)}</ul>
         <label><input type="checkbox" checked={copyBindings} disabled={busy} onChange={event=>setCopyBindings(event.target.checked)}/> <Trans id="Copy reviewed tracker bindings">Copy these local tracker bindings</Trans></label></div>:

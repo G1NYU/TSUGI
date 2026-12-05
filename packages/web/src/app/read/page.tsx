@@ -13,7 +13,8 @@ import { ChapterReader } from './chapter-reader';
 import { BatchAddWorkspace, MigrationWorkspace } from './collection-transfer';
 import { MalMangaLibrary } from './mal-manga-library';
 import { ImportedMangaDetail, ImportedMangaSnapshot } from './imported-manga-detail';
-import { ImportedMangaCover, useCatalogueJacket } from './imported-manga-artwork';
+import { CustomCoverEditor,customCoverKeys,useCustomMangaCover } from './custom-manga-cover';
+import { ImportedMangaCover, useCatalogueJacket, refreshCatalogueJacket } from './imported-manga-artwork';
 import { catalogueLibraryTitles, importedTitleKeys, importedSnapshot, removeCatalogueTitle, projectReaderLibrary, filterReaderLibrary, libraryWindow, type ImportedLibraryTitle } from './library-items';
 import { load as loadMalCollection, safeLoad as safeLoadMalCollection, persist as persistMalCollection, saveImportedShelves, renameImportedShelf, MAL_LIBRARY_CHANGED } from '@/lib/backup/mal-manga';
 import { LandscapeSpotlight } from '@/components/landscape-spotlight';
@@ -789,6 +790,7 @@ export function ReadPage({ visible, releaseChapter = false }: {
             {details.chapters.length > 0 && <button className="tsugi-read-action tsugi-series-primary" disabled={busy} onClick={() => void run(() => openChapter(firstChapter(details.chapters)!, details.manga))}><FiBookOpen aria-hidden /><Trans id="Start or resume reading">Start or resume reading</Trans></button>}
             <button className="tsugi-read-action" aria-expanded={trackingOpen} disabled={busy} onClick={() => setTrackingOpen(!trackingOpen)}><Trans id="Tracking">Tracking</Trans></button>
           </div>
+          {details.manga.inLibrary&&<CustomCoverEditor keys={customCoverKeys(catalogueEntry(details.manga),details.manga)} disabled={busy} onRefresh={catalogueEntry(details.manga)?()=>refreshCatalogueJacket(catalogueEntry(details.manga)!):undefined}/>}
         </div>
       </aside>
       <div className="yomi-series-body">
@@ -1084,8 +1086,9 @@ function MangaCover({ manga, imported, visible=true, fallbackEnabled = false, on
 }
 function SourceMangaCover({ manga, imported, visible, fallbackEnabled, onSourceCover }: { manga: Manga; imported?:ImportedLibraryTitle;visible:boolean;fallbackEnabled: boolean; onSourceCover?(url:string):void }) {
   const box = React.useRef<HTMLDivElement>(null);
-  const jacket=useCatalogueJacket(imported,visible,box);
-  const useSource=!jacket.url&&!jacket.pending;
+  const custom=useCustomMangaCover(customCoverKeys(imported,manga),visible,box);
+  const jacket=useCatalogueJacket(imported,visible&&!custom.pending&&!custom.url,box);
+  const useSource=!custom.url&&!custom.pending&&!jacket.url&&!jacket.pending;
   const [url, setUrl] = React.useState('');
   const [failed, setFailed] = React.useState(false);
   const [fallback, setFallback] = React.useState('');
@@ -1108,7 +1111,7 @@ function SourceMangaCover({ manga, imported, visible, fallbackEnabled, onSourceC
     return () => { controller.abort(); observer.disconnect(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [manga.id, manga.thumbnailUrl,useSource]);
   React.useEffect(()=>{if(!useSource)onSourceCover?.('');},[useSource,onSourceCover]);
-  const eligible = !imported&&mayLookUpCover(fallbackEnabled, manga.inLibrary, !manga.thumbnailUrl || failed);
+  const eligible = !custom.url&&!custom.pending&&!imported&&mayLookUpCover(fallbackEnabled, manga.inLibrary, !manga.thumbnailUrl || failed);
   React.useEffect(() => {
     setFallback('');
     const node = box.current;
@@ -1124,7 +1127,7 @@ function SourceMangaCover({ manga, imported, visible, fallbackEnabled, onSourceC
     observer.observe(node);
     return () => { observer.disconnect(); controller.abort(); };
   }, [eligible, manga.title, manga.author, manga.artist, manga.inLibrary]);
-  return <div ref={box} className="tsugi-manga-cover">{jacket.url ? <img key={jacket.url} src={jacket.url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" data-cover-origin="metadata" onLoad={jacket.loaded} onError={jacket.failed}/> : useSource && url && !failed ? <img src={url} alt="" data-cover-origin="source" onLoad={()=>onSourceCover?.(url)} onError={()=>{setFailed(true);onSourceCover?.('');}} /> : eligible && fallback ? <img src={fallback} alt="" referrerPolicy="no-referrer" data-cover-origin="metadata" onError={() => setFallback('')} /> : <span className="yomi-cover-fallback" aria-hidden="true"><FiBookOpen /><span>{manga.title}</span></span>}</div>;
+  return <div ref={box} className="tsugi-manga-cover">{custom.url?<img key={custom.url} src={custom.url} alt="" decoding="async" data-cover-origin="custom" onError={custom.failed}/>:jacket.url ? <img key={jacket.url} src={jacket.url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" data-cover-origin="metadata" onLoad={jacket.loaded} onError={jacket.failed}/> : useSource && url && !failed ? <img src={url} alt="" data-cover-origin="source" onLoad={()=>onSourceCover?.(url)} onError={()=>{setFailed(true);onSourceCover?.('');}} /> : eligible && fallback ? <img src={fallback} alt="" referrerPolicy="no-referrer" data-cover-origin="metadata" onError={() => setFallback('')} /> : <span className="yomi-cover-fallback" aria-hidden="true"><FiBookOpen /><span>{manga.title}</span></span>}</div>;
 }
 
 /** One-time native setup without a console window or manual script. */

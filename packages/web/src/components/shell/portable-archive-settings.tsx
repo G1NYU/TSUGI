@@ -7,6 +7,7 @@ import { supportsManagedBackups,listManagedBackups,saveManagedArchive,openManage
 import { BACKUP_SCHEDULE_EVENT,configureSchedule,readBackupSchedule,writeBackupSchedule,type ScheduleOptions,type Cadence,type Retention } from '@/lib/backup/schedule';
 import { reviewRestoreSection,runRestoreSection,RESTORE_SESSION_EVENT,RESTORE_SESSION_KEY,finishRestoreSession,prepareRestoreSession,readRestoreSessionState,resumeRestoreSession,reviewRestoreRecovery,restoreSessionBusy,restoreSessionMatches,type RestoreStep } from '@/lib/backup/restore-session';
 import { reviewMalManga, persist as persistMalManga } from '@/lib/backup/mal-manga';
+import { reviewReaderCoverBackup,applyReaderCoverBackup } from '@/lib/backup/reader-cover-store';
 import { restoreSessionFeedback } from './restore-session-feedback';
 
 export function PortableArchiveSettings({archive,onArchive}:{archive:PortableArchive|null;onArchive(value:PortableArchive|null):void}){
@@ -61,8 +62,20 @@ export function PortableArchiveSettings({archive,onArchive}:{archive:PortableArc
     }catch(reason){setMalReview(null);setError(restoreSessionFeedback(reason)??t`Could not confirm the manga collection restore. Review the current collection before retrying.`);}
     finally{setBusy(false);}
   }
+  const coverPayload=archive?.entries.find(entry=>entry.kind==='covers')?.payload;
+  const [coverReview,setCoverReview]=React.useState<{merge:Awaited<ReturnType<typeof reviewReaderCoverBackup>>;checkpoint:ReturnType<typeof reviewRestoreSection>;payload:string}|null>(null);
+  const coverAdded=coverReview?.merge.added??0,coverKept=coverReview?.merge.kept??0;
+  async function restoreCovers(){
+    if(!coverPayload||!matchingSession||operationBusy)return;
+    setError('');setNotice('');setBusy(true);
+    try{
+      if(coverReview?.payload!==coverPayload){const checkpoint=reviewRestoreSection('covers',coverPayload);setCoverReview({merge:await reviewReaderCoverBackup(coverPayload),checkpoint,payload:coverPayload});}
+      else{await runRestoreSection('covers',coverPayload,coverReview.checkpoint,()=>applyReaderCoverBackup(coverReview.merge));setNotice(t`Custom manga covers restored. Existing covers were kept.`);setCoverReview(null);}
+    }catch(reason){setCoverReview(null);setError(restoreSessionFeedback(reason)??t`Could not restore custom artwork. Review the current covers and backup limits before trying again.`);}
+    finally{setBusy(false);}
+  }
   function activeReader(){return !!document.querySelector('[data-ui="tsugi-book-reader"], .tsugi-chapter-reader');}
-  function label(kind:ArchiveKind){return kind==='mal'?t`Imported manga collections`:kind==='preferences'?t`Preferences`:kind==='music'?t`Music collections`:kind==='books'?t`Book progress`:t`Manga progress`;}
+  function label(kind:ArchiveKind){return kind==='covers'?t`Custom manga covers`:kind==='mal'?t`Imported manga collections`:kind==='preferences'?t`Preferences`:kind==='music'?t`Music collections`:kind==='books'?t`Book progress`:t`Manga progress`;}
   function stepLabel(kind:RestoreStep){return kind==='categories'?t`Manga categories`:label(kind);}
   async function prepareRestore(){
     if(!archive||operationBusy)return;
@@ -233,6 +246,10 @@ export function PortableArchiveSettings({archive,onArchive}:{archive:PortableArc
       {matchingSession&&malPayload&&<div className="space-y-2">
         {malReview?.payload===malPayload&&<p>{t`Add ${added} manga entries and ${assigned} source assignments. Existing entries and assignments are kept.`}</p>}
         <button className="tsugi-read-action" type="button" disabled={operationBusy} onClick={()=>void restoreMal()}>{malReview?.payload===malPayload?t`Apply reviewed manga collection`:t`Review Imported manga collections`}</button>
+      </div>}
+      {matchingSession&&coverPayload&&<div className="space-y-2">
+        {coverReview?.payload===coverPayload&&<p><Trans>Add {coverAdded} custom covers. Keep {coverKept} existing covers.</Trans></p>}
+        <button className="tsugi-read-action" type="button" disabled={operationBusy} onClick={()=>void restoreCovers()}>{coverReview?.payload===coverPayload?t`Apply reviewed custom covers`:t`Review custom manga covers`}</button>
       </div>}
       {!archive.entries.some(entry=>entry.kind==='manga')&&<p><Trans>This archive does not contain manga progress.</Trans></p>}
       {archive.entries.some(entry=>entry.kind==='manga')&&!readerAvailable&&<p><Trans>Set up Reader before reviewing the manga section. The original source and title must be available.</Trans></p>}

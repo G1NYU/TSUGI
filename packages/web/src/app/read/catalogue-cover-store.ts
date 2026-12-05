@@ -64,3 +64,13 @@ export async function rememberCatalogueCover(key:string,url:string,replaceIf?:st
     });
   }catch{/* A blocked browser store must not prevent reading. */}
 }
+
+/** Explicit reset, scoped to the verified title aliases only. */
+export async function forgetCatalogueCover(keys:readonly string[]):Promise<void>{
+  const db=await open();
+  await new Promise<void>((resolve,reject)=>{
+    const tx=db.transaction(STORE,'readwrite'),store=tx.objectStore(STORE);
+    tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error??Error('cover-reset'));
+    for(const key of keys.filter(validKey))store.delete(key);
+  });
+}

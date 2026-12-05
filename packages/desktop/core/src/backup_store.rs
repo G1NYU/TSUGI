@@ -96,6 +96,13 @@ fn valid_payload(kind:&str,payload:&str)->bool {
             array(&value["entries"],10_000,|row|
                 fields(row,&["malId","title","status","progress","total","score","format","volumesRead","volumesTotal"],&[])&&scalars(row,&[]))&&
             array(&value["links"],10_000,|row|fields(row,&["malId","mangaId","sourceId","identity"],&[])&&scalars(row,&[])),
+        "covers"=>version==Some(1)&&value["format"]=="tsugi-reader-covers"&&
+            fields(&value,&["format","version","covers"],&[])&&
+            array(&value["covers"],512,|row|fields(row,&["key","width","height","data"],&[])&&scalars(row,&[])&&
+                row["key"].as_str().is_some_and(|key|!key.is_empty()&&key.len()<=96)&&
+                row["width"].as_u64().is_some_and(|n|(32..=1000).contains(&n))&&
+                row["height"].as_u64().is_some_and(|n|(32..=1500).contains(&n))&&
+                row["data"].as_str().is_some_and(|s|!s.is_empty()&&s.len()<=349528&&s.len()%4==0&&s.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'+'|b'/'|b'=')))),
         "manga"=>(version==Some(1)||version==Some(2))&&value["format"]=="tsugi-manga-progress"&&
             (if version==Some(2) {fields(&value,&["format","version","manga","categories"],&[])&&array(&value["categories"],100,Value::is_string)}
              else {fields(&value,&["format","version","manga"],&[])})&&
@@ -117,13 +124,13 @@ fn validate_archive(text:&str)->Result<(),&'static str>{
     if text.is_empty()||text.len()>LIMIT{return Err("Invalid backup size.");}
     let archive:Archive=serde_json::from_str(text).map_err(|_|"Invalid backup manifest.")?;
     if archive.format!="tsugi-portable"||archive.version!=1||!valid_timestamp(&archive.created_at)||
-        !(3..=5).contains(&archive.entries.len()){
+        !(3..=6).contains(&archive.entries.len()){
         return Err("Unsupported backup manifest.");
     }
     let mut mask=0u8;
     for entry in archive.entries{
         let (bit,max)=match entry.kind.as_str(){
-            "preferences"=>(1,16*1024),"music"=>(2,4*1024*1024),"books"=>(4,2*1024*1024),"manga"=>(8,8*1024*1024),"mal"=>(16,3*1024*1024),
+            "preferences"=>(1,16*1024),"music"=>(2,4*1024*1024),"books"=>(4,2*1024*1024),"manga"=>(8,8*1024*1024),"mal"=>(16,3*1024*1024),"covers"=>(32,12*1024*1024),
             _=>return Err("Unknown backup section."),
         };
         if mask&bit!=0||entry.bytes==0||entry.bytes>max||entry.bytes!=entry.payload.len()||

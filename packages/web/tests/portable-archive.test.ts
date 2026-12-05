@@ -1,6 +1,7 @@
 import { describe,expect,it } from 'vitest';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { createPortableArchive,parsePortableArchive,archiveEntryCounts,PORTABLE_ARCHIVE_LIMIT,type ArchiveEntry } from '../src/lib/backup/archive';
+import { coverImageInfo,encodeCoverBytes,nativeCoverKey,parseReaderCoverBackup,validCoverKey } from '../src/lib/backup/reader-covers';
 import type { PreferencesBackup } from '../src/lib/backup/preferences';
 import type { MusicBackup } from '../src/lib/backup/music';
 import type { BookBackup } from '../src/lib/backup/books';
@@ -44,6 +45,21 @@ describe('portable archive',()=>{
     const archive=createPortableArchive({preferences,music,books,mal:{version:3,entries:[],links:[],anilistEntries:[],anilistLinks:[],deferredEntries:[{id:7,title:'Missing',progress:12,status:'active'}],deferredLinks:[],shelves:[{key:'deferred:7',names:['Shelf']}]}},date);
     expect(parsePortableArchive(JSON.stringify(archive))).toEqual(archive);
     expect(archiveEntryCounts(archive.entries.find(entry=>entry.kind==='mal')!)).toEqual({items:1});
+  });
+  it('round-trips an optional validated custom-cover section without changing older archives',()=>{
+    // Minimal SOF/EOI structure exercises the archive header validator;
+    // browser coverage below exercises decoding and actual raster encoding.
+    const jpeg=Uint8Array.from([255,216,255,192,0,11,8,0,64,0,48,1,1,17,0,255,217]);
+    expect(coverImageInfo(jpeg)).toEqual({type:'image/jpeg',width:48,height:64});
+    const key=nativeCoverKey('9007199254740993','a'.repeat(64))!;
+    const record={key,width:48,height:64,data:encodeCoverBytes(jpeg)};
+    const covers={format:'tsugi-reader-covers' as const,version:1 as const,covers:[record]};
+    const archive=createPortableArchive({preferences,music,books,manga,covers},date);
+    expect(parsePortableArchive(JSON.stringify(archive))).toEqual(archive);
+    expect(archiveEntryCounts(archive.entries.find(entry=>entry.kind==='covers')!)).toEqual({items:1});
+    for(const rows of [[record,record],[{...record,key:'../private'}],[{...record,width:49}],[{...record,data:'PHN2Zz4='}],[{...record,private:'forbidden'}]])
+      expect(()=>parseReaderCoverBackup(JSON.stringify({...covers,covers:rows}))).toThrow();
+    expect(validCoverKey('native:9223372036854775808:'+'a'.repeat(64))).toBe(false);
   });
   it('supports an explicitly omitted Reader section',()=>{
     const archive=createPortableArchive({preferences,music,books},date);

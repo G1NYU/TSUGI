@@ -3,10 +3,13 @@ import { BrushBook } from '@/components/tsugi-icons';
 import { storedMap } from '@/lib/storage';
 import { lookupImportedMangaMetadata, lookupImportedAniListMetadata, lookupDeferredMangaMetadata, trustedLibraryCover, type ImportedMangaMetadata } from './series-artwork';
 import type { ImportedLibraryTitle } from './library-items';
-import { savedCatalogueCover, rememberCatalogueCover } from './catalogue-cover-store';
+import { customCoverKeys,useCustomMangaCover } from './custom-manga-cover';
+import { cachedCatalogueImage,cacheCatalogueImage } from './catalogue-image-cache';
+import { savedCatalogueCover, rememberCatalogueCover, forgetCatalogueCover } from './catalogue-cover-store';
 
 const cache = storedMap<ImportedMangaMetadata>('tsugi-imported-manga-artwork-v1', 250);
 const misses = new Map<string, number>();
+const REFRESH='tsugi-catalogue-cover-refresh';
 let tail: Promise<unknown> = Promise.resolve();
 function cached(id: string): ImportedMangaMetadata | undefined {
   const value = cache.get(id) ?? (id.startsWith('mal:') ? cache.get(id.slice(4)) : undefined);
@@ -40,6 +43,7 @@ function resolve(entry: ImportedLibraryTitle, signal: AbortSignal) {
 }
 export function useImportedMangaMetadata(entry: ImportedLibraryTitle|undefined, active: boolean, target?: React.RefObject<HTMLDivElement | null>) {
   const [metadata, setMetadata] = React.useState(() => entry?cached(entry.key):undefined);
+  const revision=useArtworkRevision(entry?.key??'');
   React.useEffect(() => {
     const known = entry?cached(entry.key):undefined;
     setMetadata(known);
@@ -57,11 +61,27 @@ export function useImportedMangaMetadata(entry: ImportedLibraryTitle|undefined, 
     }, { rootMargin: '160px' });
     observer.observe(node);
     return () => { controller.abort(); observer.disconnect(); };
-  }, [entry?.key, entry?.title, entry?.anilist?.anilistId, active, target]);
+  }, [entry?.key, entry?.title, entry?.anilist?.anilistId, active, target,revision]);
   return metadata;
 }
 function catalogueKeys(entry:ImportedLibraryTitle){
   return [...new Set([entry.key,...(entry.mal?['mal:'+entry.mal.malId]:[]),...(entry.anilist?['anilist:'+entry.anilist.anilistId]:[])])];
+}
+export async function refreshCatalogueJacket(entry:ImportedLibraryTitle){
+  const keys=catalogueKeys(entry);
+  await forgetCatalogueCover(keys);
+  for(const key of keys){cache.set(key,undefined);misses.delete(key);if(key.startsWith('mal:'))cache.set(key.slice(4),undefined);}
+  window.dispatchEvent(new CustomEvent(REFRESH,{detail:keys}));
+}
+function useArtworkRevision(key:string,onRefresh?:()=>void){
+  const [revision,setRevision]=React.useState(0);
+  const callback=React.useRef(onRefresh);callback.current=onRefresh;
+  React.useEffect(()=>{
+    const refresh=(event:Event)=>{if((event as CustomEvent<string[]>).detail.includes(key)){callback.current?.();setRevision(n=>n+1);}};
+    window.addEventListener(REFRESH,refresh);
+    return()=>window.removeEventListener(REFRESH,refresh);
+  },[key]);
+  return revision;
 }
 /** Shared selection for linked and unlinked covers. The persisted decoded
  * catalogue reference wins over refreshed metadata or an extension thumbnail. */
@@ -69,11 +89,16 @@ export function useCatalogueJacket(entry:ImportedLibraryTitle|undefined,active:b
   const key=entry?.key??'';
   const [saved,setSaved]=React.useState<{key:string;url?:string;ready:boolean}>({key:'',ready:false});
   const [broken,setBroken]=React.useState<{key:string;urls:string[]}>({key:'',urls:[]});
+  const [offline,setOffline]=React.useState<{key:string;remote:string;blob:Blob}>();
+  const [offlineUrl,setOfflineUrl]=React.useState<{blob:Blob;url:string}>();
+  React.useEffect(()=>{if(!offline){setOfflineUrl(undefined);return;}const url=URL.createObjectURL(offline.blob);setOfflineUrl({blob:offline.blob,url});return()=>URL.revokeObjectURL(url);},[offline]);
+  const currentKey=React.useRef(key);currentKey.current=key;
+  const revision=useArtworkRevision(key,()=>{setSaved({key:'',ready:false});setBroken({key,urls:[]});setOffline(undefined);});
   const savedReady=!entry||saved.key===key&&saved.ready;
   const remembered=saved.key===key?saved.url:undefined;
   const excluded=broken.key===key?broken.urls:[];
   const usable=(value:unknown)=>{const candidate=trustedLibraryCover(value);return !!candidate&&!excluded.includes(candidate);};
-  const found=useImportedMangaMetadata(entry,active&&savedReady&&!usable(remembered)&&!usable(metadata?.cover)&&!usable(entry?.anilist?.cover),target);
+  const found=useImportedMangaMetadata(entry,active&&savedReady&&!usable(remembered)&&!usable(metadata?.cover)&&(!usable(entry?.anilist?.cover)||revision>0),target);
   React.useEffect(()=>{
     if(!entry||!active)return;
     let cancelled=false;
@@ -86,15 +111,18 @@ export function useCatalogueJacket(entry:ImportedLibraryTitle|undefined,active:b
     },{rootMargin:'160px'});
     observer.observe(node);
     return()=>{cancelled=true;observer.disconnect();};
-  },[key,entry?.mal?.malId,entry?.anilist?.anilistId,active,target]);
+  },[key,entry?.mal?.malId,entry?.anilist?.anilistId,active,target,revision]);
   const candidates=[remembered,metadata?.cover,found?.cover,entry?.anilist?.cover].map(trustedLibraryCover);
   const url=entry&&savedReady?candidates.find(value=>value&&!excluded.includes(value)):undefined;
-  return {url,pending:!!entry&&active&&!savedReady,
-    loaded:()=>{if(entry&&url){void rememberCatalogueCover(entry.key,url,remembered&&excluded.includes(remembered)?remembered:undefined);}},
-    failed:()=>{if(!entry||!url)return;setBroken(previous=>({key,urls:[...new Set([...(previous.key===key?previous.urls:[]),url])]}));}};
+  const local=offline?.key===key&&offline.remote===url&&offlineUrl?.blob===offline.blob?offlineUrl.url:undefined;
+  const reject=()=>{if(!url)return;setBroken(previous=>({key,urls:[...new Set([...(previous.key===key?previous.urls:[]),url])]}));};
+  return {url:local??url,pending:!!entry&&active&&!savedReady,
+    loaded:()=>{if(entry&&url){void rememberCatalogueCover(entry.key,url,remembered&&excluded.includes(remembered)?remembered:undefined);if(!local)cacheCatalogueImage(url);}},
+    failed:()=>{if(!entry||!url)return;if(local){reject();return;}void cachedCatalogueImage(url).then(blob=>{if(currentKey.current!==key)return;if(blob)setOffline({key,remote:url,blob});else reject();});}};
 }
 export function ImportedMangaCover({ entry, active, metadata }: { entry: ImportedLibraryTitle; active: boolean; metadata?: ImportedMangaMetadata }) {
   const target = React.useRef<HTMLDivElement>(null);
-  const jacket=useCatalogueJacket(entry,active||!!metadata,target,metadata);
-  return <div ref={target} className="tsugi-manga-cover">{jacket.url ? <img key={jacket.url} src={jacket.url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" data-cover-origin="metadata" onLoad={jacket.loaded} onError={jacket.failed} /> : <span className="yomi-cover-fallback" aria-hidden="true"><BrushBook/><span>{entry.title}</span></span>}</div>;
+  const custom=useCustomMangaCover(customCoverKeys(entry),active,target);
+  const jacket=useCatalogueJacket(entry,(active||!!metadata)&&!custom.pending&&!custom.url,target,metadata);
+  return <div ref={target} className="tsugi-manga-cover">{custom.url?<img key={custom.url} src={custom.url} alt="" decoding="async" data-cover-origin="custom" onError={custom.failed}/>:jacket.url ? <img key={jacket.url} src={jacket.url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" data-cover-origin="metadata" onLoad={jacket.loaded} onError={jacket.failed} /> : <span className="yomi-cover-fallback" aria-hidden="true"><BrushBook/><span>{entry.title}</span></span>}</div>;
 }

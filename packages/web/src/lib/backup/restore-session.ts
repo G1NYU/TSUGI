@@ -14,7 +14,7 @@ export const RESTORE_SESSION_LOCK='tsugi-portable-restore';
 const NAME=/^tsugi-backup-\d{13}-[a-f\d]{32}\.json$/;
 const HASH=/^[a-f\d]{64}$/;
 const UUID=/^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/;
-export const RESTORE_STEPS=['preferences','music','books','manga','categories','mal'] as const;
+export const RESTORE_STEPS=['preferences','music','books','manga','categories','mal','covers'] as const;
 export type RestoreStep=typeof RESTORE_STEPS[number];
 type StepState='pending'|'running'|'done'|'failed'|'unavailable';
 type SavedCopy={name:string;sha256:string};
@@ -159,7 +159,7 @@ export async function prepareRestoreSession(archive:PortableArchive):Promise<Res
     requireEmpty();requireClosedReaders();
     if(!supportsManagedBackups())throw new RestoreSessionError('unavailable');
     const source=parsePortableArchive(JSON.stringify(archive));
-    const recovery=await capturePortableArchive(source.entries.some(entry=>entry.kind==='manga')&&supportsReading(),undefined,source.entries.some(entry=>entry.kind==='mal'||entry.kind==='manga'));
+    const recovery=await capturePortableArchive(source.entries.some(entry=>entry.kind==='manga')&&supportsReading(),undefined,source.entries.some(entry=>entry.kind==='mal'||entry.kind==='manga'),source.entries.some(entry=>entry.kind==='covers'));
     requireClosedReaders();
     return prepare(source,recovery,null);
   });
@@ -200,7 +200,7 @@ export async function reviewRestoreRecovery(id:string):Promise<PortableArchive>{
     if(state.kind!=='ready'||state.session.id!==id)throw new RestoreSessionError('changed');
     requireClosedReaders();
     const source=await verifyCopy(state.session.recovery);
-    const recovery=await capturePortableArchive(source.entries.some(entry=>entry.kind==='manga')&&supportsReading(),undefined,source.entries.some(entry=>entry.kind==='mal'||entry.kind==='manga'));
+    const recovery=await capturePortableArchive(source.entries.some(entry=>entry.kind==='manga')&&supportsReading(),undefined,source.entries.some(entry=>entry.kind==='mal'||entry.kind==='manga'),source.entries.some(entry=>entry.kind==='covers'));
     requireClosedReaders();
     await prepare(source,recovery,state.token,state.session.steps.map(step=>step.kind));
     return source;

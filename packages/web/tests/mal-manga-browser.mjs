@@ -197,6 +197,24 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
     await deferred.click();
     await reader.locator('[data-ui="imported-manga-detail"]').getByRole('heading',{name:'Deferred fixture',exact:true}).waitFor();
     await reader.getByRole('button',{name:'Find available sources',exact:true}).waitFor();
+    const editor=reader.locator('[data-ui="custom-manga-cover-editor"]');
+    const chooseCover=editor.getByLabel('Choose custom manga cover',{exact:true});
+    await chooseCover.setInputFiles({name:'invalid.svg',mimeType:'image/svg+xml',buffer:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')});
+    await editor.getByRole('alert').waitFor();
+    const png=await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=160;canvas.height=240;const ctx=canvas.getContext('2d');ctx.fillStyle='#336699';ctx.fillRect(0,0,160,240);return canvas.toDataURL('image/png').split(',')[1];});
+    await chooseCover.setInputFiles({name:'cover.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+    await editor.getByRole('img',{name:'Custom cover preview'}).waitFor();
+    await editor.getByRole('button',{name:'Save cover',exact:true}).click();
+    await reader.locator('[data-ui="imported-manga-detail"] img[data-cover-origin="custom"]').waitFor();
+    await reader.getByRole('button',{name:'Back',exact:true}).click();
+    await deferred.locator('img[data-cover-origin="custom"]').waitFor();
+    await page.reload({waitUntil:'domcontentloaded'});
+    await deferred.locator('img[data-cover-origin="custom"]').waitFor();
+    await deferred.click();
+    await editor.getByRole('button',{name:'Reset cover',exact:true}).click();
+    await editor.getByRole('button',{name:'Confirm reset',exact:true}).click();
+    await editor.getByRole('status').filter({hasText:'Automatic cover restored'}).waitFor();
+    await reader.locator('[data-ui="imported-manga-detail"] img[data-cover-origin="custom"]').waitFor({state:'detached'});
     assert.deepEqual(errors,[]);
     console.log('PASS: MAL manga XML/gzip validation, review, deduplication, source-independent import, explicit native source assignment, reviewed snapshot replacement and restored collection.');
   }finally{await page.close();}
