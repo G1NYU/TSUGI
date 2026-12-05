@@ -19,7 +19,7 @@ export async function verifyLandscapeDecorationBrowser({ browser, origin, instal
     const errors = [], requests = [];
     page.on('pageerror', error => errors.push(error.message));
     const read = page.locator('[data-page="read"]');
-    const hero = read.locator('.yomi-series-hero');
+    const hero = read.locator('[data-ui="yomi-editorial-banner"]');
     const decoration = hero.locator('[data-ui="landscape-decoration"]');
     const pendingUrl = `https://media.kitsu.io/manga/cover_images/tsugi-${mode}-pending/large.jpg`;
     const readyUrl = `https://media.kitsu.io/manga/cover_images/tsugi-${mode}-ready/large.jpg`;
@@ -42,7 +42,7 @@ export async function verifyLandscapeDecorationBrowser({ browser, origin, instal
       if (mode === 'inactive') {
         await read.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button', { name: 'All media', exact: true }).click();
         await page.locator('[data-page="desktop-landing"]').waitFor();
-        assert.equal(await hero.count(), 1, 'the inactive Read detail remains mounted');
+        assert.equal(await hero.count(), 1, 'the inactive Categories banner remains mounted');
         assert.equal(await hero.isVisible(), false);
       } else {
         // Supply scroll room without replacing IntersectionObserver or the real
@@ -93,7 +93,7 @@ export async function verifyLandscapeDecorationBrowser({ browser, origin, instal
         await route.abort();
       });
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
-      await read.locator('.tsugi-manga-card').filter({ hasText: 'Tsugi Original Fixture' }).click();
+      await read.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Categories',exact:true}).click();
       const bundled = decoration.locator('img.tsugi-design-illustration');
       await bundled.waitFor();
       assert.equal(await bundled.evaluate(node => getComputedStyle(node).filter), 'blur(2px)', 'bundled Reader illustration is softened');
@@ -116,7 +116,7 @@ export async function verifyLandscapeDecorationBrowser({ browser, origin, instal
 
       await show();
       await page.waitForFunction(url => {
-        const img = document.querySelector('.yomi-series-hero [data-artwork-provider="kitsu"]');
+        const img = document.querySelector('.yomi-banner [data-artwork-provider="kitsu"]');
         return img?.currentSrc === url && img.complete && img.naturalWidth === 1600 && getComputedStyle(img).opacity === '1';
       }, readyUrl);
       await hero.getByText('Kitsu', { exact: true }).waitFor();
@@ -127,7 +127,7 @@ export async function verifyLandscapeDecorationBrowser({ browser, origin, instal
       await hide();
       assert.equal(await loaded.evaluate(node => node.isConnected && node.complete && node.naturalWidth === 1600), true, 'already loaded artwork remains mounted while inactive');
       await show();
-      assert.equal(await loaded.evaluate(node => node === document.querySelector('.yomi-series-hero [data-artwork-provider="kitsu"]') && getComputedStyle(node).opacity === '1'), true, 'returning preserves the decoded artwork');
+      assert.equal(await loaded.evaluate(node => node === document.querySelector('.yomi-banner [data-artwork-provider="kitsu"]') && getComputedStyle(node).opacity === '1'), true, 'returning preserves the decoded artwork');
       assert.deepEqual(requests, loadedRequests, 'loaded artwork hide/show does not start a fresh remote request');
       assert.deepEqual(errors, []);
     } finally {
