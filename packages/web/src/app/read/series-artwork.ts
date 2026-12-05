@@ -37,8 +37,13 @@ function image(value:unknown,provider:SeriesArtworkProvider):string|undefined{
   if(typeof value!=='string'||value.length>2048)return;
   try{
     const u=new URL(value);
-    if(u.protocol!=='https:'||u.port||u.username||u.password||u.hash||!/\.(?:jpe?g|png|webp)$/i.test(u.pathname))return;
-    if(provider==='mangabaka'&&u.hostname==='images.mangabaka.dev'&&!u.search&&/^\/(?:[a-f0-9]+\/)+[a-f0-9]+\.(?:jpg|jpeg|png|webp)$/i.test(u.pathname))return u.href;
+    if(u.protocol!=='https:'||u.port||u.username||u.password||u.hash)return;
+    if(provider==='mangabaka'){
+      // MangaBaka's UUID-based originals may omit the filename extension.
+      const original=/^\/(?:[a-f0-9]\/){8}(?:[a-f0-9]{4}\/){3}[a-f0-9]{12}(?:\.(?:jpe?g|png|webp))?$/i;
+      return u.hostname==='images.mangabaka.dev'&&!u.search&&original.test(u.pathname)?u.href:undefined;
+    }
+    if(!/\.(?:jpe?g|png|webp)$/i.test(u.pathname))return;
     if(provider==='anilist'&&['s4.anilist.co','s3.anilist.co','img.anilist.co'].includes(u.hostname)&&/^\/file\/anilistcdn\/media\/manga\//.test(u.pathname))return u.href;
     if(provider==='kitsu'&&['media.kitsu.io','media.kitsu.app'].includes(u.hostname)&&/^\/manga\/(?:cover_images|poster_images)\//.test(u.pathname))return u.href;
     if(provider==='jikan'&&u.hostname==='cdn.myanimelist.net'&&u.pathname.startsWith('/images/manga/'))return u.href;

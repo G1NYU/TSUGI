@@ -90,3 +90,15 @@ it('fetches a linked AniList banner by confirmed ID even when the provider title
     expect(requests).toEqual(['api.mangabaka.org','graphql.anilist.co']);
   } finally {vi.unstubAllGlobals();}
 });
+
+it('uses MangaBaka manhwa 1451 for SSS-Class Suicide Hunter when novel 85315 comes first',()=>{
+  const url='https://images.mangabaka.dev/0/4/1/2/d/2/c/8/4f6e/41d9/a482/ab9a20afabc6';
+  const comic={id:1451,type:'manhwa',state:'active',content_rating:'safe',title:'SSS-Class Revival Hunter',
+    secondary_titles:{unknown:[{title:'SSS-Class Suicide Hunter'}]},authors:['Neida','No-A Sin'],artists:['Bill K'],cover:{raw:{url}}};
+  const novel={...comic,id:85315,type:'novel',authors:['SHIN Noah']};
+  for(const title of ['SSS-Class Revival Hunter','SSS Class Suicide Hunter']){
+    expect(selectSeriesArtwork({data:[novel,comic]},'mangabaka',{...identity,title})).toEqual([
+      {kind:'cover',provider:'mangabaka',page:'https://mangabaka.org/manhwa/1451',url}
+    ]);
+  }
+});
