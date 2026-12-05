@@ -502,7 +502,9 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     const spotlightImageIndex=new Map([[90008,0],[90022,1],[90060,2],[90061,3],[90025,1],[90021,2],[90062,3],[90063,0]]);
     async function assertArtwork(card){
       await card.scrollIntoViewIfNeeded();
-      const image=card.locator('img[src]:not([src=""])');
+      // Provider identities can also contain local images. They are not the
+      // title artwork and must not satisfy this decode/opacity assertion.
+      const image=card.locator('img[src]:not([src=""]):not([data-provider-mark] img):not([data-ui="provider-artwork"] img)');
       await image.waitFor({state:'visible'});
       assert.ok(await image.evaluate(async el=>{await el.decode();return el.naturalWidth>0&&el.naturalHeight>0;}),'actual artwork decodes');
       await page.waitForFunction(el=>Number(getComputedStyle(el).opacity)>=0.95,await image.elementHandle());
@@ -516,7 +518,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       do{
         const painted=await card.evaluate(async node=>{
           const visible=el=>{const bounds=el.getBoundingClientRect(),style=getComputedStyle(el);return el.isConnected&&bounds.width>0&&bounds.height>0&&style.visibility!=='hidden'&&Number(style.opacity)>=.95;};
-          for(const el of node.querySelectorAll('img[src]:not([src=""]),canvas[data-ui="artwork"]')){
+          for(const el of node.querySelectorAll('img[src]:not([src=""]):not([data-provider-mark] img):not([data-ui="provider-artwork"] img),canvas[data-ui="artwork"]')){
             if(!visible(el))continue;
             if(el instanceof HTMLImageElement){
               const src=el.currentSrc;
@@ -1127,6 +1129,9 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await landscape.first().waitFor();
     assert.equal(await catalogue.locator('[data-layout="wide"]').count(),1);
     for(const feature of await bento.locator('.tsugi-discover-feature').all())await assertArtwork(feature);
+    const tvmazeMark=bento.locator('[data-rating-provider="tvmaze"] [data-provider-mark="tvmaze"] img').first();
+    await tvmazeMark.waitFor({state:'visible'});
+    assert.ok(await tvmazeMark.evaluate(async img=>{await img.decode();return new URL(img.currentSrc).pathname==='/design/providers/tvmaze.webp'&&img.naturalWidth>0&&img.naturalHeight>0;}),'TVmaze identity separately decodes the bundled provider image');
     await watch.evaluate(node=>node.scrollTo({top:0,behavior:'instant'}));
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-discover-editorial.png'),animations:'disabled'});
     await catalogue.scrollIntoViewIfNeeded();
