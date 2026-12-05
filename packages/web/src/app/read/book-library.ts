@@ -98,7 +98,7 @@ export async function updateBook(id: string, patch: { title?: string; position?:
  * embedded cover, position, Vault identity and original filename remain unchanged. */
 export async function setBookMetadata(id:string,metadata:BookMetadata|null):Promise<BookEntry>{
   const validated=metadata===null?null:readBookMetadata(metadata);
-  if(metadata!==null&&!validated)throw new Error('invalid-book-metadata');
+  if(metadata!==null&&!validated)throw new Error(t`Invalid book metadata.`);
   const db=await database(),tx=db.transaction('books','readwrite'),complete=finished(tx),store=tx.objectStore('books');
   let updated:BookEntry|undefined;
   const request=store.get(id);
@@ -110,7 +110,7 @@ export async function setBookMetadata(id:string,metadata:BookMetadata|null):Prom
     store.put(updated);
   };
   await complete;
-  if(!updated)throw new Error('missing-book');
+  if(!updated)throw new Error(t`The saved book is missing.`);
   return updated;
 }
 

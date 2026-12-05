@@ -1702,6 +1702,9 @@ try {
   const chapterBefore = await reader.locator('.tsugi-chapter-toolbar p').first().textContent();
   const visiblePages = await reader.locator('.tsugi-chapter-page').evaluateAll(nodes => nodes.map(n => n.getAttribute('data-reader-page')));
   const retainedReaderSession = await page.evaluate(() => window.__readerFixture.activeChapter.session);
+  await dock.getByRole('button',{name:'Close music controls',exact:true}).click();
+  await dock.waitFor({state:'hidden'});
+  assert.equal(await page.locator('[data-ui="tsugi-audio-engine"]').evaluate(audio=>audio.paused),false,'closing controls leaves playback running');
   await reader.getByRole('button', { name: 'Music', exact: true }).click();
   await music.waitFor({ state: 'visible' });
   await reader.waitFor({ state: 'hidden' });
@@ -1712,6 +1715,8 @@ try {
   assert.deepEqual(await reader.locator('.tsugi-chapter-page').evaluateAll(nodes => nodes.map(n => n.getAttribute('data-reader-page'))), visiblePages);
   assert.equal(await page.locator('[data-ui="tsugi-audio-engine"]').evaluate(audio => audio.paused), false);
   assert.equal(await reader.getByRole('button', { name: 'Chapters', exact: true }).isEnabled(), true);
+  await dock.waitFor({state:'visible'});
+  assert.equal(await dock.getAttribute('data-mode'),'full','returning from Music restores dismissed controls');
   await capture('07-reading-with-music');
   await reader.getByRole('button', { name: 'Chapters', exact: true }).click();
   await readMedia.getByRole('button', { name: 'Movies & TV', exact: true }).click();

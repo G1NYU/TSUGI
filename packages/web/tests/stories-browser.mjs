@@ -103,6 +103,14 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
       return await Promise.all(names.map(async name=>{const img=new Image();img.src='/design/stories/'+name+'.jpg';await img.decode();return [img.naturalWidth,img.naturalHeight];}));
     });
     assert.deepEqual(art,Array.from({length:8},()=>[1450,816]),'exact bundled reference illustrations decode');
+    const kingdom=stories.locator('[data-ui="story-theme-tiles"]').getByRole('button',{name:'Kingdom building',exact:true});
+    const kingdomArt=await kingdom.evaluate(async button=>{
+      const background=getComputedStyle(button).backgroundImage;
+      const image=new Image();image.src='/design/stories/kingdom-building.webp';await image.decode();
+      return {background,width:image.naturalWidth,height:image.naturalHeight};
+    });
+    assert.ok(kingdomArt.background.includes('/design/stories/kingdom-building.webp'));
+    assert.deepEqual([kingdomArt.width,kingdomArt.height],[600,200],'new illustrated kingdom asset is bundled and decodes');
     await assertContained();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-overview-empty.png'),animations:'disabled'});
     await refresh();await page.waitForFunction(()=>window.__storyFixture.searches.length===1);

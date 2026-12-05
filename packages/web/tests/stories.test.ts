@@ -102,7 +102,7 @@ describe('explicit story library', () => {
     expect(removeStoryHistory(storage,row.id).map(item=>item.id)).toEqual([other.id]);
     expect(storage.getItem(STORIES_LIBRARY_KEY)).toBe(saved);
     expect(removeStoryHistory(storage,row.id)).toHaveLength(1);
-    expect(()=>removeStoryHistory(storage,'not-a-video')).toThrow();
+    expect(()=>removeStoryHistory(storage,'invalid id')).toThrow();
     writeStoriesEnabled(storage,false);
     expect(removeStoryHistory(storage,other.id)).toHaveLength(1);
     writeStoriesEnabled(storage,true);storage.setItem(STORIES_HISTORY_KEY,'invalid');

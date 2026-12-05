@@ -18,10 +18,10 @@ const categoryLabel = (category: StoryCategory) => {
   }
 };
 const themeArtwork: Record<Exclude<StoryCategory,'all-stories'>, string> = {
-  reincarnation: 'red-moon', 'kingdom-building': 'shrine', 'stone-age': 'library',
+  reincarnation: 'red-moon', 'kingdom-building': 'kingdom-building', 'stone-age': 'library',
   apocalypse: 'blue-night', 'system-progression': 'archive', 'visual-stories': 'autumn',
 };
-const illustration = (name: string) => '/design/stories/' + name + '.jpg';
+const illustration = (name: string) => '/design/stories/' + name + (name==='kingdom-building'?'.webp':'.jpg');
 const storyTime = (seconds: number) => [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, Math.floor(seconds) % 60]
   .map((part, index) => index ? String(part).padStart(2, '0') : String(part)).join(':');
 function isResume(row: StoryCheckpoint) { return row.positionMs >= 1000 && row.positionMs < row.durationMs - 2000; }
