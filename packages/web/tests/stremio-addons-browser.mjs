@@ -3321,6 +3321,18 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
       {kind:'refract-watchlist',mediaType:'movie',itemId:'tt123',add:false}
     ]);
     if(screenshotDir)await firstLaunch.screenshot({path:join(screenshotDir,'watch-mdblist.png'),animations:'disabled'});
+    await watchSetting('Subtitles');
+    const subtitleSettings=watch.locator('[data-ui="watch-playback-settings"] [data-ui="subtitle-studio"]');
+    const settingsPreview=subtitleSettings.locator('[data-ui="subtitle-preview"] .tsugi-subtitle-preview-caption');
+    await subtitleSettings.getByRole('button',{name:'High contrast',exact:false}).click();
+    await firstLaunch.waitForFunction(el=>getComputedStyle(el).color==='rgb(255, 242, 163)',await settingsPreview.elementHandle());
+    if(screenshotDir)await firstLaunch.screenshot({path:join(screenshotDir,'watch-subtitle-settings.png'),animations:'disabled'});
+    await subtitleSettings.getByRole('tab',{name:'Behavior',exact:true}).click();
+    await subtitleSettings.getByRole('switch',{name:'Prefer best timing match',exact:true}).waitFor();
+    await subtitleSettings.getByRole('tab',{name:'Sources',exact:true}).click();
+    await subtitleSettings.getByText('Original addon fixture',{exact:true}).waitFor();
+    await subtitleSettings.getByRole('tab',{name:'Appearance',exact:true}).click();
+    await firstLaunch.waitForFunction(el=>getComputedStyle(el).color==='rgb(255, 242, 163)',await settingsPreview.elementHandle());
     await watchSetting('Your addons');
     await watch.getByRole('button',{name:'Browse catalogues',exact:true}).click();
     const catalog=watch.locator('[data-ui="stremio-catalog"]');
@@ -3349,9 +3361,9 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await subtitles.getByText('Fixture subtitle 0',{exact:true}).waitFor();
     if(screenshotDir)await firstLaunch.screenshot({path:join(screenshotDir,'watch-subtitle-selector.png'),animations:'disabled'});
     await subtitles.getByRole('tab',{name:'Appearance',exact:true}).click();
-    await subtitles.getByRole('button',{name:'High contrast',exact:false}).click();
     const preview=subtitles.locator('[data-ui="subtitle-preview"] .tsugi-subtitle-preview-caption');
-    assert.equal(await preview.evaluate(el=>getComputedStyle(el).color),'rgb(255, 242, 163)');
+    await firstLaunch.waitForFunction(el=>getComputedStyle(el).color==='rgb(255, 242, 163)',await preview.elementHandle());
+    console.log('PASS: Movies subtitle preset persists into the in-player appearance studio.');
     if(screenshotDir)await firstLaunch.screenshot({path:join(screenshotDir,'watch-subtitle-appearance.png'),animations:'disabled'});
     await subtitles.getByRole('button',{name:'Reset to defaults',exact:true}).click();
     await subtitles.getByRole('tab',{name:'Available',exact:false}).click();

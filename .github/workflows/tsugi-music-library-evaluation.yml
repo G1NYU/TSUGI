@@ -7,6 +7,8 @@ on:
       - '.github/workflows/tsugi-music-library-evaluation.yml'
       - 'packages/web/src/app/music/**'
       - 'packages/web/src/lib/music/**'
+      - 'packages/web/src/lib/subtitles/**'
+      - 'packages/web/src/app/settings/subtitles.tsx'
       - 'packages/web/src/lib/backup/preferences.ts'
       - 'packages/web/src/components/shell/global-settings.tsx'
       - 'packages/web/tests/preferences-backup.test.ts'

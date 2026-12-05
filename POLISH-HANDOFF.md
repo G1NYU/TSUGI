@@ -1,5 +1,9 @@
 # TSUGI app-wide finish pass
 
+## Cross-entry subtitle browser acceptance — 2026-12-05
+
+The relative import repair (328aa9dadd96cee65fe4ae072ade8a8b60ed5c8a) reached standalone compilation in Windows evaluation 47455049208. The separate integrated browser workflow did not trigger because its path filter omitted lib/subtitles. Add the subtitle library and settings entry point to its trigger, and exercise the Movies settings Appearance/Behavior/Sources tabs with an installed fixture provider, then verify the selected High contrast preset carries into the same player preview. Save a Movies subtitle settings screenshot. This revision changes only browser coverage, workflow path filters, and handoff, not application code. Full cumulative evaluation remains required.
+
 ## Subtitle test runner import repair — 2026-12-05
 
 Revision 4099fcde3efc29a893f570e4cb30489769c57141 passed TypeScript and lint; Windows evaluation 47454020487 reached 600 passing existing tests, and Music evaluation 47454020512 reached 229 passing existing tests. Both failed to import subtitle-studio.test.ts because studio.ts used a runtime @/lib/storage alias not resolved by the standalone Vitest command. Use the existing relative ../storage module instead. No UI, scoring, native playback, dependency or workflow changes. Full regression rerun and Windows package still pending.
