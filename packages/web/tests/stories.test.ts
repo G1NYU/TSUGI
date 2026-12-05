@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseStoryCatalogue, storySearchQuery, storyVideoId, parseStoryHistory, readStoriesEnabled, writeStoriesEnabled, saveStoryCheckpoint, StoryCatalogue, STORIES_ENABLED_KEY, STORIES_HISTORY_KEY, STORIES_LIBRARY_KEY, parseStoryLibrary, setStorySaved } from '../src/app/read/story-state';
+import { parseStoryCatalogue, parseStoryPage, filterStoryRows, MAX_STORY_PAGES, storySearchQuery, storyVideoId, parseStoryHistory, readStoriesEnabled, writeStoriesEnabled, saveStoryCheckpoint, StoryCatalogue, STORIES_ENABLED_KEY, STORIES_HISTORY_KEY, STORIES_LIBRARY_KEY, parseStoryLibrary, setStorySaved } from '../src/app/read/story-state';
 
 const row = { id: 'abcdefghijk', title: 'A story', creator: 'Creator', duration: 7200 };
 function store() {
@@ -130,5 +130,56 @@ describe('explicit story library', () => {
     expect(()=>setStorySaved(storage,row,true)).toThrow();
     expect(storage.getItem(STORIES_LIBRARY_KEY)).toBe(full);
     expect(setStorySaved(storage,many[0],false)).toHaveLength(255);
+  });
+});
+
+describe('story catalogue pagination and filters',()=>{
+  const long={...row,id:'paged000001',title:'Deep kingdom story',creator:'Other Creator',duration:25200};
+  const page=(rows:unknown[],number:number,hasMore:boolean,scanned=100)=>({rows,page:number,hasMore,scanned});
+  it('scans additional pages even if the first batch has no qualifying videos, deduplicates and preserves order',async()=>{
+    const calls:string[]=[];
+    const c=new StoryCatalogue(async(target)=>{calls.push(target);
+      if(target==='search:Emperor')return page([],1,true);
+      if(target==='page:2:search:Emperor')return page([row,long],2,true);
+      return page([long,{...row,id:'paged000002'}],3,false,2);
+    });
+    c.setEnabled(true);
+    expect(await c.search('Emperor')).toBe(true);
+    expect(c.getSnapshot()).toMatchObject({rows:[],page:1,scanned:100,hasMore:true});
+    expect(await c.loadMore()).toBe(true);
+    expect(await c.loadMore()).toBe(true);
+    expect(calls).toEqual(['search:Emperor','page:2:search:Emperor','page:3:search:Emperor']);
+    expect(c.getSnapshot()).toMatchObject({request:'search:Emperor',page:3,scanned:202,hasMore:false,rows:[row,long,{...row,id:'paged000002'}]});
+    expect(await c.loadMore()).toBe(false);
+  });
+  it('retains existing rows and retry position when a later page fails or is cancelled',async()=>{
+    const calls:{target:string;signal:AbortSignal;resolve(value:unknown):void;reject():void}[]=[];
+    const c=new StoryCatalogue((target,signal)=>new Promise((resolve,reject)=>calls.push({target,signal,resolve,reject})));
+    c.setEnabled(true);
+    const first=c.refresh('all-stories');calls[0].resolve(page([row],1,true));await first;
+    const second=c.loadMore();expect(c.getSnapshot()).toMatchObject({rows:[row],loadingMore:true,page:1});calls[1].reject();expect(await second).toBe(false);
+    expect(c.getSnapshot()).toMatchObject({rows:[row],status:'error',page:1,hasMore:true,loadingMore:false});
+    const retry=c.loadMore();expect(calls[2].target).toBe('page:2:all-stories');
+    c.cancel();expect(calls[2].signal.aborted).toBe(true);calls[2].resolve(page([long],2,true));expect(await retry).toBe(false);
+    expect(c.getSnapshot()).toMatchObject({rows:[row],status:'ready',page:1,hasMore:true});
+    const more=c.loadMore();const changed=c.search('New title');expect(calls[3].signal.aborted).toBe(true);calls[3].resolve(page([long],2,false));await more;
+    calls[4].resolve(page([long],1,false));await changed;
+    expect(c.getSnapshot()).toMatchObject({rows:[long],request:'search:New title',page:1,hasMore:false});
+  });
+  it('bounds envelopes and preserves strict metadata admission',()=>{
+    for(const bad of [page([row],2,true),page([row],1,true,0),page([row],1,true,101),page([{...row,duration:3599}],1,true),page([row,row],1,true),{...page([],1,true),hasMore:1}])expect(()=>parseStoryPage(bad,1)).toThrow();
+    expect(()=>parseStoryPage(page([],MAX_STORY_PAGES,true),MAX_STORY_PAGES)).toThrow();
+    expect(()=>parseStoryPage([row],2)).toThrow();
+  });
+  it('filters all loaded pages by title, creator and exact duration boundaries and supports new sort directions',()=>{
+    const middle={...row,id:'paged000002',title:'A fantasy',creator:'Alpha',duration:10800};
+    const six={...row,id:'paged000003',title:'Z fantasy',creator:'Zeta',duration:21600};
+    const items=[long,row,six,middle];
+    expect(filterStoryRows(items,'', 'short','source')).toEqual([row]);
+    expect(filterStoryRows(items,'','medium','source')).toEqual([middle]);
+    expect(filterStoryRows(items,'','long','shortest')).toEqual([six,long]);
+    expect(filterStoryRows(items,'kingdom Other','all','source')).toEqual([long]);
+    expect(filterStoryRows(items,'fantasy','all','creator')).toEqual([middle,six]);
+    expect(items).toEqual([long,row,six,middle]);
   });
 });

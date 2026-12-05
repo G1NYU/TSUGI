@@ -101,3 +101,12 @@
   .tsugi-story-tabs,.tsugi-story-themes { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:thin; padding:4px; }
   .tsugi-story-tabs>button,.tsugi-story-themes>button { flex:0 0 auto; white-space:nowrap; }
 }
+
+/* Keep the existing unboxed story controls; pagination is ordinary in-flow content. */
+.tsugi-story-loaded-filter{display:flex;align-items:center;gap:8px;min-width:0;flex:0 1 232px;color:var(--tsugi-muted);}
+.tsugi-story-loaded-filter>svg{width:16px;height:16px;flex:none;}
+.tsugi-story-loaded-filter>input{width:100%;min-width:0;}
+.tsugi-story-more{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:24px 0 16px;}
+.tsugi-story-more>p,.tsugi-story-end{font-size:13px;color:var(--tsugi-muted);overflow-wrap:anywhere;}
+.tsugi-story-end{margin-top:24px;}
+@media(max-width:650px){.tsugi-story-loaded-filter{flex:1 1 100%;}}

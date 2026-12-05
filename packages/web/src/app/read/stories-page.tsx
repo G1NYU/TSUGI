@@ -98,7 +98,7 @@ export function StoriesPage() {
     <div ref={contentRef} className="tsugi-reading-content">
       <StoriesHub state={state} history={history.rows} saved={library.rows} pending={pending} failed={failed}
         historyFailed={history.failed} libraryFailed={library.failed}
-        onRefresh={category=>void catalogue.refresh(category)} onSearch={query=>void catalogue.search(query)} onImport={id=>void importStory(id)} onCancelDiscovery={()=>catalogue.cancel()}
+        onRefresh={category=>void catalogue.refresh(category)} onSearch={query=>void catalogue.search(query)} onImport={id=>void importStory(id)} onLoadMore={()=>void catalogue.loadMore()} onCancelDiscovery={()=>catalogue.cancel()}
         onCancelPlayback={cancelPlayback} onPlay={(story,startMs)=>void play(story,startMs)}
         onSave={saveStory} onOpenSettings={()=>actions?.openSettings()}/>
     </div>

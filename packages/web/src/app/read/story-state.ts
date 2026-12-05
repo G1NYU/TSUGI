@@ -1,7 +1,9 @@
 /** Public story metadata only. Discovery and playback transport are injected. */
-export const STORY_CATEGORIES = ['reincarnation', 'kingdom-building', 'stone-age', 'apocalypse', 'system-progression', 'visual-stories'] as const;
+export const STORY_CATEGORIES = ['all-stories', 'reincarnation', 'kingdom-building', 'stone-age', 'apocalypse', 'system-progression', 'visual-stories'] as const;
 export type StoryCategory = typeof STORY_CATEGORIES[number];
-export type StoryRequest = StoryCategory | `search:${string}` | `import:${string}`;
+export type StoryBaseRequest = StoryCategory | `search:${string}` | `import:${string}`;
+export type StoryRequest = StoryBaseRequest | `page:${number}:${StoryBaseRequest}`;
+export const MAX_STORY_PAGES = 6;
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 export function storySearchQuery(value: string): string | null {
   const query = value.trim();
@@ -93,11 +95,39 @@ export function saveStoryCheckpoint(store: Store, active: Story, measurement: { 
   if (store.getItem(STORIES_HISTORY_KEY) !== raw) throw Error('story-history-write');
   return updated;
 }
-export type StorySnapshot = { enabled: boolean; category: StoryCategory; request: StoryRequest; status: 'idle' | 'loading' | 'ready' | 'error'; rows: Story[] };
+export type StoryDurationFilter = 'all' | 'short' | 'medium' | 'long';
+export type StorySort = 'source' | 'title' | 'duration' | 'shortest' | 'creator';
+export function filterStoryRows(items:readonly Story[],term:string,duration:StoryDurationFilter,sort:StorySort):Story[] {
+  const words=term.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  const rows=items.filter(item=>{
+    const text=(item.title+' '+item.creator).toLocaleLowerCase();
+    return words.every(word=>text.includes(word)) && (duration==='all' || (duration==='short'?item.duration<10800:duration==='medium'?item.duration>=10800&&item.duration<21600:item.duration>=21600));
+  });
+  if(sort==='title')rows.sort((a,b)=>a.title.localeCompare(b.title));
+  if(sort==='duration')rows.sort((a,b)=>b.duration-a.duration);
+  if(sort==='shortest')rows.sort((a,b)=>a.duration-b.duration);
+  if(sort==='creator')rows.sort((a,b)=>a.creator.localeCompare(b.creator)||a.title.localeCompare(b.title));
+  return rows;
+}
+type StoryPage={rows:Story[];page:number;scanned:number;hasMore:boolean};
+export function parseStoryPage(value:unknown,expected:number):StoryPage {
+  // Existing native builds and older test fixtures return one bounded array.
+  if(Array.isArray(value)){
+    if(expected!==1)throw Error('invalid-story-page');
+    const rows=parseStoryCatalogue(value);
+    return {rows,page:1,scanned:rows.length,hasMore:false};
+  }
+  const v=record(value);
+  const rows=parseStoryCatalogue(v.rows);
+  const page=integer(v.page,1,MAX_STORY_PAGES),scanned=integer(v.scanned,0,MAX_RESULTS);
+  if(page!==expected||scanned<rows.length||typeof v.hasMore!=='boolean'||(page===MAX_STORY_PAGES&&v.hasMore))throw Error('invalid-story-page');
+  return {rows,page,scanned,hasMore:v.hasMore};
+}
+export type StorySnapshot = { enabled: boolean; category: StoryCategory; request: StoryBaseRequest; status: 'idle' | 'loading' | 'ready' | 'error'; rows: Story[]; page:number; scanned:number; hasMore:boolean; loadingMore:boolean };
 /** A single explicit refresh, cancelled on disable, navigation or replacement.
  * Transport must honor AbortSignal; late results are independently discarded. */
 export class StoryCatalogue {
-  private state: StorySnapshot = { enabled: false, category: 'reincarnation', request: 'reincarnation', status: 'idle', rows: [] };
+  private state: StorySnapshot = { enabled: false, category: 'all-stories', request: 'all-stories', status: 'idle', rows: [], page:0, scanned:0, hasMore:false, loadingMore:false };
   private active: AbortController | null = null;
   private generation = 0;
   private listeners = new Set<() => void>();
@@ -109,11 +139,11 @@ export class StoryCatalogue {
   setEnabled(enabled: boolean) {
     if (enabled === this.state.enabled) return;
     this.invalidate();
-    this.publish({ ...this.state, enabled, status: 'idle', rows: [] });
+    this.publish({ enabled, category:'all-stories', request:'all-stories', status:'idle', rows:[], page:0, scanned:0, hasMore:false, loadingMore:false });
   }
   cancel() {
     this.invalidate();
-    if (this.state.status === 'loading') this.publish({ ...this.state, status: this.state.rows.length ? 'ready' : 'idle' });
+    if (this.state.status === 'loading') this.publish({ ...this.state, loadingMore:false, status: this.state.page>0 ? 'ready' : 'idle' });
   }
   refresh(category: StoryCategory): Promise<boolean> {
     if (!STORY_CATEGORIES.includes(category)) return Promise.resolve(false);
@@ -126,24 +156,45 @@ export class StoryCatalogue {
   importVideo(id: string): Promise<boolean> {
     return VIDEO_ID.test(id) ? this.load(`import:${id}`, this.state.category) : Promise.resolve(false);
   }
-  private async load(target: StoryRequest, category: StoryCategory): Promise<boolean> {
+  loadMore():Promise<boolean> {
+    const current=this.state;
+    if(!current.enabled||current.status==='loading'||!current.hasMore||current.page<1||current.page>=MAX_STORY_PAGES||current.request.startsWith('import:'))return Promise.resolve(false);
+    return this.load(current.request,current.category,current.page+1);
+  }
+  private async load(target: StoryBaseRequest, category: StoryCategory, page=1): Promise<boolean> {
     if (!this.state.enabled) return false;
     this.invalidate();
     const generation = this.generation, request = new AbortController();
     this.active = request;
-    this.publish({ enabled: true, category, request: target, status: 'loading', rows: !target.startsWith('import:') && this.state.request === target ? this.state.rows : [] });
+    const importing=target.startsWith('import:');
+    const previous=this.state;
+    const append=page>1;
+    const preserve=!importing&&previous.request===target;
+    const rowsBefore=preserve?previous.rows:[];
+    const pending:StorySnapshot={enabled:true,category,request:target,status:'loading',rows:rowsBefore,
+      page:preserve?previous.page:0,scanned:preserve?previous.scanned:0,hasMore:preserve&&previous.hasMore,loadingMore:append};
+    this.publish(pending);
     try {
       if (request.signal.aborted || generation !== this.generation || !this.state.enabled) return false;
-      const rows = parseStoryCatalogue(await this.discover(target, request.signal));
+      const transport:StoryRequest=append?`page:${page}:${target}`:target;
+      const value=await this.discover(transport,request.signal);
       if (request.signal.aborted || generation !== this.generation || !this.state.enabled) return false;
-      if (target.startsWith('import:') && (rows.length !== 1 || rows[0]?.id !== target.slice(7))) throw Error('invalid-story-import');
+      const result=importing?{rows:parseStoryCatalogue(value),page:1,scanned:1,hasMore:false}:parseStoryPage(value,page);
+      if(importing&&(result.rows.length!==1||result.rows[0]?.id!==target.slice(7)))throw Error('invalid-story-import');
+      // Keep the first occurrence and provider order. Re-ranked YouTube
+      // windows and alternate theme searches can overlap.
+      const merged=append?[...rowsBefore]:[];
+      const seen=new Set(merged.map(row=>row.id));
+      for(const row of result.rows)if(!seen.has(row.id)){seen.add(row.id);merged.push(row);}
+      if(merged.length>MAX_RESULTS*MAX_STORY_PAGES)throw Error('invalid-story-page');
       this.active = null;
-      this.publish({ enabled: true, category, request: target, status: 'ready', rows });
+      this.publish({enabled:true,category,request:target,status:'ready',rows:merged,page:result.page,
+        scanned:(append?previous.scanned:0)+result.scanned,hasMore:result.hasMore&&!importing,loadingMore:false});
       return true;
     } catch {
       if (generation !== this.generation || request.signal.aborted || !this.state.enabled) return false;
       this.active = null;
-      this.publish({ ...this.state, status: 'error' });
+      this.publish({ ...this.state, status: 'error', loadingMore:false });
       return false;
     }
   }

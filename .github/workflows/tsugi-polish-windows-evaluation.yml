@@ -70,10 +70,10 @@ jobs:
           $allowed = @(
             '^\.github/workflows/tsugi-(direct-music-evaluation|music-library-evaluation|native-music-evaluation|provider-player-evaluation|refract-evaluation|resident-music-evaluation|s27-playback-evaluation|unified-windows|polish-windows-evaluation)\.yml$',
             '^(HANDOFF|PROGRESS|ROADMAP|POLISH-HANDOFF|S27-HANDOFF)\.md$',
-            '^docs/(refract|youtube-performance|youtube-playback|provider-branding)\.md$',
+            '^docs/(refract|youtube-performance|youtube-playback|provider-branding|story-source-references)\.md$',
             '^packages/desktop/app/examples/provider_player_evaluation\.(rs|md)$',
             '^packages/desktop/core/Cargo\.toml$',
-            '^packages/desktop/core/src/(music_(audio|direct|native_evaluation|resident|resident_pipe_evaluation|resolver)|bridge|playback|player|youtube)\.rs$',
+            '^packages/desktop/core/src/(music_(audio|direct|native_evaluation|resident|resident_pipe_evaluation|resolver)|bridge|playback|player|youtube|story_catalogue)\.rs$',
             '^packages/desktop/core/src/stremio/(registry|items|registry/(refract|profiles|simkl_delivery))\.rs$',
             '^packages/desktop/scripts/(evaluate-music-cold-start\.py|evaluate-resident-music(-pipe)?\.py|prepare-s27-playback\.ps1|resident-music-worker\.py|resident-runtime-win-x64\.txt|stage-resident-music-runtime\.py)$',
             '^packages/web/(src/[^\r\n]+|tests/[^\r\n]+|licenses-plugin\.ts)$'

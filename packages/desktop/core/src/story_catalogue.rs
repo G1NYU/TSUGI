@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 use std::{collections::HashSet, path::Path, process::Command};
 
 const MAX_ROWS: usize = 100;
+const MAX_PAGES: usize = 6;
 const MAX_BYTES: usize = 2 * 1024 * 1024;
 const REFERENCE_VIDEO_IDS: &str = include_str!("story_reference_ids.txt");
 
@@ -28,7 +29,10 @@ fn story_title_matches(id: &str, title: &str) -> bool {
         "apocalypse", "survival game", "cultivation", "leveling", "levelling", "litrpg",
         "lit rpg", "system awak", "cheat system", "motion comic", "animated story",
         "illustrated story", "ai story", "ai-generated story", "ai anime", "ai animation",
-        "fantasy story", "full story", "story compilation", "story recap"];
+        "fantasy story", "full story", "story compilation", "story recap",
+        "entire story", "dungeon", "regression", "regressor", "murim", "necromancer",
+        "cultivator", "level up", "level-up", "another world", "in another world",
+        "rebirth", "reborn as", "transmigration", "magic academy", "fantasy adventure"];
     signals.iter().any(|term| title.contains(*term))
 }
 
@@ -39,7 +43,32 @@ fn video_id(id: &str) -> bool {
     id.len() == 11 && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
 }
 
+/// Page requests are internal bounded selectors, never raw extractor flags or URLs.
+fn request_page(value: &str) -> Result<(&str, usize), &'static str> {
+    let Some(rest) = value.strip_prefix("page:") else { return Ok((value, 1)); };
+    let (page, base) = rest.split_once(':').ok_or("Invalid story page.")?;
+    let page = match page { "2" => 2, "3" => 3, "4" => 4, "5" => 5, "6" => 6, _ => return Err("Invalid story page.") };
+    if page > MAX_PAGES || base.starts_with("page:") || base.starts_with("import:") {
+        return Err("Invalid story page.");
+    }
+    Ok((base, page))
+}
+
+fn theme_queries(category: &str) -> Option<[&'static str; 3]> {
+    Some(match category {
+        "all-stories" => ["long form manhwa recap full story", "AI illustrated fantasy adventure full story", "manhua cultivation isekai story compilation"],
+        "reincarnation" => ["reincarnation manhwa recap full story", "reborn isekai full story compilation", "transmigrated into another world manhua recap"],
+        "kingdom-building" => ["kingdom building manhwa recap", "empire building fantasy full story", "lord territory kingdom development manhua recap"],
+        "stone-age" => ["stone age survival illustrated story", "prehistoric civilization building fantasy story", "primitive world reincarnation full story"],
+        "apocalypse" => ["apocalypse survival manhwa recap", "zombie apocalypse full story compilation", "post apocalyptic system survival manhua recap"],
+        "system-progression" => ["system leveling manhwa full story", "cultivation murim manhua recap", "regressor litrpg progression fantasy full story"],
+        "visual-stories" => ["animated illustrated fantasy full story", "long manhwa manhua recap compilation", "AI anime motion comic full story"],
+        _ => return None,
+    })
+}
+
 fn parse_request(value: &str) -> Result<StoryRequest<'_>, &'static str> {
+    let (value, page) = request_page(value)?;
     if let Some(query) = value.strip_prefix("search:") {
         let query = query.trim();
         if query.is_empty() || query.encode_utf16().count() > 240 || query.chars().any(char::is_control) {
@@ -50,21 +79,17 @@ fn parse_request(value: &str) -> Result<StoryRequest<'_>, &'static str> {
     if let Some(id) = value.strip_prefix("import:") {
         return if video_id(id) { Ok(StoryRequest::Import(id)) } else { Err("Invalid YouTube video ID.") };
     }
-    let theme = match value {
-        "reincarnation" => "reincarnated reborn isekai full story manhwa recap",
-        "kingdom-building" => "kingdom building empire lord territory full story manhwa recap",
-        "stone-age" => "stone age prehistoric survival illustrated full story",
-        "apocalypse" => "zombie apocalypse survival game full story manhwa recap",
-        "system-progression" => "system leveling cultivation progression fantasy manhwa full story",
-        "visual-stories" => "AI animated illustrated fantasy story manhwa manhua recap full compilation",
-        _ => return Err("Unknown story category."),
-    };
-    Ok(StoryRequest::Theme(theme))
+    let themes = theme_queries(value).ok_or("Unknown story category.")?;
+    Ok(StoryRequest::Theme(themes[(page - 1) % themes.len()]))
 }
 
 pub(crate) fn search_target(value: &str) -> Result<String, &'static str> {
+    let (_, page) = request_page(value)?;
     Ok(match parse_request(value)? {
-        StoryRequest::Theme(query) | StoryRequest::Search(query) => format!("ytsearch{MAX_ROWS}:{query}"),
+        // Three different query variants, then a deeper 100-result window
+        // of each variant. Literal user search always keeps the same query.
+        StoryRequest::Theme(query) => format!("ytsearch{}:{query}", ((page - 1) / 3 + 1) * MAX_ROWS),
+        StoryRequest::Search(query) => format!("ytsearch{}:{query}", page * MAX_ROWS),
         StoryRequest::Import(id) => format!("https://www.youtube.com/watch?v={id}"),
     })
 }
@@ -82,7 +107,15 @@ pub(crate) fn search_command(resolver: &Path, directory: &Path, target: &str) ->
         command.args(["--no-playlist", "--ignore-no-formats-error", "--print",
             "%(.{id,title,channel,uploader,duration,extractor_key,live_status,is_live,availability})j"]);
     } else {
-        command.args(["--flat-playlist", "--lazy-playlist", "--playlist-end", "100", "--dump-json"]);
+        // search_target constructs the bounded prefix. yt-dlp consumes the
+        // preceding ranked entries but emits only this window, keeping the
+        // original subprocess byte/row/time limits intact.
+        let end = target.strip_prefix("ytsearch").and_then(|v| v.split_once(':'))
+            .and_then(|(n, _)| n.parse::<usize>().ok())
+            .filter(|n| *n >= MAX_ROWS && *n <= MAX_ROWS * MAX_PAGES && *n % MAX_ROWS == 0)
+            .unwrap_or(MAX_ROWS);
+        let range = format!("{}:{}", end - MAX_ROWS + 1, end);
+        command.args(["--flat-playlist", "--lazy-playlist", "--playlist-items", &range, "--dump-json"]);
     }
     command.args(["--", target]);
     command
@@ -134,6 +167,17 @@ fn parse_rows(bytes: &[u8], request: &str) -> Result<Value, &'static str> {
     Ok(Value::Array(rows))
 }
 
+/// Continuation is based on scanned provider candidates, not admitted rows.
+/// A batch of only short videos must not masquerade as the end of discovery.
+fn discovery_page(bytes: &[u8], request: &str) -> Result<Value, &'static str> {
+    let (_, page) = request_page(request)?;
+    let parsed = parse_request(request)?;
+    if matches!(parsed, StoryRequest::Import(_)) { return Err("Invalid story page."); }
+    let rows = parse_rows(bytes, request)?;
+    let scanned = bytes.split(|&byte| byte == b'\n').filter(|line| !line.iter().all(u8::is_ascii_whitespace)).count();
+    let has_more = page < MAX_PAGES && (matches!(parsed, StoryRequest::Theme(_)) || scanned == MAX_ROWS);
+    Ok(json!({"rows":rows,"page":page,"scanned":scanned,"hasMore":has_more}))
+}
 
 /// An exact, successful detail lookup occasionally omits duration even though
 /// the public search renderer has it. Do not retry failed/restricted lookups
@@ -276,7 +320,11 @@ mod worker {
                         let result = outcome.and_then(|bytes| {
                             if let Some(probe) = probe {
                                 probe.complete(&bytes).map(InitialCatalogue::Complete)
-                            } else { initial_catalogue(&bytes, &intent.category) }
+                            } else if matches!(parse_request(&intent.category), Ok(StoryRequest::Import(_))) {
+                                initial_catalogue(&bytes, &intent.category)
+                            } else {
+                                discovery_page(&bytes, &intent.category).map(InitialCatalogue::Complete)
+                            }
                         });
                         match result {
                             Ok(InitialCatalogue::Complete(rows)) => deliver(&emit, &slot, &intent, Ok(rows)),
@@ -376,7 +424,7 @@ mod tests {
     }
     #[test]
     fn fixed_categories_never_accept_an_address_or_command() {
-        for category in ["reincarnation","kingdom-building","stone-age","apocalypse","system-progression","visual-stories"] {
+        for category in ["all-stories","reincarnation","kingdom-building","stone-age","apocalypse","system-progression","visual-stories"] {
             let target = search_target(category).unwrap();
             let command = search_command(Path::new("yt-dlp.exe"),Path::new("."),&target);
             let args = command.get_args().map(|v|v.to_string_lossy().into_owned()).collect::<Vec<_>>();
@@ -415,6 +463,39 @@ mod tests {
         let mut candidates = (0..45).map(|i| row(&format!("v{i:010}"),3599.0)).collect::<Vec<_>>();
         candidates.push(row("abcdefghijk",7200.0));
         assert_eq!(parse_rows(&bytes(&candidates),query).unwrap().as_array().unwrap().len(),1);
+    }
+
+    #[test]
+    fn bounded_story_pages_use_distinct_theme_queries_and_ranked_windows() {
+        let first = search_target("kingdom-building").unwrap();
+        let second = search_target("page:2:kingdom-building").unwrap();
+        let third = search_target("page:3:kingdom-building").unwrap();
+        assert_ne!(first, second);
+        assert_ne!(second, third);
+        assert_eq!(search_target("page:4:kingdom-building").unwrap(), first.replacen("ytsearch100:", "ytsearch200:", 1));
+        let target = search_target("page:3:search:The Wandering Emperor").unwrap();
+        assert_eq!(target, "ytsearch300:The Wandering Emperor");
+        let command = search_command(Path::new("yt-dlp.exe"), Path::new("."), &target);
+        let args = command.get_args().map(|arg| arg.to_string_lossy().into_owned()).collect::<Vec<_>>();
+        let range = args.iter().position(|arg| arg == "--playlist-items").unwrap();
+        assert_eq!(args[range + 1], "201:300");
+        assert_eq!(args.last().unwrap(), &target);
+        for bad in ["page:0:search:x", "page:1:search:x", "page:7:search:x", "page:02:search:x",
+            "page:2:import:abcdefghijk", "page:2:page:2:search:x", "page:2:https://example.org"] {
+            assert!(search_target(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn sparse_and_empty_pages_preserve_real_continuation() {
+        let rejected = vec![row("abcdefghijk",3599.0);MAX_ROWS];
+        let first = discovery_page(&bytes(&rejected), "search:original story").unwrap();
+        assert_eq!(first, json!({"rows":[],"page":1,"scanned":100,"hasMore":true}));
+        assert_eq!(discovery_page(&bytes(&[row("abcdefghijk",7200.0)]), "page:2:search:original story").unwrap()["hasMore"], false);
+        assert_eq!(discovery_page(b"", "all-stories").unwrap()["hasMore"], true);
+        assert_eq!(discovery_page(&bytes(&rejected), "page:6:search:original story").unwrap()["hasMore"], false);
+        assert_eq!(discovery_page(b"", "page:6:all-stories").unwrap()["hasMore"], false);
+        assert!(discovery_page(b"", "import:abcdefghijk").is_err());
     }
 
     #[test]

@@ -20,6 +20,8 @@ function installStoryFixture() {
     {id:'abcdefghijo',title:'D ten-hour visual story',creator:'Fixture channel D',duration:36000},
     {id:'abcdefghijp',title:'E '+('Long title '.repeat(20)),creator:'Fixture channel E',duration:14400},
   ]});
+  f.completePage=(request,page,rows,hasMore,scanned=100)=>emit({type:'youtube-music-result',request,error:null,data:{rows,page,hasMore,scanned}});
+  f.fail=(request)=>emit({type:'youtube-music-result',request,error:'Fixture search failure',data:null});
   f.completeSingle=(request,id,title)=>emit({type:'youtube-music-result',request,error:null,data:[{id,title,creator:'Fixture creator',duration:7200}]});
   f.position=positionMs=>emit({type:'player-state',positionMs,durationMs:7200000,paused:false});
   f.completeVideo=(request,url='https://tsugi-story.invalid/play/1')=>emit({type:'youtube-resolved',request,url,originalLanguage:'en'});
@@ -110,7 +112,15 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     assert.ok(await page.evaluate(id=>window.__storyFixture.cancellations.includes(id),first));
     const second=await request();
     await page.evaluate(id=>window.__storyFixture.complete(id,'Stale fixture result'),first);
-    await page.evaluate(id=>window.__storyFixture.complete(id),second);
+    await page.evaluate(id=>{
+      const rows=[{id:'abcdefghijk',title:'Original long story fixture',creator:'Original fixture creator',duration:7200},
+        {id:'abcdefghijl',title:'A one-hour illustrated story',creator:'Fixture channel A',duration:3600},
+        {id:'abcdefghijm',title:'B kingdom-building marathon',creator:'Fixture channel B',duration:10800},
+        {id:'abcdefghijn',title:'C six-hour survival adventure',creator:'Fixture channel C',duration:21600},
+        {id:'abcdefghijo',title:'D ten-hour visual story',creator:'Fixture channel D',duration:36000},
+        {id:'abcdefghijp',title:'E '+('Long title '.repeat(20)),creator:'Fixture channel E',duration:14400}];
+      window.__storyFixture.completePage(id,1,rows,true);
+    },second);
     await stories.getByText('Original long story fixture',{exact:true}).waitFor();
     assert.equal(await stories.getByText('Stale fixture result',{exact:true}).count(),0);
     const themeButtons=stories.locator('.tsugi-story-themes > button');
@@ -126,7 +136,7 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
           return {current:button.getAttribute('aria-current')==='page',background:style.backgroundColor,image:style.backgroundImage,shadow:style.boxShadow,color:style.color,accent,height:button.getBoundingClientRect().height};
         });
       });
-      assert.equal(themes.length,6);
+      assert.equal(themes.length,7);
       assert.equal(themes.filter(theme=>theme.current).length,1);
       assert.ok(themes.every(theme=>theme.background==='rgba(0, 0, 0, 0)'&&theme.image==='none'&&theme.shadow==='none'&&theme.height>=36),'Story themes use unboxed, accessible controls: '+JSON.stringify(themes));
       assert.ok(themes.every(theme=>theme.current?theme.color===theme.accent:theme.color!==theme.accent),'only the selected story theme uses the theme accent: '+JSON.stringify(themes));
@@ -141,6 +151,36 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     const search=stories.getByRole('searchbox',{name:'Search YouTube stories',exact:true});
     await page.keyboard.press('Control+k');
     assert.equal(await search.evaluate(el=>document.activeElement===el),true);
+    // Continue a sparse theme beyond the first batch. Keep duration filters
+    // and existing cards, deduplicate results, retry errors and skip empty pages.
+    const extraDuration=stories.getByRole('combobox',{name:'Duration',exact:true});
+    await extraDuration.selectOption('long');await countCards(discover,2);
+    const loadMore=discover.getByRole('button',{name:'Load more stories',exact:true});
+    await loadMore.click();
+    assert.equal(await page.evaluate(()=>window.__storyFixture.searches.at(-1).category),'page:2:stone-age');
+    await countCards(discover,2);
+    await page.evaluate(id=>window.__storyFixture.completePage(id,2,[
+      {id:'abcdefghijn',title:'Duplicate survival adventure',creator:'Fixture channel C',duration:21600},
+      {id:'paged000001',title:'Deep catalogue story',creator:'Extra fixture creator',duration:25200}
+    ],true),await request());
+    await countCards(discover,3);assert.equal(await extraDuration.inputValue(),'long');
+    const local=discover.getByRole('textbox',{name:'Filter loaded stories',exact:true});
+    await local.fill('Extra fixture');await countCards(discover,1);
+    assert.equal(await cards(discover).first().getAttribute('data-story-id'),'paged000001');
+    await local.fill('not found');await countCards(discover,0);
+    await loadMore.click();assert.equal(await page.evaluate(()=>window.__storyFixture.searches.at(-1).category),'page:3:stone-age');
+    await page.evaluate(id=>window.__storyFixture.completePage(id,3,[],true),await request());
+    await loadMore.waitFor();await page.waitForFunction(()=>!document.querySelector('[data-ui="story-discover"] button:disabled')?.textContent?.includes('Loading more'));
+    await loadMore.click();assert.equal(await page.evaluate(()=>window.__storyFixture.searches.at(-1).category),'page:4:stone-age');
+    await page.evaluate(id=>window.__storyFixture.fail(id),await request());
+    await stories.getByText('The search did not complete. Existing results are kept. Try loading more again.',{exact:true}).waitFor();
+    await loadMore.click();assert.equal(await page.evaluate(()=>window.__storyFixture.searches.at(-1).category),'page:4:stone-age');
+    await page.evaluate(id=>window.__storyFixture.completePage(id,4,[],false,0),await request());
+    await discover.getByText('End of this search batch.',{exact:false}).waitFor();
+    await discover.getByRole('button',{name:'Clear filters',exact:true}).click();
+    await countCards(discover,7);assert.equal(await extraDuration.inputValue(),'all');
+    assert.equal(await loadMore.count(),0);
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-paginated.png'),animations:'disabled'});
     const beforeQuery=await searchCount();
     await search.fill('The Wandering Emperor Chapter 37');
     assert.equal(await searchCount(),beforeQuery,'typing does not start a network request');
@@ -279,7 +319,8 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     await tab('Library');await countCards(libraryPage,1);
     assert.equal(await exactCard(libraryPage).getByRole('button',{name:'Save story',exact:true}).getAttribute('aria-pressed'),'true');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-library.png'),animations:'disabled'});
-    await refresh();await page.waitForFunction(()=>window.__storyFixture.searches.length===7);
+    const expectedFinalSearchCount=(await searchCount())+1;
+    await refresh();await page.waitForFunction(count=>window.__storyFixture.searches.length===count,expectedFinalSearchCount);
     const third=await request();
     await openSettings(stories);await toggle.uncheck();
     await page.waitForFunction(()=>!document.querySelector('[data-page="stories"]'));
@@ -307,6 +348,6 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     assert.equal(await player.count(),0);
     assert.equal(await page.evaluate(()=>window.__storyFixture.loads.length),loadsBefore);
     assert.equal(await history(),before);assert.equal(await library(),beforeLibrary);
-    assert.equal(await searchCount(),7);assert.deepEqual(errors,[]);
+    assert.equal(await searchCount(),expectedFinalSearchCount);assert.deepEqual(errors,[]);
   }finally{await page.close();}
 }
