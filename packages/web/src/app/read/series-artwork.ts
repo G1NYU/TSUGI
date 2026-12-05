@@ -2,9 +2,9 @@
  * random images for a series. No extension URLs, credentials or reading activity
  * leave the app. A small session cache avoids repeat requests on chapter return. */
 export type SeriesArtworkIdentity={title:string;author?:string|null;artist?:string|null};
-export type SeriesArtworkProvider='anilist'|'kitsu'|'jikan'|'open-library';
+export type SeriesArtworkProvider='mangabaka'|'anilist'|'kitsu'|'jikan'|'open-library';
 export type SeriesArtwork={url:string;kind:'banner'|'cover';provider:SeriesArtworkProvider;page:string};
-type Candidate={id:string;titles:string[];creators:string[];art:SeriesArtwork[]};
+type Candidate={id:string;anilistId?:string;kitsuId?:string;malId?:string;titles:string[];creators:string[];art:SeriesArtwork[]};
 const object=(value:unknown):Record<string,unknown>=>value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:{};
 const array=(value:unknown):unknown[]=>Array.isArray(value)?value:[];
 const strings=(value:unknown[]):string[]=>value.filter((v):v is string=>typeof v==='string'&&v.length<=300&&!!v.trim());
@@ -38,6 +38,7 @@ function image(value:unknown,provider:SeriesArtworkProvider):string|undefined{
   try{
     const u=new URL(value);
     if(u.protocol!=='https:'||u.port||u.username||u.password||u.hash||!/\.(?:jpe?g|png|webp)$/i.test(u.pathname))return;
+    if(provider==='mangabaka'&&u.hostname==='images.mangabaka.dev'&&!u.search&&/^\/(?:[a-f0-9]+\/)+[a-f0-9]+\.(?:jpg|jpeg|png|webp)$/i.test(u.pathname))return u.href;
     if(provider==='anilist'&&['s4.anilist.co','s3.anilist.co','img.anilist.co'].includes(u.hostname)&&/^\/file\/anilistcdn\/media\/manga\//.test(u.pathname))return u.href;
     if(provider==='kitsu'&&['media.kitsu.io','media.kitsu.app'].includes(u.hostname)&&/^\/manga\/(?:cover_images|poster_images)\//.test(u.pathname))return u.href;
     if(provider==='jikan'&&u.hostname==='cdn.myanimelist.net'&&u.pathname.startsWith('/images/manga/'))return u.href;
@@ -49,6 +50,20 @@ function art(provider:SeriesArtworkProvider,page:string,kind:SeriesArtwork['kind
   return url?[{url,provider,page,kind}]:[];
 }
 function candidates(value:unknown,provider:SeriesArtworkProvider):Candidate[]{
+  if(provider==='mangabaka'){
+    return array(object(value).data).slice(0,25).flatMap(raw=>{
+      const row=object(raw),id=numericId(row.id);
+      if(!id||row.state!=='active'||row.content_rating!=='safe'||!['manga','manhwa','manhua','oel'].includes(String(row.type)))return [];
+      const aliases=Object.values(object(row.secondary_titles)).flatMap(group=>array(group).map(item=>object(item).title));
+      const source=object(row.source);
+      const page='https://mangabaka.org/'+row.type+'/'+id;
+      return [{id,anilistId:numericId(object(source.anilist).id),
+        kitsuId:numericId(object(source.kitsu).id),malId:numericId(object(source.my_anime_list).id),
+        titles:strings([row.title,row.native_title,row.romanized_title,...aliases]),
+        creators:strings([...array(row.authors),...array(row.artists)]),
+        art:art(provider,page,'cover',[object(object(row.cover).raw).url])}];
+    });
+  }
   if(provider==='anilist'){
     return array(object(object(object(value).data).Page).media).slice(0,20).flatMap(raw=>{
       const m=object(raw),id=numericId(m.id);
@@ -95,7 +110,7 @@ function candidates(value:unknown,provider:SeriesArtworkProvider):Candidate[]{
 export function selectSeriesArtwork(value:unknown,provider:SeriesArtworkProvider,title:SeriesArtworkIdentity):SeriesArtwork[]{
   return identityMatch(candidates(value,provider),title,provider==='open-library')?.art??[];
 }
-const ANILIST_QUERY='query($search:String!){Page(page:1,perPage:20){media(search:$search,type:MANGA,isAdult:false){id type format isAdult title{romaji english native userPreferred} synonyms bannerImage coverImage{extraLarge large medium} staff(perPage:12){nodes{name{full native alternative}}}}}}';
+const ANILIST_FIELDS='id type format isAdult title{romaji english native userPreferred} synonyms bannerImage coverImage{extraLarge large medium} staff(perPage:12){nodes{name{full native alternative}}}';
 const cache=new Map<string,{art:SeriesArtwork[];expires:number}>();
 const lastRequest=new Map<SeriesArtworkProvider,number>();
 const retryAfter=new Map<SeriesArtworkProvider,number>();
@@ -108,15 +123,22 @@ async function pause(ms:number,signal:AbortSignal){
     if(signal.aborted)abort();
   });
 }
-async function request(provider:SeriesArtworkProvider,identity:SeriesArtworkIdentity,signal:AbortSignal):Promise<SeriesArtwork[]>{
+async function request(provider:SeriesArtworkProvider,identity:SeriesArtworkIdentity,signal:AbortSignal,confirmedId?:string):Promise<Candidate|undefined>{
   try{
-    if((retryAfter.get(provider)??0)>Date.now())return [];
+    if((retryAfter.get(provider)??0)>Date.now())return;
     await pause(Math.max(0,(lastRequest.get(provider)??0)+1250-Date.now()),signal);
     signal.throwIfAborted();lastRequest.set(provider,Date.now());
     let url:URL,init:RequestInit={credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.any([signal,AbortSignal.timeout(4500)])};
-    if(provider==='anilist'){
+    if(provider==='mangabaka'){
+      url=new URL('https://api.mangabaka.org/v1/series/search');
+      url.searchParams.set('q',identity.title.trim());
+    }else if(provider==='anilist'){
       url=new URL('https://graphql.anilist.co');
-      init={...init,method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({query:ANILIST_QUERY,variables:{search:identity.title.trim()}})};
+      const filter=confirmedId?'id:$id':'search:$search';
+      const variable=confirmedId?'$id:Int!':'$search:String!';
+      const query=`query(${variable}){Page(page:1,perPage:20){media(${filter},type:MANGA,isAdult:false){${ANILIST_FIELDS}}}}`;
+      const variables=confirmedId?{id:Number(confirmedId)}:{search:identity.title.trim()};
+      init={...init,method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({query,variables})};
     }else if(provider==='kitsu'){
       url=new URL('https://kitsu.io/api/edge/manga');url.searchParams.set('filter[text]',identity.title.trim());url.searchParams.set('page[limit]','20');
       init.headers={Accept:'application/vnd.api+json'};
@@ -126,14 +148,27 @@ async function request(provider:SeriesArtworkProvider,identity:SeriesArtworkIden
       url=new URL('https://openlibrary.org/search.json');url.searchParams.set('title',identity.title.trim());url.searchParams.set('fields','key,title,author_name,cover_i');url.searchParams.set('limit','20');
     }
     const response=await fetch(url,init);
-    if(response.status===429){retryAfter.set(provider,Date.now()+60_000);return [];}
-    if(!response.ok)return [];
-    if(Number(response.headers.get('content-length')??0)>1024*1024)return [];
+    if(response.status===429){retryAfter.set(provider,Date.now()+60_000);return;}
+    if(!response.ok)return;
+    if(Number(response.headers.get('content-length')??0)>1024*1024)return;
     const raw=await response.text();
     signal.throwIfAborted();
-    if(raw.length>1024*1024)return [];
-    return selectSeriesArtwork(JSON.parse(raw),provider,identity);
-  }catch{return [];}
+    if(raw.length>1024*1024)return;
+    const payload=JSON.parse(raw);
+    // Unseen pages can contain another work with the same translated name.
+    if(provider==='mangabaka'&&object(object(payload).pagination).next)return;
+    const items=candidates(payload,provider);
+    return confirmedId?items.find(item=>item.id===confirmedId):identityMatch(items,identity,provider==='open-library');
+  }catch{return;}
+}
+export async function lookupLibraryCover(identity:SeriesArtworkIdentity,signal:AbortSignal){
+  const match=await request('mangabaka',identity,signal);
+  if(match?.art.length)return match.art[0].url;
+  if(signal.aborted)return;
+  return (await request('jikan',identity,signal,match?.malId))?.art[0]?.url;
+}
+export function trustedLibraryCover(value:unknown){
+  return image(value,'mangabaka')??image(value,'jikan');
 }
 export async function lookupSeriesArtwork(identity:SeriesArtworkIdentity,signal:AbortSignal):Promise<SeriesArtwork[]>{
   const title=identity.title.trim();
@@ -141,17 +176,20 @@ export async function lookupSeriesArtwork(identity:SeriesArtworkIdentity,signal:
   const key=JSON.stringify([normalize(title),[...creatorsFor(identity)].sort()]);
   const known=cache.get(key);
   if(known&&known.expires>Date.now())return known.art;
-  let found=await request('anilist',identity,signal);
+  const match=await request('mangabaka',identity,signal);
+  if(signal.aborted)return [];
+  const linked=await request('anilist',identity,signal,match?.anilistId);
+  let found=[...(linked?.art??[]),...(match?.art??[])];
   if(signal.aborted)return [];
   // Prefer a genuine landscape from either exact-match database to a crop of
   // a portrait cover. A cover is still title-specific, unlike random artwork.
   if(!found.some(item=>item.kind==='banner')){
-    const kitsu=await request('kitsu',identity,signal);
+    const kitsu=(await request('kitsu',identity,signal,match?.kitsuId))?.art??[];
     if(signal.aborted)return [];
     found=[...kitsu.filter(item=>item.kind==='banner'),...found,...kitsu.filter(item=>item.kind==='cover')];
   }
-  if(!found.length)found=await request('jikan',identity,signal);
-  if(!found.length&&!signal.aborted&&creatorsFor(identity).size)found=await request('open-library',identity,signal);
+  if(!found.length)found=(await request('jikan',identity,signal,match?.malId))?.art??[];
+  if(!found.length&&!signal.aborted&&creatorsFor(identity).size)found=(await request('open-library',identity,signal))?.art??[];
   if(signal.aborted)return [];
   const art=[...new Map(found.map(item=>[item.url,item])).values()].slice(0,4);
   cache.delete(key);cache.set(key,{art,expires:Date.now()+(art.length?15*60_000:60_000)});

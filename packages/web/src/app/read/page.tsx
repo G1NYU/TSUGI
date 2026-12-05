@@ -681,7 +681,7 @@ export function ReadPage({ visible, releaseChapter = false }: {
       description={featured?.lastReadChapter?.name || t({ id: 'Find your next story or return to your collection.', message: 'Find your next story or return to your collection.' })}
       actionLabel={featured ? t({ id: 'Resume reading', message: 'Resume reading' }) : tab === 'browse' ? t({ id: 'Search manga', message: 'Search manga' }) : t({ id: 'Explore sources', message: 'Explore sources' })}
       featuredKey={featured ? String(featured.id) : undefined}
-      featuredArtwork={featured ? <MangaCover manga={featured} fallbackEnabled={visible && coverFallback} /> : undefined}
+      featuredPresentation={featured ? <SeriesArtwork key={String(featured.id)} manga={featured} featured visible={visible} fallbackEnabled={coverFallback} /> : undefined}
       onNextFeatured={featured && continuing.length>1 ? ()=>setSpotlightChoice({anchor:spotlightAnchor,id:String(continuing[(continuing.indexOf(featured)+1)%continuing.length].id)}) : undefined}
       onAction={() => { if (featured) void run(() => resumeManga(featured)); else switchBrowse(tab === 'library' ? 'sources' : 'search'); }} disabled={busy} />}
     {!details && (tab === 'history' || tab === 'updates') && <YomiBanner eyebrow={tab === 'history' ? t({ id: 'The path so far', message: 'The path so far' }) : t({ id: 'Back on the shelf', message: 'Back on the shelf' })} title={tab === 'history' ? t({ id: 'Your reading journal.', message: 'Your reading journal.' }) : t({ id: 'One chapter becomes another.', message: 'One chapter becomes another.' })} description={tab === 'history' ? t({ id: 'Return to the exact chapter you opened.', message: 'Return to the exact chapter you opened.' }) : t({ id: 'Newly discovered unread chapters from your library.', message: 'Newly discovered unread chapters from your library.' })} />}
@@ -765,7 +765,7 @@ export function ReadPage({ visible, releaseChapter = false }: {
               <button className="tsugi-read-action self-start" disabled={busy} onClick={() => openSettings('trackers')}><Trans id="Refresh trackers">Refresh trackers</Trans></button>
               <AutomaticTrackerAccounts busy={busy} run={run} />
             </section>
-          : settingsPage === 'reader' ? <><ReaderSettings value={readerPreferences} initialQuery={settingsQuery} onChange={(value) => { setReaderPreferences(value); saveReaderPreferences(value); }} /><div className="tsugi-reader-settings-content mt-8 border-t border-[--tsugi-line] pt-6"><h3 className="text-lg font-semibold"><Trans id="Library artwork">Library artwork</Trans></h3><label className="tsugi-reader-setting-toggle"><span><strong><Trans id="Find missing library covers">Find missing library covers</Trans></strong><small><Trans id="Search Jikan for the titles of saved manga only when their source cover is missing or fails. Existing covers always take priority.">Search Jikan for the titles of saved manga only when their source cover is missing or fails. Existing covers always take priority.</Trans></small></span><input type="checkbox" checked={coverFallback} onChange={event => { saveCoverFallback(event.target.checked); setCoverFallback(event.target.checked); }} /></label></div></>
+          : settingsPage === 'reader' ? <><ReaderSettings value={readerPreferences} initialQuery={settingsQuery} onChange={(value) => { setReaderPreferences(value); saveReaderPreferences(value); }} /><div className="tsugi-reader-settings-content mt-8 border-t border-[--tsugi-line] pt-6"><h3 className="text-lg font-semibold"><Trans id="Library artwork">Library artwork</Trans></h3><label className="tsugi-reader-setting-toggle"><span><strong><Trans id="Find missing library covers">Find missing library covers</Trans></strong><small><Trans id="Search MangaBaka and MyAnimeList for saved titles with missing or broken covers.">Search MangaBaka and MyAnimeList for saved titles with missing or broken covers.</Trans></small></span><input type="checkbox" checked={coverFallback} onChange={event => { saveCoverFallback(event.target.checked); setCoverFallback(event.target.checked); }} /></label></div></>
           : <div className="yomi-repository-settings" data-ui="reader-repositories">
             <header>
               <h2 className="text-xl font-semibold"><Trans id="Extension repositories">Extension repositories</Trans></h2>
@@ -991,12 +991,13 @@ export function ReadPage({ visible, releaseChapter = false }: {
   </main>;
 }
 
-function SeriesArtwork({manga,visible,fallbackEnabled}:{manga:Manga;visible:boolean;fallbackEnabled:boolean}){
+function SeriesArtwork({manga,visible,fallbackEnabled,featured=false}:{manga:Manga;visible:boolean;fallbackEnabled:boolean;featured?:boolean}){
   // Reuse the already loaded jacket from the existing Reader image cache,
   // rather than adding a second extension request for the banner.
   const [sourceCover,setSourceCover]=React.useState('');
-  return <><SeriesBackdrop identity={manga} sourceCover={sourceCover} active={visible}/>
-    <MangaCover manga={manga} fallbackEnabled={visible&&fallbackEnabled} onSourceCover={setSourceCover}/></>;
+  const cover=<MangaCover manga={manga} fallbackEnabled={visible&&fallbackEnabled} onSourceCover={setSourceCover}/>;
+  return <><SeriesBackdrop identity={manga} sourceCover={sourceCover} active={visible} featured={featured}/>
+    {featured?<div className="tsugi-spotlight-source-cover">{cover}</div>:cover}</>;
 }
 function MangaCover({ manga, fallbackEnabled = false, onSourceCover }: { manga: Manga; fallbackEnabled?: boolean; onSourceCover?(url:string):void }) {
   return <SourceMangaCover key={String(manga.id) + ':' + (manga.thumbnailUrl ?? '')} manga={manga} fallbackEnabled={fallbackEnabled} onSourceCover={onSourceCover}/>;
@@ -1033,13 +1034,13 @@ function SourceMangaCover({ manga, fallbackEnabled, onSourceCover }: { manga: Ma
     const observer = new IntersectionObserver(entries => {
       if (!entries.some(entry => entry.isIntersecting)) return;
       observer.disconnect();
-      void lookupMissingCover({ title: manga.title, author: manga.author, inLibrary: manga.inLibrary }, controller.signal).then(result => {
+      void lookupMissingCover({ title: manga.title, author: manga.author, artist: manga.artist, inLibrary: manga.inLibrary }, controller.signal).then(result => {
         if (!controller.signal.aborted && result) setFallback(result);
       });
     });
     observer.observe(node);
     return () => { observer.disconnect(); controller.abort(); };
-  }, [eligible, manga.title, manga.author, manga.inLibrary]);
+  }, [eligible, manga.title, manga.author, manga.artist, manga.inLibrary]);
   return <div ref={box} className="tsugi-manga-cover">{url && !failed ? <img src={url} alt="" data-cover-origin="source" onLoad={()=>onSourceCover?.(url)} onError={()=>{setFailed(true);onSourceCover?.('');}} /> : eligible && fallback ? <img src={fallback} alt="" referrerPolicy="no-referrer" data-cover-origin="metadata" onError={() => setFallback('')} /> : <span className="yomi-cover-fallback" aria-hidden="true"><FiBookOpen /><span>{manga.title}</span></span>}</div>;
 }
 

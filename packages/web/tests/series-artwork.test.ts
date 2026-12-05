@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { selectSeriesArtwork } from '../src/app/read/series-artwork';
+import { describe, expect, it, vi } from 'vitest';
+import { lookupSeriesArtwork, selectSeriesArtwork } from '../src/app/read/series-artwork';
 
 const identity={title:'SSS Class Suicide Hunter',author:'Shin Noah (신노아), Neida, Bill K'};
 const cover='https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/128067.jpg';
@@ -45,4 +45,48 @@ describe('title-matched series artwork',()=>{
     expect(selectSeriesArtwork({data:[manga]},'jikan',identity).map(item=>item.provider)).toEqual(['jikan']);
     expect(selectSeriesArtwork({data:[{...manga,type:'Novel'}]},'jikan',identity)).toEqual([]);
   });
+});
+
+describe('MangaBaka multilingual series identity',()=>{
+  const url='https://images.mangabaka.dev/9/d/f/d/5/9/c/6/f032/4552/b91f/86686c9e7c8b.jpg';
+  const base={id:3397,state:'active',content_rating:'safe',type:'manhwa',title:'Solo Leveling',native_title:'나 혼자만 레벨업',
+    romanized_title:'Na Honjaman Lebel-eob',authors:['Chu-Gong'],artists:['DUBU'],cover:{raw:{url}},
+    secondary_titles:{en:[{title:'Only I Level Up'}],zh:[{title:'我独自升级'}]}};
+  it.each([
+    ['manhwa','Only I Level Up'],['manhwa','나 혼자만 레벨업'],['manhwa','Na Honjaman Lebel-eob'],
+    ['manga','鋼の錬金術師'],['manhua','斗罗大陆']
+  ])('matches a %s by its published name %s',(type,title)=>{
+    const row=type==='manhwa'?base:{...base,type,native_title:title};
+    expect(selectSeriesArtwork({data:[row]},'mangabaka',{title})).toEqual([
+      {kind:'cover',provider:'mangabaka',page:'https://mangabaka.org/'+type+'/3397',url}
+    ]);
+  });
+  it('rejects shared aliases, adaptations, inactive records, unknown ratings and foreign cover hosts',()=>{
+    const resolve=(...data:unknown[])=>selectSeriesArtwork({data},'mangabaka',{title:'我独自升级'});
+    expect(resolve(base,{...base,id:4512})).toEqual([]);
+    for(const override of [{type:'novel'},{state:'merged'},{content_rating:null},{cover:{raw:{url:'https://example.com/image.jpg'}}}]){
+      expect(resolve({...base,...override})).toEqual([]);
+    }
+    expect(resolve({...base,id:34,type:'novel'},base)).toHaveLength(1);
+  });
+});
+
+it('fetches a linked AniList banner by confirmed ID even when the provider titles differ',async()=>{
+  const requests: string[]=[];
+  vi.stubGlobal('fetch',async(input:URL,init:RequestInit)=>{
+    requests.push(input.hostname);
+    if(input.hostname==='api.mangabaka.org'){
+      expect(input.searchParams.get('q')).toBe('异名');
+      return Response.json({data:[{id:14,state:'active',content_rating:'safe',type:'manhua',title:'异名',source:{anilist:{id:128067}}}]});
+    }
+    const body=JSON.parse(String(init.body));
+    expect(body.variables).toEqual({id:128067});
+    expect(body.query).toContain('media(id:$id,type:MANGA,isAdult:false)');
+    return Response.json(response({...exact,id:17},exact));
+  });
+  try {
+    const result=await lookupSeriesArtwork({title:'异名'},new AbortController().signal);
+    expect(result[0]?.url).toBe(banner);
+    expect(requests).toEqual(['api.mangabaka.org','graphql.anilist.co']);
+  } finally {vi.unstubAllGlobals();}
 });

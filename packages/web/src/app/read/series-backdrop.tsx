@@ -6,8 +6,8 @@ import { lookupSeriesArtwork, type SeriesArtwork, type SeriesArtworkIdentity } f
 type DisplayArtwork=SeriesArtwork|{url:string;kind:'cover';provider:'source';page?:undefined};
 const FALLBACK='/design/yomi/hero-torii.webp';
 
-export function SeriesBackdrop({identity,sourceCover,active}:{
-  identity:SeriesArtworkIdentity;sourceCover:string;active:boolean;
+export function SeriesBackdrop({identity,sourceCover,active,featured=false}:{
+  identity:SeriesArtworkIdentity;sourceCover:string;active:boolean;featured?:boolean;
 }){
   const external=useExternalArtworkEnabled();
   const [images,setImages]=React.useState<SeriesArtwork[]>([]);
@@ -32,9 +32,9 @@ export function SeriesBackdrop({identity,sourceCover,active}:{
     return ()=>clearTimeout(timeout);
   },[active,selectedUrl,loaded]);
   function reject(){if(selectedUrl)setFailed(previous=>previous.includes(selectedUrl)?previous:[...previous,selectedUrl]);}
-  const providerName=selected?.provider==='anilist'?<Trans>AniList</Trans>:selected?.provider==='kitsu'?<Trans>Kitsu</Trans>:selected?.provider==='jikan'?<Trans>MyAnimeList</Trans>:selected?.provider==='open-library'?<Trans>Open Library</Trans>:<Trans>Source cover</Trans>;
+  const providerName=selected?.provider==='mangabaka'?<Trans id="MangaBaka">MangaBaka</Trans>:selected?.provider==='anilist'?<Trans>AniList</Trans>:selected?.provider==='kitsu'?<Trans>Kitsu</Trans>:selected?.provider==='jikan'?<Trans>MyAnimeList</Trans>:selected?.provider==='open-library'?<Trans>Open Library</Trans>:<Trans>Source cover</Trans>;
   return <>
-    <div className="tsugi-hero-artwork yomi-series-backdrop" aria-hidden="true" data-ui="series-backdrop"
+    <div className={'tsugi-hero-artwork yomi-series-backdrop'+(featured?' tsugi-spotlight-backdrop':'')} aria-hidden="true" data-ui="series-backdrop"
       data-artwork-provider={loaded?selected?.provider:'local'} data-artwork-kind={loaded?selected?.kind:'fallback'}>
       <img className="tsugi-design-illustration" src={FALLBACK} alt=""/>
       {selected&&<img key={selected.url} className="yomi-series-matched-art" src={selected.url} alt="" referrerPolicy="no-referrer"

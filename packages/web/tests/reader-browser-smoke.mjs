@@ -522,7 +522,7 @@ try {
     const title=body.variables.search;
     const exact={id:8001,type:'MANGA',format:'MANGA',isAdult:false,title:{english:'Original fixture official title'},synonyms:['Tsugi Original Fixture'],staff:{nodes:[{name:{full:'Tsugi'}}]},bannerImage:'https://s4.anilist.co/file/anilistcdn/media/manga/banner/8001.jpg',coverImage:{large:'https://s4.anilist.co/file/anilistcdn/media/manga/cover/8001.jpg'}};
     const unrelated={...exact,id:8002,title:{english:'Unrelated original fixture sequel'},synonyms:[],bannerImage:'https://s4.anilist.co/file/anilistcdn/media/manga/banner/8002.jpg'};
-    await route.fulfill({json:{data:{Page:{media:title==='Tsugi Original Fixture'?[unrelated,exact]:[]}}},headers});
+    await route.fulfill({json:{data:{Page:{media:title==='Tsugi Original Fixture'?[unrelated,exact]:title==='ZZ Missing Fixture'?[{...exact,id:8003,title:{english:title},synonyms:[],staff:{nodes:[]},coverImage:{},bannerImage:'https://s4.anilist.co/file/anilistcdn/media/manga/banner/8003.jpg'}]:[]}}},headers});
   });
   await page.route('https://s4.anilist.co/file/anilistcdn/media/manga/**',route=>route.fulfill({contentType:'image/svg+xml',body:wideArt}));
   const artworkRequests = [];
@@ -536,10 +536,11 @@ try {
     }
   });
   const seriesQueries=[];
+  await page.route('https://api.mangabaka.org/v1/series/search?*',route=>route.fulfill({json:{data:[]}}));
   const coverQueries = [];
   await page.route('https://api.jikan.moe/v4/manga?*', async route => {
     coverQueries.push(new URL(route.request().url()).searchParams.get('q'));
-    await route.fulfill({ json: { data: [{ mal_id: 42, title: 'ZZ Missing Fixture', authors: [{ name: 'Tsugi' }], images: { jpg: { large_image_url: 'https://cdn.myanimelist.net/images/manga/1/2.jpg' } } }] }, headers: { 'access-control-allow-origin': '*' } });
+    await route.fulfill({ json: { data: [{ mal_id: 42, type:'Manga', title: 'ZZ Missing Fixture', authors: [{ name: 'Tsugi' }], images: { jpg: { large_image_url: 'https://cdn.myanimelist.net/images/manga/1/2.jpg' } } }] }, headers: { 'access-control-allow-origin': '*' } });
   });
   await page.route('https://cdn.myanimelist.net/images/manga/1/2.jpg', route => route.fulfill({ contentType: 'image/png', body: image }));
   await page.goto(origin, { waitUntil: 'domcontentloaded' });
@@ -1135,6 +1136,7 @@ try {
   await hero.getByRole('heading',{name:'Tsugi Original Fixture',exact:true}).waitFor();
   await hero.locator('.tsugi-spotlight-source-cover img[data-cover-origin="source"]').waitFor();
   assert.equal(await hero.getAttribute('data-artwork-mode'),'featured');
+  await hero.locator('[data-ui="series-backdrop"][data-artwork-provider="anilist"]').waitFor();
   // Real featured covers and both artwork actions must occupy distinct layout regions.
   for (const width of [2560, 1440, 1024, 760, 440]) {
     await page.setViewportSize({ width, height: 900 });
@@ -1169,7 +1171,7 @@ try {
   await hero.getByRole('heading',{name:'ZZ Missing Fixture',exact:true}).waitFor();
   assert.equal(await hero.locator('.tsugi-spotlight-source-cover img').count(),0,'missing featured cover never invents a title cover');
   assert.equal(await hero.locator('.tsugi-design-illustration[src="/design/yomi/hero-torii.webp"]').count(),1,'missing featured cover retains the bundled illustration');
-  assert.equal(await hero.locator('[data-ui="landscape-decoration"]').count(),1,'decorative landscape stays separate from the actual featured cover');
+  assert.equal(await hero.locator('[data-ui="series-backdrop"]').count(),1,'featured titles use a series-specific backdrop');
   await page.evaluate(()=>window.__readerFixture.heroFeatured=false);
   await page.getByRole('button',{name:'Refresh library',exact:true}).click();
   await hero.getByRole('heading',{name:'A world between pages.',exact:true}).waitFor();
@@ -1415,16 +1417,16 @@ try {
   const readPrimary = await page.getByRole('button', { name: /Start or resume reading/ }).boundingBox();
   const trackingAction = await page.getByRole('button', { name: 'Tracking', exact: true }).boundingBox();
   assert.ok(readPrimary.y + readPrimary.height < 900 && trackingAction.y + trackingAction.height < 900, 'primary reading and tracking controls fit above the fold');
-  const backdrop=page.locator('[data-ui="series-backdrop"]');
+  const seriesBackdrop=page.locator('[data-ui="series-backdrop"]');
   await page.waitForFunction(()=>document.querySelector('[data-ui="series-backdrop"]')?.getAttribute('data-artwork-provider')==='anilist');
-  assert.equal(await backdrop.getAttribute('data-artwork-kind'),'banner');
-  assert.equal(await backdrop.locator('.yomi-series-matched-art').getAttribute('src'),'https://s4.anilist.co/file/anilistcdn/media/manga/banner/8001.jpg');
+  assert.equal(await seriesBackdrop.getAttribute('data-artwork-kind'),'banner');
+  assert.equal(await seriesBackdrop.locator('.yomi-series-matched-art').getAttribute('src'),'https://s4.anilist.co/file/anilistcdn/media/manga/banner/8001.jpg');
   assert.ok(seriesQueries.includes('Tsugi Original Fixture'),'series resolves public title/alias, not popularity results');
   assert.equal(await page.locator('.yomi-series-hero [data-ui="landscape-artwork-controls"]').count(),0,'series does not rotate unrelated illustrations');
   await page.locator('[data-ui="series-artwork-controls"]').getByRole('button',{name:'Use source or local artwork',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('[data-ui="series-backdrop"]')?.getAttribute('data-artwork-provider')==='source');
-  assert.equal(await backdrop.getAttribute('data-artwork-kind'),'cover');
-  assert.ok((await backdrop.locator('.yomi-series-matched-art').getAttribute('src')).startsWith('blob:'));
+  assert.equal(await seriesBackdrop.getAttribute('data-artwork-kind'),'cover');
+  assert.ok((await seriesBackdrop.locator('.yomi-series-matched-art').getAttribute('src')).startsWith('blob:'));
   await page.locator('[data-ui="series-artwork-controls"]').getByRole('button',{name:'Find title artwork',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('[data-ui="series-backdrop"]')?.getAttribute('data-artwork-provider')==='anilist');
   await capture('04-reading-details');

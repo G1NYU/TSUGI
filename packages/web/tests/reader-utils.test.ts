@@ -52,7 +52,7 @@ describe('reader experience regression guards', () => {
 import { mayLookUpCover, selectFallbackCover } from '../src/app/read/cover-fallback';
 
 describe('missing library cover fallback', () => {
-  const item = { mal_id: 42, title: 'Original Story', titles: [{ title: 'Alternate Story' }], authors: [{ name: 'Doe, Jane' }], images: { jpg: { large_image_url: 'https://cdn.myanimelist.net/images/manga/1/2.jpg' } } };
+  const item = { mal_id: 42, type:'Manga', title: 'Original Story', titles: [{ title: 'Alternate Story' }], authors: [{ name: 'Doe, Jane' }], images: { jpg: { large_image_url: 'https://cdn.myanimelist.net/images/manga/1/2.jpg' } } };
   it('only permits enabled, saved, missing covers', () => {
     for (const enabled of [false, true]) for (const saved of [false, true]) for (const missing of [false, true])
       expect(mayLookUpCover(enabled, saved, missing)).toBe(enabled && saved && missing);
