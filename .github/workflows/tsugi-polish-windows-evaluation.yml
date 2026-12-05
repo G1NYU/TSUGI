@@ -78,14 +78,15 @@ jobs:
             '^packages/desktop/scripts/(evaluate-music-cold-start\.py|evaluate-resident-music(-pipe)?\.py|prepare-s27-playback\.ps1|resident-music-worker\.py|resident-runtime-win-x64\.txt|stage-resident-music-runtime\.py)$',
             '^packages/web/(src/[^\r\n]+|tests/[^\r\n]+|licenses-plugin\.ts)$'
           )
-          # Release-only inputs through v0.1.7 are absent from the older portable
+          # Release-only inputs through v0.1.8 are absent from the older portable
           # base. This evaluation never invokes the installer publication path.
           # Exempt only the exact existing blobs, not later installer changes.
           $historicalRelease = @{
-            '.github/tsugi-approved-polish-installer.json' = '99410c5aa55cbee7cb28fb9789bf3a162dbf3e4b'
-            '.github/workflows/tsugi-publish-polish-installer.yml' = '198b394712916fe0736f4eb7c575d8e535e81403'
+            '.github/tsugi-approved-polish-installer.json' = '2ba1935fb938deaebf8047297c74b55e45c9840c'
+            '.github/workflows/tsugi-publish-polish-installer.yml' = 'bf9c971e708b91b5fbe9de681d2c1505be8501e8'
             'docs/releases/v0.1.6.md' = 'd294d6dbdbd9856037c63add7f48a00573d13291'
             'docs/releases/v0.1.7.md' = '12f0feaf436d238cd1afff56e9bee997372e76bd'
+            'docs/releases/v0.1.8.md' = '905f14035908a2545944438eff18224c2526a3bb'
             'packages/desktop/scripts/build-tsugi-installer.ps1' = 'daf1ae1b097c7e2e1381484d42395ceed8e80514'
           }
           foreach ($path in $historicalRelease.Keys) {
