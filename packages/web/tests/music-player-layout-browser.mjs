@@ -1,7 +1,7 @@
 // Actual Music player, original SVG cover and an original PCM tone. All source
 // and lyric responses are synthetic; no account or remote music is accessed.
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
 
@@ -425,6 +425,52 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       const head=node.querySelector('.tsugi-player-settings-head').getBoundingClientRect(), first=node.querySelector(':scope > label').getBoundingClientRect();
       return first.top>=head.bottom-1;
     }),'the first settings row is not hidden under the header');
+    // All ten audio badge styles use the same live labels and audio request.
+    const packPicker=accentSettings.getByRole('combobox',{name:'Audio badge pack',exact:true});
+    const liveBadges=stage.locator('[data-audio-badges="true"]').first();
+    await liveBadges.waitFor();
+    assert.equal(await packPicker.inputValue(),'original');
+    const originalBadgeText=await liveBadges.innerText();
+    const bundledPacks=JSON.parse(await readFile(new URL('../src/lib/music/audio-badge-packs.json',import.meta.url),'utf8'));
+    for(const pack of bundledPacks){
+      await packPicker.selectOption(pack.id);
+      await page.waitForFunction(id=>document.querySelector('.oto-player [data-audio-badges="true"]')?.dataset.audioPack===id,pack.id);
+      assert.equal(await liveBadges.innerText(),originalBadgeText,'a theme cannot change live audio claims');
+      assert.equal(await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request'),accentRequest,'theme changes never reload playback');
+      const preview=accentSettings.locator('[data-ui="audio-badge-preview"]');
+      assert.equal(await preview.getAttribute('data-audio-pack'),pack.id);
+      if(pack.id!=='original'){
+        assert.equal(await preview.locator('.audio-pack-badge').count(),8);
+        const metrics=await preview.locator('.audio-pack-badge').evaluateAll(nodes=>nodes.map(node=>({height:node.getBoundingClientRect().height,clip:getComputedStyle(node).clipPath,radius:getComputedStyle(node).borderTopLeftRadius})));
+        assert.ok(metrics.every(m=>m.height===25),pack.id+': approved compact badge height');
+        if(pack.id==='cutline')assert.ok(metrics[0].clip.startsWith('polygon('));
+        if(pack.id==='capsule')assert.equal(metrics[0].radius,'13px');
+        if(pack.id==='reference')assert.equal(metrics[0].radius,'0px');
+      }else assert.equal(await preview.locator('.audio-pack-badge').count(),0,'original markup remains native');
+    }
+    const customPack={...bundledPacks.find(p=>p.id==='alloy'),id:'fixture-alloy',name:'Fixture Alloy'};
+    const jsonFile=accentSettings.getByLabel('Import audio badge JSON',{exact:true});
+    await jsonFile.setInputFiles({name:'fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(customPack))});
+    await page.waitForFunction(()=>document.querySelector('select[aria-label="Audio badge pack"]')?.value==='fixture-alloy');
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-audio-badge-packs-v1')).active),'fixture-alloy');
+    await jsonFile.setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...customPack,css:'body{display:none}'}))});
+    await accentSettings.getByText('Invalid or conflicting badge pack. Use a valid v1 JSON file with a unique ID.',{exact:true}).waitFor();
+    assert.equal(await packPicker.inputValue(),'fixture-alloy');
+    await accentSettings.getByRole('button',{name:'Remove imported pack',exact:true}).click();
+    assert.equal(await packPicker.inputValue(),'original');
+    const fixtureUrl='https://raw.githubusercontent.com/G1NYU/TSUGI-Audio-Badges/main/packs/fixture.json';
+    await page.route(fixtureUrl,route=>route.fulfill({headers:{'access-control-allow-origin':'*'},json:{...customPack,id:'fixture-remote',name:'Fixture remote'}}));
+    await accentSettings.getByLabel('Import from raw GitHub URL',{exact:true}).fill(fixtureUrl);
+    await accentSettings.getByRole('button',{name:'Import badge URL',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('select[aria-label="Audio badge pack"]')?.value==='fixture-remote');
+    await accentSettings.getByRole('button',{name:'Restore original',exact:true}).click();
+    assert.equal(await packPicker.inputValue(),'original');
+    await packPicker.selectOption('fixture-remote');
+    await accentSettings.getByRole('button',{name:'Remove imported pack',exact:true}).click();
+    assert.equal(await packPicker.inputValue(),'original');
+    assert.equal(await liveBadges.innerText(),originalBadgeText);
+    assert.equal(await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request'),accentRequest);
+    console.log('PASS: ten audio badge styles, unchanged playback/provenance, local and public URL imports, invalid pack rejection and restore original.');
     const artworkToggle=accentSettings.getByRole('checkbox',{name:/Artwork accent/});
     const waveToggle=accentSettings.getByRole('checkbox',{name:/Reactive seek bar/});
     if(!await waveToggle.isChecked())await waveToggle.check();

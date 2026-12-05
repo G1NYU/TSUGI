@@ -8,6 +8,8 @@ import './art-visuals.css';
 import type { PlayerStageId } from '@/lib/music/player-layout';
 import { AUDIO_PROFILES, type AudioProfile } from '@/lib/music/audio-profiles';
 import { GlobalAppearanceSettings } from '@/components/shell/global-settings';
+import type { AudioBadgePreferences } from '@/lib/music/audio-badge-pack';
+import { AudioBadgeSettings } from './audio-badge-settings';
 import { PlayerVisualSettings, type VisualSettingsState } from './player-visuals';
 import { nativeCrossfadeSeconds, type NativeCrossfadeSeconds } from '@/lib/music/youtube-music';
 
@@ -31,8 +33,12 @@ export function PlayerSettings({
   audioProfile, onAudioProfile, eqEnabled, eqAvailable, onEqEnabled, eqError, visualSettings,
   artworkAccentEnabled, onArtworkAccentEnabled,
   crossfadeSeconds, crossfadeAvailable, onCrossfadeSeconds,
+  badgePreferences, onBadgePreferences, badgeLightSurface,
 }: {
   onClose(): void;
+  badgePreferences: AudioBadgePreferences;
+  onBadgePreferences(value:AudioBadgePreferences):void;
+  badgeLightSurface:boolean;
   stage: PlayerStageId;
   onStage(value: PlayerStageId): void;
   importedName?: string;
@@ -149,6 +155,7 @@ export function PlayerSettings({
         </label>}
         <PlayerVisualSettings state={visualSettings} />
         <div className="tsugi-player-appearance"><GlobalAppearanceSettings /></div>
+        <AudioBadgeSettings preferences={badgePreferences} onChange={onBadgePreferences} lightSurface={badgeLightSurface}/>
 
         <section className="mb-9 border-t border-[--tsugi-line] pt-8" aria-label={t`Audio profiles`}>
           <h3 className="mb-5 text-lg font-semibold"><Trans>Audio profiles</Trans></h3>

@@ -3,6 +3,7 @@ import { INK_RADIO_SOURCE, INK_STATIONS, inkRecordedTracks, inkStation, inkStati
 import { galleryQueueWindow } from '../src/lib/music/gallery';
 import { listenSpectrum, LISTEN_COLUMNS } from '../src/lib/music/listen-signal';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BUNDLED_AUDIO_BADGE_PACKS, ORIGINAL_AUDIO_BADGE_PACK, MAX_AUDIO_BADGE_PACK_BYTES, parseAudioBadgePack, decodeAudioBadgePack, publicAudioBadgePackUrl, fetchAudioBadgePack, normalizeAudioBadgePreferences, addAudioBadgePack, activeAudioBadgePack, removeAudioBadgePack, isLightAudioBadgeSurface } from '../src/lib/music/audio-badge-pack';
 import { fetchTrendingRecordings, parseTrendingRecordings } from '../src/lib/music/discovery';
 import { loadDiscoveryShelves, exactDiscoveryTrack, matchDiscoveryTracks, metadataSnapshotItem } from '../src/lib/music/metadata-discovery';
 import type { EclipseCatalogDefinition, EclipseCatalogItem, EclipseTrack } from '../src/lib/music/eclipse';
@@ -639,5 +640,54 @@ describe('Offcut transport spectrum',()=>{
         expect(row.y).toBeGreaterThanOrEqual(0);
       }
     }
+  });
+});
+
+describe('Community audio badge themes',()=>{
+  const alloy=()=>structuredClone(BUNDLED_AUDIO_BADGE_PACKS.find(p=>p.id==='alloy')!);
+  const custom=()=>({...alloy(),id:'fixture-alloy',name:'Fixture Alloy'});
+  it('ships the ten approved styles and preserves the original default',()=>{
+    expect(BUNDLED_AUDIO_BADGE_PACKS.map(p=>p.id)).toEqual(['original','reference','alloy','split','vfd','tape','capsule','cutline','paper','nocturne']);
+    for(const pack of BUNDLED_AUDIO_BADGE_PACKS)expect(parseAudioBadgePack(pack)).toEqual(pack);
+    expect(activeAudioBadgePack(normalizeAudioBadgePreferences(null))).toEqual(ORIGINAL_AUDIO_BADGE_PACK);
+    expect(isLightAudioBadgeSurface('#eeeeee')).toBe(true);
+    expect(isLightAudioBadgeSurface('#101214')).toBe(false);
+  });
+  it('rejects executable data, untrusted geometry, malformed colors, unsupported versions and oversized files',()=>{
+    const pack=custom();
+    for(const value of [
+      {...pack,css:'body{display:none}'},{...pack,style:'url(https://evil.test/x)'},
+      {...pack,svg:'<svg onload="alert(1)"/>'},{...pack,schemaVersion:2},
+      {...pack,id:'__proto__'},{...pack,name:'\u202eSpoof'}, {...pack,colors:{...pack.colors,codec:{...pack.colors.codec,accent:'url(https://evil.test/x)'}}},
+      {...pack,colors:{...pack.colors,extra:{}}},
+    ])expect(parseAudioBadgePack(value)).toBeNull();
+    expect(decodeAudioBadgePack(' '.repeat(MAX_AUDIO_BADGE_PACK_BYTES+1))).toBeNull();
+    expect(decodeAudioBadgePack(JSON.stringify(pack))).toEqual(pack);
+  });
+  it('retains a bounded local collection, prevents built-in collisions and restores the original',()=>{
+    const prefs=normalizeAudioBadgePreferences(undefined);
+    const imported=addAudioBadgePack(prefs,custom())!;
+    expect(activeAudioBadgePack(imported).id).toBe('fixture-alloy');
+    expect(normalizeAudioBadgePreferences(JSON.parse(JSON.stringify(imported)))).toEqual(imported);
+    expect(addAudioBadgePack(imported,{...alloy(),name:'Impersonation'})).toBeNull();
+    expect(addAudioBadgePack(imported,alloy())?.active).toBe('alloy');
+    expect(addAudioBadgePack(imported,{...custom(),style:'original'})).toBeNull();
+    expect(normalizeAudioBadgePreferences({active:'missing',custom:[{...custom(),colors:{}},alloy()]})).toEqual(prefs);
+    expect(removeAudioBadgePack(imported,'fixture-alloy')).toEqual(prefs);
+    const full={active:'original',custom:Array.from({length:24},(_,i)=>({...custom(),id:'fixture-'+i}))};
+    expect(addAudioBadgePack(full,custom())).toBeNull();
+  });
+  it('only accepts public raw GitHub JSON URLs and sends no credentials or redirects',async()=>{
+    const url='https://raw.githubusercontent.com/G1NYU/TSUGI-Audio-Badges/main/packs/alloy.json';
+    for(const input of ['http://raw.githubusercontent.com/a/b/main/c.json','https://raw.githubusercontent.com.evil.test/a/b/main/c.json','https://token@raw.githubusercontent.com/a/b/main/c.json','https://raw.githubusercontent.com/a/b/main/c.json?token=abc','https://raw.githubusercontent.com/a/b/main/c.svg','file:///c.json','https://127.0.0.1/a.json'])expect(publicAudioBadgePackUrl(input)).toBeUndefined();
+    expect(publicAudioBadgePackUrl(url)).toBe(url);
+    const fetcher=vi.fn(async()=>new Response(JSON.stringify(alloy())));
+    vi.stubGlobal('fetch',fetcher);
+    await expect(fetchAudioBadgePack(url,new AbortController().signal)).resolves.toEqual(alloy());
+    expect(fetcher).toHaveBeenCalledWith(url,expect.objectContaining({credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store'}));
+    await expect(fetchAudioBadgePack('https://localhost/a.json',new AbortController().signal)).rejects.toThrow();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    vi.stubGlobal('fetch',vi.fn(async()=>new Response('x'.repeat(MAX_AUDIO_BADGE_PACK_BYTES+1))));
+    await expect(fetchAudioBadgePack(url,new AbortController().signal)).rejects.toThrow();
   });
 });

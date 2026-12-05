@@ -8,7 +8,8 @@ import { MusicArtwork, PlayingArtwork } from './music-artwork';
 import { PixelMatrix, type MatrixMode } from './pixel-matrix';
 import { isReactiveMatrix } from '@/lib/music/pixel-patterns';
 import { isArtVisualMode } from '@/lib/music/art-visuals';
-import { AudioBadgeMark, audioBadgeTone } from './audio-badge-mark';
+import { AudioBadgeRow } from './audio-badge-row';
+import { ORIGINAL_AUDIO_BADGE_PACK, isLightAudioBadgeSurface, type AudioBadgePack } from '@/lib/music/audio-badge-pack';
 import './art-visuals.css';
 import { PlaybackQueue } from './playback-queue';
 import type { MusicPlayerProps } from './player';
@@ -40,9 +41,10 @@ function offcutTitleParts(title: string): string[] {
 }
 
 /** Approved native compositions; one existing playback session. */
-export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAccent, lyricSession, findOpen = false, onCloseFind }: {
+export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAccent, lyricSession, badgePack = ORIGINAL_AUDIO_BADGE_PACK, findOpen = false, onCloseFind }: {
   p: MusicPlayerProps;
   palette: PlayerPalette;
+  badgePack?: AudioBadgePack;
   layout: 'default' | 'junction' | 'nocturne' | 'offcut';
   matrixMode: MatrixMode;
   readArtworkAccent: boolean;
@@ -122,17 +124,9 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAcce
     {song.album && <p className="oto-reference-album">{song.album}</p>}
   </div>;
   // All native compositions read the same playback-scoped format metadata.
-  const audioBadges = (
-    <div className="oto-audio-badges" data-ui={pane === 'lyrics' ? 'lyric-audio-badges' : 'audio-badges'} data-audio-badges="true">
-      {p.sourceName && <span className="oto-audio-source">{p.sourceName}</span>}
-      {p.audioBadges?.length ? <>
-        {p.audioBadges.map(badge => <span key={badge.label} data-kind={badge.kind} data-origin={badge.origin} data-tone={audioBadgeTone(badge.label)}>
-          {badge.kind !== 'detail' && <AudioBadgeMark label={badge.label} />}{badge.label}
-        </span>)}
-        {p.audioBadges.some(badge => badge.origin === 'provider') && <span className="oto-audio-origin"><Trans>Provider-reported</Trans></span>}
-      </> : p.quality && p.quality !== p.sourceName && <span>{p.quality}</span>}
-    </div>
-  );
+  const audioBadges = <AudioBadgeRow pack={badgePack} badges={p.audioBadges} sourceName={p.sourceName}
+    quality={p.quality} ui={pane === 'lyrics' ? 'lyric-audio-badges' : 'audio-badges'}
+    lightSurface={isLightAudioBadgeSurface(palette.canvas)}/>;
   const quality = <div className="oto-reference-quality">{audioBadges}</div>;
   const status = (p.loading || p.error) && <p role={p.error ? 'alert' : 'status'} className="oto-reference-status">{p.error || <Trans>Resolving audio…</Trans>}</p>;
   const lyricPanel = <LyricsPanel state={lyrics} position={p.position} duration={p.duration} onSeek={p.onSeek} focusMode controlsTarget={lyricControlsTarget} />;

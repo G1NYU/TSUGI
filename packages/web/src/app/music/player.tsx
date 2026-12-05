@@ -31,6 +31,7 @@ import { useFloatingMusic } from './use-floating-music';
 import { storage } from '@/lib/storage';
 import type { AudioProfile } from '@/lib/music/audio-profiles';
 import type { AudioBadge } from '@/lib/music/audio-format';
+import { activeAudioBadgePack, isLightAudioBadgeSurface, readAudioBadgePreferences, saveAudioBadgePreferences, type AudioBadgePreferences } from '@/lib/music/audio-badge-pack';
 import { notifyEclipseAppearance } from '@/lib/music/eclipse-appearance';
 import type { PlayerPalette } from '@/lib/music/player-theme';
 import { artworkAccentVariables, type ArtworkAccent } from '@/lib/music/artwork-accent';
@@ -199,6 +200,9 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
   const [importError, setImportError] = React.useState('');
   const [basePalette, setPalette] = React.useState(resolveGlobalPalette);
   const [settingsOpen, setSettingsOpen] = React.useState(false);
+  const [badgePreferences,setBadgePreferences] = React.useState(readAudioBadgePreferences);
+  const badgePack = activeAudioBadgePack(badgePreferences);
+  const changeBadgePreferences = (next:AudioBadgePreferences) => { setBadgePreferences(next); saveAudioBadgePreferences(next); };
   const [downloadTrack,setDownloadTrack] = React.useState<{id:string;title:string}|null>(null);
   const [studioContained, setStudioContained] = React.useState(() =>
     storage.get<boolean>('tsugi-studio-contained-v1') === true
@@ -404,6 +408,8 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
   );
   const playerSettings = (
     <PlayerSettings onClose={closeSettings} importError={importError}
+              badgePreferences={badgePreferences} onBadgePreferences={changeBadgePreferences}
+              badgeLightSurface={isLightAudioBadgeSurface(palette.canvas)}
               stage={stageId} onStage={changeStage}
               importedName={importedTemplate?.name || (importedTemplate ? t`Imported Studio layout` : undefined)}
               audioProfile={p.audioProfile} onAudioProfile={p.onAudioProfile}
@@ -586,7 +592,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
                   </p>
                 )}
               </div>
-            ) : <JunctionPlayer key={stageId} p={p} palette={palette} lyricSession={lyricSession} matrixMode={matrixMode} readArtworkAccent={artworkAccentEnabled} layout={stageId === 'imported' ? 'default' : stageId} findOpen={offcut && findOpen} onCloseFind={closeFind} />}
+            ) : <JunctionPlayer key={stageId} p={p} palette={palette} badgePack={badgePack} lyricSession={lyricSession} matrixMode={matrixMode} readArtworkAccent={artworkAccentEnabled} layout={stageId === 'imported' ? 'default' : stageId} findOpen={offcut && findOpen} onCloseFind={closeFind} />}
           </div>
           {settingsOpen && playerSettings}
         </section>
