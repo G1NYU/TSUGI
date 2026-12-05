@@ -5,6 +5,7 @@ export type Link = { malId:number; mangaId:number; sourceId:string; identity:str
 type Collection = { raw:string|null; entries:MalEntry[]; links:Link[] };
 
 const KEY='tsugi-mal-manga-v1';
+export const MAL_LIBRARY_CHANGED='tsugi-mal-library-changed';
 export function sourceId(value:unknown):value is string{
   if(typeof value!=='string'||!(/^-?[1-9][0-9]{0,18}$/).test(value))return false;
   const n=BigInt(value);
@@ -39,6 +40,7 @@ export function persist(current:Collection,entries:MalEntry[],links:Link[]):Coll
   if(next.raw===null)throw Error('mal-store');
   localStorage.setItem(KEY,next.raw);
   if(localStorage.getItem(KEY)!==next.raw)throw Error('mal-store');
+  if(typeof window!=='undefined')window.dispatchEvent(new Event(MAL_LIBRARY_CHANGED));
   return next;
 }
 

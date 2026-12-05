@@ -4,7 +4,8 @@
 export type SeriesArtworkIdentity={title:string;author?:string|null;artist?:string|null};
 export type SeriesArtworkProvider='mangabaka'|'anilist'|'kitsu'|'jikan'|'open-library';
 export type SeriesArtwork={url:string;kind:'banner'|'cover';provider:SeriesArtworkProvider;page:string};
-type Candidate={id:string;anilistId?:string;kitsuId?:string;malId?:string;titles:string[];creators:string[];art:SeriesArtwork[]};
+type Candidate={id:string;anilistId?:string;kitsuId?:string;malId?:string;titles:string[];creators:string[];art:SeriesArtwork[];description?:string};
+export type ImportedMangaMetadata={cover?:string;description?:string;author?:string};
 const object=(value:unknown):Record<string,unknown>=>value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:{};
 const array=(value:unknown):unknown[]=>Array.isArray(value)?value:[];
 const strings=(value:unknown[]):string[]=>value.filter((v):v is string=>typeof v==='string'&&v.length<=300&&!!v.trim());
@@ -100,7 +101,7 @@ function candidates(value:unknown,provider:SeriesArtworkProvider):Candidate[]{
       const images=object(m.images),jpg=object(images.jpg),webp=object(images.webp);
       const page='https://myanimelist.net/manga/'+id;
       return [{id,titles:strings([m.title,m.title_english,m.title_japanese,...array(m.title_synonyms),...array(m.titles).map(row=>object(row).title)]),
-        creators:strings(array(m.authors).map(row=>object(row).name)),
+        creators:strings(array(m.authors).map(row=>object(row).name)),description:typeof m.synopsis==='string'?m.synopsis.slice(0,1600):undefined,
         art:art(provider,page,'cover',[jpg.large_image_url,webp.large_image_url,jpg.image_url,webp.image_url])}];
     });
   }
@@ -178,6 +179,20 @@ export async function lookupLibraryCover(identity:SeriesArtworkIdentity,signal:A
   if(match?.art.length)return match.art[0].url;
   if(signal.aborted)return;
   return (await request('jikan',identity,signal,match?.malId))?.art[0]?.url;
+}
+/** Resolve an imported public catalogue identity directly, not by guessing
+ * which similarly named work is first in search results. */
+export async function lookupImportedMangaMetadata(malId:number,title:string,signal:AbortSignal):Promise<ImportedMangaMetadata|undefined>{
+  if(!Number.isSafeInteger(malId)||malId<1||malId>2147483647||signal.aborted)return;
+  const identity={title};
+  const direct=await request('jikan',identity,signal,String(malId));
+  if(signal.aborted)return;
+  if(direct){const cover=direct.art.find(item=>item.kind==='cover')?.url;const author=direct.creators.join(', ').slice(0,200)||undefined;if(cover||direct.description||author)return {cover,description:direct.description,author};}
+  if(!title.trim()||title.length>200)return;
+  const match=await request('mangabaka',identity,signal);
+  if(signal.aborted||match?.malId!==String(malId))return;
+  const cover=match.art.find(item=>item.kind==='cover')?.url;
+  return cover?{cover,author:match.creators.join(', ').slice(0,200)||undefined}:undefined;
 }
 export function trustedLibraryCover(value:unknown){
   return image(value,'mangabaka')??image(value,'jikan');

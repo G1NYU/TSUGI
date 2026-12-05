@@ -9,7 +9,7 @@ type Props = {
   onImport(entries:MalEntry[]):Promise<void>;
   onReviewedImport?(review:MalReimportReview,replacementIds:number[]):Promise<void>;
   onSelect?(entry:MalEntry):void; renderArtwork?:(entry:MalEntry)=>React.ReactNode;
-  onRemove(id:number):Promise<void>; isAssigned?:(entry:MalEntry)=>boolean; formatScope?:'movie'; animeLayout?:'list'|'import';
+  onRemove(id:number):Promise<void>; isAssigned?:(entry:MalEntry)=>boolean; formatScope?:'movie'; animeLayout?:'list'|'import'; hideEntries?:boolean;
 };
 
 function statusLabel(kind:MalKind,status:MalStatus){
@@ -22,7 +22,7 @@ function statusLabel(kind:MalKind,status:MalStatus){
   }
 }
 
-export function MalCollectionPanel({kind,entries,busy,selectedId,run,onImport,onReviewedImport,onSelect,onRemove,isAssigned,formatScope,renderArtwork,animeLayout}:Props){
+export function MalCollectionPanel({kind,entries,busy,selectedId,run,onImport,onReviewedImport,onSelect,onRemove,isAssigned,formatScope,renderArtwork,animeLayout,hideEntries=false}:Props){
   const [preview,setPreview]=React.useState<MalEntry[]|null>(null);
   const [review,setReview]=React.useState<MalReimportReview|null>(null);
   const [replacements,setReplacements]=React.useState<Set<number>>(()=>new Set());
@@ -64,7 +64,7 @@ export function MalCollectionPanel({kind,entries,busy,selectedId,run,onImport,on
         setReview(reviewed);setPreview(next);
       }
     }catch{
-      if(id===request.current)setFileError(kind==='manga'?t({ id: "Choose a valid MyAnimeList manga export (.xml or .xml.gz, up to 8 MiB and 3,000 titles).", message: "Choose a valid MyAnimeList manga export (.xml or .xml.gz, up to 8 MiB and 3,000 titles)." }):
+      if(id===request.current)setFileError(kind==='manga'?t({ id: "Choose a valid MyAnimeList manga export (.xml or .xml.gz, up to 8 MiB and 10,000 titles; saved metadata up to 2 MiB).", message: "Choose a valid MyAnimeList manga export (.xml or .xml.gz, up to 8 MiB and 10,000 titles; saved metadata up to 2 MiB)." }):
         t({ id: "Choose a valid MyAnimeList anime export (.xml or .xml.gz, up to 8 MiB and 3,000 titles).", message: "Choose a valid MyAnimeList anime export (.xml or .xml.gz, up to 8 MiB and 3,000 titles)." }));
     }finally{
       if(id===request.current)setReading(false);
@@ -128,7 +128,7 @@ export function MalCollectionPanel({kind,entries,busy,selectedId,run,onImport,on
       </div>
     </section>}
     {notice&&<p role="status">{notice}</p>}
-    {animeLayout!=='import'&&!!entries.length&&<>
+    {!hideEntries&&animeLayout!=='import'&&!!entries.length&&<>
       {animeLayout==='list'&&<div className="tsugi-watch-text-tabs" role="group" aria-label={t({id:"Imported anime status",message:"Imported anime status"})}><button type="button" aria-pressed={!status} onClick={()=>{setStatus('');setPage(0);}}><Trans id="All">All</Trans> <small>{entries.length}</small></button>{(['active','completed','on-hold','dropped','planned'] as const).map(value=><button key={value} type="button" aria-pressed={status===value} onClick={()=>{setStatus(value);setPage(0);}}>{statusLabel(kind,value)} <small>{entries.filter(row=>row.status===value).length}</small></button>)}</div>}
       <div className="flex flex-wrap gap-2 items-center">
         <input className="tsugi-read-input min-w-0 grow" maxLength={200} value={filter} aria-label={t({ id: "Filter imported titles", message: "Filter imported titles" })} placeholder={t({ id: "Filter imported titles", message: "Filter imported titles" })} onChange={event=>{setFilter(event.target.value);setPage(0);}}/>
@@ -156,6 +156,6 @@ export function MalCollectionPanel({kind,entries,busy,selectedId,run,onImport,on
         <span>{current+1} / {pages}</span><button type="button" className="tsugi-read-action" disabled={locked||current+1>=pages} onClick={()=>setPage(current+1)}><Trans id="Next">Next</Trans></button>
       </div>}
     </>}
-    {animeLayout!=='import'&&!entries.length&&!preview&&!reading&&<p className="text-sm text-[--tsugi-muted]"><Trans id="No imported titles yet.">No imported titles yet.</Trans></p>}
+    {!hideEntries&&animeLayout!=='import'&&!entries.length&&!preview&&!reading&&<p className="text-sm text-[--tsugi-muted]"><Trans id="No imported titles yet.">No imported titles yet.</Trans></p>}
   </section>;
 }

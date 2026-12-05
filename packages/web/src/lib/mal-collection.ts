@@ -7,6 +7,8 @@ export type MalEntry = {
   score: number; format: string; volumesRead: number; volumesTotal: number;
 };
 export const MAX_MAL_ENTRIES = 3000;
+export const MAX_MAL_MANGA_ENTRIES = 10000;
+const maxEntries=(kind:MalKind)=>kind==='manga'?MAX_MAL_MANGA_ENTRIES:MAX_MAL_ENTRIES;
 export const MAX_MAL_STORE_BYTES = 2 * 1024 * 1024;
 const MAX_XML_BYTES = 8 * 1024 * 1024;
 const statuses = new Set<MalStatus>(['active','completed','on-hold','dropped','planned']);
@@ -33,7 +35,7 @@ function validEntry(value: unknown, kind: MalKind): value is MalEntry {
     (kind === 'manga' || (value.volumesRead === 0 && value.volumesTotal === 0));
 }
 export function validateMalEntries(value: unknown, kind: MalKind): MalEntry[] {
-  if (!Array.isArray(value) || value.length > MAX_MAL_ENTRIES) return invalid();
+  if (!Array.isArray(value) || value.length > maxEntries(kind)) return invalid();
   const ids = new Set<number>(), result: MalEntry[] = [];
   for (const row of value) {
     if (!validEntry(row,kind) || ids.has(row.malId)) return invalid();
@@ -78,7 +80,7 @@ export function parseMalXml(xml: string, kind: MalKind): MalEntry[] {
   const children = Array.from(root.children);
   if (children.some(child => child.namespaceURI || !['myinfo',kind].includes(child.tagName))) return invalid();
   const rows = children.filter(child => child.tagName === kind);
-  if (!rows.length || rows.length > MAX_MAL_ENTRIES) return invalid();
+  if (!rows.length || rows.length > maxEntries(kind)) return invalid();
   const entries = new Map<number,MalEntry>();
   const manga = kind === 'manga';
   for (const row of rows) {

@@ -3,7 +3,8 @@ import { chapterGroups, neighboringChapter, readerWindow, cleanSynopsis, nextPag
 import { normalizeReaderPreferences, READER_DEFAULTS } from '../src/app/read/reader-preferences';
 import { readFileSync } from 'node:fs';
 import { mangaBakaTransferRows, exportMalMangaXml } from '../src/app/read/reader-transfer-format';
-import type { MalEntry } from '../src/lib/mal-collection';
+import { validateMalEntries, type MalEntry } from '../src/lib/mal-collection';
+import { malLibraryTitles, projectReaderLibrary, filterReaderLibrary, libraryWindow } from '../src/app/read/library-items';
 const chapter = (id: number, number: number, scanlator: string): ReadingChapter => ({ id, name: 'Chapter ' + number, chapterNumber: number, scanlator, isRead: false, lastPageRead: 0, pageCount: 10 });
 describe('reader navigation', () => {
   it('groups versions without losing identifiers, sorts numeric chapters, prefers the same translator', () => {
@@ -165,5 +166,32 @@ describe('Reader list interoperability',()=>{
     expect(xml).not.toContain('<!DOCTYPE');
     expect(()=>exportMalMangaXml([])).toThrow();
     expect(()=>exportMalMangaXml([{...entry,malId:0}])).toThrow();
+  });
+});
+
+describe('source-independent library projection', () => {
+  const snapshot=(malId:number,title:string):MalEntry=>({malId,title,status:'active',progress:12,total:30,score:8,format:'Manga',volumesRead:2,volumesTotal:4});
+  const native={id:3,title:'Same title',inLibrary:true,sourceId:'67890',readerIdentity:'a'.repeat(64)};
+  it('keeps imports in the main and in-progress library without a source or native ID',()=>{
+    const items=projectReaderLibrary([native],malLibraryTitles([snapshot(501,'Same title')],[]));
+    expect(items).toHaveLength(2);
+    expect(filterReaderLibrary(items,'reading','',0,'title')).toHaveLength(1);
+    expect(filterReaderLibrary(items,'mal','',0,'title')[0].imported?.progress).toBe(12);
+  });
+  it('merges only the exact persisted binding, preserving metadata and native history',()=>{
+    const link={malId:501,mangaId:3,sourceId:'67890',identity:native.readerIdentity};
+    const items=projectReaderLibrary([native],malLibraryTitles([snapshot(501,'Catalogue title')],[link]));
+    expect(items).toEqual([{kind:'native',key:'native:3',title:'Catalogue title',manga:native,imported:expect.objectContaining({progress:12,binding:link})}]);
+    expect(projectReaderLibrary([{...native,readerIdentity:'b'.repeat(64)}],malLibraryTitles([snapshot(501,'Catalogue title')],[link]))).toHaveLength(2);
+    expect(projectReaderLibrary([],malLibraryTitles([snapshot(501,'Catalogue title')],[link]))[0].kind).toBe('imported');
+  });
+  it('supports ten thousand manga records with bounded rendering and whole-library filtering',()=>{
+    const entries=validateMalEntries(Array.from({length:10000},(_,i)=>snapshot(i+1,'Title '+String(i).padStart(5,'0'))),'manga');
+    const items=projectReaderLibrary([],malLibraryTitles(entries,[]));
+    expect(items).toHaveLength(10000);
+    expect(libraryWindow(items,0,true).rows).toHaveLength(60);
+    expect(libraryWindow(items,166,true).rows).toHaveLength(40);
+    expect(filterReaderLibrary(items,'all','Title 09999',0,'title')).toHaveLength(1);
+    expect(()=>validateMalEntries([...entries,snapshot(10001,'Too many')],'manga')).toThrow();
   });
 });

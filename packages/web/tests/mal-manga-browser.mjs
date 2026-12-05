@@ -6,9 +6,14 @@ import { join } from 'node:path';
 export async function verifyMalMangaBrowser({browser,origin,installDesktopFixture,screenshotDir}){
   const page=await browser.newPage({viewport:{width:1440,height:900},locale:'en-GB',reducedMotion:'reduce'});
   try{
-    await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+    await page.route('**/*',route=>{
+      const url=new URL(route.request().url());
+      if(url.hostname==='api.jikan.moe'&&url.pathname==='/v4/manga/501')return route.fulfill({json:{data:{mal_id:501,type:'Manga',title:'Imported manga & fixture',explicit_genres:[],images:{jpg:{large_image_url:'https://cdn.myanimelist.net/images/manga/1/501.jpg'}},authors:[{name:'Fixture author'}],synopsis:'Fixture synopsis'}},headers:{'access-control-allow-origin':'*'}});
+      if(url.hostname==='cdn.myanimelist.net'&&url.pathname==='/images/manga/1/501.jpg')return route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64')});
+      return route.request().url().startsWith(origin+'/')?route.continue():route.abort();
+    });
     await page.addInitScript({content:'('+installDesktopFixture.toString()+')();'+
-      'localStorage.setItem("tsugi-onboarding-complete-v1","true");localStorage.setItem("tsugi-startup-area-v1",JSON.stringify("read"));localStorage.setItem("tsugi.landscape.local-only","true");window.__readerFixture.installed=true;window.__readerFixture.transferEnabled=true;'});
+      'localStorage.setItem("tsugi-onboarding-complete-v1","true");localStorage.setItem("tsugi-startup-area-v1",JSON.stringify("read"));localStorage.setItem("tsugi.landscape.local-only","true");window.__readerFixture.installed=true;window.__readerFixture.transferEnabled=true;if(JSON.parse(localStorage.getItem("tsugi-mal-manga-v1")||"null")?.links?.some(row=>row.mangaId===3))window.aiostreamsApp.send({type:"read-request",request:"restore-fixture",action:{kind:"set-library",id:3,inLibrary:true}});'});
     const errors=[];page.on('pageerror',error=>errors.push(error.message));
     await page.goto(origin,{waitUntil:'domcontentloaded'});
     const reader=page.locator('[data-page="read"]');
@@ -18,7 +23,8 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
     const panel=shelf.locator('[data-ui="mal-collection"]');
     const file=panel.getByLabel('Choose MyAnimeList export',{exact:true});
     const preview=panel.locator('[data-ui="mal-import-preview"]');
-    const row=panel.locator('button[data-mal-id="501"]');
+    const grid=reader.locator('[data-ui="unified-manga-library"]');
+    const row=grid.locator('button[data-imported-mal-id="501"]');
     const bad=async xml=>{
       await file.setInputFiles({name:'mangalist.xml',mimeType:'application/xml',buffer:Buffer.from(xml)});
       await panel.getByRole('alert').waitFor();
@@ -37,6 +43,15 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
     const before=(await requests()).filter(a=>a.kind==='set-library'||a.kind.startsWith('tracker-')).length;
     await preview.getByRole('button',{name:'Import reviewed list',exact:true}).click();
     await row.waitFor();
+    assert.equal(await panel.locator('[data-mal-id]').count(),0);
+    await reader.getByRole('button',{name:'All manga',exact:true}).click();
+    await row.waitFor();
+    await row.scrollIntoViewIfNeeded();
+    await row.locator('img[data-cover-origin="metadata"]').waitFor({timeout:15000});
+    await reader.getByRole('button',{name:'In progress',exact:true}).click();
+    await row.waitFor();
+    assert.equal((await requests()).filter(a=>a.kind==='catalogue').length,0);
+    await enter.click();
     assert.match(await row.innerText(),/12\s*\/\s*30 chapters/);
     assert.match(await row.innerText(),/2\s*\/\s*4 volumes/);
     assert.equal((await requests()).filter(a=>a.kind==='set-library'||a.kind.startsWith('tracker-')).length,before);
@@ -51,9 +66,8 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
     if(screenshotDir){await mkdir(screenshotDir,{recursive:true});await page.screenshot({path:join(screenshotDir,'reader-mal-collection.png'),animations:'disabled'});}
     await row.click();
     const source=shelf.locator('[data-ui="mal-manga-source"]');
-    await source.getByRole('combobox',{name:'Reading source',exact:true}).selectOption('67890');
-    await source.getByRole('button',{name:'Search source',exact:true}).click();
-    await source.getByRole('button',{name:/Tsugi Original Fixture/}).click();
+    await source.getByRole('button',{name:'Find available sources',exact:true}).click();
+    await source.locator('[data-source-id="67890"]').getByRole('button',{name:/Tsugi Original Fixture/}).click();
     const match=source.locator('[data-ui="mal-manga-match"]');
     await match.getByRole('heading',{name:'Review source match',exact:true}).waitFor();
     assert.equal((await requests()).filter(a=>a.kind==='set-library'||a.kind.startsWith('tracker-')).length,before);
@@ -65,7 +79,7 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
     assert.deepEqual((await stored()).links,[{malId:501,mangaId:3,sourceId:'67890',identity:'3'.padStart(64,'0')}]);
     await reader.getByRole('button',{name:'Back',exact:true}).click();
     await row.click();
-    await source.getByRole('button',{name:'Open saved source',exact:true}).click();
+    assert.equal(await source.count(),0);
     await reader.getByRole('heading',{name:'Tsugi Original Fixture',exact:true}).waitFor();
     await page.reload({waitUntil:'domcontentloaded'});await enter.click();
     await row.waitFor();assert.match(await row.innerText(),/Source selected/);
@@ -82,7 +96,7 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
     await choice.waitFor();assert.equal(await choice.isChecked(),false);
     assert.match(await conflict.innerText(),/12 \/ 30 chapters/);assert.match(await conflict.innerText(),/30 \/ 30 chapters/);
     await preview.getByRole('button',{name:'Import reviewed list',exact:true}).click();
-    await panel.locator('[data-mal-id="502"]').waitFor();
+    await grid.locator('[data-imported-mal-id="502"]').waitFor();
     assert.equal((await stored()).entries.find(r=>r.malId===501).progress,12);
     assert.deepEqual((await stored()).links,retained);
     await replaceFile();await choice.waitFor();
@@ -100,6 +114,14 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
     await page.reload({waitUntil:'domcontentloaded'});await enter.click();await row.waitFor();
     assert.match(await row.innerText(),/30\s*\/\s*30 chapters/);
     assert.match(await row.innerText(),/Source selected/);
+    await reader.getByRole('button',{name:'All manga',exact:true}).click();
+    assert.equal(await row.count(),1);
+    await row.click();
+    await reader.getByRole('heading',{name:'Tsugi Original Fixture',exact:true}).waitFor();
+    await reader.getByRole('button',{name:'Remove from library',exact:true}).click();
+    await reader.getByRole('button',{name:'Back',exact:true}).click();
+    await row.waitFor({state:'detached'});
+    assert.equal((await stored()).entries.some(entry=>entry.malId===501),false);
     assert.deepEqual(errors,[]);
     console.log('PASS: MAL manga XML/gzip validation, review, deduplication, source-independent import, explicit native source assignment, reviewed snapshot replacement and restored collection.');
   }finally{await page.close();}
