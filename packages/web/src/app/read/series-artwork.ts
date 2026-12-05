@@ -145,10 +145,12 @@ async function request(provider:SeriesArtworkProvider,identity:SeriesArtworkIden
       const variables=confirmedId?{id:Number(confirmedId)}:{search:identity.title.trim()};
       init={...init,method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({query,variables})};
     }else if(provider==='kitsu'){
-      url=new URL('https://kitsu.io/api/edge/manga');url.searchParams.set('filter[text]',identity.title.trim());url.searchParams.set('page[limit]','20');
+      url=new URL('https://kitsu.io/api/edge/manga'+(confirmedId?'/'+confirmedId:''));
+      if(!confirmedId){url.searchParams.set('filter[text]',identity.title.trim());url.searchParams.set('page[limit]','20');}
       init.headers={Accept:'application/vnd.api+json'};
     }else if(provider==='jikan'){
-      url=new URL('https://api.jikan.moe/v4/manga');url.searchParams.set('q',identity.title.trim());url.searchParams.set('limit','25');url.searchParams.set('sfw','true');
+      url=new URL('https://api.jikan.moe/v4/manga'+(confirmedId?'/'+confirmedId:''));
+      if(!confirmedId){url.searchParams.set('q',identity.title.trim());url.searchParams.set('limit','25');url.searchParams.set('sfw','true');}
     }else{
       url=new URL('https://openlibrary.org/search.json');url.searchParams.set('title',identity.title.trim());url.searchParams.set('fields','key,title,author_name,cover_i');url.searchParams.set('limit','20');
     }
@@ -162,7 +164,12 @@ async function request(provider:SeriesArtworkProvider,identity:SeriesArtworkIden
     const payload=JSON.parse(raw);
     // Unseen pages can contain another work with the same translated name.
     if(provider==='mangabaka'&&object(object(payload).pagination).next)return;
-    const items=candidates(payload,provider);
+    // Exact Kitsu/Jikan endpoints return a single resource, not a search array.
+    // Jikan's ID endpoint has no sfw filter; require an explicit empty mature-genre list.
+    const direct=confirmedId&&(provider==='kitsu'||provider==='jikan');
+    const row=object(object(payload).data);
+    if(direct&&provider==='jikan'&&(!Array.isArray(row.explicit_genres)||row.explicit_genres.length))return;
+    const items=candidates(direct?{data:[row]}:payload,provider);
     return confirmedId?items.find(item=>item.id===confirmedId):identityMatch(items,identity,provider==='open-library');
   }catch{return;}
 }

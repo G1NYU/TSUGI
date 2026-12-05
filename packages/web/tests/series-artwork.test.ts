@@ -102,3 +102,74 @@ it('uses MangaBaka manhwa 1451 for SSS-Class Suicide Hunter when novel 85315 com
     ]);
   }
 });
+
+describe('confirmed provider IDs with different title variants',()=>{
+  const title={title:'SSS Class Suicide Hunter'};
+  const linked={id:1451,type:'manhwa',state:'active',content_rating:'safe',title:'SSS-Class Revival Hunter',
+    secondary_titles:{en:[{title:'SSS-Class Suicide Hunter'}]},source:{kitsu:{id:58485},my_anime_list:{id:146909}}};
+  const wide='https://media.kitsu.io/manga/cover_images/58485/original.jpg';
+  const poster='https://cdn.myanimelist.net/images/manga/1/146909.jpg';
+  const kitsu={id:'58485',type:'manga',attributes:{adult:false,ageRating:'PG',subtype:'manhwa',
+    canonicalTitle:'SSS-geup Jugeoya Saneun Hunter',coverImage:{original:wide}}};
+  const mal={mal_id:146909,type:'Manhwa',title:'SSS-geup Jugeoya Saneun Hunter',explicit_genres:[],
+    images:{jpg:{large_image_url:poster}}};
+  it.each([
+    ['exact',kitsu,true],['wrong ID',{...kitsu,id:'123'},false],
+    ['novel',{...kitsu,attributes:{...kitsu.attributes,subtype:'novel'}},false],
+    ['adult',{...kitsu,attributes:{...kitsu.attributes,adult:true}},false],
+    ['foreign image',{...kitsu,attributes:{...kitsu.attributes,coverImage:{original:'https://example.com/image.jpg'}}},false]
+  ] as const)('retrieves Kitsu directly and handles %s',async(_name,row,accepted)=>{
+    vi.resetModules();
+    const {lookupSeriesArtwork:lookup}=await import('../src/app/read/series-artwork');
+    const requests:string[]=[];
+    vi.stubGlobal('fetch',async(input:URL)=>{
+      requests.push(input.href);
+      if(input.hostname==='api.mangabaka.org')return Response.json({data:[linked]});
+      if(input.hostname==='graphql.anilist.co')return Response.json(response());
+      if(input.hostname==='kitsu.io'&&input.pathname==='/api/edge/manga/58485')return Response.json({data:row});
+      return Response.json({data:[]});
+    });
+    try{
+      const result=await lookup(title,new AbortController().signal);
+      expect(requests).toContain('https://kitsu.io/api/edge/manga/58485');
+      expect(result).toEqual(accepted?[{kind:'banner',provider:'kitsu',page:'https://kitsu.app/manga/58485',url:wide}]:[]);
+    }finally{vi.unstubAllGlobals();}
+  });
+  it.each([
+    ['exact',mal,true],['wrong ID',{...mal,mal_id:1},false],
+    ['novel',{...mal,type:'Novel'},false],['explicit',{...mal,explicit_genres:[{mal_id:12}]},false],
+    ['unknown rating',{...mal,explicit_genres:undefined},false],
+    ['foreign image',{...mal,images:{jpg:{large_image_url:'https://example.com/image.jpg'}}},false]
+  ] as const)('retrieves MAL directly and handles %s',async(_name,row,accepted)=>{
+    vi.resetModules();
+    const {lookupLibraryCover}=await import('../src/app/read/series-artwork');
+    const requests:string[]=[];
+    vi.stubGlobal('fetch',async(input:URL)=>{
+      requests.push(input.href);
+      if(input.hostname==='api.mangabaka.org')return Response.json({data:[linked]});
+      if(input.hostname==='api.jikan.moe'&&input.pathname==='/v4/manga/146909')return Response.json({data:row});
+      return Response.json({data:[]});
+    });
+    try{
+      const result=await lookupLibraryCover(title,new AbortController().signal);
+      expect(requests).toContain('https://api.jikan.moe/v4/manga/146909');
+      expect(result).toBe(accepted?poster:undefined);
+    }finally{vi.unstubAllGlobals();}
+  });
+  it('retains the safe title-search fallback when no confirmed MAL ID exists',async()=>{
+    vi.resetModules();
+    const {lookupLibraryCover}=await import('../src/app/read/series-artwork');
+    const requests:URL[]=[];
+    vi.stubGlobal('fetch',async(input:URL)=>{
+      requests.push(input);
+      if(input.hostname==='api.mangabaka.org')return Response.json({data:[]});
+      return Response.json({data:[{...mal,title:'SSS-Class Suicide Hunter'}]});
+    });
+    try{
+      expect(await lookupLibraryCover(title,new AbortController().signal)).toBe(poster);
+      expect(requests[1]?.pathname).toBe('/v4/manga');
+      expect(requests[1]?.searchParams.get('sfw')).toBe('true');
+      expect(requests[1]?.searchParams.get('q')).toBe(title.title);
+    }finally{vi.unstubAllGlobals();}
+  });
+});
