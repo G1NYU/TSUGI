@@ -106,10 +106,19 @@ jobs:
             $blob = (git rev-parse "HEAD:$path")
             if ($LASTEXITCODE -ne 0 -or $blob -cne $reviewedBranding[$path]) { throw "Reviewed branding input changed: $path" }
           }
+          # This exact reviewed Reader backup validator is compiled from HEAD
+          # and exercised by the native core regression suite below.
+          $reviewedNative = @{
+            'packages/desktop/core/src/backup_store.rs' = 'aea5bee479c2d2cebd01c31950276772816befed'
+          }
+          foreach ($path in $reviewedNative.Keys) {
+            $blob = (git rev-parse "HEAD:$path")
+            if ($LASTEXITCODE -ne 0 -or $blob -cne $reviewedNative[$path]) { throw "Reviewed native input changed: $path" }
+          }
           $paths = @(git diff --name-only --no-renames $base HEAD)
           if ($LASTEXITCODE -ne 0) { throw 'Unable to compare exact source revisions.' }
           foreach ($path in $paths) {
-            if (-not $historicalRelease.ContainsKey($path) -and -not $reviewedBranding.ContainsKey($path) -and -not ($allowed | Where-Object { $path -cmatch $_ })) { throw "Pinned base invalidated by changed input: $path" }
+            if (-not $historicalRelease.ContainsKey($path) -and -not $reviewedBranding.ContainsKey($path) -and -not $reviewedNative.ContainsKey($path) -and -not ($allowed | Where-Object { $path -cmatch $_ })) { throw "Pinned base invalidated by changed input: $path" }
           }
           # Only feature declarations were added to core Cargo.toml. The
           # actual dependency declarations must be byte-identical.
