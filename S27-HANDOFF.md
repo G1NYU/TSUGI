@@ -1,5 +1,9 @@
 # S27 focused playback checkpoint — 2026-12-03
 
+**Current TSUGI checkpoint (2026-12-06).** Stable [v0.1.13](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.13) is published at `ce9f2b4` with verified Windows setup and checksum. Music seam fix `f150c46` passed [Windows evaluation](https://github.com/G1NYU/TSUGI/actions/runs/47618394043) and [integrated browser evaluation](https://github.com/G1NYU/TSUGI/actions/runs/47618393954); it is not included in v0.1.13. Discord release-announcement infrastructure `2e54537` passed ten isolated and CI tests ([run 47621454858](https://github.com/G1NYU/TSUGI/actions/runs/47621454858)); actual channel delivery and personal app webhooks are not yet enabled. Active development: `research/app-wide-polish`. See [PROGRESS.md](PROGRESS.md), [ROADMAP.md](ROADMAP.md) and [Discord webhook documentation](docs/discord-webhooks.md). Historical entries below are retained; they are not the current release status.
+
+The Music rail repair changes geometry only; it is not a claim that the cold-start/provider availability problem has been resolved. Preserve the existing playback performance baseline and independent S27 acceptance requirements. The maintainer has now started the separate Discord roadmap.
+
 ## Priority override — maintainer, 2026-12-03
 
 Only pursue faster manual YouTube selection-to-audible-content startup (S27.7b and its real playback acceptance in S27.7f). Park the unpushed AutoMix prefetch patch and all other features. Do not equate prepared playback, decoder speed, fixture timing or post-ad responsiveness with a cold-start improvement. Preserve the existing working path until a demonstrably faster compatible route is ready.

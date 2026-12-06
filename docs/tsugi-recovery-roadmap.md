@@ -1,5 +1,7 @@
 # TSUGI Watch recovery — mandatory P0–P5
 
+**Current status (2026-12-06).** [Stable v0.1.13](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.13) is published at `ce9f2b4`; the later Music fix `f150c46` passed both full evaluation workflows but is not published. Active application branch `research/app-wide-polish`. See [progress](../PROGRESS.md) and [roadmap](../ROADMAP.md) for current checkpoints. Historical recovery and acceptance criteria below remain useful; old blocked release statuses are superseded, not proof that every physical visual or live-provider check has passed. [Discord webhooks](discord-webhooks.md) are a separate roadmap; no change to Watch recovery or release gates.
+
 ## 2026-11-28 — Artwork integration and history UI lint repair
 
 - Prior cumulative CI [46131295365](https://github.com/G1NYU/TSUGI/actions/runs/46131295365): Windows native compile/test passed (256 passed, zero failed, 18 ignored); web typecheck passed, but Lingui lint rejected two object-property expressions in history import messages. Bind the count to a local variable in both views, preserving the same wording and behavior.

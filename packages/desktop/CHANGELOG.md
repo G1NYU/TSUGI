@@ -1,5 +1,13 @@
 # Changelog
 
+## TSUGI fork — current distribution
+
+- Stable [TSUGI v0.1.13](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.13) published 2026-12-06 with verified Windows setup and checksum. Source `ce9f2b4`.
+- Unreleased Music rail alignment `f150c46` passed integrated browser and Windows evaluation. Discord announcement infrastructure is repository-side only, not a desktop feature.
+- See the [TSUGI changelog](../../CHANGELOG.md), [release notes](../../docs/releases/v0.1.13.md) and [progress](../../PROGRESS.md). Upstream desktop version history follows.
+
+---
+
 ## [0.28.0](https://github.com/Viren070/AIOStreams/compare/desktop-v0.27.0...desktop-v0.28.0) (2026-11-21)
 
 

@@ -9,7 +9,7 @@ Open **App settings → Report bugs** from the media index or your media workspa
 - Describe the affected section and the smallest reproducible sequence, the actual result and the expected result.
 - Include your Windows version and architecture and the Tsugi build or release.
 - Under **App settings → Diagnostics**, select **Create support summary**. Review its contents, then select **Copy support summary** and paste it into the issue. This allowlisted summary contains build and engine versions and capability flags; creating or copying it does not upload anything.
-- Screenshots and short, reviewed error messages can help. Do not post credentials, session tokens, personal API keys, private account information, configured addon URLs, private stream links, unredacted logs, backups or profile databases.
+- Screenshots and short, reviewed error messages can help. Do not post credentials, session tokens, personal API keys, private account information, configured addon URLs, private stream links, unredacted logs, backups, profile databases or complete Discord webhook URLs. If a webhook URL has been shared, rotate/delete it and configure the replacement only in the intended secret store. See [Discord webhook setup](discord-webhooks.md).
 
 GitHub issues are public. For security-sensitive findings, use GitHub private vulnerability reporting if it is available, or request a private reporting channel without disclosing sensitive details.
 

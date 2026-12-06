@@ -1,5 +1,19 @@
 # Changelog
 
+## TSUGI — Unreleased (2026-12-06)
+
+- Fixed the Music-only gap/overlap between the rail and bottom player: measured live height follows playback status, wrapping, dock/minimise and viewport changes. Both Windows and integrated browser evaluations passed on `f150c46`; not yet published in a stable installer.
+- Added the official Discord release-announcement sender, test suite and reusable GitHub Actions workflow (`2e54537`). Ten local and CI tests passed. Secret configuration and live message confirmation are pending. This is repository-side infrastructure, not an in-app webhook feature.
+
+## TSUGI v0.1.13 — 2026-12-06
+
+- Unified context menus across Watch, Reader, Music and Stories; Reader-only first launch aligned with the illustrated TMDB setup.
+- Updates shortcuts across Home and media workspaces, existing startup release notification retained; no automatic installation.
+- Music visualizer palette choices and focused shared-control, icon, responsive and accessibility refinements.
+- Verified Windows x64 setup and checksum published: [release notes](docs/releases/v0.1.13.md), [public release](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.13), [publication run](https://github.com/G1NYU/TSUGI/actions/runs/47616918018). Source tag `ce9f2b4`.
+
+---
+
 ## [2.38.1](https://github.com/Viren070/AIOStreams/compare/v2.38.0...v2.38.1) (2026-11-14)
 
 

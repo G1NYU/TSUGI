@@ -1,5 +1,9 @@
 # TSUGI desktop repository instructions
 
+**Current TSUGI checkpoint (2026-12-06).** Stable [v0.1.13](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.13) is published at `ce9f2b4` with verified Windows setup and checksum. Music seam fix `f150c46` passed [Windows evaluation](https://github.com/G1NYU/TSUGI/actions/runs/47618394043) and [integrated browser evaluation](https://github.com/G1NYU/TSUGI/actions/runs/47618393954); it is not included in v0.1.13. Discord release-announcement infrastructure `2e54537` passed ten isolated and CI tests ([run 47621454858](https://github.com/G1NYU/TSUGI/actions/runs/47621454858)); actual channel delivery and personal app webhooks are not yet enabled. Active development: `research/app-wide-polish`. See [PROGRESS.md](PROGRESS.md), [ROADMAP.md](ROADMAP.md) and [Discord webhook documentation](docs/discord-webhooks.md). Historical entries below are retained; they are not the current release status.
+
+Keep the official channel webhook in the GitHub Actions secret `TSUGI_DISCORD_RELEASE_WEBHOOK` only; rotate any URL shared outside its intended secret store. Never put webhook URLs or tokens into source, Markdown, screenshots, support summaries, backups or installed defaults. Personal media sharing is a separate, opt-in per-profile integration; the official endpoint must never enter the application. Do not bypass the release, native, browser or visual-acceptance gates; do not change a published tag or assets.
+
 **U8 pre-release directive (2026-12-01).** Original TSUGI music transport glyphs and unboxed play/pause, never a circular play/pause background. Follow U8.1–U8.8 in the roadmap. The user authorizes targeted glyph and motion refinement only; the approved Music HTML composition, album projection, artwork blur, layout geometry and playback semantics stay binding. Respect reduced motion, accessibility and existing native/CI gates. No stable publication until U8 and physical acceptance.
 
 

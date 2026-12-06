@@ -1,5 +1,7 @@
 # AIOStreams Desktop
 
+**TSUGI fork note (2026-12-06).** The following upstream architecture/platform/update-feed details are retained for developers. The current TSUGI Windows x64 distribution is [v0.1.13](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.13), verified setup EXE plus checksum, source `ce9f2b4`. The active branch is `research/app-wide-polish`; use the [TSUGI Windows development guide](../../docs/windows-development.md) and [project README](../../README.md) for the actual current install and evaluation path. TSUGI's release-check UI links to official stable releases; it does not automatically apply an installer. [Discord announcements](../../docs/discord-webhooks.md) are separate maintainer-side infrastructure, never part of the desktop binary.
+
 The AIOStreams app (`packages/web`) in a native window, playing through mpv. It
 runs on Windows, Linux and macOS, with downloads for each, and is in alpha. This file
 covers building it and how it works; using it is in the docs'

@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://github.com/G1NYU/TSUGI/releases"><strong>Download Windows x64</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/G1NYU/TSUGI/tree/feature/tsugi-read-runtime">Source</a> &nbsp;·&nbsp;
+  <a href="https://github.com/G1NYU/TSUGI/tree/research/app-wide-polish">Source</a> &nbsp;·&nbsp;
   <a href="https://github.com/G1NYU/TSUGI/issues">Issues</a> &nbsp;·&nbsp;
   <a href="LICENSE">AGPL-3.0</a>
 </p>
@@ -127,15 +127,20 @@ Import completed books into Read or open downloaded audio in Music. Files remain
 
 ## Get Tsugi
 
-**Windows x64:** visit [GitHub Releases](https://github.com/G1NYU/TSUGI/releases) and choose the latest published version. Each release includes a portable ZIP, a SHA-256 checksum, validation links and matching source references.
+**Windows x64:** [Download the stable v0.1.13 installer](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.13) or check [all GitHub releases](https://github.com/G1NYU/TSUGI/releases). Each current installer release includes the matching application source, verification links and SHA-256 checksum.
 
-1. Download `Tsugi-windows-x64.zip` from the release assets.
-2. Extract the entire ZIP into a writable folder, including its `.portable` marker.
-3. Run `current/Tsugi.exe`, keeping companion files alongside it.
-4. Choose a palette and accent, then enter your AIOStreams/Jellyfin server address. The other spaces can be configured independently.
+1. Download `Tsugi-windows-x64-setup.exe` and `SHA256SUMS.txt` from the official release.
+2. Compare the installer's SHA-256 (PowerShell: `Get-FileHash .\Tsugi-windows-x64-setup.exe -Algorithm SHA256`) against the checksum file before running it.
+3. Run setup and choose the desired installation scope. Back up your existing library and application data before updating. Windows may warn about an unsigned executable.
+4. Choose a palette and the media space you want to configure. Manga & Books can be used without a TMDB key or streaming account.
 
-This is a portable application, not an installer. Windows may warn about the unsigned executable. Back up portable application data before replacing files. [Development builds](https://github.com/G1NYU/TSUGI/actions/workflows/tsugi-unified-windows.yml) are available separately; their artifacts expire.
+App settings → Updates and the available hub shortcuts link to verified newer stable releases. TSUGI does not automatically install those updates. [Development evaluation ZIPs](https://github.com/G1NYU/TSUGI/actions/workflows/tsugi-polish-windows-evaluation.yml) are separate, expiring test artifacts; do not extract over a working installation.
 
+Current public release: **v0.1.13**. The next Music rail/player boundary fix (`f150c46`) passed both evaluation workflows and is not included in v0.1.13. See [progress](PROGRESS.md) and [release notes](docs/releases/v0.1.13.md).
+
+## Discord integration
+
+Existing [Rich Presence](docs/discord-rich-presence.md) uses local Discord IPC and can be disabled or put in Private mode. [Official release announcements and personal webhook roadmap](docs/discord-webhooks.md) are separate: the maintainer-only sender is implemented and CI-tested, but live delivery awaits secret configuration. Personal sharing, channel management and weekly recaps are not yet in the installed app. No user activity is routed to an official channel.
 
 ## Architecture / development
 
@@ -149,10 +154,10 @@ This is a portable application, not an installer. Windows may warn about the uns
 | Vault | Rust queue, Aria2 Next, yt-dlp, TorBox WebDL |
 | Validation | Vitest, Playwright, Cargo, GitHub Actions |
 
-The unified app lives on [`feature/tsugi-read-runtime`](https://github.com/G1NYU/TSUGI/tree/feature/tsugi-read-runtime); main remains the upstream baseline with public documentation.
+The active TSUGI application-development branch is [`research/app-wide-polish`](https://github.com/G1NYU/TSUGI/tree/research/app-wide-polish). Published tags identify exact application revisions; `main` remains a separate upstream baseline.
 
 ```sh
-git clone --branch feature/tsugi-read-runtime https://github.com/G1NYU/TSUGI.git
+git clone --branch research/app-wide-polish https://github.com/G1NYU/TSUGI.git
 cd TSUGI
 corepack enable
 pnpm install --frozen-lockfile
@@ -162,7 +167,7 @@ pnpm -F @aiostreams/web lint
 pnpm -F @aiostreams/web prepare:ebooks
 ```
 
-Node.js 24+, pnpm 11+ and Rust are required (pnpm is pinned to 11.0.8). See the [Windows development and acceptance guide](docs/windows-development.md) and the [Windows packaging workflow](https://github.com/G1NYU/TSUGI/blob/feature/tsugi-read-runtime/.github/workflows/tsugi-unified-windows.yml), [reading runtime notes](https://github.com/G1NYU/TSUGI/blob/feature/tsugi-read-runtime/docs/tsugi-read-runtime.md), [roadmap](https://github.com/G1NYU/TSUGI/blob/feature/tsugi-read-runtime/ROADMAP.md) and [development history](https://github.com/G1NYU/TSUGI/blob/feature/tsugi-read-runtime/PROGRESS.md). Latest web, native and packaging checks passed. Live source compatibility, tracker authorization, provider transfers and physical performance remain acceptance items. Refract and MangaBaka are not shipped.
+Node.js 24+, pnpm 11+ and Rust are required (pnpm is pinned to 11.0.8). See the [Windows development and acceptance guide](docs/windows-development.md) and the [Windows packaging workflow](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/.github/workflows/tsugi-polish-windows-evaluation.yml), [reading runtime notes](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/docs/tsugi-read-runtime.md), [roadmap](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/ROADMAP.md) and [development history](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/PROGRESS.md). The latest application candidate passed web, native, browser and evaluation-package checks. Live source compatibility, tracker authorization, provider transfers, physical performance and visual acceptance remain separate checks; see the current progress and provider-specific guides.
 
 ## Support and bug reports
 
@@ -178,7 +183,7 @@ With credit to [AIOStreams](https://github.com/Viren070/AIOStreams), [Stremio](h
 
 Tsugi's source is licensed under the **[GNU AGPL-3.0](LICENSE)**, inherited from AIOStreams. It is the Affero variant of GPLv3, not a permissive license or plain GPLv3. You may run, study, modify and redistribute the covered program under its terms. When conveying covered modifications or binaries, retain notices, license the covered work as required and make the complete Corresponding Source available in a permitted manner. Section 13 also requires a modified version that supports remote network interaction to prominently offer its Corresponding Source to users interacting with it remotely. See the [complete license text](https://www.gnu.org/licenses/agpl-3.0.html) for the precise conditions and definitions.
 
-Source for the distributed Tsugi application and build scripts is available at the [matching tag and source references in each release](https://github.com/G1NYU/TSUGI/releases). Separately distributed or incorporated components retain their own licenses and notices: the patched libmpv/FFmpeg playback build is GPL-3.0, Aria2 Next is a separate GPLv2 sidecar with accompanying source, and standalone FFmpeg tools have their own LGPL configuration. Other components are covered by their respective licenses. See [third-party notices and corresponding source references](https://github.com/G1NYU/TSUGI/blob/feature/tsugi-read-runtime/packages/desktop/THIRD-PARTY.md), packaged license files and source archives.
+Source for the distributed Tsugi application and build scripts is available at the [matching tag and source references in each release](https://github.com/G1NYU/TSUGI/releases). Separately distributed or incorporated components retain their own licenses and notices: the patched libmpv/FFmpeg playback build is GPL-3.0, Aria2 Next is a separate GPLv2 sidecar with accompanying source, and standalone FFmpeg tools have their own LGPL configuration. Other components are covered by their respective licenses. See [third-party notices and corresponding source references](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/packages/desktop/THIRD-PARTY.md), packaged license files and source archives.
 
 The program is provided without warranty, as set out in the license. Tsugi does not host or supply copyrighted media, subscriptions or bundled content sources. Use only sources you are authorized to access and comply with applicable terms and law.
 

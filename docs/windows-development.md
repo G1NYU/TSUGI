@@ -1,12 +1,14 @@
 # Windows development and acceptance
 
-The unified application is maintained on `feature/tsugi-read-runtime`. Use a separate working checkout and never build or extract over your working portable installation.
+**Current stable:** [v0.1.13](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.13) is a Windows x64 setup EXE plus checksum, not a portable release. Application commit `ce9f2b4`; next evaluation `f150c46` passed [Windows](https://github.com/G1NYU/TSUGI/actions/runs/47618394043) and [browser](https://github.com/G1NYU/TSUGI/actions/runs/47618393954). Portable evaluation artifacts are still used for testing. See [current progress](../PROGRESS.md) and [official Discord notifications](discord-webhooks.md); webhook infrastructure does not alter installer verification.
+
+The unified application is maintained on `research/app-wide-polish`. Use a separate working checkout and never build or extract over your working portable installation.
 
 ## Requirements
 
 - Windows x64, Git, PowerShell 7, Node.js 24 or newer, and pnpm **11.0.8** (the repository's pinned package-manager version).
 - Rust stable with the MSVC toolchain, Visual Studio C++ desktop build tools and Windows SDK, and the WebView2 runtime.
-- Full packaging additionally uses the pinned native dependencies, JDK 21 for the reading launcher and Python 3.12 for the media fixture. Follow the exact [Windows CI workflow](../.github/workflows/tsugi-unified-windows.yml) for packaging.
+- Full packaging additionally uses the pinned native dependencies, JDK 21 for the reading launcher and Python 3.12 for the media fixture. Follow the exact [Windows CI workflow](../.github/workflows/tsugi-polish-windows-evaluation.yml) for packaging.
 - Network access to GitHub, the npm registry and the upstream assets referenced by the existing build scripts. Corporate proxies and DNS should be configured by the workstation administrator; do not work around a sandbox's network isolation.
 
 ## Checkout and web checks
@@ -14,7 +16,7 @@ The unified application is maintained on `feature/tsugi-read-runtime`. Use a sep
 In PowerShell:
 
 ```powershell
-git clone --branch feature/tsugi-read-runtime https://github.com/G1NYU/TSUGI.git
+git clone --branch research/app-wide-polish https://github.com/G1NYU/TSUGI.git
 Set-Location TSUGI
 node --version
 pnpm --version
@@ -94,9 +96,9 @@ Before launching, ensure `AIOSTREAMS_WEB_DIR` and `AIOSTREAMS_LIBMPV` are unset 
 Use [the live Watch acceptance checklist](watch-live-acceptance.md). Record the exact source SHA, observations and sanitized timings; never share account secrets. Local source staging is a means of testing the pre-package gate, not an accepted or distributed candidate. This procedure is derived from the actual native path checks and Windows workflow and still needs execution on a Windows development workstation.
 ## Package and test
 
-Open [Unified Tsugi Windows Build](https://github.com/G1NYU/TSUGI/actions/workflows/tsugi-unified-windows.yml), select the development branch and use Run workflow if you have repository access. A development push marked `[package tsugi]` also triggers packaging when it touches an included workflow path. Do not add the release-publication marker for a test candidate. Subsequent pushes on the same branch may cancel a running package.
+Use [TSUGI Polish Windows Evaluation](https://github.com/G1NYU/TSUGI/actions/workflows/tsugi-polish-windows-evaluation.yml) on `research/app-wide-polish`. An authorized development push marked `[package polish]` triggers the evaluation and separate integrated music/browser suite; do not add a publication marker. Only a new version-specific publication workflow may build and publish a stable installer from the exact accepted evaluation. Keep published tags/assets immutable.
 
-Download the successful `Tsugi-Windows-x64-test` artifact. Extract the inner portable ZIP to a fresh writable directory, retain the `.portable` marker and open `current/Tsugi.exe`. Check BUILD-INFO.json against the workflow SHA. The package workflow verifies the uploaded ZIP by downloading it again and comparing it to the original archive. This checks delivery integrity, not signing or every runtime behavior.
+Download the successful `Tsugi-Polish-Windows-x64-evaluation` artifact. Extract the inner portable ZIP to a fresh writable directory, retain the `.portable` marker and open `current/Tsugi.exe`. Check BUILD-INFO.json against the workflow SHA. The package workflow verifies the uploaded ZIP by downloading it again and comparing it to the original archive. This checks delivery integrity, not signing or every runtime behavior.
 
 Physical Windows acceptance is still separate: check first launch, new Movies filled icons and all four profile-gated shortcuts, navigation at a short window height, App settings release checking and official GitHub links, and real playback/Reader behavior using authorized sources. The startup update notice only appears if the published stable build is a verified newer descendant; the manual release link remains available for other build relationships. Do not replace a working installation or downgrade its data merely to test the notice.
 

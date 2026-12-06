@@ -1,5 +1,7 @@
 # TSUGI desktop design integration
 
+**Current status (2026-12-06).** [Stable v0.1.13](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.13) is published at `ce9f2b4`; the later Music fix `f150c46` passed both full evaluation workflows but is not published. Active application branch `research/app-wide-polish`. See [progress](../PROGRESS.md) and [roadmap](../ROADMAP.md) for current checkpoints. Historical recovery and acceptance criteria below remain useful; old blocked release statuses are superseded, not proof that every physical visual or live-provider check has passed. [Discord webhooks](discord-webhooks.md) are a separate roadmap; no change to Watch recovery or release gates.
+
 **Mandatory visual standard (2026-11-28):** [TSUGI's non-negotiable visual standard](tsugi-visual-standard.md) governs every user-facing surface and equivalent control, including Harbor-style Watch presentation and cohesive cross-section settings, fonts, colors, sidebars and UI. Read it before implementation, review or packaging. Latest explicit maintainer direction supersedes conflicting historical design notes; passing CI is not visual acceptance.
 
 The supplied design packs shape TSUGI's existing **Read**, **Books**, **Music** and **Vault** spaces. They share one application and navigation rail. Their illustrations and editorial layouts sit over the existing readers, audio engines and download manager.
@@ -66,4 +68,4 @@ Portable data lives beside `current/`. Keep original media files separately: the
 | Music presentation | `packages/web/src/app/music/oto.css` and the existing Music components in that directory |
 | Vault presentation | `packages/web/src/app/vault/kura.css` and the existing Vault components in that directory |
 | Bundled illustrations and fonts | `packages/web/public/design/`, `packages/web/src/assets/design/` |
-| Portable assembly and startup instructions | `.github/workflows/tsugi-unified-windows.yml` |
+| Portable evaluation assembly and startup instructions | `.github/workflows/tsugi-polish-windows-evaluation.yml` |

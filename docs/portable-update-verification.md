@@ -1,5 +1,7 @@
 # Read-only portable archive verification (A2)
 
+**2026-12-06 distribution note:** the current [v0.1.13 stable release](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.13) uses a verified Windows x64 setup EXE and SHA-256 file. This document describes the earlier portable archive boundary, which also remains useful for evaluation payloads; do not infer that the current stable release supplies a ZIP or automatically applies an update. Current installation and packaging instructions: [Windows guide](windows-development.md). Official Discord announcements are downstream of verification; they never replace it.
+
 This is the verification boundary of native updates, not an installer or updater. The module uses a single opened regular-file handle and checks an expected release size, lower-case SHA-256 and source commit selected from a trusted release. The diagnostic example takes those values explicitly; it does not discover or trust a digest inside the archive. The same-feed digest detects corruption and identity mismatch, not an independent publisher signature.
 
 ## Supported package format

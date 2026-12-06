@@ -1,5 +1,9 @@
 # CLAUDE.md
 
+**Current TSUGI checkpoint (2026-12-06).** Stable [v0.1.13](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.13) is published at `ce9f2b4` with verified Windows setup and checksum. Music seam fix `f150c46` passed [Windows evaluation](https://github.com/G1NYU/TSUGI/actions/runs/47618394043) and [integrated browser evaluation](https://github.com/G1NYU/TSUGI/actions/runs/47618393954); it is not included in v0.1.13. Discord release-announcement infrastructure `2e54537` passed ten isolated and CI tests ([run 47621454858](https://github.com/G1NYU/TSUGI/actions/runs/47621454858)); actual channel delivery and personal app webhooks are not yet enabled. Active development: `research/app-wide-polish`. See [PROGRESS.md](PROGRESS.md), [ROADMAP.md](ROADMAP.md) and [Discord webhook documentation](docs/discord-webhooks.md). Historical entries below are retained; they are not the current release status.
+
+Keep the official channel webhook in the GitHub Actions secret `TSUGI_DISCORD_RELEASE_WEBHOOK` only; rotate any URL shared outside its intended secret store. Never put webhook URLs or tokens into source, Markdown, screenshots, support summaries, backups or installed defaults. Personal media sharing is a separate, opt-in per-profile integration; the official endpoint must never enter the application. Do not bypass the release, native, browser or visual-acceptance gates; do not change a published tag or assets.
+
 ## Mandatory TSUGI desktop visual acceptance
 
 **Mandatory visual standard (2026-11-28):** [TSUGI's non-negotiable visual standard](docs/tsugi-visual-standard.md) governs every user-facing surface and equivalent control, including Harbor-style Watch presentation and cohesive cross-section settings, fonts, colors, sidebars and UI. Read it before implementation, review or packaging. Latest explicit maintainer direction supersedes conflicting historical design notes; passing CI is not visual acceptance.
