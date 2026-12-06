@@ -39,11 +39,11 @@ import { verifyStremioAddonsBrowser } from './stremio-addons-browser.mjs';
 import { verifyVaultAudioImportsBrowser } from './vault-audio-import-browser.mjs';
 import { verifyVaultBookImportsBrowser } from './vault-book-import-browser.mjs';
 import { verifyLandscapeDecorationBrowser } from './landscape-decoration-browser.mjs';
-import { verifyMusicBrainzBrowser, verifyMusicBrainzArtworkBrowser } from './musicbrainz-browser.mjs';
+import { verifyMusicBrainzBrowser, verifyMusicBrainzArtworkBrowser, verifyMusicBrainzCatalogueBrowser } from './musicbrainz-browser.mjs';
 import { verifyMusicArtistRadioBrowser } from './music-artist-radio-browser.mjs';
 import { verifyMusicAlbumDiscsBrowser } from './music-album-discs-browser.mjs';
 import { verifyMusicTrackInformationBrowser } from './music-track-information-browser.mjs';
-import { verifyReaderResumeBrowser } from './reader-resume-browser.mjs';
+import { verifyReaderResumeBrowser, verifyReaderReturnScrollBrowser } from './reader-resume-browser.mjs';
 import { verifyQueuePlaylistBrowser } from './music-queue-playlist-browser.mjs';
 import { verifyMusicLibraryHistoryBrowser } from './music-library-history-browser.mjs';
 import { verifyMusicSavedOwnerBrowser } from './music-saved-owner-browser.mjs';
@@ -91,6 +91,10 @@ try {
     const replacementChapters = [{ id: 31, name: 'Chapter 1', chapterNumber: 1, isRead: false, isBookmarked: false, lastPageRead: 0, pageCount: 4 }];
     const batchTitle = { id: '4', sourceId: '67890', title: 'Batch Fixture', author: 'Tsugi', inLibrary: false, categories: { nodes: [] } };
     const state = window.__readerFixture = { requests: [], lastPath: '', serial: 0, installed: false, stores: [], progress: [], nativeMessages: [], nativeRequest: null, musicMetadataRequests: [], vaultJobs: [], vaultRequests: [], categories: [], categorySequence: 0, updateChecks: 0 };
+    state.enableScrollReturnFixture = () => {
+      for (let at = 3; at <= 64; at++)
+        chapters.push({ ...chapters[0], id: 100 + at, chapterNumber: at, name: 'Chapter ' + at });
+    };
     state.enableExactResumeFixture = () => {
       chapters[0].lastPageRead = 1;
       const alternate = { ...chapters[0], id: 13, scanlator: 'Alternate', lastPageRead: 2 };
@@ -522,10 +526,12 @@ try {
     ['verifyLandscapeDecorationBrowser', () => verifyLandscapeDecorationBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicBrainzBrowser', () => verifyMusicBrainzBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicBrainzArtworkBrowser', () => verifyMusicBrainzArtworkBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyMusicBrainzCatalogueBrowser', () => verifyMusicBrainzCatalogueBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicArtistRadioBrowser', () => verifyMusicArtistRadioBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicAlbumDiscsBrowser', () => verifyMusicAlbumDiscsBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicTrackInformationBrowser', () => verifyMusicTrackInformationBrowser({ browser, origin, installDesktopFixture })],
     ['verifyReaderResumeBrowser', () => verifyReaderResumeBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyReaderReturnScrollBrowser', () => verifyReaderReturnScrollBrowser({ browser, origin, installDesktopFixture })],
     ['verifyQueuePlaylistBrowser', () => verifyQueuePlaylistBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicLibraryHistoryBrowser', () => verifyMusicLibraryHistoryBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicSavedOwnerBrowser', () => verifyMusicSavedOwnerBrowser({ browser, origin, installDesktopFixture })],

@@ -1,9 +1,10 @@
 /** Pure MN6 identity matching. No network, playback sources or persistent data. */
-type Lookup =
+export type MusicBrainzQuery =
+  | { kind: 'artist'; name: string }
   | { kind: 'release-group'; title: string; artist: string; artistId?: string }
   | { kind: 'recording'; title: string; artist: string; artistId?: string; isrc?: string };
 
-export type MusicBrainzMatch = { kind: Lookup['kind']; id: string; title: string };
+export type MusicBrainzMatch = { kind: MusicBrainzQuery['kind']; id: string; title: string };
 export const MUSICBRAINZ_LIMIT = 12;
 
 function object(value: unknown): value is Record<string, unknown> {
@@ -34,7 +35,11 @@ function normalizedIsrc(value: unknown): string | undefined {
 const phrase = (value: string) => '"' + value.replace(/[\\"]/g, '\\$&') + '"';
 
 /** The native client will own endpoint, identification, throttling and timeouts. */
-export function musicBrainzSearchQuery(lookup: Lookup): string | undefined {
+export function musicBrainzSearchQuery(lookup: MusicBrainzQuery): string | undefined {
+  if (lookup.kind === 'artist') {
+    const name = clean(lookup.name);
+    return name ? 'artist:' + phrase(name) : undefined;
+  }
   const title = clean(lookup.title), artist = clean(lookup.artist), artistId = mbid(lookup.artistId);
   if (!title || !artist || (lookup.artistId && !artistId)) return;
   if (lookup.kind === 'recording' && lookup.isrc) {
@@ -48,13 +53,23 @@ export function musicBrainzSearchQuery(lookup: Lookup): string | undefined {
 
 /** Never use search rank as identity. Same-name releases/recordings, partial
  * result pages and mismatched credits leave the original metadata untouched. */
-export function matchMusicBrainz(lookup: Lookup, response: unknown): MusicBrainzMatch | undefined {
+export function matchMusicBrainz(lookup: MusicBrainzQuery, response: unknown): MusicBrainzMatch | undefined {
   if (!musicBrainzSearchQuery(lookup) || !object(response)) return;
-  const field = lookup.kind === 'release-group' ? 'release-groups' : 'recordings';
+  const field = lookup.kind === 'artist' ? 'artists' : lookup.kind === 'release-group' ? 'release-groups' : 'recordings';
   const rows = response[field];
   if (!Array.isArray(rows) || rows.length > MUSICBRAINZ_LIMIT ||
       typeof response.count !== 'number' || !Number.isSafeInteger(response.count) ||
       response.count !== rows.length || response.offset !== 0) return;
+  if (lookup.kind === 'artist') {
+    const name = normalized(lookup.name);
+    const matches = new Map<string, MusicBrainzMatch>();
+    for (const row of rows) {
+      if (!object(row)) continue;
+      const title = clean(row.name), id = mbid(row.id);
+      if (title && id && normalized(title) === name) matches.set(id, { kind: 'artist', id, title });
+    }
+    return matches.size === 1 ? matches.values().next().value : undefined;
+  }
   const artist = normalized(lookup.artist), title = normalized(lookup.title), artistId = mbid(lookup.artistId);
   const isrc = lookup.kind === 'recording' ? normalizedIsrc(lookup.isrc) : undefined;
   const matches = new Map<string, MusicBrainzMatch>();

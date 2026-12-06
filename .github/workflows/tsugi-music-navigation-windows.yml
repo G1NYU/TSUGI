@@ -14,6 +14,7 @@ on:
       - 'packages/desktop/core/src/youtube_pages.rs'
       - 'packages/desktop/core/src/musicbrainz.rs'
       - 'packages/desktop/app/src/main.rs'
+      - 'packages/desktop/scripts/stage-navigation-candidate.ps1'
 
 permissions:
   contents: read
@@ -59,3 +60,11 @@ jobs:
           cargo test --locked -p aiostreams-desktop-core --lib music_artist_radio_accepts_only_the_provider_owned_artist_button
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test --locked -p aiostreams-desktop-core --lib music_album_radio_requires_the_exact_owned_version_and_single_mix_item
+      - name: Parse the disposable source staging script (no packaging)
+        run: |
+          $tokens = $null
+          $errors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path 'packages/desktop/scripts/stage-navigation-candidate.ps1').Path,
+            [ref]$tokens, [ref]$errors)
+          if ($errors.Count) { throw ($errors | Out-String) }

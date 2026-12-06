@@ -178,7 +178,8 @@ export function ReadPage({ visible, releaseChapter = false }: {
   const [filter, setFilter] = React.useState('');
   const [details, setDetails] = React.useState<Details | null>(null);
   const [reader, setReader] = React.useState<Reader | null>(null);
-  const chapterReturn=React.useRef<{mangaId:string;sourceId:string;chapterId:number}|null>(null);
+  const chapterReturn = React.useRef<{ mangaId: string; sourceId: string; chapterId: number; scrollTop?: number; offset?: number } | null>(null);
+  const chapterOrigin = React.useRef<{ mangaId: string; sourceId: string; chapterId: number; scrollTop: number; offset?: number } | null>(null);
   const [expandedSynopsis, setExpandedSynopsis] = React.useState(false);
   const [chapterFilter, setChapterFilter] = React.useState('');
   const [chapterOrder, setChapterOrder] = React.useState<'asc' | 'desc'>('asc');
@@ -560,6 +561,13 @@ export function ReadPage({ visible, releaseChapter = false }: {
     const target = readerResumeChapter(data.chapters, data.manga.lastReadChapter?.id ?? manga.lastReadChapter?.id);
     if (target) await openChapter(target, data.manga);
   }
+  function returnToChapterList(chapter: Chapter, manga: Manga) {
+    const mangaId = String(manga.id), sourceId = String(manga.sourceId ?? '');
+    const origin = chapterOrigin.current;
+    const same = origin?.mangaId === mangaId && origin.sourceId === sourceId ? origin : null;
+    chapterReturn.current = { mangaId, sourceId, chapterId: chapter.id,
+      scrollTop: same?.scrollTop, offset: same?.chapterId === chapter.id ? same.offset : undefined };
+  }
   async function switchReaderChapter(chapter: Chapter, previous: Reader, manga: Manga) {
     setReader(null);
     await run(async () => {
@@ -567,13 +575,26 @@ export function ReadPage({ visible, releaseChapter = false }: {
       catch (error) {
         // The native session for the old chapter has already closed. Keep its
         // exact row as a safe retry point rather than reviving a stale session.
-        chapterReturn.current = { mangaId: String(manga.id), sourceId: String(manga.sourceId ?? ''), chapterId: previous.chapter.id };
+        returnToChapterList(previous.chapter, manga);
         throw error;
       }
     });
   }
   async function openChapter(chapter: Chapter, manga: Manga) {
     if (!active.current) return;
+    if (!reader) {
+      // Only a matching mounted title can supply its original scroll position;
+      // opens from History, Up next and imports must not reuse another title.
+      const mangaId = String(manga.id), sourceId = String(manga.sourceId ?? '');
+      const port = content.current;
+      if (details && String(details.manga.id) === mangaId && String(details.manga.sourceId ?? '') === sourceId && port) {
+        const row = port.querySelector('[data-reader-chapter-id="' + chapter.id + '"]');
+        const bounds = port.getBoundingClientRect(), position = row?.getBoundingClientRect();
+        chapterOrigin.current = { mangaId, sourceId, chapterId: chapter.id, scrollTop: port.scrollTop,
+          offset: position && position.height > 0 && position.top >= bounds.top && position.bottom <= bounds.bottom
+            ? position.top - bounds.top : undefined };
+      } else chapterOrigin.current = null;
+    }
     const generation = ++openGeneration.current;
     const result = await readRequest<{ pageCount: number; session: string }>({ kind: 'chapter', id: chapter.id });
     const validSession = typeof result.session === 'string' && /^chapter-[1-9]\d{0,19}$/.test(result.session);
@@ -704,12 +725,18 @@ export function ReadPage({ visible, releaseChapter = false }: {
     chapterReturn.current=null;
     if(!details||String(details.manga.id)!==target.mangaId||String(details.manga.sourceId??'')!==target.sourceId)return;
     const root=content.current;
+    if (root && target.scrollTop !== undefined) root.scrollTop = target.scrollTop;
     const row=Array.from(root?.querySelectorAll<HTMLButtonElement>('[data-reader-chapter-id]')??[]).find(button=>button.dataset.readerChapterId===String(target.chapterId));
     if(row&&!row.disabled){
       const versions=row.closest('details');
       if(versions)versions.open=true;
-      row.scrollIntoView({block:'nearest'});
-      row.focus({preventScroll:true});
+      const bounds = root?.getBoundingClientRect();
+      if (root && bounds && target.offset !== undefined)
+        root.scrollTop += row.getBoundingClientRect().top - bounds.top - target.offset;
+      const position = row.getBoundingClientRect();
+      if (!bounds || position.top < bounds.top || position.bottom > bounds.bottom)
+        row.scrollIntoView({ block: 'nearest' });
+      row.focus({ preventScroll: true });
     }else{
       // Keep the user's existing filters when the just-read chapter is excluded.
       const filter=root?.querySelector<HTMLInputElement>('[data-reader-chapter-filter]');
@@ -721,7 +748,7 @@ export function ReadPage({ visible, releaseChapter = false }: {
     chapter={reader.chapter} session={reader.session} count={reader.count} start={reader.index} chapters={details.chapters}
     completedAt={catCompletion?.mangaId === String(details.manga.id) ? catCompletion.at : 0}
     previous={neighboringChapter(details.chapters, reader.chapter, -1)} next={neighboringChapter(details.chapters, reader.chapter, 1)}
-    onClose={() => {chapterReturn.current={mangaId:String(details.manga.id),sourceId:String(details.manga.sourceId??''),chapterId:reader.chapter.id};setReader(null);}} onChapter={(chapter) => { void switchReaderChapter(chapter, reader, details.manga); }}
+    onClose={() => { returnToChapterList(reader.chapter, details.manga); setReader(null); }} onChapter={(chapter) => { void switchReaderChapter(chapter, reader, details.manga); }}
     onSaved={(index, finished) => {
       if (finished) setCatCompletion({mangaId:String(details.manga.id),at:Date.now()});
       setDetails(old => {

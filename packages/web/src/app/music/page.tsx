@@ -1841,6 +1841,7 @@ export function MusicPage({
       sourceName: sourceId === LOCAL_SOURCE ? t`Local audio`
         : connected?.manifest.name ?? (sourceId ? t`Disconnected source` : t`Unknown source`),
       catalogue: catalogueOpener(sourceId),
+      recordingLookup: !!connected && appBridge()?.musicBrainzCatalogue === true,
       badges: sourceId === playingSourceId && track.id === playing?.id ? audioBadges : [],
     }) };
   }

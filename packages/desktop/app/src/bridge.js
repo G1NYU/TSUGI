@@ -39,6 +39,7 @@
     backupStore: __BACKUP_STORE__,
     musicFloating: __PLATFORM__ === 'windows' && __BACKUP_STORE__,
     musicBrainzAlbum: __PLATFORM__ === 'windows' && __BACKUP_STORE__,
+    musicBrainzCatalogue: __PLATFORM__ === 'windows' && __BACKUP_STORE__,
     musicFloatingCatalogue: __PLATFORM__ === 'windows' && __BACKUP_STORE__,
     musicTaskbar: __PLATFORM__ === 'windows' && __BACKUP_STORE__,
     browserAudioMeter: __PLATFORM__ === 'windows' && __BACKUP_STORE__,

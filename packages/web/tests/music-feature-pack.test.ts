@@ -268,6 +268,21 @@ describe('Source-owned listening queue',()=>{
   });
 });
 
+describe('MusicBrainz artist identity', () => {
+  const name = 'Fixture artist';
+  const id = '056e4f3e-d505-4dad-8ec1-d04f521cbb56';
+  const lookup = { kind: 'artist' as const, name };
+  it('only accepts an exact unique name on a complete artist response', () => {
+    expect(musicBrainzSearchQuery(lookup)).toBe('artist:"Fixture artist"');
+    const exact = { id, name };
+    expect(matchMusicBrainz(lookup, { count: 1, offset: 0, artists: [exact] })).toEqual({ kind: 'artist', id, title: name });
+    expect(matchMusicBrainz(lookup, { count: 2, offset: 0, artists: [exact] })).toBeUndefined();
+    expect(matchMusicBrainz(lookup, { count: 2, offset: 0,
+      artists: [exact, { name, id: 'aa997ea0-2936-40bd-884d-3af8a0e064dc' }] })).toBeUndefined();
+    expect(matchMusicBrainz(lookup, { count: 1, offset: 0, artists: [{ id, name: name + ' tribute' }] })).toBeUndefined();
+  });
+});
+
 describe('Verified artist collaborations', () => {
   const credit = (id: string, title: string) => ({ kind: 'artist' as const, provider: 'youtube-music' as const, id, title });
   const primary = credit('UCartist', 'Shared label');

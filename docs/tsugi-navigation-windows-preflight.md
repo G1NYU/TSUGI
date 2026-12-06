@@ -25,6 +25,15 @@ runtime inside a distributable package. For a test artifact, use an independentl
 rebuilt/verified Windows evaluation rather than the incompatible pinned archive;
 retain the existing checklist, integrity and publication boundaries.
 
+The [disposable staging helper](../packages/desktop/scripts/stage-navigation-candidate.ps1)
+uses the same pinned inputs. On PowerShell 7 with the checkout clean, set
+`$checkoutSha = (git rev-parse HEAD).Trim()` and choose a new destination
+outside the checkout. Use the script with `-ExpectedCommit $checkoutSha`,
+`-Destination <new-directory>`, and optional `-WhatIf` for preflight only.
+The staged manifest `NAVIGATION-BUILD-INFO.json` includes the expected revision
+and hashes of the checked binaries and key runtime assets. It does not create an
+archive, launch the app, or release anything. The Windows syntax job is validation only. Building and launching the exact candidate is separate.
+
 For the native session, record the source SHA, WebView2 version, app and Reader
 runtime versions once. Use a disposable portable data root and authorized test
 sources. Batch these acceptance cases:

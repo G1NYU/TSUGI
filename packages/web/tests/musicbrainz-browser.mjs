@@ -21,6 +21,7 @@ function installMusicBrainzFixture(cover = false) {
   window.aiostreamsApp = {
     ...bridge,
     musicBrainzAlbum: true,
+    musicBrainzCatalogue: true,
     subscribe(listener) {
       replies.add(listener);
       const dispose = bridge.subscribe(message => {
@@ -206,4 +207,55 @@ export async function verifyMusicBrainzArtworkBrowser({ browser, origin, install
     } finally { await page.close(); }
   }
   console.log('PASS: working provider covers win; absent or exhausted covers allow an explicit attributed group preview, including redirects and final 404.');
+}
+
+export async function verifyMusicBrainzCatalogueBrowser({ browser, origin, installDesktopFixture }) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB' });
+  page.setDefaultTimeout(20_000);
+  const title = 'Native fixture track', artist = 'Navigation fixture artist';
+  const id = '056e4f3e-d505-4dad-8ec1-d04f521cbb56';
+  try {
+    await page.addInitScript({ content: `(${installDesktopFixture.toString()})();(${installMusicBrainzFixture.toString()})();` });
+    await page.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
+    await page.goto(origin, { waitUntil: 'domcontentloaded' });
+    const music = page.locator('[data-page="music"]');
+    await music.getByRole('navigation', { name: 'Music sections' }).getByRole('button', { name: 'Search', exact: true }).click();
+    await music.getByRole('textbox', { name: 'Search music', exact: true }).fill(title);
+    await music.getByRole('button', { name: 'Search', exact: true }).last().click();
+    const actions = music.locator('.tsugi-search-track-line').filter({ hasText: title }).getByRole('button', { name: 'Queue actions', exact: true });
+    const events = () => page.evaluate(() => window.__musicBrainzFixture.events);
+    const reply = (request, data) => page.evaluate(({ request, data }) => window.__musicBrainzFixture.reply({
+      type: 'music-brainz-catalogue-result', request, data, error: null,
+    }), { request, data });
+    await actions.click();
+    await page.getByRole('menuitem', { name: 'Track details', exact: true }).click();
+    const details = page.getByRole('dialog', { name: 'Track details', exact: true });
+    assert.deepEqual(await events(), [], 'opening track details sends no personal metadata');
+    await details.getByRole('button', { name: 'Look up recording on MusicBrainz', exact: true }).click();
+    const recording = (await events()).at(-1);
+    assert.deepEqual(recording.lookup, { kind: 'recording', title, artist });
+    await reply(recording.request, { count: 1, offset: 0, recordings: [
+      { id, title, 'artist-credit': [{ artist: { name: artist, id: 'aa997ea0-2936-40bd-884d-3af8a0e064dc' } }] },
+    ] });
+    assert.equal(await details.getByRole('link', { name: 'Open recording on MusicBrainz', exact: true }).getAttribute('href'),
+      'https://musicbrainz.org/recording/' + id);
+    await details.getByRole('button', { name: artist, exact: true }).click();
+    const catalogue = music.locator('[data-ui="music-collection-workspace"]');
+    await catalogue.locator('details.oto-reference-collection-info summary').click();
+    await catalogue.getByRole('button', { name: 'Look up artist on MusicBrainz', exact: true }).click();
+    const artistLookup = (await events()).at(-1);
+    assert.deepEqual(artistLookup.lookup, { kind: 'artist', name: artist });
+    await reply(artistLookup.request, { count: 2, offset: 0, artists: [
+      { id, name: artist }, { id: 'aa997ea0-2936-40bd-884d-3af8a0e064dc', name: artist },
+    ] });
+    await catalogue.getByText('No unambiguous artist match found.', { exact: true }).waitFor();
+    assert.equal(await catalogue.getByRole('link', { name: 'Open artist on MusicBrainz', exact: true }).count(), 0);
+    await catalogue.getByRole('button', { name: 'Look up artist on MusicBrainz', exact: true }).click();
+    const retry = (await events()).at(-1);
+    await reply(retry.request, { count: 1, offset: 0, artists: [{ id, name: artist }] });
+    assert.equal(await catalogue.getByRole('link', { name: 'Open artist on MusicBrainz', exact: true }).getAttribute('href'),
+      'https://musicbrainz.org/artist/' + id);
+    assert.equal(await page.evaluate(() => window.__readerFixture.nativeMessages.filter(message => message.type === 'music-audio-load').length), 0);
+    console.log('PASS: artist and recording lookups are explicit, match exact typed records and refuse same-name ambiguity without touching playback.');
+  } finally { await page.close(); }
 }

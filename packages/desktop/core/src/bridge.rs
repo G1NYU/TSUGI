@@ -516,6 +516,8 @@ pub enum Inbound {
     },
     #[serde(rename = "music-brainz-album-lookup")]
     MusicBrainzAlbumLookup { request: String, title: String, artist: String },
+    #[serde(rename = "music-brainz-catalogue-lookup")]
+    MusicBrainzCatalogueLookup { request: String, lookup: crate::musicbrainz::Lookup },
     #[serde(rename = "music-brainz-cancel")]
     MusicBrainzCancel { request: String },
     SoundcloudSearch { request: String, query: String },
@@ -788,6 +790,8 @@ pub enum Outbound {
         data: Option<Value>,
         error: Option<String>,
     },
+    #[serde(rename = "music-brainz-catalogue-result")]
+    MusicBrainzCatalogueResult { request: String, data: Option<Value>, error: Option<String> },
     #[serde(rename = "music-brainz-album-result")]
     MusicBrainzAlbumResult { request: String, data: Option<Value>, error: Option<String> },
     SoundcloudSearchResult { request: String, tracks: Vec<Value>, complete: bool, error: Option<String> },

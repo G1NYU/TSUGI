@@ -25,8 +25,9 @@ these development slices publishes a release or closes a whole milestone.
   This requires a gated installed Windows candidate, not a Linux browser fixture.
 - **MN6**: Lookup only on explicit request under Collection details & sources;
   groups are not editions. Focused Chromium and isolated native checks passed.
-  Outstanding: Windows/live MusicBrainz behavior, artist and recording lookup,
-  and eligible Cover Art Archive fallbacks without replacing real provider covers.
+  Artist, recording and release-group lookups and an attributed group preview
+  pass focused browser fixtures. Outstanding: live Windows MusicBrainz behavior
+  and exact-edition cover enrichment without replacing real provider artwork.
 - **MN7**: On a verified native YouTube Music artist page, Follow/Unfollow works
   locally. The Library's Following section keeps provider IDs distinct, survives
   reload and opens the exact artist without starting audio. No account writes,
@@ -38,7 +39,8 @@ these development slices publishes a release or closes a whole milestone.
   next + catalogue Back flow before closing this milestone.
 - **RN4**: A real browser proves exact translated chapter and saved page resume.
   A failed next-chapter open releases both native fixture sessions and returns
-  keyboard focus to the original row.
+  keyboard focus to the original row. A long-list fixture verifies exact row
+  anchoring despite height changes above the chapter list.
 - **RN5**: Retrying an unconfirmed progress save or failed session close resumes
   the same explicit pending action, against the same chapter session. Moving to
   another page cancels that pending exit. Browser fixtures cover delayed save,

@@ -3,12 +3,15 @@ import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
 import type { AudioBadge } from '@/lib/music/audio-format';
 import { safeCatalogueLinks, type EclipseCatalogItem, type EclipseTrack } from '@/lib/music/eclipse';
+import { MusicBrainzLookup } from './musicbrainz-lookup';
+import { musicBrainzSearchQuery } from '@/lib/music/musicbrainz';
 
 export type TrackInformationState = {
   track: EclipseTrack;
   sourceName: string;
   catalogue?: (item: EclipseCatalogItem) => void;
   badges: AudioBadge[];
+  recordingLookup: boolean;
 };
 
 function formattedDuration(seconds?: number) {
@@ -25,6 +28,7 @@ export function TrackInformation({ state, onClose }: { state: TrackInformationSt
   const { track, catalogue, sourceName, badges } = state;
   const credits = catalogue ? safeCatalogueLinks(track) : {};
   const duration = formattedDuration(track.duration);
+  const lookup = { kind: 'recording', title: track.title, artist: track.artist, isrc: track.isrc } as const;
   React.useEffect(() => {
     const node = dialog.current;
     if (node && !node.open) node.showModal();
@@ -48,5 +52,6 @@ export function TrackInformation({ state, onClose }: { state: TrackInformationSt
       {track.recordingType && <div><dt><Trans>Recording type</Trans></dt><dd>{track.recordingType === 'video' ? <Trans>Music video</Trans> : <Trans>Song</Trans>}</dd></div>}
       {badges.length > 0 && <div><dt><Trans>Audio format</Trans></dt><dd>{badges.map(badge => badge.label).join(' · ')}</dd></div>}
     </dl>
+    {state.recordingLookup && musicBrainzSearchQuery(lookup) && <MusicBrainzLookup lookup={lookup} />}
   </dialog>;
 }

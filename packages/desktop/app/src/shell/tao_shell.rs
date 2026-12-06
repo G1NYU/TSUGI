@@ -524,14 +524,26 @@ pub fn run(app: App) {
                     };
                     #[cfg(windows)]
                     let message = match message {
-                        bridge::Inbound::MusicBrainzAlbumLookup { request, title, artist } => {
-                            use aiostreams_desktop_core::musicbrainz::{self, Admission, LookupError};
+                        lookup_message @ (bridge::Inbound::MusicBrainzAlbumLookup { .. } |
+                            bridge::Inbound::MusicBrainzCatalogueLookup { .. }) => {
+                            use aiostreams_desktop_core::musicbrainz::{self, Admission, Lookup, LookupError};
                             use std::sync::atomic::Ordering;
+                            let (request, lookup, legacy) = match lookup_message {
+                                bridge::Inbound::MusicBrainzAlbumLookup { request, title, artist } =>
+                                    (request, Lookup::ReleaseGroup { title, artist }, true),
+                                bridge::Inbound::MusicBrainzCatalogueLookup { request, lookup } =>
+                                    (request, lookup, false),
+                                _ => unreachable!(),
+                            };
                             if backup_root.is_none() || !musicbrainz::valid_request(&request) { return; }
+                            let result_message = move |request, data, error| {
+                                if legacy { Outbound::MusicBrainzAlbumResult { request, data, error } }
+                                else { Outbound::MusicBrainzCatalogueResult { request, data, error } }
+                            };
                             let reply = |data, error: Option<&str>| send(UserEvent::Emit(receive_script(
-                                &Outbound::MusicBrainzAlbumResult { request: request.clone(), data, error: error.map(str::to_owned) },
+                                &result_message(request.clone(), data, error.map(str::to_owned)),
                             )));
-                            match musicbrainz::admit(&title, &artist) {
+                            match musicbrainz::admit_catalogue(&lookup) {
                                 Ok(Admission::Cached(data)) => reply(Some(data), None),
                                 Ok(Admission::Start(job)) => {
                                     let cancelled = musicbrainz_lookup.borrow_mut().replace(request.clone());
@@ -546,7 +558,7 @@ pub fn run(app: App) {
                                             Err(_) => (None, Some("unavailable".into())),
                                         };
                                         let _ = worker_proxy.send_event(UserEvent::Emit(receive_script(
-                                            &Outbound::MusicBrainzAlbumResult { request: request_id, data, error },
+                                            &result_message(request_id, data, error),
                                         )));
                                     });
                                     if started.is_err() { reply(None, Some("unavailable")); }

@@ -1,4 +1,5 @@
-//! Native transport for explicit album metadata lookups.
+//! Native transport for explicit public catalogue lookups.
+use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::io::Read;
@@ -8,7 +9,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use url::Url;
 
-const CATALOGUE: &str = "https://musicbrainz.org/ws/2/release-group";
+const CATALOGUE: &str = "https://musicbrainz.org/ws/2/";
 const LIMIT: usize = 12;
 const MAX_BODY: u64 = 256 * 1024;
 const CACHE_ROWS: usize = 48;
@@ -83,18 +84,104 @@ fn phrase(s: &str) -> String {
     format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-fn endpoint(title: &str, artist: &str) -> Option<Url> {
-    let mut url = Url::parse(CATALOGUE).ok()?;
-    let query = format!(
-        "releasegroup:{} AND artistname:{}",
-        phrase(clean(title)?),
-        phrase(clean(artist)?)
-    );
+#[derive(Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum Lookup {
+    ReleaseGroup {
+        title: String,
+        artist: String,
+    },
+    Artist {
+        name: String,
+    },
+    Recording {
+        title: String,
+        artist: String,
+        isrc: Option<String>,
+    },
+}
+
+#[derive(Clone, Copy)]
+enum Entity {
+    ReleaseGroup,
+    Artist,
+    Recording,
+}
+
+impl Entity {
+    fn path(self) -> &'static str {
+        match self {
+            Self::ReleaseGroup => "release-group",
+            Self::Artist => "artist",
+            Self::Recording => "recording",
+        }
+    }
+    fn results(self) -> &'static str {
+        match self {
+            Self::ReleaseGroup => "release-groups",
+            Self::Artist => "artists",
+            Self::Recording => "recordings",
+        }
+    }
+}
+
+fn lookup_isrc(input: &str) -> Option<String> {
+    if input.len() > 20 || !input.is_ascii() {
+        return None;
+    }
+    let code = input.replace('-', "").to_ascii_uppercase();
+    (code.len() == 12
+        && code.bytes().enumerate().all(|(i, b)| match i {
+            0..=1 => b.is_ascii_uppercase(),
+            2..=4 => b.is_ascii_alphanumeric(),
+            _ => b.is_ascii_digit(),
+        }))
+    .then_some(code)
+}
+
+fn catalogue_endpoint(lookup: &Lookup) -> Option<(Url, Entity)> {
+    let (query, entity) = match lookup {
+        Lookup::ReleaseGroup { title, artist } => (
+            format!(
+                "releasegroup:{} AND artistname:{}",
+                phrase(clean(title)?),
+                phrase(clean(artist)?)
+            ),
+            Entity::ReleaseGroup,
+        ),
+        Lookup::Artist { name } => (format!("artist:{}", phrase(clean(name)?)), Entity::Artist),
+        Lookup::Recording {
+            title,
+            artist,
+            isrc,
+        } => {
+            let (title, artist) = (clean(title)?, clean(artist)?);
+            let query = match isrc {
+                Some(code) => format!("isrc:{}", lookup_isrc(code)?),
+                None => format!(
+                    "recording:{} AND artistname:{}",
+                    phrase(title),
+                    phrase(artist)
+                ),
+            };
+            (query, Entity::Recording)
+        }
+    };
+    let mut url = Url::parse(CATALOGUE).ok()?.join(entity.path()).ok()?;
     url.query_pairs_mut()
         .append_pair("query", &query)
         .append_pair("fmt", "json")
         .append_pair("limit", "12");
-    Some(url)
+    Some((url, entity))
+}
+
+#[cfg(test)]
+fn endpoint(title: &str, artist: &str) -> Option<Url> {
+    catalogue_endpoint(&Lookup::ReleaseGroup {
+        title: title.into(),
+        artist: artist.into(),
+    })
+    .map(|(url, _)| url)
 }
 
 fn mbid(value: &Value) -> Option<&str> {
@@ -110,8 +197,8 @@ fn mbid(value: &Value) -> Option<&str> {
     .then_some(v)
 }
 
-fn projected(result: &Value) -> Option<Value> {
-    let rows = result["release-groups"].as_array()?;
+fn projection(result: &Value, entity: Entity) -> Option<Value> {
+    let rows = result[entity.results()].as_array()?;
     let count = result["count"].as_u64()?;
     if result["offset"].as_u64()? != 0 || rows.len() > LIMIT || count < rows.len() as u64 {
         return None;
@@ -119,8 +206,12 @@ fn projected(result: &Value) -> Option<Value> {
     let rows = rows
         .iter()
         .map(|row| {
-            let title = row["title"].as_str().and_then(clean)?;
             let id = mbid(&row["id"])?;
+            if matches!(entity, Entity::Artist) {
+                let name = row["name"].as_str().and_then(clean)?;
+                return Some(json!({"id":id,"name":name}));
+            }
+            let title = row["title"].as_str().and_then(clean)?;
             let credits = row["artist-credit"]
                 .as_array()
                 .filter(|rows| !rows.is_empty() && rows.len() <= 16)?;
@@ -135,10 +226,28 @@ fn projected(result: &Value) -> Option<Value> {
                     }))
                 })
                 .collect::<Option<Vec<_>>>()?;
-            Some(json!({"id":id,"title":title,"artist-credit":credits}))
+            let mut projected = json!({"id":id,"title":title,"artist-credit":credits});
+            if matches!(entity, Entity::Recording) {
+                if let Some(isrcs) = row["isrcs"].as_array().filter(|rows| rows.len() <= 32) {
+                    projected["isrcs"] = json!(
+                        isrcs
+                            .iter()
+                            .filter_map(|value| value.as_str().and_then(lookup_isrc))
+                            .collect::<Vec<_>>()
+                    );
+                }
+            }
+            Some(projected)
         })
         .collect::<Vec<_>>();
-    Some(json!({"count":count,"offset":0,"release-groups":rows}))
+    let mut result = json!({"count":count,"offset":0});
+    result[entity.results()] = json!(rows);
+    Some(result)
+}
+
+#[cfg(test)]
+fn projected(result: &Value) -> Option<Value> {
+    projection(result, Entity::ReleaseGroup)
 }
 
 #[derive(Default)]
@@ -151,6 +260,7 @@ static STATE: OnceLock<Mutex<State>> = OnceLock::new();
 
 pub struct Request {
     url: Url,
+    entity: Entity,
     state: &'static Mutex<State>,
 }
 
@@ -168,8 +278,16 @@ pub enum Admission {
 }
 
 /// Reserve the sole live request before a native worker is spawned.
-pub fn admit(title: &str, artist: &str) -> Result<Admission, LookupError> {
-    let url = endpoint(title, artist).ok_or(LookupError::Invalid)?;
+#[cfg(test)]
+fn admit(title: &str, artist: &str) -> Result<Admission, LookupError> {
+    admit_catalogue(&Lookup::ReleaseGroup {
+        title: title.into(),
+        artist: artist.into(),
+    })
+}
+
+pub fn admit_catalogue(lookup: &Lookup) -> Result<Admission, LookupError> {
+    let (url, entity) = catalogue_endpoint(lookup).ok_or(LookupError::Invalid)?;
     let global = STATE.get_or_init(|| Mutex::new(State::default()));
     let mut state = global.lock().map_err(|_| LookupError::Unavailable)?;
     let now = Instant::now();
@@ -188,7 +306,11 @@ pub fn admit(title: &str, artist: &str) -> Result<Admission, LookupError> {
     }
     state.active = true;
     state.last = Some(now);
-    Ok(Admission::Start(Request { url, state: global }))
+    Ok(Admission::Start(Request {
+        url,
+        entity,
+        state: global,
+    }))
 }
 
 impl Request {
@@ -229,7 +351,7 @@ impl Request {
             return Err(LookupError::Unavailable);
         }
         let raw: Value = serde_json::from_slice(&bytes).map_err(|_| LookupError::Unavailable)?;
-        let data = projected(&raw).ok_or(LookupError::Unavailable)?;
+        let data = projection(&raw, self.entity).ok_or(LookupError::Unavailable)?;
         if let Ok(mut state) = self.state.lock() {
             if cancelled() {
                 return Err(LookupError::Cancelled);
@@ -248,6 +370,39 @@ impl Request {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn catalogue_queries_are_bounded_by_entity_and_retain_only_public_fields() {
+        let artist = Lookup::Artist {
+            name: "Artist name".into(),
+        };
+        let (url, kind) = catalogue_endpoint(&artist).unwrap();
+        assert_eq!(url.path(), "/ws/2/artist");
+        assert_eq!(
+            url.query_pairs().next().unwrap().1,
+            "artist:\"Artist name\""
+        );
+        let result = projection(&json!({"count":1,"offset":0,"artists":[
+            {"id":"056e4f3e-d505-4dad-8ec1-d04f521cbb56","name":"Artist name","password":"ignored"}
+        ]}), kind).unwrap();
+        assert!(result["artists"][0].get("password").is_none());
+        let track = Lookup::Recording {
+            title: "Test song".into(),
+            artist: "Artist name".into(),
+            isrc: Some("US-ABC-26-12345".into()),
+        };
+        let (url, _) = catalogue_endpoint(&track).unwrap();
+        assert_eq!(url.path(), "/ws/2/recording");
+        assert_eq!(url.query_pairs().next().unwrap().1, "isrc:USABC2612345");
+        assert!(
+            catalogue_endpoint(&Lookup::Recording {
+                title: "Test song".into(),
+                artist: "Artist name".into(),
+                isrc: Some("x?query=forged".into())
+            })
+            .is_none()
+        );
+    }
+
     #[test]
     fn exact_view_cancellation_cannot_cancel_a_new_lookup() {
         let mut view = ViewRequest::default();

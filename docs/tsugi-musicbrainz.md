@@ -14,6 +14,17 @@ links to the album group with MusicBrainz attribution; ambiguous or partial
 results leave the provider metadata unchanged. There are no account identifiers,
 scans, credentials, provider IDs or playback URLs in these requests.
 
+## Artist and recording lookup
+
+The same explicit action is available on an artist page and in Track details
+for a connected original source. Public artist names must match uniquely on a
+complete response; a shared name alone is not enough to pick one of multiple
+artist identities. For recordings, require the exact normalized title and
+artist and additionally confirm the exact ISRC when one was supplied. The
+native rate limit, cache and cancellation are shared across all entity types.
+Only the explicitly requested public display fields are sent; no playback
+identifier, device path, background scan, or analytics request is added.
+
 ## Cover edition policy
 
 Keep working provider artwork. MusicBrainz distinguishes the album as a release group from a specific physical or digital release. The Cover Art Archive may pick any appropriate release's front artwork to represent a group. Use that result only as a labelled generic fallback on a group view. On a specific release view, use Cover Art Archive only after separately verifying that edition's release ID and its link to the matched group; otherwise retain the placeholder. Do not guess from search order, release year alone, or a recording ID.

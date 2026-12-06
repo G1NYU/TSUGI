@@ -1,16 +1,22 @@
 import React from 'react';
+import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { lookupMusicBrainzAlbum, MusicBrainzUnavailable } from '@/lib/hosts/shell/musicbrainz';
-import { musicBrainzCoverCandidate, type MusicBrainzMatch } from '@/lib/music/musicbrainz';
+import { lookupMusicBrainz, MusicBrainzUnavailable } from '@/lib/hosts/shell/musicbrainz';
+import { musicBrainzCoverCandidate, type MusicBrainzMatch, type MusicBrainzQuery } from '@/lib/music/musicbrainz';
 import { MusicArtwork } from './music-artwork';
 
 type Status = 'idle' | 'pending' | 'empty' | 'error' | 'busy' | MusicBrainzMatch;
 
 /** Supplementary metadata only. Never replaces an album, cover or playback ID. */
-export function MusicBrainzLookup({ title, artist, mayShowGroupCover }: { title: string; artist: string; mayShowGroupCover: boolean }) {
+export function MusicBrainzLookup({ lookup, mayShowGroupCover = false }: { lookup: MusicBrainzQuery; mayShowGroupCover?: boolean }) {
   const [status, setStatus] = React.useState<Status>('idle');
   const [coverRequested, setCoverRequested] = React.useState(false);
   const [coverUnavailable, setCoverUnavailable] = React.useState(false);
+  const album = lookup.kind === 'release-group';
+  const artist = lookup.kind === 'artist';
+  const prompt = album ? t`Look up album on MusicBrainz` : artist ? t`Look up artist on MusicBrainz` : t`Look up recording on MusicBrainz`;
+  const resultLabel = album ? t`Open album group on MusicBrainz` : artist ? t`Open artist on MusicBrainz` : t`Open recording on MusicBrainz`;
+  const noMatch = album ? t`No unambiguous album match found.` : artist ? t`No unambiguous artist match found.` : t`No unambiguous recording match found.`;
   const groupCover = typeof status === 'object' && mayShowGroupCover
     ? musicBrainzCoverCandidate({ hasProviderArtwork: false, view: 'release-group', group: status }) : undefined;
   React.useEffect(() => {
@@ -25,13 +31,13 @@ export function MusicBrainzLookup({ title, artist, mayShowGroupCover }: { title:
     controller.current = null;
     setStatus('idle');
   };
-  async function lookup() {
+  async function search() {
     if (controller.current || typeof status === 'object') return;
     const active = new AbortController();
     controller.current = active;
     setStatus('pending');
     try {
-      const match = await lookupMusicBrainzAlbum(title, artist, active.signal);
+      const match = await lookupMusicBrainz(lookup, active.signal);
       if (!active.signal.aborted) setStatus(match ?? 'empty');
     } catch (error) {
       if (!active.signal.aborted) setStatus(error instanceof MusicBrainzUnavailable && error.busy ? 'busy' : 'error');
@@ -42,23 +48,27 @@ export function MusicBrainzLookup({ title, artist, mayShowGroupCover }: { title:
   return <section className="mt-4" data-ui="musicbrainz-lookup">
     <div className="flex flex-wrap items-center gap-3">
       <button type="button" className="tsugi-read-action" aria-describedby={descriptionId}
-        aria-disabled={status === 'pending' || typeof status === 'object'} onClick={() => void lookup()}>
-        <Trans>Look up album on MusicBrainz</Trans>
+        aria-disabled={status === 'pending' || typeof status === 'object'} onClick={() => void search()}>
+        {prompt}
       </button>
       {status === 'pending' && <button type="button" className="tsugi-read-action" onClick={cancel}><Trans>Cancel lookup</Trans></button>}
-      {typeof status === 'object' && <a className="tsugi-read-action underline" href={'https://musicbrainz.org/release-group/' + status.id}
-        target="_blank" rel="noopener noreferrer"><Trans>Open album group on MusicBrainz</Trans></a>}
+      {typeof status === 'object' && <a className="tsugi-read-action underline" href={'https://musicbrainz.org/' + status.kind + '/' + status.id}
+        target="_blank" rel="noopener noreferrer">{resultLabel}</a>}
       {groupCover && !coverRequested && <button type="button" className="tsugi-read-action" onClick={() => setCoverRequested(true)}>
         <Trans>Show group cover</Trans>
       </button>}
     </div>
-    <p id={descriptionId} className="oto-reference-collection-meta"><Trans>Sends this album’s title and artist only. Playback stays with your current source.</Trans></p>
+    <p id={descriptionId} className="oto-reference-collection-meta">
+      {album ? <Trans>Sends this album’s title and artist only. Playback stays with your current source.</Trans>
+        : artist ? <Trans>Sends only the artist’s name.</Trans>
+          : <Trans>Uses the track title and artist, or its recording code when available.</Trans>}
+    </p>
     <p role="status" className="oto-reference-collection-meta">
-      {status === 'pending' && <Trans>Looking up album metadata…</Trans>}
-      {status === 'empty' && <Trans>No unambiguous album match found.</Trans>}
+      {status === 'pending' && <Trans>Looking up metadata…</Trans>}
+      {status === 'empty' && noMatch}
       {status === 'busy' && <Trans>MusicBrainz is busy. Try again in a moment.</Trans>}
       {status === 'error' && <Trans>MusicBrainz lookup is unavailable. Try again.</Trans>}
-      {typeof status === 'object' && <Trans>Album group found. This does not identify a specific edition.</Trans>}
+      {typeof status === 'object' && (album ? <Trans>Album group found. This does not identify a specific edition.</Trans> : <Trans>Exact catalogue match found.</Trans>)}
     </p>
     {groupCover && coverRequested && <div className="mt-3" data-ui="musicbrainz-group-cover">
       {coverUnavailable ? <p role="status" className="oto-reference-collection-meta"><Trans>No group cover is available.</Trans></p>
