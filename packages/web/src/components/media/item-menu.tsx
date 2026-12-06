@@ -321,7 +321,7 @@ function ItemMenuContent({ item, onPage, onDetails }: MenuTarget) {
           <BiShuffle /> <Trans>Random episode</Trans>
         </ContextMenuItem>
       )}
-      {canDiscordShare()&&['Movie','Series','Episode'].includes(item.Type??'')&&<ContextMenuItem data-name="discord-share" onSelect={()=>openDiscordShare(watchShare({mediaType:item.Type==='Movie'?'movie':'series',id:'',name:itemTitle(item),imdbId:item.Type==='Episode'?undefined:item.ProviderIds?.Imdb}))}><FaDiscord aria-hidden/><Trans>Share to Discord</Trans></ContextMenuItem>}
+      {canDiscordShare()&&['Movie','Series','Episode'].includes(item.Type??'')&&<ContextMenuItem data-name="discord-share" onSelect={()=>openDiscordShare(watchShare({mediaType:item.Type==='Movie'?'movie':'series',id:'',name:itemTitle(item),imdbId:item.Type==='Episode'?undefined:(item.ProviderIds?.Imdb??undefined)}))}><FaDiscord aria-hidden/><Trans>Share to Discord</Trans></ContextMenuItem>}
       <DownloadEntry item={item} playable={playable && !channel} />
       {!onPage && !channel && (
         <ContextMenuItem
