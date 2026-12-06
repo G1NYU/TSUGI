@@ -6,7 +6,7 @@ import React from 'react';
 import { useReadingAudioDemand, useReadingAudioSource } from '@/components/reading-cat';
 import { toast } from 'sonner';
 import { QueueTrackMenu, QueueTrackContext, catalogueNavigationActions } from './queue-track-menu';
-import { initialMusicNavigation, pushMusicRoute, stepMusicRoute, type MusicTab, type MusicVisit, type MusicNavigation } from '@/lib/music/navigation';
+import { initialMusicNavigation, pushMusicRoute, stepMusicRoute, type MusicTab, type MusicVisit, type MusicLibraryVisit, type MusicNavigation } from '@/lib/music/navigation';
 import { useMediaPresence } from '@/lib/rich-presence';
 import './offcut-type.css';
 import './oto.css';
@@ -132,6 +132,8 @@ export function MusicPage({
   const [navigation, setNavigation] = React.useState(initialMusicNavigation);
   const navigationRef = React.useRef(navigation);
   const restoreVisit = React.useRef<MusicVisit | null>(null);
+  const libraryHistoryCapture = React.useRef<MusicLibraryVisit | undefined>(undefined);
+  const libraryHistoryState = navigation.visits[navigation.cursor].library;
   const {tab,libraryView,collection:selectedCollection,metadata:collectionMetadata,collectionSourceId} = navigation.visits[navigation.cursor].route;
   const collectionSource=collectionSourceId?connections.find(source=>source.id===collectionSourceId):activeSource;
   const discoveryPlaybackIntent = React.useRef<number | null>(null);
@@ -146,8 +148,11 @@ export function MusicPage({
     const current = navigationRef.current.visits[navigationRef.current.cursor];
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const workspace = musicRoot.current?.querySelector('.tsugi-music-workspace');
-    return {...current,scroll:current.route.collection ? 0 : rootScrollPort()?.scrollTop ?? 0,
-      opener:!current.route.collection && workspace?.contains(focused) ? focused : null};
+    const opener = !current.route.collection && focused && workspace?.contains(focused) ? focused : null;
+    return { ...current, scroll: current.route.collection ? 0 : rootScrollPort()?.scrollTop ?? 0,
+      opener, openerKey: opener?.dataset.musicNavKey,
+      library: current.route.tab === 'library' && !current.route.collection ? libraryHistoryCapture.current : undefined };
+
   }, [rootScrollPort]);
   const commitNavigation = React.useCallback((next:MusicNavigation) => {
     if (next === navigationRef.current) return;
@@ -184,9 +189,23 @@ export function MusicPage({
     if (!visible || !visit) return;
     restoreVisit.current = null;
     if (visit.route.collection) return;
-    const port = rootScrollPort();
-    if (port) port.scrollTop = visit.scroll;
-    if (visit.opener?.isConnected && visit.opener.getClientRects().length) visit.opener.focus({preventScroll:true});
+    const restore = () => {
+      const port = rootScrollPort();
+      if (port) port.scrollTop = visit.scroll;
+      if (visit.opener?.isConnected && visit.opener.getClientRects().length) {
+        visit.opener.focus({ preventScroll: true });
+        return;
+      }
+      if (!visit.openerKey) return;
+      const matches = musicRoot.current?.querySelectorAll<HTMLElement>('.tsugi-music-workspace [data-music-nav-key]');
+      const target = Array.from(matches ?? []).find(node => node.dataset.musicNavKey === visit.openerKey && node.getClientRects().length);
+      target?.focus({ preventScroll: true });
+    };
+    if (visit.route.tab !== 'library') { restore(); return; }
+    // A Library tab may have remounted and applied its own filter in this
+    // commit. Restore against the resulting rows, not their transient shell.
+    const frame = requestAnimationFrame(restore);
+    return () => cancelAnimationFrame(frame);
   },[navigation,visible,rootScrollPort]);
   const [playlists, setPlaylists] = React.useState(readMusicLibrary);
   React.useEffect(()=>{
@@ -1870,7 +1889,7 @@ export function MusicPage({
             {libraryError && <p role="alert" className="mb-6 text-sm text-amber-200">{libraryError}</p>}
             {importMatchProgress&&<div className="tsugi-collection-actions"><span role="status"><Trans>Finding a playable track: {importMatchDone} / {importMatchTotal}</Trans></span><button type="button" className="tsugi-read-action" onClick={cancelSearch}><Trans>Cancel</Trans></button></div>}
             <MusicLibrary playlists={playlists} onChange={persistLibrary} recent={recent} localRequest={localLibraryRequest}
-              view={libraryView} onViewChange={setLibraryView} catalogueActions={savedCatalogueActions} catalogueOpener={catalogueOpener}
+              view={libraryView} onViewChange={setLibraryView} historyState={selectedCollection ? undefined : libraryHistoryState} historyCapture={libraryHistoryCapture} catalogueActions={savedCatalogueActions} catalogueOpener={catalogueOpener}
               sources={connections.map(source=>({id:source.id,name:source.manifest.name}))}
               onManageSources={()=>setSettingsOpen(true)} onDiscover={()=>setTab('discover')} onSearch={()=>setTab('search')}
               onPlaySavedCollection={tracks => {

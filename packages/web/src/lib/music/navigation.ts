@@ -9,10 +9,19 @@ export type MusicRoute = {
   /** Explicit owner for links opened from a different playing/queued source. */
   collectionSourceId?: string;
 };
+export type MusicLibraryVisit = {
+  filter: string;
+  sourceFilter: string;
+  sort: 'original' | 'title' | 'artist';
+  group: string | null;
+};
+
 export type MusicVisit = {
   route: MusicRoute;
   scroll: number;
   opener?: HTMLElement | null;
+  openerKey?: string;
+  library?: MusicLibraryVisit;
 };
 export type MusicNavigation = { visits: MusicVisit[]; cursor: number };
 const MAX_VISITS = 32;
