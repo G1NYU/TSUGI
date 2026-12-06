@@ -1791,8 +1791,15 @@ try {
   const trackColumnOffsets = await music.locator('.tsugi-music-hub').evaluate(hub => {
     const header = hub.querySelector('.tsugi-hub-columns');
     const row = hub.querySelector('.tsugi-collection-play');
-    return Array.from(header.children).slice(0,5).map((node,i) =>
-      Math.abs(node.getBoundingClientRect().left - row.children[i].getBoundingClientRect().left));
+    const columns = ['.tsugi-hub-track-number', '.tsugi-collection-title', '.tsugi-collection-album',
+      '.tsugi-hub-source', '.tsugi-track-duration'];
+    return columns.map((selector, index) => {
+      // The full-row play button overlays the grid and is not one of its columns.
+      const cell = row.querySelector(':scope > ' + selector);
+      const heading = header.children[index];
+      if (!cell || !heading) throw new Error('Missing Library track column: ' + selector);
+      return Math.abs(heading.getBoundingClientRect().left - cell.getBoundingClientRect().left);
+    });
   });
   assert.ok(trackColumnOffsets.every(offset => offset < 3), 'track headers align with their cells: ' + trackColumnOffsets.join(','));
   await capture('06-music-library');
