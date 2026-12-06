@@ -69,6 +69,7 @@ import { appBridge } from './lib/hosts/shell/bridge';
 import { supportsReading, supportsReadingSection } from './lib/hosts/shell/reading';
 import { RichPresenceSession } from './lib/rich-presence';
 import { GlobalAppearance, GlobalSettingsDialog } from './components/shell/global-settings';
+import { DiscordShareHost } from './components/media/discord-share';
 import { MediaNavigation } from './components/shell/media-navigation';
 import { startScheduledBackups } from './lib/backup/scheduled-runner';
 import { TsugiReleasePrompt } from './components/shell/tsugi-release-prompt';
@@ -345,7 +346,7 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
     <DesktopAreaContext.Provider value={desktop ? areaActions : null}>
       <>
       <PageBackground router={webRouter} serverActive={!desktop || (area === 'video' && !!base && !picking)} />
-      {desktop && <><RichPresenceSession /><GlobalAppearance /><GlobalSettingsDialog open={globalSettings} initialSection={settingsSection} onClose={() => setGlobalSettings(false)} hasReadSection={reading || books} /></>}
+      {desktop && <><RichPresenceSession /><GlobalAppearance /><DiscordShareHost /><GlobalSettingsDialog open={globalSettings} initialSection={settingsSection} onClose={() => setGlobalSettings(false)} hasReadSection={reading || books} /></>}
       {desktop && area === 'video' && (!base || picking) && <MediaNavigation area="video" className="tsugi-entry-media-nav" />}
       <AnimatePresence mode="wait">
         <motion.div

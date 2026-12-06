@@ -1,3 +1,4 @@
+import { publicShareIdentity, shareDescription, type DiscordShareMedia } from '@/lib/discord-share-model';
 import { appBridge, ask } from './bridge';
 import { validateMalEntries, type MalEntry } from '../../mal-collection';
 
@@ -54,10 +55,11 @@ type SetupAction={kind:'watch-setup-status'}|{kind:'tmdb-connect';key:string}|{k
 export type DiscordWebhookDestination={destinationId:number;label:string;enabled:boolean;configured:true};
 export type DiscordWebhookStatus={privateMode:boolean;destinations:DiscordWebhookDestination[]};
 export type DiscordWebhookMutation={kind:'add';label:string;url:string}|{kind:'replace';destinationId:number;label:string;url:string}|{kind:'set-enabled';destinationId:number;enabled:boolean}|{kind:'remove';destinationId:number}|{kind:'set-private-mode';privateMode:boolean};
-type DiscordWebhookCommand=DiscordWebhookMutation|{kind:'status'|'preview'|'cancel'}|{kind:'test';destinationId:number;confirm:true};
+type DiscordWebhookCommand=DiscordWebhookMutation|{kind:'status'|'preview'|'cancel'}|{kind:'test';destinationId:number;confirm:true}|{kind:'review-share';destinationId:number;media:DiscordShareMedia}|{kind:'send-share';reviewId:string;destinationId:number;confirm:true}|{kind:'discard-share';reviewId:string};
 type DiscordWebhookAction={kind:'discord-webhook';action:DiscordWebhookCommand};
 export type DiscordWebhookReceipt={state:'sent'|'cancelled'|'destination-rejected'|'delivery-uncertain'}|{state:'rate-limited';retryAfterSeconds:number};
-export type DiscordWebhookPreview={title:string;description:string;color:number};
+export type DiscordWebhookPreview={title:string;description:string;color:number;url?:string;artwork?:string};
+export type DiscordShareReview={reviewId:string;destinationId:number;destinationLabel:string;preview:DiscordWebhookPreview};
 type Action = DiscordWebhookAction | Mutation | CatalogAction | ImportAction | ItemAction | MdblistAction | SimklAction | SetupAction | TmdbAction | WatchCollectionAction | WatchHistoryAction | RefractAction | MalAnimeAction | { kind: 'list' } | { kind: 'review'; url: string } | { kind: 'cancel-review'; reviewId: number };
 export type RemoteAddonProfile={profileIndex:number;name:string;usesPrimaryAddons:boolean;locked:boolean};
 export type ImportCandidate={candidateId:number;name:string;host:string;enabled:boolean;alreadyInstalled:boolean;logo?:string};
@@ -118,7 +120,7 @@ function sources(v: unknown): AddonSource[] {
   if(new Set(rows.map(s=>s.sourceId)).size!==rows.length)return fail();
   return rows;
 }
-const codes=new Set(['invalid-endpoint','invalid-manifest','nuvio-runtime-required','cloudstream-runtime-required','manifest-identity','manifest-types','manifest-resources','manifest-catalogs','manifest-catalog-limit','manifest-extras','manifest-behavior','manifest-limit','configuration-required','duplicate','source-limit','expired-review','unknown-source','disabled-source','unsupported-catalog','invalid-extras','required-extra','invalid-position','invalid-resource','invalid-catalog','catalog-limit','response-limit','network','request','auth','rate','busy','unsupported','invalid-response','profile-required','profile-changed','unknown-profile','invalid-profile-name','duplicate-profile','profile-limit','active-profile','profile-confirmation','profile-store','profile-store-limit','account-auth','account-request','account-response','import-limit','import-selection','unknown-remote-profile','locked-remote-profile','unsupported-resource','invalid-item','item-limit','invalid-media-selection','tmdb-auth','tmdb-network','tmdb-rate','tmdb-request','tmdb-response','tmdb-not-found','invalid-poster-pattern','mdblist-response','mdblist-auth','mdblist-network','mdblist-request','mdblist-not-found','mdblist-rate','mdblist-disconnected','invalid-watch-progress','refract-auth','refract-scope','refract-rate','refract-network','refract-request','refract-response','refract-rejected','refract-conflict','refract-unmatched','refract-identity','refract-anime-mapping','refract-catalogue','refract-queue-full','refract-clock','refract-protected','refract-account-changed','refract-disconnected','refract-paused','refract-pending','mal-invalid','mal-limit','simkl-auth','simkl-network','simkl-request','simkl-response','simkl-rate','simkl-expired','simkl-connected','simkl-disconnected','simkl-invalid-title','simkl-invalid-status','simkl-unmatched','simkl-library-limit','simkl-review-expired','watch-history-changed','discord-webhook-url','discord-webhook-label','discord-webhook-duplicate','discord-webhook-limit','discord-webhook-destination','discord-webhook-confirmation','discord-webhook-private','discord-webhook-disabled','discord-webhook-worker','discord-webhook-busy','discord-webhook-rate-limited']);
+const codes=new Set(['invalid-endpoint','invalid-manifest','nuvio-runtime-required','cloudstream-runtime-required','manifest-identity','manifest-types','manifest-resources','manifest-catalogs','manifest-catalog-limit','manifest-extras','manifest-behavior','manifest-limit','configuration-required','duplicate','source-limit','expired-review','unknown-source','disabled-source','unsupported-catalog','invalid-extras','required-extra','invalid-position','invalid-resource','invalid-catalog','catalog-limit','response-limit','network','request','auth','rate','busy','unsupported','invalid-response','profile-required','profile-changed','unknown-profile','invalid-profile-name','duplicate-profile','profile-limit','active-profile','profile-confirmation','profile-store','profile-store-limit','account-auth','account-request','account-response','import-limit','import-selection','unknown-remote-profile','locked-remote-profile','unsupported-resource','invalid-item','item-limit','invalid-media-selection','tmdb-auth','tmdb-network','tmdb-rate','tmdb-request','tmdb-response','tmdb-not-found','invalid-poster-pattern','mdblist-response','mdblist-auth','mdblist-network','mdblist-request','mdblist-not-found','mdblist-rate','mdblist-disconnected','invalid-watch-progress','refract-auth','refract-scope','refract-rate','refract-network','refract-request','refract-response','refract-rejected','refract-conflict','refract-unmatched','refract-identity','refract-anime-mapping','refract-catalogue','refract-queue-full','refract-clock','refract-protected','refract-account-changed','refract-disconnected','refract-paused','refract-pending','mal-invalid','mal-limit','simkl-auth','simkl-network','simkl-request','simkl-response','simkl-rate','simkl-expired','simkl-connected','simkl-disconnected','simkl-invalid-title','simkl-invalid-status','simkl-unmatched','simkl-library-limit','simkl-review-expired','watch-history-changed','discord-webhook-url','discord-webhook-label','discord-webhook-duplicate','discord-webhook-limit','discord-webhook-destination','discord-webhook-confirmation','discord-webhook-private','discord-webhook-disabled','discord-webhook-worker','discord-webhook-busy','discord-webhook-rate-limited','discord-webhook-text','discord-webhook-media','discord-webhook-review']);
 async function request(action: NativeAction): Promise<unknown> {
   if(!appBridge()?.stremioAddons)throw new AddonError('unsupported');
   const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
@@ -170,11 +172,36 @@ export async function previewDiscordWebhook(profileId:number):Promise<DiscordWeb
   if(e.title!=='TSUGI / Connection test'||e.description!=='This Discord destination is connected. No media activity was shared.'||e.color!==0xF17960)return fail();
   return {title:e.title,description:e.description,color:e.color};
 }
-export async function testDiscordWebhook(profileId:number,destinationId:number):Promise<DiscordWebhookReceipt>{
-  const v=await webhook(profileId,{kind:'test',destinationId,confirm:true});
+export async function reviewDiscordShare(profileId:number,destinationId:number,media:DiscordShareMedia):Promise<DiscordShareReview>{
+  const v=await webhook(profileId,{kind:'review-share',destinationId,media});
+  const reviewId=str(v.reviewId,32),destinationLabel=str(v.destinationLabel,128);
+  if(!/^[a-f0-9]{32}$/.test(reviewId)||v.destinationId!==destinationId)return fail();
+  const body=obj(v.preview),mentions=obj(body.allowed_mentions),embeds=array(body.embeds,1,obj);
+  if(body.username!=='TSUGI'||embeds.length!==1||!Array.isArray(mentions.parse)||mentions.parse.length!==0||
+    !Array.isArray(mentions.users)||mentions.users.length!==0||!Array.isArray(mentions.roles)||mentions.roles.length!==0||mentions.replied_user!==false||
+    Object.keys(body).some(k=>!['username','allowed_mentions','embeds'].includes(k)))return fail();
+  const e=embeds[0],identity=publicShareIdentity(media.catalogue,media.kind);
+  const title=str(e.title,640),description=shareDescription(media);
+  const artwork=media.includeArtwork?identity?.artwork:undefined;
+  if(title!==media.title.trim()||e.description!==description||e.color!==0xF17960||e.url!==identity?.url||
+    (artwork?obj(e.thumbnail).url!==artwork:e.thumbnail!==undefined)||
+    Object.keys(e).some(k=>!['title','description','color','url','thumbnail'].includes(k)))return fail();
+  return {reviewId,destinationId,destinationLabel,preview:{title,description,color:0xF17960,url:identity?.url,artwork}};
+}
+function webhookReceipt(v:Record<string,unknown>):DiscordWebhookReceipt{
   if(v.state==='rate-limited')return {state:v.state,retryAfterSeconds:integer(v.retryAfterSeconds,1,86400)};
   if(v.state==='sent'||v.state==='cancelled'||v.state==='destination-rejected'||v.state==='delivery-uncertain')return {state:v.state};
   return fail();
+}
+export async function testDiscordWebhook(profileId:number,destinationId:number):Promise<DiscordWebhookReceipt>{
+  return webhookReceipt(await webhook(profileId,{kind:'test',destinationId,confirm:true}));
+}
+export async function sendDiscordShare(profileId:number,destinationId:number,reviewId:string):Promise<DiscordWebhookReceipt>{
+  return webhookReceipt(await webhook(profileId,{kind:'send-share',destinationId,reviewId,confirm:true}));
+}
+export async function discardDiscordShare(profileId:number,reviewId:string):Promise<void>{
+  const v=await webhook(profileId,{kind:'discard-share',reviewId});
+  if(v.state!=='discarded')return fail();
 }
 export async function cancelDiscordWebhook(profileId:number):Promise<'cancelled'|'already-sending'|'idle'>{
   const v=await webhook(profileId,{kind:'cancel'});
