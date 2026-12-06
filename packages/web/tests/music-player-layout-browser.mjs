@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
+import { assertMusicRailPlayerSeam } from './music-player-seam.mjs';
 
 async function assertTransportIdentity(surface, label, expectedActions = ['shuffle','previous','toggle','next','repeat']) {
   const transport = surface.locator('.oto-transport');
@@ -189,6 +190,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await collectionRows.first().locator('.tsugi-remote-track-play').click();
     await page.waitForFunction(() => { const media = document.querySelector('[data-ui="tsugi-audio-engine"]'); return media && !media.paused && media.currentTime > .1 && !media.error; });
     assert.equal(await collection.locator('.tsugi-remote-track-play[aria-current="true"]').count(), 1);
+    await assertMusicRailPlayerSeam(page, 'playing collection at 2048px');
     const collectionAudio = await page.locator('[data-ui="tsugi-audio-engine"]').elementHandle();
     assert.ok(collectionAudio);
     const collectionRequest = await collectionAudio.getAttribute('data-audio-request');
@@ -322,6 +324,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     }
     await page.waitForFunction(() => !document.querySelector('[data-ui="music-cover-flight"]'));
     assert.equal(await music.locator('.oto-mini-player').count(), 0, 'Now playing dock owns the sole primary transport');
+    await assertMusicRailPlayerSeam(page, 'Now playing dock', false);
     assert.equal(await dock.getByRole('slider', { name:'Seek position', exact:true }).count(), 1);
     await assertTransportIdentity(dock, 'listening dock');
     await assertDockContinuity(dockPosition);
@@ -330,6 +333,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       dockPosition = await dockAudio.evaluate(media => media.currentTime);
       await dock.getByRole('button', {name:mode,exact:true}).click();
       assert.equal(await music.locator('.oto-mini-player').count(), mode === 'Now playing' ? 0 : 1);
+      await assertMusicRailPlayerSeam(page, 'dock ' + mode, mode !== 'Now playing');
       assert.equal(await music.getByRole('slider', {name:'Seek position',exact:true}).count(), 1);
       if (mode === 'Lyrics') await dock.getByRole('button', {name:/A second original line/}).waitFor();
       if (mode === 'Queue') {
@@ -1077,6 +1081,11 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await expanded.getByRole('button', { name: 'Minimise player', exact: true }).click();
     await music.getByRole('region', { name: 'Music player', exact: true }).waitFor();
     await assertTransportIdentity(music.getByRole('region', {name:'Music player',exact:true}), 'mini player');
+    for (const [width,height] of [[440,900],[1000,760],[1440,900],[2048,1124]]) {
+      await page.setViewportSize({width,height});
+      await assertMusicRailPlayerSeam(page, 'restored mini player at ' + width + 'px');
+    }
+    console.log('PASS: Music rail tracks the measured mini-player boundary across dock switches, minimising and viewport changes.');
     assert.deepEqual(errors, [], 'Player layout changes raise no browser errors');
     console.log('PASS: narrow player scrolls safely; audio waveform, pause/play, queue, lyric seeking and minimise remain functional.');
   } catch (error) {

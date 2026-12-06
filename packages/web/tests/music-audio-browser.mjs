@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
+import { assertMusicRailPlayerSeam } from './music-player-seam.mjs';
 
 function toneFixture() {
   const sampleRate = 8000, samples = sampleRate * 120;
@@ -794,6 +795,17 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     await music.locator('.tsugi-music-search form').getByRole('button',{name:'Search',exact:true}).click();
     await music.locator('[data-ui="music-track-row"]').filter({hasText:'Unplayable fixture'}).click();
     await page.waitForFunction(()=>{const media=document.querySelector('[data-ui="tsugi-audio-engine"]');return media?.dataset.audioMode==='direct'&&!!media.error;});
+    // Exercise the real failed-stream banner rather than injecting a fake footer.
+    const playbackError = music.locator('.oto-mini-player > [role="alert"]');
+    await playbackError.waitFor({state:'visible'});
+    const errorViewport = page.viewportSize();
+    for (const [width,height] of [[2048,1124],[1440,900],[440,900]]) {
+      await page.setViewportSize({width,height});
+      await assertMusicRailPlayerSeam(page, 'failed-stream banner at ' + width + 'px');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-rail-stream-error-'+width+'.png'),animations:'disabled'});
+    }
+    if(errorViewport)await page.setViewportSize(errorViewport);
+    console.log('PASS: failed-stream banner and Music rail meet at wide and narrow widths.');
     await music.getByRole('button',{name:'All media',exact:true}).click();
     await page.locator('.tsugi-world-toolbar').getByRole('button',{name:'Up next',exact:true}).click();
     const resume=page.getByRole('dialog',{name:'Up next',exact:true});

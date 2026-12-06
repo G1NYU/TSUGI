@@ -2430,7 +2430,6 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 :root[data-host='desktop'] .tsugi-read-workspace { grid-template-columns:var(--tsugi-rail-width) minmax(0,1fr); grid-template-rows:minmax(0,1fr); }
 :root[data-host='desktop'] .tsugi-reading-content { grid-column:2; padding:26px clamp(18px,2vw,44px) 72px; }
 :root[data-host='desktop'] .tsugi-music-root { padding-inline-start:calc(var(--tsugi-rail-width) + 24px); padding-inline-end:24px; padding-top:62px; }
-:root[data-host='desktop'] .tsugi-music-root:has(.tsugi-mini-player) .tsugi-desktop-rail { bottom:112px; }
 :root[data-host='desktop'] .tsugi-music-root .tsugi-music-workspace { width:100%; max-width:none; }
 :root[data-host='desktop'] .tsugi-music-root .tsugi-music-workspace .tsugi-collection-header { padding-top:0; }
 :root[data-host='desktop'] .tsugi-reading-header h1,:root[data-host='desktop'] .tsugi-music-section-header h1,:root[data-host='desktop'] .tsugi-collection-header h1 { font-size:clamp(28px,2.4vw,40px); font-weight:700; line-height:1.12; }
@@ -2445,7 +2444,6 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
   :root[data-host='desktop'] .tsugi-music-root { padding-inline-start:calc(var(--tsugi-rail-width) + 12px); padding-inline-end:12px; }
   :root[data-host='desktop'] .tsugi-reading-content { padding-inline:14px; }
 }
-@media(max-width:1000px) { :root[data-host='desktop'] .tsugi-music-root:has(.tsugi-mini-player) .tsugi-desktop-rail { bottom:180px; } }
 @media(prefers-reduced-motion:reduce) { :root[data-host='desktop'] .tsugi-desktop-rail button { transition:none; } }
 
 /* Cross-area spotlight surfaces and theme-independent poster badges. */

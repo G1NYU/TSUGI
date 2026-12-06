@@ -41,6 +41,7 @@ import { useBrowserAudioMeter } from './use-browser-audio-meter';
 import { MusicArtwork, PlayingArtwork } from './music-artwork';
 import { artworkAccentVariables } from '@/lib/music/artwork-accent';
 import { useMusicArtworkAccent } from './use-artwork-accent';
+import { observeMiniPlayerInset } from './mini-player-inset';
 import { RecentAudioSettings, YouTubeSessionSettings } from './youtube-session-settings';
 import { moveUpcoming, removeUpcoming, clearUpcoming, queueTracks, enqueueTracks, nextQueueIndex, consumeQueuePriority, type QueueEntry, type QueueMode } from '@/lib/music/queue';
 import { MusicLibrary } from './library';
@@ -246,6 +247,10 @@ export function MusicPage({
   const [nativeMeterAvailable, setNativeMeterAvailable] = React.useState(false);
   const nativeMeter = React.useRef<{ level: number; at: number } | null>(null);
   const musicRoot = React.useRef<HTMLElement>(null);
+  React.useLayoutEffect(() => {
+    const root = musicRoot.current;
+    if (root) return observeMiniPlayerInset(root);
+  }, []);
   const collectionBack = React.useRef<(() => void) | null>(null);
   const artworkAppearance = useMusicArtworkAccent(musicRoot, visible && playbackAllowed, playing?.artworkURL, expanded);
   const [shuffle, setShuffle] = React.useState(restoredQueue.shuffle);
