@@ -74,7 +74,11 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
     assert.equal(await preview.getByRole('button',{name:'Import reviewed list',exact:true}).isEnabled(),false);
     await preview.getByRole('button',{name:'Cancel',exact:true}).click();
     if(screenshotDir){await mkdir(screenshotDir,{recursive:true});await page.screenshot({path:join(screenshotDir,'reader-mal-collection.png'),animations:'disabled'});}
-    await row.click();
+    await row.click({button:'right'});
+    const importedMenu=page.locator('[data-card-menu="context"]');
+    await importedMenu.waitFor();
+    assert.equal(await importedMenu.locator('[data-action-id="mark-read"]').count(),0);
+    await importedMenu.locator('[data-action-id="source"]').click();
     const source=shelf.locator('[data-ui="mal-manga-source"]');
     await source.getByRole('button',{name:'Find available sources',exact:true}).click();
     await source.locator('[data-source-id="67890"]').getByRole('button',{name:/Tsugi Original Fixture/}).click();

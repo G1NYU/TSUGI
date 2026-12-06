@@ -1,0 +1,50 @@
+/* Shared media actions. Art stays in the cards; menus use quiet theme ink.
+   Unslop by @heydamir, CC BY 4.0. */
+.tsugi-card-menu {
+  z-index:1200; box-sizing:border-box; width:max-content; min-width:min(232px,calc(100vw - 16px));
+  max-width:min(340px,calc(100vw - 16px));
+  max-height:min(480px,calc(100vh - 24px),var(--radix-context-menu-content-available-height,480px),var(--radix-dropdown-menu-content-available-height,480px));
+  padding:6px; overflow:auto; overscroll-behavior:contain;
+  background:var(--tsugi-panel,#202228); color:var(--tsugi-ink,#efeee8);
+  border:1px solid var(--tsugi-line,#36383f); border-radius:12px;
+  box-shadow:0 12px 36px rgb(0 0 0 / 28%); font-family:var(--tsugi-font,system-ui);
+  scrollbar-width:thin;
+}
+.tsugi-card-menu .tsugi-card-menu-title {
+  max-width:100%; overflow-wrap:anywhere; padding:8px 10px 10px;
+  font-size:12px; line-height:1.4; font-weight:600; color:var(--tsugi-ink,#efeee8);
+  margin:0 0 4px; background:var(--tsugi-surface,#17191e); border-radius:7px;
+}
+.tsugi-card-menu .tsugi-card-menu-group {
+  padding:4px 10px; font-size:11px; line-height:16px; font-weight:500;
+  color:var(--tsugi-muted,#969aa5); overflow-wrap:anywhere;
+}
+.tsugi-card-menu [role='separator'] {
+  margin:4px 0; height:4px; border:0; border-radius:2px; background:var(--tsugi-surface,#17191e);
+}
+.tsugi-card-menu [role='menuitem'] {
+  display:flex; gap:10px; min-height:36px; align-items:center; padding:6px 10px; border-radius:6px;
+  color:var(--tsugi-ink,#efeee8); font-size:13px; font-weight:500; line-height:20px; letter-spacing:normal;
+}
+.tsugi-card-menu [role='menuitem']>.tsugi-card-menu-icon,
+.tsugi-card-menu [role='menuitem']>.tsugi-card-menu-check {
+  flex:0 0 16px; width:16px; height:16px; margin:0; color:var(--tsugi-muted,#969aa5);
+}
+.tsugi-card-menu-copy {min-width:0; flex:1; overflow-wrap:anywhere;}
+.tsugi-card-menu [role='menuitem']>.tsugi-card-menu-check {margin-inline-start:auto; color:var(--tsugi-accent,#f17960);}
+.tsugi-card-menu [role='menuitem'][data-highlighted],
+.tsugi-card-menu [role='menuitem']:focus {
+  outline:none; background:color-mix(in srgb,var(--tsugi-ink,#efeee8) 8%,var(--tsugi-panel,#202228));
+  color:var(--tsugi-ink,#efeee8); box-shadow:inset 2px 0 var(--tsugi-accent,#f17960);
+}
+.tsugi-card-menu [role='menuitem'][data-tone='danger'],
+.tsugi-card-menu [role='menuitem'][data-tone='danger']>.tsugi-card-menu-icon {
+  color:color-mix(in srgb,#ed9290 82%,var(--tsugi-ink,#efeee8));
+}
+.tsugi-card-menu [role='menuitem'][data-disabled] {opacity:.42;pointer-events:none;box-shadow:none;}
+.tsugi-card-menu[data-state='open'] {animation:tsugi-card-menu-enter 110ms ease-out both;}
+@keyframes tsugi-card-menu-enter {from{opacity:0;}to{opacity:1;}}
+@media(prefers-reduced-motion:reduce){.tsugi-card-menu[data-state]{animation:none;transition:none;}}
+
+/* Native Jellyfin item menus retain their specialized actions and input handling. */
+.tsugi-card-menu[data-ui='item-menu'] [role='menuitem']>svg {flex:0 0 16px;width:16px;height:16px;margin:0;color:var(--tsugi-muted,#969aa5);}

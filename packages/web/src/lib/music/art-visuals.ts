@@ -1,5 +1,6 @@
 import type { MatrixSignal } from './pixel-patterns';
 import { listenSpectrum } from './listen-signal';
+import { DEFAULT_ART_VISUAL_COLORS } from './art-visual-palette';
 
 export const ART_VISUAL_MODES = ['ribbon','spectrum-blocks','flow','pulse-field'] as const;
 export type ArtVisualMode = typeof ART_VISUAL_MODES[number];
@@ -33,8 +34,9 @@ export function visualEnvelope(mode: ArtVisualMode, signal: MatrixSignal, count:
   });
 }
 
-const hues = ['#9b69f5','#d84ab0','#f17e83','#edbc63','#7ad1a7','#44baca','#6496eb','#9b69f5'];
-function spectrumInk(ctx: CanvasRenderingContext2D, width: number) {
+function spectrumInk(ctx: CanvasRenderingContext2D, width: number, colors:readonly string[]) {
+  const hues=colors.length?colors:DEFAULT_ART_VISUAL_COLORS;
+  if(hues.length===1)return hues[0];
   const gradient = ctx.createLinearGradient(0,0,width,0);
   hues.forEach((color,index) => gradient.addColorStop(index/(hues.length-1),color));
   return gradient;
@@ -52,13 +54,13 @@ function smoothPath(ctx: CanvasRenderingContext2D, points: {x:number;y:number}[]
 
 /** Inspired by the approved reference; independent implementation. Color
  * encodes horizontal position, and all animated height comes from real audio. */
-export function paintArtVisual(ctx: CanvasRenderingContext2D, mode: ArtVisualMode, width: number, height: number, signal: MatrixSignal) {
+export function paintArtVisual(ctx: CanvasRenderingContext2D, mode: ArtVisualMode, width: number, height: number, signal: MatrixSignal, colors:readonly string[]=DEFAULT_ART_VISUAL_COLORS) {
   if (!Number.isFinite(width) || !Number.isFinite(height) || width<24 || height<16) return;
   const count = mode==='ribbon'||mode==='flow' ? 64 : Math.max(16,Math.min(120,Math.floor(width/8)));
   const values=visualEnvelope(mode,signal,count);
   const x0=width*.025, span=width*.95, center=height*.5, amplitude=height*.44;
   ctx.save();
-  ctx.strokeStyle=ctx.fillStyle=spectrumInk(ctx,width);
+  ctx.strokeStyle=ctx.fillStyle=spectrumInk(ctx,width,colors);
   ctx.lineWidth=1.2;
   if(mode==='ribbon' || mode==='flow') {
     // Smooth overlapping contours of a measured magnitude envelope. The

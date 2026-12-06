@@ -41,12 +41,13 @@ function offcutTitleParts(title: string): string[] {
 }
 
 /** Approved native compositions; one existing playback session. */
-export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAccent, lyricSession, badgePack = ORIGINAL_AUDIO_BADGE_PACK, findOpen = false, onCloseFind }: {
+export function JunctionPlayer({ p, palette, layout, matrixMode, artColors,readArtworkAccent, lyricSession, badgePack = ORIGINAL_AUDIO_BADGE_PACK, findOpen = false, onCloseFind }: {
   p: MusicPlayerProps;
   palette: PlayerPalette;
   badgePack?: AudioBadgePack;
   layout: 'default' | 'junction' | 'nocturne' | 'offcut';
   matrixMode: MatrixMode;
+  artColors?:readonly string[];
   readArtworkAccent: boolean;
   lyricSession?: TrackLyricsSession;
   findOpen?: boolean;
@@ -250,7 +251,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, readArtworkAcce
         </>}
       </div>
     </div>
-    {artMode && isArtVisualMode(matrixMode) && <PixelMatrix key={JSON.stringify([p.sourceId,song.id])} mode={matrixMode} placement="band" accent={palette.accent} paused={p.paused || p.loading || p.visible === false || !!p.error || !!p.visualizerUnavailable} analyser={p.analyser} nativeMeter={p.nativeMeter} />}
+    {artMode && isArtVisualMode(matrixMode) && <PixelMatrix key={JSON.stringify([p.sourceId,song.id])} mode={matrixMode} placement="band" accent={palette.accent} artColors={artColors} paused={p.paused || p.loading || p.visible === false || !!p.error || !!p.visualizerUnavailable} analyser={p.analyser} nativeMeter={p.nativeMeter} />}
     {layout === 'offcut' && <footer data-ui="native-listening-dock" className="oto-offcut-footer">
       <Timeline p={p} palette={palette} ruler />
       <div className="oto-offcut-controls">

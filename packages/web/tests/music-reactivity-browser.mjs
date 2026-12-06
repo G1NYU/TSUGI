@@ -49,7 +49,12 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
     await music.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Library',exact:true}).click();
     await music.getByRole('navigation',{name:'Music collection'}).getByRole('button',{name:/Local music/}).click();
     await music.locator('input[aria-label="Open local audio"]').setInputFiles({name:'Reactivity fixture.wav',mimeType:'audio/wav',buffer:tone()});
-    await music.getByRole('button',{name:/Reactivity fixture/}).click();
+    const localTrack=music.getByRole('button',{name:/Reactivity fixture/});
+    await localTrack.click({button:'right'});
+    const trackMenu=page.locator('[data-card-menu="context"]');
+    await trackMenu.waitFor();
+    assert.equal(await trackMenu.getByRole('menuitem',{name:'Add to queue',exact:true}).count(),1);
+    await trackMenu.getByRole('menuitem',{name:'Play',exact:true}).click();
     await mini.waitFor();
     await state('.oto-mini-player','reactive');
     assert.ok(await energy('.oto-mini-player')>.05,'real PCM moves the mini pixel ruler without expanding');
@@ -63,6 +68,13 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
     await settings.getByRole('button',{name:'Ribbon',exact:true}).click();
     assert.equal(await settings.getByRole('combobox',{name:'Pixel matrix'}).inputValue(),'ribbon');
     assert.equal(await settings.getByRole('button',{name:'Ribbon',exact:true}).getAttribute('aria-pressed'),'true');
+    const beforeColor=await settings.locator('.oto-visualizer-choice canvas').first().evaluate(node=>node.toDataURL());
+    await settings.getByRole('combobox',{name:'Visualizer colors'}).selectOption('custom');
+    await settings.getByLabel('Primary visualizer color',{exact:true}).fill('#22aacc');
+    await settings.getByRole('checkbox',{name:'Two-color gradient'}).check();
+    await settings.getByLabel('Secondary visualizer color',{exact:true}).fill('#e15c42');
+    await page.waitForFunction(()=>{const value=JSON.parse(localStorage.getItem('tsugi-art-visual-palette-v1')||'null');return value?.mode==='custom'&&value.primary==='#22AACC'&&value.secondary==='#E15C42'&&value.gradient===true;});
+    await page.waitForFunction(before=>document.querySelector('.oto-visualizer-choice canvas')?.toDataURL()!==before,beforeColor);
     assert.equal(await expanded.locator('.tsugi-seek-wave,[data-ui="seek-wave"]').count(),0);
     // Compare each new mode against its real paused and reduced-motion state.
     // The local fixture is actual decoded PCM, not a fabricated spectrum.

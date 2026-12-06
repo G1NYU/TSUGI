@@ -9,9 +9,10 @@ export type { MatrixMode } from '@/lib/music/player-layout';
 /** Local PCM waveform or a time history of measured native RMS levels.
  * The native envelope is not a fabricated spectrum or reconstructed PCM.
  * No reactive mode is synthesized for unsupported streams. */
-export function PixelMatrix({ mode, accent, paused, analyser, nativeMeter, placement = 'stage' }: {
+export function PixelMatrix({ mode, accent, paused, analyser, nativeMeter, artColors, placement = 'stage' }: {
   mode: Exclude<MatrixMode, 'off'>; accent: string; paused: boolean; analyser?: AnalyserNode | null;
   placement?: 'stage' | 'transport' | 'band';
+  artColors?:readonly string[];
   nativeMeter?: React.RefObject<{level:number;at:number} | null>;
 }) {
   const ref = React.useRef<HTMLCanvasElement>(null);
@@ -46,7 +47,7 @@ export function PixelMatrix({ mode, accent, paused, analyser, nativeMeter, place
         const level = !moving ? 0 : local && pcm ? pcmMotionLevel(pcm) : nativeLevel;
         const signal = {level, bins: local ? bins : null, pcm: local ? pcm : null,
           sampleRate: local ? analyser?.context.sampleRate : undefined, history};
-        if (isArtVisualMode(mode)) paintArtVisual(ctx,mode,width,height,signal);
+        if (isArtVisualMode(mode)) paintArtVisual(ctx,mode,width,height,signal,artColors);
         else if (placement === 'transport' && mode === 'frequency') paintTransportSpectrum(ctx,width,height,signal);
         else paintReactiveMatrix(ctx, mode, width, height, signal);
       } else if (mode === 'wave') {
@@ -115,6 +116,6 @@ export function PixelMatrix({ mode, accent, paused, analyser, nativeMeter, place
       cancelAnimationFrame(frame); observer.disconnect();
       document.removeEventListener('visibilitychange', sync); reduced.removeEventListener('change', sync);
     };
-  }, [mode, accent, paused, analyser, nativeMeter, placement]);
+  }, [mode, accent, paused, analyser, nativeMeter, placement, artColors]);
   return <canvas ref={ref} className={placement === 'transport' ? 'oto-transport-matrix' : placement === 'band' ? 'oto-art-visualizer' : 'tsugi-matrix'} data-ui="tsugi-pixel-matrix" data-mode={mode} data-placement={placement} aria-hidden="true" />;
 }

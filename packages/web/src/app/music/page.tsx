@@ -1106,6 +1106,28 @@ export function MusicPage({
     toast.error(t`Find a playable match for this track before adding it to the queue.`);
   }
 
+  function queueSavedCollection(tracks:SavedMusicTrack[],mode:QueueMode){
+    if(!tracks.length||!playbackAllowedRef.current)return;
+    if(queue.length+tracks.length>1000){toast.error(t`The playback queue is full.`);return;}
+    const entries:QueueEntry<EclipseTrack>[]=[];
+    for(const track of tracks){
+      if(track.sourceId&&track.sourceId!==LOCAL_SOURCE){
+        if(!connections.some(source=>source.id===track.sourceId)){toast.error(t`Connect the original music source to queue this collection.`);return;}
+        entries.push(...queueTracks(track.sourceId,[track]));
+      }else{
+        const local=localTracks.find(item=>item.id===track.id)||(isTransferredTrack(track)?findLocalPlaylistMatch(track,localTracks):null);
+        if(!local){
+          if(tracks.every(isTransferredTrack)&&activeSource){void matchTransferredTracks(tracks,mode);return;}
+          toast.error(t`Find playable matches before queuing this collection.`);return;
+        }
+        entries.push(...queueTracks(LOCAL_SOURCE,[local]));
+      }
+    }
+    revokeCrossfade();
+    setQueue(current=>enqueueTracks(current,queueIndex,entries,mode));
+    toast.success(mode==='next'?t`Added to play next.`:t`Added to playback queue.`);
+  }
+
   async function matchTransferredTracks(entries:SavedMusicTrack[],mode:QueueMode|'play'){
     const source=activeSource;
     if(!source||!playbackAllowedRef.current){setLibraryError(t`Connect a music source to match this imported playlist.`);return;}
@@ -1608,7 +1630,7 @@ export function MusicPage({
       className="tsugi-music-root tsugi-oto min-h-screen px-6 pb-36 pt-14 sm:px-[3vw]">
       <TsugiRail area="music" utilities={<nav className="tsugi-rail-local" aria-label={t`Music tools`}><button ref={settingsTriggerRef} type="button" className="tsugi-music-source-trigger" title={t`Music sources`} onClick={() => setSettingsOpen(true)}><BiPlug aria-hidden /><Trans>Music sources</Trans></button></nav>}>{musicNavigation}</TsugiRail>
       {visible && playbackAllowed && !expanded && playing?.artworkURL && <div data-ui="music-workspace-backdrop" aria-hidden="true" className="oto-workspace-backdrop">
-        <PlayingArtwork source={playing.artworkURL} target={544} projection readable={artworkAppearance.enabled} className="oto-workspace-art" />
+        <PlayingArtwork source={playing.artworkURL} target={544} projection readable={artworkAppearance.readable} className="oto-workspace-art" />
       </div>}
       <div className="tsugi-music-workspace w-full" hidden={!!activeSource && !!selectedCollection}>
         <header className="oto-topbar">
@@ -1676,7 +1698,7 @@ export function MusicPage({
                 void play(entry.track, 0, source, true);
               }}
               onPlay={(entry) => { void playSavedTrack(entry); }}
-              onQueueTrack={queueSavedTrack}
+              onQueueTrack={queueSavedTrack} onQueueSavedCollection={queueSavedCollection}
               playing={playing && playingSourceId !== LOCAL_SOURCE
                 ? savedTrack(playing, playingSourceId) : null}
               localTracks={[...sessionTracks,...savedAudioTracks]}
@@ -1868,7 +1890,7 @@ export function MusicPage({
           }}
           visible={visible && !expanded && !settingsOpen} backRef={collectionBack} onClose={closeCollection} onPlay={playCollection} saving={collectionSaving} />
       )}
-      <MusicPlayer onBack={activeSource && selectedCollection ? () => collectionBack.current?.() : tab !== 'discover' ? () => setTab('discover') : undefined} dockAvailable={!settingsOpen} artworkAccent={artworkAppearance.accent} artworkAccentEnabled={artworkAppearance.enabled} onArtworkAccentEnabled={artworkAppearance.changeEnabled} p={{
+      <MusicPlayer onBack={activeSource && selectedCollection ? () => collectionBack.current?.() : tab !== 'discover' ? () => setTab('discover') : undefined} dockAvailable={!settingsOpen} artworkAccent={artworkAppearance.accent} artworkAccentEnabled={artworkAppearance.enabled} onArtworkAccentEnabled={artworkAppearance.changeEnabled} visualizerPrefs={artworkAppearance.visualizerPrefs} visualizerColors={artworkAppearance.visualizerColors} onVisualizerPrefs={artworkAppearance.changeVisualizerPrefs} p={{
         visible: visible && playbackAllowed,
         playbackAllowed, playbackEpoch: playbackRequest.current,
         track: playing,

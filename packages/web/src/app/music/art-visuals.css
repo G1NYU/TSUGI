@@ -11,3 +11,11 @@
 .oto-visualizer-choice:focus-visible {outline:2px solid var(--tsugi-accent);outline-offset:2px;}
 @media(max-height:700px) { .oto-reference-stage .oto-art-visualizer {flex-basis:48px;height:48px;} }
 @media(max-width:620px) { .oto-reference-stage .oto-art-visualizer {flex-basis:40px;height:40px;margin-bottom:4px;} }
+
+.oto-visualizer-colors {display:grid;gap:12px;margin:12px 0 16px;padding:12px 0 0;border-top:1px solid var(--tsugi-line);}
+.oto-visualizer-custom {display:grid;gap:12px;padding:10px 12px;background:var(--tsugi-surface);border-radius:8px;}
+.oto-color-row {display:flex;align-items:center;gap:12px;min-height:36px;}
+.oto-color-row>span {flex:1;min-width:0;}
+.oto-color-row code {font-size:11px;color:var(--tsugi-muted);font-variant-numeric:tabular-nums;}
+.oto-color-row input[type='color'] {flex:0 0 44px;width:44px;height:36px;padding:3px;border:1px solid var(--tsugi-line);border-radius:6px;background:var(--tsugi-panel);cursor:pointer;}
+.oto-color-row input[type='color']:focus-visible {outline:2px solid var(--tsugi-accent);outline-offset:2px;}

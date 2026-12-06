@@ -5,6 +5,7 @@ import { FiX } from 'react-icons/fi';
 import type { MatrixMode } from './pixel-matrix';
 import { ART_VISUAL_MODES, paintArtVisual, type ArtVisualMode } from '@/lib/music/art-visuals';
 import './art-visuals.css';
+import type { ArtVisualPalette } from '@/lib/music/art-visual-palette';
 import type { PlayerStageId } from '@/lib/music/player-layout';
 import { AUDIO_PROFILES, type AudioProfile } from '@/lib/music/audio-profiles';
 import { GlobalAppearanceSettings } from '@/components/shell/global-settings';
@@ -16,22 +17,23 @@ import { nativeCrossfadeSeconds, type NativeCrossfadeSeconds } from '@/lib/music
 function artVisualLabel(mode: ArtVisualMode) {
   return mode === 'ribbon' ? t`Ribbon` : mode === 'spectrum-blocks' ? t`Spectrum blocks` : mode === 'flow' ? t`Flow` : t`Pulse field`;
 }
-function VisualizerPreview({mode}: {mode: ArtVisualMode}) {
+function VisualizerPreview({mode,colors}: {mode: ArtVisualMode;colors:readonly string[]}) {
   const ref = React.useRef<HTMLCanvasElement>(null);
   React.useEffect(() => {
     const ctx = ref.current?.getContext('2d');
     if (!ctx) return;
     // Static illustrative preview only; live canvas always uses real audio.
     const history=Float32Array.from([.05,.15,.28,.62,.34,.12,.25,.7,.95,.48,.19,.3,.58,.22,.07,.17,.4,.12,.04]);
-    paintArtVisual(ctx,mode,180,48,{level:.8,history});
-  },[mode]);
+    ctx.clearRect(0,0,180,48);
+    paintArtVisual(ctx,mode,180,48,{level:.8,history},colors);
+  },[mode,colors]);
   return <canvas ref={ref} width={180} height={48} aria-hidden="true" />;
 }
 export function PlayerSettings({
   onClose, stage, onStage, importedName, importError,
   showHeader, onShowHeader, studioContained, onStudioContained, onImport, matrixMode, onMatrixMode,
   audioProfile, onAudioProfile, eqEnabled, eqAvailable, onEqEnabled, eqError, visualSettings,
-  artworkAccentEnabled, onArtworkAccentEnabled,
+  artworkAccentEnabled, onArtworkAccentEnabled, visualizerPrefs, visualizerColors, onVisualizerPrefs,
   crossfadeSeconds, crossfadeAvailable, onCrossfadeSeconds,
   badgePreferences, onBadgePreferences, badgeLightSurface,
 }: {
@@ -60,6 +62,9 @@ export function PlayerSettings({
   crossfadeAvailable: boolean;
   onCrossfadeSeconds(value: NativeCrossfadeSeconds): void;
   visualSettings: VisualSettingsState;
+  visualizerPrefs:ArtVisualPalette;
+  visualizerColors:readonly string[];
+  onVisualizerPrefs(value:ArtVisualPalette):void;
   artworkAccentEnabled: boolean;
   onArtworkAccentEnabled(value: boolean): void;
 }) {
@@ -144,8 +149,21 @@ export function PlayerSettings({
           </select>
           <div className="oto-visualizer-previews" aria-label={t`Visualizer previews`}>
             {ART_VISUAL_MODES.map(mode => <button key={mode} type="button" className="oto-visualizer-choice" aria-pressed={matrixMode === mode} onClick={() => onMatrixMode(mode)}>
-              <VisualizerPreview mode={mode} /><span>{artVisualLabel(mode)}</span>
+              <VisualizerPreview mode={mode} colors={visualizerColors}/><span>{artVisualLabel(mode)}</span>
             </button>)}
+          </div>
+          <div className="oto-visualizer-colors" data-ui="visualizer-colors">
+            <label className="block"><span className="mb-2 block text-[--tsugi-muted]"><Trans>Visualizer colors</Trans></span>
+              <select className="tsugi-menu-select w-full" aria-label={t`Visualizer colors`} value={visualizerPrefs.mode} onChange={event=>onVisualizerPrefs({...visualizerPrefs,mode:event.target.value as ArtVisualPalette['mode']})}>
+                <option value="default">{t`Default spectrum`}</option><option value="artwork">{t`Artwork-derived`}</option><option value="custom">{t`Custom`}</option>
+              </select>
+            </label>
+            {visualizerPrefs.mode==='custom'&&<div className="oto-visualizer-custom">
+              <label className="oto-color-row"><span><Trans>Primary color</Trans></span><code>{visualizerPrefs.primary}</code><input type="color" aria-label={t`Primary visualizer color`} value={visualizerPrefs.primary} onChange={event=>onVisualizerPrefs({...visualizerPrefs,primary:event.target.value})}/></label>
+              <label className="flex items-center justify-between gap-4"><Trans>Two-color gradient</Trans><input type="checkbox" checked={visualizerPrefs.gradient} onChange={event=>onVisualizerPrefs({...visualizerPrefs,gradient:event.target.checked})} className="size-4" style={{accentColor:'var(--tsugi-accent)'}}/></label>
+              {visualizerPrefs.gradient&&<label className="oto-color-row"><span><Trans>Secondary color</Trans></span><code>{visualizerPrefs.secondary}</code><input type="color" aria-label={t`Secondary visualizer color`} value={visualizerPrefs.secondary} onChange={event=>onVisualizerPrefs({...visualizerPrefs,secondary:event.target.value})}/></label>}
+            </div>}
+            <p className="text-xs leading-5 text-[--tsugi-muted]"><Trans>Applies to Ribbon, Spectrum blocks, Flow and Pulse field. Artwork colors fall back to your theme when a cover cannot be sampled.</Trans></p>
           </div>
           <p className="mt-2 block text-xs leading-5 text-[--tsugi-muted]"><Trans>Static previews. Live visualizers use measured audio, or level history on native streams. Immersive and Minimal are ambient. Unsupported streams and reduced motion stay still.</Trans></p>
         </section>}

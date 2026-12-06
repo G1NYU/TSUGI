@@ -367,6 +367,8 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     await resumeCard.click({button:'right'});
     const context=page.locator('[data-ui="watch-card-menu"]');
     await context.waitFor();
+    assert.equal(await context.getAttribute('data-card-menu'),'context');
+    assert.ok(await context.locator('.tsugi-card-menu-icon').count()>0);
     assert.equal(await context.locator('[data-action-id="restart"]').count(),1);
     await context.locator('[data-action-id="remove-history"]').click();
     await context.getByRole('menuitem',{name:'Confirm removal from history',exact:true}).click();

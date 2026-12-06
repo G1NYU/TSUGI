@@ -1,3 +1,4 @@
+import './card-context-menu.css';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import React from 'react';
@@ -280,7 +281,7 @@ function ItemMenuContent({ item, onPage, onDetails }: MenuTarget) {
   return (
     <ContextMenuContent
       data-ui="item-menu"
-      className="max-sm:w-60"
+      className="tsugi-card-menu" data-card-menu="context"
       // Radix starts on the first entry only for keys it sees, and the input
       // layer takes a remote's held Enter and a gamepad's buttons first.
       onFocus={(e) => {
@@ -292,7 +293,7 @@ function ItemMenuContent({ item, onPage, onDetails }: MenuTarget) {
           ?.focus({ preventScroll: true });
       }}
     >
-      <ContextMenuLabel className="line-clamp-1">
+      <ContextMenuLabel className="tsugi-card-menu-title line-clamp-1">
         {onPage ? item.Name : itemTitle(item)}
       </ContextMenuLabel>
       {playable && <PlayEntries item={item} />}

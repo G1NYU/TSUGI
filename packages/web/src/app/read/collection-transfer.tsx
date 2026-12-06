@@ -41,10 +41,10 @@ function chunks(ids: number[]) {
   for (let i = 0; i < ids.length; i += 2000) groups.push(ids.slice(i, i + 2000));
   return groups;
 }
-export function MigrationWorkspace({ library, sources, busy, run, reload }: Props) {
-  const [originalId, setOriginalId] = React.useState('');
+export function MigrationWorkspace({ library, sources, busy, run, reload, initialTitle }: Props & {initialTitle?:Title}) {
+  const [originalId, setOriginalId] = React.useState(initialTitle?String(initialTitle.id):'');
   const [source, setSource] = React.useState('');
-  const [term, setTerm] = React.useState('');
+  const [term, setTerm] = React.useState(initialTitle?.title??'');
   const [results, setResults] = React.useState<Title[] | null>(null);
   const [preview, setPreview] = React.useState<{ original: Details; replacement: Details } | null>(null);
   const [bindings,setBindings]=React.useState<Binding[]|null>(null);

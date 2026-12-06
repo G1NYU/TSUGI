@@ -13,6 +13,7 @@ import { usePanelViewport } from './panel-motion';
 import type { EclipseTrack } from '@/lib/music/eclipse';
 import type { QueueEntry } from '@/lib/music/queue';
 import { parsePlayerTemplate } from '@/lib/music/player-template';
+import type { ArtVisualPalette } from '@/lib/music/art-visual-palette';
 import { readPlayerStage, savePlayerStage, readMatrixMode, saveMatrixMode, type PlayerStageId } from '@/lib/music/player-layout';
 import { EclipseStudioStage } from './studio-player';
 import { JunctionPlayer } from './junction-player';
@@ -168,9 +169,10 @@ export function Timeline({ p, palette, showDuration = false, ruler = false }: { 
 
 type ListeningDockMode = 'closed' | 'now' | 'lyrics' | 'queue';
 
-export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAccentEnabled, onArtworkAccentEnabled, onBack }: {
+export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAccentEnabled, onArtworkAccentEnabled, visualizerPrefs,visualizerColors,onVisualizerPrefs,onBack }: {
   p: MusicPlayerProps; dockAvailable?: boolean; artworkAccent: ArtworkAccent | null;
   artworkAccentEnabled: boolean; onArtworkAccentEnabled(value: boolean): void;
+  visualizerPrefs:ArtVisualPalette; visualizerColors:readonly string[]; onVisualizerPrefs(value:ArtVisualPalette):void;
   onBack?: () => void;
 }) {
   const [dockMode, setDockMode] = React.useState<ListeningDockMode>('closed');
@@ -417,7 +419,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
               onEqEnabled={p.onEqEnabled} eqError={p.eqError}
               crossfadeSeconds={p.crossfadeSeconds} crossfadeAvailable={p.crossfadeAvailable} onCrossfadeSeconds={p.onCrossfadeSeconds}
               matrixMode={matrixMode} onMatrixMode={(value) => { setMatrixMode(value); saveMatrixMode(value); }}
-              visualSettings={visualSettings}
+              visualSettings={visualSettings} visualizerPrefs={visualizerPrefs} visualizerColors={visualizerColors} onVisualizerPrefs={onVisualizerPrefs}
               artworkAccentEnabled={artworkAccentEnabled} onArtworkAccentEnabled={onArtworkAccentEnabled}
               showHeader={showHeader}
               studioContained={studioContained}
@@ -592,7 +594,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
                   </p>
                 )}
               </div>
-            ) : <JunctionPlayer key={stageId} p={p} palette={palette} badgePack={badgePack} lyricSession={lyricSession} matrixMode={matrixMode} readArtworkAccent={artworkAccentEnabled} layout={stageId === 'imported' ? 'default' : stageId} findOpen={offcut && findOpen} onCloseFind={closeFind} />}
+            ) : <JunctionPlayer key={stageId} p={p} palette={palette} badgePack={badgePack} lyricSession={lyricSession} matrixMode={matrixMode} artColors={visualizerColors} readArtworkAccent={artworkAccentEnabled||visualizerPrefs.mode==='artwork'} layout={stageId === 'imported' ? 'default' : stageId} findOpen={offcut && findOpen} onCloseFind={closeFind} />}
           </div>
           {settingsOpen && playerSettings}
         </section>

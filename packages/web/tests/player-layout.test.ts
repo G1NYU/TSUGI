@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readArtVisualPalette,saveArtVisualPalette,resolveArtVisualColors,DEFAULT_ART_VISUAL_COLORS,DEFAULT_ART_VISUAL_PALETTE,ART_VISUAL_PALETTE_KEY } from '../src/lib/music/art-visual-palette';
 import { readPlayerStage, savePlayerStage, readMatrixMode, saveMatrixMode } from '../src/lib/music/player-layout';
 
 const values = new Map<string, string>();
@@ -76,5 +77,19 @@ describe('Tsugi Studio player persistence', () => {
     });
     expect(() => savePlayerStage('junction', file)).not.toThrow();
     expect(readPlayerStage().id).toBe('offcut');
+  });
+});
+
+describe('visualizer color preferences',()=>{
+  it('retains the original spectrum and persists independent artwork/custom color choices',()=>{
+    expect(resolveArtVisualColors(readArtVisualPalette(),'#abcdef')).toEqual(DEFAULT_ART_VISUAL_COLORS);
+    saveArtVisualPalette({mode:'custom',primary:'#ab1234',secondary:'#0099ff',gradient:false});
+    expect(resolveArtVisualColors(readArtVisualPalette(),'#ffffff')).toEqual(['#AB1234']);
+    saveArtVisualPalette({...readArtVisualPalette(),gradient:true});
+    expect(resolveArtVisualColors(readArtVisualPalette(),'#ffffff')).toEqual(['#AB1234','#0099FF']);
+    saveArtVisualPalette({...readArtVisualPalette(),mode:'artwork'});
+    expect(resolveArtVisualColors(readArtVisualPalette(),'#123456')).toEqual(['#123456']);
+    values.set(ART_VISUAL_PALETTE_KEY,JSON.stringify({mode:'custom',primary:'url(javascript:bad)',secondary:'#112233',gradient:true}));
+    expect(readArtVisualPalette()).toEqual(DEFAULT_ART_VISUAL_PALETTE);
   });
 });
