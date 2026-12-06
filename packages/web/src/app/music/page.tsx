@@ -156,6 +156,7 @@ export function MusicPage({
     setNavigation(next);
   }, []);
   const setTab = React.useCallback((next:MusicTab, view?:string) => {
+    discoveryPlaybackIntent.current = null;
     const state = navigationRef.current, current = state.visits[state.cursor].route;
     commitNavigation(pushMusicRoute(state,captureVisit(),{tab:next,libraryView:view ?? current.libraryView,collection:null,metadata:false}));
   }, [captureVisit,commitNavigation]);
