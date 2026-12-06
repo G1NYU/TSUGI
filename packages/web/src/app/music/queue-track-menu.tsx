@@ -45,17 +45,20 @@ export type CatalogueOpener = (sourceId?:string)=>((item:EclipseCatalogItem)=>vo
 
 /** Native text buttons preserve typography and keyboard access. Without a verified
  * provider link, retain the original display text rather than guessing a match. */
-export function CatalogueByline({track,kind,open,className=''}:{
-  track:EclipseTrack;kind:'artist'|'album';open?: (item:EclipseCatalogItem)=>void;className?:string;
+export function CatalogueByline({track,kind,open,className='',fallback,navKey}:{
+  track:EclipseTrack;kind:'artist'|'album';open?: (item:EclipseCatalogItem)=>void;className?:string;fallback?:string;navKey?:string;
 }){
   const links=safeCatalogueLinks(track);
   const items=kind==='artist'?(links.artistLinks??[]):links.albumLink?[links.albumLink]:[];
   const label=kind==='artist'?track.artist:track.album;
-  if(!open||!items.length)return <span className={className}>{label}</span>;
-  return <span className={className}>{items.map((link,index)=><span key={link.id}>{index>0&&', '}<button type="button" className="tsugi-catalogue-link"
-    title={kind==='artist'?t`Go to artist: ${link.title}`:t`Go to album: ${link.title}`}
-    aria-label={kind==='artist'?t`Go to artist: ${link.title}`:t`Go to album: ${link.title}`}
-    onClick={event=>{event.stopPropagation();open({id:link.id,type:link.kind,title:link.title});}}>{link.title}</button></span>)}</span>;
+  if(!open||!items.length)return <span className={className}>{label || fallback}</span>;
+  return <span className={className}>{items.map((link,index)=>{
+    const title=link.title;
+    const action=kind==='artist'?t`Go to artist: ${title}`:t`Go to album: ${title}`;
+    return <span key={link.id}>{index>0&&', '}<button type="button" className="tsugi-catalogue-link"
+      title={action} aria-label={action} data-music-nav-key={navKey?navKey+':'+link.id:undefined}
+      onClick={event=>{event.stopPropagation();open({id:link.id,type:link.kind,title});}}>{title}</button></span>;
+  })}</span>;
 }
 
 export function CatalogueActionMenu({track,open}:{track:EclipseTrack;open?: (item:EclipseCatalogItem)=>void}){

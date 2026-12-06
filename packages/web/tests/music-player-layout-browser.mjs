@@ -187,7 +187,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await collection.getByRole('textbox', { name: 'Find collection tracks' }).fill('');
     await collection.getByRole('button', { name: 'Show fewer tracks', exact: true }).click();
     assert.equal(await collectionRows.count(), 5);
-    await collectionRows.first().locator('.tsugi-remote-track-play').click();
+    await collectionRows.first().locator('.tsugi-track-play-target').click({position:{x:10,y:15}});
     await page.waitForFunction(() => { const media = document.querySelector('[data-ui="tsugi-audio-engine"]'); return media && !media.paused && media.currentTime > .1 && !media.error; });
     assert.equal(await collection.locator('.tsugi-remote-track-play[aria-current="true"]').count(), 1);
     await assertMusicRailPlayerSeam(page, 'playing collection at 2048px');

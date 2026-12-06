@@ -10,7 +10,7 @@ import { TrackDownload } from './track-download';
 import { LyricsPanel } from './lyrics-panel';
 import { createTrackLyricsSession, useTrackLyrics } from './use-track-lyrics';
 import { usePanelViewport } from './panel-motion';
-import type { EclipseTrack } from '@/lib/music/eclipse';
+import type { EclipseTrack, EclipseCatalogItem } from '@/lib/music/eclipse';
 import { CatalogueByline, type CatalogueOpener } from './queue-track-menu';
 import type { QueueEntry } from '@/lib/music/queue';
 import { parsePlayerTemplate } from '@/lib/music/player-template';
@@ -48,6 +48,7 @@ export type MusicPlayerProps = {
   live?: boolean;
   sourceId?: string;
   catalogueOpener?:CatalogueOpener;
+  openFloatingCatalogue?: (item: EclipseCatalogItem) => boolean;
   sourceName: string;
   queue: QueueEntry<EclipseTrack>[];
   queueSourceName?(id:string):string;
@@ -262,7 +263,11 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
   const nativeLayout = p.live || !p.expanded || stageId !== 'imported';
   const activeArtworkAccent = nativeLayout ? artworkAccent : null;
   const palette = activeArtworkAccent ? { ...basePalette, ...activeArtworkAccent } : basePalette;
-  const floating = useFloatingMusic(p, palette);
+  const floating = useFloatingMusic({ ...p, openFloatingCatalogue:p.openFloatingCatalogue ? item => {
+    if(!p.openFloatingCatalogue?.(item))return false;
+    setDockMode('closed');
+    return true;
+  } : undefined }, palette);
   const matrixActive = visible && !p.live && nativeLayout && matrixMode !== 'off' && (p.expanded || matrixMode === 'frequency');
   const mascotVisible = visualSettings.prefs.mascot === 'builtin' ||
     (visualSettings.prefs.mascot === 'custom' && !!visualSettings.urls);

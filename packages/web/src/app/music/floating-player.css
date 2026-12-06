@@ -27,3 +27,8 @@ html[data-tsugi-floating="true"], html[data-tsugi-floating="true"] body, html[da
   .tsugi-floating-player { padding: 10px 12px; gap: 8px; }
   .tsugi-floating-art { width: 68px; height: 68px; flex-basis: 68px; }
 }
+
+.tsugi-floating-track-text .tsugi-floating-byline { display:flex; align-items:baseline; gap:.35em; }
+.tsugi-floating-byline > * { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.tsugi-floating-byline > [aria-hidden] { flex:none; }
+.tsugi-floating-byline .tsugi-catalogue-link:focus-visible { outline-offset:-2px; }

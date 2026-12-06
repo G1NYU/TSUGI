@@ -709,6 +709,11 @@ pub fn run(app: App) {
                         Pin { value } => view.pin(value),
                         Control { epoch, command } => {
                             if view.accepts(epoch, &command) {
+                                if matches!(command, bridge::MusicFloatingAction::OpenArtist | bridge::MusicFloatingAction::OpenAlbum) {
+                                    window.set_minimized(false);
+                                    window.set_focus();
+                                    let _ = webview.focus();
+                                }
                                 emit(Outbound::MusicFloatingCommand { epoch, command });
                             }
                         }

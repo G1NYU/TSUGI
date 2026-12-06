@@ -11,7 +11,7 @@ use crate::licenses::LicenseList;
 use crate::now_playing::{self, MediaKey};
 use crate::playback::{Change, Chapter, Load, PlayerState, Settings, Style, SubtitleLine, Track};
 
-/// A narrow, display-only mirror of the authoritative main Music player.
+/// A narrow display mirror of the authoritative main Music player.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MusicFloatingSnapshot {
@@ -19,6 +19,10 @@ pub struct MusicFloatingSnapshot {
     pub available: bool,
     pub title: String,
     pub artist: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalogue_artist: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalogue_album: Option<String>,
     pub artwork: Option<String>,
     pub paused: bool,
     pub loading: bool,
@@ -49,7 +53,10 @@ pub struct MusicFloatingPalette {
 impl MusicFloatingSnapshot {
     pub fn valid(&self) -> bool {
         self.epoch <= 9_007_199_254_740_991 && self.title.len() <= 2048 &&
-        self.artist.len() <= 2048 && self.duration.is_finite() &&
+        self.artist.len() <= 2048 &&
+        [&self.catalogue_artist, &self.catalogue_album].iter().all(|label|
+            label.as_ref().is_none_or(|value| !value.trim().is_empty() && value.len() <= 2048)) &&
+        self.duration.is_finite() &&
         (0.0..=864000.0).contains(&self.duration) && self.position.is_finite() &&
         (0.0..=self.duration.max(0.0)).contains(&self.position) &&
         self.volume.is_finite() && (0.0..=1.0).contains(&self.volume) &&
@@ -94,13 +101,15 @@ impl MusicTaskbarState {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum MusicFloatingAction {
-    Toggle, Next, Previous, Shuffle, Repeat,
+    Toggle, Next, Previous, Shuffle, Repeat, OpenArtist, OpenAlbum,
     Seek { value: f64 }, Volume { value: f64 },
 }
 
 impl MusicFloatingAction {
     pub fn valid_for(&self, snapshot: &MusicFloatingSnapshot) -> bool {
         snapshot.available && !snapshot.loading && match self {
+            Self::OpenArtist => snapshot.catalogue_artist.is_some(),
+            Self::OpenAlbum => snapshot.catalogue_album.is_some(),
             Self::Seek { value } => value.is_finite() && (0.0..=snapshot.duration).contains(value),
             Self::Volume { value } => value.is_finite() && (0.0..=1.0).contains(value),
             _ => true,
@@ -1039,6 +1048,11 @@ mod floating_music_tests {
         assert!(state.valid());
         assert!(MusicFloatingAction::Seek { value: 180.0 }.valid_for(&state));
         assert!(!MusicFloatingAction::Seek { value: 180.1 }.valid_for(&state));
+        assert!(!MusicFloatingAction::OpenArtist.valid_for(&state));
+        state.catalogue_artist = Some("Artist".into());
+        assert!(MusicFloatingAction::OpenArtist.valid_for(&state));
+        assert!(!MusicFloatingAction::OpenAlbum.valid_for(&state));
+        assert!(serde_json::from_str::<MusicFloatingRequest>(r#"{"type":"control","epoch":9,"command":{"action":"open-artist","id":"UCInjected"}}"#).is_err());
         assert!(!MusicFloatingAction::Volume { value: f64::NAN }.valid_for(&state));
         state.loading = true;
         assert!(!MusicFloatingAction::Next.valid_for(&state));

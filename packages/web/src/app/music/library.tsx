@@ -11,7 +11,7 @@ import { MusicArtwork } from './music-artwork';
 import type { RecentMusicPlay } from '@/lib/music/history';
 import type { QueueMode } from '@/lib/music/queue';
 import { LOCAL_QUEUE_SOURCE } from '@/lib/music/queue-persistence';
-import { QueueTrackMenu } from './queue-track-menu';
+import { QueueTrackMenu, CatalogueByline, type CatalogueOpener } from './queue-track-menu';
 import { CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
 import type { MusicPlaylist, SavedMusicTrack } from '@/lib/music/library';
 import type { useRememberedMusicFolder } from './use-remembered-folder';
@@ -21,10 +21,11 @@ import {
 
 export function MusicLibrary({
   playlists, onChange, onPlay, playing, localTracks, onImportLocal, onPlayLocal,
-  folder, folderTracks, onRemoveVaultAudio, onChooseFolder, onRescanFolder, onForgetFolder, recent, onPlayRecent, activeTrackId, activeSourceId, navigation, onPlayLocalCollection, localRequest=0, sources=[], onManageSources, onDiscover, onSearch, onPlaySavedCollection, view, onViewChange, onQueueTrack, onQueueSavedCollection, catalogueActions,
+  folder, folderTracks, onRemoveVaultAudio, onChooseFolder, onRescanFolder, onForgetFolder, recent, onPlayRecent, activeTrackId, activeSourceId, navigation, onPlayLocalCollection, localRequest=0, sources=[], onManageSources, onDiscover, onSearch, onPlaySavedCollection, view, onViewChange, onQueueTrack, onQueueSavedCollection, catalogueActions, catalogueOpener,
 }: {
   view?: string;
   onViewChange?(view: string): void;
+  catalogueOpener?:CatalogueOpener;
   catalogueActions?(track:SavedMusicTrack):CardContextAction[];
   navigation?: React.ReactNode;
   sources?: {id:string;name:string}[];
@@ -224,17 +225,18 @@ export function MusicLibrary({
     const spotify=spotifyTrackUrl(track);
     return <li key={key} className="tsugi-collection-row" data-active={isActiveTrack(track) ? 'true' : 'false'}>
       <CardContextMenu title={track.title} disabled={disabled} actions={trackActions(track,play,removable)}>
-      <button type="button" className="tsugi-collection-play" aria-current={isActiveTrack(track) ? 'true' : undefined} onClick={play} disabled={disabled}>
+      <div className="tsugi-collection-play tsugi-track-link-row" data-disabled={disabled} aria-current={isActiveTrack(track) ? 'true' : undefined}>
+        <button type="button" className="tsugi-track-play-target" aria-label={track.title} aria-current={isActiveTrack(track) ? 'true' : undefined} onClick={play} disabled={disabled} />
         <span className="tsugi-hub-track-number">{isActiveTrack(track)?<FiPlay aria-hidden/>:index+1}</span>
         <span className="tsugi-collection-title oto-track-identity">
           {track.artworkURL ? <MusicArtwork source={track.artworkURL} target={160} loading="lazy" className="oto-row-art" /> : <span className="oto-row-art oto-row-placeholder"><FiDisc aria-hidden /></span>}
-          <span><strong>{track.title}</strong><small>{track.artist}</small></span>
+          <span><strong>{track.title}</strong><small><CatalogueByline track={track} kind="artist" open={disabled?undefined:catalogueOpener?.(track.sourceId)} /></small></span>
         </span>
-        <span className="tsugi-collection-album">{track.album || '—'}</span>
+        <CatalogueByline track={track} kind="album" open={disabled?undefined:catalogueOpener?.(track.sourceId)} className="tsugi-collection-album" fallback="—" />
         <span className="tsugi-hub-source"><span>{sourceName(track)}</span></span>
         <span className="tsugi-track-duration">{typeof track.duration === 'number' ? Math.floor(track.duration / 60) + ':' + String(Math.floor(track.duration % 60)).padStart(2, '0') : '—'}</span>
         <FiPlay aria-hidden className="tsugi-collection-play-icon" />
-      </button></CardContextMenu>
+      </div></CardContextMenu>
       {spotify&&<a href={spotify} target="_blank" rel="noopener noreferrer" className="tsugi-icon-action oto-library-spotify" title={t`Open original track on Spotify`} aria-label={t`Open original track on Spotify`}><ProviderMark provider="spotify"/></a>}
       {onQueueTrack&&<QueueTrackMenu navigation={catalogueActions?.(track)} share={shareTrack(track)} className="oto-library-queue" disabled={disabled} onQueue={mode=>onQueueTrack(track,mode)}/>}
       {!removable&&localView&&track.id.startsWith('vault-audio:')&&onRemoveVaultAudio&&<button type="button" className="tsugi-icon-action oto-library-remove" aria-label={t`Remove saved audio copy`} title={t`Remove saved audio copy`} disabled={activeTrackId===track.id||busy} onClick={()=>{setRemoveError(false);setRemoveAudio(track);}}><FiTrash2 aria-hidden/></button>}

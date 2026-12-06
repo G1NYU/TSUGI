@@ -1,6 +1,7 @@
 import React from 'react';
 import { appBridge } from '@/lib/hosts/shell/bridge';
 import { finiteRange, floatingArtwork, floatingPalette, floatingCommandAllowed, type FloatingSnapshot } from '@/lib/music/floating-player';
+import { safeCatalogueLinks } from '@/lib/music/eclipse';
 import type { PlayerPalette } from '@/lib/music/player-theme';
 import type { MusicPlayerProps } from './player';
 import { nextQueueIndex } from '@/lib/music/queue';
@@ -12,9 +13,15 @@ export function useFloatingMusic(p: MusicPlayerProps, palette: PlayerPalette) {
   const [open, setOpen] = React.useState(false);
   const duration = finiteRange(p.duration, 864000);
   const active = !!p.track && !p.live && p.playbackAllowed === true && !p.error;
+  const links = active && appBridge()?.musicFloatingCatalogue && p.openFloatingCatalogue && p.catalogueOpener?.(p.sourceId)
+    ? safeCatalogueLinks(p.track) : undefined;
+  const artist = links?.artistLinks?.[0];
+  const album = links?.albumLink;
   const snapshot: FloatingSnapshot = {
     epoch: p.playbackEpoch ?? 0, available: active, title: active ? p.track!.title.slice(0, 512) : '',
     artist: active ? (p.track!.artist ?? '').slice(0, 512) : '', artwork: active ? floatingArtwork(p.track!.artworkURL) : null,
+    ...(artist ? { catalogueArtist: artist.title.slice(0, 512) } : {}),
+    ...(album ? { catalogueAlbum: album.title.slice(0, 512) } : {}),
     paused: p.paused, loading: p.loading, duration, position: finiteRange(p.position, duration),
     volume: finiteRange(p.volume, 1), shuffle: p.shuffle, repeat: p.repeat, palette: floatingPalette(palette),
   };
@@ -29,8 +36,8 @@ export function useFloatingMusic(p: MusicPlayerProps, palette: PlayerPalette) {
     if(!taskbarAvailable)return;
     return()=>appBridge()?.send({type:'music-taskbar-state',state:null});
   },[taskbarAvailable]);
-  const current = React.useRef({ p, snapshot });
-  current.current = { p, snapshot };
+  const current = React.useRef({ p, snapshot, artist, album });
+  current.current = { p, snapshot, artist, album };
   const sent = React.useRef('');
   React.useEffect(() => {
     const bridge = appBridge();
@@ -41,10 +48,17 @@ export function useFloatingMusic(p: MusicPlayerProps, palette: PlayerPalette) {
         setOpen(message.value);
       }
       if (message.type !== 'music-floating-command') return;
-      const { p: player, snapshot: now } = current.current;
+      const { p: player, snapshot: now, artist, album } = current.current;
       if (!floatingCommandAllowed(message.epoch, message.command, now)) return;
       const command = message.command;
       switch (command.action) {
+        case 'open-artist': case 'open-album': {
+          const link=command.action==='open-artist'?artist:album;
+          if(link && player.openFloatingCatalogue?.({id:link.id,type:link.kind,title:link.title})) {
+            bridge.send({type:'music-floating',value:false});
+          }
+          break;
+        }
         case 'toggle': player.onToggle(); break;
         case 'previous': player.onPrevious(); break;
         case 'next': player.onNext(); break;

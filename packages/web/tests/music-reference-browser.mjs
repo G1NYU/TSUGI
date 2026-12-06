@@ -142,7 +142,7 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
     await music.locator('button.tsugi-search-collection').and(music.getByRole('button',{name:new RegExp('^'+fixture.artist+'(?:\\s|$)')})).click();
     const collection=music.getByRole('region',{name:'Music collection',exact:true});
     await collection.getByRole('heading',{name:fixture.artist,exact:true}).waitFor();
-    await collection.locator('.tsugi-remote-track-play').first().click();
+    await collection.locator('.tsugi-remote-track-play .tsugi-track-play-target').first().click({position:{x:10,y:15}});
     const audio=page.locator('[data-ui="tsugi-audio-engine"]');
     await page.waitForFunction(()=>{const a=document.querySelector('[data-ui="tsugi-audio-engine"]');return a&&!a.paused&&a.currentTime>.1&&!a.error});
     const request=await audio.getAttribute('data-audio-request');

@@ -1375,3 +1375,13 @@
 .tsugi-mini-art-trigger:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
 .tsugi-queue-list .tsugi-catalogue-menu-trigger { flex:0 0 28px; width:28px; height:28px; align-self:center; color:var(--tsugi-muted); }
 .tsugi-listening-dock .tsugi-queue-list .tsugi-catalogue-menu-trigger { margin-inline-start:auto; }
+
+/* Keep the existing table geometry and row-sized play target. Verified catalogue
+   links sit above it as separate buttons, never inside a playback button. */
+.tsugi-track-link-row { position:relative; isolation:isolate; }
+.tsugi-track-link-row > :not(.tsugi-track-play-target) { pointer-events:none; }
+.tsugi-track-link-row > .tsugi-track-play-target { position:absolute; inset:0; z-index:1; border-radius:inherit; }
+.tsugi-track-link-row .tsugi-catalogue-link { position:relative; z-index:2; pointer-events:auto; vertical-align:bottom; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.tsugi-track-link-row .tsugi-catalogue-link:focus-visible { outline-offset:-2px; }
+.tsugi-track-play-target:focus-visible { outline:2px solid var(--tsugi-focus, var(--tsugi-accent)); outline-offset:-2px; }
+.tsugi-track-link-row[data-disabled='true'] { opacity:.5; }

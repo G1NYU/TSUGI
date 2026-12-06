@@ -702,7 +702,7 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     const previousDiscoveryRequest = await audio.getAttribute('data-audio-request');
     const beforeDiscoveryNativeLoads = await page.evaluate(() => window.__readerFixture.nativeMessages.filter(m => m.type === 'music-audio-load').length);
     const firstMetadataRow = metadataDetail.locator('.tsugi-remote-track-play').filter({ hasText: 'CORS audio fixture' });
-    await firstMetadataRow.click();
+    await firstMetadataRow.locator('.tsugi-track-play-target').click({position:{x:10,y:15}});
     await page.waitForFunction(previous => {
       const media = document.querySelector('[data-ui="tsugi-audio-engine"]');
       return media && media.dataset.audioRequest !== previous && !media.paused && media.currentTime > .1 && document.querySelector('.tsugi-mini-title')?.textContent === 'CORS audio fixture';

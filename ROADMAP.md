@@ -2,6 +2,14 @@
 
 This is the next development scope on `research/app-wide-polish`. Preserve the existing TSUGI visual identity, approved Music layouts and playback architecture; the goal is interconnected, complete navigation rather than a new visual theme. The MN1/MN2 and RN1/RN2 first implementation slices are on the development branch; integration and physical acceptance remain open. Existing roadmaps and release gates remain binding; earlier checkpoint descriptions below are historical.
 
+## MN5 track tables and floating player / MN6 matching foundation — 2026-12-06
+
+- Track tables in collections and Library now expose verified artist/album links as separate keyboard-focusable controls. Playback still uses the row's original target; catalogue clicks neither play a row nor select another source. Nested collection Back restores the originating byline's focus. The existing artwork, row grid and compact artist line are retained, using the existing quiet catalogue link styling (Unslop, Damir Sokolovsky / @heydamir, CC BY 4.0).
+- The Windows floating player forwards an epoch-checked artist or album intent to the existing Music page. The main player owns the actual catalogue IDs and routes; detached messages carry no IDs, URLs or media commands for navigation. Older shells do not advertise the optional capability. Stable releases and the pinned portable packaging guard are untouched.
+- The standalone Windows navigation workflow checks compilation, bridge constraints and scoped discography pagination without packaging or publishing. A live Windows/WebView2 check remains separate from fixture tests and must cover focus, detached close, compact layout and uninterrupted playback.
+- MN6 started with bounded, fixture-tested MusicBrainz release-group/recording matching. Exact normalized title and artist evidence (and exact ISRC when supplied) are required; ambiguous or partial results preserve the existing metadata. No enrichment runs on users' devices yet. Next: an on-demand native client with a meaningful User-Agent, at most one MusicBrainz request per second, cancellation, bounded metadata-only cache and attribution. Review [MusicBrainz API](https://musicbrainz.org/doc/MusicBrainz_API), [data licenses](https://musicbrainz.org/doc/About/Data_License) and [Cover Art Archive API](https://musicbrainz.org/doc/Cover_Art_Archive/API) before wiring it to the UI. Do not send playback URLs, credentials or background library scans.
+- Local frontend build, typecheck, lint and Music unit checks passed for the implementation; retain separate browser, native and physical acceptance gates. No milestone count reduced before sign-off.
+
 ## MN5 player and source-owned catalogue navigation checkpoint — 2026-12-06
 
 - [274767a](https://github.com/G1NYU/TSUGI/commit/274767a4ce3e22d15fb9f60eb9f5b63a71dfe160): shared verified artist/album byline buttons, keyboard focus and the existing catalogue context/dropdown actions. Compact player retains separate artwork/title expansion and playback controls; listening dock, lyrics view, Gallery, Junction, Nocturne, OFFCUT, imported template artist/album layers and LISTEN metadata use the same validated links. Queue rows have a catalogue-only action, without reordering or starting audio; LISTEN and OFFCUT running-order rows also expose catalogue context. Discovery, history and recommendations now propagate the existing source-owned context actions. Keep original display text when verified metadata is unavailable.
@@ -74,8 +82,8 @@ Reference patterns: Spotify's linked artists/albums and radio; Apple Music's lib
 | MN2 | Essential | Retain provider artist/album/recording IDs and shared music identity | In progress — persistent YouTube Music IDs |
 | MN3 | Essential | Artist profiles, popular songs, full paginated discographies and appearances | In progress — scoped discography pagination; appearances and acceptance pending |
 | MN4 | Essential | Complete album pages, editions, related releases and cross-navigation | In progress — structured album detail and editions |
-| MN5 | Essential | Universal navigation and track actions across Music surfaces and players | In progress — player bylines, queue actions and source-owned routes |
-| MN6 | High | Metadata fallback via MusicBrainz and artwork enrichment | Planned; verify API terms/capabilities first |
+| MN5 | Essential | Universal navigation and track actions across Music surfaces and players | In progress — player and table bylines, source-owned routes; Windows acceptance pending |
+| MN6 | High | Metadata fallback via MusicBrainz and artwork enrichment | In progress — exact MusicBrainz matcher; native fetch and artwork pending |
 | MN7 | High | Followed artists, saved albums and library organization | Planned |
 | MN8 | High | Playlist and queue management | Planned |
 | MN9 | High | Artist/album/track radio, similar artists and new releases | Planned |

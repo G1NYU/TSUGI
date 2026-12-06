@@ -65,7 +65,7 @@ try {
   const capture = async (name) => { if (screenshotDir) await page.screenshot({ path: join(screenshotDir, name + '.png'), animations: 'disabled' }); };
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  function installDesktopFixture() {
+  function installDesktopFixture(enableFloating = false) {
     if (window.top !== window) return;
     const listeners = new Set();
     const manga = { id: '1', title: 'Tsugi Original Fixture', author: 'Tsugi', thumbnailUrl: '/api/v1/manga/1/thumbnail', inLibrary: true, unreadCount: 2, description: '**Original fixture** for reader tests.', genre: ['Adventure'] };
@@ -100,7 +100,7 @@ try {
     state.emitMusicControl = (epoch, action) => emit({ type: 'music-floating-command', epoch, command: { action } });
     state.emitBrowserAudioMeter = (request, level) => emit({ type: 'music-browser-meter', request, level });
     window.aiostreamsApp = {
-      protocol: 2, version: 'fixture', platform: 'windows', reading: !new URLSearchParams(location.search).has('readerSetup'), readingSetup: true, backupStore: true, tsugiReleaseCheck: true, youtubeMusic: true, youtubeMusicDiscography: true, nativeMusicAudio: true, torbox: true, device: 'Fixture',
+      protocol: 2, version: 'fixture', platform: 'windows', reading: !new URLSearchParams(location.search).has('readerSetup'), readingSetup: true, backupStore: true, tsugiReleaseCheck: true, youtubeMusic: true, youtubeMusicDiscography: true, musicFloating: enableFloating === true, musicFloatingCatalogue: enableFloating === true, nativeMusicAudio: true, torbox: true, device: 'Fixture',
       subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
       send(message) {
         if(message.type==='tsugi-release-check'){
@@ -294,6 +294,15 @@ try {
             contents: [fixtureTrack, fixturePlaylist],
           } } : message.operation === 'audio' ? { url: 'https://www.youtube.com/watch?v=abcdefghijk', format: 'fixture' } : {};
           emit({ type: 'youtube-music-result', request: message.request, data, error: null });
+          return;
+        }
+        if (message.type === 'music-floating') {
+          state.detachedOpen = message.value;
+          emit({type:'music-floating',value:message.value});
+          return;
+        }
+        if (message.type === 'music-floating-state') {
+          state.detachedState = message.snapshot;
           return;
         }
         if (message.type === 'music-audio-load' || message.type === 'music-audio-control') {
@@ -544,7 +553,7 @@ try {
     }
   }
   await verifyStremioAddonsBrowser({ browser, origin, installDesktopFixture, screenshotDir });
-  await page.addInitScript(installDesktopFixture);
+  await page.addInitScript(installDesktopFixture,true);
   const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=', 'base64');
   await page.route('**/__tsugi_read/page/*', async (route) => {
     const current = await page.evaluate(() => window.__readerFixture.lastPath);
@@ -2167,6 +2176,15 @@ try {
   await detail.getByRole('region',{name:'Related releases',exact:true}).getByRole('button',{name:/Navigation related release/}).waitFor();
   assert.equal(await detail.locator('.tsugi-music-detail-track').count(),1,'album queue excludes recommendation rows');
   await detail.getByRole('button',{name:'Navigation fixture artist',exact:true}).waitFor();
+  const albumTable = detail.getByRole('region',{name:'Collection tracks',exact:true});
+  const artistByline = albumTable.getByRole('button',{name:'Go to artist: Navigation fixture artist',exact:true});
+  await artistByline.press('Enter');
+  await detail.getByRole('heading',{name:'Navigation fixture artist',exact:true}).waitFor();
+  await detail.getByRole('button',{name:'Back to collection',exact:true}).click();
+  await detail.getByRole('heading',{name:'Navigation fixture album',exact:true}).waitFor();
+  await page.waitForFunction(()=>document.activeElement?.dataset.musicNavKey?.startsWith('track-artist:') ||
+    document.activeElement?.dataset.musicNavKey?.startsWith('track-compact-artist:'));
+  assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length),beforeQueueLoads,'track-table byline restores focus and does not play the row');
   await capture('08b-music-album-editions');
   await detail.getByRole('button',{name:'Back to artist',exact:true}).click();
   await detail.getByRole('heading',{name:'Navigation fixture artist',exact:true}).waitFor();
@@ -2201,6 +2219,17 @@ try {
   await detail.getByRole('button',{name:'Back to music',exact:true}).click();
   await searchTrack.waitFor();
   assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length),beforeQueueLoads,'mini-player catalogue links preserve audio');
+  await music.getByRole('button',{name:'Floating player',exact:true}).click();
+  await page.waitForFunction(()=>window.__readerFixture.detachedState?.catalogueAlbum==='Navigation fixture album');
+  const detachedEpoch=await page.evaluate(()=>window.__readerFixture.detachedState.epoch);
+  await page.evaluate(epoch=>window.__readerFixture.emitMusicControl(epoch+1,'open-album'),detachedEpoch);
+  assert.equal(await detail.count(),0,'stale detached route cannot open a catalogue');
+  await page.evaluate(epoch=>window.__readerFixture.emitMusicControl(epoch,'open-album'),detachedEpoch);
+  await detail.getByRole('heading',{name:'Navigation fixture album',exact:true}).waitFor();
+  await page.waitForFunction(()=>window.__readerFixture.detachedOpen===false);
+  assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length),beforeQueueLoads,'detached catalogue handoff leaves playback active');
+  await detail.getByRole('button',{name:'Back to music',exact:true}).click();
+  await searchTrack.waitFor();
   await searchTrack.getByRole('button',{name:'Queue actions',exact:true}).click();
   await page.getByRole('menuitem',{name:'Add to queue',exact:true}).click();
   await searchTrack.getByRole('button',{name:'Queue actions',exact:true}).click();

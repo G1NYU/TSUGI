@@ -300,7 +300,7 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
     assert.equal(await collection.locator('.tsugi-remote-track-play').count(),14,'only unique collection tracks are appended');
     assert.equal(await collection.getByRole('button',{name:'Load more tracks',exact:true}).count(),0);
     if(screenshotDir) await page.screenshot({path:join(screenshotDir,'youtube-collection-pagination.png'),animations:'disabled'});
-    await collection.locator('.tsugi-remote-track-play').first().click();
+    await collection.locator('.tsugi-remote-track-play .tsugi-track-play-target').first().click({position:{x:10,y:15}});
     await music.locator('.tsugi-mini-player').getByRole('button',{name:'Pause',exact:true}).waitFor();
     await page.evaluate(()=>window.__youtubeSessionFixture.progress(3));
     await page.waitForFunction(()=>window.__youtubeSessionFixture.crossfadeMessages.some(m=>m.url==='https://www.youtube.com/watch?v=abcdefghij1'&&m.crossfadeSeconds===0));
@@ -385,7 +385,7 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
           send(message){window.__floatingFixture.messages.push(message);if(message.type==='ready')queueMicrotask(()=>window.__floatingFixture.publish({snapshot,pinned:true}));},
           subscribe(listener){listeners.add(listener);return()=>listeners.delete(listener);},
         };
-      },{...current,title:'Floating fixture track',artist:'Fixture artist',artwork:null});
+      },{...current,title:'Floating fixture track',artist:'Fixture artist',catalogueArtist:'Fixture artist',catalogueAlbum:'Fixture album',artwork:null});
       await detached.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
       await detached.goto(origin,{waitUntil:'domcontentloaded'});
       const surface=detached.getByRole('main',{name:'Floating Music player'});
@@ -395,6 +395,12 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
       await detached.keyboard.press('Enter');
       await detached.waitForFunction(()=>window.__floatingFixture.messages.some(m=>m.type==='control'&&m.command.action==='next'));
       assert.equal(await detached.evaluate(()=>window.__floatingFixture.messages.filter(m=>m.type==='control').at(-1).epoch),current.epoch);
+      await surface.getByRole('button',{name:'Go to artist: Fixture artist'}).press('Enter');
+      await surface.getByRole('button',{name:'Go to album: Fixture album'}).click();
+      assert.deepEqual(await detached.evaluate(()=>window.__floatingFixture.messages.slice(-2)),[
+        {type:'control',epoch:current.epoch,command:{action:'open-artist'}},
+        {type:'control',epoch:current.epoch,command:{action:'open-album'}},
+      ],'detached catalogue commands carry no provider IDs, URL or media payload');
       await surface.getByRole('button',{name:'Always on top'}).click();
       assert.equal(await detached.evaluate(()=>window.__floatingFixture.messages.at(-1).value),false);
       await detached.setViewportSize({width:340,height:280});

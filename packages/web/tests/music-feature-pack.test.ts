@@ -1,3 +1,4 @@
+import { matchMusicBrainz, musicBrainzSearchQuery } from '../src/lib/music/musicbrainz';
 import { initialMusicNavigation, pushMusicRoute, stepMusicRoute } from '../src/lib/music/navigation';
 import { paintTransportSpectrum } from '../src/lib/music/pixel-patterns';
 import { INK_RADIO_SOURCE, INK_STATIONS, inkRecordedTracks, inkStation, inkStationTrack } from '../src/lib/music/ink';
@@ -439,6 +440,15 @@ describe('Floating player command isolation', () => {
     expect(floatingCommandAllowed(9, {action:'volume',value:1.1}, snapshot)).toBe(false);
     expect(finiteRange(Infinity,180)).toBe(0);
   });
+  it('only opens advertised catalogue routes for the current playable track', () => {
+    const linked = { ...snapshot, catalogueArtist: 'Artist' };
+    expect(floatingCommandAllowed(9, {action:'open-artist'}, snapshot)).toBe(false);
+    expect(floatingCommandAllowed(9, {action:'open-artist'}, linked)).toBe(true);
+    expect(floatingCommandAllowed(9, {action:'open-album'}, linked)).toBe(false);
+    expect(floatingCommandAllowed(9, {action:'open-album'}, {...linked,catalogueAlbum:'Album'})).toBe(true);
+    expect(floatingCommandAllowed(8, {action:'open-artist'}, linked)).toBe(false);
+    expect(floatingCommandAllowed(9, {action:'open-artist'}, {...linked,loading:true})).toBe(false);
+  });
   it('keeps credential-bearing and private artwork outside the detached surface', () => {
     expect(floatingArtwork('https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg')).not.toBeNull();
     for(const url of ['file:///C:/private.png','https://private.example/art','https://user:pass@i.ytimg.com/art','https://i.ytimg.com/art?token=secret','blob:opaque']) expect(floatingArtwork(url)).toBeNull();
@@ -730,5 +740,43 @@ describe('source-owned collection navigation',()=>{
     nav=stepMusicRoute(nav,nav.visits[nav.cursor],-1);
     expect(nav.visits[nav.cursor].route).toEqual(first);
     expect(pushMusicRoute(nav,nav.visits[nav.cursor],first)).toBe(nav);
+  });
+});
+
+const artistId='f1d53e84-e2ac-4cab-9ded-4efb42948aa8';
+const releaseId='0e3c9b64-2e37-450e-a14f-85bc8d4a9ea9';
+const otherId='f04bb2a8-4595-4727-b3b7-ec1736c3a472';
+const credit={name:'AC/DC',artist:{id:artistId,name:'AC/DC'}};
+const release={id:releaseId,title:'Back in Black','artist-credit':[credit]};
+const lookup={kind:'release-group' as const,title:'Back in Black',artist:'AC/DC'};
+const releases=(...rows:unknown[])=>({count:rows.length,offset:0,'release-groups':rows});
+
+describe('MusicBrainz metadata identity',()=>{
+  it('uses the exact album title and credited artist, not rank',()=>{
+    const wrong={...release,id:otherId,score:100,'artist-credit':[{name:'Not AC/DC',artist:{id:otherId,name:'Another artist'}}]};
+    expect(matchMusicBrainz(lookup,releases(wrong,release))).toEqual({kind:'release-group',id:releaseId,title:'Back in Black'});
+    expect(matchMusicBrainz({...lookup,artistId:otherId},releases(release))).toBeUndefined();
+  });
+
+  it('rejects ambiguous, partial and collaborative results without stronger identity',()=>{
+    expect(matchMusicBrainz(lookup,releases(release,{...release,id:otherId}))).toBeUndefined();
+    expect(matchMusicBrainz(lookup,{...releases(release),count:13})).toBeUndefined();
+    expect(matchMusicBrainz(lookup,{...releases(release),offset:1})).toBeUndefined();
+    expect(matchMusicBrainz(lookup,releases({...release,'artist-credit':[credit,{name:'Guest',artist:{id:otherId}}]}))).toBeUndefined();
+    expect(matchMusicBrainz(lookup,releases({...release,id:'https://example.test/cover'}))).toBeUndefined();
+  });
+
+  it('escapes quoted search text and does not send local paths or links',()=>{
+    expect(musicBrainzSearchQuery({...lookup,title:'A "quote"'})).toBe('releasegroup:"A \\"quote\\"" AND artistname:"AC/DC"');
+    expect(musicBrainzSearchQuery({...lookup,title:'file:///private/album'})).toBeUndefined();
+    expect(musicBrainzSearchQuery({...lookup,artistId:'not-an-id'})).toBeUndefined();
+  });
+
+  it('requires the requested ISRC in the matching recording',()=>{
+    const track={...lookup,kind:'recording' as const,isrc:'US-ABC-01-12345'};
+    expect(musicBrainzSearchQuery(track)).toBe('isrc:USABC0112345');
+    const recording={...release,isrcs:['USABC0112345']};
+    expect(matchMusicBrainz(track,{count:1,offset:0,recordings:[recording]})?.id).toBe(releaseId);
+    expect(matchMusicBrainz(track,{count:1,offset:0,recordings:[{...recording,isrcs:[]}]})).toBeUndefined();
   });
 });

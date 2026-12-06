@@ -1857,7 +1857,7 @@ export function MusicPage({
             {libraryError && <p role="alert" className="mb-6 text-sm text-amber-200">{libraryError}</p>}
             {importMatchProgress&&<div className="tsugi-collection-actions"><span role="status"><Trans>Finding a playable track: {importMatchDone} / {importMatchTotal}</Trans></span><button type="button" className="tsugi-read-action" onClick={cancelSearch}><Trans>Cancel</Trans></button></div>}
             <MusicLibrary playlists={playlists} onChange={persistLibrary} recent={recent} localRequest={localLibraryRequest}
-              view={libraryView} onViewChange={setLibraryView} catalogueActions={savedCatalogueActions}
+              view={libraryView} onViewChange={setLibraryView} catalogueActions={savedCatalogueActions} catalogueOpener={catalogueOpener}
               sources={connections.map(source=>({id:source.id,name:source.manifest.name}))}
               onManageSources={()=>setSettingsOpen(true)} onDiscover={()=>setTab('discover')} onSearch={()=>setTab('search')}
               onPlaySavedCollection={(entries)=>{
@@ -2072,6 +2072,13 @@ export function MusicPage({
         playbackAllowed, playbackEpoch: playbackRequest.current,
         track: playing,
         catalogueOpener,
+        openFloatingCatalogue: desktopArea?.openMusic ? item => {
+          const open=catalogueOpener(playingSourceId);
+          if(!open || settingsOpen || document.querySelector('dialog[open]')) return false;
+          desktopArea.openMusic();
+          open(item);
+          return true;
+        } : undefined,
         live: !!broadcast,
         sourceId: playingSourceId,
         sourceName: broadcast ? t`Live radio` : playingSourceId === LOCAL_SOURCE ? t`Local audio` :

@@ -19,7 +19,7 @@ import { MusicCharts } from './charts';
 import { MusicArtwork } from './music-artwork';
 import type { RecentMusicPlay } from '@/lib/music/history';
 import type { QueueMode } from '@/lib/music/queue';
-import { QueueTrackMenu, QueueTrackContext, catalogueNavigationActions } from './queue-track-menu';
+import { QueueTrackMenu, QueueTrackContext, CatalogueByline, catalogueNavigationActions } from './queue-track-menu';
 import { CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
 import { AutoMixControl, type AutoMixState } from './automix-control';
 import type { SuggestionState } from './use-music-suggestions';
@@ -306,8 +306,8 @@ export function MusicCollection({
   const goBack = () => { if (nested) stepHistory(-1); else onClose(); };
   const canForward = history.cursor + 1 < history.visits.length;
   const goForward = () => { if(canForward) stepHistory(1); else if(rootCanForward) onRootForward?.(); };
-  const navigation = (track:EclipseTrack) => metadata || source.kind === 'youtube-music'
-    ? catalogueNavigationActions(track, openNested) : [];
+  const openTrackCatalogue = metadata || source.kind === 'youtube-music' ? openNested : undefined;
+  const navigation = (track:EclipseTrack) => openTrackCatalogue ? catalogueNavigationActions(track, openTrackCatalogue) : [];
   React.useLayoutEffect(() => {
     if (!detail || !visible || !restore.current || restore.current.item !== current) return;
     const visit = restore.current;
@@ -484,18 +484,25 @@ export function MusicCollection({
             {displayedTracks.map(({track,at}) => (
               <div key={track.id + ':' + at} data-active={isPlaying(track)} className="tsugi-music-detail-track">
               <QueueTrackContext title={track.title} navigation={navigation(track)} share={musicShare(track,metadata?YOUTUBE_MUSIC_ID:source.id)} onQueue={mode=>metadata?void runMetadataAction([track],mode):saving.onQueue(source,[track],mode)} disabled={!!matchProgress}>
-              <button type="button" disabled={!!matchProgress} aria-current={isPlaying(track) ? 'true' : undefined} onClick={() => metadata ? void runMetadataAction([track], 'play-track') : onPlay(source, detail.tracks, at)} className="tsugi-remote-track-play text-left">
+              <div aria-current={isPlaying(track) ? 'true' : undefined} className="tsugi-remote-track-play tsugi-track-link-row text-left" data-disabled={!!matchProgress}>
+                <button type="button" className="tsugi-track-play-target" aria-label={track.title} aria-current={isPlaying(track) ? 'true' : undefined} disabled={!!matchProgress}
+                  data-music-nav-key={'track:' + track.id + ':' + at}
+                  onClick={() => metadata ? void runMetadataAction([track], 'play-track') : onPlay(source, detail.tracks, at)} />
                 <span className="tsugi-hub-track-number">{isPlaying(track) ? <BiPlay aria-hidden /> : at + 1}</span>
                 <span className="oto-track-identity">
                   {track.artworkURL ? <MusicArtwork source={track.artworkURL} target={160} loading="lazy" className="oto-row-art" /> : <span className="oto-row-art oto-row-placeholder"><BiDisc aria-hidden /></span>}
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-medium">{track.title}</span>
-                    <span className="tsugi-remote-artist-fallback block truncate text-xs text-[--tsugi-muted]">{track.artist}</span>
+                    <CatalogueByline track={track} kind="artist" open={matchProgress?undefined:openTrackCatalogue}
+                      navKey={'track-compact-artist:'+track.id+':'+at} className="tsugi-remote-artist-fallback block truncate text-xs text-[--tsugi-muted]" />
                   </span>
                 </span>
-                <span className="tsugi-hub-remote-artist truncate" title={track.artist}>{track.artist || '—'}</span><span className="tsugi-hub-remote-album truncate" title={track.album}>{track.album || (current.type === 'album' ? current.title : '—')}</span>
+                <CatalogueByline track={track} kind="artist" open={matchProgress?undefined:openTrackCatalogue}
+                  navKey={'track-artist:'+track.id+':'+at} className="tsugi-hub-remote-artist truncate" fallback="—" />
+                <CatalogueByline track={track} kind="album" open={matchProgress?undefined:openTrackCatalogue}
+                  navKey={'track-album:'+track.id+':'+at} className="tsugi-hub-remote-album truncate" fallback={current.type==='album'?current.title:'—'} />
                 <span className="tsugi-track-duration">{typeof track.duration==='number'?Math.floor(track.duration/60)+':'+String(Math.floor(track.duration%60)).padStart(2,'0'):'—'}</span>
-              </button></QueueTrackContext>
+              </div></QueueTrackContext>
               <div className="tsugi-collection-queue-tools">
               <button type="button" className="tsugi-icon-action tsugi-save-track" disabled={!!matchProgress} aria-label={t`Save track to library`} aria-pressed={trackSaved(track)} title={trackSaved(track)?t`Remove from saved tracks`:t`Save track to library`} onClick={()=>metadata?void runMetadataAction([track],trackSaved(track)?'remove-track':'save-track'):setSaveNotice(saving.onToggleTrack(source,track)?t`Saved tracks updated.`:t`Could not update saved tracks. Check storage and library limits.`)}><BrushHeart aria-hidden fill={trackSaved(track)?'currentColor':'none'}/></button>
               <QueueTrackMenu navigation={navigation(track)} share={musicShare(track,metadata?YOUTUBE_MUSIC_ID:source.id)} disabled={!!matchProgress} onQueue={mode=>metadata?void runMetadataAction([track],mode):saving.onQueue(source,[track],mode)}/></div>

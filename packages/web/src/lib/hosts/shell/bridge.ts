@@ -233,6 +233,7 @@ interface ShellBridge {
   /** The app can draw its video small over the page, with `player-frame`. */
   miniPlayer?: boolean;
   musicFloating?: boolean;
+  musicFloatingCatalogue?: boolean;
   musicTaskbar?: boolean;
   browserAudioMeter?: boolean;
   youtubeMusic?: boolean;

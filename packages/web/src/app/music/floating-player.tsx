@@ -10,7 +10,7 @@ import { VolumeControl } from './volume-control';
 import './oto.css';
 import './floating-player.css';
 
-/** A display-only surface using the same playback components as the Music hub. */
+/** Detached controls and catalogue handoff; playback and navigation stay in the main window. */
 export function FloatingPlayer() {
   const bridge = floatingBridge();
   const [update, setUpdate] = React.useState<FloatingUpdate>({ snapshot: null, pinned: true });
@@ -34,6 +34,7 @@ export function FloatingPlayer() {
     onPrevious: () => command({ action: 'previous' }), onShuffle: () => command({ action: 'shuffle' }),
     onRepeat: () => command({ action: 'repeat' }), onSeek: (value: number) => command({ action: 'seek', value }),
   };
+  const catalogueArtist=snapshot?.catalogueArtist, catalogueAlbum=snapshot?.catalogueAlbum;
   return <main className="tsugi-floating-player" aria-label={t`Floating Music player`}
       style={{ '--tsugi-ink': palette.foreground, '--tsugi-muted': palette.muted, '--tsugi-bg': palette.canvas,
         '--tsugi-surface': palette.surface, '--tsugi-line': palette.border, '--tsugi-accent': palette.accent,
@@ -58,7 +59,13 @@ export function FloatingPlayer() {
       </div>
       <div className="tsugi-floating-track-text">
         <h1 title={snapshot?.title}>{snapshot?.title || t`Nothing playing`}</h1>
-        {snapshot?.artist && <p title={snapshot.artist}>{snapshot.artist}</p>}
+        {(snapshot?.artist || catalogueArtist || catalogueAlbum) && <p className="tsugi-floating-byline" title={snapshot?.artist}>
+          {catalogueArtist ? <button type="button" className="tsugi-catalogue-link" disabled={!enabled}
+            title={catalogueArtist} aria-label={t`Go to artist: ${catalogueArtist}`} onClick={()=>command({action:'open-artist'})}>{catalogueArtist}</button> : <span>{snapshot?.artist}</span>}
+          {(snapshot?.artist || catalogueArtist) && catalogueAlbum && <span aria-hidden>·</span>}
+          {catalogueAlbum && <button type="button" className="tsugi-catalogue-link" disabled={!enabled}
+            title={catalogueAlbum} aria-label={t`Go to album: ${catalogueAlbum}`} onClick={()=>command({action:'open-album'})}>{catalogueAlbum}</button>}
+        </p>}
         {snapshot?.loading && <p role="status"><Trans>Loading track…</Trans></p>}
       </div>
     </div>

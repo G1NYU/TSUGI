@@ -1,0 +1,46 @@
+name: TSUGI Music Navigation Windows Checks
+
+on:
+  push:
+    branches: ['research/app-wide-polish']
+    paths:
+      - '.github/workflows/tsugi-music-navigation-windows.yml'
+      - 'packages/desktop/app/src/bridge.js'
+      - 'packages/desktop/app/src/shell/tao_shell.rs'
+      - 'packages/desktop/app/src/shell/tao_shell/floating_music.rs'
+      - 'packages/desktop/core/src/bridge.rs'
+      - 'packages/desktop/core/src/youtube_pages.rs'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tsugi-music-navigation-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native-checks:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Fetch pinned libmpv for x64
+        run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Verify the Windows shell compiles
+        working-directory: packages/desktop
+        run: cargo check --locked -p aiostreams-desktop
+      - name: Verify the restricted floating player bridge
+        working-directory: packages/desktop
+        run: cargo test --locked -p aiostreams-desktop-core --lib floating_music_tests
+      - name: Verify scoped YouTube discography pagination
+        working-directory: packages/desktop
+        run: cargo test --locked -p aiostreams-desktop-core --lib discography_uses_only_the_named_artist_endpoint_and_rejects_untrusted_inputs

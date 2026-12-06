@@ -1,9 +1,11 @@
 import { PLAYER_PALETTES, type PlayerPalette } from './player-theme';
 
 export type FloatingAction = { action: 'toggle' | 'next' | 'previous' | 'shuffle' | 'repeat' }
-  | { action: 'seek' | 'volume'; value: number };
+  | { action: 'seek' | 'volume'; value: number }
+  | { action: 'open-artist' | 'open-album' };
 export type FloatingSnapshot = {
   epoch: number; available: boolean; title: string; artist: string; artwork: string | null;
+  catalogueArtist?: string; catalogueAlbum?: string;
   paused: boolean; loading: boolean; duration: number; position: number; volume: number;
   shuffle: boolean; repeat: 'off' | 'all' | 'one'; palette: Omit<PlayerPalette, 'border'>;
 };
@@ -61,6 +63,8 @@ export function floatingCommandAllowed(epoch: number, command: FloatingAction, s
   switch (command.action) {
     case 'seek': return Number.isFinite(command.value) && command.value >= 0 && command.value <= snapshot.duration;
     case 'volume': return Number.isFinite(command.value) && command.value >= 0 && command.value <= 1;
+    case 'open-artist': return !!snapshot.catalogueArtist;
+    case 'open-album': return !!snapshot.catalogueAlbum;
     case 'toggle': case 'next': case 'previous': case 'shuffle': case 'repeat': return true;
     default: return false;
   }
