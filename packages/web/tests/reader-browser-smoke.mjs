@@ -1550,6 +1550,9 @@ try {
   await page.keyboard.press('c');
   const chapterSearch=reader.getByRole('textbox',{name:'Find a chapter',exact:true});
   await chapterSearch.waitFor();
+  const picker=reader.getByRole('complementary',{name:'Chapter list',exact:true});
+  await picker.locator('[aria-current="page"]').waitFor();
+  assert.match(await picker.locator('[aria-current="page"]').innerText(),/Chapter 1/);
   await chapterSearch.focus();
   await page.keyboard.press('n');
   assert.equal(await page.evaluate(()=>window.__readerFixture.activeChapter.session),firstReaderSession,'chapter search owns keyboard input');
@@ -1587,6 +1590,7 @@ try {
   await reader.getByRole('button', { name: 'Chapters', exact: true }).click();
   await reader.waitFor({ state: 'hidden' });
   assert.equal(await page.evaluate(() => window.__readerFixture.activeChapter), null);
+  await page.waitForFunction(()=>document.activeElement?.getAttribute('data-reader-chapter-id')==='12');
   console.log('PASS: Reader close and chapter switch release the exact native session; failed and stale releases preserve active chapters.');
   await readMedia.getByRole('button', { name: 'Music', exact: true }).click();
   const music = page.locator('[data-page="music"]');

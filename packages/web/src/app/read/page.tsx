@@ -178,6 +178,7 @@ export function ReadPage({ visible, releaseChapter = false }: {
   const [filter, setFilter] = React.useState('');
   const [details, setDetails] = React.useState<Details | null>(null);
   const [reader, setReader] = React.useState<Reader | null>(null);
+  const chapterReturn=React.useRef<{mangaId:string;sourceId:string;chapterId:number}|null>(null);
   const [expandedSynopsis, setExpandedSynopsis] = React.useState(false);
   const [chapterFilter, setChapterFilter] = React.useState('');
   const [chapterOrder, setChapterOrder] = React.useState<'asc' | 'desc'>('asc');
@@ -690,11 +691,30 @@ export function ReadPage({ visible, releaseChapter = false }: {
     if(target){target.scrollIntoView({block:'start'});target.querySelector<HTMLElement>('button:not(:disabled),input:not(:disabled):not([type="file"])')?.focus({preventScroll:true});}
     setMenuFocus(null);
   },[menuFocus,busy,visible,details,importedEntry]);
+  React.useLayoutEffect(()=>{
+    const target=chapterReturn.current;
+    if(!target||reader||busy||!visible)return;
+    chapterReturn.current=null;
+    if(!details||String(details.manga.id)!==target.mangaId||String(details.manga.sourceId??'')!==target.sourceId)return;
+    const root=content.current;
+    const row=Array.from(root?.querySelectorAll<HTMLButtonElement>('[data-reader-chapter-id]')??[]).find(button=>button.dataset.readerChapterId===String(target.chapterId));
+    if(row&&!row.disabled){
+      const versions=row.closest('details');
+      if(versions)versions.open=true;
+      row.scrollIntoView({block:'nearest'});
+      row.focus({preventScroll:true});
+    }else{
+      // Keep the user's existing filters when the just-read chapter is excluded.
+      const filter=root?.querySelector<HTMLInputElement>('[data-reader-chapter-filter]');
+      filter?.scrollIntoView({block:'nearest'});
+      filter?.focus({preventScroll:true});
+    }
+  },[reader,busy,visible,details]);
   if (reader && details) return <ChapterReader key={reader.session} title={details.manga.title} identity={reader.identity} visible={visible} onMusic={desktopArea?.openMusic} onAppSettings={desktopArea?.openSettings}
     chapter={reader.chapter} session={reader.session} count={reader.count} start={reader.index} chapters={details.chapters}
     completedAt={catCompletion?.mangaId === String(details.manga.id) ? catCompletion.at : 0}
     previous={neighboringChapter(details.chapters, reader.chapter, -1)} next={neighboringChapter(details.chapters, reader.chapter, 1)}
-    onClose={() => setReader(null)} onChapter={(chapter) => { setReader(null); void run(() => openChapter(chapter, details.manga)); }}
+    onClose={() => {chapterReturn.current={mangaId:String(details.manga.id),sourceId:String(details.manga.sourceId??''),chapterId:reader.chapter.id};setReader(null);}} onChapter={(chapter) => { setReader(null); void run(() => openChapter(chapter, details.manga)); }}
     onSaved={(index, finished) => {
       if (finished) setCatCompletion({mangaId:String(details.manga.id),at:Date.now()});
       setDetails((old) => old ? { ...old, chapters: old.chapters.map((chapter) =>
@@ -873,7 +893,7 @@ export function ReadPage({ visible, releaseChapter = false }: {
       <div className="yomi-series-body">
       <div className="tsugi-series-chapters">
       {trackingOpen && <MangaTracking key={details.manga.id} mangaId={Number(details.manga.id)} title={details.manga.title} busy={busy} run={run} openAccounts={() => openSettings('trackers')} />}
-      <div className="tsugi-reading-list-header"><h3 className="text-xl font-medium"><Trans id="Chapters">Chapters</Trans> <span className="text-sm text-[--tsugi-muted]">({chapterRows.length})</span></h3><div className="tsugi-reading-filters"><input className="tsugi-read-input" value={chapterFilter} onChange={(event) => setChapterFilter(event.target.value)} placeholder={t({ id: "Find a chapter", message: "Find a chapter" })} aria-label={t({ id: "Find a chapter", message: "Find a chapter" })} /><select className="tsugi-read-input" aria-label={t({ id: "Chapter status", message: "Chapter status" })} value={chapterState} onChange={(event) => setChapterState(event.target.value as typeof chapterState)}><option value="all"><Trans id="All chapters">All chapters</Trans></option><option value="unread"><Trans id="Unread">Unread</Trans></option><option value="read"><Trans id="Read">Read</Trans></option><option value="bookmarked"><Trans id="Bookmarked">Bookmarked</Trans></option></select><button className="tsugi-read-action" onClick={() => setChapterOrder(chapterOrder === 'asc' ? 'desc' : 'asc')}>{chapterOrder === 'asc' ? t({ id: "Oldest first", message: "Oldest first" }) : t({ id: "Newest first", message: "Newest first" })}</button></div></div>
+      <div className="tsugi-reading-list-header"><h3 className="text-xl font-medium"><Trans id="Chapters">Chapters</Trans> <span className="text-sm text-[--tsugi-muted]">({chapterRows.length})</span></h3><div className="tsugi-reading-filters"><input data-reader-chapter-filter="" className="tsugi-read-input" value={chapterFilter} onChange={(event) => setChapterFilter(event.target.value)} placeholder={t({ id: "Find a chapter", message: "Find a chapter" })} aria-label={t({ id: "Find a chapter", message: "Find a chapter" })} /><select className="tsugi-read-input" aria-label={t({ id: "Chapter status", message: "Chapter status" })} value={chapterState} onChange={(event) => setChapterState(event.target.value as typeof chapterState)}><option value="all"><Trans id="All chapters">All chapters</Trans></option><option value="unread"><Trans id="Unread">Unread</Trans></option><option value="read"><Trans id="Read">Read</Trans></option><option value="bookmarked"><Trans id="Bookmarked">Bookmarked</Trans></option></select><button className="tsugi-read-action" onClick={() => setChapterOrder(chapterOrder === 'asc' ? 'desc' : 'asc')}>{chapterOrder === 'asc' ? t({ id: "Oldest first", message: "Oldest first" }) : t({ id: "Newest first", message: "Newest first" })}</button></div></div>
       {!details.chapters.length && <p><Trans id="No chapters found.">No chapters found.</Trans></p>}
       {!chapterRows.length && details.chapters.length > 0 && <p className="py-6 text-[--tsugi-muted]"><Trans id="No chapters match your filters.">No chapters match your filters.</Trans></p>}
       {!!details.chapters.length && <div className="my-3 flex flex-wrap items-center gap-2"><button className="tsugi-read-action" disabled={busy || downloads.snapshot.busy} onClick={() => void run(() => refreshChapterDownloads(Number(details.manga.id)))}><FiRefreshCw aria-hidden /><Trans id="Refresh download status">Refresh download status</Trans></button><button className="tsugi-read-action" disabled={busy || downloads.snapshot.busy} onClick={() => switchTab('downloads')}><BrushDownload aria-hidden /><Trans id="View Downloads">View Downloads</Trans></button></div>}
@@ -888,7 +908,7 @@ export function ReadPage({ visible, releaseChapter = false }: {
         const first = group[0];
         const chapterRow = (chapter: Chapter) => <div className="tsugi-chapter-list-item" key={chapter.id} data-read-state={chapter.isRead ? 'read' : chapter.lastPageRead > 0 ? 'resume' : 'unread'}>
           <input type="checkbox" checked={selectedChapters.includes(chapter.id)} disabled={busy} aria-label={t({ id: "Select chapter", message: "Select chapter" }) + ' ' + chapter.name} onChange={(event) => setSelectedChapters((ids) => event.target.checked ? [...ids, chapter.id] : ids.filter((id) => id !== chapter.id))} />
-          <button className="tsugi-read-row tsugi-chapter-row" disabled={busy} onClick={() => void run(() => openChapter(chapter, details.manga))}><span><span className="block font-medium">{chapter.name}</span><span className="text-xs text-[--tsugi-muted]">{chapter.scanlator || (group.length > 1 ? t({ id: "Unknown translation group", message: "Unknown translation group" }) : '')}</span></span><span className="text-right text-xs text-[--tsugi-muted]">{chapter.isDownloaded === true && <span className="block" data-chapter-downloaded={chapter.id}><Trans id="Downloaded">Downloaded</Trans></span>}{chapter.isRead ? t({ id: "Read", message: "Read" }) : chapter.lastPageRead > 0 ? t({ id: "Resume", message: "Resume" }) : t({ id: "Unread", message: "Unread" })}</span></button>
+          <button data-reader-chapter-id={chapter.id} className="tsugi-read-row tsugi-chapter-row" disabled={busy} onClick={() => void run(() => openChapter(chapter, details.manga))}><span><span className="block font-medium">{chapter.name}</span><span className="text-xs text-[--tsugi-muted]">{chapter.scanlator || (group.length > 1 ? t({ id: "Unknown translation group", message: "Unknown translation group" }) : '')}</span></span><span className="text-right text-xs text-[--tsugi-muted]">{chapter.isDownloaded === true && <span className="block" data-chapter-downloaded={chapter.id}><Trans id="Downloaded">Downloaded</Trans></span>}{chapter.isRead ? t({ id: "Read", message: "Read" }) : chapter.lastPageRead > 0 ? t({ id: "Resume", message: "Resume" }) : t({ id: "Unread", message: "Unread" })}</span></button>
           <button className="tsugi-reader-icon" disabled={busy} aria-pressed={!!chapter.isBookmarked} aria-label={chapter.isBookmarked ? t({ id: "Remove bookmark", message: "Remove bookmark" }) : t({ id: "Bookmark chapter", message: "Bookmark chapter" })} onClick={() => void run(() => changeChapters([chapter.id], { bookmarked: !chapter.isBookmarked }))}><FiBookmark aria-hidden /></button>
         </div>;
         return group.length === 1 ? chapterRow(first) : <details key={first.id} className="tsugi-chapter-versions"><summary><span className="font-medium">{first.name}</span><span className="text-xs text-[--tsugi-muted]">{group.length} <Trans id="versions">versions</Trans></span></summary><div className="pl-5">{group.map(chapterRow)}</div></details>;

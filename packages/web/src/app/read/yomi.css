@@ -515,6 +515,8 @@
 .yomi-chapter-reader .tsugi-read-subnav button { padding:8px 10px; border:0; border-radius:7px; font-size:11px; }
 .yomi-chapter-reader .tsugi-read-subnav button[aria-current='page'] { background:var(--tsugi-panel); color:var(--tsugi-ink); }
 .yomi-chapter-reader .tsugi-reader-chapter-menu .tsugi-read-row { padding:12px; margin:0 0 6px; border:0; border-radius:8px; }
+.yomi-chapter-reader .tsugi-reader-chapter-menu .tsugi-read-row[aria-current='page'] { background:var(--tsugi-panel); color:var(--tsugi-ink); opacity:1; }
+.yomi-chapter-reader .tsugi-reader-chapter-menu .tsugi-read-row[aria-current='page'] > small { color:var(--tsugi-accent); }
 .yomi-chapter-reader .tsugi-chapter-jump { accent-color:var(--tsugi-accent); }
 .yomi-chapter-reader .tsugi-read-error { padding:14px 20px; border:0; background:var(--tsugi-row-active); font-size:12px; }
 

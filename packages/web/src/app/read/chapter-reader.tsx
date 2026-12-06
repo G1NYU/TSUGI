@@ -1,4 +1,4 @@
-import { BrushBack as FiArrowLeft, BrushLeft as FiChevronLeft, BrushRight as FiChevronRight, BrushSettings as FiSettings, BrushMinus as FiMinus, BrushPlus as FiPlus, BrushExpand as FiMaximize, BrushShrink as FiMinimize, BrushList as FiList } from '@/components/tsugi-icons';
+import { BrushBack as FiArrowLeft, BrushLeft as FiChevronLeft, BrushRight as FiChevronRight, BrushSettings as FiSettings, BrushMinus as FiMinus, BrushPlus as FiPlus, BrushExpand as FiMaximize, BrushShrink as FiMinimize, BrushList as FiList, BrushClose as FiX } from '@/components/tsugi-icons';
 import React from 'react';
 import { useMediaPresence } from '@/lib/rich-presence';
 import { t } from '@lingui/core/macro';
@@ -437,7 +437,10 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
   const displayed = preferences.mode === 'scroll' ? Array.from({ length: count }, (_, page) => page)
     : preferences.mode === 'spread' && index + 1 < count ? [index, index + 1] : [index];
   const canFinish = (preferences.mode === 'scroll' ? readAtEnd : index === count - 1 || (preferences.mode === 'spread' && index + 1 === count - 1)) && !!pages[count - 1]?.shown;
-  const menuGroups = chapterGroups(chapters).filter((group) => group.some((item) => (item.name + ' ' + (item.scanlator || '')).toLowerCase().includes(chapterQuery.toLowerCase())));
+  const allChapterGroups = chapterGroups(chapters);
+  const chapterPosition = allChapterGroups.findIndex(group=>group.some(item=>item.id===chapter.id));
+  const searchTerm = chapterQuery.trim().toLocaleLowerCase();
+  const menuGroups = allChapterGroups.map(group=>group.filter(item=>(item.name+' '+(item.scanlator||'')).toLocaleLowerCase().includes(searchTerm))).filter(group=>group.length);
   if (chapterDescending) menuGroups.reverse();
   return <section className="tsugi-chapter-reader yomi-chapter-reader" data-active={visible ? 'true' : 'false'} data-mode={preferences.mode} data-fit={preferences.mode === 'scroll' ? 'width' : preferences.fit} data-background={preferences.background} data-preference-scope={scope.enabled ? 'title' : 'global'}
     data-focus={preferences.focus && !settings && !chapterMenu && !chromeVisible && !closing && !saveError && !preferenceError ? 'hidden' : 'visible'}
@@ -458,8 +461,8 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
       <button className="tsugi-read-action" disabled={closing} onClick={() => leave(onClose)}><FiArrowLeft aria-hidden /><Trans id="Chapters">Chapters</Trans></button>
       <div className="min-w-0 flex-1"><h2 className="truncate font-semibold">{title}</h2><p className="truncate text-xs text-[--tsugi-muted]">{chapter.name}{chapter.scanlator ? ' · ' + chapter.scanlator : ''}</p></div>
       <button ref={chapterTrigger} className="tsugi-read-action" aria-keyshortcuts={bindings.chapters} aria-label={t({ id: "Chapter list", message: "Chapter list" })} aria-expanded={chapterMenu} onClick={() => { setChapterMenu(!chapterMenu); setSettings(false); }}><FiList aria-hidden /><span className="tsugi-reader-chapter-label">{chapter.name}</span></button>
-      <button className="tsugi-read-action" aria-label={t({ id: "Previous chapter", message: "Previous chapter" })} aria-keyshortcuts={bindings.previousChapter} disabled={closing || !previous} onClick={() => previous && leave(() => onChapter(previous))}><FiChevronLeft aria-hidden /></button>
-      <button className="tsugi-read-action" aria-label={t({ id: "Next chapter", message: "Next chapter" })} aria-keyshortcuts={bindings.nextChapter} disabled={closing || !next} onClick={() => next && leave(() => onChapter(next))}><FiChevronRight aria-hidden /></button>
+      <button className="tsugi-read-action" aria-label={t({ id: "Previous chapter", message: "Previous chapter" })} aria-keyshortcuts={bindings.previousChapter} title={previous?.name} disabled={closing || !previous} onClick={() => previous && leave(() => onChapter(previous))}><FiChevronLeft aria-hidden /></button>
+      <button className="tsugi-read-action" aria-label={t({ id: "Next chapter", message: "Next chapter" })} aria-keyshortcuts={bindings.nextChapter} title={next?.name} disabled={closing || !next} onClick={() => next && leave(() => onChapter(next))}><FiChevronRight aria-hidden /></button>
       {onMusic && <button className="tsugi-read-action" disabled={closing} onClick={() => leave(onMusic, false, false)} aria-label={t({ id: "Music", message: "Music" })}><TsugiMediaIcon area="music" /></button>}
       {onAppSettings && <button className="tsugi-read-action" disabled={closing} onClick={onAppSettings} aria-label={t({ id: "App settings", message: "App settings" })}><FiSettings aria-hidden /><span className="tsugi-reader-chapter-label"><Trans id="App settings">App settings</Trans></span></button>}
       <button ref={settingsTrigger} className="tsugi-read-action" aria-keyshortcuts={bindings.settings} aria-label={t({ id: "Reader settings", message: "Reader settings" })} aria-expanded={settings} onClick={() => { setSettings(!settings); setChapterMenu(false); }}><FiSettings aria-hidden /></button>
@@ -483,11 +486,15 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
         pageToken={pages[index]?.shown && !pages[index]?.error ? session + ':' + index : null} completedAt={completedAt} />
       {settings && <aside className="tsugi-chapter-settings"><ReaderSettings value={preferences} onChange={setPreferences} onClose={dismissReaderPanel}
         titleScope={identity ? { enabled: scope.enabled, onChange: changeScope } : undefined} /></aside>}
-      {chapterMenu && <aside className="tsugi-chapter-settings tsugi-reader-chapter-menu">
-        <h3 className="font-semibold"><Trans id="Chapters">Chapters</Trans></h3>
+      {chapterMenu && <aside className="tsugi-chapter-settings tsugi-reader-chapter-menu" aria-label={t`Chapter list`}>
+        <div className="flex items-center justify-between gap-2"><h3 className="font-semibold"><Trans id="Chapters">Chapters</Trans></h3><button type="button" className="tsugi-reader-icon" onClick={dismissReaderPanel} aria-label={t`Close chapter list`}><FiX aria-hidden/></button></div>
+        <p className="text-sm text-[--tsugi-muted]"><Trans>Current chapter</Trans> · {chapter.name}{chapter.scanlator?' · '+chapter.scanlator:''}</p>
+        <p className="text-xs tabular-nums text-[--tsugi-muted]">{chapterPosition>=0&&<>{chapterPosition+1} / </>}{allChapterGroups.length} <Trans>chapters</Trans> · {index+1} / {count} <Trans>pages</Trans></p>
         <input ref={chapterSearch} className="tsugi-read-input" value={chapterQuery} onChange={(event) => setChapterQuery(event.target.value)} placeholder={t({ id: "Find a chapter", message: "Find a chapter" })} aria-label={t({ id: "Find a chapter", message: "Find a chapter" })} />
         <button className="tsugi-reader-link" onClick={() => setChapterDescending(!chapterDescending)}>{chapterDescending ? t({ id: "Newest first", message: "Newest first" }) : t({ id: "Oldest first", message: "Oldest first" })}</button>
-        {menuGroups.map((group) => <div key={group[0].id} className="tsugi-reader-chapter-group">{group.map((item) => <button key={item.id} className="tsugi-read-row" aria-current={item.id === chapter.id ? 'page' : undefined} disabled={closing || item.id === chapter.id} onClick={() => leave(() => onChapter(item))}><span>{item.name}{item.scanlator && <small className="block text-[--tsugi-muted]">{item.scanlator}</small>}</span><small>{item.isRead ? t({ id: "Read", message: "Read" }) : item.lastPageRead > 0 ? t({ id: "Resume", message: "Resume" }) : ''}</small></button>)}</div>)}
+        {searchTerm&&<p role="status" className="text-xs text-[--tsugi-muted]">{menuGroups.flat().length} <Trans>matching versions</Trans></p>}
+        {!menuGroups.length&&<p className="text-sm text-[--tsugi-muted]"><Trans id="No chapters match your filters.">No chapters match your filters.</Trans></p>}
+        {menuGroups.map((group) => <div key={group[0].id} className="tsugi-reader-chapter-group">{group.map((item) => <button key={item.id} className="tsugi-read-row" aria-current={item.id === chapter.id ? 'page' : undefined} disabled={closing || item.id === chapter.id} onClick={() => leave(() => onChapter(item))}><span>{item.name}{item.scanlator && <small className="block text-[--tsugi-muted]">{item.scanlator}</small>}</span><small>{item.id===chapter.id ? t`Current chapter` : item.isRead ? t({ id: "Read", message: "Read" }) : item.lastPageRead > 0 ? t({ id: "Resume", message: "Resume" }) : ''}{item.isBookmarked&&<span className="block"><Trans id="Bookmarked">Bookmarked</Trans></span>}</small></button>)}</div>)}
       </aside>}
     </div>
     <footer className="tsugi-chapter-toolbar tsugi-chapter-footer">
