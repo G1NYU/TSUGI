@@ -62,3 +62,20 @@ result, and checks its SHA-256, source revision, selected runtime hashes and
 portable marker. It creates no GitHub release, performs no install or update,
 and retains its evaluation artifact for seven days. The source-stage proof
 does not replace the physical session above or the full release gate.
+
+### Verified baseline and the next exact build
+
+The [6c563e6 evaluation](https://github.com/G1NYU/TSUGI/actions/runs/47697780898/artifacts/16007613427)
+passed source SHA, archive download and runtime checksum validation. It is a
+usable earlier checkpoint for Reader and the native Music floating-player
+path; it is not the build for later Eclipse navigation or exact MusicBrainz
+credits and editions. Rebuild the accumulated branch revision before making
+claims about those features in WebView2.
+
+On the fresh revision, start Music, open a provider-backed album from the
+floating player and verify the same playback session stays active. Try a
+native YouTube Music track and an Eclipse track with a known source-scoped link.
+Check that a disconnected source and a track without verified links do not
+offer or silently redirect that navigation. Then use **Shift+Left/Right**
+in Reader to change chapters and plain arrows to turn pages, with normal and
+right-to-left reading modes. Back should restore the correct chapter row.

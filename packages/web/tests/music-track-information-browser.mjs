@@ -52,6 +52,7 @@ export async function verifyMusicTrackInformationBrowser({ browser, origin, inst
     await editor.getByRole('combobox', { name: 'Cover artwork', exact: true }).selectOption('0');
     await editor.getByRole('button', { name: 'Save playlist details', exact: true }).click();
     await editor.waitFor({ state: 'detached' });
+    await page.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Edit playlist details');
     await music.getByRole('heading', { name: 'After hours', exact: true }).waitFor();
     await music.getByText('First set Second set', { exact: true }).waitFor();
     const persisted = await page.evaluate(() => JSON.parse(localStorage.getItem('tsugi-independent-playlists-v1')).find(list => list.id === 'exact-containment'));
@@ -65,6 +66,7 @@ export async function verifyMusicTrackInformationBrowser({ browser, origin, inst
     await selection.getByRole('checkbox', { name: /Native fixture track.*Playlist position 2/ }).check();
     await selection.getByRole('button', { name: 'Play selected next', exact: true }).click();
     await selection.waitFor({ state: 'detached' });
+    await page.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Select tracks');
     await page.waitForFunction(() => {
       const queued = JSON.parse(localStorage.getItem('tsugi-music-queue-v1') || '{}');
       return queued.queue?.length === 2 && queued.queue[1].playNext;

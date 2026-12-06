@@ -1,4 +1,5 @@
 import React from 'react';
+import { useNativeMusicDialog } from './use-native-music-dialog';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
 import { editMusicPlaylistDetails, musicPlaylistCoverArt, musicPlaylistCoverChoices, type MusicPlaylist } from '@/lib/music/library';
@@ -18,11 +19,7 @@ export function EditPlaylistDetails({ playlist, onSave, onClose }: {
   });
   const selectedCover = covers[coverIndex];
   const [error, setError] = React.useState('');
-  React.useEffect(() => {
-    const node = dialog.current;
-    if (node && !node.open) node.showModal();
-    return () => { if (node?.open) node.close(); };
-  }, []);
+  useNativeMusicDialog(dialog);
   return <dialog ref={dialog} className="tsugi-global-settings tsugi-track-download" aria-label={t`Edit playlist details`}
     onCancel={event => { event.preventDefault(); onClose(); }}>
     <header><h2><Trans>Edit playlist details</Trans></h2><button type="button" className="tsugi-read-action" onClick={onClose}><Trans>Cancel</Trans></button></header>

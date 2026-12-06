@@ -1,4 +1,5 @@
 import React from 'react';
+import { useNativeMusicDialog } from './use-native-music-dialog';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
 import type { SavedMusicTrack } from '@/lib/music/library';
@@ -20,11 +21,7 @@ export function SelectPlaylistTracks({ rows, onClose, onQueue, onRemove }: {
   const [failed, setFailed] = React.useState(false);
   const selected = rows.filter(row => picked.has(row.position));
   const selectedCount = selected.length, shownCount = rows.length;
-  React.useEffect(() => {
-    const node = dialog.current;
-    if (node && !node.open) node.showModal();
-    return () => { if (node?.open) node.close(); };
-  }, []);
+  useNativeMusicDialog(dialog);
   React.useLayoutEffect(() => { if (confirm) back.current?.focus(); }, [confirm]);
   const update = (position: number, checked: boolean) => {
     setFailed(false);
