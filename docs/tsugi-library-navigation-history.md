@@ -21,5 +21,12 @@ visible with an explicit instruction to rerun them; late replies from abandoned
 queries cannot overwrite restored results. Chromium verifies two distinct
 synthetic result sets and unchanged native playback/request counts.
 
-Still open for MN1: nested collection state across outer route unmounts and the
-cumulative browser and actual Windows acceptance checks.
+Outer navigation also retains the nested artist/album history, the current
+discography pages, filters, and tagged keyboard focus. A real Chromium test
+navigates from a paginated artist to an album, leaves for Library and then
+returns to that exact album. Internal Back restores the loaded artist releases
+and filter, and Forward restores the album track filter. All browsing retains
+the active audio session.
+
+Still open for MN1: restore exact loaded playlist continuation state, verify
+partially loaded remote states and run cumulative browser/installed acceptance.

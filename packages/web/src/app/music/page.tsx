@@ -6,7 +6,7 @@ import React from 'react';
 import { useReadingAudioDemand, useReadingAudioSource } from '@/components/reading-cat';
 import { toast } from 'sonner';
 import { QueueTrackMenu, QueueTrackContext, catalogueNavigationActions } from './queue-track-menu';
-import { initialMusicNavigation, pushMusicRoute, stepMusicRoute, type MusicTab, type MusicVisit, type MusicLibraryVisit, type MusicSearchVisit, type MusicNavigation } from '@/lib/music/navigation';
+import { initialMusicNavigation, pushMusicRoute, stepMusicRoute, type MusicTab, type MusicVisit, type MusicLibraryVisit, type MusicSearchVisit, type MusicCollectionSnapshot, type MusicNavigation } from '@/lib/music/navigation';
 import { useMediaPresence } from '@/lib/rich-presence';
 import './offcut-type.css';
 import './oto.css';
@@ -140,6 +140,8 @@ export function MusicPage({
   const navigationRef = React.useRef(navigation);
   const restoreVisit = React.useRef<MusicVisit | null>(null);
   const libraryHistoryCapture = React.useRef<MusicLibraryVisit | undefined>(undefined);
+  const collectionHistoryCapture = React.useRef<(() => MusicCollectionSnapshot) | null>(null);
+  const collectionHistoryState = navigation.visits[navigation.cursor].collection;
   const libraryHistoryState = navigation.visits[navigation.cursor].library;
   const {tab,libraryView,collection:selectedCollection,metadata:collectionMetadata,collectionSourceId} = navigation.visits[navigation.cursor].route;
   const collectionSource=collectionSourceId?connections.find(source=>source.id===collectionSourceId):activeSource;
@@ -161,6 +163,7 @@ export function MusicPage({
       ? { ...live, query: submitting && live.searchedQuery ? live.searchedQuery : live.query } : undefined;
     return { ...current, scroll: current.route.collection ? 0 : rootScrollPort()?.scrollTop ?? 0,
       opener, openerKey: opener?.dataset.musicNavKey, search,
+      collection: current.route.collection ? collectionHistoryCapture.current?.() : undefined,
       library: current.route.tab === 'library' && !current.route.collection ? libraryHistoryCapture.current : undefined };
 
   }, [rootScrollPort]);
@@ -2161,6 +2164,7 @@ export function MusicPage({
       {collectionSource && selectedCollection && (
         <MusicCollection key={JSON.stringify([collectionSource.id, selectedCollection.type, selectedCollection.id, collectionMetadata])}
           source={collectionSource} selected={selectedCollection} playing={playing} playingSourceId={playingSourceId}
+          historyCapture={collectionHistoryCapture} historyState={collectionHistoryState}
           metadata={collectionMetadata} onFindMetadataTrack={track => { void findChartTrack(track); }}
           captureMetadataAction={() => {
             const playback = playbackRequest.current, request = generation.current;

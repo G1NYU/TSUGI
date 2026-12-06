@@ -2,6 +2,13 @@
 
 This is the next development scope on `research/app-wide-polish`. Preserve the existing TSUGI visual identity, approved Music layouts and playback architecture; the goal is interconnected, complete navigation rather than a new visual theme. The MN1/MN2 and RN1/RN2 first implementation slices are on the development branch; integration and physical acceptance remain open. Existing roadmaps and release gates remain binding; earlier checkpoint descriptions below are historical.
 
+## Music navigation, local following and Reader continuous reading — 2026-12-06
+
+- Music: source-owned Library state and the actual submitted search results restore through Back/Forward without repeat requests, lost focus or an audio restart. Nested artist/album visits retain loaded discography pages and their filters across outer navigation in Chromium. Exact continuation resume for a paginated playlist remains open.
+- Library: verified YouTube Music artists can be followed just in TSUGI. Identity is provider-specific; no account subscription, artwork snapshot or track copy. Named queue playlists preserve order and repeat occurrences; removing one row leaves matching siblings and the live queue untouched. Mixed YouTube Music/SoundCloud playback remains source-owned in browser fixtures. Further Library organization and playlist editing remain open.
+- Reader: series resume uses the exact scanlation and page. Confirmed chapter transitions retry the original action after a failed save/close. Continuous reading refuses End-jumps past unseen pages and repeated chapter key events; it advances once after a real acknowledgement in a scroll fixture. Installed Windows acceptance remains separate.
+- [Navigation checks](docs/tsugi-navigation-next-checks.md) and [Windows preflight](docs/tsugi-navigation-windows-preflight.md) distinguish source, browser, native and actual in-app evidence. The 17 milestones are now 3 implemented pending acceptance, 10 in progress, and 4 planned. Fourteen still require work or final gates. No published release.
+
 ## MN5 browser gate / MN6 album lookup / RN4 exact resume — 2026-12-06
 
 - MN5: [Windows native navigation checks](https://github.com/G1NYU/TSUGI/actions/runs/47680413635) passed. [Browser CI at 651c3aa](https://github.com/G1NYU/TSUGI/actions/runs/47686702873) passed navigation/playback, Vault, build and 313 unit checks, but Chromium failed to decode one mocked Library cover. [547ed22](https://github.com/G1NYU/TSUGI/commit/547ed221d98a39b82680ff6786c5b21ee5a0e298) now waits for the exact decoded fixture image on the connected card, with two focused Chromium passes; a third repeat crashed in an unrelated Read test before reaching the artwork check. See [rerun](https://github.com/G1NYU/TSUGI/actions/runs/47691103179). Physical Windows/WebView2 floating-player, focus, layout and continuous-playing acceptance remains open.
@@ -85,14 +92,14 @@ Reference patterns: Spotify's linked artists/albums and radio; Apple Music's lib
 
 | ID | Priority | Scope | Status |
 | --- | --- | --- | --- |
-| MN1 | Essential | Shared Music navigation history, reusable artist/album links, focus/scroll restoration | In progress — workspace and nested history |
-| MN2 | Essential | Retain provider artist/album/recording IDs and shared music identity | In progress — persistent YouTube Music IDs |
+| MN1 | Essential | Shared Music navigation history, reusable artist/album links, focus/scroll restoration | In progress — workspace and nested history restored; playlist continuation pending |
+| MN2 | Essential | Retain provider artist/album/recording IDs and shared music identity | In progress — persistent YouTube Music IDs and source-owned saved playback |
 | MN3 | Essential | Artist profiles, popular songs, full paginated discographies and appearances | In progress — scoped discography pagination; appearances and acceptance pending |
 | MN4 | Essential | Complete album pages, editions, related releases and cross-navigation | In progress — structured album detail and editions |
 | MN5 | Essential | Universal navigation and track actions across Music surfaces and players | In progress — player and table bylines, source-owned routes; Windows acceptance pending |
 | MN6 | High | Metadata fallback via MusicBrainz and artwork enrichment | In progress — opt-in native album lookup; full validation and artwork pending |
-| MN7 | High | Followed artists, saved albums and library organization | Planned |
-| MN8 | High | Playlist and queue management | Planned |
+| MN7 | High | Followed artists, saved albums and library organization | In progress — local Following for verified YouTube Music artists |
+| MN8 | High | Playlist and queue management | In progress — queue snapshots and occurrence-aware removal |
 | MN9 | High | Artist/album/track radio, similar artists and new releases | Planned |
 | MN10 | Expansion | Credits, advanced discovery, optional listening statistics/scrobbling | Planned |
 | MN11 | Required | Music UX/accessibility audit, full regression suite and Windows packaging | Planned |
@@ -123,7 +130,7 @@ Maintainer report: up/down navigation in the active scroll chapter works, but th
 | RN2 | Essential | Fine-grained scroll, page and reading-mode keyboard navigation | Implemented — acceptance pending |
 | RN3 | High | Configurable Reader shortcuts and discoverability | Implemented — acceptance pending |
 | RN4 | High | Chapter selector, navigation history and resume improvements | In progress — picker, exact resume and return focus |
-| RN5 | High | Continuous-reading and chapter-boundary controls | In progress — explicit boundary confirmation and coverage |
+| RN5 | High | Continuous-reading and chapter-boundary controls | In progress — exact retry and scroll coverage; installed testing pending |
 | RN6 | Required | Reader interaction, persistence, accessibility and Windows acceptance | Planned |
 
 - **RN1:** Proposed default Shift+Left = previous chapter, Shift+Right = next chapter, logical chronological order independent of RTL page direction; preserve unmodified Left/Right for page turns/jumps and Up/Down for scrolling. Integrate with existing `leave(() => onChapter(neighbor))` path and exact current chapter/session ownership, not a new bypass. Disabled at boundaries; no accidental double navigation from key repeat, loading, saving or focus changes. No completion/tracker update simply because user skips a chapter.

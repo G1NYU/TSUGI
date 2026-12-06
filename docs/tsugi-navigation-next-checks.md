@@ -6,8 +6,8 @@ these development slices publishes a release or closes a whole milestone.
 
 - **MN1**: Library selection, text/source filters, sort and focus survive tab
   unmounting in Chromium. Submitted Search queries and their results restore
-  without new requests; nested collection restoration across an outer route
-  remains open.
+  without new requests; nested artist and album visits restore filters and
+  loaded discography after an outer navigation. Exact playlist cursor resume remains open.
 - **MN2**: A saved track with an explicit provider ID cannot silently fall back
   to a matching local file or another provider. A missing owner preserves active
   playback and tells the listener to reconnect; metadata-only imports keep their
@@ -37,8 +37,10 @@ these development slices publishes a release or closes a whole milestone.
 - **RN5**: Retrying an unconfirmed progress save or failed session close resumes
   the same explicit pending action, against the same chapter session. Moving to
   another page cancels that pending exit. Browser fixtures cover delayed save,
-  failed completion acknowledgement, failed close and successful retry. Untested
-  continuous-reading and real installed Reader states remain open.
+  failed completion acknowledgement, failed close and successful retry. A fresh
+  scroll fixture refuses to finish after skipping unseen pages, ignores held
+  chapter keys, and advances once after a successful completion acknowledgement.
+  Installed Reader states remain open.
 
 Read the main ROADMAP.md table for the full MN1–MN11 and RN1–RN6 scope.
 

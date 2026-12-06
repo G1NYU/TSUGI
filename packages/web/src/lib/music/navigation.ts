@@ -1,4 +1,4 @@
-import type { EclipseCatalogItem, EclipseSearchResults, EclipseTrack } from './eclipse';
+import type { EclipseCatalogItem, EclipseSearchResults, EclipseTrack, MusicDiscographySection, MusicReleaseKind } from './eclipse';
 import type { YouTubeSearchFilter } from './youtube-music';
 
 export type MusicTab = 'discover' | 'listen' | 'ink' | 'search' | 'library';
@@ -30,6 +30,19 @@ export type MusicSearchVisit = {
   searching: boolean;
 };
 
+export type MusicReleaseFilter = 'all' | MusicReleaseKind;
+export type MusicReleasePages = Partial<Record<MusicDiscographySection, {
+  items: EclipseCatalogItem[]; more: boolean; limited: boolean; loading: boolean; error: boolean;
+}>>;
+export type MusicCollectionVisit = {
+  item: EclipseCatalogItem; scroll: number; filter: string; showAll: boolean; releaseFilter: MusicReleaseFilter;
+  releasePages?: MusicReleasePages; focusKey?: string;
+};
+export type MusicCollectionHistory = { visits: MusicCollectionVisit[]; cursor: number };
+export type MusicCollectionSnapshot = MusicCollectionHistory & {
+  sourceId: string; rootId: string; rootType: EclipseCatalogItem['type']; metadata: boolean;
+};
+
 export type MusicVisit = {
   route: MusicRoute;
   scroll: number;
@@ -37,6 +50,7 @@ export type MusicVisit = {
   openerKey?: string;
   library?: MusicLibraryVisit;
   search?: MusicSearchVisit;
+  collection?: MusicCollectionSnapshot;
 };
 export type MusicNavigation = { visits: MusicVisit[]; cursor: number };
 const MAX_VISITS = 32;

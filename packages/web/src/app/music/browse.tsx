@@ -22,6 +22,8 @@ import { musicBrainzSearchQuery } from '@/lib/music/musicbrainz';
 import { MusicBrainzLookup } from './musicbrainz-lookup';
 import type { RecentMusicPlay } from '@/lib/music/history';
 import type { QueueMode } from '@/lib/music/queue';
+import type { MusicCollectionSnapshot, MusicCollectionHistory, MusicCollectionVisit as CollectionVisit,
+  MusicReleaseFilter as ReleaseFilter, MusicReleasePages as ReleasePages } from '@/lib/music/navigation';
 import { QueueTrackMenu, QueueTrackContext, CatalogueByline, catalogueNavigationActions } from './queue-track-menu';
 import { CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
 import { AutoMixControl, type AutoMixState } from './automix-control';
@@ -51,7 +53,6 @@ function Cover({ src, size = 'full' }: { src?: string; size?: 'full' | 'small' }
       </span>;
 }
 
-type ReleaseFilter = 'all' | MusicReleaseKind;
 function releaseKindLabel(kind:MusicReleaseKind):string {
   switch(kind) {
     case 'album':return t`Album`;
@@ -88,7 +89,7 @@ function CatalogueGrid({heading,items,preview=false,onOpen,navPrefix,footer}:{
 
 /** Each collection is loaded through the addon that supplied its item id. */
 export function MusicCollection({
-  source, selected, onClose, onPlay, saving, playing, playingSourceId, visible, backRef, forwardRef, rootCanForward = false, onRootForward, metadata = false, onFindMetadataTrack, captureMetadataAction,
+  source, selected, onClose, onPlay, saving, playing, playingSourceId, visible, backRef, forwardRef, historyCapture, historyState, rootCanForward = false, onRootForward, metadata = false, onFindMetadataTrack, captureMetadataAction,
 }: {
   source: MusicConnection;
   selected: EclipseCatalogItem;
@@ -101,19 +102,20 @@ export function MusicCollection({
   onClose(): void;
   backRef?: React.MutableRefObject<(() => void) | null>;
   forwardRef?: React.MutableRefObject<(() => void) | null>;
+  historyCapture?: React.RefObject<(() => MusicCollectionSnapshot) | null>;
+  historyState?: MusicCollectionSnapshot;
   rootCanForward?: boolean;
   onRootForward?(): void;
   onPlay: PlayCollection;
   saving: CollectionSaving;
 }) {
   const [loaded, setLoaded] = React.useState<{ source: MusicConnection; item: EclipseCatalogItem; detail: EclipseDetail } | null>(null);
-  type ReleasePage = {items:EclipseCatalogItem[];more:boolean;limited:boolean;loading:boolean;error:boolean};
-  type ReleasePages = Partial<Record<MusicDiscographySection,ReleasePage>>;
-  type CollectionVisit = {item:EclipseCatalogItem; scroll:number; filter:string; showAll:boolean; releaseFilter:ReleaseFilter; releasePages?:ReleasePages; focusKey?:string};
-  const [history, setHistory] = React.useState<{visits:CollectionVisit[]; cursor:number}>(() => ({
+  const initialHistory = historyState?.sourceId === source.id && historyState.rootId === selected.id &&
+    historyState.rootType === selected.type && historyState.metadata === metadata ? historyState : undefined;
+  const [history, setHistory] = React.useState<MusicCollectionHistory>(() => initialHistory ?? ({
     visits:[{item:selected,scroll:0,filter:'',showAll:false,releaseFilter:'all'}],cursor:0,
   }));
-  const restore = React.useRef<CollectionVisit | null>(null);
+  const restore = React.useRef<CollectionVisit | null>(initialHistory?.visits[initialHistory.cursor] ?? null);
   const [trackFilter,setTrackFilter]=React.useState('');
   const [showAllTracks, setShowAllTracks] = React.useState(false);
   const [releaseFilter,setReleaseFilter]=React.useState<ReleaseFilter>('all');
@@ -250,7 +252,7 @@ export function MusicCollection({
     if(!open||!controller||controller.signal.aborted||releaseLoading.current.has(section))return;
     releaseLoading.current.add(section);
     const previous=releasePages[section];
-    const initial:ReleasePage=previous??{items:preview,more:true,limited:false,loading:false,error:false};
+    const initial:NonNullable<ReleasePages[MusicDiscographySection]>=previous??{items:preview,more:true,limited:false,loading:false,error:false};
     setReleasePages(old=>({...old,[section]:{...initial,loading:true,error:false}}));
     const valid=()=>releaseController.current===controller&&!controller.signal.aborted;
     try{
@@ -295,6 +297,16 @@ export function MusicCollection({
       releasePages:Object.fromEntries(Object.entries(releasePages).map(([section,page])=>[section,{...page,loading:false,error:false}])),
       focusKey:collectionRegion.current?.contains(focused) ? focused?.dataset.musicNavKey : undefined};
   }
+  React.useLayoutEffect(() => {
+    if (!historyCapture) return;
+    const capture = (): MusicCollectionSnapshot => {
+      const visits = history.visits.slice();
+      visits[history.cursor] = captureVisit();
+      return { visits, cursor: history.cursor, sourceId: source.id, rootId: selected.id, rootType: selected.type, metadata };
+    };
+    historyCapture.current = capture;
+    return () => { if (historyCapture.current === capture) historyCapture.current = null; };
+  });
   function openNested(item: EclipseCatalogItem) {
     if (item.type === current.type && item.id === current.id) return;
     if(current.type==='artist')artistReleases.current={source,item:current,albums:allReleases};
