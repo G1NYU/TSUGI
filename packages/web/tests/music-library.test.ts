@@ -10,7 +10,7 @@ import {
   createMusicPlaylist, addToMusicPlaylist, importMusicPlaylist,
   exportMusicPlaylist, saveMusicLibrary, readMusicLibrary, savedTrack,
   findLocalPlaylistMatch, saveMusicCollection, saveMusicTracks, sameMusicCollection,
-  findMusicPlaylistMemberships, editMusicPlaylistDetails, musicPlaylistCoverArt, musicPlaylistCoverChoices,
+  findMusicPlaylistMemberships, editMusicPlaylistDetails, musicPlaylistCoverArt, musicPlaylistCoverChoices, recentlyAddedMusicCollections,
   importMusicPlaylists, importSpotifyPlaylists, spotifyTrackUrl, findImportedTrackMatch, isTransferredTrack,
 } from '../src/lib/music/library';
 
@@ -76,6 +76,23 @@ describe('independent Tsugi playlists', () => {
     expect(importMusicPlaylist('legacy.json', JSON.stringify({ format: 'tsugi-playlist', version: 1, name: list.name, tracks: [track] })).tracks[0].albumLink).toBeUndefined();
     expect(savedTrack(track, YOUTUBE_MUSIC_ID).albumLink).toBeUndefined();
     expect(musicQueueSnapshot({ version: 1, queue: [{ ...track, queueSourceId: sourceId }], index: 0 }, new Set([sourceId])).queue[0].albumLink).toEqual(albumLink);
+  });
+
+  it('sorts recently added collections by real local timestamps without dating old entries', () => {
+    const now = Date.now();
+    const base = createMusicPlaylist('Created here');
+    expect(base.addedAt).toBeGreaterThanOrEqual(now);
+    const lists = [
+      { ...base, id: 'legacy', addedAt: undefined },
+      { ...base, id: 'older', addedAt: now - 60 },
+      { ...base, id: 'newer', addedAt: now - 20 },
+      { ...base, id: 'same-time', addedAt: now - 20 },
+      { ...base, id: 'future', addedAt: now + 500 },
+      { ...base, id: 'tsugi-saved-tracks', addedAt: now - 10 },
+    ];
+    expect(saveMusicLibrary(lists)).toBe(true);
+    expect(recentlyAddedMusicCollections(readMusicLibrary(), now).map(list => list.id)).toEqual(['same-time', 'newer', 'older']);
+    expect(JSON.parse(exportMusicPlaylist(base)).addedAt).toBeUndefined();
   });
 
   it('creates, saves and reloads collections without stream credentials', () => {

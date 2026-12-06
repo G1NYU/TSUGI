@@ -1,6 +1,6 @@
 import { appBridge } from './bridge';
-import { matchMusicBrainz, musicBrainzRecordingCredits, musicBrainzSearchQuery,
-  type MusicBrainzCredit, type MusicBrainzMatch, type MusicBrainzQuery } from '@/lib/music/musicbrainz';
+import { isMusicBrainzAppearanceOffset, matchMusicBrainz, musicBrainzArtistAppearances, musicBrainzGroupEditions, musicBrainzRecordingCredits, musicBrainzSearchQuery,
+  type MusicBrainzAppearancePage, type MusicBrainzCredit, type MusicBrainzEditions, type MusicBrainzMatch, type MusicBrainzQuery } from '@/lib/music/musicbrainz';
 
 export class MusicBrainzUnavailable extends Error {
   constructor(readonly busy = false) { super(busy ? 'busy' : 'unavailable'); }
@@ -64,5 +64,40 @@ export function lookupMusicBrainzCredits(recording: MusicBrainzMatch, signal: Ab
     .then(credits => {
       if (!credits) throw new MusicBrainzUnavailable();
       return credits;
+    });
+}
+
+
+export function supportsMusicBrainzEditions(): boolean {
+  return appBridge()?.musicBrainzEditions === true;
+}
+
+export function lookupMusicBrainzEditions(group: MusicBrainzMatch, signal: AbortSignal): Promise<MusicBrainzEditions> {
+  const bridge = appBridge();
+  if (signal.aborted) return Promise.reject(new DOMException('', 'AbortError'));
+  if (!bridge?.musicBrainzEditions || group.kind !== 'release-group' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(group.id))
+    return Promise.reject(new MusicBrainzUnavailable());
+  return requestMusicBrainz(bridge, { type: 'music-brainz-catalogue-lookup', lookup: { kind: 'group-editions', id: group.id } }, signal, data => musicBrainzGroupEditions(group, data))
+    .then(editions => {
+      if (!editions) throw new MusicBrainzUnavailable();
+      return editions;
+    });
+}
+
+
+export function supportsMusicBrainzAppearances(): boolean {
+  return appBridge()?.musicBrainzAppearances === true;
+}
+
+export function lookupMusicBrainzAppearances(artist: MusicBrainzMatch, offset: number, signal: AbortSignal): Promise<MusicBrainzAppearancePage> {
+  const bridge = appBridge();
+  if (signal.aborted) return Promise.reject(new DOMException('', 'AbortError'));
+  if (!bridge?.musicBrainzAppearances || artist.kind !== 'artist' || !isMusicBrainzAppearanceOffset(offset) ||
+      !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(artist.id))
+    return Promise.reject(new MusicBrainzUnavailable());
+  return requestMusicBrainz(bridge, { type: 'music-brainz-catalogue-lookup', lookup: { kind: 'artist-appearances', id: artist.id, offset } }, signal, data => musicBrainzArtistAppearances(artist, offset, data))
+    .then(page => {
+      if (!page) throw new MusicBrainzUnavailable();
+      return page;
     });
 }

@@ -23,6 +23,8 @@ function installMusicBrainzFixture(cover = false) {
     musicBrainzAlbum: true,
     musicBrainzCatalogue: true,
     musicBrainzCredits: true,
+    musicBrainzEditions: true,
+    musicBrainzAppearances: true,
     subscribe(listener) {
       replies.add(listener);
       const dispose = bridge.subscribe(message => {
@@ -283,7 +285,93 @@ export async function verifyMusicBrainzCatalogueBrowser({ browser, origin, insta
     await reply(retry.request, { count: 1, offset: 0, artists: [{ id, name: artist }] });
     assert.equal(await catalogue.getByRole('link', { name: 'Open artist on MusicBrainz', exact: true }).getAttribute('href'),
       'https://musicbrainz.org/artist/' + id);
+    const appearances = catalogue.getByRole('region', { name: 'MusicBrainz appearances', exact: true });
+    const firstAppearance = { id: 'aa997ea0-2936-40bd-884d-3af8a0e064dc', title: 'Credited on this release', country: 'BE' };
+    const secondAppearance = { id: '26f43f59-e34c-457a-b309-657613aa4c7e', title: 'Another appearance', country: 'XW' };
+    assert.equal((await events()).some(event => event.lookup?.kind === 'artist-appearances'), false);
+    await appearances.getByRole('button', { name: 'Browse MusicBrainz appearances', exact: true }).click();
+    const firstPage = (await events()).at(-1);
+    assert.deepEqual(firstPage.lookup, { kind: 'artist-appearances', id, offset: 0 });
+    await reply(firstPage.request, { artistId: id, offset: 0, releases: [firstAppearance], next: 12, limited: false });
+    await appearances.getByRole('link', { name: firstAppearance.title, exact: true }).waitFor();
+    assert.equal((await events()).filter(event => event.lookup?.kind === 'artist-appearances').length, 1, 'pagination is manual');
+    const more = appearances.getByRole('button', { name: 'Load more appearances', exact: true });
+    await more.click();
+    const nextPage = (await events()).at(-1);
+    assert.deepEqual(nextPage.lookup, { kind: 'artist-appearances', id, offset: 12 });
+    await reply(nextPage.request, { artistId: id, offset: 12, releases: [firstAppearance, secondAppearance], next: null, limited: true });
+    await appearances.getByRole('link', { name: secondAppearance.title, exact: true }).waitFor();
+    assert.equal(await appearances.getByRole('link').count(), 2);
+    assert.equal(await more.count(), 0);
     assert.equal(await page.evaluate(() => window.__readerFixture.nativeMessages.filter(message => message.type === 'music-audio-load').length), 0);
     console.log('PASS: artist, recording and contributor lookups are explicit, reject ambiguity, stale replies and wrong recording IDs, and do not touch playback.');
+  } finally { await page.close(); }
+}
+
+export async function verifyMusicBrainzEditionsBrowser({ browser, origin, installDesktopFixture }) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB' });
+  page.setDefaultTimeout(20_000);
+  const title = 'Navigation fixture album', artist = 'Navigation fixture artist';
+  const groupId = '056e4f3e-d505-4dad-8ec1-d04f521cbb56';
+  const first = 'aa997ea0-2936-40bd-884d-3af8a0e064dc', second = '26f43f59-e34c-457a-b309-657613aa4c7e';
+  const canonical = 'https://coverartarchive.org/release/' + second + '/front-500';
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024"><rect width="1024" height="1024" fill="#37495b"/></svg>';
+  const images = [];
+  try {
+    await page.addInitScript({ content: `(${installDesktopFixture.toString()})();(${installMusicBrainzFixture.toString()})(true);` });
+    await page.route('**/*', route => {
+      const url = route.request().url();
+      if (url.startsWith(origin + '/')) return route.continue();
+      if (url === canonical) {
+        images.push(url);
+        return route.fulfill({ contentType: 'image/svg+xml', body: svg });
+      }
+      if (url.startsWith('https://music-artwork.test/original.png') || url.startsWith('https://lh3.googleusercontent.com/tsugi-fixture='))
+        return route.fulfill({ contentType: 'image/svg+xml', body: svg });
+      return route.abort();
+    });
+    await page.goto(origin, { waitUntil: 'domcontentloaded' });
+    const music = page.locator('[data-page="music"]');
+    await music.getByRole('navigation', { name: 'Music sections' }).getByRole('button', { name: 'Search', exact: true }).click();
+    await music.getByRole('textbox', { name: 'Search music', exact: true }).fill('Native fixture track');
+    await music.getByRole('button', { name: 'Search', exact: true }).last().click();
+    await music.locator('.tsugi-search-track-line').filter({ hasText: 'Native fixture track' }).getByRole('button', { name: 'Queue actions', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Go to album: ' + title, exact: true }).click();
+    const catalogue = music.locator('[data-ui="music-collection-workspace"]');
+    await catalogue.getByRole('heading', { name: title, exact: true }).waitFor();
+    await catalogue.locator('details.oto-reference-collection-info summary').click();
+    const events = () => page.evaluate(() => window.__musicBrainzFixture.events);
+    const reply = (type, request, data) => page.evaluate(({ type, request, data }) => window.__musicBrainzFixture.reply({ type, request, data, error: null }), { type, request, data });
+    const portrait = catalogue.locator('.tsugi-collection-portrait img');
+    await portrait.waitFor();
+    await portrait.evaluate(img => img.decode());
+    const original = await portrait.getAttribute('src');
+    await catalogue.getByRole('button', { name: 'Look up album on MusicBrainz', exact: true }).click();
+    const groupRequest = (await events()).at(-1);
+    await reply('music-brainz-album-result', groupRequest.request, { count: 1, offset: 0, 'release-groups': [
+      { id: groupId, title, 'artist-credit': [{ artist: { name: artist, id: first } }] },
+    ] });
+    const editions = catalogue.getByRole('region', { name: 'MusicBrainz editions', exact: true });
+    const browse = editions.getByRole('button', { name: 'Browse MusicBrainz editions', exact: true });
+    await browse.waitFor();
+    assert.equal((await events()).length, 1, 'release group match does not request editions automatically');
+    await browse.click();
+    const editionRequest = (await events()).at(-1);
+    assert.deepEqual(editionRequest.lookup, { kind: 'group-editions', id: groupId });
+    const rows = [
+      { id: first, title, date: '1997', country: 'GB' },
+      { id: second, title, date: '2002-05', country: 'BE', description: 'Second pressing' },
+    ];
+    await reply('music-brainz-catalogue-result', editionRequest.request, { groupId, limited: true, editions: rows });
+    await editions.getByText('2002-05 · BE · Second pressing', { exact: true }).waitFor();
+    assert.equal(images.length, 0, 'opening edition list does not download any artwork');
+    await editions.getByRole('button', { name: 'Preview artwork for edition 2', exact: true }).click();
+    const cover = editions.locator('[data-ui="musicbrainz-edition-cover"] img');
+    await cover.waitFor();
+    await cover.evaluate(img => img.decode());
+    assert.deepEqual(images, [canonical]);
+    assert.equal(await portrait.getAttribute('src'), original, 'an explicit MusicBrainz edition preview never replaces the provider album art');
+    assert.equal(await page.evaluate(() => window.__readerFixture.nativeMessages.filter(message => message.type === 'music-audio-load').length), 0);
+    console.log('PASS: MusicBrainz lists exact group editions only on request, and the selected cover preview never overrides provider art.');
   } finally { await page.close(); }
 }

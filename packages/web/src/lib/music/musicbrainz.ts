@@ -124,6 +124,48 @@ export function musicBrainzRecordingCredits(recording: MusicBrainzMatch, respons
   return out;
 }
 
+export type MusicBrainzEdition = { id: string; title: string; date?: string; country?: string; description?: string };
+export type MusicBrainzEditions = { editions: MusicBrainzEdition[]; limited: boolean };
+
+function musicBrainzReleaseRows(rows: unknown, limit: number): MusicBrainzEdition[] | undefined {
+  if (!Array.isArray(rows) || rows.length > limit) return;
+  const editions: MusicBrainzEdition[] = [], seen = new Set<string>();
+  for (const raw of rows) {
+    if (!object(raw)) return;
+    const id = mbid(raw.id), title = clean(raw.title), description = clean(raw.description);
+    if (!id || !title) return;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const date = typeof raw.date === 'string' && /^\d{4}(?:-\d{2}){0,2}$/.test(raw.date) ? raw.date : undefined;
+    const country = typeof raw.country === 'string' && /^[A-Z]{2}$/.test(raw.country) ? raw.country : undefined;
+    editions.push({ id, title, ...(date ? { date } : {}), ...(country ? { country } : {}), ...(description ? { description } : {}) });
+  }
+  return editions;
+}
+
+export function musicBrainzGroupEditions(group: MusicBrainzMatch, response: unknown): MusicBrainzEditions | undefined {
+  const id = mbid(group.id);
+  if (group.kind !== 'release-group' || !id || !object(response) || mbid(response.groupId) !== id || typeof response.limited !== 'boolean') return;
+  const editions = musicBrainzReleaseRows(response.editions, 25);
+  return editions ? { editions, limited: response.limited } : undefined;
+}
+
+export type MusicBrainzAppearancePage = { releases: MusicBrainzEdition[]; next: number | null; limited: boolean };
+
+export function isMusicBrainzAppearanceOffset(value: number): boolean {
+  return Number.isSafeInteger(value) && value >= 0 && value <= 120 && value % MUSICBRAINZ_LIMIT === 0;
+}
+
+export function musicBrainzArtistAppearances(artist: MusicBrainzMatch, offset: number, response: unknown): MusicBrainzAppearancePage | undefined {
+  const id = mbid(artist.id);
+  if (artist.kind !== 'artist' || !id || !isMusicBrainzAppearanceOffset(offset) ||
+      !object(response) || mbid(response.artistId) !== id || response.offset !== offset ||
+      typeof response.limited !== 'boolean' || (response.next !== null &&
+        (typeof response.next !== 'number' || !isMusicBrainzAppearanceOffset(response.next) || response.next !== offset + MUSICBRAINZ_LIMIT || response.limited))) return;
+  const releases = musicBrainzReleaseRows(response.releases, MUSICBRAINZ_LIMIT);
+  return releases ? { releases, next: response.next, limited: response.limited } : undefined;
+}
+
 type ArtworkSelection = {
   hasProviderArtwork: boolean;
   view: 'release-group' | 'release';

@@ -102,6 +102,13 @@ pub enum Lookup {
     RecordingCredits {
         id: String,
     },
+    GroupEditions {
+        id: String,
+    },
+    ArtistAppearances {
+        id: String,
+        offset: usize,
+    },
 }
 
 #[derive(Clone, Copy)]
@@ -110,13 +117,16 @@ enum Entity {
     Artist,
     Recording,
     RecordingCredits,
+    GroupEditions,
+    ArtistAppearances,
 }
 
 impl Entity {
     fn path(self) -> &'static str {
         match self {
-            Self::ReleaseGroup => "release-group",
+            Self::ReleaseGroup | Self::GroupEditions => "release-group",
             Self::Artist => "artist",
+            Self::ArtistAppearances => "release",
             Self::Recording | Self::RecordingCredits => "recording",
         }
     }
@@ -126,6 +136,7 @@ impl Entity {
             Self::Artist => "artists",
             Self::Recording => "recordings",
             Self::RecordingCredits => "credits",
+            Self::GroupEditions | Self::ArtistAppearances => "releases",
         }
     }
 }
@@ -171,6 +182,31 @@ fn catalogue_endpoint(lookup: &Lookup) -> Option<(Url, Entity)> {
             };
             (query, Entity::Recording)
         }
+        Lookup::ArtistAppearances { id, offset } => {
+            if !valid_mbid(id) || *offset > 120 || *offset % LIMIT != 0 {
+                return None;
+            }
+            let mut url = Url::parse(CATALOGUE).ok()?.join("release").ok()?;
+            url.query_pairs_mut()
+                .append_pair("fmt", "json")
+                .append_pair("track_artist", &id.to_ascii_lowercase())
+                .append_pair("limit", "12")
+                .append_pair("offset", &offset.to_string());
+            return Some((url, Entity::ArtistAppearances));
+        }
+        Lookup::GroupEditions { id } => {
+            if !valid_mbid(id) {
+                return None;
+            }
+            let mut url = Url::parse(CATALOGUE)
+                .ok()?
+                .join(&format!("release-group/{}", id.to_ascii_lowercase()))
+                .ok()?;
+            url.query_pairs_mut()
+                .append_pair("fmt", "json")
+                .append_pair("inc", "releases");
+            return Some((url, Entity::GroupEditions));
+        }
         Lookup::RecordingCredits { id } => {
             if !valid_mbid(id) {
                 return None;
@@ -215,6 +251,80 @@ fn valid_mbid(v: &str) -> bool {
 
 fn mbid(value: &Value) -> Option<&str> {
     value.as_str().filter(|v| valid_mbid(v))
+}
+
+fn project_editions(result: &Value, requested_id: &str) -> Option<Value> {
+    // The provider caps includes at 25. Never call it a complete discography.
+    const MAX_EDITIONS: usize = 25;
+    let group = mbid(&result["id"])?;
+    if !group.eq_ignore_ascii_case(requested_id) {
+        return None;
+    }
+    let releases = result["releases"]
+        .as_array()
+        .filter(|rows| rows.len() <= MAX_EDITIONS)?;
+    Some(
+        json!({"groupId":group,"editions":project_releases(releases),"limited":releases.len()==MAX_EDITIONS}),
+    )
+}
+
+fn project_appearances(result: &Value, artist: &str, offset: usize) -> Option<Value> {
+    if !valid_mbid(artist) || result["release-offset"].as_u64()? != offset as u64 {
+        return None;
+    }
+    let count = result["release-count"].as_u64()?;
+    let releases = result["releases"]
+        .as_array()
+        .filter(|rows| rows.len() <= LIMIT)?;
+    let end = offset.checked_add(releases.len())?;
+    if (end as u64 > count && !releases.is_empty())
+        || (releases.is_empty() && (offset as u64) < count)
+    {
+        return None;
+    }
+    let more = (end as u64) < count && releases.len() == LIMIT;
+    Some(
+        json!({"artistId":artist,"offset":offset,"releases":project_releases(releases),
+        "next":(more && end <= 120).then_some(end),"limited":more && end > 120}),
+    )
+}
+
+fn project_releases(releases: &[Value]) -> Vec<Value> {
+    let mut seen = BTreeSet::new();
+    releases
+        .iter()
+        .filter_map(|release| {
+            let id = mbid(&release["id"])?;
+            let title = release["title"].as_str().and_then(clean)?;
+            if !seen.insert(id.to_ascii_lowercase()) {
+                return None;
+            }
+            let date = release["date"].as_str().filter(|date| {
+                matches!(date.len(), 4 | 7 | 10)
+                    && date.bytes().enumerate().all(|(i, b)| {
+                        if matches!(i, 4 | 7) {
+                            b == b'-'
+                        } else {
+                            b.is_ascii_digit()
+                        }
+                    })
+            });
+            let country = release["country"]
+                .as_str()
+                .filter(|code| code.len() == 2 && code.bytes().all(|b| b.is_ascii_uppercase()));
+            let mut row = json!({"id":id,"title":title});
+            if let Some(description) = release["disambiguation"].as_str().and_then(clean) {
+                row["description"] = json!(description);
+            }
+            if let Some(date) = date {
+                row["date"] = json!(date);
+            }
+            if let Some(country) = country {
+                row["country"] = json!(country);
+            }
+            Some(row)
+        })
+        .collect()
 }
 
 fn project_credits(result: &Value, requested_id: &str) -> Option<Value> {
@@ -451,6 +561,24 @@ impl Request {
         }
         let raw: Value = serde_json::from_slice(&bytes).map_err(|_| LookupError::Unavailable)?;
         let data = match self.entity {
+            Entity::ArtistAppearances => {
+                let artist = self
+                    .url
+                    .query_pairs()
+                    .find(|(key, _)| key == "track_artist")
+                    .map(|(_, value)| value);
+                let offset = self
+                    .url
+                    .query_pairs()
+                    .find(|(key, _)| key == "offset")
+                    .and_then(|(_, value)| value.parse::<usize>().ok());
+                artist
+                    .zip(offset)
+                    .and_then(|(artist, offset)| project_appearances(&raw, &artist, offset))
+            }
+            Entity::GroupEditions => {
+                project_editions(&raw, self.url.path().rsplit('/').next().unwrap_or_default())
+            }
             Entity::RecordingCredits => {
                 project_credits(&raw, self.url.path().rsplit('/').next().unwrap_or_default())
             }
@@ -475,6 +603,86 @@ impl Request {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn track_appearances_use_the_exact_artist_and_bounded_page_not_artist_releases() {
+        let artist = "aa997ea0-2936-40bd-884d-3af8a0e064dc";
+        let release = "056e4f3e-d505-4dad-8ec1-d04f521cbb56";
+        let (url, kind) = catalogue_endpoint(&Lookup::ArtistAppearances {
+            id: artist.into(),
+            offset: 12,
+        })
+        .unwrap();
+        assert!(matches!(kind, Entity::ArtistAppearances));
+        assert_eq!(url.path(), "/ws/2/release");
+        let fields = url
+            .query_pairs()
+            .collect::<std::collections::BTreeMap<_, _>>();
+        assert_eq!(fields.get("track_artist").map(|v| v.as_ref()), Some(artist));
+        assert_eq!(fields.get("offset").map(|v| v.as_ref()), Some("12"));
+        assert!(!fields.contains_key("artist"));
+        assert!(
+            catalogue_endpoint(&Lookup::ArtistAppearances {
+                id: artist.into(),
+                offset: 13
+            })
+            .is_none()
+        );
+        assert!(
+            catalogue_endpoint(&Lookup::ArtistAppearances {
+                id: artist.into(),
+                offset: 132
+            })
+            .is_none()
+        );
+        let release_data =
+            json!({"id":release,"title":"Other release","date":"2003","country":"BE"});
+        let page = json!({"release-count":28,"release-offset":12,"releases":vec![release_data.clone();12]});
+        assert!(project_appearances(&page, artist, 0).is_none());
+        assert_eq!(
+            project_appearances(&page, artist, 12).unwrap(),
+            json!({
+                "artistId":artist,"offset":12,"releases":[release_data],"next":24,"limited":false
+            })
+        );
+        let cap =
+            json!({"release-count":999,"release-offset":120,"releases":vec![release_data;12]});
+        assert_eq!(
+            project_appearances(&cap, artist, 120).unwrap()["next"],
+            Value::Null
+        );
+        assert!(
+            project_appearances(&cap, artist, 120).unwrap()["limited"]
+                .as_bool()
+                .unwrap()
+        );
+    }
+
+    #[test]
+    fn edition_metadata_can_only_come_from_the_requested_release_group() {
+        let group = "056e4f3e-d505-4dad-8ec1-d04f521cbb56";
+        let edition = "aa997ea0-2936-40bd-884d-3af8a0e064dc";
+        let (url, kind) = catalogue_endpoint(&Lookup::GroupEditions { id: group.into() }).unwrap();
+        assert!(matches!(kind, Entity::GroupEditions));
+        assert_eq!(url.path(), format!("/ws/2/release-group/{group}"));
+        assert_eq!(
+            url.query_pairs().find(|(k, _)| k == "inc").unwrap().1,
+            "releases"
+        );
+        let raw = json!({"id":group,"releases":[
+            {"id":edition,"title":"Exact edition","disambiguation":"First pressing","date":"2003-08","country":"BE","cover":"https://ignored.example"},
+            {"id":edition,"title":"Duplicate"},
+            {"id":"other","title":"Not a MusicBrainz edition"}
+        ]});
+        assert!(project_editions(&raw, edition).is_none());
+        assert_eq!(
+            project_editions(&raw, group).unwrap(),
+            json!({
+                "groupId":group,"editions":[{"id":edition,"title":"Exact edition","description":"First pressing","date":"2003-08","country":"BE"}],
+                "limited":false
+            })
+        );
+    }
 
     #[test]
     fn credits_are_bounded_to_the_exact_recording_and_public_relationship_ids() {

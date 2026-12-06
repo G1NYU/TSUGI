@@ -22,7 +22,7 @@ import { CardContextMenu, type CardContextAction } from '@/components/media/card
 import type { MusicPlaylist, PlaylistCoverTrack, SavedMusicTrack } from '@/lib/music/library';
 import type { useRememberedMusicFolder } from './use-remembered-folder';
 import {
-  createMusicPlaylist, exportMusicPlaylist, importMusicPlaylists, spotifyTrackUrl, isTransferredTrack, addToMusicPlaylist, musicPlaylistCoverArt,
+  createMusicPlaylist, exportMusicPlaylist, importMusicPlaylists, spotifyTrackUrl, isTransferredTrack, addToMusicPlaylist, musicPlaylistCoverArt, recentlyAddedMusicCollections,
 } from '@/lib/music/library';
 
 export function MusicLibrary({
@@ -122,6 +122,7 @@ export function MusicLibrary({
     if (group) group.push(list);
     else playlistFolders.set(list.folder, [list]);
   }
+  const recentlyAdded = recentlyAddedMusicCollections(playlists);
   const canEditCurrent = !!current && !current.collection && current.id !== 'tsugi-saved-tracks';
   const localView = selected === 'local';
   const songsView=selected==='songs';
@@ -310,9 +311,9 @@ export function MusicLibrary({
     const artwork = choice ? [choice] : [...new Set(tracks.flatMap(track=>track.artworkURL?[track.artworkURL]:[]))].slice(0,4);
     return <span className="tsugi-library-cover" data-mosaic={artwork.length===4}>{artwork.length?(artwork.length===4?artwork:artwork.slice(0,1)).map(url=><MusicArtwork key={url} source={url} className="size-full object-cover" target={384} loading="lazy" />):fallback}</span>;
   }
-  function playlistCard(list: MusicPlaylist) {
+  function playlistCard(list: MusicPlaylist, navPrefix = 'playlist') {
     return <CardContextMenu key={list.id} title={list.name} actions={collectionActions(list.tracks, () => choose(list.id), list)}>
-      <button type="button" className="tsugi-library-card" data-music-nav-key={'playlist:' + list.id} onClick={() => choose(list.id)}>
+      <button type="button" className="tsugi-library-card" data-music-nav-key={navPrefix + ':' + list.id} onClick={() => choose(list.id)}>
         {cover(list.tracks, <BrushHeart aria-hidden />, list.coverTrack)}<strong>{list.name}</strong><small>{list.tracks.length} <Trans>tracks</Trans></small>
       </button>
     </CardContextMenu>;
@@ -359,7 +360,7 @@ export function MusicLibrary({
     <div className="tsugi-library-shell">
       <aside className="tsugi-library-sidebar">
         <div className="tsugi-library-sidebar-head"><h2><Trans>Playlists</Trans></h2><button type="button" className="tsugi-icon-action" title={t`New playlist`} aria-label={t`New playlist`} onClick={()=>document.getElementById('tsugi-new-playlist')?.focus()}><FiPlus aria-hidden/></button></div>
-        <nav aria-label={t`Playlists`}>{playlists.map(list=><CardContextMenu key={list.id} title={list.name} actions={collectionActions(list.tracks,()=>choose(list.id),list)}><button type="button" className="tsugi-library-nav tsugi-library-playlist-nav" aria-current={current?.id===list.id?'page':undefined} onClick={()=>choose(list.id)}>{cover(list.tracks,<BrushHeart aria-hidden/>)}<span>{list.name}</span><small>{list.tracks.length}</small></button></CardContextMenu>)}</nav>
+        <nav aria-label={t`Playlists`}>{playlists.map(list=><CardContextMenu key={list.id} title={list.name} actions={collectionActions(list.tracks,()=>choose(list.id),list)}><button type="button" className="tsugi-library-nav tsugi-library-playlist-nav" aria-current={current?.id===list.id?'page':undefined} onClick={()=>choose(list.id)}>{cover(list.tracks,<BrushHeart aria-hidden/>,list.coverTrack)}<span>{list.name}</span><small>{list.tracks.length}</small></button></CardContextMenu>)}</nav>
         <form onSubmit={create} className="tsugi-collection-create"><input id="tsugi-new-playlist" value={newName} maxLength={80} onChange={event=>setNewName(event.target.value)} placeholder={t`New playlist`} aria-label={t`Playlist name`} className="tsugi-library-input"/><button type="submit" className="tsugi-icon-action" disabled={!newName.trim()} aria-label={t`Create playlist`}><FiPlus aria-hidden/></button></form>
         <section className="tsugi-library-folder"><BrushFolder aria-hidden/><div><strong><Trans>Music folder</Trans></strong><p title={folder.handle?.name}>{folder.handle?.name||t`No folder selected`}</p></div>
           {folder.supported&&<button type="button" className="tsugi-read-action" disabled={folder.busy} onClick={onChooseFolder}><FiFolderPlus aria-hidden/>{folder.handle?<Trans>Change folder</Trans>:<Trans>Remember music folder</Trans>}</button>}
@@ -373,12 +374,16 @@ export function MusicLibrary({
           <div className="tsugi-library-intro"><div><h2><Trans>Collection overview</Trans></h2><p><Trans>Browse your files, saved collections and listening history.</Trans></p><div className="tsugi-collection-actions"><button type="button" className="tsugi-collection-primary" onClick={()=>choose('local')}><FiDisc aria-hidden/><Trans>Browse local music</Trans></button>{folder.supported&&<button type="button" className="tsugi-read-action" disabled={folder.busy} onClick={onChooseFolder}><FiFolderPlus aria-hidden/><Trans>Choose folder</Trans></button>}</div></div><div className="tsugi-library-metrics"><span><strong>{allLocal.length}</strong><Trans>Local tracks</Trans></span><span><strong>{playlists.length}</strong><Trans>Playlists</Trans></span><span><strong>{recent.length}</strong><Trans>Recent tracks</Trans></span></div></div>
           <section><div className="tsugi-library-section-head"><h3><Trans>Playlists</Trans></h3><button type="button" className="tsugi-vault-quiet" onClick={()=>document.getElementById('tsugi-new-playlist')?.focus()}><Trans>Create playlist</Trans></button></div>
           {playlists.length ? <>
-            <div className="tsugi-library-card-grid">{playlists.filter(list => !list.folder || !!list.collection).map(playlistCard)}</div>
+            <div className="tsugi-library-card-grid">{playlists.filter(list => !list.folder || !!list.collection).map(list => playlistCard(list))}</div>
             {[...playlistFolders].map(([name, lists]) => <section key={name} aria-label={name} className="mt-4">
               <h4 className="tsugi-library-muted mb-2">{name}</h4>
-              <div className="tsugi-library-card-grid">{lists.map(playlistCard)}</div>
+              <div className="tsugi-library-card-grid">{lists.map(list => playlistCard(list))}</div>
             </section>)}
           </> : <p className="tsugi-library-muted"><Trans>No playlists yet</Trans></p>}</section>
+          {!!recentlyAdded.length && <section aria-label={t`Recently added collections`}>
+            <div className="tsugi-library-section-head"><h3><Trans>Recently added</Trans></h3></div>
+            <div className="tsugi-library-card-grid">{recentlyAdded.map(list => playlistCard(list, 'recently-added'))}</div>
+          </section>}
           <section><div className="tsugi-library-section-head"><h3><Trans>Recently played</Trans></h3><button type="button" className="tsugi-vault-quiet" onClick={()=>choose('recent')}><Trans>View history</Trans></button></div>{recent.length?<div className="tsugi-library-card-grid">{recent.slice(0,8).map((entry,i)=><CardContextMenu key={entry.sourceId+':'+entry.track.id+':'+i} title={entry.track.title} actions={trackActions({...entry.track,sourceId:entry.sourceId},()=>onPlayRecent(entry))}><button type="button" className="tsugi-library-card" onClick={()=>onPlayRecent(entry)}>{cover([entry.track])}<strong>{entry.track.title}</strong><small>{entry.track.artist}</small></button></CardContextMenu>)}</div>:<p className="tsugi-library-muted"><Trans>Play something to build your listening history.</Trans></p>}</section>
         </div>:grouping&&!group?<>{selected === 'artists' && followedArtists.length > 0 && <section aria-label={t`Followed artists`} className="mb-6">
           <div className="tsugi-library-section-head"><h2><Trans>Following</Trans></h2></div>

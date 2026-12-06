@@ -56,6 +56,7 @@ export function MusicBackupSettings({archiveEntry}:{archiveEntry?:string}={}){
   return <section className="tsugi-app-general" aria-label={t`Music library backup`}>
     <h3><Trans>Music library backup</Trans></h3>
     <p><Trans>Export saved tracks and collections in order, then merge into an existing or fresh library. Audio files, artwork URLs, credentials and private addon identifiers are excluded. Non-native tracks may need to be matched by title and artist after reconnecting a source.</Trans></p>
+    <p className="text-sm text-[--tsugi-muted]"><Trans>Whole-library backups do not transfer follows, playlist folders, descriptions, cover choices or dates added. To keep a playlist’s folder, description and cover choice, export that playlist from the Music Library.</Trans></p>
     <button type="button" className="tsugi-read-action" disabled={busy} onClick={download}><Trans>Export music library</Trans></button>
     <label className="min-w-0"><span><Trans>Preview music library restore</Trans></span>
       <input type="file" accept=".json,application/json" className="tsugi-read-input w-full min-w-0 max-w-full" disabled={busy} onChange={event=>{

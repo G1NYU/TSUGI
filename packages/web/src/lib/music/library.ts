@@ -10,11 +10,21 @@ export type SavedMusicTrack = MusicCatalogueLinks & Pick<EclipseTrack, 'id' | 't
 export type SavedCollectionIdentity = { sourceId: string; id: string; type: 'album' | 'playlist' | 'artist' };
 export type PlaylistCoverTrack = Pick<SavedMusicTrack, 'id' | 'sourceId'>;
 export type PlaylistPresentation = { description?: string; folder?: string; coverTrack?: PlaylistCoverTrack };
-export type MusicPlaylist = PlaylistPresentation & { id: string; name: string; tracks: SavedMusicTrack[]; collection?: SavedCollectionIdentity };
+export type MusicPlaylist = PlaylistPresentation & { id: string; name: string; tracks: SavedMusicTrack[]; collection?: SavedCollectionIdentity; addedAt?: number };
 
 const KEY = 'tsugi-independent-playlists-v1';
 const MAX_LISTS = 100;
 const MAX_TRACKS = 1000;
+const addedTime = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) &&
+  value > 0 && value <= 8640000000000000 ? value : undefined;
+
+export function recentlyAddedMusicCollections(lists: MusicPlaylist[], now = Date.now()): MusicPlaylist[] {
+  return lists.flatMap((list, order) => {
+    const at = addedTime(list.addedAt);
+    return at !== undefined && at <= now && list.id !== 'tsugi-saved-tracks' ? [{ list, at, order }] : [];
+  }).sort((a, b) => b.at - a.at || b.order - a.order).slice(0, 8).map(row => row.list);
+}
+
 
 const clean = (value: unknown, limit: number): string =>
   typeof value === 'string' ? value.trim().slice(0, limit) : '';
@@ -114,7 +124,9 @@ export function readMusicLibrary(): MusicPlaylist[] {
     if (!clean(entry.name, 80) || !clean(entry.id, 120) || !Array.isArray(entry.tracks)) return [];
     const tracks = entry.tracks.slice(0, MAX_TRACKS)
       .map(value => validTrack(value)).filter((track): track is SavedMusicTrack => track !== null);
-    return [{ id: clean(entry.id, 120), name: clean(entry.name, 80), tracks, collection: collectionIdentity(entry.collection), ...playlistPresentation(entry, tracks) }];
+    const addedAt = addedTime(entry.addedAt);
+    return [{ id: clean(entry.id, 120), name: clean(entry.name, 80), tracks, collection: collectionIdentity(entry.collection),
+      ...(addedAt === undefined ? {} : { addedAt }), ...playlistPresentation(entry, tracks) }];
   });
 }
 
@@ -122,7 +134,7 @@ export function saveMusicLibrary(playlists: MusicPlaylist[]): boolean {
   if (playlists.length > MAX_LISTS || playlists.some(list => list.tracks.length > MAX_TRACKS)) return false;
   try {
     localStorage.setItem(KEY, JSON.stringify(playlists.map(list => ({
-      id: clean(list.id, 120), name: clean(list.name, 80),
+      id: clean(list.id, 120), name: clean(list.name, 80), addedAt: addedTime(list.addedAt),
       ...playlistPresentation(list, list.tracks),
       tracks: list.tracks.map(t => savedTrack(t, t.sourceId)),
       collection: collectionIdentity(list.collection),
@@ -136,7 +148,7 @@ export function saveMusicLibrary(playlists: MusicPlaylist[]): boolean {
 export function createMusicPlaylist(name: string): MusicPlaylist {
   const title = clean(name, 80);
   if (!title) throw new Error('Enter a playlist name.');
-  return { id: crypto.randomUUID(), name: title, tracks: [] };
+  return { id: crypto.randomUUID(), name: title, tracks: [], addedAt: Date.now() };
 }
 
 export function addToMusicPlaylist(list: MusicPlaylist, track: SavedMusicTrack): MusicPlaylist {

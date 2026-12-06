@@ -1,6 +1,8 @@
 import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
 import { captureMusicBackup,parseMusicBackup,previewMusicMerge,applyMusicMerge,planMusicMerge,MUSIC_BACKUP_LIMIT } from '../src/lib/backup/music';
 import { YOUTUBE_MUSIC_ID, SOUNDCLOUD_MUSIC_ID } from '../src/lib/music/connections';
+import { exportMusicPlaylist, importMusicPlaylist } from '../src/lib/music/library';
+const FOLLOWED_ARTISTS_KEY = 'tsugi-followed-music-artists-v1';
 const KEY='tsugi-independent-playlists-v1';
 const id='11111111-2222-4333-8444-555555555555';
 const values=new Map<string,string>();
@@ -23,6 +25,23 @@ describe('credential-free music backup',()=>{
     expect(backup.playlists[0].tracks[0].sourceId).toBe(YOUTUBE_MUSIC_ID);
     expect(backup.playlists[0].tracks[1].sourceId).toBeUndefined();
     expect(parseMusicBackup(encoded)).toEqual(backup);
+  });
+  it('keeps the existing library-wide format strict while preserving playlist presentation through individual JSON',()=>{
+    vi.stubGlobal('crypto',{randomUUID:()=>id});
+    const coverTrack = { id: 'abcdefghijk', sourceId: YOUTUBE_MUSIC_ID };
+    const tracked = { ...list, description: 'Late night notes', folder: 'Evenings', addedAt: 12345, coverTrack };
+    values.set(KEY,JSON.stringify([tracked]));
+    values.set(FOLLOWED_ARTISTS_KEY, JSON.stringify([{ sourceId: YOUTUBE_MUSIC_ID, artistId: 'UCartist', title: 'Held locally' }]));
+    const onePlaylist = importMusicPlaylist('one.json',exportMusicPlaylist(tracked));
+    expect(onePlaylist).toMatchObject({ description: tracked.description, folder: tracked.folder, coverTrack });
+    expect(onePlaylist.tracks.map(track=>track.title)).toEqual(['Native','Remote','Remote']);
+    const backup = captureMusicBackup();
+    expect(JSON.stringify(backup)).not.toMatch(/Late night notes|Evenings|coverTrack|addedAt|Held locally/);
+    values.clear();
+    const plan = previewMusicMerge(backup);
+    expect(applyMusicMerge(backup,plan.baseline)).toBe('applied');
+    expect(JSON.parse(values.get(KEY)!)[0].tracks.map((track: {title:string})=>track.title)).toEqual(['Native','Remote','Remote']);
+    expect(values.has(FOLLOWED_ARTISTS_KEY)).toBe(false);
   });
   it('merges into a fresh library and reimport preserves duplicates and order',()=>{
     values.set(KEY,JSON.stringify([list]));

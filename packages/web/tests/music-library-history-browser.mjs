@@ -4,11 +4,14 @@ export async function verifyMusicLibraryHistoryBrowser({ browser, origin, instal
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB' });
   page.setDefaultTimeout(20_000);
   const yt = 'eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9';
-  const playlists = [{ id: 'history-fixture', name: 'History fixture songs', tracks: [
+  const now = Date.now();
+  const playlists = [{ id: 'history-fixture', name: 'History fixture songs', addedAt: now - 100, tracks: [
     { id: 'abcdefghijk', sourceId: yt, title: 'Shared title Z', artist: 'Recorded artist' },
     { id: 'abcdefghijl', sourceId: yt, title: 'Shared title A', artist: 'Recorded artist' },
     { id: 'abcdefghijm', sourceId: yt, title: 'Other song', artist: 'Recorded artist' },
-  ] }];
+  ] }, {
+    id: 'newly-saved', name: 'Most recently added', tracks: [], addedAt: now - 10,
+  }, { id: 'earlier-unknown', name: 'Undated legacy playlist', tracks: [] }];
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   try {
@@ -20,6 +23,10 @@ export async function verifyMusicLibraryHistoryBrowser({ browser, origin, instal
     const location = music.getByRole('navigation', { name: 'Music location' });
     const library = music.locator('[data-ui="tsugi-library"]');
     await sections.getByRole('button', { name: 'Library', exact: true }).click();
+    const added = library.getByRole('region', { name: 'Recently added collections', exact: true });
+    await added.waitFor();
+    assert.deepEqual(await added.locator('.tsugi-library-card strong').allTextContents(), ['Most recently added', 'History fixture songs']);
+
     await music.getByRole('button', { name: 'Open saved collection: History fixture songs', exact: true }).click();
     await library.getByRole('heading', { name: 'History fixture songs', exact: true }).waitFor();
     await sections.getByRole('button', { name: 'Search', exact: true }).click();

@@ -25,14 +25,17 @@ these development slices publishes a release or closes a whole milestone.
   This requires a gated installed Windows candidate, not a Linux browser fixture.
 - **MN6**: Lookup only on explicit request under Collection details & sources;
   groups are not editions. Focused Chromium and isolated native checks passed.
-  Artist, recording and release-group lookups and an attributed group preview
-  pass focused browser fixtures. Outstanding: live Windows MusicBrainz behavior
-  and exact-edition cover enrichment without replacing real provider artwork.
+  Artist, recording and release-group lookups, attributed group artwork and
+  explicit edition previews pass focused browser fixtures. A user-selected
+  MusicBrainz edition never replaces provider artwork. Live Windows lookups
+  remain open; the public API returned 403 from the development environment.
 - **MN7**: On a verified native YouTube Music artist page, Follow/Unfollow works
   locally. The Library's Following section keeps provider IDs distinct, survives
   reload and opens the exact artist without starting audio. No account writes,
-  background requests or track/artwork snapshots. Further library organization
-  and additional supported provider identities remain open.
+  background requests or track/artwork snapshots. Recently added collections
+  use real new timestamps and do not invent dates for legacy entries. Follows
+  and dates remain local; compatible managed backup v1 intentionally retains
+  its earlier playlist-and-track schema.
 - **MN8**: Ordered named queue snapshots and mixed-provider playback passed focused
   browser tests. Removing one of several identical playlist rows now preserves
   sibling occurrences and the live queue. Track details finds exact source-owned
@@ -79,3 +82,5 @@ and never alter playback. Search rows without verified links remain plain text.
 Track details can also request attributed MusicBrainz production and writing
 credits only after an exact recording match and a second explicit action.
 Scrobbling and account-connected stats are not part of this change.
+
+[Verified Windows x64 test copy](https://github.com/G1NYU/TSUGI/actions/runs/47697780898/artifacts/16007613427): 6c563e6 passed the browser, native and source-matched archive integrity jobs. The test copy expires December 13 at 20:38 UTC. Physical WebView2 playback and Reader remain separate checks.

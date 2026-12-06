@@ -39,7 +39,7 @@ import { verifyStremioAddonsBrowser } from './stremio-addons-browser.mjs';
 import { verifyVaultAudioImportsBrowser } from './vault-audio-import-browser.mjs';
 import { verifyVaultBookImportsBrowser } from './vault-book-import-browser.mjs';
 import { verifyLandscapeDecorationBrowser } from './landscape-decoration-browser.mjs';
-import { verifyMusicBrainzBrowser, verifyMusicBrainzArtworkBrowser, verifyMusicBrainzCatalogueBrowser } from './musicbrainz-browser.mjs';
+import { verifyMusicBrainzBrowser, verifyMusicBrainzArtworkBrowser, verifyMusicBrainzCatalogueBrowser, verifyMusicBrainzEditionsBrowser } from './musicbrainz-browser.mjs';
 import { verifyMusicArtistRadioBrowser } from './music-artist-radio-browser.mjs';
 import { verifyMusicAlbumDiscsBrowser } from './music-album-discs-browser.mjs';
 import { verifyMusicTrackInformationBrowser } from './music-track-information-browser.mjs';
@@ -529,6 +529,7 @@ try {
     ['verifyMusicBrainzBrowser', () => verifyMusicBrainzBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicBrainzArtworkBrowser', () => verifyMusicBrainzArtworkBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicBrainzCatalogueBrowser', () => verifyMusicBrainzCatalogueBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyMusicBrainzEditionsBrowser', () => verifyMusicBrainzEditionsBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicArtistRadioBrowser', () => verifyMusicArtistRadioBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicAlbumDiscsBrowser', () => verifyMusicAlbumDiscsBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicTrackInformationBrowser', () => verifyMusicTrackInformationBrowser({ browser, origin, installDesktopFixture })],

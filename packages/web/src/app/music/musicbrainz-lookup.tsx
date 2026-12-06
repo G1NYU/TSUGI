@@ -4,6 +4,8 @@ import { Trans } from '@lingui/react/macro';
 import { lookupMusicBrainz, lookupMusicBrainzCredits, MusicBrainzUnavailable, supportsMusicBrainzCredits } from '@/lib/hosts/shell/musicbrainz';
 import { musicBrainzCoverCandidate, type MusicBrainzCredit, type MusicBrainzMatch, type MusicBrainzQuery } from '@/lib/music/musicbrainz';
 import { MusicArtwork } from './music-artwork';
+import { MusicBrainzEditionLookup } from './musicbrainz-editions';
+import { MusicBrainzAppearanceLookup } from './musicbrainz-appearances';
 
 type Status = 'idle' | 'pending' | 'empty' | 'error' | 'busy' | MusicBrainzMatch;
 
@@ -70,6 +72,8 @@ export function MusicBrainzLookup({ lookup, mayShowGroupCover = false }: { looku
       {status === 'error' && <Trans>MusicBrainz lookup is unavailable. Try again.</Trans>}
       {typeof status === 'object' && (album ? <Trans>Album group found. This does not identify a specific edition.</Trans> : <Trans>Exact catalogue match found.</Trans>)}
     </p>
+    {typeof status === 'object' && status.kind === 'release-group' && <MusicBrainzEditionLookup key={status.id} group={status} />}
+    {typeof status === 'object' && status.kind === 'artist' && <MusicBrainzAppearanceLookup key={status.id} artist={status} />}
     {typeof status === 'object' && status.kind === 'recording' && supportsMusicBrainzCredits() &&
       <RecordingCredits key={status.id} recording={status} />}
     {groupCover && coverRequested && <div className="mt-3" data-ui="musicbrainz-group-cover">

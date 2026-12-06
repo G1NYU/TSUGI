@@ -52,3 +52,17 @@ and composer, lyricist and writer credits on
 The UI labels the source and does not infer a role from a title, a credit string
 or an artist's playback provider. Contributions are optional and incomplete:
 an empty response is not a claim that no one held those roles.
+
+
+## Editions and artist appearances
+
+An exact release-group match can list the first edition entries provided by
+MusicBrainz, at most 25 per lookup. Only a selected listed release can load
+its Cover Art Archive preview; this never chooses or changes the playback
+edition or replaces provider artwork.
+
+After an exact artist lookup, the [MusicBrainz track-artist browse endpoint](https://musicbrainz.org/doc/MusicBrainz_API#Browse)
+can list releases with a track credit for the artist but not a whole-release
+credit. Extra pages require an explicit action; duplicate release IDs are
+removed between pages. These are attributed references, not playback matches
+or an assertion that the catalogue is exhaustive.

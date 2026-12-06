@@ -1,5 +1,5 @@
 import { creditedYouTubeCollaborators } from '../src/lib/music/artist-collaborators';
-import { matchMusicBrainz, musicBrainzRecordingCredits, musicBrainzCoverCandidate, musicBrainzSearchQuery } from '../src/lib/music/musicbrainz';
+import { matchMusicBrainz, musicBrainzRecordingCredits, musicBrainzGroupEditions, musicBrainzArtistAppearances, musicBrainzCoverCandidate, musicBrainzSearchQuery } from '../src/lib/music/musicbrainz';
 import { initialMusicNavigation, pushMusicRoute, stepMusicRoute } from '../src/lib/music/navigation';
 import { paintTransportSpectrum } from '../src/lib/music/pixel-patterns';
 import { INK_RADIO_SOURCE, INK_STATIONS, inkRecordedTracks, inkStation, inkStationTrack } from '../src/lib/music/ink';
@@ -875,5 +875,35 @@ describe('scoped MusicBrainz recording credits', () => {
     expect(musicBrainzRecordingCredits(recording, { id, credits: [{ ...composer, work: undefined }] })).toBeUndefined();
     expect(musicBrainzRecordingCredits(recording, { id, credits: [{ ...production, role: 'featured' }] })).toBeUndefined();
     expect(musicBrainzRecordingCredits(recording, { id, credits: [{ ...production, name: 'https://not-a-credit.invalid' }] })).toBeUndefined();
+  });
+});
+
+
+describe('scoped MusicBrainz edition metadata', () => {
+  it('only accepts listed editions for the exact group and preserves metadata limits', () => {
+    const id = '056e4f3e-d505-4dad-8ec1-d04f521cbb56', releaseId = 'aa997ea0-2936-40bd-884d-3af8a0e064dc';
+    const group = { kind: 'release-group' as const, id, title: 'Release group' };
+    const edition = { id: releaseId, title: 'An edition', country: 'BE', date: '2003-08', description: 'First pressing' };
+    expect(musicBrainzGroupEditions(group, { groupId: id, editions: [edition, edition], limited: true }))
+      .toEqual({ editions: [edition], limited: true });
+    expect(musicBrainzGroupEditions(group, { groupId: releaseId, editions: [edition], limited: false })).toBeUndefined();
+    expect(musicBrainzGroupEditions(group, { groupId: id, editions: Array(26).fill(edition), limited: true })).toBeUndefined();
+    expect(musicBrainzGroupEditions(group, { groupId: id, editions: [{ ...edition, id: '../other' }], limited: false })).toBeUndefined();
+  });
+});
+
+
+describe('scoped MusicBrainz artist appearances', () => {
+  it('refuses another artist or a skipped page and handles the explicit browse limit', () => {
+    const id = '056e4f3e-d505-4dad-8ec1-d04f521cbb56', releaseId = 'aa997ea0-2936-40bd-884d-3af8a0e064dc';
+    const artist = { kind: 'artist' as const, id, title: 'Artist' };
+    const release = { id: releaseId, title: 'Other release', country: 'BE' };
+    const page = { artistId: id, offset: 0, releases: [release], next: 12, limited: false };
+    expect(musicBrainzArtistAppearances(artist, 0, page)).toEqual({ releases: [release], next: 12, limited: false });
+    expect(musicBrainzArtistAppearances(artist, 0, { ...page, artistId: releaseId })).toBeUndefined();
+    expect(musicBrainzArtistAppearances(artist, 0, { ...page, next: 24 })).toBeUndefined();
+    expect(musicBrainzArtistAppearances(artist, 7, { ...page, offset: 7 })).toBeUndefined();
+    expect(musicBrainzArtistAppearances(artist, 120, { ...page, offset: 120, next: null, limited: true }))
+      .toEqual({ releases: [release], next: null, limited: true });
   });
 });
