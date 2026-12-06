@@ -1,3 +1,4 @@
+import { DEFAULT_READER_SHORTCUTS, assignReaderShortcut, normalizeReaderShortcuts } from '../src/app/read/reader-shortcuts';
 import { describe, expect, it, vi } from 'vitest';
 import { chapterGroups, neighboringChapter, readerWindow, cleanSynopsis, nextPageIndex, visibleReadingPage, readerKeyCommand, type ReadingChapter } from '../src/app/read/reader-utils';
 import { normalizeReaderPreferences, normalizeReaderScroll, DEFAULT_READER_SCROLL, READER_DEFAULTS } from '../src/app/read/reader-preferences';
@@ -326,5 +327,27 @@ describe('keyboard scroll distance', () => {
     expect(normalizeReaderScroll(0)).toBe(40);
     expect(normalizeReaderScroll(181)).toBe(200);
     expect(normalizeReaderScroll(900)).toBe(480);
+  });
+});
+
+
+describe('custom manga keyboard bindings',()=>{
+  const key=(key:string,extra:Partial<Parameters<typeof readerKeyCommand>[0]>={})=>({key,shiftKey:false,altKey:false,ctrlKey:false,metaKey:false,repeat:false,isComposing:false,defaultPrevented:false,...extra});
+  it('validates all actions, rejects duplicates, Escape and OS modifier shortcuts',()=>{
+    const defaults={...DEFAULT_READER_SHORTCUTS};
+    expect(assignReaderShortcut(defaults,'nextChapter','ArrowLeft')).toBeNull();
+    expect(assignReaderShortcut(defaults,'nextChapter','Escape')).toBeNull();
+    expect(assignReaderShortcut(defaults,'nextChapter','Ctrl+K')).toBeNull();
+    expect(normalizeReaderShortcuts({...defaults,nextChapter:'ArrowLeft'})).toEqual(defaults);
+    expect(normalizeReaderShortcuts({nextChapter:'N'})).toEqual(defaults);
+  });
+  it('routes a custom chapter binding independently of RTL and disables the old binding',()=>{
+    const bindings=assignReaderShortcut({...DEFAULT_READER_SHORTCUTS},'nextChapter','N')!;
+    expect(normalizeReaderShortcuts(bindings)).toEqual(bindings);
+    expect(readerKeyCommand(key('n'),'spread',true,bindings)).toEqual({kind:'chapter',delta:1});
+    expect(readerKeyCommand(key('n',{repeat:true}),'scroll',false,bindings)).toBeNull();
+    expect(readerKeyCommand(key('ArrowRight',{shiftKey:true}),'spread',true,bindings)).toBeNull();
+    expect(readerKeyCommand(key('ArrowRight'),'spread',true,bindings)).toEqual({kind:'page',delta:-1});
+    expect(readerKeyCommand(key('n',{ctrlKey:true}),'scroll',false,bindings)).toBeNull();
   });
 });

@@ -1530,6 +1530,12 @@ try {
   await reader.getByRole('button', { name: 'Graphite', exact: true }).click();
   assert.equal(await reader.getAttribute('data-background'), 'graphite');
   await reader.getByRole('checkbox', { name: 'Reading cat', exact: true }).check();
+  await reader.getByRole('button',{name:'Controls',exact:true}).click();
+  const chapterBinding=reader.getByRole('combobox',{name:'Next chapter',exact:true});
+  assert.equal(await chapterBinding.inputValue(),'Shift+ArrowRight');
+  assert.equal(await chapterBinding.locator('option[value="ArrowLeft"]').isDisabled(),true);
+  await chapterBinding.selectOption('N');
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-reader-shortcuts-v1')).nextChapter),'N');
   await reader.getByRole('button', { name: 'Close settings', exact: true }).click();
   const readingCat=reader.locator('[data-ui="reading-mascot"] svg');
   await readingCat.waitFor();
@@ -1538,25 +1544,31 @@ try {
   assert.equal(await readingCat.locator('.music-notes').getAttribute('opacity'),'0');
   await capture('05a-reading-cat');
   const firstReaderSession = await page.evaluate(() => window.__readerFixture.activeChapter.session);
-  assert.equal(await reader.getByRole('button', {name:'Next chapter',exact:true}).getAttribute('aria-keyshortcuts'),'Shift+ArrowRight');
+  assert.equal(await reader.getByRole('button', {name:'Next chapter',exact:true}).getAttribute('aria-keyshortcuts'),'N');
   await page.keyboard.press('Home');
   await page.waitForFunction(()=>document.querySelector('.tsugi-chapter-page')?.getAttribute('data-reader-page')==='0');
   await page.keyboard.press('c');
   const chapterSearch=reader.getByRole('textbox',{name:'Find a chapter',exact:true});
   await chapterSearch.waitFor();
   await chapterSearch.focus();
-  await page.keyboard.press('Shift+ArrowRight');
+  await page.keyboard.press('n');
   assert.equal(await page.evaluate(()=>window.__readerFixture.activeChapter.session),firstReaderSession,'chapter search owns keyboard input');
   await page.keyboard.press('Escape');
   await chapterSearch.waitFor({state:'hidden'});
   await reader.getByRole('button',{name:'Next chapter',exact:true}).focus();
-  // RN1: navigate in spread mode using the chronological chapter shortcut.
-  await page.keyboard.press('Shift+ArrowRight');
+  // RN3: a remapped chronological chapter shortcut uses the same native transition.
+  await page.keyboard.press('n');
   await page.waitForFunction(() => window.__readerFixture.requests.some((a) => a.kind === 'chapter' && a.id === 12));
   await page.waitForFunction(() => document.querySelector('.tsugi-chapter-toolbar h2')?.textContent === 'Tsugi Original Fixture' && document.querySelector('.tsugi-chapter-toolbar p')?.textContent?.includes('Chapter 2'));
   assert.equal(await page.locator('.tsugi-chapter-reader').getAttribute('data-mode'), 'spread');
   const secondReaderSession = await page.evaluate(() => window.__readerFixture.activeChapter.session);
   assert.notEqual(firstReaderSession, secondReaderSession);
+  await reader.getByRole('button',{name:'Reader settings',exact:true}).click();
+  await reader.getByRole('button',{name:'Controls',exact:true}).click();
+  assert.equal(await reader.getByRole('combobox',{name:'Next chapter',exact:true}).inputValue(),'N');
+  await reader.getByRole('button',{name:'Reset keyboard shortcuts',exact:true}).click();
+  await reader.getByRole('button',{name:'Close settings',exact:true}).click();
+  assert.equal(await reader.getByRole('button',{name:'Next chapter',exact:true}).getAttribute('aria-keyshortcuts'),'Shift+ArrowRight');
   assert.ok(await page.evaluate(session => {
     const rows = window.__readerFixture.requests;
     const release = rows.findIndex(a => a.kind === 'close-chapter' && a.session === session);
