@@ -22,6 +22,7 @@ pub use refract::WatchHint as RefractWatchHint;
 pub use collections::Entry as WatchCollectionEntry;
 pub use accounts::Provider as ImportProvider;
 mod profiles;
+pub mod discord_webhook;
 #[cfg(windows)]
 mod store;
 #[cfg(windows)]
@@ -155,6 +156,7 @@ pub enum Action {
     SimklLibraryApply { review_id:u32 },
     SimklLibraryCancel { review_id:u32 },
     SimklTitleState { media_type:String,item_id:String },
+    DiscordWebhook { action: discord_webhook::Command },
     MdblistStatus,
     MdblistConnect { key: String },
     MdblistDisconnect,
@@ -228,6 +230,7 @@ struct Registry {
     progressive: Option<stream_progress::Progress>,
     grant: Option<MediaGrant>,
     mdblist: mdblist::Connection,
+    discord_webhooks: discord_webhook::Connection,
     simkl: simkl::Connection,
     tmdb: tmdb::Connection,
     poster_pattern: Option<super::artwork::Pattern>,
@@ -469,6 +472,10 @@ impl Registry {
         json!({"tmdbConnected":self.tmdb.connected(),"accountProvider":self.account_provider})
     }
     fn execute(&mut self, action: Action) -> Result<Value> {
+        let action=match action{
+            Action::DiscordWebhook{action}=>return self.discord_webhooks.execute(action),
+            other=>other,
+        };
         self.expire();
         self.grant=None;
         if matches!(&action,Action::Install{..}|Action::SetEnabled{..}|Action::Remove{..}|Action::Move{..}|Action::ImportApply{..}|Action::ImportRetry{..}|Action::ItemOptions{..}|Action::AllStreamOptions{..}|Action::Metadata{..}|Action::Catalog{..}) {self.media_review=None;self.stream_reviews.clear();self.stream_query=None;self.progressive=None;}
@@ -666,6 +673,7 @@ impl Worker {
             let mut opened = store::Store::open(&root);
             let mut delivery = refract_delivery::AutoSync::new();
             let mut simkl_delivery=simkl_delivery::AutoSync::new();
+            let mut webhook_delivery=discord_webhook::Worker::new();
             let mut nuvio=nuvio_lifecycle::Lifecycle::default();
             let mut catalogues=browse::Pool::new(browse_rx);
             // Reserve independent capacity for title and TMDB reads; slow
@@ -673,6 +681,7 @@ impl Worker {
             let mut metadata=browse::Pool::new(metadata_rx);
             let mut streams=stream_progress::Pool::default();
             loop {
+                webhook_delivery.tick(&emit);
                 let message=match rx.recv_timeout(Duration::from_millis(100)){
                     Ok(message)=>Some(message),
                     Err(mpsc::RecvTimeoutError::Timeout)=>None,
@@ -686,6 +695,11 @@ impl Worker {
                         Err(error)=>nuvio_lifecycle::respond(&emit,&request,profile_id,Err(*error)),
                     },
                     Err(action)=>{
+                    let action=match webhook_delivery.dispatch(&request,action,opened.as_ref().map(|(_,profiles)|profiles).map_err(|error|*error),&emit){
+                        Ok(())=>continue,
+                        Err(action)=>action,
+                    };
+                    webhook_delivery.cancel_for(&action);
                     // Account-sensitive changes cancel an uncommitted lookup;
                     // once a write starts they fail busy instead of racing it.
                     let scope_changed=browse::changes_scope(&action);
@@ -738,6 +752,7 @@ impl Worker {
             // before releasing the exclusive profile store handle.
             drop(delivery);
             drop(simkl_delivery);
+            drop(webhook_delivery);
         });
         Self(tx,slot,browse_tx,metadata_tx)
     }
@@ -767,7 +782,7 @@ impl Worker {
             matches!(&action,Action::ProfileRequest{action,..} if matches!(action.as_ref(),
                 Action::List|Action::WatchHistory|Action::WatchCollections|Action::WatchSetupStatus|
                 Action::MalAnimeList|Action::RefractStatus|Action::MdblistStatus|Action::SimklStatus|Action::SimklLibrary|Action::SimklTitleState{..}|Action::PosterPatternStatus|
-                Action::PollStreamOptions{..}|Action::CancelStreamOptions{..}|Action::Nuvio{..})){
+                Action::PollStreamOptions{..}|Action::CancelStreamOptions{..}|Action::Nuvio{..}|Action::DiscordWebhook{..})){
             return self.0.try_send((request,action,slot.generation)).is_ok();
         }
         // A newer stateful request immediately invalidates a pending handoff, even

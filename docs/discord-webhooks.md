@@ -1,6 +1,6 @@
 # Discord webhooks — TSUGI
 
-**2026-12-06 / D6 infrastructure implemented; live delivery pending.** Discord incoming webhooks post messages into a configured channel without a bot or persistent Discord connection. They are separate from [local Discord Rich Presence](discord-rich-presence.md). A webhook URL contains a credential; possession permits posting to its channel. Treat the entire URL as secret.
+**2026-12-06 / D6 live delivery confirmed; D1 native engine authored, CI pending.** Discord incoming webhooks post messages into a configured channel without a bot or persistent Discord connection. They are separate from [local Discord Rich Presence](discord-rich-presence.md). A webhook URL contains a credential; possession permits posting to its channel. Treat the entire URL as secret.
 
 ## Official TSUGI release announcements
 
@@ -50,6 +50,8 @@ The branded embed contains stable version, public release/changelog link, Window
 
 The official release channel is never a default destination for personal media activity. This is a separate local Windows feature under development, not present in the published installer.
 
+D1 native candidate: `stremio/registry/discord_webhook.rs` integrates the existing encrypted per-profile snapshot. Up to eight destinations per profile; adding or replacing a credential disables that destination, and Private mode defaults on. The only network action is an explicitly confirmed fixed connection-test message; Preview is local. No personal content, arbitrary embeds, automated events, endpoint readback or export. One native delivery at a time; no queued or automatic retries. Private mode, profile changes and configuration mutations cancel before send authorization. A request already authorized cannot be recalled; a timeout or ambiguous result is reported as uncertain and must be checked in Discord before another explicit test. Rate limits defer subsequent attempts. Only fixed result codes cross the bridge. D2 must present these constraints and handle all result states. Native registry/DPAPI fixtures are authored; Windows CI and live personal test remain pending.
+
 | Milestone | Acceptance boundary |
 | --- | --- |
 | D1 | Native secure credential storage (inspect/reuse existing OS-protected storage), per-profile destination identity, strict Discord URL validation, bounded typed payload, cancellation, rate-limit handling, safe status, redacted failure and no secret in renderer readback, export or diagnostics. |
@@ -57,13 +59,13 @@ The official release channel is never a default destination for personal media a
 | D3 | Reviewed Share to Discord action in the shared context menu for Movies, Series/Anime, Manga/Books, Music, Stories and supported Vault media. Canonical catalogue links, reviewed artwork, optional rating/comment, exact destination confirmation. No provider URLs, file paths, credentials, history dumps or automatically shared search text. |
 | D4 | Per-destination event routing for completed media, milestones and explicitly enabled notifications. No automatic activity by default, deduplication and bounded delivery; no data leaves the device until the user opts in. |
 | D5 | Local weekly recap with explicit preview and manual share first; optional scheduled send only after clear timezone, timing, frequency and opt-in acceptance. No central telemetry. |
-| D6 | Official release sender, implemented and tested; rotate/configure secret, confirm first message, invoke reusable workflow from the next successful new publisher. Private build-failure channel is an optional separate follow-up, not part of the current destination. |
+| D6 | Official release sender implemented and tested; first message confirmed in run 47622772160; invoke reusable workflow from the next successful new publisher. Private build-failure channel is an optional separate follow-up, not part of the current destination. |
 
 Keep user-owned webhook preferences independent from the existing Discord Rich Presence defaults. Private mode must block any personal sends, including queued work; consider a separately reviewed manual action after clear destination confirmation only if the maintainer explicitly approves that behavior. Preserve all existing media tracking, profile handling and playback.
 
 ### Verification and source references
 
 - Local: `python3 -m unittest discover -s .github/scripts -p test_discord_release.py -v` — ten tests passed, including credential redaction, explicit request, tag/asset refusal, no retry and no mentions. Workflow YAML parsed with secret scope and rerun gate checked.
-- GitHub Actions [47621454858](https://github.com/G1NYU/TSUGI/actions/runs/47621454858): ten tests passed; send job skipped by design. Code [2e54537](https://github.com/G1NYU/TSUGI/commit/2e5453791cbbf0ef09c4e394c9fc513a03110534) matches the locally tested blobs. Live delivery remains unverified.
+- GitHub Actions [47621454858](https://github.com/G1NYU/TSUGI/actions/runs/47621454858): ten tests passed; send job skipped by design. Code [2e54537](https://github.com/G1NYU/TSUGI/commit/2e5453791cbbf0ef09c4e394c9fc513a03110534) matches the locally tested blobs. First live delivery confirmed in [run 47622772160](https://github.com/G1NYU/TSUGI/actions/runs/47622772160) from request `3ba454b`. Do not resend this release.
 - Public API contract: [Discord Execute Webhook](https://github.com/discord/discord-api-docs/blob/main/developers/resources/webhook.mdx#execute-webhook) and [GitHub Actions token event behavior](https://docs.github.com/en/actions/concepts/security/github_token#when-github_token-triggers-workflow-runs). No third-party action or dependency was added.
 - [Roadmap](../ROADMAP.md), [handoff](../HANDOFF.md), [progress](../PROGRESS.md), [release notes](releases/v0.1.13.md).

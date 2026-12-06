@@ -47,6 +47,8 @@ struct SavedProfile {
     #[serde(default)]
     mdblist_key: Option<String>,
     #[serde(default,skip_serializing_if="Option::is_none")]
+    discord_webhooks: Option<super::discord_webhook::Saved>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
     tmdb_key: Option<String>,
     #[serde(default,skip_serializing_if="Option::is_none")]
     poster_pattern: Option<String>,
@@ -79,13 +81,14 @@ fn name_valid(name: &str) -> bool {
         name.chars().count() <= 64 && !name.chars().any(char::is_control)
 }
 fn source_action(action: &Action) -> bool {
-    matches!(action,Action::List|Action::Review{..}|Action::Install{..}|Action::CancelReview{..}|
+    matches!(action,Action::DiscordWebhook{..}|Action::List|Action::Review{..}|Action::Install{..}|Action::CancelReview{..}|
         Action::SetEnabled{..}|Action::Move{..}|Action::Remove{..}|Action::Catalog{..}|Action::Metadata{..}|Action::ItemOptions{..}|Action::AllStreamOptions{..}|Action::AllSubtitleOptions{..}|Action::InspectSubtitle{..}|Action::BeginStreamOptions{..}|Action::PollStreamOptions{..}|Action::CancelStreamOptions{..}|Action::RetryStreamOptions{..}|Action::PrepareMedia{..}|Action::MalAnimeList|Action::MalAnimeImport{..}|Action::MalAnimeRemove{..}|Action::MalAnimeMatch{..}|Action::MalAnimeUnmatch{..}|Action::WatchCollections|Action::WatchHistory|Action::WatchCollectionSet{..}|Action::WatchRecord{..}|Action::WatchComplete{..}|Action::WatchRemove{..}|Action::RefractStatus|Action::RefractServerStatus{..}|Action::RefractServerLink{..}|Action::RefractServerRecord{..}|Action::RefractConnect{..}|Action::RefractThreshold{..}|Action::RefractEnable{..}|Action::RefractDisconnect{..}|Action::RefractSync|Action::RefractWatchlist{..}|Action::WatchSetupStatus|Action::TmdbConnect{..}|Action::TmdbDisconnect|Action::PosterPatternStatus|Action::PosterPatternSave{..}|Action::SimklStatus|Action::SimklAutoEnable{..}|Action::SimklAutoClearReview|Action::SimklPinStart{..}|Action::SimklPinPoll|Action::SimklPinCancel|Action::SimklDisconnect|Action::SimklListSet{..}|Action::SimklCompletion{..}|Action::SimklLibrary|Action::SimklLibraryReview|Action::SimklLibraryApply{..}|Action::SimklLibraryCancel{..}|Action::SimklTitleState{..}|Action::MdblistStatus|Action::MdblistConnect{..}|Action::MdblistDisconnect|Action::MdblistLists|Action::MdblistPage{..}|
         Action::ImportConnect{..}|Action::ImportNuvioProfile{..}|Action::ImportReview{..}|Action::ImportApply{..}|Action::ImportRetry{..}|Action::ImportCancel{..})
 }
 pub(super) fn is_mutation(action: &Action) -> bool {
     match action {
         Action::ProfileCreate{..}|Action::ProfileRename{..}|Action::ProfileSwitch{..}|Action::ProfileRemove{..} => true,
+        Action::ProfileRequest{action,..} if matches!(action.as_ref(),Action::DiscordWebhook{action} if action.is_mutation())=>true,
         Action::ProfileRequest{action,..} => matches!(action.as_ref(),Action::Install{..}|Action::SetEnabled{..}|Action::Move{..}|Action::Remove{..}|Action::ImportApply{..}|Action::ImportRetry{..}|Action::TmdbConnect{..}|Action::TmdbDisconnect|Action::PosterPatternSave{..}|Action::MdblistConnect{..}|Action::MdblistDisconnect|Action::SimklPinPoll|Action::SimklDisconnect|Action::SimklAutoEnable{..}|Action::SimklAutoClearReview|Action::SimklLibraryApply{..}|Action::MalAnimeImport{..}|Action::MalAnimeRemove{..}|Action::MalAnimeMatch{..}|Action::MalAnimeUnmatch{..}|Action::WatchCollectionSet{..}|Action::WatchRecord{..}|Action::WatchComplete{..}|Action::WatchRemove{..}|Action::RefractConnect{..}|Action::RefractThreshold{..}|Action::RefractEnable{..}|Action::RefractDisconnect{..}|Action::RefractWatchlist{..}|Action::RefractServerLink{..}|Action::RefractServerRecord{..}),
         _ => false,
     }
@@ -207,6 +210,10 @@ impl Profiles {
         let Ok(index)=self.index(profile_id)else{return false;};
         self.profiles[index].registry.simkl.finish_delivery(delivery,result)
     }
+    pub(super) fn webhook_test(&self,profile_id:u32,destination_id:u32,confirm:bool)->Result<super::discord_webhook::Delivery>{
+        if self.active!=profile_id{return Err("profile-changed");}
+        self.profiles[self.index(profile_id)?].registry.discord_webhooks.prepare_test(destination_id,confirm)
+    }
     pub(super) fn execute(&mut self, action:Action) -> Result<Value> {
         match action {
             Action::ProfileList => Ok(self.list()),
@@ -269,6 +276,7 @@ impl Profiles {
             version:1,active:self.active,sequence:self.sequence,
             profiles:self.profiles.iter().map(|p|SavedProfile{
                 id:p.id,name:p.name.clone(),mdblist_key:p.registry.mdblist.saved_key(),
+                discord_webhooks:p.registry.discord_webhooks.saved(),
                 tmdb_key:p.registry.tmdb.saved_key(),poster_pattern:p.registry.poster_pattern.as_ref().map(|pattern|pattern.saved()),account_provider:p.registry.account_provider,
                 history:p.registry.history.saved(),
                 collections:p.registry.collections.clone(),
@@ -320,7 +328,7 @@ impl Profiles {
                 }
                 super::super::nuvio_install::Installations::restore(profile.id,profile.nuvio_plugins).map_err(|_|"profile-store")?
             };
-            profiles.push(Profile{id:profile.id,name:profile.name,registry:Registry{sequence:saved.sequence,sources,#[cfg(windows)] nuvio_plugins,mdblist:super::mdblist::Connection::restored(profile.mdblist_key)?,tmdb:super::tmdb::Connection::restored(profile.tmdb_key)?,poster_pattern:match profile.poster_pattern{Some(raw)=>Some(super::super::artwork::Pattern::parse(&raw).ok_or("profile-store")?),None=>None},account_provider:profile.account_provider,history:super::history::History::restore(profile.history)?,collections:profile.collections.restored()?,refract:super::refract::Connection::restored(profile.refract)?,simkl:super::simkl::Connection::restored(profile.simkl)?,mal_anime:super::mal_anime::Collection::restored(profile.mal_anime,profile.mal_anime_matches)?,..Registry::default()}});
+            profiles.push(Profile{id:profile.id,name:profile.name,registry:Registry{sequence:saved.sequence,sources,#[cfg(windows)] nuvio_plugins,mdblist:super::mdblist::Connection::restored(profile.mdblist_key)?,discord_webhooks:super::discord_webhook::Connection::restored(profile.discord_webhooks)?,tmdb:super::tmdb::Connection::restored(profile.tmdb_key)?,poster_pattern:match profile.poster_pattern{Some(raw)=>Some(super::super::artwork::Pattern::parse(&raw).ok_or("profile-store")?),None=>None},account_provider:profile.account_provider,history:super::history::History::restore(profile.history)?,collections:profile.collections.restored()?,refract:super::refract::Connection::restored(profile.refract)?,simkl:super::simkl::Connection::restored(profile.simkl)?,mal_anime:super::mal_anime::Collection::restored(profile.mal_anime,profile.mal_anime_matches)?,..Registry::default()}});
         }
         if !profiles.iter().any(|p|p.id==saved.active){return Err("profile-store");}
         Ok(Self{active:saved.active,sequence:saved.sequence,profiles})
