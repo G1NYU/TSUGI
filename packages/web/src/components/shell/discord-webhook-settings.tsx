@@ -105,7 +105,7 @@ function DestinationManager(){
   return <div data-ui="discord-webhook-manager" className="min-w-0 space-y-4">
     <p className="break-words"><Trans>Active profile: {profileName}</Trans></p>
     <label className="!flex !flex-row items-center gap-3"><input type="checkbox" checked={status.privateMode} disabled={busy||(sending&&status.privateMode)} onChange={event=>void mutate({kind:'set-private-mode',privateMode:event.target.checked})}/><Trans>Webhook Private mode</Trans></label>
-    <p><Trans>Private mode blocks personal webhook delivery. Destinations start disabled. Only an explicitly confirmed connection test can be sent at present.</Trans></p>
+    <p><Trans>Private mode blocks personal webhook delivery. Destinations start disabled. Only explicitly confirmed tests and reviewed media shares can be sent.</Trans></p>
     <div className="min-w-0 divide-y divide-[--tsugi-line]">
       {status.destinations.map(destination=>{
         const label=destination.label;

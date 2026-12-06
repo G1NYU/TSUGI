@@ -1,3 +1,5 @@
+import { discordShareActions } from '@/components/media/discord-share';
+import { musicShare } from '@/lib/discord-share-model';
 import { BrushDisc as FiDisc, BrushDownload as FiDownload, BrushFile as FiFilePlus, BrushList as FiList, BrushPlus as FiPlus, BrushRefresh as FiRefreshCw, BrushTrash as FiTrash2, BrushHistory as FiClock, BrushPlay as FiPlay, BrushSearch as FiSearch } from '@/components/tsugi-icons';
 import React from 'react';
 import { BrushMusicLibrary, BrushFolder, BrushHeart, BrushPlug, BrushCompass } from '@/components/tsugi-icons';
@@ -194,8 +196,9 @@ export function MusicLibrary({
     }
     return actions;
   }
+  function shareTrack(track:SavedMusicTrack){return musicShare(track,track.sourceId,isLocalTrack(track),spotifyTrackUrl(track)?.split('/').at(-1));}
   function trackActions(track:SavedMusicTrack,play:()=>void,removable=false):CardContextAction[]{
-    const actions:CardContextAction[]=[{id:'play',label:t`Play`,icon:'play',run:play}];
+    const actions:CardContextAction[]=[{id:'play',label:t`Play`,icon:'play',run:play},...discordShareActions(shareTrack(track))];
     if(onQueueTrack)actions.push({id:'next',label:t`Play next`,icon:'next',run:()=>onQueueTrack(track,'next')},{id:'queue',label:t`Add to queue`,icon:'list',run:()=>onQueueTrack(track,'append')});
     if(!isLocalTrack(track)&&(track.sourceId||isTransferredTrack(track)))for(const list of playlists.filter(row=>!row.collection)){
       const exists=list.tracks.some(item=>item.id===track.id&&item.artist===track.artist&&item.sourceId===track.sourceId);
@@ -231,7 +234,7 @@ export function MusicLibrary({
         <FiPlay aria-hidden className="tsugi-collection-play-icon" />
       </button></CardContextMenu>
       {spotify&&<a href={spotify} target="_blank" rel="noopener noreferrer" className="tsugi-icon-action oto-library-spotify" title={t`Open original track on Spotify`} aria-label={t`Open original track on Spotify`}><ProviderMark provider="spotify"/></a>}
-      {onQueueTrack&&<QueueTrackMenu className="oto-library-queue" disabled={disabled} onQueue={mode=>onQueueTrack(track,mode)}/>}
+      {onQueueTrack&&<QueueTrackMenu share={shareTrack(track)} className="oto-library-queue" disabled={disabled} onQueue={mode=>onQueueTrack(track,mode)}/>}
       {!removable&&localView&&track.id.startsWith('vault-audio:')&&onRemoveVaultAudio&&<button type="button" className="tsugi-icon-action oto-library-remove" aria-label={t`Remove saved audio copy`} title={t`Remove saved audio copy`} disabled={activeTrackId===track.id||busy} onClick={()=>{setRemoveError(false);setRemoveAudio(track);}}><FiTrash2 aria-hidden/></button>}
       {removable && <button type="button" className="tsugi-icon-action oto-library-remove" onClick={() => removeTrack(track)} aria-label={t`Remove track from playlist`}><FiTrash2 aria-hidden /></button>}
     </li>;

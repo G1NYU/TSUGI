@@ -1,3 +1,5 @@
+import { discordShareActions } from '@/components/media/discord-share';
+import { musicShare } from '@/lib/discord-share-model';
 import React from 'react';
 import './discover.css';
 import { t } from '@lingui/core/macro';
@@ -9,7 +11,7 @@ import {
   catalogTrack,
   type EclipseCatalogItem, type EclipseDetail, type EclipseTrack,
 } from '@/lib/music/eclipse';
-import { youtubeMusicConnection, type MusicConnection } from '@/lib/music/connections';
+import { youtubeMusicConnection, YOUTUBE_MUSIC_ID, type MusicConnection } from '@/lib/music/connections';
 import { loadDiscoveryShelves, matchDiscoveryTracks, metadataSnapshotItem, type DiscoveryShelf } from '@/lib/music/metadata-discovery';
 import { providerFor, type MusicPageSession } from '@/lib/music/providers';
 import type { TrendingRecording } from '@/lib/music/discovery';
@@ -310,7 +312,7 @@ export function MusicCollection({
             <div className="tsugi-music-detail-track-grid">
             {displayedTracks.map(({track,at}) => (
               <div key={track.id + ':' + at} data-active={isPlaying(track)} className="tsugi-music-detail-track">
-              <QueueTrackContext title={track.title} onQueue={mode=>metadata?void runMetadataAction([track],mode):saving.onQueue(source,[track],mode)} disabled={!!matchProgress}>
+              <QueueTrackContext title={track.title} share={musicShare(track,metadata?YOUTUBE_MUSIC_ID:source.id)} onQueue={mode=>metadata?void runMetadataAction([track],mode):saving.onQueue(source,[track],mode)} disabled={!!matchProgress}>
               <button type="button" disabled={!!matchProgress} aria-current={isPlaying(track) ? 'true' : undefined} onClick={() => metadata ? void runMetadataAction([track], 'play-track') : onPlay(source, detail.tracks, at)} className="tsugi-remote-track-play text-left">
                 <span className="tsugi-hub-track-number">{isPlaying(track) ? <BiPlay aria-hidden /> : at + 1}</span>
                 <span className="oto-track-identity">
@@ -325,7 +327,7 @@ export function MusicCollection({
               </button></QueueTrackContext>
               <div className="tsugi-collection-queue-tools">
               <button type="button" className="tsugi-icon-action tsugi-save-track" disabled={!!matchProgress} aria-label={t`Save track to library`} aria-pressed={trackSaved(track)} title={trackSaved(track)?t`Remove from saved tracks`:t`Save track to library`} onClick={()=>metadata?void runMetadataAction([track],trackSaved(track)?'remove-track':'save-track'):setSaveNotice(saving.onToggleTrack(source,track)?t`Saved tracks updated.`:t`Could not update saved tracks. Check storage and library limits.`)}><BrushHeart aria-hidden fill={trackSaved(track)?'currentColor':'none'}/></button>
-              <QueueTrackMenu disabled={!!matchProgress} onQueue={mode=>metadata?void runMetadataAction([track],mode):saving.onQueue(source,[track],mode)}/></div>
+              <QueueTrackMenu share={musicShare(track,metadata?YOUTUBE_MUSIC_ID:source.id)} disabled={!!matchProgress} onQueue={mode=>metadata?void runMetadataAction([track],mode):saving.onQueue(source,[track],mode)}/></div>
               </div>
             ))}
             </div>
@@ -393,6 +395,7 @@ export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue,c
         {state.tracks.slice(0,shown).map((track,index)=><CardContextMenu key={track.id} title={track.title} actions={[
           {id:'queue',label:t`Add to queue`,run:()=>onQueue(source.id,[track],'append')},
           {id:'next',label:t`Play next`,run:()=>onQueue(source.id,[track],'next')},
+          ...discordShareActions(musicShare(track,source.id)),
         ]}><button type="button" className={compact?'flex w-full min-w-0 items-center gap-3 rounded-md px-2 py-2 text-start hover:bg-[--tsugi-row-hover]':'tsugi-recent-music-card'} onClick={()=>compact?onQueue(source.id,[track],'next'):onPlay(source,state.tracks,index)}>
           <Cover src={track.artworkURL} size="small"/>
           <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{track.title}</span><span className="block truncate text-xs text-[--tsugi-muted]">{track.artist}</span></span>
@@ -508,7 +511,7 @@ export function MusicDiscover({
           {featured?.type === 'track' ? <FiPlay aria-hidden /> : source ? <FiMusic aria-hidden /> : <FiPlus aria-hidden />}
           {featured ? featured.type === 'track' ? featuredRow?.metadata ? <Trans>Find &amp; play</Trans> : <Trans>Play</Trans> : <Trans>Explore</Trans> : source ? <Trans>Search music</Trans> : <Trans>Connect a music source</Trans>}
         </button>
-        {source&&featured?.type==='track'&&!featuredRow?.metadata&&<QueueTrackMenu onQueue={mode=>saving.onQueue(source,[catalogTrack(featured)],mode)}/>}
+        {source&&featured?.type==='track'&&!featuredRow?.metadata&&<QueueTrackMenu share={musicShare(catalogTrack(featured),source.id)} onQueue={mode=>saving.onQueue(source,[catalogTrack(featured)],mode)}/>}
         <button type="button" className="tsugi-read-action oto-feature-secondary" onClick={onLibrary}><Trans>Open library</Trans><FiArrowRight aria-hidden /></button>
       </div>
     </div>
@@ -556,7 +559,7 @@ export function MusicDiscover({
           </div>
           <div className="tsugi-recent-music-grid">
             {recentFromSource.slice(0, 12).map((item) => (
-              <CardContextMenu key={item.sourceId + ':' + item.track.id} title={item.track.title} actions={[{id:'queue',label:t`Add to queue`,run:()=>saving.onQueue(source,[item.track],'append')},{id:'next',label:t`Play next`,run:()=>saving.onQueue(source,[item.track],'next')}]}><button type="button"
+              <CardContextMenu key={item.sourceId + ':' + item.track.id} title={item.track.title} actions={[{id:'queue',label:t`Add to queue`,run:()=>saving.onQueue(source,[item.track],'append')},{id:'next',label:t`Play next`,run:()=>saving.onQueue(source,[item.track],'next')},...discordShareActions(musicShare(item.track,item.sourceId))]}><button type="button"
                 onClick={() => onPlayRecent(item)} className="tsugi-recent-music-card">
                 <Cover src={item.track.artworkURL} size="small" />
                 <span className="min-w-0 flex-1">
@@ -595,7 +598,7 @@ export function MusicDiscover({
           {row.items.length > 0 && (
             <div className="tsugi-music-shelf flex snap-x gap-5 overflow-x-auto pb-6">
               {row.items.map((item, index) => (
-                <CardContextMenu key={item.id + ':' + index} title={item.title} actions={!row.metadata&&item.type==='track'?[{id:'queue',label:t`Add to queue`,run:()=>saving.onQueue(source,[catalogTrack(item)],'append')},{id:'next',label:t`Play next`,run:()=>saving.onQueue(source,[catalogTrack(item)],'next')}]:undefined}><button type="button"
+                <CardContextMenu key={item.id + ':' + index} title={item.title} actions={!row.metadata&&item.type==='track'?[{id:'queue',label:t`Add to queue`,run:()=>saving.onQueue(source,[catalogTrack(item)],'append')},{id:'next',label:t`Play next`,run:()=>saving.onQueue(source,[catalogTrack(item)],'next')},...discordShareActions(musicShare(catalogTrack(item),source.id))]:item.type==='track'?discordShareActions(musicShare(catalogTrack(item),row.metadata?YOUTUBE_MUSIC_ID:undefined)):undefined}><button type="button"
                   onClick={() => openCatalogItem(row, item)}
                   className="tsugi-music-tile group w-40 shrink-0 snap-start text-left sm:w-48">
                   <Cover src={item.artworkURL} />
