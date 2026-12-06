@@ -19,7 +19,7 @@ import { MusicCharts } from './charts';
 import { MusicArtwork } from './music-artwork';
 import type { RecentMusicPlay } from '@/lib/music/history';
 import type { QueueMode } from '@/lib/music/queue';
-import { QueueTrackMenu, QueueTrackContext } from './queue-track-menu';
+import { QueueTrackMenu, QueueTrackContext, catalogueNavigationActions } from './queue-track-menu';
 import { CardContextMenu } from '@/components/media/card-context-menu';
 import { AutoMixControl, type AutoMixState } from './automix-control';
 import type { SuggestionState } from './use-music-suggestions';
@@ -64,14 +64,20 @@ export function MusicCollection({
   saving: CollectionSaving;
 }) {
   const [loaded, setLoaded] = React.useState<{ source: MusicConnection; item: EclipseCatalogItem; detail: EclipseDetail } | null>(null);
-  const [nested, setNested] = React.useState<EclipseCatalogItem | null>(null);
+  type CollectionVisit = {item:EclipseCatalogItem; scroll:number; filter:string; showAll:boolean};
+  const [history, setHistory] = React.useState<{visits:CollectionVisit[]; cursor:number}>(() => ({
+    visits:[{item:selected,scroll:0,filter:'',showAll:false}],cursor:0,
+  }));
+  const restore = React.useRef<CollectionVisit | null>(null);
   const [trackFilter,setTrackFilter]=React.useState('');
   const [showAllTracks, setShowAllTracks] = React.useState(false);
   const collectionRegion = React.useRef<HTMLElement>(null);
   const [saveNotice,setSaveNotice]=React.useState('');
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState('');
-  const current = nested ?? selected;
+  const current = history.visits[history.cursor].item;
+  const previousVisit = history.visits[history.cursor - 1];
+  const nested = history.cursor > 0;
   const [detailRevision, setDetailRevision] = React.useState(0);
   const pages = React.useRef<MusicPageSession<EclipseDetail> | null>(null);
   const [more, setMore] = React.useState(false);
@@ -87,7 +93,7 @@ export function MusicCollection({
   const latestActions = React.useRef({ saving, onPlay, onFindMetadataTrack });
   latestActions.current = { saving, onPlay, onFindMetadataTrack };
   const previousArtist = artistReleases.current;
-  const releases = detail?.albums.length ? detail.albums : nested && previousArtist?.source === source && previousArtist.item === selected ? previousArtist.albums : [];
+  const releases = detail?.albums.length ? detail.albums : nested && previousArtist?.source === source && previousArtist.item === previousVisit?.item ? previousArtist.albums : [];
 
   React.useLayoutEffect(() => {
     setMatchProgress(null);
@@ -103,8 +109,8 @@ export function MusicCollection({
     if (!current) return;
     const controller = new AbortController();
     setLoaded(null);
-    setTrackFilter('');
-    setShowAllTracks(false);
+    setTrackFilter(restore.current?.filter ?? '');
+    setShowAllTracks(restore.current?.showAll ?? false);
     setSaveNotice('');
     setError('');
     setLoading(true);
@@ -158,7 +164,39 @@ export function MusicCollection({
     }
   }
 
-  const goBack = React.useCallback(() => { if (nested) setNested(null); else onClose(); }, [nested, onClose]);
+  function captureVisit(): CollectionVisit {
+    return {item:current,scroll:collectionRegion.current?.scrollTop ?? 0,filter:trackFilter,showAll:showAllTracks};
+  }
+  function openNested(item: EclipseCatalogItem) {
+    if (item.type === current.type && item.id === current.id) return;
+    const captured = captureVisit();
+    const visits = history.visits.slice(0,history.cursor+1);
+    visits[history.cursor] = captured;
+    const visit = {item,scroll:0,filter:'',showAll:false};
+    visits.push(visit);
+    // Keep an explicit bounded history, without changing provider/playback state.
+    if (visits.length > 32) visits.shift();
+    restore.current = visit;
+    setHistory({visits,cursor:visits.length-1});
+  }
+  function stepHistory(delta: -1 | 1) {
+    const cursor = history.cursor + delta;
+    if (cursor < 0 || cursor >= history.visits.length) return;
+    const visits = history.visits.slice();
+    visits[history.cursor] = captureVisit();
+    restore.current = visits[cursor];
+    setHistory({visits,cursor});
+  }
+  const goBack = () => { if (nested) stepHistory(-1); else onClose(); };
+  const canForward = history.cursor + 1 < history.visits.length;
+  const navigation = (track:EclipseTrack) => metadata || source.kind === 'youtube-music'
+    ? catalogueNavigationActions(track, openNested) : [];
+  React.useLayoutEffect(() => {
+    if (!detail || !visible || !restore.current || restore.current.item !== current) return;
+    const visit = restore.current;
+    restore.current = null;
+    if (collectionRegion.current) collectionRegion.current.scrollTop = visit.scroll;
+  }, [detail, current, visible]);
   React.useLayoutEffect(() => {
     if (!backRef || !visible) return;
     backRef.current = goBack;
@@ -252,17 +290,23 @@ export function MusicCollection({
   return (
     <section ref={collectionRegion} aria-label={t`Music collection`} tabIndex={-1} data-ui="music-collection-workspace"
       onKeyDown={event => {
-        if (event.key !== 'Escape' || event.defaultPrevented || !visible || document.querySelector('[role=menu][data-state=open],dialog[open]')) return;
-        event.preventDefault(); event.stopPropagation(); goBack();
+        if (event.defaultPrevented || event.isComposing || !visible || document.querySelector('[role=menu][data-state=open],dialog[open]')) return;
+        const editing = event.target instanceof Element && !!event.target.closest('input,textarea,select,[contenteditable="true"]');
+        if (event.key === 'Escape') {event.preventDefault();event.stopPropagation();goBack();return;}
+        if (!editing && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.repeat) {
+          if (event.key === 'ArrowLeft') {event.preventDefault();event.stopPropagation();goBack();}
+          if (event.key === 'ArrowRight' && canForward) {event.preventDefault();event.stopPropagation();stepHistory(1);}
+        }
       }}
       className="tsugi-music-detail fixed inset-0 z-20 overflow-y-auto">
       <div className="tsugi-music-detail-canvas tsugi-hub-collection min-h-screen w-full px-6 pb-32 pt-14 sm:px-[3vw]">
         <div className="tsugi-hub-collection-main">
         <div className="oto-reference-crumb">
-          <button type="button" onClick={goBack} aria-label={nested ? t`Back to artist` : t`Back to music`}
+          <button type="button" onClick={goBack} aria-label={nested ? previousVisit?.item.type === 'artist' ? t`Back to artist` : t`Back to collection` : t`Back to music`}
             className="tsugi-music-detail-back">
             <Trans>Music</Trans>
           </button>
+          <button type="button" className="tsugi-icon-action" aria-label={t`Forward`} title={t`Forward`} disabled={!canForward} onClick={()=>stepHistory(1)}><FiChevronRight aria-hidden/></button>
           <FiChevronRight aria-hidden />
           <span>{current.type === 'artist' ? <Trans>Artist</Trans> : current.type === 'album' ? <Trans>Album</Trans> : <Trans>Playlist</Trans>}</span>
           {(metadata || source.kind === 'youtube-music') && <button type="button" className="tsugi-read-action" disabled={loading||!!matchProgress}
@@ -278,7 +322,7 @@ export function MusicCollection({
             </p>
             <h1>{detail?.title ?? current.title}</h1>
             <p className="oto-reference-collection-meta">
-              {current.type !== 'artist' && (detail?.artist || current.artist) && <>{detail?.artist || current.artist} · </>}
+              {current.type !== 'artist' && (detail?.artist || current.artist) && <>{(metadata || source.kind === 'youtube-music') && current.artistLinks?.length ? current.artistLinks.map((artist,at)=><React.Fragment key={artist.id}>{at>0 && ', '}<button type="button" className="hover:underline focus-visible:underline" onClick={()=>openNested({id:artist.id,type:'artist',title:artist.title})}>{artist.title}</button></React.Fragment>) : detail?.artist || current.artist} · </>}
               {current.year && <>{current.year} · </>}
               {current.type === 'artist' && !!detail?.albums.length && <>{detail.albums.length} <Trans>albums</Trans> · </>}
               {detail && <>{detail.tracks.length} {pages.current ? <Trans>loaded tracks</Trans> : <Trans>tracks</Trans>}{current.type === 'artist' || !collectionDuration ? ' · ' : ' · '+Math.floor(collectionDuration/60)+':'+String(Math.floor(collectionDuration%60)).padStart(2,'0')}</>}
@@ -312,7 +356,7 @@ export function MusicCollection({
             <div className="tsugi-music-detail-track-grid">
             {displayedTracks.map(({track,at}) => (
               <div key={track.id + ':' + at} data-active={isPlaying(track)} className="tsugi-music-detail-track">
-              <QueueTrackContext title={track.title} share={musicShare(track,metadata?YOUTUBE_MUSIC_ID:source.id)} onQueue={mode=>metadata?void runMetadataAction([track],mode):saving.onQueue(source,[track],mode)} disabled={!!matchProgress}>
+              <QueueTrackContext title={track.title} navigation={navigation(track)} share={musicShare(track,metadata?YOUTUBE_MUSIC_ID:source.id)} onQueue={mode=>metadata?void runMetadataAction([track],mode):saving.onQueue(source,[track],mode)} disabled={!!matchProgress}>
               <button type="button" disabled={!!matchProgress} aria-current={isPlaying(track) ? 'true' : undefined} onClick={() => metadata ? void runMetadataAction([track], 'play-track') : onPlay(source, detail.tracks, at)} className="tsugi-remote-track-play text-left">
                 <span className="tsugi-hub-track-number">{isPlaying(track) ? <BiPlay aria-hidden /> : at + 1}</span>
                 <span className="oto-track-identity">
@@ -327,7 +371,7 @@ export function MusicCollection({
               </button></QueueTrackContext>
               <div className="tsugi-collection-queue-tools">
               <button type="button" className="tsugi-icon-action tsugi-save-track" disabled={!!matchProgress} aria-label={t`Save track to library`} aria-pressed={trackSaved(track)} title={trackSaved(track)?t`Remove from saved tracks`:t`Save track to library`} onClick={()=>metadata?void runMetadataAction([track],trackSaved(track)?'remove-track':'save-track'):setSaveNotice(saving.onToggleTrack(source,track)?t`Saved tracks updated.`:t`Could not update saved tracks. Check storage and library limits.`)}><BrushHeart aria-hidden fill={trackSaved(track)?'currentColor':'none'}/></button>
-              <QueueTrackMenu share={musicShare(track,metadata?YOUTUBE_MUSIC_ID:source.id)} disabled={!!matchProgress} onQueue={mode=>metadata?void runMetadataAction([track],mode):saving.onQueue(source,[track],mode)}/></div>
+              <QueueTrackMenu navigation={navigation(track)} share={musicShare(track,metadata?YOUTUBE_MUSIC_ID:source.id)} disabled={!!matchProgress} onQueue={mode=>metadata?void runMetadataAction([track],mode):saving.onQueue(source,[track],mode)}/></div>
               </div>
             ))}
             </div>
@@ -345,7 +389,7 @@ export function MusicCollection({
             <div className="tsugi-library-section-head"><h2><Trans>Albums</Trans></h2><span className="oto-reference-collection-meta">{releases.length} <Trans>releases</Trans></span></div>
             <div className="tsugi-collection-release-grid">
               {releases.map((album) => (
-                <button key={album.id} type="button" onClick={() => setNested(album)}
+                <button key={album.id} type="button" onClick={() => openNested(album)}
                   className="min-w-0 text-left hover:brightness-110">
                   <Cover src={album.artworkURL} />
                   <span className="mt-2 block truncate text-sm font-semibold">{album.title}</span>

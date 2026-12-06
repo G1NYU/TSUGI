@@ -5,7 +5,7 @@ import { TransportGlyph } from './transport-glyph';
 import React from 'react';
 import { useReadingAudioDemand, useReadingAudioSource } from '@/components/reading-cat';
 import { toast } from 'sonner';
-import { QueueTrackMenu, QueueTrackContext } from './queue-track-menu';
+import { QueueTrackMenu, QueueTrackContext, catalogueNavigationActions } from './queue-track-menu';
 import { useMediaPresence } from '@/lib/rich-presence';
 import './offcut-type.css';
 import './oto.css';
@@ -1643,9 +1643,10 @@ export function MusicPage({
     ? <button type="button" className="tsugi-read-action" disabled={tracks.every(track=>isTrackSaved(activeSource,track))}
         onClick={()=>saveTracksInLibrary(activeSource.id,tracks)}><FiPlus aria-hidden/><Trans>Save all tracks</Trans></button>
     : null;
+  const searchNavigation = (track: EclipseTrack) => activeSource?.kind === 'youtube-music' ? catalogueNavigationActions(track, item => openCollection(item)) : [];
   const renderSearchTrack = (track: EclipseTrack, at: number) => (
                 <li key={track.id} className="tsugi-search-track-line" data-active={playing?.id === track.id && playingSourceId === activeSource?.id ? 'true' : 'false'}>
-                  <QueueTrackContext title={track.title} share={musicShare(track,activeSource?.id)} onQueue={activeSource ? mode=>queueMusic(activeSource.id,[track],mode) : undefined}>
+                  <QueueTrackContext title={track.title} navigation={searchNavigation(track)} share={musicShare(track,activeSource?.id)} onQueue={activeSource ? mode=>queueMusic(activeSource.id,[track],mode) : undefined}>
                   <button type="button" onClick={() => activeSource && playSearchTrack(track, at, activeSource)}
                     data-ui="music-track-row" aria-current={playing?.id === track.id && playingSourceId === activeSource?.id ? 'true' : undefined} className="flex min-w-0 flex-1 items-center gap-4 px-4 py-3 text-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">
                     {track.artworkURL
@@ -1659,7 +1660,7 @@ export function MusicPage({
                     </span>
                     <span className="tsugi-track-duration">{typeof track.duration === 'number' && Number.isFinite(track.duration) && track.duration >= 0 ? Math.floor(track.duration / 60)+':'+String(Math.floor(track.duration % 60)).padStart(2, '0') : '—'}</span>
                   </button></QueueTrackContext>
-                  {activeSource && <QueueTrackMenu share={musicShare(track,activeSource.id)} onQueue={mode=>queueMusic(activeSource.id,[track],mode)} />}
+                  {activeSource && <QueueTrackMenu navigation={searchNavigation(track)} share={musicShare(track,activeSource.id)} onQueue={mode=>queueMusic(activeSource.id,[track],mode)} />}
                   {activeSource?.id === YOUTUBE_MUSIC_ID && desktopArea?.openVaultMusic && <button type="button" className="tsugi-icon-action shrink-0" onClick={() => desktopArea.openVaultMusic?.({ id: track.id, title: track.title })} aria-label={t`Send track to Vault`} title={t`Send track to Vault`}><BrushDownload aria-hidden/></button>}
                   <button type="button" className="tsugi-icon-action shrink-0 tsugi-save-track" disabled={!activeSource} onClick={() => activeSource && toggleTrackInLibrary(activeSource.id,track)}
                     aria-pressed={!!activeSource && isTrackSaved(activeSource,track)} aria-label={t`Save track to library`} title={activeSource && isTrackSaved(activeSource,track) ? t`Remove from saved tracks` : t`Save track to library`}>
