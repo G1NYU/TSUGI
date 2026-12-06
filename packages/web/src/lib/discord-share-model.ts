@@ -3,6 +3,7 @@
 export type DiscordMediaKind='movie'|'series'|'anime'|'manga'|'book'|'music'|'story'|'vault';
 export type DiscordCatalogue={kind:'imdb'|'tmdb-movie'|'tmdb-tv'|'mal-anime'|'mal-manga'|'anilist-anime'|'anilist-manga'|'kitsu'|'youtube'|'spotify';id:string}|{kind:'open-library';id:string;coverId?:number};
 export type DiscordShareMedia={kind:DiscordMediaKind;title:string;subtitle?:string;catalogue?:DiscordCatalogue;rating?:number;comment?:string;includeArtwork?:boolean};
+// eslint-disable-next-line lingui/no-unlocalized-strings -- Fixed wire-format labels must match native MediaKind::label exactly.
 const names:Record<DiscordMediaKind,string>={movie:'Movie',series:'Series',anime:'Anime',manga:'Manga',book:'Book',music:'Music',story:'Story',vault:'Vault'};
 const positive=(id:string)=>/^[1-9]\d{0,9}$/.test(id);
 export function publicShareIdentity(catalogue:DiscordCatalogue|undefined,kind:DiscordMediaKind):{url:string;artwork?:string}|undefined{
@@ -23,6 +24,7 @@ export function publicShareIdentity(catalogue:DiscordCatalogue|undefined,kind:Di
   }
 }
 export function shareDescription(media:DiscordShareMedia){
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- Native share description is verified byte-for-byte; only the surrounding UI is translated.
   return names[media.kind]+(media.subtitle?.trim()?' · '+media.subtitle.trim():'')+(media.rating===undefined?'':'\nRating: '+media.rating+'/10')+(media.comment?.trim()?'\n\n'+media.comment.trim():'');
 }
 function fitted(value:string|undefined,limit:number){return Array.from(value?.trim()??'').slice(0,limit).join('');}
