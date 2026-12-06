@@ -34,7 +34,9 @@ function project(value: unknown, sources: ReadonlySet<string>, allowPending: boo
   const artist = text(row.artist, 220);
   if (!title?.trim() || artist === undefined) return null;
   const track: PersistedQueueTrack = { queueSourceId: source, id, title, artist,
-    ...(source === YOUTUBE_MUSIC_ID && /^[\w-]{11}$/.test(id) && row.pendingMatch !== true ? safeCatalogueLinks(row) : {}) };
+    ...(row.pendingMatch === true ? {}
+      : source === YOUTUBE_MUSIC_ID && /^[\w-]{11}$/.test(id) ? safeCatalogueLinks(row)
+      : safeCatalogueLinks(row, { provider: 'eclipse', sourceId: source })) };
   if (row.pendingMatch === true) {
     if (!allowPending || source === LOCAL_QUEUE_SOURCE || !isTransferredTrack(track)) return null;
     track.pendingMatch = true;

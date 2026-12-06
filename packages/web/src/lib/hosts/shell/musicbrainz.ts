@@ -1,18 +1,15 @@
 import { appBridge } from './bridge';
-import { matchMusicBrainz, musicBrainzSearchQuery, type MusicBrainzMatch, type MusicBrainzQuery } from '@/lib/music/musicbrainz';
+import { matchMusicBrainz, musicBrainzRecordingCredits, musicBrainzSearchQuery,
+  type MusicBrainzCredit, type MusicBrainzMatch, type MusicBrainzQuery } from '@/lib/music/musicbrainz';
 
 export class MusicBrainzUnavailable extends Error {
   constructor(readonly busy = false) { super(busy ? 'busy' : 'unavailable'); }
 }
 
-/** Only an explicit UI action sends album title and artist. The native app
- * owns the destination, identification, rate limit and projected cache. */
-export function lookupMusicBrainz(lookup: MusicBrainzQuery, signal: AbortSignal): Promise<MusicBrainzMatch | undefined> {
-  const bridge = appBridge();
-  const album = lookup.kind === 'release-group';
-  if (signal.aborted) return Promise.reject(new DOMException('', 'AbortError'));
-  if (!bridge || !(album ? bridge.musicBrainzAlbum : bridge.musicBrainzCatalogue) || !musicBrainzSearchQuery(lookup))
-    return Promise.reject(new MusicBrainzUnavailable());
+type Bridge = NonNullable<ReturnType<typeof appBridge>>;
+type LookupMessage = { type: 'music-brainz-album-lookup' | 'music-brainz-catalogue-lookup'; [key: string]: unknown };
+
+function requestMusicBrainz<T>(bridge: Bridge, message: LookupMessage, signal: AbortSignal, read: (data: unknown) => T): Promise<T> {
   const request = 'musicbrainz-' + Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
   return new Promise((resolve, reject) => {
     const finish = () => {
@@ -27,21 +24,45 @@ export function lookupMusicBrainz(lookup: MusicBrainzQuery, signal: AbortSignal)
     };
     const abort = () => stop(new DOMException('', 'AbortError'));
     const timer = setTimeout(() => stop(new MusicBrainzUnavailable()), 9_000);
-    const unsubscribe = bridge.subscribe(message => {
-      if (message.type !== (album ? 'music-brainz-album-result' : 'music-brainz-catalogue-result') || message.request !== request) return;
+    const result = message.type === 'music-brainz-album-lookup' ? 'music-brainz-album-result' : 'music-brainz-catalogue-result';
+    const unsubscribe = bridge.subscribe(reply => {
+      if (reply.type !== result || reply.request !== request) return;
       finish();
-      if (message.error || message.data == null) reject(new MusicBrainzUnavailable(message.error === 'busy'));
-      else resolve(matchMusicBrainz(lookup, message.data));
+      if (reply.error || reply.data == null) reject(new MusicBrainzUnavailable(reply.error === 'busy'));
+      else resolve(read(reply.data));
     });
     signal.addEventListener('abort', abort, { once: true });
-    try {
-      if (lookup.kind === 'release-group') bridge.send({ type: 'music-brainz-album-lookup', request, title: lookup.title, artist: lookup.artist });
-      else {
-        const input = lookup.kind === 'artist' ? { kind: 'artist', name: lookup.name }
-          : { kind: 'recording', title: lookup.title, artist: lookup.artist, ...(lookup.isrc ? { isrc: lookup.isrc } : {}) };
-        bridge.send({ type: 'music-brainz-catalogue-lookup', request, lookup: input });
-      }
-    }
+    try { bridge.send({ ...message, request }); }
     catch { stop(new MusicBrainzUnavailable()); }
   });
+}
+
+/** Only an explicit UI action sends public metadata. The native app owns
+ * the destination, identification, rate limit and projected cache. */
+export function lookupMusicBrainz(lookup: MusicBrainzQuery, signal: AbortSignal): Promise<MusicBrainzMatch | undefined> {
+  const bridge = appBridge();
+  if (signal.aborted) return Promise.reject(new DOMException('', 'AbortError'));
+  if (!bridge || !(lookup.kind === 'release-group' ? bridge.musicBrainzAlbum : bridge.musicBrainzCatalogue) || !musicBrainzSearchQuery(lookup))
+    return Promise.reject(new MusicBrainzUnavailable());
+  const message: LookupMessage = lookup.kind === 'release-group'
+    ? { type: 'music-brainz-album-lookup', title: lookup.title, artist: lookup.artist }
+    : { type: 'music-brainz-catalogue-lookup', lookup: lookup.kind === 'artist' ? { kind: 'artist', name: lookup.name }
+      : { kind: 'recording', title: lookup.title, artist: lookup.artist, ...(lookup.isrc ? { isrc: lookup.isrc } : {}) } };
+  return requestMusicBrainz(bridge, message, signal, data => matchMusicBrainz(lookup, data));
+}
+
+export function supportsMusicBrainzCredits(): boolean {
+  return appBridge()?.musicBrainzCredits === true;
+}
+
+export function lookupMusicBrainzCredits(recording: MusicBrainzMatch, signal: AbortSignal): Promise<MusicBrainzCredit[]> {
+  const bridge = appBridge();
+  if (signal.aborted) return Promise.reject(new DOMException('', 'AbortError'));
+  if (!bridge?.musicBrainzCredits || recording.kind !== 'recording' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(recording.id))
+    return Promise.reject(new MusicBrainzUnavailable());
+  return requestMusicBrainz(bridge, { type: 'music-brainz-catalogue-lookup', lookup: { kind: 'recording-credits', id: recording.id } }, signal, data => musicBrainzRecordingCredits(recording, data))
+    .then(credits => {
+      if (!credits) throw new MusicBrainzUnavailable();
+      return credits;
+    });
 }

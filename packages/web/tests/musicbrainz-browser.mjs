@@ -22,6 +22,7 @@ function installMusicBrainzFixture(cover = false) {
     ...bridge,
     musicBrainzAlbum: true,
     musicBrainzCatalogue: true,
+    musicBrainzCredits: true,
     subscribe(listener) {
       replies.add(listener);
       const dispose = bridge.subscribe(message => {
@@ -239,6 +240,33 @@ export async function verifyMusicBrainzCatalogueBrowser({ browser, origin, insta
     ] });
     assert.equal(await details.getByRole('link', { name: 'Open recording on MusicBrainz', exact: true }).getAttribute('href'),
       'https://musicbrainz.org/recording/' + id);
+    assert.equal((await events()).length, 1, 'recording match never fetches contributor metadata automatically');
+    const credits = details.getByRole('region', { name: 'MusicBrainz credits', exact: true });
+    const show = credits.getByRole('button', { name: 'Show MusicBrainz credits', exact: true });
+    await show.click();
+    const creditRequest = (await events()).at(-1);
+    assert.deepEqual(creditRequest.lookup, { kind: 'recording-credits', id });
+    const producerId = '647326c9-e6b8-4ed0-9c2e-2b12a35c77b2';
+    const rows = [
+      { role: 'production', artistId: producerId, name: 'Named producer' },
+      { role: 'lyricist', artistId: 'aa997ea0-2936-40bd-884d-3af8a0e064dc', name: 'Named lyricist',
+        work: { id: '26f43f59-e34c-457a-b309-657613aa4c7e', title: 'Linked composition' } },
+    ];
+    await credits.getByRole('button', { name: 'Cancel credits lookup', exact: true }).click();
+    assert.deepEqual((await events()).at(-1), { type: 'music-brainz-cancel', request: creditRequest.request });
+    await reply(creditRequest.request, { id, credits: rows });
+    assert.equal(await credits.getByRole('link').count(), 0, 'a late cancelled result is never displayed');
+    await show.click();
+    const secondCredits = (await events()).at(-1);
+    await reply(secondCredits.request, { id: producerId, credits: rows });
+    await credits.getByText('MusicBrainz credits could not be loaded.', { exact: true }).waitFor();
+    await show.click();
+    const finalCredits = (await events()).at(-1);
+    await reply(finalCredits.request, { id, credits: rows });
+    assert.equal(await credits.getByRole('link', { name: 'Named producer', exact: true }).getAttribute('href'),
+      'https://musicbrainz.org/artist/' + producerId);
+    await credits.getByText(/Lyricist/).waitFor();
+    await credits.getByRole('link', { name: 'Linked composition', exact: true }).waitFor();
     await details.getByRole('button', { name: artist, exact: true }).click();
     const catalogue = music.locator('[data-ui="music-collection-workspace"]');
     await catalogue.locator('details.oto-reference-collection-info summary').click();
@@ -256,6 +284,6 @@ export async function verifyMusicBrainzCatalogueBrowser({ browser, origin, insta
     assert.equal(await catalogue.getByRole('link', { name: 'Open artist on MusicBrainz', exact: true }).getAttribute('href'),
       'https://musicbrainz.org/artist/' + id);
     assert.equal(await page.evaluate(() => window.__readerFixture.nativeMessages.filter(message => message.type === 'music-audio-load').length), 0);
-    console.log('PASS: artist and recording lookups are explicit, match exact typed records and refuse same-name ambiguity without touching playback.');
+    console.log('PASS: artist, recording and contributor lookups are explicit, reject ambiguity, stale replies and wrong recording IDs, and do not touch playback.');
   } finally { await page.close(); }
 }

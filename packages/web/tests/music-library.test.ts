@@ -65,6 +65,19 @@ describe('independent Tsugi playlists', () => {
     expect(readMusicLibrary()[0].coverTrack).toBeUndefined();
   });
 
+  it('persists scoped Eclipse navigation locally without including addon-specific links in transfer', () => {
+    const sourceId = 'c41b1bb5-fb2c-4c28-9c2d-7fb87029d8f6';
+    const albumLink = { provider: 'eclipse' as const, sourceId, kind: 'album' as const, id: 'public-album:1', title: 'Album' };
+    const track = { id: 'any-track', title: 'Title', artist: 'Artist', sourceId, albumLink };
+    const list = { ...createMusicPlaylist('Owned links'), tracks: [track] };
+    expect(saveMusicLibrary([list])).toBe(true);
+    expect(readMusicLibrary()[0].tracks[0].albumLink).toEqual(albumLink);
+    expect(exportMusicPlaylist(list)).not.toContain('public-album:1');
+    expect(importMusicPlaylist('legacy.json', JSON.stringify({ format: 'tsugi-playlist', version: 1, name: list.name, tracks: [track] })).tracks[0].albumLink).toBeUndefined();
+    expect(savedTrack(track, YOUTUBE_MUSIC_ID).albumLink).toBeUndefined();
+    expect(musicQueueSnapshot({ version: 1, queue: [{ ...track, queueSourceId: sourceId }], index: 0 }, new Set([sourceId])).queue[0].albumLink).toEqual(albumLink);
+  });
+
   it('creates, saves and reloads collections without stream credentials', () => {
     const list = createMusicPlaylist('Evening');
     const song = savedTrack({

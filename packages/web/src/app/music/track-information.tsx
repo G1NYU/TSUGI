@@ -3,13 +3,14 @@ import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
 import type { AudioBadge } from '@/lib/music/audio-format';
 import { safeCatalogueLinks, type EclipseCatalogItem, type EclipseTrack } from '@/lib/music/eclipse';
+import type { OpenCatalogue } from './queue-track-menu';
 import { MusicBrainzLookup } from './musicbrainz-lookup';
 import { musicBrainzSearchQuery } from '@/lib/music/musicbrainz';
 
 export type TrackInformationState = {
   track: EclipseTrack;
   sourceName: string;
-  catalogue?: (item: EclipseCatalogItem) => void;
+  catalogue?: OpenCatalogue;
   badges: AudioBadge[];
   recordingLookup: boolean;
   playlists: { id: string; name: string; count: number }[];
@@ -29,7 +30,7 @@ export function TrackInformation({ state, onClose, onOpenPlaylist }: {
 }) {
   const dialog = React.useRef<HTMLDialogElement>(null);
   const { track, catalogue, sourceName, badges } = state;
-  const credits = catalogue ? safeCatalogueLinks(track) : {};
+  const credits = catalogue ? safeCatalogueLinks(track, catalogue.catalogueScope) : {};
   const duration = formattedDuration(track.duration);
   const lookup = { kind: 'recording', title: track.title, artist: track.artist, isrc: track.isrc } as const;
   React.useEffect(() => {

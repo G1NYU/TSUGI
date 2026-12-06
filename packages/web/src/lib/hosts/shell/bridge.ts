@@ -238,6 +238,7 @@ interface ShellBridge {
   musicFloatingCatalogue?: boolean;
   musicBrainzAlbum?: boolean;
   musicBrainzCatalogue?: boolean;
+  musicBrainzCredits?: boolean;
   musicTaskbar?: boolean;
   browserAudioMeter?: boolean;
   youtubeMusic?: boolean;

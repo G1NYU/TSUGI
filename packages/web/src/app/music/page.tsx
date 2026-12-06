@@ -5,7 +5,7 @@ import { TransportGlyph } from './transport-glyph';
 import React from 'react';
 import { useReadingAudioDemand, useReadingAudioSource } from '@/components/reading-cat';
 import { toast } from 'sonner';
-import { QueueTrackMenu, QueueTrackContext, catalogueNavigationActions } from './queue-track-menu';
+import { QueueTrackMenu, QueueTrackContext, catalogueNavigationActions, eclipseCatalogueOpener, type CatalogueOpener } from './queue-track-menu';
 import { initialMusicNavigation, pushMusicRoute, stepMusicRoute, type MusicTab, type MusicVisit, type MusicLibraryVisit, type MusicSearchVisit, type MusicCollectionSnapshot, type MusicNavigation } from '@/lib/music/navigation';
 import { useMediaPresence } from '@/lib/rich-presence';
 import './offcut-type.css';
@@ -1832,9 +1832,13 @@ export function MusicPage({
   const musicBack = () => { if (selectedCollection) { if(collectionBack.current) collectionBack.current(); else closeCollection(); } else navigateHistory(-1); };
   const musicForward = () => { if (selectedCollection && collectionForward.current) collectionForward.current(); else navigateHistory(1); };
   const navigationAvailable = () => visible && !expanded && !settingsOpen && !document.querySelector('[role=menu][data-state=open],dialog[open]');
-  const catalogueOpener = (sourceId?:string) => sourceId===YOUTUBE_MUSIC_ID && supportsYouTubeMusic() && connections.some(source=>source.id===sourceId)
-    ? (item:EclipseCatalogItem) => {setExpanded(false);openCollection(item,false,sourceId);}
-    : undefined;
+  const catalogueOpener: CatalogueOpener = sourceId => {
+    const connected = connections.find(source => source.id === sourceId);
+    if (!connected) return;
+    const open = (item: EclipseCatalogItem) => { setExpanded(false); openCollection(item, false, connected.id); };
+    if (connected.id === YOUTUBE_MUSIC_ID && connected.kind === 'youtube-music' && supportsYouTubeMusic()) return open;
+    if (!connected.kind || connected.kind === 'eclipse') return eclipseCatalogueOpener(connected.id, open);
+  };
   function trackInformationAction(track: EclipseTrack, sourceId?: string): CardContextAction {
     const connected = connections.find(item => item.id === sourceId);
     return { id: 'details', label: t`Track details`, run: () => setTrackInformation({

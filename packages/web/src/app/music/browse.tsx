@@ -27,7 +27,7 @@ import type { RecentMusicPlay } from '@/lib/music/history';
 import type { QueueEntry, QueueMode } from '@/lib/music/queue';
 import { isSamePlaylistPrefix, type MusicCollectionSnapshot, type MusicCollectionHistory, type MusicCollectionVisit as CollectionVisit,
   type MusicReleaseFilter as ReleaseFilter, type MusicReleasePages as ReleasePages, type MusicPlaylistVisit } from '@/lib/music/navigation';
-import { QueueTrackMenu, QueueTrackContext, CatalogueByline, catalogueNavigationActions } from './queue-track-menu';
+import { QueueTrackMenu, QueueTrackContext, CatalogueByline, catalogueNavigationActions, eclipseCatalogueOpener } from './queue-track-menu';
 import { CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
 import { AutoMixControl, type AutoMixState } from './automix-control';
 import type { SuggestionState } from './use-music-suggestions';
@@ -432,9 +432,16 @@ export function MusicCollection({
   const goBack = () => { if (nested) stepHistory(-1); else onClose(); };
   const canForward = history.cursor + 1 < history.visits.length;
   const goForward = () => { if(canForward) stepHistory(1); else if(rootCanForward) onRootForward?.(); };
-  const openTrackCatalogue = metadata || source.kind === 'youtube-music' ? openNested : undefined;
+  const eclipseCatalogue = !metadata && (!source.kind || source.kind === 'eclipse');
+  const openTrackCatalogue = eclipseCatalogue ? eclipseCatalogueOpener(source.id, item => openNested(item))
+    : metadata || source.kind === 'youtube-music' ? openNested : undefined;
+  const linkedTrack = (track: EclipseTrack): EclipseTrack => eclipseCatalogue ? {
+    ...track,
+    artistLinks: current.type === 'artist' ? track.artistLinks?.filter(link => link.id !== current.id) : track.artistLinks,
+    albumLink: current.type === 'album' && track.albumLink?.id === current.id ? undefined : track.albumLink,
+  } : track;
   const navigation = (track: EclipseTrack) => [
-    ...(openTrackCatalogue ? catalogueNavigationActions(track, openTrackCatalogue) : []),
+    ...(openTrackCatalogue ? catalogueNavigationActions(linkedTrack(track), openTrackCatalogue) : []),
     ...(!metadata && saving.trackInformation ? [saving.trackInformation(track, source.id)] : []),
   ];
   React.useLayoutEffect(() => {
@@ -652,13 +659,13 @@ export function MusicCollection({
                   {track.artworkURL ? <MusicArtwork source={track.artworkURL} target={160} loading="lazy" className="oto-row-art" /> : <span className="oto-row-art oto-row-placeholder"><BiDisc aria-hidden /></span>}
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-medium">{track.title}</span>
-                    <CatalogueByline track={track} kind="artist" open={matchProgress?undefined:openTrackCatalogue}
+                    <CatalogueByline track={linkedTrack(track)} kind="artist" open={matchProgress?undefined:openTrackCatalogue}
                       navKey={'track-compact-artist:'+track.id+':'+at} className="tsugi-remote-artist-fallback block truncate text-xs text-[--tsugi-muted]" />
                   </span>
                 </span>
-                <CatalogueByline track={track} kind="artist" open={matchProgress?undefined:openTrackCatalogue}
+                <CatalogueByline track={linkedTrack(track)} kind="artist" open={matchProgress?undefined:openTrackCatalogue}
                   navKey={'track-artist:'+track.id+':'+at} className="tsugi-hub-remote-artist truncate" fallback="—" />
-                <CatalogueByline track={track} kind="album" open={matchProgress?undefined:openTrackCatalogue}
+                <CatalogueByline track={linkedTrack(track)} kind="album" open={matchProgress?undefined:openTrackCatalogue}
                   navKey={'track-album:'+track.id+':'+at} className="tsugi-hub-remote-album truncate" fallback={current.type==='album'?current.title:'—'} />
                 <span className="tsugi-track-duration">{typeof track.duration==='number'?Math.floor(track.duration/60)+':'+String(Math.floor(track.duration%60)).padStart(2,'0'):'—'}</span>
               </div></QueueTrackContext>

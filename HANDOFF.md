@@ -1,3 +1,9 @@
+## Navigation development and acceptance gates — 2026-12-06
+
+- Verified baseline: [249d572 browser CI](https://github.com/G1NYU/TSUGI/actions/runs/47696005047) and [native Windows checks](https://github.com/G1NYU/TSUGI/actions/runs/47696005075) passed.
+- [6c563e6](https://github.com/G1NYU/TSUGI/commit/6c563e6bba262a3e99b6ef3173ac0498b3039d5a) adds artist/recording MusicBrainz lookups, exact Reader scroll anchoring, directional keyboard ownership, and source-safe playlist management. Track [browser CI](https://github.com/G1NYU/TSUGI/actions/runs/47697780832), [Windows native checks](https://github.com/G1NYU/TSUGI/actions/runs/47697780555), and the [branch-only Windows test artifact](https://github.com/G1NYU/TSUGI/actions/runs/47697780898). This is not a published release or installed acceptance.
+- Review the [per-milestone checkpoints](docs/tsugi-navigation-next-checks.md) and [exact-source Windows preflight](docs/tsugi-navigation-windows-preflight.md). Keep the guarded older package workflow unchanged. Live provider and physical Windows acceptance are separate gates.
+
 ## Music album order, group artwork, discovery and track details — 2026-12-06
 
 - [a6f8925 native Windows](https://github.com/G1NYU/TSUGI/actions/runs/47692681861) and [full browser](https://github.com/G1NYU/TSUGI/actions/runs/47692681807) passed. [87794d1](https://github.com/G1NYU/TSUGI/commit/87794d102f60ce92aed746f7cd55c2818c2a5fe5) adds verified collaborators, restored Music visits and Reader continuous-reading coverage; see its [integrated browser job](https://github.com/G1NYU/TSUGI/actions/runs/47694245633).

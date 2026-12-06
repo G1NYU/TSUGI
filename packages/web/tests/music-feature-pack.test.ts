@@ -1,5 +1,5 @@
 import { creditedYouTubeCollaborators } from '../src/lib/music/artist-collaborators';
-import { matchMusicBrainz, musicBrainzCoverCandidate, musicBrainzSearchQuery } from '../src/lib/music/musicbrainz';
+import { matchMusicBrainz, musicBrainzRecordingCredits, musicBrainzCoverCandidate, musicBrainzSearchQuery } from '../src/lib/music/musicbrainz';
 import { initialMusicNavigation, pushMusicRoute, stepMusicRoute } from '../src/lib/music/navigation';
 import { paintTransportSpectrum } from '../src/lib/music/pixel-patterns';
 import { INK_RADIO_SOURCE, INK_STATIONS, inkRecordedTracks, inkStation, inkStationTrack } from '../src/lib/music/ink';
@@ -860,5 +860,20 @@ describe('MusicBrainz cover edition safety',()=>{
       ...anniversary,releaseGroupId:'0e3c9b64-2e37-450e-a14f-85bc8d4a9ea9',
     }})).toBeUndefined();
     expect(musicBrainzCoverCandidate({hasProviderArtwork:false,view:'release-group',group:{...group,kind:'recording'}})).toBeUndefined();
+  });
+});
+
+
+describe('scoped MusicBrainz recording credits', () => {
+  it('accepts verified roles only against the matched recording and exact credited work', () => {
+    const id = '056e4f3e-d505-4dad-8ec1-d04f521cbb56', artistId = 'aa997ea0-2936-40bd-884d-3af8a0e064dc';
+    const recording = { kind: 'recording' as const, id, title: 'Track' };
+    const production = { artistId, role: 'production', name: 'Production artist' };
+    const composer = { artistId, role: 'composer', name: 'Writing artist', work: { id: artistId, title: 'Named work' } };
+    expect(musicBrainzRecordingCredits(recording, { id, credits: [production, production, composer] })).toEqual([production, composer]);
+    expect(musicBrainzRecordingCredits(recording, { id: artistId, credits: [production] })).toBeUndefined();
+    expect(musicBrainzRecordingCredits(recording, { id, credits: [{ ...composer, work: undefined }] })).toBeUndefined();
+    expect(musicBrainzRecordingCredits(recording, { id, credits: [{ ...production, role: 'featured' }] })).toBeUndefined();
+    expect(musicBrainzRecordingCredits(recording, { id, credits: [{ ...production, name: 'https://not-a-credit.invalid' }] })).toBeUndefined();
   });
 });

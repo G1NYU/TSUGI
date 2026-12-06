@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   addonEndpoint, loadAddon, loadStore, manifestUrlFor, parseManifest,
   parseStoreRegistry, desktopStoreSuggestions, parseStream, parseTracks, resolveTrack, safeHttpsUrl, searchAddon,
-  parseCatalogItems, catalogTrack, loadCatalog, loadDetail, parseDetail, parseSearchResults,
+  parseCatalogItems, catalogTrack, loadCatalog, loadDetail, parseDetail, parseSearchResults, safeCatalogueLinks, tagOwnedEclipseDetail,
 } from '../src/lib/music/eclipse';
 
 import { providerFor } from '../src/lib/music/providers';
@@ -547,5 +547,31 @@ describe('native artist discography sessions',()=>{
     const limited=await youtubeMusicProvider(async operation=>operation==='page-open'?{rows:[row('MPREfirst','First')],more:false,limited:true}:{closed:true},undefined,false,true).openDiscography!(artist,'albums');
     expect(limited.more).toBe(false);
     expect(limited.limited).toBe(true);
+  });
+});
+
+
+describe('Eclipse contextual catalogue ownership', () => {
+  const sourceId = 'c41b1bb5-fb2c-4c28-9c2d-7fb87029d8f6';
+  const scope = { provider: 'eclipse' as const, sourceId };
+  it('only carries the exact artist or album supplied by the owning detail endpoint', () => {
+    const album = { id: 'public-album:12', type: 'album' as const, title: 'Release' };
+    const detail = parseDetail({ ...album, tracks: [
+      { id: 'a', title: 'Song', artist: 'Artist', albumLink: { ...scope, id: 'forged', title: 'Ignore it', kind: 'album' } },
+      { id: 'b', title: 'Different edition track', artist: 'Artist', album: 'Different edition' },
+    ] }, 'album');
+    expect(detail.tracks[0].albumLink).toBeUndefined();
+    const linked = tagOwnedEclipseDetail(detail, album, sourceId);
+    expect(linked.tracks[0].albumLink).toEqual({ ...scope, id: album.id, kind: 'album', title: 'Release' });
+    expect(linked.tracks[1].albumLink).toBeUndefined();
+    expect(tagOwnedEclipseDetail(detail, { ...album, id: 'wrong-detail' }, sourceId)).toBe(detail);
+    expect(safeCatalogueLinks(linked.tracks[0])).toEqual({});
+    expect(safeCatalogueLinks(linked.tracks[0], { ...scope, sourceId: 'aa997ea0-2936-40bd-884d-3af8a0e064dc' })).toEqual({});
+    expect(safeCatalogueLinks({ albumLink: { ...linked.tracks[0].albumLink, id: '../other' } }, scope)).toEqual({});
+    const artist = { id: 'artist_42', type: 'artist' as const, title: 'Artist' };
+    const top = parseDetail({ ...artist, topTracks: [
+      { id: 'a', title: 'Song', artist: 'ARTIST' }, { id: 'b', title: 'Other', artist: 'Artist and another singer' },
+    ] }, 'artist');
+    expect(tagOwnedEclipseDetail(top, artist, sourceId).tracks.map(track => track.artistLinks?.[0]?.id)).toEqual([artist.id, undefined]);
   });
 });

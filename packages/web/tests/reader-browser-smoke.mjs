@@ -47,6 +47,7 @@ import { verifyReaderResumeBrowser, verifyReaderReturnScrollBrowser } from './re
 import { verifyQueuePlaylistBrowser } from './music-queue-playlist-browser.mjs';
 import { verifyMusicLibraryHistoryBrowser } from './music-library-history-browser.mjs';
 import { verifyMusicSavedOwnerBrowser } from './music-saved-owner-browser.mjs';
+import { verifyEclipseCatalogueBrowser } from './music-eclipse-catalogue-browser.mjs';
 import { verifyMusicSearchHistoryBrowser } from './music-search-history-browser.mjs';
 import { verifyMusicFollowingBrowser } from './music-followed-artists-browser.mjs';
 import { verifyMusicCollectionHistoryBrowser } from './music-collection-history-browser.mjs';
@@ -536,6 +537,7 @@ try {
     ['verifyQueuePlaylistBrowser', () => verifyQueuePlaylistBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicLibraryHistoryBrowser', () => verifyMusicLibraryHistoryBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicSavedOwnerBrowser', () => verifyMusicSavedOwnerBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyEclipseCatalogueBrowser', () => verifyEclipseCatalogueBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicSearchHistoryBrowser', () => verifyMusicSearchHistoryBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicFollowingBrowser', () => verifyMusicFollowingBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicCollectionHistoryBrowser', () => verifyMusicCollectionHistoryBrowser({ browser, origin, installDesktopFixture })],

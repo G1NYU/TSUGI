@@ -40,7 +40,10 @@ these development slices publishes a release or closes a whole milestone.
   Manual playlists can rename, add a description, use one folder and pick artwork
   already in the playlist. Presentation fields survive local use and individual
   playlist JSON export/import; the existing managed library v1 file does not yet
-  carry them. Multi-select and broader queue acceptance remain open.
+  carry them. Manual playlists can select exact visible occurrences, append
+  them or play them next, and review batch removal. Compact Chromium confirms
+  that removing a selected duplicate leaves the live queue untouched. Broader
+  imported shuffle and queue acceptance remains open.
 - **RN4**: A real browser proves exact translated chapter and saved page resume.
   A failed next-chapter open releases both native fixture sessions and returns
   keyboard focus to the original row. A long-list fixture verifies exact row
@@ -62,3 +65,17 @@ these development slices publishes a release or closes a whole milestone.
 Read the main ROADMAP.md table for the full MN1–MN11 and RN1–RN6 scope.
 
 See the [Windows preflight](tsugi-navigation-windows-preflight.md) for the exact-source staging gate.
+
+### Provider-scoped navigation and Track details
+
+The [Eclipse addon protocol](https://eclipsemusic.app/docs) sends labels, not
+guaranteed artist and album identifiers, on standalone tracks. When an exact
+artist or album detail gives its own ID, library tracks can carry the contextual
+link back to that same configured source. A track with a conflicting album
+label or a combined artist credit is not relabelled. Source-bound links are
+not transferred in playlist JSON, cannot be replayed against a second addon,
+and never alter playback. Search rows without verified links remain plain text.
+
+Track details can also request attributed MusicBrainz production and writing
+credits only after an exact recording match and a second explicit action.
+Scrobbling and account-connected stats are not part of this change.

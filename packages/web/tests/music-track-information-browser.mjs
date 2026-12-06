@@ -57,6 +57,35 @@ export async function verifyMusicTrackInformationBrowser({ browser, origin, inst
     assert.equal(persisted.folder, 'Listening');
     assert.deepEqual(persisted.coverTrack, { id: entry.id, sourceId: yt });
     assert.equal(persisted.tracks.length, 2);
+    const selectTracks = music.getByRole('button', { name: 'Select tracks', exact: true });
+    const selection = page.getByRole('dialog', { name: 'Select playlist tracks', exact: true });
+    await selectTracks.click();
+    await selection.getByRole('checkbox', { name: /Native fixture track.*Playlist position 2/ }).check();
+    await selection.getByRole('button', { name: 'Play selected next', exact: true }).click();
+    await selection.waitFor({ state: 'detached' });
+    await page.waitForFunction(() => {
+      const queued = JSON.parse(localStorage.getItem('tsugi-music-queue-v1') || '{}');
+      return queued.queue?.length === 2 && queued.queue[1].playNext;
+    });
+    await selectTracks.click();
+    await selection.getByRole('checkbox', { name: /Native fixture track.*Playlist position 2/ }).check();
+    await selection.getByRole('button', { name: 'Review removal', exact: true }).click();
+    const confirm = selection.getByRole('region', { name: 'Confirm playlist track removal', exact: true });
+    await confirm.waitFor();
+    assert.equal(await confirm.locator('li').count(), 1);
+    await page.keyboard.press('Escape');
+    await confirm.waitFor({ state: 'detached' });
+    assert.equal(await selection.getByRole('checkbox', { name: /Native fixture track.*Playlist position 2/ }).isChecked(), true);
+    await selection.getByRole('button', { name: 'Review removal', exact: true }).click();
+    await confirm.getByRole('button', { name: 'Remove selected from playlist', exact: true }).click();
+    await selection.waitFor({ state: 'detached' });
+    const afterRemoval = await page.evaluate(() => ({
+      tracks: JSON.parse(localStorage.getItem('tsugi-independent-playlists-v1')).find(list => list.id === 'exact-containment').tracks,
+      queue: JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue,
+    }));
+    assert.equal(afterRemoval.tracks.length, 1, 'removes only the selected duplicate occurrence');
+    assert.equal(afterRemoval.queue.length, 2, 'playlist removal does not mutate live queue');
+
 
     await music.getByRole('navigation', { name: 'Music location' }).getByRole('button', { name: 'Previous music view', exact: true }).click();
     await open();
@@ -64,6 +93,6 @@ export async function verifyMusicTrackInformationBrowser({ browser, origin, inst
     await dialog.waitFor({ state: 'detached' });
     await music.locator('[data-ui="music-collection-workspace"]').getByRole('heading', { name: 'Navigation fixture artist', exact: true }).waitFor();
     assert.equal(await page.evaluate(() => window.__readerFixture.nativeMessages.filter(message => message.type === 'music-audio-load').length), 1);
-    console.log('PASS: track details reports verified credits and source, fits compact Music, and opens the catalogue without changing audio.');
+    console.log('PASS: compact Track details, exact playlist membership and multi-selection, and navigation without restarting audio.');
   } finally { await page.close(); }
 }

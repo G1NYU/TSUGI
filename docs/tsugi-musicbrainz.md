@@ -39,3 +39,16 @@ an absent image, a nonempty broken image, a redirect and a final 404.
 Exact-edition fallback still requires a separately verified edition mapping.
 
 Primary references: [MusicBrainz Web Service](https://musicbrainz.org/doc/MusicBrainz_API), [rate limiting](https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting), [release groups](https://musicbrainz.org/doc/Release_Group), [Cover Art Archive API](https://musicbrainz.org/doc/Cover_Art_Archive/API), and [MusicBrainz data licenses](https://musicbrainz.org/doc/About/Data_License).
+
+## Recording credits
+
+After an unambiguous recording lookup, **Show MusicBrainz credits** makes an
+additional explicit lookup using only the verified recording MBID. The native
+client shares the existing limit, cancellation and transient cache. It uses
+[MusicBrainz relationship includes](https://musicbrainz.org/doc/MusicBrainz_API#Relationships)
+to show [production on the recording](https://musicbrainz.org/relationship/5c0ceac3-feb4-41f0-868d-dc06f6e27fc0)
+and composer, lyricist and writer credits on
+[its linked works](https://musicbrainz.org/relationships/recording-work).
+The UI labels the source and does not infer a role from a title, a credit string
+or an artist's playback provider. Contributions are optional and incomplete:
+an empty response is not a claim that no one held those roles.

@@ -1,7 +1,7 @@
 //! Native transport for explicit public catalogue lookups.
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 use std::io::Read;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -99,6 +99,9 @@ pub enum Lookup {
         artist: String,
         isrc: Option<String>,
     },
+    RecordingCredits {
+        id: String,
+    },
 }
 
 #[derive(Clone, Copy)]
@@ -106,6 +109,7 @@ enum Entity {
     ReleaseGroup,
     Artist,
     Recording,
+    RecordingCredits,
 }
 
 impl Entity {
@@ -113,7 +117,7 @@ impl Entity {
         match self {
             Self::ReleaseGroup => "release-group",
             Self::Artist => "artist",
-            Self::Recording => "recording",
+            Self::Recording | Self::RecordingCredits => "recording",
         }
     }
     fn results(self) -> &'static str {
@@ -121,6 +125,7 @@ impl Entity {
             Self::ReleaseGroup => "release-groups",
             Self::Artist => "artists",
             Self::Recording => "recordings",
+            Self::RecordingCredits => "credits",
         }
     }
 }
@@ -166,6 +171,19 @@ fn catalogue_endpoint(lookup: &Lookup) -> Option<(Url, Entity)> {
             };
             (query, Entity::Recording)
         }
+        Lookup::RecordingCredits { id } => {
+            if !valid_mbid(id) {
+                return None;
+            }
+            let mut url = Url::parse(CATALOGUE)
+                .ok()?
+                .join(&format!("recording/{}", id.to_ascii_lowercase()))
+                .ok()?;
+            url.query_pairs_mut()
+                .append_pair("fmt", "json")
+                .append_pair("inc", "artist-rels+work-rels+work-level-rels");
+            return Some((url, Entity::RecordingCredits));
+        }
     };
     let mut url = Url::parse(CATALOGUE).ok()?.join(entity.path()).ok()?;
     url.query_pairs_mut()
@@ -184,17 +202,98 @@ fn endpoint(title: &str, artist: &str) -> Option<Url> {
     .map(|(url, _)| url)
 }
 
-fn mbid(value: &Value) -> Option<&str> {
-    let v = value.as_str()?;
-    (v.len() == 36
+fn valid_mbid(v: &str) -> bool {
+    v.len() == 36
         && v.bytes().enumerate().all(|(i, b)| {
             if matches!(i, 8 | 13 | 18 | 23) {
                 b == b'-'
             } else {
                 b.is_ascii_hexdigit()
             }
-        }))
-    .then_some(v)
+        })
+}
+
+fn mbid(value: &Value) -> Option<&str> {
+    value.as_str().filter(|v| valid_mbid(v))
+}
+
+fn project_credits(result: &Value, requested_id: &str) -> Option<Value> {
+    // Core relationship UUIDs are documented by MusicBrainz. Only production
+    // on this recording and writing on its explicitly linked work can appear.
+    const PRODUCTION: &str = "5c0ceac3-feb4-41f0-868d-dc06f6e27fc0";
+    const PERFORMANCE: &str = "a3005666-a872-32c3-ad06-98af558e99b0";
+    const COMPOSER: &str = "d59d99ea-23d4-4a80-b066-edca32ee158f";
+    const LYRICIST: &str = "3e48faba-ec01-47fd-8e89-30e81161661c";
+    const WRITER: &str = "a255bca1-b157-4518-9108-7b147dc3fc68";
+    const MAX_CREDITS: usize = 32;
+    let id = mbid(&result["id"])?;
+    if !id.eq_ignore_ascii_case(requested_id) {
+        return None;
+    }
+    let edges = result["relations"]
+        .as_array()
+        .filter(|edges| edges.len() <= 256)?;
+    let mut seen = BTreeSet::new();
+    let mut credits = Vec::new();
+    let mut add = |edge: &Value, role: &str, work: Option<(&str, &str)>| {
+        if credits.len() >= MAX_CREDITS || edge["target-type"].as_str() != Some("artist") {
+            return;
+        }
+        let Some(artist) = mbid(&edge["artist"]["id"]) else {
+            return;
+        };
+        let Some(name) = edge["target-credit"]
+            .as_str()
+            .and_then(clean)
+            .or_else(|| edge["artist"]["name"].as_str().and_then(clean))
+        else {
+            return;
+        };
+        if !seen.insert((
+            role.to_owned(),
+            artist.to_ascii_lowercase(),
+            work.map(|(id, _)| id.to_ascii_lowercase()),
+        )) {
+            return;
+        }
+        let mut row = json!({"artistId":artist,"name":name,"role":role});
+        if let Some((id, title)) = work {
+            row["work"] = json!({"id":id,"title":title});
+        }
+        credits.push(row);
+    };
+    for edge in edges {
+        if edge["type-id"].as_str() == Some(PRODUCTION) {
+            add(edge, "production", None);
+        }
+    }
+    for edge in edges {
+        if edge["type-id"].as_str() != Some(PERFORMANCE)
+            || edge["target-type"].as_str() != Some("work")
+        {
+            continue;
+        }
+        let work = &edge["work"];
+        let (Some(work_id), Some(title), Some(links)) = (
+            mbid(&work["id"]),
+            work["title"].as_str().and_then(clean),
+            work["relations"]
+                .as_array()
+                .filter(|rows| rows.len() <= 256),
+        ) else {
+            continue;
+        };
+        for link in links {
+            let role = match link["type-id"].as_str() {
+                Some(COMPOSER) => "composer",
+                Some(LYRICIST) => "lyricist",
+                Some(WRITER) => "writer",
+                _ => continue,
+            };
+            add(link, role, Some((work_id, title)));
+        }
+    }
+    Some(json!({"id":id,"credits":credits}))
 }
 
 fn projection(result: &Value, entity: Entity) -> Option<Value> {
@@ -351,7 +450,13 @@ impl Request {
             return Err(LookupError::Unavailable);
         }
         let raw: Value = serde_json::from_slice(&bytes).map_err(|_| LookupError::Unavailable)?;
-        let data = projection(&raw, self.entity).ok_or(LookupError::Unavailable)?;
+        let data = match self.entity {
+            Entity::RecordingCredits => {
+                project_credits(&raw, self.url.path().rsplit('/').next().unwrap_or_default())
+            }
+            _ => projection(&raw, self.entity),
+        }
+        .ok_or(LookupError::Unavailable)?;
         if let Ok(mut state) = self.state.lock() {
             if cancelled() {
                 return Err(LookupError::Cancelled);
@@ -370,6 +475,48 @@ impl Request {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn credits_are_bounded_to_the_exact_recording_and_public_relationship_ids() {
+        let rec = "056e4f3e-d505-4dad-8ec1-d04f521cbb56";
+        let artist = "aa997ea0-2936-40bd-884d-3af8a0e064dc";
+        let work = "26f43f59-e34c-457a-b309-657613aa4c7e";
+        let (url, kind) = catalogue_endpoint(&Lookup::RecordingCredits { id: rec.into() }).unwrap();
+        assert!(matches!(kind, Entity::RecordingCredits));
+        assert_eq!(url.host_str(), Some("musicbrainz.org"));
+        assert_eq!(url.path(), format!("/ws/2/recording/{rec}"));
+        assert_eq!(
+            url.query_pairs().find(|(k, _)| k == "inc").unwrap().1,
+            "artist-rels+work-rels+work-level-rels"
+        );
+        assert!(
+            catalogue_endpoint(&Lookup::RecordingCredits {
+                id: "../artist".into()
+            })
+            .is_none()
+        );
+        let producer = json!({"target-type":"artist","type-id":"5c0ceac3-feb4-41f0-868d-dc06f6e27fc0", "target-credit":"Producer alias",
+            "artist":{"id":artist,"name":"Canonical","annotation":"private fixture"}});
+        let data = json!({"id":rec,"relations":[producer,producer,
+            {"target-type":"artist","type":"producer","artist":{"id":artist,"name":"Unverified label"}},
+            {"target-type":"work","type-id":"a3005666-a872-32c3-ad06-98af558e99b0","work":{"id":work,"title":"Exact work",
+             "relations":[{"target-type":"artist","type-id":"d59d99ea-23d4-4a80-b066-edca32ee158f","artist":{"id":artist,"name":"Composer name"}},
+             {"target-type":"url","type-id":"a255bca1-b157-4518-9108-7b147dc3fc68","url":{"resource":"https://ignored.example"}}]}}
+        ]});
+        assert!(project_credits(&data, work).is_none());
+        assert_eq!(
+            project_credits(&data, rec).unwrap(),
+            json!({"id":rec,"credits":[
+                {"artistId":artist,"name":"Producer alias","role":"production"},
+                {"artistId":artist,"name":"Composer name","role":"composer","work":{"id":work,"title":"Exact work"}}
+            ]})
+        );
+        assert_eq!(
+            project_credits(&json!({"id":rec,"relations":[]}), rec).unwrap(),
+            json!({"id":rec,"credits":[]})
+        );
+    }
+
     #[test]
     fn catalogue_queries_are_bounded_by_entity_and_retain_only_public_fields() {
         let artist = Lookup::Artist {

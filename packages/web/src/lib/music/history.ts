@@ -17,7 +17,8 @@ export function makeRecentPlay(sourceId: string, track: EclipseTrack, playedAt?:
   const { id, title, artist, album, artworkURL, duration, isrc } = track;
   const cover = safeHttpsUrl(albumCover);
   return { sourceId, ...(cover ? { albumCover: cover } : {}), ...(typeof playedAt === 'number' && Number.isSafeInteger(playedAt) && playedAt > 0 && playedAt <= 8640000000000000 ? { playedAt } : {}), track: { id, title, artist, album, artworkURL, duration, isrc,
-    ...(sourceId === YOUTUBE_MUSIC_ID && /^[\w-]{11}$/.test(id) ? safeCatalogueLinks(track) : {}),
+    ...(sourceId === YOUTUBE_MUSIC_ID && /^[\w-]{11}$/.test(id) ? safeCatalogueLinks(track)
+      : safeCatalogueLinks(track, { provider: 'eclipse', sourceId })),
     ...(track.recordingType === 'song' || track.recordingType === 'video' ? { recordingType: track.recordingType } : {}) } };
 }
 

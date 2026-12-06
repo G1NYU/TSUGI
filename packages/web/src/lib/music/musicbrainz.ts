@@ -89,6 +89,41 @@ export function matchMusicBrainz(lookup: MusicBrainzQuery, response: unknown): M
   return matches.size === 1 ? matches.values().next().value : undefined;
 }
 
+export type MusicBrainzCredit = {
+  role: 'production' | 'composer' | 'lyricist' | 'writer';
+  artistId: string;
+  name: string;
+  work?: { id: string; title: string };
+};
+
+export function musicBrainzRecordingCredits(recording: MusicBrainzMatch, response: unknown): MusicBrainzCredit[] | undefined {
+  const id = mbid(recording.id);
+  if (recording.kind !== 'recording' || !id || !object(response) || mbid(response.id) !== id ||
+      !Array.isArray(response.credits) || response.credits.length > 32) return;
+  const seen = new Set<string>();
+  const out: MusicBrainzCredit[] = [];
+  for (const row of response.credits) {
+    if (!object(row)) return;
+    const { role } = row, artistId = mbid(row.artistId), name = clean(row.name);
+    if (!name || !artistId || (role !== 'production' && role !== 'composer' && role !== 'lyricist' && role !== 'writer')) return;
+    let work: MusicBrainzCredit['work'];
+    if (role === 'production') {
+      if (row.work !== undefined) return;
+    } else {
+      if (!object(row.work)) return;
+      const title = clean(row.work.title), workId = mbid(row.work.id);
+      if (!title || !workId) return;
+      work = { id: workId, title };
+    }
+    const key = [role, artistId, work?.id].join('|');
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push({ role, artistId, name, ...(work ? { work } : {}) });
+    }
+  }
+  return out;
+}
+
 type ArtworkSelection = {
   hasProviderArtwork: boolean;
   view: 'release-group' | 'release';

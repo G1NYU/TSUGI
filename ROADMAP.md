@@ -2,6 +2,12 @@
 
 This is the next development scope on `research/app-wide-polish`. Preserve the existing TSUGI visual identity, approved Music layouts and playback architecture; the goal is interconnected, complete navigation rather than a new visual theme. The MN1/MN2 and RN1/RN2 first implementation slices are on the development branch; integration and physical acceptance remain open. Existing roadmaps and release gates remain binding; earlier checkpoint descriptions below are historical.
 
+## Navigation development and acceptance gates — 2026-12-06
+
+- Verified baseline: [249d572 browser CI](https://github.com/G1NYU/TSUGI/actions/runs/47696005047) and [native Windows checks](https://github.com/G1NYU/TSUGI/actions/runs/47696005075) passed.
+- [6c563e6](https://github.com/G1NYU/TSUGI/commit/6c563e6bba262a3e99b6ef3173ac0498b3039d5a) adds artist/recording MusicBrainz lookups, exact Reader scroll anchoring, directional keyboard ownership, and source-safe playlist management. Track [browser CI](https://github.com/G1NYU/TSUGI/actions/runs/47697780832), [Windows native checks](https://github.com/G1NYU/TSUGI/actions/runs/47697780555), and the [branch-only Windows test artifact](https://github.com/G1NYU/TSUGI/actions/runs/47697780898). This is not a published release or installed acceptance.
+- Review the [per-milestone checkpoints](docs/tsugi-navigation-next-checks.md) and [exact-source Windows preflight](docs/tsugi-navigation-windows-preflight.md). Keep the guarded older package workflow unchanged. Live provider and physical Windows acceptance are separate gates.
+
 ## Music album order, group artwork, discovery and track details — 2026-12-06
 
 - [a6f8925 native Windows](https://github.com/G1NYU/TSUGI/actions/runs/47692681861) and [full browser](https://github.com/G1NYU/TSUGI/actions/runs/47692681807) passed. [87794d1](https://github.com/G1NYU/TSUGI/commit/87794d102f60ce92aed746f7cd55c2818c2a5fe5) adds verified collaborators, restored Music visits and Reader continuous-reading coverage; see its [integrated browser job](https://github.com/G1NYU/TSUGI/actions/runs/47694245633).
@@ -106,12 +112,12 @@ Reference patterns: Spotify's linked artists/albums and radio; Apple Music's lib
 | MN3 | Essential | Artist profiles, popular songs, full paginated discographies and appearances | In progress — scoped discography and co-credits; broader appearances and acceptance pending |
 | MN4 | Essential | Complete album pages, editions, related releases and cross-navigation | In progress — structured album detail and editions |
 | MN5 | Essential | Universal navigation and track actions across Music surfaces and players | In progress — player and table bylines, source-owned routes; Windows acceptance pending |
-| MN6 | High | Metadata fallback via MusicBrainz and artwork enrichment | In progress — native album lookup and attributed group cover; live and edition coverage pending |
+| MN6 | High | Metadata fallback via MusicBrainz and artwork enrichment | In progress — artist, recording and group lookup; group cover attributed; live and exact-edition coverage pending |
 | MN7 | High | Followed artists, saved albums and library organization | In progress — local Following for verified YouTube Music artists |
-| MN8 | High | Playlist and queue management | In progress — queue snapshots and occurrence-aware removal |
+| MN8 | High | Playlist and queue management | In progress — queue snapshots, occurrence-aware editing, exact playlist membership and local presentation |
 | MN9 | High | Artist/album/track radio, similar artists and new releases | In progress — explicit native radio and followed-release browsing |
-| MN10 | Expansion | Credits, advanced discovery, optional listening statistics/scrobbling | In progress — verified track information and credits |
-| MN11 | Required | Music UX/accessibility audit, full regression suite and Windows packaging | Planned |
+| MN10 | Expansion | Credits, advanced discovery, optional listening statistics/scrobbling | In progress — verified track information; explicit matched-recording production and writing credits |
+| MN11 | Required | Music UX/accessibility audit, full regression suite and Windows packaging | In validation — exact Windows candidate pipeline and physical checks pending |
 
 #### Observable acceptance
 
@@ -138,9 +144,9 @@ Maintainer report: up/down navigation in the active scroll chapter works, but th
 | RN1 | Essential | Previous/next chapter keyboard actions in every manga reading mode | Implemented — acceptance pending |
 | RN2 | Essential | Fine-grained scroll, page and reading-mode keyboard navigation | Implemented — acceptance pending |
 | RN3 | High | Configurable Reader shortcuts and discoverability | Implemented — acceptance pending |
-| RN4 | High | Chapter selector, navigation history and resume improvements | In progress — picker, exact resume and return focus |
+| RN4 | High | Chapter selector, navigation history and resume improvements | In progress — picker, exact resume and return to the same viewport row |
 | RN5 | High | Continuous-reading and chapter-boundary controls | In progress — exact retry and scroll coverage; installed testing pending |
-| RN6 | Required | Reader interaction, persistence, accessibility and Windows acceptance | Planned |
+| RN6 | Required | Reader interaction, persistence, accessibility and Windows acceptance | In validation — RTL and keyboard ownership regression; physical acceptance pending |
 
 - **RN1:** Proposed default Shift+Left = previous chapter, Shift+Right = next chapter, logical chronological order independent of RTL page direction; preserve unmodified Left/Right for page turns/jumps and Up/Down for scrolling. Integrate with existing `leave(() => onChapter(neighbor))` path and exact current chapter/session ownership, not a new bypass. Disabled at boundaries; no accidental double navigation from key repeat, loading, saving or focus changes. No completion/tracker update simply because user skips a chapter.
 - **RN2:** Preserve default 160px smooth arrow/Space scrolling; add adjustable scroll step/speed, Page Up/Down viewport-sized navigation, first/last page (Home/End) and explicit page jump. Preserve single/spread page movement and RTL reversal for ordinary arrows, spread boundaries and wheel zoom. Consider keyboard zoom/reset and chapter list shortcut; proposed bindings reviewed before implementation; do not intercept OS/browser shortcuts.

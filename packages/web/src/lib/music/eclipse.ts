@@ -21,9 +21,9 @@ export type EclipseCatalogDefinition = {
 };
 
 /** Catalogue endpoints retain their provider independently of playback. */
-export type MusicCatalogueLink<K extends 'artist' | 'album' = 'artist' | 'album'> = {
-  provider: 'youtube-music'; kind: K; id: string; title: string;
-};
+export type EclipseCatalogueScope = { provider: 'eclipse'; sourceId: string };
+export type MusicCatalogueLink<K extends 'artist' | 'album' = 'artist' | 'album'> =
+  ({ provider: 'youtube-music' } | EclipseCatalogueScope) & { kind: K; id: string; title: string };
 export type MusicCatalogueLinks = {
   artistLinks?: MusicCatalogueLink<'artist'>[];
   albumLink?: MusicCatalogueLink<'album'>;
@@ -31,15 +31,21 @@ export type MusicCatalogueLinks = {
 
 /** Persist only bounded public catalogue identifiers and their display labels.
  * This is metadata, not authorization to play a recording or invoke an addon. */
-export function safeCatalogueLinks(value: unknown): MusicCatalogueLinks {
+export function safeCatalogueLinks(value: unknown, scope?: EclipseCatalogueScope): MusicCatalogueLinks {
   if (!record(value)) return {};
   function link<K extends 'artist' | 'album'>(candidate: unknown, kind: K): MusicCatalogueLink<K> | undefined {
-    if (!record(candidate) || candidate.provider !== 'youtube-music' || candidate.kind !== kind ||
+    if (!record(candidate) || candidate.kind !== kind ||
         typeof candidate.id !== 'string' || typeof candidate.title !== 'string' ||
-        !(kind === 'artist' ? /^UC[\w-]{1,175}$/ : /^MPRE[\w-]{1,175}$/).test(candidate.id) ||
         candidate.title.length > 512 || !candidate.title.trim() ||
         /[\x00-\x1f\x7f]|:\/\/|(?:^|\s)(?:blob:|data:|bearer\s)/i.test(candidate.title)) return;
-    return { provider:'youtube-music', kind, id:candidate.id, title:candidate.title.trim() };
+    const common = { kind, id: candidate.id, title: candidate.title.trim() };
+    if (scope) {
+      if (candidate.provider !== 'eclipse' || candidate.sourceId !== scope.sourceId || !/^[a-f\d-]{32,40}$/i.test(scope.sourceId) ||
+          !/^[A-Za-z0-9_-][A-Za-z0-9_:~-]{0,219}$/.test(candidate.id)) return;
+      return { provider: 'eclipse', sourceId: scope.sourceId, ...common };
+    }
+    if (candidate.provider !== 'youtube-music' || !(kind === 'artist' ? /^UC[\w-]{1,175}$/ : /^MPRE[\w-]{1,175}$/).test(candidate.id)) return;
+    return { provider: 'youtube-music', ...common };
   }
   const artists = new Map<string, MusicCatalogueLink<'artist'>>();
   if (Array.isArray(value.artistLinks)) for (const raw of value.artistLinks.slice(0, 16)) {
@@ -300,6 +306,24 @@ export function parseDetail(value: unknown, type: Exclude<EclipseItemType, 'trac
     artworkURL: safeHttpsUrl(value.artworkURL),
     tracks, albums,
   };
+}
+
+/** Eclipse's per-track protocol has labels, not foreign IDs. A detail page
+ * can vouch for its own returned ID; it cannot vouch for links claimed by a track. */
+export function tagOwnedEclipseDetail(detail: EclipseDetail, item: EclipseCatalogItem, sourceId: string): EclipseDetail {
+  if (detail.id !== item.id || (item.type !== 'album' && item.type !== 'artist')) return detail;
+  const scope = { provider: 'eclipse', sourceId } as const;
+  const normalized = (name: string) => name.trim().normalize('NFC').replace(/\s+/gu, ' ').toLowerCase();
+  const link = { ...scope, id: detail.id, kind: item.type, title: detail.title };
+  const links = safeCatalogueLinks(item.type === 'artist' ? { artistLinks: [link] } : { albumLink: link }, scope);
+  if (!links.artistLinks?.length && !links.albumLink) return detail;
+  const canonical = normalized(detail.title);
+  return { ...detail, tracks: detail.tracks.map(track => {
+    if (item.type === 'artist' && normalized(track.artist) === canonical) return { ...track, ...links };
+    if (item.type === 'album' && (!track.album || normalized(track.album) === canonical))
+      return { ...track, ...links, album: track.album || detail.title };
+    return track;
+  }) };
 }
 
 export function parseManifest(value: unknown): EclipseManifest {

@@ -1,7 +1,7 @@
 import { YOUTUBE_MUSIC_ID, type MusicConnection, type MusicProviderKind } from './connections';
 import { YouTubeMetadataCache } from './youtube-metadata-cache';
 import {
-  loadAddon, loadCatalog, loadDetail, resolveTrack, searchAddonAll,
+  loadAddon, loadCatalog, loadDetail, resolveTrack, searchAddonAll, tagOwnedEclipseDetail,
   type EclipseCatalogDefinition, type EclipseCatalogItem, type EclipseDetail,
   type EclipseSearchResults, type EclipseStream, type EclipseTrack, type MusicDiscographySection,
 } from './eclipse';
@@ -43,7 +43,7 @@ export interface MusicProvider {
 
 type ProviderFactory = (connection: MusicConnection) => MusicProvider;
 
-const eclipseProvider: ProviderFactory = ({ url }) => ({
+const eclipseProvider: ProviderFactory = ({ url, id }) => ({
   kind: 'eclipse',
   search: (query, signal) => searchAddonAll(url, query, signal),
   async catalogs(signal) {
@@ -51,7 +51,7 @@ const eclipseProvider: ProviderFactory = ({ url }) => ({
     return manifest.resources.includes('catalog') ? manifest.catalogs ?? [] : [];
   },
   catalog: (definition, skip = 0, signal) => loadCatalog(url, definition, skip, signal),
-  detail: (item, signal) => loadDetail(url, item, signal),
+  detail: async (item, signal) => tagOwnedEclipseDetail(await loadDetail(url, item, signal), item, id),
   resolve: (track, signal) => resolveTrack(url, track, signal),
 });
 

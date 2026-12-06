@@ -64,7 +64,8 @@ export function savedTrack(track: EclipseTrack, sourceId?: string): SavedMusicTr
   const id = clean(track.id, 350) || title + ':' + artist;
   return {
     id, title, artist,
-    ...(sourceId === YOUTUBE_MUSIC_ID && /^[\w-]{11}$/.test(id) ? safeCatalogueLinks(track) : {}),
+    ...(sourceId === YOUTUBE_MUSIC_ID && /^[\w-]{11}$/.test(id) ? safeCatalogueLinks(track)
+      : sourceId ? safeCatalogueLinks(track, { provider: 'eclipse', sourceId }) : {}),
     album: clean(track.album, 220) || undefined,
     artworkURL: typeof track.artworkURL === 'string' && /^https:\/\//.test(track.artworkURL)
       ? track.artworkURL.slice(0, 2048) : undefined,
@@ -76,11 +77,15 @@ export function savedTrack(track: EclipseTrack, sourceId?: string): SavedMusicTr
   };
 }
 
-function validTrack(value: unknown): SavedMusicTrack | null {
+function validTrack(value: unknown, allowOwnedLinks = true): SavedMusicTrack | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const raw = value as Partial<SavedMusicTrack>;
   if (!clean(raw.title, 220)) return null;
   const safe = savedTrack(raw as EclipseTrack, raw.sourceId);
+  if (!allowOwnedLinks) {
+    if (safe.artistLinks?.some(link => link.provider === 'eclipse')) delete safe.artistLinks;
+    if (safe.albumLink?.provider === 'eclipse') delete safe.albumLink;
+  }
   // Provider identity is enough to replay a track whose artist metadata is absent.
   if (!safe.artist && (!safe.sourceId || !clean(raw.id, 350)) && !/^vault-audio:[a-f0-9]{64}$/.test(safe.id)) return null;
   return safe;
@@ -108,7 +113,7 @@ export function readMusicLibrary(): MusicPlaylist[] {
     const entry = candidate as Record<string, unknown>;
     if (!clean(entry.name, 80) || !clean(entry.id, 120) || !Array.isArray(entry.tracks)) return [];
     const tracks = entry.tracks.slice(0, MAX_TRACKS)
-      .map(validTrack).filter((track): track is SavedMusicTrack => track !== null);
+      .map(value => validTrack(value)).filter((track): track is SavedMusicTrack => track !== null);
     return [{ id: clean(entry.id, 120), name: clean(entry.name, 80), tracks, collection: collectionIdentity(entry.collection), ...playlistPresentation(entry, tracks) }];
   });
 }
@@ -237,7 +242,7 @@ export function importMusicPlaylist(
       throw new Error('Unsupported playlist format.');
     }
     const tracks = data.tracks.slice(0, MAX_TRACKS)
-      .map(validTrack).filter((track): track is SavedMusicTrack => track !== null);
+      .map(value => validTrack(value, false)).filter((track): track is SavedMusicTrack => track !== null);
     return { ...base, name: clean(data.name, 80) || name, ...playlistPresentation(data, tracks), tracks };
   }
   throw new Error('Import a Tsugi JSON or M3U playlist.');
@@ -325,7 +330,12 @@ export function exportMusicPlaylist(list: MusicPlaylist): string {
   return JSON.stringify({
     format: 'tsugi-playlist', version: 1, name: list.name,
     ...playlistPresentation(list, list.tracks),
-    tracks: list.tracks.map(track => savedTrack(track, track.sourceId)),
+    tracks: list.tracks.map(track => {
+      const owned = savedTrack(track, track.sourceId);
+      if (owned.artistLinks?.some(link => link.provider === 'eclipse')) delete owned.artistLinks;
+      if (owned.albumLink?.provider === 'eclipse') delete owned.albumLink;
+      return owned;
+    }),
   }, null, 2);
 }
 
