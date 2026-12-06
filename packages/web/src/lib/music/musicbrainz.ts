@@ -73,3 +73,30 @@ export function matchMusicBrainz(lookup: Lookup, response: unknown): MusicBrainz
   }
   return matches.size === 1 ? matches.values().next().value : undefined;
 }
+
+type ArtworkSelection = {
+  hasProviderArtwork: boolean;
+  view: 'release-group' | 'release';
+  group?: MusicBrainzMatch;
+  exactEdition?: { releaseId: string; releaseGroupId: string };
+};
+
+type CoverCandidate = {
+  scope: 'release-group' | 'release';
+  url: string;
+};
+
+/** A release-group hit does not establish an edition's artwork. The caller must
+ * resolve an exact edition separately and retain working provider artwork. */
+export function musicBrainzCoverCandidate(selection: ArtworkSelection): CoverCandidate | undefined {
+  if (selection.hasProviderArtwork || selection.group?.kind !== 'release-group') return;
+  const groupId = mbid(selection.group.id);
+  if (!groupId) return;
+  if (selection.view === 'release-group') {
+    return { scope:'release-group', url:'https://coverartarchive.org/release-group/' + groupId + '/front-500' };
+  }
+
+  const releaseId = mbid(selection.exactEdition?.releaseId);
+  if (!releaseId || mbid(selection.exactEdition?.releaseGroupId) !== groupId) return;
+  return { scope:'release', url:'https://coverartarchive.org/release/' + releaseId + '/front-500' };
+}

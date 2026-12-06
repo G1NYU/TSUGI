@@ -1,4 +1,4 @@
-import { matchMusicBrainz, musicBrainzSearchQuery } from '../src/lib/music/musicbrainz';
+import { matchMusicBrainz, musicBrainzCoverCandidate, musicBrainzSearchQuery } from '../src/lib/music/musicbrainz';
 import { initialMusicNavigation, pushMusicRoute, stepMusicRoute } from '../src/lib/music/navigation';
 import { paintTransportSpectrum } from '../src/lib/music/pixel-patterns';
 import { INK_RADIO_SOURCE, INK_STATIONS, inkRecordedTracks, inkStation, inkStationTrack } from '../src/lib/music/ink';
@@ -778,5 +778,27 @@ describe('MusicBrainz metadata identity',()=>{
     const recording={...release,isrcs:['USABC0112345']};
     expect(matchMusicBrainz(track,{count:1,offset:0,recordings:[recording]})?.id).toBe(releaseId);
     expect(matchMusicBrainz(track,{count:1,offset:0,recordings:[{...recording,isrcs:[]}]})).toBeUndefined();
+  });
+});
+
+describe('MusicBrainz cover edition safety',()=>{
+  const group = { kind:'release-group' as const, id:'aa997ea0-2936-40bd-884d-3af8a0e064dc',title:'Random Access Memories' };
+  const anniversary = { releaseId:'e65fcfb0-02dc-407c-ab28-8168dafcb999',releaseGroupId:group.id };
+
+  it('only uses group artwork on the group view and never replaces provider artwork',()=>{
+    expect(musicBrainzCoverCandidate({hasProviderArtwork:false,view:'release-group',group})).toEqual({
+      scope:'release-group',url:'https://coverartarchive.org/release-group/' + group.id + '/front-500',
+    });
+    expect(musicBrainzCoverCandidate({hasProviderArtwork:false,view:'release',group})).toBeUndefined();
+    expect(musicBrainzCoverCandidate({hasProviderArtwork:true,view:'release',group,exactEdition:anniversary})).toBeUndefined();
+  });
+
+  it('requests artwork by the verified release ID rather than the parent group',()=>{
+    const result = musicBrainzCoverCandidate({hasProviderArtwork:false,view:'release',group,exactEdition:anniversary});
+    expect(result).toEqual({scope:'release',url:'https://coverartarchive.org/release/' + anniversary.releaseId + '/front-500'});
+    expect(musicBrainzCoverCandidate({hasProviderArtwork:false,view:'release',group,exactEdition:{
+      ...anniversary,releaseGroupId:'0e3c9b64-2e37-450e-a14f-85bc8d4a9ea9',
+    }})).toBeUndefined();
+    expect(musicBrainzCoverCandidate({hasProviderArtwork:false,view:'release-group',group:{...group,kind:'recording'}})).toBeUndefined();
   });
 });
