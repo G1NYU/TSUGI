@@ -14,7 +14,8 @@ export function TsugiReleaseShortcut({className='',disabled=false}:{className?:s
   const release=useLatestRelease();
   if(!supportsTsugiReleaseCheck()||!area?.openUpdates)return null;
   const available=release?.status==='newer-release';
-  const label=available?t`Update available: ${release.latestTag}`:t`Tsugi updates`;
+  const latestTag=release?.latestTag??'';
+  const label=available?t`Update available: ${latestTag}`:t`Tsugi updates`;
   return <button type="button" className={'tsugi-release-shortcut '+className} data-ui="tsugi-release-shortcut" data-update-available={available||undefined} aria-label={label} title={label} disabled={disabled} onClick={area.openUpdates}>
     <TsugiIcon name="cicada" aria-hidden="true"/><span>{available?<Trans>Update available</Trans>:<Trans>Updates</Trans>}</span>
   </button>;
