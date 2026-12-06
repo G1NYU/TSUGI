@@ -189,8 +189,10 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
   const [musicResumeRows, setMusicResumeRows] = React.useState<ResumeRow[]>([]);
   const consumeResume = React.useCallback((target: ResumeTarget) => setResumeTarget(current => current === target ? null : current), []);
   const [globalSettings, setGlobalSettings] = React.useState(false);
+  const [settingsSection,setSettingsSection]=React.useState<'updates'|undefined>();
   const [readVisited, setReadVisited] = React.useState(area === 'read');
-  const openSettings = React.useCallback(() => setGlobalSettings(true), []);
+  const openSettings = React.useCallback(() => {setSettingsSection(undefined);setGlobalSettings(true);}, []);
+  const openUpdates = React.useCallback(() => {setSettingsSection('updates');setGlobalSettings(true);}, []);
   const storiesEnabled = useStoriesEnabled();
   const [readMode, setReadMode] = React.useState<'manga' | 'books' | 'stories'>(reading ? 'manga' : 'books');
   const readPane = readMode === 'stories' && !storiesEnabled ? (books ? 'books' : 'manga') : readMode;
@@ -245,8 +247,8 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
     setResumeTarget({...target});
   }, [books, reading, readerReady, openBooks, openManga, openMusic]);
   const areaActions = React.useMemo(
-    () => ({ openWelcome, openMusic, openVideo, openMovies, openServerSearch, openWatchPane: appBridge()?.stremioAddons ? openWatchPane : undefined, openSettings, openResume, resumeTarget, consumeResume, vaultComicTarget, consumeVaultComic, musicResumeRows, readerReady, openVault, openVaultMusic, openLocalMusic, openLocalAudio, openVideoDownloads, openRead: reading || books ? openRead : undefined, openBooks: books ? openBooks : undefined, openStories: (reading || books) && storiesEnabled ? openStories : undefined, openManga: reading ? openManga : undefined, openVaultComic: reading ? openVaultComic : undefined }),
-    [openWelcome, openMusic, openVideo, openMovies, openServerSearch, openWatchPane, openSettings, openResume, resumeTarget, consumeResume, vaultComicTarget, consumeVaultComic, musicResumeRows, readerReady, openVault, openVaultMusic, openLocalMusic, openLocalAudio, openVideoDownloads, openRead, reading, books, openBooks, openManga, openVaultComic, storiesEnabled, openStories]
+    () => ({ openWelcome, openMusic, openVideo, openMovies, openServerSearch, openWatchPane: appBridge()?.stremioAddons ? openWatchPane : undefined, openSettings, openUpdates, openResume, resumeTarget, consumeResume, vaultComicTarget, consumeVaultComic, musicResumeRows, readerReady, openVault, openVaultMusic, openLocalMusic, openLocalAudio, openVideoDownloads, openRead: reading || books ? openRead : undefined, openBooks: books ? openBooks : undefined, openStories: (reading || books) && storiesEnabled ? openStories : undefined, openManga: reading ? openManga : undefined, openVaultComic: reading ? openVaultComic : undefined }),
+    [openWelcome, openMusic, openVideo, openMovies, openServerSearch, openWatchPane, openSettings, openUpdates, openResume, resumeTarget, consumeResume, vaultComicTarget, consumeVaultComic, musicResumeRows, readerReady, openVault, openVaultMusic, openLocalMusic, openLocalAudio, openVideoDownloads, openRead, reading, books, openBooks, openManga, openVaultComic, storiesEnabled, openStories]
   );
   // Who's watching, asked across the saved servers.
   const [picking, setPicking] = React.useState(() => {
@@ -343,7 +345,7 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
     <DesktopAreaContext.Provider value={desktop ? areaActions : null}>
       <>
       <PageBackground router={webRouter} serverActive={!desktop || (area === 'video' && !!base && !picking)} />
-      {desktop && <><RichPresenceSession /><GlobalAppearance /><GlobalSettingsDialog open={globalSettings} onClose={() => setGlobalSettings(false)} hasReadSection={reading || books} /></>}
+      {desktop && <><RichPresenceSession /><GlobalAppearance /><GlobalSettingsDialog open={globalSettings} initialSection={settingsSection} onClose={() => setGlobalSettings(false)} hasReadSection={reading || books} /></>}
       {desktop && area === 'video' && (!base || picking) && <MediaNavigation area="video" className="tsugi-entry-media-nav" />}
       <AnimatePresence mode="wait">
         <motion.div

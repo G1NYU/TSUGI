@@ -23,6 +23,7 @@ import { MediaRow } from '@/components/media/media-row';
 import { Artwork, PosterCard } from '@/components/media/cards';
 import { TitleActionMenu,type CardContextAction } from '@/components/media/card-context-menu';
 import { TsugiRail } from './tsugi-rail';
+import { TsugiReleaseShortcut } from './tsugi-release-settings';
 import { rememberWatchArtwork } from '@/lib/hosts/shell/watch-artwork';
 import { listWatchCollections,setWatchCollection,loadPosterPattern,savePosterPattern,refractStatus,refractWatchlist,simklStatus,simklSetListStatus,simklTitleSupported,simklCompletionSupported,simklSendCompletion,simklTitleState,type SimklTitleState,type WatchCollections,type WatchCollection,type WatchCollectionItem } from '@/lib/hosts/shell/stremio';
 import { createPortal } from 'react-dom';
@@ -910,7 +911,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
           <span className="tsugi-watch-destination-check" aria-hidden="true">{hubChoice==='anime'&&<FiCheck/>}</span>
         </button>
       </div>
-      <div className="tsugi-watch-chooser-settings"><button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void selectPane('addons')}><MovieGlyph name="settings"/> <Trans>Watch settings</Trans></button></div>
+      <div className="tsugi-watch-chooser-settings"><TsugiReleaseShortcut className="tsugi-read-action" disabled={busy}/><button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void selectPane('addons')}><MovieGlyph name="settings"/> <Trans>Watch settings</Trans></button></div>
       <footer className="tsugi-watch-chooser-footer">
         <button type="button" className="tsugi-read-action tsugi-watch-chooser-back" disabled={busy} onClick={()=>void backToProfiles()}><FiArrowLeft aria-hidden/><Trans>Back</Trans></button>
         <button type="button" className="tsugi-read-action tsugi-series-primary tsugi-watch-chooser-continue" disabled={busy||hubChoice==='aio'&&!openServer} onClick={()=>confirmHub(hubChoice)}><Trans>Continue</Trans><FiArrowRight aria-hidden/></button>

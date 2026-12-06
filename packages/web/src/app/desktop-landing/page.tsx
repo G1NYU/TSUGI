@@ -9,6 +9,7 @@ import { storage } from '@/lib/storage';
 import { completeIntroduction, FirstBootAppearance, hasCompletedIntroduction } from './first-boot-appearance';
 import './worlds.css';
 import { HomeContinueWatching } from './home-continue-watching';
+import { TsugiReleaseShortcut } from '@/components/shell/tsugi-release-settings';
 
 type World = 'video' | 'music' | 'read' | 'vault';
 type Preferences = { name: string; favorites: World[]; stillArtwork: boolean };
@@ -79,7 +80,7 @@ export function DesktopLandingPage({ openVideo, openWatch, openMusic, openRead, 
           <div className="tsugi-world-toolbar">
             {openVault && <button type="button" onClick={personalize}><FiPlay aria-hidden/><Trans id="Introduction">Introduction</Trans></button>}
             {desktopArea?.openResume && <button type="button" onClick={() => setUpNextOpen(true)}><FiClock aria-hidden/><Trans>Up next</Trans></button>}
-            {desktopArea && <button type="button" onClick={desktopArea.openSettings}><FiSettings aria-hidden/><Trans id="App settings">App settings</Trans></button>}
+            <TsugiReleaseShortcut/>{desktopArea && <button type="button" onClick={desktopArea.openSettings}><FiSettings aria-hidden/><Trans id="App settings">App settings</Trans></button>}
           </div>
         </header>
         <div className="tsugi-world-hero-copy">

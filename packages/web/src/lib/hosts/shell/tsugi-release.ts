@@ -23,12 +23,26 @@ export function parseTsugiRelease(value:unknown):TsugiRelease{
 export function supportsTsugiReleaseCheck(){return appBridge()?.platform==='windows'&&appBridge()?.tsugiReleaseCheck===true;}
 let seq=0;
 let flight:Promise<TsugiRelease>|null=null;
+// Keep the latest validated result across hub and Settings navigation.
+let lastRelease:TsugiRelease|null=null;
+const releaseListeners=new Set<()=>void>();
+export const getTsugiReleaseSnapshot=()=>lastRelease;
+export function subscribeTsugiRelease(listener:()=>void){
+  releaseListeners.add(listener);
+  return ()=>{releaseListeners.delete(listener);};
+}
 export async function checkTsugiRelease():Promise<TsugiRelease>{
   if(!supportsTsugiReleaseCheck())throw Error('unsupported');
   if(flight)return flight;
   const request='tsugi-release-'+Date.now()+'-'+(++seq);
   flight=ask({type:'tsugi-release-check',request},'tsugi-release-result',{timeoutMs:75000,matches:message=>message.request===request})
-    .then(reply=>{if(reply.error||!reply.data)throw Error('release-unavailable');return parseTsugiRelease(reply.data);})
+    .then(reply=>{
+      if(reply.error||!reply.data)throw Error('release-unavailable');
+      const release=parseTsugiRelease(reply.data);
+      lastRelease=release;
+      releaseListeners.forEach(listener=>listener());
+      return release;
+    })
     .finally(()=>{flight=null;});
   return flight;
 }

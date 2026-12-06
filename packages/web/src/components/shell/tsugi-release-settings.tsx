@@ -2,20 +2,36 @@ import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
 import { TsugiIcon } from '@/components/tsugi-icons';
-import { checkTsugiRelease,supportsTsugiReleaseCheck,tsugiReleasePage,TSUGI_RELEASES,type TsugiRelease } from '@/lib/hosts/shell/tsugi-release';
+import { useDesktopArea } from '@/lib/desktop-area';
+import { checkTsugiRelease,supportsTsugiReleaseCheck,tsugiReleasePage,TSUGI_RELEASES,getTsugiReleaseSnapshot,subscribeTsugiRelease } from '@/lib/hosts/shell/tsugi-release';
+
+function useLatestRelease(){
+  return React.useSyncExternalStore(subscribeTsugiRelease,getTsugiReleaseSnapshot,getTsugiReleaseSnapshot);
+}
+
+export function TsugiReleaseShortcut({className='',disabled=false}:{className?:string;disabled?:boolean}){
+  const area=useDesktopArea();
+  const release=useLatestRelease();
+  if(!supportsTsugiReleaseCheck()||!area?.openUpdates)return null;
+  const available=release?.status==='newer-release';
+  const label=available?t`Update available: ${release.latestTag}`:t`Tsugi updates`;
+  return <button type="button" className={'tsugi-release-shortcut '+className} data-ui="tsugi-release-shortcut" data-update-available={available||undefined} aria-label={label} title={label} disabled={disabled} onClick={area.openUpdates}>
+    <TsugiIcon name="cicada" aria-hidden="true"/><span>{available?<Trans>Update available</Trans>:<Trans>Updates</Trans>}</span>
+  </button>;
+}
 
 export function TsugiReleaseSettings(){
   const [busy,setBusy]=React.useState(false);
-  const [release,setRelease]=React.useState<TsugiRelease|null>(null);
+  const release=useLatestRelease();
   const [error,setError]=React.useState(false);
   if(!supportsTsugiReleaseCheck())return null;
   async function check(){
-    setBusy(true);setError(false);setRelease(null);
-    try{setRelease(await checkTsugiRelease());}
+    setBusy(true);setError(false);
+    try{await checkTsugiRelease();}
     catch{setError(true);}
     finally{setBusy(false);}
   }
-  return <section className="tsugi-app-general" aria-label={t`Tsugi updates`}>
+  return <section className="tsugi-app-general" data-ui="tsugi-release-settings" aria-label={t`Tsugi updates`}>
     <h3 className="flex items-center gap-2"><TsugiIcon name="cicada" className="h-5 w-5 flex-none" data-ui="tsugi-cicada-update"/><Trans>Tsugi updates</Trans></h3>
     <p><Trans>Tsugi checks the official Windows x64 stable release once at startup. You can check again here. This reads release metadata only and never downloads or replaces program files.</Trans></p>
     <div className="flex flex-wrap gap-2"><button className="tsugi-read-action" type="button" disabled={busy} onClick={()=>void check()}><Trans>Check stable release</Trans></button><a className="tsugi-read-action" href={TSUGI_RELEASES} target="_blank" rel="noopener noreferrer"><Trans>Browse GitHub releases</Trans></a></div>

@@ -4,7 +4,7 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { TsugiBrand } from '@/components/tsugi-brand';
 import { TmdbIcon } from '@/components/brand-icons';
-import { FiArrowRight, FiBookOpen, FiCheck, FiExternalLink, FiImage, FiKey, FiPlay, FiTag, FiThumbsUp } from 'react-icons/fi';
+import { FiArrowRight, FiBookOpen, FiBookmark, FiCheck, FiGrid, FiExternalLink, FiImage, FiKey, FiPlay, FiTag, FiThumbsUp } from 'react-icons/fi';
 import { AddonError,connectTmdb,listAddonProfiles,loadWatchSetup,retryAddonImport,cancelAddonImport,listAddons,reviewAddon,mutateAddon,cancelAddonReview,type AddonReview,type AddonSource,type ImportProvider,type WatchSetupStatus,type ImportResult } from '@/lib/hosts/shell/stremio';
 import { StremioAccountImport,importFailureText,manifestFailureText,AddonLogo } from './stremio-account-import';
 import './watch-setup-gate.css';
@@ -150,9 +150,13 @@ export function WatchSetupGate({profileId,onReady,onBack,onReaderEntry}:{
           <option value="watch"><Trans>Movies &amp; TV</Trans></option><option value="read"><Trans>Manga &amp; Books</Trans></option>
         </select></label>}
       </div>
-      <h2 id={heading}>{readerEntry?<Trans>Manga &amp; Books</Trans>:tmdbConnected?<Trans>Choose your <em>streaming sources.</em></Trans>:<Trans>Connect your <em>TMDB</em> account.</Trans>}</h2>
+      <h2 id={heading}>{readerEntry?<Trans>Manga &amp; <em>Books</em></Trans>:tmdbConnected?<Trans>Choose your <em>streaming sources.</em></Trans>:<Trans>Connect your <em>TMDB</em> account.</Trans>}</h2>
       <p className="tsugi-required-summary">{readerEntry?<Trans>Read manga and books without a TMDB key or streaming account. Set up Movies &amp; TV later whenever you want.</Trans>:tmdbConnected?<Trans>Import a Stremio or Nuvio account or install your configured AIOStreams addon directly.</Trans>:<Trans>Unlock rich metadata, artwork and recommendations for your movies and series.</Trans>}</p>
-      {readerEntry?<button className="tsugi-read-action tsugi-series-primary tsugi-reader-entry" type="button" data-ui="reader-first-entry" onClick={onReaderEntry}><Trans>Enter Manga &amp; Books</Trans><FiArrowRight aria-hidden/></button>:<>
+      {readerEntry?<><ul className="tsugi-setup-benefits">
+          <li><span className="tsugi-setup-benefit-icon"><FiBookOpen aria-hidden/></span><div><strong><Trans>Manga and books</Trans></strong><p><Trans>Keep your reading library in one place.</Trans></p></div></li>
+          <li><span className="tsugi-setup-benefit-icon"><FiGrid aria-hidden/></span><div><strong><Trans>Choose your reading sources</Trans></strong><p><Trans>Add extensions and import local files when you are ready.</Trans></p></div></li>
+          <li><span className="tsugi-setup-benefit-icon"><FiBookmark aria-hidden/></span><div><strong><Trans>Optional tracking</Trans></strong><p><Trans>Connect MyAnimeList or AniList later.</Trans></p></div></li>
+        </ul><div className="tsugi-watch-key-form" data-illustrated={true}><small className="tsugi-setup-key-privacy"><Trans>No streaming account or TMDB key is required.</Trans></small><button className="tsugi-read-action tsugi-series-primary tsugi-reader-entry" type="button" data-ui="reader-first-entry" onClick={onReaderEntry}><Trans>Enter Manga &amp; Books</Trans><FiArrowRight aria-hidden/></button></div></>:<>
       {loading?<p role="status"><Trans>Checking your connections…</Trans></p>:state&&<>
         <ol className="tsugi-required-steps" aria-label={t`Setup progress`}>
           <li aria-current={!tmdbConnected?'step':undefined} data-complete={tmdbConnected||undefined}>{tmdbConnected?<FiCheck aria-hidden/>:<TmdbIcon className="tsugi-setup-provider-mark"/>}<span>01 · <Trans>TMDB</Trans></span></li>

@@ -5,6 +5,7 @@ import { TsugiBrand, TsugiMediaIcon } from '@/components/tsugi-brand';
 import { TsugiIcon } from '@/components/tsugi-icons';
 import { useDesktopArea } from '@/lib/desktop-area';
 import { mediaDestinations } from './media-navigation';
+import { TsugiReleaseShortcut } from './tsugi-release-settings';
 
 /** Shared desktop navigation. One scrollable body keeps the actual
  * destinations and bottom utilities reachable in short windows. */
@@ -58,7 +59,7 @@ export function TsugiRail({ area, disabled = false, children, utilities, footer,
         <nav className={'tsugi-rail-media ' + mediaClassName} aria-label={t({ id: 'Media sections', message: 'Media sections' })}>
           {mediaDestinations(actions).map(({ id, label, open }) => <button type="button" key={id} data-name={id} disabled={disabled} onClick={() => id === 'video' && onVideoOpen ? onVideoOpen() : open()} aria-current={area === id ? 'page' : undefined} title={label} aria-label={label}><TsugiMediaIcon area={id} /></button>)}
         </nav>
-        {(utilities || globalSettings || footer) && <div className="tsugi-rail-footer">{utilities}{globalSettings && <button type="button" className="tsugi-rail-global" disabled={disabled} onClick={actions.openSettings} title={settings} aria-label={settings}><TsugiIcon name="settings" /><span>{settings}</span></button>}{footer}</div>}
+        {(utilities || globalSettings || footer) && <div className="tsugi-rail-footer">{utilities}<TsugiReleaseShortcut disabled={disabled} className="tsugi-rail-global"/>{globalSettings && <button type="button" className="tsugi-rail-global" disabled={disabled} onClick={actions.openSettings} title={settings} aria-label={settings}><TsugiIcon name="settings" /><span>{settings}</span></button>}{footer}</div>}
       </div>
     </div>
   </aside>

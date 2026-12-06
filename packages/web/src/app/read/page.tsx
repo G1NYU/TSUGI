@@ -733,19 +733,19 @@ export function ReadPage({ visible, releaseChapter = false }: {
     if(!fresh.manga.inLibrary||Number(fresh.manga.id)!==id||
       (manga.sourceId!==undefined&&fresh.manga.sourceId!==manga.sourceId)||
       (manga.readerIdentity!==undefined&&fresh.manga.readerIdentity!==manga.readerIdentity))
-      throw Error(t`This saved title has changed. Refresh your library and try again.`);
+      throw Error(t({id:"This saved title has changed. Refresh your library and try again.",message:"This saved title has changed. Refresh your library and try again."}));
     return fresh;
   }
   function mangaMenu(manga:Manga,snapshot=catalogueEntry(manga)):CardContextAction[]{
     const open=async()=>{if(snapshot){try{await showManga(manga,true);}catch{openImportedManga(snapshot);}}else await showManga(manga,true);};
     const actions:CardContextAction[]=[
       {id:'resume',label:t({id:'Start or resume reading',message:'Start or resume reading'}),icon:'book',run:()=>void run(()=>resumeManga(manga))},
-      {id:'open',label:t`Open details`,icon:'expand',run:()=>void run(open)},
-      {id:'download',label:t`Manage chapter downloads`,icon:'download',run:()=>void run(async()=>{await open();setMenuFocus('chapters');})},
+      {id:'open',label:t({id:"Open details",message:"Open details"}),icon:'expand',run:()=>void run(open)},
+      {id:'download',label:t({id:"Manage chapter downloads",message:"Manage chapter downloads"}),icon:'download',run:()=>void run(async()=>{await open();setMenuFocus('chapters');})},
     ];
-    const progress=t`Reading progress`;
+    const progress=t({id:"Reading progress",message:"Reading progress"});
     for(const read of [true,false]){
-      actions.push({id:read?'mark-read':'mark-unread',label:read?t`Mark all chapters read`:t`Mark all chapters unread`,icon:read?'check':'history',group:progress,confirmLabel:read?t`Confirm mark all read`:t`Confirm mark all unread`,run:()=>void run(async()=>{
+      actions.push({id:read?'mark-read':'mark-unread',label:read?t({id:"Mark all chapters read",message:"Mark all chapters read"}):t({id:"Mark all chapters unread",message:"Mark all chapters unread"}),icon:read?'check':'history',group:progress,confirmLabel:read?t({id:"Confirm mark all read",message:"Confirm mark all read"}):t({id:"Confirm mark all unread",message:"Confirm mark all unread"}),run:()=>void run(async()=>{
         const fresh=await verifiedLibraryTitle(manga);
         const ids=fresh.chapters.filter(chapter=>chapter.isRead!==read).map(chapter=>chapter.id);
         if(!ids.length)return;
@@ -753,18 +753,18 @@ export function ReadPage({ visible, releaseChapter = false }: {
         const result=await readRequest<{chapters:Pick<Chapter,'id'|'isRead'>[]}>({kind:'chapter-flags',ids,read});
         const confirmed=new Map(result.chapters.map(chapter=>[chapter.id,chapter.isRead]));
         await loadLibrary();
-        if(ids.some(id=>confirmed.get(id)!==read))throw Error(t`Some chapter changes were not confirmed. Review the current progress.`);
+        if(ids.some(id=>confirmed.get(id)!==read))throw Error(t({id:"Some chapter changes were not confirmed. Review the current progress.",message:"Some chapter changes were not confirmed. Review the current progress."}));
       })});
     }
-    const group=t`Library`;
-    actions.push({id:'migrate',label:t`Change reading source`,icon:'migrate',group,run:()=>{switchTab('migrate');setMigrationTarget(manga);}});
-    if(customCoverKeys(snapshot,manga).length)actions.push({id:'cover',label:t`Change cover`,icon:'settings',group,run:()=>void run(async()=>{await open();setMenuFocus('cover');})});
-    if(snapshot)actions.push({id:'refresh-artwork',label:t`Refresh automatic cover`,icon:'refresh',group,run:()=>void run(()=>refreshCatalogueJacket(snapshot))});
+    const group=t({id:"Library",message:"Library"});
+    actions.push({id:'migrate',label:t({id:"Change reading source",message:"Change reading source"}),icon:'migrate',group,run:()=>{switchTab('migrate');setMigrationTarget(manga);}});
+    if(customCoverKeys(snapshot,manga).length)actions.push({id:'cover',label:t({id:"Change cover",message:"Change cover"}),icon:'settings',group,run:()=>void run(async()=>{await open();setMenuFocus('cover');})});
+    if(snapshot)actions.push({id:'refresh-artwork',label:t({id:"Refresh automatic cover",message:"Refresh automatic cover"}),icon:'refresh',group,run:()=>void run(()=>refreshCatalogueJacket(snapshot))});
     for(const category of categories)actions.push({id:'category-'+category.id,label:category.name,icon:'folder',group:t({id:'Categories',message:'Categories'}),selected:categoryContains(manga,category.id),run:()=>void run(async()=>{
       const fresh=await verifiedLibraryTitle(manga);
       await readRequest({kind:'assign-category',mangaId:Number(manga.id),categoryId:category.id,assigned:!categoryContains(fresh.manga,category.id)});await loadLibrary();
     })});
-    actions.push({id:'remove',label:t({id:'Remove from library',message:'Remove from library'}),icon:'trash',group:t`Remove`,destructive:true,confirmLabel:t({id:'Confirm removal',message:'Confirm removal'}),run:()=>void run(async()=>{
+    actions.push({id:'remove',label:t({id:'Remove from library',message:'Remove from library'}),icon:'trash',group:t({id:"Remove",message:"Remove"}),destructive:true,confirmLabel:t({id:'Confirm removal',message:'Confirm removal'}),run:()=>void run(async()=>{
       await verifiedLibraryTitle(manga);
       if(snapshot){await removeImportedManga(snapshot);return;}
       const saved=await readRequest<{manga:Manga}>({kind:'set-library',id:Number(manga.id),inLibrary:false});
@@ -775,10 +775,10 @@ export function ReadPage({ visible, releaseChapter = false }: {
   }
   function importedMenu(entry:ImportedLibraryTitle):CardContextAction[]{
     const actions:CardContextAction[]=[
-      {id:'open',label:t`Open details`,icon:'expand',run:()=>openImportedManga(entry)},
-      {id:'source',label:t`Choose reading source`,icon:'migrate',run:()=>{openImportedManga(entry);setMenuFocus('source');}},
-      {id:'cover',label:t`Change cover`,icon:'settings',group:t`Library`,run:()=>{openImportedManga(entry);setMenuFocus('cover');}},
-      {id:'refresh-artwork',label:t`Refresh automatic cover`,icon:'refresh',group:t`Library`,run:()=>void run(()=>refreshCatalogueJacket(entry))},
+      {id:'open',label:t({id:"Open details",message:"Open details"}),icon:'expand',run:()=>openImportedManga(entry)},
+      {id:'source',label:t({id:"Choose reading source",message:"Choose reading source"}),icon:'migrate',run:()=>{openImportedManga(entry);setMenuFocus('source');}},
+      {id:'cover',label:t({id:"Change cover",message:"Change cover"}),icon:'settings',group:t({id:"Library",message:"Library"}),run:()=>{openImportedManga(entry);setMenuFocus('cover');}},
+      {id:'refresh-artwork',label:t({id:"Refresh automatic cover",message:"Refresh automatic cover"}),icon:'refresh',group:t({id:"Library",message:"Library"}),run:()=>void run(()=>refreshCatalogueJacket(entry))},
     ];
     for(const category of categories)actions.push({id:'category-'+category.id,label:category.name,icon:'folder',group:t({id:'Categories',message:'Categories'}),selected:entry.categoryNames?.includes(category.name),run:()=>void run(async()=>{
       const fresh=catalogueLibraryTitles(loadMalCollection()).find(row=>row.key===entry.key);
@@ -786,7 +786,7 @@ export function ReadPage({ visible, releaseChapter = false }: {
       const names=fresh.categoryNames??[];
       saveImportedShelves(importedTitleKeys(fresh),names.includes(category.name)?names.filter(name=>name!==category.name):[...names,category.name]);
     })});
-    actions.push({id:'remove',label:t({id:'Remove from library',message:'Remove from library'}),icon:'trash',group:t`Remove`,destructive:true,confirmLabel:t({id:'Confirm removal',message:'Confirm removal'}),run:()=>void run(()=>removeImportedManga(entry))});
+    actions.push({id:'remove',label:t({id:'Remove from library',message:'Remove from library'}),icon:'trash',group:t({id:"Remove",message:"Remove"}),destructive:true,confirmLabel:t({id:'Confirm removal',message:'Confirm removal'}),run:()=>void run(()=>removeImportedManga(entry))});
     return actions;
   }
   const mangaRow = (manga: Manga, select?: (manga: Manga) => void, snapshot?:ImportedLibraryTitle) => <CardContextMenu key={manga.id} title={snapshot?.title??manga.title} actions={!select&&tab==='library'&&manga.inLibrary?mangaMenu(manga,snapshot):undefined} disabled={busy||transferBusy}><button className="tsugi-manga-card" data-imported-mal-id={snapshot?.mal?.malId} data-imported-anilist-id={snapshot?.anilist?.anilistId} data-imported-deferred-id={snapshot?.deferred?.id} disabled={busy} onClick={() => {

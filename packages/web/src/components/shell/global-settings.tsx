@@ -129,7 +129,7 @@ export function GlobalAppearanceSettings({illustrated=true}:{illustrated?:boolea
     {hasImported && <label className="flex items-center gap-3"><input type="checkbox" checked={useImported} onChange={(event) => { storage.set(IMPORT_COLORS_KEY, event.target.checked); announce(theme); }} /><Trans id="Use imported player layout colours throughout Tsugi">Use imported player layout colours throughout Tsugi</Trans></label>}
   </section>;
 }
-export function GlobalSettingsDialog({open,onClose,hasReadSection=false}:{open:boolean;onClose():void;hasReadSection?:boolean}) {
+export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialSection}:{open:boolean;onClose():void;hasReadSection?:boolean;initialSection?:'updates'}) {
   const [archive,setArchive]=React.useState<PortableArchive|null>(null);
   const [licensesOpen,setLicensesOpen]=React.useState(false);
   const [addonManager,setAddonManager]=React.useState(false);
@@ -177,7 +177,21 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false}:{open:b
     }
     else if (!open && node.open) {node.close();setLicensesOpen(false);setAddonManager(false);setSettingsQuery('');}
   }, [open]);
-  React.useEffect(()=>{if(open)settingsContent.current?.scrollTo({top:0});},[open,addonManager]);
+  React.useEffect(()=>{
+    if(!open)return;
+    const content=settingsContent.current;
+    if(initialSection==='updates'&&!addonManager){
+      const section=content?.querySelector<HTMLElement>('[data-ui="tsugi-release-settings"]');
+      const heading=section?.querySelector<HTMLElement>('h3');
+      if(section&&heading){
+        heading.tabIndex=-1;
+        heading.focus({preventScroll:true});
+        section.scrollIntoView({block:'start'});
+        return;
+      }
+    }
+    content?.scrollTo({top:0});
+  },[open,addonManager,initialSection]);
   return <dialog ref={dialog} className="tsugi-global-settings tsugi-settings-chrome tsugi-world-setup" data-addon-manager={addonManager||undefined} onCancel={(event) => { event.preventDefault(); onClose(); }} aria-labelledby="tsugi-app-settings-title">
     <IllustratedSettingsMasthead onClose={onClose}/>
     <IllustratedSettingsArtwork/>

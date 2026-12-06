@@ -111,9 +111,9 @@ export function StoriesHub({state, history, saved, pending, failed, historyFaile
       {id:'play',label:resumePosition(checkpoint)>0?t({id:'Resume',message:'Resume'}):t({id:'Play',message:'Play'}),run:()=>play(story)},
     ];
     if(checkpoint&&checkpoint.positionMs>0)result.push({id:'restart',label:t({id:'Restart story',message:'Restart story'}),run:()=>onPlay(story,0)});
-    result.push({id:'save',icon:isSaved?'trash':'heart',destructive:isSaved,group:t`Library`,label:isSaved?t({id:'Remove from library',message:'Remove from library'}):t({id:'Save to library',message:'Save to library'}),disabled:libraryFailed,run:()=>onSave(story,!isSaved)});
-    if(checkpoint)result.push({id:'remove-history',icon:'history',destructive:true,group:t`Library`,label:t({id:'Remove from story history',message:'Remove from history'}),confirmLabel:t({id:'Confirm remove story history',message:'Confirm removal from history'}),disabled:historyFailed,run:()=>onRemoveHistory(story.id)});
-    result.push({id:'youtube',icon:'expand',group:t`Source`,label:t({id:'Open on YouTube',message:'Open on YouTube'}),run:()=>window.open('https://www.youtube.com/watch?v='+story.id,'_blank','noopener')});
+    result.push({id:'save',icon:isSaved?'trash':'heart',destructive:isSaved,group:t({id:"Library",message:"Library"}),label:isSaved?t({id:'Remove from library',message:'Remove from library'}):t({id:'Save to library',message:'Save to library'}),disabled:libraryFailed,run:()=>onSave(story,!isSaved)});
+    if(checkpoint)result.push({id:'remove-history',icon:'history',destructive:true,group:t({id:"Library",message:"Library"}),label:t({id:'Remove from story history',message:'Remove from history'}),confirmLabel:t({id:'Confirm remove story history',message:'Confirm removal from history'}),disabled:historyFailed,run:()=>onRemoveHistory(story.id)});
+    result.push({id:'youtube',icon:'expand',group:t({id:"Source",message:"Source"}),label:t({id:'Open on YouTube',message:'Open on YouTube'}),run:()=>window.open('https://www.youtube.com/watch?v='+story.id,'_blank','noopener')});
     return result;
   }
   const base = view === 'library' ? saved : view === 'history' ? history : state.rows;

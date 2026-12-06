@@ -15,6 +15,7 @@ export type DesktopAreaActions = {
   openServerSearch?: (title:string) => void;
   openWatchPane?: (pane: WatchEntryPane, profileId?: number) => void;
   openSettings(): void;
+  openUpdates?: () => void;
   openRead?: () => void;
   openBooks?: () => void;
   openStories?: () => void;
