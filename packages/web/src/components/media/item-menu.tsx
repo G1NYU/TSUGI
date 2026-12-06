@@ -1,3 +1,6 @@
+import { canDiscordShare,openDiscordShare } from '@/components/media/discord-share';
+import { watchShare } from '@/lib/discord-share-model';
+import { FaDiscord } from 'react-icons/fa';
 import './card-context-menu.css';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -318,6 +321,7 @@ function ItemMenuContent({ item, onPage, onDetails }: MenuTarget) {
           <BiShuffle /> <Trans>Random episode</Trans>
         </ContextMenuItem>
       )}
+      {canDiscordShare()&&['Movie','Series','Episode'].includes(item.Type??'')&&<ContextMenuItem data-name="discord-share" onSelect={()=>openDiscordShare(watchShare({mediaType:item.Type==='Movie'?'movie':'series',id:'',name:itemTitle(item),imdbId:item.Type==='Episode'?undefined:item.ProviderIds?.Imdb}))}><FaDiscord aria-hidden/><Trans>Share to Discord</Trans></ContextMenuItem>}
       <DownloadEntry item={item} playable={playable && !channel} />
       {!onPage && !channel && (
         <ContextMenuItem

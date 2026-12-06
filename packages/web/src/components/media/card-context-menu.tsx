@@ -1,3 +1,4 @@
+import { FaDiscord } from 'react-icons/fa';
 import React from 'react';
 import { ContextMenu,ContextMenuTrigger,ContextMenuContent,ContextMenuItem,ContextMenuLabel,ContextMenuSeparator } from '@aiostreams/ui/context-menu';
 import { DropdownMenu,DropdownMenuItem,DropdownMenuLabel,DropdownMenuSeparator } from '@aiostreams/ui/dropdown-menu';
@@ -37,7 +38,7 @@ function actionIcon(action:CardContextAction):TsugiIconName{
   return 'file';
 }
 function ActionBody({action,confirm}:{action:CardContextAction;confirm:string|null}){
-  return <><TsugiIcon name={actionIcon(action)} aria-hidden="true" className="tsugi-card-menu-icon"/><span className="tsugi-card-menu-copy">{confirm===action.id?action.confirmLabel:action.label}</span>{action.selected&&<TsugiIcon name="check" aria-hidden="true" className="tsugi-card-menu-check"/>}</>;
+  return <>{action.id==='discord-share'?<FaDiscord aria-hidden="true" className="tsugi-card-menu-icon"/>:<TsugiIcon name={actionIcon(action)} aria-hidden="true" className="tsugi-card-menu-icon"/>}<span className="tsugi-card-menu-copy">{confirm===action.id?action.confirmLabel:action.label}</span>{action.selected&&<TsugiIcon name="check" aria-hidden="true" className="tsugi-card-menu-check"/>}</>;
 }
 const actionTone=(action:CardContextAction)=>action.destructive||!!action.confirmLabel&&/^(remove|delete|clear)/.test(action.id)?'danger':undefined;
 

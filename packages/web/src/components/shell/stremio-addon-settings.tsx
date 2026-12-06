@@ -1,3 +1,5 @@
+import { discordShareActions } from '@/components/media/discord-share';
+import { watchShare } from '@/lib/discord-share-model';
 import { ProviderMark, ProviderRating, providerMarkId } from '@/components/provider-mark';
 import React from 'react';
 import { WatchPosterSettings } from './watch-poster-settings';
@@ -383,6 +385,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     if(profileId===undefined||!profileReady)return actions;
     const id=profileId;
     const routes=[{mediaType:item.mediaType,videoId:item.id},...aliases];
+    actions.push(...discordShareActions(watchShare(item,aliases,pane==='anime'),id));
     const refractRoute=routes.find(route=>['movie','series'].includes(route.mediaType)&&(/^(?:imdb:)?tt[0-9]{1,12}$/.test(route.videoId)||(route.mediaType==='movie'?/^tmdb:movie:[1-9][0-9]{0,9}$/:/^(?:tmdb:tv|tvdb):[1-9][0-9]{0,9}$/).test(route.videoId)));
     if(activeTrackers?.refract&&refractRoute)for(const add of [true,false]){
       actions.push({id:add?'refract-add':'refract-remove',group:t`Refract`,label:add?t`Add to Refract watchlist`:t`Remove from Refract watchlist`,confirmLabel:add?undefined:t`Confirm Refract removal`,disabled:busy,run:()=>void run(async()=>{

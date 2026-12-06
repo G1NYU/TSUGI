@@ -1,3 +1,5 @@
+import { discordShareActions } from '@/components/media/discord-share';
+import { mangaShare } from '@/lib/discord-share-model';
 import { CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
 import { ProviderMark } from '@/components/provider-mark';
 import { BrushBack as FiArrowLeft, BrushBook as FiBookOpen, BrushRight as FiChevronRight, BrushCompass as FiCompass, BrushGrid as FiGrid, BrushSearch as FiSearch, BrushSettings as FiSettings, BrushHistory as FiClock, BrushRefresh as FiRefreshCw, BrushBookmark as FiBookmark, BrushFolder as FiFolder, BrushBell as FiBell, BrushPlus as FiPlus, BrushCheck as FiCheck, BrushMigrate as FiRepeat } from '@/components/tsugi-icons';
@@ -739,6 +741,7 @@ export function ReadPage({ visible, releaseChapter = false }: {
   function mangaMenu(manga:Manga,snapshot=catalogueEntry(manga)):CardContextAction[]{
     const open=async()=>{if(snapshot){try{await showManga(manga,true);}catch{openImportedManga(snapshot);}}else await showManga(manga,true);};
     const actions:CardContextAction[]=[
+      ...discordShareActions(mangaShare(snapshot?.title??manga.title,snapshot)),
       {id:'resume',label:t({id:'Start or resume reading',message:'Start or resume reading'}),icon:'book',run:()=>void run(()=>resumeManga(manga))},
       {id:'open',label:t({id:"Open details",message:"Open details"}),icon:'expand',run:()=>void run(open)},
       {id:'download',label:t({id:"Manage chapter downloads",message:"Manage chapter downloads"}),icon:'download',run:()=>void run(async()=>{await open();setMenuFocus('chapters');})},
@@ -775,6 +778,7 @@ export function ReadPage({ visible, releaseChapter = false }: {
   }
   function importedMenu(entry:ImportedLibraryTitle):CardContextAction[]{
     const actions:CardContextAction[]=[
+      ...discordShareActions(mangaShare(entry.title,entry)),
       {id:'open',label:t({id:"Open details",message:"Open details"}),icon:'expand',run:()=>openImportedManga(entry)},
       {id:'source',label:t({id:"Choose reading source",message:"Choose reading source"}),icon:'migrate',run:()=>{openImportedManga(entry);setMenuFocus('source');}},
       {id:'cover',label:t({id:"Change cover",message:"Change cover"}),icon:'settings',group:t({id:"Library",message:"Library"}),run:()=>{openImportedManga(entry);setMenuFocus('cover');}},
