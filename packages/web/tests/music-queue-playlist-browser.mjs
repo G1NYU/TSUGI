@@ -60,8 +60,17 @@ export async function verifyQueuePlaylistBrowser({ browser, origin, installDeskt
     await queue.locator('summary').click();
     await page.setViewportSize({ width: 900, height: 900 });
     await sections.getByRole('button', { name: 'Library', exact: true }).click();
-    await music.locator('.tsugi-library-card').filter({ hasText: 'Three queue occurrences' }).waitFor();
-    await music.locator('.tsugi-library-card').filter({ hasText: 'Two providers' }).click();
+    await music.locator('.tsugi-library-card').filter({ hasText: 'Three queue occurrences' }).click();
+    const library = music.locator('[data-ui="tsugi-library"]');
+    const removeOccurrence = library.getByRole('button', { name: 'Remove track from playlist', exact: true });
+    assert.equal(await removeOccurrence.count(), 3);
+    await library.getByRole('combobox', { name: 'Sort tracks', exact: true }).selectOption('title');
+    await removeOccurrence.nth(1).click();
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('tsugi-independent-playlists-v1'))
+      .find(list => list.name === 'Three queue occurrences').tracks.length === 2);
+    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue), before,
+      'removing one saved occurrence does not remove another duplicate or change the live queue');
+    await music.getByRole('button', { name: 'Open saved collection: Two providers', exact: true }).click();
     await music.getByRole('button', { name: 'Play all', exact: true }).click();
     await page.waitForFunction(() => window.__readerFixture.nativeMessages.filter(message =>
       message.type === 'music-audio-load' && message.url.includes('youtube.com')).length === 2);

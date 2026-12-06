@@ -44,6 +44,8 @@ import { verifyReaderResumeBrowser } from './reader-resume-browser.mjs';
 import { verifyQueuePlaylistBrowser } from './music-queue-playlist-browser.mjs';
 import { verifyMusicLibraryHistoryBrowser } from './music-library-history-browser.mjs';
 import { verifyMusicSavedOwnerBrowser } from './music-saved-owner-browser.mjs';
+import { verifyMusicSearchHistoryBrowser } from './music-search-history-browser.mjs';
+import { verifyMusicFollowingBrowser } from './music-followed-artists-browser.mjs';
 import { verifyStoriesBrowser } from './stories-browser.mjs';
 import { pathToFileURL } from 'node:url';
 import { mkdir, readFile } from 'node:fs/promises';
@@ -516,6 +518,8 @@ try {
     ['verifyQueuePlaylistBrowser', () => verifyQueuePlaylistBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicLibraryHistoryBrowser', () => verifyMusicLibraryHistoryBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicSavedOwnerBrowser', () => verifyMusicSavedOwnerBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyMusicSearchHistoryBrowser', () => verifyMusicSearchHistoryBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyMusicFollowingBrowser', () => verifyMusicFollowingBrowser({ browser, origin, installDesktopFixture })],
     ['verifyStoriesBrowser', () => verifyStoriesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyAppSeparatorsBrowser', () => verifyAppSeparatorsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMoviesLayoutBrowser', () => verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],

@@ -14,6 +14,12 @@ navigation bindings, and verifies that the unmounted view and keyboard focus
 return without starting playback. Embedded artist/album history behavior also
 remains covered by the existing navigation regression.
 
-Still open for MN1: distinct submitted Search query history and rework of
-nested collection state across outer route unmounts. Run the cumulative browser
-and actual Windows acceptance checks before considering MN1 complete.
+A submitted Search query and provider filter also enter the same visit history.
+Back/Forward shows the previous query and its actual results without re-querying
+the provider or changing audio. Incomplete searches' captured results remain
+visible with an explicit instruction to rerun them; late replies from abandoned
+queries cannot overwrite restored results. Chromium verifies two distinct
+synthetic result sets and unchanged native playback/request counts.
+
+Still open for MN1: nested collection state across outer route unmounts and the
+cumulative browser and actual Windows acceptance checks.

@@ -34,6 +34,8 @@ type CollectionSaving = {
   onToggleTrack(source: MusicConnection, track: EclipseTrack): boolean;
   onSaveCollection(source: MusicConnection, item: EclipseCatalogItem, title: string, tracks: EclipseTrack[]): boolean;
   onQueue(source:MusicConnection,tracks:EclipseTrack[],mode:QueueMode):void;
+  isArtistFollowed?(sourceId: string, artistId: string): boolean;
+  onArtistFollow?(sourceId: string, artistId: string, title: string, next: boolean): void;
 };
 
 type Shelf = DiscoveryShelf;
@@ -157,6 +159,9 @@ export function MusicCollection({
   const canLoadRelease=(section:MusicDiscographySection|undefined)=>!!section&&!!discographyProvider.openDiscography&&current.type==='artist';
   const knownReleaseKind=detail?.releaseKind??current.releaseKind;
   const catalogueTitle = detail?.title || current.title;
+  const canFollowArtist = !metadata && current.type === 'artist' && source.id === YOUTUBE_MUSIC_ID &&
+    !loading && !!detail && !!saving.onArtistFollow;
+  const artistFollowed = canFollowArtist && !!saving.isArtistFollowed?.(source.id, current.id);
   const catalogueArtist = detail?.artist || current.artist;
   const canLookUpAlbum = visible && !loading && current.type === 'album' && !!catalogueArtist &&
     (artistCredits?.length ?? 0) <= 1 && appBridge()?.musicBrainzAlbum &&
@@ -475,6 +480,11 @@ export function MusicCollection({
             </div>}
           </div>
         </header>
+        {canFollowArtist && <button type="button" className="tsugi-read-action mt-4" aria-pressed={artistFollowed}
+          onClick={() => saving.onArtistFollow?.(source.id, current.id, catalogueTitle, !artistFollowed)}>
+          <BrushHeart aria-hidden fill={artistFollowed ? 'currentColor' : 'none'} />
+          {artistFollowed ? <Trans>Unfollow artist</Trans> : <Trans>Follow artist</Trans>}
+        </button>}
         {(more || detail?.songsPreview) && <p className="tsugi-library-muted"><Trans>Playback, queue and save use tracks loaded so far.</Trans></p>}
         {matchProgress && <div className="flex flex-wrap items-center gap-3"><p role="status" className="tsugi-library-muted"><Trans>Matching tracks</Trans> · {matchProgress.done} / {matchProgress.total}</p><button type="button" className="tsugi-read-action" onClick={cancelMetadataMatching}><Trans>Cancel matching</Trans></button></div>}
         {saveNotice && <p role="status" className="text-sm text-[--tsugi-muted]">{saveNotice}</p>}

@@ -5,8 +5,9 @@ package integrity and installed Windows acceptance evidence separate. None of
 these development slices publishes a release or closes a whole milestone.
 
 - **MN1**: Library selection, text/source filters, sort and focus survive tab
-  unmounting in Chromium. Search query history and nested collection restoration
-  across an outer route remain open.
+  unmounting in Chromium. Submitted Search queries and their results restore
+  without new requests; nested collection restoration across an outer route
+  remains open.
 - **MN2**: A saved track with an explicit provider ID cannot silently fall back
   to a matching local file or another provider. A missing owner preserves active
   playback and tells the listener to reconnect; metadata-only imports keep their
@@ -21,9 +22,15 @@ these development slices publishes a release or closes a whole milestone.
   groups are not editions. Focused Chromium and isolated native checks passed.
   Outstanding: Windows/live MusicBrainz behavior, artist and recording lookup,
   and eligible Cover Art Archive fallbacks without replacing real provider covers.
+- **MN7**: On a verified native YouTube Music artist page, Follow/Unfollow works
+  locally. The Library's Following section keeps provider IDs distinct, survives
+  reload and opens the exact artist without starting audio. No account writes,
+  background requests or track/artwork snapshots. Further library organization
+  and additional supported provider identities remain open.
 - **MN8**: Ordered named queue snapshots and mixed-provider playback passed focused
-  browser tests. Retain duplicate occurrences and priority, and exercise the
-  imported shuffle + Play next + catalogue Back flow before closing this milestone.
+  browser tests. Removing one of several identical playlist rows now preserves
+  sibling occurrences and the live queue; exercise the imported shuffle + Play
+  next + catalogue Back flow before closing this milestone.
 - **RN4**: A real browser proves exact translated chapter and saved page resume.
   A failed next-chapter open releases both native fixture sessions and returns
   keyboard focus to the original row.
@@ -34,3 +41,5 @@ these development slices publishes a release or closes a whole milestone.
   continuous-reading and real installed Reader states remain open.
 
 Read the main ROADMAP.md table for the full MN1–MN11 and RN1–RN6 scope.
+
+See the [Windows preflight](tsugi-navigation-windows-preflight.md) for the exact-source staging gate.

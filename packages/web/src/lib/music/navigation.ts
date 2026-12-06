@@ -1,4 +1,5 @@
-import type { EclipseCatalogItem } from './eclipse';
+import type { EclipseCatalogItem, EclipseSearchResults, EclipseTrack } from './eclipse';
+import type { YouTubeSearchFilter } from './youtube-music';
 
 export type MusicTab = 'discover' | 'listen' | 'ink' | 'search' | 'library';
 export type MusicRoute = {
@@ -8,6 +9,8 @@ export type MusicRoute = {
   metadata: boolean;
   /** Explicit owner for links opened from a different playing/queued source. */
   collectionSourceId?: string;
+  /** Identity of the submitted search, not its editable draft. */
+  searchKey?: string;
 };
 export type MusicLibraryVisit = {
   filter: string;
@@ -16,12 +19,24 @@ export type MusicLibraryVisit = {
   group: string | null;
 };
 
+export type MusicSearchVisit = {
+  query: string;
+  searchedQuery: string;
+  filter: YouTubeSearchFilter;
+  tracks: EclipseTrack[];
+  collections: EclipseCatalogItem[];
+  topResult: EclipseSearchResults['topResult'];
+  error: string;
+  searching: boolean;
+};
+
 export type MusicVisit = {
   route: MusicRoute;
   scroll: number;
   opener?: HTMLElement | null;
   openerKey?: string;
   library?: MusicLibraryVisit;
+  search?: MusicSearchVisit;
 };
 export type MusicNavigation = { visits: MusicVisit[]; cursor: number };
 const MAX_VISITS = 32;
@@ -31,7 +46,7 @@ export function initialMusicNavigation(route: MusicRoute = {tab:'discover',libra
 }
 
 function sameRoute(a: MusicRoute, b: MusicRoute): boolean {
-  return a.tab === b.tab && a.libraryView === b.libraryView && a.metadata === b.metadata && a.collectionSourceId === b.collectionSourceId &&
+  return a.tab === b.tab && a.libraryView === b.libraryView && a.metadata === b.metadata && a.collectionSourceId === b.collectionSourceId && a.searchKey === b.searchKey &&
     a.collection?.id === b.collection?.id && a.collection?.type === b.collection?.type;
 }
 

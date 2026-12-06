@@ -1,0 +1,46 @@
+# Windows acceptance preflight: Music and Reader navigation
+
+This is verification, not publication. The Windows job for
+[a6f8925](https://github.com/G1NYU/TSUGI/commit/a6f8925b828566447b501884e31b1915cc74a1b6)
+[passed](https://github.com/G1NYU/TSUGI/actions/runs/47692681861) shell compilation,
+floating-player bridge tests, scoped discography pagination and MusicBrainz client
+tests. It did not stage a matching runnable candidate. Browser tests use a
+synthetic native fixture and are not Windows/WebView2 acceptance.
+
+The old portable evaluation pins base `ba5cc360cc138f5cebe25ec3ec555242dca03589`.
+At a6f8925 exactly 343 paths differ and 11 fall outside its current allowlist;
+this includes the changed main IPC/shell sources, `bridge.js`, `core/src/lib.rs`,
+`musicbrainz.rs`, `youtube_pages.rs`, the validation workflow and four new
+documents. Existing exact pins still match, but they do not prove compatibility
+with these other changes. Do not waive the guard or reuse that archive as the
+matching test candidate.
+
+Use the documented [bundled Windows source staging](windows-development.md#local-watch-acceptance-before-packaging)
+in a clean Windows x64 environment, with the exact source SHA and pinned provider
+tools. For Reader, compile the pinned launcher with JDK 21 from the same
+source tree and include the reviewed runtime-fetch setup used by the unified
+Windows workflow. Validate the pinned runtime in a separate clean temp directory.
+Do not place user data, account secrets, or the optional downloaded Reader
+runtime inside a distributable package. For a test artifact, use an independently
+rebuilt/verified Windows evaluation rather than the incompatible pinned archive;
+retain the existing checklist, integrity and publication boundaries.
+
+For the native session, record the source SHA, WebView2 version, app and Reader
+runtime versions once. Use a disposable portable data root and authorized test
+sources. Batch these acceptance cases:
+
+1. Float a playing Music track, open its artist, return, then open its album.
+   Verify the exact original catalogue source, keyboard focus, compact layout,
+   correct detached-window behavior, and no playback restart. Repeat with a
+   source lacking verified artist or album links.
+2. Open the album’s **Collection details & sources**, try a known exact
+   MusicBrainz album and an ambiguous result, and cancel a slow lookup with Back.
+   The result identifies a group only. Retain the original art and playback
+   source; no stale results should show on the next page.
+3. In Reader, resume an alternate scanlation at its reported saved page, switch
+   chapters without marking unread pages read, and repeat with a failed save or
+   unavailable next chapter. Check scroll/single/spread, RTL/LTR, keyboard
+   repeat suppression, and focus returning to the exact chapter row. Repeat in
+   an eligible local comic and a permitted remote source; preserve Music audio.
+
+Do not mark MN5, MN6, MN11 or RN6 accepted based only on native CI.

@@ -6,7 +6,7 @@ import React from 'react';
 import { useReadingAudioDemand, useReadingAudioSource } from '@/components/reading-cat';
 import { toast } from 'sonner';
 import { QueueTrackMenu, QueueTrackContext, catalogueNavigationActions } from './queue-track-menu';
-import { initialMusicNavigation, pushMusicRoute, stepMusicRoute, type MusicTab, type MusicVisit, type MusicLibraryVisit, type MusicNavigation } from '@/lib/music/navigation';
+import { initialMusicNavigation, pushMusicRoute, stepMusicRoute, type MusicTab, type MusicVisit, type MusicLibraryVisit, type MusicSearchVisit, type MusicNavigation } from '@/lib/music/navigation';
 import { useMediaPresence } from '@/lib/rich-presence';
 import './offcut-type.css';
 import './oto.css';
@@ -50,6 +50,7 @@ import { ImportedPlaylistMatches, pendingImportedQueue, importedCandidateOrder, 
   commitImportedSelection, importedLookahead, resolvedImportedEntry } from '@/lib/music/imported-playlist';
 import { MusicLibrary } from './library';
 import { useRememberedMusicFolder } from './use-remembered-folder';
+import { readFollowedArtists, writeArtistFollowing, type FollowedArtist } from '@/lib/music/followed-artists';
 import { listVaultAudio, getVaultAudioFile, removeVaultAudio, VAULT_AUDIO_CHANGED, type VaultAudioEntry } from '@/lib/music/vault-audio';
 import {
   createBrowserAudioGraph, readAudioProfile, saveAudioProfile,
@@ -128,6 +129,12 @@ export function MusicPage({
   const [searchError, setSearchError] = React.useState('');
   const [tracks, setTracks] = React.useState<EclipseTrack[]>([]);
   const [collections, setCollections] = React.useState<EclipseCatalogItem[]>([]);
+  const currentSearch = React.useRef<MusicSearchVisit>({ query, searchedQuery, filter: searchFilter, tracks, collections,
+    topResult, error: searchError, searching });
+  currentSearch.current = { query, searchedQuery, filter: searchFilter, tracks, collections,
+    topResult, error: searchError, searching };
+  const lastSearchKey = React.useRef<string | undefined>(undefined);
+  const catalogueSearch = React.useRef<AbortController | null>(null);
   const musicRoot = React.useRef<HTMLElement>(null);
   const [navigation, setNavigation] = React.useState(initialMusicNavigation);
   const navigationRef = React.useRef(navigation);
@@ -144,13 +151,16 @@ export function MusicPage({
     }
     return document.scrollingElement;
   }, []);
-  const captureVisit = React.useCallback((): MusicVisit => {
+  const captureVisit = React.useCallback((submitting = false): MusicVisit => {
     const current = navigationRef.current.visits[navigationRef.current.cursor];
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const workspace = musicRoot.current?.querySelector('.tsugi-music-workspace');
     const opener = !current.route.collection && focused && workspace?.contains(focused) ? focused : null;
+    const live = currentSearch.current;
+    const search = current.route.tab === 'search' && !current.route.collection
+      ? { ...live, query: submitting && live.searchedQuery ? live.searchedQuery : live.query } : undefined;
     return { ...current, scroll: current.route.collection ? 0 : rootScrollPort()?.scrollTop ?? 0,
-      opener, openerKey: opener?.dataset.musicNavKey,
+      opener, openerKey: opener?.dataset.musicNavKey, search,
       library: current.route.tab === 'library' && !current.route.collection ? libraryHistoryCapture.current : undefined };
 
   }, [rootScrollPort]);
@@ -164,8 +174,16 @@ export function MusicPage({
   const setTab = React.useCallback((next:MusicTab, view?:string) => {
     discoveryPlaybackIntent.current = null;
     const state = navigationRef.current, current = state.visits[state.cursor].route;
-    commitNavigation(pushMusicRoute(state,captureVisit(),{tab:next,libraryView:view ?? current.libraryView,collection:null,metadata:false}));
+    commitNavigation(pushMusicRoute(state, captureVisit(), { tab: next, libraryView: view ?? current.libraryView, collection: null,
+      metadata: false, searchKey: next === 'search' ? lastSearchKey.current : undefined }));
   }, [captureVisit,commitNavigation]);
+  const submitSearchVisit = React.useCallback((sourceId: string, query: string, filter: YouTubeSearchFilter) => {
+    const state = navigationRef.current, route = state.visits[state.cursor].route;
+    const searchKey = JSON.stringify([sourceId, query, filter]);
+    lastSearchKey.current = searchKey;
+    commitNavigation(pushMusicRoute(state, captureVisit(true), { tab: 'search', libraryView: route.libraryView,
+      collection: null, metadata: false, searchKey }));
+  }, [captureVisit, commitNavigation]);
   const setLibraryView = React.useCallback((view:string) => setTab('library',view),[setTab]);
   const openCollection = React.useCallback((item:EclipseCatalogItem, metadata = false, collectionSourceId?:string) => {
     const state = navigationRef.current, current = state.visits[state.cursor].route;
@@ -177,7 +195,8 @@ export function MusicPage({
   }, [captureVisit,commitNavigation]);
   const resetMusicNavigation = React.useCallback(() => {
     const state = navigationRef.current, current = state.visits[state.cursor].route;
-    commitNavigation(initialMusicNavigation({...current,collection:null,metadata:false,collectionSourceId:undefined}));
+    lastSearchKey.current = undefined;
+    commitNavigation(initialMusicNavigation({ ...current, collection: null, metadata: false, collectionSourceId: undefined, searchKey: undefined }));
   }, [commitNavigation]);
   const closeCollection = React.useCallback(() => {
     const state = navigationRef.current;
@@ -189,6 +208,22 @@ export function MusicPage({
     if (!visible || !visit) return;
     restoreVisit.current = null;
     if (visit.route.collection) return;
+    if (visit.route.tab === 'search' && visit.search) {
+      // Only abort an obsolete catalogue query, never playlist matching or
+      // any in-flight playback or queue operation.
+      catalogueSearch.current?.abort();
+      catalogueSearch.current = null;
+      lastSearchKey.current = visit.route.searchKey;
+      const snapshot = visit.search;
+      setQuery(snapshot.query);
+      setSearchedQuery(snapshot.searchedQuery);
+      setSearchFilter(snapshot.filter);
+      setTracks(snapshot.tracks);
+      setCollections(snapshot.collections);
+      setTopResult(snapshot.topResult);
+      setSearching(false);
+      setSearchError(snapshot.searching ? t`Search was interrupted. Submit the query again to finish.` : snapshot.error);
+    }
     const restore = () => {
       const port = rootScrollPort();
       if (port) port.scrollTop = visit.scroll;
@@ -201,13 +236,14 @@ export function MusicPage({
       const target = Array.from(matches ?? []).find(node => node.dataset.musicNavKey === visit.openerKey && node.getClientRects().length);
       target?.focus({ preventScroll: true });
     };
-    if (visit.route.tab !== 'library') { restore(); return; }
+    if (visit.route.tab !== 'library' && visit.route.tab !== 'search') { restore(); return; }
     // A Library tab may have remounted and applied its own filter in this
     // commit. Restore against the resulting rows, not their transient shell.
     const frame = requestAnimationFrame(restore);
     return () => cancelAnimationFrame(frame);
   },[navigation,visible,rootScrollPort]);
   const [playlists, setPlaylists] = React.useState(readMusicLibrary);
+  const [followedArtists, setFollowedArtists] = React.useState(readFollowedArtists);
   React.useEffect(()=>{
     const refresh=()=>setPlaylists(readMusicLibrary());
     window.addEventListener('tsugi-music-library-restored',refresh);
@@ -850,8 +886,12 @@ export function MusicPage({
   async function search(event: React.SyntheticEvent, refresh = false, filter = searchFilter) {
     event.preventDefault();
     if (!activeSource || !query.trim()) return;
-    setSearchedQuery(query.trim());
+    const term = query.trim();
+    const effectiveFilter = activeSource.kind === 'youtube-music' ? filter : 'all';
+    submitSearchVisit(activeSource.id, term, effectiveFilter);
+    setSearchedQuery(term);
     const { controller, request } = beginSearch();
+    catalogueSearch.current = controller;
     setSearching(true);
     setConnecting(false);
     setResolving(false);
@@ -860,9 +900,9 @@ export function MusicPage({
     setCollections([]);
     setTopResult(undefined);
     try {
-      const result = await providerFor(activeSource).search(query.trim(), controller.signal, partial => {
+      const result = await providerFor(activeSource).search(term, controller.signal, partial => {
         if (request === generation.current && !controller.signal.aborted) setTracks(partial.tracks);
-      }, refresh, activeSource.kind === 'youtube-music' ? filter : 'all');
+      }, refresh, effectiveFilter);
       if (request === generation.current && !controller.signal.aborted) {
         setTracks(result.tracks);
         setCollections([...result.albums, ...result.artists, ...result.playlists]);
@@ -872,7 +912,10 @@ export function MusicPage({
       if (request === generation.current && !controller.signal.aborted) setSearchError((error as Error).message);
     } finally {
       if (searchAbort.current === controller) searchAbort.current = null;
-      if (request === generation.current) setSearching(false);
+      if (catalogueSearch.current === controller) {
+        catalogueSearch.current = null;
+        if (request === generation.current) setSearching(false);
+      }
     }
   }
 
@@ -1358,8 +1401,15 @@ export function MusicPage({
     setQueue(items=>consumeQueuePriority(items,at));
     void play(track,at,source,true,resumeAt,fade);
   }
+  function changeArtistFollowing(artist: FollowedArtist, following: boolean) {
+    const next = writeArtistFollowing(artist, following);
+    if (!next) { toast.error(t`Could not update followed artists. Check storage and Library limits.`); return; }
+    setFollowedArtists(next);
+  }
   const collectionSaving = {
     isTrackSaved, isCollectionSaved,
+    isArtistFollowed: (sourceId: string, artistId: string) => followedArtists.some(artist => artist.sourceId === sourceId && artist.artistId === artistId),
+    onArtistFollow: (sourceId: string, artistId: string, title: string, next: boolean) => changeArtistFollowing({ sourceId, artistId, title }, next),
     onToggleTrack: (source: MusicConnection, track: EclipseTrack) => toggleTrackInLibrary(source.id, track),
     onSaveCollection: saveCollectionInLibrary,
     onQueue: (source:MusicConnection,tracks:EclipseTrack[],mode:QueueMode)=>queueMusic(source.id,tracks,mode),
@@ -1897,6 +1947,8 @@ export function MusicPage({
             <MusicLibrary playlists={playlists} onChange={persistLibrary} recent={recent} localRequest={localLibraryRequest}
               view={libraryView} onViewChange={setLibraryView} historyState={selectedCollection ? undefined : libraryHistoryState} historyCapture={libraryHistoryCapture} catalogueActions={savedCatalogueActions} catalogueOpener={catalogueOpener}
               sources={connections.map(source=>({id:source.id,name:source.manifest.name}))}
+              followedArtists={followedArtists}
+              onUnfollowArtist={artist => changeArtistFollowing(artist, false)}
               onManageSources={()=>setSettingsOpen(true)} onDiscover={()=>setTab('discover')} onSearch={()=>setTab('search')}
               onPlaySavedCollection={tracks => {
                 if (!tracks.length || !playbackAllowedRef.current) return;
@@ -1954,7 +2006,7 @@ export function MusicPage({
         {tab === 'search' && activeAddon && (
           <section aria-labelledby="music-workspace-heading" className="tsugi-music-search mb-10 space-y-4" data-empty={!query.trim() ? 'true' : undefined}>
             <form onSubmit={event => void search(event)} className="oto-catalog-search flex flex-col gap-3 sm:flex-row">
-              <input ref={railSearchInput} aria-label={t`Search music`} value={query} onChange={(e) => setQuery(e.target.value)}
+              <input ref={railSearchInput} data-music-nav-key="search-field" aria-label={t`Search music`} value={query} onChange={(e) => setQuery(e.target.value)}
                 placeholder={t`Artist, album or track`}
                 className="min-w-0 flex-1 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm placeholder:text-[--muted] focus-visible:outline focus-visible:outline-2" />
               <button type="submit" disabled={searching || !query.trim()}
