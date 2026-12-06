@@ -2038,6 +2038,15 @@ try {
   await detail.getByRole('button',{name:'Back to music',exact:true}).click();
   await detail.waitFor({state:'detached'});
   assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length),beforeQueueLoads,'catalogue navigation does not restart playback');
+  const rootLocation = music.getByRole('navigation',{name:'Music location',exact:true});
+  await rootLocation.getByRole('button',{name:'Next music view',exact:true}).click();
+  await detail.getByRole('heading',{name:'Navigation fixture artist',exact:true}).waitFor();
+  await detail.getByRole('button',{name:'Back to music',exact:true}).click();
+  await detail.waitFor({state:'detached'});
+  await music.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Library',exact:true}).click();
+  await rootLocation.getByRole('button',{name:'Previous music view',exact:true}).click();
+  await searchTrack.waitFor();
+  assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length),beforeQueueLoads,'workspace history preserves active playback');
   console.log('PASS: artist and album navigation preserve source ownership, collection history and active audio.');
   await searchTrack.getByRole('button',{name:'Queue actions',exact:true}).click();
   await page.getByRole('menuitem',{name:'Add to queue',exact:true}).click();

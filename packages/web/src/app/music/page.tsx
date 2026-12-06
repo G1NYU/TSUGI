@@ -6,6 +6,7 @@ import React from 'react';
 import { useReadingAudioDemand, useReadingAudioSource } from '@/components/reading-cat';
 import { toast } from 'sonner';
 import { QueueTrackMenu, QueueTrackContext, catalogueNavigationActions } from './queue-track-menu';
+import { initialMusicNavigation, pushMusicRoute, stepMusicRoute, type MusicTab, type MusicVisit, type MusicNavigation } from '@/lib/music/navigation';
 import { useMediaPresence } from '@/lib/rich-presence';
 import './offcut-type.css';
 import './oto.css';
@@ -60,7 +61,7 @@ import {
   savedTrack, type SavedMusicTrack,
 } from '@/lib/music/library';
 import { TsugiRail } from '@/components/shell/tsugi-rail';
-import { BrushCompass, BrushSearch, BrushMusicLibrary, BrushDownload, BrushHistory, BrushFolder, BrushHeart, BrushRight, BrushRefresh, BrushGrid, BrushMinus, BrushExpand } from '@/components/tsugi-icons';
+import { BrushCompass, BrushSearch, BrushMusicLibrary, BrushDownload, BrushHistory, BrushFolder, BrushHeart, BrushLeft, BrushRight, BrushRefresh, BrushGrid, BrushMinus, BrushExpand } from '@/components/tsugi-icons';
 import { useDesktopArea } from '@/lib/desktop-area';
 import { MusicCollection, MusicDiscover, MusicRecommendations, type PlayCollection } from './browse';
 import { useMusicSuggestions } from './use-music-suggestions';
@@ -127,30 +128,64 @@ export function MusicPage({
   const [searchError, setSearchError] = React.useState('');
   const [tracks, setTracks] = React.useState<EclipseTrack[]>([]);
   const [collections, setCollections] = React.useState<EclipseCatalogItem[]>([]);
-  const [selectedCollection, setSelectedCollection] = React.useState<EclipseCatalogItem | null>(null);
-  const [collectionMetadata, setCollectionMetadata] = React.useState(false);
+  const musicRoot = React.useRef<HTMLElement>(null);
+  const [navigation, setNavigation] = React.useState(initialMusicNavigation);
+  const navigationRef = React.useRef(navigation);
+  const restoreVisit = React.useRef<MusicVisit | null>(null);
+  const {tab,libraryView,collection:selectedCollection,metadata:collectionMetadata} = navigation.visits[navigation.cursor].route;
   const discoveryPlaybackIntent = React.useRef<number | null>(null);
-  const [tab, setTabState] = React.useState<'discover' | 'listen' | 'ink' | 'search' | 'library'>('discover');
-  const collectionOpener = React.useRef<HTMLElement | null>(null);
-  const setTab = React.useCallback((next: 'discover' | 'listen' | 'ink' | 'search' | 'library') => {
-    discoveryPlaybackIntent.current = null;
-    setCollectionMetadata(false);
-    setSelectedCollection(null);
-    setTabState(next);
+
+  const rootScrollPort = React.useCallback((): Element | null => {
+    for(let node = musicRoot.current; node; node = node.parentElement) {
+      if (/^(auto|scroll)$/.test(getComputedStyle(node).overflowY)) return node;
+    }
+    return document.scrollingElement;
   }, []);
-  const openCollection = React.useCallback((item: EclipseCatalogItem, metadata = false) => {
+  const captureVisit = React.useCallback((): MusicVisit => {
+    const current = navigationRef.current.visits[navigationRef.current.cursor];
+    const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const workspace = musicRoot.current?.querySelector('.tsugi-music-workspace');
+    return {...current,scroll:current.route.collection ? 0 : rootScrollPort()?.scrollTop ?? 0,
+      opener:!current.route.collection && workspace?.contains(focused) ? focused : null};
+  }, [rootScrollPort]);
+  const commitNavigation = React.useCallback((next:MusicNavigation) => {
+    if (next === navigationRef.current) return;
     discoveryPlaybackIntent.current = null;
-    setCollectionMetadata(metadata);
-    collectionOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setSelectedCollection(item);
+    navigationRef.current = next;
+    restoreVisit.current = next.visits[next.cursor];
+    setNavigation(next);
   }, []);
+  const setTab = React.useCallback((next:MusicTab, view?:string) => {
+    const state = navigationRef.current, current = state.visits[state.cursor].route;
+    commitNavigation(pushMusicRoute(state,captureVisit(),{tab:next,libraryView:view ?? current.libraryView,collection:null,metadata:false}));
+  }, [captureVisit,commitNavigation]);
+  const setLibraryView = React.useCallback((view:string) => setTab('library',view),[setTab]);
+  const openCollection = React.useCallback((item:EclipseCatalogItem, metadata = false) => {
+    const state = navigationRef.current, current = state.visits[state.cursor].route;
+    commitNavigation(pushMusicRoute(state,captureVisit(),{...current,collection:item,metadata}));
+  }, [captureVisit,commitNavigation]);
+  const navigateHistory = React.useCallback((delta:-1|1) => {
+    const state = navigationRef.current;
+    commitNavigation(stepMusicRoute(state,captureVisit(),delta));
+  }, [captureVisit,commitNavigation]);
+  const resetMusicNavigation = React.useCallback(() => {
+    const state = navigationRef.current, current = state.visits[state.cursor].route;
+    commitNavigation(initialMusicNavigation({...current,collection:null,metadata:false}));
+  }, [commitNavigation]);
   const closeCollection = React.useCallback(() => {
-    const opener = collectionOpener.current;
-    setCollectionMetadata(false);
-    setSelectedCollection(null);
-    requestAnimationFrame(() => { if (opener?.isConnected && opener.getClientRects().length) opener.focus({ preventScroll: true }); });
-  }, []);
-  const [libraryView, setLibraryView] = React.useState('overview');
+    const state = navigationRef.current;
+    if(state.cursor > 0) navigateHistory(-1);
+    else resetMusicNavigation();
+  },[navigateHistory,resetMusicNavigation]);
+  React.useLayoutEffect(() => {
+    const visit = restoreVisit.current;
+    if (!visible || !visit) return;
+    restoreVisit.current = null;
+    if (visit.route.collection) return;
+    const port = rootScrollPort();
+    if (port) port.scrollTop = visit.scroll;
+    if (visit.opener?.isConnected && visit.opener.getClientRects().length) visit.opener.focus({preventScroll:true});
+  },[navigation,visible,rootScrollPort]);
   const [playlists, setPlaylists] = React.useState(readMusicLibrary);
   React.useEffect(()=>{
     const refresh=()=>setPlaylists(readMusicLibrary());
@@ -194,7 +229,7 @@ export function MusicPage({
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [sourcePane, setSourcePane] = React.useState<'connected' | 'store'>('connected');
   const [storeRevision, setStoreRevision] = React.useState(0);
-  React.useEffect(() => { if (libraryRequest) { setLibraryView('local'); setTab('library'); setSettingsOpen(false);setLocalLibraryRequest(v=>v+1); } }, [libraryRequest]);
+  React.useEffect(() => { if (libraryRequest) { setTab('library','local'); setSettingsOpen(false);setLocalLibraryRequest(v=>v+1); } }, [libraryRequest]);
 
   const [history, setRecent] = React.useState<RecentMusicPlay[]>(readRecentPlays);
   const settingsCloseRef = React.useRef<HTMLButtonElement>(null);
@@ -261,12 +296,12 @@ export function MusicPage({
     JSON.stringify([browserPlayback?.request, browserPlayback?.mode]));
   const [nativeMeterAvailable, setNativeMeterAvailable] = React.useState(false);
   const nativeMeter = React.useRef<{ level: number; at: number } | null>(null);
-  const musicRoot = React.useRef<HTMLElement>(null);
   React.useLayoutEffect(() => {
     const root = musicRoot.current;
     if (root) return observeMiniPlayerInset(root);
   }, []);
   const collectionBack = React.useRef<(() => void) | null>(null);
+  const collectionForward = React.useRef<(() => void) | null>(null);
   const artworkAppearance = useMusicArtworkAccent(musicRoot, visible && playbackAllowed, playing?.artworkURL, expanded);
   const [shuffle, setShuffle] = React.useState(restoredQueue.shuffle);
   const [repeat, setRepeat] = React.useState<RepeatMode>(restoredQueue.repeat);
@@ -759,6 +794,7 @@ export function MusicPage({
         ? previous.map((source) => source.id === id ? { id, url, manifest: addon, kind: 'eclipse' as const } : source)
         : [...previous, { id, url, manifest: addon, kind: 'eclipse' as const }]);
       setSelectedId(id);
+      resetMusicNavigation();
       setManifestInput('');
       setSearchError('');
       setQuery('');
@@ -1422,7 +1458,7 @@ export function MusicPage({
     if (playing?.id === target.trackId && playingSourceId === target.sourceId && !playError) return;
     if(target.sourceId===LOCAL_SOURCE){
       const local=localTracks.find(track=>track.id===target.trackId);
-      if(local){setLibraryView('local');setTab('library');void playLocalTrack(local,0);return;}
+      if(local){setTab('library','local');void playLocalTrack(local,0);return;}
     }
     const source = connections.find(item => item.id === target.sourceId);
     const entry = recent.find(item => item.sourceId === target.sourceId && item.track.id === target.trackId);
@@ -1519,7 +1555,7 @@ export function MusicPage({
     setTopResult(undefined);
     setTracks([]);
     setCollections([]);
-    setSelectedCollection(null);
+    resetMusicNavigation();
     setQuery('');
     setSearchError('');
     setSearching(false);
@@ -1547,7 +1583,7 @@ export function MusicPage({
       setTopResult(undefined);
       setTracks([]);
       setCollections([]);
-      setSelectedCollection(null);
+      resetMusicNavigation();
       setQuery('');
     }
     if (playingSourceId === id) {
@@ -1689,6 +1725,12 @@ export function MusicPage({
   // selecting a different track restores the controls for the next visit.
   React.useEffect(()=>{setReadingPlayerMode('full');},[visible,playing?.id,playingSourceId]);
 
+  const rootCanBack = navigation.cursor > 0;
+  const rootCanForward = navigation.cursor + 1 < navigation.visits.length;
+  const musicBack = () => { if (selectedCollection) { if(collectionBack.current) collectionBack.current(); else closeCollection(); } else navigateHistory(-1); };
+  const musicForward = () => { if (selectedCollection && collectionForward.current) collectionForward.current(); else navigateHistory(1); };
+  const navigationAvailable = () => visible && !expanded && !settingsOpen && !document.querySelector('[role=menu][data-state=open],dialog[open]');
+  const savedCatalogueActions = (track:SavedMusicTrack) => activeSource?.id === YOUTUBE_MUSIC_ID && track.sourceId === YOUTUBE_MUSIC_ID ? catalogueNavigationActions(track,openCollection) : [];
   const musicNavigation = (
     <nav className="tsugi-rail-local tsugi-music-navigation"
           aria-label={t`Music sections`}>
@@ -1699,26 +1741,26 @@ export function MusicPage({
           <button type="button" aria-current={tab === 'listen' ? 'page' : undefined} title={t`Listen`} onClick={() => setTab('listen')}><BiDisc /><Trans>Listen</Trans></button>
           <button type="button" aria-current={tab === 'ink' ? 'page' : undefined} title={t`INK`} onClick={() => setTab('ink')}><BrushGrid aria-hidden /><Trans>INK</Trans></button>
           <button type="button" aria-current={tab === 'library' && libraryView === 'overview' ? 'page' : undefined}
-            title={t`Library`} onClick={() => { setLibraryView('overview'); setTab('library'); }}><BrushMusicLibrary /><Trans>Library</Trans></button>
+            title={t`Library`} onClick={() => { setTab('library','overview'); }}><BrushMusicLibrary /><Trans>Library</Trans></button>
           <div className="oto-rail-collection-links" hidden={!!selectedCollection}>
-            <button type="button" aria-current={tab === 'library' && libraryView === 'songs' ? 'page' : undefined} onClick={() => { setLibraryView('songs'); setTab('library'); }}><Trans>Songs</Trans></button>
-            <button type="button" aria-current={tab === 'library' && libraryView === 'albums' ? 'page' : undefined} onClick={() => { setLibraryView('albums'); setTab('library'); }}><Trans>Albums</Trans></button>
+            <button type="button" aria-current={tab === 'library' && libraryView === 'songs' ? 'page' : undefined} onClick={() => { setTab('library','songs'); }}><Trans>Songs</Trans></button>
+            <button type="button" aria-current={tab === 'library' && libraryView === 'albums' ? 'page' : undefined} onClick={() => { setTab('library','albums'); }}><Trans>Albums</Trans></button>
           </div>
-          <button type="button" title={t`Artists`} aria-current={selectedCollection?.type === 'artist' || (tab === 'library' && libraryView === 'artists') ? 'page' : undefined} onClick={() => { setSelectedCollection(null); setLibraryView('artists'); setTab('library'); }}><BrushMusicLibrary /><Trans>Artists</Trans></button>
+          <button type="button" title={t`Artists`} aria-current={selectedCollection?.type === 'artist' || (tab === 'library' && libraryView === 'artists') ? 'page' : undefined} onClick={() => { setTab('library','artists'); }}><BrushMusicLibrary /><Trans>Artists</Trans></button>
            <button type="button" aria-current={tab === 'library' && libraryView === 'recent' ? 'page' : undefined}
-            title={t`Recently played`} onClick={() => { setLibraryView('recent'); setTab('library'); }}><BrushHistory /><Trans>Recently played</Trans></button>
+            title={t`Recently played`} onClick={() => { setTab('library','recent'); }}><BrushHistory /><Trans>Recently played</Trans></button>
           <button type="button" aria-current={tab === 'library' && libraryView === 'local' ? 'page' : undefined}
-            title={t`Local music`} onClick={() => { setLibraryView('local'); setTab('library'); }}><BrushFolder /><Trans>Local music</Trans></button>
+            title={t`Local music`} onClick={() => { setTab('library','local'); }}><BrushFolder /><Trans>Local music</Trans></button>
           <span className="tsugi-rail-label"><Trans>Playlists & albums</Trans></span>
           <button type="button" aria-current={tab === 'library' && libraryView === SAVED_PLAYLIST_ID ? 'page' : undefined}
-            title={t`Saved tracks`} onClick={() => { setLibraryView(SAVED_PLAYLIST_ID); setTab('library'); }}><BrushHeart /><Trans>Saved tracks</Trans></button>
+            title={t`Saved tracks`} onClick={() => { setTab('library',SAVED_PLAYLIST_ID); }}><BrushHeart /><Trans>Saved tracks</Trans></button>
           {playlists.some(list => list.id !== SAVED_PLAYLIST_ID) && <div className="oto-rail-collections">
             {playlists.filter(list => list.id !== SAVED_PLAYLIST_ID).map(list => {
               const name = list.name;
               const artwork = list.tracks.find(track => track.artworkURL)?.artworkURL;
               return <button key={list.id} type="button"
               aria-label={t`Open saved collection: ${name}`} title={list.name} aria-current={tab === 'library' && libraryView === list.id ? 'page' : undefined}
-              onClick={() => { setLibraryView(list.id); setTab('library'); }}>
+              onClick={() => { setTab('library',list.id); }}>
               {artwork ? <MusicArtwork source={artwork} target={160} loading="lazy" className="oto-rail-cover" /> : <span className="oto-rail-cover oto-row-placeholder"><BiDisc aria-hidden /></span>}
               <span className="oto-rail-collection-copy"><strong>{list.name}</strong><small>{list.collection?.type === 'album' ? <Trans>Album</Trans> : list.collection?.type === 'artist' ? <Trans>Artist</Trans> : <Trans>Playlist</Trans>}</small></span>
             </button>; })}
@@ -1739,7 +1781,16 @@ export function MusicPage({
       </div>
     </div>}
     <main ref={musicRoot} data-page="music" data-music-view={tab} data-music-artwork-accent={!expanded && !!artworkAppearance.accent || undefined} style={{ display: visible ? 'block' : 'none', ...artworkAccentVariables(expanded ? null : artworkAppearance.accent) }}
-      className="tsugi-music-root tsugi-oto min-h-screen px-6 pb-36 pt-14 sm:px-[3vw]">
+      className="tsugi-music-root tsugi-oto min-h-screen px-6 pb-36 pt-14 sm:px-[3vw]"
+      onKeyDown={event => {
+        if (!navigationAvailable() || event.defaultPrevented || event.nativeEvent.isComposing || event.repeat ||
+          !event.altKey || event.ctrlKey || event.shiftKey || event.metaKey ||
+          (event.target instanceof Element && event.target.closest('input,textarea,select,[contenteditable="true"]'))) return;
+        if (event.key === 'ArrowLeft' && (rootCanBack || selectedCollection)) {event.preventDefault();musicBack();}
+        if (event.key === 'ArrowRight' && (rootCanForward || selectedCollection)) {event.preventDefault();musicForward();}
+      }}
+      onMouseDown={event=>{if(navigationAvailable()&&(event.button===3||event.button===4))event.preventDefault();}}
+      onMouseUp={event=>{if(!navigationAvailable())return;if(event.button===3){event.preventDefault();musicBack();}else if(event.button===4){event.preventDefault();musicForward();}}}>
       <TsugiRail area="music" utilities={<nav className="tsugi-rail-local" aria-label={t`Music tools`}><button ref={settingsTriggerRef} type="button" className="tsugi-music-source-trigger" title={t`Music sources`} onClick={() => setSettingsOpen(true)}><BiPlug aria-hidden /><Trans>Music sources</Trans></button></nav>}>{musicNavigation}</TsugiRail>
       {visible && playbackAllowed && !expanded && playing?.artworkURL && <div data-ui="music-workspace-backdrop" aria-hidden="true" className="oto-workspace-backdrop">
         <PlayingArtwork source={playing.artworkURL} target={544} projection readable={artworkAppearance.readable} className="oto-workspace-art" />
@@ -1747,6 +1798,8 @@ export function MusicPage({
       <div className="tsugi-music-workspace w-full" hidden={!!activeSource && !!selectedCollection}>
         <header className="oto-topbar">
           <nav aria-label={t`Music location`} className="oto-breadcrumb">
+            <button type="button" className="tsugi-icon-action" aria-label={t`Previous music view`} title={t`Previous music view`} disabled={!rootCanBack} onClick={musicBack}><BrushLeft aria-hidden/></button>
+            <button type="button" className="tsugi-icon-action" aria-label={t`Next music view`} title={t`Next music view`} disabled={!rootCanForward} onClick={musicForward}><BrushRight aria-hidden/></button>
             <button type="button" onClick={() => setTab('discover')}><Trans>Your space</Trans></button>
             <BrushRight aria-hidden />
             <span>{tab === 'discover' ? t`Discover` : tab === 'listen' ? t`Listen` : tab === 'ink' ? t`INK` : tab === 'search' ? t`Search` : t`Library`}</span>
@@ -1792,7 +1845,7 @@ export function MusicPage({
             {libraryError && <p role="alert" className="mb-6 text-sm text-amber-200">{libraryError}</p>}
             {importMatchProgress&&<div className="tsugi-collection-actions"><span role="status"><Trans>Finding a playable track: {importMatchDone} / {importMatchTotal}</Trans></span><button type="button" className="tsugi-read-action" onClick={cancelSearch}><Trans>Cancel</Trans></button></div>}
             <MusicLibrary playlists={playlists} onChange={persistLibrary} recent={recent} localRequest={localLibraryRequest}
-              view={libraryView} onViewChange={setLibraryView}
+              view={libraryView} onViewChange={setLibraryView} catalogueActions={savedCatalogueActions}
               sources={connections.map(source=>({id:source.id,name:source.manifest.name}))}
               onManageSources={()=>setSettingsOpen(true)} onDiscover={()=>setTab('discover')} onSearch={()=>setTab('search')}
               onPlaySavedCollection={(entries)=>{
@@ -2000,9 +2053,9 @@ export function MusicPage({
             const playback = playbackRequest.current, request = generation.current;
             return () => playbackAllowedRef.current && playback === playbackRequest.current && request === generation.current;
           }}
-          visible={visible && !expanded && !settingsOpen} backRef={collectionBack} onClose={closeCollection} onPlay={playCollection} saving={collectionSaving} />
+          visible={visible && !expanded && !settingsOpen} backRef={collectionBack} forwardRef={collectionForward} rootCanForward={rootCanForward} onRootForward={()=>navigateHistory(1)} onClose={closeCollection} onPlay={playCollection} saving={collectionSaving} />
       )}
-      <MusicPlayer onBack={activeSource && selectedCollection ? () => collectionBack.current?.() : tab !== 'discover' ? () => setTab('discover') : undefined} dockAvailable={!settingsOpen} artworkAccent={artworkAppearance.accent} artworkAccentEnabled={artworkAppearance.enabled} onArtworkAccentEnabled={artworkAppearance.changeEnabled} visualizerPrefs={artworkAppearance.visualizerPrefs} visualizerColors={artworkAppearance.visualizerColors} onVisualizerPrefs={artworkAppearance.changeVisualizerPrefs} p={{
+      <MusicPlayer onBack={selectedCollection || rootCanBack ? musicBack : tab !== 'discover' ? () => setTab('discover') : undefined} dockAvailable={!settingsOpen} artworkAccent={artworkAppearance.accent} artworkAccentEnabled={artworkAppearance.enabled} onArtworkAccentEnabled={artworkAppearance.changeEnabled} visualizerPrefs={artworkAppearance.visualizerPrefs} visualizerColors={artworkAppearance.visualizerColors} onVisualizerPrefs={artworkAppearance.changeVisualizerPrefs} p={{
         visible: visible && playbackAllowed,
         playbackAllowed, playbackEpoch: playbackRequest.current,
         track: playing,

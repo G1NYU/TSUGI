@@ -21,10 +21,11 @@ import {
 
 export function MusicLibrary({
   playlists, onChange, onPlay, playing, localTracks, onImportLocal, onPlayLocal,
-  folder, folderTracks, onRemoveVaultAudio, onChooseFolder, onRescanFolder, onForgetFolder, recent, onPlayRecent, activeTrackId, activeSourceId, navigation, onPlayLocalCollection, localRequest=0, sources=[], onManageSources, onDiscover, onSearch, onPlaySavedCollection, view, onViewChange, onQueueTrack, onQueueSavedCollection,
+  folder, folderTracks, onRemoveVaultAudio, onChooseFolder, onRescanFolder, onForgetFolder, recent, onPlayRecent, activeTrackId, activeSourceId, navigation, onPlayLocalCollection, localRequest=0, sources=[], onManageSources, onDiscover, onSearch, onPlaySavedCollection, view, onViewChange, onQueueTrack, onQueueSavedCollection, catalogueActions,
 }: {
   view?: string;
   onViewChange?(view: string): void;
+  catalogueActions?(track:SavedMusicTrack):CardContextAction[];
   navigation?: React.ReactNode;
   sources?: {id:string;name:string}[];
   onManageSources?:()=>void;
@@ -199,6 +200,7 @@ export function MusicLibrary({
   function shareTrack(track:SavedMusicTrack){return musicShare(track,track.sourceId,isLocalTrack(track),spotifyTrackUrl(track)?.split('/').at(-1));}
   function trackActions(track:SavedMusicTrack,play:()=>void,removable=false):CardContextAction[]{
     const actions:CardContextAction[]=[{id:'play',label:t`Play`,icon:'play',run:play},...discordShareActions(shareTrack(track))];
+    actions.push(...(catalogueActions?.(track) ?? []));
     if(onQueueTrack)actions.push({id:'next',label:t`Play next`,icon:'next',run:()=>onQueueTrack(track,'next')},{id:'queue',label:t`Add to queue`,icon:'list',run:()=>onQueueTrack(track,'append')});
     if(!isLocalTrack(track)&&(track.sourceId||isTransferredTrack(track)))for(const list of playlists.filter(row=>!row.collection)){
       const exists=list.tracks.some(item=>item.id===track.id&&item.artist===track.artist&&item.sourceId===track.sourceId);
@@ -234,7 +236,7 @@ export function MusicLibrary({
         <FiPlay aria-hidden className="tsugi-collection-play-icon" />
       </button></CardContextMenu>
       {spotify&&<a href={spotify} target="_blank" rel="noopener noreferrer" className="tsugi-icon-action oto-library-spotify" title={t`Open original track on Spotify`} aria-label={t`Open original track on Spotify`}><ProviderMark provider="spotify"/></a>}
-      {onQueueTrack&&<QueueTrackMenu share={shareTrack(track)} className="oto-library-queue" disabled={disabled} onQueue={mode=>onQueueTrack(track,mode)}/>}
+      {onQueueTrack&&<QueueTrackMenu navigation={catalogueActions?.(track)} share={shareTrack(track)} className="oto-library-queue" disabled={disabled} onQueue={mode=>onQueueTrack(track,mode)}/>}
       {!removable&&localView&&track.id.startsWith('vault-audio:')&&onRemoveVaultAudio&&<button type="button" className="tsugi-icon-action oto-library-remove" aria-label={t`Remove saved audio copy`} title={t`Remove saved audio copy`} disabled={activeTrackId===track.id||busy} onClick={()=>{setRemoveError(false);setRemoveAudio(track);}}><FiTrash2 aria-hidden/></button>}
       {removable && <button type="button" className="tsugi-icon-action oto-library-remove" onClick={() => removeTrack(track)} aria-label={t`Remove track from playlist`}><FiTrash2 aria-hidden /></button>}
     </li>;

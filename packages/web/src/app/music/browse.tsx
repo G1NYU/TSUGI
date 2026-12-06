@@ -48,7 +48,7 @@ function Cover({ src, size = 'full' }: { src?: string; size?: 'full' | 'small' }
 
 /** Each collection is loaded through the addon that supplied its item id. */
 export function MusicCollection({
-  source, selected, onClose, onPlay, saving, playing, playingSourceId, visible, backRef, metadata = false, onFindMetadataTrack, captureMetadataAction,
+  source, selected, onClose, onPlay, saving, playing, playingSourceId, visible, backRef, forwardRef, rootCanForward = false, onRootForward, metadata = false, onFindMetadataTrack, captureMetadataAction,
 }: {
   source: MusicConnection;
   selected: EclipseCatalogItem;
@@ -60,6 +60,9 @@ export function MusicCollection({
   visible: boolean;
   onClose(): void;
   backRef?: React.MutableRefObject<(() => void) | null>;
+  forwardRef?: React.MutableRefObject<(() => void) | null>;
+  rootCanForward?: boolean;
+  onRootForward?(): void;
   onPlay: PlayCollection;
   saving: CollectionSaving;
 }) {
@@ -191,6 +194,7 @@ export function MusicCollection({
   }
   const goBack = () => { if (nested) stepHistory(-1); else onClose(); };
   const canForward = history.cursor + 1 < history.visits.length;
+  const goForward = () => { if(canForward) stepHistory(1); else if(rootCanForward) onRootForward?.(); };
   const navigation = (track:EclipseTrack) => metadata || source.kind === 'youtube-music'
     ? catalogueNavigationActions(track, openNested) : [];
   React.useLayoutEffect(() => {
@@ -208,6 +212,11 @@ export function MusicCollection({
     backRef.current = goBack;
     return () => { if (backRef.current === goBack) backRef.current = null; };
   }, [backRef, visible, goBack]);
+  React.useLayoutEffect(() => {
+    if (!forwardRef || !visible) return;
+    forwardRef.current = goForward;
+    return () => { if (forwardRef.current === goForward) forwardRef.current = null; };
+  }, [forwardRef,visible,goForward]);
   const sourceTrack = (track: EclipseTrack) => metadata ? matchedTracks.get(track.id) : track;
   const isPlaying = (track: EclipseTrack) => {
     const matched = sourceTrack(track);
@@ -301,7 +310,7 @@ export function MusicCollection({
         if (event.key === 'Escape') {event.preventDefault();event.stopPropagation();goBack();return;}
         if (!editing && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.repeat) {
           if (event.key === 'ArrowLeft') {event.preventDefault();event.stopPropagation();goBack();}
-          if (event.key === 'ArrowRight' && canForward) {event.preventDefault();event.stopPropagation();stepHistory(1);}
+          if (event.key === 'ArrowRight' && (canForward || rootCanForward)) {event.preventDefault();event.stopPropagation();goForward();}
         }
       }}
       className="tsugi-music-detail fixed inset-0 z-20 overflow-y-auto">
@@ -312,7 +321,7 @@ export function MusicCollection({
             className="tsugi-music-detail-back">
             <Trans>Music</Trans>
           </button>
-          {history.visits.length > 1 && <button type="button" className="tsugi-icon-action" aria-label={t`Forward`} title={t`Forward`} disabled={!canForward} onClick={()=>stepHistory(1)}><FiChevronRight aria-hidden/></button>}
+          {(history.visits.length > 1 || rootCanForward) && <button type="button" className="tsugi-icon-action" aria-label={t`Forward`} title={t`Forward`} disabled={!canForward && !rootCanForward} onClick={goForward}><FiChevronRight aria-hidden/></button>}
           <FiChevronRight aria-hidden />
           <span>{current.type === 'artist' ? <Trans>Artist</Trans> : current.type === 'album' ? <Trans>Album</Trans> : <Trans>Playlist</Trans>}</span>
           {(metadata || source.kind === 'youtube-music') && <button type="button" className="tsugi-read-action" disabled={loading||!!matchProgress}

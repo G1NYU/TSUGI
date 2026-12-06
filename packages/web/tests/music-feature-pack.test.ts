@@ -1,3 +1,4 @@
+import { initialMusicNavigation, pushMusicRoute, stepMusicRoute } from '../src/lib/music/navigation';
 import { paintTransportSpectrum } from '../src/lib/music/pixel-patterns';
 import { INK_RADIO_SOURCE, INK_STATIONS, inkRecordedTracks, inkStation, inkStationTrack } from '../src/lib/music/ink';
 import { galleryQueueWindow } from '../src/lib/music/gallery';
@@ -689,5 +690,29 @@ describe('Community audio badge themes',()=>{
     expect(fetcher).toHaveBeenCalledTimes(1);
     vi.stubGlobal('fetch',vi.fn(async()=>new Response('x'.repeat(MAX_AUDIO_BADGE_PACK_BYTES+1))));
     await expect(fetchAudioBadgePack(url,new AbortController().signal)).rejects.toThrow();
+  });
+});
+
+
+describe('Music workspace navigation history', () => {
+  it('restores root routes and scroll, retains forward visits, and discards a replaced branch', () => {
+    let nav=initialMusicNavigation();
+    const discover=nav.visits[nav.cursor];
+    const search={...discover.route,tab:'search' as const};
+    nav=pushMusicRoute(nav,{...discover,scroll:240},search);
+    const album={...search,collection:{id:'MPREfixture',type:'album' as const,title:'Album'}};
+    nav=pushMusicRoute(nav,{...nav.visits[nav.cursor],scroll:86},album);
+    nav=stepMusicRoute(nav,nav.visits[nav.cursor],-1);
+    expect(nav.visits[nav.cursor]).toMatchObject({route:search,scroll:86});
+    nav=stepMusicRoute(nav,nav.visits[nav.cursor],1);
+    expect(nav.visits[nav.cursor].route).toEqual(album);
+    nav=stepMusicRoute(nav,nav.visits[nav.cursor],-1);
+    nav=pushMusicRoute(nav,nav.visits[nav.cursor],{...search,tab:'library',libraryView:'recent'});
+    expect(nav.visits.map(v=>v.route.tab)).toEqual(['discover','search','library']);
+    expect(stepMusicRoute(nav,nav.visits[nav.cursor],1)).toBe(nav);
+    expect(pushMusicRoute(nav,nav.visits[nav.cursor],nav.visits[nav.cursor].route)).toBe(nav);
+    for(let i=0;i<50;i++) nav=pushMusicRoute(nav,nav.visits[nav.cursor],{...search,tab:'library',libraryView:String(i)});
+    expect(nav.visits).toHaveLength(32);
+    expect(nav.cursor).toBe(31);
   });
 });
