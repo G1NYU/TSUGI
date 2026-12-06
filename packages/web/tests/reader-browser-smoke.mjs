@@ -20,6 +20,7 @@ import { verifyMihonImportBrowser } from './mihon-import-browser.mjs';
 import { verifyMalMangaBrowser } from './mal-manga-browser.mjs';
 import { verifyMihonReconstructionBrowser } from './mihon-reconstruction-browser.mjs';
 import { verifyDiscordPresenceBrowser } from './discord-presence-browser.mjs';
+import { verifyDiscordWebhooksBrowser } from './discord-webhooks-browser.mjs';
 import { verifyYouTubeSessionBrowser } from './youtube-session-browser.mjs';
 import { verifySoundCloudBrowser } from './soundcloud-browser.mjs';
 import { verifyDownloadCleanupBrowser, verifyReaderReleaseBrowser } from './download-cleanup-browser.mjs';
@@ -454,6 +455,7 @@ try {
     ['verifyMalMangaBrowser', () => verifyMalMangaBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMihonReconstructionBrowser', () => verifyMihonReconstructionBrowser({ browser, origin, installDesktopFixture })],
     ['verifyDiscordPresenceBrowser', () => verifyDiscordPresenceBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyDiscordWebhooksBrowser', () => verifyDiscordWebhooksBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyDownloadCleanupBrowser', () => verifyDownloadCleanupBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderCacheCleanupBrowser', () => verifyReaderCacheCleanupBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderReleaseBrowser', () => verifyReaderReleaseBrowser({ browser, origin, installDesktopFixture })],
