@@ -873,7 +873,9 @@ describe('scoped MusicBrainz recording credits', () => {
     expect(musicBrainzRecordingCredits(recording, { id, credits: [production, production, composer] })).toEqual([production, composer]);
     expect(musicBrainzRecordingCredits(recording, { id: artistId, credits: [production] })).toBeUndefined();
     expect(musicBrainzRecordingCredits(recording, { id, credits: [{ ...composer, work: undefined }] })).toBeUndefined();
-    expect(musicBrainzRecordingCredits(recording, { id, credits: [{ ...production, role: 'featured' }] })).toBeUndefined();
+    expect(musicBrainzRecordingCredits(recording, { id, credits: [{ ...production, role: 'unknown' }] })).toBeUndefined();
+    expect(musicBrainzRecordingCredits(recording, { id, credits: [{ ...production, role: 'featured' }] }))
+      .toEqual([{ ...production, role: 'featured' }]);
     expect(musicBrainzRecordingCredits(recording, { id, credits: [{ ...production, name: 'https://not-a-credit.invalid' }] })).toBeUndefined();
   });
 });

@@ -32,6 +32,8 @@ export async function verifyMusicTrackInformationBrowser({ browser, origin, inst
     await dialog.getByText('YouTube Music', { exact: true }).waitFor();
     await dialog.getByRole('button', { name: 'Navigation fixture album', exact: true }).waitFor();
     assert.equal(await dialog.getByText('Producer', { exact: true }).count(), 0, 'unprovided roles are not invented');
+    assert.equal(await dialog.getByText('Album', { exact: true }).locator('..')
+      .evaluate(row => getComputedStyle(row).backgroundColor), 'rgba(0, 0, 0, 0)', 'track metadata does not inherit alternating list stripes');
     const bounds = await dialog.boundingBox();
     assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 440);
     await page.keyboard.press('Escape');

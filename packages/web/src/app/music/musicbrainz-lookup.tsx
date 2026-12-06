@@ -63,7 +63,8 @@ export function MusicBrainzLookup({ lookup, mayShowGroupCover = false }: { looku
     <p id={descriptionId} className="oto-reference-collection-meta">
       {album ? <Trans>Sends this album’s title and artist only. Playback stays with your current source.</Trans>
         : artist ? <Trans>Sends only the artist’s name.</Trans>
-          : <Trans>Uses the track title and artist, or its recording code when available.</Trans>}
+          : lookup.kind === 'recording' && lookup.isrc ? <Trans>Sends only the recording code (ISRC).</Trans>
+            : <Trans>Sends only the track title and credited artist.</Trans>}
     </p>
     <p role="status" className="oto-reference-collection-meta">
       {status === 'pending' && <Trans>Looking up metadata…</Trans>}
@@ -112,7 +113,7 @@ function RecordingCredits({ recording }: { recording: MusicBrainzMatch }) {
     }
   }
   const role = (value: MusicBrainzCredit['role']) => value === 'production' ? t`Production`
-    : value === 'composer' ? t`Composer` : value === 'lyricist' ? t`Lyricist` : t`Writer`;
+    : value === 'featured' ? t`Featured artist` : value === 'composer' ? t`Composer` : value === 'lyricist' ? t`Lyricist` : t`Writer`;
   return <section className="mt-3" aria-labelledby={titleId}>
     <h3 id={titleId} className="oto-reference-collection-meta"><Trans>MusicBrainz credits</Trans></h3>
     {!Array.isArray(result) && <div className="flex flex-wrap items-center gap-2">
@@ -125,7 +126,7 @@ function RecordingCredits({ recording }: { recording: MusicBrainzMatch }) {
       {result === 'pending' && <Trans>Looking up credits…</Trans>}
       {result === 'busy' && <Trans>MusicBrainz is busy. Try again in a moment.</Trans>}
       {result === 'error' && <Trans>MusicBrainz credits could not be loaded.</Trans>}
-      {Array.isArray(result) && !result.length && <Trans>No production or writing credits are listed for this recording.</Trans>}
+      {Array.isArray(result) && !result.length && <Trans>No production, writing or featured artist credits are listed for this recording.</Trans>}
     </p>
     {Array.isArray(result) && result.length > 0 && <ul className="space-y-2">
       {result.map(credit => <li key={credit.role + ':' + credit.artistId + ':' + (credit.work?.id ?? '')} className="oto-reference-collection-meta">

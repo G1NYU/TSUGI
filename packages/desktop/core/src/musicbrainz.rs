@@ -217,7 +217,10 @@ fn catalogue_endpoint(lookup: &Lookup) -> Option<(Url, Entity)> {
                 .ok()?;
             url.query_pairs_mut()
                 .append_pair("fmt", "json")
-                .append_pair("inc", "artist-rels+work-rels+work-level-rels");
+                .append_pair(
+                    "inc",
+                    "artist-credits+artist-rels+work-rels+work-level-rels",
+                );
             return Some((url, Entity::RecordingCredits));
         }
     };
@@ -345,36 +348,66 @@ fn project_credits(result: &Value, requested_id: &str) -> Option<Value> {
         .filter(|edges| edges.len() <= 256)?;
     let mut seen = BTreeSet::new();
     let mut credits = Vec::new();
-    let mut add = |edge: &Value, role: &str, work: Option<(&str, &str)>| {
-        if credits.len() >= MAX_CREDITS || edge["target-type"].as_str() != Some("artist") {
-            return;
-        }
-        let Some(artist) = mbid(&edge["artist"]["id"]) else {
-            return;
+    let mut add =
+        |artist: &Value, display: Option<&str>, role: &str, work: Option<(&str, &str)>| {
+            if credits.len() >= MAX_CREDITS {
+                return;
+            }
+            let Some(id) = mbid(&artist["id"]) else {
+                return;
+            };
+            let Some(name) = display
+                .and_then(clean)
+                .or_else(|| artist["name"].as_str().and_then(clean))
+            else {
+                return;
+            };
+            if !seen.insert((
+                role.to_owned(),
+                id.to_ascii_lowercase(),
+                work.map(|(id, _)| id.to_ascii_lowercase()),
+            )) {
+                return;
+            }
+            let mut row = json!({"artistId":id,"name":name,"role":role});
+            if let Some((id, title)) = work {
+                row["work"] = json!({"id":id,"title":title});
+            }
+            credits.push(row);
         };
-        let Some(name) = edge["target-credit"]
-            .as_str()
-            .and_then(clean)
-            .or_else(|| edge["artist"]["name"].as_str().and_then(clean))
-        else {
-            return;
-        };
-        if !seen.insert((
-            role.to_owned(),
-            artist.to_ascii_lowercase(),
-            work.map(|(id, _)| id.to_ascii_lowercase()),
-        )) {
-            return;
+    // Only the artist immediately following an explicit "feat." marker is
+    // called featured. A duet or ordinary punctuation is not a guest credit.
+    if let Some(artists) = result["artist-credit"]
+        .as_array()
+        .filter(|rows| rows.len() <= 16)
+    {
+        for pair in artists.windows(2) {
+            let phrase = pair[0]["joinphrase"]
+                .as_str()
+                .map(|value| value.trim().to_ascii_lowercase());
+            if matches!(
+                phrase.as_deref(),
+                Some("feat." | "feat" | "featuring" | "ft." | "ft")
+            ) {
+                add(
+                    &pair[1]["artist"],
+                    pair[1]["name"].as_str(),
+                    "featured",
+                    None,
+                );
+            }
         }
-        let mut row = json!({"artistId":artist,"name":name,"role":role});
-        if let Some((id, title)) = work {
-            row["work"] = json!({"id":id,"title":title});
-        }
-        credits.push(row);
-    };
+    }
     for edge in edges {
-        if edge["type-id"].as_str() == Some(PRODUCTION) {
-            add(edge, "production", None);
+        if edge["type-id"].as_str() == Some(PRODUCTION)
+            && edge["target-type"].as_str() == Some("artist")
+        {
+            add(
+                &edge["artist"],
+                edge["target-credit"].as_str(),
+                "production",
+                None,
+            );
         }
     }
     for edge in edges {
@@ -400,7 +433,14 @@ fn project_credits(result: &Value, requested_id: &str) -> Option<Value> {
                 Some(WRITER) => "writer",
                 _ => continue,
             };
-            add(link, role, Some((work_id, title)));
+            if link["target-type"].as_str() == Some("artist") {
+                add(
+                    &link["artist"],
+                    link["target-credit"].as_str(),
+                    role,
+                    Some((work_id, title)),
+                );
+            }
         }
     }
     Some(json!({"id":id,"credits":credits}))
@@ -685,6 +725,22 @@ mod tests {
     }
 
     #[test]
+    fn featured_credit_needs_an_explicit_join_phrase() {
+        let rec = "056e4f3e-d505-4dad-8ec1-d04f521cbb56";
+        let other = "aa997ea0-2936-40bd-884d-3af8a0e064dc";
+        let guest = "26f43f59-e34c-457a-b309-657613aa4c7e";
+        let data = json!({"id":rec,"relations":[],"artist-credit":[
+            {"joinphrase":" & ","artist":{"id":rec,"name":"Lead"}},
+            {"joinphrase":" feat. ","artist":{"id":other,"name":"Co-lead"}},
+            {"name":"Guest alias","artist":{"id":guest,"name":"Guest"}}
+        ]});
+        assert_eq!(
+            project_credits(&data, rec).unwrap()["credits"],
+            json!([{"artistId":guest,"name":"Guest alias","role":"featured"}])
+        );
+    }
+
+    #[test]
     fn credits_are_bounded_to_the_exact_recording_and_public_relationship_ids() {
         let rec = "056e4f3e-d505-4dad-8ec1-d04f521cbb56";
         let artist = "aa997ea0-2936-40bd-884d-3af8a0e064dc";
@@ -695,7 +751,7 @@ mod tests {
         assert_eq!(url.path(), format!("/ws/2/recording/{rec}"));
         assert_eq!(
             url.query_pairs().find(|(k, _)| k == "inc").unwrap().1,
-            "artist-rels+work-rels+work-level-rels"
+            "artist-credits+artist-rels+work-rels+work-level-rels"
         );
         assert!(
             catalogue_endpoint(&Lookup::RecordingCredits {

@@ -56,6 +56,17 @@ describe('Releases from followed artists', () => {
     expect(result.next).toBe(8);
   });
 
+  it('accepts dated Eclipse release IDs only in their configured source scope', async () => {
+    const { loadFollowedReleases } = await import('../src/lib/music/followed-releases');
+    const linked = { ...artist, sourceId: second, artistId: 'artist:42' };
+    const albums = vi.fn(async () => [
+      { id: 'release:25', type: 'album' as const, title: 'Eclipse release', year: '2024' },
+      { id: '../foreign', type: 'album' as const, title: 'Rejected', year: '2025' },
+    ]);
+    const result = await loadFollowedReleases([linked], 0, albums, new AbortController().signal);
+    expect(result.items.map(row => [row.artist.sourceId,row.album.id,row.year])).toEqual([[second,'release:25',2024]]);
+  });
+
   it('stops future catalogue requests when the view cancels', async () => {
     const { loadFollowedReleases } = await import('../src/lib/music/followed-releases');
     const controller = new AbortController();

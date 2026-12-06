@@ -555,6 +555,18 @@ describe('native artist discography sessions',()=>{
 describe('Eclipse contextual catalogue ownership', () => {
   const sourceId = 'c41b1bb5-fb2c-4c28-9c2d-7fb87029d8f6';
   const scope = { provider: 'eclipse' as const, sourceId };
+  it('uses the addon’s stated release year and converts only valid duration milliseconds', () => {
+    const row = { id: 'release:1', title: 'Release', year: 2024, tracks: [
+      { id: 'one', title: 'First', artist: 'Artist', durationMs: 200500 },
+      { id: 'two', title: 'Second', artist: 'Artist', duration: 0, durationMs: 200500 },
+      { id: 'three', title: 'Other', artist: 'Artist', durationMs: -1 },
+    ] };
+    const detail = parseDetail(row, 'album');
+    expect(detail.year).toBe('2024');
+    expect(detail.tracks.map(track => track.duration)).toEqual([200.5, 0, undefined]);
+    expect(parseDetail({ ...row, year: 'soon' }, 'album').year).toBeUndefined();
+  });
+
   it('only carries the exact artist or album supplied by the owning detail endpoint', () => {
     const album = { id: 'public-album:12', type: 'album' as const, title: 'Release' };
     const detail = parseDetail({ ...album, tracks: [

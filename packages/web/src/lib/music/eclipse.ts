@@ -22,6 +22,10 @@ export type EclipseCatalogDefinition = {
 
 /** Catalogue endpoints retain their provider independently of playback. */
 export type EclipseCatalogueScope = { provider: 'eclipse'; sourceId: string };
+export function isEclipseCatalogueId(value: unknown): value is string {
+  return typeof value === 'string' && /^[A-Za-z0-9_-][A-Za-z0-9_:~-]{0,219}$/.test(value);
+}
+
 export type MusicCatalogueLink<K extends 'artist' | 'album' = 'artist' | 'album'> =
   ({ provider: 'youtube-music' } | EclipseCatalogueScope) & { kind: K; id: string; title: string };
 export type MusicCatalogueLinks = {
@@ -41,7 +45,7 @@ export function safeCatalogueLinks(value: unknown, scope?: EclipseCatalogueScope
     const common = { kind, id: candidate.id, title: candidate.title.trim() };
     if (scope) {
       if (candidate.provider !== 'eclipse' || candidate.sourceId !== scope.sourceId || !/^[a-f\d-]{32,40}$/i.test(scope.sourceId) ||
-          !/^[A-Za-z0-9_-][A-Za-z0-9_:~-]{0,219}$/.test(candidate.id)) return;
+          !isEclipseCatalogueId(candidate.id)) return;
       return { provider: 'eclipse', sourceId: scope.sourceId, ...common };
     }
     if (candidate.provider !== 'youtube-music' || !(kind === 'artist' ? /^UC[\w-]{1,175}$/ : /^MPRE[\w-]{1,175}$/).test(candidate.id)) return;
@@ -291,6 +295,8 @@ export function parseDetail(value: unknown, type: Exclude<EclipseItemType, 'trac
   const id = asString(value.id);
   const title = asString(value.title) ?? asString(value.name);
   if (!id || !title) throw new Error('The addon returned an invalid music detail page.');
+  const rawYear = typeof value.year === 'number' ? String(value.year) : asString(value.year);
+  const year = rawYear && /^[1-2]\d{3}$/.test(rawYear) ? rawYear : undefined;
   const trackKey = type === 'artist' ? 'topTracks' : 'tracks';
   const tracks = parseTracks({ tracks: value[trackKey] ?? [] });
   const albums = type === 'artist' && Array.isArray(value.albums)
@@ -304,6 +310,7 @@ export function parseDetail(value: unknown, type: Exclude<EclipseItemType, 'trac
     description: asString(value.description) ?? asString(value.bio),
     artist: asString(value.artist) ?? asString(value.creator),
     artworkURL: safeHttpsUrl(value.artworkURL),
+    ...(year ? { year } : {}),
     tracks, albums,
   };
 }
@@ -359,12 +366,15 @@ export function parseTracks(value: unknown): EclipseTrack[] {
     const title = asString(raw.title);
     const artist = asString(raw.artist);
     if (!id || !title || !artist) return [];
+    const duration = typeof raw.duration === 'number' && Number.isFinite(raw.duration) && raw.duration >= 0 && raw.duration <= 86400
+      ? raw.duration : typeof raw.durationMs === 'number' && Number.isFinite(raw.durationMs) && raw.durationMs >= 0 && raw.durationMs <= 86400000
+        ? raw.durationMs / 1000 : undefined;
     return [{
       id, title, artist,
       album: asString(raw.album),
       artworkURL: safeHttpsUrl(raw.artworkURL),
       streamURL: safeHttpsUrl(raw.streamURL),
-      duration: typeof raw.duration === 'number' && raw.duration >= 0 ? raw.duration : undefined,
+      duration,
       ...(raw.recordingType === 'song' || raw.recordingType === 'video' ? { recordingType: raw.recordingType } : {}),
       isrc: asString(raw.isrc),
     }];

@@ -43,6 +43,26 @@ export async function verifyReaderDirectionBrowser({ browser, origin, installDes
     await onPage(1);
     await page.keyboard.press('ArrowRight');
     await onPage(0);
+    const anyReader = page.locator('.tsugi-chapter-reader');
+    const settings = anyReader.getByRole('button', { name: 'Reader settings', exact: true });
+    const closeSettings = anyReader.getByRole('button', { name: 'Close settings', exact: true });
+    await settings.click();
+    await anyReader.getByRole('button', { name: /Spread Two pages/ }).click();
+    await anyReader.getByRole('button', { name: 'Left to right', exact: true }).click();
+    await closeSettings.click();
+    const spread = page.locator('.tsugi-chapter-reader[data-mode="spread"]');
+    await spread.locator('[data-reader-page="0"]').waitFor();
+    await spread.locator('[data-reader-page="1"]').waitFor();
+    await spread.getByRole('button', { name: 'Next page', exact: true }).focus();
+    await page.keyboard.press('ArrowRight');
+    await spread.locator('[data-reader-page="2"]').waitFor();
+    await spread.locator('[data-reader-page="3"]').waitFor();
+    await page.keyboard.press('ArrowLeft');
+    await spread.locator('[data-reader-page="0"]').waitFor();
+    await settings.click();
+    await anyReader.getByRole('button', { name: /Single One page/ }).click();
+    await closeSettings.click();
+    await onPage(0);
     await page.keyboard.press('f');
     await reader.locator('xpath=self::*[@data-focus-enabled="true"]').waitFor();
     await page.keyboard.press('c');
@@ -64,6 +84,6 @@ export async function verifyReaderDirectionBrowser({ browser, origin, installDes
     assert.deepEqual(await page.evaluate(() => window.__readerFixture.requests.filter(action => action.kind === 'chapter').map(action => action.id)), [11, 12, 11]);
     assert.equal(await page.evaluate(() => window.__readerFixture.nativeMessages.filter(message => message.type === 'music-audio-load').length), 1);
     assert.equal(await page.evaluate(() => window.__readerFixture.progress.some(action => action.finished)), false);
-    console.log('PASS: RTL reverses pages but not chapters, focus mode and picker are keyboard-operable, and Music remains loaded across Reader navigation.');
+    console.log('PASS: RTL single-page and LTR spread turns preserve chronological chapters, keyboard focus and active Music.');
   } finally { await page.close(); }
 }

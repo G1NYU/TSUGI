@@ -90,7 +90,7 @@ export function matchMusicBrainz(lookup: MusicBrainzQuery, response: unknown): M
 }
 
 export type MusicBrainzCredit = {
-  role: 'production' | 'composer' | 'lyricist' | 'writer';
+  role: 'production' | 'composer' | 'lyricist' | 'writer' | 'featured';
   artistId: string;
   name: string;
   work?: { id: string; title: string };
@@ -105,9 +105,9 @@ export function musicBrainzRecordingCredits(recording: MusicBrainzMatch, respons
   for (const row of response.credits) {
     if (!object(row)) return;
     const { role } = row, artistId = mbid(row.artistId), name = clean(row.name);
-    if (!name || !artistId || (role !== 'production' && role !== 'composer' && role !== 'lyricist' && role !== 'writer')) return;
+    if (!name || !artistId || (role !== 'production' && role !== 'composer' && role !== 'lyricist' && role !== 'writer' && role !== 'featured')) return;
     let work: MusicBrainzCredit['work'];
-    if (role === 'production') {
+    if (role === 'production' || role === 'featured') {
       if (row.work !== undefined) return;
     } else {
       if (!object(row.work)) return;

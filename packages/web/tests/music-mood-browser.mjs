@@ -16,7 +16,7 @@ function installMoodFixture() {
       if (message.type !== 'youtube-music-request' || !['mood-list', 'mood-page'].includes(message.operation)) return bridge.send(message);
       window.__tsugiMoodRequests.push({ operation: message.operation, value: message.value });
       const tile = { musicTwoRowItemRenderer: {
-        title: { runs: [{ text: 'Mood fixture playlist', navigationEndpoint: { browseEndpoint: { browseId: 'VLfixtureNavigation' } } }] },
+        title: { runs: [{ text: 'Mood fixture playlist', navigationEndpoint: { browseEndpoint: { browseId: 'VLfixtureplaylist' } } }] },
       } };
       const content = { sectionListRenderer: { contents: [{ musicCarouselShelfRenderer: {
         header: { musicCarouselShelfBasicHeaderRenderer: { title: { runs: [{ text: 'Featured for this mood' }] } } },
@@ -54,11 +54,19 @@ export async function verifyMusicMoodBrowser({ browser, origin, installDesktopFi
     await mood.getByRole('button', { name: 'Browse moods & genres', exact: true }).click();
     const topic = mood.getByRole('button', { name: 'Chill fixture', exact: true });
     await topic.click();
-    await mood.getByRole('button', { name: 'Open Mood fixture playlist', exact: true }).waitFor();
+    const result = mood.getByRole('button', { name: 'Open Mood fixture playlist', exact: true });
+    await result.waitFor();
     assert.deepEqual(await requests(), [
       { operation: 'mood-list', value: '' },
       { operation: 'mood-page', value: 'ggMPOg1uXzVuc0dnZlhpV3Ba' },
     ]);
+    await result.click();
+    const catalogue = music.locator('[data-ui="music-collection-workspace"]');
+    await catalogue.getByRole('heading', { name: 'Mood fixture playlist', exact: true }).waitFor();
+    await catalogue.getByRole('button', { name: 'Back to music', exact: true }).click();
+    await result.waitFor();
+    await page.waitForFunction(() => document.activeElement?.dataset.musicNavKey?.startsWith('mood-result:'));
+    assert.equal((await requests()).length, 2, 'collection Back restores the chosen mood without reloading it');
     await mood.getByRole('button', { name: 'Back to moods & genres', exact: true }).click();
     await topic.waitFor();
     await page.waitForFunction(() => document.activeElement?.textContent === 'Chill fixture');

@@ -39,11 +39,11 @@ export function TrackInformation({ state, onClose, onOpenPlaylist }: {
     return () => { if (node?.open) node.close(); };
   }, []);
   const go = (item: EclipseCatalogItem) => { onClose(); catalogue?.(item); };
-  return <dialog ref={dialog} className="tsugi-global-settings tsugi-track-download" aria-label={t`Track details`}
+  return <dialog ref={dialog} className="tsugi-global-settings tsugi-track-download tsugi-track-info-dialog" aria-label={t`Track details`}
     onCancel={event => { event.preventDefault(); onClose(); }}>
     <header><h2><Trans>Track details</Trans></h2><button type="button" className="tsugi-read-action" onClick={onClose}><Trans>Close</Trans></button></header>
     <p className="tsugi-track-download-title break-words">{track.title}</p>
-    <dl className="tsugi-hub-details">
+    <dl className="tsugi-track-info-facts">
       {credits.artistLinks?.length ? <div><dt><Trans>Credited artists</Trans></dt><dd className="flex flex-wrap gap-2">
         {credits.artistLinks.map(credit => <button key={credit.id} type="button" className="tsugi-read-action"
           onClick={() => go({ id: credit.id, type: 'artist', title: credit.title })}>{credit.title}</button>)}
@@ -56,7 +56,7 @@ export function TrackInformation({ state, onClose, onOpenPlaylist }: {
       {track.recordingType && <div><dt><Trans>Recording type</Trans></dt><dd>{track.recordingType === 'video' ? <Trans>Music video</Trans> : <Trans>Song</Trans>}</dd></div>}
       {badges.length > 0 && <div><dt><Trans>Audio format</Trans></dt><dd>{badges.map(badge => badge.label).join(' · ')}</dd></div>}
     </dl>
-    {state.playlists.length > 0 && <section aria-label={t`In your playlists`} className="mt-4">
+    {state.playlists.length > 0 && <section aria-label={t`In your playlists`} className="tsugi-track-info-membership mt-4">
       <h3 className="mb-2"><Trans>In your playlists</Trans></h3>
       <div className="flex flex-wrap gap-2">
         {state.playlists.map(({ id, name, count }) => <button key={id} type="button" className="tsugi-read-action"

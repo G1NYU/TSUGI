@@ -13,8 +13,9 @@ export function useFloatingMusic(p: MusicPlayerProps, palette: PlayerPalette) {
   const [open, setOpen] = React.useState(false);
   const duration = finiteRange(p.duration, 864000);
   const active = !!p.track && !p.live && p.playbackAllowed === true && !p.error;
-  const links = active && appBridge()?.musicFloatingCatalogue && p.openFloatingCatalogue && p.catalogueOpener?.(p.sourceId)
-    ? safeCatalogueLinks(p.track) : undefined;
+  const catalogue = active && appBridge()?.musicFloatingCatalogue && p.openFloatingCatalogue
+    ? p.catalogueOpener?.(p.sourceId) : undefined;
+  const links = catalogue ? safeCatalogueLinks(p.track, catalogue.catalogueScope) : undefined;
   const artist = links?.artistLinks?.[0];
   const album = links?.albumLink;
   const snapshot: FloatingSnapshot = {

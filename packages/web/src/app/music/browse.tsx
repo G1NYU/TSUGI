@@ -9,7 +9,7 @@ import { FiPlay, FiPlus, FiArrowRight, FiChevronLeft, FiChevronRight, FiFolder, 
 import { BrushPlug, BrushRefresh, BrushHeart, BrushShuffle, BrushNext, BrushPlus } from '@/components/tsugi-icons';
 import {
   catalogTrack,
-  type EclipseCatalogItem, type EclipseDetail, type EclipseTrack, type MusicReleaseKind, type MusicDiscographySection,
+  isEclipseCatalogueId, type EclipseCatalogItem, type EclipseDetail, type EclipseTrack, type MusicReleaseKind, type MusicDiscographySection,
 } from '@/lib/music/eclipse';
 import { youtubeMusicConnection, YOUTUBE_MUSIC_ID, type MusicConnection } from '@/lib/music/connections';
 import { loadDiscoveryShelves, matchDiscoveryTracks, metadataSnapshotItem, type DiscoveryShelf } from '@/lib/music/metadata-discovery';
@@ -174,8 +174,10 @@ export function MusicCollection({
   const canLoadRelease=(section:MusicDiscographySection|undefined)=>!!section&&!!discographyProvider.openDiscography&&current.type==='artist';
   const knownReleaseKind=detail?.releaseKind??current.releaseKind;
   const catalogueTitle = detail?.title || current.title;
-  const canFollowArtist = !metadata && current.type === 'artist' && source.id === YOUTUBE_MUSIC_ID &&
-    !loading && !!detail && !!saving.onArtistFollow;
+  const ownedArtist = source.id === YOUTUBE_MUSIC_ID ? /^UC[\w-]{1,175}$/.test(current.id)
+    : (!source.kind || source.kind === 'eclipse') && isEclipseCatalogueId(current.id);
+  const canFollowArtist = !metadata && current.type === 'artist' && ownedArtist && !loading &&
+    detail?.id === current.id && !!saving.onArtistFollow;
   const artistFollowed = canFollowArtist && !!saving.isArtistFollowed?.(source.id, current.id);
   const bridge = appBridge();
   const radioKind = !metadata && source.id === YOUTUBE_MUSIC_ID

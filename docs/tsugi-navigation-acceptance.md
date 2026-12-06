@@ -15,11 +15,11 @@ checkpoints](tsugi-navigation-next-checks.md) and [Windows preflight](tsugi-navi
 | MN7 | Following persists locally, and recently added sorts real dates rather than guessing dates for older entries. | Actual saved album, local file, liked track and follows in a fresh profile. Verify the documented v1 backup exclusions. |
 | MN8 | Exact repeated occurrences can be selected, moved, removed or queued without restarting the current track. | Imported shuffle with Play Next, backup/export compatibility, and the same duplicate under a filtered view in the packaged app. |
 | MN9 | Artist/album radio and followed releases are separate from playback; focused tests cover the chosen mood directory and return focus. | Live source-backed radio and category availability, similar artists, and explicit Automix without automatic source switch. |
-| MN10 | Compact track details and exact MusicBrainz production/writing credits are attributed and optional. | Live credit/no-credit cases and playback independence; account scrobbling requires separate consent, not this evaluation. |
+| MN10 | Compact track details and exact MusicBrainz production, writing and explicitly featured credits are attributed and optional. | Live credit/no-credit cases and playback independence; account scrobbling requires separate consent, not this evaluation. |
 | MN11 | Targeted keyboard and compact layout checks plus an exact-source Windows evaluation archive exist. | Visual acceptance against approved designs, physical Windows, final exact-source CI and a separate release decision. |
 | RN4 | Browser fixtures verify alternate scanlation resume and precise chapter-row anchor/focus across a layout change. | Actual bookmark, special/decimal chapter and exact list row after Reader Back or a failed switch. |
 | RN5 | Fixtures prove natural scroll completion after acknowledged progress, unseen-page handling, pending save, exact retry, and delayed release. | Physical slow/unavailable adjacent chapter and successful opt-in continuous reading without false completion. |
-| RN6 | Real Chromium covers RTL pages vs chronological chapters, text search, focus mode, scroll/spread and audio staying loaded. | Physical installed or portable Windows WebView2 with permitted remote and local manga. This test does not imply EPUB/PDF keyboard equivalence. |
+| RN6 | Real Chromium covers RTL single pages, LTR spreads, chronological chapters, text search, focus mode, scroll and uninterrupted Music. | Physical installed or portable Windows WebView2 with permitted remote and local manga. This test does not imply EPUB/PDF keyboard equivalence. |
 
 RN1–RN3 implementation remains subject to their Reader acceptance cases. When a
 live service does not provide identifiers or has no result, a correct

@@ -249,8 +249,10 @@ export async function verifyMusicBrainzCatalogueBrowser({ browser, origin, insta
     const creditRequest = (await events()).at(-1);
     assert.deepEqual(creditRequest.lookup, { kind: 'recording-credits', id });
     const producerId = '647326c9-e6b8-4ed0-9c2e-2b12a35c77b2';
+    const firstCreditId = '98e3e7e3-7de8-4f90-b614-8216399c313c';
     const rows = [
       { role: 'production', artistId: producerId, name: 'Named producer' },
+      { role: 'featured', artistId: firstCreditId, name: 'Explicit featured artist' },
       { role: 'lyricist', artistId: 'aa997ea0-2936-40bd-884d-3af8a0e064dc', name: 'Named lyricist',
         work: { id: '26f43f59-e34c-457a-b309-657613aa4c7e', title: 'Linked composition' } },
     ];
@@ -268,6 +270,7 @@ export async function verifyMusicBrainzCatalogueBrowser({ browser, origin, insta
     assert.equal(await credits.getByRole('link', { name: 'Named producer', exact: true }).getAttribute('href'),
       'https://musicbrainz.org/artist/' + producerId);
     await credits.getByText(/Lyricist/).waitFor();
+    await credits.getByRole('link', { name: 'Explicit featured artist', exact: true }).waitFor();
     await credits.getByRole('link', { name: 'Linked composition', exact: true }).waitFor();
     await details.getByRole('button', { name: artist, exact: true }).click();
     const catalogue = music.locator('[data-ui="music-collection-workspace"]');

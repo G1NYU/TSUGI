@@ -44,6 +44,7 @@ import { useMotionAllowed } from './player-visuals';
 import { useBrowserAudioMeter } from './use-browser-audio-meter';
 import { MusicArtwork, PlayingArtwork } from './music-artwork';
 import { artworkAccentVariables } from '@/lib/music/artwork-accent';
+import { musicBrainzSearchQuery } from '@/lib/music/musicbrainz';
 import { useMusicArtworkAccent } from './use-artwork-accent';
 import { observeMiniPlayerInset } from './mini-player-inset';
 import { RecentAudioSettings, YouTubeSessionSettings } from './youtube-session-settings';
@@ -1841,12 +1842,16 @@ export function MusicPage({
   };
   function trackInformationAction(track: EclipseTrack, sourceId?: string): CardContextAction {
     const connected = connections.find(item => item.id === sourceId);
+    // A filename or local tags are not sent as a search. Local recordings can
+    // use an explicitly requested public recording code if one is present.
+    const localRecordingCode = sourceId === LOCAL_SOURCE && !!track.isrc &&
+      musicBrainzSearchQuery({ kind: 'recording', title: track.title, artist: track.artist, isrc: track.isrc })?.startsWith('isrc:');
     return { id: 'details', label: t`Track details`, run: () => setTrackInformation({
       track,
       sourceName: sourceId === LOCAL_SOURCE ? t`Local audio`
         : connected?.manifest.name ?? (sourceId ? t`Disconnected source` : t`Unknown source`),
       catalogue: catalogueOpener(sourceId),
-      recordingLookup: !!connected && appBridge()?.musicBrainzCatalogue === true,
+      recordingLookup: (!!connected || !!localRecordingCode) && appBridge()?.musicBrainzCatalogue === true,
       playlists: findMusicPlaylistMemberships(playlists, track.id, sourceId === LOCAL_SOURCE ? undefined : sourceId),
       badges: sourceId === playingSourceId && track.id === playing?.id ? audioBadges : [],
     }) };
@@ -1979,10 +1984,10 @@ export function MusicPage({
               followedArtists={followedArtists}
               onUnfollowArtist={artist => changeArtistFollowing(artist, false)}
               onFollowedReleases={async (artist, signal) => {
-                const owner = connections.find(source => source.id === artist.sourceId && source.kind === 'youtube-music');
-                if (!owner || !supportsYouTubeMusic()) return [];
+                const owner = connections.find(source => source.id === artist.sourceId);
+                if (!owner || (owner.kind === 'youtube-music' ? !supportsYouTubeMusic() : owner.kind && owner.kind !== 'eclipse')) return [];
                 const detail = await providerFor(owner).detail({ id: artist.artistId, type: 'artist', title: artist.title }, signal);
-                return detail.albums;
+                return detail.id === artist.artistId ? detail.albums : [];
               }}
               onManageSources={()=>setSettingsOpen(true)} onDiscover={()=>setTab('discover')} onSearch={()=>setTab('search')}
               onPlaySavedCollection={tracks => {

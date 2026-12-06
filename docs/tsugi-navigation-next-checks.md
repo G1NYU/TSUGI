@@ -29,8 +29,8 @@ these development slices publishes a release or closes a whole milestone.
   explicit edition previews pass focused browser fixtures. A user-selected
   MusicBrainz edition never replaces provider artwork. Live Windows lookups
   remain open; the public API returned 403 from the development environment.
-- **MN7**: On a verified native YouTube Music artist page, Follow/Unfollow works
-  locally. The Library's Following section keeps provider IDs distinct, survives
+- **MN7**: On verified YouTube Music and Eclipse artist pages, Follow/Unfollow
+  works locally. The Library's Following section keeps provider IDs distinct, survives
   reload and opens the exact artist without starting audio. No account writes,
   background requests or track/artwork snapshots. Recently added collections
   use real new timestamps and do not invent dates for legacy entries. Follows
@@ -79,9 +79,12 @@ label or a combined artist credit is not relabelled. Source-bound links are
 not transferred in playlist JSON, cannot be replayed against a second addon,
 and never alter playback. Search rows without verified links remain plain text.
 
-Track details can also request attributed MusicBrainz production and writing
-credits only after an exact recording match and a second explicit action.
-Scrobbling and account-connected stats are not part of this change.
+Track details can request attributed MusicBrainz production, writing and
+explicit featured-artist credits after an exact recording match and a second
+explicit action. It never infers a featured artist from ordinary co-credit
+punctuation. Local metadata lookup uses a public recording code only when one
+is present; it does not search by local filenames or tags. Scrobbling and
+account-connected stats are not part of this change.
 
 [Verified Windows x64 test copy](https://github.com/G1NYU/TSUGI/actions/runs/47697780898/artifacts/16007613427): 6c563e6 passed the browser, native and source-matched archive integrity jobs. The test copy expires December 13 at 20:38 UTC. Physical WebView2 playback and Reader remain separate checks.
 

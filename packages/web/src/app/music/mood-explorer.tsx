@@ -64,7 +64,8 @@ export function MoodExplorer({ onOpen, onPlay, needsMatch = false }: {
     </p>}
     {!selected && groups && (groups.length ? groups.map((group, index) => <section key={group.title + ':' + index} aria-label={group.title} className="mt-4">
       <h4 className="text-sm font-semibold">{group.title}</h4>
-      <div className="mt-2 flex flex-wrap gap-2">{group.items.map(topic => <button key={topic.token} type="button"
+      <div className="mt-2 flex flex-wrap gap-2">{group.items.map((topic, at) => <button key={topic.token} type="button"
+        data-music-nav-key={'mood-topic:' + index + ':' + at}
         ref={node => { if (node) topicButtons.current.set(topic.token, node); else topicButtons.current.delete(topic.token); }}
         className="tsugi-read-action" onClick={() => void load(topic)}>{topic.title}</button>)}</div>
     </section>) : <p className="text-sm text-[--tsugi-muted]"><Trans>No categories are available right now.</Trans></p>)}
@@ -76,7 +77,8 @@ export function MoodExplorer({ onOpen, onPlay, needsMatch = false }: {
         <div className="tsugi-library-card-grid">
           {items.map(item => {
             const name = item.title;
-            return <button key={item.id} className="tsugi-library-card" type="button"
+            return <button key={item.id} className="tsugi-library-card scroll-mb-40" type="button"
+              data-music-nav-key={'mood-result:' + definition.id + ':' + item.id}
               aria-label={item.type === 'track' ? (needsMatch ? t`Find playable match for ${name}` : t`Play ${name}`) : t`Open ${name}`}
               onClick={() => item.type === 'track' ? onPlay(catalogTrack(item)) : onOpen(item)}>
               <span className="tsugi-library-cover">{item.artworkURL ? <MusicArtwork source={item.artworkURL} target={220} loading="lazy" className="size-full object-cover" /> : <BiDisc aria-hidden />}</span>

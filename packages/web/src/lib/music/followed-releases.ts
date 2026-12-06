@@ -1,4 +1,5 @@
-import type { EclipseCatalogItem } from './eclipse';
+import { isEclipseCatalogueId, type EclipseCatalogItem } from './eclipse';
+import { YOUTUBE_MUSIC_ID } from './connections';
 import type { FollowedArtist } from './followed-artists';
 
 export type FollowedRelease = { artist: FollowedArtist; album: EclipseCatalogItem; year: number };
@@ -16,7 +17,8 @@ export async function loadFollowedReleases(artists: FollowedArtist[], advance: n
     try {
       const albums = await getAlbums(artist, signal);
       signal.throwIfAborted();
-      const dated = albums.flatMap(album => album.type === 'album' && /^MPRE[\w-]{1,175}$/.test(album.id) &&
+      const dated = albums.flatMap(album => album.type === 'album' &&
+        (artist.sourceId === YOUTUBE_MUSIC_ID ? /^MPRE[\w-]{1,175}$/.test(album.id) : isEclipseCatalogueId(album.id)) &&
         album.year && /^(?:19|20)\d{2}$/.test(album.year) ? [{ artist, album, year: +album.year }] : []);
       for (const row of dated.sort((a, b) => b.year - a.year).slice(0, 4)) {
         const key = row.artist.sourceId + '/' + row.album.id;
