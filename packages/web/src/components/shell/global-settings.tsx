@@ -21,6 +21,7 @@ import { PortableArchiveSettings } from './portable-archive-settings';
 import { StorageUsageSettings } from './storage-usage-settings';
 import { TsugiReleaseSettings } from './tsugi-release-settings';
 import { DiscordPresenceSettings } from './discord-presence-settings';
+import { DiscordWebhookSettings } from './discord-webhook-settings';
 import { StremioAddonSettings } from './stremio-addon-settings';
 import { FirstVersionSwitch } from '@/app/settings/_components/first-version-switch';
 import { StoryOptInSettings } from '@/app/read/story-preferences';
@@ -272,6 +273,7 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
     {hasReadSection && bridge?.storyCatalogue && <StoryOptInSettings />}
     <GlobalAppearanceSettings />
     <DiscordPresenceSettings />
+    {open&&bridge?.stremioAddons&&<DiscordWebhookSettings/>}
     {bridge?.stremioAddons&&<section className="tsugi-app-general" aria-label={t`Watch connections`}><h3><FiLink2 aria-hidden/><Trans>Watch connections</Trans></h3><p><Trans>Installed sources are managed separately from application preferences.</Trans></p><button type="button" className="tsugi-read-action" onClick={()=>setAddonManager(true)}><Trans>Manage Watch addons</Trans></button></section>}
     <PortableArchiveSettings archive={archive} onArchive={setArchive} />
     {/* Closing or replacing an archive invalidates every unconfirmed section review. */}

@@ -51,7 +51,14 @@ type RefractAction={kind:'refract-server-status';scope:string}|{kind:'refract-se
 type MalAnimeAction={kind:'mal-anime-list'}|{kind:'mal-anime-import';entries:MalEntry[]}|{kind:'mal-anime-remove';malId:number}|{kind:'mal-anime-match';malId:number;sourceId:number;mediaType:string;itemId:string}|{kind:'mal-anime-unmatch';malId:number};
 type TmdbAction={kind:'tmdb-search';query:string}|{kind:'tmdb-popular';mediaType:'movie'|'series'}|{kind:'tmdb-title'|'tmdb-identity';mediaType:string;itemId:string}|{kind:'tmdb-season';tmdbId:number;season:number}|{kind:'tmdb-watch-providers';mediaType:string;tmdbId:number}|{kind:'tmdb-collection';collectionId:number;tmdbId:number};
 type SetupAction={kind:'watch-setup-status'}|{kind:'tmdb-connect';key:string}|{kind:'tmdb-disconnect'}|{kind:'poster-pattern-status'}|{kind:'poster-pattern-save';pattern:string|null};
-type Action = Mutation | CatalogAction | ImportAction | ItemAction | MdblistAction | SimklAction | SetupAction | TmdbAction | WatchCollectionAction | WatchHistoryAction | RefractAction | MalAnimeAction | { kind: 'list' } | { kind: 'review'; url: string } | { kind: 'cancel-review'; reviewId: number };
+export type DiscordWebhookDestination={destinationId:number;label:string;enabled:boolean;configured:true};
+export type DiscordWebhookStatus={privateMode:boolean;destinations:DiscordWebhookDestination[]};
+export type DiscordWebhookMutation={kind:'add';label:string;url:string}|{kind:'replace';destinationId:number;label:string;url:string}|{kind:'set-enabled';destinationId:number;enabled:boolean}|{kind:'remove';destinationId:number}|{kind:'set-private-mode';privateMode:boolean};
+type DiscordWebhookCommand=DiscordWebhookMutation|{kind:'status'|'preview'|'cancel'}|{kind:'test';destinationId:number;confirm:true};
+type DiscordWebhookAction={kind:'discord-webhook';action:DiscordWebhookCommand};
+export type DiscordWebhookReceipt={state:'sent'|'cancelled'|'destination-rejected'|'delivery-uncertain'}|{state:'rate-limited';retryAfterSeconds:number};
+export type DiscordWebhookPreview={title:string;description:string;color:number};
+type Action = DiscordWebhookAction | Mutation | CatalogAction | ImportAction | ItemAction | MdblistAction | SimklAction | SetupAction | TmdbAction | WatchCollectionAction | WatchHistoryAction | RefractAction | MalAnimeAction | { kind: 'list' } | { kind: 'review'; url: string } | { kind: 'cancel-review'; reviewId: number };
 export type RemoteAddonProfile={profileIndex:number;name:string;usesPrimaryAddons:boolean;locked:boolean};
 export type ImportCandidate={candidateId:number;name:string;host:string;enabled:boolean;alreadyInstalled:boolean;logo?:string};
 type ImportBase={importId:number;provider:ImportProvider};
@@ -111,7 +118,7 @@ function sources(v: unknown): AddonSource[] {
   if(new Set(rows.map(s=>s.sourceId)).size!==rows.length)return fail();
   return rows;
 }
-const codes=new Set(['invalid-endpoint','invalid-manifest','nuvio-runtime-required','cloudstream-runtime-required','manifest-identity','manifest-types','manifest-resources','manifest-catalogs','manifest-catalog-limit','manifest-extras','manifest-behavior','manifest-limit','configuration-required','duplicate','source-limit','expired-review','unknown-source','disabled-source','unsupported-catalog','invalid-extras','required-extra','invalid-position','invalid-resource','invalid-catalog','catalog-limit','response-limit','network','request','auth','rate','busy','unsupported','invalid-response','profile-required','profile-changed','unknown-profile','invalid-profile-name','duplicate-profile','profile-limit','active-profile','profile-confirmation','profile-store','profile-store-limit','account-auth','account-request','account-response','import-limit','import-selection','unknown-remote-profile','locked-remote-profile','unsupported-resource','invalid-item','item-limit','invalid-media-selection','tmdb-auth','tmdb-network','tmdb-rate','tmdb-request','tmdb-response','tmdb-not-found','invalid-poster-pattern','mdblist-response','mdblist-auth','mdblist-network','mdblist-request','mdblist-not-found','mdblist-rate','mdblist-disconnected','invalid-watch-progress','refract-auth','refract-scope','refract-rate','refract-network','refract-request','refract-response','refract-rejected','refract-conflict','refract-unmatched','refract-identity','refract-anime-mapping','refract-catalogue','refract-queue-full','refract-clock','refract-protected','refract-account-changed','refract-disconnected','refract-paused','refract-pending','mal-invalid','mal-limit','simkl-auth','simkl-network','simkl-request','simkl-response','simkl-rate','simkl-expired','simkl-connected','simkl-disconnected','simkl-invalid-title','simkl-invalid-status','simkl-unmatched','simkl-library-limit','simkl-review-expired','watch-history-changed']);
+const codes=new Set(['invalid-endpoint','invalid-manifest','nuvio-runtime-required','cloudstream-runtime-required','manifest-identity','manifest-types','manifest-resources','manifest-catalogs','manifest-catalog-limit','manifest-extras','manifest-behavior','manifest-limit','configuration-required','duplicate','source-limit','expired-review','unknown-source','disabled-source','unsupported-catalog','invalid-extras','required-extra','invalid-position','invalid-resource','invalid-catalog','catalog-limit','response-limit','network','request','auth','rate','busy','unsupported','invalid-response','profile-required','profile-changed','unknown-profile','invalid-profile-name','duplicate-profile','profile-limit','active-profile','profile-confirmation','profile-store','profile-store-limit','account-auth','account-request','account-response','import-limit','import-selection','unknown-remote-profile','locked-remote-profile','unsupported-resource','invalid-item','item-limit','invalid-media-selection','tmdb-auth','tmdb-network','tmdb-rate','tmdb-request','tmdb-response','tmdb-not-found','invalid-poster-pattern','mdblist-response','mdblist-auth','mdblist-network','mdblist-request','mdblist-not-found','mdblist-rate','mdblist-disconnected','invalid-watch-progress','refract-auth','refract-scope','refract-rate','refract-network','refract-request','refract-response','refract-rejected','refract-conflict','refract-unmatched','refract-identity','refract-anime-mapping','refract-catalogue','refract-queue-full','refract-clock','refract-protected','refract-account-changed','refract-disconnected','refract-paused','refract-pending','mal-invalid','mal-limit','simkl-auth','simkl-network','simkl-request','simkl-response','simkl-rate','simkl-expired','simkl-connected','simkl-disconnected','simkl-invalid-title','simkl-invalid-status','simkl-unmatched','simkl-library-limit','simkl-review-expired','watch-history-changed','discord-webhook-url','discord-webhook-label','discord-webhook-duplicate','discord-webhook-limit','discord-webhook-destination','discord-webhook-confirmation','discord-webhook-private','discord-webhook-disabled','discord-webhook-worker','discord-webhook-busy','discord-webhook-rate-limited']);
 async function request(action: NativeAction): Promise<unknown> {
   if(!appBridge()?.stremioAddons)throw new AddonError('unsupported');
   const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
@@ -140,6 +147,38 @@ async function scoped(profileId:number,action:Action){
   const v=obj(await request({kind:'profile-request',profileId,action}));
   if(v.profileId!==profileId)return fail();
   return v;
+}
+async function webhook(profileId:number,action:DiscordWebhookCommand){
+  return scoped(profileId,{kind:'discord-webhook',action});
+}
+function webhookStatus(v:Record<string,unknown>):DiscordWebhookStatus{
+  const destinations=array(v.destinations,8,item=>{
+    const d=obj(item),label=str(d.label,128);
+    if(d.configured!==true||Array.from(label).length>32||label!==label.trim()||!/^[\p{L}\p{N} _-]+$/u.test(label))return fail();
+    return {destinationId:integer(d.destinationId,1,0xffffffff),label,enabled:bool(d.enabled),configured:true as const};
+  });
+  if(new Set(destinations.map(d=>d.destinationId)).size!==destinations.length)return fail();
+  return {privateMode:bool(v.privateMode),destinations};
+}
+export async function getDiscordWebhookStatus(profileId:number){return webhookStatus(await webhook(profileId,{kind:'status'}));}
+export async function mutateDiscordWebhook(profileId:number,action:DiscordWebhookMutation){return webhookStatus(await webhook(profileId,action));}
+export async function previewDiscordWebhook(profileId:number):Promise<DiscordWebhookPreview>{
+  const body=obj((await webhook(profileId,{kind:'preview'})).preview);
+  const embeds=array(body.embeds,1,obj),mentions=obj(body.allowed_mentions);
+  if(body.username!=='TSUGI'||embeds.length!==1||!Array.isArray(mentions.parse)||mentions.parse.length!==0)return fail();
+  const e=embeds[0];
+  if(e.title!=='TSUGI / Connection test'||e.description!=='This Discord destination is connected. No media activity was shared.'||e.color!==0xF17960)return fail();
+  return {title:e.title,description:e.description,color:e.color};
+}
+export async function testDiscordWebhook(profileId:number,destinationId:number):Promise<DiscordWebhookReceipt>{
+  const v=await webhook(profileId,{kind:'test',destinationId,confirm:true});
+  if(v.state==='rate-limited')return {state:v.state,retryAfterSeconds:integer(v.retryAfterSeconds,1,86400)};
+  if(v.state==='sent'||v.state==='cancelled'||v.state==='destination-rejected'||v.state==='delivery-uncertain')return {state:v.state};
+  return fail();
+}
+export async function cancelDiscordWebhook(profileId:number):Promise<'cancelled'|'already-sending'|'idle'>{
+  const v=await webhook(profileId,{kind:'cancel'});
+  return v.state==='cancelled'||v.state==='already-sending'||v.state==='idle'?v.state:fail();
 }
 export async function listAddons(profileId:number){return sources(await scoped(profileId,{kind:'list'}));}
 export type WatchSetupStatus={tmdbConnected:boolean;accountProvider:ImportProvider|null};
