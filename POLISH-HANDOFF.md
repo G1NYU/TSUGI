@@ -451,3 +451,6 @@ Current evaluation 47531151637: typecheck passed; lint failed solely at anilist-
 
 ### Follow-up — updater lint repair
 - Runs 47613900799 and 47613900820 passed typecheck but stopped at `lingui/no-expression-in-message` in `TsugiReleaseShortcut`. Bind `latestTag` to a local variable before interpolating it; no change to rendering or update behavior, and no lint suppression. Re-run both evaluations before packaging or publication.
+
+### v0.1.13 pre-publication browser fixture repair
+- Accepted user runtime feedback on e94f854. Windows evaluation 47614132210 passed the full web/native/package gate; integrated browser run 47614132194 passed build and unit tests but stopped at stremio-addons-browser.mjs:691 because the former three-button geometry assertion did not account for the requested Updates shortcut. The installed Windows release-check fixture explicitly enables it. Require all four named actions and their existing capsule geometry, verify the shortcut opens/focuses Updates and returns to the chooser, and include Updates in the existing narrow/wide entry-navigation geometry/overlap assertions. No app source or release-gate change; rerun both evaluations on the exact new candidate before publication.

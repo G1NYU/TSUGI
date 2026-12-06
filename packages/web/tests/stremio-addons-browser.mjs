@@ -688,7 +688,23 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       return grain.backgroundImage.includes('data:image/svg+xml')&&Number(grain.opacity)>0&&Number(grain.opacity)<.15&&grain.pointerEvents==='none';
     })),'subtle grain affects only the artwork');
     assert.equal(await hubPicker.locator('[data-watch-destination][aria-pressed="true"]').evaluate(node=>getComputedStyle(node).boxShadow),'none');
-    assert.ok(await hubPicker.locator('footer button,.tsugi-watch-chooser-settings button').evaluateAll(nodes=>nodes.length===3&&nodes.every(node=>getComputedStyle(node).borderRadius==='999px')),'shared action capsule geometry');
+    const chooserActions=hubPicker.locator('footer button,.tsugi-watch-chooser-settings button');
+    assert.equal(await chooserActions.count(),4,'Back, Continue, Watch settings and Updates remain available');
+    for(const name of ['Back','Continue','Watch settings','Tsugi updates']){
+      assert.equal(await hubPicker.getByRole('button',{name,exact:true}).count(),1,name+' is present');
+    }
+    assert.ok(await chooserActions.evaluateAll(nodes=>nodes.every(node=>getComputedStyle(node).borderRadius==='999px')),'shared action capsule geometry');
+    const updateShortcut=hubPicker.getByRole('button',{name:'Tsugi updates',exact:true});
+    assert.equal(await updateShortcut.getAttribute('data-ui'),'tsugi-release-shortcut');
+    await updateShortcut.click();
+    const updateDialog=page.getByRole('dialog',{name:'App settings',exact:true});
+    const updateRegion=updateDialog.getByRole('region',{name:'Tsugi updates',exact:true});
+    await updateDialog.waitFor({state:'visible'});
+    await updateRegion.waitFor({state:'visible'});
+    await page.waitForFunction(()=>document.activeElement?.matches('[data-ui="tsugi-release-settings"] h3'));
+    await updateDialog.getByRole('button',{name:'Close',exact:true}).click();
+    await updateDialog.waitFor({state:'hidden'});
+    assert.ok(await hubPicker.isVisible(),'checking updates does not leave the hub chooser');
     assert.equal(await hubPicker.locator('header').evaluate(node=>getComputedStyle(node).filter),'none');
     const banner=await hubPicker.locator('header').evaluate(node=>getComputedStyle(node).getPropertyValue('--tsugi-watch-art'));
     assert.ok(banner.includes('/design/watch/chooser-hero.webp'));

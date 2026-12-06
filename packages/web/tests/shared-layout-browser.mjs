@@ -247,7 +247,7 @@ async function assertMasthead(page, navigation, label) {
     const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
     return { name: node.getAttribute('aria-label'), left: box.left, right: box.right, top: box.top, bottom: box.bottom, height: box.height, hit: !!hit && node.contains(hit) };
   }));
-  assert.deepEqual(controls.map(row => row.name).sort(), ['All media', 'App settings', 'Movies & TV', 'Music', 'Read', 'Vault'].sort(), `${label}: all media and settings remain available`);
+  assert.deepEqual(controls.map(row => row.name).sort(), ['All media', 'App settings', 'Movies & TV', 'Music', 'Read', 'Tsugi updates', 'Vault'].sort(), `${label}: all media, updates and settings remain available`);
   assert.ok(controls.every(row => Math.abs(row.height - 48) <= 1), `${label}: brand, destinations and settings have equal control heights: ${JSON.stringify(controls)}`);
   const width = await page.evaluate(() => document.documentElement.clientWidth);
   assert.ok(controls.every(row => row.left >= 0 && row.right <= width + 1 && row.top >= 40 && row.hit), `${label}: every control fits, stays below the drag strip and can be hit`);
