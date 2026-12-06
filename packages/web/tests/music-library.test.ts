@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ImportedPlaylistMatches, IMPORTED_MATCH_KEY, pendingImportedQueue, resolvedImportedEntry,
   firstPlayableImportedEntry, commitImportedSelection, importedCandidateOrder, importedLookahead } from '../src/lib/music/imported-playlist';
+import { makeRecentPlay } from '../src/lib/music/history';
+import { safeCatalogueLinks } from '../src/lib/music/eclipse';
+import { YOUTUBE_MUSIC_ID } from '../src/lib/music/connections';
 import { musicQueueSnapshot } from '../src/lib/music/queue-persistence';
 import { enqueueTracks } from '../src/lib/music/queue';
 import {
@@ -357,5 +360,33 @@ describe('imported playlist lazy playback', () => {
     expect(musicQueueSnapshot({ ...saved, index: 1 }, sources).index).toBe(-1);
     expect(musicQueueSnapshot({ ...saved, version: 1 }, sources).queue).toEqual([saved.queue[0]]);
     expect(musicQueueSnapshot({ version: 2, queue: [{ ...active, pendingMatch: true }] }, sources).queue).toEqual([]);
+  });
+});
+
+
+describe('persistent public catalogue identities', () => {
+  const artist = { provider:'youtube-music', kind:'artist', id:'UCartistFixture', title:'Artist' } as const;
+  const album = { provider:'youtube-music', kind:'album', id:'MPREalbumFixture', title:'Album' } as const;
+  const track = { id:'abcdefghijk', title:'Song', artist:'Artist', artistLinks:[artist], albumLink:album };
+  it('round-trips saved tracks, exported playlists, queue snapshots and recent metadata without URLs', () => {
+    const song = savedTrack(track,YOUTUBE_MUSIC_ID);
+    const list = addToMusicPlaylist(createMusicPlaylist('Catalogue'),song);
+    expect(saveMusicLibrary([list])).toBe(true);
+    expect(readMusicLibrary()[0].tracks[0]).toMatchObject({artistLinks:[artist],albumLink:album});
+    expect(importMusicPlaylist('catalogue.json',exportMusicPlaylist(list)).tracks[0]).toMatchObject({artistLinks:[artist],albumLink:album});
+    const snapshot = musicQueueSnapshot({version:1,queue:[{...track,queueSourceId:YOUTUBE_MUSIC_ID}],index:0},new Set([YOUTUBE_MUSIC_ID]));
+    expect(snapshot.queue[0]).toMatchObject({artistLinks:[artist],albumLink:album});
+    expect(musicQueueSnapshot(snapshot,new Set([YOUTUBE_MUSIC_ID]))).toEqual(snapshot);
+    expect(makeRecentPlay(YOUTUBE_MUSIC_ID,track).track).toMatchObject({artistLinks:[artist],albumLink:album});
+  });
+  it('rejects malformed, cross-provider and credential-like links without dropping the track', () => {
+    const malformed = {artistLinks:[artist,artist,{...artist,id:'https://example.test/secret'},{...artist,id:'UCother',title:'bearer secret'}],
+      albumLink:{...album,id:'UCwrong'}};
+    expect(safeCatalogueLinks(malformed)).toEqual({artistLinks:[artist]});
+    const other = 'f9cf487e-67c9-4e29-a626-6db1cd1e1ec2';
+    expect(savedTrack(track,other).artistLinks).toBeUndefined();
+    expect(makeRecentPlay(other,track).track.albumLink).toBeUndefined();
+    expect(musicQueueSnapshot({version:1,queue:[{...track,queueSourceId:other}]},new Set([other])).queue[0].artistLinks).toBeUndefined();
+    expect(savedTrack({...track,id:'imported-track:example'},YOUTUBE_MUSIC_ID).albumLink).toBeUndefined();
   });
 });

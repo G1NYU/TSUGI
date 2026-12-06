@@ -1,11 +1,13 @@
 /* eslint-disable lingui/no-unlocalized-strings -- storage schema and provider identifiers */
 import { isTransferredTrack } from './library';
+import { safeCatalogueLinks, type MusicCatalogueLinks } from './eclipse';
+import { YOUTUBE_MUSIC_ID } from './connections';
 
 export const MUSIC_QUEUE_KEY = 'tsugi-music-queue-v1';
 export const LOCAL_QUEUE_SOURCE = 'tsugi-local';
 const MAX_ENTRIES = 1000;
 const MAX_SECONDS = 86400;
-export type PersistedQueueTrack = {
+export type PersistedQueueTrack = MusicCatalogueLinks & {
   queueSourceId: string; id: string; title: string; artist: string;
   album?: string; duration?: number; isrc?: string; recordingType?: 'song' | 'video'; playNext?: true; pendingMatch?: true;
 };
@@ -31,7 +33,8 @@ function project(value: unknown, sources: ReadonlySet<string>, allowPending: boo
   const title = text(row.title, 220);
   const artist = text(row.artist, 220);
   if (!title?.trim() || artist === undefined) return null;
-  const track: PersistedQueueTrack = { queueSourceId: source, id, title, artist };
+  const track: PersistedQueueTrack = { queueSourceId: source, id, title, artist,
+    ...(source === YOUTUBE_MUSIC_ID && /^[\w-]{11}$/.test(id) && row.pendingMatch !== true ? safeCatalogueLinks(row) : {}) };
   if (row.pendingMatch === true) {
     if (!allowPending || source === LOCAL_QUEUE_SOURCE || !isTransferredTrack(track)) return null;
     track.pendingMatch = true;

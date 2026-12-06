@@ -1,13 +1,13 @@
 import { storage } from '../storage';
-import { remembersMusicSources } from './connections';
-import { safeHttpsUrl, type EclipseTrack } from './eclipse';
+import { remembersMusicSources, YOUTUBE_MUSIC_ID } from './connections';
+import { safeHttpsUrl, safeCatalogueLinks, type MusicCatalogueLinks, type EclipseTrack } from './eclipse';
 
 /** Metadata only. Never persist stream URLs or addon manifest credentials. */
 export type RecentMusicPlay = {
   sourceId: string;
   playedAt?: number;
   albumCover?: string;
-  track: Pick<EclipseTrack, 'id' | 'title' | 'artist' | 'album' | 'artworkURL' | 'duration' | 'recordingType' | 'isrc'>;
+  track: MusicCatalogueLinks & Pick<EclipseTrack, 'id' | 'title' | 'artist' | 'album' | 'artworkURL' | 'duration' | 'recordingType' | 'isrc'>;
 };
 
 const KEY = 'tsugi-recent-music-v1';
@@ -17,6 +17,7 @@ export function makeRecentPlay(sourceId: string, track: EclipseTrack, playedAt?:
   const { id, title, artist, album, artworkURL, duration, isrc } = track;
   const cover = safeHttpsUrl(albumCover);
   return { sourceId, ...(cover ? { albumCover: cover } : {}), ...(typeof playedAt === 'number' && Number.isSafeInteger(playedAt) && playedAt > 0 && playedAt <= 8640000000000000 ? { playedAt } : {}), track: { id, title, artist, album, artworkURL, duration, isrc,
+    ...(sourceId === YOUTUBE_MUSIC_ID && /^[\w-]{11}$/.test(id) ? safeCatalogueLinks(track) : {}),
     ...(track.recordingType === 'song' || track.recordingType === 'video' ? { recordingType: track.recordingType } : {}) } };
 }
 

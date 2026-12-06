@@ -29,6 +29,27 @@ export type MusicCatalogueLinks = {
   albumLink?: MusicCatalogueLink<'album'>;
 };
 
+/** Persist only bounded public catalogue identifiers and their display labels.
+ * This is metadata, not authorization to play a recording or invoke an addon. */
+export function safeCatalogueLinks(value: unknown): MusicCatalogueLinks {
+  if (!record(value)) return {};
+  function link<K extends 'artist' | 'album'>(candidate: unknown, kind: K): MusicCatalogueLink<K> | undefined {
+    if (!record(candidate) || candidate.provider !== 'youtube-music' || candidate.kind !== kind ||
+        typeof candidate.id !== 'string' || typeof candidate.title !== 'string' ||
+        !(kind === 'artist' ? /^UC[\w-]{1,175}$/ : /^MPRE[\w-]{1,175}$/).test(candidate.id) ||
+        candidate.title.length > 512 || !candidate.title.trim() ||
+        /[\x00-\x1f\x7f]|:\/\/|(?:^|\s)(?:blob:|data:|bearer\s)/i.test(candidate.title)) return;
+    return { provider:'youtube-music', kind, id:candidate.id, title:candidate.title.trim() };
+  }
+  const artists = new Map<string, MusicCatalogueLink<'artist'>>();
+  if (Array.isArray(value.artistLinks)) for (const raw of value.artistLinks.slice(0, 16)) {
+    const artist = link(raw, 'artist');
+    if (artist && !artists.has(artist.id)) artists.set(artist.id, artist);
+  }
+  const album = link(value.albumLink, 'album');
+  return {...(artists.size ? {artistLinks:[...artists.values()]} : {}), ...(album ? {albumLink:album} : {})};
+}
+
 export type EclipseCatalogItem = MusicCatalogueLinks & {
   id: string;
   type: EclipseItemType;

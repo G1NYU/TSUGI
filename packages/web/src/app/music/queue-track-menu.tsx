@@ -12,8 +12,9 @@ export function catalogueNavigationActions(track: EclipseTrack, open: (item: Ecl
   return [...(track.artistLinks ?? []), ...(track.albumLink ? [track.albumLink] : [])].flatMap(link => {
     if (link.provider !== 'youtube-music' || !link.title.trim() ||
         !(link.kind === 'artist' ? /^UC[\w-]{1,175}$/.test(link.id) : /^MPRE[\w-]{1,175}$/.test(link.id))) return [];
+    const title = link.title;
     return [{id:'open-'+link.kind+':'+link.id,
-      label:link.kind === 'artist' ? t`Go to artist: ${link.title}` : t`Go to album: ${link.title}`,
+      label:link.kind === 'artist' ? t`Go to artist: ${title}` : t`Go to album: ${title}`,
       run:()=>open({id:link.id,type:link.kind,title:link.title})}];
   });
 }

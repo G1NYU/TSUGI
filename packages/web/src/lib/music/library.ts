@@ -1,9 +1,10 @@
 import { storage } from '../storage';
-import type { EclipseTrack } from './eclipse';
+import { safeCatalogueLinks, type EclipseTrack, type MusicCatalogueLinks } from './eclipse';
+import { YOUTUBE_MUSIC_ID } from './connections';
 import { readPlaylistCsv, readPlaylistRows } from './playlist-transfer';
 
 /** User-owned metadata. Never store resolved audio URLs, local paths or bearer-token addon URLs. */
-export type SavedMusicTrack = Pick<EclipseTrack, 'id' | 'title' | 'artist' | 'album' | 'artworkURL' | 'duration' | 'recordingType' | 'isrc'> & {
+export type SavedMusicTrack = MusicCatalogueLinks & Pick<EclipseTrack, 'id' | 'title' | 'artist' | 'album' | 'artworkURL' | 'duration' | 'recordingType' | 'isrc'> & {
   sourceId?: string;
 };
 export type SavedCollectionIdentity = { sourceId: string; id: string; type: 'album' | 'playlist' | 'artist' };
@@ -22,6 +23,7 @@ export function savedTrack(track: EclipseTrack, sourceId?: string): SavedMusicTr
   const id = clean(track.id, 350) || title + ':' + artist;
   return {
     id, title, artist,
+    ...(sourceId === YOUTUBE_MUSIC_ID && /^[\w-]{11}$/.test(id) ? safeCatalogueLinks(track) : {}),
     album: clean(track.album, 220) || undefined,
     artworkURL: typeof track.artworkURL === 'string' && /^https:\/\//.test(track.artworkURL)
       ? track.artworkURL.slice(0, 2048) : undefined,
