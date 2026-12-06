@@ -464,3 +464,25 @@ Current evaluation 47531151637: typecheck passed; lint failed solely at anilist-
 - v0.1.13 publication 47616918018 succeeded; public setup EXE and checksum verified. Keep that release/tag and target immutable.
 - Maintainer screenshot shows an intermittent lower-left seam above the Music mini player, specifically with a stream-error banner. Source diagnosis: fixed 88/124px and 142/180px reservations (plus legacy overrides) do not match the actual player box when status/error rows appear or wrap. Measure the live direct-child mini-player using ResizeObserver and rebind on child replacement, scoped to Music; remove obsolete competing rail offsets. The same measured token controls the rail, collection overlay, listening dock and scroll clearance. No visual restyle, playback logic, other media hubs, Discord or release workflow changes.
 - Standalone Chromium reproduction with matching fixed-position/status geometry reproduced a 6.40625px gap and passed after the exact observer repair: status add/remove, wrapped status, narrow viewport, unmount/remount (idle queue), hide/show and cleanup. Strict TypeScript compilation of observer passed. Actual integrated browser checks added to existing playback/dock and real failed-stream fixtures; full app/Windows validation remains CI-gated.
+
+## Imported playlist playback — proposed v0.1.14 follow-up
+
+Base: `research/app-wide-polish` at `bb750f556c4392722dfebaa85364d145aeafa037` (also release-target/v0.1.14).
+
+The previous `matchTransferredTracks` searched each playlist entry sequentially and only then committed the playback queue. Every shuffle repeated those searches.
+
+## Implementation
+- Queue imported metadata in the requested order; only match until the first available recording and start the existing playback path. Preserve the remaining entries, duplicate occurrences, and Play next priority. Do not apply a second shuffle to an already shuffled collection.
+- Prepare at most the next three entries while music is playing; resolve other entries only when selected. Keep normal native audio prefetch and provider ownership. Remove confirmed misses without treating network errors as misses; cancel superseded foreground matching and prevent async results from overwriting queue edits.
+- Source-owned cache: up to 1,000 matches; stable metadata for seven days, misses for 90 seconds, direct streams in memory for 30 seconds. Persist stable metadata only if Remember music sources is enabled. Never persist URLs, credentials or addon manifests. Removing a source or a playback failure invalidates associated cache entries.
+- Queue snapshot version 2 is emitted only while unresolved metadata entries remain. Read version 1 and version 2; prevent old clients from interpreting imported metadata as playback IDs. Never restore an unresolved item as current. Do not alter playlist storage or export formats.
+- Existing library progress UI becomes "Finding a playable track"; cancel remains available. No unrelated UI changes.
+
+## Verification and release gate
+Regression tests are added to the existing `music-library.test.ts` suite, already included by `.github/workflows/tsugi-music-library-evaluation.yml`; update the old unknown-version assertion in `music-feature-pack.test.ts`. Run web typecheck, lint, unit tests, standalone build, and the existing browser smoke on the development branch before preparing an installer. Live Windows playback and slow-provider acceptance require a test build. No release workflow changes or version bump are part of this patch.
+
+Local evidence: strict TypeScript compilation of the matching, queue, and persistence modules passed. Nine isolated Node regression checks passed using the exact existing matching and storage functions. This includes first-match startup for 1,000 entries, ordered misses/duplicates, cache TTL and source isolation, cancellation, provider failures, and versioned queue restore. The container cannot resolve github.com, so a full checkout, full web typecheck/lint/Vitest/build, and Windows playback have not been run. The exact approved patch was pushed to `research/app-wide-polish` as [`4f6ec03`](https://github.com/G1NYU/TSUGI/commit/4f6ec0398741e490c46c129f8dcb0c753af4780a); all seven files were read back and the nine isolated tests passed again. Integrated Music evaluation [47638806987](https://github.com/G1NYU/TSUGI/actions/runs/47638806987) is running. Stable v0.1.14 remains unchanged.
+
+### Windows evaluation handoff
+
+Keep this record in POLISH-HANDOFF.md, which is already allowed by the pinned portable-base compatibility check. Remove the duplicate newly added standalone handoff document; no app or test source changes, no compatibility gate edits. Request a Windows evaluation using the existing `[package polish]` commit marker. The evaluation performs web typecheck, lint, regression tests and standalone build before native tests and portable packaging. Do not publish a stable release until the integrated browser evaluation and Windows artifact verification succeed and the maintainer accepts live imported-playlist playback.
