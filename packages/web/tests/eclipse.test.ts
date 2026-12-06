@@ -507,3 +507,45 @@ describe('structured YouTube Music artist and album detail',()=>{
     expect(detail.albums).toEqual([]);
   });
 });
+
+describe('native artist discography sessions',()=>{
+  const artist={id:'UCfixture',type:'artist' as const,title:'Artist'};
+  const row=(id:string,title:string)=>({musicTwoRowItemRenderer:{title:{runs:[{text:title}]},
+    navigationEndpoint:{browseEndpoint:{browseId:id}},subtitle:{runs:[{text:'2022'}]}}});
+  it('loads unique release pages using only a typed section and opaque native handle',async()=>{
+    const first=row('MPREfirst','First'),second=row('MPREsecond','Second');
+    const request=vi.fn(async (operation:string,_value:string)=>{
+      if(operation==='page-open')return {rows:[first,{menu:second}],more:true};
+      if(operation==='page-next')return {rows:[first,second,row('UCstray','Stray')],more:false};
+      return {closed:true};
+    });
+    const provider=youtubeMusicProvider(request,undefined,false,true);
+    const session=await provider.openDiscography!(artist,'albums');
+    const value=request.mock.calls[0][1],scope=value.split('\n')[0];
+    expect(value).toBe(scope+'\ndiscography-albums\nUCfixture');
+    expect(session.first.map(item=>[item.id,item.releaseKind])).toEqual([['MPREfirst','album']]);
+    expect(await session.next()).toMatchObject({items:[{id:'MPREsecond',releaseKind:'album'}],more:false,limited:false});
+    expect(request.mock.calls[1].slice(0,2)).toEqual(['page-next',scope]);
+    expect(request.mock.calls.at(-1)?.slice(0,2)).toEqual(['page-stop',scope]);
+    expect(youtubeMusicProvider(request).openDiscography).toBeUndefined();
+    await expect(provider.openDiscography!({...artist,id:'MPREwrong'},'albums')).rejects.toThrow('Invalid artist discography.');
+  });
+  it('revokes an in-flight scope and exposes the native page limit',async()=>{
+    let resolveNext:((value:unknown)=>void)|undefined;
+    const request=vi.fn((operation:string,_value:string):Promise<unknown>=>{
+      if(operation==='page-open')return Promise.resolve({rows:[row('MPREfirst','First')],more:true});
+      if(operation==='page-next')return new Promise(resolve=>{resolveNext=resolve;});
+      return Promise.resolve({closed:true});
+    });
+    const controller=new AbortController();
+    const provider=youtubeMusicProvider(request,undefined,false,true);
+    const session=await provider.openDiscography!(artist,'singles',controller.signal);
+    const pending=session.next();
+    controller.abort();
+    resolveNext?.({rows:[row('MPRElate','Late')],more:false});
+    await expect(pending).rejects.toMatchObject({name:'AbortError'});
+    const limited=await youtubeMusicProvider(async operation=>operation==='page-open'?{rows:[row('MPREfirst','First')],more:false,limited:true}:{closed:true},undefined,false,true).openDiscography!(artist,'albums');
+    expect(limited.more).toBe(false);
+    expect(limited.limited).toBe(true);
+  });
+});

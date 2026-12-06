@@ -9,11 +9,11 @@ import { FiPlay, FiPlus, FiArrowRight, FiChevronLeft, FiChevronRight, FiFolder, 
 import { BrushPlug, BrushRefresh, BrushHeart, BrushShuffle, BrushNext, BrushPlus } from '@/components/tsugi-icons';
 import {
   catalogTrack,
-  type EclipseCatalogItem, type EclipseDetail, type EclipseTrack, type MusicReleaseKind,
+  type EclipseCatalogItem, type EclipseDetail, type EclipseTrack, type MusicReleaseKind, type MusicDiscographySection,
 } from '@/lib/music/eclipse';
 import { youtubeMusicConnection, YOUTUBE_MUSIC_ID, type MusicConnection } from '@/lib/music/connections';
 import { loadDiscoveryShelves, matchDiscoveryTracks, metadataSnapshotItem, type DiscoveryShelf } from '@/lib/music/metadata-discovery';
-import { providerFor, type MusicPageSession } from '@/lib/music/providers';
+import { providerFor, type MusicPageSession, type MusicReleasePageSession } from '@/lib/music/providers';
 import type { TrendingRecording } from '@/lib/music/discovery';
 import { MusicCharts } from './charts';
 import { MusicArtwork } from './music-artwork';
@@ -58,11 +58,11 @@ function releaseKindLabel(kind:MusicReleaseKind):string {
 }
 
 /** Reuse the OFFCUT artwork grid for provider-owned catalogue sections. */
-function CatalogueGrid({heading,items,preview=false,onOpen,navPrefix}:{
+function CatalogueGrid({heading,items,preview=false,onOpen,navPrefix,footer}:{
   heading:string;items:EclipseCatalogItem[];preview?:boolean;
-  onOpen(item:EclipseCatalogItem):void;navPrefix:string;
+  onOpen(item:EclipseCatalogItem):void;navPrefix:string;footer?:React.ReactNode;
 }) {
-  if(!items.length)return null;
+  if(!items.length&&!footer)return null;
   return <section aria-label={heading} className="tsugi-music-detail-albums">
     <div className="tsugi-library-section-head">
       <h2>{heading}</h2><span className="oto-reference-collection-meta">{items.length} {preview?<Trans>shown</Trans>:<Trans>items</Trans>}</span>
@@ -77,6 +77,7 @@ function CatalogueGrid({heading,items,preview=false,onOpen,navPrefix}:{
       </button>)}
     </div>
     {preview&&<p className="mt-3 oto-reference-collection-meta"><Trans>The provider returned a preview of this section.</Trans></p>}
+    {footer}
   </section>;
 }
 
@@ -101,7 +102,9 @@ export function MusicCollection({
   saving: CollectionSaving;
 }) {
   const [loaded, setLoaded] = React.useState<{ source: MusicConnection; item: EclipseCatalogItem; detail: EclipseDetail } | null>(null);
-  type CollectionVisit = {item:EclipseCatalogItem; scroll:number; filter:string; showAll:boolean; releaseFilter:ReleaseFilter; focusKey?:string};
+  type ReleasePage = {items:EclipseCatalogItem[];more:boolean;limited:boolean;loading:boolean;error:boolean};
+  type ReleasePages = Partial<Record<MusicDiscographySection,ReleasePage>>;
+  type CollectionVisit = {item:EclipseCatalogItem; scroll:number; filter:string; showAll:boolean; releaseFilter:ReleaseFilter; releasePages?:ReleasePages; focusKey?:string};
   const [history, setHistory] = React.useState<{visits:CollectionVisit[]; cursor:number}>(() => ({
     visits:[{item:selected,scroll:0,filter:'',showAll:false,releaseFilter:'all'}],cursor:0,
   }));
@@ -109,6 +112,11 @@ export function MusicCollection({
   const [trackFilter,setTrackFilter]=React.useState('');
   const [showAllTracks, setShowAllTracks] = React.useState(false);
   const [releaseFilter,setReleaseFilter]=React.useState<ReleaseFilter>('all');
+  const [releasePages,setReleasePages]=React.useState<ReleasePages>({});
+  const releaseSessions=React.useRef(new Map<MusicDiscographySection,MusicReleasePageSession>());
+  const releaseController=React.useRef<AbortController|null>(null);
+  const releaseLoading=React.useRef(new Set<MusicDiscographySection>());
+  const discographyProvider=React.useMemo(()=>providerFor(metadata?youtubeMusicConnection():source),[metadata,source]);
   const collectionRegion = React.useRef<HTMLElement>(null);
   const [saveNotice,setSaveNotice]=React.useState('');
   const [loading, setLoading] = React.useState(false);
@@ -135,9 +143,14 @@ export function MusicCollection({
   const artistCredits=detail?.artistLinks??current.artistLinks;
   const moreReleases=!!detail?.releaseSections?.some(section=>section.moreAvailable);
   const releases = detail?.albums.length ? detail.albums : current.type === 'album' && previousArtist?.source === source && previousArtist.albums.some(album => album.id === current.id) ? previousArtist.albums.filter(album=>album.id!==current.id) : [];
-  const releaseKinds=[...new Set(releases.flatMap(item=>item.releaseKind?[item.releaseKind]:[]))];
+  const groups:NonNullable<EclipseDetail['releaseSections']>=detail?.releaseSections?.length?detail.releaseSections.map(group=>{
+    const loaded=group.section?releasePages[group.section]:undefined;
+    return loaded?.items.length?{...group,items:loaded.items,moreAvailable:loaded.more||loaded.limited}:group;
+  }):[{title:current.type==='artist'?t`Releases`:t`More releases`,items:releases,moreAvailable:false}];
+  const allReleases=groups.flatMap(group=>group.items);
+  const releaseKinds=[...new Set(allReleases.flatMap(item=>item.releaseKind?[item.releaseKind]:[]))];
   const filterReleases=(items:EclipseCatalogItem[])=>releaseFilter==='all'?items:items.filter(item=>item.releaseKind===releaseFilter);
-  const groups=detail?.releaseSections?.length?detail.releaseSections:[{title:current.type==='artist'?t`Releases`:t`More releases`,items:releases,moreAvailable:false}];
+  const canLoadRelease=(section:MusicDiscographySection|undefined)=>!!section&&!!discographyProvider.openDiscography&&current.type==='artist';
   const knownReleaseKind=detail?.releaseKind??current.releaseKind;
 
   React.useLayoutEffect(() => {
@@ -153,6 +166,9 @@ export function MusicCollection({
   React.useEffect(() => {
     if (!current) return;
     const controller = new AbortController();
+    releaseController.current=controller;
+    releaseLoading.current.clear();
+    setReleasePages(restore.current?.releasePages??{});
     setLoaded(null);
     setTrackFilter(restore.current?.filter ?? '');
     setShowAllTracks(restore.current?.showAll ?? false);
@@ -186,6 +202,10 @@ export function MusicCollection({
     });
     return () => {
       controller.abort();
+      if(releaseController.current===controller)releaseController.current=null;
+      for(const session of releaseSessions.current.values())session.close();
+      releaseSessions.current.clear();
+      releaseLoading.current.clear();
       pages.current?.close();
       pages.current = null;
     };
@@ -210,9 +230,55 @@ export function MusicCollection({
     }
   }
 
+  async function loadMoreReleases(section:MusicDiscographySection,preview:EclipseCatalogItem[]) {
+    const controller=releaseController.current;
+    const open=discographyProvider.openDiscography;
+    if(!open||!controller||controller.signal.aborted||releaseLoading.current.has(section))return;
+    releaseLoading.current.add(section);
+    const previous=releasePages[section];
+    const initial:ReleasePage=previous??{items:preview,more:true,limited:false,loading:false,error:false};
+    setReleasePages(old=>({...old,[section]:{...initial,loading:true,error:false}}));
+    const valid=()=>releaseController.current===controller&&!controller.signal.aborted;
+    try{
+      let session=releaseSessions.current.get(section);
+      let items=previous?.items??[];
+      if(!session){
+        session=await open(current,section,controller.signal);
+        if(!valid()){session.close();return;}
+        releaseSessions.current.set(section,session);
+        items=[...session.first];
+        // Returning through history restores the prior data, then advances the
+        // new native scope through already-seen pages before exposing new rows.
+        const existing=new Set(items.map(item=>item.id));
+        for(const item of previous?.items??[])if(!existing.has(item.id)){existing.add(item.id);items.push(item);}
+        const previewIds=new Set((previous?.items??preview).map(item=>item.id));
+        while(session.more&&!items.some(item=>!previewIds.has(item.id))){
+          const next=await session.next();
+          if(!valid())return;
+          for(const item of next.items)if(!existing.has(item.id)){existing.add(item.id);items.push(item);}
+        }
+      }else if(session.more){
+        const next=await session.next();
+        if(!valid())return;
+        const existing=new Set(items.map(item=>item.id));
+        for(const item of next.items)if(!existing.has(item.id)){existing.add(item.id);items.push(item);}
+      }
+      if(valid()){
+        setReleasePages(old=>({...old,[section]:{items,more:session.more,limited:session.limited,loading:false,error:false}}));
+      }
+    }catch{
+      if(valid()){
+        releaseSessions.current.get(section)?.close();
+        releaseSessions.current.delete(section);
+        setReleasePages(old=>({...old,[section]:{...initial,loading:false,error:true}}));
+      }
+    }finally{if(valid())releaseLoading.current.delete(section);}
+  }
+
   function captureVisit(): CollectionVisit {
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     return {item:current,scroll:collectionRegion.current?.scrollTop ?? 0,filter:trackFilter,showAll:showAllTracks,releaseFilter,
+      releasePages:Object.fromEntries(Object.entries(releasePages).map(([section,page])=>[section,{...page,loading:false,error:false}])),
       focusKey:collectionRegion.current?.contains(focused) ? focused?.dataset.musicNavKey : undefined};
   }
   function openNested(item: EclipseCatalogItem) {
@@ -453,8 +519,26 @@ export function MusicCollection({
               {releaseKinds.map(kind=><option key={kind} value={kind}>{releaseKindLabel(kind)}</option>)}
             </select>
           </div>}
-          {groups.map((group,index)=><CatalogueGrid key={group.title+':'+index} heading={group.title} items={filterReleases(group.items)} preview={group.moreAvailable} navPrefix={'release:'+index} onOpen={openNested}/>)}
-          {!filterReleases(releases).length&&<p className="mt-4 tsugi-library-muted"><Trans>No releases match this filter.</Trans></p>}
+          {groups.map((group,index)=>{
+            const section=group.section;
+            const loaded=section?releasePages[section]:undefined;
+            const items=filterReleases(group.items);
+            const enabled=canLoadRelease(section)&&(group.moreAvailable||loaded?.error);
+            // Do not hide an unexpanded matching section just because the
+            // provider preview did not happen to contain that release type.
+            const matchingSection=releaseFilter==='all'||items.length>0||
+              (section==='albums'&&releaseFilter==='album')||(section==='singles'&&(releaseFilter==='single'||releaseFilter==='ep'))||
+              (section==='eps'&&releaseFilter==='ep')||(section==='compilations'&&releaseFilter==='compilation')||(section==='live'&&releaseFilter==='live');
+            const footer=enabled&&section&&matchingSection&&!loaded?.limited?<div className="mt-3">
+              <button type="button" className="tsugi-collection-track-toggle" data-music-nav-key={'more-releases:'+section}
+                disabled={loaded?.loading} onClick={()=>void loadMoreReleases(section,group.items)}>
+                {loaded?.loading?<Trans>Loading releases…</Trans>:<Trans>Load more releases</Trans>}
+              </button>
+              {loaded?.error&&<p role="alert" className="oto-reference-collection-meta"><Trans>Could not load releases. Retry to reopen the provider section.</Trans></p>}
+            </div>:loaded?.limited&&matchingSection?<p className="mt-3 oto-reference-collection-meta"><Trans>Release loading limit reached.</Trans></p>:undefined;
+            return <CatalogueGrid key={group.title+':'+index} heading={group.title} items={items} preview={group.moreAvailable&&!loaded?.limited} navPrefix={'release:'+index} onOpen={openNested} footer={footer}/>;
+          })}
+          {!filterReleases(allReleases).length&&<p className="mt-4 tsugi-library-muted"><Trans>No loaded releases match this filter.</Trans></p>}
         </>}
         {detail?.otherVersions?.length? <CatalogueGrid heading={t`Other editions`} items={detail.otherVersions} navPrefix="edition" onOpen={openNested}/>:null}
         {detail?.relatedReleases?.length? <CatalogueGrid heading={t`Related releases`} items={detail.relatedReleases} navPrefix="related-release" onOpen={openNested}/>:null}

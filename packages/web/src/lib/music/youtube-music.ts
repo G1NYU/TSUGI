@@ -1,6 +1,6 @@
 /* eslint-disable lingui/no-unlocalized-strings -- provider protocol and remote metadata */
-import { safeHttpsUrl, type EclipseCatalogDefinition, type EclipseCatalogItem, type EclipseDetail, type EclipseSearchResults, type EclipseTrack, type MusicCatalogueLink, type MusicCatalogueLinks, type MusicReleaseKind } from './eclipse';
-import type { MusicProvider, MusicPageSession } from './providers';
+import { safeHttpsUrl, type EclipseCatalogDefinition, type EclipseCatalogItem, type EclipseDetail, type EclipseSearchResults, type EclipseTrack, type MusicCatalogueLink, type MusicCatalogueLinks, type MusicReleaseKind, type MusicDiscographySection } from './eclipse';
+import type { MusicProvider, MusicPageSession, MusicReleasePageSession } from './providers';
 import type { YouTubeMetadataCache } from './youtube-metadata-cache';
 
 type ObjectValue = Record<string, unknown>;
@@ -389,6 +389,21 @@ function distinctItems(items:EclipseCatalogItem[]):EclipseCatalogItem[] {
 /** Artist shelves are catalogue previews, not a flattened play queue.
  * Native WEB_REMIX requests English labels; unrecognized shelves are omitted,
  * rather than silently presenting recommendation albums as the discography. */
+const DISCOGRAPHY_SECTIONS:readonly MusicDiscographySection[]=['albums','singles','eps','compilations','live'];
+function discographySection(title:string):MusicDiscographySection|undefined {
+  const name=title.trim().toLowerCase();
+  if(name==='singles & eps')return 'singles';
+  if(name==='live albums')return 'live';
+  return DISCOGRAPHY_SECTIONS.find(section=>section===name);
+}
+function releaseSectionItems(rows:unknown,section:MusicDiscographySection):EclipseCatalogItem[] {
+  return directItems(rows,'album').map(item=>{
+    if(item.releaseKind)return item;
+    const inferred:MusicReleaseKind|undefined=section==='albums'?'album':section==='eps'?'ep':
+      section==='compilations'?'compilation':section==='live'?'live':undefined;
+    return inferred?{...item,releaseKind:inferred}:item;
+  });
+}
 function artistCollection(root:unknown,primary:ObjectValue[]):CollectionResult {
   const result=emptyCollection();
   const header=obj(obj(obj(root).header).musicImmersiveHeaderRenderer);
@@ -415,15 +430,15 @@ function artistCollection(root:unknown,primary:ObjectValue[]):CollectionResult {
   for(const section of primary){
     const {title,shelf,header}=readCarousel(section);
     if(!title)continue;
-    if(/^(?:albums|singles(?: & eps)?|eps|compilations|live albums)$/i.test(title)){
-      const items=directItems(shelf.contents,'album').map(item=>{
-        if(item.releaseKind)return item;
-        if(/^albums$/i.test(title))return {...item,releaseKind:'album' as const};
-        if(/^compilations$/i.test(title))return {...item,releaseKind:'compilation' as const};
-        if(/^live albums$/i.test(title))return {...item,releaseKind:'live' as const};
-        return item;
-      });
-      if(items.length)releases.push({title,items,moreAvailable:!!header.moreContentButton||arr(shelf.continuations).length>0});
+    const releaseSection=discographySection(title);
+    if(releaseSection){
+      const items=releaseSectionItems(shelf.contents,releaseSection);
+      // A carousel continuation alone is a preview, not necessarily a browse
+      // endpoint. Only offer the native full-grid operation for a direct pointer.
+      const direct=!!str(endpoint(runs(header.title)[0]??{}).browseId)||
+        !!str(endpoint(obj(obj(header.moreContentButton).buttonRenderer)).browseId);
+      if(items.length)releases.push({title,items,moreAvailable:!!header.moreContentButton||arr(shelf.continuations).length>0||direct,
+        ...(direct?{section:releaseSection}:{})});
     }else if(/^(?:fans might also like|similar artists|related artists)$/i.test(title)){
       related.push(...directItems(shelf.contents,'artist'));
     }else if(/^featured on$/i.test(title)){
@@ -633,7 +648,64 @@ async function openNativePages<T>(
   }
 }
 
-export function youtubeMusicProvider(request: YouTubeMusicRequest, cache?: YouTubeMetadataCache, paging = false): MusicProvider {
+/** Artist-release sessions use the same opaque native scope, but never send
+ * provider browse parameters or continuation tokens through the webview. */
+async function openNativeDiscography(request:YouTubeMusicRequest,artist:EclipseCatalogItem,section:MusicDiscographySection,
+  signal?:AbortSignal):Promise<MusicReleasePageSession> {
+  if(artist.type!=='artist'||kind(artist.id)!=='artist'||!DISCOGRAPHY_SECTIONS.includes(section))throw new Error('Invalid artist discography.');
+  if(signal?.aborted)throw new DOMException('','AbortError');
+  const bytes=crypto.getRandomValues(new Uint8Array(16));
+  const hex=Array.from(bytes,byte=>byte.toString(16).padStart(2,'0')).join('');
+  const scope=[hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
+  const controller=new AbortController();
+  const seen=new Set<string>();
+  const limit=1000;
+  let closed=false,more=false,busy=false,limited=false;
+  const close=()=>{
+    if(closed)return;
+    closed=true;more=false;
+    signal?.removeEventListener('abort',close);
+    controller.abort();
+    void request('page-stop',scope).catch(()=>{});
+  };
+  signal?.addEventListener('abort',close,{once:true});
+  const collect=(raw:unknown)=>{
+    const data=obj(raw);
+    const items:EclipseCatalogItem[]=[];
+    for(const item of releaseSectionItems(data.rows,section)){
+      if(seen.has(item.id)||!item.title.trim())continue;
+      if(seen.size>=limit){limited=true;break;}
+      seen.add(item.id);items.push(item);
+    }
+    limited ||= data.limited===true || (seen.size>=limit&&data.more===true);
+    more=data.more===true&&!limited;
+    return items;
+  };
+  try {
+    const raw=await request('page-open',[scope,'discography-'+section,artist.id].join('\n'),controller.signal);
+    if(closed||controller.signal.aborted)throw new DOMException('','AbortError');
+    const first=collect(raw);
+    if(!first.length)throw new Error('YouTube Music did not provide release entries.');
+    if(!more)close();
+    return {
+      first,get more(){return more;},get limited(){return limited;},close,
+      async next(){
+        if(closed||!more)return {items:[],more:false,limited};
+        if(busy)throw new Error('YouTube Music release page is already loading.');
+        busy=true;
+        try{
+          const raw=await request('page-next',scope,controller.signal);
+          if(closed||controller.signal.aborted)throw new DOMException('','AbortError');
+          const items=collect(raw);
+          if(!more)close();
+          return {items,more,limited};
+        }finally{busy=false;}
+      },
+    };
+  }catch(error){close();throw error;}
+}
+
+export function youtubeMusicProvider(request: YouTubeMusicRequest, cache?: YouTubeMetadataCache, paging = false, discography = false): MusicProvider {
   // Native metadata always uses the anonymous public WEB_REMIX path. Cache
   // only the decoded result; session choice and audio are separate operations.
   const metadata = <T>(operation: 'search' | 'search-by' | 'browse' | 'home', value: string,
@@ -683,6 +755,7 @@ export function youtubeMusicProvider(request: YouTubeMusicRequest, cache?: YouTu
           value => value, rows => parseRadioRows(rows, 120), 120, signal);
       },
     } : {}),
+    ...(discography?{openDiscography:(artist:EclipseCatalogItem,section:MusicDiscographySection,signal?:AbortSignal)=>openNativeDiscography(request,artist,section,signal)}:{}),
     async resolve(track, signal) {
       if (!videoId(track.id)) throw new Error('Invalid YouTube Music track.');
       const result = obj(await request('audio', track.id, signal));

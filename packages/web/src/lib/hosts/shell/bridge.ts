@@ -237,6 +237,7 @@ interface ShellBridge {
   browserAudioMeter?: boolean;
   youtubeMusic?: boolean;
   youtubeMusicPaging?: boolean;
+  youtubeMusicDiscography?: boolean;
   youtubeMusicLyrics?: boolean;
   storyCatalogue?: boolean;
   soundcloudMusic?: boolean;

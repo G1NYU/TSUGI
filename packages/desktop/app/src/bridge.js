@@ -25,6 +25,7 @@
     miniPlayer: true,
     youtubeMusic: true,
     youtubeMusicPaging: true,
+    youtubeMusicDiscography: true,
     youtubeMusicLyrics: true,
     storyCatalogue: __PLATFORM__ === 'windows',
     soundcloudMusic: __PLATFORM__ === 'windows',

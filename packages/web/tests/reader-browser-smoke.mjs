@@ -100,7 +100,7 @@ try {
     state.emitMusicControl = (epoch, action) => emit({ type: 'music-floating-command', epoch, command: { action } });
     state.emitBrowserAudioMeter = (request, level) => emit({ type: 'music-browser-meter', request, level });
     window.aiostreamsApp = {
-      protocol: 2, version: 'fixture', platform: 'windows', reading: !new URLSearchParams(location.search).has('readerSetup'), readingSetup: true, backupStore: true, tsugiReleaseCheck: true, youtubeMusic: true, nativeMusicAudio: true, torbox: true, device: 'Fixture',
+      protocol: 2, version: 'fixture', platform: 'windows', reading: !new URLSearchParams(location.search).has('readerSetup'), readingSetup: true, backupStore: true, tsugiReleaseCheck: true, youtubeMusic: true, youtubeMusicDiscography: true, nativeMusicAudio: true, torbox: true, device: 'Fixture',
       subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
       send(message) {
         if(message.type==='tsugi-release-check'){
@@ -146,6 +146,26 @@ try {
         if (message.type === 'download-remove') {(state.vaultRemoveRequests??=[]).push(message);return;}
         if (message.type === 'youtube-music-request') {
           state.musicMetadataRequests.push({operation:message.operation,value:message.value});
+          if(['page-open','page-next','page-stop'].includes(message.operation)){
+            const scopes=state.discographyScopes??=(new Map());
+            const item=(id,title,kind,year)=>({musicTwoRowItemRenderer:{title:{runs:[{text:title}]},
+              navigationEndpoint:{browseEndpoint:{browseId:id}},subtitle:{runs:[{text:kind+' • '+year}]}}});
+            let data,error=null;
+            if(message.operation==='page-open'){
+              const [scope,kind,artist,...extra]=message.value.split('\n');
+              if(!/^[a-f0-9-]{36}$/.test(scope)||!['discography-albums','discography-singles'].includes(kind)||artist!=='UCfixtureNav'||extra.length)error='Invalid discography fixture scope';
+              else {
+                scopes.set(scope,kind);
+                data=kind==='discography-albums'?{rows:[item('MPREfixtureNav','Navigation fixture album','Album','2022'),item('MPREfixtureNav2','Additional fixture album','Album','2023')],more:true,limited:false}
+                  :{rows:[item('MPREfixtureSingle','Navigation fixture single','Single','2024'),item('MPREfixtureEP','Additional fixture EP','EP','2025')],more:false,limited:false};
+              }
+            }else if(message.operation==='page-next'){
+              const kind=scopes.get(message.value);
+              if(kind!=='discography-albums')error='Unknown discography fixture scope';
+              else {scopes.delete(message.value);data={rows:[item('MPREfixtureNav2','Additional fixture album','Album','2023'),item('MPREfixtureNav3','Final fixture album','Album','2024')],more:false,limited:false};}
+            }else{scopes.delete(message.value);data={closed:true};}
+            emit({type:'youtube-music-result',request:message.request,data:data??null,error});return;
+          }
           if (message.operation === 'cache') {
             if (message.value === 'enable') state.recentAudioEnabled = true;
             if (message.value === 'disable') state.recentAudioEnabled = false;
@@ -249,7 +269,7 @@ try {
             const item=(id,title,subtitle=text())=>({musicTwoRowItemRenderer:{title:{runs:[link(title,id)]},subtitle}});
             const album=item('MPREfixtureNav','Navigation fixture album',text('2022'));
             const single=item('MPREfixtureSingle','Navigation fixture single',text('Single',' • ','2024'));
-            const carousel=(title,contents,preview=false)=>({musicCarouselShelfRenderer:{header:{musicCarouselShelfBasicHeaderRenderer:{title:text(title),...(preview?{moreContentButton:{buttonRenderer:{}}}:{})}},contents}});
+            const carousel=(title,contents,preview=false)=>({musicCarouselShelfRenderer:{header:{musicCarouselShelfBasicHeaderRenderer:{title:text(title),...(preview?{moreContentButton:{buttonRenderer:{navigationEndpoint:{browseEndpoint:{browseId:'MPADUCfixtureNav',params:title==='Albums'?'albums%3D':'singles%3D'}}}}}:{})}},contents}});
             const list=contents=>({sectionListRenderer:{contents}});
             const tabs=contents=>[{tabRenderer:{content:list(contents)}}];
             const artist={header:{musicImmersiveHeaderRenderer:{title:text('Navigation fixture artist'),monthlyListenerCount:text('1M monthly audience')}},contents:{singleColumnBrowseResultsRenderer:{tabs:tabs([
@@ -2128,7 +2148,14 @@ try {
   await detail.getByRole('button',{name:/Navigation fixture single/}).waitFor();
   assert.equal(await detail.getByRole('region',{name:'Albums',exact:true}).count(),0);
   await releaseFilter.selectOption('album');
-  await detail.getByRole('region',{name:'Albums',exact:true}).getByRole('button',{name:/Navigation fixture album/}).click();
+  const discographyAlbums=detail.getByRole('region',{name:'Albums',exact:true});
+  await discographyAlbums.getByRole('button',{name:'Load more releases',exact:true}).click();
+  await discographyAlbums.getByRole('button',{name:/Additional fixture album/}).waitFor();
+  await discographyAlbums.getByRole('button',{name:'Load more releases',exact:true}).click();
+  await discographyAlbums.getByRole('button',{name:/Final fixture album/}).waitFor();
+  assert.equal(await discographyAlbums.getByRole('button',{name:/Additional fixture album/}).count(),1,'repeated release IDs dedupe');
+  assert.equal(await discographyAlbums.getByRole('button',{name:'Load more releases',exact:true}).count(),0);
+  await discographyAlbums.getByRole('button',{name:/Navigation fixture album/}).click();
   await detail.getByRole('heading',{name:'Navigation fixture album',exact:true}).waitFor();
   await detail.getByRole('region',{name:'Other editions',exact:true}).getByRole('button',{name:/Navigation alternative edition/}).waitFor();
   await detail.getByRole('region',{name:'Related releases',exact:true}).getByRole('button',{name:/Navigation related release/}).waitFor();
@@ -2139,6 +2166,7 @@ try {
   await detail.getByRole('heading',{name:'Navigation fixture artist',exact:true}).waitFor();
   await page.waitForFunction(()=>document.querySelector('.tsugi-detail-search')?.value==='Navigation track');
   assert.equal(await releaseFilter.inputValue(),'album','discography filter survives Back');
+  await detail.getByRole('region',{name:'Albums',exact:true}).getByRole('button',{name:/Final fixture album/}).waitFor();
   await detail.getByRole('button',{name:'Forward',exact:true}).click();
   await detail.getByRole('heading',{name:'Navigation fixture album',exact:true}).waitFor();
   await detail.getByRole('button',{name:'Back to artist',exact:true}).click();

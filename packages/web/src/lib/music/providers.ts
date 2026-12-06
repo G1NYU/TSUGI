@@ -3,7 +3,7 @@ import { YouTubeMetadataCache } from './youtube-metadata-cache';
 import {
   loadAddon, loadCatalog, loadDetail, resolveTrack, searchAddonAll,
   type EclipseCatalogDefinition, type EclipseCatalogItem, type EclipseDetail,
-  type EclipseSearchResults, type EclipseStream, type EclipseTrack,
+  type EclipseSearchResults, type EclipseStream, type EclipseTrack, type MusicDiscographySection,
 } from './eclipse';
 import { youtubeMusicProvider, type YouTubeSearchFilter } from './youtube-music';
 import { soundcloudMusicProvider } from './soundcloud';
@@ -18,6 +18,14 @@ export interface MusicPageSession<T> {
   close(): void;
 }
 
+export interface MusicReleasePageSession {
+  readonly first: EclipseCatalogItem[];
+  readonly more: boolean;
+  readonly limited: boolean;
+  next(): Promise<{items:EclipseCatalogItem[];more:boolean;limited:boolean}>;
+  close(): void;
+}
+
 export interface MusicProvider {
   readonly kind: MusicProviderKind;
   search(query: string, signal?: AbortSignal, onPartial?: (result: EclipseSearchResults) => void, refresh?: boolean, filter?: YouTubeSearchFilter): Promise<EclipseSearchResults>;
@@ -27,6 +35,7 @@ export interface MusicProvider {
   /** Optional, per-open native pagination. Never persisted or shared with metadata cache. */
   openCollection?(item: EclipseCatalogItem, signal?: AbortSignal): Promise<MusicPageSession<EclipseDetail>>;
   openRadio?(track: EclipseTrack, signal?: AbortSignal): Promise<MusicPageSession<EclipseTrack[]>>;
+  openDiscography?(artist:EclipseCatalogItem, section:MusicDiscographySection, signal?:AbortSignal):Promise<MusicReleasePageSession>;
   /** A provider-issued track radio, when explicitly supported. */
   radio?(track: EclipseTrack, signal?: AbortSignal): Promise<EclipseTrack[]>;
   resolve(track: EclipseTrack, signal?: AbortSignal): Promise<EclipseStream>;
@@ -59,7 +68,8 @@ const factories: Record<MusicProviderKind, ProviderFactory> = {
     const { requestYouTubeMusic } = await import('../hosts/shell/youtube-music');
     return requestYouTubeMusic(operation, value, signal);
   }, connection.id === YOUTUBE_MUSIC_ID ? youtubeMetadata : undefined,
-    connection.id === YOUTUBE_MUSIC_ID && typeof window !== 'undefined' && window.aiostreamsApp?.youtubeMusicPaging === true),
+    connection.id === YOUTUBE_MUSIC_ID && typeof window !== 'undefined' && window.aiostreamsApp?.youtubeMusicPaging === true,
+    connection.id === YOUTUBE_MUSIC_ID && typeof window !== 'undefined' && window.aiostreamsApp?.youtubeMusicDiscography === true),
 };
 
 /** Missing kind means an existing Eclipse connection, not a guessed provider.

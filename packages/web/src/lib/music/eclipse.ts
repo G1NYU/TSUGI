@@ -51,6 +51,7 @@ export function safeCatalogueLinks(value: unknown): MusicCatalogueLinks {
 }
 
 export type MusicReleaseKind = 'album' | 'single' | 'ep' | 'compilation' | 'live';
+export type MusicDiscographySection = 'albums' | 'singles' | 'eps' | 'compilations' | 'live';
 
 export type EclipseCatalogItem = MusicCatalogueLinks & {
   id: string;
@@ -87,7 +88,7 @@ export type EclipseDetail = MusicCatalogueLinks & {
   audience?: string;
   tracks: EclipseTrack[];
   albums: EclipseCatalogItem[];
-  releaseSections?: {title:string; items:EclipseCatalogItem[]; moreAvailable:boolean}[];
+  releaseSections?: {title:string; items:EclipseCatalogItem[]; moreAvailable:boolean; section?:MusicDiscographySection}[];
   relatedArtists?: EclipseCatalogItem[];
   featuredPlaylists?: EclipseCatalogItem[];
   relatedReleases?: EclipseCatalogItem[];

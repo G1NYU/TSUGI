@@ -439,7 +439,28 @@ fn music_metadata(
 pub(crate) fn music_metadata_response(
     agent: &ureq::Agent,
     operation: &str,
+    body: Value,
+) -> Result<Value, &'static str> {
+    music_metadata_response_inner(agent, operation, body, None)
+}
+
+/// Older provider release grids return a query-string continuation. Only the
+/// native-owned, validated cursor is accepted, on the fixed browse endpoint.
+pub(crate) fn music_grid_metadata_response(
+    agent: &ureq::Agent, body: Value, token: &str,
+) -> Result<Value, &'static str> {
+    if token.is_empty() || token.len() > 8192 ||
+        !token.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b,b'-'|b'_'|b'.'|b'~'|b'%'|b'='|b'+'|b'/')) {
+        return Err("Invalid YouTube Music grid continuation.");
+    }
+    music_metadata_response_inner(agent, "browse", body, Some(token))
+}
+
+fn music_metadata_response_inner(
+    agent: &ureq::Agent,
+    operation: &str,
     mut body: Value,
+    grid_token: Option<&str>,
 ) -> Result<Value, &'static str> {
     if !matches!(operation, "browse" | "next" | "search") {
         return Err("Invalid YouTube Music metadata operation.");
@@ -451,10 +472,16 @@ pub(crate) fn music_metadata_response(
             "hl": "en",
         }
     });
+    let mut endpoint = format!("https://music.youtube.com/youtubei/v1/{operation}?prettyPrint=false");
+    if let Some(token) = grid_token {
+        let token = token.replace('+', "%2B");
+        endpoint.push_str("&ctoken=");
+        endpoint.push_str(&token);
+        endpoint.push_str("&continuation=");
+        endpoint.push_str(&token);
+    }
     let mut response = agent
-        .post(format!(
-            "https://music.youtube.com/youtubei/v1/{operation}?prettyPrint=false"
-        ))
+        .post(endpoint)
         .header("Content-Type", "application/json")
         .header("Origin", "https://music.youtube.com")
         .header("Referer", "https://music.youtube.com/")
