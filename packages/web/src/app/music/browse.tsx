@@ -380,7 +380,7 @@ export function MusicCollection({
             </p>
             <h1>{detail?.title ?? current.title}</h1>
             <p className="oto-reference-collection-meta">
-              {current.type !== 'artist' && (detail?.artist || current.artist || artistCredits?.length) && <>{(metadata || source.kind === 'youtube-music') && artistCredits?.length ? artistCredits.map((artist,at)=><React.Fragment key={artist.id}>{at>0 && ', '}<button type="button" className="hover:underline focus-visible:underline" onClick={()=>openNested({id:artist.id,type:'artist',title:artist.title})}>{artist.title}</button></React.Fragment>) : detail?.artist || current.artist} · </>}
+              {current.type !== 'artist' && (detail?.artist || current.artist || artistCredits?.length) && <>{(metadata || source.kind === 'youtube-music') && artistCredits?.length ? artistCredits.map((artist,at)=><React.Fragment key={artist.id}>{at>0 && ', '}<button type="button" className="hover:underline focus-visible:underline" data-music-nav-key={'artist-credit:'+artist.id} onClick={()=>openNested({id:artist.id,type:'artist',title:artist.title})}>{artist.title}</button></React.Fragment>) : detail?.artist || current.artist} · </>}
               {releaseYear && <>{releaseYear} · </>}
               {current.type==='artist'&&detail?.audience&&<>{detail.audience} · </>}
               {current.type === 'artist' && !!detail?.albums.length && <>{detail.albums.length} {moreReleases?<Trans>preview releases</Trans>:<Trans>releases</Trans>} · </>}

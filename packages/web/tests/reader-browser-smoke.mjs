@@ -2117,6 +2117,12 @@ try {
   await detail.getByRole('button',{name:'Browse artist songs',exact:true}).waitFor();
   await detail.getByRole('region',{name:'Similar artists',exact:true}).getByRole('button',{name:/Navigation related artist/}).waitFor();
   await detail.getByRole('region',{name:'Featured on',exact:true}).getByRole('button',{name:/Navigation featured playlist/}).waitFor();
+  await detail.getByRole('button',{name:'Browse artist songs',exact:true}).click();
+  await detail.getByRole('heading',{name:'Top songs',exact:true}).waitFor();
+  await detail.locator('.tsugi-music-detail-track').filter({hasText:'Collection track 1'}).first().waitFor();
+  await detail.getByRole('button',{name:'Back to artist',exact:true}).click();
+  await detail.getByRole('heading',{name:'Discography',exact:true}).waitFor();
+  await capture('08a-music-artist-profile');
   const releaseFilter=detail.getByRole('combobox',{name:'Filter releases',exact:true});
   await releaseFilter.selectOption('single');
   await detail.getByRole('button',{name:/Navigation fixture single/}).waitFor();
@@ -2127,6 +2133,8 @@ try {
   await detail.getByRole('region',{name:'Other editions',exact:true}).getByRole('button',{name:/Navigation alternative edition/}).waitFor();
   await detail.getByRole('region',{name:'Related releases',exact:true}).getByRole('button',{name:/Navigation related release/}).waitFor();
   assert.equal(await detail.locator('.tsugi-music-detail-track').count(),1,'album queue excludes recommendation rows');
+  await detail.getByRole('button',{name:'Navigation fixture artist',exact:true}).waitFor();
+  await capture('08b-music-album-editions');
   await detail.getByRole('button',{name:'Back to artist',exact:true}).click();
   await detail.getByRole('heading',{name:'Navigation fixture artist',exact:true}).waitFor();
   await page.waitForFunction(()=>document.querySelector('.tsugi-detail-search')?.value==='Navigation track');

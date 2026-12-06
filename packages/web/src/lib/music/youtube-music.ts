@@ -409,7 +409,7 @@ function artistCollection(root:unknown,primary:ObjectValue[]):CollectionResult {
   if(songs){
     result.tracks=parseCollectionRows(songs.contents);
     const songsId=str(endpoint(runs(songs.title)[0]??{}).browseId);
-    if(kind(songsId)==='playlist')metadata.songsCollection={id:songsId,type:'playlist',title:boundedText(songs.title,512)??'Top songs',artist:title};
+    if(kind(songsId)==='playlist'&&songsId.startsWith('VL'))metadata.songsCollection={id:songsId,type:'playlist',title:boundedText(songs.title,512)??'Top songs',artist:title};
     metadata.songsPreview=!!metadata.songsCollection||arr(songs.continuations).length>0;
   }
   for(const section of primary){
