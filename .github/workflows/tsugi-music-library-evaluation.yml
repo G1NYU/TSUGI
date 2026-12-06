@@ -8,6 +8,7 @@ on:
       - 'packages/web/src/app/music/**'
       - 'packages/web/src/lib/music/**'
       - 'packages/web/src/lib/discord-share-model.ts'
+      - 'packages/web/src/lib/hosts/shell/stremio.ts'
       - 'packages/web/src/lib/subtitles/**'
       - 'packages/web/src/app/settings/subtitles.tsx'
       - 'packages/web/src/lib/backup/preferences.ts'

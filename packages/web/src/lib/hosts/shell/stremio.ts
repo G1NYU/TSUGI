@@ -1,4 +1,4 @@
-import { publicShareIdentity, shareDescription, type DiscordShareMedia } from '@/lib/discord-share-model';
+import { publicShareIdentity, shareDescription, type DiscordShareMedia } from '../../discord-share-model';
 import { appBridge, ask } from './bridge';
 import { validateMalEntries, type MalEntry } from '../../mal-collection';
 
