@@ -300,6 +300,14 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
     assert.equal(await collection.locator('.tsugi-remote-track-play').count(),14,'only unique collection tracks are appended');
     assert.equal(await collection.getByRole('button',{name:'Load more tracks',exact:true}).count(),0);
     if(screenshotDir) await page.screenshot({path:join(screenshotDir,'youtube-collection-pagination.png'),animations:'disabled'});
+    const countNext = () => page.evaluate(() => window.__youtubeSessionFixture.pageRequests.filter(row => row.operation === 'page-next').length);
+    const beforeReturn = await countNext();
+    await rail.getByRole('button', { name: 'Library', exact: true }).click();
+    await collection.waitFor({ state: 'detached' });
+    await music.getByRole('navigation', { name: 'Music location' }).getByRole('button', { name: 'Previous music view', exact: true }).click();
+    await collection.getByText('Collection track 14', { exact: true }).waitFor();
+    assert.equal(await collection.locator('.tsugi-remote-track-play').count(), 14);
+    assert.equal(await countNext(), beforeReturn, 'history restores loaded playlist tracks without replaying continuation');
     await collection.locator('.tsugi-remote-track-play .tsugi-track-play-target').first().click({position:{x:10,y:15}});
     await music.locator('.tsugi-mini-player').getByRole('button',{name:'Pause',exact:true}).waitFor();
     await page.evaluate(()=>window.__youtubeSessionFixture.progress(3));

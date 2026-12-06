@@ -19,11 +19,12 @@ import { MusicCharts } from './charts';
 import { MusicArtwork } from './music-artwork';
 import { appBridge } from '@/lib/hosts/shell/bridge';
 import { musicBrainzSearchQuery } from '@/lib/music/musicbrainz';
+import { creditedYouTubeCollaborators } from '@/lib/music/artist-collaborators';
 import { MusicBrainzLookup } from './musicbrainz-lookup';
 import type { RecentMusicPlay } from '@/lib/music/history';
 import type { QueueMode } from '@/lib/music/queue';
-import type { MusicCollectionSnapshot, MusicCollectionHistory, MusicCollectionVisit as CollectionVisit,
-  MusicReleaseFilter as ReleaseFilter, MusicReleasePages as ReleasePages } from '@/lib/music/navigation';
+import { isSamePlaylistPrefix, type MusicCollectionSnapshot, type MusicCollectionHistory, type MusicCollectionVisit as CollectionVisit,
+  type MusicReleaseFilter as ReleaseFilter, type MusicReleasePages as ReleasePages, type MusicPlaylistVisit } from '@/lib/music/navigation';
 import { QueueTrackMenu, QueueTrackContext, CatalogueByline, catalogueNavigationActions } from './queue-track-menu';
 import { CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
 import { AutoMixControl, type AutoMixState } from './automix-control';
@@ -133,6 +134,9 @@ export function MusicCollection({
   const nested = history.cursor > 0;
   const [detailRevision, setDetailRevision] = React.useState(0);
   const pages = React.useRef<MusicPageSession<EclipseDetail> | null>(null);
+  const playlistPages = React.useRef(0);
+  const playlistReplay = React.useRef<{ saved: MusicPlaylistVisit; refreshed: EclipseTrack[]; count: number } | null>(null);
+  const [playlistChanged, setPlaylistChanged] = React.useState(false);
   const [more, setMore] = React.useState(false);
   const [loadingMore, setLoadingMore] = React.useState(false);
   const [pageError, setPageError] = React.useState(false);
@@ -148,6 +152,8 @@ export function MusicCollection({
   const previousArtist = artistReleases.current;
   const releaseYear=detail?.year??current.year;
   const artistCredits=detail?.artistLinks??current.artistLinks;
+  const collaborators = current.type === 'artist' && detail && (metadata || source.kind === 'youtube-music')
+    ? creditedYouTubeCollaborators(detail.tracks, current.id) : [];
   const releases = detail?.albums.length ? detail.albums : current.type === 'album' && previousArtist?.source === source && previousArtist.albums.some(album => album.id === current.id) ? previousArtist.albums.filter(album=>album.id!==current.id) : [];
   const groups:NonNullable<EclipseDetail['releaseSections']>=detail?.releaseSections?.length?detail.releaseSections.map(group=>{
     const loaded=group.section?releasePages[group.section]:undefined;
@@ -195,6 +201,9 @@ export function MusicCollection({
     setMore(false);
     setLoadingMore(false);
     setPageError(false);
+    setPlaylistChanged(false);
+    playlistPages.current = 0;
+    playlistReplay.current = null;
     const fresh = refreshDetail.current?.source === source && refreshDetail.current.item === current;
     refreshDetail.current = null;
     const provider = providerFor(metadata ? youtubeMusicConnection() : source);
@@ -203,6 +212,14 @@ export function MusicCollection({
       const session = await provider.openCollection(current, controller.signal);
       if (controller.signal.aborted) { session.close(); throw new DOMException('', 'AbortError'); }
       pages.current = session;
+      const saved = fresh || restore.current?.item !== current ? undefined : restore.current.playlist;
+      if (saved && session.more && session.first.tracks.length &&
+          isSamePlaylistPrefix(session.first.tracks, saved.tracks)) {
+        playlistReplay.current = { saved, refreshed: [...session.first.tracks], count: 0 };
+        playlistPages.current = saved.pages;
+        setMore(saved.more);
+        return { ...session.first, tracks: saved.tracks };
+      }
       setMore(session.more);
       return session.first;
     };
@@ -232,9 +249,35 @@ export function MusicCollection({
     if (!session?.more || loadingMore || !detail) return;
     setLoadingMore(true);
     setPageError(false);
+    setPlaylistChanged(false);
     try {
+      const replay = playlistReplay.current;
+      if (replay) {
+        const { saved, refreshed } = replay;
+        // A closed native continuation cannot be reused. Replay only when
+        // asked for more, then compare the old ordered occurrences exactly.
+        // Retain already verified pages if a following request must retry.
+        while (replay.count < saved.pages && session.more && isSamePlaylistPrefix(refreshed, saved.tracks)) {
+          const loaded = await session.next();
+          if (pages.current !== session) return;
+          refreshed.push(...loaded.tracks);
+          replay.count++;
+        }
+        playlistReplay.current = null;
+        playlistPages.current = replay.count;
+        if (replay.count !== saved.pages || refreshed.length !== saved.tracks.length ||
+            !isSamePlaylistPrefix(refreshed, saved.tracks)) {
+          setLoaded(previous => previous?.source === source && previous.item === current
+            ? { ...previous, detail: { ...previous.detail, tracks: refreshed } } : previous);
+          setMore(session.more);
+          setPlaylistChanged(true);
+          return;
+        }
+      }
+      if (!session.more) { setMore(false); return; }
       const page = await session.next();
       if (pages.current !== session) return;
+      playlistPages.current++;
       setLoaded(previous => previous?.source === source && previous.item === current
         ? {...previous, detail: {...previous.detail, tracks: [...previous.detail.tracks, ...page.tracks]}}
         : previous);
@@ -295,6 +338,8 @@ export function MusicCollection({
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     return {item:current,scroll:collectionRegion.current?.scrollTop ?? 0,filter:trackFilter,showAll:showAllTracks,releaseFilter,
       releasePages:Object.fromEntries(Object.entries(releasePages).map(([section,page])=>[section,{...page,loading:false,error:false}])),
+      playlist: current.type === 'playlist' && detail && playlistPages.current > 0 && playlistPages.current <= 10 && detail.tracks.length <= 1000
+        ? { tracks: detail.tracks, pages: playlistPages.current, more } : undefined,
       focusKey:collectionRegion.current?.contains(focused) ? focused?.dataset.musicNavKey : undefined};
   }
   React.useLayoutEffect(() => {
@@ -497,6 +542,7 @@ export function MusicCollection({
           <BrushHeart aria-hidden fill={artistFollowed ? 'currentColor' : 'none'} />
           {artistFollowed ? <Trans>Unfollow artist</Trans> : <Trans>Follow artist</Trans>}
         </button>}
+        {playlistChanged && <p role="status" className="tsugi-library-muted"><Trans>This playlist changed. Showing the tracks confirmed by its source.</Trans></p>}
         {(more || detail?.songsPreview) && <p className="tsugi-library-muted"><Trans>Playback, queue and save use tracks loaded so far.</Trans></p>}
         {matchProgress && <div className="flex flex-wrap items-center gap-3"><p role="status" className="tsugi-library-muted"><Trans>Matching tracks</Trans> · {matchProgress.done} / {matchProgress.total}</p><button type="button" className="tsugi-read-action" onClick={cancelMetadataMatching}><Trans>Cancel matching</Trans></button></div>}
         {saveNotice && <p role="status" className="text-sm text-[--tsugi-muted]">{saveNotice}</p>}
@@ -581,6 +627,9 @@ export function MusicCollection({
         </>}
         {detail?.otherVersions?.length? <CatalogueGrid heading={t`Other editions`} items={detail.otherVersions} navPrefix="edition" onOpen={openNested}/>:null}
         {detail?.relatedReleases?.length? <CatalogueGrid heading={t`Related releases`} items={detail.relatedReleases} navPrefix="related-release" onOpen={openNested}/>:null}
+        {collaborators.length > 0 && <CatalogueGrid heading={t`Credited collaborators`} items={collaborators}
+          navPrefix="collaborator" onOpen={openNested}
+          footer={<p className="mt-3 oto-reference-collection-meta"><Trans>Artists credited together on the tracks shown here.</Trans></p>} />}
         {detail?.featuredPlaylists?.length? <CatalogueGrid heading={t`Featured on`} items={detail.featuredPlaylists} navPrefix="featured" onOpen={openNested}/>:null}
         {detail?.relatedArtists?.length? <CatalogueGrid heading={t`Similar artists`} items={detail.relatedArtists} navPrefix="related-artist" onOpen={openNested}/>:null}
         {current.type==='artist'&&detail?.description&&<section aria-label={t`About the artist`} className="tsugi-music-detail-albums">

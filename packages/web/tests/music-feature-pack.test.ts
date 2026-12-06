@@ -1,3 +1,4 @@
+import { creditedYouTubeCollaborators } from '../src/lib/music/artist-collaborators';
 import { matchMusicBrainz, musicBrainzCoverCandidate, musicBrainzSearchQuery } from '../src/lib/music/musicbrainz';
 import { initialMusicNavigation, pushMusicRoute, stepMusicRoute } from '../src/lib/music/navigation';
 import { paintTransportSpectrum } from '../src/lib/music/pixel-patterns';
@@ -264,6 +265,24 @@ describe('Source-owned listening queue',()=>{
   it('never prefetches another provider even when its ID looks like YouTube',()=>{
     expect(nextNativeYouTubeTarget(base,0,false,'off','youtube')).toBe(nativeYouTubeTarget(base[1].id));
     expect(nextNativeYouTubeTarget([base[0],other[1]],0,false,'off','youtube')).toBeNull();
+  });
+});
+
+describe('Verified artist collaborations', () => {
+  const credit = (id: string, title: string) => ({ kind: 'artist' as const, provider: 'youtube-music' as const, id, title });
+  const primary = credit('UCartist', 'Shared label');
+  const sameName = credit('UCcollab', 'Shared label');
+  const unrelated = credit('UCrecommendation', 'A different credit');
+  const track = { id: '0123456789a', title: 'Recording', artist: 'Shared label' };
+  it('only uses explicit co-credit identities on the loaded tracks', () => {
+    const rows = [
+      { ...track, artistLinks: [sameName, unrelated] },
+      { ...track, artistLinks: [primary, sameName, { ...unrelated, id: 'https://private.test' }] },
+      { ...track, artistLinks: [sameName, primary] },
+      track,
+    ];
+    expect(creditedYouTubeCollaborators(rows, primary.id)).toEqual([{ id: sameName.id, title: sameName.title, type: 'artist' }]);
+    expect(creditedYouTubeCollaborators(rows, 'Shared label')).toEqual([]);
   });
 });
 

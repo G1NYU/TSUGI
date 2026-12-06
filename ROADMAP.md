@@ -4,7 +4,7 @@ This is the next development scope on `research/app-wide-polish`. Preserve the e
 
 ## Music navigation, local following and Reader continuous reading — 2026-12-06
 
-- Music: source-owned Library state and the actual submitted search results restore through Back/Forward without repeat requests, lost focus or an audio restart. Nested artist/album visits retain loaded discography pages and their filters across outer navigation in Chromium. Exact continuation resume for a paginated playlist remains open.
+- Music: source-owned Library state and the actual submitted search results restore through Back/Forward without repeat requests, lost focus or an audio restart. Nested artist/album visits retain loaded discography pages and their filters across outer navigation in Chromium. A previously loaded playlist restores its rows and fetches further pages only on request, checking source order before appending.
 - Library: verified YouTube Music artists can be followed just in TSUGI. Identity is provider-specific; no account subscription, artwork snapshot or track copy. Named queue playlists preserve order and repeat occurrences; removing one row leaves matching siblings and the live queue untouched. Mixed YouTube Music/SoundCloud playback remains source-owned in browser fixtures. Further Library organization and playlist editing remain open.
 - Reader: series resume uses the exact scanlation and page. Confirmed chapter transitions retry the original action after a failed save/close. Continuous reading refuses End-jumps past unseen pages and repeated chapter key events; it advances once after a real acknowledgement in a scroll fixture. Installed Windows acceptance remains separate.
 - [Navigation checks](docs/tsugi-navigation-next-checks.md) and [Windows preflight](docs/tsugi-navigation-windows-preflight.md) distinguish source, browser, native and actual in-app evidence. The 17 milestones are now 3 implemented pending acceptance, 10 in progress, and 4 planned. Fourteen still require work or final gates. No published release.
@@ -92,9 +92,9 @@ Reference patterns: Spotify's linked artists/albums and radio; Apple Music's lib
 
 | ID | Priority | Scope | Status |
 | --- | --- | --- | --- |
-| MN1 | Essential | Shared Music navigation history, reusable artist/album links, focus/scroll restoration | In progress — workspace and nested history restored; playlist continuation pending |
+| MN1 | Essential | Shared Music navigation history, reusable artist/album links, focus/scroll restoration | In progress — workspace, nested history and paginated playlists restored; acceptance pending |
 | MN2 | Essential | Retain provider artist/album/recording IDs and shared music identity | In progress — persistent YouTube Music IDs and source-owned saved playback |
-| MN3 | Essential | Artist profiles, popular songs, full paginated discographies and appearances | In progress — scoped discography pagination; appearances and acceptance pending |
+| MN3 | Essential | Artist profiles, popular songs, full paginated discographies and appearances | In progress — scoped discography and co-credits; broader appearances and acceptance pending |
 | MN4 | Essential | Complete album pages, editions, related releases and cross-navigation | In progress — structured album detail and editions |
 | MN5 | Essential | Universal navigation and track actions across Music surfaces and players | In progress — player and table bylines, source-owned routes; Windows acceptance pending |
 | MN6 | High | Metadata fallback via MusicBrainz and artwork enrichment | In progress — opt-in native album lookup; full validation and artwork pending |

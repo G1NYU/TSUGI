@@ -34,9 +34,17 @@ export type MusicReleaseFilter = 'all' | MusicReleaseKind;
 export type MusicReleasePages = Partial<Record<MusicDiscographySection, {
   items: EclipseCatalogItem[]; more: boolean; limited: boolean; loading: boolean; error: boolean;
 }>>;
+export type MusicPlaylistVisit = { tracks: EclipseTrack[]; pages: number; more: boolean };
+
+/** Ordered occurrences, not sets: repeats are legitimate playlist entries. */
+export function isSamePlaylistPrefix(prefix: readonly EclipseTrack[], full: readonly EclipseTrack[]): boolean {
+  return prefix.length <= full.length && prefix.every((track, at) => track.id === full[at].id &&
+    track.title === full[at].title && track.artist === full[at].artist && track.recordingType === full[at].recordingType);
+}
+
 export type MusicCollectionVisit = {
   item: EclipseCatalogItem; scroll: number; filter: string; showAll: boolean; releaseFilter: MusicReleaseFilter;
-  releasePages?: MusicReleasePages; focusKey?: string;
+  releasePages?: MusicReleasePages; playlist?: MusicPlaylistVisit; focusKey?: string;
 };
 export type MusicCollectionHistory = { visits: MusicCollectionVisit[]; cursor: number };
 export type MusicCollectionSnapshot = MusicCollectionHistory & {

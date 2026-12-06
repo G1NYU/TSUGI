@@ -28,5 +28,12 @@ returns to that exact album. Internal Back restores the loaded artist releases
 and filter, and Forward restores the album track filter. All browsing retains
 the active audio session.
 
-Still open for MN1: restore exact loaded playlist continuation state, verify
-partially loaded remote states and run cumulative browser/installed acceptance.
+A previously paginated playlist restores its confirmed tracks and state
+without requesting old continuations. If the listener explicitly requests more,
+a bounded new native session verifies the previously loaded ordered IDs before
+appending. If the source changed the order, show the newly verified prefix and
+report the change instead of combining incompatible revisions. Chromium tests
+cover unchanged, changed and fully-loaded provider fixtures. Neither these
+snapshots nor continuation tokens are written to durable storage.
+
+Cumulative CI and installed Windows acceptance are still required for MN1.

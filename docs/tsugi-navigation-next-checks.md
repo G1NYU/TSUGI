@@ -7,12 +7,17 @@ these development slices publishes a release or closes a whole milestone.
 - **MN1**: Library selection, text/source filters, sort and focus survive tab
   unmounting in Chromium. Submitted Search queries and their results restore
   without new requests; nested artist and album visits restore filters and
-  loaded discography after an outer navigation. Exact playlist cursor resume remains open.
+  loaded discography after an outer navigation. Loaded playlists restore and
+  request continuations only on explicit Load more.
 - **MN2**: A saved track with an explicit provider ID cannot silently fall back
   to a matching local file or another provider. A missing owner preserves active
   playback and tells the listener to reconnect; metadata-only imports keep their
   existing matching behavior. Chromium covers equal IDs/labels and different
   provider ownership. Shared identities for the remaining provider paths remain open.
+- **MN3**: Credited collaborators derive only from tracks where the original
+  artist and another verified artist share an explicit provider credit. Keep
+  these separate from similar artists and don't infer roles or appearances.
+  Focused Chromium verifies exact co-credit navigation without audio playback.
 - **MN5**: Windows test must use the actual floating player from a running track,
   with normal and narrow sizes. Open each artist/album byline, then Back; verify
   the correct catalogue owner, usable keyboard focus, detached window state, and
