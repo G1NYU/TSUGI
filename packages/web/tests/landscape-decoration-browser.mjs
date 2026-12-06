@@ -257,11 +257,20 @@ async function verifyMusicArtworkContext({ browser, origin, installDesktopFixtur
       assert.equal(await intro.locator('img').count(), 0, 'OFFCUT overview has no decorative artwork banner');
       if (connected) {
         for (const [title, source] of [['Context playlist','saved.svg'],['Context song','recent.svg']]) {
-          const art = music.locator('.tsugi-library-card').filter({hasText:title}).locator('img');
-          await art.waitFor();
-          await art.scrollIntoViewIfNeeded();
-          assert.equal(await art.getAttribute('src'), 'https://music-artwork.test/' + source, 'Library keeps the actual artwork associated with '+title);
-          assert.ok(await art.evaluate(async img=>{await img.decode();return img.naturalWidth>0;}),'collection artwork decodes');
+          const card = music.locator('.tsugi-library-card').filter({ hasText: title });
+          const url = 'https://music-artwork.test/' + source;
+          await card.scrollIntoViewIfNeeded();
+          // The lazy artwork resolver can replace its image while loading.
+          // Wait for the live card, not a decode promise on a transient node.
+          await page.waitForFunction(({ title, url }) => {
+            const card = [...document.querySelectorAll('[data-page="music"] .tsugi-library-card')]
+              .find(node => node.textContent?.includes(title));
+            const img = card?.querySelector('img');
+            return img?.isConnected && img.currentSrc === url && img.complete && img.naturalWidth === 1600;
+          }, { title, url }).catch(error => {
+            throw new Error('Library artwork never decoded its exact fixture cover: ' + title, { cause: error });
+          });
+          assert.equal(await card.locator('img').getAttribute('src'), url, 'Library keeps the actual artwork associated with ' + title);
         }
         await intro.scrollIntoViewIfNeeded();
       } else assert.equal(await music.locator('.tsugi-library-overview img').count(), 0, 'empty Library does not substitute unrelated illustrations');
