@@ -468,7 +468,7 @@ describe('structured YouTube Music artist and album detail',()=>{
         {musicDescriptionShelfRenderer:{description:text('Artist biography')}},
       ])}}};
     const detail=parseYouTubeMusicDetail(response,artistItem);
-    expect(detail).toMatchObject({title:'Artist',audience:'1M monthly audience',description:'Artist biography',songsPreview:true});
+    expect(detail).toMatchObject({title:'Artist',audience:'1M monthly audience',description:'Artist biography',songsPreview:true,songsCollection:{id:'VLtopsongs',type:'playlist',title:'Top songs'}});
     expect(detail.tracks.map(track=>track.id)).toEqual(['abcdefghijk']);
     expect(detail.albums.map(item=>[item.id,item.year,item.releaseKind])).toEqual([['MPRErelease','2022','album'],['MPREsingle','2024','single']]);
     expect(detail.releaseSections?.map(section=>[section.title,section.moreAvailable])).toEqual([['Albums',true],['Singles & EPs',true]]);

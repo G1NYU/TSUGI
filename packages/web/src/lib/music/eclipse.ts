@@ -93,6 +93,7 @@ export type EclipseDetail = MusicCatalogueLinks & {
   relatedReleases?: EclipseCatalogItem[];
   otherVersions?: EclipseCatalogItem[];
   songsPreview?: boolean;
+  songsCollection?: EclipseCatalogItem;
 };
 
 export type EclipseManifest = {

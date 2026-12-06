@@ -9,7 +9,7 @@ import { FiPlay, FiPlus, FiArrowRight, FiChevronLeft, FiChevronRight, FiFolder, 
 import { BrushPlug, BrushRefresh, BrushHeart, BrushShuffle, BrushNext, BrushPlus } from '@/components/tsugi-icons';
 import {
   catalogTrack,
-  type EclipseCatalogItem, type EclipseDetail, type EclipseTrack,
+  type EclipseCatalogItem, type EclipseDetail, type EclipseTrack, type MusicReleaseKind,
 } from '@/lib/music/eclipse';
 import { youtubeMusicConnection, YOUTUBE_MUSIC_ID, type MusicConnection } from '@/lib/music/connections';
 import { loadDiscoveryShelves, matchDiscoveryTracks, metadataSnapshotItem, type DiscoveryShelf } from '@/lib/music/metadata-discovery';
@@ -46,6 +46,40 @@ function Cover({ src, size = 'full' }: { src?: string; size?: 'full' | 'small' }
       </span>;
 }
 
+type ReleaseFilter = 'all' | MusicReleaseKind;
+function releaseKindLabel(kind:MusicReleaseKind):string {
+  switch(kind) {
+    case 'album':return t`Album`;
+    case 'single':return t`Single`;
+    case 'ep':return t`EP`;
+    case 'compilation':return t`Compilation`;
+    case 'live':return t`Live release`;
+  }
+}
+
+/** Reuse the OFFCUT artwork grid for provider-owned catalogue sections. */
+function CatalogueGrid({heading,items,preview=false,onOpen,navPrefix}:{
+  heading:string;items:EclipseCatalogItem[];preview?:boolean;
+  onOpen(item:EclipseCatalogItem):void;navPrefix:string;
+}) {
+  if(!items.length)return null;
+  return <section aria-label={heading} className="tsugi-music-detail-albums">
+    <div className="tsugi-library-section-head">
+      <h2>{heading}</h2><span className="oto-reference-collection-meta">{items.length} {preview?<Trans>shown</Trans>:<Trans>items</Trans>}</span>
+    </div>
+    <div className="tsugi-collection-release-grid">
+      {items.map(item=><button key={item.type+':'+item.id} type="button" data-kind={item.type}
+        data-music-nav-key={navPrefix+':'+item.type+':'+item.id}
+        onClick={()=>onOpen(item)} className="min-w-0 text-left hover:brightness-110">
+        <Cover src={item.artworkURL}/>
+        <span className="mt-2 block truncate text-sm font-semibold">{item.title}</span>
+        {(item.year||item.releaseKind)&&<small className="block text-xs text-[--tsugi-muted]">{[item.releaseKind?releaseKindLabel(item.releaseKind):undefined,item.year].filter(Boolean).join(' · ')}</small>}
+      </button>)}
+    </div>
+    {preview&&<p className="mt-3 oto-reference-collection-meta"><Trans>The provider returned a preview of this section.</Trans></p>}
+  </section>;
+}
+
 /** Each collection is loaded through the addon that supplied its item id. */
 export function MusicCollection({
   source, selected, onClose, onPlay, saving, playing, playingSourceId, visible, backRef, forwardRef, rootCanForward = false, onRootForward, metadata = false, onFindMetadataTrack, captureMetadataAction,
@@ -67,13 +101,14 @@ export function MusicCollection({
   saving: CollectionSaving;
 }) {
   const [loaded, setLoaded] = React.useState<{ source: MusicConnection; item: EclipseCatalogItem; detail: EclipseDetail } | null>(null);
-  type CollectionVisit = {item:EclipseCatalogItem; scroll:number; filter:string; showAll:boolean; focusKey?:string};
+  type CollectionVisit = {item:EclipseCatalogItem; scroll:number; filter:string; showAll:boolean; releaseFilter:ReleaseFilter; focusKey?:string};
   const [history, setHistory] = React.useState<{visits:CollectionVisit[]; cursor:number}>(() => ({
-    visits:[{item:selected,scroll:0,filter:'',showAll:false}],cursor:0,
+    visits:[{item:selected,scroll:0,filter:'',showAll:false,releaseFilter:'all'}],cursor:0,
   }));
   const restore = React.useRef<CollectionVisit | null>(null);
   const [trackFilter,setTrackFilter]=React.useState('');
   const [showAllTracks, setShowAllTracks] = React.useState(false);
+  const [releaseFilter,setReleaseFilter]=React.useState<ReleaseFilter>('all');
   const collectionRegion = React.useRef<HTMLElement>(null);
   const [saveNotice,setSaveNotice]=React.useState('');
   const [loading, setLoading] = React.useState(false);
@@ -99,7 +134,11 @@ export function MusicCollection({
   const releaseYear=detail?.year??current.year;
   const artistCredits=detail?.artistLinks??current.artistLinks;
   const moreReleases=!!detail?.releaseSections?.some(section=>section.moreAvailable);
-  const releases = detail?.albums.length ? detail.albums : current.type === 'album' && previousArtist?.source === source && previousArtist.albums.some(album => album.id === current.id) ? previousArtist.albums : [];
+  const releases = detail?.albums.length ? detail.albums : current.type === 'album' && previousArtist?.source === source && previousArtist.albums.some(album => album.id === current.id) ? previousArtist.albums.filter(album=>album.id!==current.id) : [];
+  const releaseKinds=[...new Set(releases.flatMap(item=>item.releaseKind?[item.releaseKind]:[]))];
+  const filterReleases=(items:EclipseCatalogItem[])=>releaseFilter==='all'?items:items.filter(item=>item.releaseKind===releaseFilter);
+  const groups=detail?.releaseSections?.length?detail.releaseSections:[{title:current.type==='artist'?t`Releases`:t`More releases`,items:releases,moreAvailable:false}];
+  const knownReleaseKind=detail?.releaseKind??current.releaseKind;
 
   React.useLayoutEffect(() => {
     setMatchProgress(null);
@@ -117,6 +156,7 @@ export function MusicCollection({
     setLoaded(null);
     setTrackFilter(restore.current?.filter ?? '');
     setShowAllTracks(restore.current?.showAll ?? false);
+    setReleaseFilter(restore.current?.releaseFilter ?? 'all');
     setSaveNotice('');
     setError('');
     setLoading(true);
@@ -172,7 +212,7 @@ export function MusicCollection({
 
   function captureVisit(): CollectionVisit {
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    return {item:current,scroll:collectionRegion.current?.scrollTop ?? 0,filter:trackFilter,showAll:showAllTracks,
+    return {item:current,scroll:collectionRegion.current?.scrollTop ?? 0,filter:trackFilter,showAll:showAllTracks,releaseFilter,
       focusKey:collectionRegion.current?.contains(focused) ? focused?.dataset.musicNavKey : undefined};
   }
   function openNested(item: EclipseCatalogItem) {
@@ -180,7 +220,7 @@ export function MusicCollection({
     const captured = captureVisit();
     const visits = history.visits.slice(0,history.cursor+1);
     visits[history.cursor] = captured;
-    const visit = {item,scroll:0,filter:'',showAll:false};
+    const visit:CollectionVisit = {item,scroll:0,filter:'',showAll:false,releaseFilter:'all'};
     visits.push(visit);
     // Keep an explicit bounded history, without changing provider/playback state.
     if (visits.length > 32) visits.shift();
@@ -336,7 +376,7 @@ export function MusicCollection({
           <div className="tsugi-collection-portrait"><Cover src={detail?.artworkURL || current.artworkURL} /></div>
           <div className="min-w-0 flex-1">
             <p className="tsugi-music-detail-kicker">
-              {current.type === 'artist' ? <Trans>Artist</Trans> : current.type === 'album' ? <Trans>Album</Trans> : <Trans>Playlist</Trans>}
+              {current.type === 'artist' ? <Trans>Artist</Trans> : current.type === 'album' ? (knownReleaseKind?releaseKindLabel(knownReleaseKind):t`Album`) : <Trans>Playlist</Trans>}
             </p>
             <h1>{detail?.title ?? current.title}</h1>
             <p className="oto-reference-collection-meta">
@@ -344,14 +384,14 @@ export function MusicCollection({
               {releaseYear && <>{releaseYear} · </>}
               {current.type==='artist'&&detail?.audience&&<>{detail.audience} · </>}
               {current.type === 'artist' && !!detail?.albums.length && <>{detail.albums.length} {moreReleases?<Trans>preview releases</Trans>:<Trans>releases</Trans>} · </>}
-              {detail && <>{detail.tracks.length} {pages.current ? <Trans>loaded tracks</Trans> : <Trans>tracks</Trans>}{current.type === 'artist' || !collectionDuration ? ' · ' : ' · '+Math.floor(collectionDuration/60)+':'+String(Math.floor(collectionDuration%60)).padStart(2,'0')}</>}
+              {detail && <>{detail.tracks.length} {pages.current || detail.songsPreview ? <Trans>loaded tracks</Trans> : <Trans>tracks</Trans>}{current.type === 'artist' || !collectionDuration ? ' · ' : ' · '+Math.floor(collectionDuration/60)+':'+String(Math.floor(collectionDuration%60)).padStart(2,'0')}</>}
               {(current.type === 'artist' || !detail || !collectionDuration) && source.manifest.name}
             </p>
             {metadata && <p className="oto-reference-collection-meta"><Trans>YouTube Music metadata · Playback: {sourceName}</Trans></p>}
             {metadata && !!detail?.tracks.length && <p className="oto-reference-collection-meta"><Trans>Tracks are matched against your selected music source before playback or saving.</Trans></p>}
             {detail && detail.tracks.length > 0 && <div className="tsugi-collection-actions oto-reference-collection-actions">
               <button type="button" disabled={!!matchProgress} onClick={() => metadata ? void runMetadataAction(detail.tracks, 'play') : onPlay(source, detail.tracks, 0)}
-                className="oto-reference-collection-play" aria-label={more ? t`Play loaded tracks` : t`Play all`}><BiPlay aria-hidden/><Trans>Play</Trans></button>
+                className="oto-reference-collection-play" aria-label={more || detail.songsPreview ? t`Play loaded tracks` : t`Play all`}><BiPlay aria-hidden/><Trans>Play</Trans></button>
               <button type="button" disabled={!!matchProgress} className="oto-reference-collection-shuffle" onClick={()=>{if(metadata){void runMetadataAction(detail.tracks,'shuffle');return;}const tracks=[...detail.tracks];for(let i=tracks.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[tracks[i],tracks[j]]=[tracks[j],tracks[i]];}onPlay(source,tracks,0);}}><BrushShuffle aria-hidden/><Trans>Shuffle</Trans></button>
               {current.type !== 'track' && <button type="button" className="oto-reference-collection-icon tsugi-save-track" title={collectionSaved?t`Saved to library`:t`Save collection to library`} aria-label={collectionSaved?t`Saved to library`:t`Save collection to library`} disabled={collectionSaved||!!matchProgress} aria-pressed={collectionSaved} onClick={()=>metadata?void runMetadataAction(detail.tracks,'save-collection'):setSaveNotice(saving.onSaveCollection(source,current,detail.title||current.title,detail.tracks)?t`Collection saved to your library.`:t`Could not save this collection. Check storage and library limits.`)}><BrushHeart aria-hidden fill={collectionSaved?'currentColor':'none'}/></button>}
               <button type="button" className="oto-reference-collection-icon" title={t`Add to queue`} aria-label={t`Add to queue`} disabled={!!matchProgress} onClick={()=>metadata?void runMetadataAction(detail.tracks,'append'):saving.onQueue(source,detail.tracks,'append')}><BrushPlus aria-hidden/></button>
@@ -359,7 +399,7 @@ export function MusicCollection({
             </div>}
           </div>
         </header>
-        {more && <p className="tsugi-library-muted"><Trans>Playback, queue and save use tracks loaded so far.</Trans></p>}
+        {(more || detail?.songsPreview) && <p className="tsugi-library-muted"><Trans>Playback, queue and save use tracks loaded so far.</Trans></p>}
         {matchProgress && <div className="flex flex-wrap items-center gap-3"><p role="status" className="tsugi-library-muted"><Trans>Matching tracks</Trans> · {matchProgress.done} / {matchProgress.total}</p><button type="button" className="tsugi-read-action" onClick={cancelMetadataMatching}><Trans>Cancel matching</Trans></button></div>}
         {saveNotice && <p role="status" className="text-sm text-[--tsugi-muted]">{saveNotice}</p>}
         {loading && <p role="status" className="text-sm text-white/50"><Trans>Loading music…</Trans></p>}
@@ -398,26 +438,32 @@ export function MusicCollection({
               {loadingMore ? <Trans>Loading tracks…</Trans> : <Trans>Load more tracks</Trans>}
             </button>}
             {pageError && <p role="alert" className="tsugi-library-muted"><Trans>Could not load more tracks. Retry or refresh the collection.</Trans></p>}
+            {detail.songsCollection&&<button type="button" className="tsugi-collection-track-toggle" data-music-nav-key="all-artist-songs" onClick={()=>{if(detail.songsCollection)openNested(detail.songsCollection);}}><Trans>Browse artist songs</Trans></button>}
             {previewTracks && <button type="button" className="tsugi-collection-track-toggle" aria-expanded={showAllTracks} onClick={() => setShowAllTracks(value => !value)}>
               {showAllTracks ? <Trans>Show fewer tracks</Trans> : <Trans>Show all {visibleTrackCount} tracks</Trans>}
             </button>}
           </section>
         )}
-        {detail && releases.length > 0 && (
-          <section className="tsugi-music-detail-albums">
-            <div className="tsugi-library-section-head"><h2>{current.type==='artist'?<Trans>Releases</Trans>:<Trans>More releases</Trans>}</h2><span className="oto-reference-collection-meta">{releases.length} {moreReleases?<Trans>preview releases</Trans>:<Trans>releases</Trans>}</span></div>
-            <div className="tsugi-collection-release-grid">
-              {releases.map((album) => (
-                <button key={album.id} type="button" data-music-nav-key={'album:'+album.id} onClick={() => openNested(album)}
-                  className="min-w-0 text-left hover:brightness-110">
-                  <Cover src={album.artworkURL} />
-                  <span className="mt-2 block truncate text-sm font-semibold">{album.title}</span>
-                  {album.year && <small className="block text-xs text-[--tsugi-muted]">{album.year}</small>}
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
+        {detail && releases.length>0&&<>
+          {current.type==='artist'&&releaseKinds.length>0&&<div className="mt-6 flex items-center justify-between gap-3">
+            <h2 className="text-xl font-semibold"><Trans>Discography</Trans></h2>
+            <select className="tsugi-read-input tsugi-detail-search" aria-label={t`Filter releases`} data-music-nav-key="release-filter" value={releaseFilter}
+              onChange={event=>setReleaseFilter(event.target.value as ReleaseFilter)}>
+              <option value="all"><Trans>All releases</Trans></option>
+              {releaseKinds.map(kind=><option key={kind} value={kind}>{releaseKindLabel(kind)}</option>)}
+            </select>
+          </div>}
+          {groups.map((group,index)=><CatalogueGrid key={group.title+':'+index} heading={group.title} items={filterReleases(group.items)} preview={group.moreAvailable} navPrefix={'release:'+index} onOpen={openNested}/>)}
+          {!filterReleases(releases).length&&<p className="mt-4 tsugi-library-muted"><Trans>No releases match this filter.</Trans></p>}
+        </>}
+        {detail?.otherVersions?.length? <CatalogueGrid heading={t`Other editions`} items={detail.otherVersions} navPrefix="edition" onOpen={openNested}/>:null}
+        {detail?.relatedReleases?.length? <CatalogueGrid heading={t`Related releases`} items={detail.relatedReleases} navPrefix="related-release" onOpen={openNested}/>:null}
+        {detail?.featuredPlaylists?.length? <CatalogueGrid heading={t`Featured on`} items={detail.featuredPlaylists} navPrefix="featured" onOpen={openNested}/>:null}
+        {detail?.relatedArtists?.length? <CatalogueGrid heading={t`Similar artists`} items={detail.relatedArtists} navPrefix="related-artist" onOpen={openNested}/>:null}
+        {current.type==='artist'&&detail?.description&&<section aria-label={t`About the artist`} className="tsugi-music-detail-albums">
+          <div className="tsugi-library-section-head"><h2><Trans>About</Trans></h2></div>
+          <p className="oto-reference-collection-meta whitespace-pre-wrap break-words max-w-3xl">{detail.description}</p>
+        </section>}
         {detail && !detail.tracks.length && more && <button type="button" className="tsugi-collection-track-toggle" disabled={loadingMore||!!matchProgress} onClick={() => void loadMore()}>
           {loadingMore ? <Trans>Loading tracks…</Trans> : <Trans>Load more tracks</Trans>}
         </button>}
@@ -426,7 +472,7 @@ export function MusicCollection({
           <p className="text-white/50">{metadata ? <Trans>No track metadata available.</Trans> : <Trans>No tracks available from this addon.</Trans>}</p>
         )}
         <details className="oto-reference-collection-info"><summary><Trans>Collection details & sources</Trans></summary>
-        {detail?.description && <p className="oto-reference-collection-meta">{detail.description}</p>}
+        {current.type!=='artist' && detail?.description && <p className="oto-reference-collection-meta whitespace-pre-wrap break-words">{detail.description}</p>}
         <aside className="tsugi-dashboard-right tsugi-hub-inspector"><section className="tsugi-dashboard-panel"><h3><Trans>Collection details</Trans></h3><dl className="tsugi-hub-details"><div><dt><Trans>Title</Trans></dt><dd>{detail?.title||current.title}</dd></div><div><dt><Trans>Artist</Trans></dt><dd>{detail?.artist||current.artist||'—'}</dd></div>{releaseYear&&<div><dt><Trans>Year</Trans></dt><dd>{releaseYear}</dd></div>}<div><dt><Trans>Tracks</Trans></dt><dd>{detail?.tracks.length??'—'}</dd></div></dl></section><section className="tsugi-dashboard-panel"><h3><Trans>Sources & plugins</Trans></h3><div className="tsugi-dashboard-service"><span>{source.manifest.name}</span><small><Trans>Current source</Trans></small></div></section></aside></details></div>
       </div>
     </section>

@@ -341,7 +341,7 @@ function parseRadioRows(rows: unknown, limit: number): EclipseTrack[] {
 }
 
 type CollectionMetadata = Pick<EclipseDetail,'title'|'artist'|'artistLinks'|'artworkURL'|'description'|'year'|'releaseKind'|'audience'|
-  'releaseSections'|'relatedArtists'|'featuredPlaylists'|'relatedReleases'|'otherVersions'|'songsPreview'>;
+  'releaseSections'|'relatedArtists'|'featuredPlaylists'|'relatedReleases'|'otherVersions'|'songsPreview'|'songsCollection'>;
 type CollectionResult = EclipseSearchResults & { metadata?:Partial<CollectionMetadata>; ownedAlbumTracks?:boolean };
 const emptyCollection = ():CollectionResult => ({tracks:[],albums:[],artists:[],playlists:[]});
 
@@ -408,7 +408,9 @@ function artistCollection(root:unknown,primary:ObjectValue[]):CollectionResult {
     .find(shelf=>/^(?:top songs|songs)$/i.test(text(shelf.title)));
   if(songs){
     result.tracks=parseCollectionRows(songs.contents);
-    metadata.songsPreview=!!str(endpoint(runs(songs.title)[0]??{}).browseId)||arr(songs.continuations).length>0;
+    const songsId=str(endpoint(runs(songs.title)[0]??{}).browseId);
+    if(kind(songsId)==='playlist')metadata.songsCollection={id:songsId,type:'playlist',title:boundedText(songs.title,512)??'Top songs',artist:title};
+    metadata.songsPreview=!!metadata.songsCollection||arr(songs.continuations).length>0;
   }
   for(const section of primary){
     const {title,shelf,header}=readCarousel(section);
