@@ -68,3 +68,32 @@ export function visibleReadingPage(rects: { index: number; top: number; bottom: 
   }
   return closest;
 }
+
+/** Reader commands deliberately separate chronological chapters from RTL pages. */
+export type ReaderKeyCommand =
+  | { kind: 'chapter' | 'page' | 'scroll' | 'viewport' | 'zoom'; delta: -1 | 1 }
+  | { kind: 'first' | 'last' | 'focus' | 'settings' | 'chapters' | 'reset-zoom' };
+type ReaderKey = Pick<KeyboardEvent, 'key' | 'shiftKey' | 'altKey' | 'ctrlKey' | 'metaKey' | 'repeat' | 'isComposing' | 'defaultPrevented'>;
+export function readerKeyCommand(event: ReaderKey, mode: ReaderMode, rtl: boolean): ReaderKeyCommand | null {
+  if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return null;
+  const key = event.key.toLowerCase();
+  if (event.shiftKey && (key === 'arrowleft' || key === 'arrowright')) {
+    return event.repeat ? null : { kind: 'chapter', delta: key === 'arrowright' ? 1 : -1 };
+  }
+  if (key === ' ' && mode === 'scroll') return { kind: 'scroll', delta: event.shiftKey ? -1 : 1 };
+  // Shift is used to type + on many keyboard layouts.
+  if (event.shiftKey && key !== '+') return null;
+  if (key === 'arrowleft' || key === 'arrowright') return { kind: 'page', delta: key === (rtl && mode !== 'scroll' ? 'arrowleft' : 'arrowright') ? 1 : -1 };
+  if (mode === 'scroll' && (key === 'arrowup' || key === 'arrowdown')) return { kind: 'scroll', delta: key === 'arrowdown' ? 1 : -1 };
+  if (key === 'pageup' || key === 'pagedown') return { kind: mode === 'scroll' ? 'viewport' : 'page', delta: key === 'pagedown' ? 1 : -1 };
+  if (key === 'home') return { kind: 'first' };
+  if (key === 'end') return { kind: 'last' };
+  if (key === '+' || key === '=') return { kind: 'zoom', delta: 1 };
+  if (key === '-' || key === '−') return { kind: 'zoom', delta: -1 };
+  if (event.repeat) return null;
+  if (key === '0') return { kind: 'reset-zoom' };
+  if (key === 'f') return { kind: 'focus' };
+  if (key === 's') return { kind: 'settings' };
+  if (key === 'c') return { kind: 'chapters' };
+  return null;
+}

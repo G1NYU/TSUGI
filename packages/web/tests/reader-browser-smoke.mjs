@@ -1521,8 +1521,20 @@ try {
   assert.equal(await readingCat.locator('.music-notes').getAttribute('opacity'),'0');
   await capture('05a-reading-cat');
   const firstReaderSession = await page.evaluate(() => window.__readerFixture.activeChapter.session);
-  await reader.getByRole('button', { name: 'Chapter list', exact: true }).click();
-  await reader.getByRole('button', { name: /Chapter 2 Original/ }).click();
+  assert.equal(await reader.getByRole('button', {name:'Next chapter',exact:true}).getAttribute('aria-keyshortcuts'),'Shift+ArrowRight');
+  await page.keyboard.press('Home');
+  await page.waitForFunction(()=>document.querySelector('.tsugi-chapter-page')?.getAttribute('data-reader-page')==='0');
+  await page.keyboard.press('c');
+  const chapterSearch=reader.getByRole('textbox',{name:'Find a chapter',exact:true});
+  await chapterSearch.waitFor();
+  await chapterSearch.focus();
+  await page.keyboard.press('Shift+ArrowRight');
+  assert.equal(await page.evaluate(()=>window.__readerFixture.activeChapter.session),firstReaderSession,'chapter search owns keyboard input');
+  await page.keyboard.press('Escape');
+  await chapterSearch.waitFor({state:'hidden'});
+  await reader.getByRole('button',{name:'Next chapter',exact:true}).focus();
+  // RN1: navigate in spread mode using the chronological chapter shortcut.
+  await page.keyboard.press('Shift+ArrowRight');
   await page.waitForFunction(() => window.__readerFixture.requests.some((a) => a.kind === 'chapter' && a.id === 12));
   await page.waitForFunction(() => document.querySelector('.tsugi-chapter-toolbar h2')?.textContent === 'Tsugi Original Fixture' && document.querySelector('.tsugi-chapter-toolbar p')?.textContent?.includes('Chapter 2'));
   assert.equal(await page.locator('.tsugi-chapter-reader').getAttribute('data-mode'), 'spread');

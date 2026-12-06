@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { chapterGroups, neighboringChapter, readerWindow, cleanSynopsis, nextPageIndex, visibleReadingPage, type ReadingChapter } from '../src/app/read/reader-utils';
+import { chapterGroups, neighboringChapter, readerWindow, cleanSynopsis, nextPageIndex, visibleReadingPage, readerKeyCommand, type ReadingChapter } from '../src/app/read/reader-utils';
 import { normalizeReaderPreferences, READER_DEFAULTS } from '../src/app/read/reader-preferences';
 import { readFileSync } from 'node:fs';
 import { mangaBakaTransferRows, exportMalMangaXml } from '../src/app/read/reader-transfer-format';
@@ -283,5 +283,38 @@ describe('source-independent batch and deferred backup titles',()=>{
     expect(items[0].imported?.deferred?.backup).toEqual(backup);
     expect(mergeDeferredEntries(collection.deferredEntries,[{id:8,title:backup.title,backup}]).remap.get(8)).toBe(7);
     expect(()=>decodeCatalogue(JSON.stringify({...base,deferredEntries:[{id:7,title:backup.title,backup:{...backup,token:'private'}}]}))).toThrow();
+  });
+});
+
+describe('manga reader keyboard commands', () => {
+  const key = (key: string, extra: Partial<Parameters<typeof readerKeyCommand>[0]> = {}) => ({
+    key, shiftKey: false, altKey: false, ctrlKey: false, metaKey: false, repeat: false,
+    isComposing: false, defaultPrevented: false, ...extra,
+  });
+  it('switches chronological chapters in all modes without RTL reversal or held-key skipping', () => {
+    for (const mode of ['scroll', 'single', 'spread'] as const) for (const rtl of [false, true]) {
+      expect(readerKeyCommand(key('ArrowRight', {shiftKey: true}), mode, rtl)).toEqual({kind:'chapter', delta:1});
+      expect(readerKeyCommand(key('ArrowLeft', {shiftKey: true}), mode, rtl)).toEqual({kind:'chapter', delta:-1});
+      expect(readerKeyCommand(key('ArrowRight', {shiftKey: true, repeat: true}), mode, rtl)).toBeNull();
+      expect(readerKeyCommand(key('ArrowRight'), mode, rtl)).toEqual({kind:'page', delta:rtl && mode !== 'scroll' ? -1 : 1});
+    }
+  });
+  it('preserves scroll arrows and Space, and provides viewport, page and zoom shortcuts', () => {
+    expect(readerKeyCommand(key('ArrowUp'), 'scroll', false)).toEqual({kind:'scroll',delta:-1});
+    expect(readerKeyCommand(key(' ', {shiftKey:true}), 'scroll', false)).toEqual({kind:'scroll',delta:-1});
+    expect(readerKeyCommand(key('PageDown'), 'scroll', false)).toEqual({kind:'viewport',delta:1});
+    expect(readerKeyCommand(key('PageUp'), 'spread', true)).toEqual({kind:'page',delta:-1});
+    expect(readerKeyCommand(key('Home'), 'single', true)).toEqual({kind:'first'});
+    expect(readerKeyCommand(key('End'), 'scroll', false)).toEqual({kind:'last'});
+    expect(readerKeyCommand(key('+',{shiftKey:true}), 'scroll', false)).toEqual({kind:'zoom',delta:1});
+    expect(readerKeyCommand(key('0'), 'scroll', false)).toEqual({kind:'reset-zoom'});
+    expect(readerKeyCommand(key('c'), 'scroll', false)).toEqual({kind:'chapters'});
+  });
+  it('does not capture OS shortcuts, composition, prevented events or held toggles', () => {
+    for (const extra of [{altKey:true},{ctrlKey:true},{metaKey:true},{isComposing:true},{defaultPrevented:true}])
+      expect(readerKeyCommand(key('ArrowRight',{shiftKey:true,...extra}), 'scroll', false)).toBeNull();
+    expect(readerKeyCommand(key('F',{repeat:true}), 'scroll', false)).toBeNull();
+    expect(readerKeyCommand(key('ArrowDown'), 'single', false)).toBeNull();
+    expect(readerKeyCommand(key('ArrowUp',{shiftKey:true}), 'scroll', false)).toBeNull();
   });
 });
