@@ -1,3 +1,68 @@
+## Active roadmap — OFFCUT Music Navigation and Manga Reader Controls (maintainer approved, 2026-12-06)
+
+This is the next development scope on `research/app-wide-polish`. Preserve the existing TSUGI visual identity, approved Music layouts and playback architecture; the goal is interconnected, complete navigation rather than a new visual theme. All MN/RN milestones are planned, not implemented. Existing roadmaps and release gates remain binding; earlier checkpoint descriptions below are historical.
+
+### Accepted baseline
+
+- Public stable: [v0.1.14](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.14); do not change its tag or assets.
+- Imported-playlist progressive matching fix: `4f6ec0398741e490c46c129f8dcb0c753af4780a`; [Music evaluation 47638806987](https://github.com/G1NYU/TSUGI/actions/runs/47638806987) succeeded (typecheck, lint, music units, standalone build, integrated browser smoke). [Windows evaluation 47638932680](https://github.com/G1NYU/TSUGI/actions/runs/47638932680) at `0b992a9f3476466782640537cd72591fc82d6d08` succeeded (web, native, packaged portable and exact artifact round-trip). [Windows candidate artifact 15982684433](https://github.com/G1NYU/TSUGI/actions/runs/47638932680/artifacts/15982684433) exists; outer artifact digest reported by GitHub: SHA-256 `0b22de6ab2766daecbf8d0d31b7e19922f9beeaeced4e539b9399c805abde864`. Maintainer reports testing passed on 2026-12-06. Do not equate that acceptance with a new public release.
+
+### Music — MN1–MN11
+
+Reference patterns: Spotify's linked artists/albums and radio; Apple Music's library, filters and playlists; YouTube Music's artist releases, related content and radio; TIDAL's credits and collaborator discovery. Adopt interaction conventions, not competitor styling. Keep Discover, Listen, INK, Library, existing native transports, Gallery/Junction/Nocturne, OFFCUT typography, theme, artwork and mini-player.
+
+| ID | Priority | Scope | Status |
+| --- | --- | --- | --- |
+| MN1 | Essential | Shared Music navigation history, reusable artist/album links, focus/scroll restoration | Planned |
+| MN2 | Essential | Retain provider artist/album/recording IDs and shared music identity | Planned |
+| MN3 | Essential | Artist profiles, popular songs, full paginated discographies and appearances | Planned |
+| MN4 | Essential | Complete album pages, editions, related releases and cross-navigation | Planned |
+| MN5 | Essential | Universal navigation and track actions across Music surfaces and players | Planned |
+| MN6 | High | Metadata fallback via MusicBrainz and artwork enrichment | Planned; verify API terms/capabilities first |
+| MN7 | High | Followed artists, saved albums and library organization | Planned |
+| MN8 | High | Playlist and queue management | Planned |
+| MN9 | High | Artist/album/track radio, similar artists and new releases | Planned |
+| MN10 | Expansion | Credits, advanced discovery, optional listening statistics/scrobbling | Planned |
+| MN11 | Required | Music UX/accessibility audit, full regression suite and Windows packaging | Planned |
+
+#### Observable acceptance
+
+- **MN1:** Discover, search, library, artist and album pages share a navigable stack; Back/Forward, desktop mouse navigation where supported and keyboard commands restore the actual preceding view, scroll, filters, search and focus. Browsing never stops or replaces active playback. No dead ends.
+- **MN2:** Retain verified provider-issued identities from parsers before display labels are flattened. Keep metadata identity separate from provider playback identity, including distinct artists sharing a name, featured artists, versions and duplicate recordings. Use unambiguous exact matching (ID/ISRC, title, artist, album and duration as available); no cross-provider ID reuse, invented identities or fuzzy auto-play. Inspect `packages/web/src/lib/music/{providers,eclipse,youtube-music,metadata-discovery,suggestions,imported-playlist}.ts`.
+- **MN3:** Artist overview with top/popular songs, latest releases, full discography with album/single/EP/live/compilation filters where metadata supports them, searchable tracks, appearances, collaborations, similar artists, bio/genres/credits and owned/saved material. Open every release; paginate progressively with truthful empty, partial and unavailable states. Follow stores identity, not a static track snapshot.
+- **MN4:** Album view has real artist links, track/disc ordering, year, release/edition data, play/shuffle/queue/save/download where supported, credits, more from artist, related albums and alternative editions. Playing a selected album track continues through remaining tracks in album order; opening another page never changes the queue.
+- **MN5:** Make artist and album text/covers meaningfully actionable in search, discovery, library, playlists, recently played, recommendations, queue, mini-player and Gallery/Junction/Nocturne. Use one consistent track context menu: Go to artist, Go to album, Start radio, Play next, Add to queue/playlist, Download, Share, View credits (capability-aware). Accessible focus/keyboard, preserve single/double click conventions, no nested interactive controls.
+- **MN6:** Catalogue metadata can be browsed independently of selected playback provider (YouTube Music, Eclipse addons, SoundCloud, local/Vault). Extend existing YouTube Music and addon capabilities first; inspect ytmusicapi browsing source before adapting. Evaluate MusicBrainz (artists, release groups/releases, recordings, ISRC, relationships), Cover Art Archive and optional Last.fm under current documentation, licensing, identification/rate-limit, privacy and caching requirements. Keep metadata lookup bounded/cancellable; lazy-load/paginate; cache metadata only; no signed URLs or credentials in cache. Do not introduce mandatory paid Spotify/Apple Music accounts or claim unverified provider support. SoundCloud currently supports track search/playback, not native collection detail. Existing imported-playlist first-match/three-track lookahead and queue ownership remain intact; opening a catalogue must not pre-resolve every track.
+- **MN7:** Follow/unfollow and saved album identity, liked songs, owned/local/downloaded distinctions, recently added, library sorting/filtering and persistence; live catalogue additions do not mutate saved playlists. No silent source/account changes.
+- **MN8:** Playlist covers/descriptions/folders, reorder/multi-select/search, duplicate detection without silently deleting legitimate duplicate occurrences, Find in playlists, save queue as playlist, clear/reorder/remove upcoming, Play next priority, append; existing import/export and 1,000-track behavior remain intact.
+- **MN9:** Explicit track/artist/album radio and opt-in Automix; similar artists, mood/genre exploration and new releases from followed artists where supported. No unrelated playback queue mutation or fake popularity/related ranking. Search improvements: history, suggestions, category filters and library/catalogue distinction.
+- **MN10:** Track details and contributors (producer/songwriter/featured artist), recording/release/source/audio format, optional Last.fm listening stats/scrobbling after separate consent and API verification; do not imply data exists when provider omits it.
+- **MN11:** Review artist, album and universal menu designs together with Taste, UI/UX Pro Max, Impeccable and Unslop (Damir Sokolovsky / @heydamir, CC BY 4.0); approved designs binding 1:1. Reuse shared layout/tokens; no generic redesign, extra decorative chrome or autoplay. Test direct/native and metadata-only addon paths, duplicate names, missing IDs, multi-artist tracks, nested Back/Forward, cancel/stale requests, playback continuity, saved identity, all player layouts and keyboard/accessibility, at normal/narrow desktop widths. Full typecheck/lint/Vitest/build, integrated browser, Windows package/identity and physical acceptance before any promotion.
+
+Source baseline at `0b992a9f3476466782640537cd72591fc82d6d08`: `page.tsx` Music uses one selected collection plus a nested album state in `browse.tsx`; local library groups saved material by names; `youtube-music.ts` reads artist/album browse endpoints but currently emits mostly display names. Preserve existing pagination, source isolation and strict native resolver. References for research: https://github.com/sigma67/ytmusicapi/blob/main/ytmusicapi/mixins/browsing.py ; https://musicbrainz.org/doc/MusicBrainz_API ; https://musicbrainz.org/doc/Cover_Art_Archive/API ; https://www.last.fm/api .
+
+### Manga Reader — RN1–RN6
+
+Maintainer report: up/down navigation in the active scroll chapter works, but there is no discoverable keyboard way to move to previous/next chapter. Confirmed by source: `chapter-reader.tsx` handles arrows via scroll/turn; `reader-utils.ts` clamps page indices and `page.tsx` already provides previous/next via `neighboringChapter` (prefers current scanlator where available). Existing toolbar buttons and `leave` save-before-transition path are the correct integration point. Do not change Suwayomi, upstream extensions, native request ownership or tracking behavior.
+
+| ID | Priority | Scope | Status |
+| --- | --- | --- | --- |
+| RN1 | Essential | Previous/next chapter keyboard actions in every manga reading mode | Planned |
+| RN2 | Essential | Fine-grained scroll, page and reading-mode keyboard navigation | Planned |
+| RN3 | High | Configurable Reader shortcuts and discoverability | Planned |
+| RN4 | High | Chapter selector, navigation history and resume improvements | Planned |
+| RN5 | High | Continuous-reading and chapter-boundary controls | Planned |
+| RN6 | Required | Reader interaction, persistence, accessibility and Windows acceptance | Planned |
+
+- **RN1:** Proposed default Shift+Left = previous chapter, Shift+Right = next chapter, logical chronological order independent of RTL page direction; preserve unmodified Left/Right for page turns/jumps and Up/Down for scrolling. Integrate with existing `leave(() => onChapter(neighbor))` path and exact current chapter/session ownership, not a new bypass. Disabled at boundaries; no accidental double navigation from key repeat, loading, saving or focus changes. No completion/tracker update simply because user skips a chapter.
+- **RN2:** Preserve default 160px smooth arrow/Space scrolling; add adjustable scroll step/speed, Page Up/Down viewport-sized navigation, first/last page (Home/End) and explicit page jump. Preserve single/spread page movement and RTL reversal for ordinary arrows, spread boundaries and wheel zoom. Consider keyboard zoom/reset and chapter list shortcut; proposed bindings reviewed before implementation; do not intercept OS/browser shortcuts.
+- **RN3:** Searchable Controls/Keyboard shortcuts in global Manga/Reader settings and in-reader settings; display actual active bindings and accessible keycaps, allow remap/reset/conflict handling. Persist safe normalized preferences, preserve existing global/per-title layout preferences and migrate the strict versioned title-settings/backup schema if necessary. No capture when a text field, editable region, modal, menu or settings control owns focus, during IME/composition, in a hidden workspace or when event already handled. Respect existing F, S, Esc and focus-mode behavior.
+- **RN4:** Keyboard-operable chapter picker (proposed C), search and sort, exact current chapter highlight, page/chapter count, next/previous hints, reopen last position and restore focus/scroll to the actual manga detail/chapter list on Back. Preserve source/scanlator choice, duplicate chapter groups, decimals, specials and bookmarks; no guessed chapter IDs.
+- **RN5:** Optional boundary-to-adjacent-chapter behavior only after explicit preference/confirmation; distinguish natural completion, skip and read progress. Preserve existing Continuous reading opt-in (auto-next only on acknowledged end of scroll chapter). Handle first/last chapter, unavailable next chapter, slow requests, failed progress saves/retry, and prevent repeated actions. Do not mark unseen pages read.
+- **RN6:** Unit-test shortcut dispatch, conflict handling, preference migration/backup and neighboring chapter selection; browser-test real Reader scroll/single/spread, LTR/RTL, text inputs/settings/dialogs, focus mode, chapter boundary, held key, save acknowledgement and failure, resume, scanlator and unchanged music playback. Verify installed Windows behavior with remote and local manga as applicable; no claim that book/PDF/EPUB readers share this behavior. Retain all Reader regression and native safety gates.
+
+Recommended delivery: RN1/RN2 are a focused usability win that can be delivered alongside MN1/MN2; keep the two navigation tracks separate and require design review for the new Music screens. Do not begin unapproved release publication. The approved scope is locked; concrete keyboard defaults and sequencing are proposals for implementation, not already shipped behavior.
+
 ## D1–D6 — Discord webhooks (2026-12-06)
 
 Official release announcements and personal activity sharing are distinct trust boundaries. See [the implementation, security rules and acceptance matrix](docs/discord-webhooks.md). No webhook token in source or backups; all personal channel sharing defaults off independently of Rich Presence.
