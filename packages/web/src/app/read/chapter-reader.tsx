@@ -1,6 +1,7 @@
 import { BrushBack as FiArrowLeft, BrushLeft as FiChevronLeft, BrushRight as FiChevronRight, BrushSettings as FiSettings, BrushMinus as FiMinus, BrushPlus as FiPlus, BrushExpand as FiMaximize, BrushShrink as FiMinimize, BrushList as FiList, BrushClose as FiX } from '@/components/tsugi-icons';
 import React from 'react';
 import { useMediaPresence } from '@/lib/rich-presence';
+import { ownDirectionalKeys } from '@/lib/input/dispatch';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 
@@ -58,6 +59,7 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
   }
   const [settings, setSettings] = React.useState(false);
   const [chapterMenu, setChapterMenu] = React.useState(false);
+  const readerRoot = React.useRef<HTMLElement>(null);
   const [boundary,setBoundary]=React.useState<-1|1|null>(null);
   const boundaryCancel=React.useRef<HTMLButtonElement>(null);
   const boundaryOpener=React.useRef<HTMLElement|null>(null);
@@ -451,14 +453,23 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
     if (target !== current.current) selectPage(target);
   }
   React.useEffect(() => {
+    const targetFor = (event: KeyboardEvent) => event.target instanceof Element ? event.target : null;
+    const available = (event: KeyboardEvent) => {
+      const target = targetFor(event);
+      return visibleRef.current && !event.defaultPrevented && !event.isComposing &&
+        (!target || target === document.body || target === document.documentElement || readerRoot.current?.contains(target)) &&
+        !document.querySelector('dialog[open], [role="dialog"][data-state="open"], [role="menu"][data-state="open"]');
+    };
+    const commandFor = (event: KeyboardEvent) => {
+      if (!available(event) || closing || closeAction.current || released.current ||
+          targetFor(event)?.closest('input, select, textarea, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="slider"], [role="combobox"]')) return null;
+      return readerKeyCommand(event, preferences.mode, preferences.rtl, bindings);
+    };
     function key(event: KeyboardEvent) {
-      if (!visibleRef.current || event.defaultPrevented || event.isComposing ||
-          document.querySelector('dialog[open], [role="menu"][data-state="open"]')) return;
+      if (!available(event)) return;
       if (event.key === 'Escape' && !closing) { event.preventDefault(); if(!event.repeat){if (settings || chapterMenu || boundary!==null) dismissReaderPanel(); else leave(onClose);} return; }
-      const target = event.target instanceof Element ? event.target : null;
-      if (closing || closeAction.current || released.current ||
-          target?.closest('input, select, textarea, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="slider"], [role="combobox"]')) return;
-      const command = readerKeyCommand(event, preferences.mode, preferences.rtl, bindings);
+      const target = targetFor(event);
+      const command = commandFor(event);
       if (!command) return;
       if(boundary!==null){if(event.key!==' '||!target?.closest('button,a[href]'))event.preventDefault();return;}
       // Do not steal navigation from a settings drawer or the chapter picker.
@@ -494,8 +505,12 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
         case 'chapters': setChapterMenu(old => !old); setSettings(false); break;
       }
     }
+    const releaseKeys = ownDirectionalKeys(event => !settings && !chapterMenu && boundary === null && !!commandFor(event));
     window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
+    return () => {
+      releaseKeys();
+      window.removeEventListener('keydown', key);
+    };
   }, [index, preferences.mode, preferences.rtl, closing, settings, chapterMenu, onClose, onChapter, previous, next, count, bindings, boundary, readAtEnd, preferences.autoNext]);
 
   const displayed = preferences.mode === 'scroll' ? Array.from({ length: count }, (_, page) => page)
@@ -507,7 +522,7 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
   const searchTerm = chapterQuery.trim().toLocaleLowerCase();
   const menuGroups = allChapterGroups.map(group=>group.filter(item=>(item.name+' '+(item.scanlator||'')).toLocaleLowerCase().includes(searchTerm))).filter(group=>group.length);
   if (chapterDescending) menuGroups.reverse();
-  return <section className="tsugi-chapter-reader yomi-chapter-reader" data-active={visible ? 'true' : 'false'} data-mode={preferences.mode} data-fit={preferences.mode === 'scroll' ? 'width' : preferences.fit} data-background={preferences.background} data-preference-scope={scope.enabled ? 'title' : 'global'}
+  return <section ref={readerRoot} className="tsugi-chapter-reader yomi-chapter-reader" data-active={visible ? 'true' : 'false'} data-mode={preferences.mode} data-fit={preferences.mode === 'scroll' ? 'width' : preferences.fit} data-background={preferences.background} data-preference-scope={scope.enabled ? 'title' : 'global'}
     data-focus={preferences.focus && !settings && !chapterMenu && boundary===null && !chromeVisible && !closing && !saveError && !preferenceError ? 'hidden' : 'visible'}
     data-focus-enabled={preferences.focus && !settings && !chapterMenu && boundary===null ? 'true' : 'false'}
     onKeyDown={event=>{

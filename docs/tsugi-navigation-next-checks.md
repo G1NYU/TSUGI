@@ -52,6 +52,12 @@ these development slices publishes a release or closes a whole milestone.
   scroll fixture refuses to finish after skipping unseen pages, ignores held
   chapter keys, and advances once after a successful completion acknowledgement.
   Installed Reader states remain open.
+- **RN6**: Focused Chromium exposed global arrow focus navigation stealing
+  the second page turn in the active Reader. The fix lets the visible canvas
+  claim its configured keys before spatial navigation without taking keys from
+  text fields, sliders or open overlays. RTL single-page turns, chronological
+  chapter changes, focus mode, chapter-search ownership and unchanged Music
+  playback pass the new regression. Physical Windows acceptance remains open.
 
 Read the main ROADMAP.md table for the full MN1–MN11 and RN1–RN6 scope.
 

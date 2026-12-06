@@ -283,6 +283,15 @@ const MOVES: readonly ActionId[] = [
 export const movesFocus = (input: string) =>
   actionsFor(input).some((id) => MOVES.includes(id));
 
+const directionalKeyOwners = new Set<(event: KeyboardEvent) => boolean>();
+
+/** A visible canvas with its own directional shortcuts can receive the actual
+ * keyboard event before global spatial focus navigation takes it. */
+export function ownDirectionalKeys(owns: (event: KeyboardEvent) => boolean): () => void {
+  directionalKeyOwners.add(owns);
+  return () => { directionalKeyOwners.delete(owns); };
+}
+
 /*
  * Keys that move focus are taken before the page sees them, since widgets that
  * roam with the arrows, or open on them, would keep focus from leaving. Other
@@ -325,6 +334,7 @@ function onKey(e: KeyboardEvent, early: boolean): void {
   const listKey =
     inKeyedList(target) && !(ids.includes('back') && input !== 'Escape');
   if (listKey || (early ? ownsKey(target, input) : e.defaultPrevented)) return;
+  if (early && directionalKeyOwners.size && !overlayOpen() && [...directionalKeyOwners].some(owns => owns(e))) return;
   // A field keeps the keys typed into it, except Back.
   const typing = !early && (isTextField(target) || !!target?.matches('select'));
   const handled = throttled(e, input, () =>
