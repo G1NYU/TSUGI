@@ -239,3 +239,28 @@ describe('Anime daily broadcast schedule',()=>{
     expect(dailyBroadcasts([row('late','23:00'),row('early','08:00'),row('early','08:00'),row('other','12:00','Fridays'),row('finished','09:00','Saturdays',false),row('invalid','24:00'),{id:'unknown',name:'unknown',airing:true}], 'saturday').map(item=>item.id)).toEqual(['early','late']);
   });
 });
+
+import { watchShare,musicShare,mangaShare,bookShare,storyShare,publicShareIdentity,shareDescription } from '../src/lib/discord-share-model';
+describe('Discord reviewed media identities',()=>{
+  it('only includes typed catalogue identities',()=>{
+    expect(watchShare({id:'tt90001',mediaType:'movie',name:'Fixture'}).catalogue).toEqual({kind:'imdb',id:'tt90001'});
+    expect(watchShare({id:'tmdb:tv:42',mediaType:'series',name:'Series'}).catalogue).toEqual({kind:'tmdb-tv',id:'42'});
+    expect(watchShare({id:'kitsu:42',mediaType:'anime',name:'Anime'}).kind).toBe('anime');
+    expect(watchShare({id:'https://private.example/token',mediaType:'movie',name:'Fixture'}).catalogue).toBeUndefined();
+    expect(publicShareIdentity({kind:'imdb',id:'tt90001:1:2'},'series')).toBeUndefined();
+    expect(publicShareIdentity({kind:'mal-manga',id:'42'},'movie')).toBeUndefined();
+    expect(mangaShare('Manga',{mal:{malId:42}}).catalogue).toEqual({kind:'mal-manga',id:'42'});
+    expect(mangaShare('Manga',{anilist:{anilistId:84}}).catalogue).toEqual({kind:'anilist-manga',id:'84'});
+    expect(bookShare({title:'Book',authors:['Author'],workId:'OL42W',coverId:123}).catalogue).toEqual({kind:'open-library',id:'OL42W',coverId:123});
+  });
+  it('does not forward local titles or unverified provider identities',()=>{
+    const track={id:'abcdefghijk',title:'Private filename',artist:'Artist'};
+    expect(musicShare(track,'unknown').catalogue).toBeUndefined();
+    expect(musicShare(track,'eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9',true)).toEqual({kind:'music',title:'',subtitle:undefined,catalogue:undefined});
+    expect(bookShare(null).title).toBe('');
+    expect(musicShare(track,'eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9').catalogue).toEqual({kind:'youtube',id:'abcdefghijk'});
+    expect(storyShare({id:'abcdefghijk',title:'Story'}).catalogue).toEqual({kind:'youtube',id:'abcdefghijk'});
+    expect(storyShare({id:'https://example.test/secret',title:'Story'}).catalogue).toBeUndefined();
+    expect(shareDescription({kind:'movie',title:'Fixture',rating:8,comment:'Enjoyed it'})).toBe('Movie\nRating: 8/10\n\nEnjoyed it');
+  });
+});

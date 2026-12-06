@@ -775,6 +775,71 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await page.waitForFunction(()=>document.querySelectorAll('[data-home-resume] [data-ui="wide-card-image"]').length>=2);
     assert.ok(await resumeImages.evaluateAll(images=>{const tops=images.map(el=>el.getBoundingClientRect().top);return Math.max(...tops)-Math.min(...tops)<=1;}),'Continue watching images share one top edge despite different card sizes');
     const cardMenu=page.locator('[data-ui="watch-card-menu"]');
+    // The test double only handles explicit, profile-scoped webhook requests.
+    // Nothing goes to Discord; the native unit tests cover payload validation.
+    await page.evaluate(()=>{
+      const host=window.aiostreamsApp,f=window.__stremioFixture,send=host.send.bind(host);
+      const fixture=window.__discordShareFixture={posts:[],reviews:0,review:null,privateMode:false};
+      host.send=message=>{
+        const raw=message.action;
+        if(message.type!=='stremio-request'||raw?.kind!=='profile-request'||raw.action?.kind!=='discord-webhook')return send(message);
+        const a=raw.action.action,id=raw.profileId;
+        const reply=(data,error=null)=>queueMicrotask(()=>f.emitPlayer({type:'stremio-result',request:message.request,data:data===null?null:{...data,profileId:id},error}));
+        if(id!==f.active)return reply(null,'profile-changed');
+        if(a.kind==='status')return reply({privateMode:fixture.privateMode,destinations:[{destinationId:1,label:'Film club',enabled:true,configured:true},{destinationId:2,label:'Disabled club',enabled:false,configured:true}]});
+        if(a.kind==='discard-share'){
+          if(fixture.review?.reviewId===a.reviewId)fixture.review=null;
+          return reply({state:'discarded'});
+        }
+        if(fixture.privateMode)return reply(null,'discord-webhook-private');
+        if(a.destinationId!==1)return reply(null,'discord-webhook-disabled');
+        if(a.kind==='review-share'){
+          const m=a.media;
+          if(m.kind!=='movie'||m.catalogue?.kind!=='imdb'||m.catalogue?.id!=='tt90001')return reply(null,'discord-webhook-media');
+          const embed={title:m.title,description:'Movie'+(m.subtitle?' · '+m.subtitle:'')+(m.rating===undefined?'':'\nRating: '+m.rating+'/10')+(m.comment?'\n\n'+m.comment:''),color:0xF17960,url:'https://www.imdb.com/title/tt90001/'};
+          fixture.review={reviewId:(++fixture.reviews).toString(16).padStart(32,'0'),destinationId:1,destinationLabel:'Film club',preview:{username:'TSUGI',allowed_mentions:{parse:[],users:[],roles:[],replied_user:false},embeds:[embed]}};
+          return reply(fixture.review);
+        }
+        if(a.kind==='send-share'){
+          if(a.confirm!==true||fixture.review?.reviewId!==a.reviewId)return reply(null,'discord-webhook-review');
+          fixture.posts.push(fixture.review);fixture.review=null;return reply({state:'sent'});
+        }
+        return reply(null,'unsupported');
+      };
+    });
+    const shareDialog=page.getByRole('dialog',{name:'Share to Discord',exact:true});
+    const openShare=async()=>{await film.click({button:'right'});await cardMenu.getByRole('menuitem',{name:'Share to Discord',exact:true}).click();await shareDialog.waitFor();};
+    await openShare();
+    const destination=shareDialog.getByRole('combobox',{name:'Destination',exact:true});
+    await destination.getByRole('option',{name:'Film club',exact:true}).waitFor({state:'attached'});
+    assert.equal(await destination.getByRole('option',{name:'Disabled club',exact:true}).count(),0);
+    assert.equal(await shareDialog.getByRole('textbox',{name:'Display title',exact:true}).inputValue(),'Fixture cinema film');
+    await destination.selectOption('1');
+    await shareDialog.getByRole('combobox',{name:'Rating (optional)',exact:true}).selectOption('8');
+    await shareDialog.getByRole('textbox',{name:'Comment (optional)',exact:true}).fill('Enjoyed it');
+    await shareDialog.getByRole('button',{name:'Preview message',exact:true}).click();
+    const sharePreview=shareDialog.locator('[data-ui="discord-share-preview"]');
+    await sharePreview.waitFor();
+    assert.equal(await page.evaluate(()=>window.__discordShareFixture.posts.length),0,'review never posts');
+    assert.match(await sharePreview.innerText(),/https:\/\/www\.imdb\.com\/title\/tt90001\//);
+    assert.match(await sharePreview.innerText(),/Rating: 8\/10/);
+    await shareDialog.getByRole('button',{name:'Edit message',exact:true}).click();
+    await page.waitForFunction(()=>window.__discordShareFixture.review===null);
+    await shareDialog.getByRole('button',{name:'Preview message',exact:true}).click();
+    await sharePreview.waitFor();
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'discord-share-preview.png'),animations:'disabled'});
+    await shareDialog.getByRole('button',{name:'Send message',exact:true}).click();
+    await shareDialog.getByText('Message delivered to Discord.',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__discordShareFixture.posts.length),1);
+    await shareDialog.getByRole('button',{name:'Done',exact:true}).click();
+    await shareDialog.waitFor({state:'hidden'});
+    await page.evaluate(()=>{window.__discordShareFixture.privateMode=true;});
+    await openShare();
+    await shareDialog.getByText('Webhook Private mode is on. Manage destinations in App settings.',{exact:true}).waitFor();
+    assert.equal(await shareDialog.getByRole('button',{name:'Send message',exact:true}).count(),0);
+    await shareDialog.getByRole('button',{name:'Close',exact:true}).click();
+    await shareDialog.waitFor({state:'hidden'});
+    console.log('PASS: reviewed Discord media sharing, enabled destination selection, edit/discard, explicit confirmation and Private mode');
     await film.click({button:'right'});
     await cardMenu.getByRole('menuitem',{name:'Add to favorites',exact:true}).click();
     await film.click({button:'right'});
