@@ -17,13 +17,13 @@ export function ReaderSettings({ value, onChange, onClose, titleScope, initialQu
   const [bindings,setBindings]=React.useState(readReaderShortcuts);
   const [shortcutError,setShortcutError]=React.useState(false);
   const shortcutRows: {action:ReaderShortcutAction;label:string}[]=[
-    {action:'pageLeft',label:t`Page left (reading direction)`},{action:'pageRight',label:t`Page right (reading direction)`},
-    {action:'previousChapter',label:t`Previous chapter`},{action:'nextChapter',label:t`Next chapter`},
-    {action:'scrollUp',label:t`Scroll up`},{action:'scrollDown',label:t`Scroll down`},
-    {action:'viewportUp',label:t`Page up`},{action:'viewportDown',label:t`Page down`},
-    {action:'firstPage',label:t`First page`},{action:'lastPage',label:t`Last page`},
-    {action:'zoomIn',label:t`Zoom in`},{action:'zoomOut',label:t`Zoom out`},{action:'resetZoom',label:t`Reset page size`},
-    {action:'focus',label:t`Focus mode`},{action:'settings',label:t`Settings`},{action:'chapters',label:t`Chapter list`},
+    {action:'pageLeft',label:t({ id: "Page left (reading direction)", message: "Page left (reading direction)" })},{action:'pageRight',label:t({ id: "Page right (reading direction)", message: "Page right (reading direction)" })},
+    {action:'previousChapter',label:t({ id: "Previous chapter", message: "Previous chapter" })},{action:'nextChapter',label:t({ id: "Next chapter", message: "Next chapter" })},
+    {action:'scrollUp',label:t({ id: "Scroll up", message: "Scroll up" })},{action:'scrollDown',label:t({ id: "Scroll down", message: "Scroll down" })},
+    {action:'viewportUp',label:t({ id: "Page up", message: "Page up" })},{action:'viewportDown',label:t({ id: "Page down", message: "Page down" })},
+    {action:'firstPage',label:t({ id: "First page", message: "First page" })},{action:'lastPage',label:t({ id: "Last page", message: "Last page" })},
+    {action:'zoomIn',label:t({ id: "Zoom in", message: "Zoom in" })},{action:'zoomOut',label:t({ id: "Zoom out", message: "Zoom out" })},{action:'resetZoom',label:t({ id: "Reset page size", message: "Reset page size" })},
+    {action:'focus',label:t({ id: "Focus mode", message: "Focus mode" })},{action:'settings',label:t({ id: "Settings", message: "Settings" })},{action:'chapters',label:t({ id: "Chapter list", message: "Chapter list" })},
   ];
   const updateShortcuts=(next:ReaderShortcuts|null)=>{
     if(!next||!saveReaderShortcuts(next)){setShortcutError(true);return;}
@@ -87,7 +87,7 @@ export function ReaderSettings({ value, onChange, onClose, titleScope, initialQu
     {show('scroll-distance') && <div data-reader-setting="scroll-distance" className="tsugi-reader-setting-group"><h4><Trans id="Keyboard scroll distance">Keyboard scroll distance</Trans></h4><div className="tsugi-reader-zoom"><input type="range" min={40} max={480} step={40} value={scrollDistance} aria-label={t({ id: 'Keyboard scroll distance', message: 'Keyboard scroll distance' })} onChange={event => updateScroll(Number(event.target.value))} /><strong className="tabular-nums">{scrollDistance} px</strong></div><small><Trans id="Applies to all titles on this device.">Applies to all titles on this device.</Trans></small><button type="button" className="tsugi-reader-link" onClick={() => updateScroll(DEFAULT_READER_SCROLL)}><Trans id="Reset scroll distance">Reset scroll distance</Trans></button>{scrollError && <p role="alert"><Trans id="Could not save scroll distance.">Could not save scroll distance.</Trans></p>}</div>}
     {show('shortcuts') && <div data-reader-setting="shortcuts" className="tsugi-reader-setting-group">
       <h4><Trans id="Keyboard shortcuts">Keyboard shortcuts</Trans></h4>
-      <small><Trans>Applies to all titles on this device. Keys already in use are unavailable.</Trans></small>
+      <small><Trans id="Applies to all titles on this device. Keys already in use are unavailable.">Applies to all titles on this device. Keys already in use are unavailable.</Trans></small>
       <div className="space-y-2">
         {shortcutRows.map(({action,label})=><label key={action} className="flex items-center justify-between gap-3 text-sm">
           <span>{label}</span>
@@ -98,8 +98,8 @@ export function ReaderSettings({ value, onChange, onClose, titleScope, initialQu
         </label>)}
       </div>
       <dl className="tsugi-reader-shortcuts"><dt><Trans id="Close panel or reader">Close panel or reader</Trans></dt><dd><Trans id="Esc">Esc</Trans></dd></dl>
-      <button type="button" className="tsugi-reader-link" onClick={()=>updateShortcuts({...DEFAULT_READER_SHORTCUTS})}><Trans>Reset keyboard shortcuts</Trans></button>
-      {shortcutError&&<p role="alert"><Trans>Could not save this shortcut. Choose an unused key and try again.</Trans></p>}
+      <button type="button" className="tsugi-reader-link" onClick={()=>updateShortcuts({...DEFAULT_READER_SHORTCUTS})}><Trans id="Reset keyboard shortcuts">Reset keyboard shortcuts</Trans></button>
+      {shortcutError&&<p role="alert"><Trans id="Could not save this shortcut. Choose an unused key and try again.">Could not save this shortcut. Choose an unused key and try again.</Trans></p>}
     </div>}
     {show('reset') && <button data-reader-setting="reset" className="tsugi-reader-link" onClick={() => titleScope?.enabled ? titleScope.onChange(false) : onChange(READER_DEFAULTS)}>{titleScope?.enabled ? <Trans id="Reset to global settings">Reset to global settings</Trans> : <Trans id="Reset reader defaults">Reset reader defaults</Trans>}</button>}
   </div>;
