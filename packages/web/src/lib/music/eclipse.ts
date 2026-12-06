@@ -20,7 +20,16 @@ export type EclipseCatalogDefinition = {
   name: string;
 };
 
-export type EclipseCatalogItem = {
+/** Catalogue endpoints retain their provider independently of playback. */
+export type MusicCatalogueLink<K extends 'artist' | 'album' = 'artist' | 'album'> = {
+  provider: 'youtube-music'; kind: K; id: string; title: string;
+};
+export type MusicCatalogueLinks = {
+  artistLinks?: MusicCatalogueLink<'artist'>[];
+  albumLink?: MusicCatalogueLink<'album'>;
+};
+
+export type EclipseCatalogItem = MusicCatalogueLinks & {
   id: string;
   type: EclipseItemType;
   title: string;
@@ -63,7 +72,7 @@ export type EclipseManifest = {
   catalogs?: EclipseCatalogDefinition[];
 };
 
-export type EclipseTrack = {
+export type EclipseTrack = MusicCatalogueLinks & {
   id: string;
   title: string;
   artist: string;
@@ -393,6 +402,8 @@ export function catalogTrack(item: EclipseCatalogItem): EclipseTrack {
   return {
     id: item.id, title: item.title, artist: item.artist ?? '',
     album: item.album,
+    ...(item.artistLinks?.length ? { artistLinks: item.artistLinks } : {}),
+    ...(item.albumLink ? { albumLink: item.albumLink } : {}),
     artworkURL: item.artworkURL,
     duration: item.durationMs === undefined ? undefined : item.durationMs / 1000,
     ...(item.recordingType ? { recordingType: item.recordingType } : {}),

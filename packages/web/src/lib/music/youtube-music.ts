@@ -1,5 +1,5 @@
 /* eslint-disable lingui/no-unlocalized-strings -- provider protocol and remote metadata */
-import { safeHttpsUrl, type EclipseCatalogDefinition, type EclipseCatalogItem, type EclipseDetail, type EclipseSearchResults, type EclipseTrack } from './eclipse';
+import { safeHttpsUrl, type EclipseCatalogDefinition, type EclipseCatalogItem, type EclipseDetail, type EclipseSearchResults, type EclipseTrack, type MusicCatalogueLink, type MusicCatalogueLinks } from './eclipse';
 import type { MusicProvider, MusicPageSession } from './providers';
 import type { YouTubeMetadataCache } from './youtube-metadata-cache';
 
@@ -95,6 +95,25 @@ function kind(id: string): EclipseCatalogItem['type'] | null {
   if (id.startsWith('UC')) return 'artist';
   return 'playlist';
 }
+/** Retain only typed browse references from the item's own byline. */
+function catalogueLinks(runs: ObjectValue[]): MusicCatalogueLinks {
+  const artists = new Map<string, MusicCatalogueLink<'artist'>>();
+  const albums = new Map<string, MusicCatalogueLink<'album'>>();
+  for (const run of runs.slice(0, 100)) {
+    const id = str(endpoint(run).browseId), title = str(run.text).trim();
+    if (!title || title.length > 512 || /[\x00-\x1f\x7f]/.test(title)) continue;
+    const type = kind(id);
+    if (type === 'artist' && artists.size < 16 && !artists.has(id))
+      artists.set(id, {provider:'youtube-music', kind:'artist', id, title});
+    if (type === 'album' && !albums.has(id))
+      albums.set(id, {provider:'youtube-music', kind:'album', id, title});
+  }
+  return {
+    ...(artists.size ? {artistLinks:[...artists.values()]} : {}),
+    // Multiple conflicting albums do not establish an unambiguous target.
+    ...(albums.size === 1 ? {albumLink:[...albums.values()][0]} : {}),
+  };
+}
 function thumbnail(row: ObjectValue): string | undefined {
   const candidates = nodes(row.thumbnail ?? row.thumbnailRenderer, 'musicThumbnailRenderer', 1);
   const items = arr(obj(candidates[0]?.thumbnail).thumbnails);
@@ -121,6 +140,7 @@ function decodeRow(row: ObjectValue): { track?: EclipseTrack; item?: EclipseCata
   if (!title) return {};
   const subtitle = cols[1] ?? runs(row.subtitle);
   const artworkURL = thumbnail(row);
+  const links = catalogueLinks(subtitle);
   const navigation = obj(row.navigationEndpoint);
   const directBrowse = str(obj(navigation.browseEndpoint).browseId) ||
     str(endpoint(titleRuns[0] ?? {}).browseId);
@@ -132,7 +152,7 @@ function decodeRow(row: ObjectValue): { track?: EclipseTrack; item?: EclipseCata
       part && !/^(song|video|album|artist|playlist|single|ep)$/i.test(part) &&
       !/^\d{1,2}:\d{2}(?::\d{2})?$/.test(part));
   const artist = [...new Set(names)].join(', ') || fallback || '';
-  if (type) return { item: { id: directBrowse, type, title, artist: type === 'artist' ? undefined : artist || undefined, artworkURL } };
+  if (type) return { item: { id: directBrowse, type, title, artist: type === 'artist' ? undefined : artist || undefined, artworkURL, ...links } };
   const id = str(obj(row.playlistItemData).videoId) || str(obj(navigation.watchEndpoint).videoId) ||
     str(obj(obj(titleRuns[0]?.navigationEndpoint).watchEndpoint).videoId);
   if (!videoId(id)) return {};
@@ -142,7 +162,7 @@ function decodeRow(row: ObjectValue): { track?: EclipseTrack; item?: EclipseCata
   const videoType = obj(obj(watch.watchEndpointMusicSupportedConfigs).watchEndpointMusicConfig).musicVideoType;
   const recordingType = label.includes('video') || videoType === 'MUSIC_VIDEO_TYPE_OMV' ? 'video'
     : label.includes('song') || videoType === 'MUSIC_VIDEO_TYPE_ATV' ? 'song' : undefined;
-  return { track: { id, title, artist, artworkURL, album: str(album?.text) || undefined, duration: duration(row, subtitle),
+  return { track: { id, title, artist, artworkURL, ...links, album: str(album?.text) || undefined, duration: duration(row, subtitle),
     ...(recordingType ? { recordingType } : {}) } };
 }
 
@@ -215,6 +235,8 @@ export function parseYouTubeMusicSearch(root: unknown, filter: YouTubeSearchFilt
     result.tracks = [{
       ...track, artist: previous?.artist || track.artist, artworkURL: previous?.artworkURL ?? track.artworkURL,
       album: previous?.album ?? track.album, duration: previous?.duration ?? track.duration,
+      ...(previous?.artistLinks?.length ? {artistLinks:previous.artistLinks} : {}),
+      ...(previous?.albumLink ? {albumLink:previous.albumLink} : {}),
       // Never downgrade an explicitly identified video to a song on conflict.
       recordingType: track.recordingType === 'video' || previous?.recordingType === 'video'
         ? 'video' : track.recordingType ?? previous?.recordingType,
@@ -302,7 +324,7 @@ function parseRadioRows(rows: unknown, limit: number): EclipseTrack[] {
     const recordingType = config.musicVideoType === 'MUSIC_VIDEO_TYPE_ATV' ? 'song' :
       config.musicVideoType === 'MUSIC_VIDEO_TYPE_OMV' ? 'video' : undefined;
     seen.add(id);
-    tracks.push({ id, title, artist, artworkURL, album: str(album?.text) || undefined, duration: seconds, recordingType });
+    tracks.push({ id, title, artist, artworkURL, ...catalogueLinks(byline), album: str(album?.text) || undefined, duration: seconds, recordingType });
     if (tracks.length >= limit) break;
   }
   return tracks;
@@ -365,6 +387,8 @@ export function parseYouTubeMusicHome(root: unknown): HomeShelf[] {
     const tracks: EclipseCatalogItem[] = result.tracks.map(track => ({
       id: track.id, type: 'track', title: track.title, artist: track.artist,
       album: track.album, artworkURL: track.artworkURL,
+      ...(track.artistLinks?.length ? {artistLinks:track.artistLinks} : {}),
+      ...(track.albumLink ? {albumLink:track.albumLink} : {}),
       ...(track.recordingType ? { recordingType: track.recordingType } : {}),
       durationMs: track.duration === undefined ? undefined : track.duration * 1000,
     }));

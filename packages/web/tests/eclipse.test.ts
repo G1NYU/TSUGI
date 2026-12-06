@@ -319,7 +319,7 @@ describe('YouTube Music provider', () => {
   it('parses music rows and collection identities without duplicate or unsafe IDs', () => {
     const data = parseYouTubeMusicResults(fixture);
     expect(data.tracks).toHaveLength(1);
-    expect(data.tracks[0]).toMatchObject({ title: 'Song', artist: 'Artist', duration: 189 });
+    expect(data.tracks[0]).toMatchObject({ title: 'Song', artist: 'Artist', duration: 189, artistLinks:[{provider:'youtube-music',kind:'artist',id:'UCartist',title:'Artist'}] });
     expect(data.albums[0]).toMatchObject({ id: 'MPREalbum', title: 'Album' });
   });
   it('keeps playlist members separate from adjacent suggestions and nested rows, including cached detail', async () => {
@@ -408,5 +408,26 @@ describe('YouTube Music provider', () => {
     await expect(provider.resolve({ id: 'abcDEF_1234', title: 'Song', artist: 'Artist' })).rejects.toThrow('playable audio');
     await expect(provider.resolve({ id: '../bad', title: 'Song', artist: 'Artist' })).rejects.toThrow('Invalid');
     expect(request).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('catalogue navigation identities', () => {
+  it('keeps distinct artist identities with identical names and rejects ambiguous albums', () => {
+    const link = (text:string,browseId:string) => ({text,navigationEndpoint:{browseEndpoint:{browseId}}});
+    const decode = (extra: ReturnType<typeof link>[]) => parseYouTubeMusicResults({musicResponsiveListItemRenderer:{
+      playlistItemData:{videoId:'abcdefghijk'},
+      flexColumns:[
+        {musicResponsiveListItemFlexColumnRenderer:{text:{runs:[{text:'Song'}]}}},
+        {musicResponsiveListItemFlexColumnRenderer:{text:{runs:[
+          link('Same name','UCfirst'),link('Same name','UCsecond'),link('Same name','UCfirst'),
+          link('Invalid','https://invalid.test'),link('Album','MPREalbum'),...extra,
+        ]}}},
+      ],
+    }}).tracks[0];
+    const track = decode([]);
+    expect(track.artistLinks?.map(link=>link.id)).toEqual(['UCfirst','UCsecond']);
+    expect(track.albumLink).toEqual({provider:'youtube-music',kind:'album',id:'MPREalbum',title:'Album'});
+    expect(decode([link('Other album','MPREother')]).albumLink).toBeUndefined();
+    expect(track.id).toBe('abcdefghijk');
   });
 });
