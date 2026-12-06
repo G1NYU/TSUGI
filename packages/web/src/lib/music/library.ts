@@ -8,7 +8,9 @@ export type SavedMusicTrack = MusicCatalogueLinks & Pick<EclipseTrack, 'id' | 't
   sourceId?: string;
 };
 export type SavedCollectionIdentity = { sourceId: string; id: string; type: 'album' | 'playlist' | 'artist' };
-export type MusicPlaylist = { id: string; name: string; tracks: SavedMusicTrack[]; collection?: SavedCollectionIdentity };
+export type PlaylistCoverTrack = Pick<SavedMusicTrack, 'id' | 'sourceId'>;
+export type PlaylistPresentation = { description?: string; folder?: string; coverTrack?: PlaylistCoverTrack };
+export type MusicPlaylist = PlaylistPresentation & { id: string; name: string; tracks: SavedMusicTrack[]; collection?: SavedCollectionIdentity };
 
 const KEY = 'tsugi-independent-playlists-v1';
 const MAX_LISTS = 100;
@@ -16,6 +18,45 @@ const MAX_TRACKS = 1000;
 
 const clean = (value: unknown, limit: number): string =>
   typeof value === 'string' ? value.trim().slice(0, limit) : '';
+
+export function musicPlaylistCoverArt(tracks: SavedMusicTrack[], cover?: PlaylistCoverTrack): string | undefined {
+  if (!cover || typeof cover.id !== 'string') return undefined;
+  return tracks.find(track => track.id === cover.id && track.sourceId === cover.sourceId && track.artworkURL)?.artworkURL;
+}
+
+/** Present only artwork already in this playlist; no image upload or external URL field. */
+export function musicPlaylistCoverChoices(tracks: SavedMusicTrack[]): SavedMusicTrack[] {
+  const covers = new Set<string>();
+  const output: SavedMusicTrack[] = [];
+  for (const track of tracks) {
+    if (!track.artworkURL || covers.has(track.artworkURL)) continue;
+    covers.add(track.artworkURL);
+    output.push(track);
+  }
+  return output;
+}
+
+function playlistPresentation(value: unknown, tracks: SavedMusicTrack[]): PlaylistPresentation {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const raw = value as PlaylistPresentation;
+  const description = typeof raw.description === 'string' ? raw.description.replace(/\r\n?/g, '\n').trim().slice(0, 500) : '';
+  const folder = clean(raw.folder, 80);
+  const cover = raw.coverTrack;
+  return {
+    ...(cover && musicPlaylistCoverArt(tracks, cover) ? { coverTrack: { id: cover.id, sourceId: cover.sourceId } } : {}),
+    ...(description && !/[\x00-\x09\x0b-\x1f\x7f]|:\/\/|(?:^|\s)(?:blob:|data:|bearer\s)/i.test(description) ? { description } : {}),
+    ...(folder && !/[\x00-\x1f\x7f]|:\/\/|(?:^|\s)(?:blob:|data:|bearer\s)/i.test(folder) ? { folder } : {}),
+  };
+}
+
+export function editMusicPlaylistDetails(list: MusicPlaylist, name: string, presentation: PlaylistPresentation): MusicPlaylist | null {
+  const title = clean(name, 80);
+  if (!title || list.collection || list.id === 'tsugi-saved-tracks' || /[\x00-\x1f\x7f]|:\/\//.test(title)) return null;
+  const safe = playlistPresentation(presentation, list.tracks);
+  if ((presentation.description?.trim() && !safe.description) || (presentation.folder?.trim() && !safe.folder)) return null;
+  if (presentation.coverTrack && !safe.coverTrack) return null;
+  return { ...list, name: title, description: safe.description, folder: safe.folder, coverTrack: safe.coverTrack };
+}
 
 export function savedTrack(track: EclipseTrack, sourceId?: string): SavedMusicTrack {
   const title = clean(track.title, 220);
@@ -68,7 +109,7 @@ export function readMusicLibrary(): MusicPlaylist[] {
     if (!clean(entry.name, 80) || !clean(entry.id, 120) || !Array.isArray(entry.tracks)) return [];
     const tracks = entry.tracks.slice(0, MAX_TRACKS)
       .map(validTrack).filter((track): track is SavedMusicTrack => track !== null);
-    return [{ id: clean(entry.id, 120), name: clean(entry.name, 80), tracks, collection: collectionIdentity(entry.collection) }];
+    return [{ id: clean(entry.id, 120), name: clean(entry.name, 80), tracks, collection: collectionIdentity(entry.collection), ...playlistPresentation(entry, tracks) }];
   });
 }
 
@@ -77,6 +118,7 @@ export function saveMusicLibrary(playlists: MusicPlaylist[]): boolean {
   try {
     localStorage.setItem(KEY, JSON.stringify(playlists.map(list => ({
       id: clean(list.id, 120), name: clean(list.name, 80),
+      ...playlistPresentation(list, list.tracks),
       tracks: list.tracks.map(t => savedTrack(t, t.sourceId)),
       collection: collectionIdentity(list.collection),
     }))));
@@ -114,6 +156,15 @@ export function saveMusicCollection(lists: MusicPlaylist[], identity: SavedColle
   }, collection.sourceId)));
   if (entries.some(entry => !entry)) return null;
   return [...lists, { ...createMusicPlaylist(title), collection, tracks: entries as SavedMusicTrack[] }];
+}
+
+/** Membership is an exact recording occurrence and original owner, not a
+ * title/artist guess. Saved albums and the liked-tracks list are not playlists. */
+export function findMusicPlaylistMemberships(lists: MusicPlaylist[], trackId: string, sourceId?: string) {
+  return lists.filter(list => !list.collection && list.id !== 'tsugi-saved-tracks').flatMap(list => {
+    const count = list.tracks.filter(track => track.id === trackId && track.sourceId === sourceId).length;
+    return count ? [{ id: list.id, name: list.name, count }] : [];
+  });
 }
 
 export function isSavedMusicTrack(list: MusicPlaylist | undefined, track: EclipseTrack, sourceId: string): boolean {
@@ -185,11 +236,9 @@ export function importMusicPlaylist(
     if (data.format !== 'tsugi-playlist' || data.version !== 1 || !Array.isArray(data.tracks)) {
       throw new Error('Unsupported playlist format.');
     }
-    return {
-      ...base, name: clean(data.name, 80) || name,
-      tracks: data.tracks.slice(0, MAX_TRACKS)
-        .map(validTrack).filter((track): track is SavedMusicTrack => track !== null),
-    };
+    const tracks = data.tracks.slice(0, MAX_TRACKS)
+      .map(validTrack).filter((track): track is SavedMusicTrack => track !== null);
+    return { ...base, name: clean(data.name, 80) || name, ...playlistPresentation(data, tracks), tracks };
   }
   throw new Error('Import a Tsugi JSON or M3U playlist.');
 }
@@ -275,6 +324,7 @@ export function findImportedTrackMatch(entry: SavedMusicTrack,candidates:Eclipse
 export function exportMusicPlaylist(list: MusicPlaylist): string {
   return JSON.stringify({
     format: 'tsugi-playlist', version: 1, name: list.name,
+    ...playlistPresentation(list, list.tracks),
     tracks: list.tracks.map(track => savedTrack(track, track.sourceId)),
   }, null, 2);
 }

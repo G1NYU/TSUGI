@@ -35,8 +35,12 @@ these development slices publishes a release or closes a whole milestone.
   and additional supported provider identities remain open.
 - **MN8**: Ordered named queue snapshots and mixed-provider playback passed focused
   browser tests. Removing one of several identical playlist rows now preserves
-  sibling occurrences and the live queue; exercise the imported shuffle + Play
-  next + catalogue Back flow before closing this milestone.
+  sibling occurrences and the live queue. Track details finds exact source-owned
+  occurrences in manual playlists and opens them without touching active audio.
+  Manual playlists can rename, add a description, use one folder and pick artwork
+  already in the playlist. Presentation fields survive local use and individual
+  playlist JSON export/import; the existing managed library v1 file does not yet
+  carry them. Multi-select and broader queue acceptance remain open.
 - **RN4**: A real browser proves exact translated chapter and saved page resume.
   A failed next-chapter open releases both native fixture sessions and returns
   keyboard focus to the original row. A long-list fixture verifies exact row

@@ -14,13 +14,14 @@ import type { MusicLibraryVisit } from '@/lib/music/navigation';
 import type { FollowedArtist } from '@/lib/music/followed-artists';
 import type { EclipseCatalogItem } from '@/lib/music/eclipse';
 import { FollowedReleases } from './followed-releases';
+import { EditPlaylistDetails } from './edit-playlist-details';
 import { LOCAL_QUEUE_SOURCE } from '@/lib/music/queue-persistence';
 import { QueueTrackMenu, CatalogueByline, type CatalogueOpener } from './queue-track-menu';
 import { CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
-import type { MusicPlaylist, SavedMusicTrack } from '@/lib/music/library';
+import type { MusicPlaylist, PlaylistCoverTrack, SavedMusicTrack } from '@/lib/music/library';
 import type { useRememberedMusicFolder } from './use-remembered-folder';
 import {
-  createMusicPlaylist, exportMusicPlaylist, importMusicPlaylists, spotifyTrackUrl, isTransferredTrack, addToMusicPlaylist,
+  createMusicPlaylist, exportMusicPlaylist, importMusicPlaylists, spotifyTrackUrl, isTransferredTrack, addToMusicPlaylist, musicPlaylistCoverArt,
 } from '@/lib/music/library';
 
 export function MusicLibrary({
@@ -70,6 +71,7 @@ export function MusicLibrary({
   const [sort, setSort] = React.useState<'original' | 'title' | 'artist'>(historyState?.sort ?? 'original');
   const [newName, setNewName] = React.useState('');
   const [confirmDelete,setConfirmDelete]=React.useState(false);
+  const [editingPlaylist, setEditingPlaylist] = React.useState<MusicPlaylist | null>(null);
   const [removeAudio,setRemoveAudio]=React.useState<SavedMusicTrack|null>(null);
   const [group,setGroup]=React.useState<string|null>(historyState?.group ?? null);
   React.useEffect(()=>{if(localRequest && view === undefined){setSelected('local');setFilter('');setGroup(null);}},[localRequest,view]);
@@ -111,6 +113,14 @@ export function MusicLibrary({
   const inputRef = React.useRef<HTMLInputElement>(null);
   const localInputRef = React.useRef<HTMLInputElement>(null);
   const current = playlists.find((list) => list.id === selected);
+  const playlistFolders = new Map<string, MusicPlaylist[]>();
+  for (const list of playlists) {
+    if (!list.folder || list.collection) continue;
+    const group = playlistFolders.get(list.folder);
+    if (group) group.push(list);
+    else playlistFolders.set(list.folder, [list]);
+  }
+  const canEditCurrent = !!current && !current.collection && current.id !== 'tsugi-saved-tracks';
   const localView = selected === 'local';
   const songsView=selected==='songs';
   const overview=selected==='overview';
@@ -240,6 +250,8 @@ export function MusicLibrary({
     if(list){
       const group=t`Library`;
       actions.push({id:'export',label:t`Export playlist`,icon:'download',group,run:()=>download(list)});
+      if (!list.collection && list.id !== 'tsugi-saved-tracks')
+        actions.push({ id: 'edit-playlist', label: t`Edit playlist details`, icon: 'file', group, run: () => setEditingPlaylist(list) });
       if(list.id!=='tsugi-saved-tracks')actions.push({id:'remove-collection',label:list.collection?t`Remove saved collection`:t`Delete playlist`,icon:'trash',group,destructive:true,confirmLabel:t`Confirm deletion`,run:()=>removePlaylist(list)});
     }
     return actions;
@@ -291,12 +303,26 @@ export function MusicLibrary({
       {remove && <button type="button" className="tsugi-icon-action oto-library-remove" onClick={remove} aria-label={t`Remove track from playlist`}><FiTrash2 aria-hidden /></button>}
     </li>;
   }
-  function cover(tracks:SavedMusicTrack[],fallback:React.ReactNode=<FiDisc aria-hidden/>){
-    const artwork=[...new Set(tracks.flatMap(track=>track.artworkURL?[track.artworkURL]:[]))].slice(0,4);
+  function cover(tracks:SavedMusicTrack[],fallback:React.ReactNode=<FiDisc aria-hidden/>, selected?: PlaylistCoverTrack){
+    const choice = musicPlaylistCoverArt(tracks, selected);
+    const artwork = choice ? [choice] : [...new Set(tracks.flatMap(track=>track.artworkURL?[track.artworkURL]:[]))].slice(0,4);
     return <span className="tsugi-library-cover" data-mosaic={artwork.length===4}>{artwork.length?(artwork.length===4?artwork:artwork.slice(0,1)).map(url=><MusicArtwork key={url} source={url} className="size-full object-cover" target={384} loading="lazy" />):fallback}</span>;
+  }
+  function playlistCard(list: MusicPlaylist) {
+    return <CardContextMenu key={list.id} title={list.name} actions={collectionActions(list.tracks, () => choose(list.id), list)}>
+      <button type="button" className="tsugi-library-card" data-music-nav-key={'playlist:' + list.id} onClick={() => choose(list.id)}>
+        {cover(list.tracks, <BrushHeart aria-hidden />, list.coverTrack)}<strong>{list.name}</strong><small>{list.tracks.length} <Trans>tracks</Trans></small>
+      </button>
+    </CardContextMenu>;
   }
   const navItems=[{id:'overview',label:t`Overview`,icon:BrushMusicLibrary,count:undefined},{id:'local',label:t`Local music`,icon:FiDisc,count:allLocal.length},{id:'songs',label:t`Songs`,icon:BrushMusicLibrary,count:allLocal.length+saved.filter(track=>!isLocalTrack(track)).length},{id:'albums',label:t`Albums`,icon:FiDisc,count:undefined},{id:'artists',label:t`Artists`,icon:FiList,count:undefined},{id:'recent',label:t`Recently played`,icon:FiClock,count:recent.length}];
   return <section data-ui="tsugi-library" className="tsugi-library tsugi-collection tsugi-library-v2 tsugi-music-hub">
+    {editingPlaylist && <EditPlaylistDetails key={editingPlaylist.id} playlist={editingPlaylist} onClose={() => setEditingPlaylist(null)}
+      onSave={changed => {
+        const latest = latestLibrary.current;
+        if (latest.playlists.find(list => list.id === changed.id) !== editingPlaylist) return false;
+        return latest.onChange(latest.playlists.map(list => list.id === changed.id ? changed : list));
+      }} />}
     <header className="tsugi-collection-header">
       <div><h1><Trans>Library</Trans></h1></div>
       {navigation}
@@ -324,7 +350,13 @@ export function MusicLibrary({
         {overview?<div className="tsugi-library-overview">
           <div className="tsugi-library-intro"><div><h2><Trans>Collection overview</Trans></h2><p><Trans>Browse your files, saved collections and listening history.</Trans></p><div className="tsugi-collection-actions"><button type="button" className="tsugi-collection-primary" onClick={()=>choose('local')}><FiDisc aria-hidden/><Trans>Browse local music</Trans></button>{folder.supported&&<button type="button" className="tsugi-read-action" disabled={folder.busy} onClick={onChooseFolder}><FiFolderPlus aria-hidden/><Trans>Choose folder</Trans></button>}</div></div><div className="tsugi-library-metrics"><span><strong>{allLocal.length}</strong><Trans>Local tracks</Trans></span><span><strong>{playlists.length}</strong><Trans>Playlists</Trans></span><span><strong>{recent.length}</strong><Trans>Recent tracks</Trans></span></div></div>
           <section><div className="tsugi-library-section-head"><h3><Trans>Playlists</Trans></h3><button type="button" className="tsugi-vault-quiet" onClick={()=>document.getElementById('tsugi-new-playlist')?.focus()}><Trans>Create playlist</Trans></button></div>
-          {playlists.length ? <div className="tsugi-library-card-grid">{playlists.map(list=><CardContextMenu key={list.id} title={list.name} actions={collectionActions(list.tracks,()=>choose(list.id),list)}><button type="button" className="tsugi-library-card" onClick={()=>choose(list.id)}>{cover(list.tracks,<BrushHeart aria-hidden/>)}<strong>{list.name}</strong><small>{list.tracks.length} <Trans>tracks</Trans></small></button></CardContextMenu>)}</div> : <p className="tsugi-library-muted"><Trans>No playlists yet</Trans></p>}</section>
+          {playlists.length ? <>
+            <div className="tsugi-library-card-grid">{playlists.filter(list => !list.folder || !!list.collection).map(playlistCard)}</div>
+            {[...playlistFolders].map(([name, lists]) => <section key={name} aria-label={name} className="mt-4">
+              <h4 className="tsugi-library-muted mb-2">{name}</h4>
+              <div className="tsugi-library-card-grid">{lists.map(playlistCard)}</div>
+            </section>)}
+          </> : <p className="tsugi-library-muted"><Trans>No playlists yet</Trans></p>}</section>
           <section><div className="tsugi-library-section-head"><h3><Trans>Recently played</Trans></h3><button type="button" className="tsugi-vault-quiet" onClick={()=>choose('recent')}><Trans>View history</Trans></button></div>{recent.length?<div className="tsugi-library-card-grid">{recent.slice(0,8).map((entry,i)=><CardContextMenu key={entry.sourceId+':'+entry.track.id+':'+i} title={entry.track.title} actions={trackActions({...entry.track,sourceId:entry.sourceId},()=>onPlayRecent(entry))}><button type="button" className="tsugi-library-card" onClick={()=>onPlayRecent(entry)}>{cover([entry.track])}<strong>{entry.track.title}</strong><small>{entry.track.artist}</small></button></CardContextMenu>)}</div>:<p className="tsugi-library-muted"><Trans>Play something to build your listening history.</Trans></p>}</section>
         </div>:grouping&&!group?<>{selected === 'artists' && followedArtists.length > 0 && <section aria-label={t`Followed artists`} className="mb-6">
           <div className="tsugi-library-section-head"><h2><Trans>Following</Trans></h2></div>
@@ -352,8 +384,10 @@ export function MusicLibrary({
         <div className="tsugi-library-section-head"><h2>{selected==='albums'?t`Albums`:t`Artists`}</h2><span className="tsugi-library-muted">{groups.size} <Trans>from saved tracks</Trans></span></div>
           {groups.size?<div className="tsugi-library-card-grid">{[...groups].sort(([a],[b])=>a.localeCompare(b)).map(([name,tracks])=><CardContextMenu key={name} title={name} actions={collectionActions(tracks,()=>{setGroup(name);setFilter('');})}><button type="button" className="tsugi-library-card" data-music-nav-key={'library-group:' + name} onClick={()=>{setGroup(name);setFilter('');}}>{cover(tracks)}<strong>{name}</strong><small>{tracks.length} <Trans>tracks</Trans></small></button></CardContextMenu>)}</div>:<div className="tsugi-library-empty"><FiDisc aria-hidden/><h3><Trans>No saved collections yet</Trans></h3><p><Trans>Save tracks with album or artist information to browse them here.</Trans></p><button type="button" className="tsugi-read-action" onClick={()=>choose('overview')}><Trans>Back to overview</Trans></button></div>}</>:<>
           {grouping&&<button type="button" className="tsugi-vault-quiet" onClick={()=>setGroup(null)}><Trans>Back to collections</Trans></button>}
-          <div className="tsugi-library-detail-head">{cover(localView?allLocal:songsView?rows:visibleRecent?recent.map(e=>e.track):grouping?groups.get(group||'')||[]:current?.tracks||[],localView?<BrushFolder aria-hidden/>:<FiDisc aria-hidden/>)}<div><p className="tsugi-vault-overline">{current?(current.collection?.type === 'album'?t`Album`:current.collection?.type === 'artist'?t`Artist`:t`Playlist`):localView?t`Local library`:visibleRecent?t`History`:t`Collection`}</p><h2>{localView?t`Local music`:songsView?t`Songs`:visibleRecent?t`Recently played`:grouping?group:current?.name||t`Saved tracks`}</h2><p>{localView?allLocal.length:songsView?rows.length:visibleRecent?recent.length:grouping?groups.get(group||'')?.length||0:current?.tracks.length||0} <Trans>tracks</Trans></p>
-          <div className="tsugi-collection-actions">{localView&&rows.length>0&&<button type="button" className="tsugi-collection-primary" onClick={()=>onPlayLocalCollection(rows)}><FiPlay aria-hidden/><Trans>Play all</Trans></button>}{localView&&folder.supported&&<button type="button" className="tsugi-read-action" onClick={onChooseFolder} disabled={folder.busy}><FiFolderPlus aria-hidden/><Trans>Choose folder</Trans></button>}{!localView&&!visibleRecent&&rows.length>0&&onPlaySavedCollection&&<><button type="button" className="tsugi-collection-primary" onClick={()=>onPlaySavedCollection(rows)}><FiPlay aria-hidden/><Trans>Play all</Trans></button><button type="button" className="tsugi-read-action" onClick={()=>{const shuffled=[...rows];for(let i=shuffled.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]];}onPlaySavedCollection(shuffled);}}><Trans>Shuffle</Trans></button></>}{current&&playing&&<button type="button" className="tsugi-read-action" onClick={addCurrent}><FiPlus aria-hidden/><Trans>Add playing track</Trans></button>}{current&&<><button type="button" className="tsugi-read-action" onClick={()=>download()}><FiDownload aria-hidden/><Trans>Export</Trans></button><button type="button" className="tsugi-read-action" onClick={()=>setConfirmDelete(v=>!v)}><FiTrash2 aria-hidden/>{current.collection?t`Remove saved collection`:t`Delete playlist`}</button></>}</div>{confirmDelete&&current&&<div className="tsugi-collection-actions"><span>{current.collection?t`Remove this saved collection?`:t`Remove this playlist?`}</span><button type="button" className="tsugi-read-action" onClick={()=>removePlaylist()}><Trans>Confirm deletion</Trans></button><button type="button" className="tsugi-read-action" onClick={()=>setConfirmDelete(false)}><Trans>Cancel</Trans></button></div>}</div></div>
+          <div className="tsugi-library-detail-head">{cover(localView?allLocal:songsView?rows:visibleRecent?recent.map(e=>e.track):grouping?groups.get(group||'')||[]:current?.tracks||[],localView?<BrushFolder aria-hidden/>:<FiDisc aria-hidden/>, current?.coverTrack)}<div><p className="tsugi-vault-overline">{current?(current.collection?.type === 'album'?t`Album`:current.collection?.type === 'artist'?t`Artist`:t`Playlist`):localView?t`Local library`:visibleRecent?t`History`:t`Collection`}</p><h2>{localView?t`Local music`:songsView?t`Songs`:visibleRecent?t`Recently played`:grouping?group:current?.name||t`Saved tracks`}</h2>{current?.folder && <p className="tsugi-library-muted">{current.folder}</p>}
+          {current?.description && <p className="whitespace-pre-wrap break-words">{current.description}</p>}<p>{localView?allLocal.length:songsView?rows.length:visibleRecent?recent.length:grouping?groups.get(group||'')?.length||0:current?.tracks.length||0} <Trans>tracks</Trans></p>
+          <div className="tsugi-collection-actions">{localView&&rows.length>0&&<button type="button" className="tsugi-collection-primary" onClick={()=>onPlayLocalCollection(rows)}><FiPlay aria-hidden/><Trans>Play all</Trans></button>}{localView&&folder.supported&&<button type="button" className="tsugi-read-action" onClick={onChooseFolder} disabled={folder.busy}><FiFolderPlus aria-hidden/><Trans>Choose folder</Trans></button>}{!localView&&!visibleRecent&&rows.length>0&&onPlaySavedCollection&&<><button type="button" className="tsugi-collection-primary" onClick={()=>onPlaySavedCollection(rows)}><FiPlay aria-hidden/><Trans>Play all</Trans></button><button type="button" className="tsugi-read-action" onClick={()=>{const shuffled=[...rows];for(let i=shuffled.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]];}onPlaySavedCollection(shuffled);}}><Trans>Shuffle</Trans></button></>}{current&&playing&&<button type="button" className="tsugi-read-action" onClick={addCurrent}><FiPlus aria-hidden/><Trans>Add playing track</Trans></button>}{canEditCurrent && current && <button type="button" className="tsugi-read-action" onClick={() => setEditingPlaylist(current)}><Trans>Edit playlist details</Trans></button>}
+          {current&&<><button type="button" className="tsugi-read-action" onClick={()=>download()}><FiDownload aria-hidden/><Trans>Export</Trans></button><button type="button" className="tsugi-read-action" onClick={()=>setConfirmDelete(v=>!v)}><FiTrash2 aria-hidden/>{current.collection?t`Remove saved collection`:t`Delete playlist`}</button></>}</div>{confirmDelete&&current&&<div className="tsugi-collection-actions"><span>{current.collection?t`Remove this saved collection?`:t`Remove this playlist?`}</span><button type="button" className="tsugi-read-action" onClick={()=>removePlaylist()}><Trans>Confirm deletion</Trans></button><button type="button" className="tsugi-read-action" onClick={()=>setConfirmDelete(false)}><Trans>Cancel</Trans></button></div>}</div></div>
           <div className="tsugi-collection-filter"><select data-music-nav-key="library-sort" aria-label={t`Sort tracks`} className="tsugi-read-input" value={sort} onChange={event=>setSort(event.target.value as typeof sort)}><option value="original"><Trans>Original order</Trans></option><option value="title"><Trans>Title</Trans></option><option value="artist"><Trans>Artist</Trans></option></select></div>
           {(visibleRecent?recentRows.length:rows.length)>0?<div className="oto-library-track-table"><div className="tsugi-collection-columns tsugi-hub-columns"><span>#</span><span><Trans>Title</Trans></span><span><Trans>Album</Trans></span><span><Trans>Source</Trans></span><span><Trans>Time</Trans></span><span/></div><ol className="tsugi-collection-tracks">{visibleRecent?recentRows.map((entry,index)=>trackRow({...entry.track,sourceId:entry.sourceId},entry.sourceId+':'+entry.track.id,()=>onPlayRecent(entry),undefined,false,index)):rows.map((track,index)=>{
             const original = rowPositions[index], listId = current?.id;

@@ -61,6 +61,7 @@ import {
 import {
   findLocalPlaylistMatch, findImportedTrackMatch, isTransferredTrack,
   readMusicLibrary, saveMusicLibrary, saveMusicCollection, saveMusicTracks, sameMusicCollection, isSavedMusicTrack,
+  findMusicPlaylistMemberships,
   savedTrack, type SavedMusicTrack,
 } from '@/lib/music/library';
 import { TsugiRail } from '@/components/shell/tsugi-rail';
@@ -1842,6 +1843,7 @@ export function MusicPage({
         : connected?.manifest.name ?? (sourceId ? t`Disconnected source` : t`Unknown source`),
       catalogue: catalogueOpener(sourceId),
       recordingLookup: !!connected && appBridge()?.musicBrainzCatalogue === true,
+      playlists: findMusicPlaylistMemberships(playlists, track.id, sourceId === LOCAL_SOURCE ? undefined : sourceId),
       badges: sourceId === playingSourceId && track.id === playing?.id ? audioBadges : [],
     }) };
   }
@@ -2198,7 +2200,11 @@ export function MusicPage({
           }}
           visible={visible && !expanded && !settingsOpen} backRef={collectionBack} forwardRef={collectionForward} rootCanForward={rootCanForward} onRootForward={()=>navigateHistory(1)} onClose={closeCollection} onPlay={playCollection} saving={collectionSaving} />
       )}
-      {trackInformation && <TrackInformation state={trackInformation} onClose={() => setTrackInformation(null)} />}
+      {trackInformation && <TrackInformation state={trackInformation} onClose={() => setTrackInformation(null)}
+        onOpenPlaylist={id => {
+          setTrackInformation(null);
+          if (playlists.some(list => list.id === id)) setTab('library', id);
+        }} />}
       <MusicPlayer onBack={selectedCollection || rootCanBack ? musicBack : tab !== 'discover' ? () => setTab('discover') : undefined} dockAvailable={!settingsOpen} artworkAccent={artworkAppearance.accent} artworkAccentEnabled={artworkAppearance.enabled} onArtworkAccentEnabled={artworkAppearance.changeEnabled} visualizerPrefs={artworkAppearance.visualizerPrefs} visualizerColors={artworkAppearance.visualizerColors} onVisualizerPrefs={artworkAppearance.changeVisualizerPrefs} p={{
         visible: visible && playbackAllowed,
         playbackAllowed, playbackEpoch: playbackRequest.current,

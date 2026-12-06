@@ -12,6 +12,7 @@ export type TrackInformationState = {
   catalogue?: (item: EclipseCatalogItem) => void;
   badges: AudioBadge[];
   recordingLookup: boolean;
+  playlists: { id: string; name: string; count: number }[];
 };
 
 function formattedDuration(seconds?: number) {
@@ -23,7 +24,9 @@ function formattedDuration(seconds?: number) {
   return hours ? hours + ':' + String(minutes).padStart(2, '0') + ':' + rest : minutes + ':' + rest;
 }
 
-export function TrackInformation({ state, onClose }: { state: TrackInformationState; onClose(): void }) {
+export function TrackInformation({ state, onClose, onOpenPlaylist }: {
+  state: TrackInformationState; onClose(): void; onOpenPlaylist(id: string): void;
+}) {
   const dialog = React.useRef<HTMLDialogElement>(null);
   const { track, catalogue, sourceName, badges } = state;
   const credits = catalogue ? safeCatalogueLinks(track) : {};
@@ -52,6 +55,13 @@ export function TrackInformation({ state, onClose }: { state: TrackInformationSt
       {track.recordingType && <div><dt><Trans>Recording type</Trans></dt><dd>{track.recordingType === 'video' ? <Trans>Music video</Trans> : <Trans>Song</Trans>}</dd></div>}
       {badges.length > 0 && <div><dt><Trans>Audio format</Trans></dt><dd>{badges.map(badge => badge.label).join(' · ')}</dd></div>}
     </dl>
+    {state.playlists.length > 0 && <section aria-label={t`In your playlists`} className="mt-4">
+      <h3 className="mb-2"><Trans>In your playlists</Trans></h3>
+      <div className="flex flex-wrap gap-2">
+        {state.playlists.map(({ id, name, count }) => <button key={id} type="button" className="tsugi-read-action"
+          onClick={() => onOpenPlaylist(id)}>{name}{count > 1 && <small><Trans>{count} occurrences</Trans></small>}</button>)}
+      </div>
+    </section>}
     {state.recordingLookup && musicBrainzSearchQuery(lookup) && <MusicBrainzLookup lookup={lookup} />}
   </dialog>;
 }

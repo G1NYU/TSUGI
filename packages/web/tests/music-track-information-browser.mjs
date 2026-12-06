@@ -4,8 +4,13 @@ export async function verifyMusicTrackInformationBrowser({ browser, origin, inst
   const page = await browser.newPage({ viewport: { width: 440, height: 900 }, locale: 'en-GB' });
   page.setDefaultTimeout(20_000);
   const yt = 'eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9';
+  const entry = { id: 'abcdefghijk', title: 'Native fixture track', artist: 'Fixture artist', sourceId: yt, artworkURL: 'https://art.example/fixture.jpg' };
+  const playlists = [
+    { id: 'exact-containment', name: 'Two exact occurrences', tracks: [entry, entry] },
+    { id: 'different-source', name: 'Same title, different source', tracks: [{ ...entry, sourceId: 'f9cf487e-67c9-4e29-a626-6db1cd1e1ec2' }] },
+  ];
   try {
-    await page.addInitScript({ content: `(${installDesktopFixture.toString()})();localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('music'));localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'${yt}',kind:'youtube-music',url:'https://music.youtube.com/'}]));` });
+    await page.addInitScript({ content: `(${installDesktopFixture.toString()})();localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('music'));localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'${yt}',kind:'youtube-music',url:'https://music.youtube.com/'}]));if(!localStorage.getItem('tsugi-independent-playlists-v1'))localStorage.setItem('tsugi-independent-playlists-v1',JSON.stringify(${JSON.stringify(playlists)}));` });
     await page.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
     const music = page.locator('[data-page="music"]');
@@ -31,6 +36,29 @@ export async function verifyMusicTrackInformationBrowser({ browser, origin, inst
     assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 440);
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'detached' });
+    await open();
+    const membership = dialog.getByRole('region', { name: 'In your playlists', exact: true });
+    assert.equal(await membership.getByRole('button', { name: /Same title, different source/ }).count(), 0);
+    await membership.getByRole('button', { name: /Two exact occurrences.*2 occurrences/ }).click();
+    await dialog.waitFor({ state: 'detached' });
+    await music.getByRole('heading', { name: 'Two exact occurrences', exact: true }).waitFor();
+    await music.getByRole('button', { name: 'Edit playlist details', exact: true }).click();
+    const editor = page.getByRole('dialog', { name: 'Edit playlist details', exact: true });
+    await editor.getByRole('textbox', { name: 'Playlist name', exact: true }).fill('After hours');
+    await editor.getByRole('textbox', { name: 'Description', exact: true }).fill('First set\nSecond set');
+    await editor.getByRole('textbox', { name: 'Folder', exact: true }).fill('Listening');
+    await editor.getByRole('combobox', { name: 'Cover artwork', exact: true }).selectOption('0');
+    await editor.getByRole('button', { name: 'Save playlist details', exact: true }).click();
+    await editor.waitFor({ state: 'detached' });
+    await music.getByRole('heading', { name: 'After hours', exact: true }).waitFor();
+    await music.getByText('First set Second set', { exact: true }).waitFor();
+    const persisted = await page.evaluate(() => JSON.parse(localStorage.getItem('tsugi-independent-playlists-v1')).find(list => list.id === 'exact-containment'));
+    assert.equal(persisted.description, 'First set\nSecond set');
+    assert.equal(persisted.folder, 'Listening');
+    assert.deepEqual(persisted.coverTrack, { id: entry.id, sourceId: yt });
+    assert.equal(persisted.tracks.length, 2);
+
+    await music.getByRole('navigation', { name: 'Music location' }).getByRole('button', { name: 'Previous music view', exact: true }).click();
     await open();
     await dialog.getByRole('button', { name: 'Navigation fixture artist', exact: true }).click();
     await dialog.waitFor({ state: 'detached' });

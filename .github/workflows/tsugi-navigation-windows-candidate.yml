@@ -1,0 +1,93 @@
+name: TSUGI Navigation Windows Candidate
+
+on:
+  push:
+    branches: ['research/app-wide-polish']
+    paths:
+      - '.github/workflows/tsugi-navigation-windows-candidate.yml'
+      - 'docs/tsugi-navigation-windows-preflight.md'
+      - 'packages/desktop/scripts/stage-navigation-candidate.ps1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tsugi-navigation-windows-candidate-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  evaluation-only:
+    if: github.ref == 'refs/heads/research/app-wide-polish'
+    runs-on: windows-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+          key: navigation-candidate-release
+      - name: Stage and archive the exact Music and Reader test candidate
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP 'tsugi-navigation-stage'
+          $bundle = Join-Path $env:RUNNER_TEMP 'tsugi-navigation-bundle'
+          ./packages/desktop/scripts/stage-navigation-candidate.ps1 -ExpectedCommit $env:GITHUB_SHA -Destination $stage
+          $manifest = Get-Content -LiteralPath (Join-Path $stage 'NAVIGATION-BUILD-INFO.json') -Raw | ConvertFrom-Json
+          if ($manifest.sourceCommit -cne $env:GITHUB_SHA) { throw 'Incorrect candidate revision.' }
+          @(
+            'TSUGI Music and Reader Navigation | Windows x64 development evaluation'
+            "Source revision: $env:GITHUB_SHA"
+            'Extract into a new writable directory. Keep the .portable marker.'
+            'Open current/Tsugi.exe. Do not copy these files into an existing installation.'
+            'The optional Reader runtime is not bundled. Set it up through Reader if needed.'
+            'This is not a published release or a full media/Vault installer.'
+          ) | Set-Content -LiteralPath (Join-Path $stage 'README-TEST.txt') -Encoding UTF8
+          $null = New-Item -ItemType Directory -Path $bundle
+          $zip = Join-Path $bundle 'Tsugi-Navigation-Windows-x64.zip'
+          [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [IO.Compression.CompressionLevel]::Fastest, $false)
+          $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  Tsugi-Navigation-Windows-x64.zip" | Set-Content -LiteralPath (Join-Path $bundle 'SHA256SUMS.txt') -Encoding ASCII
+      - name: Upload the evaluation to this workflow run only
+        uses: actions/upload-artifact@v7
+        with:
+          name: Tsugi-Navigation-Windows-x64-${{ github.sha }}
+          path: ${{ runner.temp }}/tsugi-navigation-bundle/*
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+      - name: Download the same evaluation for independent bundle verification
+        uses: actions/download-artifact@v5
+        with:
+          name: Tsugi-Navigation-Windows-x64-${{ github.sha }}
+          path: ${{ runner.temp }}/tsugi-navigation-retrieved
+      - name: Check downloaded archive, portable marker, and source-matched runtime hashes
+        run: |
+          $expected = Join-Path $env:RUNNER_TEMP 'tsugi-navigation-bundle'
+          $retrieved = Join-Path $env:RUNNER_TEMP 'tsugi-navigation-retrieved'
+          $file = 'Tsugi-Navigation-Windows-x64.zip'
+          $zip = Join-Path $retrieved $file
+          $originalHash = (Get-FileHash -LiteralPath (Join-Path $expected $file) -Algorithm SHA256).Hash
+          if ($originalHash -cne (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash) { throw 'Downloaded archive differs.' }
+          $sums = (Get-Content -LiteralPath (Join-Path $retrieved 'SHA256SUMS.txt') -Raw).Trim()
+          if ($sums -cne "$($originalHash.ToLowerInvariant())  $file") { throw 'Wrong archive checksum.' }
+          $target = Join-Path $env:RUNNER_TEMP 'tsugi-navigation-verify'
+          [IO.Compression.ZipFile]::ExtractToDirectory($zip, $target)
+          $manifest = Get-Content -LiteralPath (Join-Path $target 'NAVIGATION-BUILD-INFO.json') -Raw | ConvertFrom-Json -AsHashtable
+          if ($manifest.sourceCommit -cne $env:GITHUB_SHA) { throw 'Downloaded revision differs.' }
+          foreach ($relative in $manifest.hashes.Keys) {
+            $actual = (Get-FileHash -LiteralPath (Join-Path $target $relative) -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -cne $manifest.hashes[$relative]) { throw "Runtime hash mismatch: $relative" }
+          }
+          if ((Get-Item -LiteralPath (Join-Path $target '.portable') -Force).Length -ne 0) { throw 'Invalid portable marker.' }
+          if (Test-Path -LiteralPath (Join-Path $target 'data')) { throw 'Candidate contains application data.' }
+          'Verified development candidate; physical Windows navigation acceptance is separate.' >> $env:GITHUB_STEP_SUMMARY

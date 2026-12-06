@@ -10,6 +10,7 @@ import {
   createMusicPlaylist, addToMusicPlaylist, importMusicPlaylist,
   exportMusicPlaylist, saveMusicLibrary, readMusicLibrary, savedTrack,
   findLocalPlaylistMatch, saveMusicCollection, saveMusicTracks, sameMusicCollection,
+  findMusicPlaylistMemberships, editMusicPlaylistDetails, musicPlaylistCoverArt, musicPlaylistCoverChoices,
   importMusicPlaylists, importSpotifyPlaylists, spotifyTrackUrl, findImportedTrackMatch, isTransferredTrack,
 } from '../src/lib/music/library';
 
@@ -31,6 +32,39 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('independent Tsugi playlists', () => {
+  it('round-trips optional playlist presentation on-device and through individual exports', () => {
+    const original = createMusicPlaylist('Evening');
+    const changed = editMusicPlaylistDetails(original, '  Late nights  ', { description: 'First line\r\nSecond line', folder: 'Listening' });
+    expect(changed).toMatchObject({ id: original.id, name: 'Late nights', description: 'First line\nSecond line', folder: 'Listening' });
+    expect(changed?.tracks).toBe(original.tracks);
+    expect(saveMusicLibrary([changed!])).toBe(true);
+    expect(readMusicLibrary()[0]).toMatchObject({ name: changed!.name, id: changed!.id, description: changed!.description, folder: changed!.folder });
+    expect(importMusicPlaylist('playlist.json', exportMusicPlaylist(changed!))).toMatchObject({
+      name: changed!.name, description: changed!.description, folder: changed!.folder,
+    });
+    expect(editMusicPlaylistDetails(changed!, 'Late nights', { description: '', folder: '' }))
+      .toMatchObject({ description: undefined, folder: undefined });
+    expect(editMusicPlaylistDetails(original, '  ', {})).toBeNull();
+    expect(editMusicPlaylistDetails(original, 'Evening', { folder: 'https://token.example' })).toBeNull();
+    expect(editMusicPlaylistDetails({ ...original, collection: { type: 'album', id: 'album', sourceId: 'native' } }, 'Different', {})).toBeNull();
+  });
+
+  it('selects playlist artwork from an exact, present provider-owned track only', () => {
+    const otherSource = '11111111-2222-4333-8444-555555555555';
+    const first = { id: 'same-id', sourceId: YOUTUBE_MUSIC_ID, title: 'First', artist: 'Artist', artworkURL: 'https://art.example/first' };
+    const second = { ...first, title: 'Second', sourceId: otherSource, artworkURL: 'https://art.example/second' };
+    const list = { ...createMusicPlaylist('Evening'), tracks: [first, first, second] };
+    expect(musicPlaylistCoverChoices(list.tracks)).toEqual([first, second]);
+    const coverTrack = { id: second.id, sourceId: second.sourceId };
+    const changed = editMusicPlaylistDetails(list, 'Evening', { coverTrack })!;
+    expect(changed.coverTrack).toEqual(coverTrack);
+    expect(musicPlaylistCoverArt(changed.tracks, changed.coverTrack)).toBe(second.artworkURL);
+    expect(importMusicPlaylist('cover.json', exportMusicPlaylist(changed)).coverTrack).toEqual(coverTrack);
+    expect(editMusicPlaylistDetails(list, 'Evening', { coverTrack: { ...coverTrack, id: 'absent' } })).toBeNull();
+    expect(saveMusicLibrary([{ ...changed, tracks: [first] }])).toBe(true);
+    expect(readMusicLibrary()[0].coverTrack).toBeUndefined();
+  });
+
   it('creates, saves and reloads collections without stream credentials', () => {
     const list = createMusicPlaylist('Evening');
     const song = savedTrack({
@@ -388,5 +422,18 @@ describe('persistent public catalogue identities', () => {
     expect(makeRecentPlay(other,track).track.albumLink).toBeUndefined();
     expect(musicQueueSnapshot({version:1,queue:[{...track,queueSourceId:other}]},new Set([other])).queue[0].artistLinks).toBeUndefined();
     expect(savedTrack({...track,id:'imported-track:example'},YOUTUBE_MUSIC_ID).albumLink).toBeUndefined();
+  });
+});
+
+describe('Find in playlists uses the original recording', () => {
+  it('counts exact occurrences without confusing providers or saved albums', () => {
+    const sourceId = 'eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9';
+    const track = { id: 'abcdefghijk', title: 'Same title', artist: 'Same artist', sourceId };
+    const exact = { id: 'actual-list', name: 'Actual list', tracks: [track, track] };
+    const other = { id: 'other-list', name: 'Other provider', tracks: [{ ...track, sourceId: 'f9cf487e-67c9-4e29-a626-6db1cd1e1ec2' }] };
+    const savedAlbum = { ...exact, id: 'album-list', collection: { sourceId, id: 'MPREfixture', type: 'album' as const } };
+    expect(findMusicPlaylistMemberships([exact, other, savedAlbum], track.id, sourceId)).toEqual([
+      { id: 'actual-list', name: 'Actual list', count: 2 },
+    ]);
   });
 });

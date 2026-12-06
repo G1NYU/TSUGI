@@ -53,3 +53,12 @@ sources. Batch these acceptance cases:
    an eligible local comic and a permitted remote source; preserve Music audio.
 
 Do not mark MN5, MN6, MN11 or RN6 accepted based only on native CI.
+
+## Branch-only evaluation artifact
+
+The **TSUGI Navigation Windows Candidate** workflow uses a fresh checkout of
+the exact development revision. It archives the staged files, downloads the
+result, and checks its SHA-256, source revision, selected runtime hashes and
+portable marker. It creates no GitHub release, performs no install or update,
+and retains its evaluation artifact for seven days. The source-stage proof
+does not replace the physical session above or the full release gate.
