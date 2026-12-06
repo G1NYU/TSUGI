@@ -27,6 +27,9 @@ pub enum Command{
     SetPrivateMode{private_mode:bool},
     Preview,
     Test{destination_id:u32,confirm:bool},
+    ReviewShare{destination_id:u32,media:ShareMedia},
+    SendShare{review_id:String,destination_id:u32,confirm:bool},
+    DiscardShare{review_id:String},
     Cancel,
 }
 impl Command{
@@ -136,9 +139,14 @@ impl Connection{
                 self.saved.destinations.remove(index);
             }
             Command::SetPrivateMode{private_mode}=>self.saved.private_mode=private_mode,
-            Command::Test{..}|Command::Cancel=>return Err("discord-webhook-worker"),
+            Command::Test{..}|Command::ReviewShare{..}|Command::SendShare{..}|Command::DiscardShare{..}|Command::Cancel=>return Err("discord-webhook-worker"),
         }
         Ok(self.status())
+    }
+    pub(super) fn prepare_share(&self,id:u32,media:ShareMedia)->Result<(Delivery,String)>{
+        let mut delivery=self.prepare_test(id,true)?;
+        delivery.payload=Payload::Media(media.embed()?);
+        Ok((delivery,self.saved.destinations[self.index(id)?].label.clone()))
     }
     pub(super) fn prepare_test(&self,id:u32,confirm:bool)->Result<Delivery>{
         if !confirm{return Err("discord-webhook-confirmation");}
@@ -149,19 +157,113 @@ impl Connection{
     }
 }
 
-// D1 exposes only the fixed connection-test message. D3 will introduce a
-// separate reviewed media payload, never a renderer-supplied Discord embed.
-#[derive(Clone,Copy)]
-enum Payload{Test}
-impl Payload{
-    fn body(self)->Value{
-        match self{
-            Self::Test=>json!({
-                "username":"TSUGI",
-                "allowed_mentions":{"parse":[],"users":[],"roles":[],"replied_user":false},
-                "embeds":[{"title":"TSUGI / Connection test","description":"This Discord destination is connected. No media activity was shared.","color":0xF17960}]
-            }),
+// Manual shares use only typed catalogue identifiers and reviewed text.
+// There is no raw URL, raw embed, local file, playback grant or history input.
+#[derive(Clone,Copy,Deserialize,PartialEq,Eq)]
+#[serde(rename_all="kebab-case")]
+pub enum MediaKind{Movie,Series,Anime,Manga,Book,Music,Story,Vault}
+impl MediaKind{
+    fn label(self)->&'static str{
+        match self{Self::Movie=>"Movie",Self::Series=>"Series",Self::Anime=>"Anime",Self::Manga=>"Manga",
+            Self::Book=>"Book",Self::Music=>"Music",Self::Story=>"Story",Self::Vault=>"Vault"}
+    }
+}
+#[derive(Clone,Deserialize)]
+#[serde(tag="kind",rename_all="kebab-case",rename_all_fields="camelCase",deny_unknown_fields)]
+pub enum Catalogue{
+    Imdb{id:String},TmdbMovie{id:String},TmdbTv{id:String},MalAnime{id:String},MalManga{id:String},
+    AnilistAnime{id:String},AnilistManga{id:String},Kitsu{id:String},Youtube{id:String},
+    Spotify{id:String},OpenLibrary{id:String,cover_id:Option<u32>},
+}
+fn positive_id(id:&str)->bool{
+    !id.is_empty()&&!id.starts_with('0')&&id.len()<=10&&id.bytes().all(|b|b.is_ascii_digit())
+}
+fn youtube_id(id:&str)->bool{
+    id.len()==11&&id.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'_'|b'-'))
+}
+impl Catalogue{
+    fn public(&self,kind:MediaKind)->Result<(String,Option<String>)>{
+        use MediaKind::*;
+        let value=match self{
+            Self::Imdb{id} if matches!(kind,Movie|Series|Anime)&&id.strip_prefix("tt").is_some_and(|s|!s.is_empty()&&s.len()<=12&&s.bytes().all(|b|b.is_ascii_digit()))=>
+                (format!("https://www.imdb.com/title/{id}/"),None),
+            Self::TmdbMovie{id} if matches!(kind,Movie|Anime)&&positive_id(id)=>(format!("https://www.themoviedb.org/movie/{id}"),None),
+            Self::TmdbTv{id} if matches!(kind,Series|Anime)&&positive_id(id)=>(format!("https://www.themoviedb.org/tv/{id}"),None),
+            Self::MalAnime{id} if kind==Anime&&positive_id(id)=>(format!("https://myanimelist.net/anime/{id}"),None),
+            Self::MalManga{id} if kind==Manga&&positive_id(id)=>(format!("https://myanimelist.net/manga/{id}"),None),
+            Self::AnilistAnime{id} if kind==Anime&&positive_id(id)=>(format!("https://anilist.co/anime/{id}"),None),
+            Self::AnilistManga{id} if kind==Manga&&positive_id(id)=>(format!("https://anilist.co/manga/{id}"),None),
+            Self::Kitsu{id} if kind==Anime&&positive_id(id)=>(format!("https://kitsu.app/anime/{id}"),None),
+            Self::Youtube{id} if matches!(kind,Music|Story)&&youtube_id(id)=>
+                (format!("https://www.youtube.com/watch?v={id}"),Some(format!("https://i.ytimg.com/vi/{id}/hqdefault.jpg"))),
+            Self::Spotify{id} if kind==Music&&id.len()==22&&id.bytes().all(|b|b.is_ascii_alphanumeric())=>
+                (format!("https://open.spotify.com/track/{id}"),None),
+            Self::OpenLibrary{id,cover_id} if kind==Book&&id.strip_prefix("OL").and_then(|s|s.strip_suffix('W')).is_some_and(|s|
+                !s.is_empty()&&!s.starts_with('0')&&s.len()<=15&&s.bytes().all(|b|b.is_ascii_digit()))=>
+                (format!("https://openlibrary.org/works/{id}"),cover_id.filter(|n|*n>0).map(|n|format!("https://covers.openlibrary.org/b/id/{n}-M.jpg"))),
+            _=>return Err("discord-webhook-media"),
+        };
+        Ok(value)
+    }
+}
+
+// Plain text is deliberately conservative. Reject transport-like text, local
+// paths, Markdown links/mentions, control/bidi characters and token-shaped
+// runs rather than silently publishing a source or credential. The caller
+// can edit a rejected title; every accepted value is explicitly reviewed.
+fn share_text(text:&str,limit:usize,required:bool)->Result<String>{
+    let s=text.trim();
+    if (required&&s.is_empty())||s.chars().count()>limit||s.len()>limit*4||
+        s.chars().any(|c|c.is_control()||matches!(c,'/'|'\\'|'@'|'%'|'<'|'>'|'['|']'|'\u{200b}'..='\u{200f}'|'\u{202a}'..='\u{202e}'|'\u{2060}'..='\u{206f}'|'\u{feff}'))||
+        s.split(|c:char|!(c.is_ascii_alphanumeric()||matches!(c,'_'|'-'))).any(|word|word.len()>=32)||
+        s.split_whitespace().any(|word|{
+            let lower=word.to_ascii_lowercase();
+            lower.starts_with("www.")||lower.starts_with("http:")||lower.starts_with("https:")||
+                lower.starts_with("file:")||lower.starts_with("magnet:")||
+                word.split('.').collect::<Vec<_>>().windows(2).any(|parts|
+                    !parts[0].is_empty()&&parts[0].bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-')&&
+                    parts[1].len()>=2&&parts[1].bytes().all(|b|b.is_ascii_alphabetic()))
+        })
+    {return Err("discord-webhook-text");}
+    Ok(s.to_owned())
+}
+#[derive(Clone,Deserialize)]
+#[serde(rename_all="camelCase",deny_unknown_fields)]
+pub struct ShareMedia{
+    kind:MediaKind,title:String,subtitle:Option<String>,catalogue:Option<Catalogue>,
+    rating:Option<u8>,comment:Option<String>,#[serde(default)]include_artwork:bool,
+}
+impl ShareMedia{
+    fn embed(&self)->Result<Value>{
+        let title=share_text(&self.title,160,true)?;
+        let subtitle=share_text(self.subtitle.as_deref().unwrap_or(""),120,false)?;
+        let comment=share_text(self.comment.as_deref().unwrap_or(""),320,false)?;
+        if self.rating.is_some_and(|n|!(1..=10).contains(&n)){return Err("discord-webhook-media");}
+        let mut description=self.kind.label().to_owned();
+        if !subtitle.is_empty(){description.push_str(" · ");description.push_str(&subtitle);}
+        if let Some(rating)=self.rating{description.push_str(&format!("\nRating: {rating}/10"));}
+        if !comment.is_empty(){description.push_str("\n\n");description.push_str(&comment);}
+        let mut embed=json!({"title":title,"description":description,"color":0xF17960});
+        if let Some(catalogue)=&self.catalogue{
+            let (url,art)=catalogue.public(self.kind)?;
+            embed["url"]=json!(url);
+            if self.include_artwork{
+                if let Some(url)=art{embed["thumbnail"]=json!({"url":url});}
+            }
         }
+        Ok(embed)
+    }
+}
+
+#[derive(Clone)]
+enum Payload{Test,Media(Value)}
+impl Payload{
+    fn body(&self)->Value{
+        let embed=match self{
+            Self::Test=>json!({"title":"TSUGI / Connection test","description":"This Discord destination is connected. No media activity was shared.","color":0xF17960}),
+            Self::Media(embed)=>embed.clone(),
+        };
+        json!({"username":"TSUGI","allowed_mentions":{"parse":[],"users":[],"roles":[],"replied_user":false},"embeds":[embed]})
     }
 }
 
@@ -224,7 +326,7 @@ impl Delivery{
         if self.gate.compare_exchange(READY,STARTED,Ordering::AcqRel,Ordering::Acquire).is_err(){
             return Outcome::Cancelled;
         }
-        transport(&self.url,self.payload)
+        transport(&self.url,self.payload.clone())
     }
 }
 
@@ -242,10 +344,33 @@ impl Drop for Flight{
     }
 }
 #[cfg(windows)]
-pub(super) struct Worker{flight:Option<Flight>,next_at:Instant}
+struct ShareReview{
+    id:String,profile_id:u32,destination_id:u32,expires:Instant,delivery:Delivery,
+}
+#[cfg(windows)]
+pub(super) struct Worker{flight:Option<Flight>,next_at:Instant,review:Option<ShareReview>}
 #[cfg(windows)]
 impl Worker{
-    pub(super) fn new()->Self{Self{flight:None,next_at:Instant::now()}}
+    pub(super) fn new()->Self{Self{flight:None,next_at:Instant::now(),review:None}}
+    fn review_share(&mut self,profile_id:u32,destination_id:u32,media:ShareMedia,profiles:&Profiles)->Result<Value>{
+        self.review=None;
+        let (delivery,label)=profiles.webhook_share(profile_id,destination_id,media)?;
+        let mut nonce=[0u8;16];getrandom::fill(&mut nonce).map_err(|_|"discord-webhook-worker")?;
+        let id:String=nonce.iter().map(|b|format!("{b:02x}")).collect();
+        let data=json!({"reviewId":id,"destinationId":destination_id,"destinationLabel":label,"preview":delivery.payload.body()});
+        self.review=Some(ShareReview{id,profile_id,destination_id,expires:Instant::now()+Duration::from_secs(120),delivery});
+        Ok(data)
+    }
+    fn claim_share(&mut self,profile_id:u32,destination_id:u32,review_id:&str,confirm:bool,profiles:&Profiles)->Result<Delivery>{
+        let review=self.review.take().ok_or("discord-webhook-review")?;
+        if !confirm||review.profile_id!=profile_id||review.destination_id!=destination_id||
+            review.id!=review_id||Instant::now()>=review.expires{return Err("discord-webhook-review");}
+        // Verify current permission and credential again. All destination
+        // changes and profile switches also invalidate pending reviews.
+        let current=profiles.webhook_test(profile_id,destination_id,true)?;
+        if current.url!=review.delivery.url{return Err("discord-webhook-review");}
+        Ok(review.delivery)
+    }
     fn start(&mut self,profile_id:u32,request:&str,delivery:Delivery)->Result<()>{
         if self.flight.is_some(){return Err("discord-webhook-busy");}
         if Instant::now()<self.next_at{return Err("discord-webhook-rate-limited");}
@@ -266,6 +391,26 @@ impl Worker{
             other=>return Err(other),
         };
         match command{
+            Command::ReviewShare{destination_id,media}=>{
+                let result=profiles.and_then(|p|self.review_share(profile_id,destination_id,media,p));
+                respond(emit,request,profile_id,result);
+                Ok(())
+            }
+            Command::SendShare{review_id,destination_id,confirm}=>{
+                let result=profiles.and_then(|p|self.claim_share(profile_id,destination_id,&review_id,confirm,p))
+                    .and_then(|delivery|self.start(profile_id,request,delivery));
+                if let Err(error)=result{respond(emit,request,profile_id,Err(error));}
+                Ok(())
+            }
+            Command::DiscardShare{review_id}=>{
+                let result=profiles.and_then(|p|{
+                    if p.active_id()!=profile_id{return Err("profile-changed");}
+                    if self.review.as_ref().is_some_and(|r|r.profile_id==profile_id&&r.id==review_id){self.review=None;}
+                    Ok(json!({"state":"discarded"}))
+                });
+                respond(emit,request,profile_id,result);
+                Ok(())
+            }
             Command::Test{destination_id,confirm}=>{
                 let result=profiles.and_then(|p|p.webhook_test(profile_id,destination_id,confirm))
                     .and_then(|delivery|self.start(profile_id,request,delivery));
@@ -289,7 +434,15 @@ impl Worker{
             other=>Err(Action::ProfileRequest{profile_id,action:Box::new(Action::DiscordWebhook{action:other})}),
         }
     }
-    pub(super) fn cancel_for(&self,action:&Action){
+    pub(super) fn cancel_for(&mut self,action:&Action){
+        let invalidate=self.review.as_ref().is_some_and(|review|match action{
+            Action::ProfileSwitch{..}=>true,
+            Action::ProfileRemove{profile_id,..}=>*profile_id==review.profile_id,
+            Action::ProfileRequest{profile_id,action} if *profile_id==review.profile_id=>
+                matches!(action.as_ref(),Action::DiscordWebhook{action} if action.is_mutation()),
+            _=>false,
+        });
+        if invalidate{self.review=None;}
         let Some(flight)=&self.flight else{return;};
         let cancel=match action{
             Action::ProfileSwitch{profile_id}=>*profile_id!=flight.profile_id,
@@ -301,6 +454,7 @@ impl Worker{
         if cancel{flight.delivery.cancel_before_send();}
     }
     pub(super) fn tick(&mut self,emit:&impl Fn(Outbound)){
+        if self.review.as_ref().is_some_and(|r|Instant::now()>=r.expires){self.review=None;}
         let Some(flight)=&self.flight else{return;};
         let outcome=match flight.rx.try_recv(){
             Ok(value)=>value,
@@ -433,6 +587,61 @@ mod tests{
         assert_eq!(Connection::restored(Some(saved)).err(),Some("profile-store"));
         assert!(serde_json::from_value::<Command>(json!({"kind":"test","destinationId":1,"confirm":true,"content":"arbitrary"})).is_err());
     }
+    fn media()->ShareMedia{
+        ShareMedia{kind:MediaKind::Story,title:"Original story".into(),subtitle:Some("Narrated fiction".into()),
+            catalogue:Some(Catalogue::Youtube{id:"fixture0001".into()}),rating:Some(8),comment:Some("Enjoyed the ending.".into()),include_artwork:true}
+    }
+    #[test]
+    fn typed_media_embed_constructs_public_identity_and_no_mentions(){
+        let (delivery,label)=configured().prepare_share(1,media()).unwrap();
+        let body=delivery.payload.body();
+        assert_eq!(label,"Personal channel");
+        assert_eq!(body["embeds"][0]["url"],"https://www.youtube.com/watch?v=fixture0001");
+        assert_eq!(body["embeds"][0]["thumbnail"]["url"],"https://i.ytimg.com/vi/fixture0001/hqdefault.jpg");
+        assert_eq!(body["embeds"][0]["description"],"Story · Narrated fiction\nRating: 8/10\n\nEnjoyed the ending.");
+        assert_eq!(body["allowed_mentions"]["parse"],json!([]));
+        assert!(!body.to_string().contains("synthetic_fixture"));
+        let mut no_art=media();no_art.include_artwork=false;
+        assert!(no_art.embed().unwrap().get("thumbnail").is_none());
+        let mut local=media();local.kind=MediaKind::Vault;local.catalogue=None;
+        assert!(local.embed().unwrap().get("url").is_none());
+    }
+    #[test]
+    fn refuses_credential_paths_untyped_links_and_invalid_fields(){
+        for value in ["https://provider.test/a","C:\\Downloads\\private.epub","@everyone","example.com","[link](https://test.example)","a\u{202e}b","abc_def_012345678901234567890123456789012345"]{
+            let mut item=media();item.comment=Some(value.into());assert_eq!(item.embed(),Err("discord-webhook-text"));
+        }
+        let mut item=media();item.catalogue=Some(Catalogue::Youtube{id:"../private".into()});
+        assert_eq!(item.embed(),Err("discord-webhook-media"));
+        let mut item=media();item.kind=MediaKind::Book;assert_eq!(item.embed(),Err("discord-webhook-media"));
+        let mut item=media();item.rating=Some(11);assert_eq!(item.embed(),Err("discord-webhook-media"));
+        assert!(serde_json::from_value::<ShareMedia>(json!({"kind":"movie","title":"Fixture","url":"https://provider.test"})).is_err());
+    }
+    #[cfg(windows)]
+    #[test]
+    fn review_is_single_use_expires_and_is_invalidated_by_profile_or_destination_change(){
+        let mut profiles=Profiles::default();
+        for action in [add(),Command::SetEnabled{destination_id:1,enabled:true},Command::SetPrivateMode{private_mode:false}]{
+            profiles.execute(command(1,action)).unwrap();
+        }
+        let mut worker=Worker::new();
+        let review=worker.review_share(1,1,media(),&profiles).unwrap();
+        let id=review["reviewId"].as_str().unwrap();
+        assert!(worker.flight.is_none());
+        assert_eq!(worker.claim_share(1,1,id,true,&profiles).unwrap().payload.body(),review["preview"]);
+        assert_eq!(worker.claim_share(1,1,id,true,&profiles).err(),Some("discord-webhook-review"));
+        let review=worker.review_share(1,1,media(),&profiles).unwrap();
+        worker.review.as_mut().unwrap().expires=Instant::now();
+        assert_eq!(worker.claim_share(1,1,review["reviewId"].as_str().unwrap(),true,&profiles).err(),Some("discord-webhook-review"));
+        let review=worker.review_share(1,1,media(),&profiles).unwrap();
+        worker.cancel_for(&command(1,Command::SetPrivateMode{private_mode:true}));
+        assert_eq!(worker.claim_share(1,1,review["reviewId"].as_str().unwrap(),true,&profiles).err(),Some("discord-webhook-review"));
+        let review=worker.review_share(1,1,media(),&profiles).unwrap();
+        worker.cancel_for(&Action::ProfileSwitch{profile_id:2});
+        assert_eq!(worker.claim_share(1,1,review["reviewId"].as_str().unwrap(),true,&profiles).err(),Some("discord-webhook-review"));
+        let review=worker.review_share(1,1,media(),&profiles).unwrap();
+        assert_eq!(worker.claim_share(1,2,review["reviewId"].as_str().unwrap(),true,&profiles).err(),Some("discord-webhook-review"));
+    }
     #[cfg(windows)]
     #[test]
     fn dpapi_roundtrip_never_writes_plaintext_or_reads_back_the_endpoint(){
@@ -461,7 +670,7 @@ mod tests{
     fn scope_mutation_cancels_pending_delivery_and_rate_limit_blocks_new_flight(){
         let delivery=configured().prepare_test(1,true).unwrap();
         let (_tx,rx)=mpsc::sync_channel(1);
-        let mut worker=Worker{flight:Some(Flight{profile_id:1,request:"fixture".into(),delivery:delivery.clone(),rx,thread:None}),next_at:Instant::now()};
+        let mut worker=Worker{flight:Some(Flight{profile_id:1,request:"fixture".into(),delivery:delivery.clone(),rx,thread:None}),next_at:Instant::now(),review:None};
         worker.cancel_for(&command(1,Command::SetPrivateMode{private_mode:true}));
         assert_eq!(delivery.run_with(|_,_|panic!("private mode must cancel before sending")),Outcome::Cancelled);
         worker.flight=None;

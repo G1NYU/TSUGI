@@ -210,6 +210,10 @@ impl Profiles {
         let Ok(index)=self.index(profile_id)else{return false;};
         self.profiles[index].registry.simkl.finish_delivery(delivery,result)
     }
+    pub(super) fn webhook_share(&self,profile_id:u32,destination_id:u32,media:super::discord_webhook::ShareMedia)->Result<(super::discord_webhook::Delivery,String)>{
+        if self.active!=profile_id{return Err("profile-changed");}
+        self.profiles[self.index(profile_id)?].registry.discord_webhooks.prepare_share(destination_id,media)
+    }
     pub(super) fn webhook_test(&self,profile_id:u32,destination_id:u32,confirm:bool)->Result<super::discord_webhook::Delivery>{
         if self.active!=profile_id{return Err("profile-changed");}
         self.profiles[self.index(profile_id)?].registry.discord_webhooks.prepare_test(destination_id,confirm)
