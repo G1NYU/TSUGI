@@ -1,6 +1,6 @@
-import { DEFAULT_READER_SHORTCUTS, assignReaderShortcut, normalizeReaderShortcuts } from '../src/app/read/reader-shortcuts';
+import { DEFAULT_READER_SHORTCUTS, assignReaderShortcut, normalizeReaderShortcuts, availableReaderShortcutKeys } from '../src/app/read/reader-shortcuts';
 import { describe, expect, it, vi } from 'vitest';
-import { chapterGroups, neighboringChapter, readerWindow, cleanSynopsis, nextPageIndex, visibleReadingPage, readerKeyCommand, type ReadingChapter } from '../src/app/read/reader-utils';
+import { chapterGroups, neighboringChapter, readerWindow, cleanSynopsis, nextPageIndex, visibleReadingPage, readerKeyCommand, readerPageBoundary, initialReaderCoverage, type ReadingChapter } from '../src/app/read/reader-utils';
 import { normalizeReaderPreferences, normalizeReaderScroll, DEFAULT_READER_SCROLL, READER_DEFAULTS } from '../src/app/read/reader-preferences';
 import { readFileSync } from 'node:fs';
 import { mangaBakaTransferRows, exportMalMangaXml } from '../src/app/read/reader-transfer-format';
@@ -336,6 +336,9 @@ describe('custom manga keyboard bindings',()=>{
   it('validates all actions, rejects duplicates, Escape and OS modifier shortcuts',()=>{
     const defaults={...DEFAULT_READER_SHORTCUTS};
     expect(assignReaderShortcut(defaults,'nextChapter','ArrowLeft')).toBeNull();
+    expect(availableReaderShortcutKeys(defaults,'nextChapter')).not.toContain('ArrowLeft');
+    expect(availableReaderShortcutKeys(defaults,'nextChapter')).toContain('Shift+ArrowRight');
+    expect(availableReaderShortcutKeys(defaults,'nextChapter')).toContain('N');
     expect(assignReaderShortcut(defaults,'nextChapter','Escape')).toBeNull();
     expect(assignReaderShortcut(defaults,'nextChapter','Ctrl+K')).toBeNull();
     expect(normalizeReaderShortcuts({...defaults,nextChapter:'ArrowLeft'})).toEqual(defaults);
@@ -349,5 +352,22 @@ describe('custom manga keyboard bindings',()=>{
     expect(readerKeyCommand(key('ArrowRight',{shiftKey:true}),'spread',true,bindings)).toBeNull();
     expect(readerKeyCommand(key('ArrowRight'),'spread',true,bindings)).toEqual({kind:'page',delta:-1});
     expect(readerKeyCommand(key('n',{ctrlKey:true}),'scroll',false,bindings)).toBeNull();
+  });
+});
+
+
+describe('reader chapter boundaries',()=>{
+  it('recognizes the last two-page spread without an extra one-page turn',()=>{
+    expect(readerPageBoundary(2,4,'spread',1)).toBe(true);
+    expect(readerPageBoundary(2,5,'spread',1)).toBe(false);
+    expect(readerPageBoundary(0,4,'spread',-1)).toBe(true);
+    expect(readerPageBoundary(2,4,'single',1)).toBe(false);
+    expect(readerPageBoundary(3,4,'scroll',1)).toBe(true);
+    expect(readerPageBoundary(0,1,'single',1)).toBe(true);
+  });
+  it('does not assume pages after the saved resume offset were observed',()=>{
+    expect([...initialReaderCoverage(2,4)]).toEqual([0,1]);
+    expect(initialReaderCoverage(0,4).size).toBe(0);
+    expect(initialReaderCoverage(-5,4).size).toBe(0);
   });
 });

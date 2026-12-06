@@ -6,7 +6,7 @@ import { Trans } from '@lingui/react/macro';
 
 import { TsugiMediaIcon } from '@/components/tsugi-brand';
 import { closeReadingChapter, readImage, readRequest } from '@/lib/hosts/shell/reading';
-import { readerWindow, nextPageIndex, visibleReadingPage, chapterGroups, readerKeyCommand, type ReadingChapter } from './reader-utils';
+import { readerWindow, nextPageIndex, visibleReadingPage, chapterGroups, readerKeyCommand, readerPageBoundary, initialReaderCoverage, type ReadingChapter } from './reader-utils';
 import { ReaderSettings } from './reader-settings';
 import { readReaderShortcuts, READER_SHORTCUTS_CHANGED, READER_SHORTCUTS_KEY } from './reader-shortcuts';
 import { ReadingCat } from '@/components/reading-cat';
@@ -58,6 +58,16 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
   }
   const [settings, setSettings] = React.useState(false);
   const [chapterMenu, setChapterMenu] = React.useState(false);
+  const [boundary,setBoundary]=React.useState<-1|1|null>(null);
+  const boundaryCancel=React.useRef<HTMLButtonElement>(null);
+  const boundaryOpener=React.useRef<HTMLElement|null>(null);
+  const boundaryTarget=boundary===1?next:boundary===-1?previous:undefined;
+  React.useEffect(()=>{if(boundary!==null&&visible)boundaryCancel.current?.focus({preventScroll:true});},[boundary,visible]);
+  function cancelBoundary(){
+    setBoundary(null);
+    const opener=boundaryOpener.current;
+    requestAnimationFrame(()=>{if(opener?.isConnected&&!opener.matches(':disabled'))opener.focus({preventScroll:true});});
+  }
   const [bindings,setBindings] = React.useState(readReaderShortcuts);
   const chapterTrigger = React.useRef<HTMLButtonElement>(null);
   const chapterSearch = React.useRef<HTMLInputElement>(null);
@@ -71,6 +81,7 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
   },[]);
   React.useEffect(()=>{if(chapterMenu&&visible)chapterSearch.current?.focus({preventScroll:true});},[chapterMenu,visible]);
   function dismissReaderPanel() {
+    if(boundary!==null){cancelBoundary();return;}
     if(settings){setSettings(false);requestAnimationFrame(()=>settingsTrigger.current?.focus({preventScroll:true}));}
     else if(chapterMenu){setChapterMenu(false);requestAnimationFrame(()=>chapterTrigger.current?.focus({preventScroll:true}));}
   }
@@ -93,6 +104,8 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
   const viewport = React.useRef<HTMLDivElement>(null);
   const pageElements = React.useRef(new Map<number, HTMLDivElement>());
   const memory = React.useRef<Record<number, Page>>({});
+  const observed=React.useRef<Set<number>>(initialReaderCoverage(start,count));
+  const [coverageComplete,setCoverageComplete]=React.useState(false);
   const current = React.useRef(index);
   const visibleRef = React.useRef(visible);
   visibleRef.current = visible;
@@ -107,8 +120,8 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
   // An explicit jump to the last page is not a natural chapter completion.
   const jumpedToEnd = React.useRef(false);
   const completed = React.useRef(chapter.isRead);
-  const callbacks = React.useRef({ onSaved, onChapter, next, autoNext: preferences.autoNext });
-  callbacks.current = { onSaved, onChapter, next, autoNext: preferences.autoNext };
+  const callbacks = React.useRef({ onSaved, onChapter, next, autoNext: preferences.autoNext, boundary });
+  callbacks.current = { onSaved, onChapter, next, autoNext: preferences.autoNext, boundary };
   const progressFrame = React.useRef(0);
   const failedSave = React.useRef(false);
   const generation = React.useRef(0);
@@ -134,6 +147,7 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
   }, [chapter.id, session]);
 
   function selectPage(page: number) {
+    setBoundary(null);
     const target = Math.max(0, Math.min(count - 1, page));
     current.current = target;
     anchor.current = { index: target, fraction: 0 };
@@ -166,6 +180,19 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
       } else jumpTo(current.current);
     } else if (changedMode) root.scrollTop = 0;
   }, [preferences.mode, preferences.width, preferences.gap, preferences.focus, settings, chapterMenu, visible]);
+
+  function observeVisiblePages() {
+    const root=viewport.current;
+    if(!root||!visibleRef.current||!root.getClientRects().length)return;
+    const bounds=root.getBoundingClientRect();
+    for(const page of readerWindow(current.current,count,mode.current)){
+      if(!memory.current[page]?.shown||observed.current.has(page))continue;
+      const rect=pageElements.current.get(page)?.getBoundingClientRect();
+      if(rect&&rect.bottom>bounds.top&&rect.top<bounds.bottom&&rect.right>bounds.left&&rect.left<bounds.right)
+        observed.current.add(page);
+    }
+    if(observed.current.size===count)setCoverageComplete(true);
+  }
 
   function trackScroll() {
     const element = viewport.current;
@@ -210,7 +237,8 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
     setReadAtEnd(atEnd);
     // Only resume natural-completion detection after moving away from the last page.
     if (last && last.top >= bounds.bottom + 12) jumpedToEnd.current = false;
-    if (!completed.current && atEnd && !jumpedToEnd.current) finish.current = true;
+    observeVisiblePages();
+    if (!completed.current && atEnd && !jumpedToEnd.current && observed.current.size===count) finish.current = true;
   }
 
   function queueScroll() {
@@ -270,7 +298,7 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
             setLastSaved(progress);
             setSaveError('');
             callbacks.current.onSaved(progress, wantFinish);
-            if (visibleRef.current && wantFinish && mode.current === 'scroll' && !closeAction.current && callbacks.current.autoNext && callbacks.current.next) {
+            if (visibleRef.current && wantFinish && mode.current === 'scroll' && !closeAction.current && callbacks.current.autoNext && callbacks.current.boundary===null && callbacks.current.next) {
               const nextChapter = callbacks.current.next;
               closeAction.current = { run: () => callbacks.current.onChapter(nextChapter), release: true };
               setClosing(true);
@@ -360,6 +388,7 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
       setRatios((old) => old[page] === ratio ? old : { ...old, [page]: ratio });
     }
     entry.shown = true;
+    observeVisiblePages();
     setPages({ ...memory.current });
     // A one-page chapter can be fully visible without a scroll event.
     if (mode.current === 'scroll') queueScroll();
@@ -378,7 +407,7 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
   function leave(action: () => void, complete = false, release = true) {
     if (closing || closeAction.current || released.current) return;
     if (complete) {
-      if (!memory.current[count - 1]?.shown) return;
+      if (!memory.current[count - 1]?.shown || (!completed.current && observed.current.size!==count)) return;
       finish.current = !completed.current;
     }
     failedSave.current = false;
@@ -386,7 +415,21 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
     setClosing(true);
     setSaveError('');
   }
-  function turn(delta: number) {
+  function offerBoundary(delta:-1|1,repeat=false) {
+    if(repeat||closing||closeAction.current||released.current||settings||chapterMenu||boundary!==null)return;
+    if(!(delta===1?next:previous))return;
+    if(delta===1&&preferences.mode==='scroll'&&preferences.autoNext&&finish.current)return;
+    boundaryOpener.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
+    setBoundary(delta);
+  }
+  function turn(delta:-1|1,repeat=false) {
+    if(closing||boundary!==null)return;
+    const root=viewport.current;
+    const atEdge=readerPageBoundary(current.current,count,preferences.mode,delta);
+    if(atEdge){
+      if(preferences.mode!=='scroll'||(delta===1?readAtEnd:(root?.scrollTop??0)<12))offerBoundary(delta,repeat);
+      return;
+    }
     const target = nextPageIndex(current.current, count, preferences.mode, delta);
     if (target !== current.current) selectPage(target);
   }
@@ -394,12 +437,13 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
     function key(event: KeyboardEvent) {
       if (!visibleRef.current || event.defaultPrevented || event.isComposing ||
           document.querySelector('dialog[open], [role="menu"][data-state="open"]')) return;
-      if (event.key === 'Escape' && !closing && !event.repeat) { event.preventDefault(); if (settings || chapterMenu) dismissReaderPanel(); else leave(onClose); return; }
+      if (event.key === 'Escape' && !closing) { event.preventDefault(); if(!event.repeat){if (settings || chapterMenu || boundary!==null) dismissReaderPanel(); else leave(onClose);} return; }
       const target = event.target instanceof Element ? event.target : null;
       if (closing || closeAction.current || released.current ||
           target?.closest('input, select, textarea, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="slider"], [role="combobox"]')) return;
       const command = readerKeyCommand(event, preferences.mode, preferences.rtl, bindings);
       if (!command) return;
+      if(boundary!==null){if(event.key!==' '||!target?.closest('button,a[href]'))event.preventDefault();return;}
       // Do not steal navigation from a settings drawer or the chapter picker.
       if ((settings || chapterMenu) && command.kind !== 'settings' && command.kind !== 'chapters') return;
       if (event.key === ' ' && target?.closest('button, a[href], [role="button"]')) return;
@@ -410,12 +454,15 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
           if (adjacent) leave(() => onChapter(adjacent));
           break;
         }
-        case 'page': turn(command.delta); break;
+        case 'page': turn(command.delta,event.repeat); break;
         case 'scroll':
         case 'viewport': {
           const root = viewport.current;
-          if (root) root.scrollBy({ top: command.delta * (command.kind === 'scroll' ? readReaderScroll() : Math.max(1, root.clientHeight * 0.9)),
-            behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+          if(root){
+            if(command.delta===1?readAtEnd:root.scrollTop<12)offerBoundary(command.delta,event.repeat);
+            else root.scrollBy({ top: command.delta * (command.kind === 'scroll' ? readReaderScroll() : Math.max(1, root.clientHeight * 0.9)),
+              behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+          }
           break;
         }
         case 'first': jumpedToEnd.current = false; selectPage(0); break;
@@ -432,22 +479,23 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
     }
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [index, preferences.mode, preferences.rtl, closing, settings, chapterMenu, onClose, onChapter, previous, next, count, bindings]);
+  }, [index, preferences.mode, preferences.rtl, closing, settings, chapterMenu, onClose, onChapter, previous, next, count, bindings, boundary, readAtEnd, preferences.autoNext]);
 
   const displayed = preferences.mode === 'scroll' ? Array.from({ length: count }, (_, page) => page)
     : preferences.mode === 'spread' && index + 1 < count ? [index, index + 1] : [index];
-  const canFinish = (preferences.mode === 'scroll' ? readAtEnd : index === count - 1 || (preferences.mode === 'spread' && index + 1 === count - 1)) && !!pages[count - 1]?.shown;
+  const canFinish = (preferences.mode === 'scroll' ? readAtEnd : readerPageBoundary(index,count,preferences.mode,1)) && !!pages[count - 1]?.shown && (coverageComplete||completed.current);
+  const firstBoundary=readerPageBoundary(index,count,preferences.mode,-1), lastBoundary=readerPageBoundary(index,count,preferences.mode,1);
   const allChapterGroups = chapterGroups(chapters);
   const chapterPosition = allChapterGroups.findIndex(group=>group.some(item=>item.id===chapter.id));
   const searchTerm = chapterQuery.trim().toLocaleLowerCase();
   const menuGroups = allChapterGroups.map(group=>group.filter(item=>(item.name+' '+(item.scanlator||'')).toLocaleLowerCase().includes(searchTerm))).filter(group=>group.length);
   if (chapterDescending) menuGroups.reverse();
   return <section className="tsugi-chapter-reader yomi-chapter-reader" data-active={visible ? 'true' : 'false'} data-mode={preferences.mode} data-fit={preferences.mode === 'scroll' ? 'width' : preferences.fit} data-background={preferences.background} data-preference-scope={scope.enabled ? 'title' : 'global'}
-    data-focus={preferences.focus && !settings && !chapterMenu && !chromeVisible && !closing && !saveError && !preferenceError ? 'hidden' : 'visible'}
-    data-focus-enabled={preferences.focus && !settings && !chapterMenu ? 'true' : 'false'}
+    data-focus={preferences.focus && !settings && !chapterMenu && boundary===null && !chromeVisible && !closing && !saveError && !preferenceError ? 'hidden' : 'visible'}
+    data-focus-enabled={preferences.focus && !settings && !chapterMenu && boundary===null ? 'true' : 'false'}
     onKeyDown={event=>{
       // Handle a focused panel before the app-wide Back shortcut reaches the window.
-      if(!visible || closing || event.defaultPrevented || event.nativeEvent.isComposing || event.key!=='Escape' || (!settings&&!chapterMenu))return;
+      if(!visible || closing || event.defaultPrevented || event.nativeEvent.isComposing || event.key!=='Escape' || (!settings&&!chapterMenu&&boundary===null))return;
       if(event.target instanceof Element && event.target.closest('dialog[open],[role="menu"][data-state="open"]'))return;
       event.preventDefault();event.stopPropagation();if(!event.repeat)dismissReaderPanel();
     }}
@@ -460,12 +508,12 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
     <header className="tsugi-chapter-toolbar">
       <button className="tsugi-read-action" disabled={closing} onClick={() => leave(onClose)}><FiArrowLeft aria-hidden /><Trans id="Chapters">Chapters</Trans></button>
       <div className="min-w-0 flex-1"><h2 className="truncate font-semibold">{title}</h2><p className="truncate text-xs text-[--tsugi-muted]">{chapter.name}{chapter.scanlator ? ' · ' + chapter.scanlator : ''}</p></div>
-      <button ref={chapterTrigger} className="tsugi-read-action" aria-keyshortcuts={bindings.chapters} aria-label={t({ id: "Chapter list", message: "Chapter list" })} aria-expanded={chapterMenu} onClick={() => { setChapterMenu(!chapterMenu); setSettings(false); }}><FiList aria-hidden /><span className="tsugi-reader-chapter-label">{chapter.name}</span></button>
+      <button ref={chapterTrigger} className="tsugi-read-action" aria-keyshortcuts={bindings.chapters} aria-label={t({ id: "Chapter list", message: "Chapter list" })} aria-expanded={chapterMenu} onClick={() => { setBoundary(null); setChapterMenu(!chapterMenu); setSettings(false); }}><FiList aria-hidden /><span className="tsugi-reader-chapter-label">{chapter.name}</span></button>
       <button className="tsugi-read-action" aria-label={t({ id: "Previous chapter", message: "Previous chapter" })} aria-keyshortcuts={bindings.previousChapter} title={previous?.name} disabled={closing || !previous} onClick={() => previous && leave(() => onChapter(previous))}><FiChevronLeft aria-hidden /></button>
       <button className="tsugi-read-action" aria-label={t({ id: "Next chapter", message: "Next chapter" })} aria-keyshortcuts={bindings.nextChapter} title={next?.name} disabled={closing || !next} onClick={() => next && leave(() => onChapter(next))}><FiChevronRight aria-hidden /></button>
       {onMusic && <button className="tsugi-read-action" disabled={closing} onClick={() => leave(onMusic, false, false)} aria-label={t({ id: "Music", message: "Music" })}><TsugiMediaIcon area="music" /></button>}
       {onAppSettings && <button className="tsugi-read-action" disabled={closing} onClick={onAppSettings} aria-label={t({ id: "App settings", message: "App settings" })}><FiSettings aria-hidden /><span className="tsugi-reader-chapter-label"><Trans id="App settings">App settings</Trans></span></button>}
-      <button ref={settingsTrigger} className="tsugi-read-action" aria-keyshortcuts={bindings.settings} aria-label={t({ id: "Reader settings", message: "Reader settings" })} aria-expanded={settings} onClick={() => { setSettings(!settings); setChapterMenu(false); }}><FiSettings aria-hidden /></button>
+      <button ref={settingsTrigger} className="tsugi-read-action" aria-keyshortcuts={bindings.settings} aria-label={t({ id: "Reader settings", message: "Reader settings" })} aria-expanded={settings} onClick={() => { setBoundary(null); setSettings(!settings); setChapterMenu(false); }}><FiSettings aria-hidden /></button>
       <button className="tsugi-read-action" aria-label={t({ id: "Focus mode", message: "Focus mode" })} aria-pressed={preferences.focus} onClick={() => { setPreferences((old) => ({ ...old, focus: !old.focus })); setChromeVisible(false); }}>{preferences.focus ? <FiMinimize aria-hidden /> : <FiMaximize aria-hidden />}</button>
     </header>
     <div className="tsugi-chapter-body">
@@ -482,8 +530,19 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
           </div>)}
         </div>
       </div>
-      <ReadingCat visible={visible && !settings && !chapterMenu && !preferences.focus}
+      <ReadingCat visible={visible && !settings && !chapterMenu && boundary===null && !preferences.focus}
         pageToken={pages[index]?.shown && !pages[index]?.error ? session + ':' + index : null} completedAt={completedAt} />
+      {boundary!==null && boundaryTarget && <aside className="tsugi-chapter-settings" data-ui="reader-chapter-boundary" aria-label={t({ id: "Chapter boundary", message: "Chapter boundary" })}>
+        <div className="tsugi-reader-setting-group space-y-3">
+          <h3 className="font-semibold">{boundary===1?<Trans id="Next chapter">Next chapter</Trans>:<Trans id="Previous chapter">Previous chapter</Trans>}</h3>
+          <p className="text-sm">{boundaryTarget.name}{boundaryTarget.scanlator?' · '+boundaryTarget.scanlator:''}</p>
+          <p className="text-xs text-[--tsugi-muted]"><Trans id="Open the adjacent chapter without requesting completion of this one.">Open the adjacent chapter without requesting completion of this one.</Trans></p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="tsugi-read-action" disabled={closing} onClick={()=>leave(()=>onChapter(boundaryTarget))}><Trans id="Open chapter">Open chapter</Trans></button>
+            <button type="button" ref={boundaryCancel} className="tsugi-read-action" disabled={closing} onClick={cancelBoundary}><Trans id="Cancel">Cancel</Trans></button>
+          </div>
+        </div>
+      </aside>}
       {settings && <aside className="tsugi-chapter-settings"><ReaderSettings value={preferences} onChange={setPreferences} onClose={dismissReaderPanel}
         titleScope={identity ? { enabled: scope.enabled, onChange: changeScope } : undefined} /></aside>}
       {chapterMenu && <aside className="tsugi-chapter-settings tsugi-reader-chapter-menu" aria-label={t({ id: "Chapter list", message: "Chapter list" })}>
@@ -498,14 +557,14 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
       </aside>}
     </div>
     <footer className="tsugi-chapter-toolbar tsugi-chapter-footer">
-      <button className="tsugi-read-action" aria-label={t({ id: "Previous page", message: "Previous page" })} disabled={closing || index === 0} onClick={() => turn(-1)}><FiChevronLeft aria-hidden /></button>
+      <button className="tsugi-read-action" aria-label={t({ id: "Previous page", message: "Previous page" })} disabled={closing || boundary!==null || (firstBoundary && !previous)} onClick={() => turn(-1)}><FiChevronLeft aria-hidden /></button>
       <span className="tabular-nums text-sm">{index + 1} / {count}</span>
-      <button className="tsugi-read-action" aria-label={t({ id: "Next page", message: "Next page" })} disabled={closing || index + 1 >= count} onClick={() => turn(1)}><FiChevronRight aria-hidden /></button>
+      <button className="tsugi-read-action" aria-label={t({ id: "Next page", message: "Next page" })} disabled={closing || boundary!==null || (lastBoundary && !next)} onClick={() => turn(1)}><FiChevronRight aria-hidden /></button>
       <input className="tsugi-chapter-jump" type="range" min={0} max={Math.max(1, count - 1)} value={index} disabled={count === 1 || closing} aria-label={t({ id: "Jump to page", message: "Jump to page" })} onChange={(event) => { const target = Number(event.target.value); jumpedToEnd.current = target === count - 1; selectPage(target); }} />
       <button className="tsugi-read-action" aria-label={t({ id: "Decrease page width", message: "Decrease page width" })} onClick={() => setPreferences((old) => ({ ...old, width: Math.max(25, old.width - 5) }))}><FiMinus aria-hidden /></button>
       <button className="tsugi-reader-link text-sm tabular-nums" aria-label={t({ id: "Reset page size", message: "Reset page size" })} onClick={() => setPreferences((old) => ({ ...old, width: READER_DEFAULTS.width }))}>{preferences.width}%</button>
       <button className="tsugi-read-action" aria-label={t({ id: "Increase page width", message: "Increase page width" })} onClick={() => setPreferences((old) => ({ ...old, width: Math.min(100, old.width + 5) }))}><FiPlus aria-hidden /></button>
-      {canFinish && <button className="tsugi-read-action" disabled={closing} onClick={() => leave(next ? () => onChapter(next) : onClose, true)}>{next ? t({ id: "Finish and continue", message: "Finish and continue" }) : t({ id: "Finish chapter", message: "Finish chapter" })}</button>}
+      {canFinish && boundary===null && <button className="tsugi-read-action" disabled={closing} onClick={() => leave(next ? () => onChapter(next) : onClose, true)}>{next ? t({ id: "Finish and continue", message: "Finish and continue" }) : t({ id: "Finish chapter", message: "Finish chapter" })}</button>}
       {closing ? <span className="text-xs"><Trans id="Saving progress…">Saving progress…</Trans></span> : lastSaved !== null && <span className="text-xs text-[--tsugi-muted]"><Trans id="Progress saved">Progress saved</Trans></span>}
     </footer>
     {preferenceError && <div className="tsugi-read-error" role="alert"><Trans id="Could not confirm that reader preferences were saved. Active settings were kept.">Could not confirm that reader preferences were saved. Active settings were kept.</Trans> <button className="tsugi-read-action" onClick={() => setPreferenceError(false)}><Trans id="Dismiss">Dismiss</Trans></button></div>}

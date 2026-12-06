@@ -1533,7 +1533,8 @@ try {
   await reader.getByRole('button',{name:'Controls',exact:true}).click();
   const chapterBinding=reader.getByRole('combobox',{name:'Next chapter',exact:true});
   assert.equal(await chapterBinding.inputValue(),'Shift+ArrowRight');
-  assert.equal(await chapterBinding.locator('option[value="ArrowLeft"]').isDisabled(),true);
+  assert.equal(await chapterBinding.locator('option[value="ArrowLeft"]').count(),0,'occupied page binding is not selectable');
+  assert.equal(await chapterBinding.locator('option[value="N"]').count(),1,'unused chapter binding is selectable');
   await chapterBinding.selectOption('N');
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-reader-shortcuts-v1')).nextChapter),'N');
   await reader.getByRole('button', { name: 'Close settings', exact: true }).click();
@@ -1558,6 +1559,18 @@ try {
   assert.equal(await page.evaluate(()=>window.__readerFixture.activeChapter.session),firstReaderSession,'chapter search owns keyboard input');
   await page.keyboard.press('Escape');
   await chapterSearch.waitFor({state:'hidden'});
+  await reader.getByRole('button',{name:'Next chapter',exact:true}).focus();
+  // RN5: jumping to a final spread offers an explicit skip, not completion.
+  await page.keyboard.press('End');
+  await page.waitForFunction(()=>document.querySelector('.tsugi-chapter-page')?.getAttribute('data-reader-page')==='2');
+  await reader.getByRole('button',{name:'Next page',exact:true}).click();
+  const boundary=reader.getByRole('complementary',{name:'Chapter boundary',exact:true});
+  await boundary.waitFor();
+  assert.match(await boundary.innerText(),/Chapter 2/);
+  assert.equal(await page.evaluate(()=>window.__readerFixture.activeChapter.session),firstReaderSession);
+  assert.equal(await page.evaluate(()=>window.__readerFixture.progress.some(a=>a.chapterId===11&&a.finished)),false,'end jump never marks the chapter read');
+  await boundary.getByRole('button',{name:'Cancel',exact:true}).click();
+  await boundary.waitFor({state:'hidden'});
   await reader.getByRole('button',{name:'Next chapter',exact:true}).focus();
   // RN3: a remapped chronological chapter shortcut uses the same native transition.
   await page.keyboard.press('n');

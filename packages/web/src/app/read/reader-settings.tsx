@@ -4,7 +4,7 @@ import { Trans } from '@lingui/react/macro';
 import { FiBookOpen, FiColumns, FiFile, FiLayers, FiMinus, FiPlus, FiX } from 'react-icons/fi';
 import { READER_DEFAULTS, DEFAULT_READER_SCROLL, readReaderScroll, saveReaderScroll, type ReaderPreferences } from './reader-preferences';
 import { findReaderSettings } from './reader-settings-search';
-import { DEFAULT_READER_SHORTCUTS, READER_SHORTCUT_KEYS, assignReaderShortcut, readReaderShortcuts, saveReaderShortcuts, readerKeycap, type ReaderShortcutAction, type ReaderShortcuts } from './reader-shortcuts';
+import { DEFAULT_READER_SHORTCUTS, availableReaderShortcutKeys, assignReaderShortcut, readReaderShortcuts, saveReaderShortcuts, readerKeycap, type ReaderShortcutAction, type ReaderShortcuts } from './reader-shortcuts';
 import { ReaderCatSetting } from '@/components/reading-cat';
 
 type Props = { value: ReaderPreferences; onChange(value: ReaderPreferences): void; onClose?: () => void; initialQuery?: string;
@@ -87,13 +87,13 @@ export function ReaderSettings({ value, onChange, onClose, titleScope, initialQu
     {show('scroll-distance') && <div data-reader-setting="scroll-distance" className="tsugi-reader-setting-group"><h4><Trans id="Keyboard scroll distance">Keyboard scroll distance</Trans></h4><div className="tsugi-reader-zoom"><input type="range" min={40} max={480} step={40} value={scrollDistance} aria-label={t({ id: 'Keyboard scroll distance', message: 'Keyboard scroll distance' })} onChange={event => updateScroll(Number(event.target.value))} /><strong className="tabular-nums">{scrollDistance} px</strong></div><small><Trans id="Applies to all titles on this device.">Applies to all titles on this device.</Trans></small><button type="button" className="tsugi-reader-link" onClick={() => updateScroll(DEFAULT_READER_SCROLL)}><Trans id="Reset scroll distance">Reset scroll distance</Trans></button>{scrollError && <p role="alert"><Trans id="Could not save scroll distance.">Could not save scroll distance.</Trans></p>}</div>}
     {show('shortcuts') && <div data-reader-setting="shortcuts" className="tsugi-reader-setting-group">
       <h4><Trans id="Keyboard shortcuts">Keyboard shortcuts</Trans></h4>
-      <small><Trans id="Applies to all titles on this device. Keys already in use are unavailable.">Applies to all titles on this device. Keys already in use are unavailable.</Trans></small>
+      <small><Trans id="Applies to all titles on this device. Only unused keys are listed.">Applies to all titles on this device. Only unused keys are listed.</Trans></small>
       <div className="space-y-2">
         {shortcutRows.map(({action,label})=><label key={action} className="flex items-center justify-between gap-3 text-sm">
           <span>{label}</span>
           <select className="tsugi-read-input min-w-0 max-w-[50%]" aria-label={label} value={bindings[action]}
             onChange={event=>updateShortcuts(assignReaderShortcut(readReaderShortcuts(),action,event.target.value))}>
-            {READER_SHORTCUT_KEYS.map(key=><option key={key} value={key} disabled={shortcutRows.some(row=>row.action!==action&&bindings[row.action]===key)}>{readerKeycap(key)}</option>)}
+            {availableReaderShortcutKeys(bindings,action).map(key=><option key={key} value={key}>{readerKeycap(key)}</option>)}
           </select>
         </label>)}
       </div>

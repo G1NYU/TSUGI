@@ -37,6 +37,10 @@ export function assignReaderShortcut(current:ReaderShortcuts,action:ReaderShortc
   if(!allowed.has(key)||READER_SHORTCUT_ACTIONS.some(other=>other!==action&&current[other]===key))return null;
   return {...current,[action]:key};
 }
+/** List only choices accepted by the same validator used when committing a binding. */
+export function availableReaderShortcutKeys(current:ReaderShortcuts,action:ReaderShortcutAction):string[] {
+  return READER_SHORTCUT_KEYS.filter(key=>assignReaderShortcut(current,action,key)!==null);
+}
 export function saveReaderShortcuts(value:ReaderShortcuts):boolean {
   try {
     const normalized=normalizeReaderShortcuts(value);

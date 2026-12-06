@@ -59,6 +59,18 @@ export function nextPageIndex(index: number, count: number, mode: ReaderMode, de
   return Math.min(Math.max(0, count - 1), Math.max(0, index + step * delta));
 }
 
+/** The final spread is a boundary even when its first page is count - 2. */
+export function readerPageBoundary(index:number,count:number,mode:ReaderMode,delta:-1|1):boolean {
+  if(count<1)return false;
+  return delta<0 ? index<=0 : index+(mode==='spread'?1:0)>=count-1;
+}
+
+/** Completion trusts the existing resume offset but not unvisited later pages. */
+export function initialReaderCoverage(start:number,count:number):Set<number> {
+  const end=Number.isFinite(start)?Math.max(0,Math.min(Math.floor(start),count)):0;
+  return new Set(Array.from({length:end},(_,page)=>page));
+}
+
 export function visibleReadingPage(rects: { index: number; top: number; bottom: number }[], line: number): number | undefined {
   // Select the page crossing a stable reading line; in a gap choose nearest.
   let closest: number | undefined;
