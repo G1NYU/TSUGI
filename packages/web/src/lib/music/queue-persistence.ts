@@ -1,14 +1,16 @@
 /* eslint-disable lingui/no-unlocalized-strings -- storage schema and provider identifiers */
+import { isTransferredTrack } from './library';
+
 export const MUSIC_QUEUE_KEY = 'tsugi-music-queue-v1';
 export const LOCAL_QUEUE_SOURCE = 'tsugi-local';
 const MAX_ENTRIES = 1000;
 const MAX_SECONDS = 86400;
 export type PersistedQueueTrack = {
   queueSourceId: string; id: string; title: string; artist: string;
-  album?: string; duration?: number; isrc?: string; recordingType?: 'song' | 'video'; playNext?: true;
+  album?: string; duration?: number; isrc?: string; recordingType?: 'song' | 'video'; playNext?: true; pendingMatch?: true;
 };
 export type MusicQueueSnapshot = {
-  version: 1; queue: PersistedQueueTrack[]; index: number; position: number;
+  version: 1 | 2; queue: PersistedQueueTrack[]; index: number; position: number;
   shuffle: boolean; repeat: 'off' | 'all' | 'one';
 };
 const object = (value: unknown): Record<string, unknown> =>
@@ -18,7 +20,7 @@ const text = (value: unknown, limit: number): string | undefined =>
 const seconds = (value: unknown): number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.min(MAX_SECONDS, value) : 0;
 
-function project(value: unknown, sources: ReadonlySet<string>): PersistedQueueTrack | null {
+function project(value: unknown, sources: ReadonlySet<string>, allowPending: boolean): PersistedQueueTrack | null {
   const row = object(value);
   const source = row.queueSourceId;
   const id = row.id;
@@ -30,6 +32,10 @@ function project(value: unknown, sources: ReadonlySet<string>): PersistedQueueTr
   const artist = text(row.artist, 220);
   if (!title?.trim() || artist === undefined) return null;
   const track: PersistedQueueTrack = { queueSourceId: source, id, title, artist };
+  if (row.pendingMatch === true) {
+    if (!allowPending || source === LOCAL_QUEUE_SOURCE || !isTransferredTrack(track)) return null;
+    track.pendingMatch = true;
+  }
   const album = text(row.album, 220), isrc = text(row.isrc, 40);
   if (album) track.album = album;
   if (isrc && /^[A-Za-z0-9-]+$/.test(isrc)) track.isrc = isrc;
@@ -46,17 +52,19 @@ export function musicQueueSnapshot(value: unknown, sources: ReadonlySet<string>)
   const raw = object(value);
   const queue: PersistedQueueTrack[] = [];
   let index = -1;
-  if (raw.version === 1 && Array.isArray(raw.queue)) {
+  const knownVersion = raw.version === 1 || raw.version === 2;
+  if (knownVersion && Array.isArray(raw.queue)) {
     raw.queue.slice(0, MAX_ENTRIES).forEach((value, at) => {
-      const track = project(value, sources);
+      const track = project(value, sources, raw.version === 2);
       if (!track) return;
-      if (at === raw.index) index = queue.length;
+      if (at === raw.index && !track.pendingMatch) index = queue.length;
       queue.push(track);
     });
   }
   let position = index < 0 ? 0 : seconds(raw.position);
   const duration = queue[index]?.duration;
   if (duration && position >= duration - 0.25) position = 0;
-  return { version: 1, queue, index, position, shuffle: raw.version === 1 && raw.shuffle === true,
-    repeat: raw.version === 1 && (raw.repeat === 'all' || raw.repeat === 'one') ? raw.repeat : 'off' };
+  // Older builds must never interpret a metadata-only ID as a playback ID.
+  return { version: queue.some(track => track.pendingMatch) ? 2 : 1, queue, index, position, shuffle: knownVersion && raw.shuffle === true,
+    repeat: knownVersion && (raw.repeat === 'all' || raw.repeat === 'one') ? raw.repeat : 'off' };
 }

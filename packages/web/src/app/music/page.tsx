@@ -45,6 +45,8 @@ import { useMusicArtworkAccent } from './use-artwork-accent';
 import { observeMiniPlayerInset } from './mini-player-inset';
 import { RecentAudioSettings, YouTubeSessionSettings } from './youtube-session-settings';
 import { moveUpcoming, removeUpcoming, clearUpcoming, queueTracks, enqueueTracks, nextQueueIndex, consumeQueuePriority, type QueueEntry, type QueueMode } from '@/lib/music/queue';
+import { ImportedPlaylistMatches, pendingImportedQueue, importedCandidateOrder, firstPlayableImportedEntry,
+  commitImportedSelection, importedLookahead, resolvedImportedEntry } from '@/lib/music/imported-playlist';
 import { MusicLibrary } from './library';
 import { useRememberedMusicFolder } from './use-remembered-folder';
 import { listVaultAudio, getVaultAudioFile, removeVaultAudio, VAULT_AUDIO_CHANGED, type VaultAudioEntry } from '@/lib/music/vault-audio';
@@ -102,6 +104,10 @@ export function MusicPage({
   const [manifestInput, setManifestInput] = React.useState('');
   const [connections, setConnections] = React.useState<MusicConnection[]>(readMusicSources);
   const [rememberSources, setRememberSources] = React.useState(remembersMusicSources);
+  const [importedMatches] = React.useState(() => new ImportedPlaylistMatches());
+  React.useEffect(() => {
+    importedMatches.configure(rememberSources, connections.map(source => source.id));
+  }, [importedMatches, rememberSources, connections]);
   const [restoredQueue] = React.useState(() => musicQueueSnapshot(rememberSources ? storage.get<unknown>(MUSIC_QUEUE_KEY) : null, new Set(connections.map(source => source.id))));
   // No resolution or playback is initiated until a user explicitly plays the restored item.
   const resumeOnPlay = React.useRef<number | null>(restoredQueue.index >= 0 ? restoredQueue.position : null);
@@ -204,7 +210,15 @@ export function MusicPage({
   const [streamUrl, setStreamUrl] = React.useState('');
   const [playError, setPlayError] = React.useState('');
   const [resolving, setResolving] = React.useState(false);
-  const [queue, setQueue] = React.useState<QueueEntry<EclipseTrack>[]>(restoredQueue.queue);
+  const [queue, setQueueState] = React.useState<QueueEntry<EclipseTrack>[]>(restoredQueue.queue);
+  // Keep the exact current queue available to async matching, including edits
+  // made before React commits a render. All queue mutations use this setter.
+  const queueRef = React.useRef(queue);
+  const setQueue = React.useCallback((next: React.SetStateAction<QueueEntry<EclipseTrack>[]>) => {
+    const updated = typeof next === 'function' ? next(queueRef.current) : next;
+    queueRef.current = updated;
+    setQueueState(updated);
+  }, []);
   const [queueIndex, setQueueIndex] = React.useState(restoredQueue.index);
   const [paused, setPaused] = React.useState(true);
   const [position, setPosition] = React.useState(restoredQueue.position);
@@ -288,9 +302,14 @@ export function MusicPage({
   volumeRef.current = volume;
   const generation = React.useRef(0);
   const searchAbort = React.useRef<AbortController | null>(null);
+  const importPrefetch = React.useRef<AbortController | null>(null);
+  const importedSelection = React.useRef<AbortController | null>(null);
 
   function cancelSearch() {
     discoveryPlaybackIntent.current = null;
+    importPrefetch.current?.abort();
+    importPrefetch.current = null;
+    importedSelection.current = null;
     searchAbort.current?.abort();
     searchAbort.current = null;
     setImportMatchProgress(null);
@@ -302,6 +321,41 @@ export function MusicPage({
     searchAbort.current = controller;
     return { controller, request: ++generation.current };
   }
+
+  // Start metadata lookahead only after playback has actually started. Keep
+  // the existing queue controls and native audio prefetch; promote stable
+  // provider matches in place without replacing user-owned queue ordering.
+  React.useEffect(() => {
+    if (!playbackAllowed || paused || resolving || !playing || queueIndex < 0 || searchAbort.current || shuffle || repeat === 'one') return;
+    const upcoming = importedLookahead(queue, queueIndex);
+    if (!upcoming.length) return;
+    const controller = new AbortController();
+    importPrefetch.current = controller;
+    void (async () => {
+      const replacements = new Map<QueueEntry<EclipseTrack>, QueueEntry<EclipseTrack>>();
+      try {
+        for (const entry of upcoming) {
+          if (controller.signal.aborted || queueRef.current !== queue) return;
+          const source = connections.find(item => item.id === entry.queueSourceId);
+          if (!source) continue;
+          const match = await importedMatches.resolve(entry, (query, signal) => providerFor(source).search(query, signal), controller.signal);
+          if (controller.signal.aborted || queueRef.current !== queue) return;
+          // Direct URLs may expire: use the short-lived runtime cache at play
+          // time instead of committing them to future queue entries.
+          if (match && !match.streamURL) replacements.set(entry, resolvedImportedEntry(entry, match));
+        }
+      } catch {
+        // A provider error must not disrupt current audio or delete queue rows.
+        // The user can retry when a pending recording is selected.
+      } finally {
+        if (!controller.signal.aborted && queueRef.current === queue && replacements.size) {
+          setQueue(current => current.map(entry => replacements.get(entry) ?? entry));
+        }
+        if (importPrefetch.current === controller) importPrefetch.current = null;
+      }
+    })();
+    return () => { controller.abort(); if (importPrefetch.current === controller) importPrefetch.current = null; };
+  }, [queue, queueIndex, paused, resolving, playbackAllowed, playing, connections, shuffle, repeat, importedMatches, setQueue]);
 
   function disposeBrowserGraph() {
     if (graphResume.current) clearTimeout(graphResume.current.timer);
@@ -522,7 +576,7 @@ export function MusicPage({
   React.useEffect(() => {
     if (!rememberSources) { storage.remove(MUSIC_QUEUE_KEY); return; }
     const sources = new Set(connections.map(source => source.id));
-    const persist = () => storage.set(MUSIC_QUEUE_KEY, musicQueueSnapshot({ version: 1, queue, index: queueIndex,
+    const persist = () => storage.set(MUSIC_QUEUE_KEY, musicQueueSnapshot({ version: 2, queue, index: queueIndex,
       position: queuePosition.current, shuffle, repeat }, sources));
     persist();
     window.addEventListener('pagehide', persist);
@@ -652,6 +706,7 @@ export function MusicPage({
 
   React.useEffect(() => {
     if (!playbackAllowed) {
+      if (importedSelection.current) cancelSearch();
       if (broadcast) { stopBroadcast(); setExpanded(false); return; }
       // Stop native music before entering the native video environment.
       if (nativeAudio.current || nativeMusicSourceId(playingSourceId)) {
@@ -866,6 +921,7 @@ export function MusicPage({
     fade?: { from: string; epoch: number }) {
     resumeOnPlay.current = null;
     const request = ++playbackRequest.current;
+    importPrefetch.current?.abort();
     if (searchAbort.current) { ++generation.current; cancelSearch(); }
     const validNative = source.kind === 'youtube-music' ? /^[\w-]{11}$/.test(track.id)
       : source.kind === 'soundcloud' && publicSoundCloudId(track.id);
@@ -941,6 +997,7 @@ export function MusicPage({
       }
     } catch (error) {
       if (request === playbackRequest.current) {
+        importedMatches.forgetTrack(source.id, track.id);
         stopNativeAudio();
         if (adopt && fade) appBridge()?.send({ type: 'music-audio-control', request: fade.from, action: 'stop', value: 0 });
         setPlayError(error instanceof Error ? error.message : t`The browser audio engine could not play this stream.`);
@@ -1026,6 +1083,8 @@ export function MusicPage({
     }
     resumeOnPlay.current = null;
     const request = ++playbackRequest.current;
+    importPrefetch.current?.abort();
+    if (importedSelection.current) { ++generation.current; cancelSearch(); }
     stopNativeAudio();
     clearBrowserAudio();
     releaseFolderURL();
@@ -1137,48 +1196,86 @@ export function MusicPage({
   async function matchTransferredTracks(entries:SavedMusicTrack[],mode:QueueMode|'play'){
     const source=activeSource;
     if(!source||!playbackAllowedRef.current){setLibraryError(t`Connect a music source to match this imported playlist.`);return;}
-    const {controller,request}=beginSearch();
-    const playback=playbackRequest.current;
-    const valid=()=>request===generation.current&&!controller.signal.aborted&&playbackAllowedRef.current&&playback===playbackRequest.current;
+    const pending = pendingImportedQueue(source.id, entries);
+    if (!pending.length || pending.length !== entries.length) return;
+    if (pending.length > 1000 || (mode !== 'play' && queueRef.current.length + pending.length > 1000)) {
+      toast.error(t`The playback queue is full.`);return;
+    }
     setLibraryError('');
-    setImportMatchProgress({done:0,total:entries.length});
-    const results:EclipseTrack[]=[];
-    try{
-      // Never pass a Spotify identity to an unrelated playback provider.
-      // Keep results in original order; no queue mutation until matching ends.
-      const total=entries.length;
-      const seen=new Map<string,EclipseTrack|null>();
-      for(let index=0;index<total;index++){
-        if(!valid())return;
-        const entry=entries[index], key=JSON.stringify([entry.id,entry.title,entry.artist,entry.album,entry.isrc]);
-        let match=seen.get(key);
-        if(match===undefined){
-          const result=await providerFor(source).search(entry.artist+' '+entry.title,controller.signal);
-          if(!valid())return;
-          match=findImportedTrackMatch(entry,result.tracks);
-          seen.set(key,match);
+    if (mode !== 'play') {
+      revokeCrossfade();
+      setQueue(current => enqueueTracks(current, queueIndex, pending, mode));
+      toast.success(mode==='next'?t`Added to play next.`:t`Added to playback queue.`);
+      return;
+    }
+    // Shuffle is already applied to the supplied entries by the library.
+    // Queue the complete order as metadata, resolving only the first match.
+    await selectImportedQueue(pending, importedCandidateOrder(pending.length, 0), true);
+  }
+
+  async function selectImportedQueue(snapshot: QueueEntry<EclipseTrack>[], indexes: number[], replace: boolean) {
+    const original = queueRef.current;
+    const { controller, request } = beginSearch();
+    importedSelection.current = controller;
+    const playback = playbackRequest.current;
+    const valid = () => request === generation.current && !controller.signal.aborted && playbackAllowedRef.current &&
+      playback === playbackRequest.current && queueRef.current === original;
+    setLibraryError('');
+    setSearching(false);
+    setImportMatchProgress({ done: 0, total: indexes.length });
+    try {
+      const selection = await firstPlayableImportedEntry(snapshot, indexes, (entry, signal) => {
+        const source = connections.find(item => item.id === entry.queueSourceId);
+        return source ? importedMatches.resolve(entry, (query, requestSignal) => providerFor(source).search(query, requestSignal), signal) : Promise.resolve(null);
+      }, controller.signal, (done, total) => { if (valid()) setImportMatchProgress({ done, total }); });
+      if (!valid()) return;
+      const committed = commitImportedSelection(snapshot, selection);
+      if (!committed) {
+        // Remove confirmed misses only from the upcoming portion, never shift
+        // the currently playing occurrence. A failed search is not a miss.
+        if (!replace && selection.skipped.length) {
+          const missed = new Set(selection.skipped);
+          setQueue(current => current.filter((_, at) => at <= queueIndex || !missed.has(at)));
         }
-        if(match)results.push(match);
-        setImportMatchProgress({done:index+1,total});
+        const message = t`No matching playable tracks were found in the selected music source.`;
+        setLibraryError(message);
+        if (tab !== 'library') toast.error(message);
+        return;
       }
-      if(!valid())return;
-      if(!results.length){setLibraryError(t`No matching playable tracks were found in the active music source.`);return;}
-      const missing=total-results.length;
-      if(mode==='play'){playCollection(source,results,0);}
-      else{queueMusic(source.id,results,mode);}
-      if(missing)toast.info(t`${missing} tracks could not be matched and were not queued.`);
-    }catch{
-      if(valid())setLibraryError(t`Could not match this imported playlist. No tracks were queued. Try again later.`);
-    }finally{
-      if(searchAbort.current===controller){searchAbort.current=null;setImportMatchProgress(null);}
-      else if(request===generation.current)setImportMatchProgress(null);
+      if (replace) { setShuffle(false); resumeOnPlay.current = null; }
+      setQueue(committed.queue);
+      playResolvedQueueEntry(committed.queue[committed.index], committed.index);
+      const skipped = selection.skipped.length;
+      if (skipped) toast.info(t`${skipped} imported tracks could not be matched and were skipped.`);
+    } catch {
+      if (valid()) {
+        const message = t`Could not match this imported track. Check the music source and try again.`;
+        setLibraryError(message);
+        if (tab !== 'library') toast.error(message);
+      }
+    } finally {
+      if (importedSelection.current === controller) importedSelection.current = null;
+      if (searchAbort.current === controller) { searchAbort.current = null; setImportMatchProgress(null); }
     }
   }
-  function playQueueAt(at:number, fade?: { from: string; epoch: number }) {
-    const entry=queue[at];
-    if(!entry||!playbackAllowedRef.current)return;
+
+  function playQueueAt(at:number, fade?: { from: string; epoch: number }, direction: 1 | -1 = 1) {
+    const snapshot = queueRef.current;
+    const entry = snapshot[at];
+    if (!entry || !playbackAllowedRef.current) return;
+    if (entry.pendingMatch) {
+      // A metadata-only ID must never reach an addon or native audio resolver.
+      void selectImportedQueue(snapshot, importedCandidateOrder(snapshot.length, at, queueIndex, repeat === 'all', direction), false);
+      return;
+    }
+    playResolvedQueueEntry(entry, at, fade);
+  }
+
+  function playResolvedQueueEntry(entry: QueueEntry<EclipseTrack>, at:number, fade?: { from: string; epoch: number }) {
+    if (entry.pendingMatch || !playbackAllowedRef.current) return;
     const {queueSourceId,...track}=entry;
     delete track.playNext;
+    delete track.pendingMatch;
     const resumeAt = at === queueIndex && playing?.id === entry.id && playingSourceId === queueSourceId ? resumeOnPlay.current ?? 0 : 0;
     if(queueSourceId===LOCAL_SOURCE){
       if(!localTracks.some(item=>item.id===track.id)||(folder.busy&&folderFiles.has(track.id))){toast.error(t`This local file is no longer available. Reopen it from your device.`);return;}
@@ -1208,6 +1305,10 @@ export function MusicPage({
     if (localTrack) {
       const at = localTracks.findIndex(track => track.id === localTrack.id);
       void playLocalTrack(localTrack, Math.max(0,at), false);
+      return;
+    }
+    if (isTransferredTrack(entry)) {
+      await matchTransferredTracks([entry], 'play');
       return;
     }
     const exactSource = connections.find((source) => source.id === entry.sourceId);
@@ -1337,6 +1438,8 @@ export function MusicPage({
 
   function next(auto = false) {
     if (broadcast) return;
+    // A natural end must not steal an explicit imported-playlist selection.
+    if (auto && importedSelection.current) { setPaused(true); return; }
     const source = connections.find((item) => item.id === playingSourceId);
     if (!queue.length) return;
     if (auto && repeat === 'one' && playing) {
@@ -1396,7 +1499,7 @@ export function MusicPage({
     if (position > 3) return seek(0);
     if(queueIndex<0||!queue.length)return;
     const at = queueIndex > 0 ? queueIndex - 1 : repeat === 'all' ? queue.length - 1 : 0;
-    playQueueAt(at);
+    playQueueAt(at, undefined, -1);
   }
 
   function changeVolume(value: number) {
@@ -1426,6 +1529,7 @@ export function MusicPage({
 
   function removeSource(id: string) {
     revokeCrossfade();
+    importedMatches.removeSource(id);
     if (id === YOUTUBE_MUSIC_ID) {
       clearYouTubeMusicMetadata();
       if (appBridge()?.platform === 'windows') void requestYouTubeMusic('cache', 'disable').catch(() => {});
@@ -1488,6 +1592,7 @@ export function MusicPage({
       current.timer = undefined;
     }
     if (message.status === 'error') {
+      importedMatches.forgetTrack(current.sourceId, current.track.id);
       setAudioBadges([]);
       nativeAudio.current = null;
       nativeMeter.current = null;
@@ -1684,7 +1789,7 @@ export function MusicPage({
         {tab === 'library' && (
           <>
             {libraryError && <p role="alert" className="mb-6 text-sm text-amber-200">{libraryError}</p>}
-            {importMatchProgress&&<div className="tsugi-collection-actions"><span role="status"><Trans>Matching imported tracks: {importMatchDone} / {importMatchTotal}</Trans></span><button type="button" className="tsugi-read-action" onClick={cancelSearch}><Trans>Cancel</Trans></button></div>}
+            {importMatchProgress&&<div className="tsugi-collection-actions"><span role="status"><Trans>Finding a playable track: {importMatchDone} / {importMatchTotal}</Trans></span><button type="button" className="tsugi-read-action" onClick={cancelSearch}><Trans>Cancel</Trans></button></div>}
             <MusicLibrary playlists={playlists} onChange={persistLibrary} recent={recent} localRequest={localLibraryRequest}
               view={libraryView} onViewChange={setLibraryView}
               sources={connections.map(source=>({id:source.id,name:source.manifest.name}))}

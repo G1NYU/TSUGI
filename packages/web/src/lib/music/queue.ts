@@ -1,5 +1,5 @@
 /** Runtime-only ownership; a track ID is meaningful only within its source. */
-export type QueueEntry<T> = T & { queueSourceId: string; playNext?: true };
+export type QueueEntry<T> = T & { queueSourceId: string; playNext?: true; pendingMatch?: true };
 export type QueueMode = 'append' | 'next';
 export function queueTracks<T>(sourceId:string,tracks:readonly T[]):QueueEntry<T>[] {
   return tracks.map(track=>({...track,queueSourceId:sourceId}));

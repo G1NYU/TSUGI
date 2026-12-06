@@ -383,7 +383,7 @@ describe('device-local music queue restoration', () => {
     expect(saved.index).toBe(-1);
     expect(saved.position).toBe(0);
     expect(saved.repeat).toBe('off');
-    expect(musicQueueSnapshot({ version: 2, queue: [track] }, sources).queue).toEqual([]);
+    expect(musicQueueSnapshot({ version: 3, queue: [track] }, sources).queue).toEqual([]);
   });
   it('bounds queues and treats invalid or completed positions as the beginning', () => {
     const raw = { version: 1, queue: Array(1001).fill(track), index: 0 };

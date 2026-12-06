@@ -1,4 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ImportedPlaylistMatches, IMPORTED_MATCH_KEY, pendingImportedQueue, resolvedImportedEntry,
+  firstPlayableImportedEntry, commitImportedSelection, importedCandidateOrder, importedLookahead } from '../src/lib/music/imported-playlist';
+import { musicQueueSnapshot } from '../src/lib/music/queue-persistence';
+import { enqueueTracks } from '../src/lib/music/queue';
 import {
   createMusicPlaylist, addToMusicPlaylist, importMusicPlaylist,
   exportMusicPlaylist, saveMusicLibrary, readMusicLibrary, savedTrack,
@@ -216,5 +220,142 @@ describe('flat playlist migration',()=>{
     expect(()=>importMusicPlaylists('huge.json',JSON.stringify(Array(1001).fill(row)))).toThrow();
     expect(()=>importMusicPlaylists('unrelated.json',JSON.stringify([{name:'Unknown'}]))).toThrow();
     expect(()=>importMusicPlaylists('bad.json',JSON.stringify({format:'other',tracks:[row]}))).toThrow();
+  });
+});
+
+describe('imported playlist lazy playback', () => {
+  const source = 'eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9';
+  const other = 'f9cf487e-67c9-4e29-a626-6db1cd1e1ec2';
+  const input = (i: number) => ({ id: 'imported-track:12345678-1234-1234-1234-' + String(i).padStart(12, '0'), title: `Song ${i}`, artist: 'Artist' });
+  const match = (i: number) => ({ id: `provider-${i}`, title: `Song ${i}`, artist: 'Artist' });
+  const signal = () => new AbortController().signal;
+  const configured = (remember = true) => {
+    const cache = new ImportedPlaylistMatches();
+    cache.configure(remember, [source, other]);
+    return cache;
+  };
+
+  it('starts a 1,000-track shuffled queue after just one match, leaving later entries pending', async () => {
+    const tracks = Array.from({ length: 1000 }, (_, i) => input(i)).reverse();
+    const pending = pendingImportedQueue(source, tracks);
+    const search = vi.fn(async () => match(999));
+    const result = await firstPlayableImportedEntry(pending, importedCandidateOrder(pending.length, 0), search, signal());
+    const committed = commitImportedSelection(pending, result)!;
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(committed.index).toBe(0);
+    expect(committed.queue).toHaveLength(1000);
+    expect(committed.queue[0].id).toBe('provider-999');
+    expect(committed.queue[0].pendingMatch).toBeUndefined();
+    expect(committed.queue.slice(1).map(entry => entry.id)).toEqual(tracks.slice(1).map(entry => entry.id));
+    expect(importedLookahead(committed.queue, 0)).toEqual(pending.slice(1, 4));
+    expect(pending[0].pendingMatch).toBe(true);
+  });
+
+  it('skips confirmed misses, preserves duplicate occurrences and never searches resolved tracks', async () => {
+    const entries = pendingImportedQueue(source, [input(1), input(2), input(2), input(3)]);
+    const resolve = vi.fn(async (entry: typeof entries[number]) => entry.id === input(1).id ? null : match(2));
+    const result = await firstPlayableImportedEntry(entries, [0, 1, 2, 3], resolve, signal());
+    const committed = commitImportedSelection(entries, result)!;
+    expect(result.skipped).toEqual([0]);
+    expect(resolve).toHaveBeenCalledTimes(2);
+    expect(committed.index).toBe(0);
+    expect(committed.queue.map(entry => entry.id)).toEqual([match(2).id, input(2).id, input(3).id]);
+    const next = await firstPlayableImportedEntry(committed.queue, [0], resolve, signal());
+    expect(next.entry).toBe(committed.queue[0]);
+    expect(resolve).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps source identity and Play next priority when resolving pending entries', () => {
+    const pending = pendingImportedQueue(other, [input(1)]);
+    const queued = enqueueTracks(pendingImportedQueue(source, [input(0)]), 0, pending, 'next');
+    expect(queued[1].playNext).toBe(true);
+    expect(resolvedImportedEntry(queued[1], match(1))).toEqual({ ...match(1), queueSourceId: other, playNext: true });
+    expect(importedCandidateOrder(5, 3, 2, true)).toEqual([3, 4, 0, 1]);
+    expect(importedCandidateOrder(5, 1, 2, true, -1)).toEqual([1, 0, 4, 3]);
+    expect(importedCandidateOrder(5, 3, 2, false)).toEqual([3, 4]);
+  });
+
+  it('remembers stable provider matches across sessions, scopes them to the source and strips URLs', async () => {
+    const entry = pendingImportedQueue(source, [input(1)])[0];
+    const first = configured();
+    const search = vi.fn(async () => ({ tracks: [{ ...match(1), artworkURL: 'https://example.test/cover?token=private' }] }));
+    expect((await first.resolve(entry, search, signal()))?.id).toBe(match(1).id);
+    const stored = data.get(IMPORTED_MATCH_KEY)!;
+    expect(stored).toContain(match(1).id);
+    expect(stored).not.toContain('https://');
+    expect(stored).not.toContain('private');
+    const second = configured();
+    expect((await second.resolve(entry, search, signal()))?.id).toBe(match(1).id);
+    expect(search).toHaveBeenCalledTimes(1);
+    await second.resolve({ ...entry, queueSourceId: other }, search, signal());
+    expect(search).toHaveBeenCalledTimes(2);
+    second.forgetTrack(source, match(1).id);
+    await second.resolve(entry, search, signal());
+    expect(search).toHaveBeenCalledTimes(3);
+    second.removeSource(source);
+    expect(JSON.parse(data.get(IMPORTED_MATCH_KEY)!).every((record: { input: { queueSourceId: string } }) => record.input.queueSourceId !== source)).toBe(true);
+    expect(await second.resolve(entry, search, signal())).toBeNull();
+  });
+
+  it('does not persist direct audio URLs, misses or matches when remembering sources is disabled', async () => {
+    const entry = pendingImportedQueue(source, [input(1)])[0];
+    const cache = configured();
+    const direct = { ...match(1), streamURL: 'https://example.test/audio?token=secret' };
+    await cache.resolve(entry, async () => ({ tracks: [direct] }), signal());
+    expect(data.get(IMPORTED_MATCH_KEY)).not.toContain('secret');
+    expect(JSON.parse(data.get(IMPORTED_MATCH_KEY)!)).toEqual([]);
+    const miss = vi.fn(async () => ({ tracks: [] }));
+    const missing = pendingImportedQueue(source, [input(2)])[0];
+    expect(await cache.resolve(missing, miss, signal())).toBeNull();
+    expect(await cache.resolve(missing, miss, signal())).toBeNull();
+    expect(miss).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(data.get(IMPORTED_MATCH_KEY)!)).toEqual([]);
+    const session = configured(false);
+    await session.resolve(entry, async () => ({ tracks: [match(1)] }), signal());
+    expect(data.has(IMPORTED_MATCH_KEY)).toBe(false);
+  });
+
+  it('cancels a pending search without caching the abandoned response', async () => {
+    const cache = configured();
+    const entry = pendingImportedQueue(source, [input(1)])[0];
+    const controller = new AbortController();
+    let finish!: (value: { tracks: ReturnType<typeof match>[] }) => void;
+    const work = cache.resolve(entry, () => new Promise(resolve => { finish = resolve; }), controller.signal);
+    await Promise.resolve();
+    controller.abort();
+    await expect(work).rejects.toMatchObject({ name: 'AbortError' });
+    finish({ tracks: [match(1)] });
+    const retry = vi.fn(async () => ({ tracks: [match(1)] }));
+    expect((await cache.resolve(entry, retry, signal()))?.id).toBe(match(1).id);
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not cache provider failures or remove unconfirmed queue rows', async () => {
+    const cache = configured();
+    const pending = pendingImportedQueue(source, [input(1), input(2)]);
+    const search = vi.fn(async () => { throw new Error('Provider offline'); });
+    await expect(firstPlayableImportedEntry(pending, [0, 1], (entry, active) => cache.resolve(entry, search, active), signal())).rejects.toThrow('Provider offline');
+    expect(pending).toHaveLength(2);
+    expect(search).toHaveBeenCalledTimes(1);
+    const retry = vi.fn(async () => ({ tracks: [match(1)] }));
+    expect((await cache.resolve(pending[0], retry, signal()))?.id).toBe(match(1).id);
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it('restores pending queue metadata safely and rejects an unresolved current occurrence', () => {
+    const pending = pendingImportedQueue(source, [input(1), input(2)]);
+    const active = resolvedImportedEntry(pending[0], match(1));
+    const queue = [active, { ...pending[1], artworkURL: 'https://example.test/secret' }];
+    const sources = new Set([source]);
+    const saved = musicQueueSnapshot({ version: 2, queue, index: 0, position: 15 }, sources);
+    expect(saved.version).toBe(2);
+    expect(saved.index).toBe(0);
+    expect(saved.queue[1].pendingMatch).toBe(true);
+    expect(saved.queue[1].id).toBe(input(2).id);
+    expect(JSON.stringify(saved)).not.toContain('https://');
+    expect(musicQueueSnapshot(saved, sources)).toEqual(saved);
+    expect(musicQueueSnapshot({ ...saved, index: 1 }, sources).index).toBe(-1);
+    expect(musicQueueSnapshot({ ...saved, version: 1 }, sources).queue).toEqual([saved.queue[0]]);
+    expect(musicQueueSnapshot({ version: 2, queue: [{ ...active, pendingMatch: true }] }, sources).queue).toEqual([]);
   });
 });
