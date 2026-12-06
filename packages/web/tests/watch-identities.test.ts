@@ -242,6 +242,16 @@ describe('Anime daily broadcast schedule',()=>{
 
 import { watchShare,musicShare,mangaShare,bookShare,storyShare,publicShareIdentity,shareDescription } from '../src/lib/discord-share-model';
 describe('Discord reviewed media identities',()=>{
+  it('preserves the native wire-format media labels and description in every locale',()=>{
+    for(const [kind,label] of [
+      ['movie','Movie'],['series','Series'],['anime','Anime'],['manga','Manga'],
+      ['book','Book'],['music','Music'],['story','Story'],['vault','Vault'],
+    ] as const){
+      expect(shareDescription({kind,title:'Fixture'})).toBe(label);
+      expect(shareDescription({kind,title:'Fixture',subtitle:' Details ',rating:8,comment:' Enjoyed it '}))
+        .toBe(label+' · Details\nRating: 8/10\n\nEnjoyed it');
+    }
+  });
   it('only includes typed catalogue identities',()=>{
     expect(watchShare({id:'tt90001',mediaType:'movie',name:'Fixture'}).catalogue).toEqual({kind:'imdb',id:'tt90001'});
     expect(watchShare({id:'tmdb:tv:42',mediaType:'series',name:'Series'}).catalogue).toEqual({kind:'tmdb-tv',id:'42'});
