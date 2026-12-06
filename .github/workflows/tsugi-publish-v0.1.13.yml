@@ -1,0 +1,340 @@
+name: Publish accepted TSUGI v0.1.13 installer
+
+on:
+  push:
+    branches: [release-preparation/v0.1.13]
+    paths:
+      - '.github/tsugi-release-v0.1.13.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tsugi-installer-publication
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/release-preparation/v0.1.13' && contains(github.event.head_commit.message, '[publish tsugi v0.1.13]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tag: ${{ steps.approved.outputs.tag }}
+      commit: ${{ steps.approved.outputs.commit }}
+      run_id: ${{ steps.approved.outputs.run_id }}
+      run_attempt: ${{ steps.approved.outputs.run_attempt }}
+      artifact_id: ${{ steps.approved.outputs.artifact_id }}
+      sha256: ${{ steps.approved.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify approved immutable evaluation and integrated browser runs
+        id: approved
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          manifest=.github/tsugi-release-v0.1.13.json
+          python - <<'PY'
+          import json, os, re
+          with open(".github/tsugi-release-v0.1.13.json", encoding="utf-8") as f:
+              a = json.load(f)
+          assert set(a) == {"tag","commit","run_id","run_attempt","browser_run_id","browser_run_attempt","ref"}
+          assert a["tag"] == "v0.1.13" and a["ref"] == "refs/heads/research/app-wide-polish"
+          assert re.fullmatch(r"[0-9a-f]{40}", a["commit"])
+          for key in ("run_id", "run_attempt", "browser_run_id", "browser_run_attempt"):
+              assert isinstance(a[key], str) and re.fullmatch(r"[1-9][0-9]{0,19}", a[key])
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              for k, v in a.items():
+                  print(f"{k}={v}", file=out)
+          PY
+          commit=$(jq -er .commit "$manifest")
+          run_id=$(jq -er .run_id "$manifest")
+          attempt=$(jq -er .run_attempt "$manifest")
+          browser=$(jq -er .browser_run_id "$manifest")
+          browser_attempt=$(jq -er .browser_run_attempt "$manifest")
+          git merge-base --is-ancestor "$commit" HEAD
+          git diff --name-only "$commit" HEAD > changed.txt
+          python - <<'PY'
+          from pathlib import Path
+          expected = {".github/tsugi-release-v0.1.13.json", ".github/workflows/tsugi-publish-v0.1.13.yml", "docs/releases/v0.1.13.md"}
+          assert set(Path("changed.txt").read_text().splitlines()) == expected
+          PY
+          assert_target() {
+            gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/research/app-wide-polish" | jq -e --arg commit "$commit" '.object.type=="commit" and .object.sha==$commit' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release-target/v0.1.13" | jq -e --arg commit "$commit" '.object.type=="commit" and .object.sha==$commit' >/dev/null
+          }
+          assert_target
+          check_run() {
+            local id="$1" run_attempt="$2" name="$3" output="$4"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" > "$output"
+            jq -e --arg sha "$commit" --arg attempt "$run_attempt" --arg name "$name" --arg id "$id" '(.id|tostring)==$id and .head_sha==$sha and .head_branch=="research/app-wide-polish" and .name==$name and (.run_attempt|tostring)==$attempt' "$output" >/dev/null
+            if jq -e '.status=="completed" and .conclusion!="success"' "$output" >/dev/null; then
+              echo "::error::Approved validation run $id did not pass"
+              return 1
+            fi
+          }
+          # Wait for both exact approved attempts; never substitute a rerun or newer commit.
+          for ((poll=0; poll<100; poll++)); do
+            assert_target
+            check_run "$run_id" "$attempt" "TSUGI Polish Windows Evaluation" evaluation.json
+            check_run "$browser" "$browser_attempt" "S27 Music Library and Lyrics Evaluation" browser.json
+            if jq -e '.status=="completed" and .conclusion=="success"' evaluation.json >/dev/null && jq -e '.status=="completed" and .conclusion=="success"' browser.json >/dev/null; then
+              break
+            fi
+            sleep 15
+          done
+          jq -e '.status=="completed" and .conclusion=="success"' evaluation.json >/dev/null
+          jq -e '.status=="completed" and .conclusion=="success"' browser.json >/dev/null
+          echo 'PASS: both exact approved validation runs succeeded.'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/attempts/$attempt/jobs?per_page=100" > windows-jobs.json
+          jq -e '[.jobs[]|select(.name=="web" and .conclusion=="success")]|length==1' windows-jobs.json >/dev/null
+          job_id=$(jq -er '[.jobs[]|select(.name=="windows" and .conclusion=="success" and ([.steps[]|select(.name=="Verify downloadable evaluation bytes" and .conclusion=="success")]|length)==1)]|if length==1 then .[0].id else error("Missing successful Windows ZIP verification") end' windows-jobs.json)
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$browser/attempts/$browser_attempt/jobs?per_page=100" | jq -e '[.jobs[]|select(.name=="music-web" and .conclusion=="success")|.steps[]|select(.name=="Integrated browser smoke with existing fixtures" and .conclusion=="success")]|length==1' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts?per_page=100" > artifacts.json
+          # Read the unique successful artifact from the exact approved attempt.
+          # The CLI escape-sequence option is necessary for GitHub's raw job logs;
+          # redirect to a file, never render the terminal data or evaluate it.
+          artifact=$(jq -er --arg sha "$commit" --arg id "$run_id" '[.artifacts[]|select(.name=="Tsugi-Polish-Windows-x64-evaluation" and .expired==false and (.workflow_run.id|tostring)==$id and .workflow_run.head_sha==$sha and (.digest|test("^sha256:[0-9a-f]{64}$")))]|if length==1 then .[0].id else error("Missing unique verified portable artifact") end' artifacts.json)
+          outer_digest=$(jq -er --arg id "$artifact" '[.artifacts[]|select((.id|tostring)==$id)]|if length==1 then .[0].digest else error("Artifact identity mismatch") end' artifacts.json)
+          gh api --allow-escape-sequences "repos/$GITHUB_REPOSITORY/actions/jobs/$job_id/logs" > windows-job.log
+          sha256=$(python - <<'PY'
+          import re
+          from pathlib import Path
+          log=Path("windows-job.log").read_text(encoding="utf-8-sig")
+          matches=re.findall(r"(?m)^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+Z PASS: exact Polish downloadable archive SHA256=([0-9A-Fa-f]{64})[ \t]*$",log)
+          assert len(matches)==1, "Missing or ambiguous verified portable ZIP digest"
+          print(matches[0].lower())
+          PY
+          )
+          rm windows-job.log
+          printf 'artifact_id=%s\nsha256=%s\n' "$artifact" "$sha256" >> "$GITHUB_OUTPUT"
+          echo "PASS: exact artifact $artifact ($outer_digest), successful Windows job $job_id, pinned inner ZIP digest $sha256"
+          assert_target
+          gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v0.1.13" | jq -e --arg commit "$commit" 'all(.[]; .ref!="refs/tags/v0.1.13" or (.object.type=="commit" and .object.sha==$commit))' >/dev/null
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -e 'all(.[][]; .tag_name!="v0.1.13")' >/dev/null
+          echo "PASS: exact approved application and browser runs; portable artifact $artifact and verified ZIP SHA256=$sha256"
+
+  installer:
+    needs: [verify]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        shell: pwsh
+    outputs:
+      artifact_id: ${{ steps.upload-installer.outputs.artifact-id }}
+      sha256: ${{ steps.roundtrip.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: ${{ needs.verify.outputs.artifact_id }}
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.verify.outputs.run_id }}
+          path: payload
+      - name: Verify exact accepted ZIP before extracting
+        env:
+          APPROVED_SHA256: ${{ needs.verify.outputs.sha256 }}
+        run: |
+          $zip = 'payload/Tsugi-Polish-Windows-x64-evaluation.zip'
+          if (@(Get-ChildItem -LiteralPath payload -Force).Count -ne 1 -or -not (Test-Path -LiteralPath $zip -PathType Leaf)) { throw 'Unexpected payload files' }
+          if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -cne $env:APPROVED_SHA256) { throw 'Accepted ZIP digest differs' }
+      - name: Install pinned official Inno Setup compiler
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $file = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.4.exe'
+          $dir = Join-Path $env:RUNNER_TEMP 'inno-6.7.4'
+          Invoke-WebRequest -UseBasicParsing 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe' -OutFile $file
+          $expected = 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c'
+          if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() -cne $expected) { throw 'Inno Setup checksum mismatch' }
+          $arguments = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="' + $dir + '"'
+          $result = Start-Process -FilePath $file -ArgumentList $arguments -Wait -PassThru
+          if ($result.ExitCode -ne 0 -or -not (Test-Path (Join-Path $dir 'ISCC.exe'))) { throw 'Inno Setup compiler installation failed' }
+          "TSUGI_ISCC=$(Join-Path $dir 'ISCC.exe')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Build installer from exact accepted application bytes
+        env:
+          APPROVED_ARTIFACT: ${{ needs.verify.outputs.artifact_id }}
+          APPROVED_SHA256: ${{ needs.verify.outputs.sha256 }}
+        run: |
+          $approved = Get-Content .github/tsugi-release-v0.1.13.json -Raw | ConvertFrom-Json
+          if ($env:APPROVED_ARTIFACT -cnotmatch '\A[1-9][0-9]{0,19}\z' -or $env:APPROVED_SHA256 -cnotmatch '\A[0-9a-f]{64}\z') { throw 'Invalid verified artifact identity' }
+          $approved | Add-Member -NotePropertyName artifact_id -NotePropertyValue $env:APPROVED_ARTIFACT
+          $approved | Add-Member -NotePropertyName sha256 -NotePropertyValue $env:APPROVED_SHA256
+          $approved | ConvertTo-Json | Set-Content -LiteralPath accepted-evaluation.json -Encoding utf8
+          ./packages/desktop/scripts/build-tsugi-installer.ps1 -PortableZip payload/Tsugi-Polish-Windows-x64-evaluation.zip -OutputDir installer-output -Compiler $env:TSUGI_ISCC -Version 0.1.13 -AcceptedEvaluationManifest accepted-evaluation.json
+      - name: Verify current-user installation, native tools, upgrade and uninstall
+        run: |
+          ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer installer-output/Tsugi-windows-x64-setup.exe -PortableZip payload/Tsugi-Polish-Windows-x64-evaluation.zip -Version 0.1.13
+      - name: Verify all-users Program Files installation and Reader preparation
+        run: |
+          ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer installer-output/Tsugi-windows-x64-setup.exe -PortableZip payload/Tsugi-Polish-Windows-x64-evaluation.zip -Version 0.1.13 -AllUsers
+      - uses: actions/upload-artifact@v7
+        id: upload-installer
+        with:
+          name: Tsugi-Windows-x64-Setup
+          retention-days: 14
+          path: installer-output/
+          if-no-files-found: error
+      # Artifact metadata can be visible before the ZIP is downloadable.
+      # Retry the same immutable ID inside this attempt, never rebuild from stale artifacts.
+      - name: Download uploaded installer for round-trip validation
+        id: download-installer
+        uses: actions/download-artifact@v5
+        continue-on-error: true
+        with:
+          artifact-ids: ${{ steps.upload-installer.outputs.artifact-id }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+          path: installer-roundtrip
+      - name: Allow artifact propagation before one retry
+        if: steps.download-installer.outcome == 'failure'
+        run: |
+          if (Test-Path -LiteralPath 'installer-roundtrip') { Remove-Item -LiteralPath 'installer-roundtrip' -Recurse -Force }
+          Start-Sleep -Seconds 30
+      - name: Retry exact installer artifact download
+        if: steps.download-installer.outcome == 'failure'
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: ${{ steps.upload-installer.outputs.artifact-id }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+          path: installer-roundtrip
+      - name: Verify downloadable setup EXE
+        id: roundtrip
+        env:
+          APPROVED_COMMIT: ${{ needs.verify.outputs.commit }}
+          APPROVED_RUN: ${{ needs.verify.outputs.run_id }}
+          APPROVED_ATTEMPT: ${{ needs.verify.outputs.run_attempt }}
+          APPROVED_PAYLOAD: ${{ needs.verify.outputs.sha256 }}
+        run: |
+          $original = (Get-FileHash installer-output/Tsugi-windows-x64-setup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $downloaded = (Get-FileHash installer-roundtrip/Tsugi-windows-x64-setup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $info = Get-Content installer-roundtrip/INSTALLER-INFO.json -Raw | ConvertFrom-Json
+          if ($original -cne $downloaded -or $info.installer_sha256 -cne $downloaded -or $info.repository -cne $env:GITHUB_REPOSITORY -or $info.commit -cne $env:APPROVED_COMMIT -or $info.run_id -cne $env:APPROVED_RUN -or $info.run_attempt -cne $env:APPROVED_ATTEMPT -or $info.architecture -cne 'windows-x64' -or $info.tag -cne 'v0.1.13' -or $info.portable_payload_sha256 -cne $env:APPROVED_PAYLOAD) { throw 'Downloaded installer identity mismatch' }
+          if ((Get-Content installer-roundtrip/SHA256SUMS.txt -Raw).Trim() -cne "$downloaded  Tsugi-windows-x64-setup.exe") { throw 'Downloaded installer checksum mismatch' }
+          "sha256=$downloaded" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "PASS: downloadable installer matches accepted payload and verified installation. SHA256=$downloaded"
+  publish:
+    needs: [verify, installer]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: ${{ needs.installer.outputs.artifact_id }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+          path: accepted
+      - name: Verify accepted bytes and publish the installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.verify.outputs.tag }}
+          RELEASE_COMMIT: ${{ needs.verify.outputs.commit }}
+          APPROVED_SHA256: ${{ needs.installer.outputs.sha256 }}
+          APPROVED_RUN: ${{ needs.verify.outputs.run_id }}
+          APPROVED_ATTEMPT: ${{ needs.verify.outputs.run_attempt }}
+          APPROVED_PAYLOAD: ${{ needs.verify.outputs.sha256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          p=Path("accepted")
+          assert {x.name for x in p.iterdir()} == {"Tsugi-windows-x64-setup.exe","SHA256SUMS.txt","INSTALLER-INFO.json"}
+          info=json.loads((p/"INSTALLER-INFO.json").read_text(encoding="utf-8-sig"))
+          assert info["repository"]==os.environ["GITHUB_REPOSITORY"]
+          assert info["commit"]==os.environ["RELEASE_COMMIT"] and info["run_id"]==os.environ["APPROVED_RUN"]
+          assert info["tag"]==os.environ["RELEASE_TAG"]=="v0.1.13" and info["architecture"]=="windows-x64"
+          assert str(info["run_attempt"])==os.environ["APPROVED_ATTEMPT"] and info["portable_payload_sha256"]==os.environ["APPROVED_PAYLOAD"]
+          with (p/"Tsugi-windows-x64-setup.exe").open("rb") as f:
+              assert f.read(2)==b"MZ"
+              f.seek(0)
+              digest=hashlib.file_digest(f,"sha256").hexdigest()
+          assert digest==info["installer_sha256"]==os.environ["APPROVED_SHA256"]
+          assert (p/"SHA256SUMS.txt").read_text().strip()==digest+"  Tsugi-windows-x64-setup.exe"
+          PY
+          # Only create a release after all application and installer checks pass.
+          # A failed upload or denied tag creation must never publish an empty release.
+          target="release-target/$RELEASE_TAG"
+          assert_target() {
+            gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/research/app-wide-polish" | jq -e --arg commit "$RELEASE_COMMIT" '.object.type=="commit" and .object.sha==$commit' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$target" | jq -e --arg commit "$RELEASE_COMMIT" '.object.type=="commit" and .object.sha==$commit' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$RELEASE_TAG" | jq -e --arg ref "refs/tags/$RELEASE_TAG" --arg commit "$RELEASE_COMMIT" 'all(.[]; .ref!=$ref or (.object.type=="commit" and .object.sha==$commit))' >/dev/null
+          }
+          assert_target
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -e --arg tag "$RELEASE_TAG" 'all(.[][]; .tag_name!=$tag)' >/dev/null
+          cat docs/releases/v0.1.13.md > notes.md
+          cat >> notes.md <<EOF
+
+          Validation: https://github.com/$GITHUB_REPOSITORY/actions/runs/$APPROVED_RUN
+          Application source: $RELEASE_COMMIT
+          Installer verification: https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+          EOF
+          # Create one draft through REST and bind its returned numeric ID.
+          # Unlike a tag-based lookup, this does not depend on immediate list propagation.
+          jq -n --arg tag "$RELEASE_TAG" --arg target "$target" --rawfile body notes.md '{tag_name:$tag,target_commitish:$target,name:("TSUGI "+$tag),body:$body,draft:true,prerelease:false}' > draft-request.json
+          gh api --method POST "repos/$GITHUB_REPOSITORY/releases" --input draft-request.json > created-draft.json
+          release_id=$(jq -er --arg tag "$RELEASE_TAG" --arg target "$target" 'select(.tag_name==$tag and .target_commitish==$target and .draft==true and .prerelease==false and (.assets|length)==0)|.id|select(type=="number")|tostring' created-draft.json)
+          release_api="repos/$GITHUB_REPOSITORY/releases/$release_id"
+          verify_draft() {
+            gh api "$release_api" | jq -e --arg id "$release_id" --arg tag "$RELEASE_TAG" --arg target "$target" --arg sha "$RELEASE_COMMIT" '(.id|tostring)==$id and .tag_name==$tag and .target_commitish==$target and .draft==true and .prerelease==false and (.assets|length)==0 and (.body|contains($sha))' >/dev/null
+          }
+          for ((poll=0; poll<12; poll++)); do
+            if verify_draft; then break; fi
+            sleep 5
+          done
+          verify_draft
+          assert_target
+          upload="https://uploads.github.com/$release_api/assets"
+          gh api "$release_api" | jq -e --arg url "$upload{?name,label}" '.upload_url==$url' >/dev/null
+          checksum_digest="sha256:$(sha256sum accepted/SHA256SUMS.txt | cut -d' ' -f1)"
+          upload_asset() {
+            local name="$1" digest="$2" mime="$3"
+            echo "Uploading $name to release $release_id"
+            curl --fail-with-body --silent --show-error --connect-timeout 30 --max-time 600 \
+              -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              -H "Content-Type: $mime" --data-binary "@accepted/$name" \
+              "$upload?name=$name" > asset.json
+            jq -e --arg name "$name" --arg digest "$digest" '.name==$name and .state=="uploaded" and .digest==$digest' asset.json >/dev/null
+          }
+          upload_asset Tsugi-windows-x64-setup.exe "sha256:$APPROVED_SHA256" application/octet-stream
+          upload_asset SHA256SUMS.txt "$checksum_digest" text/plain
+          verify_assets() {
+            gh api "$release_api" | jq -e --arg id "$release_id" --arg tag "$RELEASE_TAG" --arg target "$target" --arg digest "sha256:$APPROVED_SHA256" --arg checksum "$checksum_digest" --argjson draft "$1" '(.id|tostring)==$id and .tag_name==$tag and .target_commitish==$target and .draft==$draft and .prerelease==false and ([.assets[].name]|sort)==["SHA256SUMS.txt","Tsugi-windows-x64-setup.exe"] and all(.assets[]; .state=="uploaded") and any(.assets[]; .name=="Tsugi-windows-x64-setup.exe" and .digest==$digest) and any(.assets[]; .name=="SHA256SUMS.txt" and .digest==$checksum)' >/dev/null
+          }
+          # The upload endpoints have returned matching digests. Allow for the
+          # release representation to catch up without creating another draft.
+          for ((poll=0; poll<12; poll++)); do
+            if verify_assets true; then break; fi
+            sleep 5
+          done
+          verify_assets true
+          assert_target
+          gh api --method PATCH "$release_api" -F draft=false -f make_latest=true | jq -e --arg id "$release_id" --arg tag "$RELEASE_TAG" '(.id|tostring)==$id and .tag_name==$tag and .draft==false' >/dev/null
+          for ((poll=0; poll<12; poll++)); do
+            if gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$RELEASE_TAG" | jq -e --arg ref "refs/tags/$RELEASE_TAG" --arg sha "$RELEASE_COMMIT" 'any(.[]; .ref==$ref and .object.type=="commit" and .object.sha==$sha)' >/dev/null && verify_assets false; then break; fi
+            sleep 5
+          done
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" | jq -e --arg sha "$RELEASE_COMMIT" '.object.type=="commit" and .object.sha==$sha' >/dev/null
+          verify_assets false
+          echo "PASS: https://github.com/$GITHUB_REPOSITORY/releases/tag/$RELEASE_TAG published with verified assets."
