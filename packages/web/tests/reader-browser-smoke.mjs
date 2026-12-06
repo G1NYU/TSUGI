@@ -1613,7 +1613,7 @@ try {
   assert.notEqual(returnSession,firstReaderSession);
   assert.notEqual(returnSession,secondReaderSession);
   assert.equal(await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='chapter').length),beforeBoundary+1);
-  assert.equal(await page.evaluate(()=>window.__readerFixture.progress.some(a=>a.session===secondReaderSession&&a.finished)),false,'backward boundary is not completion');
+  assert.equal(await page.evaluate(session=>window.__readerFixture.progress.some(a=>a.session===session&&a.finished),secondReaderSession),false,'backward boundary is not completion');
   await reader.getByRole('button',{name:'Next chapter',exact:true}).click();
   await page.waitForFunction(()=>window.__readerFixture.activeChapter?.id===12 && document.querySelector('.tsugi-chapter-toolbar p')?.textContent?.includes('Chapter 2'));
   const finalReaderSession=await page.evaluate(()=>window.__readerFixture.activeChapter.session);
