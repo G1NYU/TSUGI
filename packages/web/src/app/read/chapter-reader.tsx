@@ -112,6 +112,7 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
   const anchor = React.useRef({ index: start, fraction: 0 });
   const mode = React.useRef(preferences.mode);
   const closeAction = React.useRef<null | { run(): void; release: boolean }>(null);
+  const retryExit = React.useRef<typeof closeAction.current>(null);
   const released = React.useRef(false);
   const releaseGeneration = React.useRef(0);
   const focusedAt = React.useRef(Date.now());
@@ -153,6 +154,7 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
     anchor.current = { index: target, fraction: 0 };
     focusedAt.current = Date.now();
     failedSave.current = false;
+    retryExit.current = null;
     setSaveError('');
     setReadAtEnd(false);
     setIndex(target);
@@ -227,6 +229,7 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
       current.current = page;
       focusedAt.current = Date.now();
       failedSave.current = false;
+      retryExit.current = null;
       setSaveError('');
       setIndex(page);
     }
@@ -312,6 +315,7 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
         if (!alive()) return;
         if (closeAction.current) {
           if (failedSave.current) {
+            retryExit.current = closeAction.current;
             closeAction.current = null;
             setClosing(false);
             return;
@@ -331,6 +335,7 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
               released.current = true;
             } catch (error) {
               if (!alive()) return;
+              retryExit.current = action;
               setSaveError(error instanceof Error ? error.message : t({ id: "The reading session could not be closed.", message: "The reading session could not be closed." }));
               setClosing(false);
               return;
@@ -411,8 +416,20 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
       finish.current = !completed.current;
     }
     failedSave.current = false;
+    retryExit.current = null;
     closeAction.current = { run: action, release };
     setClosing(true);
+    setSaveError('');
+  }
+  function retryProgress() {
+    if (closing || released.current || closeAction.current) return;
+    failedSave.current = false;
+    const action = retryExit.current;
+    retryExit.current = null;
+    if (action) {
+      closeAction.current = action;
+      setClosing(true);
+    }
     setSaveError('');
   }
   function offerBoundary(delta:-1|1,repeat=false) {
@@ -568,6 +585,6 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
       {closing ? <span className="text-xs"><Trans id="Saving progress…">Saving progress…</Trans></span> : lastSaved !== null && <span className="text-xs text-[--tsugi-muted]"><Trans id="Progress saved">Progress saved</Trans></span>}
     </footer>
     {preferenceError && <div className="tsugi-read-error" role="alert"><Trans id="Could not confirm that reader preferences were saved. Active settings were kept.">Could not confirm that reader preferences were saved. Active settings were kept.</Trans> <button className="tsugi-read-action" onClick={() => setPreferenceError(false)}><Trans id="Dismiss">Dismiss</Trans></button></div>}
-    {saveError && <div className="tsugi-read-error" role="alert">{saveError} <button className="tsugi-read-action" onClick={() => { failedSave.current = false; setSaveError(''); }}><Trans id="Retry">Retry</Trans></button><button className="tsugi-read-action" onClick={onClose}><Trans id="Exit without saving">Exit without saving</Trans></button></div>}
+    {saveError && <div className="tsugi-read-error" role="alert">{saveError} <button className="tsugi-read-action" onClick={retryProgress}><Trans id="Retry">Retry</Trans></button><button className="tsugi-read-action" onClick={onClose}><Trans id="Exit without saving">Exit without saving</Trans></button></div>}
   </section>;
 }

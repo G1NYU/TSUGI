@@ -1370,8 +1370,20 @@ export function MusicPage({
 
   async function playSavedTrack(entry: SavedMusicTrack) {
     setLibraryError('');
-    const localTrack = localURLs.current.has(entry.id)
-      ? entry : entry.artist || !entry.sourceId ? findLocalPlaylistMatch(entry, localTracks) : null;
+    if (entry.sourceId && entry.sourceId !== LOCAL_SOURCE) {
+      // A verified, source-owned ID isn't a search suggestion. Never send it
+      // to another provider or prefer a similar-looking local file.
+      const owner = connections.find(source => source.id === entry.sourceId);
+      if (!owner) {
+        setLibraryError(t`Connect the original music source to play this track.`);
+        return;
+      }
+      setQueue(queueTracks(owner.id, [entry]));
+      void play(entry, 0, owner, true);
+      return;
+    }
+    const localTrack = localTracks.find(track => track.id === entry.id)
+      ?? (!entry.sourceId ? findLocalPlaylistMatch(entry, localTracks) : null);
     if (localTrack) {
       const at = localTracks.findIndex(track => track.id === localTrack.id);
       void playLocalTrack(localTrack, Math.max(0,at), false);
@@ -1381,20 +1393,14 @@ export function MusicPage({
       await matchTransferredTracks([entry], 'play');
       return;
     }
-    const exactSource = connections.find((source) => source.id === entry.sourceId);
-    if (!exactSource && entry.sourceId && (!entry.artist || entry.sourceId === SOUNDCLOUD_MUSIC_ID)) {
-      setLibraryError(t`Connect the original music source to play this track.`);
+    if (entry.sourceId === LOCAL_SOURCE || entry.id.startsWith('vault-audio:') ||
+        entry.id.startsWith('local:') || entry.id.startsWith('folder:')) {
+      setLibraryError(t`This local file is no longer available. Reopen it from your device.`);
       return;
     }
-    const source = exactSource ?? activeSource;
+    const source = activeSource;
     if (!source) {
       setLibraryError(t`Connect a music source to play saved tracks.`);
-      return;
-    }
-    const selected = exactSource ? entry : null;
-    if (selected) {
-      setQueue(queueTracks(source.id,[selected]));
-      void play(selected, 0, source, true);
       return;
     }
     const { controller, request } = beginSearch();

@@ -61,7 +61,10 @@ export async function verifyReaderProgressRaceBrowser({browser,origin,installDes
       },session);
       assert.equal(stale,'Reading session changed. Open the chapter again.');
       assert.ok(await page.evaluate(()=>!window.__readerFixture.progress.some(a=>a.session?.endsWith('-old'))));
-      if(finish)await page.evaluate(()=>{window.__readerFixture.failProgressAckOnce=true;});
+      await page.evaluate(finish => {
+        if (finish) window.__readerFixture.failProgressAckOnce = true;
+        else window.__readerFixture.failCloseOnce = true;
+      }, finish);
       await reader.getByRole('button',{name:'Next page',exact:true}).click();
       await shown(3);
       await reader.getByRole('button',{name:finish?'Finish chapter':'Chapters',exact:true}).click();
@@ -71,21 +74,27 @@ export async function verifyReaderProgressRaceBrowser({browser,origin,installDes
         await reader.getByRole('alert').filter({hasText:'Reading progress was not confirmed. Retry the save.'}).waitFor();
         assert.equal(await page.evaluate(()=>window.__readerFixture.activeChapter.session),session);
         assert.ok(await page.evaluate(()=>!window.__readerFixture.progress.some(a=>a.chapterId===12&&a.finished)));
-        // Only a genuine completion acknowledgement may release the chapter.
-        await reader.getByRole('button',{name:'Finish chapter',exact:true}).click();
+        assert.equal(await page.evaluate(() => window.__readerFixture.requests.filter(a => a.kind === 'close-chapter').length), 0);
+      } else {
+        await reader.getByRole('alert').filter({ hasText: 'Fixture close busy' }).waitFor();
+        assert.equal(await page.evaluate(() => window.__readerFixture.activeChapter.session), session);
       }
+      // Retry the same pending action, not an ordinary page-only save.
+      await reader.getByRole('button', { name: 'Retry', exact: true }).click();
       await reader.waitFor({state:'hidden'});
       const evidence=await page.evaluate(session=>{
         const state=window.__readerFixture;
         const save=state.requests.findIndex(a=>a.kind==='progress'&&a.chapterId===12&&a.session===session&&a.index===3);
         const close=state.requests.findIndex(a=>a.kind==='close-chapter'&&a.session===session);
-        return {last:state.progress.filter(a=>a.chapterId===12).at(-1),save,close,active:state.activeChapter};
+        const closeAttempts = state.requests.filter(a => a.kind === 'close-chapter' && a.session === session).length;
+        return {last:state.progress.filter(a=>a.chapterId===12).at(-1),save,close,closeAttempts,active:state.activeChapter};
       },session);
       assert.equal(evidence.last?.session,session);
       assert.equal(evidence.last?.index,3);
       assert.equal(evidence.last?.finished,finish);
       assert.ok(evidence.save>=0&&evidence.close>evidence.save,'latest progress confirmed before release');
       assert.equal(evidence.active,null);
+      assert.equal(evidence.closeAttempts, finish ? 1 : 2);
       assert.deepEqual(errors,[]);
     } finally {await page.close();}
   }
