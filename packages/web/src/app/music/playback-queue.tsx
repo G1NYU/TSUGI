@@ -1,7 +1,7 @@
-import { BrushClose, BrushDisc } from '@/components/tsugi-icons';
+import { BrushBookmark, BrushClose, BrushDisc } from '@/components/tsugi-icons';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import type React from 'react';
+import React from 'react';
 import type { MusicPlayerProps } from './player';
 import { MusicArtwork } from './music-artwork';
 import { QueueControls, ClearUpcoming } from './queue-controls';
@@ -17,6 +17,15 @@ export function PlaybackQueue({ p, onSelect, onClose, grouped = false, compact =
   compact?: boolean;
   automixInHeader?: boolean;
 }) {
+  const [saveOpen, setSaveOpen] = React.useState(false);
+  const [playlistName, setPlaylistName] = React.useState('');
+  const saveButton = React.useRef<HTMLButtonElement>(null);
+  const playlistInput = React.useRef<HTMLInputElement>(null);
+  const saveFormId = React.useId();
+  React.useLayoutEffect(() => {
+    if (saveOpen) playlistInput.current?.focus();
+  }, [saveOpen]);
+  const closeSave = () => { setSaveOpen(false); setPlaylistName(''); saveButton.current?.focus(); };
   const renderTrack = (item: MusicPlayerProps['queue'][number], at: number) => {
     const current = at === p.index;
     const duration = item.duration;
@@ -49,9 +58,28 @@ export function PlaybackQueue({ p, onSelect, onClose, grouped = false, compact =
   return <>
     <div className="tsugi-queue-heading">
       <div><h2 className={compact ? "sr-only" : undefined}><Trans>Playback queue</Trans></h2><small className="text-[--tsugi-muted]">{p.queue.length} <Trans>tracks</Trans></small></div>
-      <ClearUpcoming p={p} />
+      <div className="flex items-center gap-2">
+        <ClearUpcoming p={p} />
+        {!!p.queue.length && p.onSaveQueue && !p.live && <button type="button" ref={saveButton}
+          className="tsugi-icon-action size-8" aria-expanded={saveOpen} aria-controls={saveOpen ? saveFormId : undefined}
+          title={t`Save queue as playlist`} aria-label={t`Save queue as playlist`} disabled={p.loading}
+          onClick={() => saveOpen ? closeSave() : setSaveOpen(true)}><BrushBookmark aria-hidden /></button>}
+      </div>
       {onClose && <button type="button" aria-label={t`Close queue`} className="tsugi-control flex size-9 items-center justify-center" onClick={onClose}><BrushClose aria-hidden /></button>}
     </div>
+    {saveOpen && p.onSaveQueue && <form id={saveFormId} className="mb-3 flex flex-wrap items-center gap-2"
+      aria-label={t`Save queue as playlist`} onKeyDown={event => {
+        if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); closeSave(); }
+      }} onSubmit={event => {
+        event.preventDefault();
+        if (playlistName.trim() && p.onSaveQueue?.(playlistName)) closeSave();
+      }}>
+      <input ref={playlistInput} className="tsugi-library-input min-w-0 flex-1" maxLength={80}
+        value={playlistName} placeholder={t`Playlist name`} aria-label={t`Playlist name`}
+        onChange={event => setPlaylistName(event.target.value)} />
+      <button type="submit" className="tsugi-queue-clear" disabled={p.loading || !playlistName.trim()}><Trans>Save playlist</Trans></button>
+      <button type="button" className="tsugi-queue-clear" onClick={closeSave}><Trans>Cancel</Trans></button>
+    </form>}
     {p.automix&&<div className="mb-3"><AutoMixControl state={p.automix} variant={automixInHeader?'description':'standard'}/></div>}
     {grouped ? groups.map(({ label, start, end }, group) => {
       const hasTracks = end > start && start < p.queue.length;

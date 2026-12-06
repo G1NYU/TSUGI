@@ -1,5 +1,5 @@
 /* eslint-disable lingui/no-unlocalized-strings -- storage schema and provider identifiers */
-import { isTransferredTrack } from './library';
+import { createMusicPlaylist, isTransferredTrack, type MusicPlaylist, type SavedMusicTrack } from './library';
 import { safeCatalogueLinks, type MusicCatalogueLinks } from './eclipse';
 import { YOUTUBE_MUSIC_ID } from './connections';
 
@@ -70,4 +70,21 @@ export function musicQueueSnapshot(value: unknown, sources: ReadonlySet<string>)
   // Older builds must never interpret a metadata-only ID as a playback ID.
   return { version: queue.some(track => track.pendingMatch) ? 2 : 1, queue, index, position, shuffle: knownVersion && raw.shuffle === true,
     repeat: knownVersion && (raw.repeat === 'all' || raw.repeat === 'one') ? raw.repeat : 'off' };
+}
+
+/** Create a separate Library snapshot. Never silently omit an occurrence or
+ * reinterpret a metadata-only imported ID as a playback ID. */
+export function playlistFromMusicQueue(name: string, rows: readonly unknown[], sources: ReadonlySet<string>): MusicPlaylist | null {
+  if (!name.trim() || name.trim().length > 80 || rows.length < 1 || rows.length > MAX_ENTRIES) return null;
+  const tracks: SavedMusicTrack[] = [];
+  for (const row of rows) {
+    const safe = project(row, sources, true);
+    if (!safe) return null;
+    const { queueSourceId, pendingMatch, playNext, ...track } = safe;
+    // Priority belongs only to the live queue, not the saved track.
+    void playNext;
+    const sourceId = queueSourceId === LOCAL_QUEUE_SOURCE || pendingMatch ? undefined : queueSourceId;
+    tracks.push({ ...track, sourceId });
+  }
+  return { ...createMusicPlaylist(name), tracks };
 }

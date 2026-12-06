@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+
+export async function verifyQueuePlaylistBrowser({ browser, origin, installDesktopFixture }) {
+  const page = await browser.newPage({ viewport: { width: 900, height: 900 }, locale: 'en-GB' });
+  page.setDefaultTimeout(20_000);
+  const title = 'Native fixture track';
+  const yt = 'eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9';
+  const sc = 'f9cf487e-67c9-4e29-a626-6db1cd1e1ec2';
+  const mixed = { id: 'resolved-mixed-playlist', name: 'Two providers', tracks: [
+    { id: 'abcdefghijk', sourceId: yt, title, artist: 'Fixture artist' },
+    { id: '123456789', sourceId: sc, title: 'SoundCloud next track', artist: 'Fixture artist' },
+  ] };
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  try {
+    await page.addInitScript({ content: `(${installDesktopFixture.toString()})();localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('music'));localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'${yt}',kind:'youtube-music',url:'https://music.youtube.com/'},{id:'${sc}',kind:'soundcloud',url:'https://soundcloud.com/'}]));window.aiostreamsApp.soundcloudMusic=true;localStorage.setItem('tsugi-independent-playlists-v1',JSON.stringify([${JSON.stringify(mixed)}]));` });
+    await page.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
+    await page.goto(origin, { waitUntil: 'domcontentloaded' });
+    const music = page.locator('[data-page="music"]');
+    const sections = music.getByRole('navigation', { name: 'Music sections' });
+    await sections.getByRole('button', { name: 'Search', exact: true }).click();
+    await music.getByRole('textbox', { name: 'Search music', exact: true }).fill(title);
+    await music.getByRole('button', { name: 'Search', exact: true }).last().click();
+    await music.locator('[data-ui="music-track-row"]').filter({ hasText: title }).click();
+    await page.waitForFunction(() => window.__readerFixture.nativeMessages.some(message => message.type === 'music-audio-load'));
+    const searchTrack = music.locator('.tsugi-search-track-line').filter({ hasText: title });
+    for (const action of ['Add to queue', 'Play next']) {
+      await searchTrack.getByRole('button', { name: 'Queue actions', exact: true }).click();
+      await page.getByRole('menuitem', { name: action, exact: true }).click();
+    }
+    const queue = music.locator('[data-ui="mini-queue"]');
+    await queue.locator('summary').click();
+    const save = queue.getByRole('button', { name: 'Save queue as playlist', exact: true });
+    await save.click();
+    const name = queue.getByRole('textbox', { name: 'Playlist name', exact: true });
+    assert.ok(await name.evaluate(input => input === document.activeElement));
+    await name.press('Escape');
+    await name.waitFor({ state: 'detached' });
+    assert.ok(await save.evaluate(button => button === document.activeElement));
+    await page.setViewportSize({ width: 440, height: 900 });
+    await save.click();
+    assert.ok(await name.evaluate(input => {
+      const bounds = input.getBoundingClientRect();
+      return bounds.left >= 0 && bounds.right <= innerWidth && bounds.width > 0;
+    }), 'the queue name editor fits at compact width');
+    await name.fill('Three queue occurrences');
+    const before = await page.evaluate(() => JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue);
+    await name.press('Enter');
+    await page.getByText('Queue saved as a playlist.', { exact: true }).waitFor();
+    const state = await page.evaluate(() => ({
+      loads: window.__readerFixture.nativeMessages.filter(message => message.type === 'music-audio-load').length,
+      queue: JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue,
+      playlist: JSON.parse(localStorage.getItem('tsugi-independent-playlists-v1')).find(list => list.name === 'Three queue occurrences'),
+    }));
+    assert.equal(state.loads, 1, 'saving the queue never restarts audio');
+    assert.deepEqual(state.queue, before, 'saving does not reorder or consume next priority');
+    assert.deepEqual(state.playlist.tracks.map(track => [track.id, track.sourceId]), before.map(track => [track.id, track.queueSourceId]));
+    assert.equal(before.filter(track => track.title === title).length, 3, 'all duplicate occurrences are retained');
+    assert.ok(state.playlist.tracks.every(track => !('playNext' in track) && !('queueSourceId' in track)));
+    await queue.locator('summary').click();
+    await page.setViewportSize({ width: 900, height: 900 });
+    await sections.getByRole('button', { name: 'Library', exact: true }).click();
+    await music.locator('.tsugi-library-card').filter({ hasText: 'Three queue occurrences' }).waitFor();
+    await music.locator('.tsugi-library-card').filter({ hasText: 'Two providers' }).click();
+    await music.getByRole('button', { name: 'Play all', exact: true }).click();
+    await page.waitForFunction(() => window.__readerFixture.nativeMessages.filter(message =>
+      message.type === 'music-audio-load' && message.url.includes('youtube.com')).length === 2);
+    const player = music.getByRole('region', { name: 'Music player', exact: true });
+    await player.getByRole('button', { name: 'Next track', exact: true }).click();
+    await page.waitForFunction(() => window.__readerFixture.nativeMessages.some(message =>
+      message.type === 'music-audio-load' && message.url === 'https://api.soundcloud.com/tracks/123456789'));
+    assert.deepEqual(errors, []);
+    console.log('PASS: save queue as playlist preserves duplicate occurrences, priority, source and active playback, with keyboard focus restored.');
+  } finally { await page.close(); }
+}

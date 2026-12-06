@@ -41,6 +41,7 @@ import { verifyVaultBookImportsBrowser } from './vault-book-import-browser.mjs';
 import { verifyLandscapeDecorationBrowser } from './landscape-decoration-browser.mjs';
 import { verifyMusicBrainzBrowser } from './musicbrainz-browser.mjs';
 import { verifyReaderResumeBrowser } from './reader-resume-browser.mjs';
+import { verifyQueuePlaylistBrowser } from './music-queue-playlist-browser.mjs';
 import { verifyStoriesBrowser } from './stories-browser.mjs';
 import { pathToFileURL } from 'node:url';
 import { mkdir, readFile } from 'node:fs/promises';
@@ -510,6 +511,7 @@ try {
     ['verifyLandscapeDecorationBrowser', () => verifyLandscapeDecorationBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicBrainzBrowser', () => verifyMusicBrainzBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderResumeBrowser', () => verifyReaderResumeBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyQueuePlaylistBrowser', () => verifyQueuePlaylistBrowser({ browser, origin, installDesktopFixture })],
     ['verifyStoriesBrowser', () => verifyStoriesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyAppSeparatorsBrowser', () => verifyAppSeparatorsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMoviesLayoutBrowser', () => verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],

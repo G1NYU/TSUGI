@@ -26,7 +26,7 @@ import {
 import { providerFor, clearYouTubeMusicMetadata } from '@/lib/music/providers';
 import { mountAddonHls } from '@/lib/music/eclipse-hls';
 import { storage } from '@/lib/storage';
-import { LOCAL_QUEUE_SOURCE, MUSIC_QUEUE_KEY, musicQueueSnapshot } from '@/lib/music/queue-persistence';
+import { LOCAL_QUEUE_SOURCE, MUSIC_QUEUE_KEY, musicQueueSnapshot, playlistFromMusicQueue } from '@/lib/music/queue-persistence';
 import { isVideoRecording, stableMediaDuration } from '@/lib/music/lyrics';
 import { recordingAlbumCover, nativeYouTubeTarget, nextNativeYouTubeTarget, shouldPrefetchNativeTrack, nativeCrossfadeIndex, nativeCrossfadeSeconds, matchesNativeCrossfadeOffer, YOUTUBE_SEARCH_FILTERS, type NativeCrossfadeIntent, type NativeCrossfadeSeconds, type YouTubeSearchFilter } from '@/lib/music/youtube-music';
 import { requestYouTubeMusic, supportsYouTubeMusic } from '@/lib/hosts/shell/youtube-music';
@@ -1209,23 +1209,36 @@ export function MusicPage({
     toast.error(t`Find a playable match for this track before adding it to the queue.`);
   }
 
+  function resolveSavedQueue(tracks: SavedMusicTrack[]) {
+    const entries: QueueEntry<EclipseTrack>[] = [];
+    for (const track of tracks) {
+      if (track.sourceId && track.sourceId !== LOCAL_SOURCE) {
+        if (!connections.some(source => source.id === track.sourceId)) return { problem: 'source' } as const;
+        entries.push(...queueTracks(track.sourceId, [track]));
+      } else {
+        const local = localTracks.find(item => item.id === track.id)
+          || (isTransferredTrack(track) ? findLocalPlaylistMatch(track, localTracks) : null);
+        if (!local || (folder.busy && folderFiles.has(local.id))) return { problem: 'local' } as const;
+        entries.push(...queueTracks(LOCAL_SOURCE, [local]));
+      }
+    }
+    return { entries } as const;
+  }
+
   function queueSavedCollection(tracks:SavedMusicTrack[],mode:QueueMode){
     if(!tracks.length||!playbackAllowedRef.current)return;
     if(queue.length+tracks.length>1000){toast.error(t`The playback queue is full.`);return;}
-    const entries:QueueEntry<EclipseTrack>[]=[];
-    for(const track of tracks){
-      if(track.sourceId&&track.sourceId!==LOCAL_SOURCE){
-        if(!connections.some(source=>source.id===track.sourceId)){toast.error(t`Connect the original music source to queue this collection.`);return;}
-        entries.push(...queueTracks(track.sourceId,[track]));
-      }else{
-        const local=localTracks.find(item=>item.id===track.id)||(isTransferredTrack(track)?findLocalPlaylistMatch(track,localTracks):null);
-        if(!local){
-          if(tracks.every(isTransferredTrack)&&activeSource){void matchTransferredTracks(tracks,mode);return;}
-          toast.error(t`Find playable matches before queuing this collection.`);return;
-        }
-        entries.push(...queueTracks(LOCAL_SOURCE,[local]));
+    const resolved = resolveSavedQueue(tracks);
+    if (!resolved.entries) {
+      if (resolved.problem === 'local' && tracks.every(isTransferredTrack) && activeSource) {
+        void matchTransferredTracks(tracks, mode);
+        return;
       }
+      toast.error(resolved.problem === 'source' ? t`Connect the original music source to queue this collection.`
+        : t`Find playable matches before queuing this collection.`);
+      return;
     }
+    const { entries } = resolved;
     revokeCrossfade();
     setQueue(current=>enqueueTracks(current,queueIndex,entries,mode));
     toast.success(mode==='next'?t`Added to play next.`:t`Added to playback queue.`);
@@ -1860,13 +1873,24 @@ export function MusicPage({
               view={libraryView} onViewChange={setLibraryView} catalogueActions={savedCatalogueActions} catalogueOpener={catalogueOpener}
               sources={connections.map(source=>({id:source.id,name:source.manifest.name}))}
               onManageSources={()=>setSettingsOpen(true)} onDiscover={()=>setTab('discover')} onSearch={()=>setTab('search')}
-              onPlaySavedCollection={(entries)=>{
-                const source=connections.find(item=>item.id===entries[0]?.sourceId);
-                if(source&&entries.every(entry=>entry.sourceId===source.id)){playCollection(source,entries,0);return;}
-                const local=entries.flatMap(entry=>{const item=localTracks.find(track=>track.id===entry.id);return item?[item]:[];});
-                if(local.length===entries.length&&local.length){setQueue(queueTracks(LOCAL_SOURCE,local));void playLocalTrack(local[0],0,true);return;}
-                if(entries.length&&entries.every(isTransferredTrack)){void matchTransferredTracks(entries,'play');return;}
-                setLibraryError(t`Play all requires tracks from the same connected source or local files. Filter by source first.`);
+              onPlaySavedCollection={tracks => {
+                if (!tracks.length || !playbackAllowedRef.current) return;
+                const resolved = resolveSavedQueue(tracks);
+                if (!resolved.entries) {
+                  if (resolved.problem === 'local' && tracks.every(isTransferredTrack)) {
+                    void matchTransferredTracks(tracks, 'play');
+                    return;
+                  }
+                  setLibraryError(resolved.problem === 'source' ? t`Connect the original music sources to play this playlist.`
+                    : t`Some tracks in this playlist aren’t available. Reopen local audio or play a matched track first.`);
+                  return;
+                }
+                const { entries } = resolved;
+                const { queueSourceId, ...first } = entries[0];
+                const source = connections.find(item => item.id === queueSourceId);
+                setQueue(entries);
+                if (queueSourceId === LOCAL_SOURCE) void playLocalTrack(first, 0, true);
+                else if (source) void play(first, 0, source, true);
               }}
               activeTrackId={playing?.id} activeSourceId={playingSourceId} onPlayRecent={(entry) => {
                 const source = connections.find(item => item.id === entry.sourceId);
@@ -2106,6 +2130,19 @@ export function MusicPage({
         onMoveQueue: (at,direction) => { if (!resolving) { revokeCrossfade(); setQueue(items => moveUpcoming(items,queueIndex,at,direction)); } },
         onRemoveQueue: at => { if (!resolving) { revokeCrossfade(); setQueue(items => removeUpcoming(items,queueIndex,at)); } },
         onClearUpcoming: () => { if (!resolving) { revokeCrossfade(); setQueue(items => clearUpcoming(items,queueIndex)); setAutoMixSource(null); } },
+        onSaveQueue: name => {
+          const playlist = playlistFromMusicQueue(name, queueRef.current, new Set(connections.map(source => source.id)));
+          if (!playlist) {
+            toast.error(t`This queue contains tracks that cannot be saved. Reconnect their source or save temporary files to Vault first.`);
+            return false;
+          }
+          if (!persistLibrary([...playlists, playlist])) {
+            toast.error(t`Could not save this queue. Check available storage or library limits.`);
+            return false;
+          }
+          toast.success(t`Queue saved as a playlist.`);
+          return true;
+        },
         onQueue: playQueueAt,
       }} />
     </main>

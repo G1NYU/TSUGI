@@ -41,7 +41,7 @@ function validTrack(value: unknown): SavedMusicTrack | null {
   if (!clean(raw.title, 220)) return null;
   const safe = savedTrack(raw as EclipseTrack, raw.sourceId);
   // Provider identity is enough to replay a track whose artist metadata is absent.
-  if (!safe.artist && (!safe.sourceId || !clean(raw.id, 350))) return null;
+  if (!safe.artist && (!safe.sourceId || !clean(raw.id, 350)) && !/^vault-audio:[a-f0-9]{64}$/.test(safe.id)) return null;
   return safe;
 }
 

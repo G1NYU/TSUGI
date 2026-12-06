@@ -103,6 +103,7 @@ export type MusicPlayerProps = {
   onMoveQueue(index: number, direction: -1 | 1): void;
   onRemoveQueue(index: number): void;
   onClearUpcoming(): void;
+  onSaveQueue?(name: string): boolean;
 };
 
 const buttonClass = 'tsugi-control inline-flex size-10 items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2';

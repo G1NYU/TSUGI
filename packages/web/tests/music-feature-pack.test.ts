@@ -16,7 +16,7 @@ import { artworkCandidates, expandedArtwork, artworkAcceptable, artworkPixelTarg
 import { nativeYouTubeTarget, nextNativeYouTubeTarget, parseYouTubeMusicResults } from '../src/lib/music/youtube-music';
 import {queueTracks,enqueueTracks,nextQueueIndex,consumeQueuePriority,moveUpcoming,removeUpcoming,clearUpcoming} from '../src/lib/music/queue';
 import {fetchEclipseRecommendations,fetchMusicSuggestions,radioContinuation} from '../src/lib/music/suggestions';
-import { LOCAL_QUEUE_SOURCE, musicQueueSnapshot } from '../src/lib/music/queue-persistence';
+import { LOCAL_QUEUE_SOURCE, musicQueueSnapshot, playlistFromMusicQueue } from '../src/lib/music/queue-persistence';
 import { playerShortcut } from '../src/lib/music/player-shortcuts';
 import { floatingArtwork, floatingPalette, floatingCommandAllowed, finiteRange } from '../src/lib/music/floating-player';
 
@@ -264,6 +264,32 @@ describe('Source-owned listening queue',()=>{
   it('never prefetches another provider even when its ID looks like YouTube',()=>{
     expect(nextNativeYouTubeTarget(base,0,false,'off','youtube')).toBe(nativeYouTubeTarget(base[1].id));
     expect(nextNativeYouTubeTarget([base[0],other[1]],0,false,'off','youtube')).toBeNull();
+  });
+});
+
+describe('MN8 playlist from the active queue', () => {
+  const youtube = 'eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9';
+  const soundcloud = 'f9cf487e-67c9-4e29-a626-6db1cd1e1ec2';
+  const sources = new Set([youtube, soundcloud]);
+  const remote = { queueSourceId: youtube, id: 'abcdefghijk', title: 'Transient music', artist: 'Fixture artist',
+    artworkURL: 'https://private.test/image?token=hidden', streamUrl: 'https://private.test/stream?token=hidden', playNext: true };
+  it('keeps duplicates, queue order and original providers without retaining artwork or playback secrets', () => {
+    const queue = [remote, { ...remote, queueSourceId: soundcloud }, remote];
+    const playlist = playlistFromMusicQueue('Listening set', queue, sources)!;
+    expect(playlist.tracks.map(track => [track.id, track.sourceId])).toEqual(queue.map(row => [row.id, row.queueSourceId]));
+    expect(playlist.name).toBe('Listening set');
+    expect(JSON.stringify(playlist)).not.toMatch(/hidden|playNext|queueSourceId/);
+    expect(remote.playNext).toBe(true);
+  });
+
+  it('keeps metadata-only imports and permanent local audio without unsafe fallbacks', () => {
+    const pending = { queueSourceId: youtube, id: 'spotify:track:0123456789abcdefghijkL', title: 'Unmatched track', artist: 'Fixture artist', pendingMatch: true };
+    const local = { queueSourceId: LOCAL_QUEUE_SOURCE, id: 'vault-audio:' + '3'.repeat(64), title: 'Saved audio', artist: '' };
+    const playlist = playlistFromMusicQueue('Portable queue', [pending, local], sources);
+    expect(playlist?.tracks.map(track => [track.id, track.sourceId])).toEqual([[pending.id, undefined], [local.id, undefined]]);
+    expect(playlistFromMusicQueue('Listening set', [remote, { ...local, id: 'blob:file-session' }], sources)).toBeNull();
+    expect(playlistFromMusicQueue('Listening set', [remote], new Set())).toBeNull();
+    expect(playlistFromMusicQueue('Listening set', Array(1001).fill(remote), sources)).toBeNull();
   });
 });
 
