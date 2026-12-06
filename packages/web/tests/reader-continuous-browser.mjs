@@ -47,8 +47,13 @@ export async function verifyReaderContinuousBrowser({ browser, origin, installDe
     await page.waitForFunction(() => window.__readerFixture.progress.some(action => action.chapterId === 11 && action.index === 3));
     assert.equal(await page.evaluate(() => !!window.__readerFixture.finishPending), false, 'jumping past unobserved pages does not finish');
     assert.equal(await page.evaluate(() => window.__readerFixture.activeChapter.id), 11);
+    const settledAt = index => page.waitForFunction(index => {
+      const row = window.__readerFixture.progress.at(-1);
+      return row?.chapterId === 11 && row.index === index && !row.finished;
+    }, index);
     await page.keyboard.press('Home');
     await shown(0);
+    await settledAt(0);
     const scroll = reader.locator('.tsugi-chapter-viewport');
     for (const index of [1, 2, 3]) {
       await scroll.evaluate((root, at) => {
@@ -56,9 +61,18 @@ export async function verifyReaderContinuousBrowser({ browser, origin, installDe
         root.scrollTop += node.getBoundingClientRect().top - root.getBoundingClientRect().top;
       }, index);
       await shown(index);
+      // A decoded image and one intersecting frame are not enough to prove
+      // the Reader observed this page before the test scrolls away.
+      if (index !== 3) await settledAt(index);
     }
     await scroll.evaluate(root => { root.scrollTop = root.scrollHeight; });
-    await page.waitForFunction(() => !!window.__readerFixture.finishPending);
+    await page.waitForFunction(() => !!window.__readerFixture.finishPending).catch(async error => {
+      const observation = await scroll.evaluate(root => ({
+        top: root.scrollTop, total: root.scrollHeight, height: root.clientHeight,
+        progress: window.__readerFixture.progress.map(({ index, finished }) => [index, finished]),
+      }));
+      throw new Error('Reader did not complete after observed scrolling: ' + JSON.stringify(observation), { cause: error });
+    });
     assert.deepEqual(await page.evaluate(() => window.__readerFixture.finishPending),
       { kind: 'progress', chapterId: 11, session, index: 3, finished: true });
     assert.equal(await page.evaluate(() => window.__readerFixture.activeChapter.session), session, 'pending save cannot release or advance');
