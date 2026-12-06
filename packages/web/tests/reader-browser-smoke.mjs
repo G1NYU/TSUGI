@@ -1593,13 +1593,39 @@ try {
   }, firstReaderSession), 'chapter switching releases the previous native capability before opening the next');
   await page.evaluate(session => window.aiostreamsApp.send({ type: 'read-request', request: 'stale-close-probe', action: { kind: 'close-chapter', chapterId: 11, session } }), firstReaderSession);
   assert.equal(await page.evaluate(() => window.__readerFixture.activeChapter.session), secondReaderSession, 'a delayed old release retains the current chapter');
+  // A confirmed backward boundary must survive a failed native release,
+  // then open the exact adjacent chapter once the user retries.
+  await reader.getByRole('button',{name:'Previous page',exact:true}).focus();
+  await page.keyboard.press('Home');
+  await page.waitForFunction(()=>document.querySelector('.tsugi-chapter-page')?.getAttribute('data-reader-page')==='0');
+  await reader.getByRole('button',{name:'Previous page',exact:true}).click();
+  await boundary.waitFor();
+  assert.match(await boundary.innerText(),/Chapter 1/);
+  const beforeBoundary=await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='chapter').length);
+  await page.evaluate(()=>{window.__readerFixture.failCloseOnce=true;});
+  await boundary.getByRole('button',{name:'Open chapter',exact:true}).click();
+  await reader.getByRole('alert').filter({hasText:'Fixture close busy'}).waitFor();
+  assert.equal(await page.evaluate(()=>window.__readerFixture.activeChapter.session),secondReaderSession);
+  assert.equal(await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='chapter').length),beforeBoundary,'failed release does not open the adjacent chapter');
+  await boundary.getByRole('button',{name:'Open chapter',exact:true}).click();
+  await page.waitForFunction(()=>window.__readerFixture.activeChapter?.id===11 && document.querySelector('.tsugi-chapter-toolbar p')?.textContent?.includes('Chapter 1'));
+  const returnSession=await page.evaluate(()=>window.__readerFixture.activeChapter.session);
+  assert.notEqual(returnSession,firstReaderSession);
+  assert.notEqual(returnSession,secondReaderSession);
+  assert.equal(await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='chapter').length),beforeBoundary+1);
+  assert.equal(await page.evaluate(()=>window.__readerFixture.progress.some(a=>a.session===secondReaderSession&&a.finished)),false,'backward boundary is not completion');
+  await reader.getByRole('button',{name:'Next chapter',exact:true}).click();
+  await page.waitForFunction(()=>window.__readerFixture.activeChapter?.id===12 && document.querySelector('.tsugi-chapter-toolbar p')?.textContent?.includes('Chapter 2'));
+  const finalReaderSession=await page.evaluate(()=>window.__readerFixture.activeChapter.session);
+  assert.notEqual(finalReaderSession,secondReaderSession);
+  console.log('PASS: confirmed chapter boundary retries native release without completing or opening early.');
   // A real local WAV exercises the HTML audio element, not just a policy
   // function or synthetic native status. Keep it playing through the Read
   // transition, then verify the video environment stops competing audio.
   await page.evaluate(() => { window.__readerFixture.failCloseOnce = true; });
   await reader.getByRole('button', { name: 'Chapters', exact: true }).click();
   await reader.getByRole('alert').filter({ hasText: 'Fixture close busy' }).waitFor();
-  assert.equal(await page.evaluate(() => window.__readerFixture.activeChapter.session), secondReaderSession, 'failed release keeps the reader open for retry');
+  assert.equal(await page.evaluate(() => window.__readerFixture.activeChapter.session), finalReaderSession, 'failed release keeps the reader open for retry');
   await reader.getByRole('button', { name: 'Chapters', exact: true }).click();
   await reader.waitFor({ state: 'hidden' });
   assert.equal(await page.evaluate(() => window.__readerFixture.activeChapter), null);
@@ -1757,7 +1783,19 @@ try {
   assert.equal(await readingCat.locator('.music-notes').getAttribute('opacity'),'0');
   await dock.getByRole('button', { name: 'Play', exact: true }).click();
   await page.waitForFunction(()=>document.querySelector('[data-ui="reading-mascot"] svg')?.dataset.cat==='both');
-  const actualPageTurn=page.waitForFunction(()=>document.querySelector('[data-ui="reading-mascot"] svg')?.classList.contains('turn'));
+  // The earlier boundary test intentionally saves a final-spread position.
+  // Resume may therefore start at the edge; establish a real page-turn precondition
+  // rather than expecting the mascot to turn a page on a chapter-boundary request.
+  await reader.getByRole('button',{name:'Previous page',exact:true}).focus();
+  await page.keyboard.press('Home');
+  await page.waitForFunction(()=>{
+    const pages=[...document.querySelectorAll('.tsugi-chapter-page')];
+    return pages.length===2 && pages[0].getAttribute('data-reader-page')==='0' &&
+      pages.every(page=>{const img=page.querySelector('img');return img?.complete&&img.naturalWidth>0;});
+  });
+  await page.waitForFunction(()=>!document.querySelector('[data-ui="reading-mascot"] svg')?.classList.contains('turn'));
+  const actualPageTurn=page.waitForFunction(()=>document.querySelector('[data-ui="reading-mascot"] svg')?.classList.contains('turn') &&
+    document.querySelector('.tsugi-chapter-page')?.getAttribute('data-reader-page')==='2');
   await reader.getByRole('button', { name: 'Next page', exact: true }).click();
   await actualPageTurn;
   const chapterBefore = await reader.locator('.tsugi-chapter-toolbar p').first().textContent();
