@@ -81,7 +81,29 @@ jobs:
           # Release-only inputs through v0.1.10 are absent from the older portable
           # base. This evaluation never invokes the installer publication path.
           # Exempt only the exact existing blobs, not later installer changes.
+          # Exact reviewed documentation and isolated D6 release-only inputs.
           $historicalRelease = @{
+            '.github/scripts/discord_release.py' = '4e75d842db7ac3286f3b1217f15dc786f9cfb160'
+            '.github/scripts/test_discord_release.py' = 'adcd797fbc4a0af039b91c1087bedfb9b2adf553'
+            '.github/tsugi-discord-announcement.json' = 'd4e12a80c6053bcb486cc8809272f39264264075'
+            '.github/workflows/tsugi-discord-release.yml' = 'c06320fed625a575c1f52c5de4e841833884296e'
+            'docs/releases/v0.1.13.md' = '3b12359096bdf7d1c758fe6bec0b97442898dea6'
+            'AGENTS.md' = '5fa3a454999fd8e1ab4700d9b70467ed1f9302ba'
+            'CHANGELOG.md' = '63f86f1f1c5451c7924666d29dab3eeaaf4ee5ed'
+            'CLAUDE.md' = '60714fdb4d5281a172cd0d4f801eef47ce5f9d9e'
+            'README.md' = 'f159c2a264a14b18e64e25e36339e78e74d2003d'
+            'docs/design-integration.md' = '520c1d76e338b6cf8e46677fc0fa3f64deeb1bbe'
+            'docs/discord-rich-presence.md' = '89060ed12dd71839bbb5498ee2e59f56ca4e47d3'
+            'docs/discord-webhooks.md' = '63dd4cb6b507795c8a9bfa62edcb82476bf6ebe4'
+            'docs/portable-update-verification.md' = '8f61771f4cf19d01b8a8a2972682989211af83da'
+            'docs/support.md' = 'c5e63b35f0891bfde46a7cea995e790355614f00'
+            'docs/tsugi-music-workspace-visual-spec.md' = '1ab9f11e24ed3ac05fad232d952fbe60b0239c17'
+            'docs/tsugi-recovery-roadmap.md' = '07a54a545ff9eb41c2f8f058074f723466e7e60f'
+            'docs/tsugi-visual-audit.md' = '814d65ed6c35c42390a19fec023e6f63884dcb60'
+            'docs/tsugi-visual-standard.md' = '6230d63def261dcbf86a4ed5cf96b5c297a37263'
+            'docs/windows-development.md' = '4439b65ea6d6f70e65002da6275614b8b82d8e85'
+            'packages/desktop/CHANGELOG.md' = 'c1196559da511ced0821ddc4ffd5e8ea1abf1d3d'
+            'packages/desktop/README.md' = 'd20511040e02a9aaf6839488850fdb5968712192'
             '.github/tsugi-approved-polish-installer.json' = 'c6f66d5faa197f212e4eaa3a766b8175265f70a8'
             '.github/workflows/tsugi-publish-polish-installer.yml' = '37d5722cd4c251f86130cddf73c82503518252ee'
             'docs/releases/v0.1.6.md' = 'd294d6dbdbd9856037c63add7f48a00573d13291'
@@ -110,6 +132,7 @@ jobs:
           # and exercised by the native core regression suite below.
           $reviewedNative = @{
             'packages/desktop/core/src/backup_store.rs' = '5c999a4091a274ce9138115c3a8567aa9c931c2b'
+            'packages/desktop/core/src/stremio/registry/discord_webhook.rs' = 'bfa26b086df02568de31a6fdff049ef474287a5a'
           }
           foreach ($path in $reviewedNative.Keys) {
             $blob = (git rev-parse "HEAD:$path")
