@@ -26,6 +26,8 @@
     youtubeMusic: true,
     youtubeMusicPaging: true,
     youtubeMusicDiscography: true,
+    youtubeMusicArtistRadio: true,
+    youtubeMusicAlbumRadio: true,
     youtubeMusicLyrics: true,
     storyCatalogue: __PLATFORM__ === 'windows',
     soundcloudMusic: __PLATFORM__ === 'windows',

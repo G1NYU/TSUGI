@@ -39,7 +39,10 @@ import { verifyStremioAddonsBrowser } from './stremio-addons-browser.mjs';
 import { verifyVaultAudioImportsBrowser } from './vault-audio-import-browser.mjs';
 import { verifyVaultBookImportsBrowser } from './vault-book-import-browser.mjs';
 import { verifyLandscapeDecorationBrowser } from './landscape-decoration-browser.mjs';
-import { verifyMusicBrainzBrowser } from './musicbrainz-browser.mjs';
+import { verifyMusicBrainzBrowser, verifyMusicBrainzArtworkBrowser } from './musicbrainz-browser.mjs';
+import { verifyMusicArtistRadioBrowser } from './music-artist-radio-browser.mjs';
+import { verifyMusicAlbumDiscsBrowser } from './music-album-discs-browser.mjs';
+import { verifyMusicTrackInformationBrowser } from './music-track-information-browser.mjs';
 import { verifyReaderResumeBrowser } from './reader-resume-browser.mjs';
 import { verifyQueuePlaylistBrowser } from './music-queue-playlist-browser.mjs';
 import { verifyMusicLibraryHistoryBrowser } from './music-library-history-browser.mjs';
@@ -518,6 +521,10 @@ try {
   const independentVerifiers = [
     ['verifyLandscapeDecorationBrowser', () => verifyLandscapeDecorationBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicBrainzBrowser', () => verifyMusicBrainzBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyMusicBrainzArtworkBrowser', () => verifyMusicBrainzArtworkBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyMusicArtistRadioBrowser', () => verifyMusicArtistRadioBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyMusicAlbumDiscsBrowser', () => verifyMusicAlbumDiscsBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyMusicTrackInformationBrowser', () => verifyMusicTrackInformationBrowser({ browser, origin, installDesktopFixture })],
     ['verifyReaderResumeBrowser', () => verifyReaderResumeBrowser({ browser, origin, installDesktopFixture })],
     ['verifyQueuePlaylistBrowser', () => verifyQueuePlaylistBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicLibraryHistoryBrowser', () => verifyMusicLibraryHistoryBrowser({ browser, origin, installDesktopFixture })],

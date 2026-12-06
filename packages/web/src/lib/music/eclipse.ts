@@ -94,6 +94,9 @@ export type EclipseDetail = MusicCatalogueLinks & {
   relatedReleases?: EclipseCatalogItem[];
   otherVersions?: EclipseCatalogItem[];
   songsPreview?: boolean;
+  artistRadioAvailable?: boolean;
+  albumRadioAvailable?: boolean;
+  albumDiscs?: { number: number; start: number; count: number }[];
   songsCollection?: EclipseCatalogItem;
 };
 

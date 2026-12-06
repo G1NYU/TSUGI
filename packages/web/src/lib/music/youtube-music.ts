@@ -4,7 +4,7 @@ import type { MusicProvider, MusicPageSession, MusicReleasePageSession } from '.
 import type { YouTubeMetadataCache } from './youtube-metadata-cache';
 
 type ObjectValue = Record<string, unknown>;
-type Operation = 'search' | 'search-by' | 'browse' | 'audio' | 'home' | 'session' | 'radio' | 'cache' | 'page-open' | 'page-next' | 'page-stop' | 'lyrics';
+type Operation = 'search' | 'search-by' | 'browse' | 'audio' | 'home' | 'session' | 'radio' | 'artist-rd' | 'album-rd' | 'cache' | 'page-open' | 'page-next' | 'page-stop' | 'lyrics';
 export const YOUTUBE_SEARCH_FILTERS = ['all','songs','videos','albums','artists','playlists'] as const;
 export type YouTubeSearchFilter = typeof YOUTUBE_SEARCH_FILTERS[number];
 export type YouTubeMusicRequest = (operation: Operation, value: string, signal?: AbortSignal) => Promise<unknown>;
@@ -341,7 +341,7 @@ function parseRadioRows(rows: unknown, limit: number): EclipseTrack[] {
 }
 
 type CollectionMetadata = Pick<EclipseDetail,'title'|'artist'|'artistLinks'|'artworkURL'|'description'|'year'|'releaseKind'|'audience'|
-  'releaseSections'|'relatedArtists'|'featuredPlaylists'|'relatedReleases'|'otherVersions'|'songsPreview'|'songsCollection'>;
+  'releaseSections'|'relatedArtists'|'featuredPlaylists'|'relatedReleases'|'otherVersions'|'songsPreview'|'songsCollection'|'artistRadioAvailable'|'albumRadioAvailable'|'albumDiscs'>;
 type CollectionResult = EclipseSearchResults & { metadata?:Partial<CollectionMetadata>; ownedAlbumTracks?:boolean };
 const emptyCollection = ():CollectionResult => ({tracks:[],albums:[],artists:[],playlists:[]});
 
@@ -404,6 +404,26 @@ function releaseSectionItems(rows:unknown,section:MusicDiscographySection):Eclip
     return inferred?{...item,releaseKind:inferred}:item;
   });
 }
+function watchPlaylistId(endpoint: unknown, pattern: RegExp): string | undefined {
+  const pointer = obj(endpoint);
+  const ids = [str(obj(pointer.watchEndpoint).playlistId), str(obj(pointer.watchPlaylistEndpoint).playlistId)].filter(Boolean);
+  return ids.length && pattern.test(ids[0]) && ids.every(id => id === ids[0]) ? ids[0] : undefined;
+}
+
+function hasAlbumRadio(header: ObjectValue): boolean {
+  const buttons = arr(header.buttons);
+  if (buttons.length > 16) return false;
+  const plays = buttons.flatMap(value => obj(value).musicPlayButtonRenderer ? [obj(obj(value).musicPlayButtonRenderer)] : []);
+  const menus = buttons.flatMap(value => obj(value).menuRenderer ? [obj(obj(value).menuRenderer)] : []);
+  if (plays.length !== 1 || menus.length !== 1) return false;
+  const items = arr(menus[0].items);
+  if (items.length > 32) return false;
+  const mix = items.map(value => obj(obj(value).menuNavigationItemRenderer)).filter(row => obj(row.icon).iconType === 'MIX');
+  const album = watchPlaylistId(plays[0].playNavigationEndpoint, /^OLAK5uy_[\w-]{1,172}$/);
+  if (!album || mix.length !== 1) return false;
+  return watchPlaylistId(mix[0].navigationEndpoint, /^RDAMPLOLAK5uy_[\w-]{1,166}$/) === 'RDAMPL' + album;
+}
+
 function artistCollection(root:unknown,primary:ObjectValue[]):CollectionResult {
   const result=emptyCollection();
   const header=obj(obj(obj(root).header).musicImmersiveHeaderRenderer);
@@ -411,6 +431,9 @@ function artistCollection(root:unknown,primary:ObjectValue[]):CollectionResult {
   const title=boundedText(header.title,512), audience=boundedText(header.monthlyListenerCount,120);
   if(title)metadata.title=title;
   if(audience)metadata.audience=audience;
+  const radio = obj(obj(header.startRadioButton).buttonRenderer).navigationEndpoint;
+  if (watchPlaylistId(radio, /^RDEM[\w-]{1,176}$/)) metadata.artistRadioAvailable = true;
+
   const artworkURL=thumbnail(header);
   if(artworkURL)metadata.artworkURL=artworkURL;
   const descriptionShelf=primary.map(section=>obj(section.musicDescriptionShelfRenderer))
@@ -460,6 +483,7 @@ function albumCollection(root:unknown,primary:ObjectValue[],secondary:ObjectValu
     .filter(candidate=>Object.keys(obj(candidate)).length>0);
   const header=candidates.length===1?obj(candidates[0]):{};
   const metadata:Partial<CollectionMetadata>={...releaseFacts(runs(header.subtitle))};
+  if (hasAlbumRadio(header)) metadata.albumRadioAvailable = true;
   const title=boundedText(header.title,512);
   if(title)metadata.title=title;
   const credits=catalogueLinks([...runs(header.straplineTextOne),...runs(header.subtitle)]);
@@ -476,8 +500,25 @@ function albumCollection(root:unknown,primary:ObjectValue[],secondary:ObjectValu
     const shelf=section.musicShelfRenderer??section.musicPlaylistShelfRenderer;
     return Object.keys(obj(shelf)).length?[obj(shelf)]:[];
   });
-  // An ambiguous main shelf is not a trustworthy track sequence.
-  if(owned.length===1)result.tracks=parseCollectionRows(owned[0].contents,false);
+  // A single owned shelf is the normal provider shape. More than one is
+  // only trustworthy when every shelf explicitly identifies its disc.
+  let ownedAlbumTracks = owned.length === 1;
+  if (ownedAlbumTracks) result.tracks = parseCollectionRows(owned[0].contents, false);
+  else if (owned.length > 1 && owned.length <= 20) {
+    const discs = owned.map(shelf => ({
+      number: Number(/^Disc ([1-9]\d?)$/i.exec(text(shelf.title).trim())?.[1]),
+      tracks: parseCollectionRows(shelf.contents, false),
+    })).sort((a, b) => a.number - b.number);
+    if (discs.every((disc, at) => disc.number === at + 1 && disc.tracks.length > 0) &&
+        discs.reduce((count, disc) => count + disc.tracks.length, 0) <= 500) {
+      ownedAlbumTracks = true;
+      metadata.albumDiscs = discs.map(disc => {
+        const start = result.tracks.length;
+        result.tracks.push(...disc.tracks);
+        return { number: disc.number, start, count: disc.tracks.length };
+      });
+    }
+  }
   const related:EclipseCatalogItem[]=[],versions:EclipseCatalogItem[]=[];
   for(const section of [...primary,...secondary]){
     const {title,shelf}=readCarousel(section);
@@ -486,7 +527,7 @@ function albumCollection(root:unknown,primary:ObjectValue[],secondary:ObjectValu
   }
   if(related.length)metadata.relatedReleases=distinctItems(related);
   if(versions.length)metadata.otherVersions=distinctItems(versions);
-  return {...result,metadata,ownedAlbumTracks:owned.length===1};
+  return {...result,metadata,ownedAlbumTracks};
 }
 
 function parseYouTubeMusicCollection(root: unknown, id: string): CollectionResult {

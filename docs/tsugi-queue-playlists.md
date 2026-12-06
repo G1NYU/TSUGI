@@ -17,6 +17,12 @@ play across its connected providers and local copies while preserving each
 occurrence's source. Imported-only matching remains lazy; a mixed collection with
 an unavailable entry stops before replacing the current queue.
 
+A saved playlist row can move earlier or later in **Original order** when the
+playlist is not filtered. That edits the original stored occurrence only and
+does not reorder the playing queue. Provider-owned saved albums and artists
+retain their source order. The Chromium fixture reorders the mixed-provider
+playlist and checks that its live queue does not change.
+
 Focused checks: separate saved copy, duplicate occurrences, exact source
 ownership, no transport restart, next-priority retention, keyboard cancellation,
 and sequential YouTube Music to SoundCloud playback using synthetic provider

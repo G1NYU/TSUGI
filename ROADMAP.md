@@ -2,6 +2,15 @@
 
 This is the next development scope on `research/app-wide-polish`. Preserve the existing TSUGI visual identity, approved Music layouts and playback architecture; the goal is interconnected, complete navigation rather than a new visual theme. The MN1/MN2 and RN1/RN2 first implementation slices are on the development branch; integration and physical acceptance remain open. Existing roadmaps and release gates remain binding; earlier checkpoint descriptions below are historical.
 
+## Music album order, group artwork, discovery and track details — 2026-12-06
+
+- [a6f8925 native Windows](https://github.com/G1NYU/TSUGI/actions/runs/47692681861) and [full browser](https://github.com/G1NYU/TSUGI/actions/runs/47692681807) passed. [87794d1](https://github.com/G1NYU/TSUGI/commit/87794d102f60ce92aed746f7cd55c2818c2a5fe5) adds verified collaborators, restored Music visits and Reader continuous-reading coverage; see its [integrated browser job](https://github.com/G1NYU/TSUGI/actions/runs/47694245633).
+- MN4: Explicit provider-labelled discs are sorted by disc number, retaining the original order of each disc and legitimate repeat occurrences. Selecting a track on a filtered disc queues the whole album from that exact position; fixture playback crosses a disc boundary and highlights the correct occurrence. Ambiguous multi-shelf responses do not turn recommendations into album tracks.
+- MN6: An attributed Cover Art Archive group preview can be requested only when the provider cover is absent or exhausted. A working or retained provider decode is untouched. Chromium covered exact source, canonical redirect and final 404; the preview never replaces the edition portrait and makes no live requests during tests. Live Windows service verification and edition-specific enrichment remain open.
+- MN9: Artist and album radio require explicit play and a verified YouTube Music page or edition-owned mix. The native client validates the original catalogue ID and re-reads only the relevant provider header; the renderer never submits an arbitrary seed playlist or URL. Checked the primary [artist](https://github.com/sigma67/ytmusicapi/blob/28e00ddc0fffb69d65656d18af35845d656b3096/tests/data/2026_05_get_artist1.json) and [album](https://github.com/sigma67/ytmusicapi/blob/28e00ddc0fffb69d65656d18af35845d656b3096/tests/data/2026_05_get_album.json) fixtures. Focused Chromium verifies ownership, no auto-start, and cancellation; followed artist releases are queried only on request in bounded groups and sorted by provider release year, not an invented exact date.
+- MN10: Track details shows known source, duration and actual catalogue credit links. It omits unreported roles and uses audio-format badges only for the matching active recording. Compact Chromium verifies keyboard close and navigation without restarting audio. No listening data is sent to any analytics or scrobbling service.
+- Scope remains 17 total: 3 previously implemented and awaiting acceptance, 12 in progress, and 2 final acceptance milestones planned. Fourteen still need work or final gates. No packaged test candidate or publication.
+
 ## Music navigation, local following and Reader continuous reading — 2026-12-06
 
 - Music: source-owned Library state and the actual submitted search results restore through Back/Forward without repeat requests, lost focus or an audio restart. Nested artist/album visits retain loaded discography pages and their filters across outer navigation in Chromium. A previously loaded playlist restores its rows and fetches further pages only on request, checking source order before appending.
@@ -97,11 +106,11 @@ Reference patterns: Spotify's linked artists/albums and radio; Apple Music's lib
 | MN3 | Essential | Artist profiles, popular songs, full paginated discographies and appearances | In progress — scoped discography and co-credits; broader appearances and acceptance pending |
 | MN4 | Essential | Complete album pages, editions, related releases and cross-navigation | In progress — structured album detail and editions |
 | MN5 | Essential | Universal navigation and track actions across Music surfaces and players | In progress — player and table bylines, source-owned routes; Windows acceptance pending |
-| MN6 | High | Metadata fallback via MusicBrainz and artwork enrichment | In progress — opt-in native album lookup; full validation and artwork pending |
+| MN6 | High | Metadata fallback via MusicBrainz and artwork enrichment | In progress — native album lookup and attributed group cover; live and edition coverage pending |
 | MN7 | High | Followed artists, saved albums and library organization | In progress — local Following for verified YouTube Music artists |
 | MN8 | High | Playlist and queue management | In progress — queue snapshots and occurrence-aware removal |
-| MN9 | High | Artist/album/track radio, similar artists and new releases | Planned |
-| MN10 | Expansion | Credits, advanced discovery, optional listening statistics/scrobbling | Planned |
+| MN9 | High | Artist/album/track radio, similar artists and new releases | In progress — explicit native radio and followed-release browsing |
+| MN10 | Expansion | Credits, advanced discovery, optional listening statistics/scrobbling | In progress — verified track information and credits |
 | MN11 | Required | Music UX/accessibility audit, full regression suite and Windows packaging | Planned |
 
 #### Observable acceptance

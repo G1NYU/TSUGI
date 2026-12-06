@@ -241,6 +241,8 @@ interface ShellBridge {
   youtubeMusic?: boolean;
   youtubeMusicPaging?: boolean;
   youtubeMusicDiscography?: boolean;
+  youtubeMusicArtistRadio?: boolean;
+  youtubeMusicAlbumRadio?: boolean;
   youtubeMusicLyrics?: boolean;
   storyCatalogue?: boolean;
   soundcloudMusic?: boolean;

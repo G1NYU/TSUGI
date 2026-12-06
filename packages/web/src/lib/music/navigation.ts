@@ -44,7 +44,7 @@ export function isSamePlaylistPrefix(prefix: readonly EclipseTrack[], full: read
 
 export type MusicCollectionVisit = {
   item: EclipseCatalogItem; scroll: number; filter: string; showAll: boolean; releaseFilter: MusicReleaseFilter;
-  releasePages?: MusicReleasePages; playlist?: MusicPlaylistVisit; focusKey?: string;
+  releasePages?: MusicReleasePages; playlist?: MusicPlaylistVisit; disc?: number; focusKey?: string;
 };
 export type MusicCollectionHistory = { visits: MusicCollectionVisit[]; cursor: number };
 export type MusicCollectionSnapshot = MusicCollectionHistory & {

@@ -9,6 +9,8 @@ on:
       - 'packages/desktop/app/src/shell/tao_shell.rs'
       - 'packages/desktop/app/src/shell/tao_shell/floating_music.rs'
       - 'packages/desktop/core/src/bridge.rs'
+      - 'packages/desktop/core/src/youtube_catalogue_radio.rs'
+      - 'packages/desktop/core/src/player.rs'
       - 'packages/desktop/core/src/youtube_pages.rs'
       - 'packages/desktop/core/src/musicbrainz.rs'
       - 'packages/desktop/app/src/main.rs'
@@ -50,3 +52,10 @@ jobs:
       - name: Verify the bounded MusicBrainz metadata client
         working-directory: packages/desktop
         run: cargo test --locked -p aiostreams-desktop-core --lib musicbrainz::tests
+
+      - name: Verify provider-owned artist and album radio parsing
+        working-directory: packages/desktop
+        run: |
+          cargo test --locked -p aiostreams-desktop-core --lib music_artist_radio_accepts_only_the_provider_owned_artist_button
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked -p aiostreams-desktop-core --lib music_album_radio_requires_the_exact_owned_version_and_single_mix_item

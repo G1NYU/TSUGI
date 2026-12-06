@@ -573,6 +573,8 @@ impl Player {
                 } else if cfg!(windows) && operation == "audio" {
                     crate::music_resolver::target(&value)
                         .map(|url| serde_json::json!({ "url": url }))
+                } else if matches!(operation.as_str(), "artist-rd" | "album-rd") {
+                    crate::youtube_catalogue_radio::request(&operation, &value)
                 } else {
                     crate::youtube::music_request(&operation, &value)
                 };

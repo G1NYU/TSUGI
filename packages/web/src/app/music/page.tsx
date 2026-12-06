@@ -35,6 +35,8 @@ import { publicSoundCloudId } from '@/lib/music/soundcloud';
 import { appBridge, type ShellMessage } from '@/lib/hosts/shell/bridge';
 import { decoderAudioBadges, providerAudioBadges, type AudioBadge } from '@/lib/music/audio-format';
 import { MusicPlayer, type RepeatMode } from './player';
+import { TrackInformation, type TrackInformationState } from './track-information';
+import type { CardContextAction } from '@/components/media/card-context-menu';
 import { ListeningDesk } from './listening-desk';
 import { InkWorkspace } from './ink-workspace';
 import { INK_RADIO_SOURCE, inkStation, inkStationTrack, type InkStation } from '@/lib/music/ink';
@@ -253,6 +255,8 @@ export function MusicPage({
     return ()=>window.removeEventListener('tsugi-music-library-restored',refresh);
   },[]);
   const [libraryError, setLibraryError] = React.useState('');
+  const [trackInformation, setTrackInformation] = React.useState<TrackInformationState | null>(null);
+  React.useEffect(() => { if (!visible) setTrackInformation(null); }, [visible]);
   const [importMatchProgress,setImportMatchProgress]=React.useState<{done:number;total:number}|null>(null);
   const [saveNotice, setSaveNotice] = React.useState('');
   const [sessionTracks, setSessionTracks] = React.useState<EclipseTrack[]>([]);
@@ -1411,6 +1415,7 @@ export function MusicPage({
   }
   const collectionSaving = {
     isTrackSaved, isCollectionSaved,
+    trackInformation: (track: EclipseTrack, sourceId: string) => trackInformationAction(track, sourceId),
     isArtistFollowed: (sourceId: string, artistId: string) => followedArtists.some(artist => artist.sourceId === sourceId && artist.artistId === artistId),
     onArtistFollow: (sourceId: string, artistId: string, title: string, next: boolean) => changeArtistFollowing({ sourceId, artistId, title }, next),
     onToggleTrack: (source: MusicConnection, track: EclipseTrack) => toggleTrackInLibrary(source.id, track),
@@ -1772,7 +1777,10 @@ export function MusicPage({
     ? <button type="button" className="tsugi-read-action" disabled={tracks.every(track=>isTrackSaved(activeSource,track))}
         onClick={()=>saveTracksInLibrary(activeSource.id,tracks)}><FiPlus aria-hidden/><Trans>Save all tracks</Trans></button>
     : null;
-  const searchNavigation = (track: EclipseTrack) => activeSource?.kind === 'youtube-music' ? catalogueNavigationActions(track, item => openCollection(item)) : [];
+  const searchNavigation = (track: EclipseTrack) => [
+    ...(activeSource?.kind === 'youtube-music' ? catalogueNavigationActions(track, item => openCollection(item)) : []),
+    trackInformationAction(track, activeSource?.id),
+  ];
   const renderSearchTrack = (track: EclipseTrack, at: number) => (
                 <li key={track.id} className="tsugi-search-track-line" data-active={playing?.id === track.id && playingSourceId === activeSource?.id ? 'true' : 'false'}>
                   <QueueTrackContext title={track.title} navigation={searchNavigation(track)} share={musicShare(track,activeSource?.id)} onQueue={activeSource ? mode=>queueMusic(activeSource.id,[track],mode) : undefined}>
@@ -1826,11 +1834,22 @@ export function MusicPage({
   const catalogueOpener = (sourceId?:string) => sourceId===YOUTUBE_MUSIC_ID && supportsYouTubeMusic() && connections.some(source=>source.id===sourceId)
     ? (item:EclipseCatalogItem) => {setExpanded(false);openCollection(item,false,sourceId);}
     : undefined;
+  function trackInformationAction(track: EclipseTrack, sourceId?: string): CardContextAction {
+    const connected = connections.find(item => item.id === sourceId);
+    return { id: 'details', label: t`Track details`, run: () => setTrackInformation({
+      track,
+      sourceName: sourceId === LOCAL_SOURCE ? t`Local audio`
+        : connected?.manifest.name ?? (sourceId ? t`Disconnected source` : t`Unknown source`),
+      catalogue: catalogueOpener(sourceId),
+      badges: sourceId === playingSourceId && track.id === playing?.id ? audioBadges : [],
+    }) };
+  }
   const catalogueActionsFor = (track:EclipseTrack,sourceId?:string) => {
     const open=catalogueOpener(sourceId);
-    return open?catalogueNavigationActions(track,open):[];
+    return [...(open ? catalogueNavigationActions(track,open) : []), trackInformationAction(track, sourceId)];
   };
-  const savedCatalogueActions = (track:SavedMusicTrack) => catalogueActionsFor(track,track.sourceId);
+  const savedCatalogueActions = (track: SavedMusicTrack) => catalogueActionsFor(track,
+    track.sourceId ?? (localTracks.some(local => local.id === track.id) ? LOCAL_SOURCE : undefined));
   React.useEffect(()=>{
     if(collectionSourceId&&!connections.some(source=>source.id===collectionSourceId))resetMusicNavigation();
   },[collectionSourceId,connections,resetMusicNavigation]);
@@ -1952,6 +1971,12 @@ export function MusicPage({
               sources={connections.map(source=>({id:source.id,name:source.manifest.name}))}
               followedArtists={followedArtists}
               onUnfollowArtist={artist => changeArtistFollowing(artist, false)}
+              onFollowedReleases={async (artist, signal) => {
+                const owner = connections.find(source => source.id === artist.sourceId && source.kind === 'youtube-music');
+                if (!owner || !supportsYouTubeMusic()) return [];
+                const detail = await providerFor(owner).detail({ id: artist.artistId, type: 'artist', title: artist.title }, signal);
+                return detail.albums;
+              }}
               onManageSources={()=>setSettingsOpen(true)} onDiscover={()=>setTab('discover')} onSearch={()=>setTab('search')}
               onPlaySavedCollection={tracks => {
                 if (!tracks.length || !playbackAllowedRef.current) return;
@@ -2163,7 +2188,7 @@ export function MusicPage({
 
       {collectionSource && selectedCollection && (
         <MusicCollection key={JSON.stringify([collectionSource.id, selectedCollection.type, selectedCollection.id, collectionMetadata])}
-          source={collectionSource} selected={selectedCollection} playing={playing} playingSourceId={playingSourceId}
+          source={collectionSource} selected={selectedCollection} playing={playing} playingSourceId={playingSourceId} playbackQueue={queue} playbackIndex={queueIndex}
           historyCapture={collectionHistoryCapture} historyState={collectionHistoryState}
           metadata={collectionMetadata} onFindMetadataTrack={track => { void findChartTrack(track); }}
           captureMetadataAction={() => {
@@ -2172,6 +2197,7 @@ export function MusicPage({
           }}
           visible={visible && !expanded && !settingsOpen} backRef={collectionBack} forwardRef={collectionForward} rootCanForward={rootCanForward} onRootForward={()=>navigateHistory(1)} onClose={closeCollection} onPlay={playCollection} saving={collectionSaving} />
       )}
+      {trackInformation && <TrackInformation state={trackInformation} onClose={() => setTrackInformation(null)} />}
       <MusicPlayer onBack={selectedCollection || rootCanBack ? musicBack : tab !== 'discover' ? () => setTab('discover') : undefined} dockAvailable={!settingsOpen} artworkAccent={artworkAppearance.accent} artworkAccentEnabled={artworkAppearance.enabled} onArtworkAccentEnabled={artworkAppearance.changeEnabled} visualizerPrefs={artworkAppearance.visualizerPrefs} visualizerColors={artworkAppearance.visualizerColors} onVisualizerPrefs={artworkAppearance.changeVisualizerPrefs} p={{
         visible: visible && playbackAllowed,
         playbackAllowed, playbackEpoch: playbackRequest.current,

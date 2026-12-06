@@ -18,6 +18,13 @@ scans, credentials, provider IDs or playback URLs in these requests.
 
 Keep working provider artwork. MusicBrainz distinguishes the album as a release group from a specific physical or digital release. The Cover Art Archive may pick any appropriate release's front artwork to represent a group. Use that result only as a labelled generic fallback on a group view. On a specific release view, use Cover Art Archive only after separately verifying that edition's release ID and its link to the matched group; otherwise retain the placeholder. Do not guess from search order, release year alone, or a recording ID.
 
-Fixture: [Random Access Memories release group](https://musicbrainz.org/release-group/aa997ea0-2936-40bd-884d-3af8a0e064dc) and [10th Anniversary release](https://musicbrainz.org/release/e65fcfb0-02dc-407c-ab28-8168dafcb999). Verify that existing provider art is untouched, group art does not fill the anniversary edition, an exact edition uses its own ID, and unknown or cross-group release IDs do not trigger art requests. The artwork selection helper only constructs typed choices today. It does not fetch or display artwork.
+Fixture: [Random Access Memories release group](https://musicbrainz.org/release-group/aa997ea0-2936-40bd-884d-3af8a0e064dc) and [10th Anniversary release](https://musicbrainz.org/release/e65fcfb0-02dc-407c-ab28-8168dafcb999). Verify that existing provider art is untouched, group art does not fill the anniversary edition, an exact edition uses its own ID, and unknown or cross-group release IDs do not trigger art requests. The collection’s MusicBrainz result now offers an explicit group-art preview
+only when the provider cover is absent or every candidate has failed to decode.
+The preview has Cover Art Archive attribution and identifies the image as a
+group cover. It lives inside Collection details & sources and never replaces
+the specific album's portrait. Working provider images and retained degraded
+decodes are kept. Real Chromium fixtures cover a successful provider image,
+an absent image, a nonempty broken image, a redirect and a final 404.
+Exact-edition fallback still requires a separately verified edition mapping.
 
 Primary references: [MusicBrainz Web Service](https://musicbrainz.org/doc/MusicBrainz_API), [rate limiting](https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting), [release groups](https://musicbrainz.org/doc/Release_Group), [Cover Art Archive API](https://musicbrainz.org/doc/Cover_Art_Archive/API), and [MusicBrainz data licenses](https://musicbrainz.org/doc/About/Data_License).

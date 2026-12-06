@@ -78,6 +78,14 @@ export async function verifyQueuePlaylistBrowser({ browser, origin, installDeskt
     await player.getByRole('button', { name: 'Next track', exact: true }).click();
     await page.waitForFunction(() => window.__readerFixture.nativeMessages.some(message =>
       message.type === 'music-audio-load' && message.url === 'https://api.soundcloud.com/tracks/123456789'));
+    await library.getByRole('combobox', { name: 'Sort tracks', exact: true }).selectOption('original');
+    const beforeMove = await page.evaluate(() => JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue);
+    await library.getByRole('button', { name: title, exact: true }).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Move later in playlist', exact: true }).click();
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('tsugi-independent-playlists-v1'))
+      .find(list => list.name === 'Two providers').tracks[0].title === 'SoundCloud next track');
+    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue), beforeMove,
+      'editing a saved playlist does not reorder the playing queue');
     assert.deepEqual(errors, []);
     console.log('PASS: save queue as playlist preserves duplicate occurrences, priority, source and active playback, with keyboard focus restored.');
   } finally { await page.close(); }

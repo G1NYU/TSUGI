@@ -39,3 +39,28 @@ describe('Music artist follows', () => {
     expect(readFollowedArtists()).toEqual([]);
   });
 });
+
+describe('Releases from followed artists', () => {
+  it('only uses verified dated albums, bounds the request group and does not invent an exact release date', async () => {
+    const { loadFollowedReleases } = await import('../src/lib/music/followed-releases');
+    const followed = Array.from({ length: 10 }, (_, at) => ({ ...artist, artistId: 'UCfixture' + at }));
+    const albums = vi.fn(async () => [
+      { id: 'MPREolder', type: 'album' as const, title: 'Older release', year: '2021' },
+      { id: 'MPREnewer', type: 'album' as const, title: 'Newer release', year: '2026' },
+      { id: 'MPREundated', type: 'album' as const, title: 'Undated' },
+      { id: 'https://private.test', type: 'album' as const, title: 'Not a verified album', year: '2025' },
+    ]);
+    const result = await loadFollowedReleases(followed, 0, albums, new AbortController().signal);
+    expect(albums).toHaveBeenCalledTimes(8);
+    expect(result.items.map(row => row.album.id)).toEqual(['MPREnewer', 'MPREolder']);
+    expect(result.next).toBe(8);
+  });
+
+  it('stops future catalogue requests when the view cancels', async () => {
+    const { loadFollowedReleases } = await import('../src/lib/music/followed-releases');
+    const controller = new AbortController();
+    const cancelled = vi.fn(async () => { controller.abort(); return []; });
+    await expect(loadFollowedReleases([artist, artist], 0, cancelled, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+    expect(cancelled).toHaveBeenCalledTimes(1);
+  });
+});

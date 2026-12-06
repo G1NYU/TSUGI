@@ -11,11 +11,15 @@ type MusicArtworkProps = {
   source: string; className: string; target?: number; loading?: 'eager' | 'lazy'; responsive?: boolean; readable?: boolean; projection?: boolean;
 };
 type ArtworkElement = HTMLImageElement | HTMLSpanElement;
-type ArtworkCallbacks = { elementRef?: React.RefCallback<ArtworkElement>; onReady?: (image: HTMLImageElement) => void };
+type ArtworkCallbacks = {
+  elementRef?: React.RefCallback<ArtworkElement>;
+  onReady?: (image: HTMLImageElement) => void;
+  onUnavailable?: () => void;
+};
 
-export function MusicArtwork({ source, className, target = 1024, loading = 'eager', responsive = false, readable = false, projection = false, elementRef, onReady }: MusicArtworkProps & ArtworkCallbacks) {
-  if (responsive) return <ResponsiveArtwork key={source + ':' + readable} source={source} className={className} target={target} loading={loading} readable={readable} elementRef={elementRef} onReady={onReady} />;
-  return <ArtworkImage key={source + ':' + target + ':' + readable + ':' + projection} source={source} className={className} target={target} loading={loading} readable={readable} projection={projection} elementRef={elementRef} onReady={onReady} />;
+export function MusicArtwork({ source, className, target = 1024, loading = 'eager', responsive = false, readable = false, projection = false, elementRef, onReady, onUnavailable }: MusicArtworkProps & ArtworkCallbacks) {
+  if (responsive) return <ResponsiveArtwork key={source + ':' + readable} source={source} className={className} target={target} loading={loading} readable={readable} elementRef={elementRef} onReady={onReady} onUnavailable={onUnavailable} />;
+  return <ArtworkImage key={source + ':' + target + ':' + readable + ':' + projection} source={source} className={className} target={target} loading={loading} readable={readable} projection={projection} elementRef={elementRef} onReady={onReady} onUnavailable={onUnavailable} />;
 }
 
 /** Only for positioned current-track anchors, never the browsing catalogue.
@@ -45,7 +49,7 @@ export function PlayingArtwork(props: MusicArtworkProps) {
   </>;
 }
 
-function ResponsiveArtwork({ source, className, target, loading, readable, elementRef, onReady }: {
+function ResponsiveArtwork({ source, className, target, loading, readable, elementRef, onReady, onUnavailable }: {
   source: string; className: string; target: number; loading: 'eager' | 'lazy'; readable: boolean;
 } & ArtworkCallbacks) {
   const [element, setElement] = React.useState<ArtworkElement | null>(null);
@@ -69,10 +73,10 @@ function ResponsiveArtwork({ source, className, target, loading, readable, eleme
     return () => { observer.disconnect(); window.removeEventListener('resize', measure); };
   }, [element, measure]);
   return <ArtworkImage key={pixels} source={source} className={className} target={pixels} loading={loading}
-    elementRef={attach} onDecoded={measure} readable={readable} onReady={onReady} />;
+    elementRef={attach} onDecoded={measure} readable={readable} onReady={onReady} onUnavailable={onUnavailable} />;
 }
 
-function ArtworkImage({ source, className, target, loading, elementRef, onDecoded, readable, projection = false, onReady }: {
+function ArtworkImage({ source, className, target, loading, elementRef, onDecoded, readable, projection = false, onReady, onUnavailable }: {
   source: string; className: string; target: number; loading: 'eager' | 'lazy'; readable: boolean;
   onDecoded?: () => void; projection?: boolean;
 } & ArtworkCallbacks) {
@@ -90,6 +94,16 @@ function ArtworkImage({ source, className, target, loading, elementRef, onDecode
   const [best, setBest] = React.useState<{ url: string; size: number } | null>(null);
   const exhausted = attempt >= candidates.length;
   const current = candidates[attempt] ?? best?.url;
+  const reportedUnavailable = React.useRef(false);
+  React.useEffect(() => {
+    // An exhausted request may still retain the best successful decode.
+    // Secondary artwork is eligible only when no image remains.
+    if (current) { reportedUnavailable.current = false; return; }
+    if (!reportedUnavailable.current && onUnavailable) {
+      reportedUnavailable.current = true;
+      onUnavailable();
+    }
+  }, [current, onUnavailable]);
   const retry = () => setAttempt(value => value === attempt ? value + 1 : value);
   const ready = (image: HTMLImageElement) => {
     if (onReady) void image.decode().then(() => {

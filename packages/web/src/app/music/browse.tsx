@@ -18,11 +18,13 @@ import type { TrendingRecording } from '@/lib/music/discovery';
 import { MusicCharts } from './charts';
 import { MusicArtwork } from './music-artwork';
 import { appBridge } from '@/lib/hosts/shell/bridge';
+import { requestYouTubeMusic } from '@/lib/hosts/shell/youtube-music';
+import { parseYouTubeMusicRadio } from '@/lib/music/youtube-music';
 import { musicBrainzSearchQuery } from '@/lib/music/musicbrainz';
 import { creditedYouTubeCollaborators } from '@/lib/music/artist-collaborators';
 import { MusicBrainzLookup } from './musicbrainz-lookup';
 import type { RecentMusicPlay } from '@/lib/music/history';
-import type { QueueMode } from '@/lib/music/queue';
+import type { QueueEntry, QueueMode } from '@/lib/music/queue';
 import { isSamePlaylistPrefix, type MusicCollectionSnapshot, type MusicCollectionHistory, type MusicCollectionVisit as CollectionVisit,
   type MusicReleaseFilter as ReleaseFilter, type MusicReleasePages as ReleasePages, type MusicPlaylistVisit } from '@/lib/music/navigation';
 import { QueueTrackMenu, QueueTrackContext, CatalogueByline, catalogueNavigationActions } from './queue-track-menu';
@@ -38,16 +40,17 @@ type CollectionSaving = {
   onSaveCollection(source: MusicConnection, item: EclipseCatalogItem, title: string, tracks: EclipseTrack[]): boolean;
   onQueue(source:MusicConnection,tracks:EclipseTrack[],mode:QueueMode):void;
   isArtistFollowed?(sourceId: string, artistId: string): boolean;
+  trackInformation?(track: EclipseTrack, sourceId: string): CardContextAction;
   onArtistFollow?(sourceId: string, artistId: string, title: string, next: boolean): void;
 };
 
 type Shelf = DiscoveryShelf;
 type MetadataAction = 'play' | 'play-track' | 'shuffle' | QueueMode | 'save-collection' | 'save-track' | 'remove-track';
 
-function Cover({ src, size = 'full' }: { src?: string; size?: 'full' | 'small' }) {
+function Cover({ src, size = 'full', onReady, onUnavailable }: { src?: string; size?: 'full' | 'small'; onReady?(): void; onUnavailable?(): void }) {
   const box = size === 'small' ? 'size-11' : 'aspect-square w-full';
   return src
-    ? <MusicArtwork source={src} target={size === 'small' ? 160 : 384} loading="lazy"
+    ? <MusicArtwork source={src} target={size === 'small' ? 160 : 384} loading="lazy" onReady={onReady} onUnavailable={onUnavailable}
         className={box + ' tsugi-discovery-cover shrink-0 object-cover'} />
     : <span className={box + ' tsugi-discovery-cover tsugi-discovery-placeholder flex shrink-0 items-center justify-center'}>
         <BiDisc aria-hidden className="text-3xl" />
@@ -90,7 +93,7 @@ function CatalogueGrid({heading,items,preview=false,onOpen,navPrefix,footer}:{
 
 /** Each collection is loaded through the addon that supplied its item id. */
 export function MusicCollection({
-  source, selected, onClose, onPlay, saving, playing, playingSourceId, visible, backRef, forwardRef, historyCapture, historyState, rootCanForward = false, onRootForward, metadata = false, onFindMetadataTrack, captureMetadataAction,
+  source, selected, onClose, onPlay, saving, playing, playingSourceId, playbackQueue, playbackIndex, visible, backRef, forwardRef, historyCapture, historyState, rootCanForward = false, onRootForward, metadata = false, onFindMetadataTrack, captureMetadataAction,
 }: {
   source: MusicConnection;
   selected: EclipseCatalogItem;
@@ -99,6 +102,8 @@ export function MusicCollection({
   captureMetadataAction(): () => boolean;
   playing: EclipseTrack | null;
   playingSourceId: string;
+  playbackQueue: readonly QueueEntry<EclipseTrack>[];
+  playbackIndex: number;
   visible: boolean;
   onClose(): void;
   backRef?: React.MutableRefObject<(() => void) | null>;
@@ -118,6 +123,7 @@ export function MusicCollection({
   }));
   const restore = React.useRef<CollectionVisit | null>(initialHistory?.visits[initialHistory.cursor] ?? null);
   const [trackFilter,setTrackFilter]=React.useState('');
+  const [albumDisc, setAlbumDisc] = React.useState<number>();
   const [showAllTracks, setShowAllTracks] = React.useState(false);
   const [releaseFilter,setReleaseFilter]=React.useState<ReleaseFilter>('all');
   const [releasePages,setReleasePages]=React.useState<ReleasePages>({});
@@ -170,7 +176,53 @@ export function MusicCollection({
   const canFollowArtist = !metadata && current.type === 'artist' && source.id === YOUTUBE_MUSIC_ID &&
     !loading && !!detail && !!saving.onArtistFollow;
   const artistFollowed = canFollowArtist && !!saving.isArtistFollowed?.(source.id, current.id);
+  const bridge = appBridge();
+  const radioKind = !metadata && source.id === YOUTUBE_MUSIC_ID
+    ? current.type === 'artist' && detail?.artistRadioAvailable === true && bridge?.youtubeMusicArtistRadio === true ? 'artist'
+      : current.type === 'album' && detail?.albumRadioAvailable === true && bridge?.youtubeMusicAlbumRadio === true ? 'album' : null
+    : null;
+  const catalogueRadioAction = React.useRef<AbortController | null>(null);
+  const [catalogueRadioState, setCatalogueRadioState] = React.useState<'idle' | 'pending' | 'unavailable'>('idle');
+  React.useLayoutEffect(() => {
+    setCatalogueRadioState('idle');
+    return () => { catalogueRadioAction.current?.abort(); catalogueRadioAction.current = null; };
+  }, [source, current, detailRevision, visible]);
+
+  function cancelCatalogueRadio() {
+    catalogueRadioAction.current?.abort();
+    catalogueRadioAction.current = null;
+    setCatalogueRadioState('idle');
+  }
+
+  async function startCatalogueRadio() {
+    if (!radioKind || catalogueRadioAction.current || !visible) return;
+    const controller = new AbortController();
+    const isCurrentPlayback = captureMetadataAction();
+    catalogueRadioAction.current = controller;
+    setCatalogueRadioState('pending');
+    try {
+      const tracks = parseYouTubeMusicRadio(await requestYouTubeMusic(radioKind === 'artist' ? 'artist-rd' : 'album-rd', current.id, controller.signal));
+      if (controller.signal.aborted || !isCurrentPlayback()) return;
+      if (tracks.length) { setCatalogueRadioState('idle'); onPlay(source, tracks, 0); }
+      else setCatalogueRadioState('unavailable');
+    } catch {
+      if (!controller.signal.aborted && isCurrentPlayback()) setCatalogueRadioState('unavailable');
+    } finally {
+      if (catalogueRadioAction.current === controller) {
+        catalogueRadioAction.current = null;
+        if (!isCurrentPlayback()) setCatalogueRadioState('idle');
+      }
+    }
+  }
   const catalogueArtist = detail?.artist || current.artist;
+  const providerCover = detail?.artworkURL || current.artworkURL;
+  const providerCoverKey = JSON.stringify([source.id, current.type, current.id, providerCover, detailRevision]);
+  const [unavailableCover, setUnavailableCover] = React.useState<string>();
+  const onProviderCoverUnavailable = React.useCallback(() => setUnavailableCover(providerCoverKey), [providerCoverKey]);
+  const onProviderCoverReady = React.useCallback(() => setUnavailableCover(previous =>
+    previous === providerCoverKey ? undefined : previous), [providerCoverKey]);
+  React.useLayoutEffect(() => { setUnavailableCover(undefined); }, [providerCoverKey]);
+  const mayShowGroupCover = !providerCover || unavailableCover === providerCoverKey;
   const canLookUpAlbum = visible && !loading && current.type === 'album' && !!catalogueArtist &&
     (artistCredits?.length ?? 0) <= 1 && appBridge()?.musicBrainzAlbum &&
     !!musicBrainzSearchQuery({ kind: 'release-group', title: catalogueTitle, artist: catalogueArtist });
@@ -193,6 +245,7 @@ export function MusicCollection({
     setReleasePages(restore.current?.releasePages??{});
     setLoaded(null);
     setTrackFilter(restore.current?.filter ?? '');
+    setAlbumDisc(restore.current?.disc);
     setShowAllTracks(restore.current?.showAll ?? false);
     setReleaseFilter(restore.current?.releaseFilter ?? 'all');
     setSaveNotice('');
@@ -336,7 +389,7 @@ export function MusicCollection({
 
   function captureVisit(): CollectionVisit {
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    return {item:current,scroll:collectionRegion.current?.scrollTop ?? 0,filter:trackFilter,showAll:showAllTracks,releaseFilter,
+    return {item:current,scroll:collectionRegion.current?.scrollTop ?? 0,filter:trackFilter,showAll:showAllTracks,releaseFilter, disc:albumDisc,
       releasePages:Object.fromEntries(Object.entries(releasePages).map(([section,page])=>[section,{...page,loading:false,error:false}])),
       playlist: current.type === 'playlist' && detail && playlistPages.current > 0 && playlistPages.current <= 10 && detail.tracks.length <= 1000
         ? { tracks: detail.tracks, pages: playlistPages.current, more } : undefined,
@@ -377,7 +430,10 @@ export function MusicCollection({
   const canForward = history.cursor + 1 < history.visits.length;
   const goForward = () => { if(canForward) stepHistory(1); else if(rootCanForward) onRootForward?.(); };
   const openTrackCatalogue = metadata || source.kind === 'youtube-music' ? openNested : undefined;
-  const navigation = (track:EclipseTrack) => openTrackCatalogue ? catalogueNavigationActions(track, openTrackCatalogue) : [];
+  const navigation = (track: EclipseTrack) => [
+    ...(openTrackCatalogue ? catalogueNavigationActions(track, openTrackCatalogue) : []),
+    ...(!metadata && saving.trackInformation ? [saving.trackInformation(track, source.id)] : []),
+  ];
   React.useLayoutEffect(() => {
     if (!detail || !visible || !restore.current || restore.current.item !== current) return;
     const visit = restore.current;
@@ -399,9 +455,13 @@ export function MusicCollection({
     return () => { if (forwardRef.current === goForward) forwardRef.current = null; };
   }, [forwardRef,visible,goForward]);
   const sourceTrack = (track: EclipseTrack) => metadata ? matchedTracks.get(track.id) : track;
-  const isPlaying = (track: EclipseTrack) => {
+  const ownsAlbumQueue = !metadata && current.type === 'album' && !!detail &&
+    playbackQueue.length === detail.tracks.length &&
+    playbackQueue.every((track, at) => track.queueSourceId === source.id && track.id === detail.tracks[at].id);
+  const isPlaying = (track: EclipseTrack, at: number) => {
     const matched = sourceTrack(track);
-    return !!matched && playingSourceId === source.id && playing?.id === matched.id;
+    if (!matched || playingSourceId !== source.id || playing?.id !== matched.id) return false;
+    return !ownsAlbumQueue || at === playbackIndex;
   };
   const trackSaved = (track: EclipseTrack) => {
     const matched = sourceTrack(track);
@@ -478,7 +538,10 @@ export function MusicCollection({
       }
     }
   }
-  const visibleTracks=detail?.tracks.map((track,at)=>({track,at})).filter(({track})=>[track.title,track.artist,track.album].join(' ').toLocaleLowerCase().includes(trackFilter.trim().toLocaleLowerCase()))||[];
+  const selectedDisc = detail?.albumDiscs?.find(disc => disc.number === albumDisc);
+  const visibleTracks = detail?.tracks.map((track, at) => ({ track, at })).filter(({ track, at }) =>
+    (!selectedDisc || (at >= selectedDisc.start && at < selectedDisc.start + selectedDisc.count)) &&
+    [track.title, track.artist, track.album].join(' ').toLocaleLowerCase().includes(trackFilter.trim().toLocaleLowerCase())) ?? [];
   const visibleTrackCount = visibleTracks.length;
   const previewTracks = current.type === 'artist' && !!detail?.albums.length && !trackFilter.trim() && visibleTracks.length > 5;
   const displayedTracks = previewTracks && !showAllTracks ? visibleTracks.slice(0, 5) : visibleTracks;
@@ -511,7 +574,7 @@ export function MusicCollection({
           </button>}
         </div>
         <header data-kind={current.type} className="tsugi-music-detail-hero">
-          <div className="tsugi-collection-portrait"><Cover src={detail?.artworkURL || current.artworkURL} /></div>
+          <div className="tsugi-collection-portrait"><Cover key={providerCoverKey} src={providerCover} onReady={onProviderCoverReady} onUnavailable={onProviderCoverUnavailable} /></div>
           <div className="min-w-0 flex-1">
             <p className="tsugi-music-detail-kicker">
               {current.type === 'artist' ? <Trans>Artist</Trans> : current.type === 'album' ? (knownReleaseKind?releaseKindLabel(knownReleaseKind):t`Album`) : <Trans>Playlist</Trans>}
@@ -537,11 +600,20 @@ export function MusicCollection({
             </div>}
           </div>
         </header>
-        {canFollowArtist && <button type="button" className="tsugi-read-action mt-4" aria-pressed={artistFollowed}
-          onClick={() => saving.onArtistFollow?.(source.id, current.id, catalogueTitle, !artistFollowed)}>
-          <BrushHeart aria-hidden fill={artistFollowed ? 'currentColor' : 'none'} />
-          {artistFollowed ? <Trans>Unfollow artist</Trans> : <Trans>Follow artist</Trans>}
-        </button>}
+        {(canFollowArtist || radioKind) && <div className="mt-4 flex flex-wrap items-center gap-3">
+          {canFollowArtist && <button type="button" className="tsugi-read-action" aria-pressed={artistFollowed}
+            onClick={() => saving.onArtistFollow?.(source.id, current.id, catalogueTitle, !artistFollowed)}>
+            <BrushHeart aria-hidden fill={artistFollowed ? 'currentColor' : 'none'} />
+            {artistFollowed ? <Trans>Unfollow artist</Trans> : <Trans>Follow artist</Trans>}
+          </button>}
+          {radioKind && <button type="button" className="tsugi-read-action" aria-disabled={catalogueRadioState === 'pending'}
+            onClick={() => void startCatalogueRadio()}>{radioKind === 'artist' ? <Trans>Start artist radio</Trans> : <Trans>Start album radio</Trans>}</button>}
+          {catalogueRadioState === 'pending' && <button type="button" className="tsugi-read-action" onClick={cancelCatalogueRadio}><Trans>Cancel radio</Trans></button>}
+          <span role="status" className="oto-reference-collection-meta">
+            {catalogueRadioState === 'pending' && <Trans>Loading radio…</Trans>}
+            {catalogueRadioState === 'unavailable' && <Trans>This radio is unavailable. Try again.</Trans>}
+          </span>
+        </div>}
         {playlistChanged && <p role="status" className="tsugi-library-muted"><Trans>This playlist changed. Showing the tracks confirmed by its source.</Trans></p>}
         {(more || detail?.songsPreview) && <p className="tsugi-library-muted"><Trans>Playback, queue and save use tracks loaded so far.</Trans></p>}
         {matchProgress && <div className="flex flex-wrap items-center gap-3"><p role="status" className="tsugi-library-muted"><Trans>Matching tracks</Trans> · {matchProgress.done} / {matchProgress.total}</p><button type="button" className="tsugi-read-action" onClick={cancelMetadataMatching}><Trans>Cancel matching</Trans></button></div>}
@@ -554,17 +626,25 @@ export function MusicCollection({
               <h2 className="text-xl font-semibold">{current.type === 'artist' ? <Trans>Top songs</Trans> : <Trans>Tracks</Trans>}</h2>
               <input data-music-nav-key="filter" className="tsugi-read-input tsugi-detail-search" value={trackFilter} onChange={event=>setTrackFilter(event.target.value)} aria-label={t`Find collection tracks`} placeholder={t`Find tracks`}/>
             </div>
+            {detail.albumDiscs && detail.albumDiscs.length > 1 && <div role="group" aria-label={t`Album discs`} className="mb-3 flex flex-wrap gap-2">
+              <button type="button" className="tsugi-read-action" aria-pressed={!selectedDisc}
+                data-music-nav-key="all-discs" onClick={() => setAlbumDisc(undefined)}><Trans>All discs</Trans></button>
+              {detail.albumDiscs.map(({ number }) => <button key={number} type="button" className="tsugi-read-action"
+                aria-pressed={selectedDisc?.number === number} data-music-nav-key={'disc:' + number} onClick={() => setAlbumDisc(number)}>
+                <Trans>Disc {number}</Trans>
+              </button>)}
+            </div>}
             {visibleTracks.length===0&&<p className="tsugi-library-muted"><Trans>No matching tracks.</Trans></p>}
             <div className="tsugi-hub-remote-columns"><span>#</span><span><Trans>Title</Trans></span><span><Trans>Artist</Trans></span><span><Trans>Album</Trans></span><span><Trans>Time</Trans></span><span aria-hidden/></div>
             <div className="tsugi-music-detail-track-grid">
             {displayedTracks.map(({track,at}) => (
-              <div key={track.id + ':' + at} data-active={isPlaying(track)} className="tsugi-music-detail-track">
+              <div key={track.id + ':' + at} data-active={isPlaying(track, at)} className="tsugi-music-detail-track">
               <QueueTrackContext title={track.title} navigation={navigation(track)} share={musicShare(track,metadata?YOUTUBE_MUSIC_ID:source.id)} onQueue={mode=>metadata?void runMetadataAction([track],mode):saving.onQueue(source,[track],mode)} disabled={!!matchProgress}>
-              <div aria-current={isPlaying(track) ? 'true' : undefined} className="tsugi-remote-track-play tsugi-track-link-row text-left" data-disabled={!!matchProgress}>
-                <button type="button" className="tsugi-track-play-target" aria-label={track.title} aria-current={isPlaying(track) ? 'true' : undefined} disabled={!!matchProgress}
+              <div aria-current={isPlaying(track, at) ? 'true' : undefined} className="tsugi-remote-track-play tsugi-track-link-row text-left" data-disabled={!!matchProgress}>
+                <button type="button" className="tsugi-track-play-target" aria-label={track.title} aria-current={isPlaying(track, at) ? 'true' : undefined} disabled={!!matchProgress}
                   data-music-nav-key={'track:' + track.id + ':' + at}
                   onClick={() => metadata ? void runMetadataAction([track], 'play-track') : onPlay(source, detail.tracks, at)} />
-                <span className="tsugi-hub-track-number">{isPlaying(track) ? <BiPlay aria-hidden /> : at + 1}</span>
+                <span className="tsugi-hub-track-number">{isPlaying(track, at) ? <BiPlay aria-hidden /> : at + 1}</span>
                 <span className="oto-track-identity">
                   {track.artworkURL ? <MusicArtwork source={track.artworkURL} target={160} loading="lazy" className="oto-row-art" /> : <span className="oto-row-art oto-row-placeholder"><BiDisc aria-hidden /></span>}
                   <span className="min-w-0">
@@ -646,7 +726,7 @@ export function MusicCollection({
         <details className="oto-reference-collection-info"><summary><Trans>Collection details & sources</Trans></summary>
         {canLookUpAlbum && catalogueArtist && <MusicBrainzLookup
           key={JSON.stringify([source.id, current.id, catalogueTitle, catalogueArtist, detailRevision])}
-          title={catalogueTitle} artist={catalogueArtist} />}
+          title={catalogueTitle} artist={catalogueArtist} mayShowGroupCover={mayShowGroupCover} />}
         {current.type!=='artist' && detail?.description && <p className="oto-reference-collection-meta whitespace-pre-wrap break-words">{detail.description}</p>}
         <aside className="tsugi-dashboard-right tsugi-hub-inspector"><section className="tsugi-dashboard-panel"><h3><Trans>Collection details</Trans></h3><dl className="tsugi-hub-details"><div><dt><Trans>Title</Trans></dt><dd>{detail?.title||current.title}</dd></div><div><dt><Trans>Artist</Trans></dt><dd>{detail?.artist||current.artist||'—'}</dd></div>{releaseYear&&<div><dt><Trans>Year</Trans></dt><dd>{releaseYear}</dd></div>}<div><dt><Trans>Tracks</Trans></dt><dd>{detail?.tracks.length??'—'}</dd></div></dl></section><section className="tsugi-dashboard-panel"><h3><Trans>Sources & plugins</Trans></h3><div className="tsugi-dashboard-service"><span>{source.manifest.name}</span><small><Trans>Current source</Trans></small></div></section></aside></details></div>
       </div>

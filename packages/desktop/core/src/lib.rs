@@ -32,6 +32,7 @@ pub mod thumbnails;
 pub mod upscale;
 pub mod musicbrainz;
 pub mod youtube;
+mod youtube_catalogue_radio;
 mod youtube_pages;
 pub mod torbox;
 pub mod stremio;

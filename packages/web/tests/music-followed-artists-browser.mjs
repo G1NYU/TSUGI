@@ -24,6 +24,10 @@ export async function verifyMusicFollowingBrowser({ browser, origin, installDesk
     assert.equal(await page.evaluate(() => window.__readerFixture.nativeMessages.filter(message => message.type === 'music-audio-load').length), 0);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await sections.getByRole('button', { name: 'Artists', exact: true }).click();
+    const releases = music.getByRole('region', { name: 'Releases from followed artists', exact: true });
+    assert.equal(await page.evaluate(() => window.__readerFixture.musicMetadataRequests.filter(message => message.operation === 'browse' && message.value === 'UCfixtureNav').length), 0);
+    await releases.getByRole('button', { name: 'Check releases', exact: true }).click();
+    await releases.getByRole('button', { name: /Navigation fixture album.*2022/ }).waitFor();
     const following = music.getByRole('region', { name: 'Followed artists', exact: true });
     await following.getByRole('button', { name: title + ' YouTube Music', exact: true }).click();
     await detail.getByRole('heading', { name: title, exact: true }).waitFor();

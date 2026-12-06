@@ -1,0 +1,52 @@
+import React from 'react';
+import { Trans } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
+import type { AudioBadge } from '@/lib/music/audio-format';
+import { safeCatalogueLinks, type EclipseCatalogItem, type EclipseTrack } from '@/lib/music/eclipse';
+
+export type TrackInformationState = {
+  track: EclipseTrack;
+  sourceName: string;
+  catalogue?: (item: EclipseCatalogItem) => void;
+  badges: AudioBadge[];
+};
+
+function formattedDuration(seconds?: number) {
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds <= 0 || seconds > 86400) return;
+  const total = Math.floor(seconds);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor(total / 60) % 60;
+  const rest = String(total % 60).padStart(2, '0');
+  return hours ? hours + ':' + String(minutes).padStart(2, '0') + ':' + rest : minutes + ':' + rest;
+}
+
+export function TrackInformation({ state, onClose }: { state: TrackInformationState; onClose(): void }) {
+  const dialog = React.useRef<HTMLDialogElement>(null);
+  const { track, catalogue, sourceName, badges } = state;
+  const credits = catalogue ? safeCatalogueLinks(track) : {};
+  const duration = formattedDuration(track.duration);
+  React.useEffect(() => {
+    const node = dialog.current;
+    if (node && !node.open) node.showModal();
+    return () => { if (node?.open) node.close(); };
+  }, []);
+  const go = (item: EclipseCatalogItem) => { onClose(); catalogue?.(item); };
+  return <dialog ref={dialog} className="tsugi-global-settings tsugi-track-download" aria-label={t`Track details`}
+    onCancel={event => { event.preventDefault(); onClose(); }}>
+    <header><h2><Trans>Track details</Trans></h2><button type="button" className="tsugi-read-action" onClick={onClose}><Trans>Close</Trans></button></header>
+    <p className="tsugi-track-download-title break-words">{track.title}</p>
+    <dl className="tsugi-hub-details">
+      {credits.artistLinks?.length ? <div><dt><Trans>Credited artists</Trans></dt><dd className="flex flex-wrap gap-2">
+        {credits.artistLinks.map(credit => <button key={credit.id} type="button" className="tsugi-read-action"
+          onClick={() => go({ id: credit.id, type: 'artist', title: credit.title })}>{credit.title}</button>)}
+      </dd></div> : track.artist && <div><dt><Trans>Artist</Trans></dt><dd>{track.artist}</dd></div>}
+      {(credits.albumLink || track.album) && <div><dt><Trans>Album</Trans></dt><dd>{credits.albumLink
+        ? <button type="button" className="tsugi-read-action" onClick={() => { const album = credits.albumLink; if (album) go({ id: album.id, type: 'album', title: album.title }); }}>{credits.albumLink.title}</button>
+        : track.album}</dd></div>}
+      <div><dt><Trans>Source</Trans></dt><dd>{sourceName}</dd></div>
+      {duration && <div><dt><Trans>Duration</Trans></dt><dd className="tabular-nums">{duration}</dd></div>}
+      {track.recordingType && <div><dt><Trans>Recording type</Trans></dt><dd>{track.recordingType === 'video' ? <Trans>Music video</Trans> : <Trans>Song</Trans>}</dd></div>}
+      {badges.length > 0 && <div><dt><Trans>Audio format</Trans></dt><dd>{badges.map(badge => badge.label).join(' · ')}</dd></div>}
+    </dl>
+  </dialog>;
+}

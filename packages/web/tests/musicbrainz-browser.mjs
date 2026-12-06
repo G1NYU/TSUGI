@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 
-function installMusicBrainzFixture() {
+function installMusicBrainzFixture(cover = false) {
   if (window.top !== window) return;
   const put = (key, value) => localStorage.setItem(key, JSON.stringify(value));
   put('tsugi-startup-area-v1', 'music');
@@ -12,6 +12,7 @@ function installMusicBrainzFixture() {
   }]);
   const bridge = window.aiostreamsApp;
   const replies = new Set();
+  const albumRequests = new Set();
   const events = [];
   window.__musicBrainzFixture = {
     events,
@@ -22,10 +23,21 @@ function installMusicBrainzFixture() {
     musicBrainzAlbum: true,
     subscribe(listener) {
       replies.add(listener);
-      const dispose = bridge.subscribe(listener);
+      const dispose = bridge.subscribe(message => {
+        if (!cover || message.type !== 'youtube-music-result' || !albumRequests.has(message.request) || !message.data)
+          return listener(message);
+        const data = structuredClone(message.data);
+        const header = data.contents.twoColumnBrowseResultsRenderer.tabs[0].tabRenderer.content.sectionListRenderer.contents[0].musicResponsiveHeaderRenderer;
+        header.thumbnail = { musicThumbnailRenderer: { thumbnail: { thumbnails: [
+          { url: 'https://music-artwork.test/original.png', width: 512, height: 512 },
+        ] } } };
+        return listener({ ...message, data });
+      });
       return () => { replies.delete(listener); dispose(); };
     },
     send(message) {
+      if (message.type === 'youtube-music-request' && message.operation === 'browse' && message.value === 'MPREfixtureNav')
+        albumRequests.add(message.request);
       if (message.type.startsWith('music-brainz-')) events.push(message);
       else bridge.send(message);
     },
@@ -109,4 +121,89 @@ export async function verifyMusicBrainzBrowser({ browser, origin, installDesktop
     }), 'MusicBrainz link fits the compact library without clipping');
     console.log('PASS: MusicBrainz lookup is explicit, metadata-only, cancellable on navigation, stale-safe and refuses ambiguous matches.');
   } finally { await page.close(); }
+}
+
+export async function verifyMusicBrainzArtworkBrowser({ browser, origin, installDesktopFixture }) {
+  const title = 'Navigation fixture album', artist = 'Navigation fixture artist';
+  const id = 'aa997ea0-2936-40bd-884d-3af8a0e064dc';
+  const canonical = 'https://coverartarchive.org/release-group/' + id + '/front-500';
+  const redirected = 'https://archive.org/download/tsugi-fixture/album-group.png';
+  const provider = 'https://music-artwork.test/original.png';
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=', 'base64');
+  for (const mode of ['preserve', 'redirect', 'unavailable']) {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB' });
+    page.setDefaultTimeout(20_000);
+    const external = [];
+    try {
+      await page.addInitScript({ content: `(${installDesktopFixture.toString()})();(${installMusicBrainzFixture.toString()})(${mode !== 'redirect'})` });
+      // Chromium's request-stage interception can fulfill both legs; a
+      // Playwright route callback is only guaranteed for the initial URL.
+      const network = await page.context().newCDPSession(page);
+      network.on('Fetch.requestPaused', async ({ requestId, request }) => {
+        const url = request.url;
+        const fulfill = (responseCode, responseHeaders = [], body = '') =>
+          network.send('Fetch.fulfillRequest', { requestId, responseCode, responseHeaders, body });
+        const image = () => fulfill(200, [{ name: 'Content-Type', value: 'image/png' }], png.toString('base64'));
+        try {
+          if (url === provider) await (mode === 'preserve' ? image() : fulfill(404));
+          else if (url === canonical) {
+            external.push(url);
+            await fulfill(302, [{ name: 'Location', value: redirected }]);
+          } else if (url === redirected) {
+            external.push(url);
+            await (mode === 'redirect' ? image() : fulfill(404));
+          } else if (url.startsWith(origin + '/')) await network.send('Fetch.continueRequest', { requestId });
+          else await network.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
+        } catch (error) {
+          if (!page.isClosed()) console.error('Cover fixture interception:', error);
+        }
+      });
+      await network.send('Fetch.enable', { patterns: [{ urlPattern: '*', requestStage: 'Request' }] });
+      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      const music = page.locator('[data-page="music"]');
+      await music.getByRole('navigation', { name: 'Music sections' }).getByRole('button', { name: 'Search', exact: true }).click();
+      await music.getByRole('textbox', { name: 'Search music', exact: true }).fill('Native fixture track');
+      await music.getByRole('button', { name: 'Search', exact: true }).last().click();
+      await music.locator('.tsugi-search-track-line').filter({ hasText: 'Native fixture track' }).getByRole('button', { name: 'Queue actions', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Go to album: ' + title, exact: true }).click();
+      const detail = music.locator('[data-ui="music-collection-workspace"]');
+      await detail.locator('details.oto-reference-collection-info summary').click();
+      await detail.getByRole('button', { name: 'Look up album on MusicBrainz', exact: true }).click();
+      await page.evaluate(({ id, title, artist }) => {
+        const state = window.__musicBrainzFixture;
+        state.reply({ type: 'music-brainz-album-result', request: state.events[0].request, error: null,
+          data: { offset: 0, count: 1, 'release-groups': [{ id, title, 'artist-credit': [
+            { artist: { name: artist, id: '056e4f3e-d505-4dad-8ec1-d04f521cbb56' } },
+          ] }] } });
+      }, { id, title, artist });
+      await detail.getByRole('link', { name: 'Open album group on MusicBrainz', exact: true }).waitFor();
+      const show = detail.getByRole('button', { name: 'Show group cover', exact: true });
+      const portrait = detail.locator('.tsugi-collection-portrait');
+      assert.deepEqual(external, [], 'metadata lookup does not fetch external artwork');
+      if (mode === 'preserve') {
+        await page.waitForFunction(provider => {
+          const image = document.querySelector('.tsugi-collection-portrait img');
+          return image?.currentSrc === provider && image.complete && image.naturalWidth;
+        }, provider);
+        assert.equal(await show.count(), 0, 'a successful provider cover suppresses the fallback');
+        assert.equal(await portrait.locator('img').getAttribute('src'), provider);
+      } else {
+        await show.click();
+        const group = detail.locator('[data-ui="musicbrainz-group-cover"]');
+        if (mode === 'redirect') {
+          await group.getByText('Cover Art Archive · Album group, not a specific edition', { exact: true }).waitFor();
+          await page.waitForFunction(() => {
+            const image = document.querySelector('[data-ui="musicbrainz-group-cover"] img');
+            return image?.complete && image.naturalWidth > 0;
+          });
+        } else {
+          await group.getByText('No group cover is available.', { exact: true }).waitFor();
+          assert.equal(await group.locator('img').count(), 0);
+        }
+        assert.deepEqual(external, [canonical, redirected]);
+        assert.equal(await portrait.locator('img').count(), 0, 'group artwork never replaces the edition portrait');
+      }
+    } finally { await page.close(); }
+  }
+  console.log('PASS: working provider covers win; absent or exhausted covers allow an explicit attributed group preview, including redirects and final 404.');
 }
