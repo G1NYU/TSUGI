@@ -232,7 +232,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, artColors,readA
                 {shownOrder.map(({item, at}) => {
                   const current = p.queue.length ? at === p.index : true;
                   return <li key={JSON.stringify([item.id,at])} data-current={current}>
-                    <CardContextMenu title={item.title} actions={(()=>{const open=p.catalogueOpener?.('queueSourceId' in item?item.queueSourceId:p.sourceId);return open?catalogueNavigationActions(item,open):[];})()}><button type="button" className="oto-offcut-track" aria-current={current ? 'true' : undefined}
+                    <CardContextMenu title={item.title} actions={(()=>{const open=p.catalogueOpener?.('queueSourceId' in item && typeof item.queueSourceId==='string'?item.queueSourceId:p.sourceId);return open?catalogueNavigationActions(item,open):[];})()}><button type="button" className="oto-offcut-track" aria-current={current ? 'true' : undefined}
                       disabled={p.loading || current} onClick={() => p.onQueue(at)}>
                       <span className="oto-offcut-number">{String(at + 1).padStart(2,'0')}</span>
                       <span className="oto-offcut-track-title">{item.title}</span>
