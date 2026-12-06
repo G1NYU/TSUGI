@@ -41,6 +41,7 @@ import { verifyVaultBookImportsBrowser } from './vault-book-import-browser.mjs';
 import { verifyLandscapeDecorationBrowser } from './landscape-decoration-browser.mjs';
 import { verifyMusicBrainzBrowser, verifyMusicBrainzArtworkBrowser, verifyMusicBrainzCatalogueBrowser, verifyMusicBrainzEditionsBrowser } from './musicbrainz-browser.mjs';
 import { verifyMusicArtistRadioBrowser } from './music-artist-radio-browser.mjs';
+import { verifyMusicMoodBrowser } from './music-mood-browser.mjs';
 import { verifyMusicAlbumDiscsBrowser } from './music-album-discs-browser.mjs';
 import { verifyMusicTrackInformationBrowser } from './music-track-information-browser.mjs';
 import { verifyReaderResumeBrowser, verifyReaderReturnScrollBrowser } from './reader-resume-browser.mjs';
@@ -531,6 +532,7 @@ try {
     ['verifyMusicBrainzCatalogueBrowser', () => verifyMusicBrainzCatalogueBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicBrainzEditionsBrowser', () => verifyMusicBrainzEditionsBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicArtistRadioBrowser', () => verifyMusicArtistRadioBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyMusicMoodBrowser', () => verifyMusicMoodBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicAlbumDiscsBrowser', () => verifyMusicAlbumDiscsBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicTrackInformationBrowser', () => verifyMusicTrackInformationBrowser({ browser, origin, installDesktopFixture })],
     ['verifyReaderResumeBrowser', () => verifyReaderResumeBrowser({ browser, origin, installDesktopFixture })],

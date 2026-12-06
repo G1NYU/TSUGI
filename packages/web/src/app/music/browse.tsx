@@ -18,6 +18,7 @@ import type { TrendingRecording } from '@/lib/music/discovery';
 import { MusicCharts } from './charts';
 import { MusicArtwork } from './music-artwork';
 import { appBridge } from '@/lib/hosts/shell/bridge';
+import { MoodExplorer } from './mood-explorer';
 import { requestYouTubeMusic } from '@/lib/hosts/shell/youtube-music';
 import { parseYouTubeMusicRadio } from '@/lib/music/youtube-music';
 import { musicBrainzSearchQuery } from '@/lib/music/musicbrainz';
@@ -928,6 +929,10 @@ export function MusicDiscover({
 
       {featureHero}
       {recommendations}
+
+      {(source.kind === 'youtube-music' || canUseMetadata) && appBridge()?.youtubeMusicMoods &&
+        <MoodExplorer key={source.id} needsMatch={canUseMetadata} onOpen={item => onOpenCollection(item, canUseMetadata)}
+          onPlay={track => canUseMetadata ? onFindMetadataTrack(track) : onPlay(source, [track], 0)} />}
 
       {recentFromSource.length > 0 && (
         <section aria-label={t`Recently played`}>

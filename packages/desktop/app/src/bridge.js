@@ -24,6 +24,7 @@
     platform: __PLATFORM__,
     miniPlayer: true,
     youtubeMusic: true,
+    youtubeMusicMoods: true,
     youtubeMusicPaging: true,
     youtubeMusicDiscography: true,
     youtubeMusicArtistRadio: true,

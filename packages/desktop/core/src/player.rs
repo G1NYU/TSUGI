@@ -575,6 +575,8 @@ impl Player {
                         .map(|url| serde_json::json!({ "url": url }))
                 } else if matches!(operation.as_str(), "artist-rd" | "album-rd") {
                     crate::youtube_catalogue_radio::request(&operation, &value)
+                } else if matches!(operation.as_str(), "mood-list" | "mood-page") {
+                    crate::youtube_moods::request(&operation, &value)
                 } else {
                     crate::youtube::music_request(&operation, &value)
                 };

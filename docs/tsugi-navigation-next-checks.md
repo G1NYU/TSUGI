@@ -84,3 +84,13 @@ credits only after an exact recording match and a second explicit action.
 Scrobbling and account-connected stats are not part of this change.
 
 [Verified Windows x64 test copy](https://github.com/G1NYU/TSUGI/actions/runs/47697780898/artifacts/16007613427): 6c563e6 passed the browser, native and source-matched archive integrity jobs. The test copy expires December 13 at 20:38 UTC. Physical WebView2 playback and Reader remain separate checks.
+
+
+## Mood and genre discovery
+
+Discover opens the YouTube Music mood directory only on request. The native
+transport accepts a category token only if that exact token is still in the
+provider directory and opens only the fixed category endpoint. The web
+focus regression verifies no automatic request, one chosen category, Back to
+the original button and uninterrupted audio. The metadata route for Eclipse
+keeps the existing explicit track-match workflow instead of changing its source.

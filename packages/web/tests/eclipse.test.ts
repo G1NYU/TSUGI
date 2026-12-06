@@ -10,6 +10,7 @@ import { addonHlsRequest } from '../src/lib/music/eclipse-hls';
 import { parseYouTubeMusicDetail, parseYouTubeMusicResults, youtubeMusicProvider } from '../src/lib/music/youtube-music';
 import { YouTubeMetadataCache } from '../src/lib/music/youtube-metadata-cache';
 import { youtubeMusicConnection, type MusicConnection } from '../src/lib/music/connections';
+import { musicMoodGroups, musicMoodShelves } from '../src/lib/music/mood-discovery';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -573,5 +574,24 @@ describe('Eclipse contextual catalogue ownership', () => {
       { id: 'a', title: 'Song', artist: 'ARTIST' }, { id: 'b', title: 'Other', artist: 'Artist and another singer' },
     ] }, 'artist');
     expect(tagOwnedEclipseDetail(top, artist, sourceId).tracks.map(track => track.artistLinks?.[0]?.id)).toEqual([artist.id, undefined]);
+  });
+});
+
+
+describe('provider moods and genres', () => {
+  it('keeps bounded, unambiguous directory tokens and only parses the selected page', () => {
+    const token = 'ggMPOg1uXzVuc0dnZlhpV3Ba';
+    const chill = { title: 'Chill', token };
+    expect(musicMoodGroups({ groups: [{ title: 'Moods', items: [chill, chill, { title: 'Other page', token: 'https://other.invalid' }] }] }))
+      .toEqual([{ title: 'Moods', items: [chill] }]);
+    expect(musicMoodGroups({ groups: Array(21).fill({ title: 'Moods', items: [chill] }) })).toEqual([]);
+    const gridRenderer = {
+      header: { gridHeaderRenderer: { title: { runs: [{ text: 'Mood highlights' }] } } },
+      items: [{ musicTwoRowItemRenderer: { title: { runs: [{ text: 'Exact playlist', navigationEndpoint: { browseEndpoint: { browseId: 'VLmoodFixture' } } }] } } }],
+    };
+    expect(musicMoodShelves({ gridRenderer })).toEqual([]);
+    const content = { sectionListRenderer: { contents: [{ gridRenderer }] } };
+    expect(musicMoodShelves({ contents: { singleColumnBrowseResultsRenderer: { tabs: [{ tabRenderer: { content } }] } } }))
+      .toMatchObject([{ definition: { name: 'Mood highlights', type: 'playlist' }, items: [{ id: 'VLmoodFixture', title: 'Exact playlist' }] }]);
   });
 });

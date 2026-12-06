@@ -244,6 +244,7 @@ interface ShellBridge {
   musicTaskbar?: boolean;
   browserAudioMeter?: boolean;
   youtubeMusic?: boolean;
+  youtubeMusicMoods?: boolean;
   youtubeMusicPaging?: boolean;
   youtubeMusicDiscography?: boolean;
   youtubeMusicArtistRadio?: boolean;
