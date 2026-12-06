@@ -2147,6 +2147,12 @@ try {
   await releaseFilter.selectOption('single');
   await detail.getByRole('button',{name:/Navigation fixture single/}).waitFor();
   assert.equal(await detail.getByRole('region',{name:'Albums',exact:true}).count(),0);
+  const discographySingles=detail.getByRole('region',{name:'Singles & EPs',exact:true});
+  await discographySingles.getByRole('button',{name:'Load more releases',exact:true}).click();
+  await releaseFilter.locator('option[value="ep"]').waitFor();
+  await releaseFilter.selectOption('ep');
+  await discographySingles.getByRole('button',{name:/Additional fixture EP/}).waitFor();
+  assert.equal(await discographySingles.getByRole('button',{name:'Load more releases',exact:true}).count(),0);
   await releaseFilter.selectOption('album');
   const discographyAlbums=detail.getByRole('region',{name:'Albums',exact:true});
   await discographyAlbums.getByRole('button',{name:'Load more releases',exact:true}).click();

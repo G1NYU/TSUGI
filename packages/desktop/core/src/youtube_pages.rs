@@ -209,7 +209,7 @@ impl MusicPages {
             entry.discography = Some(target);
         }
         let mut result = if discography {
-            json!({"rows": panel.map(|p| rows(p, first)).unwrap_or_default()})
+            json!({"rows": panel.map(|p| rows(p, first, work.kind)).unwrap_or_default()})
         } else if first {
             if data["contents"].is_null() && data["header"].is_null() {
                 self.scopes.remove(&work.scope);
@@ -219,7 +219,7 @@ impl MusicPages {
         } else {
             // Unrecognized/ambiguous envelopes are terminal, not a license to
             // walk nested recommendation shelves or accept arbitrary rows.
-            json!({"rows": panel.map(|p| rows(p, false)).unwrap_or_default()})
+            json!({"rows": panel.map(|p| rows(p, false, work.kind)).unwrap_or_default()})
         };
         if first {
             entry.target = panel.and_then(|p| p["targetId"].as_str())
@@ -235,7 +235,12 @@ impl MusicPages {
         entry.classic_grid = discography && next.as_ref().is_some_and(|token| panel
             .and_then(|p| p["continuations"].as_array())
             .is_some_and(|items| items.iter().any(|item| item["nextContinuationData"]["continuation"].as_str()==Some(token.as_str()))));
-        if discography { result["limited"] = json!(offered.is_some() && next.is_none()); }
+        if discography {
+            let hinted = panel.is_some_and(|p| p["continuations"].as_array().is_some_and(|items| !items.is_empty())
+                || page_items(p, first, work.kind).as_array().and_then(|items| items.last())
+                    .is_some_and(|row| row.get("continuationItemRenderer").is_some()));
+            result["limited"] = json!((offered.is_some() || hinted) && next.is_none());
+        }
         entry.token = next;
         result["more"] = json!(entry.token.is_some());
         if entry.token.is_none() { self.scopes.remove(&work.scope); }
@@ -309,11 +314,13 @@ fn initial_panel(data: &Value, kind: Kind) -> Option<&Value> {
     if found.len() == 1 { Some(found[0]) } else { None }
 }
 
-fn rows(panel: &Value, first: bool) -> Vec<Value> {
-    let items = if !first && panel["continuationItems"].is_array() { &panel["continuationItems"] }
-        else if panel["items"].is_array() { &panel["items"] }
-        else { &panel["contents"] };
-    items.as_array().map(|items| items.iter().take(500)
+fn page_items(panel: &Value, first: bool, kind: Kind) -> &Value {
+    if !first && panel["continuationItems"].is_array() { &panel["continuationItems"] }
+    else if matches!(kind, Kind::Discography(_)) && panel["items"].is_array() { &panel["items"] }
+    else { &panel["contents"] }
+}
+fn rows(panel: &Value, first: bool, kind: Kind) -> Vec<Value> {
+    page_items(panel, first, kind).as_array().map(|items| items.iter().take(500)
         .filter(|row| row.get("continuationItemRenderer").is_none()).cloned().collect()).unwrap_or_default()
 }
 
@@ -340,8 +347,7 @@ fn continued_panel<'a>(data: &'a Value, kind: Kind, target: Option<&str>) -> Opt
     if target.is_some_and(|expected| panel["targetId"].as_str().is_some_and(|actual| actual != expected)) {
         return None;
     }
-    let items = panel["contents"].as_array().or_else(|| panel["continuationItems"].as_array())
-        .or_else(|| if matches!(kind, Kind::Discography(_)) { panel["items"].as_array() } else { None })?;
+    let items = page_items(panel, false, kind).as_array()?;
     if items.len() > 500 || !items.iter().all(|row| {
         if row.get("continuationItemRenderer").is_some() { return true; }
         match kind {
@@ -370,10 +376,7 @@ fn next_token(panel: &Value, kind: Kind, first: bool) -> Option<String> {
             add(&item["continuationEndpoint"]["continuationCommand"]["token"]);
         }
     }
-    let contents = if !first && panel["continuationItems"].is_array() { &panel["continuationItems"] }
-        else if panel["items"].is_array() { &panel["items"] }
-        else { &panel["contents"] };
-    if let Some(last) = contents.as_array().and_then(|items| items.last()) {
+    if let Some(last) = page_items(panel, first, kind).as_array().and_then(|items| items.last()) {
         add(&last["continuationItemRenderer"]["continuationEndpoint"]["continuationCommand"]["token"]);
     }
     if invalid || candidates.len() != 1 { return None; }

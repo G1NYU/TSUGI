@@ -141,13 +141,14 @@ export function MusicCollection({
   const previousArtist = artistReleases.current;
   const releaseYear=detail?.year??current.year;
   const artistCredits=detail?.artistLinks??current.artistLinks;
-  const moreReleases=!!detail?.releaseSections?.some(section=>section.moreAvailable);
   const releases = detail?.albums.length ? detail.albums : current.type === 'album' && previousArtist?.source === source && previousArtist.albums.some(album => album.id === current.id) ? previousArtist.albums.filter(album=>album.id!==current.id) : [];
   const groups:NonNullable<EclipseDetail['releaseSections']>=detail?.releaseSections?.length?detail.releaseSections.map(group=>{
     const loaded=group.section?releasePages[group.section]:undefined;
     return loaded?.items.length?{...group,items:loaded.items,moreAvailable:loaded.more||loaded.limited}:group;
   }):[{title:current.type==='artist'?t`Releases`:t`More releases`,items:releases,moreAvailable:false}];
   const allReleases=groups.flatMap(group=>group.items);
+  const releaseCount=new Set(allReleases.map(item=>item.id)).size;
+  const moreReleases=groups.some(group=>group.moreAvailable);
   const releaseKinds=[...new Set(allReleases.flatMap(item=>item.releaseKind?[item.releaseKind]:[]))];
   const filterReleases=(items:EclipseCatalogItem[])=>releaseFilter==='all'?items:items.filter(item=>item.releaseKind===releaseFilter);
   const canLoadRelease=(section:MusicDiscographySection|undefined)=>!!section&&!!discographyProvider.openDiscography&&current.type==='artist';
@@ -283,6 +284,7 @@ export function MusicCollection({
   }
   function openNested(item: EclipseCatalogItem) {
     if (item.type === current.type && item.id === current.id) return;
+    if(current.type==='artist')artistReleases.current={source,item:current,albums:allReleases};
     const captured = captureVisit();
     const visits = history.visits.slice(0,history.cursor+1);
     visits[history.cursor] = captured;
@@ -449,7 +451,7 @@ export function MusicCollection({
               {current.type !== 'artist' && (detail?.artist || current.artist || artistCredits?.length) && <>{(metadata || source.kind === 'youtube-music') && artistCredits?.length ? artistCredits.map((artist,at)=><React.Fragment key={artist.id}>{at>0 && ', '}<button type="button" className="hover:underline focus-visible:underline" data-music-nav-key={'artist-credit:'+artist.id} onClick={()=>openNested({id:artist.id,type:'artist',title:artist.title})}>{artist.title}</button></React.Fragment>) : detail?.artist || current.artist} · </>}
               {releaseYear && <>{releaseYear} · </>}
               {current.type==='artist'&&detail?.audience&&<>{detail.audience} · </>}
-              {current.type === 'artist' && !!detail?.albums.length && <>{detail.albums.length} {moreReleases?<Trans>preview releases</Trans>:<Trans>releases</Trans>} · </>}
+              {current.type === 'artist' && !!releaseCount && <>{releaseCount} {moreReleases?<Trans>loaded releases</Trans>:<Trans>releases</Trans>} · </>}
               {detail && <>{detail.tracks.length} {pages.current || detail.songsPreview ? <Trans>loaded tracks</Trans> : <Trans>tracks</Trans>}{current.type === 'artist' || !collectionDuration ? ' · ' : ' · '+Math.floor(collectionDuration/60)+':'+String(Math.floor(collectionDuration%60)).padStart(2,'0')}</>}
               {(current.type === 'artist' || !detail || !collectionDuration) && source.manifest.name}
             </p>
