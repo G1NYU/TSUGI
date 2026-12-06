@@ -431,3 +431,79 @@ describe('catalogue navigation identities', () => {
     expect(track.id).toBe('abcdefghijk');
   });
 });
+
+describe('structured YouTube Music artist and album detail',()=>{
+  const text=(...values:string[])=>({runs:values.map(text=>({text}))});
+  const link=(text:string,browseId:string)=>({text,navigationEndpoint:{browseEndpoint:{browseId}}});
+  const tile=(title:string,id:string,subtitle:{runs:ReturnType<typeof link>[]|{text:string}[]}={runs:[]})=>({musicTwoRowItemRenderer:{
+    title:{runs:[link(title,id)]},subtitle,
+  }});
+  const song=(title:string,id:string,album='MPRErelease')=>({musicResponsiveListItemRenderer:{
+    playlistItemData:{videoId:id},flexColumns:[
+      {musicResponsiveListItemFlexColumnRenderer:{text:text(title)}},
+      {musicResponsiveListItemFlexColumnRenderer:{text:{runs:[link('Artist','UCartist')]}}},
+      {musicResponsiveListItemFlexColumnRenderer:{text:text('1M plays')}},
+      {musicResponsiveListItemFlexColumnRenderer:{text:{runs:[link('Release',album)]}}},
+    ],fixedColumns:[{musicResponsiveListItemFixedColumnRenderer:{text:text('3:30')}}],
+  }});
+  const carousel=(title:string,contents:unknown[],more=false)=>({musicCarouselShelfRenderer:{
+    header:{musicCarouselShelfBasicHeaderRenderer:{title:text(title),...(more?{moreContentButton:{buttonRenderer:{}}}:{})}},contents,
+  }});
+  const list=(contents:unknown[])=>({sectionListRenderer:{contents}});
+  const tabs=(contents:unknown[])=>[{tabRenderer:{content:list(contents)}}];
+  const artistItem={id:'UCartist',type:'artist' as const,title:'Cached artist'};
+  const albumItem={id:'MPRErelease',type:'album' as const,title:'Cached album'};
+  it('keeps later-column identities and separates artist top songs, discography, featured playlists and similar artists',async()=>{
+    const first=song('First','abcdefghijk');
+    expect(parseYouTubeMusicResults([first]).tracks[0]).toMatchObject({album:'Release',albumLink:{id:'MPRErelease'},duration:210});
+    const response={header:{musicImmersiveHeaderRenderer:{title:text('Artist'),monthlyListenerCount:text('1M monthly audience')}},
+      contents:{singleColumnBrowseResultsRenderer:{tabs:tabs([
+        {musicShelfRenderer:{title:{runs:[link('Top songs','VLtopsongs')]},contents:[first]}},
+        carousel('Albums',[tile('Release','MPRErelease',text('2022'))],true),
+        carousel('Singles & EPs',[tile('Single','MPREsingle',text('Single',' • ','2024'))],true),
+        carousel('Videos',[song('Unrelated video','abcdefghijl')]),
+        carousel('Recommended albums',[tile('Not their album','MPRErecommend')]),
+        carousel('Featured on',[tile('Featured playlist','VLfeatured')]),
+        carousel('Fans might also like',[tile('Similar artist','UCsimilar')]),
+        {musicDescriptionShelfRenderer:{description:text('Artist biography')}},
+      ])}}};
+    const detail=parseYouTubeMusicDetail(response,artistItem);
+    expect(detail).toMatchObject({title:'Artist',audience:'1M monthly audience',description:'Artist biography',songsPreview:true});
+    expect(detail.tracks.map(track=>track.id)).toEqual(['abcdefghijk']);
+    expect(detail.albums.map(item=>[item.id,item.year,item.releaseKind])).toEqual([['MPRErelease','2022','album'],['MPREsingle','2024','single']]);
+    expect(detail.releaseSections?.map(section=>[section.title,section.moreAvailable])).toEqual([['Albums',true],['Singles & EPs',true]]);
+    expect(detail.relatedArtists?.map(item=>item.id)).toEqual(['UCsimilar']);
+    expect(detail.featuredPlaylists?.map(item=>item.id)).toEqual(['VLfeatured']);
+    const request=vi.fn(async()=>response);
+    const provider=youtubeMusicProvider(request);
+    expect(await provider.detail(artistItem)).toEqual(detail);
+    await expect(provider.detail({...artistItem,type:'album'})).rejects.toThrow('Invalid YouTube Music collection.');
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+  it('uses the owned album shelf in provider order, preserves duplicate occurrences and ignores recommendation tracks',()=>{
+    const header={musicResponsiveHeaderRenderer:{title:text('Release'),subtitle:text('Album',' • ','2022'),
+      straplineTextOne:{runs:[link('Artist','UCartist')]},description:{musicDescriptionShelfRenderer:{description:text('Album notes')}}}};
+    const first=song('First','abcdefghijk'),second=song('Second','abcdefghijl');
+    const response={contents:{twoColumnBrowseResultsRenderer:{tabs:tabs([header]),secondaryContents:list([
+      {musicShelfRenderer:{contents:[first,second,first]}},
+      carousel('Releases for you',[tile('Recommendation','MPRErecommend'),song('Unrelated','abcdefghijm')]),
+      carousel('Other versions',[tile('Deluxe','MPREdeluxe')]),
+    ])}}};
+    const detail=parseYouTubeMusicDetail(response,albumItem);
+    expect(detail).toMatchObject({title:'Release',artist:'Artist',artistLinks:[{id:'UCartist'}],year:'2022',releaseKind:'album',description:'Album notes'});
+    expect(detail.tracks.map(track=>track.id)).toEqual(['abcdefghijk','abcdefghijl','abcdefghijk']);
+    expect(detail.tracks.every(track=>track.album==='Release'&&track.albumLink?.id==='MPRErelease')).toBe(true);
+    expect(detail.relatedReleases?.map(item=>item.id)).toEqual(['MPRErecommend']);
+    expect(detail.otherVersions?.map(item=>item.id)).toEqual(['MPREdeluxe']);
+    expect(detail.albums).toEqual([]);
+  });
+  it('does not silently treat an ambiguous owned shelf or unknown artist carousel as playable catalogue content',()=>{
+    const shelf={musicShelfRenderer:{contents:[song('Song','abcdefghijk')]}};
+    const album={contents:{twoColumnBrowseResultsRenderer:{tabs:tabs([]),secondaryContents:list([shelf,shelf])}}};
+    expect(parseYouTubeMusicDetail(album,albumItem).tracks).toEqual([]);
+    const artist={contents:{singleColumnBrowseResultsRenderer:{tabs:tabs([carousel('Popular music nearby',[tile('Other album','MPREother'),song('Other song','abcdefghijk')])])}}};
+    const detail=parseYouTubeMusicDetail(artist,artistItem);
+    expect(detail.tracks).toEqual([]);
+    expect(detail.albums).toEqual([]);
+  });
+});

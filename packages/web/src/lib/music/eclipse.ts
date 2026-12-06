@@ -50,6 +50,8 @@ export function safeCatalogueLinks(value: unknown): MusicCatalogueLinks {
   return {...(artists.size ? {artistLinks:[...artists.values()]} : {}), ...(album ? {albumLink:album} : {})};
 }
 
+export type MusicReleaseKind = 'album' | 'single' | 'ep' | 'compilation' | 'live';
+
 export type EclipseCatalogItem = MusicCatalogueLinks & {
   id: string;
   type: EclipseItemType;
@@ -61,6 +63,7 @@ export type EclipseCatalogItem = MusicCatalogueLinks & {
   recordingType?: 'song' | 'video';
   isrc?: string;
   year?: string;
+  releaseKind?: MusicReleaseKind;
 };
 
 export type EclipseSearchResults = {
@@ -72,14 +75,24 @@ export type EclipseSearchResults = {
   topResult?: { type: EclipseItemType; id: string };
 };
 
-export type EclipseDetail = {
+/** Structured provider detail keeps catalogue sections separate from playback. */
+export type EclipseDetail = MusicCatalogueLinks & {
   id: string;
   title: string;
   description?: string;
   artist?: string;
   artworkURL?: string;
+  year?: string;
+  releaseKind?: MusicReleaseKind;
+  audience?: string;
   tracks: EclipseTrack[];
   albums: EclipseCatalogItem[];
+  releaseSections?: {title:string; items:EclipseCatalogItem[]; moreAvailable:boolean}[];
+  relatedArtists?: EclipseCatalogItem[];
+  featuredPlaylists?: EclipseCatalogItem[];
+  relatedReleases?: EclipseCatalogItem[];
+  otherVersions?: EclipseCatalogItem[];
+  songsPreview?: boolean;
 };
 
 export type EclipseManifest = {

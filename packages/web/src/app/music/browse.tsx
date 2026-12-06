@@ -96,6 +96,9 @@ export function MusicCollection({
   const latestActions = React.useRef({ saving, onPlay, onFindMetadataTrack });
   latestActions.current = { saving, onPlay, onFindMetadataTrack };
   const previousArtist = artistReleases.current;
+  const releaseYear=detail?.year??current.year;
+  const artistCredits=detail?.artistLinks??current.artistLinks;
+  const moreReleases=!!detail?.releaseSections?.some(section=>section.moreAvailable);
   const releases = detail?.albums.length ? detail.albums : current.type === 'album' && previousArtist?.source === source && previousArtist.albums.some(album => album.id === current.id) ? previousArtist.albums : [];
 
   React.useLayoutEffect(() => {
@@ -337,9 +340,10 @@ export function MusicCollection({
             </p>
             <h1>{detail?.title ?? current.title}</h1>
             <p className="oto-reference-collection-meta">
-              {current.type !== 'artist' && (detail?.artist || current.artist) && <>{(metadata || source.kind === 'youtube-music') && current.artistLinks?.length ? current.artistLinks.map((artist,at)=><React.Fragment key={artist.id}>{at>0 && ', '}<button type="button" className="hover:underline focus-visible:underline" onClick={()=>openNested({id:artist.id,type:'artist',title:artist.title})}>{artist.title}</button></React.Fragment>) : detail?.artist || current.artist} · </>}
-              {current.year && <>{current.year} · </>}
-              {current.type === 'artist' && !!detail?.albums.length && <>{detail.albums.length} <Trans>albums</Trans> · </>}
+              {current.type !== 'artist' && (detail?.artist || current.artist || artistCredits?.length) && <>{(metadata || source.kind === 'youtube-music') && artistCredits?.length ? artistCredits.map((artist,at)=><React.Fragment key={artist.id}>{at>0 && ', '}<button type="button" className="hover:underline focus-visible:underline" onClick={()=>openNested({id:artist.id,type:'artist',title:artist.title})}>{artist.title}</button></React.Fragment>) : detail?.artist || current.artist} · </>}
+              {releaseYear && <>{releaseYear} · </>}
+              {current.type==='artist'&&detail?.audience&&<>{detail.audience} · </>}
+              {current.type === 'artist' && !!detail?.albums.length && <>{detail.albums.length} {moreReleases?<Trans>preview releases</Trans>:<Trans>releases</Trans>} · </>}
               {detail && <>{detail.tracks.length} {pages.current ? <Trans>loaded tracks</Trans> : <Trans>tracks</Trans>}{current.type === 'artist' || !collectionDuration ? ' · ' : ' · '+Math.floor(collectionDuration/60)+':'+String(Math.floor(collectionDuration%60)).padStart(2,'0')}</>}
               {(current.type === 'artist' || !detail || !collectionDuration) && source.manifest.name}
             </p>
@@ -401,7 +405,7 @@ export function MusicCollection({
         )}
         {detail && releases.length > 0 && (
           <section className="tsugi-music-detail-albums">
-            <div className="tsugi-library-section-head"><h2><Trans>Albums</Trans></h2><span className="oto-reference-collection-meta">{releases.length} <Trans>releases</Trans></span></div>
+            <div className="tsugi-library-section-head"><h2>{current.type==='artist'?<Trans>Releases</Trans>:<Trans>More releases</Trans>}</h2><span className="oto-reference-collection-meta">{releases.length} {moreReleases?<Trans>preview releases</Trans>:<Trans>releases</Trans>}</span></div>
             <div className="tsugi-collection-release-grid">
               {releases.map((album) => (
                 <button key={album.id} type="button" data-music-nav-key={'album:'+album.id} onClick={() => openNested(album)}
@@ -423,7 +427,7 @@ export function MusicCollection({
         )}
         <details className="oto-reference-collection-info"><summary><Trans>Collection details & sources</Trans></summary>
         {detail?.description && <p className="oto-reference-collection-meta">{detail.description}</p>}
-        <aside className="tsugi-dashboard-right tsugi-hub-inspector"><section className="tsugi-dashboard-panel"><h3><Trans>Collection details</Trans></h3><dl className="tsugi-hub-details"><div><dt><Trans>Title</Trans></dt><dd>{detail?.title||current.title}</dd></div><div><dt><Trans>Artist</Trans></dt><dd>{detail?.artist||current.artist||'—'}</dd></div>{current.year&&<div><dt><Trans>Year</Trans></dt><dd>{current.year}</dd></div>}<div><dt><Trans>Tracks</Trans></dt><dd>{detail?.tracks.length??'—'}</dd></div></dl></section><section className="tsugi-dashboard-panel"><h3><Trans>Sources & plugins</Trans></h3><div className="tsugi-dashboard-service"><span>{source.manifest.name}</span><small><Trans>Current source</Trans></small></div></section></aside></details></div>
+        <aside className="tsugi-dashboard-right tsugi-hub-inspector"><section className="tsugi-dashboard-panel"><h3><Trans>Collection details</Trans></h3><dl className="tsugi-hub-details"><div><dt><Trans>Title</Trans></dt><dd>{detail?.title||current.title}</dd></div><div><dt><Trans>Artist</Trans></dt><dd>{detail?.artist||current.artist||'—'}</dd></div>{releaseYear&&<div><dt><Trans>Year</Trans></dt><dd>{releaseYear}</dd></div>}<div><dt><Trans>Tracks</Trans></dt><dd>{detail?.tracks.length??'—'}</dd></div></dl></section><section className="tsugi-dashboard-panel"><h3><Trans>Sources & plugins</Trans></h3><div className="tsugi-dashboard-service"><span>{source.manifest.name}</span><small><Trans>Current source</Trans></small></div></section></aside></details></div>
       </div>
     </section>
   );

@@ -1,5 +1,5 @@
 /* eslint-disable lingui/no-unlocalized-strings -- provider protocol and remote metadata */
-import { safeHttpsUrl, type EclipseCatalogDefinition, type EclipseCatalogItem, type EclipseDetail, type EclipseSearchResults, type EclipseTrack, type MusicCatalogueLink, type MusicCatalogueLinks } from './eclipse';
+import { safeHttpsUrl, type EclipseCatalogDefinition, type EclipseCatalogItem, type EclipseDetail, type EclipseSearchResults, type EclipseTrack, type MusicCatalogueLink, type MusicCatalogueLinks, type MusicReleaseKind } from './eclipse';
 import type { MusicProvider, MusicPageSession } from './providers';
 import type { YouTubeMetadataCache } from './youtube-metadata-cache';
 
@@ -133,36 +133,46 @@ function duration(row: ObjectValue, subtitle: ObjectValue[]): number | undefined
   return value?.split(':').reduce((seconds, part) => seconds * 60 + Number(part), 0);
 }
 
+function releaseFacts(runs: ObjectValue[]): {year?:string; releaseKind?:MusicReleaseKind} {
+  const values = runs.filter(run=>!str(endpoint(run).browseId))
+    .flatMap(run=>str(run.text).split(/[•·]/)).map(value=>value.trim().toLowerCase());
+  const year = values.find(value=>/^(?:18|19|20|21)\d{2}$/.test(value));
+  const types = values.filter((value):value is MusicReleaseKind =>
+    value==='album'||value==='single'||value==='ep'||value==='compilation'||value==='live');
+  const unique = [...new Set(types)];
+  return {...(year ? {year}:{}), ...(unique.length===1 ? {releaseKind:unique[0]}:{})};
+}
 function decodeRow(row: ObjectValue): { track?: EclipseTrack; item?: EclipseCatalogItem } {
   const cols = columns(row);
   const titleRuns = cols[0] ?? runs(row.title);
   const title = titleRuns.map(run => str(run.text)).join('').trim();
   if (!title) return {};
   const subtitle = cols[1] ?? runs(row.subtitle);
+  const metadataRuns = cols.length > 1 ? cols.slice(1).flat() : subtitle;
   const artworkURL = thumbnail(row);
-  const links = catalogueLinks(subtitle);
+  const links = catalogueLinks(metadataRuns);
   const navigation = obj(row.navigationEndpoint);
   const directBrowse = str(obj(navigation.browseEndpoint).browseId) ||
     str(endpoint(titleRuns[0] ?? {}).browseId);
   const type = kind(directBrowse);
-  const names = subtitle.filter(run => kind(str(endpoint(run).browseId)) === 'artist')
+  const names = metadataRuns.filter(run => kind(str(endpoint(run).browseId)) === 'artist')
     .map(run => str(run.text).trim()).filter(Boolean);
   const fallback = subtitle.map(run => str(run.text)).join('').split(/[•·]/)
     .map(part => part.trim()).find(part =>
       part && !/^(song|video|album|artist|playlist|single|ep)$/i.test(part) &&
-      !/^\d{1,2}:\d{2}(?::\d{2})?$/.test(part));
+      !/^\d{1,2}:\d{2}(?::\d{2})?$/.test(part) && !/^(?:18|19|20|21)\d{2}$/.test(part));
   const artist = [...new Set(names)].join(', ') || fallback || '';
-  if (type) return { item: { id: directBrowse, type, title, artist: type === 'artist' ? undefined : artist || undefined, artworkURL, ...links } };
+  if (type) return { item: { id: directBrowse, type, title, artist: type === 'artist' ? undefined : artist || undefined, artworkURL, ...links,
+    ...(type === 'album' ? releaseFacts(metadataRuns) : {}) } };
   const id = str(obj(row.playlistItemData).videoId) || str(obj(navigation.watchEndpoint).videoId) ||
     str(obj(obj(titleRuns[0]?.navigationEndpoint).watchEndpoint).videoId);
   if (!videoId(id)) return {};
-  const album = subtitle.find(run => kind(str(endpoint(run).browseId)) === 'album');
-  const label = subtitle.flatMap(run => str(run.text).split(/[•·]/)).map(part => part.trim().toLowerCase());
+  const label = metadataRuns.flatMap(run => str(run.text).split(/[•·]/)).map(part => part.trim().toLowerCase());
   const watch = obj(navigation.watchEndpoint ?? obj(titleRuns[0]?.navigationEndpoint).watchEndpoint);
   const videoType = obj(obj(watch.watchEndpointMusicSupportedConfigs).watchEndpointMusicConfig).musicVideoType;
   const recordingType = label.includes('video') || videoType === 'MUSIC_VIDEO_TYPE_OMV' ? 'video'
     : label.includes('song') || videoType === 'MUSIC_VIDEO_TYPE_ATV' ? 'song' : undefined;
-  return { track: { id, title, artist, artworkURL, ...links, album: str(album?.text) || undefined, duration: duration(row, subtitle),
+  return { track: { id, title, artist, artworkURL, ...links, album: links.albumLink?.title, duration: duration(row, metadataRuns),
     ...(recordingType ? { recordingType } : {}) } };
 }
 
@@ -330,16 +340,152 @@ function parseRadioRows(rows: unknown, limit: number): EclipseTrack[] {
   return tracks;
 }
 
-function parseYouTubeMusicCollection(root: unknown, id: string): EclipseSearchResults {
-  if (kind(id) !== 'playlist') return parseYouTubeMusicResults(root);
+type CollectionMetadata = Pick<EclipseDetail,'title'|'artist'|'artistLinks'|'artworkURL'|'description'|'year'|'releaseKind'|'audience'|
+  'releaseSections'|'relatedArtists'|'featuredPlaylists'|'relatedReleases'|'otherVersions'|'songsPreview'>;
+type CollectionResult = EclipseSearchResults & { metadata?:Partial<CollectionMetadata>; ownedAlbumTracks?:boolean };
+const emptyCollection = ():CollectionResult => ({tracks:[],albums:[],artists:[],playlists:[]});
+
+function sectionContents(value:unknown):ObjectValue[] {
+  return arr(obj(obj(value).sectionListRenderer).contents).map(obj).slice(0,100);
+}
+function browseSections(root:unknown) {
+  const contents=obj(obj(root).contents);
+  const two=obj(contents.twoColumnBrowseResultsRenderer);
+  const layout=Object.keys(two).length?two:obj(contents.singleColumnBrowseResultsRenderer);
+  const primary=sectionContents(obj(obj(arr(layout.tabs)[0]).tabRenderer).content);
+  return {primary,secondary:sectionContents(two.secondaryContents),structured:Object.keys(layout).length>0};
+}
+function boundedText(value:unknown,limit:number):string|undefined {
+  const label=text(value);
+  return label && label.length<=limit && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(label) ? label : undefined;
+}
+function descriptionFrom(value:unknown):string|undefined {
+  const node=obj(value);
+  return boundedText(obj(node.musicDescriptionShelfRenderer).description ?? value,12000);
+}
+function readCarousel(section:ObjectValue) {
+  const shelf=obj(section.musicCarouselShelfRenderer);
+  const header=obj(obj(shelf.header).musicCarouselShelfBasicHeaderRenderer);
+  return {title:boundedText(header.title,220)??'',shelf,header};
+}
+function directItems(rows:unknown,type:EclipseCatalogItem['type']):EclipseCatalogItem[] {
+  const seen=new Set<string>();
+  const items:EclipseCatalogItem[]=[];
+  for(const raw of arr(rows).slice(0,500)){
+    const row=obj(raw);
+    const list=row.musicResponsiveListItemRenderer,tile=row.musicTwoRowItemRenderer;
+    if((list==null)===(tile==null))continue;
+    const {item}=decodeRow(obj(list??tile));
+    if(item?.type!==type||seen.has(item.id))continue;
+    seen.add(item.id);items.push(item);
+  }
+  return items;
+}
+function distinctItems(items:EclipseCatalogItem[]):EclipseCatalogItem[] {
+  const seen=new Set<string>();
+  return items.filter(item=>{if(seen.has(item.id))return false;seen.add(item.id);return true;}).slice(0,500);
+}
+
+/** Artist shelves are catalogue previews, not a flattened play queue.
+ * Native WEB_REMIX requests English labels; unrecognized shelves are omitted,
+ * rather than silently presenting recommendation albums as the discography. */
+function artistCollection(root:unknown,primary:ObjectValue[]):CollectionResult {
+  const result=emptyCollection();
+  const header=obj(obj(obj(root).header).musicImmersiveHeaderRenderer);
+  const metadata:Partial<CollectionMetadata>={};
+  const title=boundedText(header.title,512), audience=boundedText(header.monthlyListenerCount,120);
+  if(title)metadata.title=title;
+  if(audience)metadata.audience=audience;
+  const artworkURL=thumbnail(header);
+  if(artworkURL)metadata.artworkURL=artworkURL;
+  const descriptionShelf=primary.map(section=>obj(section.musicDescriptionShelfRenderer))
+    .find(section=>Object.keys(section).length>0);
+  const description=descriptionFrom(descriptionShelf?.description??header.description);
+  if(description)metadata.description=description;
+  const releases:NonNullable<EclipseDetail['releaseSections']>=[];
+  const related:EclipseCatalogItem[]=[],featured:EclipseCatalogItem[]=[];
+  const songs=primary.map(section=>obj(section.musicShelfRenderer))
+    .find(shelf=>/^(?:top songs|songs)$/i.test(text(shelf.title)));
+  if(songs){
+    result.tracks=parseCollectionRows(songs.contents);
+    metadata.songsPreview=!!str(endpoint(runs(songs.title)[0]??{}).browseId)||arr(songs.continuations).length>0;
+  }
+  for(const section of primary){
+    const {title,shelf,header}=readCarousel(section);
+    if(!title)continue;
+    if(/^(?:albums|singles(?: & eps)?|eps|compilations|live albums)$/i.test(title)){
+      const items=directItems(shelf.contents,'album').map(item=>{
+        if(item.releaseKind)return item;
+        if(/^albums$/i.test(title))return {...item,releaseKind:'album' as const};
+        if(/^compilations$/i.test(title))return {...item,releaseKind:'compilation' as const};
+        if(/^live albums$/i.test(title))return {...item,releaseKind:'live' as const};
+        return item;
+      });
+      if(items.length)releases.push({title,items,moreAvailable:!!header.moreContentButton||arr(shelf.continuations).length>0});
+    }else if(/^(?:fans might also like|similar artists|related artists)$/i.test(title)){
+      related.push(...directItems(shelf.contents,'artist'));
+    }else if(/^featured on$/i.test(title)){
+      featured.push(...directItems(shelf.contents,'playlist'));
+    }
+  }
+  result.albums=distinctItems(releases.flatMap(section=>section.items));
+  if(releases.length)metadata.releaseSections=releases;
+  if(related.length)metadata.relatedArtists=distinctItems(related);
+  if(featured.length)metadata.featuredPlaylists=distinctItems(featured);
+  return {...result,metadata};
+}
+
+/** The album's owned song shelf is distinct from secondary recommendation
+ * carousels. Do not mix the latter into playback or infer edition identity. */
+function albumCollection(root:unknown,primary:ObjectValue[],secondary:ObjectValue[]):CollectionResult {
+  const result=emptyCollection();
+  const candidates=[obj(obj(root).header).musicDetailHeaderRenderer,...primary.map(section=>section.musicResponsiveHeaderRenderer)]
+    .filter(candidate=>Object.keys(obj(candidate)).length>0);
+  const header=candidates.length===1?obj(candidates[0]):{};
+  const metadata:Partial<CollectionMetadata>={...releaseFacts(runs(header.subtitle))};
+  const title=boundedText(header.title,512);
+  if(title)metadata.title=title;
+  const credits=catalogueLinks([...runs(header.straplineTextOne),...runs(header.subtitle)]);
+  if(credits.artistLinks?.length){
+    metadata.artistLinks=credits.artistLinks;
+    metadata.artist=credits.artistLinks.map(artist=>artist.title).join(', ');
+  }
+  const cropped=obj(obj(header.thumbnail).croppedSquareThumbnailRenderer);
+  const artworkURL=thumbnail(header)??thumbnail({thumbnail:{musicThumbnailRenderer:cropped}});
+  if(artworkURL)metadata.artworkURL=artworkURL;
+  const description=descriptionFrom(header.description);
+  if(description)metadata.description=description;
+  const owned=(secondary.length?secondary:primary).flatMap(section=>{
+    const shelf=section.musicShelfRenderer??section.musicPlaylistShelfRenderer;
+    return Object.keys(obj(shelf)).length?[obj(shelf)]:[];
+  });
+  // An ambiguous main shelf is not a trustworthy track sequence.
+  if(owned.length===1)result.tracks=parseCollectionRows(owned[0].contents,false);
+  const related:EclipseCatalogItem[]=[],versions:EclipseCatalogItem[]=[];
+  for(const section of [...primary,...secondary]){
+    const {title,shelf}=readCarousel(section);
+    if(/^(?:other versions|other editions)$/i.test(title))versions.push(...directItems(shelf.contents,'album'));
+    else if(/^(?:releases for you|related albums|recommended albums|more by .+)$/i.test(title))related.push(...directItems(shelf.contents,'album'));
+  }
+  if(related.length)metadata.relatedReleases=distinctItems(related);
+  if(versions.length)metadata.otherVersions=distinctItems(versions);
+  return {...result,metadata,ownedAlbumTracks:owned.length===1};
+}
+
+function parseYouTubeMusicCollection(root: unknown, id: string): CollectionResult {
+  const type=kind(id);
+  const {primary,secondary,structured}=browseSections(root);
+  if(type==='artist'&&structured)return artistCollection(root,primary);
+  if(type==='album'&&structured)return albumCollection(root,primary,secondary);
+  if(type!=='playlist')return parseYouTubeMusicResults(root);
   const shelves = nodes(obj(root).contents ?? root, 'musicPlaylistShelfRenderer', 2);
   // Retain legacy browse layouts that do not expose an owned shelf.
   if (!shelves.length) return parseYouTubeMusicResults(root);
-  if (shelves.length !== 1) return { tracks: [], albums: [], artists: [], playlists: [] };
+  if (shelves.length !== 1) return emptyCollection();
   return { tracks: parseCollectionRows(shelves[0].contents), albums: [], artists: [], playlists: [] };
 }
 
-function parseCollectionRows(rows: unknown): EclipseTrack[] {
+function parseCollectionRows(rows: unknown, deduplicate = true): EclipseTrack[] {
   const tracks: EclipseTrack[] = [];
   const seen = new Set<string>();
   for (const raw of arr(rows).slice(0, 500)) {
@@ -348,7 +494,7 @@ function parseCollectionRows(rows: unknown): EclipseTrack[] {
     const tile = entry.musicTwoRowItemRenderer;
     if ((list == null) === (tile == null)) continue;
     const { track } = decodeRow(obj(list ?? tile));
-    if (!track || seen.has(track.id)) continue;
+    if (!track || (deduplicate && seen.has(track.id))) continue;
     seen.add(track.id);
     tracks.push(track);
   }
@@ -359,12 +505,19 @@ export function parseYouTubeMusicDetail(root: unknown, item: EclipseCatalogItem)
   return detailFromResults(parseYouTubeMusicCollection(root, item.id), item);
 }
 
-function detailFromResults(result: EclipseSearchResults, item: EclipseCatalogItem): EclipseDetail {
+function detailFromResults(result: CollectionResult, item: EclipseCatalogItem): EclipseDetail {
+  const metadata=result.metadata;
+  const title=metadata?.title??item.title;
+  const artist=metadata?.artist??item.artist;
+  const artworkURL=metadata?.artworkURL??item.artworkURL;
+  const artistLinks=metadata?.artistLinks??item.artistLinks;
+  const albumLink=result.ownedAlbumTracks&&item.type==='album'?{provider:'youtube-music' as const,kind:'album' as const,id:item.id,title}:undefined;
   return {
-    id: item.id, title: item.title, artist: item.artist, artworkURL: item.artworkURL,
-    tracks: result.tracks.map(track => ({ ...track, artist: track.artist || item.artist || item.title,
-      album: track.album ?? (item.type === 'album' ? item.title : undefined),
-      artworkURL: track.artworkURL ?? item.artworkURL })),
+    ...metadata,id:item.id,title,artist,artworkURL,artistLinks,
+    year:metadata?.year??item.year,releaseKind:metadata?.releaseKind??item.releaseKind,
+    tracks: result.tracks.map(track => ({ ...track, artist: track.artist || artist || (item.type==='artist'?title:''),
+      ...(albumLink?{albumLink,album:title}:{album:track.album??(item.type==='album'?title:undefined)}),
+      artworkURL: track.artworkURL ?? artworkURL })),
     albums: item.type === 'artist' ? result.albums : [],
   };
 }
@@ -507,8 +660,8 @@ export function youtubeMusicProvider(request: YouTubeMusicRequest, cache?: YouTu
       return home.find(shelf => shelf.definition.id === definition.id && shelf.definition.type === definition.type)?.items ?? [];
     },
     async detail(item, signal, refresh) {
-      if (item.type === 'track' || !browseId(item.id)) throw new Error('Invalid YouTube Music collection.');
-      const result = await metadata('browse', item.id, raw => parseYouTubeMusicCollection(raw, item.id), hasResults, signal, refresh);
+      if (item.type === 'track' || kind(item.id)!==item.type) throw new Error('Invalid YouTube Music collection.');
+      const result = await metadata('browse', item.id, raw => parseYouTubeMusicCollection(raw, item.id), result=>hasResults(result)||!!result.metadata?.title, signal, refresh);
       return detailFromResults(result, item);
     },
     async radio(track, signal) {
