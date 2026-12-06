@@ -101,15 +101,17 @@ impl MusicTaskbarState {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum MusicFloatingAction {
-    Toggle, Next, Previous, Shuffle, Repeat, OpenArtist, OpenAlbum,
+    Toggle, Next, Previous, Shuffle, Repeat,
+    // Struct variants make serde enforce deny_unknown_fields for these intents.
+    OpenArtist {}, OpenAlbum {},
     Seek { value: f64 }, Volume { value: f64 },
 }
 
 impl MusicFloatingAction {
     pub fn valid_for(&self, snapshot: &MusicFloatingSnapshot) -> bool {
         snapshot.available && !snapshot.loading && match self {
-            Self::OpenArtist => snapshot.catalogue_artist.is_some(),
-            Self::OpenAlbum => snapshot.catalogue_album.is_some(),
+            Self::OpenArtist {} => snapshot.catalogue_artist.is_some(),
+            Self::OpenAlbum {} => snapshot.catalogue_album.is_some(),
             Self::Seek { value } => value.is_finite() && (0.0..=snapshot.duration).contains(value),
             Self::Volume { value } => value.is_finite() && (0.0..=1.0).contains(value),
             _ => true,
@@ -1048,11 +1050,14 @@ mod floating_music_tests {
         assert!(state.valid());
         assert!(MusicFloatingAction::Seek { value: 180.0 }.valid_for(&state));
         assert!(!MusicFloatingAction::Seek { value: 180.1 }.valid_for(&state));
-        assert!(!MusicFloatingAction::OpenArtist.valid_for(&state));
+        assert!(!MusicFloatingAction::OpenArtist {}.valid_for(&state));
         state.catalogue_artist = Some("Artist".into());
-        assert!(MusicFloatingAction::OpenArtist.valid_for(&state));
-        assert!(!MusicFloatingAction::OpenAlbum.valid_for(&state));
+        assert!(MusicFloatingAction::OpenArtist {}.valid_for(&state));
+        assert!(!MusicFloatingAction::OpenAlbum {}.valid_for(&state));
+        assert!(serde_json::from_str::<MusicFloatingRequest>(r#"{"type":"control","epoch":9,"command":{"action":"open-artist"}}"#).is_ok());
+        assert!(serde_json::from_str::<MusicFloatingRequest>(r#"{"type":"control","epoch":9,"command":{"action":"open-album"}}"#).is_ok());
         assert!(serde_json::from_str::<MusicFloatingRequest>(r#"{"type":"control","epoch":9,"command":{"action":"open-artist","id":"UCInjected"}}"#).is_err());
+        assert!(serde_json::from_str::<MusicFloatingRequest>(r#"{"type":"control","epoch":9,"command":{"action":"open-album","url":"https://example.test"}}"#).is_err());
         assert!(!MusicFloatingAction::Volume { value: f64::NAN }.valid_for(&state));
         state.loading = true;
         assert!(!MusicFloatingAction::Next.valid_for(&state));
