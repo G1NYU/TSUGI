@@ -60,7 +60,8 @@ export async function verifyQueuePlaylistBrowser({ browser, origin, installDeskt
     await queue.locator('summary').click();
     await page.setViewportSize({ width: 900, height: 900 });
     await sections.getByRole('button', { name: 'Library', exact: true }).click();
-    await music.locator('.tsugi-library-card').filter({ hasText: 'Three queue occurrences' }).click();
+    await music.getByRole('region', { name: 'Recently added collections', exact: true })
+      .getByRole('button', { name: /Three queue occurrences/ }).click();
     const library = music.locator('[data-ui="tsugi-library"]');
     const removeOccurrence = library.getByRole('button', { name: 'Remove track from playlist', exact: true });
     assert.equal(await removeOccurrence.count(), 3);

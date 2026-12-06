@@ -318,21 +318,33 @@ export async function verifyMusicBrainzEditionsBrowser({ browser, origin, instal
   const groupId = '056e4f3e-d505-4dad-8ec1-d04f521cbb56';
   const first = 'aa997ea0-2936-40bd-884d-3af8a0e064dc', second = '26f43f59-e34c-457a-b309-657613aa4c7e';
   const canonical = 'https://coverartarchive.org/release/' + second + '/front-500';
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024"><rect width="1024" height="1024" fill="#37495b"/></svg>';
+  const redirected = 'https://archive.org/download/tsugi-fixture/selected-edition.png';
+  const provider = 'https://music-artwork.test/original.png';
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=', 'base64');
   const images = [];
   try {
     await page.addInitScript({ content: `(${installDesktopFixture.toString()})();(${installMusicBrainzFixture.toString()})(true);` });
-    await page.route('**/*', route => {
-      const url = route.request().url();
-      if (url.startsWith(origin + '/')) return route.continue();
-      if (url === canonical) {
-        images.push(url);
-        return route.fulfill({ contentType: 'image/svg+xml', body: svg });
+    const network = await page.context().newCDPSession(page);
+    network.on('Fetch.requestPaused', async ({ requestId, request }) => {
+      const url = request.url;
+      const fulfill = (responseCode, responseHeaders = [], body = '') =>
+        network.send('Fetch.fulfillRequest', { requestId, responseCode, responseHeaders, body });
+      const image = () => fulfill(200, [{ name: 'Content-Type', value: 'image/png' }], png.toString('base64'));
+      try {
+        if (url === canonical) {
+          images.push(url);
+          await fulfill(302, [{ name: 'Location', value: redirected }]);
+        } else if (url === redirected) {
+          images.push(url);
+          await image();
+        } else if (url === provider || url.startsWith('https://lh3.googleusercontent.com/tsugi-fixture=')) await image();
+        else if (url.startsWith(origin + '/')) await network.send('Fetch.continueRequest', { requestId });
+        else await network.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
+      } catch (error) {
+        if (!page.isClosed()) console.error('Edition cover fixture interception:', error);
       }
-      if (url.startsWith('https://music-artwork.test/original.png') || url.startsWith('https://lh3.googleusercontent.com/tsugi-fixture='))
-        return route.fulfill({ contentType: 'image/svg+xml', body: svg });
-      return route.abort();
     });
+    await network.send('Fetch.enable', { patterns: [{ urlPattern: '*', requestStage: 'Request' }] });
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
     const music = page.locator('[data-page="music"]');
     await music.getByRole('navigation', { name: 'Music sections' }).getByRole('button', { name: 'Search', exact: true }).click();
@@ -346,8 +358,10 @@ export async function verifyMusicBrainzEditionsBrowser({ browser, origin, instal
     const events = () => page.evaluate(() => window.__musicBrainzFixture.events);
     const reply = (type, request, data) => page.evaluate(({ type, request, data }) => window.__musicBrainzFixture.reply({ type, request, data, error: null }), { type, request, data });
     const portrait = catalogue.locator('.tsugi-collection-portrait img');
-    await portrait.waitFor();
-    await portrait.evaluate(img => img.decode());
+    await page.waitForFunction(provider => {
+      const img = document.querySelector('.tsugi-collection-portrait img');
+      return img?.currentSrc === provider && img.complete && img.naturalWidth > 0;
+    }, provider);
     const original = await portrait.getAttribute('src');
     await catalogue.getByRole('button', { name: 'Look up album on MusicBrainz', exact: true }).click();
     const groupRequest = (await events()).at(-1);
@@ -369,10 +383,13 @@ export async function verifyMusicBrainzEditionsBrowser({ browser, origin, instal
     await editions.getByText('2002-05 · BE · Second pressing', { exact: true }).waitFor();
     assert.equal(images.length, 0, 'opening edition list does not download any artwork');
     await editions.getByRole('button', { name: 'Preview artwork for edition 2', exact: true }).click();
-    const cover = editions.locator('[data-ui="musicbrainz-edition-cover"] img');
-    await cover.waitFor();
-    await cover.evaluate(img => img.decode());
-    assert.deepEqual(images, [canonical]);
+    const preview = editions.locator('[data-ui="musicbrainz-edition-cover"]');
+    await preview.scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => {
+      const img = document.querySelector('[data-ui="musicbrainz-edition-cover"] img');
+      return img?.complete && img.naturalWidth > 0;
+    });
+    assert.deepEqual([...new Set(images)], [canonical, redirected]);
     assert.equal(await portrait.getAttribute('src'), original, 'an explicit MusicBrainz edition preview never replaces the provider album art');
     assert.equal(await page.evaluate(() => window.__readerFixture.nativeMessages.filter(message => message.type === 'music-audio-load').length), 0);
     console.log('PASS: MusicBrainz lists exact group editions only on request, and the selected cover preview never overrides provider art.');

@@ -25,3 +25,24 @@ RN1–RN3 implementation remains subject to their Reader acceptance cases. When 
 live service does not provide identifiers or has no result, a correct
 unavailable state can pass that case. Do not waive freeze, integrity or
 identity checks to manufacture a green result.
+
+## Combined development evidence
+
+- [1d540c8](https://github.com/G1NYU/TSUGI/commit/1d540c89fcfb9851f8edfc91b8a951b78c0994a3):
+  [Windows native checks](https://github.com/G1NYU/TSUGI/actions/runs/47701099042)
+  and the [exact-source Windows test archive](https://github.com/G1NYU/TSUGI/actions/runs/47701099005/artifacts/16009357456)
+  passed. The archive is a portable evaluation, not a release.
+- The standalone production build passed five focused Chromium cases. Under
+  the default dark palette at 440 px, the three sampled Track details labels
+  measured 6.9:1 contrast. This is scoped evidence, not an app-wide
+  accessibility certification.
+- Recently added intentionally repeats its newest collections from the Library
+  list; the queue-to-playlist browser test targets that exact region. Closing
+  Track details returns keyboard focus to the dropdown or right-click
+  origin; catalogue navigation instead leaves focus with its destination.
+- [1d540c8 integrated browser CI](https://github.com/G1NYU/TSUGI/actions/runs/47701099514)
+  exposed two fixture issues: card selection was ambiguous across two shelves,
+  and the edition-cover fixture called decode before the ready image could
+  be established. The follow-up scopes its Library selection, verifies the
+  edition redirect with request-stage interception, and waits for the actual
+  image to load. Neither fixture replaces physical or live-provider acceptance.

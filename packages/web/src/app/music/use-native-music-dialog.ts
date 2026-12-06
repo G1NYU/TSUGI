@@ -2,12 +2,12 @@ import React from 'react';
 
 /** A conditionally mounted dialog otherwise loses the browser's return target
  * when React removes it after Save. Do not steal focus from a new route/modal. */
-export function useNativeMusicDialog(dialog: React.RefObject<HTMLDialogElement | null>) {
+export function useNativeMusicDialog(dialog: React.RefObject<HTMLDialogElement | null>, trigger?: HTMLElement) {
   React.useLayoutEffect(() => {
     const node = dialog.current;
     if (!node || node.open) return;
     const active = document.activeElement;
-    const opener = active instanceof HTMLElement && !node.contains(active) ? active : null;
+    const opener = trigger ?? (active instanceof HTMLElement && !node.contains(active) ? active : null);
     node.showModal();
     return () => {
       if (node.open) node.close();
@@ -19,5 +19,5 @@ export function useNativeMusicDialog(dialog: React.RefObject<HTMLDialogElement |
           opener.focus({ preventScroll: true });
       });
     };
-  }, [dialog]);
+  }, [dialog, trigger]);
 }

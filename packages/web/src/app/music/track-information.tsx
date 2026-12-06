@@ -4,12 +4,14 @@ import { t } from '@lingui/core/macro';
 import type { AudioBadge } from '@/lib/music/audio-format';
 import { safeCatalogueLinks, type EclipseCatalogItem, type EclipseTrack } from '@/lib/music/eclipse';
 import type { OpenCatalogue } from './queue-track-menu';
+import { useNativeMusicDialog } from './use-native-music-dialog';
 import { MusicBrainzLookup } from './musicbrainz-lookup';
 import { musicBrainzSearchQuery } from '@/lib/music/musicbrainz';
 
 export type TrackInformationState = {
   track: EclipseTrack;
   sourceName: string;
+  opener?: HTMLElement;
   catalogue?: OpenCatalogue;
   badges: AudioBadge[];
   recordingLookup: boolean;
@@ -33,11 +35,7 @@ export function TrackInformation({ state, onClose, onOpenPlaylist }: {
   const credits = catalogue ? safeCatalogueLinks(track, catalogue.catalogueScope) : {};
   const duration = formattedDuration(track.duration);
   const lookup = { kind: 'recording', title: track.title, artist: track.artist, isrc: track.isrc } as const;
-  React.useEffect(() => {
-    const node = dialog.current;
-    if (node && !node.open) node.showModal();
-    return () => { if (node?.open) node.close(); };
-  }, []);
+  useNativeMusicDialog(dialog, state.opener);
   const go = (item: EclipseCatalogItem) => { onClose(); catalogue?.(item); };
   return <dialog ref={dialog} className="tsugi-global-settings tsugi-track-download tsugi-track-info-dialog" aria-label={t`Track details`}
     onCancel={event => { event.preventDefault(); onClose(); }}>

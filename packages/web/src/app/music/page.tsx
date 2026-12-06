@@ -1846,15 +1846,16 @@ export function MusicPage({
     // use an explicitly requested public recording code if one is present.
     const localRecordingCode = sourceId === LOCAL_SOURCE && !!track.isrc &&
       musicBrainzSearchQuery({ kind: 'recording', title: track.title, artist: track.artist, isrc: track.isrc })?.startsWith('isrc:');
-    return { id: 'details', label: t`Track details`, run: () => setTrackInformation({
-      track,
+    const show = (opener?: HTMLElement) => setTrackInformation({
+      track, opener,
       sourceName: sourceId === LOCAL_SOURCE ? t`Local audio`
         : connected?.manifest.name ?? (sourceId ? t`Disconnected source` : t`Unknown source`),
       catalogue: catalogueOpener(sourceId),
       recordingLookup: (!!connected || !!localRecordingCode) && appBridge()?.musicBrainzCatalogue === true,
       playlists: findMusicPlaylistMemberships(playlists, track.id, sourceId === LOCAL_SOURCE ? undefined : sourceId),
       badges: sourceId === playingSourceId && track.id === playing?.id ? audioBadges : [],
-    }) };
+    });
+    return { id: 'details', label: t`Track details`, run: show, runWithOpener: show };
   }
   const catalogueActionsFor = (track:EclipseTrack,sourceId?:string) => {
     const open=catalogueOpener(sourceId);

@@ -38,6 +38,14 @@ export async function verifyMusicTrackInformationBrowser({ browser, origin, inst
     assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 440);
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'detached' });
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Queue actions');
+    const originalRow = music.locator('[data-ui="music-track-row"]').filter({ hasText: 'Native fixture track' }).first();
+    await originalRow.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Track details', exact: true }).click();
+    await dialog.waitFor();
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'detached' });
+    await page.waitForFunction(() => document.activeElement?.dataset.ui === 'music-track-row');
     await open();
     const membership = dialog.getByRole('region', { name: 'In your playlists', exact: true });
     assert.equal(await membership.getByRole('button', { name: /Same title, different source/ }).count(), 0);

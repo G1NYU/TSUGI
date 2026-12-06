@@ -12,13 +12,13 @@ import './card-context-menu.css';
 // supplies a container so menu items remain inside its top layer.
 export const CardContextMenuPortal=React.createContext<HTMLElement|null>(null);
 
-export type CardContextAction={id:string;label:string;group?:string;disabled?:boolean;selected?:boolean;confirmLabel?:string;icon?:TsugiIconName;destructive?:boolean;run():void};
+export type CardContextAction={id:string;label:string;group?:string;disabled?:boolean;selected?:boolean;confirmLabel?:string;icon?:TsugiIconName;destructive?:boolean;run():void;runWithOpener?(opener?:HTMLElement):void};
 
 function useActionConfirmation(){
   const [confirm,setConfirm]=React.useState<string|null>(null);
-  function select(action:CardContextAction,event:Event){
+  function select(action:CardContextAction,event:Event,opener?:HTMLElement){
     if(action.confirmLabel&&confirm!==action.id){event.preventDefault();setConfirm(action.id);return;}
-    setConfirm(null);action.run();
+    setConfirm(null);if(action.runWithOpener)action.runWithOpener(opener);else action.run();
   }
   return {confirm,select,reset:()=>setConfirm(null)};
 }
@@ -42,19 +42,42 @@ function ActionBody({action,confirm}:{action:CardContextAction;confirm:string|nu
 }
 const actionTone=(action:CardContextAction)=>action.destructive||!!action.confirmLabel&&/^(remove|delete|clear)/.test(action.id)?'danger':undefined;
 
+function dropdownOpener(event:Event):HTMLElement|undefined {
+  const menu=event.target instanceof Element?event.target.closest('[data-card-menu="dropdown"]'):null;
+  const ids=menu?.getAttribute('aria-labelledby')?.split(/\s+/)??[];
+  for(const id of ids){
+    const target=document.getElementById(id);
+    if(target instanceof HTMLElement)return target;
+  }
+  if(menu?.id){
+    const target=document.querySelector('[aria-controls="'+CSS.escape(menu.id)+'"]');
+    if(target instanceof HTMLElement)return target;
+  }
+}
+function contextOpener(event:React.MouseEvent|React.KeyboardEvent):HTMLElement|undefined {
+  const controls='button:not(:disabled),a[href],input:not(:disabled),[tabindex]:not([tabindex="-1"])';
+  const base=event.currentTarget;
+  const direct=event.target instanceof Element?event.target.closest(controls):null;
+  const target=direct&&base.contains(direct)?direct:base.matches(controls)?base:base.querySelector(controls);
+  return target instanceof HTMLElement?target:undefined;
+}
+
+
 /** Radix owns placement, focus and dismissal. The trigger is the existing
  * native card button, so no new DOM wrapper changes carousel sizing. */
 export function CardContextMenu({title,actions,disabled,children}:{title:string;actions?:CardContextAction[];disabled?:boolean;children:React.ReactElement}){
   const {confirm,select,reset}=useActionConfirmation();
   const portalContainer=React.useContext(CardContextMenuPortal);
+  const opener=React.useRef<HTMLElement|undefined>(undefined);
   if(!actions?.length)return children;
   return <ContextMenu modal={!portalContainer} onOpenChange={reset}>
-    <ContextMenuTrigger asChild disabled={disabled}>{children}</ContextMenuTrigger>
+    <ContextMenuTrigger asChild disabled={disabled} onContextMenu={event=>{opener.current=contextOpener(event);}}
+      onKeyDown={event=>{if(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10'))opener.current=contextOpener(event);}}>{children}</ContextMenuTrigger>
     <ContextMenuContent portalContainer={portalContainer} className="tsugi-card-menu" data-ui="watch-card-menu" data-card-menu="context" aria-label={t`Actions for ${title}`}>
       <ContextMenuLabel className="tsugi-card-menu-title">{title}</ContextMenuLabel>
       {actions.map((action,index)=><React.Fragment key={action.id}>
         {action.group&&action.group!==actions[index-1]?.group&&<><ContextMenuSeparator/><ContextMenuLabel className="tsugi-card-menu-group">{action.group}</ContextMenuLabel></>}
-        <ContextMenuItem disabled={disabled||action.disabled} data-action-id={action.id} data-tone={actionTone(action)} data-selected={action.selected||undefined} onSelect={event=>select(action,event)}><ActionBody action={action} confirm={confirm}/></ContextMenuItem>
+        <ContextMenuItem disabled={disabled||action.disabled} data-action-id={action.id} data-tone={actionTone(action)} data-selected={action.selected||undefined} onSelect={event=>select(action,event,opener.current)}><ActionBody action={action} confirm={confirm}/></ContextMenuItem>
       </React.Fragment>)}
       {confirm&&<ContextMenuItem onSelect={event=>{event.preventDefault();reset();}}><TsugiIcon name="close" className="tsugi-card-menu-icon" aria-hidden="true"/><Trans>Cancel</Trans></ContextMenuItem>}
     </ContextMenuContent>
@@ -69,7 +92,7 @@ export function CardActionDropdown({title,actions,disabled,trigger,align='start'
     <DropdownMenuLabel className="tsugi-card-menu-title">{title}</DropdownMenuLabel>
     {actions.map((action,index)=><React.Fragment key={action.id}>
       {action.group&&action.group!==actions[index-1]?.group&&<><DropdownMenuSeparator/><DropdownMenuLabel className="tsugi-card-menu-group">{action.group}</DropdownMenuLabel></>}
-      <DropdownMenuItem disabled={disabled||action.disabled} data-action-id={action.id} data-tone={actionTone(action)} data-selected={action.selected||undefined} onSelect={event=>select(action,event)}><ActionBody action={action} confirm={confirm}/></DropdownMenuItem>
+      <DropdownMenuItem disabled={disabled||action.disabled} data-action-id={action.id} data-tone={actionTone(action)} data-selected={action.selected||undefined} onSelect={event=>select(action,event,dropdownOpener(event))}><ActionBody action={action} confirm={confirm}/></DropdownMenuItem>
     </React.Fragment>)}
     {confirm&&<DropdownMenuItem onSelect={event=>{event.preventDefault();reset();}}><TsugiIcon name="close" className="tsugi-card-menu-icon" aria-hidden="true"/><Trans>Cancel</Trans></DropdownMenuItem>}
   </DropdownMenu>;
