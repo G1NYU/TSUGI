@@ -6,6 +6,7 @@ import { BiArrowBack, BiDisc, BiListUl, BiVolumeFull, BiDotsHorizontalRounded,
   BiHeart, BiMessageSquareDetail } from 'react-icons/bi';
 import { TransportGlyph } from './transport-glyph';
 import type { MusicPlayerProps } from './player';
+import { CatalogueByline } from './queue-track-menu';
 import type { EclipsePlayerTemplate, PlayerLayer } from '@/lib/music/player-template';
 import type { PlayerPalette } from '@/lib/music/player-theme';
 import { musicTime } from './player';
@@ -70,7 +71,7 @@ export function EclipseStudioStage({
     if (!song) return null;
     switch (layer.kind) {
       case 'albumName':
-        return <span className="block truncate">{song.album ?? ''}</span>;
+        return <CatalogueByline track={song} kind="album" open={p.catalogueOpener?.(p.sourceId)} className="block truncate"/>;
       case 'text': {
         const label = layer.content || (layer.id === 'junction-2'
           ? t`TSUGI / JUNCTION` : layer.id === 'junction-4'
@@ -157,7 +158,7 @@ export function EclipseStudioStage({
               <BiDisc aria-hidden className="text-6xl" />
             </span>;
       case 'songTitle': return <span className="block truncate font-semibold tracking-tight">{song.title}</span>;
-      case 'artistName': return <span className="block truncate">{song.artist}</span>;
+      case 'artistName': return <CatalogueByline track={song} kind="artist" open={p.catalogueOpener?.(p.sourceId)} className="block truncate"/>;
       case 'elapsed': return <span>{musicTime(p.position)}</span>;
       case 'remaining': return <span>-{musicTime(Math.max(0, p.duration - p.position))}</span>;
       case 'qualityBadge': return p.quality

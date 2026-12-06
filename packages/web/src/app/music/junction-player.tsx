@@ -13,6 +13,8 @@ import { ORIGINAL_AUDIO_BADGE_PACK, isLightAudioBadgeSurface, type AudioBadgePac
 import './art-visuals.css';
 import { PlaybackQueue } from './playback-queue';
 import type { MusicPlayerProps } from './player';
+import { CatalogueByline, catalogueNavigationActions } from './queue-track-menu';
+import { CardContextMenu } from '@/components/media/card-context-menu';
 import { Timeline, Transport, musicTime } from './player';
 import type { PlayerPalette } from '@/lib/music/player-theme';
 import { useTrackLyrics, type TrackLyricsSession } from './use-track-lyrics';
@@ -119,10 +121,11 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, artColors,readA
       <span className="tsugi-junction-art oto-reference-cover oto-reference-placeholder"><BrushDisc aria-hidden /></span>}
     <ListeningSpirit />
   </div>;
+  const openCurrent=p.catalogueOpener?.(p.sourceId);
   const metadata = <div className="oto-reference-meta" data-long-title={song.title.length > 36}>
     <h1 className="tsugi-track-title">{song.title}</h1>
-    <p className="oto-reference-artist">{song.artist}</p>
-    {song.album && <p className="oto-reference-album">{song.album}</p>}
+    <p className="oto-reference-artist"><CatalogueByline track={song} kind="artist" open={openCurrent}/></p>
+    {song.album && <p className="oto-reference-album"><CatalogueByline track={song} kind="album" open={openCurrent}/></p>}
   </div>;
   // All native compositions read the same playback-scoped format metadata.
   const audioBadges = <AudioBadgeRow pack={badgePack} badges={p.audioBadges} sourceName={p.sourceName}
@@ -172,7 +175,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, artColors,readA
             {art}
             <div className="oto-reference-meta oto-lyrics-track">
               <h2 className="tsugi-track-title">{song.title}</h2>
-              <p className="oto-reference-artist">{song.artist}</p>
+              <p className="oto-reference-artist"><CatalogueByline track={song} kind="artist" open={openCurrent}/></p>
               {audioBadges}
             </div>
           </div>
@@ -208,7 +211,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, artColors,readA
         </> : layout === 'offcut' ? <>
           <figure className="oto-offcut-sleeve">
             {art}
-            <figcaption className="oto-offcut-caption"><span>{song.artworkURL ? <Trans>Album artwork</Trans> : <Trans>No album artwork</Trans>}</span><span>{song.album || song.artist}</span></figcaption>
+            <figcaption className="oto-offcut-caption"><span>{song.artworkURL ? <Trans>Album artwork</Trans> : <Trans>No album artwork</Trans>}</span><span><CatalogueByline track={song} kind={song.album?'album':'artist'} open={openCurrent}/></span></figcaption>
           </figure>
           <section className="oto-offcut-content" aria-label={t`Listening room`}>
             <div className="oto-offcut-state"><span>{p.loading ? <Trans>Resolving audio…</Trans> : p.paused ? <Trans>Paused</Trans> : <Trans>Now playing</Trans>}</span>
@@ -216,7 +219,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, artColors,readA
             </div>
             <h1 className="tsugi-track-title" data-compact-title={titleParts.some(part => part.length > 9)}>{titleParts.map((part, at) => <React.Fragment key={at}>{at > 0 && ' '}<span>{part}</span></React.Fragment>)}</h1>
             <div className="oto-offcut-metadata">
-              <div><h2>{song.artist}</h2>{song.album && <p>{song.album}</p>}{audioBadges}</div>
+              <div><h2><CatalogueByline track={song} kind="artist" open={openCurrent}/></h2>{song.album && <p><CatalogueByline track={song} kind="album" open={openCurrent}/></p>}{audioBadges}</div>
               <button type="button" className="oto-offcut-save" aria-label={t`Favorite`} aria-pressed={p.isFavorite} disabled={!p.canFavorite} onClick={p.onFavorite}><BrushBookmark aria-hidden fill={p.isFavorite ? 'currentColor' : 'none'} /></button>
             </div>
             <section className="oto-offcut-running" aria-label={t`Running order`}>
@@ -229,12 +232,12 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, artColors,readA
                 {shownOrder.map(({item, at}) => {
                   const current = p.queue.length ? at === p.index : true;
                   return <li key={JSON.stringify([item.id,at])} data-current={current}>
-                    <button type="button" className="oto-offcut-track" aria-current={current ? 'true' : undefined}
+                    <CardContextMenu title={item.title} actions={(()=>{const open=p.catalogueOpener?.('queueSourceId' in item?item.queueSourceId:p.sourceId);return open?catalogueNavigationActions(item,open):[];})()}><button type="button" className="oto-offcut-track" aria-current={current ? 'true' : undefined}
                       disabled={p.loading || current} onClick={() => p.onQueue(at)}>
                       <span className="oto-offcut-number">{String(at + 1).padStart(2,'0')}</span>
                       <span className="oto-offcut-track-title">{item.title}</span>
                       <span className="oto-offcut-duration">{typeof item.duration === 'number' && Number.isFinite(item.duration) && item.duration > 0 ? musicTime(item.duration) : '—'}</span>
-                    </button>
+                    </button></CardContextMenu>
                   </li>;
                 })}
               </ol>
@@ -269,7 +272,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, artColors,readA
     {layout !== 'offcut' && (layout !== 'default' || pane === 'lyrics') && <footer data-ui="native-listening-dock" className="oto-reference-dock">
       <div className="oto-reference-now">
         {song.artworkURL ? <MusicArtwork source={song.artworkURL} target={160} className="oto-reference-thumb" /> : <span className="oto-reference-thumb oto-reference-placeholder"><BrushDisc aria-hidden /></span>}
-        <div><strong>{song.title}</strong><small>{song.artist}</small></div>
+        <div><strong>{song.title}</strong><small><CatalogueByline track={song} kind="artist" open={openCurrent}/></small></div>
       </div>
       <div className="oto-reference-dock-middle"><Transport p={p} palette={palette} spectrum={matrixMode === 'frequency'} /><Timeline p={p} palette={palette} showDuration /></div>
       <div className="oto-reference-dock-right">{tools}<VolumeControl compact value={p.volume} onChange={p.onVolume} /></div>

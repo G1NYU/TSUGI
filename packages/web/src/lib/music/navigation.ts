@@ -6,6 +6,8 @@ export type MusicRoute = {
   libraryView: string;
   collection: EclipseCatalogItem | null;
   metadata: boolean;
+  /** Explicit owner for links opened from a different playing/queued source. */
+  collectionSourceId?: string;
 };
 export type MusicVisit = {
   route: MusicRoute;
@@ -20,7 +22,7 @@ export function initialMusicNavigation(route: MusicRoute = {tab:'discover',libra
 }
 
 function sameRoute(a: MusicRoute, b: MusicRoute): boolean {
-  return a.tab === b.tab && a.libraryView === b.libraryView && a.metadata === b.metadata &&
+  return a.tab === b.tab && a.libraryView === b.libraryView && a.metadata === b.metadata && a.collectionSourceId === b.collectionSourceId &&
     a.collection?.id === b.collection?.id && a.collection?.type === b.collection?.type;
 }
 

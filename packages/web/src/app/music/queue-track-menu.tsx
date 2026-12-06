@@ -4,12 +4,13 @@ import { BrushList } from '@/components/tsugi-icons';
 import { t } from '@lingui/core/macro';
 import type { QueueMode } from '@/lib/music/queue';
 import type React from 'react';
-import type { EclipseTrack, EclipseCatalogItem } from '@/lib/music/eclipse';
+import { safeCatalogueLinks, type EclipseTrack, type EclipseCatalogItem } from '@/lib/music/eclipse';
 import { CardContextMenu, CardActionDropdown, type CardContextAction } from '@/components/media/card-context-menu';
 
 /** Only verified catalogue links are offered; playback source ownership is unchanged. */
 export function catalogueNavigationActions(track: EclipseTrack, open: (item: EclipseCatalogItem) => void): CardContextAction[] {
-  return [...(track.artistLinks ?? []), ...(track.albumLink ? [track.albumLink] : [])].flatMap(link => {
+  const links=safeCatalogueLinks(track);
+  return [...(links.artistLinks ?? []), ...(links.albumLink ? [links.albumLink] : [])].flatMap(link => {
     if (link.provider !== 'youtube-music' || !link.title.trim() ||
         !(link.kind === 'artist' ? /^UC[\w-]{1,175}$/.test(link.id) : /^MPRE[\w-]{1,175}$/.test(link.id))) return [];
     const title = link.title;
@@ -31,11 +32,35 @@ export function QueueTrackMenu({onQueue,disabled=false,className='',share,naviga
 export function QueueTrackContext({title,onQueue,disabled=false,children,share,navigation=[]}:{
   title:string;onQueue?:(mode:QueueMode)=>void;disabled?:boolean;children:React.ReactElement;share?:DiscordShareMedia;navigation?:CardContextAction[];
 }){
-  if(!onQueue||disabled)return children;
+  if(disabled||(!onQueue&&!navigation.length&&!share))return children;
   return <CardContextMenu title={title} actions={[
-    {id:'next',label:t`Play next`,run:()=>onQueue('next')},
-    {id:'queue',label:t`Add to queue`,run:()=>onQueue('append')},
+    ...(onQueue?[{id:'next',label:t`Play next`,run:()=>onQueue('next')},
+    {id:'queue',label:t`Add to queue`,run:()=>onQueue('append')}]:[]),
     ...navigation,
     ...(share?discordShareActions(share):[]),
   ]}>{children}</CardContextMenu>;
+}
+
+export type CatalogueOpener = (sourceId?:string)=>((item:EclipseCatalogItem)=>void)|undefined;
+
+/** Native text buttons preserve typography and keyboard access. Without a verified
+ * provider link, retain the original display text rather than guessing a match. */
+export function CatalogueByline({track,kind,open,className=''}:{
+  track:EclipseTrack;kind:'artist'|'album';open?: (item:EclipseCatalogItem)=>void;className?:string;
+}){
+  const links=safeCatalogueLinks(track);
+  const items=kind==='artist'?(links.artistLinks??[]):links.albumLink?[links.albumLink]:[];
+  const label=kind==='artist'?track.artist:track.album;
+  if(!open||!items.length)return <span className={className}>{label}</span>;
+  return <span className={className}>{items.map((link,index)=><span key={link.id}>{index>0&&', '}<button type="button" className="tsugi-catalogue-link"
+    title={kind==='artist'?t`Go to artist: ${link.title}`:t`Go to album: ${link.title}`}
+    aria-label={kind==='artist'?t`Go to artist: ${link.title}`:t`Go to album: ${link.title}`}
+    onClick={event=>{event.stopPropagation();open({id:link.id,type:link.kind,title:link.title});}}>{link.title}</button></span>)}</span>;
+}
+
+export function CatalogueActionMenu({track,open}:{track:EclipseTrack;open?: (item:EclipseCatalogItem)=>void}){
+  const navigation=open?catalogueNavigationActions(track,open):[];
+  if(!navigation.length)return null;
+  return <CardActionDropdown title={track.title} actions={navigation} align="end" ui="music-catalogue-menu"
+    trigger={<button type="button" className="tsugi-icon-action tsugi-catalogue-menu-trigger" title={t`Browse artist or album`} aria-label={t`Browse artist or album`}><BrushList aria-hidden/></button>}/>;
 }

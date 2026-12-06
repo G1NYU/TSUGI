@@ -6,6 +6,7 @@ import type { MusicPlayerProps } from './player';
 import { MusicArtwork } from './music-artwork';
 import { QueueControls, ClearUpcoming } from './queue-controls';
 import { AutoMixControl } from './automix-control';
+import { CatalogueActionMenu, QueueTrackContext, catalogueNavigationActions } from './queue-track-menu';
 
 export function PlaybackQueue({ p, onSelect, onClose, grouped = false, compact = false, automixInHeader = false }: {
   p: MusicPlayerProps;
@@ -22,8 +23,10 @@ export function PlaybackQueue({ p, onSelect, onClose, grouped = false, compact =
     const source = p.queueSourceName?.(item.queueSourceId);
     const fullMetadata = [item.artist, source].filter(Boolean).join(' · ');
     const sameSource = compact && !!item.artist && item.queueSourceId === p.sourceId;
+    const open=p.catalogueOpener?.(item.queueSourceId);
+    const navigation=open?catalogueNavigationActions(item,open):[];
     return <li key={item.queueSourceId + ':' + item.id + ':' + at} data-current={current}>
-      <button type="button" className="tsugi-queue-track" aria-current={current ? 'true' : undefined} disabled={p.loading}
+      <QueueTrackContext title={item.title} navigation={navigation}><button type="button" className="tsugi-queue-track" aria-current={current ? 'true' : undefined} disabled={p.loading}
         onClick={event => { p.onQueue(at); onSelect?.(event); }}>
         <span className={compact ? "tsugi-mini-queue-number sr-only" : "tsugi-mini-queue-number"}>{at + 1}</span>
         {item.artworkURL ? <MusicArtwork source={item.artworkURL} target={160} loading="lazy" className="tsugi-queue-art" /> : <span className="tsugi-queue-art"><BrushDisc aria-hidden /></span>}
@@ -33,7 +36,8 @@ export function PlaybackQueue({ p, onSelect, onClose, grouped = false, compact =
           <small className={compact ? "sr-only" : "block"}>{current ? <Trans>Now playing</Trans> : at < p.index ? <Trans>Played</Trans> : <Trans>Up next</Trans>}</small>
         </span>
         {typeof duration === 'number' && Number.isFinite(duration) && duration > 0 && <span className={compact ? "tsugi-queue-duration tabular-nums sr-only" : "tsugi-queue-duration tabular-nums"}>{Math.floor(duration / 60)}:{String(Math.floor(duration % 60)).padStart(2, '0')}</span>}
-      </button>
+      </button></QueueTrackContext>
+      <CatalogueActionMenu track={item} open={open}/>
       <QueueControls p={p} at={at} />
     </li>;
   };

@@ -20,7 +20,7 @@ import { MusicArtwork } from './music-artwork';
 import type { RecentMusicPlay } from '@/lib/music/history';
 import type { QueueMode } from '@/lib/music/queue';
 import { QueueTrackMenu, QueueTrackContext, catalogueNavigationActions } from './queue-track-menu';
-import { CardContextMenu } from '@/components/media/card-context-menu';
+import { CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
 import { AutoMixControl, type AutoMixState } from './automix-control';
 import type { SuggestionState } from './use-music-suggestions';
 
@@ -566,9 +566,10 @@ export function MusicCollection({
 }
 
 /** Source-owned suggestions use the existing track card and queue action vocabulary. */
-export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue,compact=false}:{
+export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue,catalogueActionsFor,compact=false}:{
   source:MusicConnection;seed:EclipseTrack;state:SuggestionState;automix?:AutoMixState;compact?:boolean;
   onPlay:PlayCollection;onQueue:(sourceId:string,tracks:EclipseTrack[],mode:QueueMode)=>void;
+  catalogueActionsFor?:(track:EclipseTrack,sourceId?:string)=>CardContextAction[];
 }){
   const seedTitle=seed.title,sourceName=source.manifest.name;
   const identity = JSON.stringify([source.id, seed.id]);
@@ -590,6 +591,7 @@ export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue,c
         {state.tracks.slice(0,shown).map((track,index)=><CardContextMenu key={track.id} title={track.title} actions={[
           {id:'queue',label:t`Add to queue`,run:()=>onQueue(source.id,[track],'append')},
           {id:'next',label:t`Play next`,run:()=>onQueue(source.id,[track],'next')},
+          ...(catalogueActionsFor?.(track,source.id)??[]),
           ...discordShareActions(musicShare(track,source.id)),
         ]}><button type="button" className={compact?'flex w-full min-w-0 items-center gap-3 rounded-md px-2 py-2 text-start hover:bg-[--tsugi-row-hover]':'tsugi-recent-music-card'} onClick={()=>compact?onQueue(source.id,[track],'next'):onPlay(source,state.tracks,index)}>
           <Cover src={track.artworkURL} size="small"/>
@@ -607,11 +609,12 @@ export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue,c
 }
 
 export function MusicDiscover({
-  source, onPlay, onFind, recent, onPlayRecent, onConfigure, onLibrary, onSearch, saving, recommendations, onOpenCollection,
+  source, onPlay, onFind, recent, onPlayRecent, onConfigure, onLibrary, onSearch, saving, recommendations, onOpenCollection, catalogueActionsFor,
   metadataAvailable, onFindMetadataTrack,
 }: {
   source: MusicConnection | undefined;
   onOpenCollection(item: EclipseCatalogItem, metadata?: boolean): void;
+  catalogueActionsFor?:(track:EclipseTrack,sourceId?:string)=>CardContextAction[];
   metadataAvailable: boolean;
   onFindMetadataTrack(track: EclipseTrack): void;
   onPlay: PlayCollection;
@@ -683,6 +686,7 @@ export function MusicDiscover({
     }
   }
 
+  const shelfNavigation=(row:Shelf,item:EclipseCatalogItem)=>item.type!=='track'?[]:row.metadata?catalogueNavigationActions(catalogTrack(item),target=>onOpenCollection(target,true)):catalogueActionsFor?.(catalogTrack(item),source?.id)??[];
   const filled = shelves.filter((row) => row.items.length > 0);
   const heroItems = filled.flatMap(row => row.items.filter(item => !!item.artworkURL).map(item => ({ row, item })))
     .filter((entry, index, all) => all.findIndex(other => other.item.id === entry.item.id) === index).slice(0, 6);
@@ -706,7 +710,7 @@ export function MusicDiscover({
           {featured?.type === 'track' ? <FiPlay aria-hidden /> : source ? <FiMusic aria-hidden /> : <FiPlus aria-hidden />}
           {featured ? featured.type === 'track' ? featuredRow?.metadata ? <Trans>Find &amp; play</Trans> : <Trans>Play</Trans> : <Trans>Explore</Trans> : source ? <Trans>Search music</Trans> : <Trans>Connect a music source</Trans>}
         </button>
-        {source&&featured?.type==='track'&&!featuredRow?.metadata&&<QueueTrackMenu share={musicShare(catalogTrack(featured),source.id)} onQueue={mode=>saving.onQueue(source,[catalogTrack(featured)],mode)}/>}
+        {source&&featured?.type==='track'&&!featuredRow?.metadata&&<QueueTrackMenu navigation={featuredRow?shelfNavigation(featuredRow,featured):[]} share={musicShare(catalogTrack(featured),source.id)} onQueue={mode=>saving.onQueue(source,[catalogTrack(featured)],mode)}/>}
         <button type="button" className="tsugi-read-action oto-feature-secondary" onClick={onLibrary}><Trans>Open library</Trans><FiArrowRight aria-hidden /></button>
       </div>
     </div>
@@ -754,7 +758,7 @@ export function MusicDiscover({
           </div>
           <div className="tsugi-recent-music-grid">
             {recentFromSource.slice(0, 12).map((item) => (
-              <CardContextMenu key={item.sourceId + ':' + item.track.id} title={item.track.title} actions={[{id:'queue',label:t`Add to queue`,run:()=>saving.onQueue(source,[item.track],'append')},{id:'next',label:t`Play next`,run:()=>saving.onQueue(source,[item.track],'next')},...discordShareActions(musicShare(item.track,item.sourceId))]}><button type="button"
+              <CardContextMenu key={item.sourceId + ':' + item.track.id} title={item.track.title} actions={[{id:'queue',label:t`Add to queue`,run:()=>saving.onQueue(source,[item.track],'append')},{id:'next',label:t`Play next`,run:()=>saving.onQueue(source,[item.track],'next')},...(catalogueActionsFor?.(item.track,item.sourceId)??[]),...discordShareActions(musicShare(item.track,item.sourceId))]}><button type="button"
                 onClick={() => onPlayRecent(item)} className="tsugi-recent-music-card">
                 <Cover src={item.track.artworkURL} size="small" />
                 <span className="min-w-0 flex-1">
@@ -793,7 +797,7 @@ export function MusicDiscover({
           {row.items.length > 0 && (
             <div className="tsugi-music-shelf flex snap-x gap-5 overflow-x-auto pb-6">
               {row.items.map((item, index) => (
-                <CardContextMenu key={item.id + ':' + index} title={item.title} actions={!row.metadata&&item.type==='track'?[{id:'queue',label:t`Add to queue`,run:()=>saving.onQueue(source,[catalogTrack(item)],'append')},{id:'next',label:t`Play next`,run:()=>saving.onQueue(source,[catalogTrack(item)],'next')},...discordShareActions(musicShare(catalogTrack(item),source.id))]:item.type==='track'?discordShareActions(musicShare(catalogTrack(item),row.metadata?YOUTUBE_MUSIC_ID:undefined)):undefined}><button type="button"
+                <CardContextMenu key={item.id + ':' + index} title={item.title} actions={!row.metadata&&item.type==='track'?[{id:'queue',label:t`Add to queue`,run:()=>saving.onQueue(source,[catalogTrack(item)],'append')},{id:'next',label:t`Play next`,run:()=>saving.onQueue(source,[catalogTrack(item)],'next')},...shelfNavigation(row,item),...discordShareActions(musicShare(catalogTrack(item),source.id))]:item.type==='track'?[...shelfNavigation(row,item),...discordShareActions(musicShare(catalogTrack(item),row.metadata?YOUTUBE_MUSIC_ID:undefined))]:undefined}><button type="button"
                   onClick={() => openCatalogItem(row, item)}
                   className="tsugi-music-tile group w-40 shrink-0 snap-start text-left sm:w-48">
                   <Cover src={item.artworkURL} />

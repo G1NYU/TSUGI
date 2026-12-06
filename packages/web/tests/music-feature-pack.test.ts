@@ -716,3 +716,19 @@ describe('Music workspace navigation history', () => {
     expect(nav.cursor).toBe(31);
   });
 });
+
+describe('source-owned collection navigation',()=>{
+  it('distinguishes identical provider IDs on different source routes and restores ownership',()=>{
+    let nav=initialMusicNavigation();
+    const root=nav.visits[nav.cursor];
+    const collection={id:'MPREfixture',type:'album' as const,title:'Album'};
+    const first={...root.route,collection,collectionSourceId:'source-one'};
+    const second={...root.route,collection,collectionSourceId:'source-two'};
+    nav=pushMusicRoute(nav,root,first);
+    nav=pushMusicRoute(nav,nav.visits[nav.cursor],second);
+    expect(nav.visits[nav.cursor].route).toEqual(second);
+    nav=stepMusicRoute(nav,nav.visits[nav.cursor],-1);
+    expect(nav.visits[nav.cursor].route).toEqual(first);
+    expect(pushMusicRoute(nav,nav.visits[nav.cursor],first)).toBe(nav);
+  });
+});

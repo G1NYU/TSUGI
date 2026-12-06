@@ -2190,6 +2190,17 @@ try {
   await searchTrack.waitFor();
   assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length),beforeQueueLoads,'workspace history preserves active playback');
   console.log('PASS: artist and album navigation preserve source ownership, collection history and active audio.');
+  // MN5: metadata controls navigate rather than expanding/restarting playback.
+  const miniPlayer=music.getByRole('region',{name:'Music player',exact:true});
+  await miniPlayer.getByRole('button',{name:'Go to artist: Navigation fixture artist',exact:true}).click();
+  await detail.getByRole('heading',{name:'Navigation fixture artist',exact:true}).waitFor();
+  await detail.getByRole('button',{name:'Back to music',exact:true}).click();
+  await searchTrack.waitFor();
+  await miniPlayer.getByRole('button',{name:'Go to album: Navigation fixture album',exact:true}).click();
+  await detail.getByRole('heading',{name:'Navigation fixture album',exact:true}).waitFor();
+  await detail.getByRole('button',{name:'Back to music',exact:true}).click();
+  await searchTrack.waitFor();
+  assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length),beforeQueueLoads,'mini-player catalogue links preserve audio');
   await searchTrack.getByRole('button',{name:'Queue actions',exact:true}).click();
   await page.getByRole('menuitem',{name:'Add to queue',exact:true}).click();
   await searchTrack.getByRole('button',{name:'Queue actions',exact:true}).click();
@@ -2199,6 +2210,12 @@ try {
   await miniQueue.locator('summary').click();
   await miniQueue.getByText('Native fixture track',{exact:true}).nth(2).waitFor();
   assert.equal(await miniQueue.locator('button[aria-current="true"]').count(),1);
+  await miniQueue.getByRole('button',{name:'Browse artist or album',exact:true}).first().click();
+  await page.getByRole('menuitem',{name:'Go to album: Navigation fixture album',exact:true}).click();
+  await detail.getByRole('heading',{name:'Navigation fixture album',exact:true}).waitFor();
+  await detail.getByRole('button',{name:'Back to music',exact:true}).click();
+  await searchTrack.waitFor();
+  if(await miniQueue.getAttribute('open')===null)await miniQueue.locator('summary').click();
   await miniQueue.getByRole('button',{name:'Clear upcoming',exact:true}).click();
   await miniQueue.locator('button[aria-current="true"]').filter({ hasText: 'Native fixture track' }).waitFor();
   assert.ok(await miniQueue.locator('.tsugi-queue-art').count() >= 1);
@@ -2310,6 +2327,16 @@ try {
       await page.setViewportSize({ width: 1440, height: 900 });
     }
     await capture('08-expanded-' + layout);
+    const artistLink=stage.locator('.oto-reference-meta').getByRole('button',{name:'Go to artist: Navigation fixture artist',exact:true}).first();
+    await artistLink.click();
+    await expanded.waitFor({state:'hidden'});
+    await detail.getByRole('heading',{name:'Navigation fixture artist',exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length),beforeQueueLoads,layout+' catalogue navigation preserves audio');
+    await detail.getByRole('button',{name:'Back to music',exact:true}).click();
+    await searchTrack.waitFor();
+    await music.getByRole('button',{name:'Expand player',exact:true}).click();
+    await expanded.waitFor();
+    await stage.waitFor();
   }
   await page.setViewportSize({ width: 440, height: 900 });
   await expanded.getByRole('button', { name: 'Player settings', exact: true }).click();

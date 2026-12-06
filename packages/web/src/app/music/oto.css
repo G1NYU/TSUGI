@@ -1365,3 +1365,13 @@
 
 /* OFFCUT catalogue sections: artist artwork follows the existing artist hero. */
 :root[data-host='desktop'] .tsugi-oto .tsugi-collection-release-grid > button[data-kind='artist'] .tsugi-discovery-cover { border-radius:50%; }
+
+/* OFFCUT catalogue navigation: preserve typography and quiet chrome. */
+.tsugi-catalogue-link { display:inline; max-width:100%; min-width:0; border:0; padding:0; color:inherit; font:inherit; text-align:inherit; background:none; cursor:pointer; }
+.tsugi-catalogue-link:is(:hover,:focus-visible) { text-decoration:underline; text-underline-offset:3px; }
+.tsugi-catalogue-link:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+.tsugi-mini-title.tsugi-catalogue-link { display:block; font-weight:600; }
+.tsugi-mini-art-trigger { display:block; width:100%; height:100%; background:none; padding:0; border:0; }
+.tsugi-mini-art-trigger:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+.tsugi-queue-list .tsugi-catalogue-menu-trigger { flex:0 0 28px; width:28px; height:28px; align-self:center; color:var(--tsugi-muted); }
+.tsugi-listening-dock .tsugi-queue-list .tsugi-catalogue-menu-trigger { margin-inline-start:auto; }

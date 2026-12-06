@@ -11,6 +11,7 @@ import { LyricsPanel } from './lyrics-panel';
 import { createTrackLyricsSession, useTrackLyrics } from './use-track-lyrics';
 import { usePanelViewport } from './panel-motion';
 import type { EclipseTrack } from '@/lib/music/eclipse';
+import { CatalogueByline, type CatalogueOpener } from './queue-track-menu';
 import type { QueueEntry } from '@/lib/music/queue';
 import { parsePlayerTemplate } from '@/lib/music/player-template';
 import type { ArtVisualPalette } from '@/lib/music/art-visual-palette';
@@ -46,6 +47,7 @@ export type MusicPlayerProps = {
   /** Live radio has no recording duration, seek or track-repeat controls. */
   live?: boolean;
   sourceId?: string;
+  catalogueOpener?:CatalogueOpener;
   sourceName: string;
   queue: QueueEntry<EclipseTrack>[];
   queueSourceName?(id:string):string;
@@ -434,12 +436,18 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
               onImport={(event) => { void importLayout(event); }} />
   );
   const track = p.track;
+  const openCatalogue:CatalogueOpener=sourceId=>{
+    const open=p.catalogueOpener?.(sourceId);
+    return open?item=>{setDockMode('closed');motionRoot.current?.querySelector('details[data-ui="mini-queue"]')?.removeAttribute('open');open(item);}:undefined;
+  };
+  const cataloguePlayer={...p,catalogueOpener:openCatalogue};
+  const openCurrent=p.live?undefined:openCatalogue(p.sourceId);
   if (!track) return <>{workspaceToolbar}{p.visible !== false && p.queue.length > 0 && <section aria-label={t`Music player`} className="tsugi-mini-player oto-mini-player fixed inset-x-0 bottom-0 z-30">
     <div className="tsugi-idle-queue">
       <button type="button" className="tsugi-read-action" onClick={()=>p.onQueue(0)}><BiPlay aria-hidden/><Trans>Play queue</Trans></button>
       <details className="tsugi-mini-queue" data-ui="mini-queue">
         <summary className="tsugi-control" aria-label={t`Playback queue`}><FiList aria-hidden/><span className="tsugi-mini-queue-count">{p.queue.length}</span></summary>
-        <div className="tsugi-mini-queue-panel"><PlaybackQueue p={p} onSelect={event=>event.currentTarget.closest('details')?.removeAttribute('open')}/></div>
+        <div className="tsugi-mini-queue-panel"><PlaybackQueue p={cataloguePlayer} onSelect={event=>event.currentTarget.closest('details')?.removeAttribute('open')}/></div>
       </details>
     </div>
   </section>}{settingsOpen && p.visible !== false && dockAvailable && <div className="oto-workspace-player-settings">{playerSettings}</div>}</>;
@@ -450,15 +458,14 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
       {!p.expanded && !dockNow && <section ref={motionRoot} aria-label={t`Music player`}
         className="tsugi-mini-player oto-mini-player fixed inset-x-0 bottom-0 z-30">
         <div className="tsugi-mini-player-grid">
-          <button type="button" data-player-expand-origin="mini-track" onClick={() => changeExpanded(true, 'mini-track')}
-            className="tsugi-mini-track flex min-w-0 items-center gap-3 text-left focus-visible:outline focus-visible:outline-2">
-            <span className="relative shrink-0"><Artwork track={track} fade /><ListeningSpirit /></span>
+          <div className="tsugi-mini-track flex min-w-0 items-center gap-3 text-left">
+            <span className="relative shrink-0"><button type="button" className="tsugi-mini-art-trigger" aria-label={t`Open current track player`} onClick={()=>changeExpanded(true,'mini-track')}><Artwork track={track} fade /><ListeningSpirit /></button></span>
             <span className="min-w-0 flex-1">
-              <span className="tsugi-mini-title block truncate font-semibold">{track.title}</span>
-              {track.artist && <span className="tsugi-mini-artist block truncate">{track.artist}</span>}
+              <button type="button" data-player-expand-origin="mini-track" onClick={()=>changeExpanded(true,'mini-track')} className="tsugi-mini-title tsugi-catalogue-link block truncate font-semibold">{track.title}</button>
+              {(track.artist||track.album)&&<span className="tsugi-mini-artist block truncate"><CatalogueByline track={track} kind="artist" open={openCurrent}/>{track.artist&&track.album?' · ':''}<CatalogueByline track={track} kind="album" open={openCurrent}/></span>}
               {(p.sourceName || p.quality) && <span className="tsugi-mini-meta block truncate">{[p.sourceName, p.quality].filter(Boolean).join(' · ')}</span>}
             </span>
-          </button>
+          </div>
           <div className="tsugi-mini-transport flex w-full flex-col items-center gap-1">
             <Transport p={p} palette={palette} spectrum={matrixMode === 'frequency'} />
             <Timeline p={p} palette={palette} />
@@ -478,7 +485,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
                 <FiList aria-hidden /><span className="tsugi-mini-queue-count">{p.queue.length}</span>
               </summary>
               <div className="tsugi-mini-queue-panel">
-                <PlaybackQueue p={p} onSelect={event => event.currentTarget.closest('details')?.removeAttribute('open')} />
+                <PlaybackQueue p={cataloguePlayer} onSelect={event => event.currentTarget.closest('details')?.removeAttribute('open')} />
               </div>
             </details>}
             <div className="tsugi-mini-volume">
@@ -513,16 +520,16 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
           {dockNow && <>
             <div className="tsugi-dock-cover relative isolate"><Artwork track={track} large fade /><ListeningSpirit /></div>
             <div className="tsugi-dock-title">
-              <div className="min-w-0"><h2>{track.title}</h2><p>{track.artist}</p></div>
+              <div className="min-w-0"><h2>{track.title}</h2><p><CatalogueByline track={track} kind="artist" open={openCurrent}/></p></div>
               {p.canFavorite && <button type="button" className={buttonClass} onClick={p.onFavorite} aria-label={t`Save playing track`} aria-pressed={p.isFavorite}><FiHeart aria-hidden fill={p.isFavorite ? 'currentColor' : 'none'} /></button>}
             </div>
             <Timeline p={p} palette={palette} showDuration />
             <Transport p={p} palette={palette} spectrum={matrixMode === 'frequency'} />
-            <p className="tsugi-dock-source">{[track.album,p.sourceName,p.quality].filter(Boolean).join(' · ')}</p>
+            <p className="tsugi-dock-source"><CatalogueByline track={track} kind="album" open={openCurrent}/>{track.album&&(p.sourceName||p.quality)?' · ':''}{[p.sourceName,p.quality].filter(Boolean).join(' · ')}</p>
             {(p.loading || p.error) && <p role={p.error ? 'alert' : 'status'} className="text-sm text-amber-200">{p.error || <Trans>Resolving audio…</Trans>}</p>}
           </>}
-          {dockMode === 'queue' ? <PlaybackQueue p={p} grouped compact /> : !p.live && <section className="tsugi-dock-lyrics" aria-label={t`Track lyrics`}>
-            {dockMode === 'lyrics' && <div className="tsugi-dock-lyric-track"><Artwork track={track} /><div className="min-w-0"><h2>{track.title}</h2><p>{track.artist}</p></div></div>}
+          {dockMode === 'queue' ? <PlaybackQueue p={cataloguePlayer} grouped compact /> : !p.live && <section className="tsugi-dock-lyrics" aria-label={t`Track lyrics`}>
+            {dockMode === 'lyrics' && <div className="tsugi-dock-lyric-track"><Artwork track={track} /><div className="min-w-0"><h2>{track.title}</h2><p><CatalogueByline track={track} kind="artist" open={openCurrent}/></p></div></div>}
             <LyricsPanel state={dockLyrics} position={p.position} duration={p.duration} onSeek={p.onSeek} focusMode={dockMode === 'lyrics'} />
           </section>}
         </div>
@@ -586,7 +593,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
               {p.error && <p role="alert">{p.error}</p>}
             </section> : template ? (
               <div className="flex min-h-0 flex-1 flex-col items-center justify-center py-4">
-                <EclipseStudioStage p={p} template={template} palette={palette} lyricSession={lyricSession}
+                <EclipseStudioStage p={cataloguePlayer} template={template} palette={palette} lyricSession={lyricSession}
                   contained={studioContained} />
                 {(p.loading || p.error) && (
                   <p role={p.error ? 'alert' : 'status'} className="mt-3 text-sm text-amber-200">
@@ -594,7 +601,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
                   </p>
                 )}
               </div>
-            ) : <JunctionPlayer key={stageId} p={p} palette={palette} badgePack={badgePack} lyricSession={lyricSession} matrixMode={matrixMode} artColors={visualizerColors} readArtworkAccent={artworkAccentEnabled||visualizerPrefs.mode==='artwork'} layout={stageId === 'imported' ? 'default' : stageId} findOpen={offcut && findOpen} onCloseFind={closeFind} />}
+            ) : <JunctionPlayer key={stageId} p={cataloguePlayer} palette={palette} badgePack={badgePack} lyricSession={lyricSession} matrixMode={matrixMode} artColors={visualizerColors} readArtworkAccent={artworkAccentEnabled||visualizerPrefs.mode==='artwork'} layout={stageId === 'imported' ? 'default' : stageId} findOpen={offcut && findOpen} onCloseFind={closeFind} />}
           </div>
           {settingsOpen && playerSettings}
         </section>

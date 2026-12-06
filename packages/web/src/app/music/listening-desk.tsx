@@ -9,12 +9,13 @@ import { BrushDisc } from '@/components/tsugi-icons';
 import { TransportGlyph } from './transport-glyph';
 import { MusicArtwork } from './music-artwork';
 import { AutoMixControl, type AutoMixState } from './automix-control';
+import { CatalogueByline, QueueTrackContext, catalogueNavigationActions, type CatalogueOpener } from './queue-track-menu';
 import './listen.css';
 
 type Signal = 'idle'|'paused'|'waiting'|'unavailable'|'reduced'|'spectrum'|'level';
 type Reading = { signal: Signal; value: number|null };
 type DeskProps = {
-  track: EclipseTrack|null; sourceName:string; identity:string;
+  track: EclipseTrack|null; sourceName:string; identity:string; sourceId?:string; catalogueOpener?:CatalogueOpener;
   active:boolean; motion:boolean; paused:boolean; loading:boolean; error:string;
   analyser?:AnalyserNode|null; meter?:React.RefObject<NativeMotionSample|null>;
   unavailable:boolean; queue:QueueEntry<EclipseTrack>[]; index:number;
@@ -107,7 +108,7 @@ export function ListeningDesk(p:DeskProps){
         {p.track?<>
           <div className="oto-listen-cover">{p.track.artworkURL?<MusicArtwork source={p.track.artworkURL} target={320} responsive className="oto-listen-art"/>:<BrushDisc aria-hidden/>}</div>
           <div className="oto-listen-record-copy"><p className="oto-listen-caption"><Trans>Now listening</Trans></p>
-            <h2>{p.track.title}</h2><p>{p.track.artist}</p>{p.sourceName&&<p className="oto-listen-source">{p.sourceName}</p>}</div>
+            <h2>{p.track.title}</h2><p><CatalogueByline track={p.track} kind="artist" open={p.catalogueOpener?.(p.sourceId)}/>{p.track.artist&&p.track.album?' · ':''}<CatalogueByline track={p.track} kind="album" open={p.catalogueOpener?.(p.sourceId)}/></p>{p.sourceName&&<p className="oto-listen-source">{p.sourceName}</p>}</div>
           {p.error&&<p role="alert">{p.error}</p>}
           <div className="oto-listen-record-actions">
             <button type="button" className="oto-listen-play" disabled={p.loading} onClick={p.onToggle}
@@ -123,10 +124,10 @@ export function ListeningDesk(p:DeskProps){
       <header><h2><Trans>Up next</Trans></h2><span>{upcoming.length}</span></header>
       {p.automix&&<div className="oto-listen-automix"><AutoMixControl state={p.automix}/></div>}
       {upcoming.length?<div className="oto-listen-queue">{upcoming.slice(0,5).map((track,i)=>
-        <button key={i} type="button" disabled={p.loading} className="oto-listen-queue-row" onClick={()=>p.onQueue(Math.max(0,p.index+1)+i)}>
+        <QueueTrackContext key={i} title={track.title} navigation={(()=>{const open=p.catalogueOpener?.(track.queueSourceId);return open?catalogueNavigationActions(track,open):[];})()}><button type="button" disabled={p.loading} className="oto-listen-queue-row" onClick={()=>p.onQueue(Math.max(0,p.index+1)+i)}>
           <div className="oto-listen-thumb">{track.artworkURL?<MusicArtwork source={track.artworkURL} target={128} className="oto-listen-art"/>:<BrushDisc aria-hidden/>}</div>
           <span><strong>{track.title}</strong><small>{track.artist}</small></span><TransportGlyph action="toggle" paused/>
-        </button>)}</div>:<p className="oto-listen-empty">{p.automix?<Trans>Your queue is empty. Add tracks or enable Automix to keep listening.</Trans>:<Trans>Your queue is empty. Add tracks to keep listening.</Trans>}</p>}
+        </button></QueueTrackContext>)}</div>:<p className="oto-listen-empty">{p.automix?<Trans>Your queue is empty. Add tracks or enable Automix to keep listening.</Trans>:<Trans>Your queue is empty. Add tracks to keep listening.</Trans>}</p>}
     </section>
     {p.recommendations}
   </section>;
