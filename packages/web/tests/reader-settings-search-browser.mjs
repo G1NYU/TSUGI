@@ -39,7 +39,7 @@ export async function verifyReaderSettingsSearchBrowser({ browser, origin, insta
   const section = name => settings.getByRole('navigation', { name: 'Reader settings sections', exact: true }).getByRole('button', { name, exact: true });
   const clear = async () => { await settings.getByRole('button', { name: 'Clear settings search', exact: true }).click(); await frames(); };
   const surfaces = async () => {
-    assert.deepEqual(await groups(), ['size', 'wheel']);
+    assert.deepEqual(await groups(), ['size', 'wheel', 'shortcuts']);
     // The maintainer requires unboxed settings labels. Preserve the actual
     // checkbox, temporary hover/focus feedback, and all persistence checks.
     await assertUnframedGroups(settings.locator('.tsugi-reader-setting-group[data-reader-setting]'), 'Reader settings content groups');
@@ -146,7 +146,7 @@ export async function verifyReaderSettingsSearchBrowser({ browser, origin, insta
     await overviewSearch.press('Enter');
     await settings.waitFor();
     assert.equal(await search().inputValue(), 'zoom');
-    assert.deepEqual(await groups(), ['size', 'wheel'], 'direct overview search opens the matching settings controls');
+    assert.deepEqual(await groups(), ['size', 'wheel', 'shortcuts'], 'direct overview search opens the matching settings controls');
     await page.waitForFunction(() => document.activeElement?.closest('[data-ui="reader-settings"]') && document.activeElement?.getAttribute('role') === 'searchbox');
     assert.deepEqual(await preferences(), overviewPreferences);
     assert.equal(await writes(), overviewWrites, 'opening settings search does not write preferences');
@@ -161,7 +161,7 @@ export async function verifyReaderSettingsSearchBrowser({ browser, origin, insta
     await section('Appearance').click();
     const original = await preferences(), originalWrites = await writes(), originalCalls = await providerCalls();
     await search().fill('  ZOOM  ');
-    assert.deepEqual(await groups(), ['size', 'wheel'], 'search matches Pages and Controls together');
+    assert.deepEqual(await groups(), ['size', 'wheel', 'shortcuts'], 'search matches Pages and Controls together');
     assert.equal(await settings.getByRole('slider', { name: 'Page width', exact: true }).inputValue(), '65');
     await search().fill('last saved');
     assert.deepEqual(await groups(), ['resume'], 'localized help text is searchable');
@@ -239,6 +239,13 @@ export async function verifyReaderSettingsSearchBrowser({ browser, origin, insta
     await page.setViewportSize({ width: 1440, height: 1000 }); await frames();
     await section('Controls').click(); await frames();
     const chapterPreferences = await preferences(), chapterWrites = await writes(), chapterCalls = await providerCalls();
+    const distance = settings.getByRole('slider', {name:'Keyboard scroll distance',exact:true});
+    assert.equal(await distance.inputValue(),'160');
+    await distance.fill('320');
+    assert.equal(await page.evaluate(()=>localStorage.getItem('tsugi-reader-keyboard-scroll-v1')),'320');
+    await settings.getByRole('button',{name:'Reset scroll distance',exact:true}).click();
+    assert.equal(await distance.inputValue(),'160');
+    assert.deepEqual(await preferences(),chapterPreferences,'device-wide keyboard preference leaves title layout untouched');
     await search().fill('f'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('s');
     assert.equal(await settings.isVisible(), true, 'typing shortcut keys in search does not close the panel');
     assert.equal(await reader.locator('[data-reader-page="0"]').count(), 1, 'arrow keys in search do not turn the page');
@@ -246,7 +253,7 @@ export async function verifyReaderSettingsSearchBrowser({ browser, origin, insta
     await page.keyboard.press('Escape'); await frames();
     assert.equal(await settings.isVisible(), true, 'Escape clears the search before the chapter panel handles it');
     assert.equal(await section('Controls').getAttribute('aria-current'), 'page');
-    assert.deepEqual(await groups(), ['resume', 'continuous', 'wheel', 'shortcuts', 'reset']);
+    assert.deepEqual(await groups(), ['resume', 'continuous', 'wheel', 'scroll-distance', 'shortcuts', 'reset']);
     assert.deepEqual(await preferences(), chapterPreferences);
     assert.equal(await writes(), chapterWrites);
     assert.deepEqual(await providerCalls(), chapterCalls);

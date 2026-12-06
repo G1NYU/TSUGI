@@ -9,7 +9,7 @@ import { closeReadingChapter, readImage, readRequest } from '@/lib/hosts/shell/r
 import { readerWindow, nextPageIndex, visibleReadingPage, chapterGroups, readerKeyCommand, type ReadingChapter } from './reader-utils';
 import { ReaderSettings } from './reader-settings';
 import { ReadingCat } from '@/components/reading-cat';
-import { readReaderPreferences, saveReaderPreferences, readTitleReaderPreferences, saveTitleReaderPreferences, READER_DEFAULTS, type ReaderPreferences } from './reader-preferences';
+import { readReaderPreferences, saveReaderPreferences, readTitleReaderPreferences, saveTitleReaderPreferences, READER_DEFAULTS, readReaderScroll, type ReaderPreferences } from './reader-preferences';
 
 type Props = {
   title: string;
@@ -191,7 +191,8 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
     const atEnd = !!last && last.top < bounds.bottom && last.bottom <= bounds.bottom + 12 && memory.current[count - 1]?.shown === true &&
       element.scrollHeight - element.scrollTop - element.clientHeight < 12;
     setReadAtEnd(atEnd);
-    if (page !== count - 1) jumpedToEnd.current = false;
+    // Only resume natural-completion detection after moving away from the last page.
+    if (last && last.top >= bounds.bottom + 12) jumpedToEnd.current = false;
     if (!completed.current && atEnd && !jumpedToEnd.current) finish.current = true;
   }
 
@@ -396,7 +397,7 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
         case 'scroll':
         case 'viewport': {
           const root = viewport.current;
-          if (root) root.scrollBy({ top: command.delta * (command.kind === 'scroll' ? 160 : Math.max(160, root.clientHeight * 0.9)),
+          if (root) root.scrollBy({ top: command.delta * (command.kind === 'scroll' ? readReaderScroll() : Math.max(1, root.clientHeight * 0.9)),
             behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
           break;
         }
@@ -470,7 +471,7 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
       <button className="tsugi-read-action" aria-label={t({ id: "Previous page", message: "Previous page" })} disabled={closing || index === 0} onClick={() => turn(-1)}><FiChevronLeft aria-hidden /></button>
       <span className="tabular-nums text-sm">{index + 1} / {count}</span>
       <button className="tsugi-read-action" aria-label={t({ id: "Next page", message: "Next page" })} disabled={closing || index + 1 >= count} onClick={() => turn(1)}><FiChevronRight aria-hidden /></button>
-      <input className="tsugi-chapter-jump" type="range" min={0} max={Math.max(1, count - 1)} value={index} disabled={count === 1 || closing} aria-label={t({ id: "Jump to page", message: "Jump to page" })} onChange={(event) => selectPage(Number(event.target.value))} />
+      <input className="tsugi-chapter-jump" type="range" min={0} max={Math.max(1, count - 1)} value={index} disabled={count === 1 || closing} aria-label={t({ id: "Jump to page", message: "Jump to page" })} onChange={(event) => { const target = Number(event.target.value); jumpedToEnd.current = target === count - 1; selectPage(target); }} />
       <button className="tsugi-read-action" aria-label={t({ id: "Decrease page width", message: "Decrease page width" })} onClick={() => setPreferences((old) => ({ ...old, width: Math.max(25, old.width - 5) }))}><FiMinus aria-hidden /></button>
       <button className="tsugi-reader-link text-sm tabular-nums" aria-label={t({ id: "Reset page size", message: "Reset page size" })} onClick={() => setPreferences((old) => ({ ...old, width: READER_DEFAULTS.width }))}>{preferences.width}%</button>
       <button className="tsugi-read-action" aria-label={t({ id: "Increase page width", message: "Increase page width" })} onClick={() => setPreferences((old) => ({ ...old, width: Math.min(100, old.width + 5) }))}><FiPlus aria-hidden /></button>

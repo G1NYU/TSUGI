@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { chapterGroups, neighboringChapter, readerWindow, cleanSynopsis, nextPageIndex, visibleReadingPage, readerKeyCommand, type ReadingChapter } from '../src/app/read/reader-utils';
-import { normalizeReaderPreferences, READER_DEFAULTS } from '../src/app/read/reader-preferences';
+import { normalizeReaderPreferences, normalizeReaderScroll, DEFAULT_READER_SCROLL, READER_DEFAULTS } from '../src/app/read/reader-preferences';
 import { readFileSync } from 'node:fs';
 import { mangaBakaTransferRows, exportMalMangaXml } from '../src/app/read/reader-transfer-format';
 import { validateMalEntries, type MalEntry } from '../src/lib/mal-collection';
@@ -316,5 +316,15 @@ describe('manga reader keyboard commands', () => {
     expect(readerKeyCommand(key('F',{repeat:true}), 'scroll', false)).toBeNull();
     expect(readerKeyCommand(key('ArrowDown'), 'single', false)).toBeNull();
     expect(readerKeyCommand(key('ArrowUp',{shiftKey:true}), 'scroll', false)).toBeNull();
+  });
+});
+
+describe('keyboard scroll distance', () => {
+  it('defaults to the original 160 pixels and bounds increments', () => {
+    for (const value of [null, undefined, '320', NaN, Infinity, {}])
+      expect(normalizeReaderScroll(value)).toBe(DEFAULT_READER_SCROLL);
+    expect(normalizeReaderScroll(0)).toBe(40);
+    expect(normalizeReaderScroll(181)).toBe(200);
+    expect(normalizeReaderScroll(900)).toBe(480);
   });
 });

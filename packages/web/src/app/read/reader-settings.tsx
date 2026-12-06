@@ -2,7 +2,7 @@ import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { FiBookOpen, FiColumns, FiFile, FiLayers, FiMinus, FiPlus, FiX } from 'react-icons/fi';
-import { READER_DEFAULTS, type ReaderPreferences } from './reader-preferences';
+import { READER_DEFAULTS, DEFAULT_READER_SCROLL, readReaderScroll, saveReaderScroll, type ReaderPreferences } from './reader-preferences';
 import { findReaderSettings } from './reader-settings-search';
 import { ReaderCatSetting } from '@/components/reading-cat';
 
@@ -11,6 +11,12 @@ type Props = { value: ReaderPreferences; onChange(value: ReaderPreferences): voi
 export function ReaderSettings({ value, onChange, onClose, titleScope, initialQuery = '' }: Props) {
   const [section, setSection] = React.useState<'pages' | 'look' | 'controls'>('pages');
   const [query, setQuery] = React.useState(initialQuery);
+  const [scrollDistance, setScrollDistance] = React.useState(readReaderScroll);
+  const [scrollError, setScrollError] = React.useState(false);
+  const updateScroll = (distance: number) => {
+    if (!saveReaderScroll(distance)) { setScrollError(true); return; }
+    setScrollDistance(readReaderScroll()); setScrollError(false);
+  };
   const search = React.useRef<HTMLInputElement>(null);
   React.useEffect(() => { if (initialQuery) search.current?.focus(); }, [initialQuery]);
   const change = (patch: Partial<ReaderPreferences>) => onChange({ ...value, ...patch });
@@ -27,6 +33,7 @@ export function ReaderSettings({ value, onChange, onClose, titleScope, initialQu
     { id: 'resume', section: 'controls', text: [t({ id: 'Resume reading', message: 'Resume reading' }), t({ id: 'Open a chapter at the last saved page.', message: 'Open a chapter at the last saved page.' })] },
     { id: 'continuous', section: 'controls', text: [t({ id: 'Continuous reading', message: 'Continuous reading' }), t({ id: 'Open the next chapter after reaching the end of a scroll chapter.', message: 'Open the next chapter after reaching the end of a scroll chapter.' })] },
     { id: 'wheel', section: 'controls', text: [t({ id: 'Ctrl + scroll to zoom', message: 'Ctrl + scroll to zoom' }), t({ id: 'Adjust page width without opening settings.', message: 'Adjust page width without opening settings.' })] },
+    { id: 'scroll-distance', section: 'controls', text: [t({ id: 'Keyboard scroll distance', message: 'Keyboard scroll distance' }), t({ id: 'Applies to all titles on this device.', message: 'Applies to all titles on this device.' })] },
     { id: 'shortcuts', section: 'controls', text: [t({ id: 'Keyboard shortcuts', message: 'Keyboard shortcuts' }), t({ id: 'Page navigation', message: 'Page navigation' }), t({ id: 'Previous chapter', message: 'Previous chapter' }), t({ id: 'Next chapter', message: 'Next chapter' }), t({ id: 'Chapter list', message: 'Chapter list' }), t({ id: 'Scroll', message: 'Scroll' }), t({ id: 'First or last page', message: 'First or last page' }), t({ id: 'Zoom in', message: 'Zoom in' }), t({ id: 'Focus mode', message: 'Focus mode' }), t({ id: 'Settings', message: 'Settings' }), t({ id: 'Close panel or reader', message: 'Close panel or reader' }), t({ id: 'Esc', message: 'Esc' })] },
     { id: 'reset', section: 'all', text: [titleScope?.enabled ? t({ id: 'Reset to global settings', message: 'Reset to global settings' }) : t({ id: 'Reset reader defaults', message: 'Reset reader defaults' })] },
   ];
@@ -61,6 +68,7 @@ export function ReaderSettings({ value, onChange, onClose, titleScope, initialQu
     {show('resume') && toggle('resume', t({ id: "Resume reading", message: "Resume reading" }), t({ id: "Open a chapter at the last saved page.", message: "Open a chapter at the last saved page." }), value.resume, (resume) => change({ resume }))}
     {show('continuous') && toggle('continuous', t({ id: "Continuous reading", message: "Continuous reading" }), t({ id: "Open the next chapter after reaching the end of a scroll chapter.", message: "Open the next chapter after reaching the end of a scroll chapter." }), value.autoNext, (autoNext) => change({ autoNext }))}
     {show('wheel') && toggle('wheel', t({ id: "Ctrl + scroll to zoom", message: "Ctrl + scroll to zoom" }), t({ id: "Adjust page width without opening settings.", message: "Adjust page width without opening settings." }), value.wheelZoom, (wheelZoom) => change({ wheelZoom }))}
+    {show('scroll-distance') && <div data-reader-setting="scroll-distance" className="tsugi-reader-setting-group"><h4><Trans id="Keyboard scroll distance">Keyboard scroll distance</Trans></h4><div className="tsugi-reader-zoom"><input type="range" min={40} max={480} step={40} value={scrollDistance} aria-label={t({ id: 'Keyboard scroll distance', message: 'Keyboard scroll distance' })} onChange={event => updateScroll(Number(event.target.value))} /><strong className="tabular-nums">{scrollDistance} px</strong></div><small><Trans id="Applies to all titles on this device.">Applies to all titles on this device.</Trans></small><button type="button" className="tsugi-reader-link" onClick={() => updateScroll(DEFAULT_READER_SCROLL)}><Trans id="Reset scroll distance">Reset scroll distance</Trans></button>{scrollError && <p role="alert"><Trans id="Could not save scroll distance.">Could not save scroll distance.</Trans></p>}</div>}
     {show('shortcuts') && <div data-reader-setting="shortcuts" className="tsugi-reader-setting-group"><h4><Trans id="Keyboard shortcuts">Keyboard shortcuts</Trans></h4><dl className="tsugi-reader-shortcuts"><dt><Trans id="Page navigation">Page navigation</Trans></dt><dd>← / →</dd><dt><Trans id="Previous chapter">Previous chapter</Trans></dt><dd>Shift + ←</dd><dt><Trans id="Next chapter">Next chapter</Trans></dt><dd>Shift + →</dd><dt><Trans id="Scroll">Scroll</Trans></dt><dd>↑ / ↓</dd><dt><Trans id="Page navigation">Page navigation</Trans></dt><dd>PgUp / PgDn</dd><dt><Trans id="First or last page">First or last page</Trans></dt><dd>Home / End</dd><dt><Trans id="Chapter list">Chapter list</Trans></dt><dd>C</dd><dt><Trans id="Zoom in">Zoom in</Trans> / <Trans id="Zoom out">Zoom out</Trans></dt><dd>+ / −</dd><dt><Trans id="Reset page size">Reset page size</Trans></dt><dd>0</dd><dt><Trans id="Focus mode">Focus mode</Trans></dt><dd>F</dd><dt><Trans id="Settings">Settings</Trans></dt><dd>S</dd><dt><Trans id="Close panel or reader">Close panel or reader</Trans></dt><dd><Trans id="Esc">Esc</Trans></dd></dl></div>}
     {show('reset') && <button data-reader-setting="reset" className="tsugi-reader-link" onClick={() => titleScope?.enabled ? titleScope.onChange(false) : onChange(READER_DEFAULTS)}>{titleScope?.enabled ? <Trans id="Reset to global settings">Reset to global settings</Trans> : <Trans id="Reset reader defaults">Reset reader defaults</Trans>}</button>}
   </div>;

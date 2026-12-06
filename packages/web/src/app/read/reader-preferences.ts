@@ -102,3 +102,22 @@ export function saveTitleReaderPreferences(identity: unknown, preferences: Reade
     return localStorage.getItem(TITLE_READER_PREFERENCE_KEY) === raw;
   } catch { return false; }
 }
+
+// Device-wide keyboard controls do not change versioned title layout backups.
+export const READER_SCROLL_KEY = 'tsugi-reader-keyboard-scroll-v1';
+export const DEFAULT_READER_SCROLL = 160;
+export function normalizeReaderScroll(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.max(40, Math.min(480, Math.round(value / 40) * 40)) : DEFAULT_READER_SCROLL;
+}
+export function readReaderScroll(): number {
+  try { return normalizeReaderScroll(JSON.parse(localStorage.getItem(READER_SCROLL_KEY) || 'null')); }
+  catch { return DEFAULT_READER_SCROLL; }
+}
+export function saveReaderScroll(value: number): boolean {
+  try {
+    const raw = JSON.stringify(normalizeReaderScroll(value));
+    localStorage.setItem(READER_SCROLL_KEY, raw);
+    return localStorage.getItem(READER_SCROLL_KEY) === raw;
+  } catch { return false; }
+}
