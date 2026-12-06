@@ -85,3 +85,12 @@ also passed source SHA, archive download and runtime checksums. The keyboard
 follow-up adds one local UI test: open **Track details** from a track menu and
 press Escape. Focus should return to that menu's trigger or the track row,
 ready for the next key. The floating-player and Reader test cases are unchanged.
+
+The [c637dc9 exact-source evaluation](https://github.com/G1NYU/TSUGI/actions/runs/47702939979)
+covers Escape returning from Track details to the original menu trigger.
+The MN9 follow-up needs a fresh matching evaluation. In **Music → Search**,
+submit a term, clear the textbox, type part of that term, and select the
+suggested match. It should use only previously submitted terms for the
+current source. **Clear recent searches** should return focus to Search.
+Closing the app should forget the terms. The floating-player, live
+MusicBrainz and Reader tests above remain unchanged.

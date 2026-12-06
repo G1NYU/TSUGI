@@ -14,7 +14,7 @@ checkpoints](tsugi-navigation-next-checks.md) and [Windows preflight](tsugi-navi
 | MN6 | Exact MusicBrainz artist, recording, group and edition lookups, stale cancellation and Cover Art Archive fallbacks are fixture-tested. | Make explicit live requests on Windows, including no coverage, offline failure and navigation while a request is pending. |
 | MN7 | Following persists locally, and recently added sorts real dates rather than guessing dates for older entries. | Actual saved album, local file, liked track and follows in a fresh profile. Verify the documented v1 backup exclusions. |
 | MN8 | Exact repeated occurrences can be selected, moved, removed or queued without restarting the current track. | Imported shuffle with Play Next, backup/export compatibility, and the same duplicate under a filtered view in the packaged app. |
-| MN9 | Artist/album radio and followed releases are separate from playback; focused tests cover the chosen mood directory and return focus. | Live source-backed radio and category availability, similar artists, and explicit Automix without automatic source switch. |
+| MN9 | Artist/album radio and followed releases are separate from playback; tests exercise the mood directory and session-only recent search suggestions. | Live source-backed radio and category availability, similar artists, and explicit Automix without automatic source switch. |
 | MN10 | Compact track details and exact MusicBrainz production, writing and explicitly featured credits are attributed and optional. | Live credit/no-credit cases and playback independence; account scrobbling requires separate consent, not this evaluation. |
 | MN11 | Targeted keyboard and compact layout checks plus an exact-source Windows evaluation archive exist. | Visual acceptance against approved designs, physical Windows, final exact-source CI and a separate release decision. |
 | RN4 | Browser fixtures verify alternate scanlation resume and precise chapter-row anchor/focus across a layout change. | Actual bookmark, special/decimal chapter and exact list row after Reader Back or a failed switch. |
@@ -28,6 +28,12 @@ identity checks to manufacture a green result.
 
 ## Combined development evidence
 
+- MN9 Search: The current source's explicitly submitted terms can be reused
+  or cleared during the session. Typing only matches that source's local
+  terms; it never sends suggestion requests to a provider. The existing
+  catalogue categories remain separate from Library. Nothing is persisted
+  or shared across sources, and the same playback session survives navigating
+  away from Search.
 - [1d540c8](https://github.com/G1NYU/TSUGI/commit/1d540c89fcfb9851f8edfc91b8a951b78c0994a3):
   [Windows native checks](https://github.com/G1NYU/TSUGI/actions/runs/47701099042)
   and the [exact-source Windows test archive](https://github.com/G1NYU/TSUGI/actions/runs/47701099005/artifacts/16009357456)

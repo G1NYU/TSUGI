@@ -71,6 +71,7 @@ import { useDesktopArea } from '@/lib/desktop-area';
 import { MusicCollection, MusicDiscover, MusicRecommendations, type PlayCollection } from './browse';
 import { useMusicSuggestions } from './use-music-suggestions';
 import { radioContinuation } from '@/lib/music/suggestions';
+import { rememberMusicSearch, suggestMusicSearches, type RecentMusicSearches } from '@/lib/music/search-recent';
 import { exactDiscoveryTrack } from '@/lib/music/metadata-discovery';
 import { musicResumeRows, type ResumeRow } from '@/lib/up-next';
 import { makeRecentPlay, mergeRecentPlays, readRecentPlays, storeRecentPlays, type RecentMusicPlay } from '@/lib/music/history';
@@ -125,6 +126,8 @@ export function MusicPage({
   const [connectError, setConnectError] = React.useState('');
   const [connecting, setConnecting] = React.useState(false);
   const [query, setQuery] = React.useState('');
+  const [recentSearches, setRecentSearches] = React.useState<RecentMusicSearches>(() => new Map());
+  const searchSuggestions = activeSource ? suggestMusicSearches(recentSearches, activeSource.id, query) : [];
   const [searchedQuery, setSearchedQuery] = React.useState('');
   const [searchFilter, setSearchFilter] = React.useState<YouTubeSearchFilter>('all');
   const [topResult, setTopResult] = React.useState<EclipseSearchResults['topResult']>();
@@ -892,10 +895,15 @@ export function MusicPage({
     setSettingsOpen(false);
   }
 
-  async function search(event: React.SyntheticEvent, refresh = false, filter = searchFilter) {
+  function search(event: React.SyntheticEvent, refresh = false, filter = searchFilter, remember = false) {
     event.preventDefault();
-    if (!activeSource || !query.trim()) return;
-    const term = query.trim();
+    return runCatalogueSearch(query, refresh, filter, remember);
+  }
+
+  async function runCatalogueSearch(value: string, refresh = false, filter = searchFilter, remember = false) {
+    if (!activeSource || !value.trim()) return;
+    const term = value.trim();
+    if (remember) setRecentSearches(previous => rememberMusicSearch(previous, activeSource.id, term));
     const effectiveFilter = activeSource.kind === 'youtube-music' ? filter : 'all';
     submitSearchVisit(activeSource.id, term, effectiveFilter);
     setSearchedQuery(term);
@@ -1663,6 +1671,15 @@ export function MusicPage({
     setConnectError('');
   }
 
+  function forgetSearches(sourceId: string) {
+    setRecentSearches(previous => {
+      if (!previous.has(sourceId)) return previous;
+      const next = new Map(previous);
+      next.delete(sourceId);
+      return next;
+    });
+  }
+
   function removeSource(id: string) {
     revokeCrossfade();
     importedMatches.removeSource(id);
@@ -1675,6 +1692,7 @@ export function MusicPage({
     setSearching(false);
     ++generation.current;
     setConnections((previous) => previous.filter((source) => source.id !== id));
+    forgetSearches(id);
     setRecent((previous) => previous.filter((entry) => entry.sourceId !== id));
     if (selectedId === id) {
       setSelectedId(connections.find((source) => source.id !== id)?.id ?? '');
@@ -2046,7 +2064,7 @@ export function MusicPage({
         </section>}
         {tab === 'search' && activeAddon && (
           <section aria-labelledby="music-workspace-heading" className="tsugi-music-search mb-10 space-y-4" data-empty={!query.trim() ? 'true' : undefined}>
-            <form onSubmit={event => void search(event)} className="oto-catalog-search flex flex-col gap-3 sm:flex-row">
+            <form onSubmit={event => void search(event, false, searchFilter, true)} className="oto-catalog-search flex flex-col gap-3 sm:flex-row">
               <input ref={railSearchInput} data-music-nav-key="search-field" aria-label={t`Search music`} value={query} onChange={(e) => setQuery(e.target.value)}
                 placeholder={t`Artist, album or track`}
                 className="min-w-0 flex-1 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm placeholder:text-[--muted] focus-visible:outline focus-visible:outline-2" />
@@ -2065,6 +2083,27 @@ export function MusicPage({
                 className={'tsugi-read-action' + (searchFilter === filter ? ' oto-primary' : '')}
                 onClick={event => chooseSearchFilter(event, filter)}>{filterLabels[filter]}</button>)}
             </div>}
+            {!searching && activeSource && searchSuggestions.length > 0 && <section
+              aria-label={query.trim() ? t`Matching recent searches` : t`Recent searches`}
+              className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold">{query.trim() ? <Trans>Matching recent searches</Trans> : <Trans>Recent searches</Trans>}</h2>
+                {!query.trim() && <button type="button" className="tsugi-read-action" onClick={() => {
+                  railSearchInput.current?.focus();
+                  forgetSearches(activeSource.id);
+                }}><Trans>Clear recent searches</Trans></button>}
+              </div>
+              <ul className="oto-catalog-filters flex flex-wrap gap-2">
+                {searchSuggestions.map(term => <li key={term} className="min-w-0 max-w-full">
+                  <button type="button" className="tsugi-read-action max-w-full whitespace-normal text-left [overflow-wrap:anywhere]"
+                    onClick={() => {
+                      railSearchInput.current?.focus();
+                      setQuery(term);
+                      void runCatalogueSearch(term, false, searchFilter, true);
+                    }}>{term}</button>
+                </li>)}
+              </ul>
+            </section>}
             <p role="status" className="sr-only">{searching ? t`Searching music…` : searchedQuery && !searchError ? t`Found ${resultTrackCount} tracks and ${resultCollectionCount} collections` : ''}</p>
             {searchError && <p role="alert" className="text-sm text-red-300">{searchError}</p>}
             {saveNotice && <p role="status" className="text-sm text-[--tsugi-muted]">{saveNotice}</p>}
