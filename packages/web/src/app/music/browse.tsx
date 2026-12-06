@@ -64,7 +64,7 @@ export function MusicCollection({
   saving: CollectionSaving;
 }) {
   const [loaded, setLoaded] = React.useState<{ source: MusicConnection; item: EclipseCatalogItem; detail: EclipseDetail } | null>(null);
-  type CollectionVisit = {item:EclipseCatalogItem; scroll:number; filter:string; showAll:boolean};
+  type CollectionVisit = {item:EclipseCatalogItem; scroll:number; filter:string; showAll:boolean; focusKey?:string};
   const [history, setHistory] = React.useState<{visits:CollectionVisit[]; cursor:number}>(() => ({
     visits:[{item:selected,scroll:0,filter:'',showAll:false}],cursor:0,
   }));
@@ -93,7 +93,7 @@ export function MusicCollection({
   const latestActions = React.useRef({ saving, onPlay, onFindMetadataTrack });
   latestActions.current = { saving, onPlay, onFindMetadataTrack };
   const previousArtist = artistReleases.current;
-  const releases = detail?.albums.length ? detail.albums : nested && previousArtist?.source === source && previousArtist.item === previousVisit?.item ? previousArtist.albums : [];
+  const releases = detail?.albums.length ? detail.albums : current.type === 'album' && previousArtist?.source === source && previousArtist.albums.some(album => album.id === current.id) ? previousArtist.albums : [];
 
   React.useLayoutEffect(() => {
     setMatchProgress(null);
@@ -165,7 +165,9 @@ export function MusicCollection({
   }
 
   function captureVisit(): CollectionVisit {
-    return {item:current,scroll:collectionRegion.current?.scrollTop ?? 0,filter:trackFilter,showAll:showAllTracks};
+    const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    return {item:current,scroll:collectionRegion.current?.scrollTop ?? 0,filter:trackFilter,showAll:showAllTracks,
+      focusKey:collectionRegion.current?.contains(focused) ? focused?.dataset.musicNavKey : undefined};
   }
   function openNested(item: EclipseCatalogItem) {
     if (item.type === current.type && item.id === current.id) return;
@@ -195,7 +197,11 @@ export function MusicCollection({
     if (!detail || !visible || !restore.current || restore.current.item !== current) return;
     const visit = restore.current;
     restore.current = null;
-    if (collectionRegion.current) collectionRegion.current.scrollTop = visit.scroll;
+    const region = collectionRegion.current;
+    if (region) {
+      region.scrollTop = visit.scroll;
+      if (visit.focusKey) Array.from(region.querySelectorAll<HTMLElement>('[data-music-nav-key]')).find(node => node.dataset.musicNavKey === visit.focusKey)?.focus({preventScroll:true});
+    }
   }, [detail, current, visible]);
   React.useLayoutEffect(() => {
     if (!backRef || !visible) return;
@@ -290,7 +296,7 @@ export function MusicCollection({
   return (
     <section ref={collectionRegion} aria-label={t`Music collection`} tabIndex={-1} data-ui="music-collection-workspace"
       onKeyDown={event => {
-        if (event.defaultPrevented || event.isComposing || !visible || document.querySelector('[role=menu][data-state=open],dialog[open]')) return;
+        if (event.defaultPrevented || event.nativeEvent.isComposing || !visible || document.querySelector('[role=menu][data-state=open],dialog[open]')) return;
         const editing = event.target instanceof Element && !!event.target.closest('input,textarea,select,[contenteditable="true"]');
         if (event.key === 'Escape') {event.preventDefault();event.stopPropagation();goBack();return;}
         if (!editing && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.repeat) {
@@ -306,7 +312,7 @@ export function MusicCollection({
             className="tsugi-music-detail-back">
             <Trans>Music</Trans>
           </button>
-          <button type="button" className="tsugi-icon-action" aria-label={t`Forward`} title={t`Forward`} disabled={!canForward} onClick={()=>stepHistory(1)}><FiChevronRight aria-hidden/></button>
+          {history.visits.length > 1 && <button type="button" className="tsugi-icon-action" aria-label={t`Forward`} title={t`Forward`} disabled={!canForward} onClick={()=>stepHistory(1)}><FiChevronRight aria-hidden/></button>}
           <FiChevronRight aria-hidden />
           <span>{current.type === 'artist' ? <Trans>Artist</Trans> : current.type === 'album' ? <Trans>Album</Trans> : <Trans>Playlist</Trans>}</span>
           {(metadata || source.kind === 'youtube-music') && <button type="button" className="tsugi-read-action" disabled={loading||!!matchProgress}
@@ -349,7 +355,7 @@ export function MusicCollection({
           <section aria-label={t`Collection tracks`} className="tsugi-music-detail-tracks">
             <div className="tsugi-library-section-head">
               <h2 className="text-xl font-semibold">{current.type === 'artist' ? <Trans>Top songs</Trans> : <Trans>Tracks</Trans>}</h2>
-              <input className="tsugi-read-input tsugi-detail-search" value={trackFilter} onChange={event=>setTrackFilter(event.target.value)} aria-label={t`Find collection tracks`} placeholder={t`Find tracks`}/>
+              <input data-music-nav-key="filter" className="tsugi-read-input tsugi-detail-search" value={trackFilter} onChange={event=>setTrackFilter(event.target.value)} aria-label={t`Find collection tracks`} placeholder={t`Find tracks`}/>
             </div>
             {visibleTracks.length===0&&<p className="tsugi-library-muted"><Trans>No matching tracks.</Trans></p>}
             <div className="tsugi-hub-remote-columns"><span>#</span><span><Trans>Title</Trans></span><span><Trans>Artist</Trans></span><span><Trans>Album</Trans></span><span><Trans>Time</Trans></span><span aria-hidden/></div>
@@ -389,7 +395,7 @@ export function MusicCollection({
             <div className="tsugi-library-section-head"><h2><Trans>Albums</Trans></h2><span className="oto-reference-collection-meta">{releases.length} <Trans>releases</Trans></span></div>
             <div className="tsugi-collection-release-grid">
               {releases.map((album) => (
-                <button key={album.id} type="button" onClick={() => openNested(album)}
+                <button key={album.id} type="button" data-music-nav-key={'album:'+album.id} onClick={() => openNested(album)}
                   className="min-w-0 text-left hover:brightness-110">
                   <Cover src={album.artworkURL} />
                   <span className="mt-2 block truncate text-sm font-semibold">{album.title}</span>

@@ -209,7 +209,14 @@ try {
           } };
           const fixtureTrack = { musicResponsiveListItemRenderer: {
             playlistItemData: { videoId: 'abcdefghijk' },
-            flexColumns: [{ musicResponsiveListItemFlexColumnRenderer: { text: { runs: [{ text: 'Native fixture track' }] } } }],
+            flexColumns: [
+              { musicResponsiveListItemFlexColumnRenderer: { text: { runs: [{ text: 'Native fixture track' }] } } },
+              { musicResponsiveListItemFlexColumnRenderer: { text: { runs: [
+                { text: 'Navigation fixture artist', navigationEndpoint: { browseEndpoint: { browseId: 'UCfixtureNav' } } },
+                { text: ' • ' },
+                { text: 'Navigation fixture album', navigationEndpoint: { browseEndpoint: { browseId: 'MPREfixtureNav' } } },
+              ] } } },
+            ],
             thumbnail: { musicThumbnailRenderer: { thumbnail: { thumbnails: [{ url: 'https://lh3.googleusercontent.com/tsugi-fixture=w120-h120', width: 120, height: 120 }] } } },
           } };
           if (message.operation === 'search-by') {
@@ -231,6 +238,16 @@ try {
               onTap:{watchEndpoint:{videoId:'abcdefghijk'}}}};
             const data={contents:{sectionListRenderer:{contents:[card,{musicShelfRenderer:{contents:[fixtureTrack,fixturePlaylist]}}]}}};
             emit({type:'youtube-music-result',request:message.request,data,error:null});
+            return;
+          }
+          if (message.operation === 'browse' && ['UCfixtureNav','MPREfixtureNav'].includes(message.value)) {
+            const row = {musicResponsiveListItemRenderer:{...fixtureTrack.musicResponsiveListItemRenderer,
+              flexColumns:[{musicResponsiveListItemFlexColumnRenderer:{text:{runs:[{text:'Navigation track 1'}]}}},
+                fixtureTrack.musicResponsiveListItemRenderer.flexColumns[1]]}};
+            const album = {musicTwoRowItemRenderer:{title:{runs:[{text:'Navigation fixture album'}]},
+              navigationEndpoint:{browseEndpoint:{browseId:'MPREfixtureNav'}},
+              subtitle:{runs:[{text:'Navigation fixture artist',navigationEndpoint:{browseEndpoint:{browseId:'UCfixtureNav'}}}]}}};
+            emit({type:'youtube-music-result',request:message.request,data:message.value==='UCfixtureNav'?[row,album]:[row],error:null});
             return;
           }
           const data = message.operation === 'search' ? [fixtureTrack, fixturePlaylist] : message.operation === 'browse' ? Array.from({length:12},(_,i)=>({musicResponsiveListItemRenderer:{...fixtureTrack.musicResponsiveListItemRenderer,playlistItemData:{videoId:'abcdefghij'+i.toString(36)},flexColumns:[{musicResponsiveListItemFlexColumnRenderer:{text:{runs:[{text:'Collection track '+(i+1)}]}}}]}})) : message.operation === 'home' ? { musicCarouselShelfRenderer: {
@@ -2004,6 +2021,24 @@ try {
   assert.ok(nativeRequest);
   const searchTrack=music.locator('.tsugi-search-track-line').filter({hasText:'Native fixture track'});
   const beforeQueueLoads=await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length);
+  // MN1/MN2: explicit catalogue IDs, nested history, restored filter and unchanged audio.
+  await searchTrack.getByRole('button',{name:'Queue actions',exact:true}).click();
+  await page.getByRole('menuitem',{name:'Go to artist: Navigation fixture artist',exact:true}).click();
+  await detail.getByRole('heading',{name:'Navigation fixture artist',exact:true}).waitFor();
+  await detail.getByRole('textbox',{name:'Find collection tracks'}).fill('Navigation track');
+  await detail.locator('.tsugi-collection-release-grid').getByRole('button',{name:/Navigation fixture album/}).click();
+  await detail.getByRole('heading',{name:'Navigation fixture album',exact:true}).waitFor();
+  await detail.getByRole('button',{name:'Back to artist',exact:true}).click();
+  await detail.getByRole('heading',{name:'Navigation fixture artist',exact:true}).waitFor();
+  await page.waitForFunction(()=>document.querySelector('.tsugi-detail-search')?.value==='Navigation track');
+  await detail.getByRole('button',{name:'Forward',exact:true}).click();
+  await detail.getByRole('heading',{name:'Navigation fixture album',exact:true}).waitFor();
+  await detail.getByRole('button',{name:'Back to artist',exact:true}).click();
+  await detail.getByRole('heading',{name:'Navigation fixture artist',exact:true}).waitFor();
+  await detail.getByRole('button',{name:'Back to music',exact:true}).click();
+  await detail.waitFor({state:'detached'});
+  assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length),beforeQueueLoads,'catalogue navigation does not restart playback');
+  console.log('PASS: artist and album navigation preserve source ownership, collection history and active audio.');
   await searchTrack.getByRole('button',{name:'Queue actions',exact:true}).click();
   await page.getByRole('menuitem',{name:'Add to queue',exact:true}).click();
   await searchTrack.getByRole('button',{name:'Queue actions',exact:true}).click();
