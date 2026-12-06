@@ -2180,7 +2180,7 @@ try {
   await page.waitForFunction(({ saved }) => {
     const lists = JSON.parse(localStorage.getItem('tsugi-independent-playlists-v1') || '[]');
     const track = lists.find(list => list.id === 'tsugi-saved-tracks')?.tracks.find(item => item.id === 'abcdefghijk');
-    return saved ? !!track && track.artist === '' && !!track.sourceId : !track;
+    return saved ? !!track && track.artist === 'Navigation fixture artist' && track.album === 'Navigation fixture album' && !!track.sourceId && track.artistLinks?.some(link => link.id === 'UCfixtureNav') && track.albumLink?.id === 'MPREfixtureNav' : !track;
   }, { saved: changedSaved === 'true' });
   await miniSave.click();
   await music.locator('[aria-label="Save playing track"][aria-pressed="' + wasSaved + '"]').waitFor();
