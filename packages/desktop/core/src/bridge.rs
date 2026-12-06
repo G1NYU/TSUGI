@@ -514,6 +514,10 @@ pub enum Inbound {
         operation: String,
         value: String,
     },
+    #[serde(rename = "music-brainz-album-lookup")]
+    MusicBrainzAlbumLookup { request: String, title: String, artist: String },
+    #[serde(rename = "music-brainz-cancel")]
+    MusicBrainzCancel { request: String },
     SoundcloudSearch { request: String, query: String },
     SoundcloudCancel { request: String },
     TorboxRequest { request: String, operation: String, value: String },
@@ -784,6 +788,8 @@ pub enum Outbound {
         data: Option<Value>,
         error: Option<String>,
     },
+    #[serde(rename = "music-brainz-album-result")]
+    MusicBrainzAlbumResult { request: String, data: Option<Value>, error: Option<String> },
     SoundcloudSearchResult { request: String, tracks: Vec<Value>, complete: bool, error: Option<String> },
     TorboxResult { request: String, data: Option<Value>, error: Option<String> },
     StremioResult { request: String, data: Option<Value>, error: Option<String> },

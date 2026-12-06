@@ -39,6 +39,8 @@ import { verifyStremioAddonsBrowser } from './stremio-addons-browser.mjs';
 import { verifyVaultAudioImportsBrowser } from './vault-audio-import-browser.mjs';
 import { verifyVaultBookImportsBrowser } from './vault-book-import-browser.mjs';
 import { verifyLandscapeDecorationBrowser } from './landscape-decoration-browser.mjs';
+import { verifyMusicBrainzBrowser } from './musicbrainz-browser.mjs';
+import { verifyReaderResumeBrowser } from './reader-resume-browser.mjs';
 import { verifyStoriesBrowser } from './stories-browser.mjs';
 import { pathToFileURL } from 'node:url';
 import { mkdir, readFile } from 'node:fs/promises';
@@ -77,6 +79,12 @@ try {
     const replacementChapters = [{ id: 31, name: 'Chapter 1', chapterNumber: 1, isRead: false, isBookmarked: false, lastPageRead: 0, pageCount: 4 }];
     const batchTitle = { id: '4', sourceId: '67890', title: 'Batch Fixture', author: 'Tsugi', inLibrary: false, categories: { nodes: [] } };
     const state = window.__readerFixture = { requests: [], lastPath: '', serial: 0, installed: false, stores: [], progress: [], nativeMessages: [], nativeRequest: null, musicMetadataRequests: [], vaultJobs: [], vaultRequests: [], categories: [], categorySequence: 0, updateChecks: 0 };
+    state.enableExactResumeFixture = () => {
+      chapters[0].lastPageRead = 1;
+      const alternate = { ...chapters[0], id: 13, scanlator: 'Alternate', lastPageRead: 2 };
+      chapters.push(alternate);
+      manga.lastReadChapter = alternate;
+    };
     state.enableImportedCoverFixture=()=>{replacement.thumbnailUrl='/api/v1/manga/3/thumbnail';};
     state.enableMigrationPages = () => {
       state.migrationPages = true;
@@ -500,6 +508,8 @@ try {
   const attemptedVerifiers = new Set();
   const independentVerifiers = [
     ['verifyLandscapeDecorationBrowser', () => verifyLandscapeDecorationBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyMusicBrainzBrowser', () => verifyMusicBrainzBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyReaderResumeBrowser', () => verifyReaderResumeBrowser({ browser, origin, installDesktopFixture })],
     ['verifyStoriesBrowser', () => verifyStoriesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyAppSeparatorsBrowser', () => verifyAppSeparatorsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMoviesLayoutBrowser', () => verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],

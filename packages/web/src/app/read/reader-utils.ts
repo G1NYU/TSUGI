@@ -40,6 +40,23 @@ export function neighboringChapter(chapters: ReadingChapter[], current: ReadingC
   return group?.find((chapter) => current.scanlator && chapter.scanlator === current.scanlator) || group?.[0];
 }
 
+/** Resume the exact recorded edition before consulting other progress.
+ * A completed chapter advances chronologically, preferring its scanlator.
+ * History-entry navigation uses its exact entry separately. */
+export function readerResumeChapter<T extends ReadingChapter>(chapters: T[], lastChapterId?: number): T | undefined {
+  const saved = chapters.find(chapter => chapter.id === lastChapterId);
+  if (saved) {
+    if (!saved.isRead) return saved;
+    const next = neighboringChapter(chapters, saved, 1);
+    return chapters.find(chapter => chapter.id === next?.id) ?? saved;
+  }
+  const groups = chapterGroups(chapters);
+  const started = chapters.find(chapter => !chapter.isRead && chapter.lastPageRead > 0);
+  const firstUnread = groups.find(group => group.some(chapter => !chapter.isRead))?.find(chapter => !chapter.isRead);
+  const fallbackId = started?.id ?? firstUnread?.id ?? groups[0]?.[0].id;
+  return chapters.find(chapter => chapter.id === fallbackId);
+}
+
 export function readerWindow(index: number, count: number, mode: ReaderMode): number[] {
   const candidates = mode === 'spread' ? [index, index + 1, index + 2, index + 3, index - 1, index - 2]
     : [index, index + 1, index + 2, index - 1, index - 2];

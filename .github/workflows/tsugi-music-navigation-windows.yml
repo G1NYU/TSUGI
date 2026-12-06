@@ -10,6 +10,8 @@ on:
       - 'packages/desktop/app/src/shell/tao_shell/floating_music.rs'
       - 'packages/desktop/core/src/bridge.rs'
       - 'packages/desktop/core/src/youtube_pages.rs'
+      - 'packages/desktop/core/src/musicbrainz.rs'
+      - 'packages/desktop/app/src/main.rs'
 
 permissions:
   contents: read
@@ -44,3 +46,7 @@ jobs:
       - name: Verify scoped YouTube discography pagination
         working-directory: packages/desktop
         run: cargo test --locked -p aiostreams-desktop-core --lib discography_uses_only_the_named_artist_endpoint_and_rejects_untrusted_inputs
+
+      - name: Verify the bounded MusicBrainz metadata client
+        working-directory: packages/desktop
+        run: cargo test --locked -p aiostreams-desktop-core --lib musicbrainz::tests

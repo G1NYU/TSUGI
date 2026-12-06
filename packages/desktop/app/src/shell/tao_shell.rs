@@ -395,6 +395,8 @@ pub fn run(app: App) {
             #[cfg(windows)]
             let (backup_root, backup_busy) = (backup_root.clone(), backup_busy.clone());
             #[cfg(windows)]
+            let musicbrainz_lookup = RefCell::new(aiostreams_desktop_core::musicbrainz::ViewRequest::default());
+            #[cfg(windows)]
             let (release_root, release_busy) = (release_root.clone(), release_busy.clone());
             move |req: Request<String>| {
                 let from = origin(&req.uri().to_string()).unwrap_or_default();
@@ -522,6 +524,44 @@ pub fn run(app: App) {
                     };
                     #[cfg(windows)]
                     let message = match message {
+                        bridge::Inbound::MusicBrainzAlbumLookup { request, title, artist } => {
+                            use aiostreams_desktop_core::musicbrainz::{self, Admission, LookupError};
+                            use std::sync::atomic::Ordering;
+                            if backup_root.is_none() || !musicbrainz::valid_request(&request) { return; }
+                            let reply = |data, error: Option<&str>| send(UserEvent::Emit(receive_script(
+                                &Outbound::MusicBrainzAlbumResult { request: request.clone(), data, error: error.map(str::to_owned) },
+                            )));
+                            match musicbrainz::admit(&title, &artist) {
+                                Ok(Admission::Cached(data)) => reply(Some(data), None),
+                                Ok(Admission::Start(job)) => {
+                                    let cancelled = musicbrainz_lookup.borrow_mut().replace(request.clone());
+                                    let request_id = request.clone();
+                                    let worker_proxy = proxy.clone();
+                                    let started = std::thread::Builder::new().name("tsugi-musicbrainz".into()).spawn(move || {
+                                        let stopped = || cancelled.load(Ordering::Acquire);
+                                        let result = job.run(stopped);
+                                        if stopped() { return; }
+                                        let (data, error) = match result {
+                                            Ok(data) => (Some(data), None),
+                                            Err(_) => (None, Some("unavailable".into())),
+                                        };
+                                        let _ = worker_proxy.send_event(UserEvent::Emit(receive_script(
+                                            &Outbound::MusicBrainzAlbumResult { request: request_id, data, error },
+                                        )));
+                                    });
+                                    if started.is_err() { reply(None, Some("unavailable")); }
+                                }
+                                Err(LookupError::Busy) => reply(None, Some("busy")),
+                                Err(_) => reply(None, Some("unavailable")),
+                            }
+                            return;
+                        }
+                        bridge::Inbound::MusicBrainzCancel { request } => {
+                            if backup_root.is_some() && aiostreams_desktop_core::musicbrainz::valid_request(&request) {
+                                musicbrainz_lookup.borrow_mut().cancel_exact(&request);
+                            }
+                            return;
+                        }
                         bridge::Inbound::MusicBrowserMeter { request } => {
                             if backup_root.is_some() && browser_meter::valid_request(&request) {
                                 send(UserEvent::MusicBrowserMeter(request));

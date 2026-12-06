@@ -800,6 +800,10 @@ pub fn handle(
                 });
             }
         }
+        Inbound::MusicBrainzAlbumLookup { request, .. } => emit(Outbound::MusicBrainzAlbumResult {
+            request, data: None, error: Some("unavailable".into()),
+        }),
+        Inbound::MusicBrainzCancel { .. } => {},
         Inbound::SoundcloudSearch { request, query } => {
             if let Some(p) = player.as_ref() { p.search_soundcloud(request, query); }
             else { emit(Outbound::SoundcloudSearchResult { request, tracks: vec![], complete: true,

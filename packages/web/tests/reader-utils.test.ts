@@ -1,6 +1,6 @@
 import { DEFAULT_READER_SHORTCUTS, assignReaderShortcut, normalizeReaderShortcuts, availableReaderShortcutKeys } from '../src/app/read/reader-shortcuts';
 import { describe, expect, it, vi } from 'vitest';
-import { chapterGroups, neighboringChapter, readerWindow, cleanSynopsis, nextPageIndex, visibleReadingPage, readerKeyCommand, readerPageBoundary, initialReaderCoverage, type ReadingChapter } from '../src/app/read/reader-utils';
+import { chapterGroups, neighboringChapter, readerResumeChapter, readerWindow, cleanSynopsis, nextPageIndex, visibleReadingPage, readerKeyCommand, readerPageBoundary, initialReaderCoverage, type ReadingChapter } from '../src/app/read/reader-utils';
 import { normalizeReaderPreferences, normalizeReaderScroll, DEFAULT_READER_SCROLL, READER_DEFAULTS } from '../src/app/read/reader-preferences';
 import { readFileSync } from 'node:fs';
 import { mangaBakaTransferRows, exportMalMangaXml } from '../src/app/read/reader-transfer-format';
@@ -10,6 +10,26 @@ import { parseFernCsv, fetchAniListManga, mergeAniListEntries, validateAniListEn
 import { decode as decodeCatalogue } from '../src/lib/backup/mal-manga';
 import { addDeferredDrafts, mergeDeferredEntries } from '../src/lib/backup/deferred-manga';
 const chapter = (id: number, number: number, scanlator: string): ReadingChapter => ({ id, name: 'Chapter ' + number, chapterNumber: number, scanlator, isRead: false, lastPageRead: 0, pageCount: 10 });
+
+describe('exact reader resume', () => {
+  it('uses the recorded scanlation instead of arbitrary partial progress', () => {
+    const other = { ...chapter(1, 7, 'Other'), lastPageRead: 6 };
+    const exact = { ...chapter(2, 7, 'Original'), lastPageRead: 0 };
+    expect(readerResumeChapter([other, exact], 2)).toBe(exact);
+    expect(readerResumeChapter([other, exact], 999)).toBe(other);
+  });
+
+  it('advances to the next decimal chapter in the same scanlation and never rotates editions at the end', () => {
+    const exact = { ...chapter(4, 7, 'Original'), isRead: true };
+    const next = chapter(2, 7.5, 'Original');
+    const ending = { ...next, isRead: true };
+    const other = chapter(1, 7.5, 'Other');
+    expect(readerResumeChapter([other, next, exact], 4)).toBe(next);
+    expect(readerResumeChapter([other, ending, exact], 2)).toBe(ending);
+    expect(readerResumeChapter([], 2)).toBeUndefined();
+  });
+});
+
 describe('reader navigation', () => {
   it('groups versions without losing identifiers, sorts numeric chapters, prefers the same translator', () => {
     const chapters = [chapter(4, 2, 'A'), chapter(5, 2, 'B'), chapter(1, 1, 'B'), chapter(2, 1, 'A')];

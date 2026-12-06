@@ -30,6 +30,7 @@ pub mod render;
 pub mod sound;
 pub mod thumbnails;
 pub mod upscale;
+pub mod musicbrainz;
 pub mod youtube;
 mod youtube_pages;
 pub mod torbox;

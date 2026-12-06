@@ -2,6 +2,13 @@
 
 This is the next development scope on `research/app-wide-polish`. Preserve the existing TSUGI visual identity, approved Music layouts and playback architecture; the goal is interconnected, complete navigation rather than a new visual theme. The MN1/MN2 and RN1/RN2 first implementation slices are on the development branch; integration and physical acceptance remain open. Existing roadmaps and release gates remain binding; earlier checkpoint descriptions below are historical.
 
+## MN5 browser gate / MN6 album lookup / RN4 exact resume — 2026-12-06
+
+- MN5: [Windows native navigation checks](https://github.com/G1NYU/TSUGI/actions/runs/47680413635) passed. [Browser CI at 651c3aa](https://github.com/G1NYU/TSUGI/actions/runs/47686702873) passed navigation/playback, Vault, build and 313 unit checks, but Chromium failed to decode one mocked Library cover. [547ed22](https://github.com/G1NYU/TSUGI/commit/547ed221d98a39b82680ff6786c5b21ee5a0e298) now waits for the exact decoded fixture image on the connected card, with two focused Chromium passes; a third repeat crashed in an unrelated Read test before reaching the artwork check. See [rerun](https://github.com/G1NYU/TSUGI/actions/runs/47691103179). Physical Windows/WebView2 floating-player, focus, layout and continuous-playing acceptance remains open.
+- MN6: Album collection details offer explicit MusicBrainz release-group lookup when the bundled Windows app advertises it. No autoplay, metadata overwrite, background library scan or artwork substitution. Native admission allows one live lookup, uses a fixed endpoint and contactable User-Agent, enforces a 1.1-second interval and caps response and metadata cache. Close or change collections to cancel and discard obsolete results. Exact match links to its group, not a specific edition. The Chromium fixture covers no automatic lookup, exact title/artist payload, navigation cancellation, ignored stale replies and withheld ambiguous links. Isolated native client tests passed; the Windows workflow must still compile the full app. Live service acceptance, recording/artist metadata and edition-safe artwork remain open.
+- RN4: Use the exact recorded chapter for the series and Library resume paths. After a completed chapter, preserve the current scanlator when opening the chronologically next available group. If a chapter switch fails after closing the prior session, return focus to that exact chapter row instead of reopening the stale session. Unit cases distinguish alternate scanlations, decimal chapter numbers and end-of-series behavior. Reader integration and physical acceptance remain open.
+- Continue unblocked steps while CI or physical acceptance waits. No milestone closed. No packaging or publication in this checkpoint.
+
 ## MN5 track tables and floating player / MN6 matching foundation — 2026-12-06
 
 - Track tables in collections and Library now expose verified artist/album links as separate keyboard-focusable controls. Playback still uses the row's original target; catalogue clicks neither play a row nor select another source. Nested collection Back restores the originating byline's focus. The existing artwork, row grid and compact artist line are retained, using the existing quiet catalogue link styling (Unslop, Damir Sokolovsky / @heydamir, CC BY 4.0).
@@ -83,7 +90,7 @@ Reference patterns: Spotify's linked artists/albums and radio; Apple Music's lib
 | MN3 | Essential | Artist profiles, popular songs, full paginated discographies and appearances | In progress — scoped discography pagination; appearances and acceptance pending |
 | MN4 | Essential | Complete album pages, editions, related releases and cross-navigation | In progress — structured album detail and editions |
 | MN5 | Essential | Universal navigation and track actions across Music surfaces and players | In progress — player and table bylines, source-owned routes; Windows acceptance pending |
-| MN6 | High | Metadata fallback via MusicBrainz and artwork enrichment | In progress — exact MusicBrainz matcher; native fetch and artwork pending |
+| MN6 | High | Metadata fallback via MusicBrainz and artwork enrichment | In progress — opt-in native album lookup; full validation and artwork pending |
 | MN7 | High | Followed artists, saved albums and library organization | Planned |
 | MN8 | High | Playlist and queue management | Planned |
 | MN9 | High | Artist/album/track radio, similar artists and new releases | Planned |
@@ -115,7 +122,7 @@ Maintainer report: up/down navigation in the active scroll chapter works, but th
 | RN1 | Essential | Previous/next chapter keyboard actions in every manga reading mode | Implemented — acceptance pending |
 | RN2 | Essential | Fine-grained scroll, page and reading-mode keyboard navigation | Implemented — acceptance pending |
 | RN3 | High | Configurable Reader shortcuts and discoverability | Implemented — acceptance pending |
-| RN4 | High | Chapter selector, navigation history and resume improvements | In progress — picker and return focus |
+| RN4 | High | Chapter selector, navigation history and resume improvements | In progress — picker, exact resume and return focus |
 | RN5 | High | Continuous-reading and chapter-boundary controls | In progress — explicit boundary confirmation and coverage |
 | RN6 | Required | Reader interaction, persistence, accessibility and Windows acceptance | Planned |
 

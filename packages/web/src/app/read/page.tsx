@@ -37,7 +37,7 @@ import { SourceIcon } from './source-icon';
 import { MangaTracking, type Tracker } from './tracking';
 import { AutomaticTrackerAccounts } from './auto-tracking';
 import { readEffectiveReaderPreferences, readReaderPreferences, saveReaderPreferences, isReaderIdentity } from './reader-preferences';
-import { chapterGroups, neighboringChapter, cleanSynopsis, type ReadingChapter } from './reader-utils';
+import { chapterGroups, neighboringChapter, readerResumeChapter, cleanSynopsis, type ReadingChapter } from './reader-utils';
 import { YomiBanner } from './yomi-banner';
 import { BrushHeading } from '@/components/brush-heading';
 import './yomi.css';
@@ -557,13 +557,20 @@ export function ReadPage({ visible, releaseChapter = false }: {
   }, [visible, busy, desktopArea?.resumeTarget, reader]);
   async function resumeManga(manga: Manga) {
     const data = await showManga(manga);
-    const last = data.chapters.find((chapter) => chapter.id === manga.lastReadChapter?.id);
-    const target = last && !last.isRead ? last : last ? neighboringChapter(data.chapters, last, 1) || last : firstChapter(data.chapters);
+    const target = readerResumeChapter(data.chapters, data.manga.lastReadChapter?.id ?? manga.lastReadChapter?.id);
     if (target) await openChapter(target, data.manga);
   }
-  function firstChapter(chapters: Chapter[]) {
-    const groups = chapterGroups(chapters);
-    return chapters.find((chapter) => !chapter.isRead && chapter.lastPageRead > 0) || groups.find((group) => group.some((chapter) => !chapter.isRead))?.find((chapter) => !chapter.isRead) || groups[0]?.[0];
+  async function switchReaderChapter(chapter: Chapter, previous: Reader, manga: Manga) {
+    setReader(null);
+    await run(async () => {
+      try { await openChapter(chapter, manga); }
+      catch (error) {
+        // The native session for the old chapter has already closed. Keep its
+        // exact row as a safe retry point rather than reviving a stale session.
+        chapterReturn.current = { mangaId: String(manga.id), sourceId: String(manga.sourceId ?? ''), chapterId: previous.chapter.id };
+        throw error;
+      }
+    });
   }
   async function openChapter(chapter: Chapter, manga: Manga) {
     if (!active.current) return;
@@ -614,7 +621,7 @@ export function ReadPage({ visible, releaseChapter = false }: {
     setLocalImportOpen(false); setVaultImportId(undefined); setTab('library');
     void run(async () => {
       const data = await showManga({ id: result.mangaId, title: result.title, inLibrary: true }, true);
-      const chapter = firstChapter(data.chapters);
+      const chapter = readerResumeChapter(data.chapters);
       if (!chapter) throw new Error(t({ id: 'The local comic has no available chapter yet. Refresh the library or choose the same CBZ again for a fresh review.', message: 'The local comic has no available chapter yet. Refresh the library or choose the same CBZ again for a fresh review.' }));
       await openChapter(chapter, data.manga);
     });
@@ -714,11 +721,15 @@ export function ReadPage({ visible, releaseChapter = false }: {
     chapter={reader.chapter} session={reader.session} count={reader.count} start={reader.index} chapters={details.chapters}
     completedAt={catCompletion?.mangaId === String(details.manga.id) ? catCompletion.at : 0}
     previous={neighboringChapter(details.chapters, reader.chapter, -1)} next={neighboringChapter(details.chapters, reader.chapter, 1)}
-    onClose={() => {chapterReturn.current={mangaId:String(details.manga.id),sourceId:String(details.manga.sourceId??''),chapterId:reader.chapter.id};setReader(null);}} onChapter={(chapter) => { setReader(null); void run(() => openChapter(chapter, details.manga)); }}
+    onClose={() => {chapterReturn.current={mangaId:String(details.manga.id),sourceId:String(details.manga.sourceId??''),chapterId:reader.chapter.id};setReader(null);}} onChapter={(chapter) => { void switchReaderChapter(chapter, reader, details.manga); }}
     onSaved={(index, finished) => {
       if (finished) setCatCompletion({mangaId:String(details.manga.id),at:Date.now()});
-      setDetails((old) => old ? { ...old, chapters: old.chapters.map((chapter) =>
-        chapter.id === reader.chapter.id ? { ...chapter, lastPageRead: index, isRead: chapter.isRead || finished } : chapter) } : old);
+      setDetails(old => {
+        if (!old || old.manga.id !== details.manga.id || old.manga.sourceId !== details.manga.sourceId) return old;
+        const saved = { ...reader.chapter, lastPageRead: index, isRead: reader.chapter.isRead || finished };
+        return { ...old, manga: { ...old.manga, lastReadChapter: saved }, chapters: old.chapters.map(chapter =>
+          chapter.id === reader.chapter.id ? { ...chapter, lastPageRead: index, isRead: chapter.isRead || finished } : chapter) };
+      });
     }} />;
 
   const unreadUpdates = updates && Number.isSafeInteger(updates.totalCount) ? Math.max(0, updates.totalCount) : 0;
@@ -884,7 +895,7 @@ export function ReadPage({ visible, releaseChapter = false }: {
           {details.manga.genre?.length ? <div className="my-3 flex flex-wrap gap-2 text-xs text-[--tsugi-muted]">{details.manga.genre.map((genre) => <span className="tsugi-manga-genre" key={genre}>{genre}</span>)}</div> : null}
           <div className="tsugi-series-actions flex flex-wrap gap-3">
             <button className="tsugi-read-action" disabled={busy} onClick={() => void run(async () => { const inLibrary = !details.manga.inLibrary; const current=safeLoadMalCollection(); const linked=!inLibrary&&catalogueLibraryTitles(current).find(row=>row.binding?.mangaId===Number(details.manga.id)&&row.binding.sourceId===details.manga.sourceId&&row.binding.identity===details.manga.readerIdentity); const saved=await readRequest<{manga:Manga}>({ kind: 'set-library', id: Number(details.manga.id), inLibrary }); if(saved.manga.inLibrary!==inLibrary)throw Error(t({id:'Library change not confirmed.',message:'Library change not confirmed.'})); if(linked&&current){const next=removeCatalogueTitle(current,linked);persistMalCollection(current,next.entries,next.links,next.extra);} setDetails({ ...details, manga: { ...details.manga, inLibrary } }); })}>{details.manga.inLibrary ? t({ id: "Remove from library", message: "Remove from library" }) : t({ id: "Add to library", message: "Add to library" })}</button>
-            {details.chapters.length > 0 && <button className="tsugi-read-action tsugi-series-primary" disabled={busy} onClick={() => void run(() => openChapter(firstChapter(details.chapters)!, details.manga))}><FiBookOpen aria-hidden /><Trans id="Start or resume reading">Start or resume reading</Trans></button>}
+            {details.chapters.length > 0 && <button className="tsugi-read-action tsugi-series-primary" disabled={busy} onClick={() => void run(async () => { const target = readerResumeChapter(details.chapters, details.manga.lastReadChapter?.id); if (target) await openChapter(target, details.manga); })}><FiBookOpen aria-hidden /><Trans id="Start or resume reading">Start or resume reading</Trans></button>}
             <button className="tsugi-read-action" aria-expanded={trackingOpen} disabled={busy} onClick={() => setTrackingOpen(!trackingOpen)}><Trans id="Tracking">Tracking</Trans></button>
           </div>
           {details.manga.inLibrary&&<CustomCoverEditor keys={customCoverKeys(catalogueEntry(details.manga),details.manga)} disabled={busy} onRefresh={catalogueEntry(details.manga)?()=>refreshCatalogueJacket(catalogueEntry(details.manga)!):undefined}/>}
