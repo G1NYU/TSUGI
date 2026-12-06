@@ -68,9 +68,10 @@ export async function verifyVaultAudioImportsBrowser({browser,origin,installDesk
     await page.reload({waitUntil:'domcontentloaded'});
     await row('one').getByRole('button',{name:'Open saved Music',exact:true}).click();
     // Select the remove action by its associated track rather than list order.
-    const remove=music.getByRole('button',{name:'Remove saved audio copy',exact:true});
-    await remove.first().waitFor();
-    await music.getByRole('button',{name:/Fixture one/}).first().evaluate(el=>el.parentElement.querySelector('button[aria-label="Remove saved audio copy"]')?.click());
+    const savedTrack=music.locator('.tsugi-collection-row').filter({
+      has:page.getByRole('button',{name:/Fixture one/}),
+    });
+    await savedTrack.getByRole('button',{name:'Remove saved audio copy',exact:true}).click();
     const removal=page.getByRole('dialog',{name:'Remove saved audio copy',exact:true});
     await removal.waitFor();await removal.getByRole('button',{name:'Remove copy',exact:true}).click();await removal.waitFor({state:'hidden'});
     library=await saved(page);assert.equal(library.files,2);assert.equal(library.tracks.some(x=>x.jobs.includes('vault-audio-one')),false);
