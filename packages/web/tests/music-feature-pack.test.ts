@@ -10,7 +10,7 @@ import { BUNDLED_AUDIO_BADGE_PACKS, ORIGINAL_AUDIO_BADGE_PACK, MAX_AUDIO_BADGE_P
 import { fetchTrendingRecordings, parseTrendingRecordings } from '../src/lib/music/discovery';
 import { loadDiscoveryShelves, exactDiscoveryTrack, matchDiscoveryTracks, metadataSnapshotItem } from '../src/lib/music/metadata-discovery';
 import type { EclipseCatalogDefinition, EclipseCatalogItem, EclipseTrack } from '../src/lib/music/eclipse';
-import { DEFAULT_PLAYER_THEME, isPlayerTheme, PLAYER_PALETTES, PLAYER_ACCENTS, isPlayerAccent, withPlayerAccent } from '../src/lib/music/player-theme';
+import { DEFAULT_PLAYER_THEME, isPlayerTheme, PLAYER_PALETTES, PLAYER_ACCENTS, isPlayerAccent, withPlayerAccent, readPlayerTheme, savePlayerTheme, readPlayerAccent, savePlayerAccent } from '../src/lib/music/player-theme';
 import { NOCTURNE_STAGE } from '../src/lib/music/nocturne-stage';
 import { JUNCTION_STAGE } from '../src/lib/music/junction-stage';
 import { artworkCandidates, expandedArtwork, artworkAcceptable, artworkPixelTarget, ArtworkChoiceCache } from '../src/lib/music/artwork';
@@ -26,7 +26,8 @@ afterEach(() => vi.unstubAllGlobals());
 describe('Tsugi music theme pack', () => {
   it('only accepts bundled, validated theme names', () => {
     expect(DEFAULT_PLAYER_THEME).toBe('sumi');
-    expect(Object.keys(PLAYER_PALETTES).sort()).toEqual(['aio-dark', 'carbon', 'matte', 'mocha', 'nightfall', 'sumi']);
+    expect(Object.keys(PLAYER_PALETTES).sort()).toEqual(['aio-dark', 'blue-hour', 'carbon', 'deep-tide', 'dune', 'matte', 'mocha', 'moss', 'mulberry', 'nightfall', 'redwood', 'sumi']);
+    expect(Object.keys(PLAYER_ACCENTS).sort()).toEqual(['amber', 'apricot', 'blue', 'chartreuse', 'citrus', 'coral', 'cyan', 'iris', 'lavender', 'mint', 'rose', 'silver']);
     expect(isPlayerTheme('sumi')).toBe(true);
     expect(isPlayerTheme('mocha')).toBe(true);
     expect(isPlayerTheme('matte')).toBe(true);
@@ -35,19 +36,46 @@ describe('Tsugi music theme pack', () => {
     expect(isPlayerTheme('https://elsewhere.test/skin.css')).toBe(false);
   });
 
-  it('maintains readable contrast in every bundled player theme', () => {
+  it('maintains contrast across all 144 palette and accent combinations', () => {
     const luminance = (hex: string) => {
       const rgb = [1,3,5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255)
         .map((x) => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
       return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
     };
-    for (const palette of Object.values(PLAYER_PALETTES)) {
-      const foreground = luminance(palette.foreground);
-      const canvas = luminance(palette.canvas);
-      const contrast = (Math.max(foreground, canvas) + 0.05) /
-        (Math.min(foreground, canvas) + 0.05);
-      expect(contrast).toBeGreaterThan(7);
+    const contrast = (a: string, b: string) => {
+      const x = luminance(a), y = luminance(b);
+      return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+    };
+    for (const [theme, palette] of Object.entries(PLAYER_PALETTES)) {
+      expect(contrast(palette.foreground, palette.canvas), theme).toBeGreaterThan(7);
+      for (const background of [palette.canvas, palette.surface, palette.panel]) {
+        expect(contrast(palette.muted, background), theme).toBeGreaterThanOrEqual(4.5);
+        for (const accent of Object.keys(PLAYER_ACCENTS).filter(isPlayerAccent)) {
+          const applied = withPlayerAccent(palette, accent);
+          expect(contrast(applied.accent, background), theme + '/' + accent).toBeGreaterThanOrEqual(4.5);
+          expect(contrast(applied.accentText, applied.accent), theme + '/' + accent).toBeGreaterThanOrEqual(4.5);
+        }
+      }
     }
+  });
+
+  it('keeps new presets independent while reading old saved preferences', () => {
+    const saved = new Map([
+      ['aiokai-desktop-player-theme-v1', JSON.stringify('mocha')],
+      ['tsugi-global-accent-v1', JSON.stringify('blue')],
+    ]);
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => saved.set(key, value),
+    });
+    expect(readPlayerTheme()).toBe('mocha');
+    expect(readPlayerAccent()).toBe('blue');
+    savePlayerTheme('deep-tide');
+    expect(readPlayerTheme()).toBe('deep-tide');
+    expect(readPlayerAccent()).toBe('blue');
+    savePlayerAccent('mint');
+    expect(readPlayerAccent()).toBe('mint');
+    expect(readPlayerTheme()).toBe('deep-tide');
   });
 
   it('ships a rich Junction stage with real lyrics, queue and player transport', () => {

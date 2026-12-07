@@ -226,7 +226,20 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
     }
     settings=await openSettings();
     await settings.getByRole('combobox',{name:'Pixel matrix'}).selectOption('off');
+    const picker=settings.getByRole('combobox',{name:'Listening mascot'});
+    const additional=['Jake','Red ribbons','Teal bob'].map(name=>({name:name+'.gif',mimeType:'image/gif',buffer:gif}));
+    const more=settings.locator('input[accept="image/png,image/webp,image/gif"]');
+    await more.setInputFiles(additional);
+    await picker.locator('option[value="custom-4"]').waitFor({state:'attached'});
+    assert.equal(await picker.locator('option[value="custom-4"]').innerText(),'Teal bob');
+    assert.equal(await picker.inputValue(),'custom-2');
+    assert.ok(await more.isDisabled(),'four saved mascots cannot be overwritten by another import');
+    await picker.selectOption('custom-4');
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1')).mascot),'custom-4');
+    await picker.selectOption('custom');
     await settings.getByRole('button',{name:'Remove custom image'}).click();
+    await picker.locator('option[value="custom"]').waitFor({state:'detached'});
+    assert.equal(await picker.locator('option[value="custom-4"]').count(),1,'removal preserves other slots');
     await page.waitForFunction(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1'))?.mascot==='off');
     await settings.getByRole('checkbox',{name:'Reactive seek bar'}).uncheck();
     await closeSettings(settings);

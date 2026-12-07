@@ -277,3 +277,13 @@ describe('reference-led measured visualizer presets',()=>{
     expect(custom.gradients[0].stops.map(([,color])=>color)).toEqual(['transparent','transparent','#22AACC','#E15C42','transparent']);
   });
 });
+
+describe('Listening mascot slots', () => {
+  it('keeps the existing image slot and accepts three more without changing defaults', () => {
+    for (const mascot of ['custom', 'custom-2', 'custom-3', 'custom-4', 'builtin']) {
+      expect(parsePlayerVisuals({ mascot }).mascot).toBe(mascot);
+    }
+    expect(parsePlayerVisuals({ mascot: 'custom-5' }).mascot).toBe('off');
+    expect(parsePlayerVisuals({ mascot: '__proto__' }).mascot).toBe('off');
+  });
+});

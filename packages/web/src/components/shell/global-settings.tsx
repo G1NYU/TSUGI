@@ -115,17 +115,45 @@ export function GlobalAppearanceSettings({illustrated=true}:{illustrated?:boolea
     savePlayerTheme(id);
     announce(id);
   }
+  const paletteLabels: Record<PlayerThemeId, string> = {
+    sumi: t({ id: 'Default', message: 'Default' }),
+    mocha: t({ id: 'Mocha', message: 'Mocha' }),
+    matte: t({ id: 'Matte black', message: 'Matte black' }),
+    'aio-dark': t({ id: 'Ink', message: 'Ink' }),
+    nightfall: t({ id: 'Nightfall', message: 'Nightfall' }),
+    carbon: t({ id: 'Carbon', message: 'Carbon' }),
+    redwood: t({ id: 'Redwood', message: 'Redwood' }),
+    mulberry: t({ id: 'Mulberry', message: 'Mulberry' }),
+    moss: t({ id: 'Moss', message: 'Moss' }),
+    'deep-tide': t({ id: 'Deep Tide', message: 'Deep Tide' }),
+    'blue-hour': t({ id: 'Blue Hour', message: 'Blue Hour' }),
+    dune: t({ id: 'Dune', message: 'Dune' }),
+  };
+  const accentLabels: Record<PlayerAccentId, string> = {
+    coral: t`Coral`,
+    silver: t({ id: 'Silver', message: 'Silver' }),
+    blue: t({ id: 'Blue', message: 'Blue' }),
+    lavender: t({ id: 'Lavender', message: 'Lavender' }),
+    amber: t({ id: 'Amber', message: 'Amber' }),
+    rose: t({ id: 'Rose', message: 'Rose' }),
+    apricot: t({ id: 'Apricot', message: 'Apricot' }),
+    citrus: t({ id: 'Citrus', message: 'Citrus' }),
+    chartreuse: t({ id: 'Chartreuse', message: 'Chartreuse' }),
+    mint: t({ id: 'Mint', message: 'Mint' }),
+    cyan: t({ id: 'Cyan', message: 'Cyan' }),
+    iris: t({ id: 'Iris', message: 'Iris' }),
+  };
   return <section className="tsugi-global-appearance">
     <h3>{illustrated&&<FiMonitor aria-hidden/>}<Trans id="Appearance">Appearance</Trans></h3>
     <p><Trans>One palette for Movies &amp; TV, Music, Read and Vault.</Trans></p>
     <div className="tsugi-global-palettes">{(Object.keys(PLAYER_PALETTES) as PlayerThemeId[]).map((id) => {
       const p = PLAYER_PALETTES[id];
-      const label = id === 'sumi' ? t({ id: "Default", message: "Default" }) : id === 'mocha' ? t({ id: "Mocha", message: "Mocha" }) : id === 'matte' ? t({ id: "Matte black", message: "Matte black" }) : id === 'aio-dark' ? t({ id: "Ink", message: "Ink" }) : id === 'nightfall' ? t({ id: "Nightfall", message: "Nightfall" }) : t({ id: "Carbon", message: "Carbon" });
+      const label = paletteLabels[id];
       return <button type="button" key={id} aria-pressed={theme === id && !(hasImported && useImported)} onClick={() => choose(id)}><span aria-hidden className="tsugi-global-swatch"><i style={{ background:p.accent }} /><i style={{ background:p.muted }} /></span>{label}</button>;
     })}</div>
     <h3 className="tsugi-accent-heading">{illustrated&&<FiDroplet aria-hidden/>}<Trans id="Accent">Accent</Trans></h3>
     <div className="tsugi-accent-options">{(Object.keys(PLAYER_ACCENTS) as PlayerAccentId[]).map(id => {
-      const label = id === 'coral' ? t`Coral` : id === 'silver' ? t({ id: "Silver", message: "Silver" }) : id === 'blue' ? t({ id: "Blue", message: "Blue" }) : id === 'lavender' ? t({ id: "Lavender", message: "Lavender" }) : id === 'amber' ? t({ id: "Amber", message: "Amber" }) : t({ id: "Rose", message: "Rose" });
+      const label = accentLabels[id];
       return <button type="button" key={id} aria-pressed={accent === id} onClick={() => { savePlayerAccent(id); announce(theme); }}><i aria-hidden style={{ background: PLAYER_ACCENTS[id] }} />{label}</button>;
     })}</div>
     {hasImported && <label className="flex items-center gap-3"><input type="checkbox" checked={useImported} onChange={(event) => { storage.set(IMPORT_COLORS_KEY, event.target.checked); announce(theme); }} /><Trans id="Use imported player layout colours throughout Tsugi">Use imported player layout colours throughout Tsugi</Trans></label>}

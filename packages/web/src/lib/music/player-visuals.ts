@@ -1,6 +1,11 @@
 import { storage } from '../storage';
 
-export type MascotMode = 'off' | 'builtin' | 'custom';
+export const CUSTOM_MASCOT_SLOTS = ['custom', 'custom-2', 'custom-3', 'custom-4'] as const;
+export type CustomMascotSlot = typeof CUSTOM_MASCOT_SLOTS[number];
+export type MascotMode = 'off' | 'builtin' | CustomMascotSlot;
+export function isCustomMascot(value: unknown): value is CustomMascotSlot {
+  return typeof value === 'string' && (CUSTOM_MASCOT_SLOTS as readonly string[]).includes(value);
+}
 export const SEEK_THEMES = ['pixel','wave','phantom','regular','dots'] as const;
 export type SeekTheme = typeof SEEK_THEMES[number];
 export const DEFAULT_SEEK_THEME: SeekTheme = 'wave';
@@ -12,7 +17,7 @@ export const PLAYER_VISUALS_KEY = 'tsugi-player-visuals-v1';
 export function parsePlayerVisuals(value: unknown): PlayerVisuals {
   const item = value && typeof value === 'object' && !Array.isArray(value) ? value as Partial<PlayerVisuals> : {};
   return { seekMotion: item.seekMotion === undefined || item.seekMotion === true, seekTheme: parseSeekTheme(item.seekTheme),
-    mascot: item.mascot === 'builtin' || item.mascot === 'custom' ? item.mascot : 'off' };
+    mascot: item.mascot === 'builtin' || isCustomMascot(item.mascot) ? item.mascot : 'off' };
 }
 export function readPlayerVisuals(): PlayerVisuals { return parsePlayerVisuals(storage.get(PLAYER_VISUALS_KEY)); }
 export function savePlayerVisuals(value: PlayerVisuals): boolean {
@@ -25,7 +30,10 @@ export const MAX_MASCOT_BYTES = 4 * 1024 * 1024;
 export const MAX_MASCOT_EDGE = 1024;
 const POSTER_EDGE = 256;
 export type MascotImageInfo = { type: 'image/png' | 'image/webp' | 'image/gif'; width: number; height: number };
-export type MascotRecord = { image: Blob; poster: Blob };
+export type MascotRecord = { image: Blob; poster: Blob; label?: string };
+export type MascotLibrary = Partial<Record<CustomMascotSlot, MascotRecord>>;
+const mascotLabel = (label: unknown): string | undefined => typeof label === 'string'
+  ? label.replace(/[\p{Cc}\p{Cf}]/gu, '').trim().slice(0, 60) || undefined : undefined;
 const ascii = (bytes: Uint8Array, at: number, value: string) =>
   at >= 0 && at + value.length <= bytes.length && [...value].every((char, i) => bytes[at+i] === char.charCodeAt(0));
 /** Inspect bounded raster dimensions before invoking a browser decoder. The
@@ -66,7 +74,7 @@ async function imageInfo(blob: Blob): Promise<MascotImageInfo> {
   if (!info) throw new Error('invalid mascot image');
   return info;
 }
-export async function prepareMascot(file: Blob): Promise<MascotRecord> {
+export async function prepareMascot(file: Blob, label?: string): Promise<MascotRecord> {
   const info = await imageInfo(file);
   const image = new Blob([file], {type:info.type});
   const bitmap = await createImageBitmap(image);
@@ -81,7 +89,7 @@ export async function prepareMascot(file: Blob): Promise<MascotRecord> {
     context.drawImage(bitmap,0,0,canvas.width,canvas.height);
     const poster = await new Promise<Blob>((resolve,reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error('poster unavailable')), 'image/png'));
     await imageInfo(poster);
-    return {image, poster};
+    return {image, poster, label: mascotLabel(label)};
   } finally { bitmap.close(); }
 }
 
@@ -101,31 +109,43 @@ function openMascot(): Promise<IDBDatabase> {
     };
   });
 }
-export async function readMascot(): Promise<MascotRecord | null> {
+async function validMascot(record: unknown): Promise<MascotRecord> {
+  if (!record || typeof record !== 'object') throw new Error('invalid mascot record');
+  const {image, poster, label} = record as Partial<MascotRecord>;
+  if (!(image instanceof Blob) || !(poster instanceof Blob)) throw new Error('invalid mascot record');
+  const [a,b] = await Promise.all([imageInfo(image),imageInfo(poster)]);
+  if (image.type !== a.type || poster.type !== 'image/png' || b.type !== 'image/png' || b.width > POSTER_EDGE || b.height > POSTER_EDGE)
+    throw new Error('invalid mascot record');
+  return {image, poster, label: mascotLabel(label)};
+}
+
+export async function readMascots(): Promise<{ library: MascotLibrary; unavailable: CustomMascotSlot[] }> {
   const db = await openMascot();
   try {
-    const record = await new Promise<unknown>((resolve,reject) => {
+    const rows = await new Promise<unknown[]>((resolve,reject) => {
       const tx = db.transaction('assets','readonly');
-      const req = tx.objectStore('assets').get('custom');
-      tx.oncomplete = () => resolve(req.result);
+      const store = tx.objectStore('assets');
+      const requests = CUSTOM_MASCOT_SLOTS.map(slot => store.get(slot));
+      tx.oncomplete = () => resolve(requests.map(request => request.result));
       tx.onabort = () => reject(tx.error);
       tx.onerror = () => reject(tx.error);
     });
-    if (record == null) return null;
-    const {image,poster} = record as Partial<MascotRecord>;
-    if (!(image instanceof Blob) || !(poster instanceof Blob)) throw new Error('invalid mascot record');
-    const [a,b] = await Promise.all([imageInfo(image),imageInfo(poster)]);
-    if (image.type !== a.type || poster.type !== 'image/png' || b.type !== 'image/png' || b.width > POSTER_EDGE || b.height > POSTER_EDGE)
-      throw new Error('invalid mascot record');
-    return {image,poster};
+    const library: MascotLibrary = {};
+    const unavailable: CustomMascotSlot[] = [];
+    await Promise.all(CUSTOM_MASCOT_SLOTS.map(async (slot, index) => {
+      if (rows[index] == null) return;
+      try { library[slot] = await validMascot(rows[index]); }
+      catch { unavailable.push(slot); }
+    }));
+    return { library, unavailable };
   } finally { db.close(); }
 }
-export async function writeMascot(value: MascotRecord | null): Promise<void> {
-  if (value) {
-    const [a,b] = await Promise.all([imageInfo(value.image),imageInfo(value.poster)]);
-    if (a.type !== value.image.type || value.poster.type !== 'image/png' || b.type !== 'image/png' || b.width > POSTER_EDGE || b.height > POSTER_EDGE)
-      throw new Error('invalid mascot record');
-  }
+
+export async function writeMascots(entries: ReadonlyMap<CustomMascotSlot, MascotRecord | null>): Promise<void> {
+  const validated = await Promise.all([...entries].map(async ([slot, record]) => {
+    if (!isCustomMascot(slot)) throw new Error('invalid mascot slot');
+    return [slot, record === null ? null : await validMascot(record)] as const;
+  }));
   const db = await openMascot();
   try {
     await new Promise<void>((resolve,reject) => {
@@ -134,8 +154,10 @@ export async function writeMascot(value: MascotRecord | null): Promise<void> {
       tx.onabort = () => reject(tx.error);
       tx.onerror = () => reject(tx.error);
       const store = tx.objectStore('assets');
-      if (value) store.put(value,'custom');
-      else store.delete('custom');
+      for (const [slot, record] of validated) {
+        if (record) store.put(record, slot);
+        else store.delete(slot);
+      }
     });
   } finally { db.close(); }
 }

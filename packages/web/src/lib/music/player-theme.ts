@@ -1,7 +1,5 @@
 import { storage } from '../storage';
 
-export type PlayerThemeId = 'mocha' | 'matte' | 'aio-dark' | 'nightfall' | 'carbon' | 'sumi';
-
 export type PlayerPalette = {
   foreground: string;
   surface: string;
@@ -14,7 +12,7 @@ export type PlayerPalette = {
 };
 
 /** Mocha uses official Catppuccin tokens; Matte deliberately uses neutral blacks. */
-export const PLAYER_PALETTES: Record<PlayerThemeId, PlayerPalette> = {
+export const PLAYER_PALETTES = {
   sumi: {
     foreground: '#EFEEE8', surface: '#17191E', canvas: '#0C0D10',
     panel: '#202228', border: '#2B2D34', accent: '#F17960',
@@ -45,7 +43,39 @@ export const PLAYER_PALETTES: Record<PlayerThemeId, PlayerPalette> = {
     panel: '#1B2022', border: '#3A4447', accent: '#D5D5DC',
     accentText: '#0E1516', muted: '#9FADAF',
   },
-};
+  redwood: {
+    foreground: '#F4E7DF', surface: '#2C1E1A', canvas: '#201411',
+    panel: '#342421', border: '#54403A', accent: '#EFAB92',
+    accentText: '#201411', muted: '#C2A098',
+  },
+  mulberry: {
+    foreground: '#F4E6F0', surface: '#2B1B29', canvas: '#1D121C',
+    panel: '#352333', border: '#533C50', accent: '#E4A1CC',
+    accentText: '#1D121C', muted: '#C1A3BC',
+  },
+  moss: {
+    foreground: '#EEF0DF', surface: '#242A1E', canvas: '#181D14',
+    panel: '#2D3426', border: '#46523D', accent: '#C4D58C',
+    accentText: '#181D14', muted: '#ADBA9B',
+  },
+  'deep-tide': {
+    foreground: '#E7F1EC', surface: '#182B2C', canvas: '#102021',
+    panel: '#213535', border: '#345153', accent: '#86D8CB',
+    accentText: '#102021', muted: '#A2BCB9',
+  },
+  'blue-hour': {
+    foreground: '#E9EDF7', surface: '#202943', canvas: '#151D33',
+    panel: '#25304A', border: '#3F4C69', accent: '#A4B8F4',
+    accentText: '#151D33', muted: '#AAB7D5',
+  },
+  dune: {
+    foreground: '#F2EDE0', surface: '#2C271C', canvas: '#1F1B13',
+    panel: '#373023', border: '#554A36', accent: '#DFBF86',
+    accentText: '#1F1B13', muted: '#C1B295',
+  },
+} satisfies Record<string, PlayerPalette>;
+
+export type PlayerThemeId = keyof typeof PLAYER_PALETTES;
 
 /** Keep the existing key: migrating it would reset current users' choices. */
 const KEY = 'aiokai-desktop-player-theme-v1';
@@ -79,6 +109,12 @@ export const PLAYER_ACCENTS = {
   lavender: '#B4BEFE',
   amber: '#E4BA87',
   rose: '#E9A0A8',
+  apricot: '#FFAC83',
+  citrus: '#F0D36E',
+  chartreuse: '#C1DC75',
+  mint: '#7CDEB5',
+  cyan: '#77D8EA',
+  iris: '#B395FB',
 } as const;
 export type PlayerAccentId = keyof typeof PLAYER_ACCENTS;
 const ACCENT_KEY = 'tsugi-global-accent-v1';
