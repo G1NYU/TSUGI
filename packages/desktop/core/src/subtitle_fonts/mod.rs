@@ -309,6 +309,8 @@ fn pinned_mpv_renders_the_imported_font() {
     }
     let _cleanup = Cleanup(base.clone());
     let subtitle = base.join("fixture.srt");
+    let video = base.join("fixture.mkv");
+    fs::write(&video, include_bytes!("fixture.mkv")).unwrap();
     fs::write(&subtitle, "1\n00:00:00,000 --> 00:00:05,000\nXXX\n").unwrap();
     let frames = base.join("frames");
     fs::create_dir(&frames).unwrap();
@@ -342,21 +344,29 @@ fn pinned_mpv_renders_the_imported_font() {
     // Test the same runtime property the app uses, not only startup options.
     mpv.set_property("sub-fonts-dir", folder.to_str().unwrap())
         .unwrap();
-    mpv.command(&["loadfile", "lavfi://color=c=black:s=320x180:r=4:d=2"])
-        .unwrap();
+    mpv.command(&["loadfile", video.to_str().unwrap()]).unwrap();
     let deadline = Instant::now() + Duration::from_secs(12);
     let mut font_selected = false;
+    let mut diagnostics = Vec::new();
     while Instant::now() < deadline {
         match mpv.wait_event(0.2, |_| false) {
-            Some(Event::Log { text, .. })
-                if text.contains("fontselect:") && text.contains("-> TsugiFixtureBlock") =>
-            {
-                font_selected = true
+            Some(Event::Log {
+                prefix,
+                level,
+                text,
+            }) => {
+                if text.contains("fontselect:") && text.contains("-> TsugiFixtureBlock") {
+                    font_selected = true;
+                }
+                if diagnostics.len() < 200 {
+                    diagnostics.push(format!("{prefix}/{level}: {}", text.trim()));
+                }
             }
             Some(Event::EndFile { error, .. }) => {
                 assert!(
                     error.is_none(),
-                    "libmpv failed to render the fixture: {error:?}"
+                    "libmpv failed to render the fixture: {error:?}\n{}",
+                    diagnostics.join("\n")
                 );
                 break;
             }
@@ -365,7 +375,8 @@ fn pinned_mpv_renders_the_imported_font() {
     }
     assert!(
         font_selected,
-        "libass did not select the actual imported face"
+        "libass did not select the actual imported face\n{}",
+        diagnostics.join("\n")
     );
     assert!(
         fs::read_dir(frames)

@@ -687,6 +687,37 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     },importedRequest);
     assert.equal(await music.locator('.tsugi-mini-title').textContent(),'Direct audio fixture');
     console.log('PASS: Spotify export import, ordered provider matching, epoch-gated taskbar playback controls and next track.');
+    // Hit the actual Library Shuffle button with known ordering, not the
+    // transport's shuffle toggle. Saved playlist order must remain intact.
+    const previousShuffle=await audio.getAttribute('data-audio-request');
+    await page.evaluate(()=>{
+      window.__restoreTsugiShuffleRandom=Math.random;
+      Math.random=()=>0;
+    });
+    try {
+      await spotifyLibrary.getByRole('button',{name:'Shuffle',exact:true}).click();
+    } finally {
+      await page.evaluate(()=>{
+        Math.random=window.__restoreTsugiShuffleRandom;
+        delete window.__restoreTsugiShuffleRandom;
+      });
+    }
+    await page.waitForFunction(previous=>{
+      const media=document.querySelector('[data-ui="tsugi-audio-engine"]');
+      const title=document.querySelector('.tsugi-mini-title');
+      return media&&media.dataset.audioRequest!==previous&&!media.paused&&media.currentTime>.1&&title?.textContent==='Direct audio fixture';
+    },previousShuffle);
+    assert.deepEqual(await spotifyLibrary.locator('.tsugi-collection-row .tsugi-collection-title strong').allTextContents(),['CORS audio fixture','Direct audio fixture']);
+    assert.equal(await music.getByText('Finding a playable track:',{exact:false}).isVisible(),false,'shuffle does not leave the matching prompt up');
+    const shuffledPlayback=await audio.getAttribute('data-audio-request');
+    await music.getByRole('button',{name:'Next track',exact:true}).click();
+    await page.waitForFunction(previous=>{
+      const media=document.querySelector('[data-ui="tsugi-audio-engine"]');
+      const title=document.querySelector('.tsugi-mini-title');
+      return media&&media.dataset.audioRequest!==previous&&!media.paused&&media.currentTime>.1&&title?.textContent==='CORS audio fixture';
+    },shuffledPlayback);
+    console.log('PASS: exported playlist Shuffle starts the first shuffled match, keeps playlist order and plays the next queued occurrence.');
+
     const transferInput=spotifyLibrary.locator('input[aria-label="Import playlist"]');
     await transferInput.setInputFiles({name:'Mixtape.csv',mimeType:'text/csv',buffer:Buffer.from('Track URI,Track Name,Artist Name(s)\nspotify:track:0123456789ABCDEFGHIJKL,CORS audio fixture,Tsugi\n,Direct audio fixture,Tsugi\nspotify:episode:0123456789ABCDEFGHIJKL,Podcast,Tsugi')});
     await spotifyLibrary.getByText('Playlist imported. Skipped 1 unsupported entries.',{exact:false}).waitFor();
