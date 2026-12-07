@@ -324,7 +324,15 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
             const localOnly = row.state==='done';
             const totalBytes = row.total??0;
             const showTotal = !localOnly&&totalBytes>0;
-            const byteText=(bytes:number)=>bytes<1024?t`${bytes} B`:bytes<1048576?t`${(bytes/1024).toFixed(1)} KiB`:t`${(bytes/1048576).toFixed(1)} MiB`;
+            const byteText = (bytes: number) => {
+              if (bytes < 1024) return t`${bytes} B`;
+              if (bytes < 1048576) {
+                const kib = (bytes / 1024).toFixed(1);
+                return t`${kib} KiB`;
+              }
+              const mib = (bytes / 1048576).toFixed(1);
+              return t`${mib} MiB`;
+            };
             return <CardContextMenu key={row.id} title={t`Completed media`} actions={shareActions}><div className="tsugi-vault-file-row tsugi-vault-task tsugi-dashboard-transfer" data-vault-job-id={row.id} data-state={row.state}>
             <div className="tsugi-vault-task-main"><div className="kura-file-icon" data-kind={readingFile(row.vault_title||'')?'book':'audio'}>{readingFile(row.vault_title||'')?<BrushBook aria-hidden/>:<BrushDisc aria-hidden/>}</div><div className="tsugi-vault-task-text"><strong title={row.vault_title}>{row.vault_title}</strong><p className="kura-task-meta"><span className="tsugi-vault-task-state" data-state={row.state}>{status(row)}</span>{(row.bytes>0||showTotal)&&<span>{byteText(row.bytes)}{showTotal&&<> / {byteText(totalBytes)}</>}</span>}{localOnly&&<span className="tsugi-dashboard-destination" title={row.vault_path||folder}><BrushFolder aria-hidden/><Trans>Local</Trans></span>}</p>
               {row.error&&<p role="alert">{row.error}</p>}
