@@ -4,6 +4,20 @@ Development branch: `research/app-wide-polish`. Keep the source, browser, native
 package integrity and installed Windows acceptance evidence separate. None of
 these development slices publishes a release or closes a whole milestone.
 
+## Follow-up verification
+
+- **Watch subtitle fonts:** Local TTF/OTF import, browser preview, removal and
+  restored selection pass focused browser coverage. [Windows validation](https://github.com/G1NYU/TSUGI/actions/runs/47938709016)
+  passed bounded parsing, private storage, pinned mpv/libass rendering of a
+  generated clip with a selected SubRip track and compilation of the Windows
+  shell. The installed player workflow and a real user's chosen font remain
+  separate acceptance checks. Imported files are device-local. Styled ASS
+  tracks keep their authored styles unless the existing override is enabled.
+- **MN8 imported Shuffle:** Local Chromium now exercises the actual Library
+  Shuffle button, shuffled startup, preserved saved order and the next
+  occurrence. This complements the existing 1,000-row first-match unit gate.
+  It does not imply acceptance on all live providers.
+
 - **MN1**: Library selection, text/source filters, sort and focus survive tab
   unmounting in Chromium. Submitted Search queries and their results restore
   without new requests; nested artist and album visits restore filters and
