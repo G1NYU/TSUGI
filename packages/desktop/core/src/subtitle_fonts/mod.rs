@@ -308,10 +308,10 @@ fn pinned_mpv_renders_the_imported_font() {
         }
     }
     let _cleanup = Cleanup(base.clone());
-    let subtitle = base.join("fixture.srt");
+    // The local Matroska has an actual SubRip track; the test never
+    // depends on automatic sidecar selection or a network protocol.
     let video = base.join("fixture.mkv");
     fs::write(&video, include_bytes!("fixture.mkv")).unwrap();
-    fs::write(&subtitle, "1\n00:00:00,000 --> 00:00:05,000\nXXX\n").unwrap();
     let frames = base.join("frames");
     fs::create_dir(&frames).unwrap();
     let bytes = include_bytes!("fixture.ttf");
@@ -333,7 +333,7 @@ fn pinned_mpv_renders_the_imported_font() {
             ("ao", "null"),
             ("vo-image-outdir", frames.to_str().unwrap()),
             ("vo-image-format", "png"),
-            ("sub-file", subtitle.to_str().unwrap()),
+            ("sid", "1"),
             ("sub-auto", "no"),
             ("sub-font", "Tsugi Fixture Block"),
             ("terminal", "no"),

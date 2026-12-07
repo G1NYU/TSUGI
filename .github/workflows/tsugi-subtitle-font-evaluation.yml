@@ -26,5 +26,6 @@ jobs:
         working-directory: packages/desktop
         run: cargo test --locked -p aiostreams-desktop-core --lib subtitle_fonts -- --nocapture
       - name: Check Windows shell and WebView2 bridge
+        if: ${{ !cancelled() }}
         working-directory: packages/desktop
         run: cargo check --locked -p aiostreams-desktop
