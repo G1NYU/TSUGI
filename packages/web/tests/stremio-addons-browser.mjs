@@ -907,9 +907,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       assert.equal(await selected.getAttribute('aria-pressed'),'true','active rail navigation retains selection semantics');
       assert.ok(await selected.evaluate(node=>{const style=getComputedStyle(node);return ['borderTopWidth','borderRightWidth','borderBottomWidth','borderLeftWidth'].every(key=>style[key]==='0px');}),'selected sidebar item has no accent stripe on any edge');
       assert.equal(await header.locator('.tsugi-watch-heading-copy>p').count(),1,'masthead retains only the profile context, not helper copy');
-      const homeToggle=header.locator('button.tsugi-home-controls-toggle');
-      assert.equal(await homeToggle.count(),1,'one Home control visibility toggle in the masthead');
-      assert.equal(await header.locator('button:not(.tsugi-home-controls-toggle),.tsugi-watch-header-search').count(),0,'no search or unrelated actions obstruct the masthead');
+      assert.equal(await header.locator('button,.tsugi-watch-header-search').count(),0,'no search or controls obstruct the masthead');
       const slot=rail.locator('[data-ui="watch-rail-search"]');
       const search=slot.getByRole('button',{name:searchLabel,exact:true});
       await search.waitFor();
@@ -968,7 +966,15 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     const homeFilters=watch.locator('[data-ui="watch-hub-tabs"]');
     const customize=homeFilters.getByRole('button',{name:'Customize',exact:true});
     const customization=board.locator('[data-ui="watch-home-customization"]');
-    const homeControlToggle=watch.locator('.tsugi-home-controls-toggle');
+    const homeControlToggle=board.locator('[data-ui="watch-home-controls"] .tsugi-home-controls-toggle');
+    assert.equal(await watch.locator('.tsugi-home-controls-toggle').count(),1,'there is only one Home control toggle');
+    assert.equal(await hero.locator('.tsugi-home-controls-toggle').count(),0,'Home control toggle stays out of the hero');
+    const toggleBelowHero=()=>homeControlToggle.evaluate(node=>{
+      const b=node.getBoundingClientRect(),hero=node.closest('[data-watch-home]').querySelector('[data-ui="hero"]');
+      const art=hero.getBoundingClientRect(),copy=hero.querySelector('.tsugi-watch-featured-copy').getBoundingClientRect();
+      return b.top>=art.bottom-1&&b.right<=innerWidth+1&&b.height>=36&&Math.abs(b.left-copy.left)<=4;
+    });
+    assert.ok(await toggleBelowHero(),'Home controls sit below the artwork, aligned with the title actions');
     await homeControlToggle.getByText('Hide Home controls',{exact:true}).waitFor();
     assert.equal(await homeControlToggle.getAttribute('aria-controls'),await homeFilters.getAttribute('id'));
     await customize.click();
@@ -990,10 +996,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await movieSpotlight.getByRole('button',{name:'Fixture franchise sequel',exact:true}).waitFor();
     assert.equal(await homeFilters.isVisible(),false,'the profile keeps its hidden toolbar when reopened');
     await page.setViewportSize({width:390,height:780});
-    assert.ok(await homeControlToggle.evaluate(node=>{
-      const b=node.getBoundingClientRect(),heading=node.closest('header').querySelector('.tsugi-watch-heading-copy').getBoundingClientRect();
-      return b.left>=0&&b.right<=innerWidth+1&&b.height>=36&&b.top+b.height/2<=heading.bottom+1;
-    }),'the sole restore control stays beside the narrow Watch breadcrumb');
+    assert.ok(await toggleBelowHero(),'the restore control remains below the artwork at 390px');
     const resumeHeading=board.locator('[data-home-resume] [data-ui="media-row-title"]');
     assert.ok(await resumeHeading.evaluate(node=>getComputedStyle(node).whiteSpace==='normal'&&node.scrollWidth<=node.clientWidth+1),'the compact resume heading is never truncated by row controls');
     await homeControlToggle.press('Space');

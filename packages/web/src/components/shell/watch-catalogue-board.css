@@ -338,15 +338,14 @@
 .tsugi-home-tabs{margin-block:0 2px}
 .tsugi-home-tabs>button{white-space:nowrap}
 .tsugi-home-tabs[hidden]{display:none}
-.tsugi-watch-home-controls-slot{margin-inline-start:auto;flex:none}
-.tsugi-home-controls-toggle{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:4px 10px;border:0;border-radius:6px;background:var(--tsugi-surface);color:var(--tsugi-muted);font-size:12px;font-weight:600;white-space:nowrap}
+.tsugi-home-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;min-width:0}
+.tsugi-home-controls-toggle{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:4px 6px 4px 0;border:0;border-radius:4px;background:transparent;color:var(--tsugi-muted);font-size:12px;font-weight:600;text-align:start}
 .tsugi-home-controls-toggle svg{width:16px;height:16px;flex:none}
 .tsugi-home-controls-toggle:hover{color:var(--tsugi-ink)}
 .tsugi-home-controls-toggle:focus-visible{outline:2px solid var(--tsugi-focus);outline-offset:3px}
 @media(max-width:560px){
   .tsugi-watch-home-topbar .tsugi-watch-heading-copy{flex:1;min-width:0;overflow-wrap:anywhere}
-  .tsugi-home-controls-toggle{min-width:36px;padding:4px}
-  .tsugi-home-controls-toggle>span{display:none}
+  .tsugi-home-controls>nav{flex-basis:100%}
   /* Keep the shelf name intact; the controls can flow below it on narrow windows. */
   .tsugi-watch-board[data-watch-home] [data-ui='media-row'] div:has(>[data-ui='media-row-title']){flex-wrap:wrap;gap:4px 12px}
   .tsugi-watch-board[data-watch-home] [data-ui='media-row'] [data-ui='media-row-title']{max-width:100%;white-space:normal;overflow-wrap:anywhere}
