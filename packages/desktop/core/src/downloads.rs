@@ -1188,9 +1188,52 @@ fn fetch_vault(
     report: impl Fn(u64, Option<u64>),
     rate_mib: u32,
 ) -> Result<(), Failure> {
+    // Keep retries bounded even when each new connection delivers some bytes.
+    // Retry only when a validated partial survives the failed attempt. Never
+    // restart a large, unvalidated transfer repeatedly on a flaky connection.
+    const RECONNECT_DELAYS_MS: [u64; 4] = [300, 800, 1_500, 3_000];
+    let mut delays = RECONNECT_DELAYS_MS.into_iter();
+    loop {
+        match fetch_vault_once(agent, url, path, stop, &report, rate_mib) {
+            Ok(()) => return Ok(()),
+            Err(VaultFetchFailure::Final(error)) => return Err(error),
+            Err(VaultFetchFailure::Interrupted(error)) => {
+                if stop.load(Ordering::Relaxed) { return Err(Failure::Stopped); }
+                let Some(delay) = delays.next().filter(|_| read_vault_checkpoint(path, url).is_some()) else {
+                    return Err(Failure::Error(error.into()));
+                };
+                let until = Instant::now() + Duration::from_millis(delay);
+                while let Some(left) = until.checked_duration_since(Instant::now()) {
+                    if stop.load(Ordering::Relaxed) { return Err(Failure::Stopped); }
+                    thread::sleep(left.min(Duration::from_millis(25)));
+                }
+            }
+        }
+    }
+}
+
+enum VaultFetchFailure {
+    Final(Failure),
+    Interrupted(&'static str),
+}
+
+impl From<Failure> for VaultFetchFailure {
+    fn from(error: Failure) -> Self {
+        Self::Final(error)
+    }
+}
+
+fn fetch_vault_once(
+    agent: &ureq::Agent,
+    url: &str,
+    path: &Path,
+    stop: &AtomicBool,
+    report: impl Fn(u64, Option<u64>),
+    rate_mib: u32,
+) -> Result<(), VaultFetchFailure> {
     let error = |message: &str| Failure::Error(message.to_owned());
-    if stop.load(Ordering::Relaxed) { return Err(Failure::Stopped); }
-    if path.exists() { return Err(error("A file already exists at the Vault destination")); }
+    if stop.load(Ordering::Relaxed) { return Err(Failure::Stopped.into()); }
+    if path.exists() { return Err(error("A file already exists at the Vault destination").into()); }
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     let parent = path.parent().ok_or_else(|| error("Invalid Vault destination"))?;
     fs::create_dir_all(parent).map_err(|_| error("Could not create Vault folder"))?;
@@ -1199,7 +1242,7 @@ fn fetch_vault(
     // Reject nonregular staging paths rather than following symlinks or devices.
     for candidate in [&part, &checkpoint_path] {
         if fs::symlink_metadata(candidate).is_ok_and(|m| !m.file_type().is_file()) {
-            return Err(error("Invalid Vault temporary file"));
+            return Err(error("Invalid Vault temporary file").into());
         }
     }
     let resume = read_vault_checkpoint(path, url);
@@ -1221,18 +1264,29 @@ fn fetch_vault(
         Ok(response) => response,
         Err(ureq::Error::StatusCode(416)) if resume.is_some() => {
             discard_vault_partial(path);
-            return Err(error("Vault resume range was rejected; retry to restart the file"));
+            return Err(error("Vault resume range was rejected; retry to restart the file").into());
         },
-        Err(_) => return Err(error("Vault file request failed")),
+        Err(ureq::Error::StatusCode(408 | 500 | 502 | 504) | ureq::Error::Timeout(_)) => {
+            return Err(VaultFetchFailure::Interrupted("Vault file request was interrupted"));
+        }
+        Err(ureq::Error::Io(io)) if matches!(io.kind(),
+            std::io::ErrorKind::ConnectionAborted | std::io::ErrorKind::ConnectionReset |
+            std::io::ErrorKind::ConnectionRefused | std::io::ErrorKind::UnexpectedEof |
+            std::io::ErrorKind::TimedOut | std::io::ErrorKind::BrokenPipe
+        ) => {
+            return Err(VaultFetchFailure::Interrupted("Vault file request was interrupted"));
+        }
+        // Do not automatically retry access or overload responses (e.g. 429 or 503).
+        Err(_) => return Err(error("Vault file request failed").into()),
     };
     let header = |name: &str| response.headers().get(name).and_then(|v| v.to_str().ok());
     if !vault_mime_allowed(&ext, header("content-type").unwrap_or("")) {
         discard_vault_partial(path);
-        return Err(error("Unexpected Vault file type"));
+        return Err(error("Unexpected Vault file type").into());
     }
     if header("content-encoding").is_some_and(|v| !v.eq_ignore_ascii_case("identity")) {
         discard_vault_partial(path);
-        return Err(error("Compressed transfer encoding is not supported in Vault"));
+        return Err(error("Compressed transfer encoding is not supported in Vault").into());
     }
     let (offset, total, etag) = if response.status() == 206 {
         let valid = resume.as_ref().filter(|(saved, offset)| {
@@ -1243,7 +1297,7 @@ fn fetch_vault(
         });
         let Some((saved, offset)) = valid else {
             discard_vault_partial(path);
-            return Err(error("Vault resume response did not match the saved file; retry to restart"));
+            return Err(error("Vault resume response did not match the saved file; retry to restart").into());
         };
         (*offset, Some(saved.total), Some(saved.etag.clone()))
     } else if response.status() == 200 && header("content-range").is_none() {
@@ -1254,15 +1308,15 @@ fn fetch_vault(
         (0, total, etag)
     } else {
         discard_vault_partial(path);
-        return Err(error("Vault requires a direct file response without redirects"));
+        return Err(error("Vault requires a direct file response without redirects").into());
     };
     if total.is_some_and(|size| size == 0 || size > VAULT_LIMIT) {
         discard_vault_partial(path);
-        return Err(error("Vault file exceeds its size limit or is empty"));
+        return Err(error("Vault file exceeds its size limit or is empty").into());
     }
     let mut resumable = offset > 0;
     let mut discard = false;
-    let result = (|| {
+    let result: Result<(), VaultFetchFailure> = (|| {
         let mut file = OpenOptions::new().create(true).write(true).append(offset > 0).truncate(offset == 0).open(&part)
             .map_err(|_| error("Could not open Vault temporary file"))?;
         if offset == 0 {
@@ -1280,24 +1334,26 @@ fn fetch_vault(
         let mut bytes = offset;
         report(bytes, total);
         loop {
-            if stop.load(Ordering::Relaxed) { return Err(Failure::Stopped); }
+            if stop.load(Ordering::Relaxed) { return Err(Failure::Stopped.into()); }
             let started = Instant::now();
-            let n = reader.read(&mut buffer).map_err(|_| error("Vault transfer was interrupted"))?;
+            let n = reader.read(&mut buffer).map_err(|_| VaultFetchFailure::Interrupted("Vault transfer was interrupted"))?;
             if n == 0 { break; }
             bytes += n as u64;
             if bytes > VAULT_LIMIT || total.is_some_and(|size| bytes > size) {
                 discard = true;
-                return Err(error("Vault transfer exceeded the expected size"));
+                return Err(error("Vault transfer exceeded the expected size").into());
             }
             pace_vault_chunk(started, n, rate_mib, stop)?;
             file.write_all(&buffer[..n]).map_err(|_| error("Could not write Vault file"))?;
             report(bytes, total);
         }
-        if stop.load(Ordering::Relaxed) { return Err(Failure::Stopped); }
-        if bytes == 0 || total.is_some_and(|size| size != bytes) { return Err(error("Vault transfer was incomplete")); }
+        if stop.load(Ordering::Relaxed) { return Err(Failure::Stopped.into()); }
+        if bytes == 0 || total.is_some_and(|size| size != bytes) {
+            return Err(VaultFetchFailure::Interrupted("Vault transfer was incomplete"));
+        }
         file.sync_all().map_err(|_| error("Could not finish Vault file"))?;
         drop(file);
-        if path.exists() { discard = true; return Err(error("A file already exists at the Vault destination")); }
+        if path.exists() { discard = true; return Err(error("A file already exists at the Vault destination").into()); }
         fs::rename(&part, path).map_err(|_| error("Could not finalize Vault file"))?;
         let _ = fs::remove_file(&checkpoint_path);
         Ok(())
@@ -1537,6 +1593,147 @@ mod vault_tests {
         for server in servers { server.join().unwrap(); }
         fs::remove_dir_all(dir).unwrap();
     }
+    fn vault_reconnect_fixture(replies: Vec<Vec<u8>>) -> (String, thread::JoinHandle<Vec<String>>) {
+        use std::{io::{BufRead, BufReader}, net::TcpListener};
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let worker = thread::spawn(move || {
+            let mut requests = Vec::new();
+            for reply in replies {
+                let deadline = Instant::now() + Duration::from_secs(8);
+                let mut stream = loop {
+                    match listener.accept() {
+                        Ok((stream, _)) => break stream,
+                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock && Instant::now() < deadline => {
+                            thread::sleep(Duration::from_millis(10));
+                        }
+                        Err(e) => panic!("Vault reconnect fixture did not receive request: {e}"),
+                    }
+                };
+                stream.set_nonblocking(false).unwrap();
+                stream.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+                stream.set_write_timeout(Some(Duration::from_secs(3))).unwrap();
+                let mut request = String::new();
+                let mut reader = BufReader::new(&mut stream);
+                loop {
+                    let mut line = String::new();
+                    assert!(reader.read_line(&mut line).unwrap() > 0);
+                    if line == "\r\n" { break; }
+                    request.push_str(&line);
+                    assert!(request.len() < 8192);
+                }
+                requests.push(request.to_ascii_lowercase());
+                stream.write_all(&reply).unwrap();
+            }
+            requests
+        });
+        (format!("http://{address}/"), worker)
+    }
+
+    fn vault_reconnect_dir() -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "tsugi-vault-reconnect-{}-{}", std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        fs::create_dir(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn native_vault_automatically_reconnects_with_verified_range_after_drop_and_502() {
+        let dir = vault_reconnect_dir();
+        let path = dir.join("fixture.pdf");
+        let body = b"%PDF-1.4\nThis fixture must arrive byte for byte.\n%%EOF\n";
+        let offset = 19;
+        let size = body.len();
+        let etag = "\"fixture-v1\"";
+        let mut initial = format!("HTTP/1.1 200 OK\r\nContent-Type: application/pdf\r\nContent-Length: {size}\r\nETag: {etag}\r\nConnection: close\r\n\r\n").into_bytes();
+        initial.extend_from_slice(&body[..offset]);
+        let unavailable = b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec();
+        let mut resumed = format!("HTTP/1.1 206 Partial Content\r\nContent-Type: application/pdf\r\nContent-Length: {}\r\nContent-Range: bytes {offset}-{}/{size}\r\nETag: {etag}\r\nConnection: close\r\n\r\n", size-offset, size-1).into_bytes();
+        resumed.extend_from_slice(&body[offset..]);
+        let (url, server) = vault_reconnect_fixture(vec![initial, unavailable, resumed]);
+        let high_water = std::cell::Cell::new(0);
+        assert!(fetch_vault(&agent(), &url, &path, &AtomicBool::new(false), |bytes, total| {
+            assert_eq!(total, Some(size as u64));
+            assert!(bytes >= high_water.get());
+            high_water.set(bytes);
+        }, 0).is_ok());
+        let requests = server.join().unwrap();
+        assert!(!requests[0].contains("\nrange:"));
+        for request in &requests[1..] {
+            assert!(request.contains(&format!("\nrange: bytes={offset}-\r\n")));
+            assert!(request.contains(&format!("\nif-range: {etag}\r\n")));
+        }
+        assert_eq!(fs::read(&path).unwrap(), body);
+        assert_eq!(high_water.get(), size as u64);
+        assert!(!part_of(&path).exists() && !vault_checkpoint_path(&path).exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn native_vault_does_not_keep_or_resume_an_unvalidated_truncated_file() {
+        let dir = vault_reconnect_dir();
+        let path = dir.join("unverified.pdf");
+        let initial = b"HTTP/1.1 200 OK\r\nContent-Type: application/pdf\r\nContent-Length: 80\r\nETag: W/\"weak\"\r\nConnection: close\r\n\r\n%PDF-truncated".to_vec();
+        let (url, server) = vault_reconnect_fixture(vec![initial]);
+        assert!(matches!(fetch_vault(&agent(), &url, &path, &AtomicBool::new(false), |_, _| {}, 0),
+            Err(Failure::Error(_))));
+        assert_eq!(server.join().unwrap().len(), 1);
+        assert!(!path.exists() && !part_of(&path).exists() && !vault_checkpoint_path(&path).exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn native_vault_reconnect_budget_leaves_a_verified_checkpoint_for_manual_retry() {
+        let dir = vault_reconnect_dir();
+        let path = dir.join("fixture.pdf");
+        let unavailable = b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec();
+        let (url, server) = vault_reconnect_fixture(vec![unavailable; 5]);
+        fs::write(part_of(&path), b"%PDF-").unwrap();
+        fs::write(vault_checkpoint_path(&path), serde_json::to_vec(&VaultCheckpoint {
+            url: url.clone(), etag: "\"fixture-v1\"".into(), total: 40
+        }).unwrap()).unwrap();
+        assert!(matches!(fetch_vault(&agent(), &url, &path, &AtomicBool::new(false), |_, _| {}, 0),
+            Err(Failure::Error(_))));
+        let requests = server.join().unwrap();
+        assert_eq!(requests.len(), 5);
+        assert!(requests.iter().all(|request| request.contains("\nrange: bytes=5-\r\n")));
+        assert!(!path.exists());
+        assert_eq!(read_vault_checkpoint(&path, &url).unwrap().1, 5);
+        assert_eq!(fs::read(part_of(&path)).unwrap(), b"%PDF-");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn native_vault_pause_during_reconnect_preserves_the_checkpoint() {
+        let dir = vault_reconnect_dir();
+        let path = dir.join("fixture.pdf");
+        let unavailable = b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec();
+        let (url, server) = vault_reconnect_fixture(vec![unavailable]);
+        fs::write(part_of(&path), b"%PDF-").unwrap();
+        fs::write(vault_checkpoint_path(&path), serde_json::to_vec(&VaultCheckpoint {
+            url: url.clone(), etag: "\"fixture-v1\"".into(), total: 40
+        }).unwrap()).unwrap();
+        let stop = AtomicBool::new(false);
+        thread::scope(|scope| {
+            let pause = scope.spawn(|| {
+                let requests = server.join().unwrap();
+                assert!(requests[0].contains("\nrange: bytes=5-\r\n"));
+                thread::sleep(Duration::from_millis(50));
+                stop.store(true, Ordering::Relaxed);
+            });
+            assert!(matches!(fetch_vault(&agent(), &url, &path, &stop, |_, _| {}, 0),
+                Err(Failure::Stopped)));
+            pause.join().unwrap();
+        });
+        assert!(!path.exists());
+        assert_eq!(read_vault_checkpoint(&path, &url).unwrap().1, 5);
+        assert_eq!(fs::read(part_of(&path)).unwrap(), b"%PDF-");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn native_vault_resume_validates_range_and_representation() {
         let dir = std::env::temp_dir().join(format!("tsugi-vault-resume-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));

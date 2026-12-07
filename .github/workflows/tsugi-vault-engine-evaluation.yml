@@ -1,7 +1,7 @@
 name: Vault Aria2 Next evaluation
 on:
   push:
-    branches: [feature/tsugi-read-runtime]
+    branches: [feature/tsugi-read-runtime, research/app-wide-polish]
     paths:
       - 'tools/vault-evaluation/aria2_probe.py'
       - 'packages/desktop/core/src/vault_gateway.rs'
@@ -30,6 +30,10 @@ jobs:
       - name: Fetch pinned libmpv for native example
         shell: pwsh
         run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Verify native Vault transfer and queue fixtures
+        working-directory: packages/desktop
+        shell: pwsh
+        run: cargo test --locked -p aiostreams-desktop-core --lib downloads::vault_tests
       - name: Build native RPC evaluation client
         working-directory: packages/desktop
         shell: pwsh

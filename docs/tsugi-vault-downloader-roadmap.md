@@ -1,0 +1,26 @@
+# Vault downloader roadmap
+
+Vault should be one queue, not one universal network process. Preserve its current job identity, pause, recovery, cancellation and import handoffs. Detect the link type at intake and show a small review for options that actually matter; never switch a job to another provider without making that visible.
+
+## Where Vault starts
+
+- Desktop Vault accepts direct HTTPS files in a narrow book, comic and audio allowlist, and exact single YouTube track URLs for the existing M4A path. It is not a general playlist, clip or video downloader.
+- Windows already has a verified Aria2 Next sidecar for eligible direct files. The Rust gateway validates ranges against one strong ETag and lets the sidecar write to one staged output. It currently uses at most two streams, not a bandwidth-adaptive scheduler. The native fallback is single-stream with a validator-backed checkpoint. The browser save picker is a separate, nonpersistent fallback.
+- TorBox is a separate integration, not evidence that local BitTorrent, FTP or eD2k is available. Production media/Reader jobs have separate contracts; don't widen them as a shortcut.
+
+## Delivery order
+
+| Stage | User-facing outcome | Acceptance gate |
+| --- | --- | --- |
+| V1a — HTTPS recovery | Transient disconnects can recover inside the current job instead of requiring a manual retry. Reuse only a validated partial. | Interrupted local fixture, correct Range and If-Range, byte-identical result, no residual staging after success, bounded retries, pause/cancel and no mixing representations. |
+| V1b — Weak-link scheduler | Start conservatively, adapt stream count to sustained goodput and interruptions, then fall back to one stream when extra connections make things worse. Write validated ranges directly into one staged file; no chunk merge. | Compare to one stream under reproducible throttling, latency and outages. Record completion, elapsed time, repeat bytes, peak request count and time to pause. Include validator changes, servers without ranges and isolation between jobs. |
+| V2 — FTP/FTPS and stream manifests | Add dedicated adapters for file transfers and authorized, unencrypted HLS and DASH downloads. Inspect tracks before saving; mux only where selected media tracks require it. | Local FTP and FTPS servers, certificate validation, explicit warning for cleartext FTP, safe resume only with a suitable identity check. HLS/DASH fixtures for multi-track selection, subtitles, cancellation, path/size bounds, independent redirect validation and no DRM processing. |
+| V3 — Magnet/BitTorrent and eD2k | Opt-in peer transfers with file selection and visible upload/peer exposure settings. | Closed test swarm, no surprising auto-seeding, independent peer/discovery settings, malicious path rejection, byte/hash verification, resume across restart, and explicit Windows packaging and dependency review. |
+| V4 — YouTube and Bilibili | Review available quality, subtitles, clip range and selected playlist entries or episode parts before adding jobs. | Use provider-supported or otherwise authorized downloads; report unavailable formats instead of promising all quality levels. Bound playlist expansion, never pass raw input to a shell, preserve selection on pause/retry, and keep a distinct result for each requested item. No bypass of access controls. |
+
+## References and integration choices
+
+- Reuse the current [Aria2 Next](https://github.com/AnInsomniacy/aria2-next) integration where its constrained gateway and test results support it. Evaluate [libtorrent](https://github.com/arvidn/libtorrent) for a dedicated local BitTorrent adapter and [Kelpie](https://github.com/XiaoYouChR/Kelpie) separately for eD2k. A dependency's advertised protocol support does not enable that protocol in Vault.
+- [aioftp](https://github.com/aio-libs/aioftp) is a protocol reference, not a reason to add Python to the installer. [N_m3u8DL-RE](https://github.com/nilaoda/N_m3u8DL-RE) is a manifest handling reference; use [FFmpeg](https://ffmpeg.org/legal.html) for local conversion/muxing if the exact build and obligations are approved. [yt-dlp](https://github.com/yt-dlp/yt-dlp) is a reference for format, subtitle and playlist selection, not permission to download unavailable content.
+- [cat-catch](https://github.com/xifangczy/cat-catch) can inform an explicit manifest handoff. Do not monitor browser traffic, import browser cookies or add anti-bot fingerprint emulation. Use standard TLS and show a clear refusal when a service denies a request.
+- Keep the Rust desktop / existing web UI. For notifications and logging use the existing desktop stack first, with redacted information. Do not bring in Qt, a Python compiler/event loop or an extra JavaScript engine just to recreate another downloader's stack. Before bundling any new sidecar, review its license, exact binary provenance and hashes, isolate its privileges and determine how security updates will ship.
