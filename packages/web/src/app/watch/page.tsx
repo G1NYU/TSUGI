@@ -17,6 +17,7 @@ import { useShowPicks, useShowTrackPicks, withShowPick } from '@/lib/playback/sh
 import { usePlayingAnimeFlag } from '@/lib/playback/upscaling';
 import { orderedSubtitleSources, readSubtitleSourcePolicy, rememberSubtitleProvider } from '@/lib/subtitles/studio';
 import { PlayerControls } from '@/features/player/controls';
+import { WatchEpisodeSelector } from '@/features/player/watch-episode-selector';
 import { useTrailerCovers } from '@/features/trailers/preview';
 import { AddonVersionList,StreamBackdrop,StreamTitleStrip } from '@/features/versions/addon-versions';
 import { watchImdbBackdrop } from '@/lib/hosts/shell/watch-artwork';
@@ -360,9 +361,9 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
       <button type="button" className="tsugi-read-action" onClick={()=>{if(streamRequest.current)revealVersions(streamRequest.current);}}><Trans>Choose a stream</Trans></button>
     </div>}
     {historyBusy&&<span className="sr-only" role="status"><Trans>Saving Watch progress…</Trans></span>}
-    <Drawer onEscapeKeyDown={event=>{const picker=document.querySelector<HTMLButtonElement>('[data-ui="watch-player-versions"] [data-ui="stream-provider-trigger"][aria-expanded="true"]');if(picker){event.preventDefault();picker.click();picker.focus();}}} data-ui="dialog" data-name={dialog??'versions'} title={dialog==='episodes'?t`Episodes`:t`Versions`}
-      open={dialog!==null&&dialog!=='subtitles'} onOpenChange={open=>{if(!open&&!flight.current&&dialogRef.current!=='subtitles')showDialog(null);}}
-      side="right" size={dialog==='versions'?'full':'md'} contentClass={dialog==='versions'?'tsugi-stream-player-drawer flex flex-col gap-3 overflow-y-auto p-4':'flex flex-col gap-3 overflow-y-auto p-4'}>
+    <Drawer onEscapeKeyDown={event=>{const picker=document.querySelector<HTMLButtonElement>('[data-ui="watch-player-versions"] [data-ui="stream-provider-trigger"][aria-expanded="true"]');if(picker){event.preventDefault();picker.click();picker.focus();}}} data-ui="dialog" data-name="versions" title={t`Versions`}
+      open={dialog==='versions'} onOpenChange={open=>{if(!open&&!flight.current&&dialogRef.current==='versions')showDialog(null);}}
+      side="right" size="full" contentClass="tsugi-stream-player-drawer flex flex-col gap-3 overflow-y-auto p-4">
       {dialog==='versions'&&<div className="tsugi-player-stream-shell" data-ui="watch-player-versions">
         <StreamBackdrop artwork={versionArtwork}/>
         <div className="tsugi-stream-player-header"><button type="button" className="tsugi-stream-refresh" disabled={busy} onClick={()=>openVersions(target)}><FiRefreshCw aria-hidden/><Trans>Refresh streams</Trans></button></div>
@@ -370,12 +371,11 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
         <AddonVersionList key={playback.profileId} cueTitle={playback.title} context={<StreamTitleStrip key={versionVideo?.id??playback.videoId} title={playback.title} episodeTitle={isWatchMovie(playback.mediaType)?null:versionVideo?.name??playback.episodeTitle} season={versionVideo?.season} number={versionVideo?.episode} artwork={versionArtwork} description={versionVideo?.description} resumeMs={switchingVersion?position:0} durationMs={switchingVersion?state.durationMs:0} switching={switchingVersion}/>} loading={streamPending!==null} groups={groups??[]} sources={playback.streamSources} busy={busy} preferFor={playback} switching={switchingVersion} onRetry={streamPending===null?retryVersion:undefined} onPick={(_group,result,index)=>void pickStream(result,index)}/>
 
       </div>}
-      {dialog==='episodes'&&<div className="space-y-2" data-ui="watch-player-episodes">
-        {playback.videos.map(v=><button key={v.id} type="button" className="tsugi-read-action block w-full text-start" aria-current={v.id===playback.videoId?'true':undefined} disabled={busy} onClick={()=>openVersions(v)}>{v.name}</button>)}
-      </div>}
       {busy&&<p role="status"><Trans>Loading sources…</Trans></p>}
       {notice&&<p role="status">{notice}</p>}
       {error&&<p role="alert"><Trans>The addon request failed. Refresh the choices and try again.</Trans></p>}
     </Drawer>
+    {dialog==='episodes'&&<WatchEpisodeSelector playback={playback} next={next} positionMs={position} durationMs={state.durationMs}
+      onClose={()=>showDialog(null)} onPlay={video=>openVersions(video)}/>}
   </section>;
 }

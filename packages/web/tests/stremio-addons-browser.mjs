@@ -355,6 +355,11 @@ export function installStremioFixture(initializeStartup=true){
         if(!f.boardFixture||!source||source.sourceId!==103)return emit(null,'unsupported-resource');
         if(f.failMetadata)return emit(null,'request');
         const videos=!f.emptyMetadata&&a.mediaType==='series'?[{id:'tt90002:1:1',name:'Episode one',season:1,episode:1,thumbnail:'https://image.tmdb.org/t/p/w300/episode.jpg',description:'Episode overview from the provider.'},{id:'tt90002:1:2',name:'Episode two',season:1,episode:2},{id:'tt90002:0:1',name:'Special',season:0,episode:1},{id:'tt90002:2:1',name:'Second season',season:2,episode:1},{id:'tt90002:extra',name:'Unnumbered episode',season:null,episode:null}]:[];
+        if(f.directNextFixture&&a.itemId==='tt90002'){
+          const second=videos.find(video=>video.id==='tt90002:1:2');
+          if(second){second.thumbnail='https://image.tmdb.org/t/p/w300/episode-two.jpg';second.description='A second episode description supplied by the metadata source.';}
+          videos.push({id:'tt90002:1:3',name:'Episode three',season:1,episode:3,thumbnail:'https://image.tmdb.org/t/p/w300/episode-three.jpg'});
+        }
         return reply({sourceId:a.sourceId,mediaType:a.mediaType,itemId:a.itemId,metadata:{id:a.itemId,name:a.mediaType==='series'?'Fixture anime series':'Fixture cinema film',mediaType:a.mediaType,description:'Metadata from the separate metadata addon.',poster:'https://image.tmdb.org/t/p/w500/detail.jpg',background:'https://images.metahub.space/background/medium/tt90001/img',imdbRating:8.6,releaseInfo:'2024',runtime:'57 min',genres:['Drama'],cast:['Fixture Actor'],directors:['Fixture Director'],videos}});
       }
       case 'tmdb-popular':{
@@ -2750,11 +2755,17 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
   }finally{await page.close();}
 }
 
-export async function verifyWatchDirectNextBrowser({browser,origin,installDesktopFixture}){
+export async function verifyWatchDirectNextBrowser({browser,origin,installDesktopFixture,screenshotDir}){
   const page=await browser.newPage({viewport:{width:1440,height:900},locale:'en-GB'});
   page.setDefaultTimeout(15_000);
   try{
     await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+    const arts=await Promise.all(['art-torii.webp','art-train.webp','art-spring.webp'].map(async name=>
+      readFile(new URL('../public/design/anime/'+name,import.meta.url)).catch(()=>readFile(new URL('../public/design/shared/hero-neon.webp',import.meta.url)))));
+    await page.route(/^https:\/\/image\.tmdb\.org\/t\/p\/w300\/episode(?:-two|-three)?\.jpg$/,route=>{
+      const url=route.request().url(),index=url.endsWith('episode-two.jpg')?1:url.endsWith('episode-three.jpg')?2:0;
+      return route.fulfill({contentType:'image/webp',body:arts[index]});
+    });
     await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();('+function(){
       const f=window.__stremioFixture;
       f.boardFixture=true;f.directNextFixture='exact';f.sequence=210;
@@ -2794,6 +2805,76 @@ export async function verifyWatchDirectNextBrowser({browser,origin,installDeskto
     const next=async()=>{await player.hover();await player.getByRole('button',{name:'Next episode',exact:true}).click();};
     const currentCount=()=>page.evaluate(()=>window.__stremioFixture.mediaCalls.filter(m=>m.type==='stremio-consume-grant').length);
     await startEpisodeOne(true);
+    // The Episode Selector is a modal sibling of Versions. Previewing,
+    // filtering and keyboard navigation must not touch the native playback.
+    const episodeCalls=await page.evaluate(()=>{
+      const f=window.__stremioFixture;
+      f.profiles[0].history.push({progress:{mediaType:'series',itemId:'tt90002',videoId:'tt90002:1:3',title:'Fixture anime series',episodeTitle:'Episode three',positionMs:3960000,durationMs:3960000,completed:true},updatedAt:Date.now()-1});
+      f.emitPlayer({type:'player-state',positionMs:36000,durationMs:120000});
+      return f.calls.length;
+    });
+    const opener=player.getByRole('button',{name:'Episodes',exact:true});
+    const selector=page.getByRole('dialog',{name:/Episode Selector/});
+    const episodeRow=id=>selector.locator('[data-episode-id="'+id+'"]');
+    const chosen=selector.getByRole('button',{name:'Play selected episode',exact:true});
+    async function openEpisodes(){await player.hover();await opener.click();await selector.waitFor();}
+    await openEpisodes();
+    const currently=episodeRow('tt90002:1:1'),suggested=episodeRow('tt90002:1:2');
+    assert.equal(await currently.getAttribute('aria-current'),'true');
+    assert.equal(await suggested.getAttribute('aria-pressed'),'true');
+    assert.equal(await suggested.evaluate(el=>document.activeElement===el),true);
+    await episodeRow('tt90002:1:3').getByText('Watched',{exact:true}).waitFor();
+    await selector.getByText('A second episode description supplied by the metadata source.',{exact:true}).waitFor();
+    assert.equal(await suggested.evaluate(el=>getComputedStyle(el).borderTopLeftRadius),'0px');
+    assert.equal(await suggested.locator('img').evaluate(async img=>{await img.decode();return img.naturalWidth>0;}),true);
+    const geometry=()=>selector.evaluate(el=>{
+      const panel=el.getBoundingClientRect(),footer=el.querySelector('footer').getBoundingClientRect();
+      return {x:panel.x,right:panel.right,top:panel.top,bottom:panel.bottom,width:innerWidth,height:innerHeight,w:el.clientWidth,scroll:el.scrollWidth,footer:footer.bottom};
+    });
+    const wide=await geometry();
+    assert.ok(wide.x>wide.width*.28&&wide.right<wide.width&&wide.footer<=wide.bottom,JSON.stringify(wide));
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-episode-selector.png'),animations:'disabled'});
+    await page.setViewportSize({width:390,height:700});
+    await page.waitForFunction(()=>{
+      const panel=document.querySelector('[data-ui="watch-player-episodes"]');
+      const box=panel?.getBoundingClientRect();
+      return box&&box.width<=innerWidth&&box.height<=innerHeight;
+    });
+    const narrow=await geometry();
+    assert.ok(narrow.x>=0&&narrow.right<=narrow.width+1&&narrow.top>=40&&narrow.bottom<=narrow.height+1&&narrow.footer<=narrow.bottom+1&&narrow.scroll<=narrow.w+1,JSON.stringify(narrow));
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-episode-selector-compact.png'),animations:'disabled'});
+    const filter=selector.getByRole('combobox',{name:'Show episodes',exact:true});
+    await filter.selectOption('watched');
+    assert.equal(await selector.locator('[data-ui="watch-episode-selector-row"]').count(),1);
+    assert.ok(await chosen.isDisabled());
+    await selector.getByRole('button',{name:'Reset all',exact:true}).click();
+    await selector.getByRole('combobox',{name:'Season',exact:true}).selectOption('2');
+    await episodeRow('tt90002:2:1').waitFor();
+    assert.equal(await currently.count(),0);
+    await selector.getByRole('button',{name:'Jump to current',exact:true}).click();
+    assert.equal(await currently.evaluate(el=>document.activeElement===el),true);
+    await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
+    assert.equal(await suggested.getAttribute('aria-pressed'),'true');
+    const search=selector.getByRole('searchbox',{name:'Search episodes',exact:true});
+    await search.fill('S01E03');
+    assert.equal(await selector.locator('[data-ui="watch-episode-selector-row"]').count(),1);
+    await search.fill('irresolvable search');
+    await selector.getByText('No matching episodes.',{exact:false}).waitFor();
+    assert.ok(await chosen.isDisabled());
+    assert.equal(await page.evaluate(start=>window.__stremioFixture.calls.slice(start).some(row=>['begin-stream-options','prepare-media','watch-complete'].includes(row.action?.kind)),episodeCalls),false,'opening and browsing the modal never resolve streams or write completion');
+    await page.setViewportSize({width:1440,height:900});
+    await page.keyboard.press('Escape');
+    await selector.waitFor({state:'detached'});
+    assert.equal(await opener.evaluate(el=>el===document.activeElement),true);
+    await openEpisodes();
+    await episodeRow('tt90002:1:3').click();
+    await chosen.click();
+    await selector.waitFor({state:'detached'});
+    await versions.locator('[data-ui="watch-stream-context"]').filter({hasText:/Season 1 · Episode 3/}).waitFor();
+    await page.waitForFunction(()=>window.__stremioFixture.calls.some(c=>c.action?.kind==='begin-stream-options'&&c.action.videoId==='tt90002:1:3'));
+    await page.keyboard.press('Escape');
+    await versions.waitFor({state:'detached'});
+    console.log('PASS: right-side Episode Selector, exact current/selection, thumbnails, season/search/watched filters, keyboard and explicit stream opening.');
     const beforeOff=await currentCount();
     await next();
     await versions.getByText('Matching fixture',{exact:true}).waitFor();
@@ -2863,7 +2944,7 @@ export async function verifyWatchDirectNextBrowser({browser,origin,installDeskto
 }
 
 export async function verifyStremioAddonsBrowser({browser,origin,installDesktopFixture,screenshotDir}){
-  await verifyWatchDirectNextBrowser({browser,origin,installDesktopFixture});
+  await verifyWatchDirectNextBrowser({browser,origin,installDesktopFixture,screenshotDir});
   await verifyContentFirstWatch({browser,origin,installDesktopFixture,screenshotDir});
   const page=await browser.newPage();
   try{
