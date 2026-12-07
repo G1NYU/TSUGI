@@ -29,6 +29,7 @@ export type ShellMessage =
   | { type: 'read-result'; request: string; data: unknown; error: string | null }
   | { type: 'backup-result'; request: string; data: unknown; error: string | null }
   | { type: 'tsugi-release-result'; request: string; data: unknown; error: string | null }
+  | { type: 'subtitle-font-result'; request: string; data: unknown; error: string | null }
   | { type: 'torbox-result'; request: string; data: unknown; error: string | null }
   | { type: 'stremio-result'; request: string; data: unknown; error: string | null }
   | { type: 'refract-status-changed'; profileId: number; data: unknown; error: string | null }
@@ -262,6 +263,7 @@ interface ShellBridge {
   readingSetup?: boolean;
   backupStore?: boolean;
   tsugiReleaseCheck?: boolean;
+  subtitleFontFiles?: boolean;
   /** The app sends a controller's buttons as `gamepad` messages. */
   gamepadButtons?: boolean;
   /** The system's 12- or 24-hour clock, where the app can tell. */

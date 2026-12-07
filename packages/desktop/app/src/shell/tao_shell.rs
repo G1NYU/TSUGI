@@ -391,6 +391,8 @@ pub fn run(app: App) {
             #[cfg(windows)]
             let active_watch=RefCell::new(None::<(u32,String,String)>);
             #[cfg(windows)]
+            let imported_font = RefCell::new(None::<(String, String, String)>);
+            #[cfg(windows)]
             let reading = reading.clone();
             #[cfg(windows)]
             let (backup_root, backup_busy) = (backup_root.clone(), backup_busy.clone());
@@ -461,6 +463,61 @@ pub fn run(app: App) {
                             };
                             send(UserEvent::Emit(receive_script(&Outbound::StremioResult { request, data:None,error:Some(error.into()) })));
                             return;
+                        }
+                        bridge::Inbound::SubtitleFontRequest { request, action } => {
+                            if request.is_empty() || request.len() > 128 || !request.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') { return; }
+                            let result = backup_root.as_ref().ok_or("font-unavailable").and_then(|root| {
+                                // Restore the original font directory before deleting an active file.
+                                if let aiostreams_desktop_core::subtitle_fonts::Action::Remove { id } = &action {
+                                    let mut imported = imported_font.borrow_mut();
+                                    if let Some((_, _, previous)) = imported.as_ref().filter(|(active, _, _)| active == id) {
+                                        let owner = player.borrow();
+                                        let Some(p) = owner.as_ref() else { return Err("font-unavailable"); };
+                                        p.mpv().set_property("sub-fonts-dir", previous).map_err(|_| "font-unavailable")?;
+                                        *imported = None;
+                                    }
+                                }
+                                aiostreams_desktop_core::subtitle_fonts::execute(root, action)
+                            });
+                            let (data, error) = match result {
+                                Ok(value) => (Some(value), None),
+                                Err(error) => (None, Some(error.to_owned())),
+                            };
+                            send(UserEvent::Emit(receive_script(&Outbound::SubtitleFontResult { request, data, error })));
+                            return;
+                        }
+                        bridge::Inbound::PlayerStyle(mut style) => {
+                            let mut imported = imported_font.borrow_mut();
+                            let selection = style.subtitles.font_file_id.as_deref().zip(style.subtitles.font_name.as_deref());
+                            if let Some(p) = player.borrow().as_ref() {
+                                let mpv = p.mpv();
+                                let unchanged = matches!((selection, imported.as_ref()), (Some((id, family)), Some((active, known, _))) if id == active && family == known);
+                                if !unchanged {
+                                    let selected = selection.and_then(|(id, family)| {
+                                        let base = backup_root.as_ref()?;
+                                        let dir = aiostreams_desktop_core::subtitle_fonts::selected_directory(base, id, family).ok()?;
+                                        let previous = imported.as_ref().map(|(_, _, old)| old.clone()).or_else(|| {
+                                            mpv.get_property("sub-fonts-dir", aiostreams_desktop_core::mpv::Kind::String)
+                                                .and_then(|v| v.as_str().map(str::to_owned))
+                                        }).unwrap_or_default();
+                                        mpv.set_property("sub-fonts-dir", dir.to_str()?).ok()?;
+                                        Some((id.to_owned(), family.to_owned(), previous))
+                                    });
+                                    if let Some(selected) = selected {
+                                        *imported = Some(selected);
+                                    } else {
+                                        if let Some((_, _, previous)) = imported.as_ref()
+                                            && mpv.set_property("sub-fonts-dir", previous).is_ok()
+                                        {
+                                            *imported = None;
+                                        }
+                                        if selection.is_some() {
+                                            style.subtitles.font_name = None;
+                                        }
+                                    }
+                                }
+                            }
+                            bridge::Inbound::PlayerStyle(style)
                         }
                         bridge::Inbound::TsugiReleaseCheck { request } => {
                             use std::sync::atomic::Ordering;

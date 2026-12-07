@@ -37,6 +37,8 @@ mod youtube_moods;
 mod youtube_pages;
 pub mod torbox;
 pub mod stremio;
+#[cfg(windows)]
+pub mod subtitle_fonts;
 pub mod vault_gateway;
 #[cfg(windows)]
 pub mod vault_engine;

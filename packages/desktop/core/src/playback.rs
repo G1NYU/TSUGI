@@ -163,6 +163,8 @@ pub struct SubtitleLook {
     #[serde(default)]
     pub font_name: Option<String>,
     #[serde(default)]
+    pub font_file_id: Option<String>,
+    #[serde(default)]
     pub shadow_color: Option<String>,
     #[serde(default)]
     pub spacing: Option<f64>,

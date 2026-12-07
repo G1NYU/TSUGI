@@ -28,6 +28,7 @@ windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Securit
 base64 = "0.22"
 getrandom = "0.4"
 sha2 = "0.10"
+ttf-parser = "=0.25.1"
 flate2 = "1"
 crc32fast = "1"
 zip = { version = "8.6", default-features = false, features = ["deflate"] }

@@ -199,6 +199,9 @@ export interface SubtitleStyle {
   /** Zero keeps the legacy size preset; precise controls are opt-in. */
   scalePercent?: number;
   customFont?: string;
+  /** A device-only reference to a file deliberately imported into TSUGI. */
+  fontFileId?: string;
+  fontFileFamily?: string;
   outlineThickness?: number;
   shadowColor?: string;
   shadowOpacity?: number;
@@ -308,6 +311,8 @@ export const validSubtitleFontName = (value: string) =>
   value.length <= 64 && /^[\p{L}\p{N} _.-]*$/u.test(value);
 
 const subtitleLook = {
+  fontFileId: local(device<string>('tsugiSubtitleFontFileId', '', v => v === '' || /^[a-f0-9]{64}$/.test(v))),
+  fontFileFamily: local(device<string>('tsugiSubtitleFontFileFamily', '', validSubtitleFontName)),
   scalePercent: syncedNumber('subtitleScalePercent', 0, v => v === 0 || (v >= 50 && v <= 200)),
   customFont: synced<string>('subtitleCustomFont', raw => raw && validSubtitleFontName(raw) ? raw : '', value => value && validSubtitleFontName(value) ? value : undefined),
   outlineThickness: syncedNumber('subtitleOutlineThickness', -1, v => v >= -1 && v <= 6),

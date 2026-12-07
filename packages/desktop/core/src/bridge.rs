@@ -483,6 +483,8 @@ pub enum Inbound {
     },
     /// The app's own player only: the user's player keeps its own look.
     PlayerStyle(Style),
+    #[cfg(windows)]
+    SubtitleFontRequest { request: String, action: crate::subtitle_fonts::Action },
     /// mpv's stats overlay, on one of its pages or off.
     PlayerStatsOverlay {
         page: Option<String>,
@@ -701,7 +703,9 @@ pub fn parse(body: &str) -> Option<Inbound> {
         .and_then(|v| v["type"].as_str().map(String::from))
         .unwrap_or_default();
     if REFUSED.lock().is_ok_and(|mut r| r.insert(kind.clone())) {
-        if kind == "backup-request" {
+        if kind == "subtitle-font-request" {
+            log::warn!("ignored a malformed subtitle font request");
+        } else if kind == "backup-request" {
             log::warn!("ignored a malformed managed backup request");
         } else if kind == "stremio-request" {
             log::warn!("ignored a malformed Stremio addon request");
@@ -811,6 +815,7 @@ pub enum Outbound {
     RefractStatusChanged { #[serde(rename="profileId")] profile_id:u32, data:Option<Value>, error:Option<String> },
     BackupResult { request: String, data: Option<Value>, error: Option<String> },
     TsugiReleaseResult { request: String, data: Option<Value>, error: Option<String> },
+    SubtitleFontResult { request: String, data: Option<Value>, error: Option<String> },
     ReadResult {
         request: String,
         data: Option<Value>,

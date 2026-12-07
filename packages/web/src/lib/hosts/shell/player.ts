@@ -573,7 +573,8 @@ function subtitleLook(style: SubtitleStyle, height: number) {
     override: style.overrideStyled ? 'force' : 'scale',
     position: 100 - height,
     ...(currentHost().name === 'desktop' ? {
-      fontName: style.customFont || undefined,
+      fontName: appBridge()?.subtitleFontFiles && style.fontFileId && style.fontFileFamily ? style.fontFileFamily : style.customFont || undefined,
+      fontFileId: appBridge()?.subtitleFontFiles && /^[a-f0-9]{64}$/.test(style.fontFileId ?? '') ? style.fontFileId : undefined,
       shadowColor: mpvColor(subtitleShadowColor(style), style.shadowOpacity ?? 100),
       spacing: style.letterSpacing ?? 0,
       lineSpacing: style.lineSpacing ?? 0,

@@ -1,0 +1,30 @@
+name: TSUGI subtitle font evaluation
+on:
+  push:
+    branches: [research/app-wide-polish]
+    paths:
+      - '.github/workflows/tsugi-subtitle-font-evaluation.yml'
+      - 'packages/desktop/core/src/subtitle_fonts/**'
+      - 'packages/web/src/features/player/subtitle-font-picker.tsx'
+permissions:
+  contents: read
+jobs:
+  subtitle-font-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Fetch pinned libmpv for x64
+        run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Render imported font with pinned libmpv and test local storage
+        working-directory: packages/desktop
+        run: cargo test --locked -p aiostreams-desktop-core --lib subtitle_fonts -- --nocapture
+      - name: Check Windows shell and WebView2 bridge
+        working-directory: packages/desktop
+        run: cargo check --locked -p aiostreams-desktop

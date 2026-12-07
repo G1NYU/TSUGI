@@ -726,6 +726,10 @@ pub fn handle(
                 fail(format!("player-subtitle-add: {e}"));
             }
         }
+        #[cfg(windows)]
+        Inbound::SubtitleFontRequest { request, .. } => emit(Outbound::SubtitleFontResult {
+            request, data: None, error: Some("font-unavailable".into()),
+        }),
         Inbound::PlayerStyle(mut style) => {
             style.fit = platform::fit_video(style.fit);
             if let Some(Err(e)) = player.as_ref().map(|p| p.style(&style)) {

@@ -10,6 +10,8 @@ import { settings, useSetting, SUBTITLE_POSITION_MIN, SUBTITLE_POSITION_MAX, typ
 import { subtitleCss, subtitleLine, subtitleScale, outlineThickness } from '@/lib/subtitles/style';
 import { DEFAULT_SUBTITLE_STYLE, subtitlePresets, readSubtitlePresets } from '@/lib/subtitles/studio';
 import { SettingsCard, SettingsSearch } from '@/app/settings/_components/settings-card';
+import { loadSubtitleFont, supportsSubtitleFontFiles } from '@/lib/hosts/shell/subtitle-fonts';
+import { SubtitleFontPicker } from './subtitle-font-picker';
 import './subtitle-studio.css';
 
 const fonts=()=>[
@@ -19,9 +21,31 @@ const fonts=()=>[
 ];
 const presetLabels=()=>({cinema:t`Cinema`,clean:t`Clean`,contrast:t`High contrast`,anime:t`Anime`});
 export function SubtitlePreview({style,text}:{style:SubtitleStyle;text?:string}){
+  const [loaded,setLoaded]=React.useState('');
+  const id=style.fontFileId, family=style.fontFileFamily;
+  React.useEffect(()=>{
+    if(!id||!family||!supportsSubtitleFontFiles())return;
+    let active=true;
+    let attached:FontFace|undefined;
+    void loadSubtitleFont(id).then(async font=>{
+      if(!active||font.family!==family)return;
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- CSS font registration alias
+      const preview=new FontFace('TsugiUploadedSubtitle-'+id,font.bytes);
+      await preview.load();
+      if(!active)return;
+      document.fonts.add(preview);
+      attached=preview;
+      setLoaded(id);
+    }).catch(()=>{});
+    return ()=>{
+      active=false;
+      if(attached)document.fonts.delete(attached);
+      setLoaded('');
+    };
+  },[id,family]);
   return <div className="tsugi-subtitle-preview" data-ui="subtitle-preview">
     <img src="/design/watch/watch-movies.webp" alt="" aria-hidden="true"/>
-    <div className="tsugi-subtitle-preview-caption" style={{...subtitleCss(style),fontSize: 'clamp(12px, '+(subtitleScale(style)*2.5)+'cqw, 34px)',bottom:(100-subtitleLine(style))+'%',maxWidth:(100-(style.horizontalMargin??19)/6.4)+'%'}}>{text??t`This is how your subtitles will look.`}</div>
+    <div className="tsugi-subtitle-preview-caption" style={{...subtitleCss(style),...(id&&loaded===id?{fontFamily:'TsugiUploadedSubtitle-'+id+', sans-serif'}:{}),fontSize: 'clamp(12px, '+(subtitleScale(style)*2.5)+'cqw, 34px)',bottom:(100-subtitleLine(style))+'%',maxWidth:(100-(style.horizontalMargin??19)/6.4)+'%'}}>{text??t`This is how your subtitles will look.`}</div>
   </div>;
 }
 
@@ -44,7 +68,7 @@ export function SubtitleAppearance(){
   const save=()=>{
     const clean=name.trim().slice(0,50);
     if(!clean)return;
-    const next=[...custom.filter(p=>p.name!==clean),{name:clean,style}].slice(-20);
+    const next=[...custom.filter(p=>p.name!==clean),{name:clean,style:{...style,fontFileId:undefined,fontFileFamily:undefined}}].slice(-20);
     setPresets(JSON.stringify(next));setName('');
   };
   return <div className="tsugi-subtitle-appearance" data-ui="subtitle-appearance">
@@ -66,8 +90,10 @@ export function SubtitleAppearance(){
     </div>
     <div className="tsugi-subtitle-controls-column">
       <SettingsCard name="text" title={t`Typography`} holds="profile" plain>
-        <Select label={t`Font`} options={fonts()} value={style.font} onValueChange={v=>setStyle({...style,font:v as SubtitleFont,customFont:''})}/>
-        {desktop&&<label className="tsugi-subtitle-field"><span><Trans>Installed font name</Trans></span><input aria-label={t`Installed font name`} value={style.customFont??''} placeholder={t`Use selected font`} maxLength={64} onChange={e=>{if(/^[\p{L}\p{N} _.-]*$/u.test(e.target.value))write('customFont',e.target.value);}}/></label>}
+        <Select label={t`Font`} options={fonts()} value={style.font} onValueChange={v=>setStyle({...style,font:v as SubtitleFont,customFont:'',fontFileId:'',fontFileFamily:''})}/>
+        {desktop&&<label className="tsugi-subtitle-field"><span><Trans>Installed font name</Trans></span><input aria-label={t`Installed font name`} value={style.customFont??''} placeholder={t`Use selected font`} maxLength={64} onChange={e=>{if(/^[\p{L}\p{N} _.-]*$/u.test(e.target.value))setStyle({...style,customFont:e.target.value,fontFileId:'',fontFileFamily:''});}}/></label>}
+        {supportsSubtitleFontFiles()&&<SubtitleFontPicker selected={style.fontFileId}
+          onSelect={font=>setStyle({...settings.subtitle.style.read(),fontFileId:font?.id??'',fontFileFamily:font?.family??''})}/>}
         <Slider label={t`Size: ${sizePercent}%`} min={50} max={200} step={5} value={[Math.round(subtitleScale(style)*100)]} onValueChange={([v])=>write('scalePercent',v)}/>
         <Switch side="right" label={t`Bold`} value={style.bold} onValueChange={v=>write('bold',v)}/>
         <ColorInput picker={!currentHost().tv} label={t`Text colour`} value={style.textColor} onValueChange={v=>write('textColor',v)}/>

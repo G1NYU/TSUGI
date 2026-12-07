@@ -37,7 +37,28 @@ export function installStremioFixture(initializeStartup=true){
   };
   host.subscribe=listener=>{listeners.add(listener);const remove=subscribe(listener);return()=>{listeners.delete(listener);remove();};};
   let fullscreen=false;
+  host.subtitleFontFiles=true;
+  const subtitleFonts=new Map();
   host.send=message=>{
+    if(message.type==='subtitle-font-request'){
+      const {kind,id,data}=message.action;
+      async function act(){
+        if(kind==='list')return [...subtitleFonts.values()].map(({id,family})=>({id,family}));
+        if(kind==='import'){
+          const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
+          const id=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+          const font={id,family:'Tsugi Fixture Block',data};
+          subtitleFonts.set(id,font);
+          return {id,family:font.family};
+        }
+        if(kind==='preview'&&subtitleFonts.has(id))return subtitleFonts.get(id);
+        if(kind==='remove'&&subtitleFonts.delete(id))return {id};
+        throw Error('font-missing');
+      }
+      void act().then(data=>f.emitPlayer({type:'subtitle-font-result',request:message.request,data,error:null}),
+        ()=>f.emitPlayer({type:'subtitle-font-result',request:message.request,data:null,error:'font-missing'}));
+      return;
+    }
     if(message.type==='fullscreen'){
       fullscreen=message.value??!fullscreen;
       queueMicrotask(()=>f.emitPlayer({type:'fullscreen',value:fullscreen}));
@@ -3871,6 +3892,23 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await typography.locator('[aria-expanded="true"]').waitFor();
     await firstLaunch.keyboard.press('Escape');
     const settingsPreview=subtitleSettings.locator('[data-ui="subtitle-preview"] .tsugi-subtitle-preview-caption');
+    const fontInput=subtitleSettings.getByLabel('Upload font',{exact:true});
+    await fontInput.setInputFiles({name:'invalid.ttf',mimeType:'font/ttf',buffer:Buffer.from('not a valid font file')});
+    await subtitleSettings.getByText('Choose a supported .ttf or .otf font.',{exact:true}).waitFor();
+    const fontBytes=await readFile(new URL('../../desktop/core/src/subtitle_fonts/fixture.ttf',import.meta.url));
+    await fontInput.setInputFiles({name:'test.ttf',mimeType:'font/ttf',buffer:fontBytes});
+    await firstLaunch.waitForFunction(el=>{
+      const match=getComputedStyle(el).fontFamily.match(/TsugiUploadedSubtitle-[a-f0-9]{64}/);
+      return Boolean(match&&[...document.fonts].some(face=>face.family===match[0]&&face.status==='loaded'));
+    },await settingsPreview.elementHandle());
+    await subtitleSettings.getByRole('tab',{name:'Behavior',exact:true}).click();
+    await subtitleSettings.getByRole('tab',{name:'Appearance',exact:true}).click();
+    await firstLaunch.waitForFunction(el=>getComputedStyle(el).fontFamily.includes('TsugiUploadedSubtitle-'),await settingsPreview.elementHandle());
+    await subtitleSettings.getByRole('button',{name:'Remove font',exact:true}).click();
+    await firstLaunch.waitForFunction(el=>!getComputedStyle(el).fontFamily.includes('TsugiUploadedSubtitle-'),await settingsPreview.elementHandle());
+    await subtitleSettings.getByRole('combobox',{name:'Uploaded fonts',exact:true}).waitFor({state:'detached'});
+    console.log('PASS: local font upload validates bytes, loads actual preview glyphs, survives tab reopening and removes the managed font.');
+
     await subtitleSettings.getByRole('button',{name:'High contrast',exact:false}).click();
     await firstLaunch.waitForFunction(el=>getComputedStyle(el).color==='rgb(255, 242, 163)',await settingsPreview.elementHandle());
     if(screenshotDir)await firstLaunch.screenshot({path:join(screenshotDir,'watch-subtitle-settings.png'),animations:'disabled'});
