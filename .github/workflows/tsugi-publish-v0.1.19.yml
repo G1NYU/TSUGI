@@ -1,0 +1,206 @@
+name: Publish accepted TSUGI v0.1.19 installer
+on:
+  push:
+    branches: [release-preparation/v0.1.19]
+    paths:
+      - '.github/tsugi-release-v0.1.19.json'
+permissions:
+  contents: read
+concurrency:
+  group: tsugi-installer-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    outputs:
+      release_tag: ${{ steps.approved.outputs.tag }}
+      release_commit: ${{ steps.approved.outputs.commit }}
+    if: github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/release-preparation/v0.1.19' && contains(github.event.head_commit.message, '[publish tsugi v0.1.19]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify the accepted source, exact runs and installer artifact
+        id: approved
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          manifest=.github/tsugi-release-v0.1.19.json
+          python - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          a = json.loads(Path(".github/tsugi-release-v0.1.19.json").read_text())
+          ids = {"run_id", "run_attempt", "browser_run_id", "browser_run_attempt", "artifact_id"}
+          digests = {"archive_sha256", "sha256", "portable_sha256"}
+          assert set(a) == ids | digests | {"commit", "tag"}
+          assert a["tag"] == "v0.1.19"
+          assert re.fullmatch(r"[a-f0-9]{40}", a["commit"])
+          assert all(re.fullmatch(r"[1-9][0-9]{0,19}", a[k]) for k in ids)
+          assert all(re.fullmatch(r"[a-f0-9]{64}", a[k]) for k in digests)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              for k, v in a.items():
+                  print(f"{k}={v}", file=out)
+          PY
+          commit=$(jq -er .commit "$manifest")
+          run_id=$(jq -er .run_id "$manifest")
+          attempt=$(jq -er .run_attempt "$manifest")
+          browser=$(jq -er .browser_run_id "$manifest")
+          browser_attempt=$(jq -er .browser_run_attempt "$manifest")
+          artifact=$(jq -er .artifact_id "$manifest")
+          outer=$(jq -er .archive_sha256 "$manifest")
+          installer=$(jq -er .sha256 "$manifest")
+          test "$(git rev-parse HEAD^)" = "$commit"
+          diff -u <(printf '%s\n' .github/scripts/discord_release.py .github/scripts/test_discord_release.py "$manifest" .github/workflows/tsugi-publish-v0.1.19.yml docs/releases/tsugi-v0.1.19-release-art.png docs/releases/v0.1.19.md) <(git diff --name-only "$commit" HEAD)
+          for ref in research/app-wide-polish release-target/v0.1.19; do
+            gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$ref" | jq -e --arg sha "$commit" '.object.type=="commit" and .object.sha==$sha' >/dev/null
+          done
+          check_run() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1" | jq -e --arg id "$1" --arg attempt "$2" --arg path "$3" --arg sha "$commit" '
+              (.id|tostring)==$id and (.run_attempt|tostring)==$attempt and .path==$path and
+              .head_sha==$sha and .head_branch=="research/app-wide-polish" and .status=="completed" and .conclusion=="success"' >/dev/null
+          }
+          check_run "$run_id" "$attempt" .github/workflows/tsugi-windows-release-candidate.yml
+          check_run "$browser" "$browser_attempt" .github/workflows/tsugi-music-library-evaluation.yml
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$browser/attempts/$browser_attempt/jobs?per_page=100" | jq -e '
+            [.jobs[]|select(.name=="music-web" and .conclusion=="success")|.steps[]|select(.name=="Integrated browser smoke with existing fixtures" and .conclusion=="success")]|length==1' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/attempts/$attempt/jobs?per_page=100" > jobs.json
+          jq -e '([.jobs[]|select(.conclusion=="success")|.name]|sort)==["installer","media-tools","package","web","windows-x64"]' jobs.json >/dev/null
+          job=$(jq -er '.jobs[]|select(.name=="installer")|select(([.steps[]|select(.conclusion=="success")|.name] |
+            contains(["Verify current-user installation, native tools, upgrade and uninstall","Verify all-users Program Files installation and Reader preparation","Verify downloadable setup EXE"])))|.id' jobs.json)
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact" | jq -e --arg id "$artifact" --arg run "$run_id" --arg sha "$commit" --arg digest "sha256:$outer" '
+            (.id|tostring)==$id and .name=="Tsugi-Windows-x64-Setup" and .expired==false and .digest==$digest and
+            (.workflow_run.id|tostring)==$run and .workflow_run.head_sha==$sha and .workflow_run.head_branch=="research/app-wide-polish"' >/dev/null
+          gh api --allow-escape-sequences "repos/$GITHUB_REPOSITORY/actions/jobs/$job/logs" > windows-job.log
+          grep -m1 -F "PASS: downloadable installer matches the verified install test. SHA256=$installer" windows-job.log >/dev/null
+          grep -m1 -F "SHA256 digest of downloaded artifact is $outer" windows-job.log >/dev/null
+          rm windows-job.log
+          curl --location --fail-with-body --silent --show-error --retry 2 --connect-timeout 30 --max-time 300 \
+            -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" --output setup.zip
+          printf '%s  setup.zip\n' "$outer" | sha256sum --strict --check
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          names = {"Tsugi-windows-x64-setup.exe","SHA256SUMS.txt","INSTALLER-INFO.json"}
+          with ZipFile("setup.zip") as z:
+              assert len(z.namelist()) == len(names) and set(z.namelist()) == names
+              z.extractall(Path("accepted"), sorted(names))
+          PY
+      - name: Verify accepted bytes and publish the installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.approved.outputs.tag }}
+          RELEASE_COMMIT: ${{ steps.approved.outputs.commit }}
+          APPROVED_SHA256: ${{ steps.approved.outputs.sha256 }}
+          APPROVED_RUN: ${{ steps.approved.outputs.run_id }}
+          APPROVED_ATTEMPT: ${{ steps.approved.outputs.run_attempt }}
+          APPROVED_PAYLOAD: ${{ steps.approved.outputs.portable_sha256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          p=Path("accepted")
+          assert {x.name for x in p.iterdir()} == {"Tsugi-windows-x64-setup.exe","SHA256SUMS.txt","INSTALLER-INFO.json"}
+          info=json.loads((p/"INSTALLER-INFO.json").read_text(encoding="utf-8-sig"))
+          assert info["repository"]==os.environ["GITHUB_REPOSITORY"]
+          assert info["commit"]==os.environ["RELEASE_COMMIT"] and info["run_id"]==os.environ["APPROVED_RUN"]
+          assert info["tag"]==os.environ["RELEASE_TAG"]=="v0.1.19" and info["architecture"]=="windows-x64"
+          assert str(info["run_attempt"])==os.environ["APPROVED_ATTEMPT"] and info["portable_payload_sha256"]==os.environ["APPROVED_PAYLOAD"]
+          with (p/"Tsugi-windows-x64-setup.exe").open("rb") as f:
+              assert f.read(2)==b"MZ"
+              f.seek(0)
+              digest=hashlib.file_digest(f,"sha256").hexdigest()
+          assert digest==info["installer_sha256"]==os.environ["APPROVED_SHA256"]
+          assert (p/"SHA256SUMS.txt").read_text().strip()==digest+"  Tsugi-windows-x64-setup.exe"
+          PY
+          art=tsugi-v0.1.19-release-art.png
+          art_sha=d917e53ba5aff6d11a79711b4234caba21242818647afd2d482783aedde7de0c
+          printf '%s  %s\n' "$art_sha" "docs/releases/$art" | sha256sum --strict --check
+          cp "docs/releases/$art" "accepted/$art"
+          # Only create a release after all application and installer checks pass.
+          # A failed upload or denied tag creation must never publish an empty release.
+          target="release-target/$RELEASE_TAG"
+          assert_target() {
+            gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/research/app-wide-polish" | jq -e --arg commit "$RELEASE_COMMIT" '.object.type=="commit" and .object.sha==$commit' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$target" | jq -e --arg commit "$RELEASE_COMMIT" '.object.type=="commit" and .object.sha==$commit' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$RELEASE_TAG" | jq -e --arg ref "refs/tags/$RELEASE_TAG" --arg commit "$RELEASE_COMMIT" 'all(.[]; .ref!=$ref or (.object.type=="commit" and .object.sha==$commit))' >/dev/null
+          }
+          assert_target
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -e --arg tag "$RELEASE_TAG" 'all(.[][]; .tag_name!=$tag)' >/dev/null
+          cat docs/releases/v0.1.19.md > notes.md
+          cat >> notes.md <<EOF
+
+          Validation: https://github.com/$GITHUB_REPOSITORY/actions/runs/$APPROVED_RUN
+          Application source: $RELEASE_COMMIT
+          Publication verification: https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+          EOF
+          # Create one draft through REST and bind its returned numeric ID.
+          # Unlike a tag-based lookup, this does not depend on immediate list propagation.
+          jq -n --arg tag "$RELEASE_TAG" --arg target "$target" --rawfile body notes.md '{tag_name:$tag,target_commitish:$target,name:("TSUGI "+$tag),body:$body,draft:true,prerelease:false}' > draft-request.json
+          gh api --method POST "repos/$GITHUB_REPOSITORY/releases" --input draft-request.json > created-draft.json
+          release_id=$(jq -er --arg tag "$RELEASE_TAG" --arg target "$target" 'select(.tag_name==$tag and .target_commitish==$target and .draft==true and .prerelease==false and (.assets|length)==0)|.id|select(type=="number")|tostring' created-draft.json)
+          release_api="repos/$GITHUB_REPOSITORY/releases/$release_id"
+          verify_draft() {
+            gh api "$release_api" | jq -e --arg id "$release_id" --arg tag "$RELEASE_TAG" --arg target "$target" --arg sha "$RELEASE_COMMIT" '(.id|tostring)==$id and .tag_name==$tag and .target_commitish==$target and .draft==true and .prerelease==false and (.assets|length)==0 and (.body|contains($sha))' >/dev/null
+          }
+          for ((poll=0; poll<12; poll++)); do
+            if verify_draft; then break; fi
+            sleep 5
+          done
+          verify_draft
+          assert_target
+          upload="https://uploads.github.com/$release_api/assets"
+          gh api "$release_api" | jq -e --arg url "$upload{?name,label}" '.upload_url==$url' >/dev/null
+          checksum_digest="sha256:$(sha256sum accepted/SHA256SUMS.txt | cut -d' ' -f1)"
+          upload_asset() {
+            local name="$1" digest="$2" mime="$3"
+            echo "Uploading $name to release $release_id"
+            curl --fail-with-body --silent --show-error --connect-timeout 30 --max-time 600 \
+              -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              -H "Content-Type: $mime" --data-binary "@accepted/$name" \
+              "$upload?name=$name" > asset.json
+            jq -e --arg name "$name" --arg digest "$digest" '.name==$name and .state=="uploaded" and .digest==$digest' asset.json >/dev/null
+          }
+          upload_asset Tsugi-windows-x64-setup.exe "sha256:$APPROVED_SHA256" application/octet-stream
+          upload_asset SHA256SUMS.txt "$checksum_digest" text/plain
+          upload_asset "$art" "sha256:$art_sha" image/png
+          verify_assets() {
+            gh api "$release_api" | jq -e --arg id "$release_id" --arg tag "$RELEASE_TAG" --arg target "$target" --arg digest "sha256:$APPROVED_SHA256" --arg checksum "$checksum_digest" --arg art "$art" --arg art_digest "sha256:$art_sha" --argjson draft "$1" '(.id|tostring)==$id and .tag_name==$tag and .target_commitish==$target and .draft==$draft and .prerelease==false and ([.assets[].name]|sort)==(["SHA256SUMS.txt","Tsugi-windows-x64-setup.exe",$art]|sort) and all(.assets[]; .state=="uploaded") and any(.assets[]; .name=="Tsugi-windows-x64-setup.exe" and .digest==$digest) and any(.assets[]; .name=="SHA256SUMS.txt" and .digest==$checksum) and any(.assets[]; .name==$art and .digest==$art_digest and .content_type=="image/png")' >/dev/null
+          }
+          # The upload endpoints have returned matching digests. Allow for the
+          # release representation to catch up without creating another draft.
+          for ((poll=0; poll<12; poll++)); do
+            if verify_assets true; then break; fi
+            sleep 5
+          done
+          verify_assets true
+          assert_target
+          gh api --method PATCH "$release_api" -F draft=false -f make_latest=true | jq -e --arg id "$release_id" --arg tag "$RELEASE_TAG" '(.id|tostring)==$id and .tag_name==$tag and .draft==false' >/dev/null
+          for ((poll=0; poll<12; poll++)); do
+            if gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$RELEASE_TAG" | jq -e --arg ref "refs/tags/$RELEASE_TAG" --arg sha "$RELEASE_COMMIT" 'any(.[]; .ref==$ref and .object.type=="commit" and .object.sha==$sha)' >/dev/null && verify_assets false; then break; fi
+            sleep 5
+          done
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" | jq -e --arg sha "$RELEASE_COMMIT" '.object.type=="commit" and .object.sha==$sha' >/dev/null
+          verify_assets false
+          echo "PASS: https://github.com/$GITHUB_REPOSITORY/releases/tag/$RELEASE_TAG published with verified assets."
+
+  announce:
+    needs: publish
+    permissions:
+      contents: read
+    uses: ./.github/workflows/tsugi-discord-release.yml
+    with:
+      tag: ${{ needs.publish.outputs.release_tag }}
+      commit: ${{ needs.publish.outputs.release_commit }}
+    secrets:
+      TSUGI_DISCORD_RELEASE_WEBHOOK: ${{ secrets.TSUGI_DISCORD_RELEASE_WEBHOOK }}
+

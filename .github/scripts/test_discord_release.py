@@ -70,6 +70,28 @@ class Announcements(unittest.TestCase):
         for name in module.ASSETS:
             self.assertIn("/releases/download/" + TAG + "/" + name, json.dumps(body))
 
+    def test_approved_artwork_only_on_its_release(self):
+        tag = module.ART_TAG
+        env = {**self.env, "RELEASE_TAG": tag}
+        row = release()
+        row["tag_name"] = tag
+        row["html_url"] = module.PUBLIC + "/releases/tag/" + tag
+        download = module.PUBLIC + "/releases/download/" + tag + "/"
+        for asset in row["assets"]:
+            asset["browser_download_url"] = download + asset["name"]
+        target = {**ref(), "ref": "refs/tags/" + tag}
+        self.assertEqual(self.execute([row, target], env)[0], 1)
+        art = {"name": module.ART_NAME, "state": "uploaded", "digest": module.ART_DIGEST,
+               "content_type": "image/png", "size": 258451,
+               "browser_download_url": download + module.ART_NAME}
+        row["assets"].append(art)
+        status, requests = self.execute([row, target, {"id": "2" * 18}], env)
+        self.assertEqual(status, 0)
+        self.assertEqual(json.loads(requests[2].data)["embeds"][0]["image"]["url"], art["browser_download_url"])
+        art["digest"] = "sha256:" + "0" * 64
+        self.assertEqual(self.execute([row, target], env)[0], 1)
+        self.assertNotIn("image", module.payload(TAG, COMMIT)["embeds"][0])
+
     def test_skip_missing_secret_and_rerun(self):
         for change in [{"TSUGI_DISCORD_RELEASE_WEBHOOK": ""}, {"GITHUB_RUN_ATTEMPT": "2"}]:
             self.assertEqual(self.execute([], {**self.env, **change}), (0, []))
