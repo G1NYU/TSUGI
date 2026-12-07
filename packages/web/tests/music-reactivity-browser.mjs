@@ -190,9 +190,9 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
     await state('.oto-mini-player','still');
     assert.equal(await page.evaluate(()=>document.querySelector('[data-ui="tsugi-audio-engine"]')?.paused),false);
 
-    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1'))),{seekMotion:true,mascot:'custom'},'custom mascot is saved before reload');
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1'))),{seekMotion:true,seekTheme:'wave',mascot:'custom'},'custom mascot is saved before reload');
     await page.reload({waitUntil:'domcontentloaded'});
-    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1'))),{seekMotion:true,mascot:'custom'},'initialization preserves the saved custom mascot after reload');
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1'))),{seekMotion:true,seekTheme:'wave',mascot:'custom'},'initialization preserves the saved custom mascot after reload');
     await music.getByRole('button',{name:'Music sources',exact:true}).click();
     await music.getByRole('button',{name:'Connect YouTube Music',exact:true}).click();
     await music.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Search',exact:true}).click();

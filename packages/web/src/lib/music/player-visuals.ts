@@ -1,18 +1,24 @@
 import { storage } from '../storage';
 
 export type MascotMode = 'off' | 'builtin' | 'custom';
-export type PlayerVisuals = { seekMotion: boolean; mascot: MascotMode };
+export const SEEK_THEMES = ['pixel','wave','phantom','regular','dots'] as const;
+export type SeekTheme = typeof SEEK_THEMES[number];
+export const DEFAULT_SEEK_THEME: SeekTheme = 'wave';
+export function parseSeekTheme(value: unknown): SeekTheme {
+  return typeof value === 'string' && (SEEK_THEMES as readonly string[]).includes(value) ? value as SeekTheme : DEFAULT_SEEK_THEME;
+}
+export type PlayerVisuals = { seekMotion: boolean; seekTheme: SeekTheme; mascot: MascotMode };
 export const PLAYER_VISUALS_KEY = 'tsugi-player-visuals-v1';
 export function parsePlayerVisuals(value: unknown): PlayerVisuals {
   const item = value && typeof value === 'object' && !Array.isArray(value) ? value as Partial<PlayerVisuals> : {};
-  return { seekMotion: item.seekMotion === undefined || item.seekMotion === true,
+  return { seekMotion: item.seekMotion === undefined || item.seekMotion === true, seekTheme: parseSeekTheme(item.seekTheme),
     mascot: item.mascot === 'builtin' || item.mascot === 'custom' ? item.mascot : 'off' };
 }
 export function readPlayerVisuals(): PlayerVisuals { return parsePlayerVisuals(storage.get(PLAYER_VISUALS_KEY)); }
 export function savePlayerVisuals(value: PlayerVisuals): boolean {
   storage.set(PLAYER_VISUALS_KEY, parsePlayerVisuals(value));
   const saved = readPlayerVisuals();
-  return saved.seekMotion === value.seekMotion && saved.mascot === value.mascot;
+  return saved.seekMotion === value.seekMotion && saved.seekTheme === value.seekTheme && saved.mascot === value.mascot;
 }
 
 export const MAX_MASCOT_BYTES = 4 * 1024 * 1024;

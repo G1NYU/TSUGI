@@ -3,6 +3,34 @@ import { gzipSync } from 'node:zlib';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
+// Jackets load lazily. During restore, a deferred card can be replaced
+// by its linked native card; decoding the detached image can reject.
+// Re-query the live card, and require the expected image to actually
+// decode. A persistent broken/missing/wrong cover still fails.
+async function decodedCover(card,origin,{src,blob=false}={}){
+  await card.scrollIntoViewIfNeeded();
+  const selector='img[data-cover-origin="'+origin+'"]'+(src?'[src='+JSON.stringify(src)+']':blob?'[src^="blob:"]':'');
+  const image=card.locator(selector);
+  const deadline=Date.now()+20_000;
+  let last;
+  do{
+    // A newly mounted native card can move relative to the import panel.
+    await card.evaluateAll(nodes=>{if(nodes.length===1)nodes[0].scrollIntoView({block:'nearest',inline:'nearest'});});
+    last=await image.evaluateAll(async nodes=>{
+      if(nodes.length!==1)return {ok:false,count:nodes.length};
+      const img=nodes[0],source=img.currentSrc;
+      const state=()=>({src:img.getAttribute('src'),connected:img.isConnected,complete:img.complete,width:img.naturalWidth,height:img.naturalHeight});
+      if(!source||!img.isConnected||!img.complete||!img.naturalWidth||!img.naturalHeight)return {...state(),ok:false,reason:'not loaded'};
+      try{await img.decode();}catch(error){return {...state(),ok:false,reason:String(error)};}
+      const bounds=img.getBoundingClientRect();
+      return {...state(),ok:img.isConnected&&img.currentSrc===source&&img.complete&&img.naturalWidth>0&&img.naturalHeight>0&&bounds.width>0&&bounds.height>0};
+    });
+    if(last.ok)return image;
+    await new Promise(resolve=>setTimeout(resolve,100));
+  }while(Date.now()<deadline);
+  assert.fail('Expected decoded '+origin+' cover ('+selector+'): '+JSON.stringify(last));
+}
+
 export async function verifyMalMangaCoverBatchBrowser({browser,origin,installDesktopFixture}){
   const page=await browser.newPage({viewport:{width:1440,height:950},locale:'en-GB',reducedMotion:'reduce'});
   const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=','base64');
@@ -56,19 +84,16 @@ export async function verifyMalMangaCoverBatchBrowser({browser,origin,installDes
     await card(10001).waitFor();
     await card(10001).scrollIntoViewIfNeeded();
     for (const id of [10002,10003,10004,10005,10006]){
-      await image(id).waitFor();await image(id).evaluate(el=>el.decode());
-      assert.equal(await image(id).getAttribute('src'),coverFor(id));
+      await decodedCover(card(id),'metadata',{src:coverFor(id)});
     }
     assert.ok(batches.some(ids=>ids.length>=5),'visible titles arrive in one bounded batch');
     for(let i=0;i<60&&!releaseFallback;i++)await page.waitForTimeout(50);
     assert.ok(releaseFallback,'only the unmatched record enters the original provider lookup');
     assert.deepEqual(jikanIds,[10001]);
     assert.equal(await image(10001).count(),0,'matched covers decode while a slow fallback is blocked');
-    releaseFallback();await image(10001).waitFor();await image(10001).evaluate(el=>el.decode());
-    assert.equal(await image(10001).getAttribute('src'),fallback);
-    await card(brokenId).scrollIntoViewIfNeeded();
-    const recovered=card(brokenId).locator('img[data-cover-origin="metadata"][src='+JSON.stringify(fallbackFor(brokenId))+']');
-    await recovered.waitFor();await recovered.evaluate(el=>el.decode());
+    releaseFallback();
+    await decodedCover(card(10001),'metadata',{src:fallback});
+    await decodedCover(card(brokenId),'metadata',{src:fallbackFor(brokenId)});
     assert.deepEqual(jikanIds,[10001,brokenId],'a 404 only retries that title via its exact MAL ID');
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-mal-manga-v1')).entries.length),1000);
     for(const [id,url] of [[10002,coverFor(10002)],[brokenId,fallbackFor(brokenId)]]){
@@ -80,11 +105,8 @@ export async function verifyMalMangaCoverBatchBrowser({browser,origin,installDes
     }
     releaseReload=true;
     await page.reload({waitUntil:'domcontentloaded'});await enter.click();
-    await card(10002).scrollIntoViewIfNeeded();
-    await image(10002).waitFor();await image(10002).evaluate(el=>el.decode());
-    assert.equal(await image(10002).getAttribute('src'),coverFor(10002));
-    await card(brokenId).scrollIntoViewIfNeeded();
-    await recovered.waitFor();await recovered.evaluate(el=>el.decode());
+    await decodedCover(card(10002),'metadata',{src:coverFor(10002)});
+    await decodedCover(card(brokenId),'metadata',{src:fallbackFor(brokenId)});
     assert.deepEqual(jikanIds,[10001,brokenId],'the decoded replacement survives reload without another lookup');
     if(graphqlWhenReloaded)assert.ok(batches.at(-1)?.every(id=>id!==10002),'saved covers do not need another lookup');
     console.log('PASS: 1,000-title MAL import, bounded visible cover batches, healthy covers before a stalled fallback, isolated recovery from an AniList image 404, and stable covers after reload.');
@@ -115,34 +137,7 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
     const preview=panel.locator('[data-ui="mal-import-preview"]');
     const grid=reader.locator('[data-ui="unified-manga-library"]');
     const row=grid.locator('button[data-imported-mal-id="501"]');
-    // Jackets load lazily. During restore, a deferred card can be replaced
-    // by its linked native card; decoding the detached image can reject.
-    // Re-query the live card, and require the expected image to actually
-    // decode. A persistent broken/missing/wrong cover still fails.
     const coverUrl='https://cdn.myanimelist.net/images/manga/1/501.jpg';
-    const decodedCover=async(card,origin,{src,blob=false}={})=>{
-      await card.scrollIntoViewIfNeeded();
-      const selector='img[data-cover-origin="'+origin+'"]'+(src?'[src='+JSON.stringify(src)+']':blob?'[src^="blob:"]':'');
-      const image=card.locator(selector);
-      const deadline=Date.now()+20_000;
-      let last;
-      do{
-        // A newly mounted native card can move relative to the import panel.
-        await card.evaluateAll(nodes=>{if(nodes.length===1)nodes[0].scrollIntoView({block:'nearest',inline:'nearest'});});
-        last=await image.evaluateAll(async nodes=>{
-          if(nodes.length!==1)return {ok:false,count:nodes.length};
-          const img=nodes[0],source=img.currentSrc;
-          const state=()=>({src:img.getAttribute('src'),connected:img.isConnected,complete:img.complete,width:img.naturalWidth,height:img.naturalHeight});
-          if(!source||!img.isConnected||!img.complete||!img.naturalWidth||!img.naturalHeight)return {...state(),ok:false,reason:'not loaded'};
-          try{await img.decode();}catch(error){return {...state(),ok:false,reason:String(error)};}
-          const bounds=img.getBoundingClientRect();
-          return {...state(),ok:img.isConnected&&img.currentSrc===source&&img.complete&&img.naturalWidth>0&&img.naturalHeight>0&&bounds.width>0&&bounds.height>0};
-        });
-        if(last.ok)return image;
-        await new Promise(resolve=>setTimeout(resolve,100));
-      }while(Date.now()<deadline);
-      assert.fail('Expected decoded '+origin+' cover ('+selector+'): '+JSON.stringify(last));
-    };
     const bad=async xml=>{
       await file.setInputFiles({name:'mangalist.xml',mimeType:'application/xml',buffer:Buffer.from(xml)});
       await panel.getByRole('alert').waitFor();

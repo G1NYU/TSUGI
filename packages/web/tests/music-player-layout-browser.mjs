@@ -479,7 +479,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     const waveToggle=accentSettings.getByRole('checkbox',{name:/Reactive seek bar/});
     if(!await waveToggle.isChecked())await waveToggle.check();
     await accentSettings.getByRole('button',{name:'Close',exact:true}).click();
-    await page.waitForFunction(()=>{const root=document.querySelector('.oto-player'), pixels=root?.querySelector('[data-seek-motion="on"] .tsugi-dot-played');return pixels&&Number(root.style.getPropertyValue('--tsugi-audio-energy'))>.012&&!root.querySelector('[data-ui="seek-wave"]');});
+    await page.waitForFunction(()=>{const root=document.querySelector('.oto-player'), wave=root?.querySelector('[data-seek-style="wave"][data-seek-motion="on"] .tsugi-theme-seek-played');return wave&&Number(root.style.getPropertyValue('--tsugi-audio-energy'))>.012&&getComputedStyle(wave).transform!=='none';});
     await expanded.getByRole('button',{name:'Pause',exact:true}).click();
     await page.waitForFunction(()=>Number(document.querySelector('.oto-player')?.style.getPropertyValue('--tsugi-audio-energy'))===0);
     // Real native range input, no CSS time interpolation or synthetic waveform.
@@ -502,7 +502,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     assert.ok(midpointInputs.some(value=>Math.abs(value-60)<3),'pointer delivers the native midpoint value: '+JSON.stringify(midpointInputs));
     await page.waitForFunction(()=>{
       const media=document.querySelector('[data-ui="tsugi-audio-engine"]');
-      const slider=document.querySelector('.oto-reference-stage input[type="range"].tsugi-dot-input');
+      const slider=document.querySelector('.oto-reference-stage .tsugi-theme-seeker input[type="range"]');
       return media&&!media.seeking&&Math.abs(media.currentTime-60)<3&&slider&&Math.abs(Number(slider.value)-media.currentTime)<.11;
     });
     const seekBefore=Number(await seekRange.inputValue());
@@ -511,9 +511,11 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       const media=document.querySelector('[data-ui="tsugi-audio-engine"]');
       return media&&!media.seeking&&Math.abs(media.currentTime-before-.1)<.05;
     },seekBefore);
-    const progress=await seekRange.evaluate(node=>({value:Number(node.value),max:Number(node.max),width:parseFloat(node.parentElement.querySelector('.tsugi-dot-played').style.width),
-      transition:getComputedStyle(node.parentElement.querySelector('.tsugi-dot-played')).transitionDuration,
-      animation:getComputedStyle(node.parentElement.querySelector('.tsugi-dot-played')).animationName}));
+    const progress=await seekRange.evaluate(node=>{
+      const clip=node.parentElement.querySelector('clipPath rect'), style=getComputedStyle(clip);
+      return {value:Number(node.value),max:Number(node.max),width:Number(clip.getAttribute('width'))/10,
+        transition:style.transitionDuration,animation:style.animationName};
+    });
     assert.ok(Math.abs(progress.width-progress.value/progress.max*100)<.1,'seek fill represents the actual range value');
     assert.equal(progress.animation,'none','seek progress has no synthetic animation');
     assert.equal(progress.transition,'0s','seek fill has no delayed interpolation');
@@ -756,10 +758,10 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     const spectrum=stage.locator('canvas[data-ui="tsugi-pixel-matrix"][data-placement="transport"][data-mode="frequency"]');
     await spectrum.waitFor();
     assert.equal(await stage.locator('canvas[data-ui="tsugi-pixel-matrix"]').count(),1,'one measured spectrum, no duplicate background matrix');
-    assert.ok(await stage.locator('.tsugi-dot-seeker[data-seek-style="pixel"] .tsugi-dot-track').first().evaluate(node=>{
-      const s=getComputedStyle(node);
-      return s.backgroundColor==='rgba(0, 0, 0, 0)'&&s.height==='13px'&&s.backgroundImage.match(/repeating-linear-gradient/g)?.length===3&&s.backgroundPosition==='0px 0px, 0px 5px, 0px 10px';
-    }),'exactly three rows of square pixels render the continuous native seekbar');
+    const seekTheme=stage.locator('.tsugi-theme-seeker[data-seek-style="wave"]');
+    await seekTheme.locator('.tsugi-theme-seek-played path').waitFor();
+    assert.equal(await seekTheme.getByRole('slider',{name:'Seek position',exact:true}).count(),1,
+      'the approved default Wave retains one continuous range under the unboxed transport');
     const hasSpectrum=()=>{const canvas=document.querySelector('.oto-player canvas[data-placement="transport"]');if(!canvas?.width||!canvas.height)return false;const ctx=canvas.getContext('2d');const pixels=ctx?.getImageData(0,0,canvas.width,Math.max(1,Math.floor(canvas.height*.65))).data;return !!pixels?.some((v,i)=>i%4===3&&v>0);};
     await page.waitForFunction(hasSpectrum);
     for(const [width,height] of [[1440,900],[1024,600],[440,900],[390,844]]){
@@ -768,14 +770,14 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         const r=s=>node.querySelector(s).getBoundingClientRect().toJSON();
         const style=getComputedStyle(node.querySelector('.oto-offcut-track'));
         const title=getComputedStyle(node.querySelector('.tsugi-track-title'));
-        const ruler=getComputedStyle(node.querySelector('.tsugi-dot-track'));
+        const ruler=getComputedStyle(node.querySelector('.tsugi-theme-seeker'));
         const marker=getComputedStyle(node.querySelector('.oto-offcut-state > span:first-child'),'::before');
         return {art:r('.oto-reference-cover'),content:r('.oto-offcut-content'),caption:r('.oto-offcut-caption'),footer:r('.oto-offcut-footer'),footnote:r('.oto-offcut-footnote'),transport:r('.oto-transport'),matrix:r('.oto-transport-matrix'),width:node.scrollWidth,flat:style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.borderTopWidth==='0px',font:title.fontFamily,weight:title.fontWeight,artRadius:getComputedStyle(node.querySelector('.oto-reference-cover')).borderRadius,marker:marker.content,ruler:ruler.height};
       });
       assert.ok(Math.abs(box.art.width-box.art.height)<=1&&box.width<=width+1&&box.footer.bottom<=height+1&&box.transport.right<=width+1,'Offcut square artwork and fixed transport fit the viewport: '+JSON.stringify(box));
       assert.ok(box.flat&&box.font.includes('Inter Display')&&box.weight==='850'&&box.artRadius==='0px','Offcut preserves the HTML type stack, weight, square sleeve and unframed rows: '+JSON.stringify(box));
       assert.ok(box.marker==='none'||box.marker==='normal','no decorative playback slash');
-      assert.ok(box.ruler==='13px'&&box.caption.y>=box.art.bottom&&Math.abs(box.caption.x-box.art.x)<=1&&box.footnote.y>=box.transport.bottom,'reference sleeve caption, three-row ruler and ruled lower footer');
+      assert.ok(box.ruler==='24px'&&box.caption.y>=box.art.bottom&&Math.abs(box.caption.x-box.art.x)<=1&&box.footnote.y>=box.transport.bottom,'reference sleeve caption, approved Wave hit area and ruled lower footer');
       assert.ok(Math.abs((box.transport.x+box.transport.width/2)-width/2)<=2,'the three central playback buttons are centered on the window: '+JSON.stringify(box));
       const masthead=await expanded.locator('.oto-offcut-masthead').evaluate(node=>{
         const r=node.getBoundingClientRect(),s=getComputedStyle(node);

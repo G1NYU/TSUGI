@@ -165,7 +165,7 @@ export function Timeline({ p, palette, showDuration = false, ruler = false }: { 
       style={{color:palette.muted}}>
       {!ruler && <span className="w-10 shrink-0 text-right">{musicTime(p.position)}</span>}
       <DotSeeker position={p.position} duration={p.duration} paused={p.paused}
-        palette={palette} onSeek={p.onSeek} reactive={prefs.seekMotion} />
+        palette={palette} onSeek={p.onSeek} theme={prefs.seekTheme} reactive={prefs.seekMotion} />
       {!ruler && <span className="w-10 shrink-0">{showDuration ? musicTime(p.duration) : '-' + musicTime(Math.max(0,p.duration-p.position))}</span>}
     </div>
   );
@@ -269,7 +269,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
     if(!p.openFloatingCatalogue?.(item))return false;
     setDockMode('closed');
     return true;
-  } : undefined }, palette);
+  } : undefined }, palette, visualSettings.prefs.seekTheme);
   const matrixActive = visible && !p.live && nativeLayout && matrixMode !== 'off' && (p.expanded || matrixMode === 'frequency');
   const mascotVisible = visualSettings.prefs.mascot === 'builtin' ||
     (visualSettings.prefs.mascot === 'custom' && !!visualSettings.urls);

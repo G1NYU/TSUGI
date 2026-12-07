@@ -3,12 +3,12 @@ import { InkCat } from '@/components/ink-cat';
 import { paintInkCat } from '@/lib/ink-cat-motion';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { nativeMotionLevel, pcmMotionLevel, prepareMascot, readMascot, readPlayerVisuals, savePlayerVisuals,
+import { nativeMotionLevel, pcmMotionLevel, prepareMascot, readMascot, readPlayerVisuals, savePlayerVisuals, DEFAULT_SEEK_THEME, parseSeekTheme,
   writeMascot, type MascotRecord, type NativeMotionSample, type PlayerVisuals } from '@/lib/music/player-visuals';
 
 type MascotUrls = {image:string;poster:string};
 const VisualsContext = React.createContext<{prefs:PlayerVisuals;urls:MascotUrls|null}>({
-  prefs:{seekMotion:true,mascot:'off'},urls:null,
+  prefs:{seekMotion:true,seekTheme:DEFAULT_SEEK_THEME,mascot:'off'},urls:null,
 });
 export const PlayerVisualsProvider = VisualsContext.Provider;
 export function useVisuals() { return React.useContext(VisualsContext); }
@@ -145,6 +145,17 @@ export function PlayerVisualSettings({state}: {state:VisualSettingsState}) {
   const {prefs,urls,busy,error,change,importImage,removeImage} = state;
   return <section className="mb-8 border-t border-[--tsugi-line] pt-8 space-y-4" aria-label={t`Seekbar and mascot`}>
     <h3 className="text-lg font-semibold"><Trans>Seekbar and mascot</Trans></h3>
+    <label className="block text-sm">
+      <span className="mb-2 block"><Trans>Seek bar theme</Trans></span>
+      <select className="tsugi-menu-select w-full" value={prefs.seekTheme}
+        onChange={e=>change({...prefs,seekTheme:parseSeekTheme(e.target.value)})}>
+        <option value="pixel">{t`Pixel`}</option>
+        <option value="wave">{t`Wave`}</option>
+        <option value="phantom">{t`Ethereal Phantom`}</option>
+        <option value="regular">{t`Regular`}</option>
+        <option value="dots">{t`Dots`}</option>
+      </select>
+    </label>
     <label className="flex items-center justify-between gap-4 text-sm">
       <Trans>Reactive seek bar</Trans>
       <input type="checkbox" checked={prefs.seekMotion} onChange={e=>change({...prefs,seekMotion:e.target.checked})}

@@ -394,6 +394,23 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     // the bridge and all three visual consumers, not a physical WASAPI device.
     await page.evaluate(() => { window.aiostreamsApp.browserAudioMeter = true; });
     await expanded.getByRole('button', { name: 'Player settings', exact: true }).click();
+    const seekThemePicker=playerSettings.getByRole('combobox',{name:'Seek bar theme',exact:true});
+    assert.equal(await seekThemePicker.inputValue(),'wave');
+    const seekRequest=await audio.getAttribute('data-audio-request');
+    for(const [theme,shape] of [['pixel','rect'],['wave','path'],['phantom','path'],['regular','path'],['dots','ellipse']]){
+      await seekThemePicker.selectOption(theme);
+      const themed=expanded.locator('.tsugi-theme-seeker[data-seek-style="'+theme+'"]');
+      await themed.waitFor();
+      const ink=themed.locator('.tsugi-theme-seek-played '+shape).first();
+      // A straight SVG line has zero bounding-box height; its stroke is visible.
+      await ink.waitFor({state:'attached'});
+      if(theme==='regular')assert.equal(await ink.getAttribute('stroke-width'),'2');
+      assert.equal(await themed.locator('input[type="range"]').count(),1);
+      if(screenshotDir)await themed.screenshot({path:screenshotDir+'/seek-theme-'+theme+'.png',animations:'disabled'});
+      assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1')).seekTheme),theme);
+      assert.equal(await audio.getAttribute('data-audio-request'),seekRequest);
+    }
+    await seekThemePicker.selectOption('pixel');
     await playerSettings.getByRole('checkbox', { name: 'Reactive seek bar', exact: true }).check();
     await playerSettings.getByRole('combobox', { name: 'Listening mascot' }).selectOption('builtin');
     await playerSettings.getByRole('button', { name: 'Close', exact: true }).click();
@@ -401,8 +418,8 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     await expanded.getByText('Audio-reactive dot wave', { exact: true }).waitFor();
     await page.waitForFunction(() => {
       const root = document.querySelector('.oto-player');
-      const pixels = root?.querySelector('[data-seek-motion="on"] .tsugi-dot-played');
-      return root?.dataset.audioMotion === 'reactive' && !!pixels && !root.querySelector('[data-ui="seek-wave"]') &&
+      const pixels = root?.querySelector('[data-seek-style="pixel"][data-seek-motion="on"] .tsugi-theme-seek-played');
+      return root?.dataset.audioMotion === 'reactive' && !!pixels && getComputedStyle(pixels).transform !== 'none' &&
         Number(root.style.getPropertyValue('--tsugi-audio-energy')) > .012 &&
         root.querySelector('svg.tsugi-ink-cat .music-notes')?.getAttribute('opacity') === '1' &&
         window.__readerFixture.browserMeterRequests?.length >= 3;
@@ -449,6 +466,7 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     await music.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Search',exact:true}).click();
     await expand();
     await expanded.getByRole('button', { name: 'Player settings', exact: true }).click();
+    await playerSettings.getByRole('combobox',{name:'Seek bar theme',exact:true}).selectOption('wave');
     await playerSettings.getByRole('checkbox', { name: 'Reactive seek bar', exact: true }).uncheck();
     await playerSettings.getByRole('combobox', { name: 'Listening mascot' }).selectOption('off');
     await playerSettings.getByRole('button', { name: 'Close', exact: true }).click();

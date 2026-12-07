@@ -49,10 +49,12 @@ describe('Music-only artwork accent', () => {
 
 describe('measured music visuals', () => {
   it('defaults to subtle measured seek motion and preserves explicit opt-out', () => {
-    expect(parsePlayerVisuals(null)).toEqual({seekMotion:true,mascot:'off'});
-    expect(parsePlayerVisuals({seekMotion:true,mascot:'builtin'})).toEqual({seekMotion:true,mascot:'builtin'});
-    expect(parsePlayerVisuals({seekMotion:false,mascot:'custom'})).toEqual({seekMotion:false,mascot:'custom'});
-    expect(parsePlayerVisuals({seekMotion:'false',mascot:'remote'})).toEqual({seekMotion:false,mascot:'off'});
+    expect(parsePlayerVisuals(null)).toEqual({seekMotion:true,seekTheme:'wave',mascot:'off'});
+    expect(parsePlayerVisuals({seekMotion:true,mascot:'builtin'})).toEqual({seekMotion:true,seekTheme:'wave',mascot:'builtin'});
+    expect(parsePlayerVisuals({seekMotion:false,mascot:'custom'})).toEqual({seekMotion:false,seekTheme:'wave',mascot:'custom'});
+    expect(parsePlayerVisuals({seekMotion:'false',mascot:'remote'})).toEqual({seekMotion:false,seekTheme:'wave',mascot:'off'});
+    for(const theme of ['pixel','wave','phantom','regular','dots'])expect(parsePlayerVisuals({seekTheme:theme}).seekTheme).toBe(theme);
+    expect(parsePlayerVisuals({seekTheme:'url(https://example.test/)'}).seekTheme).toBe('wave');
   });
 
   it('rejects stale, future and malformed native samples and bounds valid RMS', () => {

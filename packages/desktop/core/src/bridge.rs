@@ -23,6 +23,8 @@ pub struct MusicFloatingSnapshot {
     pub catalogue_artist: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub catalogue_album: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seek_theme: Option<MusicSeekTheme>,
     pub artwork: Option<String>,
     pub paused: bool,
     pub loading: bool,
@@ -37,6 +39,10 @@ pub struct MusicFloatingSnapshot {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum MusicFloatingRepeat { Off, All, One }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MusicSeekTheme { Pixel, Wave, Phantom, Regular, Dots }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1053,6 +1059,21 @@ mod floating_music_tests {
             "shuffle":false,"repeat":"off","palette":{"foreground":"#EFEEE8","surface":"#17191E",
             "canvas":"#0C0D10","panel":"#202228","accent":"#F17960","accentText":"#0C0D10","muted":"#969AA5"}
         })).unwrap()
+    }
+    #[test]
+    fn floating_seek_theme_accepts_only_built_in_display_choices() {
+        let baseline = serde_json::to_value(snapshot()).unwrap();
+        assert!(baseline.get("seekTheme").is_none());
+        for theme in ["pixel", "wave", "phantom", "regular", "dots"] {
+            let mut raw = baseline.clone();
+            raw["seekTheme"] = json!(theme);
+            let item: MusicFloatingSnapshot = serde_json::from_value(raw).unwrap();
+            assert!(item.valid());
+            assert_eq!(serde_json::to_value(item).unwrap()["seekTheme"], theme);
+        }
+        let mut raw = baseline;
+        raw["seekTheme"] = json!("url(https://example.test/)");
+        assert!(serde_json::from_value::<MusicFloatingSnapshot>(raw).is_err());
     }
     #[test]
     fn floating_commands_are_bounded_and_display_only() {

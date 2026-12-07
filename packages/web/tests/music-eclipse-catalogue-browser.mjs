@@ -111,6 +111,7 @@ export async function verifyEclipseCatalogueBrowser({ browser, origin, installDe
     await music.getByRole('button', { name: 'Floating player', exact: true }).click();
     await page.waitForFunction(title => window.__readerFixture.detachedState?.catalogueAlbum === title, album);
     const snapshot = await page.evaluate(() => window.__readerFixture.detachedState);
+    assert.equal(snapshot.seekTheme,'wave','the floating snapshot mirrors the built-in default theme');
     assert.ok(!JSON.stringify(snapshot).includes(albumId) && !JSON.stringify(snapshot).includes(a), 'floating IPC receives labels, not provider IDs');
     await page.evaluate(epoch => window.__readerFixture.emitMusicControl(epoch + 1, 'open-album'), snapshot.epoch);
     assert.equal(await collection.count(), 0, 'stale floating command cannot navigate');
