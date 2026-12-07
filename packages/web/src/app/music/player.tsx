@@ -26,6 +26,7 @@ import type { NativeCrossfadeSeconds } from '@/lib/music/youtube-music';
 import { PixelMatrix, type MatrixMode } from './pixel-matrix';
 import './offcut-type.css';
 import './offcut.css';
+import './player-title-polish.css';
 import { DotSeeker } from './wave-seeker';
 import { ListeningSpirit, PlayerVisualsProvider, useMotionAllowed, usePlayerMotion, usePlayerVisualSettings, useVisuals } from './player-visuals';
 import { VolumeControl } from './volume-control';

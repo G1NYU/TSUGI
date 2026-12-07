@@ -97,6 +97,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, visualColors,re
   const totalDuration = order.every(item => typeof item.duration === 'number' && Number.isFinite(item.duration) && item.duration > 0)
     ? order.reduce((sum,item) => sum + (item.duration ?? 0), 0) : null;
   const titleParts = offcutTitleParts(song.title);
+  const fittedTitle = song.title.length > 46 || /[^\s-]{13,}/u.test(song.title);
   const artMode = isArtVisualMode(matrixMode);
   const measuredMatrix = matrixMode === 'wave' || isReactiveMatrix(matrixMode) || artMode;
   const next = p.queue[p.index + 1];
@@ -124,7 +125,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, visualColors,re
   </div>;
   const openCurrent=p.catalogueOpener?.(p.sourceId);
   const metadata = <div className="oto-reference-meta" data-long-title={song.title.length > 36}>
-    <h1 className="tsugi-track-title">{song.title}</h1>
+    <h1 className="tsugi-track-title tsugi-two-line-title" data-fit-title={fittedTitle} title={song.title}>{song.title}</h1>
     <p className="oto-reference-artist"><CatalogueByline track={song} kind="artist" open={openCurrent}/></p>
     {song.album && <p className="oto-reference-album"><CatalogueByline track={song} kind="album" open={openCurrent}/></p>}
   </div>;
@@ -175,7 +176,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, visualColors,re
             </div>
             {art}
             <div className="oto-reference-meta oto-lyrics-track">
-              <h2 className="tsugi-track-title">{song.title}</h2>
+              <h2 className="tsugi-track-title tsugi-two-line-title" data-fit-title={fittedTitle} title={song.title}>{song.title}</h2>
               <p className="oto-reference-artist"><CatalogueByline track={song} kind="artist" open={openCurrent}/></p>
               {audioBadges}
             </div>
@@ -218,7 +219,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, visualColors,re
             <div className="oto-offcut-state"><span>{p.loading ? <Trans>Resolving audio…</Trans> : p.paused ? <Trans>Paused</Trans> : <Trans>Now playing</Trans>}</span>
               <span>{String(Math.max(0,p.index) + 1).padStart(2,'0')} / {String(order.length).padStart(2,'0')}</span>
             </div>
-            <h1 className="tsugi-track-title" data-compact-title={titleParts.some(part => part.length > 9)}>{titleParts.map((part, at) => <React.Fragment key={at}>{at > 0 && ' '}<span>{part}</span></React.Fragment>)}</h1>
+            <h1 className="tsugi-track-title tsugi-two-line-title" data-fit-title={fittedTitle} title={song.title} data-compact-title={titleParts.some(part => part.length > 9)}>{titleParts.map((part, at) => <React.Fragment key={at}>{at > 0 && ' '}<span>{part}</span></React.Fragment>)}</h1>
             <div className="oto-offcut-metadata">
               <div><h2><CatalogueByline track={song} kind="artist" open={openCurrent}/></h2>{song.album && <p><CatalogueByline track={song} kind="album" open={openCurrent}/></p>}{audioBadges}</div>
               <button type="button" className="oto-offcut-save" aria-label={t`Favorite`} aria-pressed={p.isFavorite} disabled={!p.canFavorite} onClick={p.onFavorite}><BrushBookmark aria-hidden fill={p.isFavorite ? 'currentColor' : 'none'} /></button>

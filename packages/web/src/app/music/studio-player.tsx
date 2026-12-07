@@ -157,7 +157,7 @@ export function EclipseStudioStage({
           : <span className="flex size-full items-center justify-center bg-[#282138]">
               <BiDisc aria-hidden className="text-6xl" />
             </span>;
-      case 'songTitle': return <span className="block truncate font-semibold tracking-tight">{song.title}</span>;
+      case 'songTitle': return <span className="tsugi-two-line-title font-semibold tracking-tight" title={song.title}>{song.title}</span>;
       case 'artistName': return <CatalogueByline track={song} kind="artist" open={p.catalogueOpener?.(p.sourceId)} className="block truncate"/>;
       case 'elapsed': return <span>{musicTime(p.position)}</span>;
       case 'remaining': return <span>-{musicTime(Math.max(0, p.duration - p.position))}</span>;
