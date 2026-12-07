@@ -1825,7 +1825,9 @@ try {
   assert.equal(await music.getByRole('group',{name:'Filter music source'}).getByRole('button',{name:'Local',exact:true}).getAttribute('aria-pressed'),'true','Overview source selection survives synchronized sidebar navigation');
   await music.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Library',exact:true}).click();
   await music.getByRole('navigation',{name:'Music collection'}).getByRole('button',{name:/Local music/}).click();
-  await music.getByRole('textbox',{name:'Find tracks',exact:true}).waitFor();
+  await music.getByRole('heading',{name:'Add your music',exact:true}).waitFor();
+  assert.equal(await music.getByRole('textbox',{name:'Find tracks',exact:true}).count(),0,'empty local library only shows actions that can be used');
+  await music.getByRole('button',{name:'Open files',exact:true}).waitFor();
   const musicLibraryGlyph = await music.getByRole('navigation', { name: 'Music sections' }).getByRole('button', { name: 'Library', exact: true }).locator('svg path').first().getAttribute('d');
   const readerGlyph = await music.getByRole('button', { name: 'Read', exact: true }).locator('svg path').first().getAttribute('d');
   assert.notEqual(musicLibraryGlyph, readerGlyph, 'music library and reading category use distinct glyphs');
