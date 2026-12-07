@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {choosePreferredVersion,preferredFormat,readPreferredVersion,writePreferredVersion,rememberSelectedVersion,readContinuityPreference,readRememberedVersion,clearContinuityPreference} from '../src/lib/hosts/shell/watch-version-preference';
+import {chooseDirectNextVersion,choosePreferredVersion,preferredFormat,readPreferredVersion,writePreferredVersion,rememberSelectedVersion,readContinuityPreference,readRememberedVersion,clearContinuityPreference} from '../src/lib/hosts/shell/watch-version-preference';
 import type {AddonOption,AddonStreamGroup} from '../src/lib/hosts/shell/stremio';
 import {reconcileProgressiveStreamGroups,streamSelectionMatches} from '../src/lib/hosts/shell/watch-stream-progress';
 
@@ -20,6 +20,26 @@ describe('Watch preferred formats',()=>{
     expect(choosePreferredVersion([group(2,[row('1080p AVC WEB-DL')])],pref)).toBeUndefined();
     expect(preferredFormat(2,row('1080p 720p HEVC'))).toBeNull();
     expect(preferredFormat(2,row('Direct HTTPS'))).toBeNull();
+  });
+  it('plays an exact match ahead of a close one and preserves the native index',()=>{
+    const groups=[group(2,[row('1080p AVC WEB-DL'),row('1080p HEVC WEB-DL')])];
+    expect(chooseDirectNextVersion(groups,pref)).toMatchObject({result:groups[0].options,index:1});
+  });
+  it('accepts a unique same-addon resolution match when one known format detail differs',()=>{
+    const groups=[group(1,[row('1080p HEVC WEB-DL')]),group(2,[row('720p HEVC WEB-DL'),row('1080p AVC WEB-DL')])];
+    expect(chooseDirectNextVersion(groups,pref)).toMatchObject({result:groups[1].options,index:1});
+    expect(chooseDirectNextVersion([group(2,[row('1080p HEVC BluRay')])],pref)).toBeDefined();
+    for(const streams of [
+      [group(1,[row('1080p AVC WEB-DL')])],
+      [group(2,[row('1080p AVC BluRay')])],
+      [group(2,[row('1080p HEVC')])],
+      [group(2,[row('1080p AVC WEB-DL'),row('1080p HEVC BluRay')])],
+      [group(2,[row('1080p HEVC WEB-DL'),row('1080p HEVC WEB-DL'),row('1080p AVC WEB-DL')])],
+    ])expect(chooseDirectNextVersion(streams,pref)).toBeUndefined();
+  });
+  it('with no remembered format plays only a sole supported stream',()=>{
+    expect(chooseDirectNextVersion([group(2,[row('Unavailable',false),row('Unspecified')])],null)).toMatchObject({index:1});
+    expect(chooseDirectNextVersion([group(2,[row('HD'),row('SD')])],null)).toBeUndefined();
   });
   it('supports explicitly reported PAL DVD resolution without guessing an ambiguous format',()=>{
     const stream=row('576p HEVC DVDRip');

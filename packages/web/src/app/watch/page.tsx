@@ -21,7 +21,7 @@ import { useTrailerCovers } from '@/features/trailers/preview';
 import { AddonVersionList,StreamBackdrop,StreamTitleStrip } from '@/features/versions/addon-versions';
 import { watchImdbBackdrop } from '@/lib/hosts/shell/watch-artwork';
 import { FiRefreshCw } from 'react-icons/fi';
-import { choosePreferredVersion,readContinuityPreference } from '@/lib/hosts/shell/watch-version-preference';
+import { chooseDirectNextVersion,choosePreferredVersion,readContinuityPreference } from '@/lib/hosts/shell/watch-version-preference';
 import { reconcileProgressiveStreamGroups } from '@/lib/hosts/shell/watch-stream-progress';
 import { leaveFullscreen } from '@/lib/playback/fullscreen';
 import { usePlayer } from '@/lib/playback/use-player';
@@ -61,6 +61,9 @@ export function DirectWatchPage({openWelcome,openVideo,initialProfileId,initialP
 }
 
 type Dialog='versions'|'subtitles'|'episodes';
+type VersionMode='choose'|'autoplay'|'direct-next';
+type StreamRequest={queryId?:number;cancelled:boolean;direct:boolean;timer?:number};
+const DIRECT_LOOKUP_MS=6000;
 /** Provider adapter only. The native engine, state controller, track menus,
  * controls, styling, keyboard shortcuts and seek bar are the AIO player. */
 function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{playback:WatchPlayback;viewingId:string;close:()=>void;switchPlayback:(next:WatchPlayback)=>void;onHistoryError:(failed:boolean)=>void}){
@@ -75,13 +78,15 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
   const [busy,setBusy]=React.useState(false),[notice,setNotice]=React.useState<string|null>(null),[error,setError]=React.useState(false);
   const [groups,setGroups]=React.useState<AddonStreamGroup[]|null>(null);
   const [streamPending,setStreamPending]=React.useState<number|null>(null);
-  const streamRequest=React.useRef<{queryId?:number;cancelled:boolean}|null>(null);
+  const streamRequest=React.useRef<StreamRequest|null>(null);
+  const [directLookup,setDirectLookup]=React.useState(false);
   const [target,setTarget]=React.useState<AddonVideo|null>(null);
   const [subtitleGroups,setSubtitleGroups]=React.useState<AddonStreamGroup[]|null>(null);
   const [subtitleLoading,setSubtitleLoading]=React.useState(false);
   const [subtitleStyle]=useSetting(settings.subtitle.style);
   const {prefs}=usePlaybackPrefs();
   const picks=useShowPicks();
+  const [directNext]=useSetting(settings.next.watchDirectNext);
   const [nextPrompt]=useSetting(settings.next.prompt);
   const [lead]=useSetting(settings.next.lead);
   const [countdown]=useSetting(settings.next.countdown);
@@ -150,7 +155,7 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
 
   async function leave(){
     if(closing.current||flight.current)return;
-    closing.current=true;setLeaving(true);
+    closing.current=true;stopVersions();setLeaving(true);
     if(current.current?.state.started)current.current.setPaused(true);
     await checkpoint(true);leaveFullscreen();
     if(mounted.current)close();
@@ -180,8 +185,11 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
 
   function stopVersions(cancelNative=true){
     const request=streamRequest.current;streamRequest.current=null;
-    if(request){request.cancelled=true;if(cancelNative&&request.queryId!==undefined)void cancelAddonStreams(playback.profileId,request.queryId).catch(()=>{});}
-    if(mounted.current)setStreamPending(null);
+    if(request){
+      request.cancelled=true;window.clearTimeout(request.timer);
+      if(cancelNative&&request.queryId!==undefined)void cancelAddonStreams(playback.profileId,request.queryId).catch(()=>{});
+    }
+    if(mounted.current){setDirectLookup(false);setStreamPending(null);}
   }
   function showDialog(next:Dialog|null){
     if(next!=='versions')stopVersions();
@@ -194,10 +202,25 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
     catch{if(mounted.current)setError(true);}
     finally{flight.current=false;if(mounted.current)setBusy(false);}
   }
-  function openVersions(video:AddonVideo|null=null,auto=false,followSelection=false){
-    if(flight.current||closing.current)return;
-    stopVersions();showDialog('versions');setTarget(video);setGroups(null);setStreamPending(-1);
-    const request:{queryId?:number;cancelled:boolean}={cancelled:false};streamRequest.current=request;
+  function revealVersions(request:StreamRequest){
+    if(request.cancelled||!request.direct||streamRequest.current!==request||closing.current)return;
+    request.direct=false;
+    window.clearTimeout(request.timer);
+    setDirectLookup(false);
+    showDialog('versions');
+  }
+  function openVersions(video:AddonVideo|null=null,mode:VersionMode='choose'){
+    if(flight.current||closing.current||(mode==='direct-next'&&streamRequest.current?.direct))return;
+    stopVersions();
+    const request:StreamRequest={cancelled:false,direct:mode==='direct-next'};
+    showDialog(request.direct?null:'versions');
+    setTarget(video);setGroups(null);setStreamPending(-1);
+    streamRequest.current=request;
+    const preference=mode==='choose'?null:readContinuityPreference(playback);
+    if(request.direct){
+      setDirectLookup(true);
+      request.timer=window.setTimeout(()=>revealVersions(request),DIRECT_LOOKUP_MS);
+    }
     void (async()=>{
       try{
         if(historyFlight.current)await historyFlight.current;
@@ -210,12 +233,21 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
           const sorted=reconcileProgressiveStreamGroups(published,playback.streamSources.flatMap(source=>snapshot.groups.filter(group=>group.sourceId===source.sourceId)));
           if(sorted!==published){published=sorted;setGroups(sorted);}
           setStreamPending(snapshot.done?null:snapshot.pendingSourceIds.length);
+          // A complete preferred provider is enough: slower unrelated
+          // providers cannot add competing results to that provider.
+          const preferredReady=!!preference&&sorted.some(group=>group.sourceId===preference.sourceId)
+            &&!snapshot.pendingSourceIds.includes(preference.sourceId);
+          if(request.direct&&video&&(snapshot.done||preferredReady)&&!flight.current){
+            const chosen=chooseDirectNextVersion(sorted,preference);
+            if(chosen){stopVersions(false);await run(()=>switchTo(chosen.result,chosen.index,video));break;}
+            revealVersions(request);
+            if(preference)setNotice(t`No clear match for your preferred stream. Choose a stream.`);
+          }
           if(snapshot.done){
-            const choices=sorted.flatMap(group=>group.options?group.options.rows.flatMap((row,index)=>row.supported?[{result:group.options!,index}]:[]):[]);
-            if((auto||followSelection)&&video&&!flight.current){
-              const preference=readContinuityPreference(playback);
-              const chosen=preference?choosePreferredVersion(sorted,preference):auto&&(choices.length===1||fallbackFirst)?choices[0]:undefined;
-              if(chosen){stopVersions(false);await run(()=>switchTo(chosen.result,chosen.index,video,auto));}
+            if(mode==='autoplay'&&video&&!flight.current){
+              const choices=sorted.flatMap(group=>group.options?group.options.rows.flatMap((row,index)=>row.supported?[{result:group.options!,index}]:[]):[]);
+              const chosen=preference?choosePreferredVersion(sorted,preference):(choices.length===1||fallbackFirst)?choices[0]:undefined;
+              if(chosen){stopVersions(false);await run(()=>switchTo(chosen.result,chosen.index,video,true));}
               else if(preference)setNotice(t`Remembered stream is unavailable or ambiguous. Choose a stream.`);
             }
             break;
@@ -224,7 +256,7 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
           if(request.cancelled||!mounted.current)return;
           snapshot=await pollAddonStreams(playback.profileId,snapshot.queryId,playback.mediaType,video?.id??playback.videoId);
         }
-      }catch{if(mounted.current&&!request.cancelled&&streamRequest.current===request){setError(true);setStreamPending(null);}}
+      }catch{if(mounted.current&&!request.cancelled&&streamRequest.current===request){revealVersions(request);setError(true);setStreamPending(null);}}
     })();
   }
   function retryVersion(sourceId:number){
@@ -287,32 +319,33 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
   }
   const next=isWatchMovie(playback.mediaType)?undefined:adjacentWatchVideo(playback.videos,playback.videoId,1);
   const previous=isWatchMovie(playback.mediaType)?undefined:adjacentWatchVideo(playback.videos,playback.videoId,-1);
+  const manualNext=()=>{if(next)openVersions(next,directNext?'direct-next':'choose');};
   const failure=state.error||(!state.started&&loadTimedOut);
   const segments=React.useMemo(()=>chapterSkips?chapterSegments(player.chapters??[],state.durationMs):[],[chapterSkips,player.chapters,state.durationMs]);
   const at=promptAt(state.durationMs,segments.find(s=>String(s.Type)==='Outro'),nextPrompt,lead);
   const due=!!next&&state.started&&at!==null&&position>=at&&!ended;
-  const shown=due&&!dismissed&&!asking&&!dialog&&!failure&&!leaving;
+  const shown=due&&!dismissed&&!asking&&!dialog&&!directLookup&&!failure&&!leaving;
   const counting=shown&&autoplay&&!state.paused;
   const skipping=useSegmentSkip({items:segments,player,offeringNext:shown||asking});
   const advance=useLatest(()=>{
-    if(!next||autoTried.current||flight.current||closing.current)return;
+    if(!next||autoTried.current||streamRequest.current?.direct||flight.current||closing.current)return;
     autoTried.current=true;
     if(asksFirst(stillWatching)){player.setPaused(true);setAsking(true);return;}
-    openVersions(next,true);
+    openVersions(next,'autoplay');
   });
   React.useEffect(()=>{if(!due){setDismissed(false);setLeftMs(countdown*1000);}},[due,countdown]);
   React.useEffect(()=>{if(!counting)return;const timer=setInterval(()=>setLeftMs(v=>Math.max(0,v-250)),250);return()=>clearInterval(timer);},[counting]);
-  React.useEffect(()=>{if((counting&&leftMs===0)||(ended&&autoplay&&!dismissed&&!dialog&&!busy&&!failure))advance.current();},[counting,leftMs,ended,autoplay,dismissed,dialog,busy,failure,advance]);
+  React.useEffect(()=>{if((counting&&leftMs===0)||(ended&&autoplay&&!dismissed&&!dialog&&!directLookup&&!busy&&!failure))advance.current();},[counting,leftMs,ended,autoplay,dismissed,dialog,directLookup,busy,failure,advance]);
   const nextItem:BaseItemDto|null=next?{Id:next.id,Name:next.name,Type:'Episode',SeriesName:playback.title,ParentIndexNumber:next.season??undefined,IndexNumber:next.episode??undefined}:null;
   return <section className="fixed inset-0 text-white" data-page="player" data-ui="direct-watch-player" aria-label={playback.title}>
     <PageSubtitle text={player.subtitleText} lift={player.subtitleLift} style={subtitleStyle}/>
     {player.stats&&<PlayerStats rows={player.stats.rows}/>}
-    {asking&&nextItem?<StillWatching next={nextItem} title={nextItem.Name??''} loading={busy} onContinue={()=>{setAsking(false);openVersions(next!,true);}} onBack={()=>void leave()}/>:leaving||ended||failure?<div className="fixed inset-0 z-20 grid place-items-center bg-black/70 p-6">
+    {asking&&nextItem?<StillWatching next={nextItem} title={nextItem.Name??''} loading={busy} onContinue={()=>{setAsking(false);openVersions(next!,'autoplay');}} onBack={()=>void leave()}/>:leaving||ended||failure?<div className="fixed inset-0 z-20 grid place-items-center bg-black/70 p-6">
       <div className="max-w-md space-y-4 text-center">
         <p role={failure?'alert':'status'}>{leaving?<Trans>Saving Watch progress…</Trans>:ended?<Trans>Playback ended.</Trans>:state.error??<Trans>Playback did not start. Choose another version.</Trans>}</p>
         {!leaving&&<div className="flex flex-wrap justify-center gap-2">
           <Button intent="white" disabled={busy} onClick={()=>openVersions()}><Trans>Versions</Trans></Button>
-          {next&&<Button intent="gray-outline" disabled={busy} onClick={()=>openVersions(next,false,true)}><Trans>Next episode</Trans></Button>}
+          {next&&<Button intent="gray-outline" disabled={busy} onClick={manualNext}><Trans>Next episode</Trans></Button>}
           <Button intent="gray-outline" disabled={busy} onClick={()=>void leave()}><Trans>Back</Trans></Button>
         </div>}
       </div>
@@ -320,8 +353,12 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
       showAtOpen skipping={skipping} offeringNext={shown} dialogOpen={!!dialog} onVersions={()=>openVersions()}
       subtitleBrowser={{playback,open:dialog==='subtitles',groups:subtitleGroups,loading:subtitleLoading,busy,error,run,onOpen:openSubtitles,onRefresh:fetchSubtitles,onApply:applySubtitle,onClose:()=>{if(!flight.current)showDialog(null);}}}
       onOpenEpisodes={playback.videos.length>1?()=>showDialog('episodes'):undefined}
-      onPrevious={previous?()=>openVersions(previous):undefined} onNext={next?()=>openVersions(next,false,true):undefined}/>}
-    {shown&&nextItem&&<NextEpisodeCard next={nextItem} listed={false} image={null} heading={t`Next episode`} counting={counting} leftMs={leftMs} seconds={Math.max(1,Math.ceil(leftMs/1000))} countdown={countdown} autoplay={autoplay} onPlay={()=>{setDismissed(true);openVersions(next!,true);}} onHide={()=>setDismissed(true)}/>}
+      onPrevious={previous?()=>openVersions(previous):undefined} onNext={next?manualNext:undefined}/>}
+    {shown&&nextItem&&<NextEpisodeCard next={nextItem} listed={false} image={null} heading={t`Next episode`} counting={counting} leftMs={leftMs} seconds={Math.max(1,Math.ceil(leftMs/1000))} countdown={countdown} autoplay={autoplay} onPlay={()=>{setDismissed(true);manualNext();}} onHide={()=>setDismissed(true)}/>}
+    {directLookup&&<div data-ui="watch-next-lookup" className="fixed inset-x-4 bottom-24 z-30 mx-auto flex w-fit max-w-[calc(100%-2rem)] flex-wrap items-center gap-x-4 gap-y-2 bg-black/85 px-4 py-2 text-sm text-white sm:bottom-28">
+      <span role="status"><Trans>Finding a stream for the next episode…</Trans></span>
+      <button type="button" className="tsugi-read-action" onClick={()=>{if(streamRequest.current)revealVersions(streamRequest.current);}}><Trans>Choose a stream</Trans></button>
+    </div>}
     {historyBusy&&<span className="sr-only" role="status"><Trans>Saving Watch progress…</Trans></span>}
     <Drawer onEscapeKeyDown={event=>{const picker=document.querySelector<HTMLButtonElement>('[data-ui="watch-player-versions"] [data-ui="stream-provider-trigger"][aria-expanded="true"]');if(picker){event.preventDefault();picker.click();picker.focus();}}} data-ui="dialog" data-name={dialog??'versions'} title={dialog==='episodes'?t`Episodes`:t`Versions`}
       open={dialog!==null&&dialog!=='subtitles'} onOpenChange={open=>{if(!open&&!flight.current&&dialogRef.current!=='subtitles')showDialog(null);}}

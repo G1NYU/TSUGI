@@ -61,6 +61,23 @@ export function choosePreferredVersion(groups:AddonStreamGroup[],pref:Continuity
     matchesPreferred(pref,group.sourceId,row)?[{result:group.options!,index}]:[]):[]);
   return only(matches);
 }
+/** Manual Next may use a nearby version, but never changes provider or resolution.
+ * Do not turn missing labels or a tie into an automatic selection. */
+export function chooseDirectNextVersion(groups:AddonStreamGroup[],preference:ContinuityPreference|null){
+  const choices=groups.flatMap(group=>group.options?group.options.rows.flatMap((row,index)=>
+    row.supported?[{sourceId:group.sourceId,row,result:group.options!,index}]:[]):[]);
+  if(!preference)return only(choices);
+  const sameSource=choices.filter(choice=>choice.sourceId===preference.sourceId);
+  const exact=sameSource.filter(({sourceId,row})=>matchesPreferred(preference,sourceId,row));
+  if(exact.length)return only(exact);
+  const {quality,codec,edition}=preference;
+  if(!quality||!codec||!edition)return undefined;
+  return only(sameSource.filter(({row})=>{
+    if(qualityOf(row)!==quality)return false;
+    const candidateCodec=codecOf(row),candidateEdition=editionOf(row);
+    return !!candidateCodec&&!!candidateEdition&&((candidateCodec===codec)!==(candidateEdition===edition));
+  }));
+}
 function parse(value:unknown):PreferredVersion|null{
   if(!value||typeof value!=='object'||Array.isArray(value))return null;
   const v=value as Record<string,unknown>;

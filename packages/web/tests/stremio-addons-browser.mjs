@@ -393,17 +393,26 @@ export function installStremioFixture(initializeStartup=true){
         const groups=profile.sources.filter(s=>s.enabled&&s.manifest.resources.includes('stream')).map(source=>{
           if(f.boardFixture&&source.sourceId===104)return {sourceId:source.sourceId,reviewId:null,options:[],error:'request'};
           const id=++f.sequence;f.streamReviews.push({id,sourceId:source.sourceId,subtitles:false});
+          if(f.directNextFixture&&source.sourceId===102){
+            const detail=a.videoId==='tt90002:1:2'&&f.directNextFixture==='close'?'1080p AVC WEB-DL':'1080p HEVC WEB-DL';
+            const preferred={name:'Matching fixture',detail,supported:true,reason:'direct-https',language:null};
+            const alternate={...preferred,name:'Alternate fixture',detail:'720p AVC WEB-DL'};
+            const options=[preferred,f.directNextFixture==='ambiguous'&&a.videoId==='tt90002:1:2'?{...preferred,name:'Another equally good fixture'}:alternate];
+            return {sourceId:source.sourceId,reviewId:id,error:null,options};
+          }
           return {sourceId:source.sourceId,reviewId:id,error:null,options:[{name:'HD fixture',...(f.boardFixture&&source.sourceId===102?{detail:'720p AAC\n700 MB · uncached'}:{}),supported:true,reason:'direct-https',language:null},...(f.boardFixture&&source.sourceId===102?[{name:'Alternate HD fixture\n⚡  Provider',detail:'1080p HEVC\nTrueHD Atmos · 8.5 GB · cached\n\n'+'LongFixtureReleaseName.'.repeat(30)+'mkv',supported:true,reason:'direct-https',language:null}]:[]),{name:'Unsupported fixture',supported:false,reason:'unsupported-transport',language:null}]};
         });
         if(a.kind==='begin-stream-options'){
           const queryId=++f.sequence;f.progressive={queryId,mediaType:a.mediaType,videoId:a.videoId,groups};
-          const pending=groups.length>1?groups.slice(1):[];
-          return reply({queryId,mediaType:a.mediaType,videoId:a.videoId,groups:groups.slice(0,1),pendingSourceIds:pending.map(g=>g.sourceId),done:pending.length===0});
+          const holdPreferred=f.holdPreferredNext&&a.videoId==='tt90002:1:2';
+          const pending=holdPreferred?groups:groups.slice(1);
+          return reply({queryId,mediaType:a.mediaType,videoId:a.videoId,groups:holdPreferred?[]:groups.slice(0,1),pendingSourceIds:pending.map(g=>g.sourceId),done:pending.length===0});
         }
         return reply({mediaType:a.mediaType,videoId:a.videoId,groups});
       }
       case 'poll-stream-options':{
         if(!f.progressive||f.progressive.queryId!==a.queryId||!f.streamQuery)return emit(null,'expired-review');
+        if(f.holdPreferredNext&&f.progressive.videoId==='tt90002:1:2')return reply({...f.progressive,groups:[],pendingSourceIds:f.progressive.groups.map(g=>g.sourceId),done:false});
         const pending=f.progressive.groups.slice(1);
         if(f.holdStreamCompletion&&pending.length)return reply({...f.progressive,groups:f.progressive.groups.slice(0,1),pendingSourceIds:pending.map(g=>g.sourceId),done:false});
         return reply({...f.progressive,pendingSourceIds:[],done:true});
@@ -2741,7 +2750,120 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
   }finally{await page.close();}
 }
 
+export async function verifyWatchDirectNextBrowser({browser,origin,installDesktopFixture}){
+  const page=await browser.newPage({viewport:{width:1440,height:900},locale:'en-GB'});
+  page.setDefaultTimeout(15_000);
+  try{
+    await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+    await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();('+function(){
+      const f=window.__stremioFixture;
+      f.boardFixture=true;f.directNextFixture='exact';f.sequence=210;
+      const addon=(sourceId,name,resources)=>({sourceId,enabled:true,manifest:{id:'fixture.'+sourceId,name,version:'1.0.0',resources,configurable:false,configurationRequired:false,p2p:false,adult:false,catalogs:[]}});
+      f.profiles[0].sources=[addon(103,'Episode metadata',['meta']),addon(102,'Preferred stream addon',['stream']),addon(104,'Slow unrelated addon',['stream'])];
+      f.profiles[0].history=[{progress:{mediaType:'series',itemId:'tt90002',videoId:'tt90002:1:1',title:'Fixture anime series',episodeTitle:'Episode one',positionMs:18000,durationMs:120000,completed:false},updatedAt:Date.now()}];
+      localStorage.setItem('tsugi.landscape.local-only','true');
+    }.toString()+')();'});
+    await page.goto(origin);
+    await page.getByRole('button',{name:'Movies & TV',exact:true}).first().click();
+    const watch=page.locator('[data-page="direct-watch"]');
+    await watch.locator('[data-ui="watch-profile-picker"]').getByRole('button',{name:'Default 3 addons',exact:true}).click();
+    const hub=watch.locator('[data-ui="watch-hub-picker"]');
+    await hub.locator('[data-watch-destination="standalone"]').click();
+    await hub.getByRole('button',{name:'Continue',exact:true}).click();
+    const item=watch.locator('[data-ui="watch-item-details"]');
+    const groups=page.locator('[data-ui="watch-stream-groups"]');
+    const versions=page.locator('[data-ui="watch-player-versions"]');
+    const player=watch.locator('[data-ui="direct-watch-player"]');
+    const controls=player.locator('[data-ui="player-controls"]:not([data-loading])');
+    const ready=async()=>await controls.waitFor();
+    const closeTitle=async()=>{if(await item.isVisible())await watch.getByRole('button',{name:'Close title',exact:true}).click();};
+    const back=async()=>{await player.hover();await player.getByRole('button',{name:'Back',exact:true}).click();await player.waitFor({state:'detached'});};
+    async function startEpisodeOne(pin=false){
+      if(!await item.isVisible()){
+        await watch.locator('[data-ui="watch-continue-shelf"] [data-ui="wide-card"]').filter({hasText:'Fixture anime series'}).first().locator('button').first().click();
+      }
+      const episode=item.locator('[data-video-id="tt90002:1:1"]');
+      await episode.waitFor();
+      if(!await groups.isVisible())await episode.click();
+      const choice=groups.locator('[data-ui="version"]').filter({hasText:'Matching fixture'});
+      if(pin)await choice.getByRole('button',{name:'Prefer format',exact:true}).click();
+      await choice.getByRole('button',{name:/^(Play|Resume)$/}).click();
+      await ready();
+      await versions.waitFor({state:'detached'});
+    }
+    const next=async()=>{await player.hover();await player.getByRole('button',{name:'Next episode',exact:true}).click();};
+    const currentCount=()=>page.evaluate(()=>window.__stremioFixture.mediaCalls.filter(m=>m.type==='stremio-consume-grant').length);
+    await startEpisodeOne(true);
+    const beforeOff=await currentCount();
+    await next();
+    await versions.getByText('Matching fixture',{exact:true}).waitFor();
+    await versions.locator('[data-stream-source="104"]').getByRole('button',{name:'Retry provider',exact:true}).waitFor();
+    assert.equal(await currentCount(),beforeOff,'selector remains open even with a preferred format');
+    await page.keyboard.press('Escape');
+    await versions.waitFor({state:'detached'});
+    await back();await closeTitle();
+    await watch.locator('.tsugi-watch-nav').getByRole('button',{name:'Settings',exact:true}).click();
+    const settings=watch.locator('[data-ui="watch-settings-navigation"]');
+    await settings.getByRole('button',{name:'Playback',exact:true}).click();
+    const toggle=watch.getByRole('switch',{name:'Stay in player when I press Next Episode',exact:true});
+    assert.equal(await toggle.getAttribute('aria-checked'),'false');
+    await toggle.click();
+    assert.equal(await toggle.getAttribute('aria-checked'),'true');
+    await settings.getByRole('button',{name:'Back to streaming hub',exact:true}).click();
+    for(const mode of ['exact','close','ambiguous']){
+      await startEpisodeOne();
+      const count=await currentCount();
+      await page.evaluate(mode=>{
+        const f=window.__stremioFixture;
+        f.directNextFixture=mode;f.holdStreamCompletion=true;f.preparedWhilePending=null;
+        f.versionDrawerOpened=false;
+        f.nextObserver?.disconnect();
+        f.nextObserver=new MutationObserver(()=>{
+          if(document.querySelector('[data-ui="watch-player-versions"]'))f.versionDrawerOpened=true;
+        });
+        f.nextObserver.observe(document.body,{subtree:true,childList:true});
+        f.emitPlayer({type:'player-state',positionMs:36000,durationMs:120000});
+      },mode);
+      await next();
+      if(mode==='ambiguous'){
+        await versions.getByText('Another equally good fixture',{exact:true}).waitFor();
+        assert.equal(await currentCount(),count,'ambiguous formats wait for user selection');
+        await page.keyboard.press('Escape');
+        await versions.waitFor({state:'detached'});
+      }else{
+        await page.waitForFunction(count=>window.__stremioFixture.mediaCalls.filter(m=>m.type==='stremio-consume-grant').length===count+1,count);
+        await ready();
+        await player.getByText('Episode two',{exact:true}).waitFor();
+        const state=await page.evaluate(()=>{
+          const f=window.__stremioFixture;
+          return {opened:f.versionDrawerOpened,loaded:f.preparedWhilePending,prepare:f.mediaCalls.filter(row=>row.type==='prepare-media').at(-1),
+            completed:f.calls.some(c=>c.action?.kind==='watch-record'&&c.action.progress.videoId==='tt90002:1:1'&&c.action.progress.completed)};
+        });
+        assert.deepEqual(state.loaded,{videoId:'tt90002:1:2',sourceId:102,pendingSourceIds:[104]});
+        assert.equal(state.prepare.startMs,0);
+        assert.equal(state.opened,false,'direct playback never mounts the selector');
+        assert.equal(state.completed,false,'manual Next does not mark the previous episode complete');
+      }
+      await page.evaluate(()=>{const f=window.__stremioFixture;f.holdStreamCompletion=false;f.nextObserver.disconnect();});
+      await back();
+    }
+    await startEpisodeOne();
+    const beforeSlow=await currentCount();
+    await page.evaluate(()=>{const f=window.__stremioFixture;f.directNextFixture='exact';f.holdPreferredNext=true;});
+    await next();
+    await player.getByRole('status').filter({hasText:'Finding a stream for the next episode'}).waitFor();
+    assert.equal(await versions.count(),0,'search stays out of the selector while the preferred addon is pending');
+    await versions.waitFor({timeout:10_000});
+    await page.evaluate(()=>{window.__stremioFixture.holdPreferredNext=false;});
+    await versions.locator('[data-stream-source="104"]').getByRole('button',{name:'Retry provider',exact:true}).waitFor();
+    assert.equal(await currentCount(),beforeSlow,'after fallback a late match never starts itself');
+    console.log('PASS: Watch manual Next toggle, exact and nearby direct playback, ambiguous fallback and safe late results.');
+
+  }finally{await page.close();}
+}
+
 export async function verifyStremioAddonsBrowser({browser,origin,installDesktopFixture,screenshotDir}){
+  await verifyWatchDirectNextBrowser({browser,origin,installDesktopFixture});
   await verifyContentFirstWatch({browser,origin,installDesktopFixture,screenshotDir});
   const page=await browser.newPage();
   try{

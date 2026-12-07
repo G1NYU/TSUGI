@@ -77,6 +77,7 @@ export function PlaybackSection() {
   const { prefs, update, locked } = usePlaybackPrefs();
   const deviceFirstVersion = useDeviceFirstVersion();
   const [preload, setPreload] = useSetting(settings.playback.preloadVersions);
+  const [watchNext, setWatchNext] = useSetting(settings.next.watchDirectNext);
   const [nextPrompt, setNextPrompt] = useSetting(settings.next.prompt);
   const [nextLead, setNextLead] = useSetting(settings.next.lead);
   const [nextCountdown, setNextCountdown] = useSetting(settings.next.countdown);
@@ -120,6 +121,13 @@ export function PlaybackSection() {
         </>}
       </SettingsCard>
       <SettingsCard name="next-episode" title={t`Next episode`} holds="profile">
+        {localWatch && <Switch
+          side="right"
+          label={t`Stay in player when I press Next Episode`}
+          help={t`On: play a clear match and open the stream selector only when needed. Off: always open the selector. End-of-episode autoplay is separate.`}
+          value={watchNext}
+          onValueChange={setWatchNext}
+        />}
         <Switch
           side="right"
           label={t`Play it automatically`}

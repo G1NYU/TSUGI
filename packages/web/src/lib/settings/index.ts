@@ -592,6 +592,7 @@ export const settings = {
     ),
   },
   next: {
+    watchDirectNext: local(device<boolean>('watchDirectNextEpisode', false)),
     prompt: syncedChoice<NextPrompt>('nextPrompt', NEXT_PROMPTS, 'credits', [
       'aiostreams-web-next-prompt',
     ]),
