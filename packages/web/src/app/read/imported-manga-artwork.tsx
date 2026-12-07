@@ -6,6 +6,7 @@ import type { ImportedLibraryTitle } from './library-items';
 import { customCoverKeys,useCustomMangaCover } from './custom-manga-cover';
 import { cachedCatalogueImage,cacheCatalogueImage } from './catalogue-image-cache';
 import { savedCatalogueCover, rememberCatalogueCover, forgetCatalogueCover } from './catalogue-cover-store';
+import { queueMalCover } from './mal-cover-batch';
 
 const cache = storedMap<ImportedMangaMetadata>('tsugi-imported-manga-artwork-v1', 250);
 const misses = new Map<string, number>();
@@ -22,13 +23,20 @@ function cached(id: string): ImportedMangaMetadata | undefined {
 }
 /** A bounded visible page queues only its intersecting cards. Imported
  * progress, source identifiers and account data never enter metadata calls. */
-function resolve(entry: ImportedLibraryTitle, signal: AbortSignal) {
+async function resolve(entry: ImportedLibraryTitle, signal: AbortSignal) {
   const known = cached(entry.key);
-  if (known || signal.aborted || (misses.get(entry.key) ?? 0) > Date.now()) return Promise.resolve(known);
+  if (known || signal.aborted || (misses.get(entry.key) ?? 0) > Date.now()) return known;
+  if(entry.mal&&!entry.anilist){
+    const fast=await queueMalCover(entry.mal.malId,signal);
+    if(signal.aborted)return;
+    const saved=cached(entry.key);
+    if(saved)return saved;
+    if(fast){cache.set(entry.key,fast);return fast;}
+  }
   const work = tail.then(async () => {
     if (signal.aborted) return;
     const saved = cached(entry.key);
-    if (saved) return saved;
+    if (saved || (misses.get(entry.key) ?? 0) > Date.now()) return saved;
     const value = entry.anilist?await lookupImportedAniListMetadata(entry.anilist.anilistId,entry.title,signal,entry.anilist.malId):entry.mal?await lookupImportedMangaMetadata(entry.mal.malId,entry.title,signal):entry.deferred?await lookupDeferredMangaMetadata(entry.title,signal):undefined;
     if (signal.aborted) return;
     if (value) cache.set(entry.key, value);

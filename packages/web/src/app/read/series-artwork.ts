@@ -129,11 +129,22 @@ async function pause(ms:number,signal:AbortSignal){
     if(signal.aborted)abort();
   });
 }
+async function reserveRequest(provider:SeriesArtworkProvider,signal:AbortSignal){
+  // Share the provider clock across single-title, backdrop and batch requests.
+  // AniList can temporarily limit clients to 30 requests per minute.
+  const interval=provider==='anilist'?2100:1250;
+  for(;;){
+    signal.throwIfAborted();
+    const now=Date.now();
+    if((retryAfter.get(provider)??0)>now)return false;
+    const last=lastRequest.get(provider);
+    if(last===undefined||last+interval<=now){lastRequest.set(provider,now);return true;}
+    await pause(last+interval-now,signal);
+  }
+}
 async function request(provider:SeriesArtworkProvider,identity:SeriesArtworkIdentity,signal:AbortSignal,confirmedId?:string):Promise<Candidate|undefined>{
   try{
-    if((retryAfter.get(provider)??0)>Date.now())return;
-    await pause(Math.max(0,(lastRequest.get(provider)??0)+1250-Date.now()),signal);
-    signal.throwIfAborted();lastRequest.set(provider,Date.now());
+    if(!await reserveRequest(provider,signal))return;
     let url:URL,init:RequestInit={credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.any([signal,AbortSignal.timeout(4500)])};
     if(provider==='mangabaka'){
       url=new URL('https://api.mangabaka.org/v1/series/search');
@@ -191,6 +202,46 @@ function importedMetadata(items:readonly (Candidate|undefined)[]):ImportedMangaM
 const validCatalogueId=(id:number)=>Number.isSafeInteger(id)&&id>0&&id<=2147483647;
 const validTitle=(title:string)=>!!title.trim()&&title.length<=200&&!/[\u0000-\u001f\u007f-\u009f]/u.test(title);
 const hasCover=(row:Candidate|undefined)=>!!row?.art.some(item=>item.kind==='cover');
+export const MAL_COVER_BATCH_SIZE=20;
+/** One small batch of exact MAL IDs from visible tiles. No account, reading
+ * status, title search, or bulk import data goes to this endpoint. */
+export async function lookupMalCoverBatch(ids:readonly number[],signal:AbortSignal):Promise<Map<number,ImportedMangaMetadata>>{
+  const result=new Map<number,ImportedMangaMetadata>();
+  const validIds=[...new Set(ids.filter(validCatalogueId))].slice(0,MAL_COVER_BATCH_SIZE);
+  if(!validIds.length||signal.aborted)return result;
+  try{
+    if(!await reserveRequest('anilist',signal))return result;
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- GraphQL protocol text, never rendered
+    const query=`query($ids:[Int!]!,$count:Int!){Page(page:1,perPage:$count){pageInfo{hasNextPage} media(idMal_in:$ids,type:MANGA,isAdult:false){${ANILIST_FIELDS}}}}`;
+    const response=await fetch(new URL('https://graphql.anilist.co'),{
+      method:'POST',credentials:'omit',referrerPolicy:'no-referrer',
+      signal:AbortSignal.any([signal,AbortSignal.timeout(3000)]),
+      headers:{'Content-Type':'application/json','Accept':'application/json'},
+      body:JSON.stringify({query,variables:{ids:validIds,count:MAL_COVER_BATCH_SIZE}}),
+    });
+    if(response.status===429){retryAfter.set('anilist',Date.now()+60_000);return result;}
+    if(!response.ok||Number(response.headers.get('content-length')??0)>1024*1024)return result;
+    const raw=await response.text();
+    if(signal.aborted||raw.length>1024*1024)return result;
+    const payload=JSON.parse(raw);
+    const page=object(object(object(payload).data).Page);
+    if(array(object(payload).errors).length||object(page.pageInfo).hasNextPage!==false)return result;
+    const accepted=new Set(validIds), rows=new Map<number,Candidate|null>();
+    for(const row of candidates(payload,'anilist')){
+      const id=Number(row.malId);
+      if(!accepted.has(id))continue;
+      const earlier=rows.get(id);
+      if(earlier===undefined)rows.set(id,row);
+      else if(earlier?.id!==row.id)rows.set(id,null);
+    }
+    for(const [id,row] of rows){
+      if(!row||!hasCover(row))continue;
+      const item=importedMetadata([row]);
+      if(item?.cover)result.set(id,item);
+    }
+  }catch{/* Single-title catalogue fallback remains available. */}
+  return result;
+}
 /** Known IDs first. Use secondary catalogue records only if they corroborate
  * an explicit cross-reference, never just a matching translated title. */
 export async function lookupImportedMangaMetadata(malId:number,title:string,signal:AbortSignal):Promise<ImportedMangaMetadata|undefined>{

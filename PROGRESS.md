@@ -1,3 +1,8 @@
+## MyAnimeList import cover loading — 2026-12-07
+
+- Cold Reader grids previously waited on a serialized one-title artwork pipeline. Visible MAL cards now coalesce into exact-ID AniList lookups of up to 20 items, with the original catalogue fallback only for unmatched titles. Preserve existing saved and custom covers, progress, and extension links. Do not fetch the full import or send account information.
+- A Chromium fixture imported 1,000 titles and decoded several covers while one fallback request was still blocked. It also checked the saved cover after reopening and the existing import/extension flow. The read-only v0.1.16 Windows candidate still needs its automated checks and live acceptance; v0.1.15 remains the stable release.
+
 ## v0.1.15 Windows candidate / Discord artwork — 2026-12-07
 
 - The previous [candidate](https://github.com/G1NYU/TSUGI/actions/runs/47754325813) passed Windows installation and checksum checks. The maintainer verified the episode and visualizer changes and confirmed the Discord buttons from another account. The Music card still displayed the TSUGI icon for the reported track; public release remains on hold.

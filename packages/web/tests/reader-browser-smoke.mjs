@@ -17,7 +17,7 @@ import { verifyBrushHeadingsBrowser } from './brush-headings-browser.mjs';
 import { verifyRestoreSessionBrowser } from './restore-session-browser.mjs';
 import { verifyExtensionUpdatesBrowser } from './extension-updates-browser.mjs';
 import { verifyMihonImportBrowser } from './mihon-import-browser.mjs';
-import { verifyMalMangaBrowser } from './mal-manga-browser.mjs';
+import { verifyMalMangaBrowser, verifyMalMangaCoverBatchBrowser } from './mal-manga-browser.mjs';
 import { verifyMihonReconstructionBrowser } from './mihon-reconstruction-browser.mjs';
 import { verifyDiscordPresenceBrowser } from './discord-presence-browser.mjs';
 import { verifyDiscordWebhooksBrowser } from './discord-webhooks-browser.mjs';
@@ -566,6 +566,7 @@ try {
     ['verifyExtensionUpdatesBrowser', () => verifyExtensionUpdatesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMihonImportBrowser', () => verifyMihonImportBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMalMangaBrowser', () => verifyMalMangaBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyMalMangaCoverBatchBrowser', () => verifyMalMangaCoverBatchBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMihonReconstructionBrowser', () => verifyMihonReconstructionBrowser({ browser, origin, installDesktopFixture })],
     ['verifyDiscordPresenceBrowser', () => verifyDiscordPresenceBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyDiscordWebhooksBrowser', () => verifyDiscordWebhooksBrowser({ browser, origin, installDesktopFixture, screenshotDir })],

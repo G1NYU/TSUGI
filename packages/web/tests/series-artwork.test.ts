@@ -201,3 +201,66 @@ describe('imported cover cross-references',()=>{
     }finally{vi.unstubAllGlobals();}
   });
 });
+
+describe('visible MAL cover batches',()=>{
+  const envelope=(rows:unknown[],hasNextPage=false)=>({data:{Page:{pageInfo:{hasNextPage},media:rows}}});
+  it('coalesces duplicate visible cards and drops cards cancelled before the batch leaves',async()=>{
+    vi.resetModules();
+    vi.useFakeTimers();
+    const fetch=vi.fn().mockResolvedValue(Response.json(envelope([{...exact,idMal:8}])));
+    vi.stubGlobal('fetch',fetch);
+    try {
+      const {queueMalCover}=await import('../src/app/read/mal-cover-batch');
+      const abandoned=new AbortController(), duplicate=new AbortController(), live=new AbortController();
+      const first=queueMalCover(7,abandoned.signal), second=queueMalCover(8,duplicate.signal), third=queueMalCover(8,live.signal);
+      abandoned.abort();duplicate.abort();
+      await vi.advanceTimersByTimeAsync(45);
+      expect(await Promise.all([first,second])).toEqual([undefined,undefined]);
+      expect((await third)?.cover).toBe(cover);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body)).variables.ids).toEqual([8]);
+    } finally {vi.unstubAllGlobals();vi.useRealTimers();}
+  });
+  it('sends bounded exact MAL IDs and ignores unrequested, mature, unsafe and ambiguous covers',async()=>{
+    vi.resetModules();
+    const {lookupMalCoverBatch}=await import('../src/app/read/series-artwork');
+    const fetch=vi.fn(async(input:URL,init:RequestInit)=>{
+      expect(input.origin).toBe('https://graphql.anilist.co');
+      expect(init.credentials).toBe('omit');
+      const {query,variables}=JSON.parse(String(init.body));
+      expect(query).toContain('media(idMal_in:$ids,type:MANGA,isAdult:false)');
+      expect(variables).toEqual({ids:Array.from({length:20},(_,i)=>i+1),count:20});
+      return Response.json(envelope([
+        {...exact,idMal:1},{...exact,id:2,idMal:2,isAdult:true},
+        {...exact,id:3,idMal:3,coverImage:{large:'https://example.invalid/leak.jpg'}},
+        {...exact,id:4,idMal:4},{...exact,id:44,idMal:4},
+        {...exact,id:7,idMal:70},
+      ]));
+    });
+    vi.stubGlobal('fetch',fetch);
+    try {
+      const ids=[0,-1,1,1,...Array.from({length:25},(_,i)=>i+2)];
+      const result=await lookupMalCoverBatch(ids,new AbortController().signal);
+      expect([...result.keys()]).toEqual([1]);
+      expect(result.get(1)?.cover).toBe(cover);
+      expect(fetch).toHaveBeenCalledTimes(1);
+    } finally {vi.unstubAllGlobals();}
+  });
+  it('leaves exact single-title fallback available for incomplete or rate-limited results',async()=>{
+    vi.resetModules();
+    const {lookupMalCoverBatch}=await import('../src/app/read/series-artwork');
+    const fetch=vi.fn().mockResolvedValue(new Response(null,{status:429}));
+    vi.stubGlobal('fetch',fetch);
+    const signal=new AbortController().signal;
+    try {
+      expect((await lookupMalCoverBatch([1],signal)).size).toBe(0);
+      expect((await lookupMalCoverBatch([2],signal)).size).toBe(0);
+      expect(fetch).toHaveBeenCalledTimes(1);
+    } finally {vi.unstubAllGlobals();}
+    vi.resetModules();
+    const next=await import('../src/app/read/series-artwork');
+    vi.stubGlobal('fetch',vi.fn().mockResolvedValue(Response.json(envelope([{...exact,idMal:1}],true))));
+    try{expect((await next.lookupMalCoverBatch([1],signal)).size).toBe(0);}
+    finally{vi.unstubAllGlobals();}
+  });
+});

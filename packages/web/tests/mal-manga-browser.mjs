@@ -3,6 +3,81 @@ import { gzipSync } from 'node:zlib';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
+export async function verifyMalMangaCoverBatchBrowser({browser,origin,installDesktopFixture}){
+  const page=await browser.newPage({viewport:{width:1440,height:950},locale:'en-GB',reducedMotion:'reduce'});
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=','base64');
+  const batches=[],jikanIds=[];
+  let releaseFallback,releaseReload=false,graphqlWhenReloaded=0;
+  const coverFor=id=>'https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/fixture-'+id+'.jpg';
+  const fallback='https://cdn.myanimelist.net/images/manga/1/10001.jpg';
+  try{
+    await page.route('**/*',async route=>{
+      const request=route.request(),url=new URL(request.url());
+      const cors={'access-control-allow-origin':'*'};
+      if(url.hostname==='graphql.anilist.co'){
+        const body=request.postDataJSON();
+        if(!body?.query.includes('idMal_in'))return route.abort();
+        const {ids,count}=body.variables;
+        assert.ok(ids.length&&ids.length<=20&&count===20);
+        assert.ok(ids.every(id=>id>=10001&&id<=10060),'never fetch the rest of the imported list');
+        assert.deepEqual(Object.keys(body.variables).sort(),['count','ids']);
+        if(releaseReload)graphqlWhenReloaded++;
+        batches.push(ids);
+        return route.fulfill({headers:cors,json:{data:{Page:{pageInfo:{hasNextPage:false},media:ids.filter(id=>id!==10001).map(id=>({
+          id:id+10000,idMal:id,type:'MANGA',format:'MANGA',isAdult:false,title:{english:'Batch fixture '+id},coverImage:{extraLarge:coverFor(id)},
+        }))}}}});
+      }
+      if(url.hostname==='api.jikan.moe'&&url.pathname.startsWith('/v4/manga/')){
+        const id=Number(url.pathname.split('/').at(-1));jikanIds.push(id);
+        if(id!==10001)return route.abort();
+        if(!releaseReload)await new Promise(resolve=>{releaseFallback=resolve;});
+        return route.fulfill({headers:cors,json:{data:{mal_id:id,type:'Manga',title:'Batch fixture '+id,explicit_genres:[],images:{jpg:{large_image_url:fallback}}}}});
+      }
+      if(url.href===fallback||url.hostname==='s4.anilist.co')return route.fulfill({headers:cors,contentType:'image/png',body:png});
+      return url.href.startsWith(origin+'/')?route.continue():route.abort();
+    });
+    await page.addInitScript({content:'('+installDesktopFixture.toString()+')();'+
+      'localStorage.setItem("tsugi-onboarding-complete-v1","true");localStorage.setItem("tsugi-startup-area-v1",JSON.stringify("read"));localStorage.setItem("tsugi.landscape.local-only","true");window.__readerFixture.installed=true;window.__readerFixture.transferEnabled=true;'});
+    await page.goto(origin,{waitUntil:'domcontentloaded'});
+    const reader=page.locator('[data-page="read"]');
+    const enter=reader.getByRole('button',{name:'MyAnimeList',exact:true});
+    await enter.click();
+    const panel=reader.locator('[data-ui="mal-collection"]');
+    const xml='<myanimelist><myinfo><user_name>private-fixture-member</user_name></myinfo>'+
+      Array.from({length:1000},(_,i)=>`<manga><manga_mangadb_id>${10001+i}</manga_mangadb_id><manga_title>Batch fixture ${10001+i}</manga_title><my_status>Reading</my_status><my_read_chapters>12</my_read_chapters></manga>`).join('')+'</myanimelist>';
+    await panel.getByLabel('Choose MyAnimeList export',{exact:true}).setInputFiles({name:'mangalist.xml.gz',mimeType:'application/gzip',buffer:gzipSync(Buffer.from(xml))});
+    await panel.getByRole('button',{name:'Import reviewed list',exact:true}).click();
+    const grid=reader.locator('[data-ui="unified-manga-library"]');
+    const card=id=>grid.locator(`[data-imported-mal-id="${id}"]`);
+    const image=id=>card(id).locator('img[data-cover-origin="metadata"]');
+    await card(10001).waitFor();
+    await card(10001).scrollIntoViewIfNeeded();
+    for (const id of [10002,10003,10004,10005,10006]){
+      await image(id).waitFor();await image(id).evaluate(el=>el.decode());
+      assert.equal(await image(id).getAttribute('src'),coverFor(id));
+    }
+    assert.ok(batches.some(ids=>ids.length>=5),'visible titles arrive in one bounded batch');
+    for(let i=0;i<60&&!releaseFallback;i++)await page.waitForTimeout(50);
+    assert.ok(releaseFallback,'only the unmatched record enters the original provider lookup');
+    assert.deepEqual(jikanIds,[10001]);
+    assert.equal(await image(10001).count(),0,'matched covers decode while a slow fallback is blocked');
+    releaseFallback();await image(10001).waitFor();await image(10001).evaluate(el=>el.decode());
+    assert.equal(await image(10001).getAttribute('src'),fallback);
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-mal-manga-v1')).entries.length),1000);
+    await page.waitForFunction(()=>new Promise(resolve=>{
+      const req=indexedDB.open('tsugi-reader-cover-references-v1',1);
+      req.onerror=()=>resolve(false);
+      req.onsuccess=()=>{const db=req.result;const get=db.transaction('covers').objectStore('covers').get('mal:10002');get.onsuccess=()=>{db.close();resolve(Boolean(get.result?.url));};};
+    }));
+    releaseReload=true;
+    await page.reload({waitUntil:'domcontentloaded'});await enter.click();
+    await image(10002).waitFor();await image(10002).evaluate(el=>el.decode());
+    assert.equal(await image(10002).getAttribute('src'),coverFor(10002));
+    if(graphqlWhenReloaded)assert.ok(batches.at(-1)?.every(id=>id!==10002),'saved covers do not need another lookup');
+    console.log('PASS: 1,000-title MAL import, bounded visible cover batches, verified covers before a stalled fallback, and stable cover after reload.');
+  }finally{releaseFallback?.();await page.close();}
+}
+
 export async function verifyMalMangaBrowser({browser,origin,installDesktopFixture,screenshotDir}){
   const page=await browser.newPage({viewport:{width:1440,height:900},locale:'en-GB',reducedMotion:'reduce'});
   try{
