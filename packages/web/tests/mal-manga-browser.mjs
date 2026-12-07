@@ -9,7 +9,9 @@ export async function verifyMalMangaCoverBatchBrowser({browser,origin,installDes
   const batches=[],jikanIds=[];
   let releaseFallback,releaseReload=false,graphqlWhenReloaded=0;
   const coverFor=id=>'https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/fixture-'+id+'.jpg';
-  const fallback='https://cdn.myanimelist.net/images/manga/1/10001.jpg';
+  const fallbackFor=id=>'https://cdn.myanimelist.net/images/manga/1/'+id+'.jpg';
+  const fallback=fallbackFor(10001);
+  const brokenId=10007;
   try{
     await page.route('**/*',async route=>{
       const request=route.request(),url=new URL(request.url());
@@ -29,11 +31,12 @@ export async function verifyMalMangaCoverBatchBrowser({browser,origin,installDes
       }
       if(url.hostname==='api.jikan.moe'&&url.pathname.startsWith('/v4/manga/')){
         const id=Number(url.pathname.split('/').at(-1));jikanIds.push(id);
-        if(id!==10001)return route.abort();
-        if(!releaseReload)await new Promise(resolve=>{releaseFallback=resolve;});
-        return route.fulfill({headers:cors,json:{data:{mal_id:id,type:'Manga',title:'Batch fixture '+id,explicit_genres:[],images:{jpg:{large_image_url:fallback}}}}});
+        if(id!==10001&&id!==brokenId)return route.abort();
+        if(id===10001&&!releaseReload)await new Promise(resolve=>{releaseFallback=resolve;});
+        return route.fulfill({headers:cors,json:{data:{mal_id:id,type:'Manga',title:'Batch fixture '+id,explicit_genres:[],images:{jpg:{large_image_url:fallbackFor(id)}}}}});
       }
-      if(url.href===fallback||url.hostname==='s4.anilist.co')return route.fulfill({headers:cors,contentType:'image/png',body:png});
+      if(url.href===coverFor(brokenId))return route.fulfill({headers:cors,status:404,body:''});
+      if(url.href===fallback||url.href===fallbackFor(brokenId)||url.hostname==='s4.anilist.co')return route.fulfill({headers:cors,contentType:'image/png',body:png});
       return url.href.startsWith(origin+'/')?route.continue():route.abort();
     });
     await page.addInitScript({content:'('+installDesktopFixture.toString()+')();'+
@@ -63,18 +66,28 @@ export async function verifyMalMangaCoverBatchBrowser({browser,origin,installDes
     assert.equal(await image(10001).count(),0,'matched covers decode while a slow fallback is blocked');
     releaseFallback();await image(10001).waitFor();await image(10001).evaluate(el=>el.decode());
     assert.equal(await image(10001).getAttribute('src'),fallback);
+    await card(brokenId).scrollIntoViewIfNeeded();
+    const recovered=card(brokenId).locator('img[data-cover-origin="metadata"][src='+JSON.stringify(fallbackFor(brokenId))+']');
+    await recovered.waitFor();await recovered.evaluate(el=>el.decode());
+    assert.deepEqual(jikanIds,[10001,brokenId],'a 404 only retries that title via its exact MAL ID');
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-mal-manga-v1')).entries.length),1000);
-    await page.waitForFunction(()=>new Promise(resolve=>{
-      const req=indexedDB.open('tsugi-reader-cover-references-v1',1);
-      req.onerror=()=>resolve(false);
-      req.onsuccess=()=>{const db=req.result;const get=db.transaction('covers').objectStore('covers').get('mal:10002');get.onsuccess=()=>{db.close();resolve(Boolean(get.result?.url));};};
-    }));
+    for(const [id,url] of [[10002,coverFor(10002)],[brokenId,fallbackFor(brokenId)]]){
+      await page.waitForFunction(({id,url})=>new Promise(resolve=>{
+        const req=indexedDB.open('tsugi-reader-cover-references-v1',1);
+        req.onerror=()=>resolve(false);
+        req.onsuccess=()=>{const db=req.result;const get=db.transaction('covers').objectStore('covers').get('mal:'+id);get.onsuccess=()=>{db.close();resolve(get.result?.url===url);};};
+      }),{id,url});
+    }
     releaseReload=true;
     await page.reload({waitUntil:'domcontentloaded'});await enter.click();
+    await card(10002).scrollIntoViewIfNeeded();
     await image(10002).waitFor();await image(10002).evaluate(el=>el.decode());
     assert.equal(await image(10002).getAttribute('src'),coverFor(10002));
+    await card(brokenId).scrollIntoViewIfNeeded();
+    await recovered.waitFor();await recovered.evaluate(el=>el.decode());
+    assert.deepEqual(jikanIds,[10001,brokenId],'the decoded replacement survives reload without another lookup');
     if(graphqlWhenReloaded)assert.ok(batches.at(-1)?.every(id=>id!==10002),'saved covers do not need another lookup');
-    console.log('PASS: 1,000-title MAL import, bounded visible cover batches, verified covers before a stalled fallback, and stable cover after reload.');
+    console.log('PASS: 1,000-title MAL import, bounded visible cover batches, healthy covers before a stalled fallback, isolated recovery from an AniList image 404, and stable covers after reload.');
   }finally{releaseFallback?.();await page.close();}
 }
 

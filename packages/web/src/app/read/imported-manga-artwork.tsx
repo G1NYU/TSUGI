@@ -8,56 +8,65 @@ import { cachedCatalogueImage,cacheCatalogueImage } from './catalogue-image-cach
 import { savedCatalogueCover, rememberCatalogueCover, forgetCatalogueCover } from './catalogue-cover-store';
 import { queueMalCover } from './mal-cover-batch';
 
-const cache = storedMap<ImportedMangaMetadata>('tsugi-imported-manga-artwork-v1', 250);
+type CachedArtwork = ImportedMangaMetadata & { batchedCover?: boolean };
+const cache = storedMap<CachedArtwork>('tsugi-imported-manga-artwork-v1', 250);
 const misses = new Map<string, number>();
 const REFRESH='tsugi-catalogue-cover-refresh';
 let tail: Promise<unknown> = Promise.resolve();
-function cached(id: string): ImportedMangaMetadata | undefined {
+function cached(id: string): CachedArtwork | undefined {
   const value = cache.get(id) ?? (id.startsWith('mal:') ? cache.get(id.slice(4)) : undefined);
   if (!value || typeof value !== 'object') return;
   const cover = trustedLibraryCover(value.cover);
   const description = typeof value.description === 'string' ? value.description.slice(0, 1600) : undefined;
   const author = typeof value.author === 'string' ? value.author.slice(0, 200) : undefined;
   const aliases=Array.isArray(value.aliases)?value.aliases.filter(name=>typeof name==='string'&&name.length>0&&name.length<=200&&!/[\u0000-\u001f\u007f-\u009f]/u.test(name)).slice(0,8):undefined;
-  if (cover || description || author || aliases?.length) return { cover, description, author, aliases };
+  if (cover || description || author || aliases?.length) return { cover, description, author, aliases, batchedCover: !!cover && value.batchedCover === true };
 }
 /** A bounded visible page queues only its intersecting cards. Imported
  * progress, source identifiers and account data never enter metadata calls. */
-async function resolve(entry: ImportedLibraryTitle, signal: AbortSignal) {
+async function resolve(entry: ImportedLibraryTitle, signal: AbortSignal, rejectedBatchCover?: string) {
   const known = cached(entry.key);
-  if (known || signal.aborted || (misses.get(entry.key) ?? 0) > Date.now()) return known;
-  if(entry.mal&&!entry.anilist){
+  const rejected = (value: CachedArtwork | undefined) =>
+    !!rejectedBatchCover && value?.batchedCover && value.cover === rejectedBatchCover;
+  if ((known && !rejected(known)) || signal.aborted || (misses.get(entry.key) ?? 0) > Date.now()) return known;
+  if(entry.mal&&!entry.anilist&&!rejectedBatchCover){
     const fast=await queueMalCover(entry.mal.malId,signal);
     if(signal.aborted)return;
     const saved=cached(entry.key);
     if(saved)return saved;
-    if(fast){cache.set(entry.key,fast);return fast;}
+    if(fast){const value={...fast,batchedCover:true};cache.set(entry.key,value);return value;}
   }
   const work = tail.then(async () => {
     if (signal.aborted) return;
     const saved = cached(entry.key);
-    if (saved || (misses.get(entry.key) ?? 0) > Date.now()) return saved;
+    if ((saved && !rejected(saved)) || (misses.get(entry.key) ?? 0) > Date.now()) return saved;
     const value = entry.anilist?await lookupImportedAniListMetadata(entry.anilist.anilistId,entry.title,signal,entry.anilist.malId):entry.mal?await lookupImportedMangaMetadata(entry.mal.malId,entry.title,signal):entry.deferred?await lookupDeferredMangaMetadata(entry.title,signal):undefined;
     if (signal.aborted) return;
-    if (value) cache.set(entry.key, value);
+    if (rejectedBatchCover && value?.cover && value.cover !== rejectedBatchCover) {
+      // Preserve catalogue metadata; replace only the URL that failed to decode.
+      const replacement = { ...value, ...saved, cover: value.cover, batchedCover: false };
+      cache.set(entry.key, replacement);
+      return replacement;
+    }
+    if (value && !rejectedBatchCover) cache.set(entry.key, value);
     else {
       misses.set(entry.key, Date.now() + 5 * 60_000);
       while (misses.size > 250) misses.delete(misses.keys().next().value!);
     }
-    return value;
+    return rejectedBatchCover ? saved : value;
   });
   tail = work.catch(() => undefined);
   return work;
 }
-export function useImportedMangaMetadata(entry: ImportedLibraryTitle|undefined, active: boolean, target?: React.RefObject<HTMLDivElement | null>) {
+export function useImportedMangaMetadata(entry: ImportedLibraryTitle|undefined, active: boolean, target?: React.RefObject<HTMLDivElement | null>, rejectedBatchCover?: string) {
   const [metadata, setMetadata] = React.useState(() => entry?cached(entry.key):undefined);
   const revision=useArtworkRevision(entry?.key??'');
   React.useEffect(() => {
     const known = entry?cached(entry.key):undefined;
     setMetadata(known);
-    if (!entry || !active || known) return;
+    if (!entry || !active || (known && (!known.batchedCover || known.cover !== rejectedBatchCover))) return;
     const controller = new AbortController();
-    const load = () => { void resolve(entry, controller.signal).then(result => {
+    const load = () => { void resolve(entry, controller.signal, rejectedBatchCover).then(result => {
       if (!controller.signal.aborted && result) setMetadata(result);
     }).catch(() => undefined); };
     const node = target?.current;
@@ -69,7 +78,7 @@ export function useImportedMangaMetadata(entry: ImportedLibraryTitle|undefined, 
     }, { rootMargin: '160px' });
     observer.observe(node);
     return () => { controller.abort(); observer.disconnect(); };
-  }, [entry?.key, entry?.title, entry?.anilist?.anilistId, active, target,revision]);
+  }, [entry?.key, entry?.title, entry?.anilist?.anilistId, active, target,revision,rejectedBatchCover]);
   return metadata;
 }
 function catalogueKeys(entry:ImportedLibraryTitle){
@@ -106,7 +115,9 @@ export function useCatalogueJacket(entry:ImportedLibraryTitle|undefined,active:b
   const remembered=saved.key===key?saved.url:undefined;
   const excluded=broken.key===key?broken.urls:[];
   const usable=(value:unknown)=>{const candidate=trustedLibraryCover(value);return !!candidate&&!excluded.includes(candidate);};
-  const found=useImportedMangaMetadata(entry,active&&savedReady&&!usable(remembered)&&!usable(metadata?.cover)&&(!usable(entry?.anilist?.cover)||revision>0),target);
+  const batch = entry?.mal && !entry.anilist && excluded.length ? cached(key) : undefined;
+  const rejectedBatchCover = batch?.batchedCover && batch.cover && excluded.includes(batch.cover) ? batch.cover : undefined;
+  const found=useImportedMangaMetadata(entry,active&&savedReady&&!usable(remembered)&&!usable(metadata?.cover)&&(!usable(entry?.anilist?.cover)||revision>0),target,rejectedBatchCover);
   React.useEffect(()=>{
     if(!entry||!active)return;
     let cancelled=false;
