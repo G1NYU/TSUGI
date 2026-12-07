@@ -9,6 +9,7 @@ import { appBridge } from '@/lib/hosts/shell/bridge';
 import { appEngine } from '@/lib/hosts/shell/player';
 import { consumeAddonMedia, beginAddonStreams, pollAddonStreams, cancelAddonStreams, retryAddonStreams, loadAllAddonSubtitles, prepareAddonMedia, saveWatchProgress, type AddonOptions, type AddonStreamGroup, type AddonVideo, type WatchPlayback, type WatchProgress } from '@/lib/hosts/shell/stremio';
 import { useMediaPresence } from '@/lib/rich-presence';
+import { watchPresenceArtwork } from '@/lib/presence-artwork';
 import { usePlayerPage, PageSubtitle, PlayerStats } from '@/app/player/page';
 import { chapterSegments } from '@/lib/playback/chapters';
 import { useSegmentSkip } from '@/features/player/segments';
@@ -152,6 +153,7 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
   const versionArtwork=[versionVideo?.thumbnail,watchImdbBackdrop(playback.itemId)].filter((value):value is string=>!!value);
   usePlayerPage();
   useMediaPresence(state.started&&state.loaded&&!state.error&&!leaving&&!ended?{media:'video',title:playback.title,subtitle:playback.episodeTitle,
+    artwork:watchPresenceArtwork({...playback,fallback:watchImdbBackdrop(playback.itemId)}),
     imdb:/^tt[0-9]{1,10}$/.test(playback.itemId)?playback.itemId:null,position,duration:state.durationMs||null,paused:state.paused,browsing:false}:null);
 
   async function leave(){
@@ -287,6 +289,7 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
         profileId:playback.profileId,mediaType:playback.mediaType,itemId:playback.itemId,
         videoId:video?.id??playback.videoId,title:playback.title,
         episodeTitle:video?.name??playback.episodeTitle,startMs,anime:playback.anime,
+        titleArtwork:playback.titleArtwork,episodeArtwork:same?playback.episodeArtwork:undefined,
         videos:playback.videos,routes:same?playback.routes:video?.routes,refractTitleIds:playback.refractTitleIds,streamSources:playback.streamSources,subtitleSources:playback.subtitleSources,
         selection:{reviewId:result.reviewId,optionIndex:index}
       });

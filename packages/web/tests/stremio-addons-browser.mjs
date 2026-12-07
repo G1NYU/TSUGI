@@ -2804,7 +2804,11 @@ export async function verifyWatchDirectNextBrowser({browser,origin,installDeskto
     }
     const next=async()=>{await player.hover();await player.getByRole('button',{name:'Next episode',exact:true}).click();};
     const currentCount=()=>page.evaluate(()=>window.__stremioFixture.mediaCalls.filter(m=>m.type==='stremio-consume-grant').length);
+    const presenceArtwork=()=>page.evaluate(()=>window.__stremioFixture.presenceMessages.filter(m=>m.type==='presence').at(-1)?.presence?.artwork);
     await startEpisodeOne(true);
+    await page.waitForFunction(()=>window.__stremioFixture.presenceMessages.filter(m=>m.type==='presence').at(-1)?.presence?.artwork);
+    const firstEpisodeArt=await presenceArtwork();
+    assert.match(firstEpisodeArt,/^https:\/\/image\.tmdb\.org\/t\/p\/(?:w300\/episode|w500\/episode-one)\.jpg$/);
     // The Episode Selector is a modal sibling of Versions. Previewing,
     // filtering and keyboard navigation must not touch the native playback.
     const episodeCalls=await page.evaluate(()=>{
@@ -2872,6 +2876,7 @@ export async function verifyWatchDirectNextBrowser({browser,origin,installDeskto
     await selector.waitFor({state:'detached'});
     await versions.locator('[data-ui="watch-stream-context"]').filter({hasText:/Season 1 · Episode 3/}).waitFor();
     await page.waitForFunction(()=>window.__stremioFixture.calls.some(c=>c.action?.kind==='begin-stream-options'&&c.action.videoId==='tt90002:1:3'));
+    assert.equal(await presenceArtwork(),firstEpisodeArt,'previewing episode three never replaces the playing artwork');
     await page.keyboard.press('Escape');
     await versions.waitFor({state:'detached'});
     console.log('PASS: right-side Episode Selector, exact current/selection, thumbnails, season/search/watched filters, keyboard and explicit stream opening.');
@@ -2915,6 +2920,7 @@ export async function verifyWatchDirectNextBrowser({browser,origin,installDeskto
         await page.waitForFunction(count=>window.__stremioFixture.mediaCalls.filter(m=>m.type==='stremio-consume-grant').length===count+1,count);
         await ready();
         await player.getByText('Episode two',{exact:true}).waitFor();
+        await page.waitForFunction(()=>window.__stremioFixture.presenceMessages.filter(m=>m.type==='presence').at(-1)?.presence?.artwork==='https://image.tmdb.org/t/p/w300/episode-two.jpg');
         const state=await page.evaluate(()=>{
           const f=window.__stremioFixture;
           return {opened:f.versionDrawerOpened,loaded:f.preparedWhilePending,prepare:f.mediaCalls.filter(row=>row.type==='prepare-media').at(-1),
@@ -3815,7 +3821,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await player.locator('[data-ui="player-time"]').filter({hasText:'0:45 / 2:00'}).waitFor();
     await firstLaunch.waitForFunction(()=>window.__stremioFixture.presenceMessages.filter(m=>m.type==='presence').at(-1)?.presence?.position===45000);
     const presence=await firstLaunch.evaluate(()=>window.__stremioFixture.presenceMessages.filter(m=>m.type==='presence').at(-1).presence);
-    assert.deepEqual(presence,{media:'video',title:'First original film',subtitle:null,imdb:'tt123',position:45000,duration:120000,paused:false,browsing:false});
+    assert.deepEqual(presence,{media:'video',title:'First original film',subtitle:null,imdb:'tt123',artwork:'https://images.metahub.space/background/medium/tt123/img',position:45000,duration:120000,paused:false,browsing:false});
     await player.hover();
     await player.getByRole('button',{name:'Back',exact:true}).click();
     await player.waitFor({state:'detached'});

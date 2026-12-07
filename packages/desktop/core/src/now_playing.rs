@@ -153,6 +153,9 @@ fn publish(state: &mut State) {
             title: s.item.title.clone(),
             subtitle: s.item.subtitle.clone(),
             imdb: s.item.imdb.clone(),
+            // The desktop media-control thumbnail can be a private server URL.
+            // Discord derives its public poster only from the verified IMDb ID.
+            artwork: None,
             position: s.position.as_millis() as i64,
             duration: s.duration.map(|d| d.as_millis() as i64),
             paused: !s.playing,

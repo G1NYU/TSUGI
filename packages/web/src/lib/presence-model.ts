@@ -1,4 +1,6 @@
-/** Public metadata only. Source IDs, artwork URLs, files and accounts stay elsewhere. */
+import { publicPresenceArtwork } from './presence-artwork';
+
+/** Public metadata only. Source IDs, private artwork URLs, files and accounts stay elsewhere. */
 export const PRESENCE_MEDIA = ['video', 'music', 'manga', 'books'] as const;
 export type PresenceMedia = (typeof PRESENCE_MEDIA)[number];
 export type PresencePreferences = {
@@ -12,6 +14,7 @@ export type MediaPresence = {
   title: string;
   subtitle: string | null;
   imdb: string | null;
+  artwork?: string;
   position: number;
   duration: number | null;
   paused: boolean;
@@ -58,9 +61,12 @@ export function publicPresence(input: MediaPresence): MediaPresence {
   const duration = typeof input.duration === 'number' && Number.isFinite(input.duration)
     && input.duration > 0 && input.duration <= 604800000 ? Math.floor(input.duration) : null;
   const position = Number.isFinite(input.position) ? Math.floor(Math.max(0, input.position)) : 0;
+  const artwork = !input.browsing && (input.media === 'video' || input.media === 'music')
+    ? publicPresenceArtwork(input.media, input.artwork) : undefined;
   return { media: input.media, title: publicPresenceText(input.title) || 'TSUGI',
     subtitle: input.subtitle ? publicPresenceText(input.subtitle) : null,
     imdb: input.media === 'video' && /^tt[0-9]{1,10}$/.test(input.imdb ?? '') ? input.imdb : null,
+    ...(artwork ? { artwork } : {}),
     position: Math.min(position, duration ?? Number.MAX_SAFE_INTEGER), duration,
     paused: input.paused === true, browsing: input.browsing === true };
 }

@@ -766,7 +766,15 @@ try {
   assert.equal(await defaultLayout.inputValue(),'offcut','fresh settings show the approved default layout');
   assert.equal(await defaultVisualizer.inputValue(),'frequency','fresh settings show the approved transport spectrum');
   assert.deepEqual(await defaultLayout.locator('option').evaluateAll(options=>options.map(option=>option.value)),['default','junction','nocturne','offcut']);
-  assert.deepEqual(await defaultVisualizer.locator('option').evaluateAll(options=>options.map(option=>option.value)),['immersive','minimal','wave','columns','rings','terrain','frequency','ribbon','spectrum-blocks','flow','pulse-field','halo','off']);
+  assert.deepEqual(await defaultVisualizer.locator('option').evaluateAll(options=>options.map(option=>option.value)),[
+    'spectrum-smooth','spectrum-steps','spectrum-angular','wave-steps','wave-smooth','wave-staircase','wave-pixels','spectrum-pixels',
+    'radial-bars','radial-steps','radial-pixels','radial-fluid','ribbon','spectrum-blocks','flow','pulse-field',
+    'wave','columns','rings','terrain','frequency','halo','immersive','minimal','off',
+  ]);
+  assert.deepEqual(await defaultVisualizer.locator('optgroup').evaluateAll(groups=>groups.map(group=>group.label)),
+    ['Waveforms and spectra','Radial','Classic','Ambient']);
+  await defaultVisualizer.selectOption('radial-fluid');
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-matrix-mode-v1'))),'radial-fluid','new shapes are selectable and persist');
   await defaultVisualizer.selectOption('off');
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-matrix-mode-v1'))),'off','explicit Off remains available and persists');
   await defaultVisualizer.selectOption('frequency');

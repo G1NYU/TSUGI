@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { QueueTrackMenu, QueueTrackContext, catalogueNavigationActions, eclipseCatalogueOpener, type CatalogueOpener } from './queue-track-menu';
 import { initialMusicNavigation, pushMusicRoute, stepMusicRoute, type MusicTab, type MusicVisit, type MusicLibraryVisit, type MusicSearchVisit, type MusicCollectionSnapshot, type MusicNavigation } from '@/lib/music/navigation';
 import { useMediaPresence } from '@/lib/rich-presence';
+import { musicPresenceArtwork } from '@/lib/presence-artwork';
 import './offcut-type.css';
 import './oto.css';
 import { t } from '@lingui/core/macro';
@@ -333,8 +334,10 @@ export function MusicPage({
   const [mediaDuration, setMediaDuration] = React.useState(0);
   const [quality, setQuality] = React.useState('');
   const [audioBadges, setAudioBadges] = React.useState<AudioBadge[]>([]);
+  const playingSource = connections.find(source => source.id === playingSourceId);
   useMediaPresence(playing && playbackAllowed && !resolving && !playError && (!paused || visible) ? {
     media: 'music', title: playing.title, subtitle: playing.artist || null, imdb: null,
+    artwork: musicPresenceArtwork(playingSource?.kind, playing.artworkURL, selectedTrack?.artworkURL),
     position: position * 1000, duration: duration > 0 ? duration * 1000 : null, paused, browsing: false,
   } : null);
   const [volume, setVolume] = React.useState(0.85);
@@ -379,7 +382,6 @@ export function MusicPage({
   const [radioEnd,setRadioEnd]=React.useState<{request:number;sourceId:string;seedId:string}|null>(null);
   const playbackRequest = React.useRef(0);
   const [confirmedPlayback,setConfirmedPlayback] = React.useState<number|null>(null);
-  const playingSource = connections.find(source => source.id === playingSourceId);
   const suggestionSource = playing ? playingSource : activeSource;
   const suggestionSeed = playing ?? recent.find(entry=>entry.sourceId===suggestionSource?.id)?.track ?? null;
   const eclipsePlaying = !!playingSource && (playingSource.kind===undefined || playingSource.kind==='eclipse');

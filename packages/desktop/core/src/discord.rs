@@ -1,5 +1,5 @@
 //! Optional Discord Rich Presence over the local desktop client's IPC socket.
-//! No account token, provider URL, local filename or remote artwork is accepted.
+//! Only public catalogue artwork from explicitly approved CDN paths may be sent.
 
 use std::io::{ErrorKind, Read, Write};
 use std::path::PathBuf;
@@ -13,7 +13,9 @@ use serde_json::{Value, json};
 
 use crate::bridge::Outbound;
 
-const REPO_URL: &str = "https://github.com/G1NYU/TSUGI";
+const DOWNLOAD_URL: &str = "https://github.com/G1NYU/TSUGI/releases/latest";
+// The public invite is the link on the official TSUGI website, not a webhook.
+const COMMUNITY_URL: &str = "https://discord.gg/sWntVrG";
 const RETRY: Duration = Duration::from_secs(30);
 /// Discord allows five activity updates in twenty seconds. Privacy clears bypass this gap.
 const GAP: Duration = Duration::from_secs(4);
@@ -90,6 +92,7 @@ pub struct Presence {
     pub title: String,
     pub subtitle: Option<String>,
     pub imdb: Option<String>,
+    pub artwork: Option<String>,
     pub position: i64,
     pub duration: Option<i64>,
     #[serde(default)]
@@ -266,6 +269,63 @@ fn clock(ms: i64) -> String {
     if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") }
 }
 
+fn valid_imdb(id: &str) -> bool {
+    (3..=12).contains(&id.len()) && id.starts_with("tt") && id[2..].bytes().all(|b| b.is_ascii_digit())
+}
+
+fn art_token(s: &str, max: usize) -> bool {
+    !s.is_empty() && s.len() <= max &&
+        s.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+}
+
+fn image_file(s: &str, max: usize) -> bool {
+    s.rsplit_once('.').is_some_and(|(stem, ext)|
+        matches!(ext, "jpg" | "jpeg" | "png" | "webp") && art_token(stem, max))
+}
+
+fn decimal_id(s: &str) -> bool {
+    (1..=12).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// Accept only exact public catalogue CDN shapes. Do not fetch images here;
+/// Discord resolves the approved URL. No custom domains, private paths,
+/// redirects constructed by TSUGI, query strings, or encoded separators.
+fn presence_artwork(media: Media, value: &str) -> Option<&str> {
+    if value.len() > 512 || !value.is_ascii() { return None; }
+    let (host, raw_path) = value.strip_prefix("https://")?.split_once('/')?;
+    if raw_path.bytes().any(|c| !c.is_ascii_alphanumeric() && !matches!(c, b'_' | b'-' | b'.' | b'/' | b'=')) {
+        return None;
+    }
+    let parts: Vec<_> = raw_path.split('/').collect();
+    if parts.iter().any(|p| matches!(*p, "" | "." | "..")) { return None; }
+    let allowed = match (media, host, parts.as_slice()) {
+        (Media::Video, "image.tmdb.org", ["t", "p", size, file]) =>
+            matches!(*size, "w45" | "w92" | "w154" | "w185" | "w300" | "w342" | "w500" |
+                "w780" | "w1280" | "w600_and_h900_bestv2" | "original") && image_file(file, 80),
+        (Media::Video, "images.metahub.space", [kind, size, id, "img"]) =>
+            matches!(*kind, "poster" | "background") && matches!(*size, "small" | "medium" | "large")
+                && id.strip_prefix("tt").is_some_and(decimal_id),
+        (Media::Video, "cdn.myanimelist.net", ["images", "anime", id, file]) =>
+            decimal_id(id) && image_file(file, 80),
+        (Media::Video, "media.kitsu.io", ["anime", "poster_images", id, file]) =>
+            decimal_id(id) && image_file(file, 80),
+        (Media::Music, "i.ytimg.com", [kind, id, file]) =>
+            matches!(*kind, "vi" | "vi_webp") && id.len() == 11 && art_token(id, 11)
+                && file.split_once('.').is_some_and(|(name, ext)|
+                    matches!(name, "default" | "mqdefault" | "hqdefault" | "sddefault" | "maxresdefault")
+                        && matches!(ext, "jpg" | "webp")),
+        (Media::Music, "lh3.googleusercontent.com" | "lh4.googleusercontent.com" |
+            "lh5.googleusercontent.com" | "lh6.googleusercontent.com" |
+            "yt3.ggpht.com" | "yt3.googleusercontent.com", [file]) =>
+            file.split_once('=').map_or_else(|| art_token(file, 512),
+                |(id, size)| art_token(id, 512) && art_token(size, 512)),
+        (Media::Music, "i1.sndcdn.com" | "i2.sndcdn.com" | "i3.sndcdn.com" | "i4.sndcdn.com", [file]) =>
+            file.strip_prefix("artworks-").is_some_and(|file| image_file(file, 512)),
+        _ => false,
+    };
+    allowed.then_some(value)
+}
+
 fn activity(p: &Presence) -> Value {
     let media = matches!(p.media, Media::Video | Media::Music);
     let duration = p.duration.filter(|d| *d > 0 && *d <= 7 * 24 * 3600 * 1000);
@@ -285,19 +345,23 @@ fn activity(p: &Presence) -> Value {
     let mut result = json!({
         "type": match p.media { Media::Video => 3, Media::Music => 2, _ => 0 },
         "details": clip(&p.title),
-        "buttons": [{ "label": "TSUGI", "url": REPO_URL }],
+        "buttons": [
+            { "label": "Get TSUGI", "url": DOWNLOAD_URL },
+            { "label": "Join the TSUGI Discord", "url": COMMUNITY_URL },
+        ],
     });
     if let Some(state) = state { result["state"] = json!(clip(&state)); }
     if !p.browsing { result["status_display_type"] = json!(2); }
-    if p.media == Media::Video {
-        if let Some(id) = p.imdb.as_deref().filter(|id|
-            (3..=12).contains(&id.len()) && id.starts_with("tt") && id[2..].bytes().all(|b| b.is_ascii_digit())) {
-            let page = format!("https://www.imdb.com/title/{id}/");
-            result["details_url"] = json!(page);
-            result["buttons"] = json!([
-                { "label": "View on IMDb", "url": page },
-                { "label": "TSUGI", "url": REPO_URL },
-            ]);
+    let imdb = (p.media == Media::Video).then(|| p.imdb.as_deref().filter(|id| valid_imdb(id))).flatten();
+    if let Some(id) = imdb {
+        // The title link remains available; Discord has room for only two buttons.
+        result["details_url"] = json!(format!("https://www.imdb.com/title/{id}/"));
+    }
+    if media && !p.browsing {
+        let artwork = p.artwork.as_deref().and_then(|art| presence_artwork(p.media, art)).map(str::to_owned)
+            .or_else(|| imdb.map(|id| format!("https://images.metahub.space/poster/medium/{id}/img")));
+        if let Some(artwork) = artwork {
+            result["assets"] = json!({ "large_image": artwork, "large_text": clip(&p.title) });
         }
     }
     if media && !p.paused && !p.browsing {
@@ -478,7 +542,7 @@ mod tests {
     use super::*;
     fn presence(media: Media) -> Presence {
         Presence { media, title: "A title".into(), subtitle: Some("Artist or chapter".into()),
-            imdb: Some("tt1234567".into()), position: 2000, duration: Some(90000), paused: false, browsing: false }
+            imdb: Some("tt1234567".into()), artwork: None, position: 2000, duration: Some(90000), paused: false, browsing: false }
     }
     fn config() -> Config {
         Config { enabled: true, private_mode: false, application_id: "123456789012345678".into(),
@@ -509,9 +573,12 @@ mod tests {
             assert_eq!(a["type"],kind);
             assert_eq!(a.get("timestamps").is_some(), matches!(media, Media::Video | Media::Music));
             assert_eq!(a.get("details_url").is_some(), media == Media::Video);
-            assert!(a.get("assets").is_none());
+            assert_eq!(a.get("assets").is_some(), media == Media::Video);
             assert!(!a.to_string().contains("AIOStreams"));
-            assert!(a.to_string().contains("G1NYU/TSUGI"));
+            assert_eq!(a["buttons"], json!([
+                { "label": "Get TSUGI", "url": DOWNLOAD_URL },
+                { "label": "Join the TSUGI Discord", "url": COMMUNITY_URL },
+            ]));
         }
         let mut p = presence(Media::Music); p.paused = true;
         assert!(activity(&p).get("timestamps").is_none());
@@ -526,6 +593,49 @@ mod tests {
             paused.subtitle = Some("https://private.test/?token=secret".into());
             assert_eq!(activity(&paused)["state"], "Paused at 0:02 of 1:30 · Private title");
         }
+    }
+    #[test]
+    fn exact_public_artwork_replaces_default_only_for_active_media() {
+        let mut p = presence(Media::Video);
+        assert_eq!(activity(&p)["assets"]["large_image"], "https://images.metahub.space/poster/medium/tt1234567/img");
+        let still = "https://image.tmdb.org/t/p/w500/episode-3.jpg";
+        p.artwork = Some(still.into());
+        assert_eq!(activity(&p)["assets"]["large_image"], still);
+        assert_eq!(activity(&p)["assets"]["large_text"], "A title");
+        p.browsing = true;
+        assert!(activity(&p).get("assets").is_none());
+
+        let mut p = presence(Media::Music);
+        for art in [
+            "https://i.ytimg.com/vi/X7Z7dnCe6jY/hqdefault.jpg",
+            "https://i.ytimg.com/vi_webp/X7Z7dnCe6jY/mqdefault.webp",
+            "https://lh3.googleusercontent.com/sampleToken=w544-h544-l90-rj",
+            "https://i1.sndcdn.com/artworks-fixture-t500x500.png",
+        ] {
+            p.artwork = Some(art.into());
+            assert_eq!(activity(&p)["assets"]["large_image"], art);
+        }
+        p.media = Media::Manga;
+        assert!(activity(&p).get("assets").is_none());
+    }
+    #[test]
+    fn artwork_refuses_private_paths_tokens_and_wrong_provider_scope() {
+        for art in [
+            "http://i.ytimg.com/vi/X7Z7dnCe6jY/hqdefault.jpg",
+            "https://i.ytimg.com:443/vi/X7Z7dnCe6jY/hqdefault.jpg",
+            "https://user@i.ytimg.com/vi/X7Z7dnCe6jY/hqdefault.jpg",
+            "https://i.ytimg.com.evil.test/vi/X7Z7dnCe6jY/hqdefault.jpg",
+            "https://i.ytimg.com/vi/X7Z7dnCe6jY/hqdefault.jpg?token=secret",
+            "https://i.ytimg.com/vi/X7Z7dnCe6jY/hqdefault.jpg#",
+            "https://i.ytimg.com/vi/%2e%2e/hqdefault.jpg",
+            "https://i.ytimg.com/vi/../X7Z7dnCe6jY/hqdefault.jpg",
+            "https://i.ytimg.com/vi//X7Z7dnCe6jY/hqdefault.jpg",
+            "https://i.ytimg.com/vi/X7Z7dnCe6jY/arbitrary.jpg",
+            "https://private.addon.test/cover.png",
+            "file:///Users/private/cover.jpg",
+        ] { assert!(presence_artwork(Media::Music, art).is_none(), "{art}"); }
+        assert!(presence_artwork(Media::Music, "https://image.tmdb.org/t/p/w92/episode.jpg").is_none());
+        assert!(presence_artwork(Media::Video, "https://i.ytimg.com/vi/X7Z7dnCe6jY/hqdefault.jpg").is_none());
     }
     #[test]
     fn provider_urls_paths_and_extra_fields_cannot_escape_as_presence() {

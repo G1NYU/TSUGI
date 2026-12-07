@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyPreferencesBackup, capturePreferencesBackup, parsePreferencesBackup, preferenceRestoreBaseline, MAX_PREFERENCES_BACKUP_BYTES } from '../src/lib/backup/preferences';
+import { SPECTRUM_SHAPES } from '../src/lib/music/spectrum-shapes';
 import { readSourceFeedPreferences, SOURCE_FEED_PREFERENCE_EVENT, SOURCE_FEED_PREFERENCE_KEY, type SourceFeedPreferences } from '../src/app/read/source-feed-preferences';
 
 const values=new Map<string,string>();
@@ -31,7 +32,7 @@ describe('Tsugi preferences backup',()=>{
     expect(initial.settings.matrix).toBe('frequency');
     expect(parsePreferencesBackup(JSON.stringify(initial))).toEqual(initial);
     for(const layout of ['default','junction','nocturne','offcut'] as const){
-      for(const matrix of ['off','minimal','immersive','wave','columns','rings','terrain','frequency','ribbon','spectrum-blocks','flow','pulse-field','halo'] as const){
+      for(const matrix of ['off','minimal','immersive','wave','columns','rings','terrain','frequency','ribbon','spectrum-blocks','flow','pulse-field','halo',...SPECTRUM_SHAPES] as const){
         const file=capturePreferencesBackup();
         file.settings.layout=layout;file.settings.matrix=matrix;
         const parsed=parsePreferencesBackup(JSON.stringify(file));

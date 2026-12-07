@@ -1,5 +1,6 @@
 import { discordShareActions } from '@/components/media/discord-share';
 import { watchShare } from '@/lib/discord-share-model';
+import { firstPublicPresenceArtwork } from '@/lib/presence-artwork';
 import { ProviderMark, ProviderRating, providerMarkId } from '@/components/provider-mark';
 import React from 'react';
 import { WatchPosterSettings } from './watch-poster-settings';
@@ -164,8 +165,8 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   const [titleLoading,setTitleLoading]=React.useState(false);
   const titleRequest=React.useRef<object|null>(null);
   const [tmdbSelectionId,setTmdbSelectionId]=React.useState<string>();
-  const [cinema,setCinema]=React.useState<TmdbTitle|null>(null);
-  const [seasonArt,setSeasonArt]=React.useState<TmdbEpisode[]>([]);
+  const [cinemaArt,setCinema]=React.useState<{key:string;title:TmdbTitle}|null>(null);
+  const [seasonArtwork,setSeasonArt]=React.useState<{key:string;episodes:TmdbEpisode[]}|null>(null);
   const [episodeHistory,setEpisodeHistory]=React.useState<{profileId:number;entries:WatchHistoryEntry[]}|null>(null);
   const [videoId,setVideoId]=React.useState('');
   const [seasonChoice,setSeasonChoice]=React.useState<string|null>(null);
@@ -262,7 +263,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       window.removeEventListener('keydown',keydown,true);
     };
   },[automatic,sourceOpen,closeStreams]);
-  function clearTitle(){setManualTrailer(false);titleRequest.current=null;setTitleLoading(false);setTmdbSelectionId(undefined);stopStreams();setCinema(null);setSeasonArt([]);setTitle(null);setDetails(null);setVideoId('');setSeasonChoice(null);setDetailTab(null);setEpisodeFilter('all');setSourceOpen(false);setOptions(null);setResumeEntry(null);setStreamGroups(null);setAutomatic(false);}
+  function clearTitle(){setManualTrailer(false);titleRequest.current=null;setTitleLoading(false);setTmdbSelectionId(undefined);stopStreams();setCinema(null);setSeasonArt(null);setTitle(null);setDetails(null);setVideoId('');setSeasonChoice(null);setDetailTab(null);setEpisodeFilter('all');setSourceOpen(false);setOptions(null);setResumeEntry(null);setStreamGroups(null);setAutomatic(false);}
   function rememberBrowse(){
     browseTrigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
     const ancestors:Element[]=[];
@@ -427,7 +428,12 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     if(profileId===undefined||!onPlay||!picked.rows[index]?.supported)return;
     stopStreams(false);
     const played=metadata?.videos.find(v=>v.id===video);
-    const still=played&&String(played.season)===selectedSeason?seasonArt.find(e=>e.episode===played.episode)?.thumbnail:undefined;
+    const sameDetail=title?.id===item.id&&title.mediaType===item.mediaType;
+    const titleCinema=sameDetail?cinema:null;
+    const still=sameDetail&&played&&String(played.season)===selectedSeason?seasonArt.find(e=>e.episode===played.episode)?.thumbnail:undefined;
+    const episodeArtwork=firstPublicPresenceArtwork('video',still);
+    const titleArtwork=firstPublicPresenceArtwork('video',titleCinema?.background,metadata?.background,item.background,
+      titleCinema?.poster,metadata?.poster,item.poster,...(item.posterAlternatives??[]));
     rememberWatchArtwork(profileId,{mediaType:item.mediaType,itemId:item.id,videoId:video},still,played?.thumbnail,cinema?.background,metadata?.background,item.background,metadata?.poster,item.poster,...(item.posterAlternatives??[]));
     if(!mounted.current)return;
     suppressSourceFocus.current=true;setSourceOpen(false);setOptions(null);setStreamGroups(null);
@@ -436,6 +442,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     // destroy an already-issued capability before it can be consumed.
     onPlay({profileId,selection:{reviewId:picked.reviewId,optionIndex:index},mediaType:item.mediaType,itemId:item.id,videoId:video,title:metadata?.name??item.name,
       episodeTitle:isWatchMovie(item.mediaType)?null:metadata?.videos.find(v=>v.id===video)?.name??episodeTitle,
+      titleArtwork,episodeArtwork:episodeArtwork?{videoId:video,url:episodeArtwork}:undefined,
       startMs,anime:pane==='anime'||item.mediaType.startsWith('anime')||item.id.startsWith('kitsu:'),videos:metadata?.videos??[],routes:watchVideoRoutes(item,video,metadata),refractTitleIds:refractTitleIds(item,metadata,cinema),streamSources:sources.filter(s=>s.enabled&&s.manifest.resources.includes('stream')).map(s=>({sourceId:s.sourceId,name:s.manifest.name,logo:s.manifest.logo})),
       subtitleSources:sources.filter(s=>s.enabled&&s.manifest.resources.includes('subtitles')).map(s=>({sourceId:s.sourceId,name:s.manifest.name}))});
   }
@@ -754,7 +761,9 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     return titleKind==='series'&&video.season!==null&&video.episode!==null&&video.id===titleKey+':'+video.season+':'+video.episode&&remoteEpisodes.has(video.season+':'+video.episode);
   }
   const cinemaKey=tmdbSelectionId??title?.imdbId??titleKey;
-  React.useEffect(()=>{setCinema(null);if(profileId===undefined||!cinemaKey||!titleKind)return;let current=true;void loadTmdbTitle(profileId,titleKind,cinemaKey).then(item=>{if(current)setCinema(item);}).catch(()=>{});return ()=>{current=false;};},[profileId,cinemaKey,titleKind]);
+  const cinemaScope=JSON.stringify([profileId,titleKind,cinemaKey]);
+  const cinema=cinemaArt?.key===cinemaScope?cinemaArt.title:null;
+  React.useEffect(()=>{setCinema(null);if(profileId===undefined||!cinemaKey||!titleKind)return;let current=true;void loadTmdbTitle(profileId,titleKind,cinemaKey).then(item=>{if(current)setCinema({key:cinemaScope,title:item});}).catch(()=>{});return ()=>{current=false;};},[profileId,cinemaKey,titleKind,cinemaScope]);
   const preferredResume=title&&episodeHistory?.profileId===profileId?episodeHistory?.entries.find(({progress:p})=>p.mediaType===title.mediaType&&p.itemId===title.id&&!p.completed&&p.positionMs>0&&p.positionMs<p.durationMs&&videos.some(video=>video.id===p.videoId))?.progress:undefined;
   const resumeVideo=videos.find(video=>video.id===preferredResume?.videoId);
   const initialVideo=selectedVideo??resumeVideo;
@@ -764,7 +773,9 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   const credits=cinema?.crewCredits??[];
   const genres=cinema?.genres?.length?cinema.genres:details?.genres;
   const castNames=cinema?.cast?.length?cinema.cast:details?.cast;
-  React.useEffect(()=>{setSeasonArt([]);if(profileId===undefined||!cinemaId||cinema?.mediaType!=='series'||!/^\d+$/.test(selectedSeason))return;let current=true;void loadTmdbSeason(profileId,cinemaId,Number(selectedSeason)).then(items=>{if(current)setSeasonArt(items);}).catch(()=>{});return ()=>{current=false;};},[profileId,cinemaId,cinema?.mediaType,selectedSeason]);
+  const seasonScope=JSON.stringify([cinemaScope,cinemaId,selectedSeason]);
+  const seasonArt=seasonArtwork?.key===seasonScope?seasonArtwork.episodes:[];
+  React.useEffect(()=>{setSeasonArt(null);if(profileId===undefined||!cinemaId||cinema?.mediaType!=='series'||!/^\d+$/.test(selectedSeason))return;let current=true;void loadTmdbSeason(profileId,cinemaId,Number(selectedSeason)).then(episodes=>{if(current)setSeasonArt({key:seasonScope,episodes});}).catch(()=>{});return ()=>{current=false;};},[profileId,cinemaId,cinema?.mediaType,selectedSeason,seasonScope]);
   const seasonVideos=videos.filter(v=>seasonOf(v)===selectedSeason).sort((a,b)=>(a.episode??Number.MAX_SAFE_INTEGER)-(b.episode??Number.MAX_SAFE_INTEGER));
   React.useEffect(()=>{
     if(profileId===undefined||!titleKey||!historyActive||sourceOpen)return;

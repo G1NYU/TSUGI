@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { musicPresenceArtwork, publicPresenceArtwork, watchPresenceArtwork } from '../src/lib/presence-artwork';
 import {
   defaultPresencePreferences, parsePresencePreferences, PRESENCE_MEDIA, publicPresence, TSUGI_DISCORD_APPLICATION_ID,
   publicPresenceText, selectMediaPresence, sharesPresence, validApplicationId,
@@ -8,6 +9,72 @@ import {
 const sample = (media: MediaPresence['media']): MediaPresence => ({
   media, title: 'Original fixture title', subtitle: 'Chapter or artist', imdb: 'tt1234567',
   position: 1000, duration: 90000, paused: false, browsing: false,
+});
+
+describe('Discord artwork is a public playback-only projection', () => {
+  const backdrop = 'https://image.tmdb.org/t/p/w1280/Title_A.jpg';
+  const episode = 'https://image.tmdb.org/t/p/w300/Episode_A.jpg';
+  const anime = 'https://cdn.myanimelist.net/images/anime/1524/episode-b.webp';
+  const thumb = 'https://i.ytimg.com/vi/ls2JK6x6ycs/hqdefault.jpg';
+  const webP = 'https://i.ytimg.com/vi_webp/ls2JK6x6ycs/maxresdefault.webp';
+  const album = 'https://lh3.googleusercontent.com/AB_c-z9=w544-h544-l90-rj';
+  const soundcloud = 'https://i1.sndcdn.com/artworks-fixture-t500x500.jpg';
+
+  it('accepts known image paths, restricted by media and selected privacy state', () => {
+    for (const artwork of [backdrop, anime, 'https://media.kitsu.io/anime/poster_images/293/Fx.webp',
+      'https://images.metahub.space/poster/large/tt1234567/img']) {
+      expect(selectMediaPresence(enabled(), [{ ...sample('video'), artwork }])?.artwork).toBe(artwork);
+      expect(publicPresence({ ...sample('music'), artwork })).not.toHaveProperty('artwork');
+    }
+    for (const artwork of [thumb, webP, album, 'https://yt3.ggpht.com/AB_c-z9',
+      'https://yt3.googleusercontent.com/AB_c-z9', soundcloud]) {
+      expect(publicPresence({ ...sample('music'), artwork }).artwork).toBe(artwork);
+      expect(publicPresence({ ...sample('video'), artwork })).not.toHaveProperty('artwork');
+    }
+    for (const media of ['manga', 'books'] as const)
+      expect(publicPresence({ ...sample(media), artwork: backdrop })).not.toHaveProperty('artwork');
+    expect(publicPresence({ ...sample('video'), artwork: backdrop, browsing: true })).not.toHaveProperty('artwork');
+    expect(selectMediaPresence({ ...enabled(), privateMode: true }, [{ ...sample('video'), artwork: backdrop }])).toBeNull();
+  });
+
+  it('does not send credentials, signatures, arbitrary hosts, serialized files or unrecognized paths', () => {
+    for (const value of [
+      backdrop + '?token=private', backdrop + '#private', backdrop + '\n', backdrop.replace('.jpg', '%2Ejpg'),
+      backdrop.replace('tmdb.org', 'tmdb.org:443'), backdrop.replace('image.', 'user:secret@image.'),
+      backdrop.replace('/t/p/', '/t/./p/'), backdrop.replace('/t/p/', '/t/../t/p/'),
+      backdrop.replace('/t/p/', '/t//p/'), backdrop.replace('/t/p/', '/t\\p/'),
+      backdrop.replace('https://', 'http://'), backdrop.replace('https://', 'HTTPS://'),
+      backdrop.replace('tmdb.org', 'tmdb.org.example'), 'https://127.0.0.1/art.jpg',
+      'file:///home/will/private-cover.jpg', 'blob:https://example.invalid/art', 'data:image/png;base64,private',
+      'https://image.tmdb.org/t/p/w666/title.jpg', 'https://cdn.myanimelist.net/images/anime/42/title.svg',
+      'https://coverartarchive.org/release/4339a21f-e1ad-4538-a36e-6cab33f30b45/front-500',
+      thumb + '?sqp=signed&rs=private', thumb.replace('ls2JK6x6ycs', 'wrong'), thumb.replace('hqdefault', 'redirect'),
+      album.replace('/AB_', '/redirect/AB_'), album.replace('/AB_', '/éB_'), album + 'a'.repeat(512),
+      soundcloud.replace('/artworks', '/oauth'), soundcloud.replace('artworks-', 'avatar-'),
+      'https://i1.sndcdn.com./artworks-fixture.jpg', undefined, false,
+    ]) {
+      expect(publicPresenceArtwork('video', value)).toBeUndefined();
+      expect(publicPresenceArtwork('music', value)).toBeUndefined();
+    }
+  });
+
+  it('uses the exact playing episode still and falls back without carrying prior episode art', () => {
+    const playback = { videoId: 'episode-a', episodeArtwork: { videoId: 'episode-a', url: episode }, titleArtwork: backdrop,
+      videos: [{ id: 'episode-a', thumbnail: backdrop }, { id: 'episode-b', thumbnail: anime }, { id: 'episode-c', thumbnail: anime + '?token=private' }] };
+    expect(watchPresenceArtwork(playback)).toBe(episode);
+    expect(watchPresenceArtwork({ ...playback, videoId: 'episode-b' })).toBe(anime);
+    expect(watchPresenceArtwork({ ...playback, videoId: 'episode-c' })).toBe(backdrop);
+    expect(watchPresenceArtwork({ videoId: 'movie', videos: [], titleArtwork: 'https://addon.invalid/title.jpg', fallback: backdrop })).toBe(backdrop);
+  });
+
+  it('uses original provider art only, with the original thumbnail as a safe fallback', () => {
+    expect(musicPresenceArtwork('youtube-music', album, thumb)).toBe(album);
+    expect(musicPresenceArtwork('youtube-music', album + '?private=1', thumb)).toBe(thumb);
+    expect(musicPresenceArtwork('soundcloud', thumb, soundcloud)).toBe(soundcloud);
+    expect(musicPresenceArtwork('youtube-music', soundcloud)).toBeUndefined();
+    for (const source of [undefined, 'eclipse', 'local', 'vault', 'radio'])
+      expect(musicPresenceArtwork(source, album, thumb, soundcloud)).toBeUndefined();
+  });
 });
 const enabled = () => defaultPresencePreferences();
 

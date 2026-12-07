@@ -739,6 +739,7 @@ export async function removeWatchHistory(profileId:number,progress:Pick<WatchPro
 
 export type WatchPlayback={
   profileId:number;mediaType:string;itemId:string;videoId:string;title:string;episodeTitle:string|null;
+  titleArtwork?:string;episodeArtwork?:{videoId:string;url:string};
   startMs:number;anime?:boolean;videos:AddonVideo[];routes?:VideoRoute[];refractTitleIds?:string[];streamSources:{sourceId:number;name:string;logo?:string}[];
   subtitleSources:{sourceId:number;name:string}[];
 } & ({grantId:number;selection?:never}|{grantId?:never;selection:{reviewId:number;optionIndex:number}});
