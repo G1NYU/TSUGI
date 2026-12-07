@@ -203,6 +203,16 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
     await reader.getByRole('button',{name:'Back',exact:true}).click();
     await decodedCover(row,'metadata',{src:coverUrl});
     assert.equal(await row.locator('img').getAttribute('src'),coverUrl);
+    const assertOneLinkedCard=async()=>{
+      await reader.getByRole('button',{name:'All manga',exact:true}).click();
+      await row.waitFor();
+      assert.equal(await row.count(),1);
+      assert.match(await row.innerText(),/Source selected/);
+      const sourceTitles=await grid.locator('.tsugi-manga-title').allTextContents();
+      assert.equal(sourceTitles.filter(title=>title==='Tsugi Original Fixture').length,1,
+        'only the unrelated same-name edition remains as a standalone card');
+    };
+    await assertOneLinkedCard();
     await row.click();
     assert.equal(await source.count(),0);
     await reader.getByRole('heading',{name:'Tsugi Original Fixture',exact:true}).waitFor();
@@ -217,7 +227,7 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
     await page.reload({waitUntil:'domcontentloaded'});await enter.click();
     await decodedCover(row,'metadata',{src:coverUrl});
     assert.equal(await row.locator('img').getAttribute('src'),coverUrl);
-    await row.waitFor();assert.match(await row.innerText(),/Source selected/);
+    await row.waitFor();await assertOneLinkedCard();
     assert.equal((await stored()).entries[0].progress,12);
     // A decoded local image wins during a transient CDN failure. With
     // neither the catalogue CDN nor a cached image, use the extension.

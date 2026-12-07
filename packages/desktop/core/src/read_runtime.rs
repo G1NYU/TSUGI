@@ -94,7 +94,7 @@ impl ReadOperation {
             }
             Self::Trackers => "query TsugiTrackers { trackers(first: 50) { nodes { id name isLoggedIn supportsReadingDates supportsPrivateTracking } totalCount } }",
             Self::Library => {
-                "query TsugiLibrary { mangas(condition: { inLibrary: true }, first: 100, order: [{ by: ID, byType: ASC }]) { nodes { id sourceId title author thumbnailUrl inLibrary unreadCount categories { nodes { id } } lastReadChapter { id name lastPageRead pageCount isRead lastReadAt } } totalCount } }"
+                "query TsugiLibrary { mangas(condition: { inLibrary: true }, first: 100, order: [{ by: ID, byType: ASC }]) { nodes { id sourceId url title author thumbnailUrl inLibrary unreadCount categories { nodes { id } } lastReadChapter { id name lastPageRead pageCount isRead lastReadAt } } totalCount } }"
             }
             Self::History => "query TsugiHistory { chapters(filter: { lastReadAt: { greaterThan: \"0\" } }, order: [{ by: LAST_READ_AT, byType: DESC }], first: 100) { nodes { id name lastReadAt lastPageRead pageCount isRead manga { id title author thumbnailUrl inLibrary } } totalCount } }",
             Self::Updates => "query TsugiUpdates { chapters(filter: { inLibrary: { equalTo: true }, isRead: { equalTo: false } }, order: [{ by: FETCHED_AT, byType: DESC }], first: 100) { nodes { id name fetchedAt uploadDate lastPageRead pageCount isRead manga { id title author thumbnailUrl inLibrary } } totalCount } }",
@@ -429,6 +429,11 @@ fn decode(operation: ReadOperation, reply: Reply) -> Result<Value, &'static str>
                 return Err("Reading server returned an invalid identifier.");
             }
             node["id"] = Value::String(id);
+            if matches!(operation, ReadOperation::Library) {
+                // Both pages and the initial list must present the same
+                // private identity as cached details and reviewed imports.
+                project_reader_identity(node);
+            }
         }
     }
     Ok(value)
@@ -1931,7 +1936,7 @@ impl ReadRuntime {
     pub fn library_page(&self, offset: u32) -> Result<Value, &'static str> {
         if offset > 100_000 { return Err("Library offset exceeds the supported limit."); }
         let reply = self.client.send_document(
-            "query TsugiLibraryPage($offset: Int!) { mangas(condition: { inLibrary: true }, first: 100, offset: $offset, order: [{ by: ID, byType: ASC }]) { nodes { id sourceId title author thumbnailUrl inLibrary unreadCount categories { nodes { id } } lastReadChapter { id name lastPageRead pageCount isRead lastReadAt } } totalCount } }",
+            "query TsugiLibraryPage($offset: Int!) { mangas(condition: { inLibrary: true }, first: 100, offset: $offset, order: [{ by: ID, byType: ASC }]) { nodes { id sourceId url title author thumbnailUrl inLibrary unreadCount categories { nodes { id } } lastReadChapter { id name lastPageRead pageCount isRead lastReadAt } } totalCount } }",
             json!({"offset": offset}), Some(&self.client.authorization))?;
         decode(ReadOperation::Library, reply)
     }
@@ -2192,11 +2197,13 @@ fn backup_identity(domain: &str, first: &str, second: &str) -> String {
 // Stable across chapters, native numeric-ID reuse, and source metadata refresh.
 // Raw extension URLs (which can contain credentials) never reach the renderer.
 fn project_reader_identity(manga: &mut Value) {
-    let identity = backup_long(&manga["sourceId"]).ok().and_then(|source|
-        backup_url(&manga["url"]).ok().map(|url| backup_identity("tsugi-manga-v1", &source.to_string(), url)));
+    let source = backup_long(&manga["sourceId"]).ok().map(|source| source.to_string());
+    let identity = source.as_deref().and_then(|source|
+        backup_url(&manga["url"]).ok().map(|url| backup_identity("tsugi-manga-v1", source, url)));
     if let Some(row) = manga.as_object_mut() {
         row.remove("url");
         row.remove("readerIdentity");
+        if let Some(source) = source { row.insert("sourceId".into(), Value::String(source)); }
         if let Some(identity) = identity {
             row.insert("readerIdentity".into(), json!(identity));
         }
@@ -2383,6 +2390,28 @@ mod tests {
             "readerIdentity":"forged"});
         project_reader_identity(&mut bad);
         assert!(bad.get("url").is_none() && bad.get("readerIdentity").is_none());
+    }
+
+    #[test]
+    fn library_rows_use_the_reviewed_source_identity_without_exporting_urls() {
+        let mut raw = backup_fixture();
+        raw["sourceId"] = json!(9_007_199_254_740_993_i64);
+        raw["readerIdentity"] = json!("untrusted");
+        let mut details = raw.clone();
+        project_reader_identity(&mut details);
+        let mut incomplete = raw.clone();
+        incomplete.as_object_mut().unwrap().remove("url");
+        let reply = Reply { status: 200, challenge: false,
+            body: json!({"data":{"mangas":{"nodes":[raw,incomplete],"totalCount":2}}}) };
+        let library = decode(ReadOperation::Library, reply).unwrap();
+        let row = &library["nodes"][0];
+        assert_eq!(row["id"], "7");
+        assert_eq!(row["sourceId"], "9007199254740993");
+        assert_eq!(row["sourceId"], details["sourceId"]);
+        assert_eq!(row["readerIdentity"], details["readerIdentity"]);
+        assert_eq!(row["readerIdentity"].as_str().unwrap().len(), 64);
+        assert!(row.get("url").is_none());
+        assert!(library["nodes"][1].get("readerIdentity").is_none());
     }
 
     #[test]
@@ -2959,7 +2988,12 @@ mod tests {
         let library = managed.set_library(manga_id, true).expect("add fixture to library");
         assert_eq!(library["manga"]["inLibrary"], true);
         let list = managed.query(ReadOperation::Library).expect("library query");
-        assert!(list["nodes"].as_array().unwrap().iter().any(|item| item["id"] == manga_id.to_string()));
+        let row = list["nodes"].as_array().unwrap().iter().find(|item| item["id"] == manga_id.to_string()).unwrap();
+        let linked_source = managed.cached_manga(manga_id).expect("reviewed source details");
+        assert_eq!(row["sourceId"], linked_source["manga"]["sourceId"]);
+        assert_eq!(row["readerIdentity"], linked_source["manga"]["readerIdentity"]);
+        assert_eq!(row["readerIdentity"].as_str().unwrap().len(), 64);
+        assert!(row.get("url").is_none());
         let paged = managed.library_page(0).expect("native library page");
         assert_eq!(paged["nodes"], list["nodes"]);
         assert!(managed.library_page(100_001).is_err());
