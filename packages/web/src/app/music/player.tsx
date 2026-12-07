@@ -125,12 +125,12 @@ function Artwork({ track, large = false, fade = false }: { track: EclipseTrack; 
       </span>;
 }
 
-export function Transport({ p, palette, large = false, spectrum = false, primaryOnly = false }: { p: Pick<MusicPlayerProps, 'live' | 'shuffle' | 'onShuffle' | 'onPrevious' | 'onToggle' | 'paused' | 'loading' | 'onNext' | 'repeat' | 'onRepeat'> & Partial<Pick<MusicPlayerProps, 'track' | 'sourceId' | 'visible' | 'error' | 'analyser' | 'nativeMeter' | 'visualizerUnavailable'>>; palette: PlayerPalette; large?: boolean; spectrum?: boolean; primaryOnly?: boolean }) {
+export function Transport({ p, palette, large = false, spectrum = false, visualColors, primaryOnly = false }: { p: Pick<MusicPlayerProps, 'live' | 'shuffle' | 'onShuffle' | 'onPrevious' | 'onToggle' | 'paused' | 'loading' | 'onNext' | 'repeat' | 'onRepeat'> & Partial<Pick<MusicPlayerProps, 'track' | 'sourceId' | 'visible' | 'error' | 'analyser' | 'nativeMeter' | 'visualizerUnavailable'>>; palette: PlayerPalette; large?: boolean; spectrum?: boolean; visualColors?:readonly string[]; primaryOnly?: boolean }) {
   const transportButton = `${buttonClass} tsugi-transport-button`;
   return (
     <div className={`oto-transport flex items-center justify-center ${large ? 'gap-3' : 'gap-1'}`} data-transport-spectrum={spectrum && !p.live ? 'on' : undefined}
       style={{'--transport-ink':palette.foreground,'--transport-muted':palette.muted,'--transport-accent':palette.accent} as React.CSSProperties}>
-      {spectrum && !p.live && <PixelMatrix key={JSON.stringify([p.sourceId,p.track?.id])} mode="frequency" placement="transport" accent={palette.accent} paused={p.paused || p.loading || p.visible === false || !!p.error || !!p.visualizerUnavailable} analyser={p.analyser} nativeMeter={p.nativeMeter} />}
+      {spectrum && !p.live && <PixelMatrix key={JSON.stringify([p.sourceId,p.track?.id])} mode="frequency" placement="transport" accent={palette.accent} visualColors={visualColors} paused={p.paused || p.loading || p.visible === false || !!p.error || !!p.visualizerUnavailable} analyser={p.analyser} nativeMeter={p.nativeMeter} />}
       {!primaryOnly && <button type="button" disabled={p.live} onClick={() => p.onShuffle(!p.shuffle)} aria-label={t`Shuffle`}
         aria-pressed={p.shuffle} data-transport-action="shuffle" className={transportButton}>
         <TransportGlyph action="shuffle" className={large ? 'text-2xl' : 'text-xl'} />
@@ -217,6 +217,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
     storage.get<boolean>('tsugi-player-header-visible-v1') !== false
   );
   const [matrixMode, setMatrixMode] = React.useState<MatrixMode>(readMatrixMode);
+  const activeVisualColors = visualizerPrefs.mode === 'default' ? undefined : visualizerColors;
   const template = !p.live && stageId === 'imported' ? importedTemplate : null;
   const visualSettings = usePlayerVisualSettings();
   const motionAllowed = useMotionAllowed();
@@ -427,7 +428,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
               onEqEnabled={p.onEqEnabled} eqError={p.eqError}
               crossfadeSeconds={p.crossfadeSeconds} crossfadeAvailable={p.crossfadeAvailable} onCrossfadeSeconds={p.onCrossfadeSeconds}
               matrixMode={matrixMode} onMatrixMode={(value) => { setMatrixMode(value); saveMatrixMode(value); }}
-              visualSettings={visualSettings} visualizerPrefs={visualizerPrefs} visualizerColors={visualizerColors} onVisualizerPrefs={onVisualizerPrefs}
+              visualSettings={visualSettings} visualizerPrefs={visualizerPrefs} visualizerColors={visualizerColors} visualizerAccent={palette.accent} onVisualizerPrefs={onVisualizerPrefs}
               artworkAccentEnabled={artworkAccentEnabled} onArtworkAccentEnabled={onArtworkAccentEnabled}
               showHeader={showHeader}
               studioContained={studioContained}
@@ -473,7 +474,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
             </span>
           </div>
           <div className="tsugi-mini-transport flex w-full flex-col items-center gap-1">
-            <Transport p={p} palette={palette} spectrum={matrixMode === 'frequency'} />
+            <Transport p={p} palette={palette} spectrum={matrixMode === 'frequency'} visualColors={activeVisualColors} />
             <Timeline p={p} palette={palette} />
           </div>
           <div className="tsugi-mini-tools flex items-center justify-self-end gap-3">
@@ -530,7 +531,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
               {p.canFavorite && <button type="button" className={buttonClass} onClick={p.onFavorite} aria-label={t`Save playing track`} aria-pressed={p.isFavorite}><FiHeart aria-hidden fill={p.isFavorite ? 'currentColor' : 'none'} /></button>}
             </div>
             <Timeline p={p} palette={palette} showDuration />
-            <Transport p={p} palette={palette} spectrum={matrixMode === 'frequency'} />
+            <Transport p={p} palette={palette} spectrum={matrixMode === 'frequency'} visualColors={activeVisualColors} />
             <p className="tsugi-dock-source"><CatalogueByline track={track} kind="album" open={openCurrent}/>{track.album&&(p.sourceName||p.quality)?' · ':''}{[p.sourceName,p.quality].filter(Boolean).join(' · ')}</p>
             {(p.loading || p.error) && <p role={p.error ? 'alert' : 'status'} className="text-sm text-amber-200">{p.error || <Trans>Resolving audio…</Trans>}</p>}
           </>}
@@ -607,7 +608,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
                   </p>
                 )}
               </div>
-            ) : <JunctionPlayer key={stageId} p={cataloguePlayer} palette={palette} badgePack={badgePack} lyricSession={lyricSession} matrixMode={matrixMode} artColors={visualizerColors} readArtworkAccent={artworkAccentEnabled||visualizerPrefs.mode==='artwork'} layout={stageId === 'imported' ? 'default' : stageId} findOpen={offcut && findOpen} onCloseFind={closeFind} />}
+            ) : <JunctionPlayer key={stageId} p={cataloguePlayer} palette={palette} badgePack={badgePack} lyricSession={lyricSession} matrixMode={matrixMode} visualColors={activeVisualColors} readArtworkAccent={artworkAccentEnabled||visualizerPrefs.mode==='artwork'} layout={stageId === 'imported' ? 'default' : stageId} findOpen={offcut && findOpen} onCloseFind={closeFind} />}
           </div>
           {settingsOpen && playerSettings}
         </section>

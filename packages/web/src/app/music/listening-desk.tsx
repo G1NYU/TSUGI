@@ -4,6 +4,7 @@ import { t } from '@lingui/core/macro';
 import type { EclipseTrack } from '@/lib/music/eclipse';
 import type { QueueEntry } from '@/lib/music/queue';
 import { nativeMotionLevel, pcmMotionLevel, type NativeMotionSample } from '@/lib/music/player-visuals';
+import { visualInk } from '@/lib/music/visual-ink';
 import { LISTEN_COLUMNS, listenSpectrum } from '@/lib/music/listen-signal';
 import { BrushDisc } from '@/components/tsugi-icons';
 import { TransportGlyph } from './transport-glyph';
@@ -18,12 +19,12 @@ type DeskProps = {
   track: EclipseTrack|null; sourceName:string; identity:string; sourceId?:string; catalogueOpener?:CatalogueOpener;
   active:boolean; motion:boolean; paused:boolean; loading:boolean; error:string;
   analyser?:AnalyserNode|null; meter?:React.RefObject<NativeMotionSample|null>;
-  unavailable:boolean; queue:QueueEntry<EclipseTrack>[]; index:number;
+  unavailable:boolean; visualColors?:readonly string[]; queue:QueueEntry<EclipseTrack>[]; index:number;
   automix?:AutoMixState; recommendations?:React.ReactNode;
   onToggle():void; onExpand():void; onBrowse():void; onLibrary():void; onQueue(index:number):void;
 };
 
-function ListeningSignal({track,active,motion,paused,loading,error,analyser,meter,unavailable,identity}:DeskProps){
+function ListeningSignal({track,active,motion,paused,loading,error,analyser,meter,unavailable,identity,visualColors}:DeskProps){
   const canvas=React.useRef<HTMLCanvasElement>(null);
   const hasTrack=!!track;
   const idle:Signal=!hasTrack?'idle':error?'unavailable':loading?'waiting':paused?'paused':!motion?'reduced':unavailable?'unavailable':'waiting';
@@ -35,6 +36,7 @@ function ListeningSignal({track,active,motion,paused,loading,error,analyser,mete
     const bins=analyser?new Uint8Array(analyser.frequencyBinCount):null;
     const pcm=analyser?new Uint8Array(analyser.fftSize):null;
     let lastAt=-1,frame=0,lastPaint=-Infinity,lastReading=-Infinity;
+    const paletteInk=visualColors?.length ? visualInk(ctx,node.width,visualColors) : undefined;
     function draw(values:readonly number[],accentColumn=-1){
       if(!node||!ctx)return;
       const style=getComputedStyle(node),ink=style.color;
@@ -44,8 +46,7 @@ function ListeningSignal({track,active,motion,paused,loading,error,analyser,mete
       for(let x=0;x<LISTEN_COLUMNS;x++){
         const count=Math.round(Math.sqrt(Math.max(0,Math.min(1,values[x]??0)))*rows);
         for(let y=0;y<rows;y++){
-          ctx.fillStyle=ink;
-          if(x===accentColumn&&y<count)ctx.fillStyle=accent;
+          ctx.fillStyle=y<count?(paletteInk??(x===accentColumn?accent:ink)):ink;
           ctx.globalAlpha=y<count?(x===accentColumn ? .98 : .78):.085;
           ctx.fillRect(x*cell+2,node.height-(y+1)*step+2,cell-4,step-4);
         }
@@ -82,7 +83,7 @@ function ListeningSignal({track,active,motion,paused,loading,error,analyser,mete
     }
     if(active&&motion&&hasTrack&&!paused&&!loading&&!error&&!unavailable)frame=requestAnimationFrame(tick);
     return()=>cancelAnimationFrame(frame);
-  },[identity,active,motion,paused,loading,error,analyser,meter,unavailable,idle,hasTrack]);
+  },[identity,active,motion,paused,loading,error,analyser,meter,unavailable,idle,hasTrack,visualColors]);
   const label=reading.signal==='spectrum'?t`Dominant frequency`:reading.signal==='level'?t`Relative audio level`:t`Audio signal`;
   const status=reading.signal==='spectrum'?t`Measured spectrum`:reading.signal==='level'?t`Measured level history · no frequency data`:
     reading.signal==='paused'?t`Playback paused`:reading.signal==='reduced'?t`Reduced motion enabled`:reading.signal==='unavailable'?(error?t`Playback error`:t`Audio analysis unavailable · playback continues`):

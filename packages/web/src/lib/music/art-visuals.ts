@@ -1,20 +1,22 @@
 import type { MatrixSignal } from './pixel-patterns';
 import { listenSpectrum } from './listen-signal';
 import { DEFAULT_ART_VISUAL_COLORS } from './art-visual-palette';
+import { SPECTRUM_SHAPES, isSpectrumShape, paintSpectrumShape, smoothPath, usesMeasuredSpectrum } from './spectrum-shapes';
+import { visualInk } from './visual-ink';
 
-export const ART_VISUAL_MODES = ['ribbon','spectrum-blocks','flow','pulse-field'] as const;
+export const ART_VISUAL_MODES = ['ribbon','spectrum-blocks','flow','pulse-field',...SPECTRUM_SHAPES] as const;
 export type ArtVisualMode = typeof ART_VISUAL_MODES[number];
 export const isArtVisualMode = (mode: unknown): mode is ArtVisualMode => ART_VISUAL_MODES.some(value => value === mode);
 const unit = (value: number) => Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
 
 /** Geometry only: native meters contribute chronological RMS, not synthetic
  * FFT or stereo channels. For browser audio, local PCM contributes an envelope;
- * segmented spectrum alone uses measured logarithmic frequency bands. */
+ * spectral designs use measured logarithmic frequency bands. */
 export function visualEnvelope(mode: ArtVisualMode, signal: MatrixSignal, count: number): number[] {
   const size = Math.max(2, Math.min(160, Math.floor(count) || 2));
   if (unit(signal.level) <= .012) return Array<number>(size).fill(0);
   let samples: ArrayLike<number> = signal.history;
-  if (mode === 'spectrum-blocks' && signal.bins?.length && (signal.sampleRate ?? 0) > 160) {
+  if (usesMeasuredSpectrum(mode) && signal.bins?.length && (signal.sampleRate ?? 0) > 160) {
     samples = listenSpectrum(signal.bins, signal.sampleRate ?? 0, signal.level).bands;
   } else if (signal.pcm?.length) {
     const pcm = signal.pcm;
@@ -34,33 +36,21 @@ export function visualEnvelope(mode: ArtVisualMode, signal: MatrixSignal, count:
   });
 }
 
-function spectrumInk(ctx: CanvasRenderingContext2D, width: number, colors:readonly string[]) {
-  const hues=colors.length?colors:DEFAULT_ART_VISUAL_COLORS;
-  if(hues.length===1)return hues[0];
-  const gradient = ctx.createLinearGradient(0,0,width,0);
-  hues.forEach((color,index) => gradient.addColorStop(index/(hues.length-1),color));
-  return gradient;
-}
-
-function smoothPath(ctx: CanvasRenderingContext2D, points: {x:number;y:number}[]) {
-  if (points.length < 2) return;
-  ctx.moveTo(points[0].x,points[0].y);
-  for(let i=1;i<points.length-1;i++) {
-    const p=points[i],next=points[i+1];
-    ctx.quadraticCurveTo(p.x,p.y,(p.x+next.x)/2,(p.y+next.y)/2);
-  }
-  const last=points[points.length-1];ctx.lineTo(last.x,last.y);
-}
-
 /** Inspired by the approved reference; independent implementation. Color
  * encodes horizontal position, and all animated height comes from real audio. */
-export function paintArtVisual(ctx: CanvasRenderingContext2D, mode: ArtVisualMode, width: number, height: number, signal: MatrixSignal, colors:readonly string[]=DEFAULT_ART_VISUAL_COLORS) {
+export function paintArtVisual(ctx: CanvasRenderingContext2D, mode: ArtVisualMode, width: number, height: number, signal: MatrixSignal, colors?:readonly string[]) {
   if (!Number.isFinite(width) || !Number.isFinite(height) || width<24 || height<16) return;
+  if(isSpectrumShape(mode)){
+    ctx.save();
+    paintSpectrumShape(ctx,mode,width,height,signal,count=>visualEnvelope(mode,signal,count),colors);
+    ctx.restore();
+    return;
+  }
   const count = mode==='ribbon'||mode==='flow' ? 64 : Math.max(16,Math.min(120,Math.floor(width/8)));
   const values=visualEnvelope(mode,signal,count);
   const x0=width*.025, span=width*.95, center=height*.5, amplitude=height*.44;
   ctx.save();
-  ctx.strokeStyle=ctx.fillStyle=spectrumInk(ctx,width,colors);
+  ctx.strokeStyle=ctx.fillStyle=visualInk(ctx,width,colors?.length?colors:DEFAULT_ART_VISUAL_COLORS);
   ctx.lineWidth=1.2;
   if(mode==='ribbon' || mode==='flow') {
     // Smooth overlapping contours of a measured magnitude envelope. The

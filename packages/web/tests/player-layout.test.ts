@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readArtVisualPalette,saveArtVisualPalette,resolveArtVisualColors,DEFAULT_ART_VISUAL_COLORS,DEFAULT_ART_VISUAL_PALETTE,ART_VISUAL_PALETTE_KEY } from '../src/lib/music/art-visual-palette';
+import { SPECTRUM_SHAPES } from '../src/lib/music/spectrum-shapes';
 import { readPlayerStage, savePlayerStage, readMatrixMode, saveMatrixMode } from '../src/lib/music/player-layout';
 
 const values = new Map<string, string>();
@@ -23,7 +24,7 @@ const file = {
 describe('Tsugi visualizer preferences', () => {
   it('defaults to the approved transport spectrum and preserves every explicit mode', () => {
     expect(readMatrixMode()).toBe('frequency');
-    for (const mode of ['off','minimal','immersive','wave','columns','rings','terrain','frequency','ribbon','spectrum-blocks','flow','pulse-field','halo'] as const) {
+    for (const mode of ['off','minimal','immersive','wave','columns','rings','terrain','frequency','ribbon','spectrum-blocks','flow','pulse-field','halo',...SPECTRUM_SHAPES] as const) {
       saveMatrixMode(mode);
       expect(readMatrixMode()).toBe(mode);
     }

@@ -7,6 +7,7 @@ import { VolumeControl } from './volume-control';
 import { MusicArtwork, PlayingArtwork } from './music-artwork';
 import { PixelMatrix, type MatrixMode } from './pixel-matrix';
 import { isReactiveMatrix } from '@/lib/music/pixel-patterns';
+import { usesMeasuredSpectrum } from '@/lib/music/spectrum-shapes';
 import { isArtVisualMode } from '@/lib/music/art-visuals';
 import { AudioBadgeRow } from './audio-badge-row';
 import { ORIGINAL_AUDIO_BADGE_PACK, isLightAudioBadgeSurface, type AudioBadgePack } from '@/lib/music/audio-badge-pack';
@@ -43,13 +44,13 @@ function offcutTitleParts(title: string): string[] {
 }
 
 /** Approved native compositions; one existing playback session. */
-export function JunctionPlayer({ p, palette, layout, matrixMode, artColors,readArtworkAccent, lyricSession, badgePack = ORIGINAL_AUDIO_BADGE_PACK, findOpen = false, onCloseFind }: {
+export function JunctionPlayer({ p, palette, layout, matrixMode, visualColors,readArtworkAccent, lyricSession, badgePack = ORIGINAL_AUDIO_BADGE_PACK, findOpen = false, onCloseFind }: {
   p: MusicPlayerProps;
   palette: PlayerPalette;
   badgePack?: AudioBadgePack;
   layout: 'default' | 'junction' | 'nocturne' | 'offcut';
   matrixMode: MatrixMode;
-  artColors?:readonly string[];
+  visualColors?:readonly string[];
   readArtworkAccent: boolean;
   lyricSession?: TrackLyricsSession;
   findOpen?: boolean;
@@ -140,12 +141,12 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, artColors,readA
       <button type="button" className={buttonClass} aria-label={t`Repeat`} aria-pressed={p.repeat !== 'off'} aria-description={p.repeat === 'one' ? t`Repeat one` : p.repeat === 'all' ? t`Repeat all` : t`Repeat off`} onClick={() => p.onRepeat(p.repeat === 'off' ? 'all' : p.repeat === 'all' ? 'one' : 'off')}><TransportGlyph action="repeat" repeatOne={p.repeat === 'one'} /></button>
     </div>}
     <PlaybackQueue p={p} onClose={closePane} grouped automixInHeader /></section>;
-  const matrixLabel = matrixMode !== 'off' && <p className="oto-reference-matrix-label">{measuredMatrix && p.visualizerUnavailable ? <Trans>Audio visualization unavailable for this stream</Trans> : measuredMatrix && p.browserMeterUnavailable ? <Trans>Audio levels unavailable · playback continues</Trans> : p.analyser || p.nativeMeterAvailable ? (matrixMode === 'frequency' ? (p.analyser?.context.state === 'running' ? <Trans>Frequency spectrum</Trans> : p.nativeMeterAvailable ? <Trans>Level-history bars · no frequency data</Trans> : <Trans>Waiting for audio data</Trans>) : artMode ? (p.analyser?.context.state === 'running' ? (matrixMode === 'spectrum-blocks' ? <Trans>Frequency spectrum</Trans> : <Trans>Audio envelope</Trans>) : p.nativeMeterAvailable ? <Trans>Audio level history</Trans> : <Trans>Waiting for audio data</Trans>) : matrixMode === 'wave' ? <Trans>Audio-reactive dot wave</Trans> : <Trans>Audio-reactive matrix</Trans>) : measuredMatrix ? <Trans>Waiting for audio data</Trans> : <Trans>Ambient matrix</Trans>}</p>;
+  const matrixLabel = matrixMode !== 'off' && <p className="oto-reference-matrix-label">{measuredMatrix && p.visualizerUnavailable ? <Trans>Audio visualization unavailable for this stream</Trans> : measuredMatrix && p.browserMeterUnavailable ? <Trans>Audio levels unavailable · playback continues</Trans> : p.analyser || p.nativeMeterAvailable ? (matrixMode === 'frequency' ? (p.analyser?.context.state === 'running' ? <Trans>Frequency spectrum</Trans> : p.nativeMeterAvailable ? <Trans>Level-history bars · no frequency data</Trans> : <Trans>Waiting for audio data</Trans>) : artMode ? (p.analyser?.context.state === 'running' ? (usesMeasuredSpectrum(matrixMode) ? <Trans>Frequency spectrum</Trans> : <Trans>Audio envelope</Trans>) : p.nativeMeterAvailable ? <Trans>Audio level history</Trans> : <Trans>Waiting for audio data</Trans>) : matrixMode === 'wave' ? <Trans>Audio-reactive dot wave</Trans> : <Trans>Audio-reactive matrix</Trans>) : measuredMatrix ? <Trans>Waiting for audio data</Trans> : <Trans>Ambient matrix</Trans>}</p>;
   return <div data-ui="tsugi-junction" data-layout={layout} data-lyrics-open={pane === 'lyrics'} className="oto-reference-stage">
     {song.artworkURL && <div className="tsugi-album-backdrop" data-ui="tsugi-album-backdrop" aria-hidden="true">
       <PlayingArtwork source={song.artworkURL} target={544} projection readable={readArtworkAccent} className="size-full object-cover" />
     </div>}
-    {matrixMode !== 'off' && matrixMode !== 'frequency' && !artMode && <PixelMatrix key={JSON.stringify([p.sourceId, song.id])} mode={matrixMode} accent={palette.accent} paused={p.paused || p.loading || p.visible === false || !!p.error || (measuredMatrix && !!p.visualizerUnavailable)} analyser={p.analyser} nativeMeter={p.nativeMeter} />}
+    {matrixMode !== 'off' && matrixMode !== 'frequency' && !artMode && <PixelMatrix key={JSON.stringify([p.sourceId, song.id])} mode={matrixMode} accent={palette.accent} visualColors={visualColors} paused={p.paused || p.loading || p.visible === false || !!p.error || (measuredMatrix && !!p.visualizerUnavailable)} analyser={p.analyser} nativeMeter={p.nativeMeter} />}
     <div className="oto-reference-body">
       <div className="oto-reference-composition" data-composition={layout} data-lyrics-focus={pane === 'lyrics' || undefined}>
         {pane === 'lyrics' ? <>
@@ -193,7 +194,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, artColors,readA
             <Timeline p={p} palette={palette} showDuration />
             <div className="oto-gallery-controls">
               {tools}
-              <Transport p={p} palette={palette} large spectrum={matrixMode === 'frequency'} />
+              <Transport p={p} palette={palette} large spectrum={matrixMode === 'frequency'} visualColors={visualColors} />
               <VolumeControl compact value={p.volume} onChange={p.onVolume} />
             </div>
             <div className="oto-gallery-source">{quality}</div>
@@ -254,12 +255,12 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, artColors,readA
         </>}
       </div>
     </div>
-    {artMode && isArtVisualMode(matrixMode) && <PixelMatrix key={JSON.stringify([p.sourceId,song.id])} mode={matrixMode} placement="band" accent={palette.accent} artColors={artColors} paused={p.paused || p.loading || p.visible === false || !!p.error || !!p.visualizerUnavailable} analyser={p.analyser} nativeMeter={p.nativeMeter} />}
+    {artMode && isArtVisualMode(matrixMode) && <PixelMatrix key={JSON.stringify([p.sourceId,song.id])} mode={matrixMode} placement="band" accent={palette.accent} visualColors={visualColors} paused={p.paused || p.loading || p.visible === false || !!p.error || !!p.visualizerUnavailable} analyser={p.analyser} nativeMeter={p.nativeMeter} />}
     {layout === 'offcut' && <footer data-ui="native-listening-dock" className="oto-offcut-footer">
       <Timeline p={p} palette={palette} ruler />
       <div className="oto-offcut-controls">
         <div className="oto-offcut-time"><strong>{musicTime(p.position)}</strong><span> / {musicTime(p.duration)}</span></div>
-        <Transport p={p} palette={palette} large primaryOnly spectrum={matrixMode === 'frequency'} />
+        <Transport p={p} palette={palette} large primaryOnly spectrum={matrixMode === 'frequency'} visualColors={visualColors} />
         <div className="oto-offcut-aux"><VolumeControl compact showValue value={p.volume} onChange={p.onVolume} /></div>
       </div>
       {status}
@@ -274,7 +275,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, artColors,readA
         {song.artworkURL ? <MusicArtwork source={song.artworkURL} target={160} className="oto-reference-thumb" /> : <span className="oto-reference-thumb oto-reference-placeholder"><BrushDisc aria-hidden /></span>}
         <div><strong>{song.title}</strong><small><CatalogueByline track={song} kind="artist" open={openCurrent}/></small></div>
       </div>
-      <div className="oto-reference-dock-middle"><Transport p={p} palette={palette} spectrum={matrixMode === 'frequency'} /><Timeline p={p} palette={palette} showDuration /></div>
+      <div className="oto-reference-dock-middle"><Transport p={p} palette={palette} spectrum={matrixMode === 'frequency'} visualColors={visualColors} /><Timeline p={p} palette={palette} showDuration /></div>
       <div className="oto-reference-dock-right">{tools}<VolumeControl compact value={p.volume} onChange={p.onVolume} /></div>
       {status}
     </footer>}

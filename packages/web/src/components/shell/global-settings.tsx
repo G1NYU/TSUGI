@@ -7,6 +7,7 @@ import { themeVariables } from '@aiostreams/ui/utils/palette';
 import { PLAYER_PALETTES, readPlayerTheme, savePlayerTheme, isPlayerTheme, type PlayerThemeId, PLAYER_ACCENTS, readPlayerAccent, savePlayerAccent, withPlayerAccent, type PlayerPalette, type PlayerAccentId } from '@/lib/music/player-theme';
 import { applyEclipseAppearance, deriveEclipseAppearance } from '@/lib/music/eclipse-appearance';
 import { readPlayerStage, savePlayerStage, readMatrixMode, saveMatrixMode, type PlayerStageId } from '@/lib/music/player-layout';
+import { VisualizerOptions } from '@/app/music/visualizer-options';
 import type { MatrixMode } from '@/app/music/pixel-matrix';
 import { notifyEclipseAppearance } from '@/lib/music/eclipse-appearance';
 import { storage } from '@/lib/storage';
@@ -253,19 +254,7 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
           setMatrix(value);
           window.dispatchEvent(new Event('tsugi-player-preferences-change'));
         }}>
-          <option value="immersive">{t`Immersive`}</option>
-          <option value="minimal">{t`Minimal`}</option>
-          <option value="wave">{t`Dot wave`}</option>
-          <option value="columns">{t`Signal columns`}</option>
-          <option value="rings">{t`Pulse rings`}</option>
-          <option value="terrain">{t`Contour field`}</option>
-          <option value="frequency">{t`Frequency bars`}</option>
-          <option value="ribbon">{t`Ribbon`}</option>
-          <option value="spectrum-blocks">{t`Spectrum blocks`}</option>
-          <option value="flow">{t`Flow`}</option>
-          <option value="pulse-field">{t`Pulse field`}</option>
-          <option value="halo">{t`Pulsing halo`}</option>
-          <option value="off">{t`Off`}</option>
+          <VisualizerOptions />
         </select>
       </label>
       <p><Trans>Choose how the expanded player opens. Imported layouts retain their own composition.</Trans></p>

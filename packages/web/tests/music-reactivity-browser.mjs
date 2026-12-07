@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 
 function tone() {
   const rate=8000, frames=rate*90, wav=Buffer.alloc(44+frames*2);
@@ -29,7 +30,7 @@ function fixture() {
   }};
 }
 const gif=Buffer.from('R0lGODlhDAAMAIEAAHZcqAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAADAAMAAAIFgABCBxIsKDBgwgTKlzIsKHDhxARBgQAIfkEAQoAAQAsAAAAAAwADACBeMa8AAAAAAAAAAAACBYAAQgcSLCgwYMIEypcyLChw4cQEQYEADs=','base64');
-export async function verifyMusicReactivityBrowser({browser,origin,installDesktopFixture}) {
+export async function verifyMusicReactivityBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
   const page=await browser.newPage({viewport:{width:1440,height:900},locale:'en-GB',reducedMotion:'no-preference'});
   page.setDefaultTimeout(20_000);
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
@@ -64,21 +65,31 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
     await state('.oto-player','reactive');
     let settings=await openSettings();
     assert.equal(await settings.getByRole('checkbox',{name:'Reactive seek bar'}).isChecked(),true);
-    assert.equal(await settings.locator('.oto-visualizer-choice').count(),4,'four real preset previews');
+    assert.equal(await settings.locator('.oto-visualizer-choice').count(),22,'the twelve reference shapes and ten classic visualizers have real previews');
+    assert.equal(await settings.getByRole('combobox',{name:'Pixel matrix'}).locator('optgroup').count(),4);
+    assert.ok(await settings.locator('[data-ui="visualizer-colors"]').evaluate(el=>el.getBoundingClientRect().top<el.parentElement.querySelector('.oto-visualizer-gallery').getBoundingClientRect().top));
+    if(screenshotDir){
+      await settings.locator('[data-ui="visualizer-colors"]').scrollIntoViewIfNeeded();
+      await page.screenshot({path:join(screenshotDir,'music-visualizer-presets.png')});
+      await settings.getByRole('button',{name:'Fluid ring',exact:true}).scrollIntoViewIfNeeded();
+      await page.screenshot({path:join(screenshotDir,'music-visualizer-radial-presets.png')});
+    }
+    await settings.locator('details.oto-visualizer-classic summary').click();
     await settings.getByRole('button',{name:'Ribbon',exact:true}).click();
     assert.equal(await settings.getByRole('combobox',{name:'Pixel matrix'}).inputValue(),'ribbon');
     assert.equal(await settings.getByRole('button',{name:'Ribbon',exact:true}).getAttribute('aria-pressed'),'true');
-    const beforeColor=await settings.locator('.oto-visualizer-choice canvas').first().evaluate(node=>node.toDataURL());
+    const previews=()=>settings.locator('.oto-visualizer-choice canvas').evaluateAll(nodes=>nodes.map(node=>node.toDataURL()));
+    const beforeColor=await previews();
     await settings.getByRole('combobox',{name:'Visualizer colors'}).selectOption('custom');
     await settings.getByLabel('Primary visualizer color',{exact:true}).fill('#22aacc');
     await settings.getByRole('checkbox',{name:'Two-color gradient'}).check();
     await settings.getByLabel('Secondary visualizer color',{exact:true}).fill('#e15c42');
     await page.waitForFunction(()=>{const value=JSON.parse(localStorage.getItem('tsugi-art-visual-palette-v1')||'null');return value?.mode==='custom'&&value.primary==='#22AACC'&&value.secondary==='#E15C42'&&value.gradient===true;});
-    await page.waitForFunction(before=>document.querySelector('.oto-visualizer-choice canvas')?.toDataURL()!==before,beforeColor);
+    await page.waitForFunction(before=>[...document.querySelectorAll('.oto-visualizer-choice canvas')].every((node,index)=>node.toDataURL()!==before[index]),beforeColor);
     assert.equal(await expanded.locator('.tsugi-seek-wave,[data-ui="seek-wave"]').count(),0);
     // Compare each new mode against its real paused and reduced-motion state.
     // The local fixture is actual decoded PCM, not a fabricated spectrum.
-    for(const mode of ['columns','rings','terrain','frequency','ribbon','spectrum-blocks','flow','pulse-field','halo']){
+    for(const mode of ['columns','rings','terrain','frequency','ribbon','spectrum-blocks','flow','pulse-field','halo','wave-pixels','radial-fluid']){
       await settings.getByRole('combobox',{name:'Pixel matrix'}).selectOption(mode);
       await closeSettings(settings);
       const canvas=expanded.locator('canvas[data-ui="tsugi-pixel-matrix"][data-mode="'+mode+'"]');
@@ -88,6 +99,18 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
       const waitFrames=()=>page.evaluate(async()=>{for(let i=0;i<5;i++)await new Promise(requestAnimationFrame);});
       await waitFrames();
       const active=await signature();
+      if(mode==='frequency'||mode==='rings'||mode==='halo'||mode==='radial-fluid'){
+        await canvas.evaluate(node=>{
+          const {data}=node.getContext('2d').getImageData(0,0,node.width,node.height);
+          let turquoise=0,coral=0;
+          for(let index=0;index<data.length;index+=4){
+            if(data[index+3]<12)continue;
+            if(data[index]<80&&data[index+1]>100&&data[index+2]>130)turquoise++;
+            if(data[index]>165&&data[index+1]<145&&data[index+2]<135)coral++;
+          }
+          if(!turquoise||!coral)throw Error(node.dataset.mode+' did not paint both user-selected gradient colors');
+        });
+      }
       await expanded.getByRole('button',{name:'Pause',exact:true}).click();
       await state('.oto-player','still');await waitFrames();
       const still=await signature();
@@ -154,6 +177,15 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
     await state('.oto-player','reactive');
     await expanded.getByRole('button',{name:'Minimise player',exact:true}).click();
     await state('.oto-mini-player','reactive');
+    await music.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Listen',exact:true}).click();
+    await page.waitForFunction(()=>{
+      const canvas=document.querySelector('[data-signal="spectrum"] canvas[data-ui="listen-signal-matrix"]');
+      const data=canvas?.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+      if(!data)return false;
+      for(let index=0;index<data.length;index+=4)
+        if(data[index+3]>100&&data[index]<80&&data[index+1]>100&&data[index+2]>130)return true;
+      return false;
+    });
     await music.getByRole('button',{name:'Read',exact:true}).click();
     await state('.oto-mini-player','still');
     assert.equal(await page.evaluate(()=>document.querySelector('[data-ui="tsugi-audio-engine"]')?.paused),false);
@@ -176,7 +208,7 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
     await state('.oto-player','still');
     await page.evaluate(()=>window.__motionFixture.meter(.9,'stale-request'));
     assert.equal(await energy('.oto-player'),0);
-    for(const [mode,label] of [['frequency','Level-history bars · no frequency data'],['ribbon','Audio level history'],['spectrum-blocks','Audio level history'],['flow','Audio level history'],['pulse-field','Audio level history']]){
+    for(const [mode,label] of [['frequency','Level-history bars · no frequency data'],['ribbon','Audio level history'],['spectrum-blocks','Audio level history'],['flow','Audio level history'],['pulse-field','Audio level history'],['spectrum-pixels','Audio level history'],['radial-fluid','Audio level history']]){
       settings=await openSettings();
       await settings.getByRole('combobox',{name:'Pixel matrix'}).selectOption(mode);
       await closeSettings(settings);
@@ -203,6 +235,6 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
     assert.equal(await expanded.locator('[data-ui="listening-mascot"]').count(),0);
     assert.equal(await energy('.oto-player'),0);
     assert.deepEqual(errors,[]);
-    console.log('PASS: measured mini and expanded seek motion, opt-in spirit, bounded local GIF import/poster/reload/removal, pause/reduced-motion/Read suppression and fresh native meter isolation.');
+    console.log('PASS: shared visualizer palettes and previews, measured mini/expanded/LISTEN reactivity, opt-in mascot, bounded local GIF import, pause/reduced motion and native meter isolation.');
   } finally {await page.close();}
 }

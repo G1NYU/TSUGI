@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { artworkHue, deriveArtworkAccent, artworkAccentVariables } from '../src/lib/music/artwork-accent';
 import { PLAYER_PALETTES } from '../src/lib/music/player-theme';
 import { paintReactiveMatrix, REACTIVE_MATRIX_MODES, isReactiveMatrix, type MatrixSignal, type ReactiveMatrixMode } from '../src/lib/music/pixel-patterns';
-import { ART_VISUAL_MODES, visualEnvelope } from '../src/lib/music/art-visuals';
+import { ART_VISUAL_MODES, paintArtVisual, visualEnvelope } from '../src/lib/music/art-visuals';
+import { SPECTRUM_SHAPES, usesMeasuredSpectrum } from '../src/lib/music/spectrum-shapes';
+import { visualInk } from '../src/lib/music/visual-ink';
 import { mascotImageInfo, nativeMotionLevel, pcmMotionLevel, parsePlayerVisuals, MAX_MASCOT_BYTES } from '../src/lib/music/player-visuals';
 
 describe('Music-only artwork accent', () => {
@@ -176,5 +178,100 @@ describe('activity-driven matrix patterns', () => {
       expect(visualEnvelope(mode,{level:.5,history:new Float32Array(0)},32)).toEqual(Array(32).fill(0));
     }
     expect(visualEnvelope('ribbon',{level:.5,history,pcm},32)).not.toEqual(visualEnvelope('ribbon',{level:.5,history,pcm:new Uint8Array(pcm.length).fill(128)},32));
+  });
+});
+
+const history=Float32Array.from([.01,.14,.23,.55,.92,.16,.12,.63,.36,.19,.04]);
+const sample={level:.7,history};
+function inspect(width:number,height:number){
+  const paths:string[]=[];
+  const strokes:unknown[]=[];
+  const gradients:Array<{kind:string;stops:Array<[number,string]>}>=[];
+  function gradient(kind:string){
+    const stops:Array<[number,string]>=[];
+    gradients.push({kind,stops});
+    return {addColorStop(offset:number,color:string){stops.push([offset,color]);}};
+  }
+  function path(kind:string,values: number[]){
+    expect(values.every(Number.isFinite)).toBe(true);
+    paths.push(JSON.stringify([kind,...values]));
+  }
+  let saved=0;
+  const context={
+    strokeStyle:'#112233' as string | CanvasGradient,fillStyle:'#112233' as string | CanvasGradient,globalAlpha:1,
+    createConicGradient(){return gradient('angular');},
+    createLinearGradient(){return gradient('linear');},
+    createRadialGradient(){return gradient('radial');},
+    save(){saved++;},restore(){saved--;},
+    translate(){},scale(){},
+    beginPath(){paths.push('begin');},closePath(){paths.push('close');},
+    moveTo(x:number,y:number){path('move',[x,y]);},
+    lineTo(x:number,y:number){path('line',[x,y]);},
+    quadraticCurveTo(...values:number[]){path('curve',values);},
+    arc(...values:number[]){path('arc',values);},
+    stroke(){strokes.push(this.strokeStyle);paths.push('stroke');},
+    fill(rule:string){strokes.push(this.fillStyle);paths.push('fill:'+rule);},
+    fillRect(x:number,y:number,w:number,h:number){
+      expect(x>=-1&&y>=-1&&x+w<=width+1&&y+h<=height+1).toBe(true);
+      strokes.push(this.fillStyle);path('rect',[x,y,w,h]);
+    },
+  };
+  return {paths,strokes,gradients,ctx:context as unknown as CanvasRenderingContext2D,saved:()=>saved};
+}
+function render(mode:typeof SPECTRUM_SHAPES[number], width:number, height:number, signal:MatrixSignal, colors?:readonly string[]){
+  const result=inspect(width,height);
+  paintArtVisual(result.ctx,mode,width,height,signal,colors);
+  expect(result.saved()).toBe(0);
+  expect(result.paths.length).toBeLessThan(1800);
+  return result;
+}
+
+describe('reference-led measured visualizer presets',()=>{
+  it('paints twelve distinct, bounded geometries from live or native samples, and one deterministic quiet state',()=>{
+    for(const [width,height] of [[176,88],[1440,108],[390,40]]){
+      const drawings=SPECTRUM_SHAPES.map(mode=>{
+        const active=render(mode,width,height,sample).paths;
+        const quiet=render(mode,width,height,{level:0,history}).paths;
+        expect(active).not.toEqual(quiet);
+        expect(quiet).toEqual(render(mode,width,height,{level:NaN,history:new Float32Array(0)}).paths);
+        return active.join(';');
+      });
+      expect(new Set(drawings).size).toBe(12);
+    }
+  });
+  it('retains the sign of browser PCM, and uses measured spectral bands only on spectral shapes',()=>{
+    const positive=new Uint8Array(512).fill(210),negative=new Uint8Array(512).fill(45);
+    for(const mode of ['wave-smooth','wave-steps','wave-staircase','wave-pixels'] as const){
+      expect(render(mode,400,100,{...sample,pcm:positive}).paths).not.toEqual(render(mode,400,100,{...sample,pcm:negative}).paths);
+    }
+    const bass=new Uint8Array(1024),treble=new Uint8Array(1024);
+    bass[4]=255;treble[410]=255;
+    for(const mode of SPECTRUM_SHAPES.filter(usesMeasuredSpectrum)){
+      expect(render(mode,400,100,{...sample,bins:bass,sampleRate:48000}).paths)
+        .not.toEqual(render(mode,400,100,{...sample,bins:treble,sampleRate:48000}).paths);
+    }
+  });
+  it('paints exact custom solid and gradient colors on all twelve modes and closes angular seams',()=>{
+    for(const mode of SPECTRUM_SHAPES){
+      const solid=render(mode,440,88,sample,['#22AACC']);
+      expect(new Set(solid.strokes)).toEqual(new Set(['#22AACC']));
+      expect(solid.gradients).toHaveLength(0);
+      const gradient=render(mode,440,88,sample,['#22AACC','#E15C42']);
+      expect(gradient.gradients).toEqual([mode.startsWith('radial-')
+        ?{kind:'angular',stops:[[0,'#22AACC'],[.5,'#E15C42'],[1,'#22AACC']]}
+        :{kind:'linear',stops:[[0,'#22AACC'],[1,'#E15C42']]}]);
+      expect(gradient.paths).toEqual(solid.paths);
+    }
+    const fallback=inspect(440,88);
+    Object.defineProperty(fallback.ctx,'createConicGradient',{value:undefined});
+    visualInk(fallback.ctx,440,['#22AACC','#E15C42'],[220,44]);
+    expect(fallback.gradients[0].kind).toBe('linear');
+  });
+  it('applies both selected colors to the original broad halo without altering its geometry',()=>{
+    const plain=inspect(440,88),custom=inspect(440,88);
+    paintReactiveMatrix(plain.ctx,'halo',440,88,sample);
+    paintReactiveMatrix(custom.ctx,'halo',440,88,sample,['#22AACC','#E15C42']);
+    expect(custom.paths).toEqual(plain.paths);
+    expect(custom.gradients[0].stops.map(([,color])=>color)).toEqual(['transparent','transparent','#22AACC','#E15C42','transparent']);
   });
 });

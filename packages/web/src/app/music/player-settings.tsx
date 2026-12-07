@@ -3,7 +3,10 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { FiX } from 'react-icons/fi';
 import type { MatrixMode } from './pixel-matrix';
-import { ART_VISUAL_MODES, paintArtVisual, type ArtVisualMode } from '@/lib/music/art-visuals';
+import { isArtVisualMode, paintArtVisual } from '@/lib/music/art-visuals';
+import { isReactiveMatrix, paintDotWave, paintReactiveMatrix, paintTransportSpectrum } from '@/lib/music/pixel-patterns';
+import { visualInk } from '@/lib/music/visual-ink';
+import { CLASSIC_PREVIEWS, RADIAL_PREVIEWS, WAVE_PREVIEWS, VisualizerOptions, visualizerLabel } from './visualizer-options';
 import './art-visuals.css';
 import type { ArtVisualPalette } from '@/lib/music/art-visual-palette';
 import type { PlayerStageId } from '@/lib/music/player-layout';
@@ -14,26 +17,33 @@ import { AudioBadgeSettings } from './audio-badge-settings';
 import { PlayerVisualSettings, type VisualSettingsState } from './player-visuals';
 import { nativeCrossfadeSeconds, type NativeCrossfadeSeconds } from '@/lib/music/youtube-music';
 
-function artVisualLabel(mode: ArtVisualMode) {
-  return mode === 'ribbon' ? t`Ribbon` : mode === 'spectrum-blocks' ? t`Spectrum blocks` : mode === 'flow' ? t`Flow` : t`Pulse field`;
-}
-function VisualizerPreview({mode,colors}: {mode: ArtVisualMode;colors:readonly string[]}) {
+function VisualizerPreview({mode,colors,accent}: {mode: MatrixMode;colors?:readonly string[];accent:string}) {
   const ref = React.useRef<HTMLCanvasElement>(null);
   React.useEffect(() => {
-    const ctx = ref.current?.getContext('2d');
-    if (!ctx) return;
-    // Static illustrative preview only; live canvas always uses real audio.
-    const history=Float32Array.from([.05,.15,.28,.62,.34,.12,.25,.7,.95,.48,.19,.3,.58,.22,.07,.17,.4,.12,.04]);
-    ctx.clearRect(0,0,180,48);
-    paintArtVisual(ctx,mode,180,48,{level:.8,history},colors);
-  },[mode,colors]);
-  return <canvas ref={ref} width={180} height={48} aria-hidden="true" />;
+    const node=ref.current, ctx = node?.getContext('2d');
+    if (!node || !ctx) return;
+    // Static illustrative preview only; the live canvas uses measured audio.
+    const history=Float32Array.from([.02,.08,.23,.49,.21,.12,.17,.73,.92,.59,.22,.07,.63,.24,.14,.12,.38,.15,.04]);
+    const wave=Float32Array.from([.05,-.2,.12,-.3,.24,-.58,.2,-.44,.67,-.51,.13,-.39,.24,.01,.46,.32,.61,.41,.78]);
+    const pcm=mode==='wave'||mode.startsWith('wave-')?Uint8Array.from({length:256},(_,i)=>{
+      const sample=i/255*(wave.length-1),lo=Math.floor(sample),hi=Math.min(wave.length-1,lo+1);
+      return Math.round(128+118*(wave[lo]*(1-(sample-lo))+wave[hi]*(sample-lo)));
+    }):undefined;
+    const {width,height}=node,signal={level:.8,history,pcm};
+    ctx.clearRect(0,0,width,height);
+    ctx.fillStyle=colors?.length?visualInk(ctx,width,colors,mode==='rings'?[width/2,height*.48]:undefined):accent;
+    if(isArtVisualMode(mode))paintArtVisual(ctx,mode,width,height,signal,colors);
+    else if(mode==='frequency')paintTransportSpectrum(ctx,width,height,signal);
+    else if(mode==='wave')paintDotWave(ctx,width,height,signal,true);
+    else if(isReactiveMatrix(mode))paintReactiveMatrix(ctx,mode,width,height,signal,colors);
+  },[mode,colors,accent]);
+  return <canvas ref={ref} width={176} height={88} aria-hidden="true" />;
 }
 export function PlayerSettings({
   onClose, stage, onStage, importedName, importError,
   showHeader, onShowHeader, studioContained, onStudioContained, onImport, matrixMode, onMatrixMode,
   audioProfile, onAudioProfile, eqEnabled, eqAvailable, onEqEnabled, eqError, visualSettings,
-  artworkAccentEnabled, onArtworkAccentEnabled, visualizerPrefs, visualizerColors, onVisualizerPrefs,
+  artworkAccentEnabled, onArtworkAccentEnabled, visualizerPrefs, visualizerColors, visualizerAccent, onVisualizerPrefs,
   crossfadeSeconds, crossfadeAvailable, onCrossfadeSeconds,
   badgePreferences, onBadgePreferences, badgeLightSurface,
 }: {
@@ -64,11 +74,18 @@ export function PlayerSettings({
   visualSettings: VisualSettingsState;
   visualizerPrefs:ArtVisualPalette;
   visualizerColors:readonly string[];
+  visualizerAccent:string;
   onVisualizerPrefs(value:ArtVisualPalette):void;
   artworkAccentEnabled: boolean;
   onArtworkAccentEnabled(value: boolean): void;
 }) {
   const closeRef = React.useRef<HTMLButtonElement>(null);
+  const previewColors=visualizerPrefs.mode==='default'?undefined:visualizerColors;
+  const previews=(modes:readonly MatrixMode[])=><div className="oto-visualizer-previews">
+    {modes.map(mode=><button key={mode} type="button" className="oto-visualizer-choice" data-visualizer={mode} aria-pressed={matrixMode===mode} onClick={()=>onMatrixMode(mode)}>
+      <VisualizerPreview mode={mode} colors={previewColors} accent={visualizerAccent}/><span>{visualizerLabel(mode)}</span>
+    </button>)}
+  </div>;
 
   React.useEffect(() => {
     closeRef.current?.focus({preventScroll:true});
@@ -136,26 +153,12 @@ export function PlayerSettings({
         {stage !== 'imported' && <section className="mb-8 block text-sm" aria-label={t`Audio-reactive visuals`}>
           <label className="mb-2 block text-[--tsugi-muted]" htmlFor="tsugi-visualizer-mode"><Trans>Audio-reactive visuals</Trans></label>
           <select id="tsugi-visualizer-mode" aria-label={t`Pixel matrix`} className="tsugi-menu-select w-full" value={matrixMode} onChange={event => onMatrixMode(event.target.value as MatrixMode)}>
-            <option value="immersive">{t`Immersive`}</option>
-            <option value="minimal">{t`Minimal`}</option>
-            <option value="wave">{t`Dot wave`}</option>
-            <option value="columns">{t`Signal columns`}</option>
-            <option value="rings">{t`Pulse rings`}</option>
-            <option value="terrain">{t`Contour field`}</option>
-            <option value="frequency">{t`Frequency bars`}</option>
-            {ART_VISUAL_MODES.map(mode => <option key={mode} value={mode}>{artVisualLabel(mode)}</option>)}
-            <option value="halo">{t`Pulsing halo`}</option>
-            <option value="off">{t`Off`}</option>
+            <VisualizerOptions />
           </select>
-          <div className="oto-visualizer-previews" aria-label={t`Visualizer previews`}>
-            {ART_VISUAL_MODES.map(mode => <button key={mode} type="button" className="oto-visualizer-choice" aria-pressed={matrixMode === mode} onClick={() => onMatrixMode(mode)}>
-              <VisualizerPreview mode={mode} colors={visualizerColors}/><span>{artVisualLabel(mode)}</span>
-            </button>)}
-          </div>
           <div className="oto-visualizer-colors" data-ui="visualizer-colors">
             <label className="block"><span className="mb-2 block text-[--tsugi-muted]"><Trans>Visualizer colors</Trans></span>
               <select className="tsugi-menu-select w-full" aria-label={t`Visualizer colors`} value={visualizerPrefs.mode} onChange={event=>onVisualizerPrefs({...visualizerPrefs,mode:event.target.value as ArtVisualPalette['mode']})}>
-                <option value="default">{t`Default spectrum`}</option><option value="artwork">{t`Artwork-derived`}</option><option value="custom">{t`Custom`}</option>
+                <option value="default">{t`Preset colors`}</option><option value="artwork">{t`Artwork-derived`}</option><option value="custom">{t`Custom`}</option>
               </select>
             </label>
             {visualizerPrefs.mode==='custom'&&<div className="oto-visualizer-custom">
@@ -163,7 +166,17 @@ export function PlayerSettings({
               <label className="flex items-center justify-between gap-4"><Trans>Two-color gradient</Trans><input type="checkbox" checked={visualizerPrefs.gradient} onChange={event=>onVisualizerPrefs({...visualizerPrefs,gradient:event.target.checked})} className="size-4" style={{accentColor:'var(--tsugi-accent)'}}/></label>
               {visualizerPrefs.gradient&&<label className="oto-color-row"><span><Trans>Secondary color</Trans></span><code>{visualizerPrefs.secondary}</code><input type="color" aria-label={t`Secondary visualizer color`} value={visualizerPrefs.secondary} onChange={event=>onVisualizerPrefs({...visualizerPrefs,secondary:event.target.value})}/></label>}
             </div>}
-            <p className="text-xs leading-5 text-[--tsugi-muted]"><Trans>Applies to Ribbon, Spectrum blocks, Flow and Pulse field. Artwork colors fall back to your theme when a cover cannot be sampled.</Trans></p>
+            <p className="text-xs leading-5 text-[--tsugi-muted]"><Trans>Applies to all built-in visualizers. Artwork colors fall back to your theme when a cover cannot be sampled.</Trans></p>
+          </div>
+          <div className="oto-visualizer-gallery" aria-label={t`Visualizer previews`}>
+            <h3><Trans>Waveforms and spectra</Trans></h3>
+            {previews(WAVE_PREVIEWS)}
+            <h3><Trans>Radial</Trans></h3>
+            {previews(RADIAL_PREVIEWS)}
+            <details className="oto-visualizer-classic" open={CLASSIC_PREVIEWS.some(mode=>mode===matrixMode)||undefined}>
+              <summary><Trans>Classic visuals</Trans></summary>
+              {previews(CLASSIC_PREVIEWS)}
+            </details>
           </div>
           <p className="mt-2 block text-xs leading-5 text-[--tsugi-muted]"><Trans>Static previews. Live visualizers use measured audio, or level history on native streams. Immersive and Minimal are ambient. Unsupported streams and reduced motion stay still.</Trans></p>
         </section>}

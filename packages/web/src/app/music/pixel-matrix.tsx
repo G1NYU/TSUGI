@@ -1,6 +1,7 @@
 import React from 'react';
-import { isReactiveMatrix, paintReactiveMatrix, paintTransportSpectrum } from '@/lib/music/pixel-patterns';
+import { isReactiveMatrix, paintDotWave, paintReactiveMatrix, paintTransportSpectrum } from '@/lib/music/pixel-patterns';
 import { isArtVisualMode, paintArtVisual } from '@/lib/music/art-visuals';
+import { visualInk } from '@/lib/music/visual-ink';
 import { nativeMotionLevel, pcmMotionLevel } from '@/lib/music/player-visuals';
 
 import type { MatrixMode } from '@/lib/music/player-layout';
@@ -9,10 +10,10 @@ export type { MatrixMode } from '@/lib/music/player-layout';
 /** Local PCM waveform or a time history of measured native RMS levels.
  * The native envelope is not a fabricated spectrum or reconstructed PCM.
  * No reactive mode is synthesized for unsupported streams. */
-export function PixelMatrix({ mode, accent, paused, analyser, nativeMeter, artColors, placement = 'stage' }: {
+export function PixelMatrix({ mode, accent, paused, analyser, nativeMeter, visualColors, placement = 'stage' }: {
   mode: Exclude<MatrixMode, 'off'>; accent: string; paused: boolean; analyser?: AnalyserNode | null;
   placement?: 'stage' | 'transport' | 'band';
-  artColors?:readonly string[];
+  visualColors?:readonly string[];
   nativeMeter?: React.RefObject<{level:number;at:number} | null>;
 }) {
   const ref = React.useRef<HTMLCanvasElement>(null);
@@ -26,6 +27,7 @@ export function PixelMatrix({ mode, accent, paused, analyser, nativeMeter, artCo
     const history = new Float32Array(84);
     let sampleAt = -1;
     let frame = 0, last = -Infinity, width = 0, height = 0;
+    let ink: string | CanvasGradient = accent;
     const paint = (time: number) => {
       ctx.clearRect(0, 0, width, height);
       const moving = !paused && !reduced.matches;
@@ -42,34 +44,15 @@ export function PixelMatrix({ mode, accent, paused, analyser, nativeMeter, artCo
         analyser.getByteFrequencyData(bins);
         analyser.getByteTimeDomainData(pcm);
       } else { bins?.fill(0); pcm?.fill(128); }
-      ctx.fillStyle = accent;
-      if (isReactiveMatrix(mode) || isArtVisualMode(mode)) {
+      ctx.fillStyle = ink;
+      if (mode === 'wave' || isReactiveMatrix(mode) || isArtVisualMode(mode)) {
         const level = !moving ? 0 : local && pcm ? pcmMotionLevel(pcm) : nativeLevel;
         const signal = {level, bins: local ? bins : null, pcm: local ? pcm : null,
           sampleRate: local ? analyser?.context.sampleRate : undefined, history};
-        if (isArtVisualMode(mode)) paintArtVisual(ctx,mode,width,height,signal,artColors);
+        if (isArtVisualMode(mode)) paintArtVisual(ctx,mode,width,height,signal,visualColors);
+        else if (mode === 'wave') paintDotWave(ctx,width,height,signal);
         else if (placement === 'transport' && mode === 'frequency') paintTransportSpectrum(ctx,width,height,signal);
-        else paintReactiveMatrix(ctx, mode, width, height, signal);
-      } else if (mode === 'wave') {
-        // A wide, dotted audio ribbon across the lower stage. Local PCM draws
-        // a signed wave; native RMS samples form a mirrored level envelope.
-        const center = height * .82, amplitude = height * .16;
-        const cols = Math.max(32, Math.min(140, Math.floor(width / 12)));
-        for (let x = 0; x < cols; x++) {
-          const fraction = x / (cols - 1);
-          const level = pcm && local ? (pcm[Math.floor(fraction * (pcm.length - 1))] - 128) / 128 : history[Math.floor(fraction * (history.length - 1))];
-          const value = Math.min(1, Math.abs(level));
-          const maxDots = Math.ceil(value * 13);
-          const xpos = fraction * (width - 18) + 9;
-          if (!moving || (!local && !valid)) {
-            ctx.globalAlpha = .12; ctx.fillRect(xpos, center, 3, 3); continue;
-          }
-          for (let k = -maxDots; k <= maxDots; k++) {
-            ctx.globalAlpha = .17 + .64 * (1 - Math.abs(k) / (maxDots + 1));
-            const offset = local ? level * amplitude * .75 : 0;
-            ctx.fillRect(xpos, center + offset + k * amplitude / 13, 4, 4);
-          }
-        }
+        else paintReactiveMatrix(ctx, mode, width, height, signal,visualColors);
       } else {
         const immersive = mode === 'immersive';
         const step = Math.max(immersive ? 17 : 30, Math.ceil(Math.sqrt(width * height / 3000)));
@@ -107,7 +90,10 @@ export function PixelMatrix({ mode, accent, paused, analyser, nativeMeter, artCo
       width = Math.max(1, Math.round(rect.width)); height = Math.max(1, Math.round(rect.height));
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); paint(0);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // The canvas transform changes only on a resize, not every audio frame.
+      ink = visualColors?.length ? visualInk(ctx,width,visualColors,mode==='rings'?[width/2,height*.48]:undefined) : accent;
+      paint(0);
     };
     const observer = new ResizeObserver(resize);
     observer.observe(canvas); resize(); sync();
@@ -116,6 +102,6 @@ export function PixelMatrix({ mode, accent, paused, analyser, nativeMeter, artCo
       cancelAnimationFrame(frame); observer.disconnect();
       document.removeEventListener('visibilitychange', sync); reduced.removeEventListener('change', sync);
     };
-  }, [mode, accent, paused, analyser, nativeMeter, placement, artColors]);
+  }, [mode, accent, paused, analyser, nativeMeter, placement, visualColors]);
   return <canvas ref={ref} className={placement === 'transport' ? 'oto-transport-matrix' : placement === 'band' ? 'oto-art-visualizer' : 'tsugi-matrix'} data-ui="tsugi-pixel-matrix" data-mode={mode} data-placement={placement} aria-hidden="true" />;
 }

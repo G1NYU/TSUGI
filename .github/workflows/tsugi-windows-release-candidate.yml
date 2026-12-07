@@ -1,0 +1,545 @@
+# Full Windows candidate: rebuild all bundled assets, never publish.
+# Preserve the independent historical pinned-base and publication workflows.
+name: TSUGI Windows v0.1.15 RC
+on:
+  push:
+    branches: [research/app-wide-polish]
+    paths:
+      - '.github/workflows/tsugi-windows-release-candidate.yml'
+      - 'packages/web/src/**'
+      - 'packages/web/tests/**'
+      - 'packages/desktop/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tsugi-full-windows-candidate-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  web:
+    if: github.ref == 'refs/heads/research/app-wide-polish' && contains(github.event.head_commit.message, '[package release candidate]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - run: pnpm -F @aiostreams/web typecheck
+      - run: pnpm -F @aiostreams/web lint
+      - name: Verify pinned ebook engine preparation
+        run: pnpm -F @aiostreams/web prepare:ebooks
+      - name: Desktop navigation and music regression tests
+        run: pnpm exec vitest run packages/web/tests/reader-utils.test.ts packages/web/tests/desktop-area.test.ts packages/web/tests/eclipse.test.ts packages/web/tests/music-connections.test.ts packages/web/tests/player-template.test.ts packages/web/tests/player-layout.test.ts packages/web/tests/music-feature-pack.test.ts packages/web/tests/music-lyrics.test.ts packages/web/tests/music-history.test.ts packages/web/tests/eclipse-appearance.test.ts packages/web/tests/music-library.test.ts packages/web/tests/audio-profiles.test.ts packages/web/tests/music-reactivity.test.ts packages/web/tests/up-next.test.ts packages/web/tests/vault-audio.test.ts packages/web/tests/preferences-backup.test.ts packages/web/tests/music-backup.test.ts packages/web/tests/book-backup.test.ts packages/web/tests/manga-backup.test.ts packages/web/tests/portable-archive.test.ts packages/web/tests/manga-categories.test.ts packages/web/tests/managed-archive.test.ts packages/web/tests/backup-schedule.test.ts packages/web/tests/tsugi-release.test.ts packages/web/tests/restore-session.test.ts packages/web/tests/mihon-backup.test.ts packages/web/tests/download-cleanup.test.ts packages/web/tests/reader-cache-cleanup.test.ts packages/web/tests/source-feed-preferences.test.ts packages/web/tests/source-feed.test.ts packages/web/tests/source-metadata.test.ts packages/web/tests/reader-settings-search.test.ts packages/web/tests/title-reader-preferences.test.ts packages/web/tests/support-summary.test.ts packages/web/tests/reader-downloads.test.ts packages/web/tests/local-comic-import.test.ts packages/web/tests/presence.test.ts packages/web/tests/mihon-writer.test.ts packages/web/tests/youtube-session.test.ts packages/web/tests/stories.test.ts packages/web/tests/landscape-artwork.test.ts packages/web/tests/vault-transfer.test.ts packages/web/tests/watch-search.test.ts packages/web/tests/watch-identities.test.ts packages/web/tests/watch-stream-tags.test.ts packages/web/tests/watch-version-preference.test.ts packages/web/tests/tvmaze.test.ts
+      # Verify production compilation on normal feature-branch pushes too.
+      # Artifact uploads, native packaging and publication retain their separate gates.
+      - name: Build standalone web
+        run: pnpm -F @aiostreams/web build:standalone
+      - name: Browser interaction smoke (no desktop packaging)
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tsugi-reader-browser" --no-audit --no-fund --no-save playwright@1.58.2
+          "$RUNNER_TEMP/tsugi-reader-browser/node_modules/.bin/playwright" install chromium
+          pnpm -F @aiostreams/web i18n:extract
+          pnpm -F @aiostreams/web dev:standalone --host 127.0.0.1 --port 4179 > "$RUNNER_TEMP/tsugi-reader-dev.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/tsugi-reader-browser/node_modules/playwright/index.mjs"
+          export TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/tsugi-design-screenshots"
+          if ! node packages/web/tests/reader-browser-smoke.mjs; then
+            tail -80 "$RUNNER_TEMP/tsugi-reader-dev.log"
+            exit 1
+          fi
+      - name: Upload synthetic UI previews
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tsugi-ui-previews
+          path: ${{ runner.temp }}/tsugi-design-screenshots/*.png
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tsugi-source-catalogs
+          retention-days: 7
+          path: |
+            packages/web/src/locales/en-GB.po
+            packages/web/src/locales/messages.pot
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tsugi-standalone-web
+          retention-days: 7
+          path: packages/web/dist-standalone/
+          include-hidden-files: true
+
+      - name: Check out corresponding Aria2 Next source
+        uses: actions/checkout@v7
+        with:
+          repository: AnInsomniacy/aria2-next
+          ref: 2a13a664edb5314d86bfd7d488305266be6688e8
+          path: upstream-aria2-next
+          persist-credentials: false
+      - name: Archive exact Aria2 Next source and notices
+        shell: bash
+        run: |
+          set -euo pipefail
+          source=upstream-aria2-next
+          test "$(git -C "$source" rev-parse HEAD)" = 2a13a664edb5314d86bfd7d488305266be6688e8
+          test -z "$(git -C "$source" status --porcelain)"
+          git -C "$source" ls-files --stage > "$RUNNER_TEMP/aria2-index.txt"
+          if grep '^160000 ' "$RUNNER_TEMP/aria2-index.txt"; then
+            echo 'Unexpected source submodule; refusing incomplete archive'
+            exit 1
+          fi
+          out="$RUNNER_TEMP/tsugi-aria2-source"
+          mkdir -p "$out"
+          cp "$source/COPYING" "$source/AUTHORS" "$out/"
+          tar -czf "$out/aria2-next-3.1.2-source.tar.gz" --exclude="$source/.git" "$source"
+          tar -tzf "$out/aria2-next-3.1.2-source.tar.gz" > "$RUNNER_TEMP/aria2-source-contents.txt"
+          for file in COPYING AUTHORS CMakeLists.txt packaging/scripts/build-release packaging/dependencies.env third_party/README.md; do
+            grep -Fx "$source/$file" "$RUNNER_TEMP/aria2-source-contents.txt" >/dev/null
+          done
+          for vendor in boost curl doctest expat ffmpeg gpac libssh2 libtorrent nghttp2 openssl spdlog sqlite zlib; do
+            grep -F "$source/third_party/$vendor/" "$RUNNER_TEMP/aria2-source-contents.txt" >/dev/null
+          done
+          (cd "$out" && sha256sum aria2-next-3.1.2-source.tar.gz > SOURCE.sha256)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tsugi-aria2-corresponding-source
+          retention-days: 7
+          path: ${{ runner.temp }}/tsugi-aria2-source/
+          if-no-files-found: error
+
+  media-tools:
+    if: github.ref == 'refs/heads/research/app-wide-polish' && contains(github.event.head_commit.message, '[package release candidate]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: FFmpeg/FFmpeg
+          ref: 38b88335f99e76ed89ff3c93f877fdefce736c13
+          path: upstream-ffmpeg
+          persist-credentials: false
+      - name: Install cross compiler
+        run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
+      - name: Build and archive corresponding FFmpeg source
+        run: |
+          bash packages/desktop/scripts/build-media-tools.sh upstream-ffmpeg "$RUNNER_TEMP/tsugi-media-tools"
+          rm -rf "$RUNNER_TEMP/tsugi-media-tools/build"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tsugi-media-tools
+          path: ${{ runner.temp }}/tsugi-media-tools/
+          if-no-files-found: error
+          retention-days: 7
+
+  windows-x64:
+    needs: media-tools
+    if: github.ref == 'refs/heads/research/app-wide-polish' && contains(github.event.head_commit.message, '[package release candidate]')
+    runs-on: windows-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Fetch pinned libmpv for x64
+        run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Test native music and reading core
+        working-directory: packages/desktop
+        run: cargo test --locked -p aiostreams-desktop-core --lib
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v5
+        with:
+          name: tsugi-media-tools
+          path: media-tools
+      - name: Exercise native media validation with the actual bundled tools
+        run: |
+          Push-Location packages/desktop
+          try {
+            $messages = cargo test --locked -p aiostreams-desktop-core --lib --no-run --message-format=json
+            if ($LASTEXITCODE -ne 0) { throw 'Native test compilation failed' }
+            $test = $messages | ForEach-Object { try { $_ | ConvertFrom-Json -ErrorAction Stop } catch {} } |
+              Where-Object { $_.reason -eq 'compiler-artifact' -and $_.profile.test -and $_.executable -and $_.target.name -eq 'aiostreams_desktop_core' } |
+              Select-Object -Last 1
+            if (-not $test -or -not (Test-Path -LiteralPath $test.executable -PathType Leaf)) { throw 'Native test executable missing' }
+          } finally { Pop-Location }
+          python tools/vault-evaluation/media_tools_probe.py media-tools "$($test.executable)"
+          if ($LASTEXITCODE -ne 0) { throw 'Native FFmpeg fixture failed' }
+      - name: Build Windows desktop application
+        working-directory: packages/desktop
+        run: cargo build --locked --release
+      - name: Stage native application and tools
+        run: |
+          $stage = New-Item -ItemType Directory -Force stage
+          $current = New-Item -ItemType Directory -Force stage/current
+          New-Item -ItemType File -Path "$stage/.portable" -Force | Out-Null
+          Copy-Item packages/desktop/target/release/aiostreams-desktop.exe "$current/Tsugi.exe"
+          Copy-Item packages/desktop/vendor/x86_64/*.dll $current
+          Copy-Item packages/desktop/vendor/x86_64/licenses "$current/licenses" -Recurse
+          Copy-Item packages/desktop/vendor/x86_64/vulkan "$current/vulkan" -Recurse
+          Copy-Item packages/desktop/THIRD-PARTY.md $current
+          ./packages/desktop/scripts/fetch-music-tools.ps1 -Destination "$current/music-tools"
+          ./packages/desktop/scripts/fetch-vault-tools.ps1 -Destination "$current/vault-tools"
+          Copy-Item -LiteralPath media-tools -Destination "$current/media-tools" -Recurse
+          $launcher = New-Item -ItemType Directory -Force "$current/read-launcher"
+          & "$env:JAVA_HOME_21_X64/bin/javac.exe" --release 21 -d $launcher packages/desktop/scripts/read-runtime/TsugiReadLauncher.java
+          if ($LASTEXITCODE -ne 0) { throw 'Reading launcher compilation failed' }
+          if (@(Get-ChildItem -LiteralPath $launcher -Filter '*.class' -File -Recurse).Count -ne 1) {
+            throw 'Reading setup copies one launcher class; update its explicit asset contract before adding companion classes'
+          }
+          Copy-Item packages/desktop/scripts/fetch-read-tools.ps1 $launcher
+          Copy-Item LICENSE $stage
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tsugi-native-stage
+          retention-days: 7
+          path: stage/
+          include-hidden-files: true
+
+  package:
+    permissions:
+      contents: read
+      actions: read
+    needs: [web, windows-x64]
+    if: github.ref == 'refs/heads/research/app-wide-polish' && contains(github.event.head_commit.message, '[package release candidate]')
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: tsugi-native-stage
+          path: stage
+      - uses: actions/download-artifact@v5
+        with:
+          name: tsugi-standalone-web
+          path: stage/current/web
+      - uses: actions/download-artifact@v5
+        with:
+          name: tsugi-aria2-corresponding-source
+          path: stage/current/vault-tools/source
+      - name: Verify assembled launcher artwork against the validated checkout
+        run: |
+          foreach ($name in @('launch-purple.jpg','world-hero.webp','world-video.webp','world-music.webp','world-read.webp','world-vault.webp')) {
+            $source = Join-Path 'packages/web/public/design/launch' $name
+            $staged = Join-Path 'stage/current/web/design/launch' $name
+            if (-not (Test-Path -LiteralPath $source -PathType Leaf) -or -not (Test-Path -LiteralPath $staged -PathType Leaf)) { throw "Missing launcher artwork: $name" }
+            if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -cne (Get-FileHash -LiteralPath $staged -Algorithm SHA256).Hash) { throw "Staged launcher artwork mismatch: $name" }
+          }
+          Write-Host 'PASS: all six launcher assets match the validated source checkout.'
+      - name: Verify assembled managed Vault engine and corresponding source
+        run: |
+          $root = (Resolve-Path stage).Path
+          $exe = Join-Path $root 'current/Tsugi.exe'
+          $tools = Join-Path $root 'current/vault-tools'
+          $probe = Start-Process -FilePath $exe -ArgumentList '--check-vault-engine' -Wait -PassThru
+          if ($probe.ExitCode -ne 0) { throw 'Packaged Tsugi cannot verify its managed Vault engine' }
+          $source = Join-Path $tools 'source/aria2-next-3.1.2-source.tar.gz'
+          $expected = ((Get-Content (Join-Path $tools 'source/SOURCE.sha256') -Raw).Trim() -split '\s+')[0]
+          if ($expected.Length -ne 64 -or (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'Corresponding source archive checksum mismatch' }
+          foreach ($file in @('SOURCE.txt','source/COPYING','source/AUTHORS')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $tools $file) -PathType Leaf)) { throw "Missing engine notice: $file" }
+          }
+      - name: Verify assembled FFmpeg tools
+        run: |
+          $exe = (Resolve-Path stage/current/Tsugi.exe).Path
+          $probe = Start-Process -FilePath $exe -ArgumentList '--check-media-tools' -Wait -PassThru
+          if ($probe.ExitCode -ne 0) { throw 'Packaged Tsugi cannot verify FFmpeg tools' }
+          $tools = (Resolve-Path stage/current/media-tools).Path
+          foreach ($line in Get-Content (Join-Path $tools 'SHA256SUMS')) {
+            $hash,$name = $line -split '  ',2
+            if ($name -notin @('ffmpeg.exe','ffprobe.exe','source/ffmpeg-8.1.2-source.tar.gz')) { throw 'Unexpected media checksum path' }
+            if ((Get-FileHash -LiteralPath (Join-Path $tools $name) -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash) { throw 'Media package checksum mismatch' }
+          }
+      - name: Verify assembled unpackaged music tools and companion files
+        run: ./packages/desktop/scripts/verify-music-tools.ps1 -Directory stage/current/music-tools
+      - name: Exercise native EXE reading preparation against assembled assets
+        run: |
+          $root = (Resolve-Path stage).Path
+          $exe = Join-Path $root 'current/Tsugi.exe'
+          $probe = Start-Process -FilePath $exe -ArgumentList '--check-reading-setup' -Wait -PassThru
+          if ($probe.ExitCode -ne 2) { throw "Expected visible Read setup state before preparation, exit $($probe.ExitCode)" }
+          $setup = Start-Process -FilePath $exe -ArgumentList '--prepare-reading' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Native reading preparation failed, exit $($setup.ExitCode)" }
+          $probe = Start-Process -FilePath $exe -ArgumentList '--check-reading-setup' -Wait -PassThru
+          if ($probe.ExitCode -ne 0) { throw "Packaged EXE does not detect the prepared reading runtime, exit $($probe.ExitCode)" }
+          ./packages/desktop/scripts/test-read-runtime.ps1 -Runtime stage/current/read-tools
+          $setup = Start-Process -FilePath $exe -ArgumentList '--prepare-reading' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw 'Repeat native preparation failed' }
+          foreach ($file in @('stage/current/read-tools/jre/bin/java.exe', 'stage/current/read-tools/bin/Suwayomi-Server.jar', 'stage/current/read-tools/launcher/TsugiReadLauncher.class', 'stage/current/music-tools/yt-dlp.exe', 'stage/current/music-tools/deno.exe')) {
+            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Unified staging missing $file" }
+          }
+          # The user reproduces this verified setup directly from upstream.
+          Remove-Item -LiteralPath stage/current/read-tools -Recurse -Force
+      - name: Assemble and verify unified portable ZIP
+        run: |
+          @'
+          TSUGI WINDOWS X64 DEVELOPMENT CANDIDATE
+
+          Extract the complete ZIP into a writable folder.
+          Open current/Tsugi.exe directly.
+          Choose Read, then Set up reading on the first visit. Tsugi downloads
+          and verifies the pinned reading runtime directly from upstream.
+          Internet access is required once for this setup. No CMD is needed.
+
+          Movies & TV, Music, Read and Vault run in the same Tsugi application.
+          Discover is exclusively powered by TVmaze schedules and series search.
+          Connected addons still supply video streams; TVmaze needs no API key.
+          Home includes labeled navigation and blurred category artwork. The
+          profile chooser fits regular desktop windows; movie, TV and anime
+          detail pages use the extended artwork layout.
+          Read, Music and Vault include the integrated visual redesign.
+          Kitsu and Nekos provide optional decorative hero images. Fallback
+          artwork and fonts are bundled for offline use; local artwork can be
+          selected in any hero. Real title and album covers remain separate.
+          Extract this candidate into a new folder; retain your working copy.
+          Keep the .portable marker; portable data is stored beside current/.
+
+          MUSIC, READING AND PRESENCE CHECKS
+          This candidate includes progressive YouTube playback and one-pass
+          track downloads. Live access and speed still need verification on
+          your connection: check the first track, replay, next track, seeking,
+          rapid switching, download progress and cancellation.
+          Music now uses relevant music artwork; the screenshot-driven layout,
+          title-spacing and cover-resolution corrections are included.
+          For videos with different lyric timing, open Adjust lyrics timing
+          and Match a sung line. A correction applies only to that recording
+          for the current app session; provider timestamps are not guaranteed.
+          Music sources offers an optional Firefox session for this launch.
+          Reading can review and reconstruct supported remote Mihon library
+          entries with a checkpoint; inspect the skipped/conflicting entries
+          before applying. Existing account connections are not imported.
+          Watch supports local profiles, reviewed Stremio/Nuvio addon imports,
+          supported direct streams, and profile-local history. Anime Hub and
+          Reader import local MAL XML/gzip exports with reviewed source matching.
+          Manga reimports preview changed snapshots and keep existing metadata by
+          default; selected replacements preserve assigned sources and local reading
+          history. Watch reserves clearance below native window controls in narrow
+          layouts. Test both flows before moving your personal library.
+          Reader supports additive source migration, including guarded partial-page
+          and local tracker-binding transfer. Automatic MAL/AniList sync is not
+          enabled. Refract personal-key watch logging and MDBList are optional;
+          live provider compatibility and account acceptance remain unverified.
+          Movies and Watch use flat filled navigation icons, including direct
+          Anime Hub, addon management, Stremio import and Nuvio import shortcuts
+          after profile selection. App settings includes a manual release check;
+          a proven newer stable release is also offered once at startup via
+          its official GitHub page. No automatic file replacement is performed.
+          Settings includes attribution, licenses and cicada bug reporting.
+          Discord presence is off by default. Its setup requires a public
+          Discord Application ID for TSUGI, never an account or bot token.
+
+          VAULT ACCEPTANCE
+          Use Vault for direct-file downloads, batches, concurrency, and rate limits.
+          Aria2 Next v3.1.2 is bundled and automatically used for eligible
+          direct-file transfers. No setup or engine toggle is required.
+          Incompatible sources use the built-in downloader or yt-dlp for music.
+          Bundled FFmpeg and FFprobe validate downloaded M4A before publication.
+          Original audio is retained; additional conversion formats are not enabled.
+          FFmpeg source and notices are included under current/media-tools/source/.
+          The engine's corresponding source and notices are included under
+          current/vault-tools/source/.
+          Test authorized music downloads and TorBox with your own account.
+          Never share an API key, signed download URL or account credential.
+          Third-party reading extensions execute with your account permissions:
+          install only trusted publishers. Signatures are not independently verified.
+          This is a portable release ZIP, not an installer.
+          Prior recovery build accepted by the maintainer on physical Windows.
+          This final candidate still needs live acceptance of the latest changes.
+          Discord Rich Presence remains an optional, unverified live integration.
+          '@ | Set-Content -Path stage/README-TEST.txt -Encoding utf8
+          # Record the exact checkout, rather than asking testers to infer it
+          # from the artifact name or the repository's moving branch.
+          $build = [ordered]@{
+            repository = $env:GITHUB_REPOSITORY
+            commit = $env:GITHUB_SHA
+            run_id = $env:GITHUB_RUN_ID
+            run_attempt = $env:GITHUB_RUN_ATTEMPT
+            ref = $env:GITHUB_REF
+            package_format = 1
+            architecture = 'windows-x64'
+          }
+          if ((git rev-parse HEAD).Trim() -ne $build.commit) { throw 'Package source revision mismatch' }
+          $build | ConvertTo-Json | Set-Content -Path stage/BUILD-INFO.json -Encoding utf8
+          $zip = [IO.Path]::GetFullPath('Tsugi-windows-x64-test.zip')
+          [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path stage).Path, $zip, [IO.Compression.CompressionLevel]::Optimal, $false)
+          $archive = [IO.Compression.ZipFile]::OpenRead($zip)
+          try {
+            $names = @($archive.Entries | ForEach-Object FullName)
+            foreach ($required in @('current/vault-tools/aria2-next.exe', 'current/vault-tools/SOURCE.txt', 'current/vault-tools/source/COPYING', 'current/vault-tools/source/AUTHORS', 'current/vault-tools/source/SOURCE.sha256', 'current/vault-tools/source/aria2-next-3.1.2-source.tar.gz')) {
+              if ($required -notin $names) { throw "Managed Vault artifact missing $required" }
+            }
+            foreach ($required in @('current/media-tools/ffmpeg.exe','current/media-tools/ffprobe.exe','current/media-tools/SHA256SUMS','current/media-tools/SOURCE.txt','current/media-tools/source/ffmpeg-8.1.2-source.tar.gz','current/media-tools/source/build-media-tools.sh','current/media-tools/source/COPYING.LGPLv2.1','current/media-tools/source/LICENSE.md','current/media-tools/source/config.mak')) {
+              if ($required -notin $names) { throw "Media artifact missing $required" }
+            }
+            foreach ($required in @('.portable', 'current/Tsugi.exe', 'current/music-tools/yt-dlp.exe', 'current/music-tools/deno.exe', 'current/music-tools/MUSIC-TOOLS-SHA256SUMS.txt', 'current/read-launcher/TsugiReadLauncher.class', 'current/read-launcher/fetch-read-tools.ps1', 'current/web/index.html', 'LICENSE', 'README-TEST.txt', 'BUILD-INFO.json')) {
+              if ($required -notin $names) { throw "Unified artifact missing $required" }
+            }
+            foreach ($asset in @('yomi/hero-torii.webp','oto/hero-yuna.webp','kura/hero-kura.webp','shared/hero-neon.webp','shared/hero-train.webp','anime/hero-kagezora.webp','anime/art-neon.webp','anime/art-torii.webp','anime/art-train.webp','launch/launch-purple.jpg','launch/world-hero.webp','launch/world-video.webp','launch/world-music.webp','launch/world-read.webp','launch/world-vault.webp')) {
+              if ("current/web/design/$asset" -notin $names) { throw "Redesign artwork missing $asset" }
+            }
+            foreach ($font in @('amanojaku','interface-regular','interface-medium','interface-semibold','noto-jp')) {
+              if (-not ($names | Where-Object { $_ -match ("^current/web/.*" + [regex]::Escape($font) + "[.-].*\.(otf|woff2)$") })) {
+                throw "Redesign font missing $font"
+              }
+            }
+            if ('Start Tsugi.cmd' -in $names -or 'Start-Tsugi.ps1' -in $names) { throw 'Legacy manual launcher in Tsugi package' }
+            if ('current/aiostreams-desktop.exe' -in $names) { throw 'Legacy executable name in Tsugi package' }
+            if ($names -like 'current/read-tools/*') { throw 'Upstream reading runtime must be fetched directly on first launch' }
+          } finally { $archive.Dispose() }
+      - uses: actions/upload-artifact@v7
+        id: upload-portable
+        with:
+          name: Tsugi-Windows-x64-test
+          retention-days: 7
+          path: Tsugi-windows-x64-test.zip
+          if-no-files-found: error
+      # Artifact metadata can be visible before the ZIP is downloadable.
+      # Retry the same immutable ID inside this attempt, never rebuild from stale artifacts.
+      - name: Download uploaded portable for round-trip validation
+        id: download-portable
+        uses: actions/download-artifact@v5
+        continue-on-error: true
+        with:
+          artifact-ids: ${{ steps.upload-portable.outputs.artifact-id }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+          path: roundtrip
+      - name: Allow artifact propagation before one retry
+        if: steps.download-portable.outcome == 'failure'
+        run: |
+          if (Test-Path -LiteralPath 'roundtrip') { Remove-Item -LiteralPath 'roundtrip' -Recurse -Force }
+          Start-Sleep -Seconds 30
+      - name: Retry exact portable artifact download
+        if: steps.download-portable.outcome == 'failure'
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: ${{ steps.upload-portable.outputs.artifact-id }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+          path: roundtrip
+      - name: Verify downloadable portable ZIP and build identity
+        run: |
+          $original = (Get-FileHash -LiteralPath Tsugi-windows-x64-test.zip -Algorithm SHA256).Hash
+          $downloaded = (Resolve-Path roundtrip/Tsugi-windows-x64-test.zip).Path
+          $actual = (Get-FileHash -LiteralPath $downloaded -Algorithm SHA256).Hash
+          if ($original -ne $actual) { throw 'Downloaded portable ZIP does not match the assembled archive' }
+          $archive = [IO.Compression.ZipFile]::OpenRead($downloaded)
+          try {
+            foreach ($name in @('.portable','current/Tsugi.exe','current/web/index.html','BUILD-INFO.json')) {
+              if (@($archive.Entries | Where-Object FullName -CEQ $name).Count -ne 1) { throw "Downloaded ZIP missing unique $name" }
+            }
+            $reader = [IO.StreamReader]::new($archive.GetEntry('BUILD-INFO.json').Open())
+            try { $identity = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
+            if ($identity.repository -cne $env:GITHUB_REPOSITORY -or $identity.commit -cne $env:GITHUB_SHA -or $identity.run_id -cne $env:GITHUB_RUN_ID -or $identity.run_attempt -cne $env:GITHUB_RUN_ATTEMPT -or $identity.ref -cne $env:GITHUB_REF -or $identity.architecture -cne 'windows-x64' -or $identity.package_format -ne 1) {
+              throw 'Downloaded ZIP build identity mismatch'
+            }
+          } finally { $archive.Dispose() }
+          Write-Host "PASS: downloaded portable ZIP matches assembled bytes and exact build identity. SHA256=$actual"
+
+  installer:
+    needs: [package]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: Tsugi-Windows-x64-test
+          path: payload
+      - name: Install pinned official Inno Setup compiler
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $file = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.4.exe'
+          $dir = Join-Path $env:RUNNER_TEMP 'inno-6.7.4'
+          Invoke-WebRequest -UseBasicParsing 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe' -OutFile $file
+          $expected = 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c'
+          if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() -cne $expected) { throw 'Inno Setup checksum mismatch' }
+          $arguments = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="' + $dir + '"'
+          $result = Start-Process -FilePath $file -ArgumentList $arguments -Wait -PassThru
+          if ($result.ExitCode -ne 0 -or -not (Test-Path (Join-Path $dir 'ISCC.exe'))) { throw 'Inno Setup compiler installation failed' }
+          "TSUGI_ISCC=$(Join-Path $dir 'ISCC.exe')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Build Windows installer from validated payload
+        run: |
+          ./packages/desktop/scripts/build-tsugi-installer.ps1 -PortableZip payload/Tsugi-windows-x64-test.zip -OutputDir installer-output -Compiler $env:TSUGI_ISCC -Version 0.1.15
+      - name: Verify current-user installation, native tools, upgrade and uninstall
+        run: |
+          ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer installer-output/Tsugi-windows-x64-setup.exe -PortableZip payload/Tsugi-windows-x64-test.zip -Version 0.1.15
+      - name: Verify all-users Program Files installation and Reader preparation
+        run: |
+          ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer installer-output/Tsugi-windows-x64-setup.exe -PortableZip payload/Tsugi-windows-x64-test.zip -Version 0.1.15 -AllUsers
+      - uses: actions/upload-artifact@v7
+        id: upload-installer
+        with:
+          name: Tsugi-Windows-x64-Setup
+          retention-days: 14
+          path: installer-output/
+          if-no-files-found: error
+      # Artifact metadata can be visible before the ZIP is downloadable.
+      # Retry the same immutable ID inside this attempt, never rebuild from stale artifacts.
+      - name: Download uploaded installer for round-trip validation
+        id: download-installer
+        uses: actions/download-artifact@v5
+        continue-on-error: true
+        with:
+          artifact-ids: ${{ steps.upload-installer.outputs.artifact-id }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+          path: installer-roundtrip
+      - name: Allow artifact propagation before one retry
+        if: steps.download-installer.outcome == 'failure'
+        run: |
+          if (Test-Path -LiteralPath 'installer-roundtrip') { Remove-Item -LiteralPath 'installer-roundtrip' -Recurse -Force }
+          Start-Sleep -Seconds 30
+      - name: Retry exact installer artifact download
+        if: steps.download-installer.outcome == 'failure'
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: ${{ steps.upload-installer.outputs.artifact-id }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+          path: installer-roundtrip
+      - name: Verify downloadable setup EXE
+        run: |
+          $original = (Get-FileHash installer-output/Tsugi-windows-x64-setup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $downloaded = (Get-FileHash installer-roundtrip/Tsugi-windows-x64-setup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $info = Get-Content installer-roundtrip/INSTALLER-INFO.json -Raw | ConvertFrom-Json
+          if ($original -cne $downloaded -or $info.installer_sha256 -cne $downloaded -or $info.repository -cne $env:GITHUB_REPOSITORY -or $info.commit -cne $env:GITHUB_SHA -or $info.run_id -cne $env:GITHUB_RUN_ID -or $info.run_attempt -cne $env:GITHUB_RUN_ATTEMPT -or $info.architecture -cne 'windows-x64' -or $info.tag -cne 'v0.1.15') { throw 'Downloaded installer identity mismatch' }
+          if ((Get-Content installer-roundtrip/SHA256SUMS.txt -Raw).Trim() -cne "$downloaded  Tsugi-windows-x64-setup.exe") { throw 'Downloaded installer checksum mismatch' }
+          Write-Host "PASS: downloadable installer matches the verified install test. SHA256=$downloaded"
+
+# Public releases use the separate accepted-installer publication workflow.

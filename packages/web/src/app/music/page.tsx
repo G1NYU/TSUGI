@@ -1983,7 +1983,7 @@ export function MusicPage({
           onRadio={chooseBroadcast} onConfigure={()=>setSettingsOpen(true)}
           onPlay={(source, track) => { if (playbackAllowedRef.current) playCollection(source, [track], 0); }} />}
 
-        {tab === 'listen' && <ListeningDesk track={playing} catalogueOpener={catalogueOpener} sourceId={playingSourceId} sourceName={broadcast?t`Live radio`:playingSourceId===LOCAL_SOURCE?t`Local audio`:playingSource?.manifest.name??''}
+        {tab === 'listen' && <ListeningDesk track={playing} visualColors={artworkAppearance.visualizerPrefs.mode==='default'?undefined:artworkAppearance.visualizerColors} catalogueOpener={catalogueOpener} sourceId={playingSourceId} sourceName={broadcast?t`Live radio`:playingSourceId===LOCAL_SOURCE?t`Local audio`:playingSource?.manifest.name??''}
           identity={JSON.stringify([playingSourceId,playing?.id,playbackRequest.current,browserPlayback?.request,browserPlayback?.mode])}
           active={listenVisible} motion={listenMotion} paused={paused} loading={resolving} error={playError}
           analyser={eqGraph.current?.element===audioRef.current?matrixAnalyser:null}

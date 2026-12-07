@@ -11,7 +11,7 @@ export type MatrixSignal = { level: number; bins?: Uint8Array | null; pcm?: Uint
 /** The only motion input is the measured amplitude or measured sample data.
  * No clock-driven oscillators or reconstructed native frequency bins. */
 export function paintReactiveMatrix(ctx: Pick<CanvasRenderingContext2D, 'fillRect' | 'globalAlpha' | 'fillStyle' | 'save' | 'restore' | 'translate' | 'scale' | 'createRadialGradient'>,
-  mode: ReactiveMatrixMode, width: number, height: number, signal: MatrixSignal): void {
+  mode: ReactiveMatrixMode, width: number, height: number, signal: MatrixSignal, colors?: readonly string[]): void {
   if (!Number.isFinite(width) || !Number.isFinite(height) || width < 24 || height < 24) return;
   const level = unit(signal.level);
   const active = level > .012;
@@ -80,7 +80,7 @@ export function paintReactiveMatrix(ctx: Pick<CanvasRenderingContext2D, 'fillRec
     // ultrawide screens. The normalized radial gradient avoids per-pixel blur
     // work, sharp ring outlines and clock-driven motion.
     const strength = active ? Math.sqrt(level) : 0;
-    const accent = typeof ctx.fillStyle === 'string' ? ctx.fillStyle : '#ceac80';
+    const accent = colors?.[0] ?? (typeof ctx.fillStyle === 'string' ? ctx.fillStyle : '#ceac80');
     const peak = (.70 + .24 * strength) / 1.55;
     ctx.save();
     ctx.translate(width / 2, height / 2);
@@ -88,7 +88,10 @@ export function paintReactiveMatrix(ctx: Pick<CanvasRenderingContext2D, 'fillRec
     const halo = ctx.createRadialGradient(0, 0, 0, 0, 0, 1.55);
     halo.addColorStop(0, 'transparent');
     halo.addColorStop(.08, 'transparent');
-    halo.addColorStop(peak, accent);
+    if (colors && colors.length > 1) {
+      halo.addColorStop(Math.max(.12, peak - .20), accent);
+      halo.addColorStop(peak, colors[colors.length - 1]);
+    } else halo.addColorStop(peak, accent);
     halo.addColorStop(1, 'transparent');
     ctx.fillStyle = halo;
     ctx.globalAlpha = .075 + .43 * strength;
@@ -140,4 +143,26 @@ export function paintTransportSpectrum(ctx: Pick<CanvasRenderingContext2D,'fillR
     }
   }
   ctx.globalAlpha = 1;
+}
+
+/** The classic ribbon retains its lower-stage placement; the same painter
+ * centers it in the static picker so the full dot pattern is legible. */
+export function paintDotWave(ctx: Pick<CanvasRenderingContext2D,'fillRect'|'globalAlpha'>,
+  width:number,height:number,signal:MatrixSignal,preview=false) {
+  const pos=height*(preview?.52:.82), amplitude=height*(preview?.37:.16);
+  const cols=Math.max(32,Math.min(140,Math.floor(width/12)));
+  const active=unit(signal.level)>.012;
+  for(let x=0;x<cols;x++){
+    const fraction=x/(cols-1), xpos=fraction*(width-18)+9;
+    if(!active){ctx.globalAlpha=.12;ctx.fillRect(xpos,pos,3,3);continue;}
+    const pcm=signal.pcm,history=signal.history;
+    const value=pcm?.length?(pcm[Math.floor(fraction*(pcm.length-1))]-128)/128:history[Math.floor(fraction*(history.length-1))]??0;
+    const dots=Math.ceil(unit(Math.abs(value))*13), offset=pcm?.length?value*amplitude*.75:0;
+    const closest=Math.max(1,Math.min(4,amplitude/13*.76));
+    for(let k=-dots;k<=dots;k++){
+      ctx.globalAlpha=.17+.64*(1-Math.abs(k)/(dots+1));
+      ctx.fillRect(xpos,pos+offset+k*amplitude/13,closest,closest);
+    }
+  }
+  ctx.globalAlpha=1;
 }

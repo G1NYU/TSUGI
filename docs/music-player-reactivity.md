@@ -33,3 +33,23 @@ The maintainer requested a much larger, blurred halo. Replace only the halo's do
 ## V3 — approved ink cat integration (2026-12-02)
 
 The approved floating-notes rig is shared across Music, manga and ebooks. Built-in Music keeps the existing preference and custom images; reading has a separate local opt-in. The reader registers analysis demand only while shown, wide, and motion permitted. The shared music engine publishes bounded measured levels, using existing analyser or fresh native RMS; pause, hide, unavailable audio, reduced motion and reader removal stop the companion's audio activity. Real displayed/validated page tokens trigger brief page-turn animation, and completion follows a successful progress write. The SVG paths match the accepted HTML prototype. The new gutter never overlays reading content. Isolated renderer/source checks passed; integrated React/browser/native gates remain pending.
+
+## Reference shapes and shared color settings
+
+The built-in visualizer picker adds the twelve wave, spectrum and radial
+shapes from the maintainer’s reference. The prior Ribbon, Flow, Pulse field,
+Spectrum blocks and other matrix modes retain their names and rendering.
+The scaled, static previews use the same painters as the live view. Visualizer
+colors sit directly under the mode picker and apply to the existing matrix,
+transport spectrum and LISTEN signal as well as the new shapes. Preset colors
+retain each renderer’s own look; artwork-derived colors use the existing
+contrast-checked theme fallback; custom supports a single color or two-color
+gradient. Imported Studio compositions, the seek control’s theme states and
+the listening mascot keep their existing independent appearance.
+
+Browser waveforms use signed PCM and spectra use measured frequency bands.
+RMS-only native sources draw chronological level history, without labelling
+it a spectrum. Pause, reduced motion and unavailable audio retain a still
+drawing. The existing player and source graph are unchanged. These shapes
+were independently implemented from the supplied image. Unslop by Damir
+Sokolovsky (@heydamir), CC BY 4.0.
