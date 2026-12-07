@@ -100,3 +100,18 @@ Those cases may need another explicit alignment later in the recording, or a
 different lyric record. Physical Windows listening against the user's selected
 video remains a separate acceptance check; controlled tests do not prove that
 every public provider timestamp matches its audio.
+
+## Unison fallback
+
+If LRCLIB doesn't have confirmed timed lyrics for a native YouTube Music track,
+TSUGI can query [Unison](https://docs.betterlyrics.org/unison) with its public
+video ID. The lookup is still triggered by opening Lyrics, only after the
+player measures the duration. There is no account or API key. Other sources
+don't send their IDs or a title search to Unison.
+
+Only synced LRC or supported absolute-time TTML for the exact requested video
+is accepted. TTML is shown line by line; its syllable timing isn't used. Invalid
+timing, unmatched IDs, and missing contributor credit leave the existing
+YouTube Music plain-text or LRCLIB fallback in place. TSUGI shows linked Unison
+and contributor credit. It neither uploads contributions nor saves transcripts
+outside the existing player session.

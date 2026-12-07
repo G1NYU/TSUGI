@@ -30,7 +30,7 @@ function installLyricsFixture(videoTranscript) {
       return;
     }
     if(message.type==='youtube-music-request'&&['home','search'].includes(message.operation)){
-      const data=message.operation==='home'?[]:[['lyricvideo1','Original video','Video','3:08'],['lyricaudio1','Original audio','Song','2:00']].map(([id,title,type,duration])=>({musicResponsiveListItemRenderer:{
+      const data=message.operation==='home'?[]:[['lyricvideo1','Original video','Video','3:08'],['lyricaudio1','Original audio','Song','2:00'],['unisonvid01','Original Unison track','Video','3:08']].map(([id,title,type,duration])=>({musicResponsiveListItemRenderer:{
         playlistItemData:{videoId:id},flexColumns:[{musicResponsiveListItemFlexColumnRenderer:{text:{runs:[{text:title}]}}},
           {musicResponsiveListItemFlexColumnRenderer:{text:{runs:[{text:type},{text:' · '},{text:'Original artist',navigationEndpoint:{browseEndpoint:{browseId:'UCoriginal'}}},{text:' · '},{text:duration}]}}}],
       }}));
@@ -62,7 +62,7 @@ function originalTone() {
 export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
   const page=await browser.newPage({viewport:{width:1440,height:1000},locale:'en-GB',reducedMotion:'reduce'});
   page.setDefaultTimeout(20_000);
-  const errors=[],requests=[];page.on('pageerror',error=>errors.push(error.message));
+  const errors=[],requests=[],unisonRequests=[];page.on('pageerror',error=>errors.push(error.message));
   const source='https://original-lyrics-source.example',media='https://original-lyrics-media.example';
   const wav=originalTone();
   const mediaServer=createServer((request,response)=>{
@@ -91,8 +91,16 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
       if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
       if(url.hostname==='lrclib.net'){
         requests.push(url.href);const title=url.searchParams.get('track_name');
+        if(title==='Original Unison track')return route.fulfill({headers,json:[]});
         const row={id:title==='Original audio'?20:10,trackName:title,artistName:'Original artist',albumName:'Original studio',duration:title==='Original audio'?180:188,syncedLyrics:lrc};
         return route.fulfill({headers,json:title==='Original audio'?[{...row,id:19,duration:120,syncedLyrics:'[00:10.00]Wrong catalog timing'},row]:[row]});
+      }
+      if(url.hostname==='unison.betterlyrics.org'){
+        const id=url.searchParams.get('v');unisonRequests.push(url.href);
+        if(id!=='unisonvid01')return route.fulfill({headers,status:404,json:{success:false}});
+        return route.fulfill({headers,json:{success:true,data:{id:123,videoId:id,format:'ttml',syncType:'richsync',
+          submitter:{keyId:'fixture-curator',displayName:'Original curator'},
+          lyrics:'<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata"><body dur="3:08.000"><div><p begin="0:10.000" end="0:18.000"><span begin="0:10.000">First</span> Unison line<span ttm:role="x-bg">Not lead</span></p><p begin="0:20.000" end="0:22.000">Second Unison line</p></div></body></tt>'}}});
       }
       if(url.origin===source){
         if(url.pathname==='/manifest.json')return route.fulfill({headers,json:{id:'original.lyrics',name:'Original lyrics source',version:'1',resources:['search','stream']}});
@@ -308,6 +316,23 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
     await openTiming();assert.equal(await offset(),'+3.00 s','the exact recording retains its session adjustment');
     await page.evaluate(()=>window.__lyricsFixture.emit(13,190));await unconfirmed().waitFor();
     await openTiming();assert.equal(await offset(),'0.00 s','changed media duration invalidates the correction');
+    await close();
+
+    await play('Original Unison track');
+    const credit=expanded.locator('[data-ui="unison-lyrics-credit"]');
+    await credit.getByRole('link',{name:'Lyrics from Unison'}).waitFor();
+    assert.equal(await credit.getByRole('link',{name:'Lyrics from Unison'}).getAttribute('href'),'https://unison.betterlyrics.org/song/unisonvid01');
+    assert.equal(await credit.getByRole('link',{name:'Original curator'}).getAttribute('href'),'https://unison.betterlyrics.org/curator/fixture-curator');
+    await expanded.locator('.oto-lyric-line[aria-current="true"]').filter({hasText:'First Unison line'}).waitFor();
+    assert.equal(await expanded.getByText('Not lead',{exact:false}).count(),0);
+    await expanded.locator('.oto-lyric-line').filter({hasText:'Second Unison line'}).click();
+    await expanded.locator('.oto-lyric-line[aria-current="true"]').filter({hasText:'Second Unison line'}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__lyricsFixture.seeks.at(-1)),20);
+    assert.deepEqual(unisonRequests.filter(url=>url.includes('unisonvid01')),['https://unison.betterlyrics.org/lyrics?v=unisonvid01']);
+    await page.setViewportSize({width:390,height:844});
+    assert.ok(await credit.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'linked credit fits narrow player');
+    if(screenshotDir){await mkdir(screenshotDir,{recursive:true});await page.screenshot({path:join(screenshotDir,'music-unison-lyrics.png'),animations:'disabled'});}
+    await page.setViewportSize({width:1440,height:1000});
     await close();
 
     await music.getByRole('button',{name:'Music sources',exact:true}).click();

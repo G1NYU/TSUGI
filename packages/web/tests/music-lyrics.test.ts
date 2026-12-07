@@ -99,6 +99,64 @@ describe('LRCLIB lyrics opt-in', () => {
   });
 });
 
+describe('Unison exact-video lyrics fallback', () => {
+  const track = { id: 'abcdefghijk', title: 'Track', artist: 'Artist', recordingType: 'video' as const };
+  const entry = { id: 21, videoId: track.id, format: 'lrc', syncType: 'linesync',
+    lyrics: '[00:10.00]Unison first line', submitter: { keyId: 'original-key', displayName: 'Original curator' } };
+  const stub = (row: unknown, status = 200) => vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+    url.startsWith('https://unison.betterlyrics.org/') ? Response.json({ success: true, data: row }, { status }) : Response.json([])));
+
+  it('uses the exact video ID only and attributes live timing to Unison', async () => {
+    stub(entry);
+    const native = vi.fn();
+    const result = await fetchTrackLyrics(track, undefined, 180, YOUTUBE_MUSIC_ID, native);
+    expect(result).toMatchObject({ provider: 'unison', timingReason: null, synced: [{ at: 10, text: 'Unison first line' }],
+      unisonCredit: { songURL: 'https://unison.betterlyrics.org/song/abcdefghijk',
+        contributorURL: 'https://unison.betterlyrics.org/curator/original-key', contributor: 'Original curator' } });
+    expect(fetch).toHaveBeenLastCalledWith('https://unison.betterlyrics.org/lyrics?v=abcdefghijk',
+      expect.objectContaining({ credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' }));
+    expect(native).not.toHaveBeenCalled();
+  });
+
+  it.each([{ videoId: 'abcdefghijl' }, { submitter: null }, { submitter: { keyId: '../other', displayName: 'Curator' } },
+    { lyrics: '[03:01]Beyond runtime' }, { lyrics: '[offset:2000]\n[00:10]Unknown offset' }, { format: 'plain' }, { hidden: true }])(
+    'retains native plain lyrics if Unison returns unusable data (%o)', async patch => {
+      stub({ ...entry, ...patch });
+      const native = vi.fn(async () => ({ videoId: track.id, plain: ['Original plain lyric'] }));
+      expect(await fetchTrackLyrics(track, undefined, 180, YOUTUBE_MUSIC_ID, native)).toMatchObject({
+        provider: 'youtube-music', synced: [], plain: ['Original plain lyric'] });
+    });
+
+  it('does not send other provider IDs or query Unison before decoder metadata', async () => {
+    stub(entry);
+    await fetchTrackLyrics(track, undefined, 180, 'third-party-addon');
+    await fetchTrackLyrics(track, undefined, 0, YOUTUBE_MUSIC_ID);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(fetch).mock.calls.every(([url]) => String(url).startsWith('https://lrclib.net/'))).toBe(true);
+  });
+
+  it('keeps the existing fallback on a miss or rate limit', async () => {
+    for (const status of [404, 429]) {
+      stub(entry, status);
+      const native = vi.fn(async () => ({ videoId: track.id, plain: ['Original plain lyric'] }));
+      expect(await fetchTrackLyrics(track, undefined, 180, YOUTUBE_MUSIC_ID, native)).toMatchObject({ provider: 'youtube-music' });
+    }
+  });
+
+  it('cancels the optional lookup on track change without entering native fallback', async () => {
+    const controller = new AbortController();
+    vi.stubGlobal('fetch', vi.fn(async (url: string, opts: RequestInit) => {
+      if (url.startsWith('https://lrclib.net/')) return Response.json([]);
+      controller.abort();
+      opts.signal?.throwIfAborted();
+      return Response.json({ success: true, data: entry });
+    }));
+    const native = vi.fn();
+    await expect(fetchTrackLyrics(track, controller.signal, 180, YOUTUBE_MUSIC_ID, native)).rejects.toMatchObject({ name: 'AbortError' });
+    expect(native).not.toHaveBeenCalled();
+  });
+});
+
 describe('Recording-aware lyric timing', () => {
   const track = { id:'original-song', title:'Original song', artist:'Original artist', album:'Original album', duration:180 };
   const record = (patch: Record<string, unknown> = {}) => ({ id:1,trackName:track.title,artistName:track.artist,

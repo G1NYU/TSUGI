@@ -14,6 +14,15 @@ function LyricsControls({ target, children }: { target?: HTMLElement | null; chi
   return target === undefined ? <>{children}</> : target ? createPortal(children, target) : null;
 }
 
+export function UnisonLyricCredit({ lyrics }: { lyrics: TrackLyrics }) {
+  const credit = lyrics.unisonCredit;
+  if (!credit) return null;
+  return <p className="min-w-0 break-words text-xs text-[--tsugi-muted]" data-ui="unison-lyrics-credit">
+    <a className="underline underline-offset-2" href={credit.songURL} target="_blank" rel="noopener noreferrer"><Trans>Lyrics from Unison</Trans></a>
+    {' · '}<a className="underline underline-offset-2" href={credit.contributorURL} target="_blank" rel="noopener noreferrer">{credit.contributor}</a>
+  </p>;
+}
+
 export function LyricsPanel({ state, position, duration, onSeek, focusMode = false, controlsTarget }: {
   state: TrackLyricsState; position: number; duration: number; onSeek(value: number): void; focusMode?: boolean; controlsTarget?: HTMLElement | null;
 }) {
@@ -55,6 +64,7 @@ export function LyricsPanel({ state, position, duration, onSeek, focusMode = fal
     {state.aligning || state.synchronized
       ? <TimedLyrics key={state.key} lyrics={lyrics} state={state} position={position} duration={duration} onSeek={onSeek} focusMode={focusMode} controlsTarget={controlsTarget} />
       : <PlainLyrics key={state.key} lyrics={lyrics} state={state} position={position} duration={duration} focusMode={focusMode} controlsTarget={controlsTarget} />}
+    <UnisonLyricCredit lyrics={lyrics} />
   </>;
 }
 

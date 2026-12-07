@@ -13,7 +13,7 @@ import { musicTime } from './player';
 import { PlayingArtwork } from './music-artwork';
 import { lyricAt } from '@/lib/music/lyrics';
 import { useTrackLyrics, type TrackLyricsSession } from './use-track-lyrics';
-import { LyricsPanel } from './lyrics-panel';
+import { LyricsPanel, UnisonLyricCredit } from './lyrics-panel';
 import { usePanelViewport } from './panel-motion';
 import { storage } from '@/lib/storage';
 
@@ -140,6 +140,7 @@ export function EclipseStudioStage({
         if (lyricsState.synchronized && lyrics?.synced.length) {
           return <div className="flex w-full flex-col items-center gap-1 overflow-hidden text-center">
             <button type="button" className="text-xs" onClick={() => { lyricsState.showTiming(true); setTimingPanel(true); }}><Trans>Adjust lyrics timing</Trans></button>
+            {!timingPanel && <UnisonLyricCredit lyrics={lyrics} />}
             {lyrics.synced.slice(Math.max(0, lyricIndex), Math.max(0, lyricIndex) + 3).map((line, at) =>
               <span key={line.at} className={at === 0 && lyricIndex >= 0 ? 'block w-full truncate font-semibold' : 'block w-full truncate text-white/45'}>
                 {line.text}
