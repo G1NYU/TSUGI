@@ -64,3 +64,11 @@ export const BrushBook = tsugiIcon('book'), BrushCompass = tsugiIcon('compass'),
 
 export const BrushRepeat = tsugiIcon('repeat'), BrushSliders = tsugiIcon('sliders'), BrushFolderPlus = tsugiIcon('folderPlus');
 export const BrushMusicLibrary = tsugiIcon('musicLibrary');
+
+/** The gear changes the whole app; sliders adjust the current workspace or player. */
+export function TsugiAppSettingsIcon(props: Omit<SVGProps<SVGSVGElement>, 'name'>) {
+  return <TsugiIcon {...props} name="settings" data-settings-scope="app" />;
+}
+export function TsugiWorkspaceSettingsIcon(props: Omit<SVGProps<SVGSVGElement>, 'name'>) {
+  return <TsugiIcon {...props} name="sliders" data-settings-scope="workspace" />;
+}

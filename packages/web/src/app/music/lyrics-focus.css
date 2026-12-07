@@ -110,6 +110,10 @@
   transition:filter 400ms cubic-bezier(.22,1,.36,1),opacity 400ms cubic-bezier(.22,1,.36,1);
 }
 :root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .oto-lyrics-focus .oto-lyric-line[aria-current='true'] {font-weight:500;color:var(--tsugi-ink);}
+/* A trace of accent on the sourced, synced line, not on manually browsed or estimated text. */
+:root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .oto-lyrics-focus [data-following='true'] .oto-lyric-line[aria-current='true'] {
+  color:color-mix(in srgb,var(--tsugi-accent) 34%,var(--tsugi-ink));
+}
 .oto-lyrics-focus .oto-lyric-time {display:none;}
 .oto-lyrics-focus :is([data-following='true'][data-has-current='true'],[data-estimated-focus='true']) {
   mask-image:linear-gradient(to bottom,transparent,#000 10%,#000 90%,transparent);

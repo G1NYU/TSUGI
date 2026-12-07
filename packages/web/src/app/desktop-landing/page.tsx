@@ -2,8 +2,9 @@ import React from 'react';
 import { UpNext } from './up-next';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { FiArrowRight, FiCheck, FiClock, FiLayers, FiPlay, FiPlayCircle, FiSettings, FiUser } from 'react-icons/fi';
+import { FiArrowRight, FiCheck, FiClock, FiLayers, FiPlay, FiPlayCircle, FiUser } from 'react-icons/fi';
 import { TsugiBrand, TsugiMediaIcon } from '@/components/tsugi-brand';
+import { TsugiAppSettingsIcon } from '@/components/tsugi-icons';
 import { isStartupArea, readStartupArea, saveStartupArea, useDesktopArea } from '@/lib/desktop-area';
 import { storage } from '@/lib/storage';
 import { completeIntroduction, FirstBootAppearance, hasCompletedIntroduction } from './first-boot-appearance';
@@ -80,7 +81,7 @@ export function DesktopLandingPage({ openVideo, openWatch, openMusic, openRead, 
           <div className="tsugi-world-toolbar">
             {openVault && <button type="button" onClick={personalize}><FiPlay aria-hidden/><Trans id="Introduction">Introduction</Trans></button>}
             {desktopArea?.openResume && <button type="button" onClick={() => setUpNextOpen(true)}><FiClock aria-hidden/><Trans>Up next</Trans></button>}
-            <TsugiReleaseShortcut/>{desktopArea && <button type="button" onClick={desktopArea.openSettings}><FiSettings aria-hidden/><Trans id="App settings">App settings</Trans></button>}
+            <TsugiReleaseShortcut/>{desktopArea && <button type="button" onClick={desktopArea.openSettings}><TsugiAppSettingsIcon /><Trans id="App settings">App settings</Trans></button>}
           </div>
         </header>
         <div className="tsugi-world-hero-copy">

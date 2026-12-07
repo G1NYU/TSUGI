@@ -1,4 +1,4 @@
-import { BrushBack as FiArrowLeft, BrushLeft as FiChevronLeft, BrushRight as FiChevronRight, BrushSettings as FiSettings, BrushMinus as FiMinus, BrushPlus as FiPlus, BrushExpand as FiMaximize, BrushShrink as FiMinimize, BrushList as FiList, BrushClose as FiX } from '@/components/tsugi-icons';
+import { BrushBack as FiArrowLeft, BrushLeft as FiChevronLeft, BrushRight as FiChevronRight, BrushMinus as FiMinus, BrushPlus as FiPlus, BrushExpand as FiMaximize, BrushShrink as FiMinimize, BrushList as FiList, BrushClose as FiX, TsugiAppSettingsIcon, TsugiWorkspaceSettingsIcon } from '@/components/tsugi-icons';
 import React from 'react';
 import { useMediaPresence } from '@/lib/rich-presence';
 import { ownDirectionalKeys } from '@/lib/input/dispatch';
@@ -544,8 +544,8 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
       <button className="tsugi-read-action" aria-label={t({ id: "Previous chapter", message: "Previous chapter" })} aria-keyshortcuts={bindings.previousChapter} title={previous?.name} disabled={closing || !previous} onClick={() => previous && leave(() => onChapter(previous))}><FiChevronLeft aria-hidden /></button>
       <button className="tsugi-read-action" aria-label={t({ id: "Next chapter", message: "Next chapter" })} aria-keyshortcuts={bindings.nextChapter} title={next?.name} disabled={closing || !next} onClick={() => next && leave(() => onChapter(next))}><FiChevronRight aria-hidden /></button>
       {onMusic && <button className="tsugi-read-action" disabled={closing} onClick={() => leave(onMusic, false, false)} aria-label={t({ id: "Music", message: "Music" })}><TsugiMediaIcon area="music" /></button>}
-      {onAppSettings && <button className="tsugi-read-action" disabled={closing} onClick={onAppSettings} aria-label={t({ id: "App settings", message: "App settings" })}><FiSettings aria-hidden /><span className="tsugi-reader-chapter-label"><Trans id="App settings">App settings</Trans></span></button>}
-      <button ref={settingsTrigger} className="tsugi-read-action" aria-keyshortcuts={bindings.settings} aria-label={t({ id: "Reader settings", message: "Reader settings" })} aria-expanded={settings} onClick={() => { setBoundary(null); setSettings(!settings); setChapterMenu(false); }}><FiSettings aria-hidden /></button>
+      {onAppSettings && <button className="tsugi-read-action" disabled={closing} onClick={onAppSettings} aria-label={t({ id: "App settings", message: "App settings" })}><TsugiAppSettingsIcon /><span className="tsugi-reader-chapter-label"><Trans id="App settings">App settings</Trans></span></button>}
+      <button ref={settingsTrigger} className="tsugi-read-action" aria-keyshortcuts={bindings.settings} aria-label={t({ id: "Reader settings", message: "Reader settings" })} aria-expanded={settings} onClick={() => { setBoundary(null); setSettings(!settings); setChapterMenu(false); }}><TsugiWorkspaceSettingsIcon /></button>
       <button className="tsugi-read-action" aria-label={t({ id: "Focus mode", message: "Focus mode" })} aria-pressed={preferences.focus} onClick={() => { setPreferences((old) => ({ ...old, focus: !old.focus })); setChromeVisible(false); }}>{preferences.focus ? <FiMinimize aria-hidden /> : <FiMaximize aria-hidden />}</button>
     </header>
     <div className="tsugi-chapter-body">

@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { TsugiBrand, TsugiMediaIcon } from '@/components/tsugi-brand';
-import { TsugiIcon } from '@/components/tsugi-icons';
+import { TsugiAppSettingsIcon, TsugiWorkspaceSettingsIcon } from '@/components/tsugi-icons';
 import { useDesktopArea } from '@/lib/desktop-area';
 import { mediaDestinations } from './media-navigation';
 import { TsugiReleaseShortcut } from './tsugi-release-settings';
@@ -47,6 +47,7 @@ export function TsugiRail({ area, disabled = false, children, utilities, footer,
   const sectionLabel = area === 'home' ? t({ id: 'Home', message: 'Home' }) : area === 'read' ? t({ id: 'Read', message: 'Read' }) : area === 'music' ? t({ id: 'Music', message: 'Music' }) : area === 'vault' ? t({ id: 'Vault', message: 'Vault' }) : t({ id: 'Movies & TV', message: 'Movies & TV' });
   const stripSettings = workspaceSettings ?? { label: t`Open app settings`, open: actions.openSettings };
   const stripTitle = workspaceTitle ?? sectionLabel;
+  const StripSettingsIcon = workspaceSettings ? TsugiWorkspaceSettingsIcon : TsugiAppSettingsIcon;
   return <><aside ref={rail} className={'tsugi-desktop-rail ' + className} data-ui="tsugi-desktop-rail" data-area={area} aria-label={sectionLabel}>
     <button type="button" className="tsugi-rail-brand" disabled={disabled} onClick={actions.openWelcome} title={allMedia} aria-label={allMedia}>
       <TsugiBrand className="tsugi-rail-signature" />
@@ -59,7 +60,7 @@ export function TsugiRail({ area, disabled = false, children, utilities, footer,
         <nav className={'tsugi-rail-media ' + mediaClassName} aria-label={t({ id: 'Media sections', message: 'Media sections' })}>
           {mediaDestinations(actions).map(({ id, label, open }) => <button type="button" key={id} data-name={id} disabled={disabled} onClick={() => id === 'video' && onVideoOpen ? onVideoOpen() : open()} aria-current={area === id ? 'page' : undefined} title={label} aria-label={label}><TsugiMediaIcon area={id} /></button>)}
         </nav>
-        {(utilities || globalSettings || footer) && <div className="tsugi-rail-footer">{utilities}<TsugiReleaseShortcut disabled={disabled} className="tsugi-rail-global"/>{globalSettings && <button type="button" className="tsugi-rail-global" disabled={disabled} onClick={actions.openSettings} title={settings} aria-label={settings}><TsugiIcon name="settings" /><span>{settings}</span></button>}{footer}</div>}
+        {(utilities || globalSettings || footer) && <div className="tsugi-rail-footer">{utilities}<TsugiReleaseShortcut disabled={disabled} className="tsugi-rail-global"/>{globalSettings && <button type="button" className="tsugi-rail-global" disabled={disabled} onClick={actions.openSettings} title={settings} aria-label={settings}><TsugiAppSettingsIcon /><span>{settings}</span></button>}{footer}</div>}
       </div>
     </div>
   </aside>
@@ -68,7 +69,7 @@ export function TsugiRail({ area, disabled = false, children, utilities, footer,
         <span><Trans>TSUGI · {stripTitle}</Trans></span>
       </div>
       <nav className="tsugi-workspace-shortcuts" aria-label={t`Workspace shortcuts`}>
-        <button type="button" className="tsugi-workspace-shortcut" disabled={disabled} title={stripSettings.label} aria-label={stripSettings.label} onClick={stripSettings.open}><TsugiIcon name="settings" /></button>
+        <button type="button" className="tsugi-workspace-shortcut" disabled={disabled} title={stripSettings.label} aria-label={stripSettings.label} onClick={stripSettings.open}><StripSettingsIcon /></button>
       </nav>
     </div>}
   </>;

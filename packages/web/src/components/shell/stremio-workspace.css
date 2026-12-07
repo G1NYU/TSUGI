@@ -399,6 +399,11 @@
 .tsugi-watch-detail .tsugi-watch-episode-art{width:clamp(112px,12vw,180px)}
 .tsugi-watch-detail .tsugi-watch-episode-copy{gap:5px}
 .tsugi-watch-detail .tsugi-watch-episode-action{display:flex;align-items:center;gap:7px;min-height:34px;padding:7px 10px;border-radius:5px;background:color-mix(in srgb,var(--tsugi-surface) 90%,var(--tsugi-ink) 10%)}
+/* Connect the selected or resumable episode to its action without recoloring completed status. */
+.tsugi-watch-detail .tsugi-watch-episode:is([aria-current='true'],:has(.tsugi-watch-episode-progress)) .tsugi-watch-episode-action:not([data-completed]){
+  background:var(--tsugi-row-active,color-mix(in srgb,var(--tsugi-accent) 14%,var(--tsugi-surface)));
+  color:color-mix(in srgb,var(--tsugi-accent) 80%,var(--tsugi-ink));
+}
 .tsugi-watch-detail .tsugi-watch-episode-action svg{width:16px;height:16px;flex:none}
 .tsugi-watch-detail .tsugi-watch-title-secondary{background:color-mix(in srgb,var(--tsugi-surface) 88%,var(--tsugi-ink) 12%);border:0;border-radius:5px;box-shadow:none;padding-inline:13px;min-height:38px}
 .tsugi-watch-detail .tsugi-watch-title-secondary:is(:hover,[aria-pressed='true']){background:color-mix(in srgb,var(--tsugi-accent) 17%,var(--tsugi-surface));color:var(--tsugi-accent)}

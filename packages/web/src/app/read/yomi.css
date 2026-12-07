@@ -330,6 +330,9 @@
 :root[data-host='desktop'] .yomi-workspace .tsugi-chapter-list-item > .tsugi-chapter-row { min-height:53px; padding:8px 2px; background:transparent; }
 .yomi-workspace .tsugi-chapter-row .font-medium { font-size:12px; line-height:1.5; }
 .yomi-workspace .tsugi-chapter-row .text-xs { font-size:10px; }
+/* Keep scanlator details quiet; only the actionable resume label gets accent ink. */
+.yomi-workspace .tsugi-chapter-list-item[data-read-state='resume'] .tsugi-chapter-row > span:last-child { color:color-mix(in srgb,var(--tsugi-accent) 80%,var(--tsugi-ink)); }
+.yomi-workspace .tsugi-chapter-list-item[data-read-state='resume'] .tsugi-chapter-row [data-chapter-downloaded] { color:var(--tsugi-muted); }
 .yomi-workspace .tsugi-chapter-list-item[data-read-state='read'] .tsugi-chapter-row > span:last-child { color:var(--tsugi-sage,var(--tsugi-muted)); }
 .yomi-workspace .tsugi-chapter-list-item input { flex:none; }
 .yomi-workspace .tsugi-chapter-list-item .tsugi-reader-icon { width:30px; height:30px; border-radius:6px; }

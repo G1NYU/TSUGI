@@ -84,6 +84,7 @@ import { Logo, onBar } from './nav/common';
 import { SidebarAccount, YouIcon } from './nav/account';
 import { TsugiRail } from './tsugi-rail';
 import { MovieIcons, RailGlyph, type RailGlyphName } from '@/components/movie-icons';
+import { TsugiWorkspaceSettingsIcon } from '@/components/tsugi-icons';
 import { MobileNav } from './nav/mobile-nav';
 import { TouchRail } from './nav/touch-rail';
 import { TvRail } from './nav/tv-rail';
@@ -292,7 +293,7 @@ export function WebLayout() {
   const settingsItem: SidebarItem = {
     id: 'settings',
     name: t`Settings`,
-    iconType: desktopArea ? MovieIcons.settings : BiCog,
+    iconType: desktopArea ? TsugiWorkspaceSettingsIcon : BiCog,
     isCurrent: pathname.startsWith('/settings'),
     onClick: () => navigate(to.settings()),
   };
@@ -308,12 +309,12 @@ export function WebLayout() {
   const renderRailItem = (item: SidebarItem) => {
     const Icon = item.iconType;
     const search = item.id === 'search';
-    const referenceGlyphs:Record<string,RailGlyphName>={home:'home',discover:'discover',search:'search',favourites:'heart','streaming-hubs':'grid',settings:'settings',calendar:'calendar',history:'history',live:'tv',queue:'list'};
+    const referenceGlyphs:Record<string,RailGlyphName>={home:'home',discover:'discover',search:'search',favourites:'heart','streaming-hubs':'grid',calendar:'calendar',history:'history',live:'tv',queue:'list'};
     const glyph=item.id?referenceGlyphs[item.id]:undefined;
     return <button type="button" key={item.id??item.name} data-name={item.id}
       data-rail-primary={search?'search':undefined} aria-keyshortcuts={search?'Control+k Meta+k':undefined}
       aria-current={item.isCurrent?'page':undefined} title={item.name} aria-label={item.name} onClick={item.onClick}>
-      {glyph?<RailGlyph name={glyph}/>:Icon&&<Icon/>}<span className="min-w-0 truncate">{item.name}</span>{search&&<kbd aria-hidden="true"><Trans>Ctrl K</Trans></kbd>}
+      {item.id==='settings'?<TsugiWorkspaceSettingsIcon data-rail-glyph="settings" />:glyph?<RailGlyph name={glyph}/>:Icon&&<Icon/>}<span className="min-w-0 truncate">{item.name}</span>{search&&<kbd aria-hidden="true"><Trans>Ctrl K</Trans></kbd>}
     </button>;
   };
   const you: SidebarItem = several

@@ -413,6 +413,16 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
       assert.equal(await detached.evaluate(()=>window.__floatingFixture.messages.at(-1).value),false);
       await detached.setViewportSize({width:340,height:280});
       assert.ok(await surface.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'floating controls fit minimum width');
+      for (const seekTheme of ['ferric', 'glass', 'splice']) {
+        await detached.evaluate(snapshot => window.__floatingFixture.publish({snapshot,pinned:false}),
+          {...current,title:'Floating fixture track',seekTheme,position:42,duration:180});
+        const themed = surface.locator(`[data-seek-style="${seekTheme}"]`);
+        await themed.getByRole('slider',{name:'Seek position'}).waitFor();
+        assert.equal(await themed.getByRole('slider',{name:'Seek position'}).getAttribute('aria-valuetext'),'0:42 of 3:00');
+        assert.equal(await themed.getAttribute('data-seek-motion'),'off','floating paint does not run a second audio meter');
+        if (seekTheme==='splice') assert.equal(await themed.locator('.tsugi-seek-material-head').textContent(),'0:42');
+      }
+
       if(screenshotDir) await detached.screenshot({path:join(screenshotDir,'music-floating-player.png'),animations:'disabled'});
       await detached.keyboard.press('Escape');
       assert.equal(await detached.evaluate(()=>window.__floatingFixture.messages.at(-1).type),'close');

@@ -5,6 +5,15 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { assertBrushHeadingSpacing } from './brush-headings-browser.mjs';
 
+export async function assertSettingsGlyph(control, scope, label) {
+  const icon = control.locator(':scope > svg');
+  await icon.waitFor({ state: 'visible' });
+  assert.equal(await icon.count(), 1, `${label}: one settings glyph`);
+  assert.equal(await icon.getAttribute('aria-hidden'), 'true', `${label}: uses the control label`);
+  assert.equal(await icon.getAttribute('data-settings-scope'), scope, `${label}: settings scope`);
+  const path = await icon.locator('path').getAttribute('d');
+  assert.match(path ?? '', scope === 'app' ? /^M8\.85 6\.54L/ : /^M4 6h16M4 12h16M4 18h16/, `${label}: ${scope === 'app' ? 'gear' : 'sliders'} shape`);
+}
 const primarySearchWidths = new Map();
 export async function assertPrimarySearchLine(search, area) {
   assert.equal(await search.count(), 1, `${area}: one search control`);
@@ -242,6 +251,7 @@ async function assertWindowStrip(page, label) {
 
 async function assertMasthead(page, navigation, label) {
   await navigation.waitFor({ state: 'visible' });
+  await assertSettingsGlyph(navigation.getByRole('button', { name: 'App settings', exact: true }), 'app', label);
   const controls = await navigation.locator('.tsugi-category-link').evaluateAll(nodes => nodes.map(node => {
     const box = node.getBoundingClientRect();
     const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
@@ -408,6 +418,9 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     const read = page.locator('[data-page="read"]');
     let rail = await assertRailGeometry(page, read, 'Read');
     await assertWindowStrip(page, 'Wide rail');
+    await assertSettingsGlyph(rail.getByRole('button', { name: 'Settings', exact: true }), 'workspace', 'Reader rail');
+    await assertSettingsGlyph(rail.getByRole('button', { name: 'App settings', exact: true }), 'app', 'Reader rail');
+    await assertSettingsGlyph(read.getByRole('button', { name: 'Open Reader settings', exact: true }), 'workspace', 'Reader titlebar');
     await assertUnframedGroups(read.locator('.tsugi-reading-list-header:visible,.yomi-section-heading:visible'), 'Reader library headings');
     await rail.getByRole('button', { name: 'Books', exact: true }).click();
     const books = page.locator('[data-page="books"]');
@@ -427,6 +440,8 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     await rail.getByRole('button', { name: 'Music', exact: true }).click();
     const music = page.locator('[data-page="music"]');
     rail = await assertRailGeometry(page, music, 'Music');
+    await assertSettingsGlyph(music.getByRole('button', { name: 'Open player settings', exact: true }), 'workspace', 'Music player titlebar');
+    await assertSettingsGlyph(rail.getByRole('button', { name: 'App settings', exact: true }), 'app', 'Music rail');
 
     // Real collection content makes the formerly broad shelf/header backgrounds
     // observable while preserving the row-level reading and interaction cues.
@@ -557,7 +572,9 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     }),'Vault Save to aligns with metrics at wide widths, stacks at compact widths');
     await assertVaultBaseline();
     await assertQuietTabs(vault,'.tsugi-vault-tabs:visible > button:visible, .tsugi-dashboard-filters:visible > button:visible','Vault');
-    await vault.getByRole('button',{name:'Open app settings',exact:true}).click();
+    const vaultAppSettings = vault.getByRole('button', { name: 'Open app settings', exact: true });
+    await assertSettingsGlyph(vaultAppSettings, 'app', 'Vault titlebar');
+    await vaultAppSettings.click();
     await settings.waitFor({state:'visible'});
     await settings.getByRole('button',{name:'Close',exact:true}).click();
     await settings.waitFor({state:'hidden'});
@@ -577,6 +594,8 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     await assertWindowStrip(page, 'Narrow rail');
     await rail.getByRole('button', { name: 'Read', exact: true }).click();
     rail = await assertRailGeometry(page, read, 'Read');
+    await assertSettingsGlyph(rail.getByRole('button', { name: 'Settings', exact: true }), 'workspace', 'Compact Reader rail');
+    await assertSettingsGlyph(rail.getByRole('button', { name: 'App settings', exact: true }), 'app', 'Compact Reader rail');
     await rail.getByRole('button', { name: 'Music', exact: true }).click();
     rail = await assertRailGeometry(page, music, 'Music');
     await assertEditorialLibrary(page);

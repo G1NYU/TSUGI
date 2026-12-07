@@ -1,6 +1,7 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { MovieGlyph } from '@/components/movie-icons';
+import { TsugiAppSettingsIcon } from '@/components/tsugi-icons';
 import {
   DropdownMenu,
   DropdownMenuItem,
@@ -52,7 +53,7 @@ export function MovieMediaMenu() {
         {t({ id: 'All media', message: 'All media' })}
       </DropdownMenuItem>
       <DropdownMenuItem data-name="app-settings" onClick={actions.openSettings}>
-        <MovieGlyph name="settings" />
+        <TsugiAppSettingsIcon />
         {t({ id: 'App settings', message: 'App settings' })}
       </DropdownMenuItem>
     </DropdownMenu>

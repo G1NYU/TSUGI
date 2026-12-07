@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
 import { mkdir,readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { assertPrimarySearchLine } from './shared-layout-browser.mjs';
+import { assertPrimarySearchLine, assertSettingsGlyph } from './shared-layout-browser.mjs';
 
 export function installStremioFixture(initializeStartup=true){
   if(window.top!==window)return;
@@ -926,6 +926,8 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       assert.deepEqual(await utility.locator('button').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label'))),['Streaming hubs','Settings'],'utilities are separate from browsing');
       assert.ok(await utility.locator('button').evaluateAll(nodes=>nodes.every((node,index)=>index===0||node.getBoundingClientRect().top-nodes[index-1].getBoundingClientRect().bottom<=12)),'utility rows have ordinary rail spacing');
       assert.equal(await utility.getByRole('button',{name:'Streaming hubs',exact:true}).count(),1);
+      await assertSettingsGlyph(utility.getByRole('button',{name:'Settings',exact:true}), 'workspace', 'Watch rail');
+      await assertSettingsGlyph(rail.getByRole('button',{name:'App settings',exact:true}), 'app', 'Watch rail');
       assert.equal(await rail.locator('.tsugi-rail-profile').getByRole('button',{name:'Switch profile',exact:true}).count(),1);
       for(const label of ['Streaming hubs','Switch profile'])assert.equal(await watch.getByRole('button',{name:label,exact:true}).count(),1,'single desktop action: '+label);
       await search.scrollIntoViewIfNeeded();

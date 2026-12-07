@@ -119,6 +119,8 @@
 .kura-page .tsugi-vault-task-state[data-state='failed'],.kura-page .tsugi-vault-task-state[data-state='paused'] { color:var(--tsugi-accent); }
 .kura-page .tsugi-dashboard-transfer .tsugi-dashboard-progress { grid-column:1; grid-row:2; min-width:0; margin-inline-start:50px; }
 .kura-progress-meta { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:7px; color:var(--tsugi-muted); font-size:var(--tsugi-meta-size,12px); font-variant-numeric:tabular-nums; }
+/* Pair the live percentage with its progress track; leave inactive states and destinations quiet. */
+.kura-page .tsugi-dashboard-transfer[data-state='downloading'] .kura-progress-meta > span:not(.tsugi-dashboard-destination) { color:var(--tsugi-accent); }
 .kura-page .tsugi-dashboard-transfer .tsugi-dashboard-destination { display:inline-flex; gap:5px; padding:0; background:transparent; font-size:var(--tsugi-meta-size,12px); }
 .kura-page .tsugi-dashboard-destination svg { width:12px; height:12px; }
 .kura-page .tsugi-dashboard-progress progress { display:block; appearance:none; -webkit-appearance:none; width:100%; height:3px; background:var(--tsugi-raised,var(--tsugi-panel)); border:0; border-radius:4px; overflow:hidden; }
