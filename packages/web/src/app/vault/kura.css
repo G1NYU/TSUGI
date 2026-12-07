@@ -127,10 +127,9 @@
 .kura-page .tsugi-dashboard-progress progress::-webkit-progress-bar { background:var(--tsugi-raised,var(--tsugi-panel)); border-radius:4px; }
 .kura-page .tsugi-dashboard-progress progress::-webkit-progress-value { background:var(--tsugi-accent); border-radius:4px; }
 .kura-page .tsugi-dashboard-progress progress::-moz-progress-bar { background:var(--tsugi-accent); border-radius:4px; }
-.kura-page .tsugi-dashboard-transfer[data-state='done'] progress::-webkit-progress-value { background:var(--kura-sage); }
-.kura-page .tsugi-dashboard-transfer[data-state='done'] progress::-moz-progress-bar { background:var(--kura-sage); }
 .kura-page .tsugi-vault-task-rate { font-size:var(--tsugi-meta-size,12px); line-height:1.6; margin-top:8px; color:var(--kura-sage); font-variant-numeric:tabular-nums; }
 .kura-page .tsugi-dashboard-transfer > .tsugi-vault-actions { grid-column:2; grid-row:1/3; gap:5px; justify-content:flex-end; flex-wrap:wrap; max-width:142px; margin:0; }
+.kura-page .tsugi-dashboard-transfer[data-state='done'] > .tsugi-vault-actions { grid-row:1; }
 .kura-page .tsugi-dashboard-transfer .tsugi-vault-actions button { font-size:var(--tsugi-meta-size,12px); min-height:36px; background:var(--tsugi-raised,var(--tsugi-panel)); }
 .kura-page .tsugi-dashboard-transfer .tsugi-vault-actions button:hover:not(:disabled) { background:var(--tsugi-row-hover); }
 .kura-page .tsugi-dashboard-transfer .tsugi-vault-actions .kura-handoff-action { flex-basis:100%; order:2; color:var(--tsugi-ink); }
@@ -164,9 +163,10 @@
 .kura-page .tsugi-vault-transfer-settings[open] summary::after { content:'−'; }
 .kura-page .tsugi-vault-transfer-settings summary svg { width:14px; height:14px; margin:0; }
 .kura-page .tsugi-dashboard-panel .tsugi-vault-queue-tools { gap:14px; margin-top:15px; }
-.kura-page .tsugi-vault-queue-tools label { display:grid; gap:7px; width:100%; min-width:0; font-size:var(--tsugi-meta-size,12px); line-height:1.6; }
+.kura-page .tsugi-vault-queue-tools label { display:grid; grid-template-columns:minmax(0,1fr) minmax(84px,auto); align-items:center; column-gap:12px; row-gap:4px; width:100%; min-width:0; font-size:var(--tsugi-meta-size,12px); line-height:1.5; }
 .kura-page .tsugi-vault-queue-tools select { width:100%; max-width:100%; min-width:0; min-height:40px; padding:8px 10px; background:var(--tsugi-canvas); color:var(--tsugi-ink); border:0; border-radius:7px; font-size:12px; }
-.kura-page .tsugi-dashboard-panel .tsugi-vault-queue-tools > button { white-space:normal; font-size:var(--tsugi-meta-size,12px); }
+.kura-page .tsugi-vault-queue-tools label > small { grid-column:1 / -1; color:var(--tsugi-muted); font:inherit; }
+.kura-page .tsugi-dashboard-panel .tsugi-vault-queue-tools > button { justify-self:start; white-space:normal; font-size:var(--tsugi-meta-size,12px); }
 .kura-page .tsugi-dashboard-right .kura-services-panel { gap:6px; }
 .kura-page .kura-services-panel h3 { margin-bottom:5px; }
 :root[data-host='desktop'] .kura-page .tsugi-dashboard-service { display:flex; align-items:center; gap:8px; padding:8px; min-height:36px; border:0; border-bottom:1px solid var(--tsugi-line); border-radius:0; background:transparent; font-size:var(--tsugi-meta-size,12px); }
@@ -330,6 +330,7 @@
   .kura-page .tsugi-dashboard-list .tsugi-dashboard-transfer { grid-template-columns:minmax(0,1fr); gap:12px; padding:16px; }
   .kura-page .tsugi-dashboard-transfer .tsugi-dashboard-progress { grid-column:1; grid-row:2; margin-inline-start:0; }
   .kura-page .tsugi-dashboard-transfer > .tsugi-vault-actions { grid-column:1; grid-row:3; max-width:none; width:100%; justify-content:flex-end; flex-wrap:wrap; }
+  .kura-page .tsugi-dashboard-transfer[data-state='done'] > .tsugi-vault-actions { grid-row:2; }
   .kura-page .tsugi-dashboard-transfer .tsugi-vault-actions .kura-handoff-action { flex-basis:auto; flex:1; order:initial; }
   .kura-page .tsugi-vault-task-text strong { white-space:normal; overflow-wrap:anywhere; }
   .kura-page .tsugi-vault-workspace .tsugi-dashboard-right { grid-template-columns:minmax(0,1fr); }

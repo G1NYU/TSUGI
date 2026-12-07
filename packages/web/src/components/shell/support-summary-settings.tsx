@@ -41,10 +41,9 @@ export function SupportSummarySettings() {
     finally { if (mounted.current) setCopying(false); }
   }
   return <section className="tsugi-app-general" data-ui="support-summary" aria-label={t({ id: 'Diagnostics', message: 'Diagnostics' })}>
-    <h3><Trans id="Advanced">Advanced</Trans></h3>
-    <h4 className="font-semibold"><Trans id="Diagnostics">Diagnostics</Trans></h4>
-    <p><Trans id="Create a support summary of build versions and supported engines. This does not test accounts or provider access.">Create a support summary of build versions and supported engines. This does not test accounts or provider access.</Trans></p>
-    <p><Trans id="No logs, library titles, account details or connection addresses are included. Only the preview below is copied.">No logs, library titles, account details or connection addresses are included. Only the preview below is copied.</Trans></p>
+    <h3><Trans id="Diagnostics">Diagnostics</Trans></h3>
+    <p><Trans>Create a summary of your app and engine versions to attach to a report.</Trans></p>
+    <p><Trans>Review it before copying. Logs, library titles, accounts and connection addresses are not included.</Trans></p>
     <div className="flex flex-wrap gap-3">
       <button className="tsugi-read-action" disabled={busy || copying} onClick={() => void refresh()}>{preview ? <Trans id="Refresh support summary">Refresh support summary</Trans> : <Trans id="Create support summary">Create support summary</Trans>}</button>
       {preview && <button className="tsugi-read-action" disabled={busy || copying} onClick={() => void copy()}><Trans id="Copy support summary">Copy support summary</Trans></button>}

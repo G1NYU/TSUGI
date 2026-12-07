@@ -3,7 +3,7 @@ import { InkCat } from '@/components/ink-cat';
 import { paintInkCat } from '@/lib/ink-cat-motion';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { nativeMotionLevel, pcmMotionLevel, prepareMascot, readMascots, readPlayerVisuals, savePlayerVisuals, DEFAULT_SEEK_THEME, parseSeekTheme,
+import { nativeMotionLevel, pcmMotionLevel, prepareMascot, readMascots, readPlayerVisuals, savePlayerVisuals, DEFAULT_SEEK_THEME, parseSeekColor, parseSeekTheme,
   CUSTOM_MASCOT_SLOTS, isCustomMascot, writeMascots, type CustomMascotSlot, type MascotLibrary, type MascotRecord, type NativeMotionSample, type PlayerVisuals } from '@/lib/music/player-visuals';
 
 type MascotUrls = {image:string;poster:string};
@@ -80,7 +80,8 @@ export function usePlayerVisualSettings() {
   const record = selectedSlot ? library[selectedSlot] : undefined;
   const [urls,setUrls] = React.useState<MascotUrls|null>(null);
   const [busy,setBusy] = React.useState(true);
-  const [error,setError] = React.useState('');
+  const [seekError,setSeekError] = React.useState('');
+  const [mascotError,setMascotError] = React.useState('');
   const pending = React.useRef(true);
   const mounted = React.useRef(false);
 
@@ -90,7 +91,7 @@ export function usePlayerVisualSettings() {
     void readMascots().then(value => {
       if (active) { setLibrary(value.library); setUnavailable(value.unavailable); }
     }).catch(() => {
-      if (active) setError(t`Could not read the saved listening mascot.`);
+      if (active) setMascotError(t`Could not read the saved listening mascot.`);
     }).finally(() => { if (active) { pending.current = false; setBusy(false); } });
     return () => { active = false; mounted.current = false; };
   },[]);
@@ -101,18 +102,19 @@ export function usePlayerVisualSettings() {
     return () => { URL.revokeObjectURL(image); URL.revokeObjectURL(poster); };
   },[record]);
 
-  function change(value: PlayerVisuals) {
-    if (savePlayerVisuals(value)) { setPrefs(value); setError(''); }
+  function change(value: PlayerVisuals, area: 'seek' | 'mascot' = 'seek') {
+    const setError = area === 'seek' ? setSeekError : setMascotError;
+    if (savePlayerVisuals(value)) { setPrefs(readPlayerVisuals()); setError(''); }
     else setError(t`Could not save the player visual preferences.`);
   }
   async function importImages(files: File[]) {
     if (pending.current || !files.length) return;
     const free = CUSTOM_MASCOT_SLOTS.filter(slot => !library[slot] && !unavailable.includes(slot));
     if (files.length > free.length) {
-      setError(t`There is not enough room. Remove a custom mascot before importing more.`);
+      setMascotError(t`There is not enough room. Remove a custom mascot before importing more.`);
       return;
     }
-    pending.current = true; setBusy(true); setError('');
+    pending.current = true; setBusy(true); setMascotError('');
     try {
       const entries = new Map<CustomMascotSlot, MascotRecord>();
       // Validate the entire selection before storing any of it.
@@ -124,13 +126,13 @@ export function usePlayerVisualSettings() {
       await writeMascots(entries);
       if (!mounted.current) return;
       setLibrary(current => ({...current, ...Object.fromEntries(entries)}));
-      change({...readPlayerVisuals(),mascot:free[0]});
-    } catch { if (mounted.current) setError(t`Could not import the mascot. Choose a valid PNG, WebP or GIF within 4 MB and 1024 × 1024 pixels.`); }
+      change({...readPlayerVisuals(),mascot:free[0]},'mascot');
+    } catch { if (mounted.current) setMascotError(t`Could not import the mascot. Choose a valid PNG, WebP or GIF within 4 MB and 1024 × 1024 pixels.`); }
     finally { pending.current = false; if (mounted.current) setBusy(false); }
   }
   async function removeImage(slot: CustomMascotSlot) {
     if (pending.current) return;
-    pending.current = true; setBusy(true); setError('');
+    pending.current = true; setBusy(true); setMascotError('');
     try {
       await writeMascots(new Map([[slot, null]]));
       if (!mounted.current) return;
@@ -141,11 +143,11 @@ export function usePlayerVisualSettings() {
       });
       setUnavailable(current => current.filter(value => value !== slot));
       const saved = readPlayerVisuals();
-      if (saved.mascot === slot) change({...saved,mascot:'off'});
-    } catch { if (mounted.current) setError(t`Could not remove the saved mascot.`); }
+      if (saved.mascot === slot) change({...saved,mascot:'off'},'mascot');
+    } catch { if (mounted.current) setMascotError(t`Could not remove the saved mascot.`); }
     finally { pending.current = false; if (mounted.current) setBusy(false); }
   }
-  return {prefs,urls,library,unavailable,busy,error,change,importImages,removeImage};
+  return {prefs,urls,library,unavailable,busy,seekError,mascotError,change,importImages,removeImage};
 
 }
 export type VisualSettingsState = ReturnType<typeof usePlayerVisualSettings>;
@@ -160,54 +162,80 @@ export function ListeningSpirit() {
   </span>;
 }
 
-export function PlayerVisualSettings({state}: {state:VisualSettingsState}) {
-  const {prefs,urls,library,unavailable,busy,error,change,importImages,removeImage} = state;
+export function SeekBarSettings({state, themeColor}: {state:VisualSettingsState;themeColor:string}) {
+  const {prefs,change,seekError} = state;
+  const inputRef = React.useRef<HTMLInputElement>(null);
+  const color = prefs.seekColor ?? themeColor;
+  return <section className="tsugi-player-setting-group" aria-label={t`Seek bar`}>
+    <h3><Trans>Seek bar</Trans></h3>
+    <div className="tsugi-player-setting-fields">
+      <label className="tsugi-player-setting-field">
+        <span><Trans>Seek bar theme</Trans></span>
+        <select className="tsugi-menu-select w-full" value={prefs.seekTheme}
+          onChange={e=>change({...prefs,seekTheme:parseSeekTheme(e.target.value)})}>
+          <option value="pixel">{t`Pixel`}</option>
+          <option value="wave">{t`Wave`}</option>
+          <option value="phantom">{t`Ethereal Phantom`}</option>
+          <option value="regular">{t`Regular`}</option>
+          <option value="dots">{t`Dots`}</option>
+          <option value="ferric">{t`Ferric`}</option>
+          <option value="glass">{t`Glass`}</option>
+          <option value="splice">{t`Splice`}</option>
+        </select>
+      </label>
+      <div className="tsugi-player-seek-color">
+        <label className="oto-color-row">
+          <span>
+            <Trans>Seek bar color</Trans>
+            <small>{prefs.seekColor ? <code>{prefs.seekColor.toUpperCase()}</code> : <Trans>Uses the current theme</Trans>}</small>
+          </span>
+          <input ref={inputRef} type="color" aria-label={t`Seek bar color`} value={color}
+            onChange={e=>{ const next = parseSeekColor(e.target.value); if (next) change({...prefs,seekColor:next}); }} />
+        </label>
+        {prefs.seekColor && <button type="button" className="tsugi-read-action tsugi-seek-reset" onClick={()=>{ change({...prefs,seekColor:undefined}); inputRef.current?.focus(); }}>
+          <Trans>Reset to theme</Trans>
+        </button>}
+      </div>
+      <label className="flex items-center justify-between gap-4 text-sm">
+        <Trans>Reactive seek bar</Trans>
+        <input type="checkbox" checked={prefs.seekMotion} onChange={e=>change({...prefs,seekMotion:e.target.checked})} />
+      </label>
+      {seekError && <p role="alert" className="tsugi-player-setting-error">{seekError}</p>}
+    </div>
+  </section>;
+}
+
+export function ListeningMascotSettings({state}: {state:VisualSettingsState}) {
+  const {prefs,urls,library,unavailable,busy,mascotError,change,importImages,removeImage} = state;
+  const fileInput = React.useRef<HTMLInputElement>(null);
   const selected = isCustomMascot(prefs.mascot) ? prefs.mascot : null;
   const count = Object.keys(library).length + unavailable.length;
-  return <section className="mb-8 border-t border-[--tsugi-line] pt-8 space-y-4" aria-label={t`Seekbar and mascot`}>
-    <h3 className="text-lg font-semibold"><Trans>Seekbar and mascot</Trans></h3>
-    <label className="block text-sm">
-      <span className="mb-2 block"><Trans>Seek bar theme</Trans></span>
-      <select className="tsugi-menu-select w-full" value={prefs.seekTheme}
-        onChange={e=>change({...prefs,seekTheme:parseSeekTheme(e.target.value)})}>
-        <option value="pixel">{t`Pixel`}</option>
-        <option value="wave">{t`Wave`}</option>
-        <option value="phantom">{t`Ethereal Phantom`}</option>
-        <option value="regular">{t`Regular`}</option>
-        <option value="dots">{t`Dots`}</option>
-        <option value="ferric">{t`Ferric`}</option>
-        <option value="glass">{t`Glass`}</option>
-        <option value="splice">{t`Splice`}</option>
-      </select>
-    </label>
-    <label className="flex items-center justify-between gap-4 text-sm">
-      <Trans>Reactive seek bar</Trans>
-      <input type="checkbox" checked={prefs.seekMotion} onChange={e=>change({...prefs,seekMotion:e.target.checked})}
-        style={{accentColor:'var(--tsugi-accent)'}} />
-    </label>
-    <label className="block text-sm">
-      <span className="mb-2 block"><Trans>Listening mascot</Trans></span>
-      <select className="tsugi-menu-select w-full" value={prefs.mascot}
-        onChange={e=>change({...prefs,mascot:e.target.value as PlayerVisuals['mascot']})}>
-        <option value="off">{t`Off`}</option>
-        <option value="builtin">{t`Listening cat`}</option>
-        {CUSTOM_MASCOT_SLOTS.map((slot, index) => {
-          if (!library[slot] && slot !== selected) return null;
-          const position = index + 1;
-          return <option value={slot} key={slot} disabled={!library[slot]}>{library[slot]?.label || t`Custom mascot ${position}`}</option>;
-        })}
-      </select>
-    </label>
-    {urls && <img src={urls.poster} alt={t`Saved mascot preview`} className="h-16 w-16 object-contain" />}
-    <label className="tsugi-primary-action inline-flex cursor-pointer items-center gap-2 text-sm">
-      <Trans>Import mascot images</Trans>
-      <input type="file" accept="image/png,image/webp,image/gif" className="sr-only" multiple disabled={busy || count >= CUSTOM_MASCOT_SLOTS.length}
-        onChange={e=>{const files=Array.from(e.target.files ?? []);e.target.value='';void importImages(files);}} />
-    </label>
-    {selected && (library[selected] || unavailable.includes(selected)) && <button type="button" disabled={busy} className="tsugi-read-action text-sm" onClick={()=>void removeImage(selected)}><Trans>Remove custom image</Trans></button>}
-    {unavailable.filter(slot => slot !== selected).map(slot => <button key={slot} type="button" disabled={busy} className="tsugi-read-action text-sm" onClick={()=>void removeImage(slot)}><Trans>Remove unreadable mascot</Trans></button>)}
-    <p className="text-xs text-[--tsugi-muted]"><Trans>{count} of 4 custom mascot slots used</Trans></p>
-    <p className="text-xs leading-5 text-[--tsugi-muted]"><Trans>Uses measured audio levels only. Custom images stay on this device; motion stops when paused, hidden, reduced motion is enabled, or audio analysis is unavailable. PNG, WebP and GIF up to 4 MB and 1024 × 1024 pixels.</Trans></p>
-    {error && <p role="alert" className="text-xs text-amber-200">{error}</p>}
+  return <section className="tsugi-player-setting-group" aria-label={t`Listening mascot`}>
+    <h3><Trans>Listening mascot</Trans></h3>
+    <div className="tsugi-player-setting-fields">
+      <div className="tsugi-player-mascot-choice">
+        <select className="tsugi-menu-select w-full" value={prefs.mascot} aria-label={t`Listening mascot`}
+          onChange={e=>change({...prefs,mascot:e.target.value as PlayerVisuals['mascot']},'mascot')}>
+          <option value="off">{t`Off`}</option>
+          <option value="builtin">{t`Listening cat`}</option>
+          {CUSTOM_MASCOT_SLOTS.map((slot, index) => {
+            if (!library[slot] && slot !== selected) return null;
+            const position = index + 1;
+            return <option value={slot} key={slot} disabled={!library[slot]}>{library[slot]?.label || t`Custom mascot ${position}`}</option>;
+          })}
+        </select>
+        {urls && <img src={urls.poster} alt={t`Saved mascot preview`} />}
+      </div>
+      <div className="tsugi-player-mascot-actions">
+        <button type="button" className="tsugi-read-action" disabled={busy || count >= CUSTOM_MASCOT_SLOTS.length} onClick={()=>fileInput.current?.click()}><Trans>Import mascot images</Trans></button>
+        <input ref={fileInput} type="file" aria-label={t`Import mascot images`} accept="image/png,image/webp,image/gif" className="sr-only" tabIndex={-1} multiple disabled={busy || count >= CUSTOM_MASCOT_SLOTS.length}
+          onChange={e=>{const files=Array.from(e.target.files ?? []);e.target.value='';void importImages(files);}} />
+        {selected && (library[selected] || unavailable.includes(selected)) && <button type="button" disabled={busy} className="tsugi-read-action" onClick={()=>void removeImage(selected)}><Trans>Remove custom image</Trans></button>}
+        {unavailable.filter(slot => slot !== selected).map(slot => <button key={slot} type="button" disabled={busy} className="tsugi-read-action" onClick={()=>void removeImage(slot)}><Trans>Remove unreadable mascot</Trans></button>)}
+      </div>
+      <p className="tsugi-player-setting-help"><Trans>{count} of 4 custom mascot slots used</Trans></p>
+      <p className="tsugi-player-setting-help"><Trans>PNG, WebP or GIF up to 4 MB and 1024 × 1024 pixels. Images stay on this device.</Trans></p>
+      {mascotError && <p role="alert" className="tsugi-player-setting-error">{mascotError}</p>}
+    </div>
   </section>;
 }

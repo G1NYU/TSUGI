@@ -17,18 +17,35 @@ export function musicTime(value: number): string {
 export function parseSeekTheme(value: unknown): SeekTheme {
   return typeof value === 'string' && (SEEK_THEMES as readonly string[]).includes(value) ? value as SeekTheme : DEFAULT_SEEK_THEME;
 }
-export type PlayerVisuals = { seekMotion: boolean; seekTheme: SeekTheme; mascot: MascotMode };
+export function parseSeekColor(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length === 7 && /^#[a-f\d]{6}$/i.test(value) ? value.toLowerCase() : undefined;
+}
+
+/** Black or white, whichever contrasts better with a custom Splice label. */
+export function seekColorInk(hex: string): '#000000' | '#ffffff' {
+  const component = (offset: number) => {
+    const s = Number.parseInt(hex.slice(offset, offset + 2), 16) / 255;
+    return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4;
+  };
+  return .2126 * component(1) + .7152 * component(3) + .0722 * component(5) >= .179
+    ? '#000000' : '#ffffff';
+}
+
+export type PlayerVisuals = { seekMotion: boolean; seekTheme: SeekTheme; seekColor?: string; mascot: MascotMode };
 export const PLAYER_VISUALS_KEY = 'tsugi-player-visuals-v1';
 export function parsePlayerVisuals(value: unknown): PlayerVisuals {
   const item = value && typeof value === 'object' && !Array.isArray(value) ? value as Partial<PlayerVisuals> : {};
-  return { seekMotion: item.seekMotion === undefined || item.seekMotion === true, seekTheme: parseSeekTheme(item.seekTheme),
+  const seekColor = parseSeekColor(item.seekColor);
+  return { ...(seekColor ? { seekColor } : {}), seekMotion: item.seekMotion === undefined || item.seekMotion === true, seekTheme: parseSeekTheme(item.seekTheme),
     mascot: item.mascot === 'builtin' || isCustomMascot(item.mascot) ? item.mascot : 'off' };
 }
 export function readPlayerVisuals(): PlayerVisuals { return parsePlayerVisuals(storage.get(PLAYER_VISUALS_KEY)); }
 export function savePlayerVisuals(value: PlayerVisuals): boolean {
-  storage.set(PLAYER_VISUALS_KEY, parsePlayerVisuals(value));
+  const normalized = parsePlayerVisuals(value);
+  storage.set(PLAYER_VISUALS_KEY, normalized);
   const saved = readPlayerVisuals();
-  return saved.seekMotion === value.seekMotion && saved.seekTheme === value.seekTheme && saved.mascot === value.mascot;
+  return saved.seekMotion === value.seekMotion && saved.seekTheme === value.seekTheme &&
+    saved.seekColor === normalized.seekColor && saved.mascot === value.mascot;
 }
 
 export const MAX_MASCOT_BYTES = 4 * 1024 * 1024;

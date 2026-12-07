@@ -966,6 +966,39 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     const homeFilters=watch.locator('[data-ui="watch-hub-tabs"]');
     const customize=homeFilters.getByRole('button',{name:'Customize',exact:true});
     const customization=board.locator('[data-ui="watch-home-customization"]');
+    const homeControlToggle=watch.locator('.tsugi-home-controls-toggle');
+    await homeControlToggle.getByText('Hide Home controls',{exact:true}).waitFor();
+    assert.equal(await homeControlToggle.getAttribute('aria-controls'),await homeFilters.getAttribute('id'));
+    await customize.click();
+    await customization.waitFor();
+    const shelfGap=()=>board.evaluate(node=>node.querySelector('[data-home-resume]').getBoundingClientRect().top-node.querySelector('.tsugi-home-featured').getBoundingClientRect().bottom);
+    const expandedGap=await shelfGap();
+    await homeControlToggle.press('Enter');
+    assert.equal(await homeControlToggle.getAttribute('aria-expanded'),'false');
+    assert.ok(await homeControlToggle.evaluate(node=>node===document.activeElement),'the keyboard toggle keeps focus while the strip closes');
+    assert.equal(await homeFilters.evaluate(node=>node.getClientRects().length),0,'collapsing removes the full strip from layout');
+    assert.equal(await customization.count(),0,'closing the strip also closes customization');
+    assert.ok(await shelfGap()+32<expandedGap,'Home shelves move up rather than keeping an empty toolbar row');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-home-controls-hidden.png'),animations:'disabled'});
+    const watchNavigation=watch.locator('.tsugi-watch-nav');
+    await watchNavigation.getByRole('button',{name:'Favorites',exact:true}).click();
+    assert.equal(await homeControlToggle.count(),0,'Home controls do not replace navigation on other Watch screens');
+    await watchNavigation.getByRole('button',{name:'Home',exact:true}).click();
+    await homeControlToggle.getByText('Show Home controls',{exact:true}).waitFor();
+    await movieSpotlight.getByRole('button',{name:'Fixture franchise sequel',exact:true}).waitFor();
+    assert.equal(await homeFilters.isVisible(),false,'the profile keeps its hidden toolbar when reopened');
+    await page.setViewportSize({width:390,height:780});
+    assert.ok(await homeControlToggle.evaluate(node=>{
+      const b=node.getBoundingClientRect(),heading=node.closest('header').querySelector('.tsugi-watch-heading-copy').getBoundingClientRect();
+      return b.left>=0&&b.right<=innerWidth+1&&b.height>=36&&b.top+b.height/2<=heading.bottom+1;
+    }),'the sole restore control stays beside the narrow Watch breadcrumb');
+    const resumeHeading=board.locator('[data-home-resume] [data-ui="media-row-title"]');
+    assert.ok(await resumeHeading.evaluate(node=>getComputedStyle(node).whiteSpace==='normal'&&node.scrollWidth<=node.clientWidth+1),'the compact resume heading is never truncated by row controls');
+    await homeControlToggle.press('Space');
+    assert.equal(await homeControlToggle.getAttribute('aria-expanded'),'true');
+    await homeFilters.getByRole('button',{name:'My queue',exact:true}).waitFor();
+    await page.setViewportSize({width:1600,height:900});
+    console.log('PASS: Watch Home strip fully collapses, preserves focus and profile preference, and restores at 390px.');
     await customize.click();
     await customization.getByRole('button',{name:'Move Popular series up',exact:true}).click();
     assert.deepEqual(await board.locator('[data-home-spotlight]').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('data-home-spotlight'))),['series','movie']);
@@ -2699,7 +2732,30 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await publicAnime.locator('.tsugi-anime-mosaic .tsugi-discover-tile').first().waitFor();
     await publicAnime.locator('[data-ui="anime-discover-bento"]').waitFor();
     await publicAnime.locator('.tsugi-anime-mosaic .tsugi-discover-tile').nth(4).waitFor();
+    const animeMoods=publicAnime.locator('[data-ui="anime-mood-discovery"]');
+    const animeCatalogueControls=publicCatalogue.locator('[data-ui="anime-catalogue-controls"]');
+    await animeMoods.getByRole('heading',{name:'Browse by mood',exact:true}).waitFor();
+    const assertAnimeDiscoverSpacing=async()=>{
+      await animeCatalogueControls.waitFor();
+      const bounds=await publicAnime.evaluate(node=>{
+        const hero=node.querySelector('[data-ui="anime-discover-bento"]')?.getBoundingClientRect();
+        const mood=node.querySelector('[data-ui="anime-mood-discovery"]'),moodBox=mood?.getBoundingClientRect();
+        const moodHead=mood?.querySelector('h2').getBoundingClientRect(),moodCards=mood?.querySelector('.tsugi-discover-mood-grid').getBoundingClientRect();
+        const catalogue=node.querySelector('[data-ui="anime-catalogue"]'),head=catalogue.querySelector('header').getBoundingClientRect();
+        const controls=catalogue.querySelector('[data-ui="anime-catalogue-controls"]'),controlsBox=controls.getBoundingClientRect();
+        return {heroGap:moodBox.top-hero.bottom,moodGap:moodCards.top-moodHead.bottom,catalogueGap:head.top-moodBox.bottom,controlFits:controlsBox.left>=head.left-1&&controlsBox.right<=head.right+1&&controls.scrollWidth<=controls.clientWidth+1};
+      });
+      assert.ok(bounds.heroGap>=24&&bounds.moodGap>=8&&bounds.catalogueGap>=24&&bounds.controlFits,'Anime hero, moods and catalogue controls have distinct responsive group spacing: '+JSON.stringify(bounds));
+    };
+    await assertAnimeDiscoverSpacing();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-anime-discover.png'),animations:'disabled'});
+    await animeMoods.getByRole('button',{name:/Adrenaline/}).press('Enter');
+    await publicCatalogue.getByRole('button',{name:'Action genre fixture',exact:true}).waitFor();
+    assert.ok(await publicCatalogue.evaluate(node=>node===document.activeElement),'the mood shortcut transfers keyboard focus to its catalogue results');
+    await publicCatalogue.getByRole('button',{name:'Clear filters',exact:true}).click();
+    await animeMoods.waitFor();
+    assert.ok(await publicCatalogue.evaluate(node=>node===document.activeElement),'clearing a filter does not lose focus when the reset button disappears');
+    await assertAnimeDiscoverSpacing();
     await publicAnime.getByRole('button',{name:'Posters',exact:true}).click();
     await publicAnime.locator('[data-layout="poster"] [data-ui="poster-card"]').first().waitFor();
     await publicAnime.getByRole('button',{name:'Editorial',exact:true}).click();
@@ -2707,9 +2763,12 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await publicAnime.locator('[data-ui="anime-catalogue"]').getByRole('button',{name:'Fantasy genre fixture',exact:true}).waitFor();
     assert.equal(animeGenreRequests.at(-1),'10');
     await publicAnime.getByRole('button',{name:'Clear filters',exact:true}).click();
-    await page.setViewportSize({width:720,height:900});
-    assert.ok(await publicAnime.locator('[data-ui="anime-catalogue-controls"]').evaluate(node=>node.scrollWidth<=node.clientWidth+1),'anime catalogue controls wrap on a compact window');
-    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-anime-discover-compact.png'),animations:'disabled'});
+    for(const width of [720,390]){
+      await page.setViewportSize({width,height:900});
+      await assertAnimeDiscoverSpacing();
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,width===720?'watch-anime-discover-compact.png':'watch-anime-discover-narrow.png'),animations:'disabled'});
+    }
+    console.log('PASS: Anime Discover catalogue groups filter/layout controls away from mood artwork at 1600px, 720px and 390px.');
     await page.setViewportSize({width:1600,height:900});
     await animeSections.getByRole('button',{name:'Seasonal',exact:true}).click();
     await publicAnime.getByRole('heading',{name:'Fall 2026',exact:true}).waitFor();
@@ -3573,6 +3632,14 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await hubNav.getByRole('button',{name:'Settings',exact:true}).click();
     const connections=anime.locator('[data-ui="anime-connections"]');
     await connections.getByLabel('Refract API key',{exact:true}).waitFor();
+    assert.deepEqual(await connections.getByRole('heading',{level:2}).allTextContents(),['Artwork','Library','Tracking','Playback sources']);
+    for(const width of [1440,390]){
+      await firstLaunch.setViewportSize({width,height:900});
+      const fits=await connections.evaluate(panel=>[...panel.querySelectorAll('.tsugi-anime-settings-group')].every(group=>getComputedStyle(group).backgroundColor==='rgba(0, 0, 0, 0)'&&group.scrollWidth<=group.clientWidth+1));
+      assert.ok(fits,'Anime settings use flat groups that fit at '+width+'px');
+      if(screenshotDir)await firstLaunch.screenshot({path:join(screenshotDir,'watch-anime-settings-'+width+'.png'),animations:'disabled'});
+    }
+    await firstLaunch.setViewportSize({width:1440,height:900});
     assert.equal(coverRequests,0);
     await connections.getByRole('checkbox',{name:'Fetch anime covers',exact:true}).check();
     await openMal();

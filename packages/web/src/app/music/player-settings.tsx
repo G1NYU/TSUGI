@@ -1,20 +1,21 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { FiX } from 'react-icons/fi';
+import { FiChevronRight, FiX } from 'react-icons/fi';
 import type { MatrixMode } from './pixel-matrix';
 import { isArtVisualMode, paintArtVisual } from '@/lib/music/art-visuals';
 import { isReactiveMatrix, paintDotWave, paintReactiveMatrix, paintTransportSpectrum } from '@/lib/music/pixel-patterns';
 import { visualInk } from '@/lib/music/visual-ink';
 import { CLASSIC_PREVIEWS, RADIAL_PREVIEWS, WAVE_PREVIEWS, VisualizerOptions, visualizerLabel } from './visualizer-options';
 import './art-visuals.css';
+import './player-settings.css';
 import type { ArtVisualPalette } from '@/lib/music/art-visual-palette';
 import type { PlayerStageId } from '@/lib/music/player-layout';
 import { AUDIO_PROFILES, type AudioProfile } from '@/lib/music/audio-profiles';
 import { GlobalAppearanceSettings } from '@/components/shell/global-settings';
 import type { AudioBadgePreferences } from '@/lib/music/audio-badge-pack';
 import { AudioBadgeSettings } from './audio-badge-settings';
-import { PlayerVisualSettings, type VisualSettingsState } from './player-visuals';
+import { ListeningMascotSettings, SeekBarSettings, type VisualSettingsState } from './player-visuals';
 import { nativeCrossfadeSeconds, type NativeCrossfadeSeconds } from '@/lib/music/youtube-music';
 
 function VisualizerPreview({mode,colors,accent}: {mode: MatrixMode;colors?:readonly string[];accent:string}) {
@@ -43,7 +44,7 @@ export function PlayerSettings({
   onClose, stage, onStage, importedName, importError,
   showHeader, onShowHeader, studioContained, onStudioContained, onImport, matrixMode, onMatrixMode,
   audioProfile, onAudioProfile, eqEnabled, eqAvailable, onEqEnabled, eqError, visualSettings,
-  artworkAccentEnabled, onArtworkAccentEnabled, visualizerPrefs, visualizerColors, visualizerAccent, onVisualizerPrefs,
+  artworkAccentEnabled, onArtworkAccentEnabled, visualizerPrefs, visualizerColors, visualizerAccent, onVisualizerPrefs, seekThemeColor,
   crossfadeSeconds, crossfadeAvailable, onCrossfadeSeconds,
   badgePreferences, onBadgePreferences, badgeLightSurface,
 }: {
@@ -75,11 +76,13 @@ export function PlayerSettings({
   visualizerPrefs:ArtVisualPalette;
   visualizerColors:readonly string[];
   visualizerAccent:string;
+  seekThemeColor:string;
   onVisualizerPrefs(value:ArtVisualPalette):void;
   artworkAccentEnabled: boolean;
   onArtworkAccentEnabled(value: boolean): void;
 }) {
   const closeRef = React.useRef<HTMLButtonElement>(null);
+  const [showVisualPreviews,setShowVisualPreviews] = React.useState(false);
   const previewColors=visualizerPrefs.mode==='default'?undefined:visualizerColors;
   const previews=(modes:readonly MatrixMode[])=><div className="oto-visualizer-previews">
     {modes.map(mode=><button key={mode} type="button" className="oto-visualizer-choice" data-visualizer={mode} aria-pressed={matrixMode===mode} onClick={()=>onMatrixMode(mode)}>
@@ -92,8 +95,8 @@ export function PlayerSettings({
     const sheet=closeRef.current?.closest<HTMLElement>('[role="dialog"]');
     const containFocus=(event:KeyboardEvent)=>{
       if(!sheet||event.defaultPrevented||event.isComposing||event.key!=='Tab'||document.querySelector('dialog[open]'))return;
-      const controls=Array.from(sheet.querySelectorAll<HTMLElement>('button,a[href],input,select,textarea,[tabindex]')).filter(node=>
-        node.tabIndex>=0&&!node.matches(':disabled')&&node.getClientRects().length>0&&
+      const controls=Array.from(sheet.querySelectorAll<HTMLElement>('button,a[href],input,select,textarea,summary,[tabindex]')).filter(node=>
+        (node.tagName==='SUMMARY'||node.tabIndex>=0)&&!node.matches(':disabled')&&node.getClientRects().length>0&&
         !node.closest('[hidden],[inert],[aria-hidden="true"]')&&getComputedStyle(node).visibility==='visible');
       const first=controls[0],last=controls[controls.length-1],active=document.activeElement;
       if(!first||!last){event.preventDefault();return;}
@@ -111,47 +114,48 @@ export function PlayerSettings({
         if (event.target === event.currentTarget) onClose();
       }}>
       <aside role="dialog" aria-modal="true" aria-label={t`Player settings`}
-        className="tsugi-settings-sheet h-full w-full max-w-[440px] overflow-y-auto px-7 pb-14 pt-14">
+        className="tsugi-settings-sheet h-full w-full max-w-[440px] tsugi-player-preferences overflow-y-auto">
         <div className="tsugi-player-settings-head flex items-center justify-between gap-4">
-          <h2 className="text-2xl font-semibold"><Trans>Player settings</Trans></h2>
+          <h2><Trans>Player settings</Trans></h2>
           <button ref={closeRef} type="button" className="tsugi-icon-action"
             onClick={onClose} aria-label={t`Close`}>
             <FiX aria-hidden className="text-xl" />
           </button>
         </div>
 
-        <label className="mb-9 flex items-center justify-between gap-4 text-sm">
-          <Trans>Show player header</Trans>
-          <input type="checkbox" checked={showHeader}
-            onChange={(event) => onShowHeader(event.target.checked)}
-            className="size-4" style={{accentColor:'var(--tsugi-accent)'}} />
-        </label>
+        <section className="tsugi-player-setting-group" aria-label={t`Layout`}>
+          <h3><Trans>Layout</Trans></h3>
+          <div className="tsugi-player-setting-fields">
+            <label className="tsugi-player-setting-field">
+              <span className="sr-only"><Trans>Player layout</Trans></span>
+              <select aria-label={t`Player layout`} value={stage}
+                onChange={(event) => onStage(event.target.value as PlayerStageId)}
+                className="tsugi-menu-select w-full">
+                <option value="default">{t`Gallery`}</option>
+                <option value="junction">{t`Junction`}</option>
+                <option value="nocturne">{t`Nocturne`}</option>
+                <option value="offcut">{t`Offcut`}</option>
+                {importedName && <option value="imported">{importedName}</option>}
+              </select>
+            </label>
+            <p className="tsugi-player-setting-help">
+              {stage === 'default' ? <Trans>Large artwork and full-window listening controls.</Trans> : stage === 'junction' ? <Trans>Split workspace for artwork, lyrics and queue.</Trans> : stage === 'nocturne' ? <Trans>Full-bleed album backdrop and large cover.</Trans> : stage === 'offcut' ? <Trans>Record sleeve, running order and a full-width timeline.</Trans> : <Trans>Custom imported Studio layout.</Trans>}
+            </p>
+            <label className="flex items-center justify-between gap-4 text-sm">
+              <Trans>Show player header</Trans>
+              <input type="checkbox" checked={showHeader} onChange={(event) => onShowHeader(event.target.checked)} />
+            </label>
+            {stage === 'imported' && <label className="flex items-center justify-between gap-4 text-sm">
+              <Trans>Fit Studio layout inside window</Trans>
+              <input type="checkbox" checked={studioContained} onChange={(event) => onStudioContained(event.target.checked)} />
+            </label>}
+          </div>
+        </section>
 
-        {stage === 'imported' && <label className="mb-9 flex items-center justify-between gap-4 text-sm">
-          <Trans>Fit Studio layout inside window</Trans>
-          <input type="checkbox" checked={studioContained}
-            onChange={(event) => onStudioContained(event.target.checked)}
-            className="size-4" style={{accentColor:'var(--tsugi-accent)'}} />
-        </label>}
+        <SeekBarSettings state={visualSettings} themeColor={seekThemeColor} />
 
-        <label className="mb-8 block text-sm">
-          <span className="mb-2 block text-[--tsugi-muted]"><Trans>Layout</Trans></span>
-          <select aria-label={t`Player layout`} value={stage}
-            onChange={(event) => onStage(event.target.value as PlayerStageId)}
-            className="tsugi-menu-select w-full">
-            <option value="default">{t`Gallery`}</option>
-            <option value="junction">{t`Junction`}</option>
-            <option value="nocturne">{t`Nocturne`}</option>
-            <option value="offcut">{t`Offcut`}</option>
-            {importedName && <option value="imported">{importedName}</option>}
-          </select>
-          <span className="mt-2 block text-xs leading-5 text-[--tsugi-muted]">
-            {stage === 'default' ? <Trans>Large artwork and full-window listening controls.</Trans> : stage === 'junction' ? <Trans>Wide split workspace for artwork, lyrics and queue.</Trans> : stage === 'nocturne' ? <Trans>Full-bleed album backdrop, large cover and cinematic listening console.</Trans> : stage === 'offcut' ? <Trans>Record sleeve, editorial track title and running order, with a full-width pixel timeline.</Trans> : <Trans>Custom imported Studio composition.</Trans>}
-          </span>
-        </label>
-
-        {stage !== 'imported' && <section className="mb-8 block text-sm" aria-label={t`Audio-reactive visuals`}>
-          <label className="mb-2 block text-[--tsugi-muted]" htmlFor="tsugi-visualizer-mode"><Trans>Audio-reactive visuals</Trans></label>
+        {stage !== 'imported' && <section className="tsugi-player-setting-group tsugi-player-visualizer" aria-label={t`Audio-reactive visuals`}>
+          <h3><Trans>Audio-reactive visuals</Trans></h3>
           <select id="tsugi-visualizer-mode" aria-label={t`Pixel matrix`} className="tsugi-menu-select w-full" value={matrixMode} onChange={event => onMatrixMode(event.target.value as MatrixMode)}>
             <VisualizerOptions />
           </select>
@@ -166,26 +170,36 @@ export function PlayerSettings({
               <label className="flex items-center justify-between gap-4"><Trans>Two-color gradient</Trans><input type="checkbox" checked={visualizerPrefs.gradient} onChange={event=>onVisualizerPrefs({...visualizerPrefs,gradient:event.target.checked})} className="size-4" style={{accentColor:'var(--tsugi-accent)'}}/></label>
               {visualizerPrefs.gradient&&<label className="oto-color-row"><span><Trans>Secondary color</Trans></span><code>{visualizerPrefs.secondary}</code><input type="color" aria-label={t`Secondary visualizer color`} value={visualizerPrefs.secondary} onChange={event=>onVisualizerPrefs({...visualizerPrefs,secondary:event.target.value})}/></label>}
             </div>}
-            <p className="text-xs leading-5 text-[--tsugi-muted]"><Trans>Applies to all built-in visualizers. Artwork colors fall back to your theme when a cover cannot be sampled.</Trans></p>
+            {visualizerPrefs.mode === 'artwork' && <p className="tsugi-player-setting-help"><Trans>Falls back to theme colors when the cover cannot be sampled.</Trans></p>}
           </div>
-          <div className="oto-visualizer-gallery" aria-label={t`Visualizer previews`}>
-            <h3><Trans>Waveforms and spectra</Trans></h3>
+          <details className="oto-visualizer-gallery" onToggle={event=>{
+            if(event.target===event.currentTarget)setShowVisualPreviews(event.currentTarget.open);
+          }}>
+            <summary><FiChevronRight aria-hidden /><Trans>Browse visualizer previews</Trans></summary>
+            {showVisualPreviews && <>
+            <h4><Trans>Waveforms and spectra</Trans></h4>
             {previews(WAVE_PREVIEWS)}
-            <h3><Trans>Radial</Trans></h3>
+            <h4><Trans>Radial</Trans></h4>
             {previews(RADIAL_PREVIEWS)}
             <details className="oto-visualizer-classic" open={CLASSIC_PREVIEWS.some(mode=>mode===matrixMode)||undefined}>
               <summary><Trans>Classic visuals</Trans></summary>
               {previews(CLASSIC_PREVIEWS)}
             </details>
-          </div>
-          <p className="mt-2 block text-xs leading-5 text-[--tsugi-muted]"><Trans>Static previews. Live visualizers use measured audio, or level history on native streams. Immersive and Minimal are ambient. Unsupported streams and reduced motion stay still.</Trans></p>
+            <p className="tsugi-player-setting-help"><Trans>Static previews. During playback, unsupported streams and reduced motion stay still.</Trans></p>
+            </>}
+          </details>
         </section>}
-        {stage !== 'imported' && <label className="mb-8 flex items-start justify-between gap-4 text-sm">
-          <span><Trans>Artwork accent</Trans><span className="mt-2 block text-xs leading-5 text-[--tsugi-muted]"><Trans>Use a readable accent from the current cover in Music only. Unavailable or restricted artwork keeps your selected theme.</Trans></span></span>
-          <input type="checkbox" checked={artworkAccentEnabled} onChange={event => onArtworkAccentEnabled(event.target.checked)} className="size-4 shrink-0" />
-        </label>}
-        <PlayerVisualSettings state={visualSettings} />
-        <div className="tsugi-player-appearance"><GlobalAppearanceSettings /></div>
+        <ListeningMascotSettings state={visualSettings} />
+        <section className="tsugi-player-setting-group tsugi-player-appearance" aria-label={t`Appearance`}>
+          <GlobalAppearanceSettings />
+          {stage !== 'imported' && <>
+            <label className="flex items-center justify-between gap-4 text-sm">
+              <Trans>Artwork accent</Trans>
+              <input type="checkbox" checked={artworkAccentEnabled} onChange={event => onArtworkAccentEnabled(event.target.checked)} />
+            </label>
+            <p className="tsugi-player-setting-help"><Trans>Uses the current cover to tint Music. Other workspaces keep the app accent.</Trans></p>
+          </>}
+        </section>
         <AudioBadgeSettings preferences={badgePreferences} onChange={onBadgePreferences} lightSurface={badgeLightSurface}/>
 
         <section className="mb-9 border-t border-[--tsugi-line] pt-8" aria-label={t`Audio profiles`}>
@@ -242,16 +256,16 @@ export function PlayerSettings({
           <p className="mt-4 text-xs leading-5 text-[--tsugi-muted]"><Trans>Overlap consecutive YouTube Music tracks on Windows when the next track is ready. Applies to this session only. Shuffle and repeat-one use normal transitions.</Trans></p>
         </section>}
 
-        <section className="mb-9 border-t border-[--tsugi-line] pt-8" aria-label={t`Keyboard shortcuts`}>
-          <h3 className="mb-5 text-lg font-semibold"><Trans>Keyboard shortcuts</Trans></h3>
+        <details className="tsugi-player-setting-group tsugi-player-keyboard">
+          <summary><FiChevronRight aria-hidden /><Trans>Keyboard shortcuts</Trans></summary>
           <dl className="space-y-3 text-sm">
             <div className="flex items-center justify-between gap-4"><dt><Trans>Play or pause</Trans></dt><dd><kbd className="text-[--tsugi-muted]"><Trans>Space</Trans></kbd></dd></div>
             <div className="flex items-center justify-between gap-4"><dt><Trans>Seek by ten seconds</Trans></dt><dd><kbd className="text-[--tsugi-muted]"><Trans>← / →</Trans></kbd></dd></div>
             <div className="flex items-center justify-between gap-4"><dt><Trans>Adjust volume</Trans></dt><dd><kbd className="text-[--tsugi-muted]"><Trans>↓ / ↑</Trans></kbd></dd></div>
             <div className="flex items-center justify-between gap-4"><dt><Trans>Previous or next track</Trans></dt><dd><kbd className="text-[--tsugi-muted]"><Trans>Shift + ← / →</Trans></kbd></dd></div>
           </dl>
-          <p className="mt-4 text-xs leading-5 text-[--tsugi-muted]"><Trans>Available in the expanded player. Focused fields, menus and buttons keep their normal keyboard controls.</Trans></p>
-        </section>
+          <p className="mt-4 text-xs leading-5 text-[--tsugi-muted]"><Trans>Available in the expanded player when you are not editing a field.</Trans></p>
+        </details>
 
         <label className="tsugi-primary-action inline-flex cursor-pointer items-center gap-2 text-sm">
           <Trans>Import Studio layout</Trans>

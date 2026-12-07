@@ -1,7 +1,7 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import type { PlayerPalette } from '@/lib/music/player-theme';
-import { musicTime, type SeekTheme } from '@/lib/music/player-visuals';
+import { musicTime, parseSeekColor, seekColorInk, type SeekTheme } from '@/lib/music/player-visuals';
 import './seek-themes.css';
 
 type Props = {
@@ -10,6 +10,7 @@ type Props = {
   paused: boolean;
   palette: PlayerPalette;
   theme: SeekTheme;
+  color?: string;
   reactive?: boolean;
   onSeek(seconds: number): void;
 };
@@ -46,11 +47,13 @@ const MemoShape=React.memo(SeekShape);
 
 /** One continuous native range on every built-in layout. Themes are paint
  * only; the playhead, focus, keyboard, and seek request never use the sampler. */
-export function DotSeeker({position,duration,paused,palette,onSeek,theme,reactive=false}:Props){
+export function DotSeeker({position,duration,paused,palette,onSeek,theme,color,reactive=false}:Props){
   const available=Number.isFinite(duration)&&duration>0;
   const max=available?duration:1;
   const value=available&&Number.isFinite(position)?Math.min(max,Math.max(0,position)):0;
   const progress=value/max;
+  const custom = parseSeekColor(color);
+  const accent = custom ?? palette.accent;
   const surfaceTheme = theme === 'ferric' || theme === 'glass' || theme === 'splice';
   const elapsed = musicTime(value);
   const total = musicTime(duration);
@@ -67,7 +70,7 @@ export function DotSeeker({position,duration,paused,palette,onSeek,theme,reactiv
     return ()=>observer.disconnect();
   },[theme]);
   return <div className="tsugi-theme-seeker" data-seek-motion={reactive?'on':'off'} data-seek-style={theme}
-      data-playing={!paused&&available?'true':'false'} style={{'--seek-progress':progress*100+'%','--seek-accent':palette.accent,'--seek-muted':palette.muted,'--seek-ink':palette.foreground,'--seek-base':palette.surface} as React.CSSProperties}>
+      data-seek-color={custom ? 'custom' : undefined} data-playing={!paused&&available?'true':'false'} style={{'--seek-progress':progress*100+'%','--seek-accent':accent,'--seek-focus':palette.accent,'--seek-label-ink':custom ? seekColorInk(custom) : undefined,'--seek-muted':palette.muted,'--seek-ink':palette.foreground,'--seek-base':palette.surface} as React.CSSProperties}>
     <div className="tsugi-theme-seek-ink" aria-hidden="true">
       {surfaceTheme ? <>
         <div className="tsugi-seek-material-rail" />
@@ -80,7 +83,7 @@ export function DotSeeker({position,duration,paused,palette,onSeek,theme,reactiv
           <defs>
             <clipPath id={id+'-played'}><rect width={progress*1000} height="46"/></clipPath>
             {theme==='phantom'&&<linearGradient id={id+'-veil'} x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop stopColor={palette.accent} stopOpacity=".04"/><stop offset=".48" stopColor={palette.accent} stopOpacity=".61"/><stop offset="1" stopColor={palette.accent} stopOpacity=".05"/>
+              <stop stopColor={accent} stopOpacity=".04"/><stop offset=".48" stopColor={accent} stopOpacity=".61"/><stop offset="1" stopColor={accent} stopOpacity=".05"/>
             </linearGradient>}
           </defs>
           <g className="tsugi-theme-seek-base"><MemoShape theme={theme} width={width} active={false} veil={id+'-veil'}/></g>

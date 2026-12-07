@@ -90,6 +90,10 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
 
     await open();
     await anonymous().waitFor();
+    assert.ok(await settings.locator('#music-source-heading').evaluate(node=>
+      !!(node.compareDocumentPosition(document.getElementById('youtube-session-heading')) & Node.DOCUMENT_POSITION_FOLLOWING)),
+    'the initial connection action precedes optional YouTube troubleshooting');
+    assert.equal(await settings.getByLabel('Eclipse addon manifest URL',{exact:true}).count(),1);
     assert.ok((await requests()).length > 0);
     assert.ok((await requests()).every(request => request.operation === 'session' && request.value === 'status'), 'opening settings asks only for the native mode, including React development remounts');
     assert.equal(await settings.getByRole('link', { name: 'Open YouTube', exact: true }).getAttribute('href'), 'https://www.youtube.com/');
@@ -191,6 +195,14 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
     const floatingState=()=>page.evaluate(()=>window.__youtubeSessionFixture.floating.filter(m=>m.type==='music-floating-state').at(-1).snapshot);
     const current=await floatingState();
     const beforeFloating=await loads();
+    await music.getByRole('button',{name:'Open player settings',exact:true}).click();
+    const playerSettings=music.getByRole('dialog',{name:'Player settings',exact:true});
+    await playerSettings.getByLabel('Seek bar color',{exact:true}).fill('#33c1dd');
+    await page.waitForFunction(()=>window.__youtubeSessionFixture.floating.filter(m=>m.type==='music-floating-state').at(-1)?.snapshot.seekColor==='#33c1dd');
+    await playerSettings.getByRole('button',{name:'Reset to theme'}).click();
+    await page.waitForFunction(()=>window.__youtubeSessionFixture.floating.filter(m=>m.type==='music-floating-state').at(-1)?.snapshot.seekColor===undefined);
+    await playerSettings.getByRole('button',{name:'Close',exact:true}).click();
+    assert.deepEqual(await loads(),beforeFloating,'seek-color changes do not replace the detached player’s audio owner');
     const emitFloating=message=>page.evaluate(message=>window.__youtubeSessionFixture.emit(message),message);
     await emitFloating({type:'music-floating-command',epoch:current.epoch+1,command:{action:'next'}});
     assert.deepEqual(await loads(),beforeFloating,'stale floating command cannot advance the main queue');
@@ -415,11 +427,13 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
       assert.ok(await surface.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'floating controls fit minimum width');
       for (const seekTheme of ['ferric', 'glass', 'splice']) {
         await detached.evaluate(snapshot => window.__floatingFixture.publish({snapshot,pinned:false}),
-          {...current,title:'Floating fixture track',seekTheme,position:42,duration:180});
+          {...current,title:'Floating fixture track',seekTheme,seekColor:'#33c1dd',position:42,duration:180});
         const themed = surface.locator(`[data-seek-style="${seekTheme}"]`);
         await themed.getByRole('slider',{name:'Seek position'}).waitFor();
         assert.equal(await themed.getByRole('slider',{name:'Seek position'}).getAttribute('aria-valuetext'),'0:42 of 3:00');
         assert.equal(await themed.getAttribute('data-seek-motion'),'off','floating paint does not run a second audio meter');
+        assert.equal(await themed.getAttribute('data-seek-color'),'custom','the detached entry point applies the mirrored customization');
+        assert.match(await themed.locator('.tsugi-seek-material-fill').evaluate(node=>getComputedStyle(node).backgroundImage),/51, 193, 221/);
         if (seekTheme==='splice') assert.equal(await themed.locator('.tsugi-seek-material-head').textContent(),'0:42');
       }
 

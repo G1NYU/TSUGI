@@ -49,7 +49,12 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
 
     await music.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Library',exact:true}).click();
     await music.getByRole('navigation',{name:'Music collection'}).getByRole('button',{name:/Local music/}).click();
+    await music.getByRole('heading',{name:'Add your music',exact:true}).waitFor();
+    assert.equal(await music.getByRole('combobox',{name:'Sort tracks',exact:true}).count(),0,'no inert sort in an empty local library');
+    assert.equal(await music.getByRole('textbox',{name:'Find tracks',exact:true}).count(),0,'no inert search in an empty local library');
     await music.locator('input[aria-label="Open local audio"]').setInputFiles({name:'Reactivity fixture.wav',mimeType:'audio/wav',buffer:tone()});
+    await music.locator('.tsugi-library-detail-head').getByText('1 track',{exact:true}).waitFor();
+    assert.ok(await music.getByRole('combobox',{name:'Sort tracks',exact:true}).isVisible());
     const localTrack=music.getByRole('button',{name:/Reactivity fixture/});
     await localTrack.click({button:'right'});
     const trackMenu=page.locator('[data-card-menu="context"]');
@@ -65,9 +70,14 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
     await state('.oto-player','reactive');
     let settings=await openSettings();
     assert.equal(await settings.getByRole('checkbox',{name:'Reactive seek bar'}).isChecked(),true);
-    assert.equal(await settings.locator('.oto-visualizer-choice').count(),22,'the twelve reference shapes and ten classic visualizers have real previews');
     assert.equal(await settings.getByRole('combobox',{name:'Pixel matrix'}).locator('optgroup').count(),4);
     assert.ok(await settings.locator('[data-ui="visualizer-colors"]').evaluate(el=>el.getBoundingClientRect().top<el.parentElement.querySelector('.oto-visualizer-gallery').getBoundingClientRect().top));
+    const previewsDisclosure=settings.locator('details.oto-visualizer-gallery > summary');
+    assert.equal(await settings.locator('.oto-visualizer-choice canvas').count(),0,'the closed preview grid does not render canvases');
+    await previewsDisclosure.focus();
+    await previewsDisclosure.press('Enter');
+    await settings.getByRole('button',{name:'Fluid ring',exact:true}).waitFor();
+    assert.equal(await settings.locator('.oto-visualizer-choice').count(),22,'the twelve reference shapes and ten classic visualizers have real previews');
     if(screenshotDir){
       await settings.locator('[data-ui="visualizer-colors"]').scrollIntoViewIfNeeded();
       await page.screenshot({path:join(screenshotDir,'music-visualizer-presets.png')});

@@ -1,0 +1,41 @@
+/* One status mark survives icon-only rails without changing their geometry. */
+.tsugi-release-shortcut-icon {
+  position: relative; display: inline-grid; place-items: center;
+  inline-size: 18px; block-size: 18px; flex: none;
+}
+.tsugi-desktop-rail .tsugi-release-shortcut-icon {
+  inline-size: var(--tsugi-rail-icon, 18px); block-size: var(--tsugi-rail-icon, 18px);
+}
+.tsugi-media-navigation .tsugi-release-shortcut-icon { inline-size: 21px; block-size: 21px; }
+.tsugi-release-shortcut-icon > svg { inline-size: 100%; block-size: 100%; }
+.tsugi-release-shortcut[data-release-available] .tsugi-release-shortcut-icon::after {
+  content: ''; position: absolute; inset-block-start: 0; inset-inline-end: -3px;
+  inline-size: 8px; block-size: 8px; border-radius: 50%;
+  background: var(--tsugi-accent); outline: 2px solid var(--tsugi-canvas);
+  pointer-events: none;
+}
+@media (forced-colors: active) {
+  .tsugi-release-shortcut[data-release-available] .tsugi-release-shortcut-icon::after {
+    forced-color-adjust: none; background: Highlight; outline-color: Canvas;
+  }
+}
+.tsugi-release-result {
+  display: grid; grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline; gap: .75rem; min-inline-size: 0;
+  padding: .65rem .75rem; background: var(--tsugi-surface); border-radius: var(--tsugi-radius-control, 8px);
+}
+.tsugi-release-result[data-newer] > strong { color: var(--tsugi-accent); }
+.tsugi-release-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.tsugi-app-settings-dialog .tsugi-release-actions > a.tsugi-read-action {
+  display: inline-flex; align-items: center; border-radius: var(--tsugi-action-radius, 999px);
+}
+.tsugi-release-actions > a.tsugi-release-primary { color: var(--tsugi-ink); font-weight: 650; }
+.tsugi-release-history { text-decoration: underline; text-underline-offset: .15em; color: var(--tsugi-accent); }
+.tsugi-release-disclosure { border-block-start: 1px solid var(--tsugi-line); }
+.tsugi-release-disclosure > summary {
+  padding-block: .75rem; cursor: pointer; color: var(--tsugi-ink); font-size: .875rem;
+}
+.tsugi-release-disclosure > p + a { display: inline-block; margin-block: .5rem; }
+.tsugi-release-disclosure > summary:focus-visible { outline: 2px solid var(--tsugi-focus); outline-offset: -2px; }
+.tsugi-release-metadata { display: grid; gap: .25rem; margin-block-end: 1rem; font-size: .8rem; }
+.tsugi-release-metadata > dd { overflow-wrap: anywhere; color: var(--tsugi-muted); margin-block-end: .4rem; }

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
-import { DropdownMenu, DropdownMenuItem, DropdownMenuLabel } from '@aiostreams/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel } from '@aiostreams/ui/dropdown-menu';
 import { ProviderArtwork, ProviderMark } from '@/components/provider-mark';
 import { TsugiIcon } from '@/components/tsugi-icons';
 import { TsugiPictorialMark } from '@/components/tsugi-brand';
@@ -54,11 +54,17 @@ function choose(id:Destination,actions:Actions){
 }
 export function ReaderImportMenu({disabled,...actions}:Actions&{disabled:boolean}){
   const options=choices();
-  const order:Destination[]=['cbz','mihon','tachiyomi','komikku','mal','anilist','mangabaka','batch','tsugi'];
+  const groups:{id:string;label:string;entries:Destination[]}[]=[
+    {id:'files',label:t({id:'Import local files',message:'Local files'}),entries:['cbz','batch']},
+    {id:'lists',label:t({id:'Import tracker lists',message:'Tracker lists'}),entries:['mal','anilist','mangabaka']},
+    {id:'backups',label:t({id:'Import reader backups',message:'Reader backups'}),entries:['mihon','tachiyomi','komikku','tsugi']},
+  ];
   return <DropdownMenu align="end" className="yomi-transfer-menu" data-ui="reader-import-menu"
     trigger={<button type="button" className="tsugi-read-action" disabled={disabled}><TsugiIcon name="download" aria-hidden="true"/><Trans id="Import">Import</Trans><TsugiIcon name="down" aria-hidden="true"/></button>}>
-    <DropdownMenuLabel><Trans id="Import from">Import from</Trans></DropdownMenuLabel>
-    {order.map(id=>{const row=options.find(option=>option.id===id)!;return <DropdownMenuItem key={id} data-reader-transfer={id} disabled={disabled} onSelect={()=>choose(id,actions)}><TransferMark id={id}/><span className="yomi-transfer-copy"><strong>{row.label}</strong><small>{row.description}</small></span></DropdownMenuItem>;})}
+    {groups.map(group=><DropdownMenuGroup key={group.id} aria-label={group.label}>
+      <DropdownMenuLabel>{group.label}</DropdownMenuLabel>
+      {group.entries.map(id=>{const row=options.find(option=>option.id===id)!;return <DropdownMenuItem key={id} data-reader-transfer={id} disabled={disabled} onSelect={()=>choose(id,actions)}><TransferMark id={id}/><span className="yomi-transfer-copy"><strong>{row.label}</strong>{(group.id!=='backups'||id==='tsugi')&&<small>{row.description}</small>}</span></DropdownMenuItem>;})}
+    </DropdownMenuGroup>)}
   </DropdownMenu>;
 }
 function downloadText(text:string,name:string,type:string){

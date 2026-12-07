@@ -1,0 +1,37 @@
+/* Player settings use a flat, scrollable set of tasks. Keep the approved
+   Gallery/Junction/Nocturne playback surfaces outside this styling. */
+.tsugi-player-preferences{padding-inline:clamp(18px,4vw,32px);padding-block:12px 32px;scroll-padding-block:78px 12px}
+.tsugi-player-preferences > .tsugi-player-settings-head{min-height:56px;padding-block:8px;margin-block-end:6px}
+.tsugi-player-preferences .tsugi-player-settings-head h2{font-size:clamp(21px,4vw,26px);font-weight:600;line-height:1.2}
+.tsugi-player-preferences .tsugi-player-settings-head > button{min-width:40px;min-height:40px;flex:none}
+.tsugi-player-setting-group{min-width:0;padding:16px 0 18px;margin:0;border-bottom:1px solid var(--tsugi-line);font-size:14px}
+.tsugi-player-setting-group > h3{margin:0 0 12px;font-size:17px;font-weight:600}
+.tsugi-player-setting-fields{display:grid;gap:8px}
+.tsugi-player-setting-field{display:grid;gap:6px}
+.tsugi-player-setting-help{margin:0;color:var(--tsugi-muted);font-size:12px;line-height:1.5}
+.tsugi-player-setting-error{margin:10px 0;color:var(--tsugi-warning,#f0bd7a);font-size:13px}
+.tsugi-player-seek-color{display:flex;align-items:center;justify-content:space-between;gap:4px 12px;flex-wrap:wrap}
+.tsugi-player-seek-color > label{min-width:0;flex:1 1 11rem;min-height:44px}
+.tsugi-player-seek-color small{display:block;color:var(--tsugi-muted);font-size:12px;line-height:1.4}
+.tsugi-player-seek-color small code{font-size:inherit}
+.tsugi-player-preferences .tsugi-seek-reset{min-height:36px;font-size:12px}
+.tsugi-player-mascot-choice,.tsugi-player-mascot-actions{display:flex;align-items:center;gap:8px}
+.tsugi-player-mascot-choice select{min-width:0}
+.tsugi-player-mascot-choice img{width:42px;height:42px;object-fit:contain;flex:none}
+.tsugi-player-mascot-actions{flex-wrap:wrap}
+.tsugi-player-mascot-actions > button{min-height:40px}
+.tsugi-player-visualizer .oto-visualizer-colors{margin-block:10px;padding-block-start:0;border:0}
+.tsugi-player-visualizer .oto-visualizer-custom{padding:0;background:transparent}
+.tsugi-player-preferences :is(.oto-visualizer-gallery,.tsugi-player-keyboard) > summary{
+  display:flex;align-items:center;gap:8px;min-height:40px;cursor:pointer;list-style:none;color:var(--tsugi-ink);font-weight:600
+}
+.tsugi-player-preferences :is(.oto-visualizer-gallery,.tsugi-player-keyboard) > summary::-webkit-details-marker{display:none}
+.tsugi-player-preferences :is(.oto-visualizer-gallery,.tsugi-player-keyboard) > summary > svg{color:var(--tsugi-muted);width:15px;height:15px;flex:none}
+.tsugi-player-preferences :is(.oto-visualizer-gallery,.tsugi-player-keyboard)[open] > summary > svg{transform:rotate(90deg)}
+.tsugi-player-preferences .oto-visualizer-gallery > h4{margin:8px 0 0;font-size:13px;font-weight:600}
+.tsugi-player-preferences .oto-visualizer-gallery > .tsugi-player-setting-help{margin-top:10px}
+.tsugi-player-appearance .tsugi-global-appearance{margin-block-start:0;padding-block-start:0}
+.tsugi-player-keyboard > dl{margin:10px 0}
+.tsugi-player-preferences [type='checkbox']{width:16px;height:16px;flex:none;accent-color:var(--tsugi-accent)}
+.tsugi-player-preferences :is(input,select,button,summary):focus-visible{outline:2px solid var(--tsugi-accent);outline-offset:3px}
+.tsugi-player-preferences .oto-color-row input[type='color']{min-height:44px}

@@ -1,3 +1,7 @@
+## 2026-12-07 — Settings, menus and workspace follow-up
+
+- See [the v0.1.17 follow-up audit](tsugi-december-settings-audit.md) for per-workspace changes, viewport coverage and the remaining Windows acceptance gate.
+
 ## 2026-12-06 — verified Music boundary repair
 
 **2026-12-06 — Music rail/player boundary.** Maintainer screenshot showed an intermittent gap at the bottom of the Music rail, with a stream-error message. Candidate [`f150c46`](https://github.com/G1NYU/TSUGI/commit/f150c46211d8a9e707433bb552665ae55cae1c23) measures the mini-player border box via ResizeObserver, observes direct-child replacement, shares the actual height with the rail/detail/dock/content inset and removes obsolete Music-only hard-coded offsets. Existing colors, transport, artwork projection and other hubs are unchanged. [Integrated browser 47618393954](https://github.com/G1NYU/TSUGI/actions/runs/47618393954) explicitly passed the boundary checks across normal playback, dock transitions, minimise, viewport changes and real failed-stream banners at wide/narrow widths; [Windows evaluation 47618394043](https://github.com/G1NYU/TSUGI/actions/runs/47618394043) also passed. Physical review of the next installed build remains separate. Published v0.1.13 at `ce9f2b4` does not contain this later fix. The visual acceptance invariant is no gap or overlap (within one CSS pixel) between the visible rail bottom and the actual mini-player top, and a full-height rail when the mini player is absent.

@@ -1,4 +1,4 @@
-import { FiMonitor, FiDroplet, FiSettings, FiPlayCircle, FiHeadphones, FiLink2 } from 'react-icons/fi';
+import { FiMonitor, FiDroplet, FiSettings, FiPlayCircle, FiHeadphones, FiLink2, FiMessageSquare, FiSearch } from 'react-icons/fi';
 import { TsugiBrand } from '@/components/tsugi-brand';
 import React from 'react';
 import { t } from '@lingui/core/macro';
@@ -28,9 +28,9 @@ import { FirstVersionSwitch } from '@/app/settings/_components/first-version-swi
 import { StoryOptInSettings } from '@/app/read/story-preferences';
 import { SupportSummarySettings } from './support-summary-settings';
 import { Licenses } from '@/app/settings/_components/licenses';
-import { TsugiIcon } from '@/components/tsugi-icons';
 import { buildSupportSummary } from '@/lib/support-summary';
 import type { ArchiveKind, PortableArchive } from '@/lib/backup/archive';
+import './app-settings.css';
 
 const IMPORT_COLORS_KEY = 'tsugi-global-import-colors-v1';
 const importedColors = () => storage.get<boolean>(IMPORT_COLORS_KEY) !== false;
@@ -89,11 +89,11 @@ export function GlobalAppearance() {
 export function IllustratedSettingsMasthead({onClose}:{onClose?:()=>void}={}) {
   return <div className="tsugi-intro-masthead"><TsugiBrand/>{onClose&&<button type="button" className="tsugi-read-action" onClick={onClose}><Trans id="Close">Close</Trans></button>}</div>;
 }
-export function IllustratedSettingsArtwork() {
+export function IllustratedSettingsArtwork({showCopy=true}:{showCopy?:boolean}={}) {
   return <div className="tsugi-intro-art" aria-hidden="true">
     <img src="/design/launch/personalization-autumn.webp" alt="" decoding="async"/>
     <div className="tsugi-intro-art-shade"/>
-    <div className="tsugi-world-setup-copy"><span lang="ja">あなたの世界。</span><h2><Trans>A little more you.</Trans></h2><p><Trans>The stories you return to. The sounds you carry with you.</Trans></p></div>
+    {showCopy&&<div className="tsugi-world-setup-copy"><span lang="ja">あなたの世界。</span><h2><Trans>A little more you.</Trans></h2><p><Trans>The stories you return to. The sounds you carry with you.</Trans></p></div>}
     <div className="tsugi-intro-art-signature"><TsugiBrand/></div>
   </div>;
 }
@@ -164,6 +164,13 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
   const [licensesOpen,setLicensesOpen]=React.useState(false);
   const [addonManager,setAddonManager]=React.useState(false);
   const licenseId=React.useId();
+  const sectionsId=React.useId();
+  const groups=[
+    {key:'preferences',label:t`Preferences`},
+    {key:'connections',label:t`Connections`},
+    {key:'data',label:t`Data and storage`},
+    {key:'support',label:t`Updates and support`},
+  ] as const;
   const archived=(kind:ArchiveKind)=>archive?.entries.find(entry=>entry.kind===kind)?.payload;
   const [startup,setStartup] = React.useState(readStartupArea);
   const [layout,setLayout] = React.useState(() => readPlayerStage().id);
@@ -179,17 +186,22 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
     if(!open||addonManager||!words.length){setSettingsMatches([]);return;}
     const sections=Array.from(settingsContent.current?.querySelectorAll<HTMLElement>(':scope > section')??[]);
     setSettingsMatches(sections.flatMap(section=>{
-      const label=section.getAttribute('aria-label')||section.querySelector('h3')?.textContent?.trim();
-      const names=Array.from(section.querySelectorAll('h3,h4,label,button,option')).map(node=>node.getAttribute('aria-label')||node.textContent||'').join(' ').toLocaleLowerCase();
+      const labelledBy=section.getAttribute('aria-labelledby');
+      const label=section.getAttribute('aria-label')||(labelledBy&&document.getElementById(labelledBy)?.textContent?.trim())||section.querySelector('h3')?.textContent?.trim();
+      const names=Array.from(section.querySelectorAll('h3,h4,label,button,option,summary,a')).map(node=>node.getAttribute('aria-label')||node.textContent||'').join(' ').toLocaleLowerCase();
       return label&&words.every(word=>(label.toLocaleLowerCase()+' '+names).includes(word))?[{label,section}]:[];
     }));
   },[open,addonManager,settingsQuery]);
-  function jumpToSetting(section:HTMLElement){
+  function jumpToSetting(section:HTMLElement,anchor=section){
     if(!section.isConnected)return;
     const heading=section.querySelector<HTMLElement>('h3')??section;
     heading.tabIndex=-1;
     heading.focus({preventScroll:true});
-    section.scrollIntoView({block:'start'});
+    anchor.scrollIntoView({block:'start'});
+  }
+  function groupHeading(key:typeof groups[number]['key']){
+    const group=groups.find(entry=>entry.key===key);
+    return <h2 className="tsugi-app-settings-group" id={sectionsId+'-'+key} tabIndex={-1}>{group?.label}</h2>;
   }
   const build=buildSupportSummary({webBuild:__APP_COMMIT__,webVersion:__APP_VERSION__,bridge,infoStatus:'unavailable'});
   const repo='https://github.com/G1NYU/TSUGI';
@@ -212,33 +224,36 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
     const content=settingsContent.current;
     if(initialSection==='updates'&&!addonManager){
       const section=content?.querySelector<HTMLElement>('[data-ui="tsugi-release-settings"]');
-      const heading=section?.querySelector<HTMLElement>('h3');
-      if(section&&heading){
-        heading.tabIndex=-1;
-        heading.focus({preventScroll:true});
-        section.scrollIntoView({block:'start'});
+      if(section){
+        jumpToSetting(section,document.getElementById(sectionsId+'-support')??section);
         return;
       }
     }
     content?.scrollTo({top:0});
-  },[open,addonManager,initialSection]);
-  return <dialog ref={dialog} className="tsugi-global-settings tsugi-settings-chrome tsugi-world-setup" data-addon-manager={addonManager||undefined} onCancel={(event) => { event.preventDefault(); onClose(); }} aria-labelledby="tsugi-app-settings-title">
+  },[open,addonManager,initialSection,sectionsId]);
+  return <dialog ref={dialog} className="tsugi-global-settings tsugi-settings-chrome tsugi-world-setup tsugi-app-settings-dialog" data-addon-manager={addonManager||undefined} onCancel={(event) => { event.preventDefault(); onClose(); }} aria-labelledby="tsugi-app-settings-title">
     <IllustratedSettingsMasthead onClose={onClose}/>
-    <IllustratedSettingsArtwork/>
+    <IllustratedSettingsArtwork showCopy={false}/>
     <div className="tsugi-intro-content" ref={settingsContent} data-ui="app-settings-content">
-    <header><div className="tsugi-onboarding-title"><div><h2 id="tsugi-app-settings-title">{addonManager?<Trans>Watch addon manager</Trans>:<Trans id="App settings">App settings</Trans>}</h2><p>{addonManager?<Trans>Choose a profile and arrange your sources.</Trans>:<Trans>Make Tsugi yours. Your preferences apply throughout the app.</Trans>}</p></div></div></header>
+    <header><div className="tsugi-onboarding-title"><div><h2 id="tsugi-app-settings-title">{addonManager?<Trans>Watch addon manager</Trans>:<Trans id="App settings">App settings</Trans>}</h2><p>{addonManager?<Trans>Choose a profile and arrange your sources.</Trans>:<Trans>Preferences shared across media sections.</Trans>}</p></div></div></header>
     {addonManager?<>
       <button type="button" className="tsugi-read-action" onClick={()=>setAddonManager(false)}><Trans>Back to app settings</Trans></button>
       {open&&bridge?.stremioAddons&&<StremioAddonSettings/>}
     </>:<>
-    <div className="space-y-2" data-ui="app-settings-search">
-      <input type="search" className="tsugi-read-input w-full" aria-label={t`Search app settings`} placeholder={t`Search app settings`} maxLength={120} value={settingsQuery} onChange={event=>setSettingsQuery(event.target.value)}/>
-      <p className="text-sm text-[--tsugi-muted]"><Trans>Search global preferences here. Source and per-title controls are in the relevant media workspace.</Trans></p>
+    <div className="tsugi-app-settings-search" data-ui="app-settings-search">
+      <div className="tsugi-app-settings-search-field"><FiSearch aria-hidden/><input type="search" className="tsugi-read-input" aria-label={t`Search app settings`} placeholder={t`Search app settings`} maxLength={120} value={settingsQuery} onChange={event=>setSettingsQuery(event.target.value)}/></div>
       {settingsQuery.trim() && <>
         <p role="status" className="text-sm text-[--tsugi-muted]">{matchingSectionCount?<Trans>{matchingSectionCount} matching sections</Trans>:<Trans>No matching app settings</Trans>}</p>
-        <div className="flex flex-wrap gap-2">{settingsMatches.map(({label,section},index)=><button type="button" key={index} className="tsugi-read-action" onClick={()=>jumpToSetting(section)}>{label}</button>)}</div>
+        {matchingSectionCount>0&&<div className="tsugi-app-settings-matches">{settingsMatches.map(({label,section},index)=><button type="button" key={index} onClick={()=>jumpToSetting(section)}>{label}</button>)}</div>}
       </>}
     </div>
+    <nav className="tsugi-app-settings-index" aria-label={t`App settings sections`}>
+      {groups.map(({key,label})=><button type="button" key={key} onClick={()=>{
+        const target=document.getElementById(sectionsId+'-'+key);
+        if(target)jumpToSetting(target);
+      }}>{label}</button>)}
+    </nav>
+    {groupHeading('preferences')}
     <section className="tsugi-app-general" aria-label={t`General preferences`}>
       <h3><FiSettings aria-hidden/><Trans>General</Trans></h3>
       <label><Trans>Open on startup</Trans>
@@ -255,7 +270,7 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
           <option value="vault">{t`Vault`}</option>
         </select>
       </label>
-      <p><Trans>Applies the next time Tsugi opens. Each media section keeps its own source, reading, playback and transfer settings.</Trans></p>
+      <p><Trans>Applies the next time Tsugi opens.</Trans></p>
     </section>
     {bridge?.stremioAddons&&<section className="tsugi-app-general" aria-label={t`Watch playback preferences`}><h3><FiPlayCircle aria-hidden/><Trans>Playback</Trans></h3><FirstVersionSwitch/></section>}
     <section className="tsugi-app-general" aria-label={t`Music playback preferences`}>
@@ -289,9 +304,11 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
     </section>
     {hasReadSection && bridge?.storyCatalogue && <StoryOptInSettings />}
     <GlobalAppearanceSettings />
+    {groupHeading('connections')}
     <DiscordPresenceSettings />
     {open&&bridge?.stremioAddons&&<DiscordWebhookSettings/>}
     {bridge?.stremioAddons&&<section className="tsugi-app-general" aria-label={t`Watch connections`}><h3><FiLink2 aria-hidden/><Trans>Watch connections</Trans></h3><p><Trans>Installed sources are managed separately from application preferences.</Trans></p><button type="button" className="tsugi-read-action" onClick={()=>setAddonManager(true)}><Trans>Manage Watch addons</Trans></button></section>}
+    {groupHeading('data')}
     <PortableArchiveSettings archive={archive} onArchive={setArchive} />
     {/* Closing or replacing an archive invalidates every unconfirmed section review. */}
     <React.Fragment key={archive?.entries.map(entry=>entry.sha256).join(':')??'standalone'}>
@@ -306,17 +323,17 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
     </React.Fragment>
     <MihonImportSettings />
     <StorageUsageSettings />
+    {groupHeading('support')}
     <TsugiReleaseSettings />
     <section className="tsugi-app-general" data-ui="tsugi-report-bugs" aria-label={t`Report bugs`}>
-      <h3 className="flex items-center gap-2"><TsugiIcon name="cicada" className="h-5 w-5 flex-none"/><Trans>Report bugs</Trans></h3>
-      <p><Trans>Found a cicada? Search existing issues first, then describe the steps to reproduce the problem, what happened and what you expected.</Trans></p>
-      <p><Trans>GitHub issues are public. Review screenshots and logs before sharing. Never include passwords, API keys, configured addon links, tokens or private media URLs.</Trans></p>
+      <h3 className="flex items-center gap-2"><FiMessageSquare aria-hidden/><Trans>Report bugs</Trans></h3>
+      <p><Trans>Check for an existing issue before reporting. Include how to reproduce the problem, what happened and what you expected.</Trans></p>
+      <p><Trans>GitHub issues are public. Remove passwords, API keys, addon links, tokens and private media URLs before sharing.</Trans></p>
       <div className="flex flex-wrap gap-4">
         <a className="text-[--tsugi-accent] underline" href={repo+'/issues'} target="_blank" rel="noopener noreferrer"><Trans>Browse known issues</Trans></a>
         <a className="text-[--tsugi-accent] underline" href={repo+'/issues/new/choose'} target="_blank" rel="noopener noreferrer"><Trans>Report a bug</Trans></a>
         <a className="text-[--tsugi-accent] underline" href={file('docs/support.md')} target="_blank" rel="noopener noreferrer"><Trans>Reporting guide</Trans></a>
       </div>
-      <p><Trans>Use Diagnostics below to create and review a safe build summary. Nothing is uploaded by this section.</Trans></p>
     </section>
     <SupportSummarySettings />
     <section className="tsugi-app-about" data-ui="tsugi-about" aria-label={t`About Tsugi`}>

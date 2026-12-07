@@ -4,7 +4,7 @@ import { Trans } from '@lingui/react/macro';
 import { BrushDisc, BrushClose, BrushBookmark } from '@/components/tsugi-icons';
 import { PLAYER_PALETTES, type PlayerPalette } from '@/lib/music/player-theme';
 import { floatingBridge, type FloatingAction, type FloatingUpdate } from '@/lib/music/floating-player';
-import { parseSeekTheme } from '@/lib/music/player-visuals';
+import { parseSeekColor, parseSeekTheme } from '@/lib/music/player-visuals';
 import { PlayerVisualsProvider } from './player-visuals';
 import { Transport, Timeline } from './player';
 import { VolumeControl } from './volume-control';
@@ -71,7 +71,7 @@ export function FloatingPlayer() {
       </div>
     </div>
     <fieldset disabled={!enabled} className="tsugi-floating-controls" aria-label={t`Playback controls`}>
-      <PlayerVisualsProvider value={{ prefs: { seekMotion: false, seekTheme: parseSeekTheme(snapshot?.seekTheme), mascot: 'off' }, urls: null }}>
+      <PlayerVisualsProvider value={{ prefs: { seekMotion: false, seekTheme: parseSeekTheme(snapshot?.seekTheme), seekColor: parseSeekColor(snapshot?.seekColor), mascot: 'off' }, urls: null }}>
         <Timeline p={controls} palette={palette} showDuration />
         <Transport p={controls} palette={palette} />
       </PlayerVisualsProvider>

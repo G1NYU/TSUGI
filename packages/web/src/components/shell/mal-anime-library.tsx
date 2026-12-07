@@ -140,11 +140,27 @@ export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyAct
       {!setupOnly&&inLibrary&&<div className="tsugi-anime-subnav tsugi-watch-text-tabs" role="group" aria-label={t`Anime library sections`}>{([['watchlist',t`Watchlist`],['continue',t`Continue watching`],['favorites',t`Favorites`],['history',t`History`],['list',t`MyAnimeList`]] as const).map(([id,label])=><button type="button" key={id} aria-current={(view===id||id==='list'&&view==='import')?'page':undefined} disabled={busy} onClick={()=>navigate(id)}>{label}</button>)}</div>}
     </nav>
     {!setupOnly&&<WatchCatalogueBoard searchOnly searchMount={searchMount} profileId={profileId} posterPattern={posterPattern} sources={sources} busy={busy} active={historyActive} paused={detailOpen} scope="anime" run={run} cardActions={cardActions} openTitle={openTitle} openAddons={openAddons}/>}
-    {view==='connections'&&<section className="space-y-4" data-ui="anime-connections">
+    {view==='connections'&&<section className="tsugi-anime-settings" data-ui="anime-connections">
       <header className="tsugi-discover-intro"><h1><Trans>Anime settings</Trans></h1></header>
-      <section className="tsugi-anime-settings-card"><h2><Trans>Artwork</Trans></h2><label className="tsugi-anime-setting-row"><span><strong><Trans id="Fetch anime covers">Fetch anime covers</Trans></strong><small><Trans id="Anime cover lookup description">Optional anime covers use the public Tenrai metadata API and the MyAnimeList image CDN. Only visible imported MAL IDs are requested; no progress, scores, profile names or keys are sent.</Trans></small></span><input type="checkbox" aria-label={t({id:"Fetch anime covers",message:"Fetch anime covers"})} checked={covers} onChange={event=>{const next=event.target.checked;storage.set('tsugi-anime-cover-lookup-v1',next);setCovers(next);}}/></label></section>
-      <section className="tsugi-anime-settings-card"><h2><Trans id="Anime connections">Anime connections</Trans></h2><p className="tsugi-watch-muted"><Trans id="Anime connections description">Import your MyAnimeList export without signing in, or connect a Refract personal key to track compatible completed movies and individual episodes in this Watch profile.</Trans></p><button type="button" className="tsugi-discover-button" disabled={busy} onClick={()=>navigate('import')}><MovieGlyph name="download"/><Trans id="Import MyAnimeList anime">Import MyAnimeList anime</Trans></button><RefractSettings key={profileId} profileId={profileId} busy={busy} run={run}/></section>
-      <section className="tsugi-anime-settings-card"><h2><Trans>Playback sources</Trans></h2><div className="tsugi-discover-actions"><button type="button" className="tsugi-discover-button" onClick={openAddons} disabled={busy}><MovieGlyph name="addons"/><Trans>Manage addons</Trans></button>{openPlaybackSettings&&<button type="button" className="tsugi-discover-button" onClick={openPlaybackSettings} disabled={busy}><TsugiWorkspaceSettingsIcon /><Trans>Playback settings</Trans></button>}</div></section>
+      <section className="tsugi-anime-settings-group">
+        <h2><Trans>Artwork</Trans></h2>
+        <label className="tsugi-anime-setting-row"><span><strong><Trans id="Fetch anime covers">Fetch anime covers</Trans></strong><small><Trans id="Anime cover lookup description">Optional anime covers use the public Tenrai metadata API and the MyAnimeList image CDN. Only visible imported MAL IDs are requested; no progress, scores, profile names or keys are sent.</Trans></small></span><input type="checkbox" aria-label={t({id:"Fetch anime covers",message:"Fetch anime covers"})} checked={covers} onChange={event=>{const next=event.target.checked;storage.set('tsugi-anime-cover-lookup-v1',next);setCovers(next);}}/></label>
+      </section>
+      <section className="tsugi-anime-settings-group">
+        <h2><Trans>Library</Trans></h2>
+        <div className="tsugi-anime-setting-row tsugi-anime-import-setting">
+          <span><strong><Trans>MyAnimeList</Trans></strong><small><Trans>Import an XML export without signing in.</Trans></small></span>
+          <button type="button" className="tsugi-discover-button" disabled={busy} onClick={()=>navigate('import')}><MovieGlyph name="download"/><Trans id="Import MyAnimeList anime">Import MyAnimeList anime</Trans></button>
+        </div>
+      </section>
+      <section className="tsugi-anime-settings-group">
+        <h2><Trans>Tracking</Trans></h2>
+        <RefractSettings key={profileId} profileId={profileId} busy={busy} run={run}/>
+      </section>
+      <section className="tsugi-anime-settings-group">
+        <h2><Trans>Playback sources</Trans></h2>
+        <div className="tsugi-discover-actions"><button type="button" className="tsugi-discover-button" onClick={openAddons} disabled={busy}><MovieGlyph name="addons"/><Trans>Manage addons</Trans></button>{openPlaybackSettings&&<button type="button" className="tsugi-discover-button" onClick={openPlaybackSettings} disabled={busy}><TsugiWorkspaceSettingsIcon /><Trans>Playback settings</Trans></button>}</div>
+      </section>
     </section>}
     {view==='home'&&<>
       <section className="tsugi-anime-hero" data-feature-id={feature?.id}>

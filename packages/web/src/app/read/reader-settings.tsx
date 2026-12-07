@@ -25,6 +25,11 @@ export function ReaderSettings({ value, onChange, onClose, titleScope, initialQu
     {action:'zoomIn',label:t({ id: "Zoom in", message: "Zoom in" })},{action:'zoomOut',label:t({ id: "Zoom out", message: "Zoom out" })},{action:'resetZoom',label:t({ id: "Reset page size", message: "Reset page size" })},
     {action:'focus',label:t({ id: "Focus mode", message: "Focus mode" })},{action:'settings',label:t({ id: "Settings", message: "Settings" })},{action:'chapters',label:t({ id: "Chapter list", message: "Chapter list" })},
   ];
+  const shortcutGroups = [
+    { id: 'pages', label: t({ id: 'Reader shortcut page and chapter navigation', message: 'Pages and chapters' }), rows: shortcutRows.slice(0, 4) },
+    { id: 'scroll', label: t({ id: 'Reader shortcut scrolling and position', message: 'Scrolling and position' }), rows: shortcutRows.slice(4, 10) },
+    { id: 'view', label: t({ id: 'Reader shortcut view and panels', message: 'View and panels' }), rows: shortcutRows.slice(10) },
+  ];
   const updateShortcuts=(next:ReaderShortcuts|null)=>{
     if(!next||!saveReaderShortcuts(next)){setShortcutError(true);return;}
     setBindings(readReaderShortcuts());setShortcutError(false);
@@ -88,16 +93,19 @@ export function ReaderSettings({ value, onChange, onClose, titleScope, initialQu
     {show('shortcuts') && <div data-reader-setting="shortcuts" className="tsugi-reader-setting-group">
       <h4><Trans id="Keyboard shortcuts">Keyboard shortcuts</Trans></h4>
       <small><Trans id="Applies to all titles on this device. Only unused keys are listed.">Applies to all titles on this device. Only unused keys are listed.</Trans></small>
-      <div className="space-y-2">
-        {shortcutRows.map(({action,label})=><label key={action} className="flex items-center justify-between gap-3 text-sm">
-          <span>{label}</span>
-          <select className="tsugi-read-input min-w-0 max-w-[50%]" aria-label={label} value={bindings[action]}
-            onChange={event=>updateShortcuts(assignReaderShortcut(readReaderShortcuts(),action,event.target.value))}>
-            {availableReaderShortcutKeys(bindings,action).map(key=><option key={key} value={key}>{readerKeycap(key)}</option>)}
-          </select>
-        </label>)}
+      <div className="tsugi-reader-shortcut-groups">
+        {shortcutGroups.map(({id,label:groupLabel,rows})=><fieldset key={id} className="tsugi-reader-shortcut-group">
+          <legend>{groupLabel}</legend>
+          {rows.map(({action,label})=><label key={action} className="tsugi-reader-shortcut-row">
+            <span>{label}</span>
+            <select className="tsugi-read-input" aria-label={label} value={bindings[action]}
+              onChange={event=>updateShortcuts(assignReaderShortcut(readReaderShortcuts(),action,event.target.value))}>
+              {availableReaderShortcutKeys(bindings,action).map(key=><option key={key} value={key}>{readerKeycap(key)}</option>)}
+            </select>
+          </label>)}
+          {id==='view'&&<div className="tsugi-reader-shortcut-row"><span><Trans id="Close panel or reader">Close panel or reader</Trans></span><kbd><Trans id="Esc">Esc</Trans></kbd></div>}
+        </fieldset>)}
       </div>
-      <dl className="tsugi-reader-shortcuts"><dt><Trans id="Close panel or reader">Close panel or reader</Trans></dt><dd><Trans id="Esc">Esc</Trans></dd></dl>
       <button type="button" className="tsugi-reader-link" onClick={()=>updateShortcuts({...DEFAULT_READER_SHORTCUTS})}><Trans id="Reset keyboard shortcuts">Reset keyboard shortcuts</Trans></button>
       {shortcutError&&<p role="alert"><Trans id="Could not save this shortcut. Choose an unused key and try again.">Could not save this shortcut. Choose an unused key and try again.</Trans></p>}
     </div>}

@@ -331,7 +331,11 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     await page.waitForFunction(() => Math.abs(document.querySelector('[data-ui="tsugi-audio-engine"]').currentTime - 12.1) < .05);
     await expanded.getByRole('button', { name: 'Player settings', exact: true }).click();
     const playerSettings = expanded.getByRole('dialog', { name: 'Player settings', exact: true });
-    await playerSettings.getByRole('heading', { name: 'Keyboard shortcuts', exact: true }).waitFor();
+    const shortcuts = playerSettings.locator('details.tsugi-player-keyboard');
+    await shortcuts.locator(':scope > summary').waitFor();
+    assert.equal(await shortcuts.evaluate(node=>node.open),false,'keyboard help is collapsed by default');
+    await shortcuts.locator(':scope > summary').press('Enter');
+    await shortcuts.getByText('Seek by ten seconds',{exact:true}).waitFor();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-player-settings-expanded.png'),animations:'disabled'});
     await playerSettings.getByRole('button', { name: 'Close', exact: true }).focus();
     await page.keyboard.press('ArrowRight');
@@ -397,6 +401,12 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     const seekThemePicker=playerSettings.getByRole('combobox',{name:'Seek bar theme',exact:true});
     assert.equal(await seekThemePicker.inputValue(),'wave');
     const seekRequest=await audio.getAttribute('data-audio-request');
+    const seekColor=playerSettings.getByLabel('Seek bar color',{exact:true});
+    const visualizerBeforeColor=await page.evaluate(()=>localStorage.getItem('tsugi-art-visual-palette-v1'));
+    const defaultSeek=await expanded.locator('.tsugi-theme-seeker[data-seek-style="wave"]').evaluate(node=>node.style.getPropertyValue('--seek-accent'));
+    assert.equal(await playerSettings.getByRole('button',{name:'Reset to theme'}).count(),0);
+    await seekColor.fill('#33c1dd');
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1')).seekColor),'#33c1dd');
     for(const [theme,shape] of [['pixel','rect'],['wave','path'],['phantom','path'],['regular','path'],['dots','ellipse']]){
       await seekThemePicker.selectOption(theme);
       const themed=expanded.locator('.tsugi-theme-seeker[data-seek-style="'+theme+'"]');
@@ -405,6 +415,9 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
       // A straight SVG line has zero bounding-box height; its stroke is visible.
       await ink.waitFor({state:'attached'});
       if(theme==='regular')assert.equal(await ink.getAttribute('stroke-width'),'2');
+      assert.equal(await themed.getAttribute('data-seek-color'),'custom');
+      assert.equal(await ink.evaluate(node=>getComputedStyle(node).color),'rgb(51, 193, 221)');
+      if(theme==='phantom') assert.equal(await themed.locator('linearGradient stop').first().getAttribute('stop-color'),'#33c1dd');
       assert.equal(await themed.locator('input[type="range"]').count(),1);
       if(screenshotDir)await themed.screenshot({path:screenshotDir+'/seek-theme-'+theme+'.png',animations:'disabled'});
       assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1')).seekTheme),theme);
@@ -418,12 +431,17 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
       assert.equal(await range.count(), 1);
       const paint = await themed.locator('.tsugi-seek-material-fill').evaluate(node => getComputedStyle(node).backgroundImage);
       assert.match(paint, /gradient/);
+      assert.match(paint, /51, 193, 221/,'the selected color feeds the material fill');
       const valueText = await range.getAttribute('aria-valuetext');
       assert.match(valueText ?? '', /^\d+:\d{2} of \d+:\d{2}$/);
       if (theme === 'splice') {
         const handle = themed.locator('.tsugi-seek-material-head');
         const timestamp = await handle.textContent();
         assert.match(timestamp ?? '', /^\d+:\d{2}$/);
+        await seekColor.fill('#08080a');
+        assert.equal(await handle.evaluate(node=>getComputedStyle(node).color),'rgb(255, 255, 255)','dark custom paint keeps a readable timestamp');
+        await seekColor.fill('#33c1dd');
+        assert.equal(await handle.evaluate(node=>getComputedStyle(node).color),'rgb(0, 0, 0)','light custom paint keeps a readable timestamp');
         assert.equal(await themed.evaluate(node => {
           const timeline = node.parentElement;
           return timeline.classList.contains('oto-timeline-ruler') || timeline.firstElementChild.textContent === '0:00';
@@ -433,6 +451,12 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
       assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1')).seekTheme),theme);
       assert.equal(await audio.getAttribute('data-audio-request'),seekRequest);
     }
+    await seekThemePicker.selectOption('wave');
+    await playerSettings.getByRole('button',{name:'Reset to theme'}).click();
+    assert.equal(await seekColor.evaluate(node=>document.activeElement===node),true,'reset restores focus to the picker');
+    assert.equal(await expanded.locator('.tsugi-theme-seeker[data-seek-style="wave"]').evaluate(node=>node.style.getPropertyValue('--seek-accent')),defaultSeek);
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1')).seekColor),undefined);
+    assert.equal(await page.evaluate(()=>localStorage.getItem('tsugi-art-visual-palette-v1')),visualizerBeforeColor,'seek color does not change visualizer settings');
     await seekThemePicker.selectOption('pixel');
     await playerSettings.getByRole('checkbox', { name: 'Reactive seek bar', exact: true }).check();
     await playerSettings.getByRole('combobox', { name: 'Listening mascot' }).selectOption('builtin');

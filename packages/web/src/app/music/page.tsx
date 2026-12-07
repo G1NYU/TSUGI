@@ -2194,8 +2194,8 @@ export function MusicPage({
           }}>
           <aside role="dialog" aria-modal="true" aria-label={t`Music sources`}
             className="tsugi-settings-sheet tsugi-source-sheet h-full w-full overflow-y-auto px-6 pb-14 pt-10 sm:px-9">
-            <div className="mb-10 flex items-center justify-between gap-4">
-              <h2 className="text-2xl font-semibold"><Trans>Music sources</Trans></h2>
+            <div className="tsugi-source-title flex items-center justify-between gap-4">
+              <h2><Trans>Music sources</Trans></h2>
               <button ref={settingsCloseRef} type="button" className="tsugi-icon-action"
                 onClick={() => setSettingsOpen(false)} aria-label={t`Close`}>
                 <FiX aria-hidden className="text-xl" />
@@ -2221,6 +2221,27 @@ export function MusicPage({
                 </div>
                 {activeAddon && <p role="status" className="text-sm text-[--tsugi-muted]"><Trans>Connected to {connectedName}</Trans></p>}
               </section>
+              <section aria-labelledby="music-source-heading" className="tsugi-source-section">
+                <h3 id="music-source-heading"><Trans>Connect a music source</Trans></h3>
+                <div className="tsugi-source-provider-actions">
+                  {supportsYouTubeMusic() && !connections.some(source => source.id === YOUTUBE_MUSIC_ID) && <button type="button" className="tsugi-library-action" onClick={connectYouTubeMusic}><ProviderMark provider="youtube-music"/> <Trans>Connect YouTube Music</Trans></button>}
+                  {supportsSoundCloudMusic() && !connections.some(source => source.id === SOUNDCLOUD_MUSIC_ID) && <button type="button" className="tsugi-library-action" onClick={connectSoundCloudMusic}><ProviderMark provider="soundcloud"/> <Trans>Connect SoundCloud</Trans></button>}
+                </div>
+                <div className="tsugi-source-manifest-field">
+                  <label htmlFor="tsugi-music-manifest"><Trans>Eclipse addon manifest URL</Trans></label>
+                  <form onSubmit={connect} className="tsugi-source-form">
+                    <input id="tsugi-music-manifest" type="url" required autoComplete="off" spellCheck={false}
+                      value={manifestInput} onChange={e => setManifestInput(e.target.value)} placeholder="https://example.com/manifest.json" />
+                    <button type="submit" disabled={connecting} className="tsugi-library-action" style={{background:'var(--tsugi-accent)',color:'var(--tsugi-on-accent)'}}>{connecting ? <Trans>Connecting…</Trans> : <Trans>Connect</Trans>}</button>
+                  </form>
+                </div>
+                {connectError && <p role="alert" className="text-sm text-red-300">{connectError}</p>}
+                <label className="flex items-start gap-3 text-xs text-[--tsugi-muted]">
+                  <input type="checkbox" checked={rememberSources} onChange={event => setRememberSources(event.target.checked)} className="mt-0.5" />
+                  <span><Trans>Remember my music sources on this device (stored locally without encryption).</Trans></span>
+                </label>
+                <p className="text-xs text-[--tsugi-muted]"><Trans>Also remembers the playback queue and position on this device. Playback resumes only when you choose Play.</Trans></p>
+              </section>
               {supportsYouTubeMusic() && appBridge()?.platform === 'windows' && <YouTubeSessionSettings
                 trackId={playingSourceId === YOUTUBE_MUSIC_ID ? playing?.id : undefined}
                 onChanged={() => {
@@ -2232,23 +2253,6 @@ export function MusicPage({
                   setPlayError('');
                 }} />}
               {supportsYouTubeMusic() && appBridge()?.platform === 'windows' && connections.some(source => source.id === YOUTUBE_MUSIC_ID) && <RecentAudioSettings />}
-              <section aria-labelledby="music-source-heading" className="tsugi-source-section">
-                <h3 id="music-source-heading"><Trans>Connect a music source</Trans></h3>
-                <p className="text-sm text-[--tsugi-muted]"><Trans>Connect multiple Eclipse music sources. Their private URLs are kept only in memory unless you choose to remember them on this device.</Trans></p>
-                {supportsYouTubeMusic() && !connections.some(source => source.id === YOUTUBE_MUSIC_ID) && <button type="button" className="tsugi-library-action" onClick={connectYouTubeMusic}><ProviderMark provider="youtube-music"/> <Trans>Connect YouTube Music</Trans></button>}
-                {supportsSoundCloudMusic() && !connections.some(source => source.id === SOUNDCLOUD_MUSIC_ID) && <button type="button" className="tsugi-library-action" onClick={connectSoundCloudMusic}><ProviderMark provider="soundcloud"/> <Trans>Connect SoundCloud</Trans></button>}
-                <form onSubmit={connect} className="tsugi-source-form">
-                  <input aria-label={t`Eclipse addon manifest URL`} type="url" required autoComplete="off" spellCheck={false}
-                    value={manifestInput} onChange={e => setManifestInput(e.target.value)} placeholder="https://example.com/manifest.json" />
-                  <button type="submit" disabled={connecting} className="tsugi-library-action" style={{background:'var(--tsugi-accent)',color:'var(--tsugi-on-accent)'}}>{connecting ? <Trans>Connecting…</Trans> : <Trans>Connect</Trans>}</button>
-                </form>
-                {connectError && <p role="alert" className="text-sm text-red-300">{connectError}</p>}
-                <label className="flex items-start gap-3 text-xs text-[--tsugi-muted]">
-                  <input type="checkbox" checked={rememberSources} onChange={event => setRememberSources(event.target.checked)} className="mt-0.5" />
-                  <span><Trans>Remember my music sources on this device (stored locally without encryption).</Trans></span>
-                </label>
-                <p className="text-xs text-[--tsugi-muted]"><Trans>Also remembers the playback queue and position on this device. Playback resumes only when you choose Play.</Trans></p>
-              </section>
             </> : <section aria-labelledby="music-store-heading" className="tsugi-source-section">
               <div className="flex items-center justify-between gap-4">
                 <h3 id="music-store-heading"><Trans>Eclipse community addon store</Trans></h3>

@@ -5,7 +5,7 @@ import { paintReactiveMatrix, REACTIVE_MATRIX_MODES, isReactiveMatrix, type Matr
 import { ART_VISUAL_MODES, paintArtVisual, visualEnvelope } from '../src/lib/music/art-visuals';
 import { SPECTRUM_SHAPES, usesMeasuredSpectrum } from '../src/lib/music/spectrum-shapes';
 import { visualInk } from '../src/lib/music/visual-ink';
-import { mascotImageInfo, nativeMotionLevel, pcmMotionLevel, parsePlayerVisuals, MAX_MASCOT_BYTES } from '../src/lib/music/player-visuals';
+import { mascotImageInfo, nativeMotionLevel, pcmMotionLevel, parsePlayerVisuals, parseSeekColor, seekColorInk, MAX_MASCOT_BYTES } from '../src/lib/music/player-visuals';
 
 describe('Music-only artwork accent', () => {
   const ratio = (a: string, b: string) => {
@@ -55,6 +55,15 @@ describe('measured music visuals', () => {
     expect(parsePlayerVisuals({seekMotion:'false',mascot:'remote'})).toEqual({seekMotion:false,seekTheme:'wave',mascot:'off'});
     for(const theme of ['pixel','wave','phantom','regular','dots','ferric','glass','splice'])expect(parsePlayerVisuals({seekTheme:theme}).seekTheme).toBe(theme);
     expect(parsePlayerVisuals({seekTheme:'url(https://example.test/)'}).seekTheme).toBe('wave');
+    expect(parsePlayerVisuals({seekColor:'#Aa22FF'}).seekColor).toBe('#aa22ff');
+    for (const invalid of ['#fff', '#11223344', '#abcdef ', '#112233\n', 'rgb(0,0,0)', 'var(--tsugi-accent)', 'url(https://example.test/)', [], null]) {
+      expect(parseSeekColor(invalid)).toBeUndefined();
+      expect(parsePlayerVisuals({seekColor:invalid})).not.toHaveProperty('seekColor');
+    }
+    expect(seekColorInk('#000000')).toBe('#ffffff');
+    expect(seekColorInk('#ffffff')).toBe('#000000');
+    expect(seekColorInk('#757575')).toBe('#ffffff');
+    expect(seekColorInk('#767676')).toBe('#000000');
   });
 
   it('rejects stale, future and malformed native samples and bounds valid RMS', () => {

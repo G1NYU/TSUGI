@@ -32,6 +32,7 @@ import { DotSeeker } from './wave-seeker';
 import { ListeningSpirit, PlayerVisualsProvider, useMotionAllowed, usePlayerMotion, usePlayerVisualSettings, useVisuals } from './player-visuals';
 import { VolumeControl } from './volume-control';
 import { useFloatingMusic } from './use-floating-music';
+import { floatingPalette } from '@/lib/music/floating-player';
 import { storage } from '@/lib/storage';
 import type { AudioProfile } from '@/lib/music/audio-profiles';
 import type { AudioBadge } from '@/lib/music/audio-format';
@@ -164,7 +165,7 @@ export function Timeline({ p, palette, showDuration = false, ruler = false }: { 
       style={{color:palette.muted}}>
       {!ruler && <span className="w-10 shrink-0 text-right">{musicTime(splice ? 0 : p.position)}</span>}
       <DotSeeker position={p.position} duration={p.duration} paused={p.paused}
-        palette={palette} onSeek={p.onSeek} theme={prefs.seekTheme} reactive={prefs.seekMotion} />
+        palette={palette} onSeek={p.onSeek} theme={prefs.seekTheme} color={prefs.seekColor} reactive={prefs.seekMotion} />
       {!ruler && <span className="w-10 shrink-0">{showDuration || splice ? musicTime(p.duration) : '-' + musicTime(Math.max(0,p.duration-p.position))}</span>}
     </div>
   );
@@ -268,7 +269,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
     if(!p.openFloatingCatalogue?.(item))return false;
     setDockMode('closed');
     return true;
-  } : undefined }, palette, visualSettings.prefs.seekTheme);
+  } : undefined }, palette, visualSettings.prefs);
   const matrixActive = visible && !p.live && nativeLayout && matrixMode !== 'off' && (p.expanded || matrixMode === 'frequency');
   const mascotVisible = visualSettings.prefs.mascot === 'builtin' ||
     (visualSettings.prefs.mascot === 'custom' && !!visualSettings.urls);
@@ -427,7 +428,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
               onEqEnabled={p.onEqEnabled} eqError={p.eqError}
               crossfadeSeconds={p.crossfadeSeconds} crossfadeAvailable={p.crossfadeAvailable} onCrossfadeSeconds={p.onCrossfadeSeconds}
               matrixMode={matrixMode} onMatrixMode={(value) => { setMatrixMode(value); saveMatrixMode(value); }}
-              visualSettings={visualSettings} visualizerPrefs={visualizerPrefs} visualizerColors={visualizerColors} visualizerAccent={palette.accent} onVisualizerPrefs={onVisualizerPrefs}
+              visualSettings={visualSettings} visualizerPrefs={visualizerPrefs} visualizerColors={visualizerColors} visualizerAccent={palette.accent} seekThemeColor={floatingPalette(palette).accent} onVisualizerPrefs={onVisualizerPrefs}
               artworkAccentEnabled={artworkAccentEnabled} onArtworkAccentEnabled={onArtworkAccentEnabled}
               showHeader={showHeader}
               studioContained={studioContained}

@@ -1206,7 +1206,7 @@
   box-shadow:none;border:0;border-inline-start:1px solid var(--oto-editorial-rule);border-radius:0;scrollbar-width:none;
 }
 :root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet > div:first-child > h2 {
-  font-family:var(--oto-editorial);font-weight:850;font-stretch:normal;font-synthesis:none;font-size:clamp(28px,3vw,40px);line-height:1.12;letter-spacing:-.03em;overflow-wrap:anywhere;
+  font:600 26px/1.25 var(--offcut-reference-font);font-synthesis:none;letter-spacing:-.015em;overflow-wrap:anywhere;
 }
 :root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet h3 {
   font-family:var(--oto-editorial);font-weight:650;font-size:20px;line-height:1.2;
@@ -1385,3 +1385,30 @@
 .tsugi-track-link-row .tsugi-catalogue-link:focus-visible { outline-offset:-2px; }
 .tsugi-track-play-target:focus-visible { outline:2px solid var(--tsugi-focus, var(--tsugi-accent)); outline-offset:-2px; }
 .tsugi-track-link-row[data-disabled='true'] { opacity:.5; }
+
+/* Match the Player settings hierarchy: connect first, troubleshoot below.
+   Keep the source drawer and its close control stable on short windows. */
+:root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet {
+  margin-block-start:var(--tsugi-window-strip,36px);height:calc(100% - var(--tsugi-window-strip,36px));
+  padding-block-start:12px;scroll-padding-block:78px 12px;
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet > .tsugi-source-title {
+  position:sticky;top:0;z-index:3;min-height:56px;padding-block:8px;
+  background:var(--tsugi-canvas);border-bottom:1px solid var(--oto-editorial-rule);
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet > .tsugi-source-title > button {width:40px;height:40px;flex:none;}
+:root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet .tsugi-source-tabs {
+  display:flex;flex-wrap:wrap;justify-content:flex-start;column-gap:20px;row-gap:0;margin-block:4px;
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet .tsugi-source-tabs > button {flex:0 1 auto;}
+:root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet .tsugi-source-section {gap:12px;padding-block:16px;margin-block-end:6px;}
+:root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet .tsugi-source-section > h3 {
+  font:600 18px/1.3 var(--offcut-reference-font);overflow-wrap:anywhere;
+}
+.tsugi-source-provider-actions {display:flex;flex-wrap:wrap;gap:8px;}
+.tsugi-source-provider-actions:empty {display:none;}
+.tsugi-source-provider-actions > button {min-height:44px;}
+.tsugi-source-manifest-field {display:grid;gap:7px;min-width:0;}
+.tsugi-source-manifest-field > label {font-size:13px;font-weight:550;}
+.tsugi-source-manifest-field input {min-width:0;}
+.tsugi-source-sheet .tsugi-source-title > :is(h2,button) {color:var(--tsugi-ink);}

@@ -337,6 +337,22 @@
 .tsugi-home-featured .tsugi-watch-featured-nav>button{min-width:32px;min-height:32px;padding:4px 8px;font-size:22px}
 .tsugi-home-tabs{margin-block:0 2px}
 .tsugi-home-tabs>button{white-space:nowrap}
+.tsugi-home-tabs[hidden]{display:none}
+.tsugi-watch-home-controls-slot{margin-inline-start:auto;flex:none}
+.tsugi-home-controls-toggle{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:4px 10px;border:0;border-radius:6px;background:var(--tsugi-surface);color:var(--tsugi-muted);font-size:12px;font-weight:600;white-space:nowrap}
+.tsugi-home-controls-toggle svg{width:16px;height:16px;flex:none}
+.tsugi-home-controls-toggle:hover{color:var(--tsugi-ink)}
+.tsugi-home-controls-toggle:focus-visible{outline:2px solid var(--tsugi-focus);outline-offset:3px}
+@media(max-width:560px){
+  .tsugi-watch-home-topbar .tsugi-watch-heading-copy{flex:1;min-width:0;overflow-wrap:anywhere}
+  .tsugi-home-controls-toggle{min-width:36px;padding:4px}
+  .tsugi-home-controls-toggle>span{display:none}
+  /* Keep the shelf name intact; the controls can flow below it on narrow windows. */
+  .tsugi-watch-board[data-watch-home] [data-ui='media-row'] div:has(>[data-ui='media-row-title']){flex-wrap:wrap;gap:4px 12px}
+  .tsugi-watch-board[data-watch-home] [data-ui='media-row'] [data-ui='media-row-title']{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+  .tsugi-watch-board[data-watch-home] [data-ui='media-row'] div:has(>[data-ui='media-row-title'])>div{margin-inline-start:auto}
+}
+@media(pointer:coarse){.tsugi-home-controls-toggle{min-width:44px;min-height:44px}}
 :root[data-host='desktop'] .tsugi-watch-board[data-watch-home] [data-ui='media-row-title']{font-size:clamp(18px,1.65vw,23px);letter-spacing:-.035em}
 .tsugi-home-source{display:inline-block;vertical-align:middle;margin-inline-start:9px;max-width:13ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;font-weight:650;letter-spacing:0;line-height:1.4;padding:3px 6px;border-radius:3px;background:color-mix(in srgb,var(--tsugi-surface) 87%,var(--tsugi-ink) 13%);color:var(--tsugi-muted)}
 .tsugi-watch-board [data-home-catalogue] [data-ui='media-row-item']{flex-basis:clamp(145px,12vw,194px)}

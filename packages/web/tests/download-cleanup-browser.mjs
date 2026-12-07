@@ -207,7 +207,7 @@ export async function verifyDownloadCleanupBrowser({ browser, origin, installDes
 
 // A native video deep link can unmount Read even while its local controls are
 // disabled. Exercise a delayed chapter reply without ever mounting its reader.
-async function verifyTsugiUpdateNotice({browser,origin,installDesktopFixture}){
+export async function verifyTsugiUpdateNotice({browser,origin,installDesktopFixture,screenshotDir}){
   for(const status of ['newer-release','different-build']){
     const page=await browser.newPage({viewport:{width:1440,height:900},locale:'en-GB'});
     try{
@@ -217,11 +217,13 @@ async function verifyTsugiUpdateNotice({browser,origin,installDesktopFixture}){
         localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('welcome'));
         const host=window.aiostreamsApp,send=host.send.bind(host),subscribe=host.subscribe.bind(host),listeners=new Set();
         window.__releaseChecks=0;
+        window.__releaseFixtureStatus=${JSON.stringify(status)};
         host.subscribe=listener=>{listeners.add(listener);const remove=subscribe(listener);return()=>{listeners.delete(listener);remove();};};
         host.send=message=>{
           if(message.type!=='tsugi-release-check')return send(message);
           window.__releaseChecks++;
-          const data={latestTag:'v0.2.0',latestCommit:'a'.repeat(40),currentCommit:'c'.repeat(40),status:${JSON.stringify(status)},packageBytes:12345,sha256:'b'.repeat(64),notes:'Original test release'};
+          const status=window.__releaseFixtureStatus;
+          const data={latestTag:'v0.2.0',latestCommit:'a'.repeat(40),currentCommit:status==='same-build'?'a'.repeat(40):'c'.repeat(40),status,packageBytes:12345,sha256:'b'.repeat(64),notes:'Original test release'};
           queueMicrotask(()=>{for(const listener of listeners)listener({type:'tsugi-release-result',request:message.request,data,error:null});});
         };
       })();`});
@@ -241,13 +243,85 @@ async function verifyTsugiUpdateNotice({browser,origin,installDesktopFixture}){
         assert.equal(await notice.count(),0,'a different build is not an advertised upgrade');
       }
       assert.equal(await page.evaluate(()=>window.__releaseChecks),1);
+      const landing=page.locator('[data-page="desktop-landing"]');
+      const landingShortcut=landing.getByRole('button',{name:'Tsugi updates',exact:true});
+      const newer=status==='newer-release';
+      assert.equal(await landingShortcut.getAttribute('data-release-available'),newer?'true':null);
+      // The exact same status crosses workspaces; opening Settings never checks again.
+      await landing.locator('.tsugi-world-grid').getByRole('button',{name:'Music',exact:true}).click();
+      const rail=page.locator('[data-ui="tsugi-desktop-rail"][data-area="music"]');
+      const shortcut=rail.getByRole('button',{name:'Tsugi updates',exact:true});
+      const dot=shortcut.locator('.tsugi-release-shortcut-icon');
+      await shortcut.waitFor();
+      for(const width of newer?[1440,1024,768,390]:[1440]){
+        await page.setViewportSize({width,height:900});
+        const marker=await dot.evaluate(node=>{
+          const style=getComputedStyle(node,'::after');
+          return {width:style.width,content:style.content,iconWidth:node.getBoundingClientRect().width};
+        });
+        assert.ok(marker.iconWidth>=16,'the Updates glyph stays visible in the rail');
+        assert.equal(marker.content==='""'&&marker.width==='8px',newer,'only a proven upgrade paints a dot at '+width);
+        assert.equal(await shortcut.getAttribute('data-release-available'),newer?'true':null);
+        const description=await shortcut.getAttribute('aria-describedby');
+        if(newer){
+          assert.ok(description,'the dot has equivalent screen reader text');
+          assert.equal(await page.evaluate(id=>document.getElementById(id)?.textContent,description),'Update available: v0.2.0');
+        }else assert.equal(description,null);
+        if(newer&&screenshotDir&&(width===1440||width===390)){
+          await rail.locator('.tsugi-rail-footer').screenshot({path:join(screenshotDir,'updates-rail-'+width+'.png'),animations:'disabled'});
+        }
+      }
+      await page.setViewportSize({width:1440,height:900});
+      await shortcut.focus();await page.keyboard.press('Enter');
+      const dialog=page.getByRole('dialog',{name:'App settings',exact:true});
+      const updates=dialog.getByRole('region',{name:'Tsugi updates',exact:true});
+      await updates.waitFor();
+      await page.waitForFunction(()=>document.activeElement?.matches('[data-ui="tsugi-release-settings"] h3'));
+      assert.equal(await dialog.locator('.tsugi-world-setup-copy').count(),0,'app settings artwork no longer has promo copy');
+      assert.ok(await dialog.locator('.tsugi-intro-art img').evaluate(async image=>{await image.decode();return image.naturalWidth>0;}),'approved app settings artwork remains');
+      await dialog.locator('.tsugi-intro-art-signature').waitFor();
+      assert.equal(await page.evaluate(()=>window.__releaseChecks),1);
+      assert.equal(await updates.getByRole('link',{name:'Open official release',exact:true}).getAttribute('href'),'https://github.com/G1NYU/TSUGI/releases/tag/v0.2.0');
+      assert.equal(await updates.getByText('Published package SHA-256',{exact:true}).isVisible(),false,'technical fields do not crowd the primary actions');
+      if(newer&&screenshotDir)await page.screenshot({path:join(screenshotDir,'app-settings-verified-update-wide.png'),animations:'disabled'});
+      await updates.getByText('Build and checksum',{exact:true}).focus();await page.keyboard.press('Space');
+      await updates.getByText('Published package SHA-256',{exact:true}).waitFor();
+      await page.evaluate(()=>{window.__releaseFixtureStatus='same-build';});
+      await updates.getByRole('button',{name:'Check stable release',exact:true}).click();
+      await updates.getByText('This build matches the latest stable release.',{exact:true}).waitFor();
+      await dialog.getByRole('button',{name:'Close',exact:true}).click();
+      assert.equal(await shortcut.getAttribute('data-release-available'),null,'a fresh same-build result removes the dot in the calling rail');
+      assert.equal(await page.evaluate(()=>window.__releaseChecks),2,'exactly one explicit manual recheck');
+      if(newer){
+        for(const width of [1440,1024,768,390]){
+          await page.setViewportSize({width,height:width===390?540:900});
+          await rail.getByRole('button',{name:'App settings',exact:true}).click();
+          const navigation=dialog.getByRole('navigation',{name:'App settings sections',exact:true});
+          const jump=navigation.getByRole('button',{name:'Data and storage',exact:true});
+          const search=dialog.getByRole('searchbox',{name:'Search app settings',exact:true});
+          await jump.waitFor();
+          assert.ok(await dialog.evaluate(node=>{
+            const body=node.querySelector('[data-ui="app-settings-content"]');
+            return node.scrollWidth<=node.clientWidth+1&&body.scrollWidth<=body.clientWidth+1;
+          }), 'App Settings content fits width '+width);
+          if(screenshotDir)await page.screenshot({path:join(screenshotDir,'app-settings-index-'+width+'.png'),animations:'disabled'});
+          await jump.focus();await page.keyboard.press('Enter');
+          assert.equal(await dialog.getByRole('heading',{name:'Data and storage',exact:true}).evaluate(node=>node===document.activeElement),true);
+          await search.fill('visualizer');
+          await dialog.getByRole('button',{name:'Music playback preferences',exact:true}).click();
+          assert.equal(await dialog.getByRole('heading',{name:'Music playback',exact:true}).evaluate(node=>node===document.activeElement),true);
+          await page.keyboard.press('Escape');
+          await dialog.waitFor({state:'hidden'});
+          assert.equal(await rail.getByRole('button',{name:'App settings',exact:true}).evaluate(node=>node===document.activeElement),true);
+        }
+      }
     }finally{await page.close();}
   }
-  console.log('PASS: startup Tsugi release notice offers only a proven newer release, links to GitHub, and dismisses without downloading.');
+  console.log('PASS: startup notices, compact and wide accessible Updates dots, one explicit recheck, and keyboard navigation through App settings.');
 }
 
-export async function verifyReaderReleaseBrowser({ browser, origin, installDesktopFixture }) {
-  await verifyTsugiUpdateNotice({browser,origin,installDesktopFixture});
+export async function verifyReaderReleaseBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
+  await verifyTsugiUpdateNotice({browser,origin,installDesktopFixture,screenshotDir});
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: 'en-GB' });
   page.setDefaultTimeout(20_000);
   const errors = [];

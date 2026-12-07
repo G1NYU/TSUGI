@@ -75,15 +75,15 @@ import { parseTmdbPopular } from '../src/lib/hosts/shell/stremio';
 describe('Independent Watch Home layout and TMDB feeds',()=>{
   it('defaults to all sections, repairs invalid saved choices, and moves only Home sections',()=>{
     const initial=normalizeWatchHomeLayout(null);
-    expect(initial).toEqual({order:['resume','next','movie','series'],hidden:[],hero:true});
+    expect(initial).toEqual({order:['resume','next','movie','series'],hidden:[],hero:true,controlsVisible:true});
     const restored=normalizeWatchHomeLayout({order:['series','series','unknown'],hidden:['movie','movie','unknown'],hero:false});
-    expect(restored).toEqual({order:['series','resume','next','movie'],hidden:['movie'],hero:false});
+    expect(restored).toEqual({order:['series','resume','next','movie'],hidden:['movie'],hero:false,controlsVisible:true});
     expect(moveWatchHomeSection(initial,'series',-1).order).toEqual(['resume','next','series','movie']);
     expect(moveWatchHomeSection(initial,'resume',-1)).toBe(initial);
     expect(toggleWatchHomeSection(restored,'movie').hidden).toEqual([]);
     expect(toggleWatchHomeSection(initial,'next').hidden).toEqual(['next']);
-    expect(normalizeWatchHomeLayout({order:['movie','next','resume','series'],hidden:['next'],hero:true})).toEqual({order:['movie','next','resume','series'],hidden:['next'],hero:true});
-    expect(normalizeWatchHomeLayout({order:[],hidden:null,hero:0})).toEqual(initial);
+    expect(normalizeWatchHomeLayout({order:['movie','next','resume','series'],hidden:['next'],hero:true})).toEqual({order:['movie','next','resume','series'],hidden:['next'],hero:true,controlsVisible:true});
+    expect(normalizeWatchHomeLayout({order:[],hidden:null,hero:0,controlsVisible:'false'})).toEqual(initial);
   });
   it('persists layouts independently across profile reads and removes only the retired profile',()=>{
     const values=new Map<string,string>();
@@ -94,7 +94,7 @@ describe('Independent Watch Home layout and TMDB feeds',()=>{
     });
     try{
       const defaults=normalizeWatchHomeLayout(null);
-      const changed=toggleWatchHomeSection(moveWatchHomeSection({...defaults,hero:false},'series',-1),'movie');
+      const changed=toggleWatchHomeSection(moveWatchHomeSection({...defaults,hero:false,controlsVisible:false},'series',-1),'movie');
       writeWatchHomeLayout(1,changed);
       expect(readWatchHomeLayout(1)).toEqual(changed);
       expect(readWatchHomeLayout(2)).toEqual(defaults);

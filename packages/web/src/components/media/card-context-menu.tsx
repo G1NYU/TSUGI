@@ -76,7 +76,7 @@ export function CardContextMenu({title,actions,disabled,children}:{title:string;
     <ContextMenuContent portalContainer={portalContainer} className="tsugi-card-menu" data-ui="watch-card-menu" data-card-menu="context" aria-label={t`Actions for ${title}`}>
       <ContextMenuLabel className="tsugi-card-menu-title">{title}</ContextMenuLabel>
       {actions.map((action,index)=><React.Fragment key={action.id}>
-        {action.group&&action.group!==actions[index-1]?.group&&<><ContextMenuSeparator/><ContextMenuLabel className="tsugi-card-menu-group">{action.group}</ContextMenuLabel></>}
+        {action.group&&action.group!==actions[index-1]?.group&&<>{index>0&&<ContextMenuSeparator/>}<ContextMenuLabel className="tsugi-card-menu-group">{action.group}</ContextMenuLabel></>}
         <ContextMenuItem disabled={disabled||action.disabled} data-action-id={action.id} data-tone={actionTone(action)} data-selected={action.selected||undefined} onSelect={event=>select(action,event,opener.current)}><ActionBody action={action} confirm={confirm}/></ContextMenuItem>
       </React.Fragment>)}
       {confirm&&<ContextMenuItem onSelect={event=>{event.preventDefault();reset();}}><TsugiIcon name="close" className="tsugi-card-menu-icon" aria-hidden="true"/><Trans>Cancel</Trans></ContextMenuItem>}
@@ -91,7 +91,7 @@ export function CardActionDropdown({title,actions,disabled,trigger,align='start'
   return <DropdownMenu align={align} onOpenChange={reset} className="tsugi-card-menu" data-ui={ui} data-card-menu="dropdown" aria-label={t`Actions for ${title}`} trigger={trigger}>
     <DropdownMenuLabel className="tsugi-card-menu-title">{title}</DropdownMenuLabel>
     {actions.map((action,index)=><React.Fragment key={action.id}>
-      {action.group&&action.group!==actions[index-1]?.group&&<><DropdownMenuSeparator/><DropdownMenuLabel className="tsugi-card-menu-group">{action.group}</DropdownMenuLabel></>}
+      {action.group&&action.group!==actions[index-1]?.group&&<>{index>0&&<DropdownMenuSeparator/>}<DropdownMenuLabel className="tsugi-card-menu-group">{action.group}</DropdownMenuLabel></>}
       <DropdownMenuItem disabled={disabled||action.disabled} data-action-id={action.id} data-tone={actionTone(action)} data-selected={action.selected||undefined} onSelect={event=>select(action,event,dropdownOpener(event))}><ActionBody action={action} confirm={confirm}/></DropdownMenuItem>
     </React.Fragment>)}
     {confirm&&<DropdownMenuItem onSelect={event=>{event.preventDefault();reset();}}><TsugiIcon name="close" className="tsugi-card-menu-icon" aria-hidden="true"/><Trans>Cancel</Trans></DropdownMenuItem>}

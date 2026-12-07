@@ -25,6 +25,8 @@ pub struct MusicFloatingSnapshot {
     pub catalogue_album: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seek_theme: Option<MusicSeekTheme>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seek_color: Option<String>,
     pub artwork: Option<String>,
     pub paused: bool,
     pub loading: bool,
@@ -56,12 +58,17 @@ pub struct MusicFloatingPalette {
     pub muted: String,
 }
 
+fn is_rgb_hex(color: &str) -> bool {
+    color.len() == 7 && color.starts_with('#') && color.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit)
+}
+
 impl MusicFloatingSnapshot {
     pub fn valid(&self) -> bool {
         self.epoch <= 9_007_199_254_740_991 && self.title.len() <= 2048 &&
         self.artist.len() <= 2048 &&
         [&self.catalogue_artist, &self.catalogue_album].iter().all(|label|
             label.as_ref().is_none_or(|value| !value.trim().is_empty() && value.len() <= 2048)) &&
+        self.seek_color.as_deref().is_none_or(is_rgb_hex) &&
         self.duration.is_finite() &&
         (0.0..=864000.0).contains(&self.duration) && self.position.is_finite() &&
         (0.0..=self.duration.max(0.0)).contains(&self.position) &&
@@ -77,9 +84,7 @@ impl MusicFloatingSnapshot {
             })
         }) && [&self.palette.foreground, &self.palette.surface, &self.palette.canvas,
             &self.palette.panel, &self.palette.accent, &self.palette.accent_text,
-            &self.palette.muted].iter().all(|color|
-                color.len() == 7 && color.starts_with('#') &&
-                color.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit))
+            &self.palette.muted].iter().all(|color| is_rgb_hex(color))
     }
 }
 
@@ -1074,6 +1079,21 @@ mod floating_music_tests {
         let mut raw = baseline;
         raw["seekTheme"] = json!("url(https://example.test/)");
         assert!(serde_json::from_value::<MusicFloatingSnapshot>(raw).is_err());
+    }
+    #[test]
+    fn floating_seek_color_is_optional_and_rgb_only() {
+        let baseline = serde_json::to_value(snapshot()).unwrap();
+        assert!(baseline.get("seekColor").is_none());
+        let mut raw = baseline;
+        raw["seekColor"] = json!("#33c1dd");
+        let custom: MusicFloatingSnapshot = serde_json::from_value(raw.clone()).unwrap();
+        assert!(custom.valid());
+        assert_eq!(serde_json::to_value(custom).unwrap()["seekColor"], "#33c1dd");
+        for invalid in ["#fff", "#000000ff", "url(https://example.test/)", "#xxyyzz", " #22aacc"] {
+            raw["seekColor"] = json!(invalid);
+            let custom: MusicFloatingSnapshot = serde_json::from_value(raw.clone()).unwrap();
+            assert!(!custom.valid());
+        }
     }
     #[test]
     fn floating_commands_are_bounded_and_display_only() {

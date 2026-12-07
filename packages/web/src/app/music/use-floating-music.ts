@@ -2,13 +2,13 @@ import React from 'react';
 import { appBridge } from '@/lib/hosts/shell/bridge';
 import { finiteRange, floatingArtwork, floatingPalette, floatingCommandAllowed, type FloatingSnapshot } from '@/lib/music/floating-player';
 import { safeCatalogueLinks } from '@/lib/music/eclipse';
-import type { SeekTheme } from '@/lib/music/player-visuals';
+import type { PlayerVisuals } from '@/lib/music/player-visuals';
 import type { PlayerPalette } from '@/lib/music/player-theme';
 import type { MusicPlayerProps } from './player';
 import { nextQueueIndex } from '@/lib/music/queue';
 
 /** The second window never owns playback. Its controls are checked against the current main-player epoch. */
-export function useFloatingMusic(p: MusicPlayerProps, palette: PlayerPalette, seekTheme: SeekTheme) {
+export function useFloatingMusic(p: MusicPlayerProps, palette: PlayerPalette, prefs: Pick<PlayerVisuals, 'seekTheme' | 'seekColor'>) {
   const available = !!appBridge()?.musicFloating;
   const taskbarAvailable = available && !!appBridge()?.musicTaskbar;
   const [open, setOpen] = React.useState(false);
@@ -25,7 +25,7 @@ export function useFloatingMusic(p: MusicPlayerProps, palette: PlayerPalette, se
     ...(artist ? { catalogueArtist: artist.title.slice(0, 512) } : {}),
     ...(album ? { catalogueAlbum: album.title.slice(0, 512) } : {}),
     paused: p.paused, loading: p.loading, duration, position: finiteRange(p.position, duration),
-    volume: finiteRange(p.volume, 1), seekTheme, shuffle: p.shuffle, repeat: p.repeat, palette: floatingPalette(palette),
+    volume: finiteRange(p.volume, 1), seekTheme: prefs.seekTheme, seekColor: prefs.seekColor, shuffle: p.shuffle, repeat: p.repeat, palette: floatingPalette(palette),
   };
   // No playhead ticks, metadata or credentials in the thumbnail state.
   const epoch=snapshot.epoch, loading=p.loading, paused=p.paused;

@@ -97,3 +97,40 @@
   .tsugi-theme-seeker[data-seek-style] .tsugi-seek-material-head{background:Highlight;color:HighlightText;border:1px solid HighlightText}
   .tsugi-seek-material-rail,.tsugi-seek-material-fill,.tsugi-seek-material-head{forced-color-adjust:none}
 }
+
+/* The optional color changes the played paint, not the untouched rail or
+   shared focus color. Keep each material's relief and handle silhouette. */
+.tsugi-theme-seeker:focus-within{outline-color:var(--seek-focus)}
+[data-seek-color='custom'] .tsugi-theme-seek-played{
+  filter:drop-shadow(0 0 .45px var(--seek-ink));
+}
+[data-seek-color='custom'][data-seek-style='ferric'] .tsugi-seek-material-fill{
+  background:repeating-linear-gradient(90deg,transparent 0 3px,#0005 3px 4px),linear-gradient(color-mix(in srgb,var(--seek-accent),white 47%),var(--seek-accent) 48%,color-mix(in srgb,var(--seek-accent),black 38%));
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--seek-ink) 47%,transparent),0 0 calc(6px + 6px * var(--seek-energy)) color-mix(in srgb,var(--seek-accent) 35%,transparent);
+}
+[data-seek-color='custom'][data-seek-style='ferric'] .tsugi-seek-material-head{
+  background:linear-gradient(90deg,color-mix(in srgb,var(--seek-accent),black 50%),var(--seek-accent) 25%,#fff5e0 48%,color-mix(in srgb,var(--seek-accent),white 22%) 64%,#352f2d);
+}
+[data-seek-color='custom'][data-seek-style='glass'] .tsugi-seek-material-fill{
+  background:linear-gradient(color-mix(in srgb,var(--seek-accent),white 65%),var(--seek-accent) 38%,color-mix(in srgb,var(--seek-accent),black 36%) 60%,color-mix(in srgb,var(--seek-accent),white 18%));
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--seek-ink) 47%,transparent),0 0 calc(4px + 6px * var(--seek-energy)) color-mix(in srgb,var(--seek-accent) 36%,transparent);
+}
+[data-seek-color='custom'][data-seek-style='glass'] .tsugi-seek-material-head{
+  background:linear-gradient(140deg,color-mix(in srgb,var(--seek-accent),white 54%),color-mix(in srgb,var(--seek-accent) 34%,transparent) 55%,color-mix(in srgb,var(--seek-accent) 69%,transparent));
+  border-color:color-mix(in srgb,var(--seek-accent),white 70%);
+}
+[data-seek-color='custom'][data-seek-style='splice'] .tsugi-seek-material-fill{
+  background:linear-gradient(90deg,color-mix(in srgb,var(--seek-accent),var(--seek-ink) 26%),var(--seek-accent));
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--seek-ink) 47%,transparent);
+}
+[data-seek-color='custom'][data-seek-style='splice'] .tsugi-seek-material-head{
+  background:var(--seek-accent);color:var(--seek-label-ink);box-shadow:0 0 0 1px color-mix(in srgb,var(--seek-ink) 65%,transparent),0 3px 9px #15091182;
+}
+@media (forced-colors:active){
+  .tsugi-theme-seeker:focus-within{outline-color:Highlight}
+  .tsugi-theme-seeker .tsugi-theme-seek-base{color:GrayText;forced-color-adjust:none}
+  .tsugi-theme-seeker .tsugi-theme-seek-played{color:Highlight;filter:none;forced-color-adjust:none}
+  .tsugi-theme-seeker .tsugi-theme-seek-thumb{background:Highlight;forced-color-adjust:none}
+  .tsugi-theme-seeker[data-seek-color][data-seek-style] .tsugi-seek-material-fill{background:Highlight;box-shadow:none}
+  .tsugi-theme-seeker[data-seek-color][data-seek-style] .tsugi-seek-material-head{background:Highlight;color:HighlightText;border-color:HighlightText;box-shadow:none}
+}

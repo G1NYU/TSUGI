@@ -1,0 +1,46 @@
+/* Settings use the Introduction’s approved split frame and art, with a quiet
+ * working pane whose headings and action edges stay aligned. */
+:root[data-host='desktop'] .tsugi-global-settings.tsugi-world-setup.tsugi-app-settings-dialog .tsugi-intro-content {
+  background: var(--tsugi-canvas);
+}
+:root[data-host='desktop'] .tsugi-global-settings.tsugi-world-setup.tsugi-app-settings-dialog .tsugi-onboarding-title { padding-inline-start: 0; }
+:root[data-host='desktop'] .tsugi-global-settings.tsugi-world-setup.tsugi-app-settings-dialog .tsugi-onboarding-title::before { content: none; }
+.tsugi-app-settings-search { display: grid; gap: 8px; flex: none; }
+.tsugi-app-settings-search-field { position: relative; }
+.tsugi-app-settings-search-field > svg {
+  position: absolute; z-index: 1; pointer-events: none; inset-inline-start: 12px; inset-block-start: 50%;
+  transform: translateY(-50%); inline-size: 16px; block-size: 16px; color: var(--tsugi-muted);
+}
+.tsugi-app-settings-search-field > input {
+  inline-size: 100%; min-inline-size: 0; min-block-size: 44px; padding-inline-start: 38px;
+}
+.tsugi-app-settings-index {
+  display: flex; flex-wrap: wrap; align-items: center; flex: none;
+  gap: 0 .4rem; padding-block: .5rem; border-block-end: 1px solid var(--tsugi-line);
+}
+.tsugi-app-settings-index > button, .tsugi-app-settings-matches > button {
+  min-block-size: 44px; padding: 6px .6rem; color: var(--tsugi-ink); font-size: .86rem;
+  text-align: start; border-radius: var(--tsugi-radius-control, 8px); overflow-wrap: anywhere;
+}
+.tsugi-app-settings-index > button:hover, .tsugi-app-settings-matches > button:hover { background: var(--tsugi-wash); }
+.tsugi-app-settings-matches { display: grid; border-block: 1px solid var(--tsugi-line); }
+.tsugi-app-settings-dialog .tsugi-intro-content > .tsugi-app-settings-group {
+  flex: none; margin-block: 28px 8px; color: var(--tsugi-ink);
+  font-size: 1.24rem; font-weight: 600; letter-spacing: -.02em; line-height: 1.3;
+}
+.tsugi-app-settings-group:focus-visible,
+.tsugi-app-settings-dialog .tsugi-intro-content :is(h3, section):focus-visible {
+  outline: 2px solid var(--tsugi-focus); outline-offset: 3px;
+}
+:root[data-host='desktop'] .tsugi-global-settings.tsugi-world-setup.tsugi-app-settings-dialog .tsugi-intro-content > .tsugi-app-general {
+  border-block-end: 0;
+}
+:root[data-host='desktop'] .tsugi-global-settings.tsugi-world-setup.tsugi-app-settings-dialog .tsugi-intro-content > .tsugi-app-general h3 {
+  gap: 8px; font-size: 1rem; font-weight: 600;
+}
+:root[data-host='desktop'] .tsugi-global-settings.tsugi-world-setup.tsugi-app-settings-dialog .tsugi-intro-content > .tsugi-app-general h3 > svg {
+  inline-size: 16px; block-size: 16px; color: var(--tsugi-muted);
+}
+:root[data-host='desktop'] .tsugi-global-settings.tsugi-world-setup.tsugi-app-settings-dialog .tsugi-intro-content > .tsugi-app-general p {
+  font-size: .84rem; line-height: 1.55;
+}

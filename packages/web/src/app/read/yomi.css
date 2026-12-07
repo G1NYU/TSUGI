@@ -454,7 +454,14 @@
 :root[data-host='desktop'] .yomi-workspace .tsugi-reader-setting-toggle { padding:18px 20px; border:0; border-radius:10px; }
 .yomi-workspace .tsugi-reader-setting-toggle strong { font-size:14px; }
 .yomi-workspace .tsugi-reader-setting-toggle small { max-width:72ch; font-size:12px; line-height:1.6; }
-.yomi-workspace .tsugi-reader-shortcuts { padding:20px; border-radius:12px; background:var(--tsugi-surface); font-size:12px; gap:14px; }
+/* Shortcut labels read like a key map rather than a single stack of selects. */
+.tsugi-reader-shortcut-groups { display:grid; gap:16px 24px; margin-block:8px; }
+.tsugi-reader-shortcut-group { min-inline-size:0; margin:0; padding:0; border:0; }
+.tsugi-reader-shortcut-group legend { margin-block-end:4px; padding:0; color:var(--tsugi-muted); font:600 12px/1.5 var(--tsugi-font); }
+.tsugi-reader-shortcut-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(84px, max-content); align-items:center; min-height:44px; column-gap:12px; padding:4px 0; font-size:13px; overflow-wrap:anywhere; }
+.tsugi-reader-shortcut-row select { width:100%; min-width:0; }
+.tsugi-reader-shortcut-row kbd { justify-self:end; padding:3px 7px; color:var(--tsugi-muted); background:var(--tsugi-surface); border:1px solid var(--tsugi-line); border-radius:4px; font-size:12px; }
+@container reader-settings (min-width:720px) { .tsugi-reader-shortcut-groups { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 .yomi-workspace .tsugi-transfer-form { padding:20px; border-radius:12px; background:var(--tsugi-surface); }
 .yomi-workspace .tsugi-transfer-preview { border-radius:12px; }
 .yomi-workspace .tsugi-transfer-preview .tsugi-read-row { border-radius:7px; margin-bottom:6px; }
@@ -755,8 +762,12 @@
   min-width:0; overflow:auto; padding:8px; border-radius:12px;
   background:var(--tsugi-panel); color:var(--tsugi-ink); border-color:var(--tsugi-line);
 }
-.yomi-transfer-menu .UI-DropdownMenu__label { color:var(--tsugi-muted); font:500 12px/1.5 var(--tsugi-font); padding:8px 12px; }
-.yomi-transfer-menu .UI-DropdownMenu__item { display:flex; gap:12px; min-height:52px; padding:8px 12px; border-radius:6px; color:var(--tsugi-ink); }
+.yomi-transfer-menu .UI-DropdownMenu__group + .UI-DropdownMenu__group { margin-block-start:8px; padding-block-start:4px; border-block-start:1px solid var(--tsugi-line); }
+.yomi-transfer-menu .UI-DropdownMenu__label { color:var(--tsugi-muted); font:600 12px/1.5 var(--tsugi-font); padding:4px 8px; }
+.yomi-transfer-menu .UI-DropdownMenu__item { display:flex; gap:8px; min-height:44px; padding:4px 8px; border-radius:6px; color:var(--tsugi-ink); background:transparent; }
+.yomi-transfer-menu .yomi-transfer-mark { width:28px; height:28px; }
+.yomi-transfer-menu .yomi-transfer-copy { gap:2px; }
+.yomi-transfer-menu .yomi-transfer-copy small { font-size:12px; }
 .yomi-transfer-menu .UI-DropdownMenu__item[data-highlighted] { background:var(--tsugi-row-hover,var(--tsugi-surface)); }
 .yomi-transfer-mark { display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; flex:none; }
 .yomi-transfer-mark img { width:100%; height:100%; object-fit:contain; filter:none; }

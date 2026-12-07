@@ -1,6 +1,6 @@
 /* eslint-disable lingui/no-unlocalized-strings -- internal section identifiers and storage keys. */
 export type HomeSection='resume'|'next'|'movie'|'series';
-export type WatchHomeLayout={order:HomeSection[];hidden:HomeSection[];hero:boolean};
+export type WatchHomeLayout={order:HomeSection[];hidden:HomeSection[];hero:boolean;controlsVisible:boolean};
 const sections:readonly HomeSection[]=['resume','next','movie','series'];
 const isSection=(value:unknown):value is HomeSection=>sections.includes(value as HomeSection);
 export function normalizeWatchHomeLayout(value:unknown):WatchHomeLayout{
@@ -14,7 +14,7 @@ export function normalizeWatchHomeLayout(value:unknown):WatchHomeLayout{
     restored.splice(restored.indexOf('next'),1);
     restored.splice(restored.indexOf('resume')+1,0,'next');
   }
-  return {order:restored,hidden,hero:row.hero!==false};
+  return {order:restored,hidden,hero:row.hero!==false,controlsVisible:row.controlsVisible!==false};
 }
 export function moveWatchHomeSection(layout:WatchHomeLayout,section:HomeSection,delta:-1|1):WatchHomeLayout{
   const order=[...layout.order],index=order.indexOf(section),target=index+delta;

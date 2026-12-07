@@ -77,6 +77,27 @@ export async function verifyReaderSettingsSearchBrowser({ browser, origin, insta
     await backupMenuItem.locator('[data-ui="tsugi-pictorial-mark"]').evaluate(img=>img.decode());
     assert.equal(await backupMenuItem.locator('.tsugi-brand-wordmark').count(),0,'compact backup action never repeats the wordmark');
     assert.equal(await importMenu.locator('[data-provider-mark="mal"]').count(),1);
+    for (const [label,count] of [['Local files',2],['Tracker lists',3],['Reader backups',4]]) {
+      const group=importMenu.getByRole('group',{name:label,exact:true});
+      assert.equal(await group.getByRole('menuitem').count(),count,`Import actions are grouped by task: ${label}`);
+    }
+    for (const width of [1440,1024,768,390]) {
+      await page.keyboard.press('Escape');
+      await importMenu.waitFor({state:'hidden'});
+      await page.setViewportSize({width,height:width===390?600:900});
+      await importTrigger.scrollIntoViewIfNeeded();
+      await importTrigger.focus();
+      await page.keyboard.press('Enter');
+      await importMenu.waitFor();
+      await frames();
+      const bounds=await importMenu.evaluate(el=>{
+        const {left,right,top,bottom}=el.getBoundingClientRect();
+        return {left,right,top,bottom,w:innerWidth,h:innerHeight,scroll:el.scrollWidth,client:el.clientWidth};
+      });
+      if(screenshotDir) await page.screenshot({path:join(screenshotDir,`reader-import-menu-${width}.png`),animations:'disabled'});
+      assert.ok(bounds.left>=-1&&bounds.right<=bounds.w+1&&bounds.top>=-1&&bounds.bottom<=bounds.h+1&&bounds.scroll<=bounds.client+1,`Import menu remains contained at ${width}px: ${JSON.stringify(bounds)}`);
+    }
+    await page.setViewportSize({width:1440,height:1000});
     await page.keyboard.press('Escape');
     await importMenu.waitFor({state:'hidden'});
     await page.waitForFunction(()=>document.activeElement?.textContent?.trim()==='Import');

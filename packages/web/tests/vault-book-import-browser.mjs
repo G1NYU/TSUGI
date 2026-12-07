@@ -117,6 +117,8 @@ export async function verifyVaultBookImportsBrowser({ browser, origin, installDe
 
     await start('vault-book-failure'); await confirm(); await failed('vault-book-failure');
     await imported('vault-book-one');
+    assert.equal(await vault.locator('[data-state="done"].tsugi-vault-task progress').count(),0,'completed files do not repeat their status as a full meter');
+    assert.ok(await vault.locator('[data-state="done"].tsugi-vault-task .kura-task-meta .tsugi-dashboard-destination').count()>0,'completed files still identify their destination');
     if (screenshotDir) await vault.locator('.tsugi-dashboard-list').last().screenshot({ path: join(screenshotDir, 'vault-book-import-failure.png'), animations: 'disabled' });
     assert.equal(reads.get('vault-book-failure'), 1);
     failRead = false;

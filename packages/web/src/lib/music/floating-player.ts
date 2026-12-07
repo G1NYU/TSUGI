@@ -6,7 +6,7 @@ export type FloatingAction = { action: 'toggle' | 'next' | 'previous' | 'shuffle
   | { action: 'open-artist' | 'open-album' };
 export type FloatingSnapshot = {
   epoch: number; available: boolean; title: string; artist: string; artwork: string | null;
-  catalogueArtist?: string; catalogueAlbum?: string; seekTheme?: SeekTheme;
+  catalogueArtist?: string; catalogueAlbum?: string; seekTheme?: SeekTheme; seekColor?: string;
   paused: boolean; loading: boolean; duration: number; position: number; volume: number;
   shuffle: boolean; repeat: 'off' | 'all' | 'one'; palette: Omit<PlayerPalette, 'border'>;
 };

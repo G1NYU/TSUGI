@@ -33,7 +33,7 @@ type Target={key:string;source:AddonSource;catalog:AddonSource['manifest']['cata
 type Row={page?:CatalogPage;error?:boolean;loading?:boolean;skip:number;pageSkip?:number;repeated?:boolean};
 type Props={
   profileId:number;posterPattern?:string;sources:AddonSource[];busy:boolean;active:boolean;paused:boolean;
-  scope?:Scope;includeHistory?:boolean;seriesDiscovery?:boolean;calendarOnly?:boolean;resumeOnly?:boolean;browseNavigation?:React.ReactNode;viewContinue?():void;viewQueue?():void;initialQuery?:string;searchMount?:HTMLElement|null;searchOnly?:boolean;run(work:()=>Promise<void>):Promise<void>;
+  scope?:Scope;includeHistory?:boolean;seriesDiscovery?:boolean;calendarOnly?:boolean;resumeOnly?:boolean;browseNavigation?:React.ReactNode;viewContinue?():void;viewQueue?():void;initialQuery?:string;searchMount?:HTMLElement|null;homeControlsMount?:HTMLElement|null;searchOnly?:boolean;run(work:()=>Promise<void>):Promise<void>;
   cardActions?(item:Item):CardContextAction[];
   openTitle(item:Item,sourceId?:number):void;openHistory?(progress:WatchProgress,metadata?:AddonMetadata):void;openAddons():void;
 };
@@ -122,12 +122,13 @@ function HomeSpotlight({profileId,mediaType,feed,busy,openTitle,cardActions}:{pr
   </section>;
 }
 
-function CatalogueRows({profileId,posterPattern,sources,targets,busy,active,paused,run,openTitle,openAddons,includeHistory,openHistory,cardActions,browseNavigation,viewContinue,viewQueue,catalogueAction,resumeOnly=false,search,scope='all',kind='all',seriesDiscovery=false}:Props & {targets:Target[];search:string;kind?:Kind;catalogueAction?:React.ReactNode}){
+function CatalogueRows({profileId,posterPattern,sources,targets,busy,active,paused,run,openTitle,openAddons,includeHistory,openHistory,cardActions,browseNavigation,viewContinue,viewQueue,catalogueAction,homeControlsMount,resumeOnly=false,search,scope='all',kind='all',seriesDiscovery=false}:Props & {targets:Target[];search:string;kind?:Kind;catalogueAction?:React.ReactNode}){
   const home=!!includeHistory&&!resumeOnly&&!search;
   const [homeFilter,setHomeFilter]=React.useState<'all'|'movie'|'series'>('all');
   const [homeLayout,setHomeLayout]=React.useState(()=>readWatchHomeLayout(profileId));
   const [customizing,setCustomizing]=React.useState(false);
   const [layoutError,setLayoutError]=React.useState(false);
+  const homeControlsId=React.useId();
   const homeActive=home&&active&&!paused;
   const movieFeed=useHomePopular(profileId,'movie',homeActive&&(homeLayout.hero||!homeLayout.hidden.includes('movie')));
   const seriesFeed=useHomePopular(profileId,'series',homeActive&&(homeLayout.hero||!homeLayout.hidden.includes('series')));
@@ -276,7 +277,15 @@ function CatalogueRows({profileId,posterPattern,sources,targets,busy,active,paus
           return <WideCard className={home&&index===0?'tsugi-home-resume-lead':undefined} key={JSON.stringify([p.mediaType,p.itemId,p.videoId])} onClick={()=>{if(!busy)openHistory?.(p);}} contextActions={historyCardActions(profileId,row,busy,run,next=>{if(mounted.current)setHistory(next);})} image={resumeArt(p)} title={p.title} subtitle={subtitle} progress={percent} metaOnArtwork meta={remainingMinutes!==undefined?<Trans>{remainingMinutes} min left</Trans>:undefined}/>;})}
       </MediaRow>
     </section>:null;
+  const controlsVisible=homeLayout.controlsVisible;
+  const toggleLabel=controlsVisible?t`Hide Home controls`:t`Show Home controls`;
+  const controlsToggle=home&&homeControlsMount?createPortal(
+    <button type="button" className="tsugi-home-controls-toggle" aria-label={toggleLabel} aria-expanded={controlsVisible} aria-controls={homeControlsId}
+      onClick={()=>{saveHomeLayout({...homeLayout,controlsVisible:!controlsVisible});setCustomizing(false);}}>
+      <TsugiIcon name={controlsVisible?'up':'down'}/><span>{toggleLabel}</span>
+    </button>,homeControlsMount):null;
   return <>
+    {controlsToggle}
     {home&&featured&&<section ref={heroRef} data-ui="hero" className="tsugi-watch-featured tsugi-home-featured" aria-label={t`Featured movies and series`}
       onPointerEnter={()=>setHeroHovered(true)} onPointerLeave={()=>setHeroHovered(false)}
       onFocusCapture={()=>setHeroFocused(true)} onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget))setHeroFocused(false);}}>
@@ -298,12 +307,13 @@ function CatalogueRows({profileId,posterPattern,sources,targets,busy,active,paus
           {!reducedMotion&&<button type="button" className="tsugi-featured-autoplay" aria-label={t`Pause featured rotation`} aria-pressed={heroAutoPaused} title={heroAutoPaused?t`Resume featured rotation`:t`Pause featured rotation`} onClick={()=>setHeroAutoPaused(value=>!value)}>{heroAutoPaused?<FiPlay aria-hidden/>:<FiPause aria-hidden/>}</button>}
         </div>}
     </section>}
-    {home?<nav className="tsugi-watch-text-tabs tsugi-home-tabs" data-ui="watch-hub-tabs" aria-label={t`Browse Watch`}>
+    {home?<nav id={homeControlsId} className="tsugi-watch-text-tabs tsugi-home-tabs" data-ui="watch-hub-tabs" aria-label={t`Browse Watch`} hidden={!!homeControlsMount&&!controlsVisible}>
       {([['all',t`For you`],['movie',t`Movies`],['series',t`Series`]] as const).map(([value,label])=><button type="button" key={value} aria-current={homeFilter===value?'page':undefined} aria-pressed={homeFilter===value} disabled={busy} onClick={()=>setHomeFilter(value)}>{label}</button>)}
       {viewQueue&&<button type="button" disabled={busy} onClick={viewQueue}><Trans>My queue</Trans></button>}
       <button type="button" className="tsugi-home-customize" aria-expanded={customizing} disabled={busy} onClick={()=>setCustomizing(value=>!value)}><Trans>Customize</Trans></button>
       {catalogueAction}
     </nav>:!search&&<>{browseNavigation}{catalogueAction&&<div className="tsugi-watch-catalogue-tools">{catalogueAction}</div>}</>}
+    {home&&!customizing&&layoutError&&<p role="alert" className="tsugi-watch-muted"><Trans>Home layout could not be saved.</Trans></p>}
     {home&&customizing&&<HomeCustomization layout={homeLayout} save={saveHomeLayout} error={layoutError} busy={busy}/>}
     {home?homeLayout.order.filter(section=>!homeLayout.hidden.includes(section)).map(section=><React.Fragment key={section}>
       {section==='resume'?resumeShelf:section==='next'?homeFilter!=='movie'&&openHistory?<WatchNextEpisodeShelf profileId={profileId} history={history} sources={sources} active={homeActive} busy={busy} open={openHistory}/>:null:(homeFilter==='all'||homeFilter===section)?<HomeSpotlight profileId={profileId} mediaType={section} feed={section==='movie'?movieFeed:seriesFeed} busy={busy} openTitle={openTitle} cardActions={cardActions}/>:null}
