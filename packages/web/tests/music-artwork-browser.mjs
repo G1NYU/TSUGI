@@ -29,6 +29,7 @@ function installArtworkFixture() {
     ['artfail0001', 'Unavailable artwork fixture', 'https://lh3.googleusercontent.com/tsugi-art-fail=w120-h120', 120, 120],
   ];
   const host = window.aiostreamsApp, listeners = new Set();
+  window.__musicArtworkPresence = null;
   const send = host.send.bind(host), subscribe = host.subscribe.bind(host);
   host.subscribe = listener => {
     listeners.add(listener);
@@ -36,6 +37,7 @@ function installArtworkFixture() {
     return () => { listeners.delete(listener); remove(); };
   };
   host.send = message => {
+    if (message.type === 'presence') window.__musicArtworkPresence = message.presence;
     if (message.type === 'youtube-music-request' && ['oldvideo001', 'MPREarchive'].includes(message.value)) {
       const row = { videoId: 'oldvideo001', longBylineText: { runs: [{ text: 'Original album',
         navigationEndpoint: { browseEndpoint: { browseId: 'MPREarchive' } } }] } };
@@ -148,9 +150,13 @@ export async function verifyMusicArtworkBrowser({ browser, origin, installDeskto
     await play('Video artwork fixture');
     await decoded(1280, 720);
     assert.ok(requests.includes('https://i.ytimg.com/vi/artvideo001/maxresdefault.jpg'), 'queried provider thumbnail gets a larger same-video decode');
+    await page.waitForFunction(() => window.__musicArtworkPresence?.title === 'Video artwork fixture'
+      && window.__musicArtworkPresence.artwork === 'https://i.ytimg.com/vi/artvideo001/hqdefault.jpg');
     await close();
 
     await play('Density artwork fixture');
+    await page.waitForFunction(() => window.__musicArtworkPresence?.title === 'Density artwork fixture'
+      && window.__musicArtworkPresence.artwork === 'https://yt3.googleusercontent.com/tsugi-art-density=w120-h120-l90-rj');
     // Nocturne is the approved composition whose wide cover exceeds 512 CSS px.
     await chooseLayout('nocturne');
     await page.setViewportSize({ width: 2560, height: 1440 });

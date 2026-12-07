@@ -22,16 +22,19 @@ Only a closed public-metadata shape is sent. No playback URLs, local paths,
 credentials, account IDs, arbitrary remote artwork or private server thumbnails
 are accepted. On active Watch/Anime and supported Music playback, Discord may
 receive a direct HTTPS image from a recognized public catalogue CDN. Both the
-renderer and the native payload validate the exact host and path. When no safe
-image is available, a verified IMDb video can show its public poster; otherwise
+renderer and the native payload validate the exact host and path. Music can use
+a recognized public catalogue cover for an active Eclipse track. YouTube
+resize signatures are not sent; a canonical thumbnail from the same
+video is used, including when a built-in YouTube track has no usable image.
+When no safe image is available, a verified IMDb video can show its public poster; otherwise
 Discord retains its default TSUGI image. Browsing, manga and books do not send
 artwork. URL/path-like titles become a fixed private-title placeholder.
 
 The two Activity links are **Get TSUGI** (latest GitHub release) and
 **Join the TSUGI Discord** (the public invite used on the project website).
 A known video keeps its IMDb destination on the activity details. Buttons
-and images use the existing Discord desktop IPC path. Live Discord rendering
-and button visibility from another account remain a separate check.
+and images use the existing Discord desktop IPC path. Discord hides the buttons
+in your own activity view; check them from another account.
 Native status messages are fixed states; raw Discord responses, account
 details, and socket paths are not shown or logged.
 

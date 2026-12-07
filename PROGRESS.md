@@ -1,3 +1,8 @@
+## v0.1.15 Windows candidate / Discord artwork — 2026-12-07
+
+- The previous [candidate](https://github.com/G1NYU/TSUGI/actions/runs/47754325813) passed Windows installation and checksum checks. The maintainer verified the episode and visualizer changes and confirmed the Discord buttons from another account. The Music card still displayed the TSUGI icon for the reported track; public release remains on hold.
+- Discord now accepts recognized public catalogue covers for active Eclipse tracks and projects an unsigned, same-video YouTube thumbnail when only resize artwork is available. The renderer and native bridge still reject custom hosts, sensitive URL components and local media artwork.
+
 ## Navigation development and acceptance gates — 2026-12-06
 
 - Verified baseline: [249d572 browser CI](https://github.com/G1NYU/TSUGI/actions/runs/47696005047) and [native Windows checks](https://github.com/G1NYU/TSUGI/actions/runs/47696005075) passed.

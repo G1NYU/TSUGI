@@ -287,6 +287,30 @@ fn decimal_id(s: &str) -> bool {
     (1..=12).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit())
 }
 
+fn hex_id(s: &str, len: usize) -> bool {
+    s.len() == len && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+fn release_uuid(s: &str) -> bool {
+    match s.split('-').collect::<Vec<_>>().as_slice() {
+        [a, b, c, d, e] => hex_id(a, 8) && [b, c, d].into_iter().all(|p| hex_id(p, 4)) && hex_id(e, 12),
+        _ => false,
+    }
+}
+
+fn deezer_size(s: &str) -> bool {
+    let Some(s) = s.strip_suffix(".jpg") else { return false; };
+    let mut parts = s.split('-');
+    let Some((w, h)) = parts.next().and_then(|d| d.split_once('x')) else { return false; };
+    let number = |x: &str| (2..=4).contains(&x.len()) && decimal_id(x);
+    number(w) && number(h) && match parts.collect::<Vec<_>>().as_slice() {
+        [] => true,
+        [color, quality, first, last] => hex_id(color, 6) && quality.len() <= 3
+            && decimal_id(quality) && first.len() == 1 && decimal_id(first) && last.len() == 1 && decimal_id(last),
+        _ => false,
+    }
+}
+
 /// Accept only exact public catalogue CDN shapes. Do not fetch images here;
 /// Discord resolves the approved URL. No custom domains, private paths,
 /// redirects constructed by TSUGI, query strings, or encoded separators.
@@ -321,6 +345,11 @@ fn presence_artwork(media: Media, value: &str) -> Option<&str> {
                 |(id, size)| art_token(id, 512) && art_token(size, 512)),
         (Media::Music, "i1.sndcdn.com" | "i2.sndcdn.com" | "i3.sndcdn.com" | "i4.sndcdn.com", [file]) =>
             file.strip_prefix("artworks-").is_some_and(|file| image_file(file, 512)),
+        (Media::Music, "i.scdn.co", ["image", hash]) => hex_id(hash, 40),
+        (Media::Music, "e-cdns-images.dzcdn.net", ["images", "cover", hash, size]) =>
+            hex_id(hash, 32) && deezer_size(size),
+        (Media::Music, "coverartarchive.org", [kind, id, "front-500"]) =>
+            matches!(*kind, "release" | "release-group") && release_uuid(id),
         _ => false,
     };
     allowed.then_some(value)
@@ -611,6 +640,9 @@ mod tests {
             "https://i.ytimg.com/vi_webp/X7Z7dnCe6jY/mqdefault.webp",
             "https://lh3.googleusercontent.com/sampleToken=w544-h544-l90-rj",
             "https://i1.sndcdn.com/artworks-fixture-t500x500.png",
+            "https://i.scdn.co/image/ab67616d0000b2730123456789abcdef01234567",
+            "https://e-cdns-images.dzcdn.net/images/cover/0123456789abcdef0123456789abcdef/500x500-000000-80-0-0.jpg",
+            "https://coverartarchive.org/release-group/4339a21f-e1ad-4538-a36e-6cab33f30b45/front-500",
         ] {
             p.artwork = Some(art.into());
             assert_eq!(activity(&p)["assets"]["large_image"], art);
@@ -632,6 +664,9 @@ mod tests {
             "https://i.ytimg.com/vi//X7Z7dnCe6jY/hqdefault.jpg",
             "https://i.ytimg.com/vi/X7Z7dnCe6jY/arbitrary.jpg",
             "https://private.addon.test/cover.png",
+            "https://i.scdn.co/image/ab67616d0000b2730123456789abcdef01234567?token=secret",
+            "https://e-cdns-images.dzcdn.net/images/cover/0123456789abcdef0123456789abcdef/500x500-80-80-80-80.jpg",
+            "https://coverartarchive.org/release-group/4339a21f-e1ad-4538-a36e-6cab33f30b45/front-500#secret",
             "file:///Users/private/cover.jpg",
         ] { assert!(presence_artwork(Media::Music, art).is_none(), "{art}"); }
         assert!(presence_artwork(Media::Music, "https://image.tmdb.org/t/p/w92/episode.jpg").is_none());

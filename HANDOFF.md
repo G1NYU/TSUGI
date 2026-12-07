@@ -1,3 +1,7 @@
+## v0.1.15 remaining release gate — 2026-12-07
+
+- Rebuild the isolated Windows candidate; the previous setup does not include the Rich Presence cover fix. Run the reported Music track and another track or episode in the live Discord client and verify the image changes. Buttons already passed from another account; Discord deliberately hides them in the owner's own profile. Do not publish until the live cover check passes.
+
 ## Navigation development and acceptance gates — 2026-12-06
 
 - Verified baseline: [249d572 browser CI](https://github.com/G1NYU/TSUGI/actions/runs/47696005047) and [native Windows checks](https://github.com/G1NYU/TSUGI/actions/runs/47696005075) passed.

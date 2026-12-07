@@ -337,7 +337,11 @@ export function MusicPage({
   const playingSource = connections.find(source => source.id === playingSourceId);
   useMediaPresence(playing && playbackAllowed && !resolving && !playError && (!paused || visible) ? {
     media: 'music', title: playing.title, subtitle: playing.artist || null, imdb: null,
-    artwork: musicPresenceArtwork(playingSource?.kind, playing.artworkURL, selectedTrack?.artworkURL),
+    artwork: musicPresenceArtwork({
+      provider: playingSource ? playingSource.kind ?? 'eclipse' : undefined,
+      trackId: playing.id,
+      artworks: [playing.artworkURL, selectedTrack?.artworkURL],
+    }),
     position: position * 1000, duration: duration > 0 ? duration * 1000 : null, paused, browsing: false,
   } : null);
   const [volume, setVolume] = React.useState(0.85);

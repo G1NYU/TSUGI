@@ -19,6 +19,9 @@ describe('Discord artwork is a public playback-only projection', () => {
   const webP = 'https://i.ytimg.com/vi_webp/ls2JK6x6ycs/maxresdefault.webp';
   const album = 'https://lh3.googleusercontent.com/AB_c-z9=w544-h544-l90-rj';
   const soundcloud = 'https://i1.sndcdn.com/artworks-fixture-t500x500.jpg';
+  const spotify = 'https://i.scdn.co/image/ab67616d0000b2730123456789abcdef01234567';
+  const deezer = 'https://e-cdns-images.dzcdn.net/images/cover/0123456789abcdef0123456789abcdef/500x500-000000-80-0-0.jpg';
+  const archive = 'https://coverartarchive.org/release/4339a21f-e1ad-4538-a36e-6cab33f30b45/front-500';
 
   it('accepts known image paths, restricted by media and selected privacy state', () => {
     for (const artwork of [backdrop, anime, 'https://media.kitsu.io/anime/poster_images/293/Fx.webp',
@@ -27,7 +30,7 @@ describe('Discord artwork is a public playback-only projection', () => {
       expect(publicPresence({ ...sample('music'), artwork })).not.toHaveProperty('artwork');
     }
     for (const artwork of [thumb, webP, album, 'https://yt3.ggpht.com/AB_c-z9',
-      'https://yt3.googleusercontent.com/AB_c-z9', soundcloud]) {
+      'https://yt3.googleusercontent.com/AB_c-z9', soundcloud, spotify, deezer, archive]) {
       expect(publicPresence({ ...sample('music'), artwork }).artwork).toBe(artwork);
       expect(publicPresence({ ...sample('video'), artwork })).not.toHaveProperty('artwork');
     }
@@ -47,7 +50,7 @@ describe('Discord artwork is a public playback-only projection', () => {
       backdrop.replace('tmdb.org', 'tmdb.org.example'), 'https://127.0.0.1/art.jpg',
       'file:///home/will/private-cover.jpg', 'blob:https://example.invalid/art', 'data:image/png;base64,private',
       'https://image.tmdb.org/t/p/w666/title.jpg', 'https://cdn.myanimelist.net/images/anime/42/title.svg',
-      'https://coverartarchive.org/release/4339a21f-e1ad-4538-a36e-6cab33f30b45/front-500',
+      archive + '/redirect', spotify + '?token=private', deezer.replace('500x500', 'original'),
       thumb + '?sqp=signed&rs=private', thumb.replace('ls2JK6x6ycs', 'wrong'), thumb.replace('hqdefault', 'redirect'),
       album.replace('/AB_', '/redirect/AB_'), album.replace('/AB_', '/éB_'), album + 'a'.repeat(512),
       soundcloud.replace('/artworks', '/oauth'), soundcloud.replace('artworks-', 'avatar-'),
@@ -67,13 +70,22 @@ describe('Discord artwork is a public playback-only projection', () => {
     expect(watchPresenceArtwork({ videoId: 'movie', videos: [], titleArtwork: 'https://addon.invalid/title.jpg', fallback: backdrop })).toBe(backdrop);
   });
 
-  it('uses original provider art only, with the original thumbnail as a safe fallback', () => {
-    expect(musicPresenceArtwork('youtube-music', album, thumb)).toBe(album);
-    expect(musicPresenceArtwork('youtube-music', album + '?private=1', thumb)).toBe(thumb);
-    expect(musicPresenceArtwork('soundcloud', thumb, soundcloud)).toBe(soundcloud);
-    expect(musicPresenceArtwork('youtube-music', soundcloud)).toBeUndefined();
-    for (const source of [undefined, 'eclipse', 'local', 'vault', 'radio'])
-      expect(musicPresenceArtwork(source, album, thumb, soundcloud)).toBeUndefined();
+  it('uses catalogue covers, canonicalizes YouTube resize thumbnails, and derives exact YouTube art when needed', () => {
+    const pick = (provider: Parameters<typeof musicPresenceArtwork>[0]['provider'], trackId: string, ...artworks: string[]) =>
+      musicPresenceArtwork({ provider, trackId, artworks });
+    expect(pick('youtube-music', 'ls2JK6x6ycs', album, thumb)).toBe(album);
+    expect(pick('youtube-music', 'ls2JK6x6ycs', archive, thumb)).toBe(archive);
+    expect(pick('youtube-music', 'ls2JK6x6ycs', album + '?private=1')).toBe(thumb);
+    expect(pick('youtube-music', 'not-an-id', soundcloud)).toBeUndefined();
+    expect(pick('soundcloud', 'fixture:id', thumb, soundcloud)).toBe(soundcloud);
+    const resized = thumb.replace('hqdefault', 'mqdefault') + '?sqp=-oaymwEc&rs=ABcDeF9';
+    for (const cover of [spotify, deezer, archive, soundcloud, album])
+      expect(pick('eclipse', 'addon:1', 'https://private.addon.test/image.jpg', cover)).toBe(cover);
+    expect(pick('eclipse', 'addon:1', resized)).toBe(thumb);
+    expect(pick('eclipse', 'addon:1', resized + '&token=private', spotify + '?private=1',
+      'https://private.addon.test/image.jpg')).toBeUndefined();
+    expect(pick('eclipse', 'ls2JK6x6ycs')).toBeUndefined();
+    expect(pick(undefined, 'ls2JK6x6ycs', spotify, archive, thumb)).toBeUndefined();
   });
 });
 const enabled = () => defaultPresencePreferences();
