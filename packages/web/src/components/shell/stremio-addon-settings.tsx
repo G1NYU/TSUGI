@@ -85,7 +85,7 @@ function feedback(reason: unknown) {
     default: return t`The request could not be confirmed. Refresh the installed list before retrying an installation or change.`;
   }
 }
-type WatchPane = WatchPlaybackSection|'hubs'|'home'|'discover'|'calendar'|'continue'|'addons'|'stremio'|'nuvio'|'manual'|'profile'|'artwork'|'mdblist'|'tmdb'|'history'|'favorites'|'queue'|'refract'|'simkl'|'anime'|'anime-import';
+type WatchPane = WatchPlaybackSection|'hubs'|'home'|'discover'|'calendar'|'continue'|'addons'|'stremio'|'nuvio'|'manual'|'plugins'|'profile'|'artwork'|'mdblist'|'tmdb'|'history'|'favorites'|'queue'|'refract'|'simkl'|'anime'|'anime-import';
 
 export function StremioAddonSettings({workspace=false,initialProfileId,onProfileSelected,onHubSelected,onPlay,returnedPlayback,historyActive=false,setupConnections=false,initialPane='addons',openServer}:{initialProfileId?:number;onProfileSelected?:(id:number|undefined)=>void;onHubSelected?:(pane:'home'|'anime')=>void;workspace?:boolean;openServer?:()=>void;onPlay?:(playback:WatchPlayback)=>void;returnedPlayback?:WatchPlayback|null;historyActive?:boolean;setupConnections?:boolean;initialPane?:WatchEntryPane}={}){
   const desktopArea=useDesktopArea();
@@ -859,6 +859,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     ['stremio',t`Stremio import`,'stremio'],
     ['nuvio',t`Nuvio import`,'nuvio'],
     ['manual',t`Add addon`,'add'],
+    ['plugins',t`Plugins`,'addons'],
     ['tmdb',t`TMDB`,'mdblist'],
     ['artwork',t`Artwork`,'settings'],
     ['mdblist',t`MDBList`,'mdblist'],
@@ -873,7 +874,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     ['theme',t`Theme`,'settings'],
     ['shortcuts',t`Shortcuts`,'settings'],
     ['profile',t`Profile settings`,'settings']
-  ] as const).filter(([id])=>(id!=='simkl'||appBridge()?.simkl===true&&(!!onPlay||setupConnections))&&(id!=='refract'||!!onPlay||setupConnections)&&(!isWatchPlaybackSection(id)||!!onPlay)&&(id!=='shortcuts'||!matchMedia('(pointer: coarse)').matches)&&(id!=='anime-import'||!!onPlay));
+  ] as const).filter(([id])=>(id!=='plugins'||!!onPlay)&&(id!=='simkl'||appBridge()?.simkl===true&&(!!onPlay||setupConnections))&&(id!=='refract'||!!onPlay||setupConnections)&&(!isWatchPlaybackSection(id)||!!onPlay)&&(id!=='shortcuts'||!matchMedia('(pointer: coarse)').matches)&&(id!=='anime-import'||!!onPlay));
   const hubNavigation=workspace&&onPlay&&<nav className="tsugi-watch-text-tabs" data-ui="watch-hub-tabs" aria-label={t`Browse Watch`}>
     {([['home',t`For you`],['discover',t`All series`],['anime',t`Anime`],['calendar',t`New episodes`],['queue',t`My queue`]] as const).map(([id,label])=><button key={id} type="button" aria-current={pane===id?'page':undefined} disabled={busy} onClick={()=>void selectPane(id)}>{label}</button>)}
   </nav>;
@@ -948,7 +949,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     <div className={workspace?'tsugi-watch-content':'contents'} data-watch-settings={workspace&&inSettings||undefined} hidden={hubChooser}>
     {workspace&&(!onPlay||inSettings)&&<nav className="tsugi-watch-settings-nav" aria-label={t`Watch settings`} data-ui="watch-settings-navigation">
       {([
-        [t`Sources`,['addons','stremio','nuvio','manual']],
+        [t`Sources`,['addons','stremio','nuvio','manual','plugins']],
         [t`Connections`,['tmdb','mdblist','anime-import','refract','simkl','anime']],
         [t`Watching`,['playback','player','audio','subtitles']],
         [t`Preferences`,['artwork','interface','theme','shortcuts','profile']]
@@ -1015,6 +1016,14 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       </div>
     </div>}
     </>}
+    {workspace&&onPlay&&pane==='manual'&&<div className="tsugi-watch-form-stack tsugi-watch-plugin-note" data-ui="watch-plugin-shortcut">
+      <button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void selectPane('plugins')}><Trans>Plugins</Trans></button>
+    </div>}
+    {workspace&&onPlay&&pane==='plugins'&&<section aria-labelledby={titleId+'-plugins'} className="tsugi-watch-form-stack" data-ui="watch-plugins">
+      <h4 id={titleId+'-plugins'}><Trans>Plugins</Trans></h4>
+      <p><Trans>Native Nuvio plugins aren’t supported in this build. You can still import Stremio-compatible addons from your Nuvio account.</Trans></p>
+      <button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void selectPane('nuvio')}><Trans>Open Nuvio import</Trans></button>
+    </section>}
     {show('addons')&&<>
     <h4><Trans>Installed addons</Trans></h4>
     {workspace&&<p><Trans>Sources are tried in this order. Use the arrows to change their priority.</Trans></p>}

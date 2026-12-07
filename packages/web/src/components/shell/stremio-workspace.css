@@ -873,3 +873,10 @@ button.tsugi-stream-select-row{min-height:40px;border-radius:4px}
 .tsugi-watch-title-trailer-icon svg{width:16px;height:16px;stroke-width:1.75}
 .tsugi-watch-title-trailer-transport input[type="range"]{flex:1;min-width:40px;max-width:112px;height:24px;margin:0 4px;accent-color:var(--tsugi-focus);cursor:pointer}
 .tsugi-watch-title-trailer-status :is(button,input):focus-visible{outline:2px solid var(--tsugi-focus);outline-offset:-2px}
+
+
+/* Watch-only correction: keep source navigation distinct from the addon form. */
+.tsugi-watch-plugin-note{padding-block-start:16px;border-block-start:1px solid var(--tsugi-line)}
+:root[data-host='desktop'] .tsugi-watch-content[data-watch-settings]>[data-ui='watch-playback-settings']:has([data-ui='subtitle-studio']){
+  width:min(100%,1040px);
+}

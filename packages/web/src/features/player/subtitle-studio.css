@@ -140,3 +140,39 @@
 @media(max-width:720px){.tsugi-subtitle-modal.UI-Modal__content{height:min(90dvh,840px);max-height:calc(100dvh - 20px);padding:12px;gap:8px}.tsugi-subtitle-wordmark{display:none}.tsugi-subtitle-modal .UI-Modal__header{padding-inline-end:106px}.tsugi-subtitle-header-tools{top:12px;inset-inline-end:48px}.tsugi-subtitle-modal .UI-Modal__close{top:12px;inset-inline-end:12px}.tsugi-subtitle-modal-tabs button{font-size:12px;gap:4px}.tsugi-subtitle-tab-count{padding:2px 5px}.tsugi-subtitle-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.tsugi-subtitle-checks{gap:7px 12px;font-size:11px}.tsugi-subtitle-result-main{grid-template-columns:16px minmax(0,1fr) 72px;gap:8px;min-height:68px}.tsugi-subtitle-provider{grid-column:2;grid-row:1;border:0;padding:0;min-height:20px}.tsugi-subtitle-provider-mark{width:20px;height:20px;font-size:10px}.tsugi-subtitle-radio{grid-column:1;grid-row:1/3}.tsugi-subtitle-result-copy{grid-column:2;grid-row:2}.tsugi-subtitle-tags{grid-column:2;grid-row:3}.tsugi-subtitle-match{grid-column:3;grid-row:1/4}.tsugi-subtitle-match-ring{width:23px;height:23px}.tsugi-subtitle-live-preview{grid-template-columns:minmax(0,1fr) auto;padding:8px;gap:7px}.tsugi-subtitle-cue-frame{grid-column:1/-1;grid-row:2}.tsugi-subtitle-preview-label small{display:none}.tsugi-subtitle-apply{min-width:0;padding:8px 12px}.tsugi-subtitle-cancel{padding:8px 12px}.tsugi-subtitle-modal-footer{gap:6px;flex-wrap:wrap}.tsugi-subtitle-footer-actions{gap:6px}.tsugi-subtitle-extra .tsugi-subtitle-appearance{grid-template-columns:1fr}}
 @media(max-height:700px){.tsugi-subtitle-modal.UI-Modal__content{height:calc(100dvh - 24px);max-height:calc(100dvh - 24px);margin-bottom:0;gap:8px}.tsugi-subtitle-selector{gap:8px;overflow:auto}.tsugi-subtitle-result-panel{min-height:132px}.tsugi-subtitle-filter-panel{padding:8px 12px;gap:6px}}
 @media(prefers-reduced-motion:reduce){.tsugi-subtitle-modal,.tsugi-subtitle-overlay{animation:none!important;transition:none!important}}
+
+
+/* Watch settings has a wider, quieter workspace than the in-player dialog.
+   Key the two-column layout off its real available width, not the viewport. */
+[data-ui='watch-playback-settings'] [data-ui='subtitle-studio']{container:watch-subtitle-studio / inline-size}
+[data-ui='watch-playback-settings'] .tsugi-subtitle-appearance{grid-template-columns:minmax(0,1fr);gap:24px}
+[data-ui='watch-playback-settings'] .tsugi-subtitle-preview-column{position:static}
+[data-ui='watch-playback-settings'] .tsugi-subtitle-preview-column[hidden]{display:none}
+[data-ui='watch-playback-settings'] .tsugi-subtitle-field{display:grid;justify-content:stretch;gap:6px}
+[data-ui='watch-playback-settings'] .tsugi-subtitle-field input{width:100%;box-sizing:border-box}
+/* The flat card has nothing to mask; clipping it cuts off focus and swatch rings.
+   Leave a real gap between the hex field and the separately focusable picker. */
+:root[data-host='desktop'] [data-ui='watch-playback-settings'] .tsugi-subtitle-controls-column [data-ui='settings-card-body']{
+  overflow:visible
+}
+:root[data-host='desktop'] [data-ui='watch-playback-settings'] .tsugi-subtitle-controls-column .UI-BasicField__field:has([role='switch']){
+  width:100%;margin-inline-start:0;padding-inline:0
+}
+:root[data-host='desktop'] [data-ui='watch-playback-settings'] .tsugi-subtitle-controls-column .UI-Input__inputContainer:has(>.UI-Input__addons--addon){
+  gap:8px;align-items:stretch
+}
+:root[data-host='desktop'] [data-ui='watch-playback-settings'] .tsugi-subtitle-controls-column .UI-Input__inputContainer>.UI-Input__root{
+  min-width:0;flex:1 1 0%;border-inline-end:1px solid var(--tsugi-line)
+}
+:root[data-host='desktop'] [data-ui='watch-playback-settings'] .tsugi-subtitle-controls-column .UI-Input__inputContainer>.UI-Input__addons--addon{
+  border-inline-start:1px solid var(--tsugi-line)
+}
+@container watch-subtitle-studio (min-width:660px){
+  [data-ui='watch-playback-settings'] .tsugi-subtitle-appearance:has(.tsugi-subtitle-preview-column:not([hidden])){
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:36px
+  }
+  [data-ui='watch-playback-settings'] .tsugi-subtitle-preview-column{position:sticky;top:16px}
+  [data-ui='watch-playback-settings'] .tsugi-subtitle-preview-column:not([hidden])+.tsugi-subtitle-controls-column{
+    border-inline-start:1px solid var(--tsugi-line);padding-inline-start:28px
+  }
+}

@@ -3828,8 +3828,48 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
       {kind:'refract-watchlist',mediaType:'movie',itemId:'tt123',add:false}
     ]);
     if(screenshotDir)await firstLaunch.screenshot({path:join(screenshotDir,'watch-mdblist.png'),animations:'disabled'});
+    await watchSetting('Add addon');
+    await watch.getByLabel('Configured manifest URL').waitFor();
+    await watch.locator('[data-ui="watch-plugin-shortcut"]').getByRole('button',{name:'Plugins',exact:true}).click();
+    const plugins=watch.getByRole('region',{name:'Plugins',exact:true});
+    await plugins.getByText('Native Nuvio plugins aren’t supported in this build.',{exact:false}).waitFor();
+    assert.equal(await plugins.locator('input').count(),0,'Plugins does not present an unsupported repository installer');
+    await plugins.getByRole('button',{name:'Open Nuvio import',exact:true}).click();
+    await watch.getByRole('heading',{name:'Connect Nuvio',exact:true}).waitFor();
     await watchSetting('Subtitles');
     const subtitleSettings=watch.locator('[data-ui="watch-playback-settings"] [data-ui="subtitle-studio"]');
+    const settingsViewport=firstLaunch.viewportSize();
+    for(const width of [1440,390]){
+      await firstLaunch.setViewportSize({width,height:900});
+      const geometry=await subtitleSettings.evaluate(el=>{
+        const preview=el.querySelector('.tsugi-subtitle-preview-column').getBoundingClientRect();
+        const controls=el.querySelector('.tsugi-subtitle-controls-column').getBoundingClientRect();
+        const font=el.querySelector('.tsugi-subtitle-field input').getBoundingClientRect();
+        const row=el.querySelector('.tsugi-subtitle-field').getBoundingClientRect();
+        return {gap:controls.x-preview.right,stack:controls.y-preview.bottom,fontWidth:font.width,rowWidth:row.width,scrollWidth:el.scrollWidth,clientWidth:el.clientWidth};
+      });
+      assert.ok(Math.abs(geometry.fontWidth-geometry.rowWidth)<=1,'installed font field fills its row');
+      assert.ok(geometry.scrollWidth<=geometry.clientWidth+1,'subtitle settings fit their panel');
+      assert.ok(width===1440?geometry.gap>=32:geometry.stack>=20,'subtitle columns have a clear gutter or stack at '+width+': '+JSON.stringify(geometry));
+    }
+    await firstLaunch.setViewportSize(settingsViewport);
+    const installedFont=subtitleSettings.getByRole('textbox',{name:'Installed font name',exact:true});
+    const textColour=subtitleSettings.getByRole('textbox',{name:'Text colour',exact:true});
+    const typography=subtitleSettings.locator('[data-ui="settings-card"][data-name="text"]');
+    const inkPicker=typography.getByRole('button',{name:'Pick a colour',exact:true});
+    await installedFont.focus();
+    await installedFont.fill('Arial');
+    assert.equal(await installedFont.inputValue(),'Arial');
+    await installedFont.fill('');
+    await textColour.focus();
+    await textColour.fill('#abcdef');
+    assert.equal(await textColour.inputValue(),'#abcdef');
+    assert.equal(await typography.locator('[data-ui="settings-card-body"]').evaluate(el=>getComputedStyle(el).overflow),'visible','field focus and swatch outlines must not be clipped');
+    const [hexRect,pickerRect]=await Promise.all([textColour.boundingBox(),inkPicker.boundingBox()]);
+    assert.ok(pickerRect.x>=hexRect.x+hexRect.width+7,'hex entry and picker must not share painted borders');
+    await inkPicker.click();
+    await typography.locator('[aria-expanded="true"]').waitFor();
+    await firstLaunch.keyboard.press('Escape');
     const settingsPreview=subtitleSettings.locator('[data-ui="subtitle-preview"] .tsugi-subtitle-preview-caption');
     await subtitleSettings.getByRole('button',{name:'High contrast',exact:false}).click();
     await firstLaunch.waitForFunction(el=>getComputedStyle(el).color==='rgb(255, 242, 163)',await settingsPreview.elementHandle());
