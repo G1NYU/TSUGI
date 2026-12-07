@@ -1,7 +1,7 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import type { PlayerPalette } from '@/lib/music/player-theme';
-import type { SeekTheme } from '@/lib/music/player-visuals';
+import { musicTime, type SeekTheme } from '@/lib/music/player-visuals';
 import './seek-themes.css';
 
 type Props = {
@@ -51,6 +51,9 @@ export function DotSeeker({position,duration,paused,palette,onSeek,theme,reactiv
   const max=available?duration:1;
   const value=available&&Number.isFinite(position)?Math.min(max,Math.max(0,position)):0;
   const progress=value/max;
+  const surfaceTheme = theme === 'ferric' || theme === 'glass' || theme === 'splice';
+  const elapsed = musicTime(value);
+  const total = musicTime(duration);
   const id=React.useId(), svg=React.useRef<SVGSVGElement>(null);
   const [width,setWidth]=React.useState(700);
   React.useLayoutEffect(()=>{
@@ -66,20 +69,29 @@ export function DotSeeker({position,duration,paused,palette,onSeek,theme,reactiv
   return <div className="tsugi-theme-seeker" data-seek-motion={reactive?'on':'off'} data-seek-style={theme}
       data-playing={!paused&&available?'true':'false'} style={{'--seek-progress':progress*100+'%','--seek-accent':palette.accent,'--seek-muted':palette.muted,'--seek-ink':palette.foreground,'--seek-base':palette.surface} as React.CSSProperties}>
     <div className="tsugi-theme-seek-ink" aria-hidden="true">
-      <svg ref={svg} viewBox="0 0 1000 46" preserveAspectRatio="none" focusable="false">
-        <defs>
-          <clipPath id={id+'-played'}><rect width={progress*1000} height="46"/></clipPath>
-          {theme==='phantom'&&<linearGradient id={id+'-veil'} x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop stopColor={palette.accent} stopOpacity=".04"/><stop offset=".48" stopColor={palette.accent} stopOpacity=".61"/><stop offset="1" stopColor={palette.accent} stopOpacity=".05"/>
-          </linearGradient>}
-        </defs>
-        <g className="tsugi-theme-seek-base"><MemoShape theme={theme} width={width} active={false} veil={id+'-veil'}/></g>
-        <g clipPath={'url(#'+id+'-played)'}><g className="tsugi-theme-seek-played"><MemoShape theme={theme} width={width} active veil={id+'-veil'}/></g></g>
-      </svg>
-      {available&&<i className="tsugi-theme-seek-thumb"/>}
+      {surfaceTheme ? <>
+        <div className="tsugi-seek-material-rail" />
+        <div className="tsugi-seek-material-fill" />
+        {available && <span className="tsugi-seek-material-head">
+          {theme === 'splice' && elapsed}
+        </span>}
+      </> : <>
+        <svg ref={svg} viewBox="0 0 1000 46" preserveAspectRatio="none" focusable="false">
+          <defs>
+            <clipPath id={id+'-played'}><rect width={progress*1000} height="46"/></clipPath>
+            {theme==='phantom'&&<linearGradient id={id+'-veil'} x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop stopColor={palette.accent} stopOpacity=".04"/><stop offset=".48" stopColor={palette.accent} stopOpacity=".61"/><stop offset="1" stopColor={palette.accent} stopOpacity=".05"/>
+            </linearGradient>}
+          </defs>
+          <g className="tsugi-theme-seek-base"><MemoShape theme={theme} width={width} active={false} veil={id+'-veil'}/></g>
+          <g clipPath={'url(#'+id+'-played)'}><g className="tsugi-theme-seek-played"><MemoShape theme={theme} width={width} active veil={id+'-veil'}/></g></g>
+        </svg>
+        {available&&<i className="tsugi-theme-seek-thumb"/>}
+      </>}
     </div>
     <input type="range" min={0} max={max} step={0.1} value={value}
       disabled={!available} onChange={event=>onSeek(Number(event.target.value))}
-      aria-label={t`Seek position`} />
+      aria-label={t`Seek position`}
+      aria-valuetext={surfaceTheme && available ? t`${elapsed} of ${total}` : undefined} />
   </div>;
 }

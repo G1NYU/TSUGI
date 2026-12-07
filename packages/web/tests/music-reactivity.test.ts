@@ -53,7 +53,7 @@ describe('measured music visuals', () => {
     expect(parsePlayerVisuals({seekMotion:true,mascot:'builtin'})).toEqual({seekMotion:true,seekTheme:'wave',mascot:'builtin'});
     expect(parsePlayerVisuals({seekMotion:false,mascot:'custom'})).toEqual({seekMotion:false,seekTheme:'wave',mascot:'custom'});
     expect(parsePlayerVisuals({seekMotion:'false',mascot:'remote'})).toEqual({seekMotion:false,seekTheme:'wave',mascot:'off'});
-    for(const theme of ['pixel','wave','phantom','regular','dots'])expect(parsePlayerVisuals({seekTheme:theme}).seekTheme).toBe(theme);
+    for(const theme of ['pixel','wave','phantom','regular','dots','ferric','glass','splice'])expect(parsePlayerVisuals({seekTheme:theme}).seekTheme).toBe(theme);
     expect(parsePlayerVisuals({seekTheme:'url(https://example.test/)'}).seekTheme).toBe('wave');
   });
 

@@ -175,6 +175,9 @@ export function PlayerVisualSettings({state}: {state:VisualSettingsState}) {
         <option value="phantom">{t`Ethereal Phantom`}</option>
         <option value="regular">{t`Regular`}</option>
         <option value="dots">{t`Dots`}</option>
+        <option value="ferric">{t`Ferric`}</option>
+        <option value="glass">{t`Glass`}</option>
+        <option value="splice">{t`Splice`}</option>
       </select>
     </label>
     <label className="flex items-center justify-between gap-4 text-sm">

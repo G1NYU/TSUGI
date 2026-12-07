@@ -410,6 +410,29 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
       assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1')).seekTheme),theme);
       assert.equal(await audio.getAttribute('data-audio-request'),seekRequest);
     }
+    for (const theme of ['ferric', 'glass', 'splice']) {
+      await seekThemePicker.selectOption(theme);
+      const themed = expanded.locator(`.tsugi-theme-seeker[data-seek-style="${theme}"]`);
+      const range = themed.getByRole('slider', { name: 'Seek position' });
+      await range.waitFor();
+      assert.equal(await range.count(), 1);
+      const paint = await themed.locator('.tsugi-seek-material-fill').evaluate(node => getComputedStyle(node).backgroundImage);
+      assert.match(paint, /gradient/);
+      const valueText = await range.getAttribute('aria-valuetext');
+      assert.match(valueText ?? '', /^\d+:\d{2} of \d+:\d{2}$/);
+      if (theme === 'splice') {
+        const handle = themed.locator('.tsugi-seek-material-head');
+        const timestamp = await handle.textContent();
+        assert.match(timestamp ?? '', /^\d+:\d{2}$/);
+        assert.equal(await themed.evaluate(node => {
+          const timeline = node.parentElement;
+          return timeline.classList.contains('oto-timeline-ruler') || timeline.firstElementChild.textContent === '0:00';
+        }), true);
+      }
+      if (screenshotDir) await themed.screenshot({path:screenshotDir+'/seek-theme-'+theme+'.png',animations:'disabled'});
+      assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1')).seekTheme),theme);
+      assert.equal(await audio.getAttribute('data-audio-request'),seekRequest);
+    }
     await seekThemePicker.selectOption('pixel');
     await playerSettings.getByRole('checkbox', { name: 'Reactive seek bar', exact: true }).check();
     await playerSettings.getByRole('combobox', { name: 'Listening mascot' }).selectOption('builtin');

@@ -27,6 +27,7 @@ import { PixelMatrix, type MatrixMode } from './pixel-matrix';
 import './offcut-type.css';
 import './offcut.css';
 import './player-title-polish.css';
+import { musicTime } from '@/lib/music/player-visuals';
 import { DotSeeker } from './wave-seeker';
 import { ListeningSpirit, PlayerVisualsProvider, useMotionAllowed, usePlayerMotion, usePlayerVisualSettings, useVisuals } from './player-visuals';
 import { VolumeControl } from './volume-control';
@@ -109,11 +110,7 @@ export type MusicPlayerProps = {
 
 const buttonClass = 'tsugi-control inline-flex size-10 items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2';
 
-export function musicTime(value: number): string {
-  if (!Number.isFinite(value) || value < 0) return '0:00';
-  const n = Math.floor(value);
-  return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
-}
+export { musicTime };
 
 function Artwork({ track, large = false, fade = false }: { track: EclipseTrack; large?: boolean; fade?: boolean }) {
   const Image = fade ? PlayingArtwork : MusicArtwork;
@@ -161,13 +158,14 @@ export function Timeline({ p, palette, showDuration = false, ruler = false }: { 
     {!p.loading && !p.paused && !p.error && <i aria-hidden="true" />}
     {p.error ? <Trans>Broadcast unavailable</Trans> : p.loading ? <Trans>Tuning in…</Trans> : p.paused ? <Trans>Broadcast stopped</Trans> : <Trans>Live broadcast</Trans>}
   </div>;
+  const splice = prefs.seekTheme === 'splice' && Number.isFinite(p.duration) && p.duration > 0;
   return (
     <div className={`oto-timeline flex w-full items-center gap-3 text-xs tabular-nums${ruler ? ' oto-timeline-ruler' : ''}`}
       style={{color:palette.muted}}>
-      {!ruler && <span className="w-10 shrink-0 text-right">{musicTime(p.position)}</span>}
+      {!ruler && <span className="w-10 shrink-0 text-right">{musicTime(splice ? 0 : p.position)}</span>}
       <DotSeeker position={p.position} duration={p.duration} paused={p.paused}
         palette={palette} onSeek={p.onSeek} theme={prefs.seekTheme} reactive={prefs.seekMotion} />
-      {!ruler && <span className="w-10 shrink-0">{showDuration ? musicTime(p.duration) : '-' + musicTime(Math.max(0,p.duration-p.position))}</span>}
+      {!ruler && <span className="w-10 shrink-0">{showDuration || splice ? musicTime(p.duration) : '-' + musicTime(Math.max(0,p.duration-p.position))}</span>}
     </div>
   );
 }

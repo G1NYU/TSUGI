@@ -19,3 +19,81 @@
 .tsugi-theme-seeker input:disabled{cursor:default}
 .tsugi-theme-seeker input::-webkit-slider-thumb{appearance:none;box-sizing:border-box;width:12px;height:18px}
 .tsugi-theme-seeker input::-moz-range-thumb{box-sizing:border-box;width:12px;height:18px;border:0}
+
+/* These three paints share the same range, focus ring, and hit area as Wave. */
+.tsugi-theme-seeker:is([data-seek-style='ferric'],[data-seek-style='glass'],[data-seek-style='splice']){
+  --seek-energy:0;
+}
+.tsugi-seek-material-rail,.tsugi-seek-material-fill,.tsugi-seek-material-head{
+  position:absolute;box-sizing:border-box;
+}
+.tsugi-seek-material-rail,.tsugi-seek-material-fill{top:50%;left:0;transform:translateY(-50%)}
+.tsugi-seek-material-rail{right:0}
+.tsugi-seek-material-fill{width:var(--seek-progress)}
+.tsugi-seek-material-head{left:var(--seek-progress);top:50%;transform:translate(-50%,-50%)}
+.tsugi-theme-seeker[data-seek-style='ferric']{
+  --ferric-light:color-mix(in srgb,#ffe1a7 85%,var(--seek-accent));
+  --ferric-metal:color-mix(in srgb,#e89857 85%,var(--seek-accent));
+}
+[data-seek-style='ferric'] .tsugi-seek-material-rail{
+  height:14px;border-radius:4px;
+  background:repeating-linear-gradient(90deg,transparent 0 3px,#140e0ab0 3px 4px),linear-gradient(#725744,#422e24 40%,#4e3728);
+  box-shadow:inset 0 0 0 1px #0009,0 1px #fff1;
+}
+[data-seek-style='ferric'] .tsugi-seek-material-fill{
+  height:14px;border-radius:4px 0 0 4px;
+  background:repeating-linear-gradient(90deg,transparent 0 3px,#572d23b3 3px 4px),linear-gradient(var(--ferric-light),var(--ferric-metal) 50%,#a95035);
+  box-shadow:0 0 calc(6px + 6px * var(--seek-energy)) #f6a26356;
+}
+[data-seek-style='ferric'] .tsugi-seek-material-head{
+  width:6px;height:21px;border-radius:2px;
+  background:linear-gradient(90deg,#6a3d27,var(--ferric-light) 25%,#fff5cf 48%,#dd9664 64%,#583024);
+  box-shadow:0 2px 6px #0008;
+}
+.tsugi-theme-seeker[data-seek-style='glass']{
+  --glass-light:color-mix(in srgb,#d5ffea 85%,var(--seek-accent));
+  --glass-mint:color-mix(in srgb,#74cdb6 85%,var(--seek-accent));
+}
+[data-seek-style='glass'] .tsugi-seek-material-rail{
+  height:9px;border-radius:99px;background:linear-gradient(#456d6470,#122829 52%,#355854);
+  box-shadow:inset 0 1px #c2fbdf60,inset 0 -1px #030e10,0 3px 8px #0004;
+}
+[data-seek-style='glass'] .tsugi-seek-material-fill{
+  height:9px;border-radius:99px 0 0 99px;background:linear-gradient(var(--glass-light),var(--glass-mint) 38%,#246c67 60%,#69cebb);
+  box-shadow:0 0 calc(4px + 6px * var(--seek-energy)) #70eacf5b;
+}
+[data-seek-style='glass'] .tsugi-seek-material-head{
+  width:20px;height:22px;border-radius:8px;
+  background:linear-gradient(140deg,#d9fff3b7,#93ead740 55%,#7cf6d596);border:1px solid #e0fff3b5;
+  box-shadow:0 3px 9px #0013128a,inset 0 0 6px #f1fff0ad;backdrop-filter:blur(2px);
+}
+[data-seek-style='glass'] .tsugi-seek-material-head::after{
+  content:'';position:absolute;inset:5px auto 5px 50%;width:1px;background:#d9fff2;box-shadow:0 0 4px #fff;
+}
+.tsugi-theme-seeker[data-seek-style='splice']{
+  --splice-pink:color-mix(in srgb,#ffabae 85%,var(--seek-accent));
+}
+[data-seek-style='splice'] .tsugi-seek-material-rail{
+  top:calc(50% + 3px);height:2px;border-radius:2px;background:color-mix(in srgb,var(--seek-muted) 50%,var(--seek-base));
+}
+[data-seek-style='splice'] .tsugi-seek-material-fill{
+  top:calc(50% - 1px);height:4px;border-radius:6px 6px 0 6px;background:linear-gradient(90deg,#bd6781,var(--splice-pink));
+  box-shadow:0 0 calc(6px * var(--seek-energy)) var(--splice-pink);
+}
+[data-seek-style='splice'] .tsugi-seek-material-head{
+  display:grid;place-items:center;min-width:39px;height:20px;padding:0 4px;
+  left:clamp(0px,calc(var(--seek-progress) - 20px),max(0px,100% - 40px));transform:translateY(-50%);
+  border-radius:6px 6px 6px 2px;background:var(--splice-pink);color:#331824;box-shadow:0 3px 9px #15091182;
+  font:750 10px/1 ui-monospace,monospace;font-variant-numeric:tabular-nums;white-space:nowrap;
+}
+@media (prefers-reduced-motion:no-preference){
+  .tsugi-theme-seeker[data-seek-motion='on'][data-playing='true']{
+    --seek-energy:clamp(0,var(--tsugi-audio-energy,0),1);
+  }
+}
+@media (forced-colors:active){
+  .tsugi-theme-seeker[data-seek-style] .tsugi-seek-material-rail{background:GrayText}
+  .tsugi-theme-seeker[data-seek-style] .tsugi-seek-material-fill{background:Highlight}
+  .tsugi-theme-seeker[data-seek-style] .tsugi-seek-material-head{background:Highlight;color:HighlightText;border:1px solid HighlightText}
+  .tsugi-seek-material-rail,.tsugi-seek-material-fill,.tsugi-seek-material-head{forced-color-adjust:none}
+}

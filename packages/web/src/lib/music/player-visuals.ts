@@ -6,9 +6,14 @@ export type MascotMode = 'off' | 'builtin' | CustomMascotSlot;
 export function isCustomMascot(value: unknown): value is CustomMascotSlot {
   return typeof value === 'string' && (CUSTOM_MASCOT_SLOTS as readonly string[]).includes(value);
 }
-export const SEEK_THEMES = ['pixel','wave','phantom','regular','dots'] as const;
+export const SEEK_THEMES = ['pixel','wave','phantom','regular','dots','ferric','glass','splice'] as const;
 export type SeekTheme = typeof SEEK_THEMES[number];
 export const DEFAULT_SEEK_THEME: SeekTheme = 'wave';
+export function musicTime(value: number): string {
+  if (!Number.isFinite(value) || value < 0) return '0:00';
+  const n = Math.floor(value);
+  return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
+}
 export function parseSeekTheme(value: unknown): SeekTheme {
   return typeof value === 'string' && (SEEK_THEMES as readonly string[]).includes(value) ? value as SeekTheme : DEFAULT_SEEK_THEME;
 }
