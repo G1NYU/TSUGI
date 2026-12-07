@@ -9,6 +9,7 @@ export type MusicRoute = {
   metadata: boolean;
   /** Explicit owner for links opened from a different playing/queued source. */
   collectionSourceId?: string;
+  collectionFocus?: 'discography';
   /** Identity of the submitted search, not its editable draft. */
   searchKey?: string;
 };
@@ -68,7 +69,7 @@ export function initialMusicNavigation(route: MusicRoute = {tab:'discover',libra
 }
 
 function sameRoute(a: MusicRoute, b: MusicRoute): boolean {
-  return a.tab === b.tab && a.libraryView === b.libraryView && a.metadata === b.metadata && a.collectionSourceId === b.collectionSourceId && a.searchKey === b.searchKey &&
+  return a.tab === b.tab && a.libraryView === b.libraryView && a.metadata === b.metadata && a.collectionSourceId === b.collectionSourceId && a.collectionFocus === b.collectionFocus && a.searchKey === b.searchKey &&
     a.collection?.id === b.collection?.id && a.collection?.type === b.collection?.type;
 }
 

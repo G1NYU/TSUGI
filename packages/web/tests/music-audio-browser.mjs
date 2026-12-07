@@ -96,7 +96,8 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     { id: 'cors', title: 'CORS audio fixture', artist: 'Tsugi', duration: 120 },
     { id: 'opaque', title: 'Direct audio fixture', artist: 'Tsugi', duration: 120 },
   ];
-  const relatedTrack = { id: 'related', title: 'New radio fixture', artist: 'Another artist', duration: 120 };
+  const relatedCover = addonOrigin + '/related-cover.png';
+  const relatedTrack = { id: 'related', title: 'New radio fixture', artist: 'Another artist', duration: 120, artworkURL: relatedCover };
   try {
     await new Promise((resolve, reject) => { mediaServer.once('error', reject); mediaServer.listen(0, '127.0.0.1', resolve); });
     const mediaLoopback = 'http://127.0.0.1:' + mediaServer.address().port;
@@ -107,6 +108,8 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
       if (url.origin === origin || url.origin === mediaLoopback) return route.continue();
       if (url.origin === addonOrigin) {
         const headers = { 'access-control-allow-origin': '*', 'cache-control': 'no-store' };
+        if (url.href === relatedCover) return route.fulfill({ headers, contentType: 'image/png',
+          body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=', 'base64') });
         if (url.pathname === '/manifest.json') return route.fulfill({ headers, json: { id: 'tsugi.audio-fixture', name: 'Tsugi audio fixture', version: '1', resources: ['search', 'stream'] } });
         if (url.pathname === '/search') {
           const query = url.searchParams.get('q');
@@ -204,6 +207,12 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     await music.locator('[data-ui="music-suggestions"]').getByRole('heading',{name:'More from this artist',exact:true}).waitFor();
     await music.getByRole('button',{name:'Discover',exact:true}).click();
     const suggestions=music.locator('[data-ui="music-suggestions"]');
+    const activeFeature=music.getByRole('region',{name:'Featured music',exact:true});
+    await activeFeature.getByRole('heading',{name:'CORS audio fixture',exact:true}).waitFor();
+    assert.equal(await activeFeature.getAttribute('data-spotlight'),'playing');
+    assert.equal(await activeFeature.getAttribute('data-artwork'),'false','never borrow unrelated editorial artwork');
+    await activeFeature.getByText('Tsugi audio fixture',{exact:true}).waitFor();
+    await activeFeature.getByRole('button',{name:'Open player',exact:true}).waitFor();
     await suggestions.getByRole('heading',{name:'More from this artist',exact:true}).waitFor();
     await suggestions.getByText('Direct audio fixture',{exact:true}).waitFor();
     assert.equal(await suggestions.getByText('CORS audio fixture',{exact:true}).count(),0,'artist suggestions exclude the current track');
@@ -692,10 +701,22 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     assert.ok(await metadataShelves.getByRole('button', { name: /CORS audio fixture/ }).count());
     assert.equal(await metadataShelves.getByRole('button', { name: 'Queue actions', exact: true }).count(), 0);
     const metadataFeature=music.getByRole('region',{name:'Featured music',exact:true});
+    await metadataFeature.getByRole('heading',{name:'New radio fixture',exact:true}).waitFor();
+    const activeCover=metadataFeature.locator('.oto-feature-cover img');
+    await activeCover.waitFor();
+    await activeCover.evaluate(image=>image.decode());
+    assert.equal(await activeCover.getAttribute('src'),relatedCover,'the hero uses the actual song artwork');
+    const playbackBeforeCarousel=await audio.getAttribute('data-audio-request');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'09-music-discover-now-playing.png'),animations:'disabled'});
+    await metadataFeature.getByRole('button',{name:'Next featured music',exact:true}).click();
+    assert.equal(await metadataFeature.getAttribute('data-spotlight'),'editorial','editorial discovery remains available during playback');
     assert.equal(await metadataFeature.getAttribute('data-artwork'),'false','no invented artwork for metadata-only items');
-    assert.equal(await metadataFeature.locator('.oto-feature-cover,.oto-feature-backdrop,.oto-feature-controls').count(),0);
+    assert.equal(await metadataFeature.locator('.oto-feature-cover,.oto-feature-backdrop').count(),0);
     assert.equal(await metadataFeature.evaluate(node=>getComputedStyle(node).gridTemplateColumns.split(' ').length),1,'metadata-only feature has no empty artwork column');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'09-music-discover-metadata-no-art.png'),animations:'disabled'});
+    await metadataFeature.getByRole('button',{name:'Previous featured music',exact:true}).click();
+    await metadataFeature.getByRole('heading',{name:'New radio fixture',exact:true}).waitFor();
+    assert.equal(await audio.getAttribute('data-audio-request'),playbackBeforeCarousel,'browsing hero slides preserves the audio session');
     await metadataShelves.getByRole('button', { name: /Metadata fixture album/ }).click();
     const metadataDetail = music.locator('[data-ui="music-collection-workspace"]');
     await metadataDetail.getByText('Tracks are matched against your selected music source before playback or saving.', { exact: true }).waitFor();

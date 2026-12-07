@@ -49,6 +49,12 @@ export async function verifyEclipseCatalogueBrowser({ browser, origin, installDe
           id: artistId, title: artist, albums: [{ id: albumId, type: 'album', title: album, year: 2024 }], topTracks: [row],
         } });
       }
+      if (url.hostname === 'owner-a.test' && url.pathname === '/search') {
+        return route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: {
+          tracks: [row, {...row,id:'recommended-recording',title:'Suggested recording'}],
+          artists: [{id:artistId,title:artist,type:'artist'}],
+        } });
+      }
       if (url.hostname === 'owner-a.test' && url.pathname.startsWith('/stream/')) {
         return route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { url: 'https://owner-a.test/fixture.wav', format: 'wav' } });
       }
@@ -113,6 +119,21 @@ export async function verifyEclipseCatalogueBrowser({ browser, origin, installDe
     await page.waitForFunction(() => window.__readerFixture.detachedOpen === false);
     assert.equal(await audio.getAttribute('data-audio-request'), request);
     assert.deepEqual([...new Set(visited)], ['owner-a.test']);
-    console.log('PASS: Eclipse links, follows, dated releases and floating artist/album actions use only the owning addon without restarting audio.');
+    await collection.getByRole('button', {name:'Back to music',exact:true}).click();
+    await music.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Discover',exact:true}).click();
+    const suggested=music.locator('[data-ui="music-suggestions"]').getByText('Suggested recording',{exact:true});
+    await suggested.click({button:'right'});
+    await page.getByRole('menuitem',{name:'Open artist',exact:true}).click();
+    await collection.getByRole('heading',{name:artist,exact:true}).waitFor();
+    assert.equal(await audio.getAttribute('data-audio-request'),request);
+    await collection.getByRole('button',{name:'Back to music',exact:true}).click();
+    await suggested.click({button:'right'});
+    await page.getByRole('menuitem',{name:'Open discography',exact:true}).click();
+    const discography=collection.getByRole('heading',{name:'Discography',exact:true});
+    await discography.waitFor();
+    assert.ok(await discography.evaluate(heading=>document.activeElement===heading),'the discography action focuses the release section');
+    assert.equal(await audio.getAttribute('data-audio-request'),request,'artist and discography navigation do not restart audio');
+    assert.deepEqual([...new Set(visited)],['owner-a.test']);
+    console.log('PASS: Eclipse links, follows, dated releases, floating navigation, and recommendation artist/discography actions preserve the owning addon and audio session.');
   } finally { await page.close(); }
 }

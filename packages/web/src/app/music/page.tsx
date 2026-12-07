@@ -16,7 +16,7 @@ import { Trans } from '@lingui/react/macro';
 
 
 import {
-  loadAddon, loadStore, desktopStoreSuggestions, manifestUrlFor,
+  loadAddon, loadStore, desktopStoreSuggestions, manifestUrlFor, safeCatalogueLinks,
   type EclipseCatalogItem, type EclipseStoreEntry, type EclipseTrack, type EclipseSearchResults,
 } from '@/lib/music/eclipse';
 import {
@@ -72,6 +72,7 @@ import { useDesktopArea } from '@/lib/desktop-area';
 import { MusicCollection, MusicDiscover, MusicRecommendations, type PlayCollection } from './browse';
 import { useMusicSuggestions } from './use-music-suggestions';
 import { radioContinuation } from '@/lib/music/suggestions';
+import { recommendationArtistName, resolveRecommendationArtist } from '@/lib/music/recommendation-artist';
 import { rememberMusicSearch, suggestMusicSearches, type RecentMusicSearches } from '@/lib/music/search-recent';
 import { exactDiscoveryTrack } from '@/lib/music/metadata-discovery';
 import { musicResumeRows, type ResumeRow } from '@/lib/up-next';
@@ -151,7 +152,7 @@ export function MusicPage({
   const collectionHistoryCapture = React.useRef<(() => MusicCollectionSnapshot) | null>(null);
   const collectionHistoryState = navigation.visits[navigation.cursor].collection;
   const libraryHistoryState = navigation.visits[navigation.cursor].library;
-  const {tab,libraryView,collection:selectedCollection,metadata:collectionMetadata,collectionSourceId} = navigation.visits[navigation.cursor].route;
+  const {tab,libraryView,collection:selectedCollection,metadata:collectionMetadata,collectionSourceId,collectionFocus} = navigation.visits[navigation.cursor].route;
   const collectionSource=collectionSourceId?connections.find(source=>source.id===collectionSourceId):activeSource;
   const discoveryPlaybackIntent = React.useRef<number | null>(null);
 
@@ -196,9 +197,9 @@ export function MusicPage({
       collection: null, metadata: false, searchKey }));
   }, [captureVisit, commitNavigation]);
   const setLibraryView = React.useCallback((view:string) => setTab('library',view),[setTab]);
-  const openCollection = React.useCallback((item:EclipseCatalogItem, metadata = false, collectionSourceId?:string) => {
+  const openCollection = React.useCallback((item:EclipseCatalogItem, metadata = false, collectionSourceId?:string, collectionFocus?:'discography') => {
     const state = navigationRef.current, current = state.visits[state.cursor].route;
-    commitNavigation(pushMusicRoute(state,captureVisit(),{...current,collection:item,metadata,collectionSourceId}));
+    commitNavigation(pushMusicRoute(state,captureVisit(),{...current,collection:item,metadata,collectionSourceId,collectionFocus}));
   }, [captureVisit,commitNavigation]);
   const navigateHistory = React.useCallback((delta:-1|1) => {
     const state = navigationRef.current;
@@ -207,7 +208,7 @@ export function MusicPage({
   const resetMusicNavigation = React.useCallback(() => {
     const state = navigationRef.current, current = state.visits[state.cursor].route;
     lastSearchKey.current = undefined;
-    commitNavigation(initialMusicNavigation({ ...current, collection: null, metadata: false, collectionSourceId: undefined, searchKey: undefined }));
+    commitNavigation(initialMusicNavigation({ ...current, collection: null, metadata: false, collectionSourceId: undefined, collectionFocus: undefined, searchKey: undefined }));
   }, [commitNavigation]);
   const closeCollection = React.useCallback(() => {
     const state = navigationRef.current;
@@ -1885,6 +1886,38 @@ export function MusicPage({
     const open=catalogueOpener(sourceId);
     return [...(open ? catalogueNavigationActions(track,open) : []), trackInformationAction(track, sourceId)];
   };
+  const artistLookup = React.useRef<AbortController | null>(null);
+  React.useEffect(() => () => artistLookup.current?.abort(), []);
+  const recommendationCatalogueActionsFor = (track:EclipseTrack, sourceId?:string):CardContextAction[] => {
+    const connected=connections.find(source=>source.id===sourceId);
+    if(!connected || !recommendationArtistName(track))return catalogueActionsFor(track,sourceId);
+    const opener=catalogueOpener(sourceId);
+    const known=opener?safeCatalogueLinks(track,opener.catalogueScope).artistLinks:undefined;
+    const openArtist=async(focus?:'discography')=>{
+      artistLookup.current?.abort();
+      const controller=new AbortController();
+      artistLookup.current=controller;
+      const visit=navigationRef.current;
+      const commit=(item:EclipseCatalogItem,metadata:boolean)=>{
+        if(controller.signal.aborted || visit!==navigationRef.current)return;
+        setExpanded(false);
+        openCollection(item,metadata,connected.id,focus);
+      };
+      if(known?.length===1){const {id,title}=known[0];commit({id,title,type:'artist'},false);return;}
+      const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(10_000)]);
+      const match=await resolveRecommendationArtist(track,providerFor(connected),
+        connected.kind!=='youtube-music'&&supportsYouTubeMusic()?providerFor(youtubeMusicConnection()):undefined,signal);
+      if(controller.signal.aborted || visit!==navigationRef.current)return;
+      if(match)commit(match.item,match.metadata);
+      else toast.info(t`No exact artist page was found for this track.`);
+    };
+    return [
+      ...(known && known.length>1 ? catalogueNavigationActions(track,opener!).filter(action=>action.id.startsWith('open-artist:')) : []),
+      {id:'open-recommendation-artist',label:t`Open artist`,run:()=>void openArtist()},
+      {id:'open-recommendation-discography',label:t`Open discography`,run:()=>void openArtist('discography')},
+      ...catalogueActionsFor(track,sourceId).filter(action=>!action.id.startsWith('open-artist:')),
+    ];
+  };
   const savedCatalogueActions = (track: SavedMusicTrack) => catalogueActionsFor(track,
     track.sourceId ?? (localTracks.some(local => local.id === track.id) ? LOCAL_SOURCE : undefined));
   React.useEffect(()=>{
@@ -1972,6 +2005,10 @@ export function MusicPage({
         </div>}
 
         {tab === 'discover' && <MusicDiscover source={activeSource} onPlay={playCollection} saving={collectionSaving} onOpenCollection={openCollection} catalogueActionsFor={catalogueActionsFor}
+          nowPlaying={playing && playbackAllowed && !paused && !resolving && !playError && !broadcast && confirmedPlayback === playbackRequest.current
+            ? { track: playing, sourceId: playingSourceId, sourceName: playingSourceId === LOCAL_SOURCE ? t`Local audio` : playingSource?.manifest.name }
+            : undefined}
+          onOpenPlayer={() => setExpanded(true)}
           onFind={(song) => { void findChartTrack(song); }} metadataAvailable={supportsYouTubeMusic()}
           onFindMetadataTrack={track => { void findChartTrack(track, track); }}
           recent={recent}
@@ -1982,7 +2019,7 @@ export function MusicPage({
             void play(entry.track, 0, source, true);
           }}
           onConfigure={() => setSettingsOpen(true)} onLibrary={() => setTab('library')} onSearch={() => setTab('search')}
-          recommendations={suggestionSource&&suggestionSeed&&suggestions&&<MusicRecommendations source={suggestionSource} seed={suggestionSeed} state={suggestions} automix={automixControl} onPlay={playCollection} onQueue={queueMusic} catalogueActionsFor={catalogueActionsFor}/>}/>}
+          recommendations={suggestionSource&&suggestionSeed&&suggestions&&<MusicRecommendations source={suggestionSource} seed={suggestionSeed} state={suggestions} automix={automixControl} onPlay={playCollection} onQueue={queueMusic} catalogueActionsFor={recommendationCatalogueActionsFor}/>}/>}
 
         {tab === 'ink' && <InkWorkspace source={activeSource} active={visible && playbackAllowed && !expanded && !settingsOpen}
           stationId={broadcast?.id} paused={paused} loading={resolving} error={broadcast ? playError : ''}
@@ -1997,7 +2034,7 @@ export function MusicPage({
           unavailable={browserFallback&&(!browserMeterSupported||browserMeter.unavailable)}
           queue={queue} index={queueIndex} automix={automixControl}
           onToggle={toggle} onExpand={()=>setExpanded(true)} onBrowse={()=>setTab('discover')} onLibrary={()=>setTab('library')} onQueue={playQueueAt}
-          recommendations={suggestionSource&&suggestionSeed&&suggestions&&<MusicRecommendations source={suggestionSource} seed={suggestionSeed} state={suggestions} onPlay={playCollection} onQueue={queueMusic} catalogueActionsFor={catalogueActionsFor}/>}/>}
+          recommendations={suggestionSource&&suggestionSeed&&suggestions&&<MusicRecommendations source={suggestionSource} seed={suggestionSeed} state={suggestions} onPlay={playCollection} onQueue={queueMusic} catalogueActionsFor={recommendationCatalogueActionsFor}/>}/>}
 
         {tab === 'library' && (
           <>
@@ -2135,7 +2172,7 @@ export function MusicPage({
                 {tracks.map((track, at) => at === topTrackIndex ? null : renderSearchTrack(track, at))}
               </ul>
             </>}
-            {eclipsePlaying&&suggestionSource?.id===activeSource?.id&&suggestionSource&&suggestionSeed&&suggestions&&<div className="pt-6"><MusicRecommendations source={suggestionSource} seed={suggestionSeed} state={suggestions} automix={automixControl} onPlay={playCollection} onQueue={queueMusic} catalogueActionsFor={catalogueActionsFor}/></div>}
+            {eclipsePlaying&&suggestionSource?.id===activeSource?.id&&suggestionSource&&suggestionSeed&&suggestions&&<div className="pt-6"><MusicRecommendations source={suggestionSource} seed={suggestionSeed} state={suggestions} automix={automixControl} onPlay={playCollection} onQueue={queueMusic} catalogueActionsFor={recommendationCatalogueActionsFor}/></div>}
             {!searching && tracks.length === 0 && collections.length === 0 && !searchError &&
               <div className="tsugi-music-search-help">
                 <h2>{searchedQuery ? <Trans>No matching results</Trans> : <Trans>Find your next listen</Trans>}</h2>
@@ -2245,10 +2282,10 @@ export function MusicPage({
       )}
 
       {collectionSource && selectedCollection && (
-        <MusicCollection key={JSON.stringify([collectionSource.id, selectedCollection.type, selectedCollection.id, collectionMetadata])}
+        <MusicCollection key={JSON.stringify([collectionSource.id, selectedCollection.type, selectedCollection.id, collectionMetadata, collectionFocus])}
           source={collectionSource} selected={selectedCollection} playing={playing} playingSourceId={playingSourceId} playbackQueue={queue} playbackIndex={queueIndex}
           historyCapture={collectionHistoryCapture} historyState={collectionHistoryState}
-          metadata={collectionMetadata} onFindMetadataTrack={track => { void findChartTrack(track); }}
+          metadata={collectionMetadata} focusDiscography={collectionFocus==='discography'} onFindMetadataTrack={track => { void findChartTrack(track); }}
           captureMetadataAction={() => {
             const playback = playbackRequest.current, request = generation.current;
             return () => playbackAllowedRef.current && playback === playbackRequest.current && request === generation.current;
@@ -2295,7 +2332,7 @@ export function MusicPage({
         onPrevious: previous, onSeek: seek, onVolume: changeVolume,
         crossfadeSeconds, crossfadeAvailable: !broadcast && crossfadeAvailable, onCrossfadeSeconds: changeCrossfade,
         onShuffle: value => { if (!broadcast) { revokeCrossfade(); setShuffle(value); } }, onRepeat: value => { if (!broadcast) { revokeCrossfade(); setRepeat(value); } }, automix:automixControl,
-        recommendations: eclipsePlaying&&suggestionSource&&suggestionSeed&&suggestions ? <MusicRecommendations compact source={suggestionSource} seed={suggestionSeed} state={suggestions} onPlay={playCollection} onQueue={queueMusic} catalogueActionsFor={catalogueActionsFor}/> : undefined,
+        recommendations: eclipsePlaying&&suggestionSource&&suggestionSeed&&suggestions ? <MusicRecommendations compact source={suggestionSource} seed={suggestionSeed} state={suggestions} onPlay={playCollection} onQueue={queueMusic} catalogueActionsFor={recommendationCatalogueActionsFor}/> : undefined,
         onMoveQueue: (at,direction) => { if (!resolving) { revokeCrossfade(); setQueue(items => moveUpcoming(items,queueIndex,at,direction)); } },
         onRemoveQueue: at => { if (!resolving) { revokeCrossfade(); setQueue(items => removeUpcoming(items,queueIndex,at)); } },
         onClearUpcoming: () => { if (!resolving) { revokeCrossfade(); setQueue(items => clearUpcoming(items,queueIndex)); setAutoMixSource(null); } },

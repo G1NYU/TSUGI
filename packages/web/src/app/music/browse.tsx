@@ -94,11 +94,12 @@ function CatalogueGrid({heading,items,preview=false,onOpen,navPrefix,footer}:{
 
 /** Each collection is loaded through the addon that supplied its item id. */
 export function MusicCollection({
-  source, selected, onClose, onPlay, saving, playing, playingSourceId, playbackQueue, playbackIndex, visible, backRef, forwardRef, historyCapture, historyState, rootCanForward = false, onRootForward, metadata = false, onFindMetadataTrack, captureMetadataAction,
+  source, selected, onClose, onPlay, saving, playing, playingSourceId, playbackQueue, playbackIndex, visible, backRef, forwardRef, historyCapture, historyState, rootCanForward = false, onRootForward, metadata = false, focusDiscography = false, onFindMetadataTrack, captureMetadataAction,
 }: {
   source: MusicConnection;
   selected: EclipseCatalogItem;
   metadata?: boolean;
+  focusDiscography?: boolean;
   onFindMetadataTrack(track: EclipseTrack): void;
   captureMetadataAction(): () => boolean;
   playing: EclipseTrack | null;
@@ -149,6 +150,14 @@ export function MusicCollection({
   const [pageError, setPageError] = React.useState(false);
   const refreshDetail = React.useRef<{source: MusicConnection; item: EclipseCatalogItem} | null>(null);
   const detail = loaded?.source === source && loaded.item === current ? loaded.detail : null;
+  const discographyHeading=React.useRef<HTMLHeadingElement>(null);
+  const initialDiscography=React.useRef(focusDiscography && !initialHistory);
+  React.useLayoutEffect(()=>{
+    if(!detail || !visible || current.type!=='artist' || !initialDiscography.current || !discographyHeading.current)return;
+    initialDiscography.current=false;
+    discographyHeading.current.focus({preventScroll:true});
+    discographyHeading.current.scrollIntoView({block:'start'});
+  },[detail,visible,current]);
   const artistReleases = React.useRef<{source: MusicConnection; item: EclipseCatalogItem; albums: EclipseCatalogItem[]} | null>(null);
   const sourceName = source.manifest.name;
   const matchAction = React.useRef<AbortController | null>(null);
@@ -688,14 +697,14 @@ export function MusicCollection({
             </button>}
           </section>
         )}
-        {detail && releases.length>0&&<>
-          {current.type==='artist'&&releaseKinds.length>0&&<div className="mt-6 flex items-center justify-between gap-3">
-            <h2 className="text-xl font-semibold"><Trans>Discography</Trans></h2>
-            <select className="tsugi-read-input tsugi-detail-search" aria-label={t`Filter releases`} data-music-nav-key="release-filter" value={releaseFilter}
+        {detail && (releases.length>0 || (focusDiscography && current.type==='artist'))&&<>
+          {current.type==='artist'&&(releaseKinds.length>0 || focusDiscography)&&<div className="mt-6 flex items-center justify-between gap-3">
+            <h2 ref={discographyHeading} tabIndex={focusDiscography?-1:undefined} className="text-xl font-semibold"><Trans>Discography</Trans></h2>
+            {releaseKinds.length>0&&<select className="tsugi-read-input tsugi-detail-search" aria-label={t`Filter releases`} data-music-nav-key="release-filter" value={releaseFilter}
               onChange={event=>setReleaseFilter(event.target.value as ReleaseFilter)}>
               <option value="all"><Trans>All releases</Trans></option>
               {releaseKinds.map(kind=><option key={kind} value={kind}>{releaseKindLabel(kind)}</option>)}
-            </select>
+            </select>}
           </div>}
           {groups.map((group,index)=>{
             const section=group.section;
@@ -716,7 +725,8 @@ export function MusicCollection({
             </div>:loaded?.limited&&matchingSection?<p className="mt-3 oto-reference-collection-meta"><Trans>Release loading limit reached.</Trans></p>:undefined;
             return <CatalogueGrid key={group.title+':'+index} heading={group.title} items={items} preview={group.moreAvailable&&!loaded?.limited} navPrefix={'release:'+index} onOpen={openNested} footer={footer}/>;
           })}
-          {!filterReleases(allReleases).length&&<p className="mt-4 tsugi-library-muted"><Trans>No loaded releases match this filter.</Trans></p>}
+          {focusDiscography && !releases.length && <p className="mt-4 tsugi-library-muted"><Trans>This source does not list releases for this artist.</Trans></p>}
+          {releases.length>0&&!filterReleases(allReleases).length&&<p className="mt-4 tsugi-library-muted"><Trans>No loaded releases match this filter.</Trans></p>}
         </>}
         {detail?.otherVersions?.length? <CatalogueGrid heading={t`Other editions`} items={detail.otherVersions} navPrefix="edition" onOpen={openNested}/>:null}
         {detail?.relatedReleases?.length? <CatalogueGrid heading={t`Related releases`} items={detail.relatedReleases} navPrefix="related-release" onOpen={openNested}/>:null}
@@ -792,9 +802,11 @@ export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue,c
 
 export function MusicDiscover({
   source, onPlay, onFind, recent, onPlayRecent, onConfigure, onLibrary, onSearch, saving, recommendations, onOpenCollection, catalogueActionsFor,
-  metadataAvailable, onFindMetadataTrack,
+  metadataAvailable, onFindMetadataTrack, nowPlaying, onOpenPlayer,
 }: {
   source: MusicConnection | undefined;
+  nowPlaying?: { track: EclipseTrack; sourceId: string; sourceName?: string };
+  onOpenPlayer(): void;
   onOpenCollection(item: EclipseCatalogItem, metadata?: boolean): void;
   catalogueActionsFor?:(track:EclipseTrack,sourceId?:string)=>CardContextAction[];
   metadataAvailable: boolean;
@@ -813,7 +825,7 @@ export function MusicDiscover({
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState('');
   const [hasCatalog, setHasCatalog] = React.useState(false);
-  const [spotlight, setSpotlight] = React.useState(0);
+  const [spotlight, setSpotlight] = React.useState<number | null>(null);
   const [homeRevision, setHomeRevision] = React.useState(0);
   const refreshHome = React.useRef<MusicConnection | null>(null);
   const canUseMetadata = metadataAvailable && !!source && (source.kind === undefined || source.kind === 'eclipse');
@@ -827,7 +839,7 @@ export function MusicDiscover({
     }
     const controller = new AbortController();
     setShelves([]);
-    setSpotlight(0);
+    setSpotlight(null);
     setError('');
     setLoading(true);
     const fresh = refreshHome.current === source;
@@ -872,36 +884,56 @@ export function MusicDiscover({
   const filled = shelves.filter((row) => row.items.length > 0);
   const heroItems = filled.flatMap(row => row.items.filter(item => !!item.artworkURL).map(item => ({ row, item })))
     .filter((entry, index, all) => all.findIndex(other => other.item.id === entry.item.id) === index).slice(0, 6);
-  const hero = heroItems[spotlight % Math.max(heroItems.length, 1)];
+  // Playback contributes one contextual slide, not a new source or queue.
+  // Explicit editorial browsing stays put as songs change or playback pauses.
+  const editorialCount = heroItems.length || (filled.length ? 1 : 0);
+  const playingOffset = nowPlaying ? 1 : 0;
+  const showPlaying = !!nowPlaying && (spotlight === null || spotlight < 0);
+  const editorialIndex = Math.max(0, spotlight ?? 0) % Math.max(editorialCount, 1);
+  const hero = heroItems[editorialIndex];
   const featuredRow = hero?.row ?? filled[0];
   const featured = hero?.item ?? featuredRow?.items[0];
   const recentFromSource = recent.filter((item) => item.sourceId === source?.id);
-  const featureDescription = featured ? featured.artist || featured.album : source ? t`Search your music source or open your library.` : t`Connect a source or play music from your own library.`;
-  const featuredItemNumber = spotlight + 1;
-  const featuredItemCount = heroItems.length;
+  const contextualTrack = showPlaying ? nowPlaying?.track : undefined;
+  const playingNavigation = contextualTrack && nowPlaying ? catalogueActionsFor?.(contextualTrack, nowPlaying.sourceId) : undefined;
+  const playingAction = playingNavigation?.find(action => action.id.startsWith('open-album:')) ??
+    playingNavigation?.find(action => action.id.startsWith('open-artist:'));
+  const featureDescription = contextualTrack ? [contextualTrack.artist, contextualTrack.album].filter(Boolean).join(' · ')
+    : featured ? featured.artist || featured.album : source ? t`Search your music source or open your library.` : t`Connect a source or play music from your own library.`;
+  const featureArtwork = contextualTrack ? contextualTrack.artworkURL : featured?.artworkURL;
+  const featuredItemNumber = showPlaying ? 1 : editorialIndex + 1 + playingOffset;
+  const featuredItemCount = editorialCount + playingOffset;
+  const moveSpotlight = (step: number) => setSpotlight(
+    (featuredItemNumber - 1 + step + featuredItemCount) % featuredItemCount - playingOffset,
+  );
 
-  const featureHero = <section className="oto-feature" aria-label={t`Featured music`} data-featured={!!featured} data-artwork={!!featured?.artworkURL}>
-    {featured?.artworkURL && <MusicArtwork source={featured.artworkURL} target={1024} responsive className="oto-feature-backdrop [&>svg]:hidden" />}
+  const featureHero = <section className="oto-feature" aria-label={t`Featured music`} data-featured={!!(contextualTrack || featured)} data-artwork={!!featureArtwork} data-spotlight={showPlaying ? 'playing' : 'editorial'}>
+    {featureArtwork && <MusicArtwork source={featureArtwork} target={1024} responsive className="oto-feature-backdrop [&>svg]:hidden" />}
     <div className="oto-feature-copy">
-      <p className="oto-overline">{featuredRow?.catalog.name || t`Music discovery`}</p>
-      <h2>{featured?.title || (source ? <Trans>Search your music source</Trans> : <Trans>Start listening</Trans>)}</h2>
+      <p className="oto-overline">{contextualTrack ? <Trans>Now playing</Trans> : featuredRow?.catalog.name || t`Music discovery`}</p>
+      <h2>{contextualTrack?.title || featured?.title || (source ? <Trans>Search your music source</Trans> : <Trans>Start listening</Trans>)}</h2>
       {featureDescription && <p className="oto-feature-description">{featureDescription}</p>}
-      {source && <p className="oto-feature-source"><span aria-hidden />{featuredRow?.metadata ? <Trans>YouTube Music metadata · Playback: {sourceName}</Trans> : source.manifest.name}</p>}
+      {contextualTrack ? nowPlaying?.sourceName && <p className="oto-feature-source"><span aria-hidden />{nowPlaying.sourceName}</p>
+        : source && <p className="oto-feature-source"><span aria-hidden />{featuredRow?.metadata ? <Trans>YouTube Music metadata · Playback: {sourceName}</Trans> : source.manifest.name}</p>}
       <div className="oto-feature-actions">
-        <button type="button" className="tsugi-read-action oto-primary" onClick={() => featured && featuredRow ? openCatalogItem(featuredRow, featured) : source ? onSearch() : onConfigure()}>
+        {contextualTrack ? <button type="button" className="tsugi-read-action oto-primary"
+          aria-label={playingAction?.label} title={playingAction?.label}
+          onClick={() => { if (playingAction) playingAction.run(); else onOpenPlayer(); }}>
+          <FiMusic aria-hidden />{playingAction ? playingAction.id.startsWith('open-album:') ? <Trans>Open album</Trans> : <Trans>Open artist</Trans> : <Trans>Open player</Trans>}
+        </button> : <button type="button" className="tsugi-read-action oto-primary" onClick={() => featured && featuredRow ? openCatalogItem(featuredRow, featured) : source ? onSearch() : onConfigure()}>
           {featured?.type === 'track' ? <FiPlay aria-hidden /> : source ? <FiMusic aria-hidden /> : <FiPlus aria-hidden />}
           {featured ? featured.type === 'track' ? featuredRow?.metadata ? <Trans>Find &amp; play</Trans> : <Trans>Play</Trans> : <Trans>Explore</Trans> : source ? <Trans>Search music</Trans> : <Trans>Connect a music source</Trans>}
-        </button>
-        {source&&featured?.type==='track'&&!featuredRow?.metadata&&<QueueTrackMenu navigation={featuredRow?shelfNavigation(featuredRow,featured):[]} share={musicShare(catalogTrack(featured),source.id)} onQueue={mode=>saving.onQueue(source,[catalogTrack(featured)],mode)}/>}
+        </button>}
+        {!contextualTrack&&source&&featured?.type==='track'&&!featuredRow?.metadata&&<QueueTrackMenu navigation={featuredRow?shelfNavigation(featuredRow,featured):[]} share={musicShare(catalogTrack(featured),source.id)} onQueue={mode=>saving.onQueue(source,[catalogTrack(featured)],mode)}/>}
         <button type="button" className="tsugi-read-action oto-feature-secondary" onClick={onLibrary}><Trans>Open library</Trans><FiArrowRight aria-hidden /></button>
       </div>
     </div>
-    {featured?.artworkURL && <div className="oto-feature-cover"><MusicArtwork source={featured.artworkURL} target={768} className="size-full object-cover" /></div>}
-    {heroItems.length > 1 && <div className="oto-feature-controls">
-      <span aria-hidden="true">{String(spotlight + 1).padStart(2, '0')} <span>/</span> {String(heroItems.length).padStart(2, '0')}</span>
+    {featureArtwork && <div className="oto-feature-cover"><MusicArtwork source={featureArtwork} target={768} className="size-full object-cover" /></div>}
+    {featuredItemCount > 1 && <div className="oto-feature-controls">
+      <span aria-hidden="true">{String(featuredItemNumber).padStart(2, '0')} <span>/</span> {String(featuredItemCount).padStart(2, '0')}</span>
       <span className="sr-only" role="status" aria-atomic="true"><Trans>Featured item {featuredItemNumber} of {featuredItemCount}</Trans></span>
-      <button type="button" onClick={() => setSpotlight((spotlight + heroItems.length - 1) % heroItems.length)} aria-label={t`Previous featured music`} title={t`Previous featured music`}><FiChevronLeft aria-hidden /></button>
-      <button type="button" onClick={() => setSpotlight((spotlight + 1) % heroItems.length)} aria-label={t`Next featured music`} title={t`Next featured music`}><FiChevronRight aria-hidden /></button>
+      <button type="button" onClick={() => moveSpotlight(-1)} aria-label={t`Previous featured music`} title={t`Previous featured music`}><FiChevronLeft aria-hidden /></button>
+      <button type="button" onClick={() => moveSpotlight(1)} aria-label={t`Next featured music`} title={t`Next featured music`}><FiChevronRight aria-hidden /></button>
     </div>}
   </section>;
 
