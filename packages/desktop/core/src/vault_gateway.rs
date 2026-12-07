@@ -5,11 +5,15 @@ use std::{
     net::{TcpListener, TcpStream},
     sync::{Arc, atomic::{AtomicBool, Ordering}},
     thread::{self, JoinHandle},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 const MAX_FILE: u64 = 256 * 1024 * 1024;
 const CHUNK: u64 = 4 * 1024 * 1024;
+const MIN_CHUNK: u64 = 64 * 1024;
+const INITIAL_CHUNK: u64 = 256 * 1024;
+const TARGET_MILLIS: u128 = 2_000;
+const RANGE_RETRIES: usize = 2;
 const MAX_HEADERS: u64 = 8192;
 type Result<T> = std::result::Result<T, &'static str>;
 
@@ -36,6 +40,32 @@ fn content_range(value: &str) -> Option<(u64,u64,u64)> {
     (start <= end && end < total && total <= MAX_FILE).then_some((start,end,total))
 }
 
+// Estimate delivered bytes per request including latency, not advertised speed.
+struct RangeSize { bytes: u64, adaptive: bool }
+impl RangeSize {
+    fn new(adaptive: bool) -> Self {
+        Self { bytes: if adaptive { INITIAL_CHUNK } else { CHUNK }, adaptive }
+    }
+    fn observe(&mut self, length: u64, elapsed: Duration) {
+        if !self.adaptive || length != self.bytes { return; }
+        let target = (u128::from(length) * TARGET_MILLIS / elapsed.as_millis().max(1))
+            .clamp(u128::from(MIN_CHUNK), u128::from(CHUNK)) as u64;
+        // Never swing more than 2x per sample; no change for small fluctuations.
+        if target.abs_diff(self.bytes) < self.bytes / 4 { return; }
+        self.bytes = target.clamp((self.bytes / 2).max(MIN_CHUNK), (self.bytes * 2).min(CHUNK));
+    }
+    fn lower(&mut self) {
+        self.bytes = (self.bytes / 4).max(MIN_CHUNK);
+    }
+}
+
+#[derive(Debug)]
+enum RangeError { Interrupted, Rejected, Stopped }
+fn connection_interrupted(kind: std::io::ErrorKind) -> bool {
+    use std::io::ErrorKind::*;
+    matches!(kind, ConnectionReset | ConnectionAborted | ConnectionRefused | TimedOut | UnexpectedEof | BrokenPipe)
+}
+
 #[derive(Clone)]
 pub struct Source {
     agent: ureq::Agent,
@@ -46,6 +76,7 @@ pub struct Source {
     headers: Vec<(String,String)>,
     // Unvalidated media is served through one full request, never stitched.
     single_stream: bool,
+    adaptive_ranges: bool,
 }
 impl Source {
     /// Production accepts HTTPS only; loopback HTTP is solely for the fixture client.
@@ -99,28 +130,50 @@ impl Source {
         response.into_body().into_reader().take(2).read_to_end(&mut bytes).map_err(|_|"Source probe unreadable")?;
         if bytes.len()!=1 { return Err("Source probe body mismatch"); }
         let single_stream=etag.is_empty();
-        Ok(Self { agent,url:url.to_owned(),etag,mime,total,headers,single_stream })
+        Ok(Self { agent,url:url.to_owned(),etag,mime,total,headers,single_stream,adaptive_ranges:!media })
     }
 
-    fn range(&self,start:u64,end:u64) -> Result<Vec<u8>> {
-        if start>end || end>=self.total || end-start>=CHUNK { return Err("Invalid gateway range"); }
+    fn range(&self, start:u64, end:u64, job:&AtomicBool, shutdown:&AtomicBool)
+        -> std::result::Result<Vec<u8>, RangeError> {
+        if start>end || end>=self.total || end-start>=CHUNK { return Err(RangeError::Rejected); }
         let length=end-start+1;
-        if !self.segmented(){return Err("Unvalidated ranges are disabled");}
+        if !self.segmented(){return Err(RangeError::Rejected);}
         let mut request=self.agent.get(&self.url);
         for (name,value) in &self.headers{request=request.header(name.as_str(),value.as_str());}
         let response=request.header("Range",format!("bytes={start}-{end}"))
             .header("If-Match",&self.etag).header("If-Range",&self.etag).header("Accept-Encoding","identity")
-            .call().map_err(|_|"Source range failed")?;
+            .call().map_err(|e| match e {
+                ureq::Error::Timeout(_) => RangeError::Interrupted,
+                ureq::Error::Io(e) if connection_interrupted(e.kind()) => RangeError::Interrupted,
+                // Do not probe a different range to get around any HTTP refusal.
+                _ => RangeError::Rejected,
+            })?;
         if response.status()!=206 || !identity(&response)
             || header(&response,"content-range").and_then(content_range)!=Some((start,end,self.total))
             || header(&response,"etag")!=Some(self.etag.as_str())
             || header(&response,"content-type").and_then(mime).as_deref()!=Some(self.mime.as_str())
             || header(&response,"content-length").and_then(|n|n.parse::<u64>().ok())!=Some(length) {
-            return Err("Source range representation changed");
+            return Err(RangeError::Rejected);
         }
-        let mut bytes=Vec::with_capacity(length as usize);
-        response.into_body().into_reader().take(length+1).read_to_end(&mut bytes).map_err(|_|"Source range unreadable")?;
-        if bytes.len() as u64 != length { return Err("Source range length mismatch"); }
+        let mut bytes = Vec::with_capacity(length as usize);
+        let mut reader = response.into_body().into_reader().take(length + 1);
+        let mut buf = [0; 32 * 1024];
+        loop {
+            if stopped(job, shutdown) { return Err(RangeError::Stopped); }
+            let n = reader.read(&mut buf).map_err(|e| {
+                let timed_out = e.get_ref().and_then(|cause| cause.downcast_ref::<ureq::Error>())
+                    .is_some_and(|cause| matches!(cause, ureq::Error::Timeout(_)));
+                if timed_out || connection_interrupted(e.kind()) {
+                    RangeError::Interrupted
+                } else {
+                    RangeError::Rejected
+                }
+            })?;
+            if n == 0 { break; }
+            bytes.extend_from_slice(&buf[..n]);
+        }
+        if bytes.len() as u64 > length { return Err(RangeError::Rejected); }
+        if (bytes.len() as u64) < length { return Err(RangeError::Interrupted); }
         Ok(bytes)
     }
 
@@ -155,6 +208,25 @@ fn reject(stream:&mut TcpStream,status:&str) {
 }
 fn stopped(job:&AtomicBool,shutdown:&AtomicBool)->bool {
     job.load(Ordering::Relaxed)||shutdown.load(Ordering::Relaxed)
+}
+// Retrying a smaller range restarts at exactly the same uncommitted byte.
+// The sidecar only sees verified data and still writes one output file.
+fn fetch_chunk(source:&Source, start:u64, end:u64, size:&mut RangeSize, job:&AtomicBool, shutdown:&AtomicBool)
+    -> std::result::Result<Vec<u8>, RangeError> {
+    for attempt in 0..=RANGE_RETRIES {
+        if stopped(job, shutdown) { return Err(RangeError::Stopped); }
+        let last = end.min(start + size.bytes - 1);
+        let started = Instant::now();
+        match source.range(start, last, job, shutdown) {
+            Ok(bytes) => {
+                size.observe(bytes.len() as u64, started.elapsed());
+                return Ok(bytes);
+            }
+            Err(RangeError::Interrupted) if size.adaptive && attempt < RANGE_RETRIES => size.lower(),
+            Err(e) => return Err(e),
+        }
+    }
+    Err(RangeError::Interrupted)
 }
 fn serve(mut stream:TcpStream,source:&Source,path:&str,job:&AtomicBool,shutdown:&AtomicBool) {
     let _=stream.set_read_timeout(Some(Duration::from_secs(2)));
@@ -212,10 +284,11 @@ fn serve(mut stream:TcpStream,source:&Source,path:&str,job:&AtomicBool,shutdown:
         }
         return;
     }
-    let first_end=end.min(start+CHUNK-1);
+    let mut size = RangeSize::new(source.adaptive_ranges);
     let first_bytes=if head{None}else{
-        match source.range(start,first_end) {
+        match fetch_chunk(source,start,end,&mut size,job,shutdown) {
             Ok(bytes)=>Some(bytes),
+            Err(RangeError::Stopped)=>return,
             Err(_)=>{reject(&mut stream,"502 Bad Gateway");return;}
         }
     };
@@ -223,13 +296,13 @@ fn serve(mut stream:TcpStream,source:&Source,path:&str,job:&AtomicBool,shutdown:
     if write!(stream,"HTTP/1.1 {status}\r\nContent-Length: {}\r\nContent-Type: {}\r\nETag: {}\r\nAccept-Ranges: bytes\r\nConnection: close\r\n",end-start+1,source.mime,source.etag).is_err(){return;}
     if range.is_some()&&write!(stream,"Content-Range: bytes {start}-{end}/{}\r\n",source.total).is_err(){return;}
     if stream.write_all(b"\r\n").is_err()||head{return;}
-    if let Some(bytes)=first_bytes {if stream.write_all(&bytes).is_err(){return;}}
-    let mut at=first_end+1;
+    let Some(bytes) = first_bytes else { return; };
+    if stream.write_all(&bytes).is_err() { return; }
+    let mut at = start + bytes.len() as u64;
     while at<=end&&!stopped(job,shutdown) {
-        let last=end.min(at+CHUNK-1);
-        let Ok(bytes)=source.range(at,last) else{return;};
+        let Ok(bytes)=fetch_chunk(source,at,end,&mut size,job,shutdown) else{return;};
         if stopped(job,shutdown)||stream.write_all(&bytes).is_err(){return;}
-        at=last+1;
+        at += bytes.len() as u64;
     }
 }
 
@@ -285,6 +358,119 @@ mod tests {
         assert!(Source::probe_media("https://a.googlevideo.com/videoplayback",vec![("cookie".into(),"secret".into())],false).is_err());
     }
     #[test]
+    fn sizing_tracks_goodput_without_unbounded_growth() {
+        let mut size = RangeSize::new(true);
+        assert_eq!(size.bytes, INITIAL_CHUNK);
+        size.observe(INITIAL_CHUNK, Duration::from_millis(20));
+        assert_eq!(size.bytes, INITIAL_CHUNK * 2);
+        size.observe(size.bytes, Duration::from_secs(8));
+        assert_eq!(size.bytes, INITIAL_CHUNK);
+        size.lower();
+        size.lower();
+        assert_eq!(size.bytes, MIN_CHUNK);
+        size.observe(1, Duration::from_secs(9));
+        assert_eq!(size.bytes, MIN_CHUNK, "a short tail is not a bandwidth sample");
+        let mut fixed = RangeSize::new(false);
+        fixed.observe(CHUNK, Duration::from_secs(8));
+        assert_eq!(fixed.bytes, CHUNK);
+    }
+
+    #[test]
+    fn adaptive_gateway_completes_where_fixed_ranges_time_out() {
+        // Scale the production range deadline down to keep the CI fixture short.
+        // Both policies get the same origin, throttle, deadline and content.
+        const SIZE: usize = 1024 * 1024;
+        const BURST: usize = 16 * 1024;
+        let payload = Arc::new((0..SIZE).map(|i| (i ^ (i >> 10)) as u8).collect::<Vec<_>>());
+        for (adaptive, drop_first) in [(false, false), (true, false), (true, true)] {
+            let origin = TcpListener::bind("127.0.0.1:0").unwrap();
+            let addr = origin.local_addr().unwrap();
+            origin.set_nonblocking(true).unwrap();
+            let finish = Arc::new(AtomicBool::new(false));
+            let (done, data) = (finish.clone(), payload.clone());
+            let fixture = thread::spawn(move || {
+                let mut requests = Vec::new();
+                let mut sent = 0;
+                let deadline = Instant::now() + Duration::from_secs(20);
+                while !done.load(Ordering::Relaxed) && Instant::now() < deadline {
+                    let mut stream = match origin.accept() {
+                        Ok((stream, _)) => stream,
+                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                            thread::sleep(Duration::from_millis(10)); continue;
+                        }
+                        Err(e) => panic!("fixture accept failed: {e}"),
+                    };
+                    stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+                    stream.set_write_timeout(Some(Duration::from_secs(2))).unwrap();
+                    let mut reader = BufReader::new(&mut stream);
+                    let mut range = None;
+                    let mut matches = false;
+                    loop {
+                        let mut line = String::new();
+                        if reader.read_line(&mut line).unwrap() == 0 || line == "\r\n" { break; }
+                        let line = line.trim_end().to_ascii_lowercase();
+                        if let Some(value) = line.strip_prefix("range: ") {
+                            range = requested_range(Some(value), SIZE as u64);
+                        }
+                        matches |= line == "if-match: \"vault-fixture\"";
+                    }
+                    let (first, last) = range.unwrap();
+                    assert!(matches);
+                    requests.push((first, last));
+                    write!(stream, "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {first}-{last}/{SIZE}\r\nContent-Type: application/pdf\r\nETag: \"vault-fixture\"\r\nConnection: close\r\n\r\n", last-first+1).unwrap();
+                    for burst in data[first as usize..=last as usize].chunks(BURST) {
+                        thread::sleep(Duration::from_millis(100));
+                        if done.load(Ordering::Relaxed) || stream.write_all(burst).is_err() { break; }
+                        sent += burst.len();
+                        if drop_first && requests.len() == 1 { break; }
+                    }
+                }
+                (requests, sent)
+            });
+            let source = Source {
+                agent: ureq::Agent::config_builder().proxy(None).max_redirects(0)
+                    .timeout_global(Some(Duration::from_secs(3))).build().into(),
+                url: format!("http://{addr}/fixture.pdf"), total: SIZE as u64, mime: "application/pdf".into(),
+                etag: "\"vault-fixture\"".into(), headers: vec![], single_stream: false, adaptive_ranges: adaptive,
+            };
+            let gateway = Gateway::start(source, 0, &"1".repeat(64), Arc::new(AtomicBool::new(false))).unwrap();
+            let client: ureq::Agent = ureq::Agent::config_builder().proxy(None)
+                .timeout_global(Some(Duration::from_secs(17))).build().into();
+            let started = Instant::now();
+            let result = client.get(gateway.url()).call().map(|response| {
+                let mut out = Vec::new();
+                response.into_body().into_reader().read_to_end(&mut out).unwrap();
+                out
+            });
+            let elapsed = started.elapsed();
+            drop(gateway);
+            finish.store(true, Ordering::Relaxed);
+            let (requests, sent) = fixture.join().unwrap();
+            eprintln!("vault adaptive={adaptive}, drop_first={drop_first}: {elapsed:?}, {} requests, {sent} bytes sent", requests.len());
+            if adaptive {
+                assert_eq!(result.unwrap(), *payload);
+                let accepted = if drop_first {
+                    assert_eq!((requests[0].0, requests[1].0), (0, 0));
+                    assert!(requests[1].1 < requests[0].1, "retry downshifts the same offset");
+                    assert_eq!(sent, SIZE + BURST);
+                    &requests[1..]
+                } else {
+                    assert_eq!(sent, SIZE);
+                    requests.as_slice()
+                };
+                assert!(accepted.len() > 1);
+                assert!(accepted.windows(2).all(|pair| pair[0].1 + 1 == pair[1].0));
+                assert_eq!(accepted.first().unwrap().0, 0);
+                assert_eq!(accepted.last().unwrap().1, SIZE as u64 - 1);
+            } else {
+                assert!(matches!(result, Err(ureq::Error::StatusCode(502))));
+                assert_eq!(requests, vec![(0, SIZE as u64 - 1)]);
+                assert!(sent > 0 && sent < SIZE);
+            }
+        }
+    }
+
+    #[test]
     fn range_bounds_and_validator_guards(){
         assert_eq!(requested_range(Some("bytes=2-999"),10),Some((2,9)));
         assert_eq!(requested_range(Some("bytes=2-"),10),Some((2,9)));
@@ -305,7 +491,7 @@ mod tests {
             let (url,server)=crate::test_http::response_with_headers(206,"application/pdf",vec![2,3],
                 format!("Content-Range: bytes 1-2/10\r\nETag: {tag}\r\n"),||{});
             let test=Source{url,..source.clone()};
-            assert_eq!(test.range(1,2).is_ok(),good);
+            assert_eq!(test.range(1,2,&AtomicBool::new(false),&AtomicBool::new(false)).is_ok(),good);
             let sent=server.join().unwrap().to_ascii_lowercase();
             assert!(sent.contains("if-match: \"fixture\""));
             assert!(sent.contains("range: bytes=1-2"));

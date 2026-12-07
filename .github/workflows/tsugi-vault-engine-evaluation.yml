@@ -34,6 +34,10 @@ jobs:
         working-directory: packages/desktop
         shell: pwsh
         run: cargo test --locked -p aiostreams-desktop-core --lib downloads::vault_tests
+      - name: Compare adaptive and fixed ranges against a weak local origin
+        working-directory: packages/desktop
+        shell: pwsh
+        run: cargo test --locked -p aiostreams-desktop-core --lib vault_gateway::tests -- --nocapture
       - name: Build native RPC evaluation client
         working-directory: packages/desktop
         shell: pwsh

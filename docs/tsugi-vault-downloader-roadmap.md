@@ -5,7 +5,7 @@ Vault should be one queue, not one universal network process. Preserve its curre
 ## Where Vault starts
 
 - Desktop Vault accepts direct HTTPS files in a narrow book, comic and audio allowlist, and exact single YouTube track URLs for the existing M4A path. It is not a general playlist, clip or video downloader.
-- Windows already has a verified Aria2 Next sidecar for eligible direct files. The Rust gateway validates ranges against one strong ETag and lets the sidecar write to one staged output. It currently uses at most two streams, not a bandwidth-adaptive scheduler. The native fallback is single-stream with a validator-backed checkpoint. The browser save picker is a separate, nonpersistent fallback.
+- Windows already has a verified Aria2 Next sidecar for eligible direct files. The Rust gateway validates ranges against one strong ETag and lets the sidecar write to one staged output. It currently uses at most two streams. Native range sizing now adapts to observed goodput for direct HTTPS; changing the number of streams dynamically is not implemented. The native fallback is single-stream with a validator-backed checkpoint. The browser save picker is a separate, nonpersistent fallback.
 - TorBox is a separate integration, not evidence that local BitTorrent, FTP or eD2k is available. Production media/Reader jobs have separate contracts; don't widen them as a shortcut.
 
 ## Delivery order
@@ -17,6 +17,12 @@ Vault should be one queue, not one universal network process. Preserve its curre
 | V2 — FTP/FTPS and stream manifests | Add dedicated adapters for file transfers and authorized, unencrypted HLS and DASH downloads. Inspect tracks before saving; mux only where selected media tracks require it. | Local FTP and FTPS servers, certificate validation, explicit warning for cleartext FTP, safe resume only with a suitable identity check. HLS/DASH fixtures for multi-track selection, subtitles, cancellation, path/size bounds, independent redirect validation and no DRM processing. |
 | V3 — Magnet/BitTorrent and eD2k | Opt-in peer transfers with file selection and visible upload/peer exposure settings. | Closed test swarm, no surprising auto-seeding, independent peer/discovery settings, malicious path rejection, byte/hash verification, resume across restart, and explicit Windows packaging and dependency review. |
 | V4 — YouTube and Bilibili | Review available quality, subtitles, clip range and selected playlist entries or episode parts before adding jobs. | Use provider-supported or otherwise authorized downloads; report unavailable formats instead of promising all quality levels. Bound playlist expansion, never pass raw input to a shell, preserve selection on pause/retry, and keep a distinct result for each requested item. No bypass of access controls. |
+
+## V1b checkpoint: adaptive range size
+
+The direct HTTPS gateway starts at 256 KiB and estimates a roughly two-second chunk from recent observed delivery time, bounded between 64 KiB and 4 MiB. On a timeout or interrupted read it can retry a smaller range at the uncommitted offset. HTTP refusals and validator, length or MIME mismatches are terminal for that range. The existing managed engine still writes one file, and no provider-specific media path is opted into adaptive range sizing.
+
+The native loopback fixture compares fixed and adaptive ranges on the same origin at about 160 KiB/s, with a shortened three-second request deadline to keep CI quick. It checks full-byte equality, contiguous accepted ranges, and how much is sent again after a simulated disconnect. This is a recovery comparison, not a speed claim for installed Windows or live sites. Adaptive connection count, rate-limited per-job testing and installed performance confirmation remain open.
 
 ## References and integration choices
 
