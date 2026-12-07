@@ -907,7 +907,9 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       assert.equal(await selected.getAttribute('aria-pressed'),'true','active rail navigation retains selection semantics');
       assert.ok(await selected.evaluate(node=>{const style=getComputedStyle(node);return ['borderTopWidth','borderRightWidth','borderBottomWidth','borderLeftWidth'].every(key=>style[key]==='0px');}),'selected sidebar item has no accent stripe on any edge');
       assert.equal(await header.locator('.tsugi-watch-heading-copy>p').count(),1,'masthead retains only the profile context, not helper copy');
-      assert.equal(await header.locator('button,.tsugi-watch-header-search').count(),0,'no search or actions obstruct the desktop masthead');
+      const homeToggle=header.locator('button.tsugi-home-controls-toggle');
+      assert.equal(await homeToggle.count(),1,'one Home control visibility toggle in the masthead');
+      assert.equal(await header.locator('button:not(.tsugi-home-controls-toggle),.tsugi-watch-header-search').count(),0,'no search or unrelated actions obstruct the masthead');
       const slot=rail.locator('[data-ui="watch-rail-search"]');
       const search=slot.getByRole('button',{name:searchLabel,exact:true});
       await search.waitFor();
