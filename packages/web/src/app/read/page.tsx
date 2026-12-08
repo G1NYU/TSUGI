@@ -895,7 +895,7 @@ export function ReadPage({ visible, releaseChapter = false }: {
       description={featured?.lastReadChapter?.name || t({ id: 'Find your next story or return to your collection.', message: 'Find your next story or return to your collection.' })}
       actionLabel={featured ? t({ id: 'Resume reading', message: 'Resume reading' }) : tab === 'browse' ? t({ id: 'Search manga', message: 'Search manga' }) : t({ id: 'Explore sources', message: 'Explore sources' })}
       featuredKey={featured ? String(featured.id) : undefined}
-      featuredPresentation={featured ? <SeriesArtwork key={String(featured.id)} manga={featured} imported={catalogueEntry(featured)} featured visible={visible} /> : undefined}
+      featuredPresentation={featured ? <SeriesArtwork key={String(featured.id)} manga={featured} imported={catalogueEntry(featured)} featured visible={visible} fallbackEnabled={visible && coverFallback} /> : undefined}
       onNextFeatured={featured && continuing.length>1 ? ()=>setSpotlightChoice({anchor:spotlightAnchor,id:String(continuing[(continuing.indexOf(featured)+1)%continuing.length].id)}) : undefined}
       onAction={() => { if (featured) void run(() => resumeManga(featured)); else switchBrowse(tab === 'library' ? 'sources' : 'search'); }} disabled={busy} />}
     {!details && (tab === 'history' || tab === 'updates') && <YomiBanner eyebrow={tab === 'history' ? t({ id: 'The path so far', message: 'The path so far' }) : t({ id: 'Back on the shelf', message: 'Back on the shelf' })} title={tab === 'history' ? t({ id: 'Your reading journal.', message: 'Your reading journal.' }) : t({ id: 'One chapter becomes another.', message: 'One chapter becomes another.' })} description={tab === 'history' ? t({ id: 'Return to the exact chapter you opened.', message: 'Return to the exact chapter you opened.' }) : t({ id: 'Newly discovered unread chapters from your library.', message: 'Newly discovered unread chapters from your library.' })} />}
@@ -916,7 +916,7 @@ export function ReadPage({ visible, releaseChapter = false }: {
       <button className="tsugi-read-action mb-6" disabled={busy} onClick={() => { setDetails(null); setError(''); if (tab === 'library') void run(loadLibrary); else if (tab === 'history') void run(loadHistory); else if (tab === 'updates') void run(loadUpdates); content.current?.scrollTo(0, 0); }}><FiArrowLeft aria-hidden /><Trans id="Back">Back</Trans></button>
       <div className="tsugi-series-layout">
       <aside className="tsugi-manga-detail yomi-series-hero reader-edition-hero">
-        <SeriesArtwork key={JSON.stringify([details.manga.id,details.manga.title,details.manga.author,details.manga.artist,details.manga.thumbnailUrl])} manga={details.manga} imported={catalogueEntry(details.manga)} visible={visible}/>
+        <SeriesArtwork key={JSON.stringify([details.manga.id,details.manga.title,details.manga.author,details.manga.artist,details.manga.thumbnailUrl])} manga={details.manga} imported={catalogueEntry(details.manga)} visible={visible} fallbackEnabled={visible && coverFallback}/>
         <div className="min-w-0">
           <p className="yomi-eyebrow"><Trans id="Manga">Manga</Trans>{details.manga.inLibrary && <><span aria-hidden="true"> / </span><Trans id="In your library">In your library</Trans></>}</p>
           <BrushHeading as="h2" className="text-3xl font-semibold tracking-tight">{details.manga.title}</BrushHeading>
@@ -1211,11 +1211,11 @@ export function ReadPage({ visible, releaseChapter = false }: {
   </main>;
 }
 
-function SeriesArtwork({manga,imported,visible,featured=false}:{manga:Manga;imported?:ImportedLibraryTitle;visible:boolean;featured?:boolean}){
+function SeriesArtwork({manga,imported,visible,featured=false,fallbackEnabled=false}:{manga:Manga;imported?:ImportedLibraryTitle;visible:boolean;featured?:boolean;fallbackEnabled?:boolean}){
   // Reuse the already loaded jacket from the existing Reader image cache,
   // rather than adding a second extension request for the banner.
   const [art,setArt]=React.useState<HeroCover|null>();
-  const cover=<MangaCover manga={manga} imported={imported} visible={visible} fallbackEnabled={false} onHeroCover={setArt}/>;
+  const cover=<MangaCover manga={manga} imported={imported} visible={visible} fallbackEnabled={fallbackEnabled} onHeroCover={setArt}/>;
   return <><SeriesBackdrop identity={manga} cover={art} active={visible} featured={featured}/>
     {featured?<div className="tsugi-spotlight-source-cover">{cover}</div>:cover}</>;
 }

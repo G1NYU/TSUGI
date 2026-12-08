@@ -103,7 +103,8 @@ export async function verifyReaderReturnScrollBrowser({ browser, origin, install
 export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
   const page=await browser.newPage({viewport:{width:1440,height:1000},locale:'en-GB'});
   const art='https://s4.anilist.co/file/anilistcdn/media/manga/banner/8111.jpg';
-  const queried=[];
+  const queried=[],coverQueries=[];
+  const jacket='https://cdn.myanimelist.net/images/manga/1/2.jpg';
   try {
     await page.addInitScript({content:
       `(${installDesktopFixture.toString()})();window.__readerFixture.heroFeatured=true;localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('read'));localStorage.setItem('tsugi-onboarding-complete-v1','true');`});
@@ -111,8 +112,14 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
       const url=route.request().url();
       const svg='<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="600"><rect width="1000" height="600" fill="#62463b"/><circle cx="755" cy="320" r="205" fill="#c59d7c"/></svg>';
       if(url===art)return route.fulfill({contentType:'image/svg+xml',body:svg});
-      if(url.startsWith(origin+'/__tsugi_read/page/'))return route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=','base64')});
+      if(url===jacket||url.startsWith(origin+'/__tsugi_read/page/'))return route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=','base64')});
       if(url.startsWith(origin+'/'))return route.continue();
+      if(url.startsWith('https://api.jikan.moe/v4/manga?')){
+        coverQueries.push(new URL(url).searchParams.get('q'));
+        return route.fulfill({headers:{'access-control-allow-origin':'*'},json:{data:[{
+          mal_id:42,type:'Manga',title:'ZZ Missing Fixture',authors:[{name:'Tsugi'}],images:{jpg:{large_image_url:jacket}},
+        }]}});
+      }
       if(url==='https://graphql.anilist.co/'){
         const headers={'access-control-allow-origin':'*','access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'content-type'};
         if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
@@ -134,6 +141,30 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
     assert.equal(await hero.locator('[data-artwork-provider="anilist"] img').getAttribute('src'),art);
     await hero.getByRole('button',{name:'Use source or local artwork',exact:true}).click();
     assert.equal(await hero.locator('[data-ui="series-backdrop"] img').count(),0,'no replacement artwork after opt-out');
+    assert.deepEqual(coverQueries,[],'library cover recovery stays opt-in');
+    await read.getByRole('button',{name:'Settings',exact:true}).click();
+    await read.getByRole('button',{name:/Reader Set the default reading layout/}).click();
+    await read.getByRole('checkbox',{name:/Find missing library covers/}).check();
+    await read.getByRole('button',{name:'Library',exact:true}).click();
+    await hero.getByRole('heading',{name:'ZZ Missing Fixture',exact:true}).waitFor();
+    const heroJacket=hero.locator('.tsugi-spotlight-source-cover img[data-cover-origin="metadata"]');
+    await heroJacket.waitFor();
+    assert.equal(await heroJacket.getAttribute('src'),jacket);
+    const card=read.locator('.tsugi-manga-card').filter({hasText:'ZZ Missing Fixture'});
+    await card.scrollIntoViewIfNeeded();
+    const cardJacket=card.locator('img[data-cover-origin="metadata"]');
+    await cardJacket.waitFor();
+    assert.equal(await cardJacket.getAttribute('src'),jacket);
+    // Bring the jacket itself into the scrolling work area, not just its lower controls.
+    await hero.evaluate(element=>element.scrollIntoView({block:'start'}));
+    await hero.getByRole('button',{name:'Next featured title',exact:true}).click();
+    await hero.getByRole('heading',{name:'Tsugi Original Fixture',exact:true}).waitFor();
+    await hero.locator('.tsugi-spotlight-source-cover img[data-cover-origin="source"]').waitFor();
+    await hero.getByRole('button',{name:'Next featured title',exact:true}).click();
+    await hero.getByRole('heading',{name:'ZZ Missing Fixture',exact:true}).waitFor();
+    await heroJacket.waitFor();
+    assert.deepEqual(coverQueries,['ZZ Missing Fixture'],'hero and Library reuse a single verified jacket lookup');
+    assert.equal(await hero.locator('[data-ui="series-backdrop"] img').count(),0,'the existing backdrop preference remains independent');
     await read.locator('.tsugi-manga-card').filter({hasText:'Tsugi Original Fixture'}).click();
     const edition=read.locator('.reader-edition-hero');
     await edition.locator('[data-artwork-provider="source"] img').waitFor();
