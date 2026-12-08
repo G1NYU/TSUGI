@@ -845,8 +845,8 @@ mod tests {
         assert!(matches!(metadata_rx.try_recv().unwrap().1.kind,browse::ReadKind::TmdbPopular{..}));
         assert!(matches!(metadata_rx.try_recv().unwrap().1.kind,browse::ReadKind::Metadata{..}));
         assert!(worker.request("regional-feed".into(),Action::ProfileRequest{profile_id:1,action:Box::new(Action::TmdbAsianDrama{origin_country:"TW".into(),page:2})}));
-        let (id,request)=metadata_rx.try_recv().unwrap();
-        assert_eq!((id.as_str(),request.profile_id),("regional-feed",1));
+        let (request_id,request)=metadata_rx.try_recv().unwrap();
+        assert_eq!((request_id.as_str(),request.profile_id),("regional-feed",1));
         assert!(matches!(request.kind,browse::ReadKind::TmdbAsianDrama{origin_country,page:2} if origin_country=="TW"));
         assert_eq!(worker.1.lock().unwrap().generation,0);
         assert!(worker.request("profile-read".into(),Action::ProfileList));

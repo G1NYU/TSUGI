@@ -3544,7 +3544,11 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await watch.locator('[data-ui="watch-catalogue-board"]').getByRole('button',{name:'Refresh catalogues',exact:true}).waitFor();
     // The approved hierarchy separates primary search, browsing, utilities and the real profile.
     const watchGlyphs=await rail.locator('.tsugi-watch-nav [data-rail-glyph]').evaluateAll(nodes=>nodes.map(node=>({name:node.getAttribute('data-rail-glyph'),fill:node.getAttribute('fill'),stroke:node.getAttribute('stroke')})));
-    assert.deepEqual(watchGlyphs.map(g=>g.name),['search','home','discover','anime','calendar','tv','heart','list','history','grid','settings'],'primary search precedes discovery/library groups, with utilities last');
+    assert.deepEqual(watchGlyphs.map(g=>g.name),['search','home','discover','anime','tv','amv','calendar','tv','heart','list','history','grid','settings'],'primary search precedes discovery/library groups, with utilities last');
+    for (const [label, glyph] of [['Asian Drama','tv'],['AMVs','amv']]) {
+      const shortcut=rail.getByRole('button',{name:label,exact:true});
+      assert.equal(await shortcut.locator('[data-rail-glyph]').getAttribute('data-rail-glyph'),glyph);
+    }
     assert.ok(watchGlyphs.every(g=>g.fill==='none'&&g.stroke==='currentColor'),'all navigation and utility icons match the reference outline family');
     const switchGlyph=rail.locator('.tsugi-rail-profile').getByRole('button',{name:'Switch profile',exact:true}).locator('[data-rail-glyph="switch"]');
     assert.equal(await switchGlyph.count(),1,'profile switch uses the reference chevrons');

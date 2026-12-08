@@ -45,3 +45,9 @@ OT0, OT2 and OT5 can progress independently of MAL registration; OT3 and OT4 mus
 - **OT5 • Read → Books → Light Novels:** device-local shelf, status and separate volume/chapter progress, distinct editions, search/filter, and optional explicit links to existing EPUB/PDF files. No regular Book is silently reclassified. Online catalogue discovery, separate novel imports and remote progress sync are outside this first implementation.
 
 Keep **OT1** open: the exact-ID Reader groundwork is not the sign-in-once workflow. Keep **OT6** open: native and full CI, live provider access, installed checks and an approved release remain separate from fixture success.
+
+
+## Persistence and review before release
+
+- **Portable Backup scope:** Saved anime themes, AMV bookmarks, and Light Novel shelf entries (including volume, chapter, status, and ebook links) stay on this device and are not included in portable backups. Regular Books backup covers reading position for matching local ebooks, not the novel shelf. Verify that the new collections survive relaunch and an in-place Windows upgrade; a clean backup restore is a separate check. Carry this limitation into the release notes.
+- Start any EverythingMoe reviewer walkthrough with an offline Light Novels example: add a title, record volume and chapter, then open a linked local ebook. Use a live Anime Music example only after that search works in the installed app. Label the handoff as source search, not exact playback. Describe AMVs as bookmarks that open the original, not a curated streaming catalogue.
