@@ -863,7 +863,9 @@ export function ReadPage({ visible, releaseChapter = false }: {
     <TsugiRail area="read" disabled={busy || transferBusy} workspaceSettings={{ label: t({ id: 'Open Reader settings', message: 'Open Reader settings' }), open: () => switchTab('settings') }} className="tsugi-reading-rail" mediaClassName="tsugi-read-media-header" utilities={<nav className="tsugi-rail-local" aria-label={t({ id: "Reading tools", message: "Reading tools" })}><button title={t({ id: "Import local comic", message: "Import local comic" })} aria-label={t({ id: "Import local comic", message: "Import local comic" })} disabled={busy || transferBusy} onClick={() => { setVaultImportId(undefined); setLocalImportOpen(true); void localImport.controller.begin(); }}><FiPlus aria-hidden /><Trans id="Import local comic">Import local comic</Trans></button><button title={t({ id: "Settings", message: "Settings" })} aria-current={tab === 'settings' ? 'page' : undefined} disabled={busy || transferBusy} onClick={() => switchTab('settings')}><TsugiWorkspaceSettingsIcon /><Trans id="Settings">Settings</Trans></button></nav>}>
       <nav className="tsugi-rail-local" aria-label={t({ id: "Reading sections", message: "Reading sections" })}>
         <button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" aria-label={t({ id: "Global search", message: "Global search" })} title={t({ id: "Global search", message: "Global search" })} aria-current={tab === 'browse' && browseTab === 'search' ? 'page' : undefined} disabled={busy || transferBusy} onClick={() => { switchBrowse('search'); requestAnimationFrame(() => railSearchInput.current?.focus()); }}><FiSearch aria-hidden/><span><Trans id="Search">Search</Trans></span><kbd aria-hidden="true"><Trans id="Ctrl K">Ctrl K</Trans></kbd></button>
-        {desktopArea?.openBooks && <><span className="tsugi-rail-label"><Trans id="Read">Read</Trans></span><button type="button" disabled={busy || transferBusy} onClick={desktopArea.openBooks} aria-label={t({ id: "Books", message: "Books" })} title={t({ id: "Books", message: "Books" })}><FiBookOpen aria-hidden/><Trans id="Books">Books</Trans></button></>}
+        {(desktopArea?.openBooks||desktopArea?.openLightNovels)&&<span className="tsugi-rail-label"><Trans id="Read">Read</Trans></span>}
+        {desktopArea?.openLightNovels&&<button type="button" disabled={busy || transferBusy} onClick={desktopArea.openLightNovels} title={t({id:"Light Novels",message:"Light Novels"})}><FiBookmark aria-hidden/><Trans id="Light Novels">Light Novels</Trans></button>}
+        {desktopArea?.openBooks && <><button type="button" disabled={busy || transferBusy} onClick={desktopArea.openBooks} aria-label={t({ id: "Books", message: "Books" })} title={t({ id: "Books", message: "Books" })}><FiBookOpen aria-hidden/><Trans id="Books">Books</Trans></button></>}
         {desktopArea?.openStories && <button type="button" disabled={busy || transferBusy} onClick={desktopArea.openStories} title={t({ id: "AI Slop Stories", message: "AI Slop Stories" })}><FiCompass aria-hidden/><Trans id="AI Slop Stories">AI Slop Stories</Trans></button>}
         <span className="tsugi-rail-label"><Trans id="Collection">Collection</Trans></span>
         {tabs.map(({ id, label, Icon }) => <button key={id} aria-label={label} aria-describedby={id === 'updates' && unreadUpdates > 0 ? 'tsugi-reading-unread-description' : undefined} title={label} aria-current={tab === id ? 'page' : undefined} disabled={busy || transferBusy} onClick={() => switchTab(id)}><Icon aria-hidden />{label}{id === 'updates' && unreadUpdates > 0 && <><span className="tsugi-reading-unread-dot" aria-hidden="true" /><span id="tsugi-reading-unread-description" className="sr-only"><Trans id="New unread chapters">New unread chapters</Trans> {unreadUpdates}</span></>}</button>)}
@@ -1275,7 +1277,7 @@ function SourceMangaCover({ manga, imported, visible, fallbackEnabled, onHeroCov
 }
 
 /** One-time native setup without a console window or manual script. */
-export function ReadSetupPage({ openWelcome, onReady, openBooks }: { openWelcome(): void; onReady(): void; openBooks?: () => void }) {
+export function ReadSetupPage({ openWelcome, onReady, openBooks, openLightNovels }: { openWelcome(): void; onReady(): void; openBooks?: () => void; openLightNovels?:() => void }) {
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState('');
   async function setup() {
@@ -1304,6 +1306,7 @@ export function ReadSetupPage({ openWelcome, onReady, openBooks }: { openWelcome
       {error && <p role="alert" className="tsugi-read-error">{error}</p>}
       <div className="flex flex-wrap gap-3">
         <button className="tsugi-read-action" disabled={busy} onClick={() => void setup()}>{busy ? t({ id: "Preparing…", message: "Preparing…" }) : error ? t({ id: "Retry setup", message: "Retry setup" }) : t({ id: "Set up reading", message: "Set up reading" })}</button>
+        {openLightNovels&&<button type="button" className="tsugi-read-action" disabled={busy} onClick={openLightNovels}><Trans id="Open Light Novels">Open Light Novels</Trans></button>}
         {openBooks && <button className="tsugi-read-action" disabled={busy} onClick={openBooks}><Trans id="Open local books">Open local books</Trans></button>}
         <button className="tsugi-read-action" disabled={busy} onClick={openWelcome}><Trans id="Back to all media">Back to all media</Trans></button>
       </div>

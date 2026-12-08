@@ -143,6 +143,9 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
       assert.ok(box.height>=(width>760?460:370));
       assert.ok(await edition.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'title fits '+width);
       assert.ok(await read.locator('.tsugi-chapter-list-item').first().getByRole('button',{name:/Download chapter/}).isVisible());
+      const selectAll=await read.locator('.tsugi-chapter-selection input').boundingBox();
+      const firstCheck=await read.locator('.tsugi-chapter-list-item input').first().boundingBox();
+      assert.ok(Math.abs(selectAll.x-firstCheck.x)<=1,'selection column lines up at '+width);
       if(screenshotDir)await page.screenshot({path:screenshotDir+'/reader-edition-'+width+'.png'});
     }
     const row=read.locator('.tsugi-chapter-list-item').first();

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { FiChevronRight, FiGrid } from 'react-icons/fi';
 import { Trans } from '@lingui/react/macro';
@@ -6,6 +6,9 @@ import { BrushBook, BrushBookmark, BrushCompass, BrushPlus, BrushSearch, BrushSl
 import { importBook, type BookEntry } from './book-library';
 import { bookDisplayTitle } from './book-metadata';
 import { CATALOGUE_NOVEL_TITLE_LIMIT, MANGABAKA_NOVEL_LICENSE, novelCatalogueUrl, type NovelCatalogueIdentity, type NovelCatalogueResult } from './light-novel-catalogue';
+import { LandscapeSpotlight } from '@/components/landscape-spotlight';
+import { SeriesBackdrop, type HeroCover } from './series-backdrop';
+import { novelEditionArtwork } from './novel-edition-artwork';
 import { LightNovelDiscovery } from './light-novel-discovery';
 import { NovelCover } from './light-novel-cover';
 import { LightNovelSources } from './light-novel-sources';
@@ -48,12 +51,26 @@ function messageFor(reason: unknown) {
   }
 }
 
-export function LightNovels({ books, booksLoading, busy, onOpenBook, onBookImported }: {
+function NovelShelfArtwork({row,source,link,local}:{row:LightNovel;source?:InstalledNovelSource;link?:NovelSourceLink;local?:Blob}){
+  const [cover,setCover]=useState<HeroCover|null|undefined>(source&&link?.novel.cover||local?undefined:null);
+  const lookup=useMemo(()=>novelEditionArtwork(row.catalogue?.id),[row.catalogue?.id]);
+  return <><SeriesBackdrop identity={{title:row.title,author:link?.novel.author}} cover={cover} active featured lookup={lookup}/>
+    <div className="tsugi-spotlight-source-cover">
+      {source&&link?.novel.cover&&!local?<LNSourceCover source={source} cover={link.novel.cover} onHeroCover={setCover}/>
+        :<NovelCover id={row.catalogue?.id} local={local} onHeroCover={setCover}/>}
+    </div>
+  </>;
+}
+
+export type NovelView='shelf'|'catalogue'|'sources'|'extensions'|'settings';
+
+export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBook, onBookImported }: {
+  view:NovelView;setView(view:NovelView):void;
   books: BookEntry[]; booksLoading: boolean; busy: boolean; onOpenBook(entry: BookEntry): void; onBookImported(entry: BookEntry): void;
 }) {
-  const [view, setView] = useState<'shelf' | 'catalogue' | 'sources' | 'extensions' | 'settings'>('shelf');
   const [readerPreferences, setReaderPreferences] = useState(() => readNovelReaderPreferences(localStorage));
   const [sourceTarget,setSourceTarget]=useState<NovelSourceTarget|null>(null);
+  useEffect(()=>{if(view!=='sources'&&view!=='extensions')setSourceTarget(null);},[view]);
   const [sourceLinks,setSourceLinks]=useState(()=>readNovelSourceLinks());
   const [installedSources,setInstalledSources]=useState<InstalledNovelSource[]>([]);
   const extensionSources=supportsNovelSources();
@@ -62,6 +79,7 @@ export function LightNovels({ books, booksLoading, busy, onOpenBook, onBookImpor
   const [notice, setNotice] = useState('');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<LightNovelStatus | 'all'>('all');
+  const [featuredId,setFeaturedId]=useState('');
   const [sort, setSort] = useState<'title' | 'recent'>('recent');
   const [draft, setDraft] = useState<Draft | null>(null);
   const [removeId, setRemoveId] = useState<string | null>(null);
@@ -239,6 +257,10 @@ export function LightNovels({ books, booksLoading, busy, onOpenBook, onBookImpor
     const source=installedSources.find(item=>item.sourceKey===link?.sourceKey);
     return source&&link?.chapter&&row.status!=='completed'?[{row,link,source}]:[];
   }).slice(0,3);
+  const featured=rows.find(row=>row.id===featuredId)??continuing[0]?.row??rows[0];
+  const featuredLink=featured?sourceLinks.get(featured.id):undefined;
+  const featuredSource=installedSources.find(source=>source.sourceKey===featuredLink?.sourceKey);
+  const featuredBook=featured?.bookId?bookIndex.get(featured.bookId):undefined;
   return <section data-ui="tsugi-light-novels" aria-label={t`Light novel shelf`} className="tsugi-novel-view space-y-5">
     <nav className="tsugi-library-shelves tsugi-novel-destinations" aria-label={t`Light Novels views`}>
       <button type="button" aria-current={view==='shelf'?'page':undefined} onClick={() => show('shelf')}><BrushBookmark aria-hidden/><Trans>Your shelf</Trans></button>
@@ -260,6 +282,16 @@ export function LightNovels({ books, booksLoading, busy, onOpenBook, onBookImpor
       <NovelReaderSettings value={readerPreferences} onChange={changeReaderPreferences} preview/>
     </section>}
     <div hidden={view !== 'shelf'} className="space-y-5 tsugi-novel-shelf">
+      {view==='shelf'&&!draft&&!query.trim()&&filter==='all'&&featured&&<LandscapeSpotlight
+        designArea="read" featuredKey={featured.id}
+        title={featured.title} eyebrow={featuredLink?.chapter?t`Continue reading`:t`From your shelf`}
+        description={featuredLink?.chapterName||featured.edition||statusLabel(featured.status)}
+        actionLabel={featuredLink?.chapter?t`Resume reading`:featuredBook?t`Open local edition`:extensionSources?t`Find sources`:t`Edit light novel`}
+        disabled={busy}
+        onAction={()=>{if(featuredLink&&extensionSources)openSources(featured,!!featuredLink.chapter);else if(featuredBook)onOpenBook(featuredBook);else if(extensionSources)openSources(featured);else edit(featured);}}
+        onNextFeatured={rows.length>1?()=>setFeaturedId(rows[(rows.indexOf(featured)+1)%rows.length].id):undefined}
+        featuredPresentation={<NovelShelfArtwork key={featured.id+':'+(featuredBook?.id??'')+':'+(featuredSource?.digest??'')} row={featured} link={featuredLink} source={featuredSource} local={featuredBook?.cover}/>}
+      />}
       {!draft&&!!continuing.length&&!query.trim()&&filter==='all'&&<section className="tsugi-reading-resume" aria-label={t`Continue reading`}>
         <div className="yomi-section-heading"><h2><Trans>Continue reading</Trans></h2></div>
         <div className="tsugi-reading-resume-list">{continuing.map(({row,link,source})=>{const title=row.title;return <button type="button" className="tsugi-reading-resume-card tsugi-novel-resume-card" key={row.id} disabled={busy}
@@ -306,7 +338,7 @@ export function LightNovels({ books, booksLoading, busy, onOpenBook, onBookImpor
       </div>}
       {snapshot && !entries.length && !draft && <div className="tsugi-reading-empty"><BrushBook aria-hidden/><h3><Trans>No light novels saved</Trans></h3><p><Trans>Browse a source to read online, or find a title to track it on your shelf.</Trans></p><div className="tsugi-empty-actions"><button className="tsugi-read-action tsugi-series-primary" type="button" onClick={() => show('sources')}><BrushCompass aria-hidden/><Trans>Browse sources</Trans></button><button className="tsugi-read-action" type="button" onClick={() => show('catalogue')}><BrushSearch aria-hidden/><Trans>Find a title</Trans></button></div></div>}
       {!!entries.length && !rows.length && <p className="text-[--tsugi-muted]"><Trans>No light novels match your filters.</Trans></p>}
-      {!!rows.length && <ul aria-label={t`Saved light novels`}>
+      {!!rows.length && <ul className="tsugi-manga-grid reader-novel-shelf-grid" aria-label={t`Saved light novels`}>
         {rows.map(row => {
           const book = row.bookId && bookIndex.get(row.bookId);
           const { title, volume, chapter } = row;

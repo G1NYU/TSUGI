@@ -945,3 +945,37 @@
 :root[data-host='desktop'] .yomi-workspace .tsugi-landscape-spotlight[data-design-area='read'][data-artwork-mode='featured'] .tsugi-spotlight-copy > .tsugi-read-action:hover:not(:disabled) {
   background:#f7eee5; border-color:#f7eee5;
 }
+
+:root[data-host='desktop'] .yomi-workspace .tsugi-series-chapters {
+  --reader-chapter-check-inset:8px;
+}
+:root[data-host='desktop'] .yomi-workspace .tsugi-series-chapters :is(.tsugi-chapter-selection,.tsugi-chapter-list-item) {
+  padding-inline:var(--reader-chapter-check-inset);
+}
+@media(max-width:560px) {
+  :root[data-host='desktop'] .yomi-workspace .tsugi-series-chapters { --reader-chapter-check-inset:3px; }
+}
+
+/* The Light Novel library uses the same book-jacket shelf as Manga. */
+:root[data-host='desktop'] .yomi-workspace .reader-novel-shelf-grid {
+  grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr));
+  align-items:start;
+}
+.yomi-workspace .reader-novel-shelf-grid .tsugi-novel-shelf-row {
+  min-width:0; display:block; padding:0; border:0; background:transparent;
+}
+.yomi-workspace .reader-novel-shelf-grid .tsugi-novel-cover-row { display:block; min-width:0; }
+.yomi-workspace .reader-novel-shelf-grid :is(.tsugi-novel-cover-button,.tsugi-novel-cover),
+.yomi-workspace .tsugi-spotlight-source-cover > .tsugi-novel-cover {
+  position:relative; display:grid; place-items:center; width:100%; height:auto; aspect-ratio:2/3;
+  overflow:hidden; border-radius:8px; background:var(--tsugi-panel);
+}
+.yomi-workspace .reader-novel-shelf-grid .tsugi-novel-cover-row > div { margin-block-start:8px; }
+.yomi-workspace .reader-novel-shelf-grid .tsugi-novel-title-button { font-size:14px; font-weight:640; text-align:start; }
+.yomi-workspace .reader-novel-shelf-grid .tsugi-novel-shelf-actions {
+  display:flex; flex-wrap:wrap; gap:4px; justify-content:start; margin-block-start:8px;
+}
+.yomi-workspace .reader-novel-shelf-grid .tsugi-novel-shelf-actions > button { padding-inline:8px; }
+:root[data-host='desktop'] .yomi-workspace [data-ui='unified-manga-library'] > * { min-width:0; }
+:root[data-host='desktop'] .yomi-workspace .tsugi-novel-shelf .reader-novel-shelf-grid { margin-block-start:18px; }
+.yomi-workspace .reader-novel-shelf-grid .tsugi-novel-cover-row h3 { font-size:14px; line-height:1.45; }

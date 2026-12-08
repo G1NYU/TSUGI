@@ -125,13 +125,14 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     const picker=shelf.locator('[data-ui="lnreader-extensions"]');
     async function enter() {
       await page.goto(origin,{waitUntil:'domcontentloaded'});
-      await read.getByRole('button',{name:'Books',exact:true}).click();
-      await books.getByRole('button',{name:'Light Novels',exact:true}).click();
+      await read.getByRole('button',{name:'Light Novels',exact:true}).click();
       await shelf.waitFor();
+      assert.equal(await books.getByRole('heading',{name:'Books',exact:true}).count(),0,'Light Novels opens independently from the manga rail');
     }
     await enter();
     const novelNav=shelf.getByRole('navigation',{name:'Light Novels views'});
-    await novelNav.getByRole('button',{name:'Sources',exact:true}).click();
+    await books.getByRole('navigation',{name:'Reading sections',exact:true}).getByRole('button',{name:'Browse sources',exact:true}).click();
+    assert.equal(await novelNav.getByRole('button',{name:'Sources',exact:true}).getAttribute('aria-current'),'page','sidebar and in-pane actions use the same source destination');
     await picker.getByText('No installed sources yet.',{exact:true}).waitFor();
     assert.equal(await picker.getByRole('button',{name:/^(Find|Browse) extensions$/}).count(),1,'empty Sources shows one clear setup action');
     await novelNav.getByRole('button',{name:'Reading settings',exact:true}).click();
@@ -210,6 +211,8 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     assert.ok(await editions.evaluate(el=>el.clientWidth+1>=el.scrollWidth),'source grid fits a compact window');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'light-novel-source-grid-390.png')});
     await page.setViewportSize({width:1440,height:900});
+    const artworkLookups=()=>network.filter(url=>url.includes('api.mangabaka.org')||url.includes('openlibrary.org/search.json'));
+    const beforeEditionArt=artworkLookups();
     await edition2.getByRole('button',{name:'View chapters for Pride and Prejudice',exact:true}).click();
     await picker.getByText('Edition 42671',{exact:true}).waitFor();
     await picker.getByRole('button',{name:'Back to results',exact:true}).click();
@@ -225,7 +228,7 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     assert.equal(await picker.getByRole('list',{name:'Source chapters',exact:true}).getByRole('listitem').count(),1);
     await chapterFilter.fill('');
     await picker.locator('.reader-edition-hero [data-ui="series-backdrop"][data-artwork-provider="source"] img').waitFor();
-    assert.ok(!network.some(url=>url.includes('api.mangabaka.org')||url.includes('openlibrary.org/search.json')),'working novel source cover is reused without a title lookup');
+    assert.deepEqual(artworkLookups(),beforeEditionArt,'working novel source cover is reused without a title lookup');
     const back=picker.getByRole('button',{name:'Back to results',exact:true});
     const startReading=picker.getByRole('button',{name:'Start reading',exact:true});
     for(const width of [1440,1024,768,390]){

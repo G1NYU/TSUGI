@@ -17,7 +17,8 @@ import { BookReader } from './book-reader';
 import { BookReaderSettings } from './book-reader-settings';
 import { clearSpecificBookPreferences, readBookReaderPreferences, saveBookReaderPreferences } from './book-reader-preferences';
 import { BookMetadataPanel } from './book-metadata-panel';
-import { LightNovels } from './light-novels';
+import { LightNovels, type NovelView } from './light-novels';
+import { supportsNovelSources } from './lnreader-native';
 import { bookCoverUrl, bookDisplayTitle, readBookMetadata } from './book-metadata';
 import './yomi.css';
 import './book-reader-settings.css';
@@ -42,14 +43,15 @@ function bookDate(value: number | undefined) {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-export function BooksPage() {
+export function BooksPage({shelf='books'}:{shelf?:'books'|'novels'}) {
   const actions = useDesktopArea();
   const picker = useRef<HTMLInputElement>(null);
   const railSearchInput = useRef<HTMLInputElement>(null);
   const [books, setBooks] = useState<BookEntry[]>([]);
   const [active, setActive] = useState<{entry: BookEntry; file: File} | null>(null);
   const [details, setDetails] = useState<BookEntry | null>(null);
-  const [shelf, setShelf] = useState<'books' | 'novels'>('books');
+  const [novelView,setNovelView]=useState<NovelView>('shelf');
+  const novelExtensions=supportsNovelSources();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | 'reading'>('all');
   const [format, setFormat] = useState<'all' | 'epub' | 'pdf'>('all');
@@ -108,7 +110,6 @@ export function BooksPage() {
     }
     const entry = books.find(book => book.id === target.id);
     if (!entry) { setError(t`The saved book file is missing.`); return; }
-    setShelf('books');
     void open(entry);
   }, [actions?.resumeTarget, loading, busy, books, active]);
   async function deleteCopy(entry: BookEntry) {
@@ -125,20 +126,30 @@ export function BooksPage() {
     (filter === 'all' || (book.position !== undefined && (book.fraction || 0) < 1)) &&
     (format === 'all' || book.format === format)).sort((a, b) => sort === 'title' ? bookDisplayTitle(a).localeCompare(bookDisplayTitle(b)) : (b.lastReadAt || b.addedAt) - (a.lastReadAt || a.addedAt));
   function library() { setActive(null); setDetails(null); setConfirm(false); void refresh(); }
-  function selectShelf(next: typeof shelf) { setShelf(next); setError(''); setShowBookSettings(false); library(); }
+  function selectBooks(next:typeof filter) { setFilter(next); setError(''); setShowBookSettings(false); library(); }
+  function selectNovelView(next:NovelView){setNovelView(next);setActive(null);setDetails(null);setError('');}
   return <main data-page="books" data-read-view={active ? 'book-reader' : shelf === 'novels' ? 'light-novels' : showBookSettings ? 'book-settings' : details ? 'book-detail' : 'books'} className="tsugi-read-root tsugi-read-workspace yomi-workspace">
-    <TsugiRail area="read" disabled={busy} titleStrip={!active} workspaceTitle={shelf === 'novels' && !active ? t`Light Novels` : t`Books`} className="tsugi-reading-rail" mediaClassName="tsugi-read-media-header" utilities={<nav className="tsugi-rail-local" aria-label={t`Book tools`}><button type="button" title={t`Import books`} aria-label={t`Import books`} disabled={busy} onClick={() => picker.current?.click()}><BrushPlus aria-hidden/><Trans>Import books</Trans></button></nav>}>
+    <TsugiRail area="read" disabled={busy} titleStrip={!active} workspaceTitle={shelf === 'novels' && !active ? t`Light Novels` : t`Books`} className="tsugi-reading-rail" mediaClassName="tsugi-read-media-header" utilities={shelf==='books'&&<nav className="tsugi-rail-local" aria-label={t`Book tools`}><button type="button" title={t`Import books`} aria-label={t`Import books`} disabled={busy} onClick={() => picker.current?.click()}><BrushPlus aria-hidden/><Trans>Import books</Trans></button></nav>}>
       <nav className="tsugi-rail-local" aria-label={t`Reading sections`}>
         {!active && shelf === 'books' && !showBookSettings && <button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" title={t`Search books`} aria-label={t`Search books`} disabled={busy} onClick={()=>railSearchInput.current?.focus()}><BrushSearch aria-hidden/><span><Trans>Search</Trans></span><kbd aria-hidden="true"><Trans>Ctrl K</Trans></kbd></button>}
         <span className="tsugi-rail-label"><Trans>Read</Trans></span>
         {actions?.openManga && <button type="button" title={t`Manga`} aria-label={t`Manga`} disabled={busy} onClick={actions.openManga}><BrushGrid aria-hidden/><Trans>Manga</Trans></button>}
-        <button type="button" title={t`Books`} aria-label={t`Books`} disabled={busy} aria-current={shelf === 'books' ? 'page' : undefined} onClick={() => selectShelf('books')}><BrushBook aria-hidden/><Trans>Books</Trans></button>
-        <button type="button" title={t`Light Novels`} aria-label={t`Light Novels`} disabled={busy} aria-current={shelf === 'novels' ? 'page' : undefined} onClick={() => selectShelf('novels')}><BrushBookmark aria-hidden/><Trans>Light Novels</Trans></button>
+        <button type="button" title={t`Books`} aria-label={t`Books`} disabled={busy} aria-current={shelf === 'books' ? 'page' : undefined} onClick={shelf==='books'?()=>selectBooks('all'):actions?.openBooks}><BrushBook aria-hidden/><Trans>Books</Trans></button>
+        <button type="button" title={t`Light Novels`} aria-label={t`Light Novels`} disabled={busy} aria-current={shelf === 'novels' ? 'page' : undefined} onClick={shelf==='novels'?()=>selectNovelView('shelf'):actions?.openLightNovels}><BrushBookmark aria-hidden/><Trans>Light Novels</Trans></button>
         {actions?.openStories && <button type="button" disabled={busy || !!active} onClick={actions.openStories} title={t({ id: "AI Slop Stories", message: "AI Slop Stories" })}><BrushPlay aria-hidden/><Trans id="AI Slop Stories">AI Slop Stories</Trans></button>}
         
         <span className="tsugi-rail-label"><Trans>Collection</Trans></span>
-        <button type="button" title={t`All books`} aria-label={t`All books`} disabled={busy} onClick={() => { selectShelf('books'); setFilter('all'); }}><BrushGrid aria-hidden/><Trans>All books</Trans></button>
-        <button type="button" title={t`In progress`} aria-label={t`In progress`} disabled={busy} onClick={() => { selectShelf('books'); setFilter('reading'); }}><BrushHistory aria-hidden/><Trans>In progress</Trans></button>
+        {shelf==='novels'?<>
+          <button type="button" disabled={busy} aria-current={novelView==='shelf'?'page':undefined} onClick={()=>selectNovelView('shelf')}><BrushGrid aria-hidden/><Trans>Library</Trans></button>
+          <span className="tsugi-rail-label"><Trans>Discover</Trans></span>
+          <button type="button" disabled={busy} aria-current={novelView==='sources'?'page':undefined} onClick={()=>selectNovelView('sources')}><BrushBook aria-hidden/><Trans>Browse sources</Trans></button>
+          <button type="button" disabled={busy} aria-current={novelView==='catalogue'?'page':undefined} onClick={()=>selectNovelView('catalogue')}><BrushSearch aria-hidden/><Trans>Catalogue</Trans></button>
+          {novelExtensions&&<><button type="button" disabled={busy} aria-current={novelView==='extensions'?'page':undefined} onClick={()=>selectNovelView('extensions')}><BrushGrid aria-hidden/><Trans>Extensions</Trans></button>
+          <button type="button" disabled={busy} aria-current={novelView==='settings'?'page':undefined} onClick={()=>selectNovelView('settings')}><BrushSliders aria-hidden/><Trans>Reading settings</Trans></button></>}
+        </>:<>
+          <button type="button" title={t`All books`} aria-label={t`All books`} disabled={busy} onClick={() => selectBooks('all')}><BrushGrid aria-hidden/><Trans>All books</Trans></button>
+          <button type="button" title={t`In progress`} aria-label={t`In progress`} disabled={busy} onClick={() => selectBooks('reading')}><BrushHistory aria-hidden/><Trans>In progress</Trans></button>
+        </>}
       </nav>
     </TsugiRail>
     <div className="tsugi-reading-content tsugi-books-content">
@@ -147,7 +158,7 @@ export function BooksPage() {
         <header className="tsugi-reading-header"><div><p className="yomi-eyebrow"><Trans>Your reading space</Trans></p><h1><Trans>Light Novels</Trans></h1></div></header>
         {busy && <p role="status"><Trans>Working with local files…</Trans></p>}
         {error && <p role="alert" className="tsugi-read-error">{error}</p>}
-        <LightNovels books={books} booksLoading={loading} busy={busy} onOpenBook={entry => { void open(entry); }} onBookImported={entry => setBooks(current => [entry, ...current])}/>
+        <LightNovels view={novelView} setView={setNovelView} books={books} booksLoading={loading} busy={busy} onOpenBook={entry => { void open(entry); }} onBookImported={entry => setBooks(current => [entry, ...current])}/>
       </> : <>
         <header className="tsugi-reading-header">
           <div><p className="yomi-eyebrow"><Trans>Your reading space</Trans></p><h1><Trans>Books</Trans></h1>{loaded && <p className="tsugi-library-summary"><Trans>Saved titles</Trans> <strong>{books.length}</strong><span aria-hidden="true"> · </span><Trans>EPUB & PDF</Trans></p>}</div>
