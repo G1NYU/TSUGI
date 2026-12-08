@@ -11,6 +11,9 @@ REPOSITORY = "G1NYU/TSUGI"
 PUBLIC = f"https://github.com/{REPOSITORY}"
 API = f"https://api.github.com/repos/{REPOSITORY}"
 ASSETS = ("Tsugi-windows-x64-setup.exe", "SHA256SUMS.txt")
+ART_TAG = "v0.1.21"
+ART_NAME = "tsugi-v0.1.21-release-art.png"
+ART_DIGEST = "sha256:38e531076f85e842a70e8ae1934c7a42e9bae2d6800f20558ef0679a092d17f2"
 MAX_RESPONSE = 1024 * 1024
 
 
@@ -80,6 +83,15 @@ def verified_release(opener, token, tag, commit):
                 and re.fullmatch(r"sha256:[0-9a-f]{64}", asset["digest"])
                 and asset.get("browser_download_url") == PUBLIC + "/releases/download/" + tag + "/" + name,
                 "Required release asset has not been verified by GitHub.")
+    if tag == ART_TAG:
+        artwork = [a for a in assets if isinstance(a, dict) and a.get("name") == ART_NAME]
+        require(len(artwork) == 1, "Release artwork is missing or ambiguous.")
+        asset = artwork[0]
+        require(asset.get("state") == "uploaded" and asset.get("digest") == ART_DIGEST
+                and asset.get("content_type") == "image/png" and asset.get("size") == 354437
+                and asset.get("browser_download_url") == PUBLIC + "/releases/download/" + tag + "/" + ART_NAME,
+                "Release artwork does not match the approved attachment.")
+
 
 
 def payload(tag, commit):
@@ -100,6 +112,7 @@ def payload(tag, commit):
                 {"name": "What's new", "value": "[Release notes and changelog](" + release + ")"},
             ],
             "footer": {"text": "TSUGI / stable release / " + commit[:8]},
+            **({"image": {"url": download + ART_NAME}} if tag == ART_TAG else {}),
         }],
     }
 
