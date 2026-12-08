@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { FiChevronRight, FiGrid } from 'react-icons/fi';
 import { Trans } from '@lingui/react/macro';
-import { BrushBook, BrushBookmark, BrushCompass, BrushDownload, BrushPlus, BrushSearch, BrushSliders } from '@/components/tsugi-icons';
+import { BrushBook, BrushBookmark, BrushCompass, BrushPlus, BrushSearch, BrushSliders } from '@/components/tsugi-icons';
 import { importBook, type BookEntry } from './book-library';
 import { bookDisplayTitle } from './book-metadata';
 import { CATALOGUE_NOVEL_TITLE_LIMIT, MANGABAKA_NOVEL_LICENSE, novelCatalogueUrl, type NovelCatalogueIdentity, type NovelCatalogueResult } from './light-novel-catalogue';
@@ -15,7 +15,6 @@ import { NovelReaderSettings } from './novel-reader-settings';
 import { normalizeNovelReaderPreferences, readNovelReaderPreferences, writeNovelReaderPreferences, type NovelReaderPreferences } from './novel-reader-preferences';
 import { readNovelSourceLinks, writeNovelSourceLink, type NovelSourceLink } from './lnreader-links';
 import { canFetchNovelURL, installedNovelSources, type InstalledNovelSource, type SourceNovel } from './lnreader-actions';
-import type { LightNovelRoomTarget } from '@/lib/desktop-area';
 import './light-novel-sources.css';
 import {
   LIGHT_NOVEL_STATUSES, LIGHT_NOVEL_STORAGE, lightNovelProgressInput, lightNovelRows,
@@ -49,11 +48,10 @@ function messageFor(reason: unknown) {
   }
 }
 
-export function LightNovels({ books, booksLoading, busy, onOpenBook, onBookImported, roomTarget, onRoomTargetHandled }: {
+export function LightNovels({ books, booksLoading, busy, onOpenBook, onBookImported }: {
   books: BookEntry[]; booksLoading: boolean; busy: boolean; onOpenBook(entry: BookEntry): void; onBookImported(entry: BookEntry): void;
-  roomTarget?:LightNovelRoomTarget; onRoomTargetHandled?():void;
 }) {
-  const [view, setView] = useState<'shelf' | 'catalogue' | 'sources' | 'extensions' | 'downloads' | 'settings'>('shelf');
+  const [view, setView] = useState<'shelf' | 'catalogue' | 'sources' | 'extensions' | 'settings'>('shelf');
   const [readerPreferences, setReaderPreferences] = useState(() => readNovelReaderPreferences(localStorage));
   const [sourceTarget,setSourceTarget]=useState<NovelSourceTarget|null>(null);
   const [sourceLinks,setSourceLinks]=useState(()=>readNovelSourceLinks());
@@ -193,25 +191,10 @@ export function LightNovels({ books, booksLoading, busy, onOpenBook, onBookImpor
 
   function openSources(row:LightNovel,resumeReading=false) {
     setError('');setNotice('');
-    setSourceTarget({id:row.id,title:row.title,link:sourceLinks.get(row.id),resumeReading});
+    setSourceTarget({id:row.id,title:row.title,catalogueId:row.catalogue?.id,link:sourceLinks.get(row.id),resumeReading});
     setView('sources');
   }
 
-  const handledRoomTarget=useRef<LightNovelRoomTarget|undefined>(undefined);
-  useEffect(()=>{
-    if(!snapshot||busy||booksLoading||!roomTarget||handledRoomTarget.current===roomTarget)return;
-    handledRoomTarget.current=roomTarget;onRoomTargetHandled?.();
-    const row=snapshot.entries.find(item=>item.id===roomTarget.id);
-    if(!row){setError(t`This light novel is no longer on your shelf.`);return;}
-    const link=sourceLinks.get(row.id);
-    const book=row.bookId?books.find(item=>item.id===row.bookId):undefined;
-    if(roomTarget.resume&&book&&!link?.chapter){onOpenBook(book);return;}
-    if(link||roomTarget.resume){openSources(row,roomTarget.resume);return;}
-    edit(row);
-    // One explicit handoff owns the initial target; a progress update must
-    // not reopen an edition or reset the reader on subsequent renders.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[snapshot,busy,booksLoading,roomTarget]);
   function findLinkedEdition({source,novel}: {source:InstalledNovelSource;novel:SourceNovel}) {
     const exact=canFetchNovelURL(novel.path,source.sourceOrigin);
     if(!exact)return;
@@ -261,7 +244,6 @@ export function LightNovels({ books, booksLoading, busy, onOpenBook, onBookImpor
       <button type="button" aria-current={view==='shelf'?'page':undefined} onClick={() => show('shelf')}><BrushBookmark aria-hidden/><Trans>Your shelf</Trans></button>
       <button type="button" aria-current={view==='sources'?'page':undefined} disabled={!!draft} onClick={() => show('sources')}><BrushCompass aria-hidden/><Trans>Sources</Trans></button>
       {extensionSources&&<button type="button" aria-current={view==='extensions'?'page':undefined} disabled={!!draft} onClick={() => show('extensions')}><FiGrid aria-hidden/><Trans>Extensions</Trans></button>}
-      {extensionSources&&<button type="button" aria-current={view==='downloads'?'page':undefined} disabled={!!draft} onClick={() => show('downloads')}><BrushDownload aria-hidden/><Trans>Downloads</Trans></button>}
       <button type="button" aria-current={view==='catalogue'?'page':undefined} disabled={!!draft} onClick={() => show('catalogue')}><BrushSearch aria-hidden/><Trans>Find titles</Trans></button>
       {extensionSources&&<button type="button" aria-current={view==='settings'?'page':undefined} disabled={!!draft} onClick={() => show('settings')}><BrushSliders aria-hidden/><Trans>Reading settings</Trans></button>}
     </nav>
@@ -269,8 +251,8 @@ export function LightNovels({ books, booksLoading, busy, onOpenBook, onBookImpor
     {error && <div className="flex flex-wrap items-center gap-3"><p role="alert" className="tsugi-read-error">{error}</p><button className="tsugi-read-action" type="button" onClick={() => reload()}><Trans>Reload shelf</Trans></button></div>}
     <LightNovelDiscovery activate={view === 'catalogue'} canSave={!!snapshot && !busy && !draft}
       savedIds={savedCatalogueIds} onSave={saveCatalogue}/>
-    {extensionSources?<LightNovelExtensions active={view==='sources'||view==='extensions'||view==='downloads'} tab={view==='extensions'||view==='downloads'?view:'browse'}
-      onTabChange={next=>setView(next==='browse'?'sources':next)} target={sourceTarget} clearTarget={()=>show('shelf')}
+    {extensionSources?<LightNovelExtensions active={view==='sources'||view==='extensions'} tab={view==='extensions'?'extensions':'browse'}
+      onTabChange={next=>setView(next==='extensions'?'extensions':'sources')} target={sourceTarget} clearTarget={()=>show('shelf')}
       findLinkedEdition={findLinkedEdition} onLink={linkSource} onProgress={saveSourceProgress} onInstalled={setInstalledSources}
       readerPreferences={readerPreferences} onReaderPreferencesChange={changeReaderPreferences}/>:<LightNovelSources active={view === 'sources'}/>}
     {view==='settings'&&<section aria-labelledby="novel-reading-settings-title" className="tsugi-novel-discovery tsugi-novel-settings-view">

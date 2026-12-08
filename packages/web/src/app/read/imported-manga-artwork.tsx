@@ -1,3 +1,4 @@
+import type { HeroCover } from './series-backdrop';
 import React from 'react';
 import { BrushBook } from '@/components/tsugi-icons';
 import { storedMap } from '@/lib/storage';
@@ -139,9 +140,10 @@ export function useCatalogueJacket(entry:ImportedLibraryTitle|undefined,active:b
     loaded:()=>{if(entry&&url){void rememberCatalogueCover(entry.key,url,remembered&&excluded.includes(remembered)?remembered:undefined);if(!local)cacheCatalogueImage(url);}},
     failed:()=>{if(!entry||!url)return;if(local){reject();return;}void cachedCatalogueImage(url).then(blob=>{if(currentKey.current!==key)return;if(blob)setOffline({key,remote:url,blob});else reject();});}};
 }
-export function ImportedMangaCover({ entry, active, metadata }: { entry: ImportedLibraryTitle; active: boolean; metadata?: ImportedMangaMetadata }) {
+export function ImportedMangaCover({ entry, active, metadata, onHeroCover }: { entry: ImportedLibraryTitle; active: boolean; metadata?: ImportedMangaMetadata;onHeroCover?(cover:HeroCover|null|undefined):void }) {
   const target = React.useRef<HTMLDivElement>(null);
   const custom=useCustomMangaCover(customCoverKeys(entry),active,target);
   const jacket=useCatalogueJacket(entry,(active||!!metadata)&&!custom.pending&&!custom.url,target,metadata);
-  return <div ref={target} className="tsugi-manga-cover">{custom.url?<img key={custom.url} src={custom.url} alt="" decoding="async" data-cover-origin="custom" onError={custom.failed}/>:jacket.url ? <img key={jacket.url} src={jacket.url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" data-cover-origin="metadata" onLoad={jacket.loaded} onError={jacket.failed} /> : <span className="yomi-cover-fallback" aria-hidden="true"><BrushBook/><span>{entry.title}</span></span>}</div>;
+  React.useLayoutEffect(()=>{onHeroCover?.(undefined);},[custom.url,jacket.url,onHeroCover]);
+  return <div ref={target} className="tsugi-manga-cover">{custom.url?<img key={custom.url} src={custom.url} alt="" decoding="async" data-cover-origin="custom" onLoad={()=>onHeroCover?.({url:custom.url!,provider:'custom',kind:'cover'})} onError={custom.failed}/>:jacket.url ? <img key={jacket.url} src={jacket.url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" data-cover-origin="metadata" onLoad={()=>{jacket.loaded();onHeroCover?.({url:jacket.url!,provider:'catalogue',kind:'cover'});}} onError={jacket.failed} /> : <span className="yomi-cover-fallback" aria-hidden="true"><BrushBook/><span>{entry.title}</span></span>}</div>;
 }

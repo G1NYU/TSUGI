@@ -99,3 +99,56 @@ export async function verifyReaderReturnScrollBrowser({ browser, origin, install
     console.log('PASS: leaving a long chapter list preserves the viewport anchor and keyboard focus on return.');
   } finally { await page.close(); }
 }
+
+export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
+  const page=await browser.newPage({viewport:{width:1440,height:1000},locale:'en-GB'});
+  const art='https://s4.anilist.co/file/anilistcdn/media/manga/banner/8111.jpg';
+  const queried=[];
+  try {
+    await page.addInitScript({content:
+      `(${installDesktopFixture.toString()})();window.__readerFixture.heroFeatured=true;localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('read'));localStorage.setItem('tsugi-onboarding-complete-v1','true');`});
+    await page.route('**/*',route=>{
+      const url=route.request().url();
+      const svg='<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="600"><rect width="1000" height="600" fill="#62463b"/><circle cx="755" cy="320" r="205" fill="#c59d7c"/></svg>';
+      if(url===art)return route.fulfill({contentType:'image/svg+xml',body:svg});
+      if(url.startsWith(origin+'/__tsugi_read/page/'))return route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=','base64')});
+      if(url.startsWith(origin+'/'))return route.continue();
+      if(url==='https://graphql.anilist.co/'){
+        const headers={'access-control-allow-origin':'*','access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'content-type'};
+        if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
+        const title=route.request().postDataJSON().variables.search;
+        queried.push(title);
+        return route.fulfill({headers,json:{data:{Page:{media:title==='ZZ Missing Fixture'?[{
+          id:8111,type:'MANGA',format:'MANGA',isAdult:false,title:{english:title},staff:{nodes:[]},bannerImage:art,
+        }]:[]}}}});
+      }
+      return route.abort();
+    });
+    await page.goto(origin,{waitUntil:'domcontentloaded'});
+    const read=page.locator('[data-page="read"]');
+    const hero=read.locator('.tsugi-landscape-spotlight[data-artwork-mode="featured"]');
+    await hero.locator('[data-artwork-provider="source"] img').waitFor();
+    assert.ok(!queried.includes('Tsugi Original Fixture'),'a working jacket is projected without public lookup');
+    await hero.getByRole('button',{name:'Next featured title',exact:true}).click();
+    await hero.locator('[data-artwork-provider="anilist"] img').waitFor();
+    assert.equal(await hero.locator('[data-artwork-provider="anilist"] img').getAttribute('src'),art);
+    await hero.getByRole('button',{name:'Use source or local artwork',exact:true}).click();
+    assert.equal(await hero.locator('[data-ui="series-backdrop"] img').count(),0,'no replacement artwork after opt-out');
+    await read.locator('.tsugi-manga-card').filter({hasText:'Tsugi Original Fixture'}).click();
+    const edition=read.locator('.reader-edition-hero');
+    await edition.locator('[data-artwork-provider="source"] img').waitFor();
+    for(const width of [1440,1024,768,390]){
+      await page.setViewportSize({width,height:1000});
+      const box=await edition.boundingBox();
+      assert.ok(box.height>=(width>760?460:370));
+      assert.ok(await edition.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'title fits '+width);
+      assert.ok(await read.locator('.tsugi-chapter-list-item').first().getByRole('button',{name:/Download chapter/}).isVisible());
+      if(screenshotDir)await page.screenshot({path:screenshotDir+'/reader-edition-'+width+'.png'});
+    }
+    const row=read.locator('.tsugi-chapter-list-item').first();
+    const id=Number(await row.locator('[data-reader-chapter-id]').getAttribute('data-reader-chapter-id'));
+    await row.getByRole('button',{name:/Download chapter/}).click();
+    await page.waitForFunction(expected=>window.__readerFixture.requests.some(action=>action.kind==='enqueue-downloads'&&action.ids.length===1&&action.ids[0]===expected),id);
+    console.log('PASS: unchanged Library and edition flow; source artwork, exact catalogue fallback, opt-out, responsive hero and single-chapter download.');
+  }finally{await page.close();}
+}

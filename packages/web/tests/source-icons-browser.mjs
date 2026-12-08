@@ -101,7 +101,7 @@ export async function verifySourceIconsBrowser({ browser, origin, installDesktop
     const initialImage=page.waitForRequest('**/__tsugi_read/page/*');
     await page.goto(origin + '/?actualImages', { waitUntil: 'domcontentloaded' });
     await initialImage;
-    await rail.getByRole('button', { name: 'Browse all', exact: true }).click();
+    await rail.getByRole('button', { name: 'Browse', exact: true }).click();
     await assertBrushHeadingSpacing(page, '[data-page="read"] .tsugi-spotlight-copy h2');
     await row('9007199254740993').waitFor();
     const hero = await read.locator('.tsugi-landscape-spotlight').boundingBox();
@@ -137,7 +137,7 @@ export async function verifySourceIconsBrowser({ browser, origin, installDesktop
     assert.equal(await iconCalls('shared'), 1, 'Sources and Extensions share the same package revision cache');
     assert.equal(await extensionIcon.getAttribute('aria-hidden'), 'true');
     await page.evaluate(() => { window.__sourceIconsFixture.revision = 2; });
-    await rail.getByRole('button', { name: 'Browse all', exact: true }).click();
+    await rail.getByRole('button', { name: 'Browse', exact: true }).click();
     await ready(icon('12345')); await ready(icon('9007199254740993'));
     assert.equal(await iconCalls('shared'), 2, 'a changed package revision reloads once for both sources');
     const allIconCalls = await page.evaluate(() => window.__sourceIconsFixture.calls.filter(action => action.kind === 'extension-icon'));

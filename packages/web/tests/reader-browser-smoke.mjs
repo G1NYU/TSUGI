@@ -44,14 +44,13 @@ import { verifyVaultBookImportsBrowser } from './vault-book-import-browser.mjs';
 import { verifyNovelReadingBrowser } from './novel-reading-browser.mjs';
 import { verifyLightNovelShelfBrowser } from './light-novel-browser.mjs';
 import { verifyLightNovelExtensionsBrowser } from './light-novel-extensions-browser.mjs';
-import { verifyReadingRoomBrowser } from './reading-room-browser.mjs';
 import { verifyLandscapeDecorationBrowser } from './landscape-decoration-browser.mjs';
 import { verifyMusicBrainzBrowser, verifyMusicBrainzArtworkBrowser, verifyMusicBrainzCatalogueBrowser, verifyMusicBrainzEditionsBrowser } from './musicbrainz-browser.mjs';
 import { verifyMusicArtistRadioBrowser } from './music-artist-radio-browser.mjs';
 import { verifyMusicMoodBrowser } from './music-mood-browser.mjs';
 import { verifyMusicAlbumDiscsBrowser } from './music-album-discs-browser.mjs';
 import { verifyMusicTrackInformationBrowser } from './music-track-information-browser.mjs';
-import { verifyReaderResumeBrowser, verifyReaderReturnScrollBrowser } from './reader-resume-browser.mjs';
+import { verifyReaderHeroBrowser, verifyReaderResumeBrowser, verifyReaderReturnScrollBrowser } from './reader-resume-browser.mjs';
 import { verifyQueuePlaylistBrowser } from './music-queue-playlist-browser.mjs';
 import { verifyMusicLibraryHistoryBrowser } from './music-library-history-browser.mjs';
 import { verifyMusicSavedOwnerBrowser } from './music-saved-owner-browser.mjs';
@@ -550,6 +549,7 @@ try {
     ['verifyMusicMoodBrowser', () => verifyMusicMoodBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicAlbumDiscsBrowser', () => verifyMusicAlbumDiscsBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicTrackInformationBrowser', () => verifyMusicTrackInformationBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyReaderHeroBrowser', () => verifyReaderHeroBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderResumeBrowser', () => verifyReaderResumeBrowser({ browser, origin, installDesktopFixture })],
     ['verifyReaderReturnScrollBrowser', () => verifyReaderReturnScrollBrowser({ browser, origin, installDesktopFixture })],
     ['verifyQueuePlaylistBrowser', () => verifyQueuePlaylistBrowser({ browser, origin, installDesktopFixture })],
@@ -600,7 +600,6 @@ try {
     ['verifyNovelReadingBrowser', () => verifyNovelReadingBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyLightNovelShelfBrowser', () => verifyLightNovelShelfBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyLightNovelExtensionsBrowser', () => verifyLightNovelExtensionsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
-    ['verifyReadingRoomBrowser', () => verifyReadingRoomBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyVaultAudioImportsBrowser', () => verifyVaultAudioImportsBrowser({ browser, origin, installDesktopFixture })],
     ['verifySupportSummaryBrowser', () => verifySupportSummaryBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderDownloadsBrowser', () => verifyReaderDownloadsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
@@ -1285,14 +1284,14 @@ try {
     return { width: Math.round(rect.width), top: Math.round(rect.y), controls, font: getComputedStyle(node).fontFamily, border: getComputedStyle(node).borderInlineEndWidth, separatorsHidden: rules.every(rule=>getComputedStyle(rule).display==='none') };
   });
   await rail.waitFor({ state: 'visible' });
-  await rail.locator('.reader-room-brand .tsugi-pictorial-mark').waitFor();
-  assert.equal(await rail.locator('.reader-room-brand b').textContent(),'TSUGI');
+  await assertReferenceWordmark(rail);
   const readRailGeometry = await railGeometry(rail);
-  assert.equal(readRailGeometry.width, 192,'Reader uses the approved Source Studio rail width');
+  assert.equal(readRailGeometry.width, 270,'expanded sidebar matches the 270px reference');
   assert.equal(readRailGeometry.border, '1px','ordinary Reader workspace retains the shared sidebar hairline');
   assert.ok(readRailGeometry.font.startsWith('Interface'));
   assert.equal(readRailGeometry.separatorsHidden, true, 'navigation groups use spacing without separator lines');
   assert.equal(await rail.locator('.tsugi-rail-context').textContent(),'Read');
+  assert.equal(await rail.locator('.tsugi-rail-signature .tsugi-brand-wordmark').count(),1,'sidebar keeps the established TSUGI signature');
   assert.ok(await rail.locator('.tsugi-rail-local button').first().evaluate(node=>parseFloat(getComputedStyle(node).fontSize)>=11),'desktop sidebar labels are visible');
   assert.equal(await page.locator('html').getAttribute('data-tsugi-accent'), 'amber');
   await rail.getByRole('button', { name: 'App settings', exact: true }).click();
@@ -1303,7 +1302,6 @@ try {
   await page.getByRole('dialog').getByRole('button', { name: 'Default', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
   assert.equal(await page.locator('[data-page="read"]').evaluate(node => getComputedStyle(node).fontFamily), dialogFont);
-  await rail.getByRole('button', { name: 'Library', exact: true }).click();
   await page.locator('.tsugi-library-grid-heading').waitFor();
   assert.equal(await page.locator('.tsugi-library-grid-heading > span').textContent(), '2');
   const hero = page.locator('[data-ui="landscape-spotlight"]');
@@ -1325,7 +1323,7 @@ try {
   await hero.getByRole('heading',{name:'Tsugi Original Fixture',exact:true}).waitFor();
   await hero.locator('.tsugi-spotlight-source-cover img[data-cover-origin="source"]').waitFor();
   assert.equal(await hero.getAttribute('data-artwork-mode'),'featured');
-  await hero.locator('[data-ui="series-backdrop"][data-artwork-provider="anilist"]').waitFor();
+  await hero.locator('[data-ui="series-backdrop"][data-artwork-provider="source"]').waitFor();
   const assertFeaturedBackdropSharp = async (label) => {
     const artwork = await hero.evaluate(el => {
       const backdrop=el.querySelector('.tsugi-spotlight-backdrop');
@@ -1379,16 +1377,18 @@ try {
   await assertFeaturedBackdropSharp('source cover');
   await capture('03c-reading-featured-source-cover');
   await hero.getByRole('button',{name:'Find title artwork',exact:true}).click();
-  await hero.locator('[data-ui="series-backdrop"][data-artwork-provider="anilist"][data-artwork-kind="banner"]').waitFor();
-  await assertFeaturedBackdropSharp('restored title banner');
+  await hero.locator('[data-ui="series-backdrop"][data-artwork-provider="source"][data-artwork-kind="cover"]').waitFor();
+  await assertFeaturedBackdropSharp('the title keeps its source art after reenabling lookup');
   await hero.getByRole('button',{name:'Next featured title',exact:true}).click();
   await hero.getByRole('heading',{name:'ZZ Missing Fixture',exact:true}).waitFor();
   assert.equal(await hero.locator('.tsugi-spotlight-source-cover img').count(),0,'missing featured cover never invents a title cover');
-  assert.equal(await hero.locator('.tsugi-design-illustration[src="/design/yomi/hero-torii.webp"]').count(),1,'missing featured cover retains the bundled illustration');
+  assert.equal(await hero.locator('.tsugi-design-illustration').count(),0,'a selected title never displays an unrelated illustration');
   assert.equal(await hero.locator('[data-ui="series-backdrop"]').count(),1,'featured titles use a series-specific backdrop');
+  await hero.locator('[data-ui="series-backdrop"][data-artwork-provider="anilist"][data-artwork-kind="banner"]').waitFor();
+  assert.equal(await hero.locator('.yomi-series-matched-art').getAttribute('src'),'https://s4.anilist.co/file/anilistcdn/media/manga/banner/8003.jpg','a title without a source cover resolves its own exact API artwork');
   await hero.getByRole('button',{name:'Use source or local artwork',exact:true}).click();
   await hero.locator('[data-ui="series-backdrop"][data-artwork-provider="local"][data-artwork-kind="fallback"]').waitFor();
-  await assertFeaturedBackdropSharp('local fallback without source cover');
+  assert.equal(await hero.locator('[data-ui="series-backdrop"] img').count(),0,'missing title artwork uses a neutral backdrop');
   await capture('03d-reading-featured-local-fallback');
   await hero.getByRole('button',{name:'Find title artwork',exact:true}).click();
   await page.evaluate(()=>window.__readerFixture.heroFeatured=false);
@@ -1621,7 +1621,7 @@ try {
   await rail.getByRole('button',{name:'Library',exact:true}).click();
   await page.locator('.tsugi-manga-card').first().waitFor();
   await page.evaluate(() => { window.__readerFixture.searchLayout = false; window.__readerFixture.failManagementInventory = false; });
-  await rail.getByRole('button', { name: 'Browse all', exact: true }).click();
+  await rail.getByRole('button', { name: 'Browse', exact: true }).click();
   await page.getByRole('button', { name: /Original source/ }).click();
   await page.locator('.tsugi-manga-card').first().click();
   await page.getByRole('heading', { name: 'Tsugi Original Fixture' }).waitFor();
@@ -1632,18 +1632,18 @@ try {
   const summaryColumn = await page.locator('.yomi-series-summary').boundingBox();
   assert.ok(seriesHero.y + seriesHero.height < chapterColumn.y, 'full-width series hero sits above the chapter workspace');
   assert.ok(chapterColumn.x + chapterColumn.width < summaryColumn.x, 'chapters and synopsis occupy distinct columns');
-  const editionSpan=summaryColumn.x+summaryColumn.width-chapterColumn.x;
-  assert.ok(editionSpan<seriesHero.width && Math.abs(editionSpan/seriesHero.width-.928)<.02,'chapter workspace uses the approved edition hero insets');
+  assert.ok(Math.abs(seriesHero.width - (summaryColumn.x + summaryColumn.width - chapterColumn.x)) <= 1, 'series hero spans the chapter and synopsis workspace');
   const readPrimary = await page.getByRole('button', { name: /Start or resume reading/ }).boundingBox();
   const trackingAction = await page.getByRole('button', { name: 'Tracking', exact: true }).boundingBox();
   assert.ok(readPrimary.y + readPrimary.height < 900 && trackingAction.y + trackingAction.height < 900, 'primary reading and tracking controls fit above the fold');
   const seriesBackdrop=page.locator('[data-ui="series-backdrop"]');
-  await seriesBackdrop.and(page.locator('[data-artwork-provider="source"]')).waitFor();
+  await seriesBackdrop.locator('img[src^="blob:"]').waitFor();
+  await page.waitForFunction(()=>document.querySelector('[data-ui="series-backdrop"]')?.getAttribute('data-artwork-provider')==='source');
   assert.equal(await seriesBackdrop.getAttribute('data-artwork-kind'),'cover');
-  assert.ok((await seriesBackdrop.locator('.yomi-series-matched-art').getAttribute('src')).startsWith('blob:'));
-  assert.equal(await seriesBackdrop.locator('.yomi-series-matched-art').evaluate(image=>getComputedStyle(image).filter),'none','selected title cover stays sharp in its projection');
+  assert.ok(!seriesQueries.includes('Tsugi Original Fixture'),'a working source cover needs no title lookup');
   assert.equal(await page.locator('.yomi-series-hero [data-ui="landscape-artwork-controls"]').count(),0,'series does not rotate unrelated illustrations');
-  assert.equal(await seriesBackdrop.locator('.tsugi-design-illustration').count(),0,'title page never substitutes the concept art');
+  assert.ok(seriesHero.height>=460,'the existing edition hero has the approved cinematic height');
+  assert.ok(await page.getByRole('button',{name:'Download chapter Chapter 1',exact:true}).isVisible(),'the chapter download action is next to its existing bookmark');
   await capture('04-reading-details');
   await page.getByRole('button', { name: 'Bookmark chapter', exact: true }).first().click();
   await page.getByRole('button', { name: 'Remove bookmark', exact: true }).first().waitFor();
@@ -1801,12 +1801,12 @@ try {
   await page.setViewportSize({ width: 2560, height: 1440 });
   await assertReferenceWordmark(music.locator('[data-ui="tsugi-desktop-rail"]'));
   const musicRailGeometry = await railGeometry(music.locator('[data-ui="tsugi-desktop-rail"]'));
-  assert.equal(musicRailGeometry.width,270,'Reader design does not change the Music rail width');
+  assert.equal(musicRailGeometry.width,readRailGeometry.width,'Music retains the shared 270px desktop rail width');
   assert.equal(musicRailGeometry.top,readRailGeometry.top,'Music retains the shared top edge');
   assert.equal(musicRailGeometry.font,readRailGeometry.font,'Music retains shared Interface typography');
   assert.equal(musicRailGeometry.border,'1px','approved Music workspace has the reference hairline');
   assert.ok(musicRailGeometry.controls.length===4&&musicRailGeometry.controls.every(([x,width,height],i,controls)=>x>=0&&x+width<=musicRailGeometry.width&&width>0&&Math.abs(width-controls[0][1])<=1&&Math.abs(height-34)<=1&&(i===0||x>=controls[i-1][0]+controls[i-1][1])),'Music uses four equal, non-overlapping shared media controls: '+JSON.stringify(musicRailGeometry.controls));
-  assert.equal(readRailGeometry.controls.length,musicRailGeometry.controls.length,'the narrower Reader rail retains all four media destinations');
+  assert.deepEqual(musicRailGeometry.controls,readRailGeometry.controls,'Music and Reader share the same desktop media-switcher geometry');
   const musicSettings = music.getByRole('dialog', { name: 'Music sources' });
   if (!(await musicSettings.isVisible())) await music.getByRole('button', { name: 'Music sources', exact: true }).click();
   await musicSettings.waitFor();

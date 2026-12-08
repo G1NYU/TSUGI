@@ -7,8 +7,6 @@ export type DesktopArea = 'welcome' | 'video' | 'music' | 'read' | 'vault' | 'wa
 
 export type WatchEntryPane = 'hubs' | 'home' | 'addons' | 'anime' | 'stremio' | 'nuvio' | 'continue';
 
-export type LightNovelRoomTarget = { id: string; resume: boolean };
-
 export type DesktopAreaActions = {
   openWelcome(): void;
   openMusic(): void;
@@ -21,7 +19,6 @@ export type DesktopAreaActions = {
   openUpdates?: () => void;
   openRead?: () => void;
   openBooks?: () => void;
-  openLightNovels?: (target?:LightNovelRoomTarget) => void;
   openStories?: () => void;
   openManga?: () => void;
   openVaultComic?: (jobId: string) => void;

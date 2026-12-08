@@ -8,6 +8,7 @@ import type { CatalogueCollection } from '@/lib/backup/mal-manga';
 import { cleanSynopsis } from './reader-utils';
 import { ImportedMangaCover, useImportedMangaMetadata, refreshCatalogueJacket } from './imported-manga-artwork';
 import { CustomCoverEditor,customCoverKeys } from './custom-manga-cover';
+import { SeriesBackdrop, type HeroCover } from './series-backdrop';
 import { MalMangaLibrary } from './mal-manga-library';
 
 export function ImportedMangaSnapshot({entry,linked=false}:{entry:ImportedSnapshot;linked?:boolean}){
@@ -24,6 +25,7 @@ export function ImportedMangaDetail({entry,collection,categories,onShelves,visib
   onOpen(manga:ResolvedManga):Promise<void>;onRemove():Promise<void>;openExtensions():void;
 }){
   const metadata=useImportedMangaMetadata(entry,visible);
+  const [heroCover,setHeroCover]=React.useState<HeroCover|null>();
   const snapshot=importedSnapshot(entry);
   const source=importedSourceEntry(entry,collection);
   const [confirmRemoval,setConfirmRemoval]=React.useState(false);
@@ -31,8 +33,9 @@ export function ImportedMangaDetail({entry,collection,categories,onShelves,visib
   const savedChapterCount=entry.deferred?.backup?.chapters.length??0;
   return <section data-ui="imported-manga-detail" data-imported-mal-id={entry.mal?.malId} data-imported-anilist-id={entry.anilist?.anilistId} data-imported-deferred-id={entry.deferred?.id}>
     <button type="button" className="tsugi-read-action mb-6" disabled={busy} onClick={onBack}><FiArrowLeft aria-hidden/><Trans id="Back">Back</Trans></button>
-    <div className="tsugi-manga-detail yomi-series-hero">
-      <ImportedMangaCover entry={entry} active={visible} metadata={metadata}/>
+    <div className="tsugi-manga-detail yomi-series-hero reader-edition-hero">
+      <SeriesBackdrop identity={{title:entry.title,author:metadata?.author}} cover={heroCover} active={visible}/>
+      <ImportedMangaCover entry={entry} active={visible} metadata={metadata} onHeroCover={setHeroCover}/>
       <div className="min-w-0">
         <p className="yomi-eyebrow"><Trans id="In your library">In your library</Trans></p>
         <BrushHeading as="h2" className="text-3xl font-semibold tracking-tight">{entry.title}</BrushHeading>

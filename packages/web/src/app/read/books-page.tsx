@@ -11,7 +11,7 @@ import { BrushBook, BrushPlus, BrushSearch, BrushRefresh, BrushHistory, BrushGri
 import { LandscapeSpotlight } from '@/components/landscape-spotlight';
 import { LandscapeDecoration } from '@/components/landscape-decoration';
 import { BrushHeading } from '@/components/brush-heading';
-import { useDesktopArea, type LightNovelRoomTarget } from '@/lib/desktop-area';
+import { useDesktopArea } from '@/lib/desktop-area';
 import { getBookFile, importBook, listBooks, removeBook, type BookEntry } from './book-library';
 import { BookReader } from './book-reader';
 import { BookReaderSettings } from './book-reader-settings';
@@ -19,7 +19,6 @@ import { clearSpecificBookPreferences, readBookReaderPreferences, saveBookReader
 import { BookMetadataPanel } from './book-metadata-panel';
 import { LightNovels } from './light-novels';
 import { bookCoverUrl, bookDisplayTitle, readBookMetadata } from './book-metadata';
-import { ReadingRoomBrand } from './reading-room';
 import './yomi.css';
 import './book-reader-settings.css';
 
@@ -43,14 +42,14 @@ function bookDate(value: number | undefined) {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-export function BooksPage({initialShelf='books',novelRoomTarget,onNovelRoomTargetHandled}:{initialShelf?:'books'|'novels';novelRoomTarget?:LightNovelRoomTarget;onNovelRoomTargetHandled?:()=>void}={}) {
+export function BooksPage() {
   const actions = useDesktopArea();
   const picker = useRef<HTMLInputElement>(null);
   const railSearchInput = useRef<HTMLInputElement>(null);
   const [books, setBooks] = useState<BookEntry[]>([]);
   const [active, setActive] = useState<{entry: BookEntry; file: File} | null>(null);
   const [details, setDetails] = useState<BookEntry | null>(null);
-  const [shelf, setShelf] = useState<'books' | 'novels'>(initialShelf);
+  const [shelf, setShelf] = useState<'books' | 'novels'>('books');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | 'reading'>('all');
   const [format, setFormat] = useState<'all' | 'epub' | 'pdf'>('all');
@@ -127,8 +126,8 @@ export function BooksPage({initialShelf='books',novelRoomTarget,onNovelRoomTarge
     (format === 'all' || book.format === format)).sort((a, b) => sort === 'title' ? bookDisplayTitle(a).localeCompare(bookDisplayTitle(b)) : (b.lastReadAt || b.addedAt) - (a.lastReadAt || a.addedAt));
   function library() { setActive(null); setDetails(null); setConfirm(false); void refresh(); }
   function selectShelf(next: typeof shelf) { setShelf(next); setError(''); setShowBookSettings(false); library(); }
-  return <main data-page="books" data-read-view={active ? 'book-reader' : shelf === 'novels' ? 'light-novels' : showBookSettings ? 'book-settings' : details ? 'book-detail' : 'books'} className={`tsugi-read-root tsugi-read-workspace yomi-workspace${shelf==='novels'&&!active?' reader-room-shell':''}`}>
-    <TsugiRail area="read" brandContent={shelf==='novels'&&!active?<ReadingRoomBrand/>:undefined} disabled={busy} titleStrip={!active} workspaceTitle={shelf === 'novels' && !active ? t`Light Novels` : t`Books`} className="tsugi-reading-rail" mediaClassName="tsugi-read-media-header" utilities={<nav className="tsugi-rail-local" aria-label={t`Book tools`}><button type="button" title={t`Import books`} aria-label={t`Import books`} disabled={busy} onClick={() => picker.current?.click()}><BrushPlus aria-hidden/><Trans>Import books</Trans></button></nav>}>
+  return <main data-page="books" data-read-view={active ? 'book-reader' : shelf === 'novels' ? 'light-novels' : showBookSettings ? 'book-settings' : details ? 'book-detail' : 'books'} className="tsugi-read-root tsugi-read-workspace yomi-workspace">
+    <TsugiRail area="read" disabled={busy} titleStrip={!active} workspaceTitle={shelf === 'novels' && !active ? t`Light Novels` : t`Books`} className="tsugi-reading-rail" mediaClassName="tsugi-read-media-header" utilities={<nav className="tsugi-rail-local" aria-label={t`Book tools`}><button type="button" title={t`Import books`} aria-label={t`Import books`} disabled={busy} onClick={() => picker.current?.click()}><BrushPlus aria-hidden/><Trans>Import books</Trans></button></nav>}>
       <nav className="tsugi-rail-local" aria-label={t`Reading sections`}>
         {!active && shelf === 'books' && !showBookSettings && <button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" title={t`Search books`} aria-label={t`Search books`} disabled={busy} onClick={()=>railSearchInput.current?.focus()}><BrushSearch aria-hidden/><span><Trans>Search</Trans></span><kbd aria-hidden="true"><Trans>Ctrl K</Trans></kbd></button>}
         <span className="tsugi-rail-label"><Trans>Read</Trans></span>
@@ -148,7 +147,7 @@ export function BooksPage({initialShelf='books',novelRoomTarget,onNovelRoomTarge
         <header className="tsugi-reading-header"><div><p className="yomi-eyebrow"><Trans>Your reading space</Trans></p><h1><Trans>Light Novels</Trans></h1></div></header>
         {busy && <p role="status"><Trans>Working with local files…</Trans></p>}
         {error && <p role="alert" className="tsugi-read-error">{error}</p>}
-        <LightNovels books={books} booksLoading={loading} busy={busy} roomTarget={novelRoomTarget} onRoomTargetHandled={onNovelRoomTargetHandled} onOpenBook={entry => { void open(entry); }} onBookImported={entry => setBooks(current => [entry, ...current])}/>
+        <LightNovels books={books} booksLoading={loading} busy={busy} onOpenBook={entry => { void open(entry); }} onBookImported={entry => setBooks(current => [entry, ...current])}/>
       </> : <>
         <header className="tsugi-reading-header">
           <div><p className="yomi-eyebrow"><Trans>Your reading space</Trans></p><h1><Trans>Books</Trans></h1>{loaded && <p className="tsugi-library-summary"><Trans>Saved titles</Trans> <strong>{books.length}</strong><span aria-hidden="true"> · </span><Trans>EPUB & PDF</Trans></p>}</div>

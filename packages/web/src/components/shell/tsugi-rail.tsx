@@ -9,7 +9,7 @@ import { TsugiReleaseShortcut } from './tsugi-release-settings';
 
 /** Shared desktop navigation. One scrollable body keeps the actual
  * destinations and bottom utilities reachable in short windows. */
-export function TsugiRail({ area, disabled = false, children, utilities, footer, className = '', mediaClassName = '', globalSettings = true, onVideoOpen, titleStrip = true, workspaceTitle, workspaceSettings, brandContent }: {
+export function TsugiRail({ area, disabled = false, children, utilities, footer, className = '', mediaClassName = '', globalSettings = true, onVideoOpen, titleStrip = true, workspaceTitle, workspaceSettings }: {
   area: 'home' | 'video' | 'music' | 'read' | 'vault';
   disabled?: boolean;
   children?: ReactNode;
@@ -21,7 +21,6 @@ export function TsugiRail({ area, disabled = false, children, utilities, footer,
   onVideoOpen?: () => void;
   titleStrip?: boolean;
   workspaceTitle?: string;
-  brandContent?: ReactNode;
   workspaceSettings?: { label: string; open: () => void };
 }) {
   const actions = useDesktopArea();
@@ -51,7 +50,7 @@ export function TsugiRail({ area, disabled = false, children, utilities, footer,
   const StripSettingsIcon = workspaceSettings ? TsugiWorkspaceSettingsIcon : TsugiAppSettingsIcon;
   return <><aside ref={rail} className={'tsugi-desktop-rail ' + className} data-ui="tsugi-desktop-rail" data-area={area} aria-label={sectionLabel}>
     <button type="button" className="tsugi-rail-brand" disabled={disabled} onClick={actions.openWelcome} title={allMedia} aria-label={allMedia}>
-      {brandContent ?? <TsugiBrand className="tsugi-rail-signature" />}
+      <TsugiBrand className="tsugi-rail-signature" />
       <span className="tsugi-rail-context" aria-hidden="true">{sectionLabel}</span>
     </button>
     <div className="tsugi-rail-body">

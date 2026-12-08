@@ -838,3 +838,110 @@
 .yomi-book-match-cover img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
 .yomi-book-metadata a { text-decoration:underline; text-underline-offset:3px; justify-self:start; }
 @media(max-width:550px){.yomi-book-metadata-result { grid-template-columns:44px minmax(0,1fr); } .yomi-book-metadata-result button { grid-column:2; justify-self:start; }}
+
+/* Reader Flow HTML: full-bleed title art, oversized edition headline and a
+   ruled chapter index. Existing library, source and chapter actions stay in place. */
+:root[data-host='desktop'] .yomi-workspace .yomi-series-hero.reader-edition-hero,
+:root[data-host='desktop'] .yomi-workspace .tsugi-landscape-spotlight[data-design-area='read'][data-artwork-mode='featured'] {
+  min-height:clamp(460px,35vw,640px);
+  border:1px solid #393838;
+  border-radius:5px;
+  background:#11171a;
+  color:#efeee8;
+}
+:root[data-host='desktop'] .yomi-workspace .yomi-series-hero.reader-edition-hero {
+  grid-template-columns:minmax(0,1fr) minmax(120px,24%);
+  padding:clamp(24px,4vw,60px);
+  padding-block-end:clamp(60px,5vw,75px);
+  gap:20px;
+}
+:root[data-host='desktop'] .yomi-workspace .reader-edition-hero > .min-w-0 { grid-area:1/1; }
+:root[data-host='desktop'] .yomi-workspace .reader-edition-hero > :is(.tsugi-manga-cover,.tsugi-novel-cover) {
+  grid-area:1/2; align-self:center; justify-self:end; width:min(100%,165px);
+}
+:root[data-host='desktop'] .yomi-workspace .reader-edition-hero h2,
+:root[data-host='desktop'] .yomi-workspace .tsugi-landscape-spotlight[data-design-area='read'][data-artwork-mode='featured'] .tsugi-spotlight-copy h2 {
+  max-width:15ch;
+  font:760 clamp(44px,6.25vw,100px)/1.01 var(--offcut-reference-font,var(--tsugi-font));
+  letter-spacing:-.043em;
+  overflow-wrap:anywhere;
+  text-wrap:balance;
+}
+:root[data-host='desktop'] .yomi-workspace .reader-edition-hero[data-long-title] h2 { font-size:clamp(28px,4.2vw,58px); }
+:root[data-host='desktop'] .yomi-workspace .yomi-series-hero.reader-edition-hero::after {
+  content:"";
+  background:linear-gradient(90deg,#090e12f2,#090e12ae 48%,#090e122e),linear-gradient(0deg,#101113c2,transparent 58%);
+}
+:root[data-host='desktop'] .yomi-workspace .reader-edition-hero .tsugi-novel-edition-source { color:#c7c2bf; }
+:root[data-host='desktop'] .yomi-workspace .reader-edition-hero .yomi-series-matched-art[data-artwork-kind='cover'] {
+  filter:brightness(.84); transform:none; object-position:67% 31%;
+}
+.yomi-workspace .tsugi-series-chapters .tsugi-reading-list-header h3 {
+  font:680 clamp(22px,2.1vw,30px)/1.14 var(--offcut-reference-font,var(--tsugi-font));
+  letter-spacing:-.035em;
+}
+:root[data-host='desktop'] .yomi-workspace .tsugi-series-chapters :is(.tsugi-chapter-list-item,.tsugi-chapter-versions,.tsugi-novel-chapter-row) {
+  margin:0;
+  border:0;
+  border-block-end:1px solid var(--tsugi-line);
+  border-radius:0;
+  background:transparent;
+}
+:root[data-host='desktop'] .yomi-workspace .tsugi-series-chapters :is(.tsugi-chapter-list-item,.tsugi-novel-chapter-row):hover { background:var(--tsugi-row-hover); }
+:root[data-host='desktop'] .yomi-workspace .tsugi-series-chapters :is(.tsugi-chapter-list-item[data-read-state='resume'],.tsugi-novel-chapter-row[aria-current='location']) {
+  background:var(--tsugi-row-active);
+  box-shadow:inset 2px 0 var(--tsugi-accent);
+}
+.yomi-workspace .tsugi-series-chapters .tsugi-novel-chapter-list { gap:0; }
+.yomi-workspace .tsugi-series-chapters .tsugi-novel-chapter-row { min-height:48px; }
+.yomi-workspace .reader-chapter-main { display:flex; align-items:center; gap:9px; min-width:0; text-align:start; overflow-wrap:anywhere; }
+.yomi-workspace .reader-chapter-number { flex:none; min-width:2.2ch; color:#b29c88; font:13px/1 monospace; }
+.yomi-workspace .tsugi-chapter-row .reader-chapter-main :is(.font-medium,bdi) { font-size:15px; font-weight:540; }
+:root[data-host='desktop'] .yomi-workspace .tsugi-series-chapters .tsugi-chapter-list-item { gap:6px; padding-inline:8px; }
+.yomi-workspace .tsugi-series-chapters .tsugi-chapter-list-item .tsugi-reader-icon { width:32px; height:36px; flex:none; }
+@media(max-width:760px) {
+  :root[data-host='desktop'] .yomi-workspace .yomi-series-hero.reader-edition-hero { grid-template-columns:minmax(0,1fr) minmax(80px,23%); min-height:370px; }
+  .yomi-workspace .reader-chapter-number { display:none; }
+}
+@media(max-width:560px) {
+  :root[data-host='desktop'] .yomi-workspace .yomi-series-hero.reader-edition-hero { grid-template-columns:minmax(0,1fr); align-content:end; min-height:410px; padding:18px 18px 58px; }
+  :root[data-host='desktop'] .yomi-workspace .reader-edition-hero > .min-w-0 { grid-area:2/1; }
+  :root[data-host='desktop'] .yomi-workspace .reader-edition-hero > :is(.tsugi-manga-cover,.tsugi-novel-cover) { grid-area:1/1; justify-self:start; width:72px; }
+  :root[data-host='desktop'] .yomi-workspace .reader-edition-hero h2 { font-size:clamp(32px,8.5vw,48px); }
+  :root[data-host='desktop'] .yomi-workspace .yomi-series-hero.reader-edition-hero::after { background:linear-gradient(0deg,#101113,#101113ee 45%,#10111372 76%,#10111310); }
+  :root[data-host='desktop'] .yomi-workspace .tsugi-series-chapters .tsugi-chapter-list-item { gap:4px; padding-inline:3px; }
+}
+@media(min-width:1051px) {
+  :root[data-host='desktop'] .yomi-workspace .tsugi-series-layout:has(> .reader-edition-hero) > .yomi-series-body:has(> .yomi-series-summary) {
+    grid-template-columns:minmax(0,1fr) minmax(210px,26%); gap:4%;
+  }
+  :root[data-host='desktop'] .yomi-workspace .tsugi-series-layout:has(> .reader-edition-hero) .yomi-series-summary {
+    background:transparent; border-radius:0; border-inline-start:1px solid var(--tsugi-line); padding:0 0 0 20px;
+  }
+}
+.yomi-workspace .tsugi-series-chapters .tsugi-reader-icon[aria-pressed='true'] svg {
+  color:var(--tsugi-accent); fill:color-mix(in srgb,var(--tsugi-accent) 46%,transparent);
+}
+
+/* Underline the selected view as in the HTML, without touching the rail. */
+:root[data-host='desktop'] .yomi-workspace :is(.tsugi-library-shelves,.tsugi-read-subnav) > button {
+  background:transparent;
+  border-radius:0;
+}
+:root[data-host='desktop'] .yomi-workspace :is(.tsugi-library-shelves,.tsugi-read-subnav) > button[aria-current='page'] {
+  background:transparent;
+  color:var(--tsugi-ink);
+  box-shadow:inset 0 -2px var(--tsugi-accent);
+}
+:root[data-host='desktop'] .yomi-workspace :is(.tsugi-library-shelves,.tsugi-read-subnav) > button:hover:not(:disabled) {
+  color:var(--tsugi-ink);
+  background:transparent;
+}
+:root[data-host='desktop'] .yomi-workspace .reader-edition-hero .tsugi-series-primary,
+:root[data-host='desktop'] .yomi-workspace .tsugi-landscape-spotlight[data-design-area='read'][data-artwork-mode='featured'] .tsugi-spotlight-copy > .tsugi-read-action {
+  background:#e9dfd4; color:#201b18; border-color:#e9dfd4;
+}
+:root[data-host='desktop'] .yomi-workspace .reader-edition-hero .tsugi-series-primary:hover:not(:disabled),
+:root[data-host='desktop'] .yomi-workspace .tsugi-landscape-spotlight[data-design-area='read'][data-artwork-mode='featured'] .tsugi-spotlight-copy > .tsugi-read-action:hover:not(:disabled) {
+  background:#f7eee5; border-color:#f7eee5;
+}

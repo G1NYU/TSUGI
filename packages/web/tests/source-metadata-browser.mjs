@@ -119,7 +119,7 @@ export async function verifySourceMetadataBrowser({ browser, origin, installDesk
   const extensionIds = async () => { await extensionIdle(); return extensions.locator('[data-extension-package]').evaluateAll(rows => rows.map(row => row.dataset.extensionPackage)); };
   const changeExtension = async (control, value) => { await control().selectOption(value); await extensionIdle(); };
   const lastExtensionRequest = async () => (await calls('extensions')).at(-1);
-  const openSources = async () => { await rail.getByRole('button', { name: 'Browse all', exact: true }).click(); await sources.waitFor(); await frames(); };
+  const openSources = async () => { await rail.getByRole('button', { name: 'Browse', exact: true }).click(); await sources.waitFor(); await frames(); };
   try {
     await page.addInitScript({ content: `(${installDesktopFixture.toString()})();(${installSourceMetadataFixture.toString()})();` });
     await page.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
@@ -251,7 +251,7 @@ export async function verifySourceMetadataBrowser({ browser, origin, installDesk
     }
 
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await rail.getByRole('button', { name: 'Browse all', exact: true }).waitFor();
+    await rail.getByRole('button', { name: 'Browse', exact: true }).waitFor();
     await page.evaluate(() => { window.__sourceMetadataFixture.failSources = true; });
     await openSources();
     await read.getByRole('alert').waitFor();

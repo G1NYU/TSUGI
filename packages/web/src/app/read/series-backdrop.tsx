@@ -3,13 +3,12 @@ import { Trans } from '@lingui/react/macro';
 import { useExternalArtworkEnabled, setExternalArtworkEnabled } from '@/components/landscape-decoration';
 import { lookupSeriesArtwork, type SeriesArtwork, type SeriesArtworkIdentity } from './series-artwork';
 
-export type ReaderProjection = {url:string;kind:'banner'|'cover';provider:'source'|'custom'|'catalogue';page?:undefined};
-type DisplayArtwork=SeriesArtwork|ReaderProjection;
-const FALLBACK='/design/yomi/hero-torii.webp';
+export type HeroCover={url:string;provider:'source'|'custom'|'catalogue';kind:'cover';page?:undefined};
+type DisplayArtwork=SeriesArtwork|HeroCover;
+type Lookup=(identity:SeriesArtworkIdentity,signal:AbortSignal)=>Promise<SeriesArtwork[]>;
 
-export function SeriesBackdrop({identity,sourceCover,active,featured=false,titleProjection=false,selectedCover}:{
-  identity:SeriesArtworkIdentity;sourceCover:string;active:boolean;featured?:boolean;
-  titleProjection?:boolean;selectedCover?:ReaderProjection|null;
+export function SeriesBackdrop({identity,cover,active,featured=false,lookup=lookupSeriesArtwork}:{
+  identity:SeriesArtworkIdentity;cover:HeroCover|null|undefined;active:boolean;featured?:boolean;lookup?:Lookup;
 }){
   const external=useExternalArtworkEnabled();
   const [images,setImages]=React.useState<SeriesArtwork[]>([]);
@@ -17,16 +16,14 @@ export function SeriesBackdrop({identity,sourceCover,active,featured=false,title
   const [failed,setFailed]=React.useState<string[]>([]);
   const title=identity.title,author=identity.author,artist=identity.artist;
   React.useEffect(()=>{
-    if(!active||!external||(titleProjection&&selectedCover!==null))return;
+    if(!active||!external||cover!==null)return;
     const controller=new AbortController();
-    void lookupSeriesArtwork({title,author,artist},controller.signal).then(result=>{
+    void lookup({title,author,artist},controller.signal).then(result=>{
       if(!controller.signal.aborted)setImages(result);
-    });
+    },()=>undefined);
     return ()=>controller.abort();
-  },[active,external,title,author,artist,titleProjection,selectedCover]);
-  const candidates:DisplayArtwork[]=titleProjection
-    ? selectedCover?[selectedCover]:external&&selectedCover===null?images:[]
-    : [...(external?images:[]),...(sourceCover.startsWith('blob:')?[{url:sourceCover,kind:'cover' as const,provider:'source' as const}]:[])];
+  },[active,external,title,author,artist,cover,lookup]);
+  const candidates:DisplayArtwork[]=cover?[cover]:external&&cover===null?images:[];
   const selected=candidates.find(item=>!failed.includes(item.url));
   const selectedUrl=selected?.url??'';
   const loaded=!!selectedUrl&&ready===selectedUrl;
@@ -36,11 +33,10 @@ export function SeriesBackdrop({identity,sourceCover,active,featured=false,title
     return ()=>clearTimeout(timeout);
   },[active,selectedUrl,loaded]);
   function reject(){if(selectedUrl)setFailed(previous=>previous.includes(selectedUrl)?previous:[...previous,selectedUrl]);}
-  const providerName=selected?.provider==='mangabaka'?<Trans id="MangaBaka">MangaBaka</Trans>:selected?.provider==='anilist'?<Trans>AniList</Trans>:selected?.provider==='kitsu'?<Trans>Kitsu</Trans>:selected?.provider==='jikan'?<Trans>MyAnimeList</Trans>:selected?.provider==='open-library'?<Trans>Open Library</Trans>:selected?.provider==='custom'?<Trans>Custom cover</Trans>:selected?.provider==='catalogue'?<Trans>Library cover</Trans>:<Trans>Source cover</Trans>;
+  const providerName=selected?.provider==='mangabaka'?<Trans id="MangaBaka">MangaBaka</Trans>:selected?.provider==='anilist'?<Trans>AniList</Trans>:selected?.provider==='kitsu'?<Trans>Kitsu</Trans>:selected?.provider==='jikan'?<Trans>MyAnimeList</Trans>:selected?.provider==='open-library'?<Trans>Open Library</Trans>:selected?.provider==='custom'?<Trans id="Custom cover">Custom cover</Trans>:selected?.provider==='catalogue'?<Trans id="Library cover">Library cover</Trans>:<Trans id="Source cover">Source cover</Trans>;
   return <>
     <div className={'tsugi-hero-artwork yomi-series-backdrop'+(featured?' tsugi-spotlight-backdrop':'')} aria-hidden="true" data-ui="series-backdrop"
       data-artwork-provider={loaded?selected?.provider:'local'} data-artwork-kind={loaded?selected?.kind:'fallback'}>
-      {!titleProjection&&<img className="tsugi-design-illustration" src={FALLBACK} alt=""/>}
       {selected&&<img key={selected.url} className="yomi-series-matched-art" src={selected.url} alt="" referrerPolicy="no-referrer"
         data-artwork-kind={selected.kind} style={{opacity:loaded?1:0}} onError={reject} onLoad={event=>{
           const {naturalWidth:w,naturalHeight:h}=event.currentTarget;
@@ -49,7 +45,7 @@ export function SeriesBackdrop({identity,sourceCover,active,featured=false,title
         }}/>}
     </div>
     <div className="tsugi-landscape-credit" data-ui="series-artwork-controls">
-      {loaded?selected?.page?<a href={selected.page} target="_blank" rel="noopener noreferrer">{providerName}</a>:<span>{providerName}</span>:!titleProjection&&<span><Trans>Local fallback</Trans></span>}
+      {loaded?selected?.page?<a href={selected.page} target="_blank" rel="noopener noreferrer">{providerName}</a>:<span>{providerName}</span>:<span><Trans id="Local fallback">Local fallback</Trans></span>}
       {external?<button type="button" onClick={()=>setExternalArtworkEnabled(false)}><Trans>Use source or local artwork</Trans></button>:<button type="button" onClick={()=>setExternalArtworkEnabled(true)}><Trans>Find title artwork</Trans></button>}
     </div>
   </>;
