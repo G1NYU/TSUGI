@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { FiChevronRight, FiGrid, FiMoreHorizontal } from 'react-icons/fi';
 import { Trans } from '@lingui/react/macro';
-import { BrushBook, BrushBookmark, BrushCompass, BrushPlus, BrushSearch, BrushSliders } from '@/components/tsugi-icons';
+import { BrushBook, BrushBookmark, BrushCompass, BrushDownload, BrushPlus, BrushSearch, BrushSliders } from '@/components/tsugi-icons';
 import { importBook, type BookEntry } from './book-library';
 import { bookDisplayTitle } from './book-metadata';
 import { CATALOGUE_NOVEL_TITLE_LIMIT, MANGABAKA_NOVEL_LICENSE, novelCatalogueUrl, type NovelCatalogueIdentity, type NovelCatalogueResult } from './light-novel-catalogue';
@@ -63,7 +63,7 @@ function NovelShelfArtwork({row,source,link,local}:{row:LightNovel;source?:Insta
   </>;
 }
 
-export type NovelView='shelf'|'catalogue'|'sources'|'extensions'|'settings';
+export type NovelView='shelf'|'catalogue'|'sources'|'extensions'|'downloads'|'settings';
 
 export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBook, onBookImported }: {
   view:NovelView;setView(view:NovelView):void;
@@ -264,14 +264,15 @@ export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBo
       <button type="button" aria-current={view==='sources'?'page':undefined} disabled={!!draft} onClick={() => show('sources')}><BrushCompass aria-hidden/><Trans>Sources</Trans></button>
       {extensionSources&&<button type="button" aria-current={view==='extensions'?'page':undefined} disabled={!!draft} onClick={() => show('extensions')}><FiGrid aria-hidden/><Trans>Extensions</Trans></button>}
       <button type="button" aria-current={view==='catalogue'?'page':undefined} disabled={!!draft} onClick={() => show('catalogue')}><BrushSearch aria-hidden/><Trans>Find titles</Trans></button>
+      {extensionSources&&<button type="button" aria-current={view==='downloads'?'page':undefined} disabled={!!draft} onClick={() => show('downloads')}><BrushDownload aria-hidden/><Trans>Downloads</Trans></button>}
       {extensionSources&&<button type="button" aria-current={view==='settings'?'page':undefined} disabled={!!draft} onClick={() => show('settings')}><BrushSliders aria-hidden/><Trans>Reading settings</Trans></button>}
     </nav>
     {notice && <p role="status" className="text-sm text-[--tsugi-muted]">{notice}</p>}
     {error && <div className="flex flex-wrap items-center gap-3"><p role="alert" className="tsugi-read-error">{error}</p><button className="tsugi-read-action" type="button" onClick={() => reload()}><Trans>Reload shelf</Trans></button></div>}
     <LightNovelDiscovery activate={view === 'catalogue'} canSave={!!snapshot && !busy && !draft}
       savedIds={savedCatalogueIds} onSave={saveCatalogue}/>
-    {extensionSources?<LightNovelExtensions active={view==='sources'||view==='extensions'} tab={view==='extensions'?'extensions':'browse'}
-      onTabChange={next=>setView(next==='extensions'?'extensions':'sources')} target={sourceTarget} clearTarget={()=>show('shelf')}
+    {extensionSources?<LightNovelExtensions active={view==='sources'||view==='extensions'||view==='downloads'} tab={view==='extensions'||view==='downloads'?view:'browse'}
+      onTabChange={next=>setView(next==='browse'?'sources':next)} target={sourceTarget} clearTarget={()=>show('shelf')}
       findLinkedEdition={findLinkedEdition} onLink={linkSource} onProgress={saveSourceProgress} onInstalled={setInstalledSources}
       readerPreferences={readerPreferences} onReaderPreferencesChange={changeReaderPreferences}/>:<LightNovelSources active={view === 'sources'}/>}
     {view==='settings'&&<section aria-labelledby="novel-reading-settings-title" className="tsugi-novel-discovery tsugi-novel-settings-view">

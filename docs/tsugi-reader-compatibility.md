@@ -16,9 +16,15 @@ An offline comparison of the same official catalogue snapshot, `8b9f745b35eaac6c
 
 TSUGI’s pinned [Suwayomi Source API](https://github.com/Suwayomi/Suwayomi-Server/blob/9f8cc818b5df6d0e7e10e0de415903635d2c04de/server/src/main/kotlin/eu/kanade/tachiyomi/source/Source.kt) lacks the novel text contract. Its current manga JVM runs with local account permissions. TSUGI therefore identifies this URL format and says it cannot run these extensions. Neither unpacking APKs nor reusing the manga JVM is a sufficient implementation. Before enabling this format, a separate, sandboxed adapter needs an end-to-end synthetic JAR test: exact package approval, search, edition, chapter list, inert text, cancellation, and rejection of file/credential access.
 
+For the known NovelSourcery repository only, **Find matching LNReader extensions** is a separate, explicit action. It reads the same publisher’s [JSON companion](https://raw.githubusercontent.com/NovelSourcery/extensions/c8d7905017f53178399d9299879af05012ee314a/index.json), pinned to the current branch commit, and compares safe novel source origins with the official LNReader catalogue. The [publisher builds both index formats from the same object](https://github.com/NovelSourcery/extensions-source/blob/0247c89b84b301d13f90127a711bb7d186d7ed5b/.github/scripts/publish-repo.py#L202-L220). Only exact, one-to-one HTTPS origins are offered; mirrors, ambiguous cases, APK/JAR URLs, and signing claims are ignored. The inspected snapshots identified 107 matches of 155 eligible origins (4 ambiguous and 44 unmatched). A match means the same website, not identical language, paths, catalogue IDs, or known working chapters. Each resulting JavaScript extension still requires the normal approval. No content or progress is moved between formats.
+
 ## EPUB reading layout
 
 Use the existing Books reader settings to choose a custom reading width without losing the standard presets. The control is for reflowable EPUB, not fixed-layout PDF pages. It takes its cue from Readest's [maximum column width](https://github.com/readest/readest/blob/b23ddaf635e5a398324665647553a8625def7c06/apps/readest-app/src/app/reader/components/FoliateViewer.tsx). The feature uses the existing TSUGI isolated EPUB engine; no new third-party viewer or data service is added.
+
+## Reading a downloaded novel chapter
+
+Use the bookmark or download action on the selected chapter’s row. A download is an explicit single-chapter action for readable text, not a bulk site fetch. Locked chapters cannot be downloaded. **Light Novels → Downloads** reads the local text with the existing novel reading controls, even if the extension has since been removed or updated. Titles sharing a display name are not merged. Online reads reuse a download only when the exact extension digest, edition and chapter all match. Local chapter copies and bookmarks do not sync to a service or move between different reading sources.
 
 ## Discovering titles
 

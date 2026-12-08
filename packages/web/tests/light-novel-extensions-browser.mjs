@@ -11,9 +11,11 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
   const revision='8b9f745b35eaac6c5592c87a0097bd197a3a7544';
   const secondBase='https://raw.githubusercontent.com/OtherReader/fiction-sources';
   const secondRevision='a'.repeat(40);
+  const companionRevision='b'.repeat(40);
   const tagRepo=secondBase+'/refs/tags/v3/.dist/plugins.min.json';
   const novelSourcery='https://raw.githubusercontent.com/NovelSourcery/extensions/repo/index.pb';
   const packagePath='/.js/src/plugins/english/publicfixture.js';
+  const alternatePackage='/.js/src/plugins/english/alternatefixture.js';
   const manifest=[{id:'publicfixture',name:'Fixture Fiction',lang:'English',site:'https://fiction.example.org/',version:'1.0.0',url:base+'/plugins/v3.0.0'+packagePath}];
   const program=`
     const { fetchText, fetchApi } = require('@libs/fetch');
@@ -47,6 +49,7 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     };
   `;
   const network=[],errs=[];
+  let compareNovelSourcery=false;
   page.on('pageerror',reason=>errs.push(reason.message));
   try{
     await page.addInitScript({content:`(${installDesktopFixture.toString()})();(${function(){
@@ -73,7 +76,7 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
           queueMicrotask(()=>{
             let data,error;
             if(a.kind==='novel-approve'){
-              if(a.origin!=='https://fiction.example.org')error='bad origin';
+              if(!['https://fiction.example.org','https://alternate.example.org'].includes(a.origin))error='bad origin';
               else{const permissions=decode();permissions[a.digest]=a.origin;expire(permissions);data={approved:true};}
             }else if(a.kind==='novel-revoke'){
               const permissions=decode();delete permissions[a.digest];expire(permissions);data={revoked:true};
@@ -121,8 +124,18 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
       const headers={'access-control-allow-origin':'*'};
       if(url==='https://api.github.com/repos/LNReader/lnreader-plugins/git/ref/heads/plugins/v3.0.0')
         return route.fulfill({headers,json:{ref:'refs/heads/plugins/v3.0.0',object:{type:'commit',sha:revision}}});
-      if(url===base+'/'+revision+'/.dist/plugins.min.json')return route.fulfill({headers,json:manifest});
+      if(url===base+'/'+revision+'/.dist/plugins.min.json')return route.fulfill({headers,json:compareNovelSourcery?[
+        ...manifest,{id:'alternatefixture',name:'LNReader alternative',lang:'English',site:'https://alternate.example.org/',
+          version:'1.0.0',url:base+'/plugins/v3.0.0'+alternatePackage},
+      ]:manifest});
       if(url===base+'/'+revision+packagePath)return route.fulfill({headers,contentType:'text/plain',body:program});
+      if(url===base+'/'+revision+alternatePackage)return route.fulfill({headers,contentType:'text/plain',
+        body:program.replaceAll('fiction.example.org','alternate.example.org').replaceAll('publicfixture','alternatefixture')});
+      if(url==='https://api.github.com/repos/NovelSourcery/extensions/git/ref/heads/repo')
+        return route.fulfill({headers,json:{ref:'refs/heads/repo',object:{type:'commit',sha:companionRevision}}});
+      if(url===`https://raw.githubusercontent.com/NovelSourcery/extensions/${companionRevision}/index.json`)
+        return route.fulfill({headers,json:{extensionList:{extensions:[{isNovel:true,contentWarning:'CONTENT_WARNING_SAFE',resources:{jarUrl:'https://example.org/ignore.jar'},
+          sources:['https://fiction.example.org/list','https://alternate.example.org/','https://missing.example.org/'].map(homeUrl=>({homeUrl}))}]}}});
       if(url==='https://api.github.com/repos/OtherReader/fiction-sources/git/ref/tags/v3')
         return route.fulfill({headers,json:{ref:'refs/tags/v3',object:{type:'commit',sha:secondRevision}}});
       if(url===secondBase+'/'+secondRevision+'/.dist/plugins.min.json')return route.fulfill({headers,json:[
@@ -356,8 +369,18 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     assert.equal(await repoUrl.inputValue(),base+'/plugins/v3.0.0/.dist/plugins.min.json');
     await repoUrl.fill(novelSourcery);
     await picker.getByRole('button',{name:'Load repository',exact:true}).click();
-    await picker.getByRole('alert').filter({hasText:'This is a Tsundoku repository.'}).waitFor();
-    assert.ok(!network.includes(novelSourcery),'incompatible native repository is not fetched or executed');
+    const alt=picker.getByRole('button',{name:'Find matching LNReader extensions',exact:true});
+    await alt.waitFor();
+    assert.ok(!network.some(url=>url.includes('/NovelSourcery/')),'preview only starts on explicit action');
+    compareNovelSourcery=true;
+    await alt.click();
+    await picker.getByRole('status').filter({hasText:'LNReader matches: 2. Ambiguous: 0. No match: 1.'}).waitFor();
+    const altInstall=available.getByRole('button',{name:'Install LNReader alternative',exact:true});
+    await altInstall.waitFor();
+    assert.ok(!network.some(url=>url.endsWith(alternatePackage)||url.endsWith('.jar')||url.endsWith('.apk')||url===novelSourcery));
+    await altInstall.click();
+    await installed.getByText('LNReader alternative',{exact:true}).waitFor();
+    assert.ok(network.includes(base+'/'+revision+alternatePackage),'ordinary exact-revision LNReader install, not JVM loading');
     await enter();
     await novelNav.getByRole('button',{name:'Extensions',exact:true}).click();
     assert.equal(await repoUrl.inputValue(),tagRepo,'last successful repository persists, not an incompatible input');

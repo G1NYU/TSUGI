@@ -142,8 +142,19 @@
 .tsugi-novel-synopsis p{white-space:pre-line;font-size:13px}
 .tsugi-novel-chapter-list{margin:0;display:grid;gap:4px}
 .tsugi-novel-chapter-row{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:start;width:100%;min-height:44px;margin:0;padding:8px 12px;scroll-margin-block:96px;overflow-wrap:anywhere}
-.tsugi-novel-chapter-list>li:nth-child(even) .tsugi-novel-chapter-row:not(:hover){background:var(--tsugi-row-alt)}
-.tsugi-novel-chapter-list .tsugi-novel-chapter-row[aria-current='location']{background:var(--tsugi-row-active);font-weight:650}
+.tsugi-novel-chapter-item{display:flex;align-items:center;min-width:0;gap:4px;padding-inline-end:4px;border-block-end:1px solid var(--tsugi-line)}
+.tsugi-novel-chapter-item:nth-child(even){background:var(--tsugi-row-alt)}
+.tsugi-novel-chapter-item:hover{background:var(--tsugi-row-hover)}
+.tsugi-novel-chapter-item:has(.tsugi-novel-chapter-row[aria-current='location']){background:var(--tsugi-row-hover)}
+.tsugi-novel-chapter-item .tsugi-novel-chapter-row[aria-current='location']{font-weight:650}
+.tsugi-novel-chapter-item .tsugi-novel-chapter-row,
+:root[data-host='desktop'] .yomi-workspace .tsugi-series-chapters .tsugi-novel-chapter-item .tsugi-novel-chapter-row{flex:1;min-width:0;width:auto;border:0;background:transparent}
+.tsugi-novel-chapter-actions{display:flex;align-items:center;gap:2px;flex:none}
+.tsugi-novel-chapter-actions .tsugi-reader-icon{width:34px;height:36px;border-radius:6px}
+.tsugi-novel-chapter-actions svg{width:16px;height:16px}
+.tsugi-novel-chapter-actions .tsugi-reader-icon:disabled:not([data-downloaded]){opacity:.42;cursor:default}
+.tsugi-novel-chapter-actions .tsugi-reader-icon[data-downloaded]{color:var(--tsugi-muted);opacity:1;cursor:default}
+.tsugi-novel-download-row .tsugi-lnreader-actions{justify-content:flex-end}
 .tsugi-novel-chapter-status{display:flex;align-items:center;white-space:nowrap;gap:5px;flex:none;font-size:11px}
 .tsugi-novel-chapter-status svg{width:15px;height:15px}
 .tsugi-novel-workspace .tsugi-lnreader-reading{max-inline-size:1080px;margin-inline:auto;min-width:0;padding-block-start:0}
@@ -157,6 +168,8 @@
   .tsugi-novel-workspace .tsugi-novel-series-hero .tsugi-series-actions{gap:6px;margin-block-start:10px}
   .tsugi-novel-extension-row{flex-wrap:wrap;min-height:56px}
   .tsugi-novel-extension-row .tsugi-lnreader-actions{margin-inline-start:auto}
+  .tsugi-novel-download-row{display:grid;grid-template-columns:18px minmax(0,1fr);align-items:start}
+  .tsugi-novel-download-row .tsugi-lnreader-actions{grid-column:2;justify-content:flex-start;margin-inline-start:0;gap:4px 6px}
   .tsugi-novel-chapter-status{white-space:normal}
   .tsugi-novel-chapter-row{gap:7px}
 }

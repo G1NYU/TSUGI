@@ -45,6 +45,16 @@ async function rawJSON(url: string, limit: number, signal: AbortSignal, allowMis
     return JSON.parse(text+decoder.decode()) as unknown;
   } finally { await reader.cancel().catch(()=>undefined); reader.releaseLock(); }
 }
+
+/** Read the opt-in NovelSourcery companion index as data only, at the exact
+ * revision that published index.pb. No APK, JAR, icon or mirror is opened. */
+export async function loadNovelSourceryMetadata(signal:AbortSignal) {
+  const ref = await rawJSON('https://api.github.com/repos/NovelSourcery/extensions/git/ref/heads/repo',64*1024,signal);
+  if (!isEntry(ref) || ref.ref !== 'refs/heads/repo' || !isEntry(ref.object) || ref.object.type !== 'commit' ||
+      typeof ref.object.sha !== 'string' || !gitSha.test(ref.object.sha)) throw new Error('lnreader-repository');
+  const sha = ref.object.sha.toLowerCase();
+  return rawJSON('https://raw.githubusercontent.com/NovelSourcery/extensions/'+sha+'/index.json',512*1024,signal);
+}
 export async function loadNovelRepository(index: string, signal: AbortSignal) {
   const provisional = parseNovelRepositoryRevision(index,'0'.repeat(40));
   const { owner, repo, ref, refKind } = provisional;
