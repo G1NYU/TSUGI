@@ -177,3 +177,8 @@
   .tsugi-novel-extension-row:has(.tsugi-lnreader-actions){grid-template-columns:18px minmax(0,1fr);row-gap:6px}
   .tsugi-novel-extension-row .tsugi-lnreader-actions{grid-column:2;justify-self:start;margin:0}
 }
+@container light-novels (max-width:380px){
+  .tsugi-lnreader-reading-tools{gap:6px}
+  .tsugi-lnreader-reading-tools>.tsugi-novel-compact-tool{min-width:36px;padding-inline:8px;justify-content:center}
+  .tsugi-lnreader-reading-tools>.tsugi-novel-compact-tool>span{display:none}
+}

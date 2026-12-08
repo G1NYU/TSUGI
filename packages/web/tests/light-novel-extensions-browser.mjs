@@ -274,6 +274,9 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     if(screenshotDir) {await mkdir(screenshotDir,{recursive:true});await page.screenshot({path:join(screenshotDir,'light-novel-extension-reader-1440.png')});}
     await page.setViewportSize({width:390,height:650});
     assert.ok(await picker.evaluate(el=>el.clientWidth+1>=el.scrollWidth));
+    const readingTools=picker.locator('.tsugi-lnreader-reading-tools');
+    assert.ok(await readingTools.evaluate(el=>el.getBoundingClientRect().height<=88),'compact controls leave space for the chapter text');
+    await readingTools.getByRole('button',{name:'Next chapter',exact:true}).waitFor();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'light-novel-extension-reader-390.png')});
     await picker.locator('[data-paragraph="24"]').evaluate(el=>el.scrollIntoView({block:'start'}));
     await page.waitForFunction(()=>JSON.parse(localStorage.getItem('tsugi-lnreader-shelf-links-v1'))[0]?.[1].paragraph>=18);

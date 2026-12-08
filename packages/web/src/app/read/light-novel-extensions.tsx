@@ -640,17 +640,24 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
       }
     }}>
       <header className="tsugi-lnreader-reading-tools">
-        <button type="button" className="tsugi-read-action" disabled={!!busy} onClick={returnToEdition}><FiArrowLeft aria-hidden/><Trans>Chapter list</Trans></button>
-        <button type="button" className="tsugi-read-action" disabled={readIndex<=0||!!busy||chapterLocked(detail.edition.chapters[readIndex-1])} onClick={()=>void changeChapter(-1)}><Trans>Previous chapter</Trans></button>
-        <button type="button" className="tsugi-read-action" disabled={readIndex<0||!!busy||(detail.edition.chapters[readIndex+1]?chapterLocked(detail.edition.chapters[readIndex+1]):!hasAnotherChapterPage)} onClick={()=>void changeChapter(1)}><Trans>Next chapter</Trans><FiArrowRight aria-hidden/></button>
-        {!detail.shelfId&&<button type="button" className="tsugi-read-action" onClick={()=>{
-          const id=bind(detail);
-          if(id)onProgress(id,siteLink(detail,reading.chapter,lastParagraph.current));
-        }}><Trans>Save and remember position</Trans></button>}
-        <button type="button" ref={findButton} className="tsugi-read-action tsugi-novel-reading-settings-button"
-          aria-expanded={findOpen} onClick={()=>findOpen?closeFind():setFindOpen(true)}><BrushSearch aria-hidden/><Trans>Find in chapter</Trans></button>
-        <button type="button" className="tsugi-read-action tsugi-novel-reading-settings-button" aria-label={t`Reading settings for this chapter`}
-          aria-haspopup="dialog" aria-keyshortcuts="s" onClick={openSettings}><BrushSliders aria-hidden/><Trans>Reading settings</Trans></button>
+        <button type="button" className="tsugi-read-action" disabled={!!busy} onClick={returnToEdition}><FiGrid aria-hidden/><Trans>Chapter list</Trans></button>
+        <button type="button" className="tsugi-read-action tsugi-novel-compact-tool" aria-label={t`Previous chapter`} title={t`Previous chapter`}
+          disabled={readIndex<=0||!!busy||chapterLocked(detail.edition.chapters[readIndex-1])} onClick={()=>void changeChapter(-1)}>
+          <FiArrowLeft aria-hidden/><span><Trans>Previous chapter</Trans></span></button>
+        <button type="button" className="tsugi-read-action tsugi-novel-compact-tool" aria-label={t`Next chapter`} title={t`Next chapter`}
+          disabled={readIndex<0||!!busy||(detail.edition.chapters[readIndex+1]?chapterLocked(detail.edition.chapters[readIndex+1]):!hasAnotherChapterPage)}
+          onClick={()=>void changeChapter(1)}><span><Trans>Next chapter</Trans></span><FiArrowRight aria-hidden/></button>
+        {!detail.shelfId&&<button type="button" className="tsugi-read-action tsugi-novel-compact-tool" aria-label={t`Save and remember position`}
+          title={t`Save and remember position`} onClick={()=>{
+            const id=bind(detail);
+            if(id)onProgress(id,siteLink(detail,reading.chapter,lastParagraph.current));
+          }}><BrushBookmark aria-hidden/><span><Trans>Save and remember position</Trans></span></button>}
+        <button type="button" ref={findButton} className="tsugi-read-action tsugi-novel-compact-tool tsugi-novel-reading-settings-button"
+          aria-label={t`Find in chapter`} title={t`Find in chapter`}
+          aria-expanded={findOpen} onClick={()=>findOpen?closeFind():setFindOpen(true)}><BrushSearch aria-hidden/><span><Trans>Find in chapter</Trans></span></button>
+        <button type="button" className="tsugi-read-action tsugi-novel-compact-tool tsugi-novel-reading-settings-button"
+          aria-label={t`Reading settings for this chapter`} title={t`Reading settings`}
+          aria-haspopup="dialog" aria-keyshortcuts="s" onClick={openSettings}><BrushSliders aria-hidden/><span><Trans>Reading settings</Trans></span></button>
       </header>
       {findOpen&&<form className="tsugi-lnreader-chapter-filter" aria-label={t`Find in this chapter`}
         onSubmit={event=>{event.preventDefault();visitMatch(1);}}
