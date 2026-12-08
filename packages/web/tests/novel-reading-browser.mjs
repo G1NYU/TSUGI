@@ -138,6 +138,19 @@ export async function verifyNovelReadingBrowser({ browser, origin, installDeskto
     await checkStyle();
     const restored = await engine().evaluate(readingPosition);
     assert.ok(Math.abs(restored.paragraph - before.paragraph) <= 2 && restored.paragraph > 1, 'resume returns to the same paragraph or its viewport neighbour: ' + JSON.stringify({before, restored}));
+    await page.setViewportSize({ width: 390, height: 420 });
+    await preferences.click();
+    const shortSettings = reader.getByRole('complementary', { name: 'Reading settings' });
+    const bounds = await shortSettings.evaluate(el => ({ bottom: el.getBoundingClientRect().bottom, viewport: innerHeight, room: el.clientHeight, content: el.scrollHeight }));
+    assert.ok(bounds.bottom <= bounds.viewport - 4 && bounds.content > bounds.room, 'short-window settings scroll inside the visible reader: ' + JSON.stringify(bounds));
+    await shortSettings.getByText('Reading cat', { exact: true }).scrollIntoViewIfNeeded();
+    const cat = shortSettings.getByText('Reading cat', { exact: true });
+    assert.ok(await cat.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight - 4), 'last setting remains reachable in a short reader');
+    assert.ok(await shortSettings.getByRole('button', { name: 'Close panel' }).evaluate(el => el.getBoundingClientRect().top >= el.closest('aside').getBoundingClientRect().top), 'close control stays visible while settings scroll');
+    assert.ok(await shortSettings.locator('.tsugi-book-panel-heading').evaluate(el => el.getBoundingClientRect().top - el.closest('aside').getBoundingClientRect().top <= 2), 'sticky settings header covers the scrolled content');
+    if (screenshotDir) await page.screenshot({path: join(screenshotDir, 'novel-reading-short-settings.png')});
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 390, height: 760 });
     await back.click();
 
     await attach('Fixture PDF', { name: 'Fixture.pdf', mimeType: 'application/pdf', buffer: pdfFixture() });

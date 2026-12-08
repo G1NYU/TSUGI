@@ -1,17 +1,16 @@
 # Full Windows candidate: rebuild all bundled assets, never publish.
 # Preserve the independent historical pinned-base and publication workflows.
-name: TSUGI Windows v0.1.20 RC
+name: TSUGI Full Windows Candidate
 on:
   push:
     branches: [research/app-wide-polish]
-    paths:
-      - '.github/workflows/tsugi-windows-release-candidate.yml'
-      - 'packages/web/src/**'
-      - 'packages/web/tests/**'
-      - 'packages/desktop/**'
+    # An explicit marker commit can reuse the exact previously tested tree.
 
 permissions:
   contents: read
+
+env:
+  TSUGI_CANDIDATE_VERSION: ${{ contains(github.event.head_commit.message, '[package collections candidate]') && '0.1.21' || '0.1.20' }}
 
 concurrency:
   group: tsugi-full-windows-candidate-${{ github.ref }}
@@ -19,13 +18,17 @@ concurrency:
 
 jobs:
   web:
-    if: github.ref == 'refs/heads/research/app-wide-polish' && contains(github.event.head_commit.message, '[package release candidate]')
+    if: github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - name: Require an unchanged source tree for the collections marker
+        if: env.TSUGI_CANDIDATE_VERSION == '0.1.21'
+        run: git diff --exit-code HEAD^ HEAD --
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -39,8 +42,7 @@ jobs:
         run: pnpm -F @aiostreams/web prepare:ebooks
       - name: Desktop navigation and music regression tests
         run: pnpm exec vitest run packages/web/tests/reader-utils.test.ts packages/web/tests/desktop-area.test.ts packages/web/tests/eclipse.test.ts packages/web/tests/music-connections.test.ts packages/web/tests/player-template.test.ts packages/web/tests/player-layout.test.ts packages/web/tests/music-feature-pack.test.ts packages/web/tests/music-lyrics.test.ts packages/web/tests/music-history.test.ts packages/web/tests/eclipse-appearance.test.ts packages/web/tests/music-library.test.ts packages/web/tests/audio-profiles.test.ts packages/web/tests/music-reactivity.test.ts packages/web/tests/up-next.test.ts packages/web/tests/vault-audio.test.ts packages/web/tests/preferences-backup.test.ts packages/web/tests/music-backup.test.ts packages/web/tests/book-backup.test.ts packages/web/tests/manga-backup.test.ts packages/web/tests/portable-archive.test.ts packages/web/tests/manga-categories.test.ts packages/web/tests/managed-archive.test.ts packages/web/tests/backup-schedule.test.ts packages/web/tests/tsugi-release.test.ts packages/web/tests/restore-session.test.ts packages/web/tests/mihon-backup.test.ts packages/web/tests/download-cleanup.test.ts packages/web/tests/reader-cache-cleanup.test.ts packages/web/tests/source-feed-preferences.test.ts packages/web/tests/source-feed.test.ts packages/web/tests/source-metadata.test.ts packages/web/tests/reader-settings-search.test.ts packages/web/tests/title-reader-preferences.test.ts packages/web/tests/support-summary.test.ts packages/web/tests/reader-downloads.test.ts packages/web/tests/local-comic-import.test.ts packages/web/tests/presence.test.ts packages/web/tests/mihon-writer.test.ts packages/web/tests/youtube-session.test.ts packages/web/tests/stories.test.ts packages/web/tests/landscape-artwork.test.ts packages/web/tests/vault-transfer.test.ts packages/web/tests/watch-search.test.ts packages/web/tests/watch-identities.test.ts packages/web/tests/watch-stream-tags.test.ts packages/web/tests/watch-version-preference.test.ts packages/web/tests/tvmaze.test.ts packages/web/tests/series-artwork.test.ts
-      # Verify production compilation on normal feature-branch pushes too.
-      # Artifact uploads, native packaging and publication retain their separate gates.
+      # Re-run the production and browser checks on the exact packaged tree.
       - name: Build standalone web
         run: pnpm -F @aiostreams/web build:standalone
       - name: Browser interaction smoke (no desktop packaging)
@@ -118,7 +120,7 @@ jobs:
           if-no-files-found: error
 
   media-tools:
-    if: github.ref == 'refs/heads/research/app-wide-polish' && contains(github.event.head_commit.message, '[package release candidate]')
+    if: github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -146,7 +148,7 @@ jobs:
 
   windows-x64:
     needs: media-tools
-    if: github.ref == 'refs/heads/research/app-wide-polish' && contains(github.event.head_commit.message, '[package release candidate]')
+    if: github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))
     runs-on: windows-latest
     timeout-minutes: 75
     defaults:
@@ -221,7 +223,7 @@ jobs:
       contents: read
       actions: read
     needs: [web, windows-x64]
-    if: github.ref == 'refs/heads/research/app-wide-polish' && contains(github.event.head_commit.message, '[package release candidate]')
+    if: github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))
     runs-on: windows-latest
     timeout-minutes: 25
     defaults:
@@ -495,13 +497,13 @@ jobs:
           "TSUGI_ISCC=$(Join-Path $dir 'ISCC.exe')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Build Windows installer from validated payload
         run: |
-          ./packages/desktop/scripts/build-tsugi-installer.ps1 -PortableZip payload/Tsugi-windows-x64-test.zip -OutputDir installer-output -Compiler $env:TSUGI_ISCC -Version 0.1.20
+          ./packages/desktop/scripts/build-tsugi-installer.ps1 -PortableZip payload/Tsugi-windows-x64-test.zip -OutputDir installer-output -Compiler $env:TSUGI_ISCC -Version $env:TSUGI_CANDIDATE_VERSION
       - name: Verify current-user installation, native tools, upgrade and uninstall
         run: |
-          ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer installer-output/Tsugi-windows-x64-setup.exe -PortableZip payload/Tsugi-windows-x64-test.zip -Version 0.1.20
+          ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer installer-output/Tsugi-windows-x64-setup.exe -PortableZip payload/Tsugi-windows-x64-test.zip -Version $env:TSUGI_CANDIDATE_VERSION
       - name: Verify all-users Program Files installation and Reader preparation
         run: |
-          ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer installer-output/Tsugi-windows-x64-setup.exe -PortableZip payload/Tsugi-windows-x64-test.zip -Version 0.1.20 -AllUsers
+          ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer installer-output/Tsugi-windows-x64-setup.exe -PortableZip payload/Tsugi-windows-x64-test.zip -Version $env:TSUGI_CANDIDATE_VERSION -AllUsers
       - uses: actions/upload-artifact@v7
         id: upload-installer
         with:
@@ -538,7 +540,7 @@ jobs:
           $original = (Get-FileHash installer-output/Tsugi-windows-x64-setup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           $downloaded = (Get-FileHash installer-roundtrip/Tsugi-windows-x64-setup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           $info = Get-Content installer-roundtrip/INSTALLER-INFO.json -Raw | ConvertFrom-Json
-          if ($original -cne $downloaded -or $info.installer_sha256 -cne $downloaded -or $info.repository -cne $env:GITHUB_REPOSITORY -or $info.commit -cne $env:GITHUB_SHA -or $info.run_id -cne $env:GITHUB_RUN_ID -or $info.run_attempt -cne $env:GITHUB_RUN_ATTEMPT -or $info.architecture -cne 'windows-x64' -or $info.tag -cne 'v0.1.20') { throw 'Downloaded installer identity mismatch' }
+          if ($original -cne $downloaded -or $info.installer_sha256 -cne $downloaded -or $info.repository -cne $env:GITHUB_REPOSITORY -or $info.commit -cne $env:GITHUB_SHA -or $info.run_id -cne $env:GITHUB_RUN_ID -or $info.run_attempt -cne $env:GITHUB_RUN_ATTEMPT -or $info.architecture -cne 'windows-x64' -or $info.tag -cne "v$env:TSUGI_CANDIDATE_VERSION") { throw 'Downloaded installer identity mismatch' }
           if ((Get-Content installer-roundtrip/SHA256SUMS.txt -Raw).Trim() -cne "$downloaded  Tsugi-windows-x64-setup.exe") { throw 'Downloaded installer checksum mismatch' }
           Write-Host "PASS: downloadable installer matches the verified install test. SHA256=$downloaded"
 

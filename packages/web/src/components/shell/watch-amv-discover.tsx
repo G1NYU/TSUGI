@@ -11,11 +11,13 @@ import { normalizeAmvTitle, searchYouTubeAmvs, youtubeAmvEmbedUrl, youtubeAmvSea
 import './watch-amv-discover.css';
 
 const thumbnail = (id: string) => 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg';
+type SearchIssue = { type: 'input' } | { type: 'provider'; anime: string; kind: AmvQueryKind };
 
 export function WatchAmvDiscover({ active, save, savedIds, searchWatch }: {
   active: boolean; searchWatch?: (title: string) => void; save?: (video: YouTubeAmv) => boolean; savedIds: ReadonlySet<string>;
 }) {
   const titleId = React.useId();
+  const feedbackId = React.useId();
   const canSearchInApp = appBridge()?.amvCatalogue === true;
   const titleField = React.useRef<HTMLInputElement>(null);
   const heading = React.useRef<HTMLHeadingElement>(null);
@@ -27,7 +29,7 @@ export function WatchAmvDiscover({ active, save, savedIds, searchWatch }: {
   const [results, setResults] = React.useState<{ name: string; kind: AmvQueryKind; videos: YouTubeAmv[] } | null>(null);
   const [playing, setPlaying] = React.useState<YouTubeAmv | null>(null);
   const [pending, setPending] = React.useState(false);
-  const [error, setError] = React.useState('');
+  const [issue, setIssue] = React.useState<SearchIssue | null>(null);
   const [savedNotice, setSavedNotice] = React.useState('');
 
   React.useEffect(() => {
@@ -51,7 +53,8 @@ export function WatchAmvDiscover({ active, save, savedIds, searchWatch }: {
     if (!active || pending) return;
     const name = normalizeAmvTitle(anime);
     if (!name) {
-      setError(t`Enter an anime title to search YouTube.`);
+      setIssue({ type: 'input' });
+      titleField.current?.focus();
       return;
     }
     if (!canSearchInApp) {
@@ -61,7 +64,7 @@ export function WatchAmvDiscover({ active, save, savedIds, searchWatch }: {
     const controller = new AbortController();
     request.current?.abort();
     request.current = controller;
-    setError('');
+    setIssue(null);
     setPending(true);
     setSavedNotice('');
     setPlaying(null);
@@ -69,11 +72,15 @@ export function WatchAmvDiscover({ active, save, savedIds, searchWatch }: {
       const videos = await searchYouTubeAmvs({ anime: name, kind, signal: controller.signal });
       if (!controller.signal.aborted) {
         setResults({ name, kind, videos });
-        requestAnimationFrame(() => { if (!controller.signal.aborted) heading.current?.focus({ preventScroll: true }); });
+        requestAnimationFrame(() => {
+          if (controller.signal.aborted) return;
+          heading.current?.focus({ preventScroll: true });
+          heading.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+        });
       }
     } catch {
       if (!controller.signal.aborted) {
-        setError(t`In-app search is unavailable right now. The starter selection is still available.`);
+        setIssue({ type: 'provider', anime: name, kind });
       }
     } finally {
       if (request.current === controller) {
@@ -90,6 +97,7 @@ export function WatchAmvDiscover({ active, save, savedIds, searchWatch }: {
   const videos = results?.videos ?? amvStarterPicks;
   const playingTitle = playing?.title ?? '';
   const resultName = results?.name ?? '';
+  const failedAnime = issue?.type === 'provider' ? issue.anime : '';
   const headingLabel = results
     ? results.kind === 'amv' ? t`YouTube AMVs for ${resultName}` : t`YouTube edits for ${resultName}`
     : t`Starter selection`;
@@ -103,7 +111,8 @@ export function WatchAmvDiscover({ active, save, savedIds, searchWatch }: {
     <form className="tsugi-amv-discover-form" onSubmit={submit} aria-label={t`Search YouTube for anime edits`}>
       <label className="tsugi-amv-discover-term"><Trans>Anime title</Trans>
         <input ref={titleField} type="search" className="tsugi-read-input" placeholder={t`e.g. Frieren`} value={anime} maxLength={100}
-          onChange={event => setAnime(event.currentTarget.value)}/>
+          aria-invalid={issue?.type === 'input'} aria-describedby={issue?.type === 'input' ? feedbackId : undefined}
+          onChange={event => { setAnime(event.currentTarget.value); if (issue?.type === 'input') setIssue(null); }}/>
       </label>
       <label><Trans>Search for</Trans>
         <select className="tsugi-menu-select" value={kind} onChange={event => setKind(event.currentTarget.value === 'edit' ? 'edit' : 'amv')}>
@@ -115,8 +124,12 @@ export function WatchAmvDiscover({ active, save, savedIds, searchWatch }: {
         <RailGlyph name="search"/>{canSearchInApp ? <Trans>Search YouTube</Trans> : <Trans>Search on YouTube</Trans>}
       </button>
     </form>
-    {error && <p className="tsugi-amv-discover-feedback" role="alert">{error}{normalizeAmvTitle(anime) &&
-      <> <a href={youtubeAmvSearchUrl(anime, kind)} target="_blank" rel="noopener noreferrer"><Trans>Search on YouTube</Trans></a></>}</p>}
+    {issue?.type === 'input' && <p id={feedbackId} className="tsugi-amv-discover-feedback" role="alert"><Trans>Enter an anime title to search YouTube.</Trans></p>}
+    {issue?.type === 'provider' && <p className="tsugi-amv-discover-feedback" role="alert">
+      <Trans>In-app search is unavailable for {failedAnime}.</Trans>{' '}
+      {results ? <Trans>Showing the previous results below.</Trans> : <Trans>The starter selection is still available.</Trans>}{' '}
+      <a href={youtubeAmvSearchUrl(issue.anime, issue.kind)} target="_blank" rel="noopener noreferrer"><Trans>Search on YouTube</Trans></a>
+    </p>}
     {pending && <p className="tsugi-amv-discover-feedback" role="status"><Trans>Searching YouTube…</Trans></p>}
     {!!savedNotice && <p className="tsugi-amv-discover-feedback" role="status">{savedNotice}</p>}
     {playing && active && <section className="tsugi-amv-discover-player" aria-label={t`YouTube player`}
@@ -132,11 +145,14 @@ export function WatchAmvDiscover({ active, save, savedIds, searchWatch }: {
     </section>}
     <div className="tsugi-amv-discover-heading">
       <h3 ref={heading} tabIndex={-1}>{headingLabel}</h3>
-      {results && <button className="tsugi-watch-text-action" type="button" onClick={() => { setResults(null); setError(''); setPlaying(null); heading.current?.focus(); }}>
+      {results && <button className="tsugi-watch-text-action" type="button" onClick={() => { setResults(null); setIssue(null); setPlaying(null); heading.current?.focus(); }}>
         <Trans>Back to starter selection</Trans>
       </button>}
     </div>
-    {!videos.length ? <p className="tsugi-amv-discover-feedback"><Trans>No videos matched. Try a different title or switch between AMVs and edits.</Trans></p>
+    {!videos.length ? <p className="tsugi-amv-discover-feedback" role="status">
+      <Trans>No videos matched. Try a different title or switch between AMVs and edits.</Trans>{' '}
+      {results && <a href={youtubeAmvSearchUrl(results.name, results.kind)} target="_blank" rel="noopener noreferrer"><Trans>Search on YouTube</Trans></a>}
+    </p>
       : <ul className="tsugi-amv-discover-grid" aria-label={headingLabel}>
         {videos.map(video => {
           const { title } = video;
@@ -144,7 +160,7 @@ export function WatchAmvDiscover({ active, save, savedIds, searchWatch }: {
           const actions: CardContextAction[] = [
             ...animeSeriesActions(video.anime, searchWatch),
             {id:'browse-anime-edits', label:t`Find more edits for this anime`, icon:'search',
-              run:() => {setAnime(video.anime);setError('');}, focusAfterClose:() => titleField.current},
+              run:() => {setAnime(video.anime);setIssue(null);}, focusAfterClose:() => titleField.current},
             {id:'youtube-original', label:t`Open on YouTube`, icon:'expand', run:() => openCollectionReference(youtubeAmvUrl(video.id))},
           ];
           return <CardContextMenu key={video.id} title={title} actions={actions}><li className="tsugi-amv-discover-item">

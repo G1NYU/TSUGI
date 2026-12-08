@@ -97,6 +97,10 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
     await discover.getByRole('button',{name:'Search YouTube',exact:true}).click();
     await discover.getByRole('alert').getByText(/In-app search is unavailable/).waitFor();
     assert.equal(await discover.getByRole('link',{name:'Search on YouTube',exact:true}).getAttribute('href'),'https://www.youtube.com/results?search_query=Frieren%20edit');
+    await term.fill('Different draft');
+    await discover.getByRole('alert').getByText(/Frieren/).waitFor();
+    assert.equal(await discover.getByRole('link',{name:'Search on YouTube',exact:true}).getAttribute('href'),'https://www.youtube.com/results?search_query=Frieren%20edit','failed lookup keeps the submitted query, not the next draft');
+    await discover.getByRole('alert').getByText(/previous results below/).waitFor();
     await discover.getByRole('button',{name:'Back to starter selection'}).click();
     await still.waitFor();
     assert.deepEqual(mediaRequests,['https://www.youtube.com/embed/xkbP9sImVro','https://www.youtube.com/embed/12345abcdef'],'only explicitly selected videos open players');

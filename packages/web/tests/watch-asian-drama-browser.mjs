@@ -160,6 +160,10 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
     const exploreHeading=collection.locator('#tsugi-drama-explore');
     assert.equal(await exploreHeading.evaluate(el=>document.activeElement===el),true);
     assert.ok(await exploreHeading.evaluate(el=>el.getBoundingClientRect().top>=document.querySelector('.tsugi-drama-jump').getBoundingClientRect().bottom-1),'sticky shortcuts do not cover the focused Explore heading');
+    assert.ok(await collection.locator('.tsugi-drama-filters').evaluate(el=>{
+      const [input,country,genre,year,sort]=[...el.querySelectorAll('input,select')].map(control=>control.getBoundingClientRect());
+      return Math.abs(input.width-el.clientWidth)<2&&Math.abs(country.width-genre.width)<2&&Math.abs(country.x-year.x)<2&&Math.abs(genre.x-sort.x)<2;
+    }),'compact search spans the same two-column grid as the filters');
     if(screenshotDir){
       await page.screenshot({path:join(screenshotDir,'watch-asian-drama-explore-390.png'),animations:'disabled'});
     }
