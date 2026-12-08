@@ -152,7 +152,8 @@ Catalogue covers and plugin-provided book covers are separate from extension
 icons and source availability. Source cover downloads accept only raster
 images at the reviewed origin (or separately reviewed official cover origin).
 The native broker strips credentials and refuses off-origin URLs, nonpublic
-addresses, redirects, and challenge requests. Guest code runs in a bounded
+addresses, and challenge requests. Ordinary page redirects are allowed only
+within the same reviewed HTTPS origin and share the four-request budget. Guest code runs in a bounded
 QuickJS worker with a narrow LNReader API; text-only chapter blocks cannot run
 scripts or remote markup. This initial subset does not support sign-in, source
 custom styles, embedded chapter media, anti-bot challenges, or every optional
@@ -181,3 +182,30 @@ Add to shelf as the primary action, and demote refresh after a repository is
 loaded. No playback, source permission, or saved-state change. Production
 fixture tests and Windows-native CI do not substitute for installed live-source
 acceptance.
+
+### Installed-source compatibility follow-up
+
+The Windows test screenshot showed Beast Novels returning the exact search
+result but failing at the edition. With its real catalogue HTML the worker
+exhausted its cumulative 460 ms CPU limit; its 2,056,853-byte PNG also exceeded
+the old cover cap. The worker now has a still-bounded 1.8 s CPU allowance and
+fails promptly if it runs out. Covers have a distinct 2 MiB limit, while text
+remains capped at 1 MiB. Browse gets the plugin's default filters, and plugins
+can resolve relative text URLs without getting any new site permission.
+
+The selected source's ordinary canonical page redirects now work with at most
+two hops, within the same reviewed origin, and within the previous four
+network attempts. Real challenge responses and challenge destinations stay
+blocked. Scripts referenced by an otherwise public page are never loaded or
+executed. Search distinguishes a moved site, denial, rate limiting, and
+temporary service failure when one source fails.
+
+The pinned current Beast Novels bundle successfully parsed the reported title
+and its first chapter from public responses. Royal Road reached a chapter,
+BornToBeNovel returned a catalogue, and Free Web Novel returned search results
+but its edition still requested an unsupported operation. BoonNovel moved to
+a different origin whose approval is not inherited. Empire Novel and Novel
+Fire returned 403 and Ranobes returned 503 from the cloud test. These are
+point-in-time observations, not promises about source coverage. Live cloud
+checks used the real WASM parser and ordinary public HTTP; Windows bridge and
+install verification are separate gates.

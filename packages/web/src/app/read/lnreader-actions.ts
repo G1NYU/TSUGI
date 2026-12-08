@@ -12,7 +12,10 @@ type Operation = 'describe'|'popularNovels'|'searchNovels'|'parseNovel'|'parsePa
 const STORE = 'novelExtensions';
 const MAX_SOURCES = 80;
 const MAX_INPUT = 1024 * 1024;
-const MAX_COVER = 1420000;
+// The native cover transport caps bytes separately from chapter HTML.
+const MAX_COVER_BYTES = 2 * 1024 * 1024;
+const MAX_COVER = 4 * Math.ceil(MAX_COVER_BYTES / 3);
+const SITE_ERRORS = new Set(['lnreader-site-moved','lnreader-site-denied','lnreader-site-rate-limited','lnreader-site-unavailable']);
 const originHint = 'https://www.royalroadcdn.com';
 const gitSha = /^[a-f0-9]{40}$/i;
 const digest = /^[a-f0-9]{64}$/;
@@ -98,6 +101,7 @@ async function workerOperation(script: string, operation: Operation, args: unkno
   const {port1,port2}=new MessageChannel();
   const result=await new Promise<unknown>((resolve,reject)=>{
     let requests=0,ended=false;
+    let siteError: string | undefined;
     const finish=(reason: unknown, value?: unknown)=>{
       if(ended) return;
       ended=true;
@@ -116,11 +120,20 @@ async function workerOperation(script: string, operation: Operation, args: unkno
       if(row.kind==='result' && typeof row.text==='string' && row.text.length<=850_000) {
         try { return finish(undefined,JSON.parse(row.text)); } catch { return finish(new Error('lnreader-worker')); }
       }
-      if(row.kind==='error') return finish(new Error(row.code==='unsupported'?'lnreader-source-unsupported':'lnreader-source-unavailable'));
+      if(row.kind==='error') {
+        const code = row.code==='unsupported'?'lnreader-source-unsupported':
+          row.code==='denied'?'lnreader-site-denied':row.code==='limit'?'lnreader-source-limit':
+          siteError??'lnreader-source-unavailable';
+        return finish(new Error(code));
+      }
       if(row.kind!=='get' || typeof row.url!=='string' || !Number.isSafeInteger(row.request) || ++requests>4 || !fetchText) return finish(new Error('lnreader-worker'));
       const id=row.request;
       void fetchText(row.url).then(text=>{if(!ended)port1.postMessage({request:id,text});},
-        ()=>{if(!ended)port1.postMessage({request:id});});
+        (error:unknown)=>{
+          if(ended)return;
+          if(error instanceof Error && SITE_ERRORS.has(error.message)) siteError=error.message;
+          port1.postMessage({request:id});
+        });
     };
     worker.postMessage({script,operation,args:JSON.stringify(args),port:port2},[port2]);
   });
@@ -192,7 +205,9 @@ export function sourceCoverBlob(source:InstalledNovelSource,raw:string,signal:Ab
     signal.throwIfAborted();
     if(!isEntry(reply)||typeof reply.mime!=='string'||!['image/jpeg','image/png','image/webp'].includes(reply.mime)||
       typeof reply.data!=='string'||reply.data.length>MAX_COVER) throw new Error('lnreader-cover');
-    const bytes=Uint8Array.from(atob(reply.data),char=>char.charCodeAt(0));
+    const decoded=atob(reply.data);
+    if(decoded.length>MAX_COVER_BYTES) throw new Error('lnreader-cover');
+    const bytes=Uint8Array.from(decoded,char=>char.charCodeAt(0));
     return new Blob([bytes],{type:reply.mime});
   });
 }

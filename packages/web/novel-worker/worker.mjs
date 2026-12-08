@@ -21,7 +21,9 @@ self.onmessage = event => {
 async function execute(port, script, operation, args) {
   const started = Date.now();
   const end = started + 24_000;
-  let remainingCpu = 460;
+  // Full public catalogue pages and chapter indexes take longer than the
+  // miniature fixtures. This remains a cumulative, worker-only CPU budget.
+  let remainingCpu = 1800;
   let entry = Date.now();
   const q = await newQuickJSWASMModuleFromVariant(browserRelease).catch(() => undefined);
   if (!q) { port.postMessage({kind:'error',code:'engine'}); port.close(); return; }
@@ -39,9 +41,14 @@ async function execute(port, script, operation, args) {
     try { return fn(); }
     finally { remainingCpu -= Date.now() - entry; }
   };
+  let failExecution;
+  const executionFailed = new Promise((_,reject) => { failExecution=reject; });
+  // An exhausted interrupt budget can prevent QuickJS from delivering a
+  // promise rejection. Surface the limit now instead of waiting 24 seconds.
   const runJobs = () => {
     const result = budget(() => runtime.executePendingJobs(100));
     if (result.error) result.error.dispose();
+    if (remainingCpu <= 0) failExecution(new Error('TSUGI_CPU_LIMIT'));
   };
   const fetchText = vm.newFunction('__tsugiFetchText', arg => {
     const url = vm.typeof(arg) === 'string' ? vm.getString(arg) : '';
@@ -53,8 +60,20 @@ async function execute(port, script, operation, args) {
     port.postMessage({ kind:'get', request, url });
     return pending.handle;
   });
+  const parseURL = vm.newFunction('__tsugiParseURL', (input, base) => {
+    if (vm.typeof(input) !== 'string') return vm.undefined;
+    const value = vm.getString(input);
+    const parent = base && vm.typeof(base) === 'string' ? vm.getString(base) : undefined;
+    if (value.length > 4096 || (parent?.length ?? 0) > 4096) return vm.undefined;
+    try {
+      const { href, origin, protocol, host, hostname, port, pathname, search, hash, username, password } = new URL(value,parent);
+      return vm.newString(JSON.stringify({ href, origin, protocol, host, hostname, port, pathname, search, hash, username, password }));
+    } catch { return vm.undefined; }
+  });
   const errors = reason => {
     const value = typeof reason?.message === 'string' ? reason.message : '';
+    if (remainingCpu <= 0 || value === 'TSUGI_CPU_LIMIT') return 'limit';
+    if (value === 'Source blocked this request') return 'denied';
     return /TSUGI_UNSUPPORTED_|^Unsupported request$/.test(value) ? 'unsupported' : 'source';
   };
   port.onmessage = event => {
@@ -76,6 +95,7 @@ async function execute(port, script, operation, args) {
   const values = [script,operation,args].map(str=>vm.newString(str));
   try {
     vm.setProp(vm.global, '__tsugiFetchText', fetchText);
+    vm.setProp(vm.global, '__tsugiParseURL', parseURL);
     const init = budget(() => vm.unwrapResult(vm.evalCode(guest,'bundled-novel-guest.js')));
     init.dispose();
     const runner = vm.getProp(vm.global,'__tsugiRunPlugin');
@@ -83,7 +103,7 @@ async function execute(port, script, operation, args) {
     finally { runner.dispose(); }
     const result = vm.resolvePromise(promise);
     runJobs();
-    const settled = await Promise.race([result,new Promise((_,reject)=>{
+    const settled = await Promise.race([result,executionFailed,new Promise((_,reject)=>{
       deadline=setTimeout(()=>reject(new Error('Source unavailable')),Math.max(1,end-Date.now()));
     })]);
     const output = vm.unwrapResult(settled);
@@ -100,6 +120,7 @@ async function execute(port, script, operation, args) {
     promise?.dispose();
     values.forEach(handle=>handle.dispose());
     fetchText.dispose();
+    parseURL.dispose();
     for (const pending of transfers.values()) pending.dispose();
     port.close();
     vm.dispose();

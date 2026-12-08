@@ -24,6 +24,11 @@ function readRepo() {
 }
 function sourceError(error:unknown) {
   const code=error instanceof Error?error.message:'';
+  if(code==='lnreader-site-moved')return t`This source has moved to another site. Update its extension before trying again.`;
+  if(code==='lnreader-site-denied')return t`This site did not allow the request. Try another source.`;
+  if(code==='lnreader-site-rate-limited')return t`This site is limiting requests. Try again later.`;
+  if(code==='lnreader-site-unavailable')return t`This site is temporarily unavailable.`;
+  if(code==='lnreader-source-limit')return t`This extension took too long to process the page.`;
   if(code==='lnreader-source-unsupported')return t`This extension needs features TSUGI does not support yet.`;
   if(code==='lnreader-empty-chapter')return t`This source returned no readable chapter text.`;
   if(code==='lnreader-storage'||code==='lnreader-edition-link')return t`TSUGI could not save this change on the device.`;
@@ -78,7 +83,7 @@ export function LightNovelExtensions({active,target,clearTarget,onLink,onProgres
   const [reading,setReading]=useState<Reading|null>(null);
   const [busy,setBusy]=useState<string|null>(null);
   const [problem,setProblem]=useState('');
-  const [failedSources,setFailedSources]=useState<string[]>([]);
+  const [failedSources,setFailedSources]=useState<Array<{name:string;reason:unknown}>>([]);
   const [message,setMessage]=useState('');
   const [bookFont,setBookFont]=useState(()=>Number(localStorage.getItem('tsugi-lnreader-font-v1'))||19);
   const [bookMeasure,setBookMeasure]=useState(()=>Number(localStorage.getItem('tsugi-lnreader-measure-v1'))||68);
@@ -158,7 +163,7 @@ export function LightNovelExtensions({active,target,clearTarget,onLink,onProgres
     if(!subset.length)return;
     const task=start('search');
     setFailedSources([]);setResultQuery(q);setResultPage(page);setSearchSource(only);setResults([]); setDetail(null);setReading(null);
-    const bad:string[]=[];
+    const bad:Array<{name:string;reason:unknown}>=[];
     for(const source of subset){
       if(task.signal.aborted)break;
       setSourceProgress(source.name);
@@ -167,7 +172,7 @@ export function LightNovelExtensions({active,target,clearTarget,onLink,onProgres
         task.signal.throwIfAborted();
         const rows=readSourceNovels(raw,source);
         setResults(current=>[...current,...rows.map(novel=>({source,novel}))].slice(0,1200));
-      }catch{if(!task.signal.aborted)bad.push(source.name);}
+      }catch(reason){if(!task.signal.aborted)bad.push({name:source.name,reason});}
     }
     if(!task.signal.aborted)setFailedSources(bad);
     stop(task);
@@ -287,7 +292,7 @@ export function LightNovelExtensions({active,target,clearTarget,onLink,onProgres
     if(chapter)void readChapter(detail,chapter);
   }
   const sourceTitle=target?.title??'';
-  const unavailableList=failedSources.join(', ');
+  const unavailableList=failedSources.map(row=>row.name).join(', ');
 
   return <section hidden={!active} className="tsugi-novel-discovery tsugi-novel-extensions" data-ui="lnreader-extensions" aria-labelledby="lnreader-extension-heading">
     {!reading && <div className="tsugi-novel-discovery-heading">
@@ -358,7 +363,7 @@ export function LightNovelExtensions({active,target,clearTarget,onLink,onProgres
         <p className="tsugi-novel-feedback" role="status"><Trans>Searching {sourceProgress}…</Trans></p>
         <button type="button" className="tsugi-read-action" onClick={cancelSearch}><Trans>Cancel search</Trans></button>
       </div>}
-      {!!failedSources.length&&<p className="tsugi-novel-feedback" role="status"><Trans>Sources unavailable: {unavailableList}</Trans></p>}
+      {!!failedSources.length&&<p className="tsugi-novel-feedback" role="status">{failedSources.length===1 ? unavailableList+': '+sourceError(failedSources[0].reason) : <Trans>Sources unavailable: {unavailableList}</Trans>}</p>}
       {!busy&&resultQuery!==null&&!results.length&&!failedSources.length&&<p className="tsugi-novel-feedback"><Trans>No titles matched.</Trans></p>}
       {!!results.length&&<ul className="tsugi-novel-results" aria-label={t`Matching source editions`}>
         {results.map(row=>{

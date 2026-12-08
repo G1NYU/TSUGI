@@ -1,7 +1,6 @@
-//! Development-only Nuvio network admission and restricted HTTP transport.
-//! Not connected to a plugin, renderer, account, or playback path. A future
-//! supervisor must bind one broker to the reviewed script revision/profile/
-//! title and establish an OS isolation boundary before giving it any requests.
+//! Restricted public HTTP transport shared by the Nuvio evaluation and
+//! the native Light Novel bridge. Callers must bind a broker to a reviewed
+//! extension revision and keep it outside the untrusted guest runtime.
 use std::{
     collections::BTreeSet,
     io::Read,
@@ -23,6 +22,7 @@ const MAX_ORIGINS: usize = 16;
 const MAX_URL: usize = 4096;
 const MAX_ATTEMPTS: usize = 4;
 const MAX_BODY: usize = 1024 * 1024;
+const MAX_NOVEL_COVER: usize = 2 * 1024 * 1024;
 const MAX_SESSION: Duration = Duration::from_secs(30);
 const MAX_CALL: Duration = Duration::from_secs(8);
 type Result<T> = std::result::Result<T, &'static str>;
@@ -103,26 +103,69 @@ fn config(timeout: Duration) -> Config {
         .build()
 }
 
-fn read_body(reader: impl Read) -> Result<Vec<u8>> {
+fn read_body(reader: impl Read, limit: usize) -> Result<Vec<u8>> {
     let mut body = Vec::new();
-    reader.take((MAX_BODY + 1) as u64).read_to_end(&mut body).map_err(|_| "broker-network")?;
-    if body.len() > MAX_BODY { return Err("broker-body-limit"); }
+    reader.take((limit + 1) as u64).read_to_end(&mut body).map_err(|_| "broker-network")?;
+    if body.len() > limit { return Err("broker-body-limit"); }
     Ok(body)
 }
 
-fn fetch_https(url: &Url, timeout: Duration) -> Result<Vec<u8>> {
+fn request_https(url: &Url, timeout: Duration) -> Result<ureq::http::Response<ureq::Body>> {
     let resolver = GuardedResolver {
         origin: url.origin().ascii_serialization(),
         inner: DefaultResolver::default(),
     };
     let agent = ureq::Agent::with_parts(config(timeout), DefaultConnector::default(), resolver);
     // No caller headers, cookies, authentication, body, method or proxy.
-    // Redirects (including same-origin) are refused, not followed.
-    let response = agent.get(url.as_str()).header("Accept", "*/*")
+    agent.get(url.as_str()).header("Accept", "*/*")
         .header("User-Agent", "TSUGI-Nuvio-Broker/1")
-        .call().map_err(|_| "broker-network")?;
+        .call().map_err(|_| "broker-network")
+}
+
+fn fetch_https(url: &Url, timeout: Duration) -> Result<Vec<u8>> {
+    // The existing Nuvio path still refuses all redirects.
+    let response = request_https(url, timeout)?;
     if !response.status().is_success() { return Err("broker-status"); }
-    read_body(response.into_body().into_reader())
+    read_body(response.into_body().into_reader(), MAX_BODY)
+}
+
+enum NovelHop {
+    Page(Vec<u8>),
+    Redirect(String),
+}
+
+fn novel_hop(url: &Url, timeout: Duration) -> Result<NovelHop> {
+    let response = request_https(url, timeout)?;
+    if response.headers().get("cf-mitigated").is_some_and(|value| {
+        value.to_str().is_ok_and(|value| value.eq_ignore_ascii_case("challenge"))
+    }) {
+        return Err("novel-site-denied");
+    }
+    match response.status().as_u16() {
+        200..=299 => read_body(response.into_body().into_reader(), MAX_BODY).map(NovelHop::Page),
+        301 | 302 | 303 | 307 | 308 => response.headers()
+            .get(ureq::http::header::LOCATION)
+            .and_then(|value| value.to_str().ok())
+            .filter(|value| !value.is_empty() && value.len() <= MAX_URL)
+            .map(|value| NovelHop::Redirect(value.to_owned()))
+            .ok_or("novel-redirect-invalid"),
+        401 | 403 => Err("novel-site-denied"),
+        429 => Err("novel-site-rate-limited"),
+        500..=599 => Err("novel-site-unavailable"),
+        _ => Err("broker-status"),
+    }
+}
+
+fn novel_destination(url: &Url) -> bool {
+    // The redirect path must not bypass the novel-only destination checks.
+    let denied = |value: &str| {
+        let value = value.to_ascii_lowercase();
+        value.contains("cdn-cgi") || value.contains(".within.website")
+    };
+    let raw = url.as_str();
+    !denied(raw)
+        && !url::form_urlencoded::parse(raw.as_bytes()).any(|(key, value)| denied(&key) || denied(&value))
+        && !url.query_pairs().any(|(key, _)| key.eq_ignore_ascii_case("token"))
 }
 
 /// A short-lived, serial native session. Review origins must be supplied by
@@ -152,8 +195,57 @@ impl Broker {
         self.get_with(raw, cancelled, fetch_https)
     }
 
+    /// Novel pages can canonicalize a path on the same approved HTTPS
+    /// origin. Each individual hop uses the guarded resolver and shares the
+    /// original four-attempt budget. Cross-origin moves require new review.
+    pub fn get_novel_page(&mut self, raw: &str, cancelled: &AtomicBool) -> Result<Vec<u8>> {
+        self.get_novel_with(raw, cancelled, novel_hop)
+    }
+
+    pub fn get_novel_cover(&mut self, raw: &str, cancelled: &AtomicBool) -> Result<Vec<u8>> {
+        // Cover transport stays redirect-free with its own small byte limit.
+        self.attempt(raw, cancelled, |url, timeout| {
+            let response = request_https(url, timeout)?;
+            if !response.status().is_success() { return Err("broker-status"); }
+            read_body(response.into_body().into_reader(), MAX_NOVEL_COVER)
+        })
+    }
+
+    fn get_novel_with<F>(&mut self, raw: &str, cancelled: &AtomicBool, mut transport: F) -> Result<Vec<u8>>
+    where F: FnMut(&Url, Duration) -> Result<NovelHop> {
+        let mut current = https_url(raw).ok_or("broker-url")?;
+        let origin = current.origin();
+        let mut visited = BTreeSet::from([current.clone()]);
+        for redirects in 0..=2 {
+            if !novel_destination(&current) { return Err("novel-site-denied"); }
+            match self.attempt(current.as_str(), cancelled, &mut transport)? {
+                NovelHop::Page(bytes) if bytes.len() <= MAX_BODY => return Ok(bytes),
+                NovelHop::Page(_) => return Err("broker-body-limit"),
+                NovelHop::Redirect(location) => {
+                    if redirects == 2 { return Err("novel-redirect-limit"); }
+                    if location.contains('\\') || location.chars().any(|c| c.is_control() || c.is_whitespace()) {
+                        return Err("novel-redirect-invalid");
+                    }
+                    let next = current.join(&location).map_err(|_| "novel-redirect-invalid")?;
+                    let next = https_url(next.as_str()).ok_or("novel-redirect-invalid")?;
+                    if next.origin() != origin { return Err("novel-redirect-origin"); }
+                    if !visited.insert(next.clone()) { return Err("novel-redirect-limit"); }
+                    current = next;
+                }
+            }
+        }
+        Err("novel-redirect-limit")
+    }
+
     fn get_with<F>(&mut self, raw: &str, cancelled: &AtomicBool, transport: F) -> Result<Vec<u8>>
     where F: FnOnce(&Url, Duration) -> Result<Vec<u8>> {
+        let body = self.attempt(raw, cancelled, transport)?;
+        if body.len() > MAX_BODY { return Err("broker-body-limit"); }
+        Ok(body)
+    }
+
+    fn attempt<T, F>(&mut self, raw: &str, cancelled: &AtomicBool, transport: F) -> Result<T>
+    where F: FnOnce(&Url, Duration) -> Result<T> {
         if cancelled.load(Ordering::Acquire) { return Err("broker-cancelled"); }
         let remaining = MAX_SESSION.saturating_sub(self.started.elapsed());
         if remaining.is_zero() { return Err("broker-timeout"); }
@@ -168,9 +260,7 @@ impl Broker {
         // Discard late/cancelled data; do not start another network request.
         if cancelled.load(Ordering::Acquire) { return Err("broker-cancelled"); }
         if self.started.elapsed() >= MAX_SESSION { return Err("broker-timeout"); }
-        let body = result?;
-        if body.len() > MAX_BODY { return Err("broker-body-limit"); }
-        Ok(body)
+        result
     }
 }
 
@@ -251,6 +341,58 @@ mod tests {
     }
 
     #[test]
+    fn novels_accept_only_bounded_same_origin_canonical_redirects() {
+        let cancel = AtomicBool::new(false);
+        let mut broker = Broker::from_reviewed_origins(&["https://example.org", "https://other.example.org"]).unwrap();
+        let mut seen = Vec::new();
+        let result = broker.get_novel_with("https://example.org/a", &cancel, |url, _| {
+            seen.push(url.path().to_owned());
+            match url.path() {
+                "/a" => Ok(NovelHop::Redirect("/b".into())),
+                "/b" => Ok(NovelHop::Redirect("https://example.org/chapter/1".into())),
+                "/chapter/1" => Ok(NovelHop::Page(vec![1, 2, 3])),
+                _ => panic!("unexpected fetch"),
+            }
+        });
+        assert_eq!(result, Ok(vec![1, 2, 3]));
+        assert_eq!(seen, ["/a", "/b", "/chapter/1"]);
+        assert_eq!(broker.attempts, 3);
+        assert_eq!(broker.get_novel_with("https://example.org/a", &cancel, |_, _| {
+            Ok(NovelHop::Redirect("/b".into()))
+        }), Err("broker-attempt-limit"));
+    }
+
+    #[test]
+    fn novels_reject_host_changes_challenge_paths_loops_and_late_hops() {
+        let cancel = AtomicBool::new(false);
+        for (next, expected) in [
+            ("https://other.example.org/a", "novel-redirect-origin"),
+            ("//127.0.0.1/a", "novel-redirect-invalid"),
+            ("http://example.org/a", "novel-redirect-invalid"),
+            ("//user:password@example.org/a", "novel-redirect-invalid"),
+            ("/cdn-cgi/challenge-platform", "novel-site-denied"),
+            ("/%63dn-cgi/challenge-platform", "novel-site-denied"),
+            ("/chapter?token=private", "novel-site-denied"),
+            ("/a", "novel-redirect-limit"),
+        ] {
+            let mut broker = Broker::from_reviewed_origins(&["https://example.org", "https://other.example.org"]).unwrap();
+            let mut calls = 0;
+            let result = broker.get_novel_with("https://example.org/a", &cancel, |_, _| {
+                calls += 1;
+                Ok(NovelHop::Redirect(next.to_owned()))
+            });
+            assert_eq!(result, Err(expected), "{next}");
+            assert_eq!(calls, 1, "{next}");
+        }
+        let mut broker = Broker::from_reviewed_origins(&["https://example.org"]).unwrap();
+        assert_eq!(broker.get_novel_with("https://example.org/a", &cancel, |_, _| {
+            cancel.store(true, Ordering::Release);
+            Ok(NovelHop::Redirect("/b".into()))
+        }), Err("broker-cancelled"));
+        assert_eq!(broker.attempts, 1);
+    }
+
+    #[test]
     fn bounded_session_refuses_cancelled_late_and_oversized_results() {
         let cancel = AtomicBool::new(false);
         let mut broker = Broker::from_reviewed_origins(&["https://example.org"]).unwrap();
@@ -272,8 +414,10 @@ mod tests {
 
     #[test]
     fn reads_only_bounded_body_and_never_fetches_unreviewed_destinations() {
-        assert_eq!(read_body(&vec![0; MAX_BODY][..]).unwrap().len(), MAX_BODY);
-        assert_eq!(read_body(&vec![0; MAX_BODY+1][..]), Err("broker-body-limit"));
+        assert_eq!(read_body(&vec![0; MAX_BODY][..], MAX_BODY).unwrap().len(), MAX_BODY);
+        assert_eq!(read_body(&vec![0; MAX_BODY+1][..], MAX_BODY), Err("broker-body-limit"));
+        assert_eq!(read_body(&vec![0; MAX_NOVEL_COVER][..], MAX_NOVEL_COVER).unwrap().len(), MAX_NOVEL_COVER);
+        assert_eq!(read_body(&vec![0; MAX_NOVEL_COVER+1][..], MAX_NOVEL_COVER), Err("broker-body-limit"));
         let mut broker = Broker::from_reviewed_origins(&["https://example.org"]).unwrap();
         let cancel = AtomicBool::new(false);
         assert_eq!(broker.get("https://localhost.invalid/fixture", &cancel), Err("broker-origin"));

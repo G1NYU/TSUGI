@@ -5,9 +5,11 @@ import { Parser, parseDocument } from 'htmlparser2';
 
 const rawRequest = globalThis.__tsugiFetchText;
 delete globalThis.__tsugiFetchText;
+const parseURL = globalThis.__tsugiParseURL;
+delete globalThis.__tsugiParseURL;
 
-// QuickJS has no browser URL API. This serializes form parameters only; it
-// cannot resolve an origin, perform network I/O or add host permissions.
+// URL and form helpers operate on text only. Resolving a URL does not
+// authorize it; the same-origin guards still validate every request.
 const formEncode=value=>encodeURIComponent(value).replace(/%20/g,'+').replace(/[!'()~]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase());
 const formDecode=value=>decodeURIComponent(value.replace(/\+/g,' '));
 class FormParams {
@@ -34,7 +36,20 @@ class FormParams {
   [Symbol.iterator](){return this.#values[Symbol.iterator]();}
 }
 globalThis.URLSearchParams=FormParams;
-const challenge=/(?:<title>\s*Just a moment[.!]*\s*<\/title>|id=["']challenge-form["']|_cf_chl_opt|id=["']anubis_challenge["']|cdn-cgi\/challenge-platform)/i;
+class SourceURL {
+  constructor(input,base) {
+    const fields = parseURL(String(input),base===undefined?undefined:String(base));
+    if (!fields) throw new TypeError('Invalid URL');
+    Object.assign(this,JSON.parse(fields));
+    this.searchParams = new FormParams(this.search);
+  }
+  toString(){return this.href;}
+  toJSON(){return this.href;}
+}
+globalThis.URL=SourceURL;
+// Public pages may reference CDN scripts in an inert response. Reject an
+// actual challenge document, never run the scripts or request their paths.
+const challenge=/(?:<title>\s*Just a moment[.!]*\s*<\/title>|id=["']challenge-form["']|_cf_chl_opt|id=["']anubis_challenge["'])/i;
 
 async function fetchText(url, init) {
   if (typeof url !== 'string' || (init?.method && init.method !== 'GET') || init?.body) throw new Error('Unsupported request');
@@ -88,7 +103,12 @@ globalThis.__tsugiRunPlugin = (script, operation, input) => {
     id:plugin.id, site:plugin.site, version:plugin.version,
   }));
   if (typeof plugin[operation] !== 'function') throw new Error('TSUGI_UNSUPPORTED_OPERATION');
-  return done(plugin[operation](...parse(input))).then(result => {
+  const args = parse(input);
+  if (operation === 'popularNovels') {
+    // LNReader passes the source's own defaults even with no filter edits.
+    args[1] = { showLatestNovels:false, filters:plugin.filters ?? {} };
+  }
+  return done(plugin[operation](...args)).then(result => {
     if (operation !== 'parseChapter') return stringify(result);
     if (typeof result !== 'string' || result.length > 768 * 1024) throw new Error('Invalid chapter');
     const doc = load(result,{},false);

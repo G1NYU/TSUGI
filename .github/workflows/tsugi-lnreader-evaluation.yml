@@ -7,6 +7,7 @@ on:
       - 'packages/desktop/app/src/reading*.rs'
       - 'packages/desktop/app/src/bridge.js'
       - 'packages/desktop/core/src/bridge.rs'
+      - 'packages/desktop/core/src/stremio/nuvio_broker.rs'
       - '.github/workflows/tsugi-lnreader-evaluation.yml'
 
 permissions:
