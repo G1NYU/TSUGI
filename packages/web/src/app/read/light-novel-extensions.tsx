@@ -20,6 +20,7 @@ export type NovelSourceTarget = { id:string; title:string; link?:NovelSourceLink
 type SourceTab = 'browse'|'extensions';
 const chapterLocked=(chapter:SourceChapter)=>/^🔒\s*/u.test(chapter.name);
 const chapterLabel=(chapter:SourceChapter)=>chapter.name.replace(/^🔒\s*/u,'');
+const chapterMatches=(chapter:SourceChapter,term:string)=>chapter.name.toLocaleLowerCase().includes(term);
 const resultKey=(row:NovelCandidate)=>JSON.stringify([row.source.sourceKey,row.novel.path]);
 const profileRepoKey='tsugi-lnreader-repository-v1';
 const pageSize=24;
@@ -319,6 +320,8 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
     const link=siteLink(detail,reading.chapter,lastParagraph.current);
     if(detail.shelfId)onProgress(detail.shelfId,link);
     setDetail({...detail,resume:link});
+    const current=detail.edition.chapters.find(chapter=>chapter.path===reading.chapter.path);
+    if(current&&!chapterMatches(current,chapterQuery.trim().toLocaleLowerCase()))setChapterQuery('');
     returnToChapter.current=true;setReading(null);setProblem('');
   }
   useEffect(()=>{
@@ -396,7 +399,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
   const readIndex=reading&&detail?detail.edition.chapters.findIndex(ch=>ch.path===reading.chapter.path):-1;
   const currentChapter=detail&&(lastOpened?.edition===resultKey(detail)?lastOpened.path:priorChapter?.path);
   const chapterTerm=chapterQuery.trim().toLocaleLowerCase();
-  const visibleChapters=detail?.edition.chapters.filter(chapter=>!chapterTerm||chapter.name.toLocaleLowerCase().includes(chapterTerm))??[];
+  const visibleChapters=detail?.edition.chapters.filter(chapter=>chapterMatches(chapter,chapterTerm))??[];
   const chapterRows=chapterOrder==='reverse'?[...visibleChapters].reverse():visibleChapters;
   const primaryChapter=priorChapter&&!chapterLocked(priorChapter)?priorChapter:detail?.edition.chapters.find(chapter=>!chapterLocked(chapter));
   function scrollToCurrent() {

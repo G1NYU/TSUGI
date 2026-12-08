@@ -305,9 +305,17 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await chapterFilter.fill('Chapter 363');
     await picker.getByRole('button',{name:'Chapter 363',exact:true}).click();
     await picker.getByRole('heading',{name:'Chapter 363',exact:true}).waitFor();
+    await picker.getByRole('button',{name:'Chapter list',exact:true}).click();
+    await picker.getByRole('button',{name:'Chapter 363',exact:true}).and(picker.locator('[aria-current="location"]:focus')).waitFor();
+    assert.equal(await chapterFilter.inputValue(),'Chapter 363','return retains a matching chapter filter');
+    await picker.getByRole('button',{name:'Chapter 363',exact:true}).click();
+    await picker.getByRole('heading',{name:'Chapter 363',exact:true}).waitFor();
     await picker.getByRole('button',{name:'Next chapter',exact:true}).click();
     await picker.getByRole('heading',{name:'Chapter 364',exact:true}).waitFor();
     await picker.getByText('Edition 42671 chapter 364',{exact:true}).waitFor();
+    await picker.getByRole('button',{name:'Chapter list',exact:true}).click();
+    await picker.getByRole('button',{name:'Chapter 364',exact:true}).and(picker.locator('[aria-current="location"]:focus')).waitFor();
+    assert.equal(await chapterFilter.inputValue(),'','return clears a filter that hides the newly current chapter');
     assert.ok(await page.evaluate(()=>window.__readerFixture.nativeMessages.some(msg=>msg.action?.url==='https://fiction.example.org/novel/42671?page=2')));
     assert.deepEqual(errs,[]);
     console.log('PASS: Manga-style novel install, poster browsing, exact edition/back focus, locked rows, 404/error handling, chapter navigation, reader settings, direct resume and preserved EPUB.');
