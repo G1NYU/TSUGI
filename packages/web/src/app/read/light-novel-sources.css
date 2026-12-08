@@ -110,6 +110,7 @@
 .tsugi-novel-subheading{flex-wrap:wrap;gap:8px;margin-block:0 12px}
 .tsugi-novel-subheading h3{margin:0;font-size:18px;font-weight:650;line-height:1.35}
 .tsugi-novel-subheading span,.tsugi-novel-row-copy small{color:var(--tsugi-muted);font-size:12px}
+.tsugi-novel-publisher{min-width:0;max-width:100%;overflow-wrap:anywhere}
 .tsugi-novel-source-rows,.tsugi-novel-covers-grid,.tsugi-novel-chapter-list{padding:0;list-style:none}
 .tsugi-novel-source-rows{display:grid;gap:6px;margin-block:12px}
 .tsugi-novel-source-link,.tsugi-novel-extension-row{display:flex;align-items:center;gap:12px;min-height:64px;width:100%;text-align:start;margin:0}
@@ -178,7 +179,11 @@
   .tsugi-novel-extension-row .tsugi-lnreader-actions{grid-column:2;justify-self:start;margin:0}
 }
 @container light-novels (max-width:380px){
+  :root[data-host=desktop] .yomi-workspace .tsugi-novel-series-hero[data-long-title]{grid-template-columns:58px minmax(0,1fr)}
+  :root[data-host=desktop] .yomi-workspace .tsugi-novel-series-hero[data-long-title] .tsugi-novel-edition-title{font-size:clamp(21px,6.7cqi,26px);line-height:1.13}
   .tsugi-lnreader-reading-tools{gap:6px}
-  .tsugi-lnreader-reading-tools>.tsugi-novel-compact-tool{min-width:36px;padding-inline:8px;justify-content:center}
+  .tsugi-lnreader-reading-tools>.tsugi-novel-compact-tool{inline-size:36px;flex:0 0 36px;min-width:36px;padding-inline:0;justify-content:center}
   .tsugi-lnreader-reading-tools>.tsugi-novel-compact-tool>span{display:none}
+  .tsugi-lnreader-reading-tools>.tsugi-novel-compact-tool svg{flex:none}
+  :root[data-host=desktop] .tsugi-books-content .tsugi-novel-catalogue-view>form{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
 }

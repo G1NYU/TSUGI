@@ -122,10 +122,10 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
   const anchor=useRef<{ block: HTMLElement; top: number; scroller: HTMLElement | Window } | null>(null);
 
   const installedIndex=new Map(installed.map(row=>[row.sourceKey,row]));
-  const languages=[...new Set(available.map(row=>row.language))].sort();
-  const filtered=available.filter(row=>(!language||row.language===language) &&
-    (row.name+' '+row.language+' '+row.sourceOrigin).toLowerCase().includes(filter.trim().toLowerCase()) &&
-    installedIndex.get(row.sourceKey)?.version!==row.version);
+  const installable=available.filter(row=>installedIndex.get(row.sourceKey)?.version!==row.version);
+  const languages=[...new Set(installable.map(row=>row.language))].sort();
+  const filtered=installable.filter(row=>(!language||row.language===language) &&
+    (row.name+' '+row.language+' '+row.sourceOrigin).toLowerCase().includes(filter.trim().toLowerCase()));
   useEffect(()=>{
     if(!active)return;
     let live=true;
@@ -370,7 +370,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
     // Progress is attached to one open edition and chapter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[detail,reading]);
-  const repoOrigin=repoName?new URL(repoName).hostname:'';
+  const repoPublisher=repoName?new URL(repoName).pathname.split('/').slice(1,3).join('/'):'';
   const chosen=installedIndex.get(selection);
   const visibleSources=installed.filter(row=>[row.name,row.language].join(' ').toLocaleLowerCase().includes(sourceFilter.trim().toLocaleLowerCase()));
   const screen=reading?'reader':detail?'detail':tab==='extensions'?'extensions':chosen?'source':'sources';
@@ -490,13 +490,13 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
         </ul>
       </section>}
       {repoName&&<section className="tsugi-novel-extension-section" aria-labelledby="lnreader-available-heading">
-        <div className="tsugi-reading-list-header tsugi-novel-subheading"><h3 id="lnreader-available-heading"><Trans>Available extensions</Trans></h3><span>{repoOrigin}</span></div>
-        <div className="tsugi-reading-filters tsugi-novel-filters">
+        <div className="tsugi-reading-list-header tsugi-novel-subheading"><h3 id="lnreader-available-heading"><Trans>Available extensions</Trans></h3><span className="tsugi-novel-publisher" dir="ltr">{repoPublisher}</span></div>
+        {!!installable.length&&<div className="tsugi-reading-filters tsugi-novel-filters">
           <label className="tsugi-reading-global"><BrushSearch aria-hidden/><input type="search" aria-label={t`Filter available novel extensions`} placeholder={t`Filter extensions`} value={filter} onChange={event=>{setFilter(event.target.value);setLimit(pageSize);}}/></label>
           <select className="tsugi-read-input" aria-label={t`Extension language`} value={language} onChange={event=>{setLanguage(event.target.value);setLimit(pageSize);}}>
             <option value=""><Trans>All languages</Trans></option>{languages.map(label=><option key={label} value={label}>{label}</option>)}
           </select>
-        </div>
+        </div>}
         <ul className="tsugi-novel-source-rows" aria-label={t`Available novel extensions`}>
           {filtered.slice(0,limit).map(row=>{
             const { name }=row;
@@ -509,7 +509,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
             </li>;
           })}
         </ul>
-        {!filtered.length&&<p className="tsugi-novel-feedback">{filter.trim()||language?<Trans>No extensions match those filters.</Trans>:<Trans>No other extensions are available from this repository.</Trans>}</p>}
+        {!filtered.length&&<p className="tsugi-novel-feedback">{installable.length?<Trans>No extensions match those filters.</Trans>:<Trans>No other extensions are available from this repository.</Trans>}</p>}
         {limit<filtered.length&&<button type="button" className="tsugi-read-action tsugi-lnreader-more" onClick={()=>setLimit(current=>current+pageSize)}><Trans>Show more extensions</Trans></button>}
       </section>}
     </>}
@@ -520,7 +520,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
         {!chosen&&target&&<button type="button" className="tsugi-read-action" onClick={()=>{resetBrowse();clearTarget();}}><FiArrowLeft aria-hidden/><Trans>Back to shelf</Trans></button>}
         <h2 id="lnreader-extension-heading" ref={workTitle} tabIndex={-1}>{chosen?.name??(target?<Trans>Find a source for {sourceTitle}</Trans>:<Trans>Installed sources</Trans>)}</h2>
         {chosen?<button type="button" className="tsugi-read-action" disabled={!!busy} onClick={()=>{setQuery('');void search('',chosen.sourceKey);}}><Trans>Popular</Trans></button>:
-          <button type="button" className="tsugi-read-action" onClick={()=>onTabChange('extensions')}><FiGrid aria-hidden/><Trans>Browse extensions</Trans></button>}
+          !!installed.length&&<button type="button" className="tsugi-read-action" onClick={()=>onTabChange('extensions')}><FiGrid aria-hidden/><Trans>Browse extensions</Trans></button>}
       </div>
       {!loaded&&<p className="tsugi-novel-feedback" role="status"><Trans>Loading installed sources…</Trans></p>}
       {loaded&&!installed.length&&<div className="tsugi-reading-empty"><BrushCompass aria-hidden/><h3><Trans>No installed sources yet.</Trans></h3>
@@ -565,7 +565,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
           </li>;
         })}
       </ul>}
-      {searchSource&&resultQuery!==null&&<div className="tsugi-novel-pagination">
+      {searchSource&&resultQuery!==null&&(results.length>0||resultPage>1)&&<div className="tsugi-novel-pagination">
         <button type="button" className="tsugi-read-action" disabled={!!busy||resultPage<=1} onClick={()=>void search(resultQuery,searchSource,installed,resultPage-1)}><Trans>Previous results</Trans></button>
         <span aria-live="polite"><Trans>Page {resultPage}</Trans></span>
         <button type="button" className="tsugi-read-action" disabled={!!busy||!results.length||resultPage>=100} onClick={()=>void search(resultQuery,searchSource,installed,resultPage+1)}><Trans>More results</Trans></button>
@@ -575,7 +575,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
     {detail&&!reading&&<div className="tsugi-novel-edition">
       <div className="tsugi-lnreader-actions tsugi-novel-detail-back"><button type="button" className="tsugi-read-action" disabled={!!busy} onClick={()=>{setDetail(null);setProblem('');setMessage('');}}><FiArrowLeft aria-hidden/>{results.length?<Trans>Back to results</Trans>:target?<Trans>Back to source search</Trans>:<Trans>Back to sources</Trans>}</button></div>
       <div className="tsugi-series-layout">
-        <aside className="tsugi-manga-detail yomi-series-hero tsugi-novel-series-hero">
+        <aside className="tsugi-manga-detail yomi-series-hero tsugi-novel-series-hero" data-long-title={detail.edition.name.length>80||/\S{29,}/u.test(detail.edition.name)||undefined}>
           <LNSourceCover source={detail.source} cover={detail.edition.cover} enabled={active}/>
           <div className="min-w-0">
             <p className="tsugi-novel-edition-source">{detail.source.name}{detail.edition.author&&<> · <bdi>{detail.edition.author}</bdi></>}</p>

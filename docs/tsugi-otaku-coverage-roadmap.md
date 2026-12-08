@@ -338,3 +338,18 @@ at 1440, 1024, 768 and 390 pixels plus compact source/extension and short
 reader settings states. Installed Windows visuals and live source reading
 remain a separate test. Package this UI and the catalog-wide runtime fix as a
 single test installer after their applicable source gates are green.
+
+**Pre-package Taste and Impeccable pass.** Reviewed the chapter workflow
+(Operate) and active text column (Read), using the existing Manga result grid,
+detail hierarchy and shared palette as references. One setup action now leads
+from empty Sources; publisher identity is the actual repository owner/name,
+without inactive filters after installation; first-page source errors and
+empty results do not leave behind dead paging buttons. Compact catalogue
+search and reading tools keep the action and current context in view, with
+keyboard labels retained for the icon controls. Checked rendered states at
+390, 768, 1024 and 1440 CSS pixels, plus 512 for constrained reader reflow.
+Checked reduced motion, actual keyboard focus, a shortened settings viewport,
+the default palette and Deep Tide with Mint, and both cream and dark reading
+paper. This browser pass does not substitute for the installed Windows
+window chrome, OS scaling, or a live source check. Keep one package for the
+UI and runtime changes.

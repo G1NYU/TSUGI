@@ -131,6 +131,9 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     }
     await enter();
     const novelNav=shelf.getByRole('navigation',{name:'Light Novels views'});
+    await novelNav.getByRole('button',{name:'Sources',exact:true}).click();
+    await picker.getByText('No installed sources yet.',{exact:true}).waitFor();
+    assert.equal(await picker.getByRole('button',{name:/^(Find|Browse) extensions$/}).count(),1,'empty Sources shows one clear setup action');
     await novelNav.getByRole('button',{name:'Reading settings',exact:true}).click();
     const defaults=shelf.locator('[data-ui="novel-reader-settings"]');
     await defaults.getByLabel('Paper',{exact:true}).selectOption('paper');
@@ -167,6 +170,8 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     const installed=picker.getByRole('list',{name:'Installed novel extensions'});
     const browseNow=installed.getByRole('button',{name:'Browse',exact:true});
     await browseNow.waitFor();
+    await picker.getByText('LNReader/lnreader-plugins',{exact:true}).waitFor();
+    assert.equal(await picker.getByRole('searchbox',{name:'Filter available novel extensions'}).count(),0,'no inert extension filters once the repository is exhausted');
     await page.waitForFunction(()=>document.activeElement?.hasAttribute('data-browse-installed'));
     if(screenshotDir) {await mkdir(screenshotDir,{recursive:true});await page.screenshot({path:join(screenshotDir,'light-novel-extensions-1440.png')});}
     await page.setViewportSize({width:390,height:700});
@@ -186,6 +191,7 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await box.fill('Blocked');
     await search.getByRole('button',{name:'Search',exact:true}).click();
     await picker.getByText('This site did not allow the request.',{exact:false}).waitFor();
+    assert.equal(await picker.getByRole('button',{name:'More results',exact:true}).count(),0,'no result navigation on the first-page error');
     await box.fill('No result');
     await search.getByRole('button',{name:'Search',exact:true}).click();
     await picker.getByText('No titles matched.',{exact:true}).waitFor();
