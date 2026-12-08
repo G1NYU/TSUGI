@@ -146,6 +146,11 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
       const selectAll=await read.locator('.tsugi-chapter-selection input').boundingBox();
       const firstCheck=await read.locator('.tsugi-chapter-list-item input').first().boundingBox();
       assert.ok(Math.abs(selectAll.x-firstCheck.x)<=1,'selection column lines up at '+width);
+      if(width<=560){
+        const search=await read.getByRole('textbox',{name:'Find a chapter',exact:true}).boundingBox();
+        const status=await read.getByRole('combobox',{name:'Chapter status',exact:true}).boundingBox();
+        assert.ok(search.width>=200&&search.y+search.height<=status.y+1,'compact chapter search is readable and sits above status and sort');
+      }
       if(screenshotDir)await page.screenshot({path:screenshotDir+'/reader-edition-'+width+'.png'});
     }
     const row=read.locator('.tsugi-chapter-list-item').first();
