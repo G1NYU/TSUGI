@@ -113,11 +113,27 @@ async function verifyCatalogueBrowser({ browser, origin, installDesktopFixture, 
     id, titles: [{ title, language: 'en', is_primary: true }], type: 'novel', state: 'active',
     merged_with: null, content_rating: 'safe', authors: ['Fixture Author'], published: { start_date: '2021-01-30' }, ...patch,
   });
+  const sourceRequests=[];
+  const unexpectedPluginRequests=[];
+  let failDirectory=true;
   page.on('pageerror', error => errors.push(error.message));
   try {
     await page.addInitScript({ content: `(${installDesktopFixture.toString()})();if(window.top===window){localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('read'));localStorage.setItem('tsugi-onboarding-complete-v1','true');window.__readerFixture.installed=true;}` });
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
+      if (url.hostname === 'raw.githubusercontent.com') {
+        if (url.pathname !== '/LNReader/lnreader-plugins/plugins/v3.0.0/.dist/plugins.min.json') {
+          unexpectedPluginRequests.push(url.href);
+          return route.abort();
+        }
+        sourceRequests.push(route.request().headers());
+        const headers={'access-control-allow-origin':'*'};
+        if(failDirectory)return route.fulfill({status:503,headers});
+        return route.fulfill({headers,json:[
+          {id:'public',name:'Novel source',lang:'English',site:'https://novels.example.org/',url:'https://raw.githubusercontent.com/LNReader/lnreader-plugins/bundle.js'},
+          {id:'disabled',name:'Local source',lang:'Français',site:'https://127.0.0.1/',customCSS:'https://raw.githubusercontent.com/LNReader/lnreader-plugins/custom.css'},
+        ]});
+      }
       if (url.origin === 'https://api.mangabaka.org' && url.pathname === '/v2/series/search') {
         requests.push({ url, headers: route.request().headers() });
         const q = url.searchParams.get('q');
@@ -145,6 +161,35 @@ async function verifyCatalogueBrowser({ browser, origin, installDesktopFixture, 
     }
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
     await openShelf();
+    await shelf.getByRole('button',{name:'Sources',exact:true}).click();
+    const directory=shelf.locator('[data-ui="lnreader-sources"]');
+    await directory.getByRole('heading',{name:'LNReader sources',exact:true}).waitFor();
+    assert.equal(sourceRequests.length,0,'opening the Sources tab does not load a remote repository');
+    await directory.getByRole('button',{name:'Load directory',exact:true}).click();
+    await directory.getByRole('alert').waitFor();
+    failDirectory=false;
+    await directory.getByRole('button',{name:'Retry directory',exact:true}).click();
+    const site=directory.getByRole('link',{name:'Open website: Novel source',exact:true});
+    await site.waitFor();
+    assert.equal(await site.getAttribute('href'),'https://novels.example.org/');
+    assert.match(await site.getAttribute('rel'),/noreferrer/);
+    await directory.getByRole('combobox',{name:'Source language'}).selectOption('Français');
+    await directory.getByText('No public HTTPS website',{exact:true}).waitFor();
+    assert.equal(await site.count(),0);
+    await directory.getByRole('combobox',{name:'Source language'}).selectOption('');
+    await directory.getByRole('searchbox',{name:'Filter LNReader sources'}).fill('example.org');
+    await site.waitFor();
+    assert.equal(await directory.getByText('Local source',{exact:true}).count(),0);
+    for(const width of [1440,390]){
+      await page.setViewportSize({width,height:900});
+      assert.ok(await directory.evaluate(el=>el.clientWidth+1>=el.scrollWidth),'source filters and result fit at '+width);
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'lnreader-source-directory-'+width+'.png'),animations:'disabled'});
+    }
+    await page.setViewportSize({width:1440,height:900});
+    assert.equal(sourceRequests.length,2);
+    assert.ok(sourceRequests.every(headers=>!headers.cookie&&!headers.authorization&&!headers.referer));
+    assert.deepEqual(unexpectedPluginRequests,[],'no plugin bundles, styles or icons are requested');
+    await shelf.getByRole('button',{name:'Your shelf',exact:true}).click();
     await shelf.getByRole('button', { name: 'Find a title', exact: true }).click();
     await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Catalogue title');
     assert.ok(await title.evaluate(el=>getComputedStyle(el).outlineStyle==='none'&&getComputedStyle(el.parentElement).outlineStyle!=='none'),'search uses one focus ring on the field wrapper');

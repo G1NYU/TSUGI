@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { BrushBook, BrushBookmark, BrushPlus, BrushSearch } from '@/components/tsugi-icons';
+import { BrushBook, BrushBookmark, BrushCompass, BrushPlus, BrushSearch } from '@/components/tsugi-icons';
 import type { BookEntry } from './book-library';
 import { bookDisplayTitle } from './book-metadata';
 import { CATALOGUE_NOVEL_TITLE_LIMIT, MANGABAKA_NOVEL_LICENSE, novelCatalogueUrl, type NovelCatalogueIdentity, type NovelCatalogueResult } from './light-novel-catalogue';
 import { LightNovelDiscovery } from './light-novel-discovery';
+import { LightNovelSources } from './light-novel-sources';
+import './light-novel-sources.css';
 import {
   LIGHT_NOVEL_STATUSES, LIGHT_NOVEL_STORAGE, lightNovelProgressInput, lightNovelRows,
   loadLightNovels, writeLightNovel,
@@ -41,7 +43,7 @@ function messageFor(reason: unknown) {
 export function LightNovels({ books, booksLoading, busy, onOpenBook }: {
   books: BookEntry[]; booksLoading: boolean; busy: boolean; onOpenBook(entry: BookEntry): void;
 }) {
-  const [view, setView] = useState<'shelf' | 'catalogue'>('shelf');
+  const [view, setView] = useState<'shelf' | 'catalogue' | 'sources'>('shelf');
   const [snapshot, setSnapshot] = useState<LightNovelSnapshot | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -149,11 +151,13 @@ export function LightNovels({ books, booksLoading, busy, onOpenBook }: {
     <nav className="tsugi-novel-nav" aria-label={t`Light Novels views`}>
       <button type="button" aria-pressed={view === 'shelf'} onClick={() => show('shelf')}><BrushBookmark aria-hidden/><Trans>Your shelf</Trans></button>
       <button type="button" aria-pressed={view === 'catalogue'} disabled={!!draft} onClick={() => show('catalogue')}><BrushSearch aria-hidden/><Trans>Find titles</Trans></button>
+      <button type="button" aria-pressed={view === 'sources'} disabled={!!draft} onClick={() => show('sources')}><BrushCompass aria-hidden/><Trans>Sources</Trans></button>
     </nav>
     {notice && <p role="status" className="text-sm text-[--tsugi-muted]">{notice}</p>}
     {error && <div className="flex flex-wrap items-center gap-3"><p role="alert" className="tsugi-read-error">{error}</p><button className="tsugi-read-action" type="button" onClick={() => reload()}><Trans>Reload shelf</Trans></button></div>}
     <LightNovelDiscovery activate={view === 'catalogue'} canSave={!!snapshot && !busy && !draft}
       savedIds={savedCatalogueIds} onSave={saveCatalogue}/>
+    <LightNovelSources active={view === 'sources'}/>
     <div hidden={view !== 'shelf'} className="space-y-5">
       <div className="yomi-section-heading">
         <div className="min-w-0">

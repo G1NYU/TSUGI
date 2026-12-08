@@ -1,0 +1,10 @@
+.tsugi-lnreader-toolbar,.tsugi-lnreader-filters{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}
+.tsugi-lnreader-toolbar>a{font-size:13px;color:var(--tsugi-muted);text-decoration:underline;text-underline-offset:.2em}
+.tsugi-lnreader-toolbar>a:hover{color:var(--tsugi-ink)}
+.tsugi-lnreader-filters{margin-block:16px 0}
+.tsugi-lnreader-filters .tsugi-reading-global{flex:1 1 200px;min-width:0}
+.tsugi-lnreader-filters select{min-width:0;max-width:100%;min-height:44px}
+.tsugi-lnreader-filters input{min-width:0;width:100%}
+.tsugi-lnreader-more{margin-block-start:12px}
+:root[data-host=desktop] .tsugi-lnreader-filters .tsugi-reading-global:focus-within{border-color:var(--tsugi-line)}
+.tsugi-lnreader-filters :is(input,select),.tsugi-lnreader-toolbar>.tsugi-read-action{min-height:44px}

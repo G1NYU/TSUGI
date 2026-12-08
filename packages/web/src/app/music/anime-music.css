@@ -8,7 +8,16 @@
   color:var(--tsugi-ink)
 }
 .oto-anime-music :is(h2,h3){margin:0;font-weight:650;letter-spacing:-.03em;line-height:1.13;overflow-wrap:anywhere}
-.oto-anime-music h2{font-size:clamp(22px,3cqi,28px)}
+:root[data-host='desktop'] .tsugi-oto[data-music-view='anime-music'] #music-workspace-heading{
+  font-size:clamp(34px,4.4vw,60px)
+}
+:root[data-host='desktop'] .oto-anime-music h2{
+  font-family:var(--offcut-reference-font);
+  font-weight:700;
+  font-optical-sizing:none;
+  font-synthesis:none
+}
+.oto-anime-music h2{font-size:clamp(23px,3.2cqi,32px)}
 .oto-anime-music h3{font-size:18px}
 .oto-anime-music :is(p,small,label){margin:0;color:var(--tsugi-muted);line-height:1.5}
 .oto-anime-music :is(button,input,a):focus-visible{outline:2px solid var(--tsugi-accent);outline-offset:3px}
@@ -98,7 +107,8 @@
   background:currentColor
 }
 .oto-anime-side-label:after{width:auto;flex:1;background:var(--oto-anime-line)}
-.oto-anime-spot-copy h2{font-size:clamp(32px,5.1cqi,64px);font-weight:620;letter-spacing:-.052em;line-height:1.03}
+.oto-anime-spot-copy h2{font-size:clamp(34px,5.5cqi,64px);font-weight:620;letter-spacing:-.042em;line-height:1.06}
+:root[data-host='desktop'] .oto-anime-music .oto-anime-spot-copy h2{font-weight:850}
 .oto-anime-spot-copy p{margin-block:12px 16px;font-size:14px}
 .oto-anime-spot-actions{display:flex;flex-wrap:wrap;min-width:0;gap:8px}
 .oto-anime-spot-actions button{white-space:normal;min-height:44px;text-align:start}
@@ -188,7 +198,7 @@
   border-block:1px solid var(--oto-anime-line);
   padding-block:16px 8px
 }
-.oto-anime-chart h2{font-size:21px}
+.oto-anime-chart h2{font-size:clamp(22px,2.4cqi,27px)}
 .oto-anime-chart>p{font-size:12px;margin-block:4px 8px}
 .oto-anime-chart-footer{margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:4px 8px;flex-wrap:wrap}
 .oto-anime-music ul,.oto-anime-music ol{list-style:none;padding:0;margin:0}
@@ -297,7 +307,7 @@
   .oto-anime-chart{min-height:0}
   .oto-anime-spotlight{min-height:272px}
   .oto-anime-record{min-height:264px}
-  .oto-anime-spot-copy h2{font-size:clamp(30px,7cqi,44px)}
+  .oto-anime-spot-copy h2{font-size:clamp(32px,7.2cqi,45px)}
   .oto-anime-cover-grid .oto-anime-sleeve b{font-size:clamp(16px,5cqi,32px)}
 }
 @container(max-width:390px){

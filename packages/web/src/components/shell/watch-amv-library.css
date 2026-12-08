@@ -1,3 +1,5 @@
+@import "../../app/music/offcut-type.css";
+
 .tsugi-watch-amv {
   --amv-ink: var(--tsugi-ink, #f4efe8);
   --amv-muted: var(--tsugi-muted, #aaa39b);
@@ -14,8 +16,15 @@
 .tsugi-watch-amv :is(h1, h2, h3, p, ul) { margin: 0; }
 .tsugi-watch-amv ul { padding: 0; list-style: none; }
 .tsugi-watch-amv :is(h1, h2, h3, p, bdi) { overflow-wrap: anywhere; }
-.tsugi-watch-amv h1 { font-size: clamp(1.7rem, 3.2cqi, 2rem); letter-spacing: -.025em; font-weight: 650; line-height: 1.16; }
-.tsugi-watch-amv h2 { font-size: clamp(1.2rem, 2.45cqi, 1.56rem); letter-spacing: -.025em; font-weight: 650; line-height: 1.2; }
+.tsugi-watch-amv h1 { font-size: clamp(2rem, 4.2cqi, 3.25rem); letter-spacing: -.038em; font-weight: 650; line-height: 1.12; }
+:root[data-host='desktop'] .tsugi-watch-workspace .tsugi-watch-amv :is(h1, h2) {
+  font-family: var(--offcut-reference-font);
+  font-weight: 700;
+  font-optical-sizing: none;
+  font-synthesis: none;
+}
+:root[data-host='desktop'] .tsugi-watch-workspace .tsugi-watch-amv :is(h1, .tsugi-amv-feature-copy h2) { font-weight: 850; }
+.tsugi-watch-amv h2 { font-size: clamp(1.35rem, 2.65cqi, 1.95rem); letter-spacing: -.025em; font-weight: 650; line-height: 1.2; }
 .tsugi-watch-amv h3 { font-size: .94rem; font-weight: 650; line-height: 1.3; }
 .tsugi-watch-amv :is(button, input, select, a, h2[tabindex]):focus-visible {
   outline: 2px solid var(--amv-accent);
@@ -78,7 +87,7 @@
 .tsugi-amv-feature-art span:nth-child(2) { transform: translateY(28px); }
 .tsugi-amv-feature-art span:last-child { transform: translateY(-20px); }
 .tsugi-amv-feature-copy { padding: clamp(20px, 3.1cqi, 32px); padding-block-end: 62px; max-width: 78%; }
-.tsugi-amv-feature-copy h2 { font-size: clamp(2.35rem, 5.8cqi, 4.25rem); letter-spacing: -.045em; line-height: 1.02; margin-block-end: 12px; }
+.tsugi-amv-feature-copy h2 { font-size: clamp(2.25rem, 6cqi, 4.25rem); letter-spacing: -.045em; line-height: 1.06; margin-block-end: 12px; }
 .tsugi-amv-feature-copy > .tsugi-read-action { margin-block-start: 18px; }
 .tsugi-watch-amv .tsugi-amv-kicker {
   display: flex;
@@ -97,7 +106,7 @@
 .tsugi-amv-ticks::after { content: ''; position: absolute; inset: -3px 0; background: repeating-linear-gradient(90deg, transparent 0 calc(100% / 12 - 1px), var(--amv-line) calc(100% / 12 - 1px) calc(100% / 12)); }
 .tsugi-amv-reel { border-block: 1px solid var(--amv-line); min-width: 0; padding-block: 13px 10px; align-self: stretch; }
 .tsugi-amv-reel-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-block-end: 13px; }
-.tsugi-amv-reel h2 { font-size: 1.25rem; }
+.tsugi-amv-reel h2 { font-size: clamp(1.3rem, 2.2cqi, 1.55rem); }
 .tsugi-amv-reel li, .tsugi-amv-facet li { border-block-start: 1px solid var(--amv-line); }
 .tsugi-amv-reel-button, .tsugi-amv-facet-button { display: flex; align-items: center; gap: 11px; width: 100%; text-align: start; color: var(--amv-ink); min-width: 0; }
 .tsugi-amv-reel-button { min-height: 82px; padding: 10px 6px; }
