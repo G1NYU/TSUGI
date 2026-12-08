@@ -1,3 +1,4 @@
+import { NovelRequestQueue } from './lnreader-queue';
 import {
   compatibleNovelPackages, inspectNovelPackage, parseNovelRepositoryRevision, type LNReaderExtensionDescriptor,
 } from './lnreader-extension-package';
@@ -74,10 +75,9 @@ async function transact<T>(mode: IDBTransactionMode, fn: (s:IDBObjectStore) => I
 }
 export const installedNovelSources = () => transact('readonly',s=>s.getAll(undefined,MAX_SOURCES)) as Promise<InstalledNovelSource[]>;
 function allowedArtwork(source: Pick<InstalledNovelSource,'sourceOrigin'|'id'|'repository'>) {
-  if (source.sourceOrigin === 'https://www.royalroad.com' && source.id === 'royalroad' &&
-      source.repository.owner.toLowerCase() === 'lnreader' && source.repository.repo.toLowerCase() === 'lnreader-plugins') {
-    return originHint;
-  }
+  if(source.repository.owner.toLowerCase()!=='lnreader'||source.repository.repo.toLowerCase()!=='lnreader-plugins')return;
+  if(source.sourceOrigin==='https://www.royalroad.com'&&source.id==='royalroad')return originHint;
+  if(source.sourceOrigin==='https://www.scribblehub.com'&&source.id==='scribblehub')return 'https://cdn.scribblehub.com';
 }
 async function exactDigest(script: string) {
   const bytes=new TextEncoder().encode(script);
@@ -94,8 +94,9 @@ export function canFetchNovelURL(value: unknown, origin: string): string | undef
       return url.href;
   } catch { /* Invalid plugin path. */ }
 }
+type SourceResponse = { text:string; status:number; url:string };
 async function workerOperation(script: string, operation: Operation, args: unknown[], signal: AbortSignal,
-  fetchText?: (url:string)=>Promise<string>) {
+  fetchText?: (url:string)=>Promise<SourceResponse>) {
   if(signal.aborted) throw new DOMException('','AbortError');
   const worker=new Worker(new URL('./tsugi-novels/worker.mjs',location.origin + '/'),{type:'module'});
   const {port1,port2}=new MessageChannel();
@@ -128,7 +129,7 @@ async function workerOperation(script: string, operation: Operation, args: unkno
       }
       if(row.kind!=='get' || typeof row.url!=='string' || !Number.isSafeInteger(row.request) || ++requests>4 || !fetchText) return finish(new Error('lnreader-worker'));
       const id=row.request;
-      void fetchText(row.url).then(text=>{if(!ended)port1.postMessage({request:id,text});},
+      void fetchText(row.url).then(response=>{if(!ended)port1.postMessage({request:id,...response});},
         (error:unknown)=>{
           if(ended)return;
           if(error instanceof Error && SITE_ERRORS.has(error.message)) siteError=error.message;
@@ -173,9 +174,9 @@ export async function removeNovelSource(source: InstalledNovelSource) {
 function ensureSource(source: InstalledNovelSource) {
   if(!digest.test(source.digest) || typeof source.script!=='string' || source.script.length>MAX_INPUT) throw new Error('lnreader-script');
 }
-let nativeQueue:Promise<unknown>=Promise.resolve();
-function withSource<T>(source: InstalledNovelSource, signal:AbortSignal, operation:(session:string)=>Promise<T>) {
-  const result=nativeQueue.then(async ()=>{
+const nativeQueue=new NovelRequestQueue();
+function withSource<T>(source: InstalledNovelSource, signal:AbortSignal, operation:(session:string)=>Promise<T>,artwork=false) {
+  return nativeQueue.run(async ()=>{
     signal.throwIfAborted(); ensureSource(source);
     if(await exactDigest(source.script)!==source.digest) throw new Error('lnreader-script');
     const data=await novelNative({kind:'novel-begin',digest:source.digest});
@@ -183,9 +184,7 @@ function withSource<T>(source: InstalledNovelSource, signal:AbortSignal, operati
     if(!session) throw new Error('lnreader-source-unavailable');
     try { signal.throwIfAborted(); return await operation(session); }
     finally { await novelNative({kind:'novel-end',session}).catch(()=>undefined); }
-  });
-  nativeQueue=result.catch(()=>undefined);
-  return result;
+  },artwork);
 }
 export function runNovelSource(source:InstalledNovelSource,operation:Exclude<Operation,'describe'>,args:unknown[],signal:AbortSignal) {
   return withSource(source,signal,session=>workerOperation(source.script,operation,args,signal,async raw=>{
@@ -194,7 +193,11 @@ export function runNovelSource(source:InstalledNovelSource,operation:Exclude<Ope
     const value=await novelNative({kind:'novel-get',session,url,image:false});
     signal.throwIfAborted();
     if(!isEntry(value)||typeof value.text!=='string'||value.text.length>MAX_INPUT) throw new Error('lnreader-source-unavailable');
-    return value.text;
+    const status=value.status??200;
+    const finalUrl=value.url===undefined?url:canFetchNovelURL(value.url,source.sourceOrigin);
+    if(!finalUrl||typeof status!=='number'||!Number.isInteger(status)||!(status===404||status>=200&&status<300))
+      throw new Error('lnreader-source-unavailable');
+    return {text:value.text,status,url:finalUrl};
   }));
 }
 export function sourceCoverBlob(source:InstalledNovelSource,raw:string,signal:AbortSignal) {
@@ -209,7 +212,7 @@ export function sourceCoverBlob(source:InstalledNovelSource,raw:string,signal:Ab
     if(decoded.length>MAX_COVER_BYTES) throw new Error('lnreader-cover');
     const bytes=Uint8Array.from(decoded,char=>char.charCodeAt(0));
     return new Blob([bytes],{type:reply.mime});
-  });
+  },true);
 }
 function readNovel(row:unknown,source:Pick<InstalledNovelSource,'sourceOrigin'|'artworkOrigin'>):SourceNovel|undefined {
   if(!isEntry(row))return;

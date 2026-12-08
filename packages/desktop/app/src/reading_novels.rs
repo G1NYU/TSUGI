@@ -120,25 +120,22 @@ impl NovelAccess {
                 let lease = self.active.as_mut().filter(|lease| lease.session == session).ok_or(ACCESS_ERROR)?;
                 let cleaned=url.to_ascii_lowercase();
                 if cleaned.contains(".within.website") || cleaned.contains("cdn-cgi") { return Err(ACCESS_ERROR); }
-                let bytes = if image {
-                    lease.image.get_novel_cover(&url, stopped).map_err(|_| ACCESS_ERROR)?
+                if image {
+                    let bytes = lease.image.get_novel_cover(&url, stopped).map_err(|_| ACCESS_ERROR)?;
+                    let mime = image_type(&bytes).ok_or(ACCESS_ERROR)?;
+                    Ok(json!({"mime":mime,"data":STANDARD.encode(bytes)}))
                 } else {
-                    lease.text.get_novel_page(&url, stopped).map_err(|reason| match reason {
+                    let reply=lease.text.get_novel_page(&url, stopped).map_err(|reason| match reason {
                         "novel-redirect-origin" => "lnreader-site-moved",
                         "novel-site-denied" => "lnreader-site-denied",
                         "novel-site-rate-limited" => "lnreader-site-rate-limited",
                         "novel-site-unavailable" => "lnreader-site-unavailable",
                         _ => ACCESS_ERROR,
-                    })?
-                };
-                if image {
-                    let mime = image_type(&bytes).ok_or(ACCESS_ERROR)?;
-                    Ok(json!({"mime":mime,"data":STANDARD.encode(bytes)}))
-                } else {
-                    let text = String::from_utf8(bytes).map_err(|_| ACCESS_ERROR)?;
+                    })?;
+                    let text = String::from_utf8(reply.body).map_err(|_| ACCESS_ERROR)?;
                     if ["id=\"anubis_challenge\"", "id='anubis_challenge'", "_cf_chl_opt", "challenge-form"].iter()
                         .any(|marker| text.contains(*marker)) { return Err("lnreader-site-denied"); }
-                    Ok(json!({"text":text}))
+                    Ok(json!({"text":text,"status":reply.status,"url":reply.final_url.as_str()}))
                 }
             }
             ReadAction::NovelEnd { session } => {

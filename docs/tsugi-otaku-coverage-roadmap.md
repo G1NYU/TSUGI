@@ -244,3 +244,28 @@ continuous chapter loading for Light Novel sources are separate features, not
 settings that can safely be relabeled into existence. Keep device-local
 overrides separate from progress and document their backup scope explicitly if
 adding them to Portable Backup later.
+
+### Additional LNReader compatibility
+
+[Alexandria's v0.13.2 reader](https://github.com/btpf/Alexandria/tree/81cf783fb46caadbc80ec26b4cc9301dcae2d790)
+is a useful EPUB navigation reference but is not a replacement engine; it
+uses Epub.js and does not provide PDF rendering or LNReader extension
+transport. Keep the existing Foliate/PDF.js split and its saved positions.
+
+For source chapters, the pinned BornToBeNovel extension loaded a real
+catalogue and 219 chapter entries for *Diamond Dust*, but the free first
+chapter needed the standard Base64 text primitive absent in QuickJS. Adding
+that bounded method let the same extension return inert text from the same
+public page. Day.js is included inside the guest, so the pinned Scribble Hub
+extension can now load its date parser and read public search and edition
+results. Its sampled chapter request returned 403 from the test network and
+was not retried around the restriction. The official extension may request
+covers from its separately shown and approved CDN.
+
+Page responses now keep the approved canonical URL and status instead of
+fabricating a 200; an ordinary 404 can mean no search results. The broker still
+allows only bounded public GET, no cookies, credentials, POST, challenges or
+automatic cross-origin moves. Opening a chapter takes priority over queued
+cover loads, while retaining one active native lease. **Next chapter** loads
+the next index page on demand within that source and keeps the original
+edition and resume state.

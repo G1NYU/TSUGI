@@ -11,7 +11,8 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
   const packagePath='/.js/src/plugins/english/publicfixture.js';
   const manifest=[{id:'publicfixture',name:'Fixture Fiction',lang:'English',site:'https://fiction.example.org/',version:'1.0.0',url:base+'/plugins/v3.0.0'+packagePath}];
   const program=`
-    const { fetchText } = require('@libs/fetch');
+    const { fetchText, fetchApi } = require('@libs/fetch');
+    const dayjs = require('dayjs');
     const { load } = require('cheerio');
     module.exports.default = {
       id:'publicfixture',site:'https://fiction.example.org/',version:'1.0.0',
@@ -20,14 +21,21 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
         if(options.showLatestNovels!==false || options.filters.sort.value!=='popular')throw Error('missing defaults');
         return JSON.parse(await fetchText('/popular?page='+page));
       },
-      searchNovels: async term=>JSON.parse(await fetchText(new URL('/search?q='+encodeURIComponent(term),'https://fiction.example.org/').href)),
+      searchNovels: async term=>{
+        const response=await fetchApi(new URL('/search?q='+encodeURIComponent(term),'https://fiction.example.org/'));
+        return response.status===404?[]:response.json();
+      },
       parseNovel: async path=>{
-        const $=load(await fetchText(path));
-        return {name:$('h1').text(),summary:$('.summary').text(),
+        const response=await fetchApi(path);
+        if(!response.url.endsWith('/chapter-index'))throw Error('wrong canonical page URL');
+        const $=load(await response.text());
+        return {name:$('h1').text(),summary:$('.summary').text(),totalPages:2,
           chapters:$('ol a').map((_,a)=>({name:$(a).text(),path:$(a).attr('href')})).get()};
       },
+      parsePage: async (path,number)=>JSON.parse(await fetchText(path+'?page='+number)),
       parseChapter: async path=>{
-        const text=await fetchText(path);
+        if(dayjs('2026-01-02').format('YYYY-MM-DD')!=='2026-01-02')throw Error('date parser incompatible');
+        const text=atob(await fetchText(path));
         if(typeof process !== 'undefined' || typeof window !== 'undefined' || typeof fetch !== 'undefined') throw Error('unexpected guest privilege');
         return load(text).root().html();
       }
@@ -75,18 +83,25 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
                 data={mime:'image/png',data:btoa(png.padEnd(url.pathname.endsWith('/42671')?2_056_853:png.length,'\0'))};
               }
               else if(url.pathname==='/search'&&url.searchParams.get('q')==='Moved')error='lnreader-site-moved';
+              else if(url.pathname==='/search'&&url.searchParams.get('q')==='No result'){data={text:'',status:404,url:url.href};}
               else if(url.pathname==='/search'&&url.searchParams.get('q')==='Blocked'){data={text:'<title>Just a moment...</title><form id="challenge-form"></form>'};}
               else if(url.pathname==='/search'||url.pathname==='/popular'){data={text:JSON.stringify(novels)};}
               else if(url.pathname.startsWith('/novel/')){
                 const id=url.pathname.split('/').at(-1);
+                if(url.searchParams.get('page')==='2') {
+                  data={text:JSON.stringify({chapters:[{name:'Chapter 363',path:'https://fiction.example.org/chapters/'+id+'/363'},
+                    {name:'Chapter 364',path:'/chapters/'+id+'/364'}]})};
+                  listeners.forEach(fn=>fn({type:'read-result',request:msg.request,data,error}));
+                  return;
+                }
                 const chapterList=Array.from({length:363},(_,i)=>'<li><a href="/chapters/'+id+'/'+(i+1)+'">Chapter '+(i+1)+'</a></li>').join('');
                 // Real public title pages are much larger than the original
                 // two-row JSON fixture. Model their chapter and markup sizes.
-                data={text:'<body><h1>Pride and Prejudice</h1><p class="summary">Edition '+id+'</p><ol>'+chapterList+
+                data={status:200,url:url.href+'/chapter-index',text:'<body><h1>Pride and Prejudice</h1><p class="summary">Edition '+id+'</p><ol>'+chapterList+
                   '</ol><div data-decoration="'+('metadata-'.repeat(67000))+'"></div></body>'};
               }else if(url.pathname.startsWith('/chapters/')){
                 const parts=url.pathname.split('/');
-                data={text:'<body><p>Edition '+parts[2]+' chapter '+parts[3]+'</p><script>window.__unsafeNovel=true</script><img src="https://unsafe.example.org/image"><p>A quiet opening paragraph.</p>'+Array.from({length:40},(_,i)=>'<p>Reading paragraph '+i+'</p>').join('')+'<script src="/cdn-cgi/challenge-platform/not-content.js"></script></body>'};
+                data={text:btoa('<body><p>Edition '+parts[2]+' chapter '+parts[3]+'</p><script>window.__unsafeNovel=true</script><img src="https://unsafe.example.org/image"><p>A quiet opening paragraph.</p>'+Array.from({length:40},(_,i)=>'<p>Reading paragraph '+i+'</p>').join('')+'<script src="/cdn-cgi/challenge-platform/not-content.js"></script></body>')};
               }else error='unavailable';
             }
             listeners.forEach(fn=>fn({type:'read-result',request:msg.request,data,error}));
@@ -163,6 +178,9 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await box.fill('Blocked');
     await search.getByRole('button',{name:'Search',exact:true}).click();
     await picker.getByText('This site did not allow the request.',{exact:false}).waitFor();
+    await box.fill('No result');
+    await search.getByRole('button',{name:'Search',exact:true}).click();
+    await picker.getByText('No titles matched.',{exact:true}).waitFor();
     await box.fill('Pride and Prejudice');
     await search.getByRole('button',{name:'Search',exact:true}).click();
     const edition2=editions.getByRole('listitem').filter({hasText:'/novel/42671'});
@@ -249,7 +267,15 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
       const box=row?.getBoundingClientRect();return box&&box.top>=0&&box.top<innerHeight;
     },savedParagraph);
     assert.ok(await page.evaluate(()=>!!JSON.parse(localStorage.getItem('tsugi-lnreader-shelf-links-v1'))[0]?.[1].chapter));
+    await picker.getByRole('button',{name:'Chapter list',exact:true}).click();
+    await chapterFilter.fill('Chapter 363');
+    await picker.getByRole('button',{name:'Chapter 363',exact:true}).click();
+    await picker.getByRole('heading',{name:'Chapter 363',exact:true}).waitFor();
+    await picker.getByRole('button',{name:'Next chapter',exact:true}).click();
+    await picker.getByRole('heading',{name:'Chapter 364',exact:true}).waitFor();
+    await picker.getByText('Edition 42671 chapter 364',{exact:true}).waitFor();
+    assert.ok(await page.evaluate(()=>window.__readerFixture.nativeMessages.some(msg=>msg.action?.url==='https://fiction.example.org/novel/42671?page=2')));
     assert.deepEqual(errs,[]);
-    console.log('PASS: novel manifest, isolated extension install/search/cover, edition-safe shelf link, inert chapter, preserved EPUB and reload resume.');
+    console.log('PASS: novel install, canonical response, 404 search, encoded chapter, page-boundary next, settings, resume and preserved EPUB.');
   }finally{await page.close();}
 }

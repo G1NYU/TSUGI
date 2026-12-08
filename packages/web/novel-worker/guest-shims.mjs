@@ -2,11 +2,19 @@
 // objects to a plugin. No browser, filesystem, cookies or challenge helpers.
 import { load } from 'cheerio/slim';
 import { Parser, parseDocument } from 'htmlparser2';
+import dayjs from 'dayjs';
 
 const rawRequest = globalThis.__tsugiFetchText;
 delete globalThis.__tsugiFetchText;
 const parseURL = globalThis.__tsugiParseURL;
 delete globalThis.__tsugiParseURL;
+const decodeBase64 = globalThis.__tsugiDecodeBase64;
+delete globalThis.__tsugiDecodeBase64;
+globalThis.atob = value => {
+  const decoded = decodeBase64(String(value));
+  if (decoded === undefined) throw new TypeError('Invalid base64 text');
+  return decoded;
+};
 
 // URL and form helpers operate on text only. Resolving a URL does not
 // authorize it; the same-origin guards still validate every request.
@@ -51,20 +59,25 @@ globalThis.URL=SourceURL;
 // actual challenge document, never run the scripts or request their paths.
 const challenge=/(?:<title>\s*Just a moment[.!]*\s*<\/title>|id=["']challenge-form["']|_cf_chl_opt|id=["']anubis_challenge["'])/i;
 
-async function fetchText(url, init) {
-  if (typeof url !== 'string' || (init?.method && init.method !== 'GET') || init?.body) throw new Error('Unsupported request');
+const fetchApi = async (value, init) => {
+  const url = value instanceof SourceURL ? value.href : value;
+  if (typeof url !== 'string' || (init?.method && String(init.method).toUpperCase() !== 'GET') || init?.body) throw new Error('Unsupported request');
   // Site cookies and custom agent/header spoofing are not supported.
-  const text = await rawRequest(url);
+  const raw = JSON.parse(await rawRequest(url));
+  const { text, status } = raw;
   if (challenge.test(text.slice(0,144000))) throw new Error('Source blocked this request');
-  return text;
-}
-const fetchApi = async (url, init) => {
-  const text = await fetchText(url, init);
-  return Object.freeze({ ok:true, status:200, url, headers:Object.freeze({get:()=>null}), text:async()=>text, json:async()=>JSON.parse(text) });
+  return Object.freeze({ok:status>=200&&status<300,status,url:raw.url??url,headers:Object.freeze({get:()=>null}),
+    text:async()=>text,json:async()=>JSON.parse(text)});
 };
+async function fetchText(url,init) {
+  const response = await fetchApi(url,init);
+  if (!response.ok) throw new Error('Source page not found');
+  return response.text();
+}
 const modules = Object.freeze({
   'cheerio': Object.freeze({ load }),
   'htmlparser2': Object.freeze({ Parser, parseDocument }),
+  'dayjs': dayjs,
   '@libs/fetch': Object.freeze({ fetchText, fetchApi }),
   '@libs/isAbsoluteUrl': Object.freeze({ isUrlAbsolute: value => typeof value === 'string' && /^https:\/\//i.test(value) }),
   '@libs/novelStatus': Object.freeze({ NovelStatus: Object.freeze(Object.fromEntries(
@@ -78,7 +91,10 @@ const modules = Object.freeze({
       getItem:key=>values.get(key)??null, setItem:(key,value)=>values.set(key,value), removeItem:key=>values.delete(key) });
     return Object.freeze({ storage:memory, localStorage:memory, sessionStorage:memory });
   })(),
-  '@libs/pluginError': Object.freeze({ isChallengeHtml: text => challenge.test(String(text).slice(0,144000)), checkResponse: response => response,
+  '@libs/pluginError': Object.freeze({ isChallengeHtml: text => challenge.test(String(text).slice(0,144000)), checkResponse: (response,options) => {
+      if(response.ok||(response.status===404&&options?.search))return response;
+      throw new Error(response.status===404?'Source page not found':'Source unavailable');
+    },
     assertNoChallenge: text => { if (challenge.test(String(text).slice(0,144000))) throw new Error('Source blocked this request'); }, PluginError: Object.freeze({ InvalidResponse:'Invalid response', NetworkError:'Source unavailable' }),
     createPluginError: message => new Error(String(message)), isPluginError: error => error instanceof Error,
     httpError: () => new Error('Source unavailable') }),
@@ -111,6 +127,7 @@ globalThis.__tsugiRunPlugin = (script, operation, input) => {
   return done(plugin[operation](...args)).then(result => {
     if (operation !== 'parseChapter') return stringify(result);
     if (typeof result !== 'string' || result.length > 768 * 1024) throw new Error('Invalid chapter');
+    if (challenge.test(result.slice(0,144000))) throw new Error('Source blocked this request');
     const doc = load(result,{},false);
     doc('script,style,svg,iframe,canvas,object,embed,form,head,video,audio,template,button,nav').remove();
     doc('br').replaceWith('\n');

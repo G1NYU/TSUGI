@@ -225,16 +225,23 @@ export function LightNovelExtensions({active,target,clearTarget,onLink,onProgres
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[active,target]);
 
+  async function fetchChapterPage(row:Detail, signal:AbortSignal) {
+    const next=row.loadedPage+1;
+    const raw=await runNovelSource(row.source,'parsePage',[row.novel.path,String(next)],signal);
+    const chapters=readSourceChapterPage(raw,row.source);
+    signal.throwIfAborted();
+    const indexed=new Map<string,SourceChapter>();
+    for(const chapter of [...row.edition.chapters,...chapters]){
+      const url=canFetchNovelURL(chapter.path,row.source.sourceOrigin);
+      if(url&&!indexed.has(url))indexed.set(url,chapter);
+    }
+    return {...row,loadedPage:next,edition:{...row.edition,chapters:[...indexed.values()].slice(0,7200)}};
+  }
   async function loadMoreChapters(row:Detail) {
     if(row.loadedPage>=row.edition.totalPages)return;
-    const next=row.loadedPage+1,task=start('chapter-page');
-    try {
-      const raw=await runNovelSource(row.source,'parsePage',[row.novel.path,String(next)],task.signal);
-      const chapters=readSourceChapterPage(raw,row.source);
-      task.signal.throwIfAborted();
-      const indexed=new Map([...row.edition.chapters,...chapters].map(chapter=>[chapter.path,chapter]));
-      setDetail({...row,loadedPage:next,edition:{...row.edition,chapters:[...indexed.values()].slice(0,7200)}});
-    }catch(error){if(!task.signal.aborted)setProblem(sourceError(error));}
+    const task=start('chapter-page');
+    try { setDetail(await fetchChapterPage(row,task.signal)); }
+    catch(error){if(!task.signal.aborted)setProblem(sourceError(error));}
     finally{stop(task);}
   }
 
@@ -250,17 +257,19 @@ export function LightNovelExtensions({active,target,clearTarget,onLink,onProgres
       return id;
     } catch(reason){setProblem(sourceError(reason));}
   }
+  async function openChapterText(row:Detail,chapter:SourceChapter,task:AbortController,resumeAt=0) {
+    const text=readSourceChapter(await runNovelSource(row.source,'parseChapter',[chapter.path],task.signal));
+    task.signal.throwIfAborted();
+    const at=Math.min(text.length-1,Math.max(0,resumeAt));
+    setReading({chapter,blocks:text,at});lastParagraph.current=at;
+    setLastOpened({edition:resultKey(row),path:chapter.path});
+    setFindOpen(false);setFindText('');setActiveMatch(-1);
+    if(row.shelfId) onProgress(row.shelfId,siteLink(row,chapter,at));
+  }
   async function readChapter(row:Detail,chapter:SourceChapter,resumeAt=0) {
     const task=start('chapter');
-    try {
-      const text=readSourceChapter(await runNovelSource(row.source,'parseChapter',[chapter.path],task.signal));
-      task.signal.throwIfAborted();
-      const at=Math.min(text.length-1,Math.max(0,resumeAt));
-      setReading({chapter,blocks:text,at});lastParagraph.current=at;
-      setLastOpened({edition:resultKey(row),path:chapter.path});
-      setFindOpen(false);setFindText('');setActiveMatch(-1);
-      if(row.shelfId) onProgress(row.shelfId,siteLink(row,chapter,at));
-    } catch(reason){if(!task.signal.aborted)setProblem(sourceError(reason));}
+    try { await openChapterText(row,chapter,task,resumeAt); }
+    catch(reason){if(!task.signal.aborted)setProblem(sourceError(reason));}
     finally{stop(task);}
   }
   useEffect(()=>{
@@ -355,10 +364,23 @@ export function LightNovelExtensions({active,target,clearTarget,onLink,onProgres
     setActiveMatch(at);
     reader.current?.querySelector('[data-paragraph="'+matches[at]+'"]')?.scrollIntoView({block:'center'});
   }
-  function changeChapter(by:number) {
+  const hasAnotherChapterPage=!!detail&&detail.loadedPage<detail.edition.totalPages;
+  async function changeChapter(by:number) {
     if(!detail||!reading||busy||readIndex<0)return;
     const chapter=detail.edition.chapters[readIndex+by];
-    if(chapter)void readChapter(detail,chapter);
+    if(chapter){await readChapter(detail,chapter);return;}
+    if(by!==1||!hasAnotherChapterPage)return;
+    const task=start('chapter');
+    try {
+      const row=await fetchChapterPage(detail,task.signal);
+      setDetail(row);
+      const next=row.edition.chapters[readIndex+1];
+      if(next)await openChapterText(row,next,task);
+      else setProblem(row.loadedPage<row.edition.totalPages?
+        t`This page did not return a new chapter. Use Next chapter to try the next page.`:
+        t`The source did not return any more chapters.`);
+    } catch(reason){if(!task.signal.aborted)setProblem(sourceError(reason));}
+    finally{stop(task);}
   }
   const sourceTitle=target?.title??'';
   const unavailableList=failedSources.map(row=>row.name).join(', ');
@@ -493,13 +515,13 @@ export function LightNovelExtensions({active,target,clearTarget,onLink,onProgres
         (event.target instanceof HTMLElement&&event.target.closest('input,button,select,textarea,summary,[contenteditable="true"]')))return;
       if(event.key.toLowerCase()==='s'){event.preventDefault();openSettings();}
       if(readerPreferences.chapterKeys&&(event.key==='ArrowLeft'||event.key==='ArrowRight')){
-        event.preventDefault();changeChapter(event.key==='ArrowRight'?1:-1);
+        event.preventDefault();void changeChapter(event.key==='ArrowRight'?1:-1);
       }
     }}>
       <header className="tsugi-lnreader-reading-tools">
         <button type="button" className="tsugi-read-action" disabled={!!busy} onClick={()=>{setReading(null);onLeaveReader?.();}}><Trans>Chapter list</Trans></button>
         <button type="button" className="tsugi-read-action" disabled={readIndex<=0||!!busy} onClick={()=>void readChapter(detail,detail.edition.chapters[readIndex-1])}><Trans>Previous chapter</Trans></button>
-        <button type="button" className="tsugi-read-action" disabled={readIndex<0||readIndex+1>=detail.edition.chapters.length||!!busy} onClick={()=>void readChapter(detail,detail.edition.chapters[readIndex+1])}><Trans>Next chapter</Trans></button>
+        <button type="button" className="tsugi-read-action" disabled={readIndex<0||!!busy||readIndex+1>=detail.edition.chapters.length&&!hasAnotherChapterPage} onClick={()=>void changeChapter(1)}><Trans>Next chapter</Trans></button>
         {!detail.shelfId&&<button type="button" className="tsugi-read-action" onClick={()=>{
           const id=bind(detail);
           if(id)onProgress(id,siteLink(detail,reading.chapter,lastParagraph.current));

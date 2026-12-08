@@ -70,6 +70,13 @@ async function execute(port, script, operation, args) {
       return vm.newString(JSON.stringify({ href, origin, protocol, host, hostname, port, pathname, search, hash, username, password }));
     } catch { return vm.undefined; }
   });
+  const decodeBase64 = vm.newFunction('__tsugiDecodeBase64', input => {
+    if (vm.typeof(input) !== 'string') return vm.undefined;
+    const value = vm.getString(input);
+    if (value.length > MAX_TEXT) return vm.undefined;
+    try { return vm.newString(atob(value)); }
+    catch { return vm.undefined; }
+  });
   const errors = reason => {
     const value = typeof reason?.message === 'string' ? reason.message : '';
     if (remainingCpu <= 0 || value === 'TSUGI_CPU_LIMIT') return 'limit';
@@ -77,12 +84,14 @@ async function execute(port, script, operation, args) {
     return /TSUGI_UNSUPPORTED_|^Unsupported request$/.test(value) ? 'unsupported' : 'source';
   };
   port.onmessage = event => {
-    const { request, text } = event.data ?? {};
+    const { request, text, status, url } = event.data ?? {};
     const transfer = transfers.get(request);
     if (!live || !transfer) return;
     transfers.delete(request);
-    if (typeof text === 'string' && text.length <= MAX_TEXT) {
-      const handle = vm.newString(text);
+    if (typeof text === 'string' && text.length <= MAX_TEXT &&
+        (status === undefined || status === 404 || Number.isInteger(status)&&status>=200&&status<300) &&
+        (url === undefined || typeof url === 'string' && url.length <= 2048)) {
+      const handle = vm.newString(JSON.stringify({text,status:status??200,url}));
       try { transfer.resolve(handle); } finally { handle.dispose(); }
     } else {
       const handle = vm.newError('Source unavailable');
@@ -96,6 +105,7 @@ async function execute(port, script, operation, args) {
   try {
     vm.setProp(vm.global, '__tsugiFetchText', fetchText);
     vm.setProp(vm.global, '__tsugiParseURL', parseURL);
+    vm.setProp(vm.global, '__tsugiDecodeBase64', decodeBase64);
     const init = budget(() => vm.unwrapResult(vm.evalCode(guest,'bundled-novel-guest.js')));
     init.dispose();
     const runner = vm.getProp(vm.global,'__tsugiRunPlugin');
@@ -121,6 +131,7 @@ async function execute(port, script, operation, args) {
     values.forEach(handle=>handle.dispose());
     fetchText.dispose();
     parseURL.dispose();
+    decodeBase64.dispose();
     for (const pending of transfers.values()) pending.dispose();
     port.close();
     vm.dispose();

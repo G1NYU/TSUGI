@@ -129,8 +129,15 @@ fn fetch_https(url: &Url, timeout: Duration) -> Result<Vec<u8>> {
     read_body(response.into_body().into_reader(), MAX_BODY)
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub struct NovelPage {
+    pub body: Vec<u8>,
+    pub status: u16,
+    pub final_url: Url,
+}
+
 enum NovelHop {
-    Page(Vec<u8>),
+    Page(Vec<u8>, u16),
     Redirect(String),
 }
 
@@ -141,8 +148,12 @@ fn novel_hop(url: &Url, timeout: Duration) -> Result<NovelHop> {
     }) {
         return Err("novel-site-denied");
     }
-    match response.status().as_u16() {
-        200..=299 => read_body(response.into_body().into_reader(), MAX_BODY).map(NovelHop::Page),
+    let status = response.status().as_u16();
+    match status {
+        200..=299 => read_body(response.into_body().into_reader(), MAX_BODY).map(|body| NovelHop::Page(body,status)),
+        // Some public search endpoints represent an empty result as 404.
+        // Give that status to the parser, not the site's error page.
+        404 => Ok(NovelHop::Page(Vec::new(),status)),
         301 | 302 | 303 | 307 | 308 => response.headers()
             .get(ureq::http::header::LOCATION)
             .and_then(|value| value.to_str().ok())
@@ -198,7 +209,7 @@ impl Broker {
     /// Novel pages can canonicalize a path on the same approved HTTPS
     /// origin. Each individual hop uses the guarded resolver and shares the
     /// original four-attempt budget. Cross-origin moves require new review.
-    pub fn get_novel_page(&mut self, raw: &str, cancelled: &AtomicBool) -> Result<Vec<u8>> {
+    pub fn get_novel_page(&mut self, raw: &str, cancelled: &AtomicBool) -> Result<NovelPage> {
         self.get_novel_with(raw, cancelled, novel_hop)
     }
 
@@ -211,7 +222,7 @@ impl Broker {
         })
     }
 
-    fn get_novel_with<F>(&mut self, raw: &str, cancelled: &AtomicBool, mut transport: F) -> Result<Vec<u8>>
+    fn get_novel_with<F>(&mut self, raw: &str, cancelled: &AtomicBool, mut transport: F) -> Result<NovelPage>
     where F: FnMut(&Url, Duration) -> Result<NovelHop> {
         let mut current = https_url(raw).ok_or("broker-url")?;
         let origin = current.origin();
@@ -219,8 +230,9 @@ impl Broker {
         for redirects in 0..=2 {
             if !novel_destination(&current) { return Err("novel-site-denied"); }
             match self.attempt(current.as_str(), cancelled, &mut transport)? {
-                NovelHop::Page(bytes) if bytes.len() <= MAX_BODY => return Ok(bytes),
-                NovelHop::Page(_) => return Err("broker-body-limit"),
+                NovelHop::Page(body,status) if body.len() <= MAX_BODY =>
+                    return Ok(NovelPage { body,status,final_url:current }),
+                NovelHop::Page(..) => return Err("broker-body-limit"),
                 NovelHop::Redirect(location) => {
                     if redirects == 2 { return Err("novel-redirect-limit"); }
                     if location.contains('\\') || location.chars().any(|c| c.is_control() || c.is_whitespace()) {
@@ -350,16 +362,30 @@ mod tests {
             match url.path() {
                 "/a" => Ok(NovelHop::Redirect("/b".into())),
                 "/b" => Ok(NovelHop::Redirect("https://example.org/chapter/1".into())),
-                "/chapter/1" => Ok(NovelHop::Page(vec![1, 2, 3])),
+                "/chapter/1" => Ok(NovelHop::Page(vec![1, 2, 3],200)),
                 _ => panic!("unexpected fetch"),
             }
         });
-        assert_eq!(result, Ok(vec![1, 2, 3]));
+        let page=result.unwrap();
+        assert_eq!(page.body, vec![1, 2, 3]);
+        assert_eq!(page.status,200);
+        assert_eq!(page.final_url.as_str(),"https://example.org/chapter/1");
         assert_eq!(seen, ["/a", "/b", "/chapter/1"]);
         assert_eq!(broker.attempts, 3);
         assert_eq!(broker.get_novel_with("https://example.org/a", &cancel, |_, _| {
             Ok(NovelHop::Redirect("/b".into()))
         }), Err("broker-attempt-limit"));
+    }
+
+    #[test]
+    fn novels_preserve_an_ordinary_not_found_status() {
+        let cancel = AtomicBool::new(false);
+        let mut broker = Broker::from_reviewed_origins(&["https://example.org"]).unwrap();
+        let reply = broker.get_novel_with("https://example.org/search", &cancel, |_, _|
+            Ok(NovelHop::Page(Vec::new(),404))).unwrap();
+        assert_eq!(reply.status,404);
+        assert!(reply.body.is_empty());
+        assert_eq!(reply.final_url.path(),"/search");
     }
 
     #[test]

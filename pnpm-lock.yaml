@@ -671,6 +671,9 @@ importers:
       cheerio:
         specifier: 1.1.2
         version: 1.1.2
+      dayjs:
+        specifier: 1.11.23
+        version: 1.11.23
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
