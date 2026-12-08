@@ -31,3 +31,6 @@
 .tsugi-novel-cover-button{flex:none}
 .tsugi-novel-title-button:hover{text-decoration:underline;text-underline-offset:.2em}
 .tsugi-lnreader-extensions .tsugi-novel-result-title small{display:block;color:var(--tsugi-muted);overflow-wrap:anywhere}
+
+/* Navigation should not outweigh the edition and its reading actions. */
+.tsugi-novel-edition>button,.tsugi-lnreader-extensions .tsugi-novel-results li>button{justify-self:start}

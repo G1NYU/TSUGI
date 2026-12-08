@@ -167,3 +167,17 @@ are tested separately with synthetic source HTML, not against a live site.
 The Windows-native workflow also checks the actual app build, approval store,
 and public origin broker. Live source availability and installed Windows
 acceptance remain separate from the source push.
+
+### Taste pre-package review
+
+Scope: Anime Music, Asian Drama, AMV archive and opt-in setting, Light Novel
+catalogue and shelf, and the repository-to-chapter LNReader journey. Reviewed
+the real app composition with deterministic content at 390, 768, 1024 and
+1440 px, keeping the approved typography, artwork and shell. Checked narrow
+navigation and overflow, keyboard access, edition identity, and reduced-motion
+renders. The novel edition's Back action was drawing more visual weight than
+its source and chapters. Keep navigation content-width, distinguish Link or
+Add to shelf as the primary action, and demote refresh after a repository is
+loaded. No playback, source permission, or saved-state change. Production
+fixture tests and Windows-native CI do not substitute for installed live-source
+acceptance.

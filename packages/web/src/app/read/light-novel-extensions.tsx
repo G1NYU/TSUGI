@@ -305,7 +305,7 @@ export function LightNovelExtensions({active,target,clearTarget,onLink,onProgres
     {!detail&&tab==='extensions'&&<>
       <form className="tsugi-lnreader-repository" aria-label={t`Add a novel repository`} onSubmit={event=>{event.preventDefault();void loadRepo();}}>
         <label><span><Trans>Repository URL</Trans></span><input type="url" required maxLength={1024} className="tsugi-read-input" value={repository} onChange={event=>setRepository(event.target.value)} /></label>
-        <button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={!!busy}>{repoName===repository?<Trans>Refresh repository</Trans>:<Trans>Load repository</Trans>}</button>
+        <button type="submit" className={'tsugi-read-action'+(repoName===repository?'':' tsugi-series-primary')} disabled={!!busy}>{repoName===repository?<Trans>Refresh repository</Trans>:<Trans>Load repository</Trans>}</button>
         <a href={LNREADER_PROJECT_URL} target="_blank" rel="noopener noreferrer"><Trans>LNReader project</Trans></a>
       </form>
       {busy==='repo'&&<p role="status" className="tsugi-novel-feedback"><Trans>Loading repository…</Trans></p>}
@@ -385,7 +385,7 @@ export function LightNovelExtensions({active,target,clearTarget,onLink,onProgres
       </div>
       {detail.edition.summary&&<p>{detail.edition.summary}</p>}
       <div className="tsugi-lnreader-actions">
-        <button type="button" className="tsugi-read-action" disabled={!!detail.shelfId||!!busy} onClick={()=>bind(detail)}>
+        <button type="button" className={'tsugi-read-action'+(detail.shelfId?'':' tsugi-series-primary')} disabled={!!detail.shelfId||!!busy} onClick={()=>bind(detail)}>
           {detail.shelfId?<Trans>On your shelf</Trans>:target?<Trans>Link this edition</Trans>:<Trans>Add to shelf</Trans>}</button>
         {priorChapter&&<button type="button" className="tsugi-read-action tsugi-series-primary" disabled={!!busy} onClick={()=>void readChapter(detail,priorChapter,resume?.paragraph)}><Trans>Resume chapter</Trans></button>}
       </div>

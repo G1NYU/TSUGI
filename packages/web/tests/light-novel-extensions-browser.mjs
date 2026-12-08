@@ -130,6 +130,15 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await edition2.locator('.tsugi-novel-cover img').waitFor();
     await edition2.getByRole('button',{name:'View chapters for Pride and Prejudice',exact:true}).click();
     await picker.getByText('Edition 42671',{exact:true}).waitFor();
+    const back=picker.getByRole('button',{name:'Back to sources',exact:true});
+    const link=picker.getByRole('button',{name:'Link this edition',exact:true});
+    for(const width of [1440,1024,768,390]){
+      await page.setViewportSize({width,height:900});
+      const geometry=await back.evaluate(button=>({button:button.getBoundingClientRect().width,container:button.parentElement.clientWidth}));
+      assert.ok(geometry.button<geometry.container*0.75,'detail navigation does not stretch across the edition at '+width);
+      assert.ok(await link.evaluate(button=>button.classList.contains('tsugi-series-primary')),'linking is the primary edition action');
+    }
+    await page.setViewportSize({width:1440,height:900});
     await picker.getByRole('button',{name:'Link this edition',exact:true}).click();
     await picker.getByRole('button',{name:'Chapter 2',exact:true}).click();
     await picker.getByText('Edition 42671 chapter 2',{exact:true}).waitFor();
