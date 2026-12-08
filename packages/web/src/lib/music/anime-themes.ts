@@ -1,4 +1,4 @@
-/** AnimeThemes catalogue metadata only. This module never requests or returns media URLs. */
+/** AnimeThemes catalogue metadata and still art only. Never resolves audiovisual playback. */
 export const ANIME_THEMES_ORIGIN = 'https://api.animethemes.moe';
 const PAGE_SIZE = 8;
 export const ITUNES_ANIME_CHART = 'https://itunes.apple.com/jp/rss/topsongs/limit=10/genre=29/json';
@@ -8,14 +8,16 @@ const MAX_BYTES = 768 * 1024;
 const MAX_SAVED = 250;
 const MAX_SAVED_TEXT = 420_000;
 export const ANIME_THEMES_SAVED_KEY = 'tsugi-anime-themes-v1';
+export const ANIME_THEME_CREDIT_SAVED_KEY = 'tsugi-anime-theme-credits-v1';
 
 export type ThemeKind = 'OP' | 'ED';
 export type AnimeSeason = 'winter' | 'spring' | 'summer' | 'fall';
 export type ThemeSong = { id: number; kind: ThemeKind; number: number | null; title: string; artists: string[] };
-export type AnimeThemedSeries = { id: number; title: string; year: number | null; season: AnimeSeason | null; themes: ThemeSong[] };
-export type SavedAnimeTheme = { animeId: number; anime: string; theme: ThemeSong };
+export type AnimeThemedSeries = { id: number; title: string; year: number | null; season: AnimeSeason | null; themes: ThemeSong[]; artwork?: string };
+export type SavedAnimeTheme = { animeId: number; anime: string; theme: ThemeSong; artwork?: string };
 export type AnimeThemePage = { results: AnimeThemedSeries[]; page: number; more: boolean };
-export type AnimeChartSong = { id: string; rank: number; title: string; artist: string; link: string };
+export type AnimeChartSong = { id: string; rank: number; title: string; artist: string; link: string; artwork?: string };
+export type AnimeThemeCredit = { key: string; anime: string; theme: Omit<ThemeSong, 'id'>; animeId?: number; themeId?: number; artwork?: string; credit?: string };
 
 function object(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
@@ -46,7 +48,7 @@ export function animeThemeRequest(query: string, page: number) {
   url.searchParams.set('q', q);
   url.searchParams.set('page[size]', String(PAGE_SIZE));
   url.searchParams.set('page[number]', String(page));
-  url.searchParams.set('include', 'animethemes.song.artists');
+  url.searchParams.set('include', 'animethemes.song.artists,images');
   return url;
 }
 export function animeThemeBrowseRequest(page: number) {
@@ -54,10 +56,45 @@ export function animeThemeBrowseRequest(page: number) {
   const url = new URL('/anime/', ANIME_THEMES_ORIGIN);
   url.searchParams.set('page[size]', String(PAGE_SIZE));
   url.searchParams.set('page[number]', String(page));
-  url.searchParams.set('include', 'animethemes.song.artists');
+  url.searchParams.set('include', 'animethemes.song.artists,images');
   url.searchParams.set('sort', '-year,-id');
   return url;
 }
+const coverHosts = new Set(['images.animethemes.moe', 'animethemes.moe']);
+export function animeThemeArtwork(value: unknown): string | undefined {
+  if (typeof value !== 'string' || value.length > 700) return;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || !coverHosts.has(url.hostname) || url.username || url.password || url.port ||
+      !/^\/[^?#]+\.(?:avif|jpeg|jpg|png|webp)$/iu.test(url.pathname) || url.search || url.hash) return;
+    return url.href;
+  } catch { return; }
+}
+export function appleAnimeArtwork(value: unknown, size?: 440): string | undefined {
+  if (typeof value !== 'string' || value.length > 700) return;
+  try {
+    const u = new URL(value);
+    const dimensions = /\/[1-9]\d{1,3}x[1-9]\d{1,3}bb\.(?:jpg|jpeg|png|webp)$/iu;
+    if (u.protocol !== 'https:' || !/^is[1-5]-ssl\.mzstatic\.com$/u.test(u.hostname) ||
+      u.port || u.username || u.password || u.search || u.hash ||
+      !u.pathname.startsWith('/image/thumb/') || !dimensions.test(u.pathname)) return;
+    if (size) u.pathname = u.pathname.replace(dimensions, '/' + size + 'x' + size + 'bb.jpg');
+    return u.href;
+  } catch { return; }
+}
+function seriesCover(raw: unknown) {
+  const covers = (Array.isArray(raw) ? raw : []).slice(0, 24).map(v => object(v)).filter(Boolean);
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- provider facet values
+  for (const facet of ['large cover', 'small cover']) {
+    for (const cover of covers) {
+      const type = String(cover?.facet ?? '').toLowerCase().replace(/_/g, ' ');
+      if (type !== facet) continue;
+      const url = animeThemeArtwork(cover?.link);
+      if (url) return url;
+    }
+  }
+}
+
 export function parseAnimeThemePage(raw: unknown, page: number): AnimeThemePage {
   const data = object(raw);
   if (!Array.isArray(data?.anime) || data.anime.length > PAGE_SIZE) throw Error('anime-theme-response');
@@ -80,7 +117,8 @@ export function parseAnimeThemePage(raw: unknown, page: number): AnimeThemePage 
     const rawSeason = typeof row.season === 'string' ? row.season.toLowerCase() : '';
     const season = rawSeason === 'winter' || rawSeason === 'spring' || rawSeason === 'summer' || rawSeason === 'fall' ? rawSeason : null;
     themes.sort((a,b) => (a.kind === b.kind ? 0 : a.kind === 'OP' ? -1 : 1) || (a.number ?? 1000) - (b.number ?? 1000));
-    results.push({ id: animeId, title, year: integer(row.year, 1900, 2200) ?? null, season, themes });
+    const artwork = seriesCover(row.images);
+    results.push({ id: animeId, title, year: integer(row.year, 1900, 2200) ?? null, season, themes, ...(artwork ? { artwork } : {}) });
   }
   const last = integer(object(data.meta)?.last_page, 1, 10000);
   // Construct requests locally; never follow a provider-supplied link to another host.
@@ -116,7 +154,7 @@ export async function browseAnimeThemes(page: number, signal: AbortSignal, reque
   return parseAnimeThemePage(await fetchCatalogueJSON(animeThemeBrowseRequest(page), signal, request), page);
 }
 /** Public iTunes Store Japan top songs by Anime genre, not anime play counts or
- * verified OP/ED credits. Keep provider order, with no art or preview URLs. */
+ * verified OP/ED credits. Keep provider order and official artwork, not previews. */
 export function parseAnimeChart(raw: unknown): AnimeChartSong[] {
   const feed = object(object(raw)?.feed), entries = feed?.entry;
   if (!Array.isArray(entries) || entries.length > 10) throw Error('anime-chart-response');
@@ -140,7 +178,9 @@ export function parseAnimeChart(raw: unknown): AnimeChartSong[] {
       url.search = '';
       url.searchParams.set('i', trackId);
       url.hash = '';
-      songs.push({ id: trackId, rank: index + 1, title, artist, link: url.href });
+      const images = Array.isArray(row?.['im:image']) ? row['im:image'].slice(0, 12) : [];
+      const artwork = images.reverse().map(image => appleAnimeArtwork(object(image)?.label, 440)).find(Boolean);
+      songs.push({ id: trackId, rank: index + 1, title, artist, link: url.href, ...(artwork ? { artwork } : {}) });
     } catch { /* Discard malformed/unofficial track links. */ }
   }
   return songs;
@@ -157,7 +197,8 @@ export function decodeSavedAnimeThemes(raw: string | null): SavedAnimeTheme[] {
     const rows = new Map<string, SavedAnimeTheme>();
     for (const row of data.themes) {
       const entry = object(row), animeId = id(entry?.animeId), anime = boundedTitle(entry?.anime), theme = song(entry?.theme);
-      if (animeId && anime && theme) rows.set(animeThemeKey(animeId, theme.id), { animeId, anime, theme });
+      const artwork = animeThemeArtwork(entry?.artwork);
+      if (animeId && anime && theme) rows.set(animeThemeKey(animeId, theme.id), { animeId, anime, theme, ...(artwork ? { artwork } : {}) });
     }
     return [...rows.values()];
   } catch { return []; }
@@ -174,4 +215,45 @@ export function toggleSavedAnimeTheme(rows: readonly SavedAnimeTheme[], entry: S
   if (rows.length >= MAX_SAVED) throw Error('anime-theme-save-limit');
   if (!id(entry.animeId) || !boundedTitle(entry.anime) || !song(entry.theme)) throw Error('anime-theme-save-entry');
   return [entry, ...rows];
+}
+
+export function asAnimeThemeCredit(entry: SavedAnimeTheme): AnimeThemeCredit {
+  return { ...entry, key: animeThemeKey(entry.animeId, entry.theme.id), themeId: entry.theme.id };
+}
+
+/** A player/library heart is still provider-owned. Only project a recording
+ * ID-free into the theme shelf if the exact title and artist identify one
+ * known OP/ED credit. Don't insert guesses into the user's persisted list. */
+const folded = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[‘’']/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const creditIdentity = (row: AnimeThemeCredit) => [folded(row.anime),row.theme.kind,row.theme.number ?? '',folded(row.theme.title)].join(':');
+export function matchingSavedThemeCredits(
+  entries: readonly AnimeThemeCredit[], tracks: readonly { title: string; artist: string }[],
+): AnimeThemeCredit[] {
+  const bookmarks = new Map<string, AnimeThemeCredit>();
+  const byTrack = new Map<string, Map<string, AnimeThemeCredit>>();
+  for (const row of entries) {
+    const title = folded(row.theme.title);
+    const artist = folded(row.theme.artists.join(' '));
+    if (!title || !artist) continue;
+    const key = title + ':' + artist;
+    const candidates = byTrack.get(key) ?? new Map();
+    const identity = creditIdentity(row);
+    if (!candidates.has(identity)) candidates.set(identity, row);
+    byTrack.set(key, candidates);
+  }
+  for (const track of tracks) {
+    const candidates = byTrack.get(folded(track.title) + ':' + folded(track.artist));
+    if (candidates?.size !== 1) continue;
+    const match = candidates.values().next().value;
+    if (match) bookmarks.set(creditIdentity(match), match);
+  }
+  return [...bookmarks.values()];
+}
+export function mergeAnimeThemeCredits(...groups: (readonly AnimeThemeCredit[])[]) {
+  const result = new Map<string, AnimeThemeCredit>();
+  for (const row of groups.flat()) {
+    const identity = creditIdentity(row);
+    if (!result.has(identity)) result.set(identity, row);
+  }
+  return [...result.values()];
 }

@@ -7,9 +7,11 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
   page.setDefaultTimeout(15000);
   try {
     const mediaRequests = [];
+    const thumbnailRequests = [];
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
       if (url.origin === origin) return route.continue();
+      if (url.hostname === 'i.ytimg.com') thumbnailRequests.push(url.href);
       if (url.origin === 'https://www.youtube.com' && /^\/embed\//.test(url.pathname)) {
         mediaRequests.push(url.href);
         return route.fulfill({contentType:'text/html',body:'<!doctype html><title>Player fixture</title><p>Official YouTube player fixture</p>'});
@@ -44,10 +46,41 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
       const hub = watch.locator('[data-ui="watch-hub-picker"]');
       await hub.locator('[data-watch-destination="standalone"]').click();
       await hub.getByRole('button', { name: 'Continue', exact: true }).click();
-      await watch.getByRole('navigation', { name: 'Watch navigation' }).getByRole('button', { name: 'AMVs', exact: true }).click();
+    }
+    const nav=watch.getByRole('navigation',{name:'Watch navigation'});
+    const amvs=nav.getByRole('button',{name:'AMVs',exact:true});
+    const archive=watch.locator('[data-ui="watch-amv-library"]');
+    async function appSettings() {
+      await watch.getByRole('button',{name:'App settings',exact:true}).click();
+      const dialog=page.getByRole('dialog',{name:'App settings',exact:true});
+      await dialog.waitFor();
+      return dialog;
+    }
+    const amvSetting=dialog=>dialog.locator('[data-ui="amv-opt-in"]').getByRole('checkbox',{name:/Show AMVs/});
+    async function changeAmvs(enabled) {
+      const dialog=await appSettings();
+      await amvSetting(dialog).setChecked(enabled);
+      await dialog.getByRole('button',{name:'Close',exact:true}).click();
     }
     await enter('Default');
-    const archive = watch.locator('[data-ui="watch-amv-library"]');
+    await nav.getByRole('button',{name:'Asian Drama',exact:true}).waitFor();
+    assert.equal(await amvs.count(),0,'AMVs are absent from Watch by default');
+    assert.equal(await archive.count(),0,'the disabled AMV hub never mounts');
+    assert.deepEqual(await page.evaluate(()=>window.__amvSearch.calls),[]);
+    assert.deepEqual(thumbnailRequests,[],'the disabled hub issues no AMV art requests');
+    assert.deepEqual(mediaRequests,[],'the disabled hub issues no AMV playback requests');
+    const settings=await appSettings();
+    await settings.getByRole('searchbox',{name:'Search app settings',exact:true}).fill('AMVs');
+    await settings.getByRole('button',{name:'AMV preferences',exact:true}).click();
+    assert.equal(await amvSetting(settings).isChecked(),false);
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'amv-app-settings-opt-in-1440.png'),animations:'disabled'});
+    await amvSetting(settings).check();
+    await settings.getByRole('button',{name:'Close',exact:true}).click();
+    await amvs.waitFor();
+    assert.equal(await amvs.locator('[data-rail-glyph]').getAttribute('data-rail-glyph'),'amv');
+    assert.equal(await archive.count(),0,'enabling does not open or preload the hub');
+    assert.deepEqual(thumbnailRequests,[]);
+    await amvs.click();
     await archive.getByRole('heading', { name: 'AMV archive', exact: true }).waitFor();
     await archive.getByText('No AMVs saved yet.', { exact: true }).waitFor();
     const discover=archive.locator('[data-ui="watch-amv-discover"]');
@@ -210,6 +243,7 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
       window.open=url=>{window.__amvSearch.external=String(url);return null;};
     });
     await enter('Other');
+    await amvs.click();
     await archive.getByText('No AMVs saved yet.', { exact: true }).waitFor();
     await starter.getByRole('button',{name:'Watch Still Here',exact:true}).waitFor();
     await term.fill('Cowboy Bebop');
@@ -218,6 +252,7 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
     assert.equal(await page.evaluate(()=>window.__amvSearch.calls.length),2,'unsupported platforms only open the external search');
     await watch.getByRole('button', { name: 'Switch profile', exact: true }).click();
     await enter('Default');
+    await amvs.click();
     assert.equal(await archive.getByRole('list', { name: 'Saved AMVs' }).getByRole('listitem').count(), 6);
     assert.deepEqual(mediaRequests, [], 'selecting, saving and browsing do not load YouTube');
     await archive.getByRole('list',{name:'Saved AMVs'}).getByRole('button',{name:'More actions for A cut in chrome',exact:true}).click();
@@ -230,6 +265,41 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
     await watchAnimeSearch.waitFor();
     assert.equal(await watchAnimeSearch.inputValue(),'Ghost in the Shell');
     assert.ok(await watch.getByRole('button',{name:'Anime Hub',exact:true}).evaluate(el=>el.getAttribute('aria-current')==='page'));
+    await page.keyboard.press('Escape');
+    await watch.getByRole('dialog',{name:'Search titles',exact:true}).waitFor({state:'hidden'});
+    await amvs.click();
+    await starter.getByRole('button',{name:'Watch Still Here',exact:true}).click();
+    await frame.waitFor();
+    await changeAmvs(false);
+    await archive.waitFor({state:'detached'});
+    assert.equal(await frame.count(),0,'disabling unmounts active playback');
+    assert.equal(await amvs.count(),0);
+    await nav.getByRole('button',{name:'Home',exact:true}).waitFor();
+    assert.equal(await nav.getByRole('button',{name:'Home',exact:true}).getAttribute('aria-current'),'page','disabling returns the active AMV pane to Watch Home');
+
+    await changeAmvs(true);
+    await amvs.click();
+    assert.equal(await archive.getByRole('list',{name:'Saved AMVs'}).getByRole('listitem').count(),6,'opting out does not delete saved videos');
+    await watch.getByRole('button',{name:'Settings',exact:true}).click();
+    await changeAmvs(false);
+    await watch.getByRole('button',{name:'Back to streaming hub',exact:true}).click();
+    assert.equal(await nav.getByRole('button',{name:'Home',exact:true}).getAttribute('aria-current'),'page','a stale Watch Settings return cannot re-open disabled AMVs');
+    assert.equal(await archive.count(),0);
+
+    await changeAmvs(true);
+    await page.reload();
+    if (!await watch.isVisible()) await page.getByRole('button',{name:'Movies & TV',exact:true}).first().click();
+    await amvs.waitFor();
+    const restored=await appSettings();
+    assert.equal(await amvSetting(restored).isChecked(),true,'the preference survives application reload');
+    await amvSetting(restored).uncheck();
+    await restored.getByRole('button',{name:'Close',exact:true}).click();
+    await page.reload();
+    if (!await watch.isVisible()) await page.getByRole('button',{name:'Movies & TV',exact:true}).first().click();
+    await nav.getByRole('button',{name:'Asian Drama',exact:true}).waitFor();
+    assert.equal(await amvs.count(),0,'the disabled preference also survives application reload');
+    assert.equal(await archive.count(),0);
+    console.log('PASS: AMV opt-in, no prefetch, playback closes, stale return, reload and archive preservation.');
     console.log('PASS: Watch AMV archive preview/reel, keyboard, filters, source attribution, 4 widths and per-profile persistence.');
   } finally { await page.close(); }
 }

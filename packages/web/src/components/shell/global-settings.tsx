@@ -13,6 +13,8 @@ import { notifyEclipseAppearance } from '@/lib/music/eclipse-appearance';
 import { storage } from '@/lib/storage';
 import { readStartupArea, saveStartupArea, type StartupArea } from '@/lib/desktop-area';
 import { appBridge } from '@/lib/hosts/shell/bridge';
+import { setAmvsEnabled, useAmvsEnabled } from '@/lib/amv-preferences';
+import { RailGlyph } from '@/components/movie-icons';
 import { PreferencesBackupSettings } from './preferences-backup-settings';
 import { MusicBackupSettings } from './music-backup-settings';
 import { BookBackupSettings } from './book-backup-settings';
@@ -31,6 +33,24 @@ import { Licenses } from '@/app/settings/_components/licenses';
 import { buildSupportSummary } from '@/lib/support-summary';
 import type { ArchiveKind, PortableArchive } from '@/lib/backup/archive';
 import './app-settings.css';
+
+function AmvOptInSettings() {
+  const enabled = useAmvsEnabled();
+  const [error, setError] = React.useState(false);
+  return <section className="tsugi-app-general" aria-label={t`AMV preferences`} data-ui="amv-opt-in">
+    <h3><RailGlyph name="amv"/><Trans>AMVs</Trans></h3>
+    <label className="tsugi-reader-setting-toggle">
+      <span><strong><Trans>Show AMVs</Trans></strong><small><Trans>Add anime music videos to the Movies &amp; TV sidebar.</Trans></small></span>
+      <input type="checkbox" checked={enabled} onChange={event=>{
+        setError(false);
+        try { setAmvsEnabled(event.currentTarget.checked); }
+        catch { setError(true); }
+      }}/>
+    </label>
+    <p><Trans>Off by default. Turning this off closes the AMV hub without deleting saved videos.</Trans></p>
+    {error&&<p role="alert"><Trans>Could not save your AMV preference.</Trans></p>}
+  </section>;
+}
 
 const IMPORT_COLORS_KEY = 'tsugi-global-import-colors-v1';
 const importedColors = () => storage.get<boolean>(IMPORT_COLORS_KEY) !== false;
@@ -302,6 +322,7 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
       </label>
       <p><Trans>Choose how the expanded player opens. Imported layouts retain their own composition.</Trans></p>
     </section>
+    {bridge?.stremioAddons&&<AmvOptInSettings/>}
     {hasReadSection && bridge?.storyCatalogue && <StoryOptInSettings />}
     <GlobalAppearanceSettings />
     {groupHeading('connections')}

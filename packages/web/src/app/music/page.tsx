@@ -2025,7 +2025,7 @@ export function MusicPage({
           recommendations={suggestionSource&&suggestionSeed&&suggestions&&<MusicRecommendations source={suggestionSource} seed={suggestionSeed} state={suggestions} automix={automixControl} onPlay={playCollection} onQueue={queueMusic} catalogueActionsFor={recommendationCatalogueActionsFor}/>}/>}
 
         <div hidden={tab !== 'anime-music'}>
-          <AnimeMusic active={visible && tab === 'anime-music'} canSearchSource={!!activeSource}
+          <AnimeMusic active={visible && tab === 'anime-music'} canSearchSource={!!activeSource} savedMusicTracks={favorites?.tracks}
             onSearchSource={song => { void findMetadataTrack(song); }} />
         </div>
 

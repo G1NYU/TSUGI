@@ -3,6 +3,7 @@
 .tsugi-asian-drama.tsugi-watch-board{
   --drama-gap:clamp(12px,1.35vw,20px);
   --drama-radius:var(--tsugi-radius-control,8px);
+  --drama-bookmark-size:36px;
   --drama-film:#161819;
   --drama-film-ink:#f7f1e9;
   width:100%;max-width:1600px;grid-template-columns:minmax(0,1fr);gap:0;margin-inline:auto;min-width:0;
@@ -90,8 +91,12 @@
 .tsugi-drama-country-grid[data-reverse=true]{grid-template-columns:repeat(4,minmax(0,1fr)) minmax(0,1.68fr)}
 .tsugi-drama-country-grid[data-reverse=true] .tsugi-drama-spotlight{grid-column:5;grid-row:1}
 .tsugi-drama-spotlight{min-width:0}
-.tsugi-drama-spotlight>div{display:flex;justify-content:space-between;align-items:center;color:var(--tsugi-muted);margin-block-start:4px}
-.tsugi-drama-landscape{position:relative;display:block;isolation:isolate;overflow:hidden;border:1px solid var(--tsugi-line);border-radius:var(--drama-radius);width:100%;aspect-ratio:1.35;background:var(--drama-film);color:var(--drama-film-ink);text-align:start}
+.tsugi-drama-spotlight-art{position:relative}
+.tsugi-drama-spotlight-meta{display:block;color:var(--tsugi-muted);font-size:12px;margin:8px 2px 0}
+.tsugi-drama-spotlight-meta:empty{display:none}
+/* The 1.68-wide lead shares its artwork baseline with the adjacent 2:3 posters. */
+.tsugi-drama-landscape{position:relative;display:block;isolation:isolate;overflow:hidden;border:1px solid var(--tsugi-line);border-radius:var(--drama-radius);width:100%;aspect-ratio:1.12;background:var(--drama-film);color:var(--drama-film-ink);text-align:start}
+.tsugi-drama-spotlight-image{position:absolute;inset:0}
 .tsugi-drama-landscape:hover{border-color:var(--tsugi-accent)}
 .tsugi-drama-landscape::after{content:"";position:absolute;inset:35% 0 0;background:linear-gradient(transparent,#141414ed);pointer-events:none}
 .tsugi-drama-landscape>span:last-child{position:absolute;z-index:1;inset:auto 12px 12px}
@@ -100,9 +105,9 @@
 .tsugi-drama-card{position:relative;min-width:0}
 .tsugi-drama-card [data-ui=poster-card]{width:100%}
 .tsugi-drama-card [data-ui=poster-card-title]{white-space:normal;overflow-wrap:anywhere}
-.tsugi-drama-card .tsugi-drama-bookmark{position:absolute;z-index:1;inset-inline-end:5px;inset-block-start:5px;color:#fff;background:#151515e8;border-color:#777694;width:36px;min-height:36px}
-.tsugi-drama-card .tsugi-drama-bookmark:hover{background:#343332}
-.tsugi-drama-card .tsugi-drama-bookmark[aria-pressed=true]{color:color-mix(in srgb,var(--tsugi-accent) 63%,#fff)}
+:is(.tsugi-drama-card,.tsugi-drama-spotlight-art) .tsugi-drama-bookmark{position:absolute;z-index:1;inset-inline-end:5px;inset-block-start:5px;color:#fff;background:#151515e8;border-color:#777694;inline-size:var(--drama-bookmark-size);block-size:var(--drama-bookmark-size);min-block-size:var(--drama-bookmark-size)}
+:is(.tsugi-drama-card,.tsugi-drama-spotlight-art) .tsugi-drama-bookmark:not(:disabled):hover{background:#343332}
+:is(.tsugi-drama-card,.tsugi-drama-spotlight-art) .tsugi-drama-bookmark[aria-pressed=true]{color:color-mix(in srgb,var(--tsugi-accent) 63%,#fff)}
 .tsugi-drama-original,.tsugi-drama-language{display:block;color:var(--tsugi-muted);font-size:12px;margin-inline:2px;overflow-wrap:anywhere}
 .tsugi-drama-language{margin-block-start:2px}
 .tsugi-drama-resume-grid,.tsugi-drama-genres,.tsugi-drama-catalogue{display:grid;gap:var(--drama-gap);align-items:start}

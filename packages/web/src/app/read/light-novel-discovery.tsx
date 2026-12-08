@@ -6,6 +6,7 @@ import {
   MANGABAKA_NOVEL_LICENSE, novelCatalogueQuery, novelCatalogueUrl, searchNovelCatalogue,
   type NovelCatalogueResult,
 } from './light-novel-catalogue';
+import { NovelCover } from './light-novel-cover';
 import './light-novel-catalogue.css';
 
 type SearchState =
@@ -91,10 +92,13 @@ export function LightNovelDiscovery({ activate, canSave, savedIds, onSave }: {
             const saved = savedIds.has(result.identity.id);
             const { title } = result;
             return <li key={result.identity.id}>
-              <div className="tsugi-novel-result-title">
+              <div className="tsugi-novel-cover-row">
+                <NovelCover cover={result.cover}/>
+                <div className="tsugi-novel-result-title">
                 <h4><a href={novelCatalogueUrl(result.identity)} target="_blank" rel="noopener noreferrer" title={title}><bdi>{title}</bdi></a></h4>
                 {result.alternate && <p>{result.alternate}</p>}
                 {(result.author || result.year) && <p>{[result.author, result.year].filter(Boolean).join(' · ')}</p>}
+                </div>
               </div>
               <button className="tsugi-read-action tsugi-novel-result-save" type="button" aria-disabled={saved || !canSave}
                 aria-label={saved ? t`${title} is on your shelf` : t`Save ${title} to shelf`}

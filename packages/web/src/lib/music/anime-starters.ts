@@ -1,22 +1,36 @@
 /* eslint-disable lingui/no-unlocalized-strings -- credited proper names and publisher URLs */
-import type { ThemeKind } from './anime-themes';
+import { appleAnimeArtwork, type AnimeThemeCredit, type ThemeKind } from './anime-themes';
 
-type StarterTheme = {
-  title: string;
-  artist: string;
-  series: string;
-  kind: ThemeKind;
-  credit: string;
-};
+function credit(key: string, anime: string, kind: ThemeKind, number: number, title: string, artist: string,
+  publisher: string, cover: string): AnimeThemeCredit {
+  return { key: 'credit:' + key, anime, theme: { kind, number, title, artists: [artist] },
+    credit: publisher, artwork: appleAnimeArtwork('https://is1-ssl.mzstatic.com/image/thumb/' + cover + '/100x100bb.jpg', 440) };
+}
 
-/** Editorial starter picks. Links credit publishers and official series
- * sites, not a mirrored chart or a second AnimeThemes API. No media or
- * inferred catalogue IDs are included. */
-export const animeStarterThemes: readonly StarterTheme[] = [
-  { title: 'Tank!', artist: 'SEATBELTS', series: 'Cowboy Bebop', kind: 'OP', credit: 'https://www.jvcmusic.co.jp/flyingdog/BEBOP/' },
-  { title: 'The Real Folk Blues', artist: 'Mai Yamane', series: 'Cowboy Bebop', kind: 'ED', credit: 'https://www.milanrecords.com/release/seatbelts-cowboy-bebop-the-real-folk-blues-legends-2x-lp/' },
-  { title: 'battlecry', artist: 'Nujabes feat. Shing02', series: 'Samurai Champloo', kind: 'OP', credit: 'https://record-day.jp/item/sbfd001/' },
-  { title: 'Shiki no Uta', artist: 'MINMI', series: 'Samurai Champloo', kind: 'ED', credit: 'https://record-day.jp/item/sbfd001/' },
-  { title: 'Peace Sign', artist: 'Kenshi Yonezu', series: 'My Hero Academia Season 2', kind: 'OP', credit: 'https://heroaca.com/music/music_2nd_1/' },
-  { title: 'Dakara, Hitori Janai', artist: 'Little Glee Monster', series: 'My Hero Academia Season 2', kind: 'ED', credit: 'https://heroaca.com/music/music_2nd_1/' },
-];
+/** Publisher-credited themes, with their corresponding releases' artwork
+ * from the iTunes catalogue. Stable local keys, never invented AnimeThemes IDs. */
+export const animeStarterThemes = [
+  credit('cowboy-bebop-op1','Cowboy Bebop','OP',1,'Tank!','SEATBELTS','https://www.jvcmusic.co.jp/flyingdog/BEBOP/',
+    'Music115/v4/5a/bb/df/5abbdf28-bf0e-0530-e5f8-0f0ca3150e0a/195081633657.jpg'),
+  credit('cowboy-bebop-ed1','Cowboy Bebop','ED',1,'The Real Folk Blues','Mai Yamane','https://www.milanrecords.com/release/seatbelts-cowboy-bebop-the-real-folk-blues-legends-2x-lp/',
+    'Music125/v4/ed/80/e0/ed80e0be-e713-6614-cef0-d4f0d3478b59/195081680514.jpg'),
+  credit('samurai-champloo-op1','Samurai Champloo','OP',1,'battlecry','Nujabes feat. Shing02','https://record-day.jp/item/sbfd001/',
+    'Music116/v4/be/59/2b/be592b54-496f-bd59-9e46-49fa2f45a717/VICL-61411.jpg'),
+  credit('samurai-champloo-ed1','Samurai Champloo','ED',1,'Shiki no Uta','MINMI','https://record-day.jp/item/sbfd001/',
+    'Music116/v4/be/59/2b/be592b54-496f-bd59-9e46-49fa2f45a717/VICL-61411.jpg'),
+  credit('mha-2-op1','My Hero Academia Season 2','OP',1,'Peace Sign','Kenshi Yonezu','https://heroaca.com/music/music_2nd_1/',
+    'Music114/v4/a2/60/65/a260650f-8967-2697-ff52-ef65589ab38f/jacket_SRCL09458B00Z_550.jpg'),
+  credit('mha-2-ed1','My Hero Academia Season 2','ED',1,'Dakara, Hitori Janai','Little Glee Monster','https://heroaca.com/music/music_2nd_1/',
+    'Music114/v4/8c/6e/f8/8c6ef81c-d451-8edc-f2e9-bb1b2db0b06b/jacket_SRXX02336B00Z_550.jpg'),
+  credit('yakitate-japan-ed2','Yakitate!! Japan','ED',2,'To All Tha Dreamers',"SOUL'd OUT",'https://www.sunrise-world.net/titles/pickup_260.php',
+    'Music124/v4/29/37/9e/29379e4f-720c-49c0-4514-37d1c7b61f72/jacket_SECL00142B00Z_550.jpg'),
+] as const;
+
+export function decodeSavedStarterThemes(raw: string | null): Set<string> {
+  const keys = new Set(animeStarterThemes.map(entry => entry.key));
+  if (!raw || raw.length > 1500) return new Set();
+  try {
+    const data: unknown = JSON.parse(raw);
+    return new Set(Array.isArray(data) ? data.filter((value): value is string => typeof value === 'string' && keys.has(value)) : []);
+  } catch { return new Set(); }
+}

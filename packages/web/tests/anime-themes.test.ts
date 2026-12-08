@@ -1,6 +1,7 @@
+import { animeStarterThemes } from '../src/lib/music/anime-starters';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  animeThemeBrowseRequest, animeThemeRequest, browseAnimeThemes, fetchAnimeChart, ITUNES_ANIME_CHART, parseAnimeChart, decodeSavedAnimeThemes, encodeSavedAnimeThemes, parseAnimeThemePage, searchAnimeThemes, toggleSavedAnimeTheme,
+  animeThemeArtwork, appleAnimeArtwork, asAnimeThemeCredit, matchingSavedThemeCredits, mergeAnimeThemeCredits, animeThemeBrowseRequest, animeThemeRequest, browseAnimeThemes, fetchAnimeChart, ITUNES_ANIME_CHART, parseAnimeChart, decodeSavedAnimeThemes, encodeSavedAnimeThemes, parseAnimeThemePage, searchAnimeThemes, toggleSavedAnimeTheme,
 } from '../src/lib/music/anime-themes';
 
 const theme = (id: number, type: string, sequence: number, title: string) => ({
@@ -21,7 +22,7 @@ describe('AnimeThemes metadata boundary', () => {
     expect(url.origin).toBe('https://api.animethemes.moe');
     expect(url.pathname).toBe('/anime/');
     expect(url.searchParams.get('q')).toBe('Twin Title & other');
-    expect(url.searchParams.get('include')).toBe('animethemes.song.artists');
+    expect(url.searchParams.get('include')).toBe('animethemes.song.artists,images');
     expect(url.searchParams.get('page[size]')).toBe('8');
     expect(() => animeThemeRequest('a', 1)).toThrow();
     expect(() => animeThemeRequest('Twin Title', 31)).toThrow();
@@ -77,7 +78,7 @@ describe('Anime Music browse feeds', () => {
     expect(fetcher).toHaveBeenCalledWith(url, expect.objectContaining({ credentials:'omit', redirect:'error' }));
   });
 
-  it('keeps the original ranks, requires the Anime genre and exact official track link, strips art and previews', async () => {
+  it('keeps the original ranks, requires the Anime genre and exact official track link, retains official artwork but strips previews', async () => {
     const feed = { feed: { entry: [song('66'), song('11','https://ignored.test/jp/album/a/123?i=11'),
       song('77', 'https://itunes.apple.com/jp/album/a/id123?i=77'), song('66'), song('99', undefined, '11'),
       song('108', 'https://music.apple.com/jp/album/a/123?i=800'), song('109','https://u@music.apple.com/jp/album/a/123?i=109')] } };
@@ -91,5 +92,32 @@ describe('Anime Music browse feeds', () => {
     expect(fetcher).toHaveBeenCalledWith(new URL(ITUNES_ANIME_CHART),
       expect.objectContaining({ signal, credentials:'omit', redirect:'error', referrerPolicy:'no-referrer' }));
     expect(() => parseAnimeChart({ feed:{ entry:Array(11).fill(song('1')) } })).toThrow();
+  });
+});
+
+describe('Artwork and saved recordings in the anime theme shelves', () => {
+  const apple = 'https://is1-ssl.mzstatic.com/image/thumb/Music/v4/a/b/c/release.jpg/170x170bb.png';
+  const themeImage = 'https://images.animethemes.moe/image/test.jpg';
+  it('only renders official still image URLs, prefers a large series cover, and persists the artwork with old saves', () => {
+    const row = { ...raw.anime[0], images: [{facet:'Small Cover',link:'https://images.animethemes.moe/small.webp'},
+      {facet:'LARGE_COVER',link:themeImage},{facet:'Large Cover',link:'https://private.invalid/a.jpg'}] };
+    const [anime] = parseAnimeThemePage({ anime: [row] }, 1).results;
+    expect(anime.artwork).toBe(themeImage);
+    const saved = {animeId:anime.id,anime:anime.title,theme:anime.themes[0],artwork:anime.artwork};
+    expect(decodeSavedAnimeThemes(encodeSavedAnimeThemes([saved]))[0]).toEqual(saved);
+    expect(animeThemeArtwork('https://images.animethemes.moe/still.jpg?key=hidden')).toBeUndefined();
+    expect(animeThemeArtwork('https://images.animethemes.moe.evil.invalid/a.jpg')).toBeUndefined();
+    expect(appleAnimeArtwork(apple,440)).toBe(apple.replace('170x170bb.png','440x440bb.jpg'));
+    expect(appleAnimeArtwork(apple.replace('mzstatic.com','mzstatic.com.invalid'),440)).toBeUndefined();
+  });
+  it('recognises the reported ending only with the known artist, with no guesses across incompatible credits', () => {
+    const savedRecordings = [{ title: 'TO ALL THA DREAMERS', artist: 'SOUL’D OUT' }];
+    const [savedEnding] = matchingSavedThemeCredits(animeStarterThemes,savedRecordings);
+    expect(savedEnding).toMatchObject({anime:'Yakitate!! Japan',theme:{kind:'ED',number:2}});
+    expect(matchingSavedThemeCredits(animeStarterThemes,[{...savedRecordings[0],artist:'Karaoke cover'}])).toEqual([]);
+    expect(matchingSavedThemeCredits([...animeStarterThemes,{...savedEnding,key:'other',anime:'Other'}],savedRecordings)).toEqual([]);
+    expect(mergeAnimeThemeCredits([savedEnding],[savedEnding])).toEqual([savedEnding]);
+    const old = {animeId:5,anime:'Old catalogue',theme:{id:42,title:'Untouched',kind:'OP' as const,number:null,artists:[]}};
+    expect(mergeAnimeThemeCredits([asAnimeThemeCredit(old)],[savedEnding])).toHaveLength(2);
   });
 });

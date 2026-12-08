@@ -12,7 +12,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 export type NovelCatalogueIdentity = { provider: 'mangabaka'; id: number };
 export type NovelCatalogueResult = {
-  identity: NovelCatalogueIdentity; title: string; alternate: string; author: string; year: string;
+  identity: NovelCatalogueIdentity; title: string; alternate: string; author: string; year: string; cover?: string;
 };
 
 export function isNovelCatalogueIdentity(value: unknown): value is NovelCatalogueIdentity {
@@ -31,6 +31,22 @@ export function novelCatalogueQuery(raw: string) {
 function cleanLabel(value: unknown, limit: number) {
   return typeof value === 'string' && value.length <= limit && !/[\u0000-\u001f\u007f]/.test(value) ? value.trim() : '';
 }
+
+const coverCache = new Map<number, string>();
+function rememberCover(id: number, cover: string) {
+  if (coverCache.size >= 256 && !coverCache.has(id)) {
+    const key = coverCache.keys().next().value;
+    if (key !== undefined) coverCache.delete(key);
+  }
+  coverCache.set(id, cover);
+}
+export function novelCoverURL(cover: unknown): string | undefined {
+  if (!isRecord(cover) || typeof cover.url_template !== 'string' || cover.url_template.length > 2000) return;
+  const exact = /^https:\/\/cdn\.mangabaka\.org\/plain\/w\{width\}\/([A-Za-z0-9_-]+)\.\{format\}$/u.exec(cover.url_template);
+  if (!exact) return;
+  return 'https://cdn.mangabaka.org/plain/w240/' + exact[1] + '.jpg';
+}
+export const cachedNovelCover = (id: number) => coverCache.get(id);
 
 export function parseNovelCatalogue(payload: unknown) {
   if (!isRecord(payload) || payload.status !== 200 || !Array.isArray(payload.data)) throw new Error('novel-catalogue-response');
@@ -55,8 +71,10 @@ export function parseNovelCatalogue(payload: unknown) {
     const author = Array.isArray(raw.authors) ? raw.authors.slice(0, 3).map(value => cleanLabel(value, 120)).filter(Boolean).join(', ') : '';
     const start = isRecord(raw.published) && typeof raw.published.start_date === 'string' ? raw.published.start_date : '';
     const year = /^\d{4}-\d{2}-\d{2}$/.test(start) && start.slice(0, 4) !== '0000' ? start.slice(0, 4) : '';
+    const cover = novelCoverURL(raw.cover);
+    if (cover) rememberCover(identity.id, cover);
     seen.add(identity.id);
-    results.push({ identity, title, alternate, author, year });
+    results.push({ identity, title, alternate, author, year, ...(cover ? { cover } : {}) });
   }
   const hasMore = isRecord(payload.pagination) && typeof payload.pagination.next === 'string';
   return { results, hasMore };
@@ -72,6 +90,10 @@ export async function searchNovelCatalogue(query: string, signal: AbortSignal) {
   url.searchParams.set('type', 'novel');
   url.searchParams.set('limit', String(NOVEL_SEARCH_LIMIT));
   RATINGS.forEach(rating => url.searchParams.append('content_rating', rating));
+  return parseNovelCatalogue(await fetchNovelMetadata(url, signal));
+}
+
+async function fetchNovelMetadata(url: URL, signal: AbortSignal) {
   const timeout = AbortSignal.timeout(10_000);
   const response = await fetch(url, {
     signal: AbortSignal.any([signal, timeout]), credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error',
@@ -96,9 +118,38 @@ export async function searchNovelCatalogue(query: string, signal: AbortSignal) {
       if (bytes > CATALOGUE_RESPONSE_LIMIT) throw new Error('novel-catalogue-response');
       text += decoder.decode(chunk.value, { stream: true });
     }
-    return parseNovelCatalogue(JSON.parse(text + decoder.decode()));
+    return JSON.parse(text + decoder.decode()) as unknown;
   } finally {
     await reader.cancel().catch(() => undefined);
     reader.releaseLock();
   }
+}
+
+/** Old shelf rows retain their existing IDs and progress without a migration.
+ * Hydrate covers only when the corresponding saved row becomes visible. */
+let tail: Promise<unknown> = Promise.resolve();
+const coverLookups = new Map<number, Promise<string | undefined>>();
+const missingCovers = new Set<number>();
+
+export function fetchSavedNovelCover(id: number) {
+  const identity = { provider: 'mangabaka', id };
+  if (!isNovelCatalogueIdentity(identity) || missingCovers.has(id)) return Promise.resolve(undefined);
+  const known = cachedNovelCover(id);
+  if (known) return Promise.resolve(known);
+  const pending = coverLookups.get(id);
+  if (pending) return pending;
+  if (coverLookups.size >= 12) return Promise.resolve(undefined);
+  const request = tail.then(async () => {
+    if (Date.now() < mangaBakaRetryAt) return undefined;
+    try {
+      const row = await fetchNovelMetadata(new URL('/v2/series/' + String(id), MANGABAKA_NOVEL_API), new AbortController().signal);
+      if (!isRecord(row) || !isRecord(row.data) || row.data.id !== id) return;
+      const cover = parseNovelCatalogue({ ...row, data: [row.data] }).results[0]?.cover;
+      if (!cover && missingCovers.size < 512) missingCovers.add(id);
+      return cover;
+    } catch { return undefined; }
+  }).finally(() => coverLookups.delete(id));
+  coverLookups.set(id, request);
+  tail = request;
+  return request;
 }

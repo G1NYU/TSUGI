@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MANGABAKA_NOVEL_API, novelCatalogueQuery, novelCatalogueUrl, parseNovelCatalogue, searchNovelCatalogue } from '../src/app/read/light-novel-catalogue';
+import { MANGABAKA_NOVEL_API, novelCatalogueQuery, novelCoverURL, novelCatalogueUrl, parseNovelCatalogue, searchNovelCatalogue } from '../src/app/read/light-novel-catalogue';
 
 const novel = (patch: Record<string, unknown> = {}) => ({
   id: 501, type: 'novel', state: 'active', merged_with: null, original_language: 'ja', content_rating: 'safe',
@@ -65,5 +65,16 @@ describe('novel catalogue', () => {
     await expect(searchNovelCatalogue('first query', signal)).rejects.toThrow('novel-catalogue-rate');
     await expect(searchNovelCatalogue('second query', signal)).rejects.toThrow('novel-catalogue-rate');
     expect(mock).toHaveBeenCalledTimes(1);
+  });
+});
+
+
+describe('Light Novel covers', () => {
+  it('uses the exact MangaBaka CDN template, not the underlying provider URL', () => {
+    const url_template = 'https://cdn.mangabaka.org/plain/w{width}/aHR0cHM6Ly9lLmlvL2MuanBn.{format}';
+    expect(novelCoverURL({url_template})).toBe('https://cdn.mangabaka.org/plain/w240/aHR0cHM6Ly9lLmlvL2MuanBn.jpg');
+    expect(novelCoverURL({url_template:url_template.replace('cdn.mangabaka.org','untrusted.test')})).toBeUndefined();
+    expect(novelCoverURL({url_template:url_template+'?auth=ignored'})).toBeUndefined();
+    expect(novelCoverURL({raw:'https://test.invalid/a.jpg'})).toBeUndefined();
   });
 });

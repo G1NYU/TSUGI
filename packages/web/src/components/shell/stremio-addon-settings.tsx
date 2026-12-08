@@ -34,6 +34,7 @@ import { listWatchCollections,setWatchCollection,loadPosterPattern,savePosterPat
 import { createPortal } from 'react-dom';
 import { useDesktopArea, type WatchEntryPane } from '@/lib/desktop-area';
 import { settings, useSetting } from '@/lib/settings';
+import { amvsEnabledNow, useAmvsEnabled } from '@/lib/amv-preferences';
 import { WatchPlaybackSettings, isWatchPlaybackSection, type WatchPlaybackSection } from '@/app/settings/page';
 import { AddonVersionList,StreamBackdrop,StreamTitleStrip } from '@/features/versions/addon-versions';
 import { choosePreferredVersion,readContinuityPreference } from '@/lib/hosts/shell/watch-version-preference';
@@ -98,11 +99,18 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   const [animeSearch,setAnimeSearch]=React.useState(initialAnimeSearch);
   const [searchMount,setSearchMount]=React.useState<HTMLDivElement|null>(null);
   const [entered,setEntered]=React.useState(false);
-  const [pane,setPane]=React.useState<WatchPane>(initialPane);
+  const amvsEnabled=useAmvsEnabled();
+  const [requestedPane,setPane]=React.useState<WatchPane>(initialPane);
+  const pane=requestedPane==='amvs'&&!amvsEnabled?'home':requestedPane;
   // A deep link applies to the initial entry. Explicit profile selection
   // from the playable workspace must return to the destination chooser.
   const profileEntryPane=React.useRef<WatchPane>(initialPane);
   const settingsReturnPane=React.useRef<WatchPane>('home');
+  React.useEffect(()=>{
+    if(amvsEnabled)return;
+    if(requestedPane==='amvs')setPane('home');
+    if(settingsReturnPane.current==='amvs')settingsReturnPane.current='home';
+  },[amvsEnabled,requestedPane]);
   const [hubChoice,setHubChoice]=React.useState<'aio'|'standalone'|'anime'>('standalone');
   const [creating,setCreating]=React.useState(false);
   const titleId=React.useId();
@@ -724,6 +732,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     await run(()=>launchStream(title,videoId,details,picked,index,resume?resumeMs:0,resumeMatch?.episodeTitle??null));
   }
   async function selectPane(next:WatchPane){
+    if(next==='amvs'&&!amvsEnabledNow())next='home';
     if(flight.current||pane===next)return;
     const previous=clearReview();
     if(next==='profile')setRenameName(activeProfile?.name??'');
@@ -952,7 +961,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       {([
         [t`Explore`,[['home',t`Home`,'home'],['discover',t`Discover`,'discover'],['anime',t`Anime Hub`,'anime'],['asian-drama',t`Asian Drama`,'tv'],['amvs',t`AMVs`,'amv'],['calendar',t`Release calendar`,'calendar']]],
         [t`Your library`,[['continue',t`Continue watching`,'tv'],['favorites',t`Favorites`,'heart'],['queue',t`Queue`,'list'],['history',t`Watch history`,'history']]]
-      ] as const).map(([heading,items])=><React.Fragment key={heading}><span className="tsugi-rail-label">{heading}</span>{items.map(([id,label,icon])=><button key={id} type="button" className="tsugi-watch-nav-item" title={label} aria-label={label} aria-current={pane===id?'page':undefined} aria-pressed={pane===id} disabled={busy} onClick={()=>void selectPane(id)}><RailGlyph name={icon}/><span>{label}</span></button>)}</React.Fragment>)}
+      ] as const).map(([heading,items])=><React.Fragment key={heading}><span className="tsugi-rail-label">{heading}</span>{items.filter(([id])=>id!=='amvs'||amvsEnabled).map(([id,label,icon])=><button key={id} type="button" className="tsugi-watch-nav-item" title={label} aria-label={label} aria-current={pane===id?'page':undefined} aria-pressed={pane===id} disabled={busy} onClick={()=>void selectPane(id)}><RailGlyph name={icon}/><span>{label}</span></button>)}</React.Fragment>)}
       </nav>
     </TsugiRail>}
     <div className={workspace?'tsugi-watch-content':'contents'} data-watch-settings={workspace&&inSettings||undefined} hidden={hubChooser}>

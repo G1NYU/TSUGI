@@ -6,6 +6,7 @@ import { importBook, type BookEntry } from './book-library';
 import { bookDisplayTitle } from './book-metadata';
 import { CATALOGUE_NOVEL_TITLE_LIMIT, MANGABAKA_NOVEL_LICENSE, novelCatalogueUrl, type NovelCatalogueIdentity, type NovelCatalogueResult } from './light-novel-catalogue';
 import { LightNovelDiscovery } from './light-novel-discovery';
+import { NovelCover } from './light-novel-cover';
 import { LightNovelSources } from './light-novel-sources';
 import './light-novel-sources.css';
 import {
@@ -218,7 +219,9 @@ export function LightNovels({ books, booksLoading, busy, onOpenBook, onBookImpor
           const book = row.bookId && bookIndex.get(row.bookId);
           const { title, volume, chapter } = row;
           return <li key={row.id} className="tsugi-novel-shelf-row" data-novel-id={row.id}>
-            <div className="min-w-0 max-w-full grow break-words">
+            <div className="tsugi-novel-cover-row">
+              <NovelCover id={row.catalogue?.id} local={book ? book.cover : undefined}/>
+              <div className="min-w-0 max-w-full grow break-words">
               <h3 title={row.title} className="font-semibold [overflow-wrap:anywhere]"><bdi>{row.title}</bdi></h3>
               {row.edition && <p className="text-sm text-[--tsugi-muted]">{row.edition}</p>}
               <p className="flex flex-wrap gap-x-3 text-sm text-[--tsugi-muted]">
@@ -228,6 +231,7 @@ export function LightNovels({ books, booksLoading, busy, onOpenBook, onBookImpor
                 {row.bookId && !book && !booksLoading && <span><Trans>Linked ebook unavailable</Trans></span>}
               </p>
               {row.catalogue && <p className="tsugi-novel-source"><a href={novelCatalogueUrl(row.catalogue)} target="_blank" rel="noopener noreferrer"><Trans>View on MangaBaka</Trans></a></p>}
+              </div>
             </div>
             <div className="tsugi-novel-shelf-actions">
               {book && <button className="tsugi-read-action" type="button" disabled={busy || !!draft} onClick={() => onOpenBook(book)}>{book.position !== undefined ? <Trans>Resume reading</Trans> : <Trans>Open local edition</Trans>}</button>}

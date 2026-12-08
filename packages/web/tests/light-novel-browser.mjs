@@ -109,6 +109,8 @@ async function verifyCatalogueBrowser({ browser, origin, installDesktopFixture, 
   localBookOrigin.hostname = 'localhost';
   const errors = [];
   const requests = [];
+  const coverDetails=[];
+  const coverTemplate='https://cdn.mangabaka.org/plain/w{width}/aHR0cHM6Ly9lLmlvL2MuanBn.{format}';
   const fixture = (id, title, patch = {}) => ({
     id, titles: [{ title, language: 'en', is_primary: true }], type: 'novel', state: 'active',
     merged_with: null, content_rating: 'safe', authors: ['Fixture Author'], published: { start_date: '2021-01-30' }, ...patch,
@@ -134,13 +136,20 @@ async function verifyCatalogueBrowser({ browser, origin, installDesktopFixture, 
           {id:'disabled',name:'Local source',lang:'Français',site:'https://127.0.0.1/',customCSS:'https://raw.githubusercontent.com/LNReader/lnreader-plugins/custom.css'},
         ]});
       }
+      if(url.origin === 'https://cdn.mangabaka.org')
+        return route.fulfill({ contentType:'image/gif', body:Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7','base64') });
+      if(url.origin === 'https://api.mangabaka.org' && url.pathname === '/v2/series/501') {
+        coverDetails.push(route.request().headers());
+        return route.fulfill({ json:{ status:200, data:fixture(501, 'Catalogue fixture', {cover:{url_template:coverTemplate}}) },
+          headers:{'Access-Control-Allow-Origin':'*'} });
+      }
       if (url.origin === 'https://api.mangabaka.org' && url.pathname === '/v2/series/search') {
         requests.push({ url, headers: route.request().headers() });
         const q = url.searchParams.get('q');
         if (q === 'rate limited') return route.fulfill({ status: 429, headers: { 'Access-Control-Allow-Origin': '*', 'Retry-After': '8' } });
         const results = q === 'no match' ? []
           : q === 'different alias' ? [fixture(501, 'Catalogue alias')]
-            : [fixture(501, 'Catalogue fixture'), fixture(502, 'Manga adaptation', { type: 'manga' }),
+            : [fixture(501, 'Catalogue fixture', {cover:{url_template:coverTemplate}}), fixture(502, 'Manga adaptation', { type: 'manga' }),
               fixture(503, 'Hidden rating', { content_rating: 'pornographic' }), fixture(504, 'Long title ' + 'x'.repeat(160))];
         return route.fulfill({ json: { status: 200, pagination: { next: null }, data: results }, headers: { 'Access-Control-Allow-Origin': '*' } });
       }
@@ -199,6 +208,9 @@ async function verifyCatalogueBrowser({ browser, origin, installDesktopFixture, 
     const exact = shelf.getByRole('link', { name: 'Catalogue fixture', exact: true });
     await exact.waitFor();
     assert.equal(await exact.getAttribute('href'), 'https://mangabaka.org/novel/501');
+    const catalogueCover=exact.locator('xpath=ancestor::li[1]').locator('.tsugi-novel-cover img');
+    await catalogueCover.waitFor();
+    assert.match(await catalogueCover.getAttribute('src'),/cdn\.mangabaka\.org\/plain\/w240\//);
     assert.equal(await shelf.getByRole('link', { name: 'MangaBaka data and license', exact: true }).getAttribute('href'), 'https://mangabaka.org/about/data-license');
     assert.equal(await shelf.getByText('Manga adaptation', { exact: true }).count(), 0);
     assert.equal(await shelf.getByText('Hidden rating', { exact: true }).count(), 0);
@@ -227,10 +239,15 @@ async function verifyCatalogueBrowser({ browser, origin, installDesktopFixture, 
     await shelf.getByRole('button', { name: 'Your shelf', exact: true }).click();
     await row.getByText('Plan to read', { exact: true }).waitFor();
     assert.equal(await row.getByRole('button', { name: 'Open local edition' }).count(), 0);
+    await row.locator('.tsugi-novel-cover img').waitFor();
+    assert.equal(coverDetails.length,0,'saving a result reuses the known cover');
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await openShelf();
     await row.getByRole('link', { name: 'View on MangaBaka' }).waitFor();
+    await row.locator('.tsugi-novel-cover img').waitFor();
+    assert.equal(coverDetails.length,1,'an existing shelf retrieves art by exact provider id after reload');
+    assert.ok(coverDetails.every(headers=>!headers.cookie&&!headers.authorization&&!headers.referer));
     await find.click();
     await title.fill('different alias');
     await title.press('Enter');

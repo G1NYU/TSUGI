@@ -10,7 +10,9 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
     await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
     const artworks = await Promise.all(['hero-neon','hero-train'].map(file=>readFile(new URL('../public/design/shared/'+file+'.webp',import.meta.url))));
     await page.route(/https:\/\/image\.tmdb\.org\/t\/p\/w(?:500|1280)\/drama-fixture-[0-9]+\.webp$/,route=>{
-      const id=Number(route.request().url().match(/-(\d+)\.webp$/)?.[1]??0);
+      const url=route.request().url();
+      const id=Number(url.match(/-(\d+)\.webp$/)?.[1]??0);
+      if(id===778&&url.includes('/w1280/'))return route.fulfill({status:404});
       return route.fulfill({contentType:'image/webp',headers:{'access-control-allow-origin':'*'},body:artworks[id%artworks.length]});
     });
     await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();('+function(){
@@ -76,6 +78,20 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
     await hero.getByRole('heading',{name:'An Indian drama'}).waitFor();
     await page.evaluate(()=>window.__stremioFixture.releaseDrama());
     assert.equal(await hero.getByRole('heading',{name:'Late Japanese drama'}).count(),0,'late region results cannot replace the current hero');
+    const spotlight=code=>collection.locator('section[aria-labelledby="tsugi-drama-'+code+'"] .tsugi-drama-spotlight');
+    for(const code of ['KR','JP']){
+      const art=spotlight(code).locator('.tsugi-drama-spotlight-image');
+      await art.scrollIntoViewIfNeeded();
+      await page.waitForFunction(region=>document.querySelector('section[aria-labelledby="tsugi-drama-'+region+'"] .tsugi-drama-spotlight-image')?.naturalWidth===1672,code);
+    }
+    const leadSave=spotlight('KR').getByRole('button',{name:'Save Spotlight series three to drama watchlist',exact:true});
+    await leadSave.press('Enter');
+    const leadRemove=spotlight('KR').getByRole('button',{name:'Remove Spotlight series three from drama watchlist',pressed:true,exact:true});
+    await leadRemove.waitFor();
+    await library.getByRole('button',{name:'Spotlight series three',exact:true}).waitFor();
+    assert.equal(await watch.locator('[data-ui="watch-item-details"]').count(),0,'bookmark does not also open title details');
+    await leadRemove.click();
+    await leadSave.waitFor();
     await collection.getByRole('button',{name:'Browse dramas from India'}).click();
     assert.equal(await collection.getByRole('combobox',{name:'Country'}).inputValue(),'IN');
     await grid.getByText('Original language: Tamil',{exact:true}).waitFor();
@@ -140,12 +156,33 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
     await page.keyboard.press('Enter');
     await page.waitForFunction(()=>document.activeElement?.id==='tsugi-drama-IN');
     assert.ok((await page.evaluate(()=>window.__stremioFixture.dramaCalls)).every(call=>call.profileId===1));
-    for(const width of [1440,1024,768,390]){
+    for(const width of [2048,1440,1024,768,390]){
       await page.setViewportSize({width,height:900});
       await sectionNav.getByRole('button',{name:'Featured',exact:true}).click();
       if(screenshotDir){
         await page.waitForFunction(()=>{const art=document.querySelector('.tsugi-drama-hero-art img');return art?.complete&&art.naturalWidth>0&&Number(getComputedStyle(art).opacity)>.98;});
         await page.screenshot({path:join(screenshotDir,'watch-asian-drama-'+width+'.png'),animations:'disabled'});
+      }
+      const shelfGeometry=await collection.locator('.tsugi-drama-country-grid').evaluateAll(grids=>grids.map(grid=>{
+        const cards=[...grid.querySelectorAll('article')].map(card=>{
+          const art=card.querySelector('.tsugi-drama-landscape,[data-ui="poster-card-image"]').getBoundingClientRect();
+          const bookmark=card.querySelector('.tsugi-drama-bookmark').getBoundingClientRect();
+          return {art:art.height, y:art.y, fits:Math.abs(bookmark.top-art.top-5)<=1&&Math.abs(art.right-bookmark.right-5)<=1&&bookmark.bottom<=art.bottom, side:bookmark.width, height:bookmark.height};
+        });
+        return {aligned:cards.every(card=>Math.abs(card.art-cards[0].art)<=1&&Math.abs(card.y-cards[0].y)<=1),sameBookmarks:cards.every(card=>card.fits&&Math.abs(card.side-cards[0].side)<=1&&Math.abs(card.height-cards[0].height)<=1)};
+      }));
+      assert.equal(shelfGeometry.length,5,'all screening rooms loaded for layout checks');
+      assert.ok(shelfGeometry.every(row=>row.sameBookmarks),'all country bookmarks match and sit inside their artwork at '+width);
+      if(width>900)assert.ok(shelfGeometry.every(row=>row.aligned),'feature sits on the same desktop artwork baseline as its posters at '+width);
+      if(screenshotDir&&[2048,390].includes(width)){
+        const bounds=spotlight('KR').locator('..');
+        await spotlight('KR').scrollIntoViewIfNeeded();
+        await page.waitForFunction(()=>{
+          const grid=document.querySelector('section[aria-labelledby="tsugi-drama-KR"] .tsugi-drama-country-grid');
+          const arts=[...grid.querySelectorAll('.tsugi-drama-spotlight-image,[data-ui="poster-card-image"] [data-ui="artwork"]')];
+          return arts.length===5&&arts.every(art=>art instanceof HTMLCanvasElement||(art.complete&&art.naturalWidth>0&&Number(getComputedStyle(art).opacity)>.98));
+        });
+        await bounds.screenshot({path:join(screenshotDir,'watch-asian-drama-screenings-'+width+'.png'),animations:'disabled'});
       }
       const navFits=await sectionNav.evaluate(el=>el.clientWidth+1>=el.scrollWidth);
       assert.ok(navFits, 'all page shortcuts visible without horizontal scrolling at '+width);
@@ -171,6 +208,10 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
     const externalVideoRequests=[];
     page.on('request',req=>{if(/(^|\.)(youtube\.com|youtu\.be)$/.test(new URL(req.url()).hostname)) externalVideoRequests.push(req.url());});
     const nav=watch.getByRole('navigation',{name:'Watch navigation'});
+    await watch.getByRole('button',{name:'App settings',exact:true}).click();
+    const appSettings=page.getByRole('dialog',{name:'App settings',exact:true});
+    await appSettings.locator('[data-ui="amv-opt-in"]').getByRole('checkbox',{name:/Show AMVs/}).check();
+    await appSettings.getByRole('button',{name:'Close',exact:true}).click();
     await nav.getByRole('button',{name:'AMVs',exact:true}).click();
     const amv=watch.locator('[data-ui="watch-amv-library"]');
     await amv.getByText('No AMVs saved yet.',{exact:true}).waitFor();

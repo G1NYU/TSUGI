@@ -1,4 +1,4 @@
-import { animeStarterThemes } from '@/lib/music/anime-starters';
+import { animeStarterThemes, decodeSavedStarterThemes } from '@/lib/music/anime-starters';
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
@@ -8,9 +8,9 @@ import { musicBrainzRecordingSearchUrl, musicBrainzSoundtrackSearchUrl } from '@
 import { useDesktopArea } from '@/lib/desktop-area';
 import { BrushHeart, BrushSearch } from '@/components/tsugi-icons';
 import {
-  ANIME_THEMES_SAVED_KEY, ITUNES_ANIME_CHART_PAGE, animeThemeKey, browseAnimeThemes, decodeSavedAnimeThemes,
-  encodeSavedAnimeThemes, fetchAnimeChart, normalizeAnimeThemeQuery, searchAnimeThemes, toggleSavedAnimeTheme,
-  type AnimeChartSong, type AnimeThemePage, type SavedAnimeTheme, type ThemeKind,
+  ANIME_THEMES_SAVED_KEY, ANIME_THEME_CREDIT_SAVED_KEY, ITUNES_ANIME_CHART_PAGE, animeThemeKey, asAnimeThemeCredit, browseAnimeThemes, decodeSavedAnimeThemes,
+  encodeSavedAnimeThemes, fetchAnimeChart, matchingSavedThemeCredits, mergeAnimeThemeCredits, normalizeAnimeThemeQuery, searchAnimeThemes, toggleSavedAnimeTheme,
+  type AnimeChartSong, type AnimeThemeCredit, type AnimeThemePage, type AnimeThemedSeries, type SavedAnimeTheme, type ThemeKind,
 } from '@/lib/music/anime-themes';
 import './anime-music.css';
 
@@ -18,6 +18,7 @@ type Song = { title: string; artist: string };
 type Props = {
   active: boolean;
   canSearchSource: boolean;
+  savedMusicTracks?: readonly Song[];
   /** Catalogue metadata is not proof of an exact playable recording. */
   onSearchSource(song: Song): void;
 };
@@ -64,20 +65,33 @@ function useCatalogueRequest<T>(active: boolean) {
   return [state, run] as const;
 }
 
-function RecordSleeve({ kind, mark, variation = 0 }: { kind: 'OP' | 'ED' | 'chart'; mark: string; variation?: number }) {
+function SleeveArt({ src, eager = false }: { src?: string; eager?: boolean }) {
+  const [failedSrc, setFailedSrc] = React.useState<string>();
+  if (!src || src === failedSrc) return null;
+  return <img src={src} alt="" draggable={false} loading={eager ? 'eager' : 'lazy'}
+    decoding="async" referrerPolicy="no-referrer" onError={() => setFailedSrc(src)} />;
+}
+
+function RecordSleeve({ kind, mark, artwork, eager = false, variation = 0 }: {
+  kind: 'OP' | 'ED' | 'chart'; mark: string; artwork?: string; eager?: boolean; variation?: number;
+}) {
   // Original catalogue typography and geometry, not provider cover art.
   return <div className="oto-anime-sleeve" data-kind={kind} data-variation={variation % 3} aria-hidden="true">
-    <i/><b>{mark}</b><span><Trans>TSUGI / SOUND ARCHIVE</Trans></span>
+    <i/><b>{mark}</b><span><Trans>TSUGI / SOUND ARCHIVE</Trans></span><SleeveArt src={artwork} eager={eager}/>
   </div>;
 }
 
-export function AnimeMusic({ active, canSearchSource, onSearchSource }: Props) {
+export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onSearchSource }: Props) {
   const searchWatch = useDesktopArea()?.openAnimeSearch;
   const [query, setQuery] = React.useState('');
   const [submitted, setSubmitted] = React.useState('');
   const [selected, setSelected] = React.useState<number | null>(null);
   const [filter, setFilter] = React.useState<'all' | ThemeKind>('all');
   const [saved, setSaved] = React.useState(loadSaved);
+  const [savedStarters, setSavedStarters] = React.useState(() => {
+    try { return decodeSavedStarterThemes(localStorage.getItem(ANIME_THEME_CREDIT_SAVED_KEY)); }
+    catch { return new Set<string>(); }
+  });
   const [saveFailed, setSaveFailed] = React.useState(false);
   const [expanded, setExpanded] = React.useState<{ OP: boolean; ED: boolean }>({ OP: false, ED: false });
   const [view, setView] = React.useState<Shelf>('openings');
@@ -118,19 +132,27 @@ export function AnimeMusic({ active, canSearchSource, onSearchSource }: Props) {
     void fetchSearch(signal => searchAnimeThemes(next, number, signal));
   }
 
-  function toggle(entry: SavedAnimeTheme) {
+  function toggle(entry: AnimeThemeCredit) {
     setSaveFailed(false);
     try {
       // Read the latest device-local snapshot before a write; selection never
       // starts a player or saves a different recording to the music library.
+      if (entry.animeId === undefined || entry.themeId === undefined) {
+        const next = decodeSavedStarterThemes(localStorage.getItem(ANIME_THEME_CREDIT_SAVED_KEY));
+        if (next.has(entry.key)) next.delete(entry.key);
+        else next.add(entry.key);
+        localStorage.setItem(ANIME_THEME_CREDIT_SAVED_KEY, JSON.stringify([...next]));
+        setSavedStarters(next);
+        return;
+      }
       const current = decodeSavedAnimeThemes(localStorage.getItem(ANIME_THEMES_SAVED_KEY));
-      const next = toggleSavedAnimeTheme(current, entry);
+      const next = toggleSavedAnimeTheme(current, { animeId: entry.animeId, anime: entry.anime, theme: { ...entry.theme, id: entry.themeId }, artwork: entry.artwork });
       localStorage.setItem(ANIME_THEMES_SAVED_KEY, encodeSavedAnimeThemes(next));
       setSaved(next);
     } catch { setSaveFailed(true); }
   }
 
-  const savedIds = new Set(saved.map(entry => animeThemeKey(entry.animeId, entry.theme.id)));
+  const savedIds = new Set([...saved.map(entry => animeThemeKey(entry.animeId, entry.theme.id)), ...savedStarters]);
   const routes: [Shelf, string][] = [
     ['openings', t`Openings`], ['endings', t`Endings`], ['popular', t`Popular songs`],
     ['series', t`Search by series`], ['saved', t`Saved themes`],
@@ -139,19 +161,24 @@ export function AnimeMusic({ active, canSearchSource, onSearchSource }: Props) {
   const seasonLabels = { winter: t`Winter`, spring: t`Spring`, summer: t`Summer`, fall: t`Fall` };
   const page = search.value;
   const anime = page?.results.find(row => row.id === (selected ?? (page.results.length === 1 ? page.results[0].id : null)));
-  const entries = anime?.themes.filter(theme => filter === 'all' || theme.kind === filter)
-    .map(theme => ({ animeId: anime.id, anime: anime.title, theme })) ?? [];
-  const browse = catalogue.value?.results.flatMap(series => series.themes.map(theme => ({
-    animeId: series.id, anime: series.title, theme,
-  }))) ?? [];
+  const credits = (series: AnimeThemedSeries) => series.themes.map(theme =>
+    asAnimeThemeCredit({ animeId: series.id, anime: series.title, theme, artwork: series.artwork }));
+  const searchCredits = page?.results.flatMap(credits) ?? [];
+  const entries = searchCredits.filter(row => row.animeId === anime?.id && (filter === 'all' || row.theme.kind === filter));
+  const browse = catalogue.value?.results.flatMap(credits) ?? [];
+  const bookmarks = [...saved.map(asAnimeThemeCredit), ...animeStarterThemes.filter(entry => savedStarters.has(entry.key))];
+  const libraryCredits = matchingSavedThemeCredits([...browse, ...searchCredits, ...bookmarks, ...animeStarterThemes], savedMusicTracks);
+  const savedCredits = mergeAnimeThemeCredits(bookmarks, libraryCredits);
+  const fromLibraryOnly = new Set(libraryCredits.map(entry => entry.key).filter(key => !savedIds.has(key)));
   const featured = chart.value?.[0];
   const chartRows = chart.value ?? [];
   const useStarters = browse.length === 0 && (catalogue.failed || !catalogue.value || catalogue.value.page === 1);
   const starterSpotlight = !featured && useStarters ? animeStarterThemes[0] : undefined;
+  const featuredSong = featured ?? (starterSpotlight && { title: starterSpotlight.theme.title, artist: starterSpotlight.theme.artists.join(', ') });
 
-  function saveButton(entry: SavedAnimeTheme) {
+  function saveButton(entry: AnimeThemeCredit) {
     const title = entry.theme.title;
-    const isSaved = savedIds.has(animeThemeKey(entry.animeId, entry.theme.id));
+    const isSaved = savedIds.has(entry.key);
     const label = isSaved ? t`Remove saved theme: ${title}` : t`Save theme: ${title}`;
     return <button type="button" className="oto-anime-icon" aria-pressed={isSaved} onClick={() => toggle(entry)}
       aria-label={label} title={label}><BrushHeart aria-hidden fill={isSaved ? 'currentColor' : 'none'}/></button>;
@@ -176,24 +203,28 @@ export function AnimeMusic({ active, canSearchSource, onSearchSource }: Props) {
   function more(title: string, actions: CardContextAction[]) {
     return <AnimeCollectionMenu title={title} actions={actions} className="oto-anime-icon"/>;
   }
-  function themeRow(entry: SavedAnimeTheme) {
+  function themeRow(entry: AnimeThemeCredit, libraryOnly = false) {
     const theme = entry.theme;
     const mark = theme.kind + (theme.number ?? '');
-    const actions = trackActions(theme.title, theme.artists.join(' '), entry.anime, entry.animeId);
-    return <CardContextMenu key={animeThemeKey(entry.animeId, theme.id)} title={theme.title} actions={actions}><li className="oto-anime-row">
-      <RecordSleeve kind={theme.kind} mark={mark} variation={theme.id}/>
+    const actions = trackActions(theme.title, theme.artists.join(' '), entry.anime, entry.animeId,
+      entry.credit ? {label:t`Open theme credit`, url:entry.credit} : undefined);
+    return <CardContextMenu key={entry.key} title={theme.title} actions={actions}><li className="oto-anime-row">
+      <RecordSleeve kind={theme.kind} mark={mark} variation={entry.themeId} artwork={entry.artwork}/>
       <div className="oto-anime-credit"><strong>{theme.title}</strong>
         <small>{[theme.artists.join(', '), entry.anime].filter(Boolean).join(' · ')}</small>
+        {libraryOnly && <small><Trans>In Saved tracks</Trans></small>}
+        {entry.credit && <a className="oto-anime-link" href={entry.credit} target="_blank" rel="noopener noreferrer"><Trans>Theme credit</Trans></a>}
       </div>
       <div className="oto-anime-row-actions">{saveButton(entry)}{more(theme.title, actions)}</div>
     </li></CardContextMenu>;
   }
-  function openingCard(entry: SavedAnimeTheme) {
+  function openingCard(entry: AnimeThemeCredit) {
     const theme = entry.theme;
-    const actions = trackActions(theme.title, theme.artists.join(' '), entry.anime, entry.animeId);
-    return <CardContextMenu key={animeThemeKey(entry.animeId, theme.id)} title={theme.title} actions={actions}><li className="oto-anime-cover-card">
+    const actions = trackActions(theme.title, theme.artists.join(' '), entry.anime, entry.animeId,
+      entry.credit ? {label:t`Open theme credit`, url:entry.credit} : undefined);
+    return <CardContextMenu key={entry.key} title={theme.title} actions={actions}><li className="oto-anime-cover-card">
       <div className="oto-anime-cover-wrap">
-        <RecordSleeve kind={theme.kind} mark={theme.kind + (theme.number ?? '')} variation={theme.id}/>
+        <RecordSleeve kind={theme.kind} mark={theme.kind + (theme.number ?? '')} variation={entry.themeId} artwork={entry.artwork}/>
         {more(theme.title, actions)}
       </div>
       <div className="oto-anime-cover-copy"><div className="oto-anime-credit">
@@ -204,7 +235,7 @@ export function AnimeMusic({ active, canSearchSource, onSearchSource }: Props) {
   function category(kind: ThemeKind, key: 'openings' | 'endings') {
     const all = browse.filter(entry => entry.theme.kind === kind);
     const shown = all.slice(0, expanded[kind] ? 24 : 3);
-    const starterRows = useStarters ? animeStarterThemes.filter(entry => entry.kind === kind) : [];
+    const starterRows = useStarters ? animeStarterThemes.filter(entry => entry.theme.kind === kind) : [];
     return <section className="oto-anime-category" aria-labelledby={'oto-anime-' + key}>
       <div className="oto-anime-side-label">{kind === 'OP' ? <Trans>Side A</Trans> : <Trans>Side B</Trans>}</div>
       <div className="oto-anime-section-head">
@@ -214,18 +245,8 @@ export function AnimeMusic({ active, canSearchSource, onSearchSource }: Props) {
           {expanded[kind] ? <Trans>Show fewer</Trans> : <Trans>Show more</Trans>}
         </button>}
       </div>
-      {!!shown.length && <ul className={kind === 'OP' ? 'oto-anime-cover-grid' : 'oto-anime-rows'}>{shown.map(kind === 'OP' ? openingCard : themeRow)}</ul>}
-      {!!starterRows.length && <ul className="oto-anime-rows">{starterRows.map((entry, index) => {
-        const actions = trackActions(entry.title, entry.artist, entry.series, undefined, {label:t`Open theme credit`, url:entry.credit});
-        return <CardContextMenu key={entry.title} title={entry.title} actions={actions}><li className="oto-anime-row">
-          <RecordSleeve kind={entry.kind} mark={entry.kind} variation={index}/>
-          <div className="oto-anime-credit"><strong>{entry.title}</strong>
-            <small>{entry.artist} · {entry.series}</small>
-            <a className="oto-anime-link" href={entry.credit} target="_blank" rel="noopener noreferrer"><Trans>Theme credit</Trans></a>
-          </div>
-          {more(entry.title, actions)}
-        </li></CardContextMenu>;
-      })}</ul>}
+      {!!shown.length && <ul className={kind === 'OP' ? 'oto-anime-cover-grid' : 'oto-anime-rows'}>{shown.map(entry => kind === 'OP' ? openingCard(entry) : themeRow(entry))}</ul>}
+      {!!starterRows.length && <ul className="oto-anime-rows">{starterRows.map(entry => themeRow(entry))}</ul>}
       {!shown.length && !starterRows.length && catalogue.pending && <p className="oto-anime-note" role="status"><Trans>Loading themes…</Trans></p>}
       {!shown.length && !starterRows.length && !catalogue.pending && !catalogue.failed && <p className="oto-anime-note"><Trans>No themes in this selection.</Trans></p>}
     </section>;
@@ -234,25 +255,25 @@ export function AnimeMusic({ active, canSearchSource, onSearchSource }: Props) {
   return <section ref={root} className="oto-anime-music" aria-label={t`Anime theme catalogue`} data-ui="anime-music">
     <nav className="oto-anime-jump" aria-label={t`Anime Music on this page`}>
       {routes.map(([id, label]) => <button key={id} type="button" aria-current={view === id ? 'location' : undefined}
-        onClick={() => jump(id, id === 'series')}>{label}{id === 'saved' && !!saved.length && <small>{saved.length}</small>}</button>)}
+        onClick={() => jump(id, id === 'series')}>{label}{id === 'saved' && !!savedCredits.length && <small>{savedCredits.length}</small>}</button>)}
     </nav>
 
     <div className="oto-anime-feature">
       <div className="oto-anime-spotlight" data-has-chart={!!featured}>
         <div className="oto-anime-spot-copy">
           <div className="oto-anime-kicker">{featured ? <Trans>From the chart</Trans> : starterSpotlight ? <Trans>Starter pick</Trans> : <Trans>Anime music archive</Trans>}</div>
-          <h2 title={featured?.title ?? starterSpotlight?.title}>{featured?.title ?? starterSpotlight?.title ?? <Trans>Opening and ending themes</Trans>}</h2>
-          <p>{featured ? featured.artist : starterSpotlight ? starterSpotlight.artist + ' · ' + starterSpotlight.series : <Trans>Find opening and ending tracks by anime title.</Trans>}</p>
+          <h2 title={featuredSong?.title}>{featuredSong?.title ?? <Trans>Opening and ending themes</Trans>}</h2>
+          <p>{featured ? featured.artist : starterSpotlight ? starterSpotlight.theme.artists.join(', ') + ' · ' + starterSpotlight.anime : <Trans>Find opening and ending tracks by anime title.</Trans>}</p>
           <div className="oto-anime-spot-actions">
-            {(featured || starterSpotlight) && canSearchSource
-              ? <button type="button" className="tsugi-read-action" onClick={() => { const track = featured ?? starterSpotlight; if (track) onSearchSource(track); }}><BrushSearch aria-hidden/><Trans>Find this song</Trans></button>
+            {featuredSong && canSearchSource
+              ? <button type="button" className="tsugi-read-action" onClick={() => onSearchSource(featuredSong)}><BrushSearch aria-hidden/><Trans>Find this song</Trans></button>
               : <button type="button" className="tsugi-read-action" onClick={() => jump('series', true)}><BrushSearch aria-hidden/><Trans>Search by series</Trans></button>}
           </div>
           {featured && <a className="oto-anime-link" href={featured.link} target="_blank" rel="noopener noreferrer"><Trans>Open in Apple Music</Trans></a>}
         </div>
         <div className="oto-anime-record" aria-hidden="true">
           <div className="oto-anime-vinyl"><i/></div>
-          <RecordSleeve kind="chart" mark={featured ? String(featured.rank).padStart(2, '0') : t`OP / ED`}/>
+          <RecordSleeve kind="chart" mark={featured ? String(featured.rank).padStart(2, '0') : t`OP / ED`} artwork={featured?.artwork ?? starterSpotlight?.artwork} eager/>
         </div>
       </div>
       <section className="oto-anime-chart" aria-labelledby="oto-anime-popular">
@@ -264,6 +285,7 @@ export function AnimeMusic({ active, canSearchSource, onSearchSource }: Props) {
             const actions = trackActions(row.title, row.artist, undefined, undefined, {label:t`Open in Apple Music`, url:row.link});
             return <CardContextMenu key={row.id} title={row.title} actions={actions}><li className="oto-anime-row">
             <span className="oto-anime-rank">{String(row.rank).padStart(2, '0')}</span>
+            <RecordSleeve kind="chart" mark={String(row.rank).padStart(2, '0')} artwork={row.artwork}/>
             <div className="oto-anime-credit"><a href={row.link} target="_blank" rel="noopener noreferrer" title={row.title}>{row.title}</a><small>{row.artist}</small></div>
             {more(row.title, actions)}
           </li></CardContextMenu>;
@@ -338,17 +360,24 @@ export function AnimeMusic({ active, canSearchSource, onSearchSource }: Props) {
           </div>
         </div>
         {!entries.length && <p className="oto-anime-note" role="status"><Trans>No themes in this view.</Trans></p>}
-        <ul className="oto-anime-rows" aria-label={t`Theme songs`}>{entries.map(themeRow)}</ul>
+        <ul className="oto-anime-rows" aria-label={t`Theme songs`}>{entries.map(entry => themeRow(entry))}</ul>
       </div>}
     </section>
 
     <section className="oto-anime-saved" aria-labelledby="oto-anime-saved">
       <div className="oto-anime-section-head"><div>
         <h2 id="oto-anime-saved" data-anime-heading="saved" tabIndex={-1}><Trans>Saved themes</Trans></h2>
-        <p><Trans>Kept on this device.</Trans></p>
+        <p><Trans>Theme bookmarks and verified openings and endings from Saved tracks.</Trans></p>
       </div></div>
-      {!saved.length && <p className="oto-anime-note"><Trans>Save an opening or ending to find it here later.</Trans></p>}
-      {!!saved.length && <ul className="oto-anime-rows" aria-label={t`Saved theme songs`}>{saved.map(themeRow)}</ul>}
+      {!savedCredits.length && <p className="oto-anime-note"><Trans>Save an opening or ending to find it here later.</Trans></p>}
+      {(['OP', 'ED'] as const).map(kind => {
+        const rows = savedCredits.filter(entry => entry.theme.kind === kind);
+        if (!rows.length) return null;
+        return <div key={kind} className="oto-anime-saved-group">
+          <h3>{kind === 'OP' ? <Trans>Openings</Trans> : <Trans>Endings</Trans>}</h3>
+          <ul className="oto-anime-rows" aria-label={kind === 'OP' ? t`Saved openings` : t`Saved endings`}>{rows.map(entry => themeRow(entry, fromLibraryOnly.has(entry.key)))}</ul>
+        </div>;
+      })}
     </section>
 
     <footer className="oto-anime-footer">

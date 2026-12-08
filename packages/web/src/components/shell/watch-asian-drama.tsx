@@ -2,6 +2,7 @@ import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { Artwork, PosterCard } from '@/components/media/cards';
+import { CachedImage } from '@/components/cached-image';
 import type { CardContextAction } from '@/components/media/card-context-menu';
 import { RailGlyph } from '@/components/movie-icons';
 import {
@@ -72,6 +73,15 @@ function DramaBookmark({item, action}: {item: AsianDramaItem; action?: CardConte
   return <button type="button" className="tsugi-drama-bookmark" aria-label={label} title={label} aria-pressed={!!action.selected} disabled={action.disabled} onClick={action.run}>
     <svg aria-hidden="true" viewBox="0 0 24 24" fill={action.selected ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M6 4h12v17l-6-4-6 4z"/></svg>
   </button>;
+}
+function DramaSpotlightArtwork({backdrop, poster}: {backdrop?: string; poster?: string}) {
+  const sources = [...new Set([backdrop, poster].filter((source): source is string => !!source))];
+  const [attempt, setAttempt] = React.useState(0);
+  const source = sources[attempt];
+  // The screening-room thumbnail and this lead may use the same URL. Keep the
+  // full backdrop here, not a crop already downsampled for that tiny thumbnail.
+  return source ? <CachedImage key={source} src={source} loading="lazy" decoding="async" draggable={false} alt=""
+    className="tsugi-drama-spotlight-image" onError={() => setAttempt(value => value + 1)}/> : null;
 }
 function DramaCard({item, posterPattern, busy, cardActions, openTitle, explore}: Pick<Props, 'posterPattern'|'busy'|'cardActions'|'openTitle'> & {item: AsianDramaItem; explore?: boolean}) {
   const actions = cardActions(item);
@@ -146,7 +156,10 @@ export function WatchAsianDrama({profileId, busy, detailOpen, posterPattern, que
 
   const regionItems = (region: AsianDramaRegion) => states[region]?.result?.items ?? [];
   const active = states[featured];
-  const leadFor = (region: AsianDramaRegion) => regionItems(region).find(item => item.background) ?? regionItems(region)[0];
+  const leadFor = (region: AsianDramaRegion) => {
+    const items = regionItems(region);
+    return items.find(item => item.background) ?? items.find(item => item.poster) ?? items[0];
+  };
   const lead = leadFor(featured);
   const index = Math.max(0, initialRegions.indexOf(featured));
   const allItems = new Map<string, AsianDramaItem>();
@@ -295,14 +308,16 @@ export function WatchAsianDrama({profileId, busy, detailOpen, posterPattern, que
           <button type="button" className="tsugi-drama-text" aria-label={t`Browse dramas from ${name}`} onClick={() => browse(code)}><Trans>Browse all</Trans><span aria-hidden="true">›</span></button>
         </header>
         {feature ? <div className="tsugi-drama-country-grid" data-reverse={i % 2 === 1}>
-          <div className="tsugi-drama-spotlight">
-            <button type="button" className="tsugi-drama-landscape" disabled={busy} title={featureName} aria-label={t`Details for ${featureName}`} onClick={() => openTitle(feature)}>
-              <Artwork src={feature.background ?? feature.poster ?? ''} alt=""/>
-              <span><small><Trans>Featured screening</Trans></small><strong>{feature.name}</strong></span>
-            </button>
-            <div><small>{[yearOf(feature), genres().find(g => feature.genreIds.includes(g.id))?.name].filter(Boolean).join(' · ')}</small>
-              <DramaBookmark item={feature} action={cardActions(feature).find(action => action.id === 'queue')}/></div>
-          </div>
+          <article className="tsugi-drama-spotlight" data-tmdb-id={feature.id}>
+            <div className="tsugi-drama-spotlight-art">
+              <button type="button" className="tsugi-drama-landscape" disabled={busy} title={featureName} aria-label={t`Details for ${featureName}`} onClick={() => openTitle(feature)}>
+                <DramaSpotlightArtwork key={JSON.stringify([feature.background, feature.poster])} backdrop={feature.background} poster={feature.poster}/>
+                <span><small><Trans>Featured screening</Trans></small><strong>{feature.name}</strong></span>
+              </button>
+              <DramaBookmark item={feature} action={cardActions(feature).find(action => action.id === 'queue')}/>
+            </div>
+            <small className="tsugi-drama-spotlight-meta">{[yearOf(feature), genres().find(g => feature.genreIds.includes(g.id))?.name].filter(Boolean).join(' · ')}</small>
+          </article>
           {others.map(item => <DramaCard key={item.id} item={item} {...cardProps}/>)}
         </div> : <p className="tsugi-drama-empty">{states[code]?.error ? <Trans>This screening room is unavailable. Use Browse all to try again.</Trans> :
           states[code]?.result ? <Trans>No titles from this country were returned.</Trans> : <Trans>Loading screenings…</Trans>}</p>}

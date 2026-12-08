@@ -13,11 +13,14 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
   let releaseFirstBrowse;
   const firstBrowse = new Promise(resolve => { releaseFirstBrowse = resolve; });
   try {
-    await page.addInitScript({ content: `(${installDesktopFixture.toString()})();(${installStremioFixture.toString()})();localStorage.setItem('tsugi.landscape.local-only','true');localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('music'));localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'${yt}',kind:'youtube-music',url:'https://music.youtube.com/'}]));` });
+    await page.addInitScript({ content: `(${installDesktopFixture.toString()})();(${installStremioFixture.toString()})();localStorage.setItem('tsugi.landscape.local-only','true');localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('music'));localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'${yt}',kind:'youtube-music',url:'https://music.youtube.com/'}]));if (!localStorage.getItem('tsugi-independent-playlists-v1')) localStorage.setItem('tsugi-independent-playlists-v1',JSON.stringify([{id:'tsugi-saved-tracks',name:'Saved tracks',tracks:[{id:'fake1',sourceId:'${yt}',title:'To All Tha Dreamers',artist:"SOUL'd OUT"},{id:'fake2',sourceId:'${yt}',title:'Unrelated recording',artist:'Other'}]}]));` });
     await page.route('**/*', async route => {
       const url = new URL(route.request().url());
       if (url.origin === origin) return route.continue();
       const headers = { 'access-control-allow-origin': '*' };
+      if (url.hostname.endsWith('.mzstatic.com') || url.origin === 'https://images.animethemes.moe') {
+        return route.fulfill({ contentType:'image/gif', body:Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7','base64') });
+      }
       if (url.origin === 'https://itunes.apple.com') {
         charts++;
         assert.equal(url.pathname, '/jp/rss/topsongs/limit=10/genre=29/json');
@@ -25,13 +28,13 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
         const rows = ['After the rain','Blue overture','Motion picture','Quiet ending','A fifth song'].map((title,i) => {
           const id = String(116 + i);
           return { id:{label:`https://music.apple.com/jp/album/song/987?i=${id}`,attributes:{'im:id':id}},
-            'im:name':{label:title}, 'im:artist':{label:'Chart artist'}, category:{attributes:{'im:id':'29'}} };
+            'im:name':{label:title}, 'im:image':[{label:'https://is1-ssl.mzstatic.com/image/thumb/Music/fixture.jpg/170x170bb.png'}], 'im:artist':{label:'Chart artist'}, category:{attributes:{'im:id':'29'}} };
         });
         return route.fulfill({ headers, json:{feed:{entry:rows}} });
       }
       if (url.origin !== 'https://api.animethemes.moe') return route.abort();
       assert.equal(url.pathname, '/anime/');
-      assert.equal(url.searchParams.get('include'), 'animethemes.song.artists');
+      assert.equal(url.searchParams.get('include'), 'animethemes.song.artists,images');
       const q = url.searchParams.get('q');
       if (!q) {
         browse++;
@@ -40,7 +43,7 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
         assert.equal(url.searchParams.get('sort'), '-year,-id');
         const nextPage = url.searchParams.get('page[number]') === '2';
         return route.fulfill({ headers, json:{ anime: [
-          { id: nextPage ? 7 : 6, name: nextPage ? 'Following series' : 'New season anime', year:2026, season:'Fall',
+          { id: nextPage ? 7 : 6, name: nextPage ? 'Following series' : 'New season anime', year:2026, season:'Fall', images:[{facet:'Large Cover',link:'https://images.animethemes.moe/image/test.jpg'}],
             animethemes: nextPage
               ? [theme(19,'OP','Another opening'),theme(20,'ED','Another ending')]
               : [theme(3,'OP','The start of something'),theme(4,'OP','Signals at dawn',2),theme(5,'OP','An outer orbit',3),theme(6,'ED','Closing credits'),theme(7,'ED','Leave the lights on',2),theme(8,'ED','Fin',3)] },
@@ -71,12 +74,20 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
     await rail.getByRole('button', { name:'Anime Music', exact:true }).click();
     await openings.getByText('Tank!',{exact:true}).waitFor();
     await endings.getByText('Shiki no Uta',{exact:true}).waitFor();
-    assert.equal(await openings.getByRole('button',{name:'Save theme: Tank!',exact:true}).count(),0,'editorial choices do not manufacture save IDs');
+    const starterSave = openings.getByRole('button',{name:'Save theme: Tank!',exact:true});
+    await starterSave.click();
+    await saved.getByRole('list',{name:'Saved openings'}).getByText('Tank!',{exact:true}).waitFor();
+    await saved.getByRole('list',{name:'Saved endings'}).getByText('To All Tha Dreamers',{exact:true}).waitFor();
+    assert.equal(await saved.getByText('Unrelated recording',{exact:true}).count(),0);
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-anime-theme-credits-v1'))), ['credit:cowboy-bebop-op1']);
     releaseFirstBrowse();
     await chart.getByRole('link',{name:'After the rain',exact:true}).waitFor();
     await openings.getByText('The start of something',{exact:true}).waitFor();
     await endings.getByText('Closing credits',{exact:true}).waitFor();
     assert.equal(await chart.getByRole('link',{name:'After the rain',exact:true}).getAttribute('href'),'https://music.apple.com/jp/album/song/987?i=116');
+    await page.waitForFunction(()=>[...document.querySelectorAll('.oto-anime-record img, .oto-anime-category img')].slice(0,3).every(img=>img.complete && img.naturalWidth>0) && document.querySelectorAll('.oto-anime-record img, .oto-anime-category img').length>3);
+    assert.equal(await chart.evaluate(el=>getComputedStyle(el).borderTopWidth),'0px','no line above the chart');
+    assert.match(await catalogue.locator('.oto-anime-record img').getAttribute('src'),/440x440bb\.jpg$/);
     assert.deepEqual(await chart.getByRole('listitem').locator('.oto-anime-rank').allTextContents(),['01','02','03','04']);
     if (screenshotDir) await mkdir(screenshotDir,{recursive:true});
     for (const width of [1440,1024,768,390]) {
@@ -161,7 +172,8 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
     assert.match(await endings.getByRole('link',{name:'Theme credit',exact:true}).first().getAttribute('href'), /^https:\/\/www\.milanrecords\.com\//);
     await saved.getByText('First ending',{exact:true}).waitFor();
     await page.setViewportSize({width:390,height:900});
-    assert.equal(await catalogue.locator('.oto-anime-record').isVisible(),false,'the chart failure does not reserve a hero for its missing art');
+    assert.ok(await openings.locator('.oto-anime-sleeve img').first().getAttribute('src'),'starter picks retain real cover URLs when AnimeThemes is down');
+    assert.equal(await catalogue.locator('.oto-anime-record').isVisible(),false,'the compact starter view prioritises the track list');
     assert.ok(await catalogue.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'provider failure fits the compact view');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-music-unavailable-390.png'),animations:'disabled'});
     await page.setViewportSize({width:1440,height:900});
