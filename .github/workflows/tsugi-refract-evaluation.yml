@@ -12,6 +12,8 @@ on:
       - 'packages/desktop/core/src/stremio/registry/discord_webhook.rs'
       - 'packages/desktop/core/src/stremio/registry/simkl_delivery.rs'
       - 'packages/desktop/core/src/stremio/registry.rs'
+      - 'packages/desktop/core/src/story_catalogue.rs'
+      - 'packages/desktop/core/src/player.rs'
       - 'packages/desktop/core/src/stremio/items.rs'
       - 'packages/desktop/Cargo.lock'
 
@@ -38,7 +40,8 @@ jobs:
       - name: Fetch pinned libmpv for native registry tests
         shell: pwsh
         run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
-      - name: Native Watch registry and Refract regression tests
+      - name: Native Watch registry, Stories and AMV regression tests
         working-directory: packages/desktop
         run: |
           cargo test --locked -p aiostreams-desktop-core --lib 'stremio::'
+          cargo test --locked -p aiostreams-desktop-core --lib 'story_catalogue::'
