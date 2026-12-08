@@ -34,8 +34,9 @@ function storedZip(entries) {
   end.writeUInt32LE(0x06054b50);end.writeUInt16LE(count,8);end.writeUInt16LE(count,10);end.writeUInt32LE(directory.length,12);end.writeUInt32LE(offset,16);
   return Buffer.concat([...local,directory,end]);
 }
-export function epubFixture() {
-  const chapter=(title,body)=>'<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>'+title+'</title></head><body><h1>'+title+'</h1><p>'+body+'</p><script>document.body.setAttribute("data-unsafe-script-ran","yes")</script></body></html>';
+export function epubFixture({long = false} = {}) {
+  const paragraphs = long ? Array.from({length: 80}, (_, i) => '<p>Paragraph '+(i+1)+'. Reading is the practice of stepping away from a noisy world for a little while. Soft light sat on the shelf as the story unfolded, a sentence at a time.</p>').join('') : '';
+  const chapter=(title,body)=>'<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>'+title+'</title></head><body><h1>'+title+'</h1><p>'+body+'</p>'+paragraphs+'<script>document.body.setAttribute("data-unsafe-script-ran","yes")</script></body></html>';
   return storedZip({
     mimetype:'application/epub+zip',
     'META-INF/container.xml':'<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="EPUB/book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>',

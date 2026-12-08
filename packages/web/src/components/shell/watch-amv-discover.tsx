@@ -1,6 +1,8 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
+import { AnimeCollectionMenu, animeSeriesActions, openCollectionReference } from '@/components/media/anime-collection-menu';
+import { CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
 import { RailGlyph } from '@/components/movie-icons';
 import { youtubeAmvUrl } from '@/lib/amv-collection';
 import { amvStarterPicks } from '@/lib/amv-starter-picks';
@@ -10,11 +12,12 @@ import './watch-amv-discover.css';
 
 const thumbnail = (id: string) => 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg';
 
-export function WatchAmvDiscover({ active, save, savedIds }: {
-  active: boolean; save?: (video: YouTubeAmv) => boolean; savedIds: ReadonlySet<string>;
+export function WatchAmvDiscover({ active, save, savedIds, searchWatch }: {
+  active: boolean; searchWatch?: (title: string) => void; save?: (video: YouTubeAmv) => boolean; savedIds: ReadonlySet<string>;
 }) {
   const titleId = React.useId();
   const canSearchInApp = appBridge()?.amvCatalogue === true;
+  const titleField = React.useRef<HTMLInputElement>(null);
   const heading = React.useRef<HTMLHeadingElement>(null);
   const playerHeading = React.useRef<HTMLHeadingElement>(null);
   const openButton = React.useRef<HTMLElement | null>(null);
@@ -99,7 +102,7 @@ export function WatchAmvDiscover({ active, save, savedIds }: {
     </header>
     <form className="tsugi-amv-discover-form" onSubmit={submit} aria-label={t`Search YouTube for anime edits`}>
       <label className="tsugi-amv-discover-term"><Trans>Anime title</Trans>
-        <input type="search" className="tsugi-read-input" placeholder={t`e.g. Frieren`} value={anime} maxLength={100}
+        <input ref={titleField} type="search" className="tsugi-read-input" placeholder={t`e.g. Frieren`} value={anime} maxLength={100}
           onChange={event => setAnime(event.currentTarget.value)}/>
       </label>
       <label><Trans>Search for</Trans>
@@ -138,7 +141,13 @@ export function WatchAmvDiscover({ active, save, savedIds }: {
         {videos.map(video => {
           const { title } = video;
           const saved = savedIds.has(video.id);
-          return <li key={video.id} className="tsugi-amv-discover-item">
+          const actions: CardContextAction[] = [
+            ...animeSeriesActions(video.anime, searchWatch),
+            {id:'browse-anime-edits', label:t`Find more edits for this anime`, icon:'search',
+              run:() => {setAnime(video.anime);setError('');}, focusAfterClose:() => titleField.current},
+            {id:'youtube-original', label:t`Open on YouTube`, icon:'expand', run:() => openCollectionReference(youtubeAmvUrl(video.id))},
+          ];
+          return <CardContextMenu key={video.id} title={title} actions={actions}><li className="tsugi-amv-discover-item">
             <button type="button" className="tsugi-amv-discover-thumb" aria-label={t`Watch ${title}`}
               aria-pressed={playing?.id === video.id} onClick={event => { openButton.current = event.currentTarget; setPlaying(video); }}>
               <img src={thumbnail(video.id)} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
@@ -154,8 +163,9 @@ export function WatchAmvDiscover({ active, save, savedIds }: {
                 aria-label={saved ? t`${title} is saved` : t`Save ${title}`} onClick={() => { if (save(video)) setSavedNotice(t`Saved ${title} to your AMVs.`); }}>
                   {saved ? <Trans>Saved</Trans> : <Trans>Save</Trans>}
               </button>}
+              <AnimeCollectionMenu title={title} actions={actions} />
             </div>
-          </li>;
+          </li></CardContextMenu>;
         })}
       </ul>}
   </section>;

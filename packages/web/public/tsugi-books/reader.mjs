@@ -7,7 +7,7 @@ const allowedParent = location.origin === 'http://tsugi-books.localhost'
     ? 'http://127.0.0.1:' + location.port : '';
 const send = (type, data = {}) => parent.postMessage({channel:'tsugi-ebook', type, ...data}, allowedParent);
 let view, pdf, page = 1, rendering, sequence = 0, opened = false;
-let font = 18, flow = 'paginated', tone = 'dark', wantsCover = true;
+let font = 18, flow = 'paginated', tone = 'dark', family = 'serif', line = 1.65, measure = 'balanced', wantsCover = true;
 let ready = false, navigating = false;
 const attached = new WeakSet();
 function installKeys(doc) {
@@ -18,9 +18,10 @@ function installKeys(doc) {
     if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
         element?.closest?.('input,textarea,select,button,[contenteditable]:not([contenteditable="false"]),[role="textbox"]')) return;
     if (event.key === 'Escape') { send('exit-fullscreen'); return; }
-    if (!ready || !['ArrowLeft','ArrowRight'].includes(event.key)) return;
+    const direction = { ArrowLeft:'left', ArrowRight:'right', PageUp:'prev', PageDown:'next' }[event.key];
+    if (!ready || typeof direction !== 'string') return;
     event.preventDefault();
-    void navigate(event.key === 'ArrowLeft' ? 'left' : 'right').catch(()=>send('error'));
+    void navigate(direction).catch(()=>send('error'));
   });
 }
 async function navigate(direction) {
@@ -44,12 +45,21 @@ const clean = value => typeof value === 'string' ? value.slice(0,1000) : '';
 function applyStyle() {
   const colors = tone === 'paper' ? ['#f5efdc','#30291e'] : tone === 'light' ? ['#fff','#202020'] : ['#15171b','#e8e6df'];
   stage.style.background = colors[0];
-  if (!view?.renderer) return;
-  view.renderer.setAttribute('flow',flow);
-  view.renderer.setStyles?.('html { color-scheme: '+(tone==='dark'?'dark':'light')+'; background:'+colors[0]+' !important; color:'+colors[1]+' !important; } body { font-family:Georgia,serif !important; font-size:'+font+'px !important; line-height:1.65 !important; } p { line-height:1.65 !important; }');
+  const renderer = view?.renderer;
+  if (!renderer) return;
+  const set = (name, value) => { if (renderer.getAttribute(name) !== value) renderer.setAttribute(name,value); };
+  set('max-inline-size', {narrow:'520px',balanced:'640px',wide:'760px'}[measure]);
+  set('max-column-count', '1');
+  set('flow', flow);
+  const fontFamily = family === 'sans' ? 'system-ui, sans-serif' : 'Georgia, serif';
+  renderer.setStyles?.('html { color-scheme: '+(tone==='dark'?'dark':'light')+'; background:'+colors[0]+' !important; color:'+colors[1]+' !important; } body, p { font-family:'+fontFamily+' !important; font-size:'+font+'px !important; line-height:'+line+' !important; }');
+
 }
 function appearance(message) {
-  font = finite(message.font,12,32,font);
+  font = finite(message.font,12,42,font);
+  line = finite(message.line,1.35,2.15,line);
+  family = message.family === 'sans' ? 'sans' : 'serif';
+  measure = ['narrow','wide'].includes(message.measure) ? message.measure : 'balanced';
   tone = ['dark','paper','light'].includes(message.tone) ? message.tone : tone;
   flow = message.flow === 'scrolled' ? 'scrolled' : 'paginated';
   applyStyle();
@@ -59,7 +69,7 @@ function flatten(items, depth=0, output=[]) {
   for (const item of items) {
     if (output.length>=500) break;
     if (typeof item?.href==='string' && typeof item?.label==='string' && item.href.length<=4000)
-      output.push({label:clean(item.label),target:item.href});
+      output.push({label:clean(item.label),target:item.href,depth});
     flatten(item?.subitems,depth+1,output);
   }
   return output;
@@ -137,11 +147,13 @@ async function open(message) {
     // Foliate emits each loaded chapter document; key events do not bubble
     // out of its nested, script-disabled EPUB iframe.
     view.addEventListener('load',event=>installKeys(event.detail?.doc));
-    view.addEventListener('relocate',event=>{
-      const detail=event.detail||{};
-      if(typeof detail.cfi==='string'&&detail.cfi.length<=4000)
-        send('progress',{position:detail.cfi,fraction:finite(detail.fraction,0,1,0)});
-    });
+    function publishLocation(detail) {
+      if (typeof detail?.cfi==='string' && detail.cfi.length<=4000) {
+        const chapter = detail.tocItem?.href;
+        send('progress',{position:detail.cfi,fraction:finite(detail.fraction,0,1,0),chapter:typeof chapter==='string' && chapter.length<=4000 ? chapter : ''});
+      }
+    }
+    view.addEventListener('relocate',event=>{ if (ready) publishLocation(event.detail); });
     stage.append(view);
     await view.open(book);
     applyStyle();
@@ -150,7 +162,8 @@ async function open(message) {
     for (const {doc} of view.renderer.getContents?.()??[]) installKeys(doc);
     const raw=book.metadata?.title;
     const title=typeof raw==='string'?raw:raw&&typeof raw==='object'?Object.values(raw).find(v=>typeof v==='string'):'';
-    send('opened',{title:clean(title)||file.name.replace(/\.epub$/i,''),format:'epub',toc:flatten(book.toc)});
+    send('opened',{title:clean(title)||file.name.replace(/\.epub$/i,''),format:'epub',toc:flatten(book.toc),reflowable:typeof view.renderer.setStyles === 'function'});
+    publishLocation(view.lastLocation);
     void epubCover(book).catch(()=>{});
   } else throw Error('Unsupported book type');
 }

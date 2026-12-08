@@ -2,6 +2,8 @@ import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { msg, t } from '@lingui/core/macro';
 import { i18n } from '@lingui/core';
+import { AnimeCollectionMenu, animeSeriesActions, openCollectionReference } from '@/components/media/anime-collection-menu';
+import { CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
 import { MovieGlyph, RailGlyph } from '@/components/movie-icons';
 import {
   addWatchAmv, amvAnimeFilters, AmvCollectionError, AMV_FIELDS, amvFacets, filterWatchAmvs,
@@ -69,11 +71,13 @@ function AmvMeta({ row }: { row: WatchAmv }) {
 }
 
 /** Provider discovery and the local archive keep independent state. */
-export function WatchAmvLibrary({ profileId, active = true }: { profileId?: number; active?: boolean }) {
-  return <AmvCollection key={profileId ?? 'local'} profileId={profileId} active={active} />;
+type AmvLibraryProps = { profileId?: number; active?: boolean; searchWatch?: (title: string) => void };
+
+export function WatchAmvLibrary({ profileId, active = true, searchWatch }: AmvLibraryProps) {
+  return <AmvCollection key={profileId ?? 'local'} profileId={profileId} active={active} searchWatch={searchWatch} />;
 }
 
-function AmvCollection({ profileId, active }: { profileId?: number; active: boolean }) {
+function AmvCollection({ profileId, active, searchWatch }: AmvLibraryProps & { active: boolean }) {
   const [collection, setCollection] = React.useState(() => loadCollection(profileId));
   const [adding, setAdding] = React.useState(false);
   const [draft, setDraft] = React.useState(EMPTY);
@@ -140,6 +144,16 @@ function AmvCollection({ profileId, active }: { profileId?: number; active: bool
     setScope(next);
     browseHeading.current?.focus();
     browseHeading.current?.scrollIntoView({ block: 'nearest' });
+  }
+
+  function rowActions(row: WatchAmv): CardContextAction[] {
+    const facet = amvFacets([row], 'anime')[0];
+    return [
+      ...animeSeriesActions(row.anime, searchWatch),
+      ...(facet ? [{id:'browse-saved-anime-edits', label:t`Browse saved edits for this anime`, icon:'list',
+        run:() => openBrowse({field:'anime',key:facet.key,label:facet.label}), focusAfterClose:() => browseHeading.current} as const] : []),
+      {id:'youtube-original', label:t`Open on YouTube`, icon:'expand', run:() => openCollectionReference(youtubeAmvUrl(row.id))},
+    ];
   }
 
   function save(event: React.FormEvent) {
@@ -257,7 +271,7 @@ function AmvCollection({ profileId, active }: { profileId?: number; active: bool
       {feedback === 'saved' ? <Trans>Video saved.</Trans> : <Trans>Video removed.</Trans>}
     </p>}
 
-    <WatchAmvDiscover active={active} save={collection.writable ? saveDiscovered : undefined} savedIds={new Set(rows.map(row => row.id))}/>
+    <WatchAmvDiscover active={active} searchWatch={searchWatch} save={collection.writable ? saveDiscovered : undefined} savedIds={new Set(rows.map(row => row.id))}/>
     {collection.writable && !featured && <p className="tsugi-amv-empty-text"><Trans>No AMVs saved yet.</Trans></p>}
     {!!featured && <div className="tsugi-amv-feature-layout">
       <section className="tsugi-amv-feature" aria-label={t`Featured edit`}>
@@ -266,7 +280,8 @@ function AmvCollection({ profileId, active }: { profileId?: number; active: bool
           <p className="tsugi-amv-kicker"><Trans>From your archive</Trans></p>
           <h2 title={featured.title}><bdi>{featured.title}</bdi></h2>
           <AmvMeta row={featured} />
-          <SourceLink row={featured} primary />
+          <div className="tsugi-amv-feature-actions"><SourceLink row={featured} primary />
+            <AnimeCollectionMenu title={featured.title} actions={rowActions(featured)} /></div>
         </div>
         {reel.length > 1 && <div className="tsugi-amv-feature-track">
           <span className="tsugi-amv-index" aria-hidden>{String(featuredIndex + 1).padStart(2, '0')}</span>
@@ -296,10 +311,10 @@ function AmvCollection({ profileId, active }: { profileId?: number; active: bool
     {!!rotation.length && <section className="tsugi-amv-section" aria-label={t`In rotation`}>
       <h2><Trans>In rotation</Trans></h2>
       <ul className="tsugi-amv-rotation">
-        {rotation.map((row, index) => <li key={row.id}>
+        {rotation.map((row, index) => <CardContextMenu key={row.id} title={row.title} actions={rowActions(row)}><li>
           <h3 className="tsugi-amv-rotation-title"><VideoTitleLink row={row} frame={index + 4} /></h3>
           <AmvMeta row={row} />
-        </li>)}
+        </li></CardContextMenu>)}
       </ul>
     </section>}
 
@@ -329,9 +344,9 @@ function AmvCollection({ profileId, active }: { profileId?: number; active: bool
         </div>
         {scope && <p className="tsugi-amv-scope"><Trans>Showing edits for</Trans> <bdi>{scope.label}</bdi></p>}
         {shown.length ? <ul className="tsugi-amv-browse-list" aria-label={t`Matching AMVs`}>
-          {shown.map(row => <li key={row.id}>
+          {shown.map(row => <CardContextMenu key={row.id} title={row.title} actions={rowActions(row)}><li>
             <h3><VideoTitleLink row={row} /></h3><AmvMeta row={row} />
-          </li>)}
+          </li></CardContextMenu>)}
         </ul> : <p className="tsugi-amv-empty-text"><Trans>No saved AMVs match these filters.</Trans></p>}
       </section>
       <aside className="tsugi-amv-anime">
@@ -350,11 +365,15 @@ function AmvCollection({ profileId, active }: { profileId?: number; active: bool
       <ul className="tsugi-amv-saved-list" aria-label={t`Saved AMVs`}>
         {rows.map(row => {
           const { title } = row;
-          return <li key={row.id}>
+          const actions = rowActions(row);
+          return <CardContextMenu key={row.id} title={title} actions={actions}><li>
             <div><strong><bdi>{title}</bdi></strong><AmvMeta row={row} /></div>
-            <button type="button" className="tsugi-watch-text-action"
-              aria-label={t`Remove saved video: ${title}`} onClick={() => remove(row.id)}><Trans>Remove</Trans></button>
-          </li>;
+            <span className="tsugi-amv-saved-actions">
+              <button type="button" className="tsugi-watch-text-action"
+                aria-label={t`Remove saved video: ${title}`} onClick={() => remove(row.id)}><Trans>Remove</Trans></button>
+              <AnimeCollectionMenu title={title} actions={actions} />
+            </span>
+          </li></CardContextMenu>;
         })}
       </ul>
     </section>}

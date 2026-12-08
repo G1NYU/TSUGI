@@ -88,7 +88,8 @@
 .tsugi-amv-feature-art span:last-child { transform: translateY(-20px); }
 .tsugi-amv-feature-copy { padding: clamp(20px, 3.1cqi, 32px); padding-block-end: 62px; max-width: 78%; }
 .tsugi-amv-feature-copy h2 { font-size: clamp(2.25rem, 6cqi, 4.25rem); letter-spacing: -.045em; line-height: 1.06; margin-block-end: 12px; }
-.tsugi-amv-feature-copy > .tsugi-read-action { margin-block-start: 18px; }
+.tsugi-amv-feature-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block-start: 18px; }
+.tsugi-amv-saved-actions { display: inline-flex; gap: 4px; align-items: center; }
 .tsugi-watch-amv .tsugi-amv-kicker {
   display: flex;
   align-items: center;

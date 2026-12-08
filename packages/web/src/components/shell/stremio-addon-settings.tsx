@@ -89,12 +89,13 @@ function feedback(reason: unknown) {
 }
 type WatchPane = WatchPlaybackSection|'hubs'|'home'|'discover'|'calendar'|'continue'|'addons'|'stremio'|'nuvio'|'manual'|'plugins'|'profile'|'artwork'|'mdblist'|'tmdb'|'history'|'favorites'|'queue'|'refract'|'simkl'|'anime'|'anime-import'|'asian-drama'|'amvs';
 
-export function StremioAddonSettings({workspace=false,initialProfileId,onProfileSelected,onHubSelected,onPlay,returnedPlayback,historyActive=false,setupConnections=false,initialPane='addons',openServer}:{initialProfileId?:number;onProfileSelected?:(id:number|undefined)=>void;onHubSelected?:(pane:'home'|'anime')=>void;workspace?:boolean;openServer?:()=>void;onPlay?:(playback:WatchPlayback)=>void;returnedPlayback?:WatchPlayback|null;historyActive?:boolean;setupConnections?:boolean;initialPane?:WatchEntryPane}={}){
+export function StremioAddonSettings({workspace=false,initialProfileId,onProfileSelected,onHubSelected,onPlay,returnedPlayback,historyActive=false,setupConnections=false,initialPane='addons',initialAnimeSearch='',openServer}:{initialProfileId?:number;onProfileSelected?:(id:number|undefined)=>void;onHubSelected?:(pane:'home'|'anime')=>void;workspace?:boolean;openServer?:()=>void;onPlay?:(playback:WatchPlayback)=>void;returnedPlayback?:WatchPlayback|null;historyActive?:boolean;setupConnections?:boolean;initialPane?:WatchEntryPane;initialAnimeSearch?:string}={}){
   const desktopArea=useDesktopArea();
   const [autoPlayFirst]=useSetting(settings.playback.autoPlayFirst);
   const [autoTrailer,setAutoTrailer]=useSetting(settings.interface.watchTitleTrailer);
   const [manualTrailer,setManualTrailer]=React.useState(false);
   const [boardSearch,setBoardSearch]=React.useState('');
+  const [animeSearch,setAnimeSearch]=React.useState(initialAnimeSearch);
   const [searchMount,setSearchMount]=React.useState<HTMLDivElement|null>(null);
   const [entered,setEntered]=React.useState(false);
   const [pane,setPane]=React.useState<WatchPane>(initialPane);
@@ -114,7 +115,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   const [deleteId,setDeleteId]=React.useState(0);
   const [deleteName,setDeleteName]=React.useState('');
   const profileId=profileState?.activeProfileId;
-  React.useEffect(()=>{if(entered&&profileId!==undefined&&setupVerified===profileId&&(pane==='home'||pane==='anime'))onHubSelected?.(pane);},[entered,pane,profileId,setupVerified,onHubSelected]);
+  React.useEffect(()=>{if(entered&&profileId!==undefined&&setupVerified===profileId&&(pane==='home'||pane==='anime'&&!animeSearch))onHubSelected?.(pane);},[entered,pane,profileId,setupVerified,onHubSelected,animeSearch]);
   const [protectedPoster,setProtectedPoster]=React.useState<{profileId:number;capability?:string;unavailable?:boolean}|null>(null);
   React.useEffect(()=>{
     if(!workspace||!profileReady||profileId===undefined)return;
@@ -729,7 +730,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     const browsingPanes:WatchPane[]=['home','discover','calendar','continue','anime','asian-drama','amvs','history','favorites','queue'];
     if(browsingPanes.includes(pane)&&!browsingPanes.includes(next)&&next!=='hubs')settingsReturnPane.current=pane;
     if(next==='hubs'&&(pane==='anime'||pane==='home'))setHubChoice(pane==='anime'?'anime':'standalone');
-    setImportActive(false);choose(null);setBoardSearch('');setPane(next);
+    setImportActive(false);choose(null);setBoardSearch('');setAnimeSearch('');setPane(next);
     if(previous)await run(async()=>{await cancelAddonReview(previous.profileId,previous.reviewId);});
   }
   function confirmHub(choice:typeof hubChoice){
@@ -740,7 +741,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   async function backToProfiles(){
     if(flight.current)return;
     const previous=clearReview();
-    if(workspace&&onPlay){profileEntryPane.current='hubs';settingsReturnPane.current='home';setHubChoice('standalone');}
+    if(workspace&&onPlay){profileEntryPane.current='hubs';settingsReturnPane.current='home';setHubChoice('standalone');setAnimeSearch('');}
     onProfileSelected?.(undefined);setImportActive(false);choose(null);setEntered(false);setCreating(false);
     if(previous)await run(async()=>{await cancelAddonReview(previous.profileId,previous.reviewId);});
   }
@@ -882,6 +883,10 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   const hubNavigation=workspace&&onPlay&&<nav className="tsugi-watch-text-tabs" data-ui="watch-hub-tabs" aria-label={t`Browse Watch`}>
     {([['home',t`For you`],['discover',t`All series`],['anime',t`Anime`],['calendar',t`New episodes`],['queue',t`My queue`]] as const).map(([id,label])=><button key={id} type="button" aria-current={pane===id?'page':undefined} disabled={busy} onClick={()=>void selectPane(id)}>{label}</button>)}
   </nav>;
+  function searchAnimeFromAmv(name:string){
+    if(flight.current)return;
+    choose(null);setAnimeSearch(name);setPane('anime');
+  }
   function searchTitleInAddons(){
     if(!title||flight.current)return;
     const name=title.name;
@@ -966,7 +971,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     {!workspace&&<h3 id={titleId}><Trans>Stremio addons</Trans></h3>}
     {workspace&&onPlay&&profileReady&&profileId!==undefined&&['home','discover','calendar','continue','asian-drama','amvs'].includes(pane)&&<WatchCatalogueBoard key={JSON.stringify([profileId,pane,boardSearch])} initialQuery={boardSearch} searchMount={searchMount} searchOnly={pane==='asian-drama'||pane==='amvs'} homeControlsEnabled={homeChrome} profileId={profileId} posterPattern={posterPattern} sources={sources} busy={busy} run={run} active={historyActive} paused={!!title} includeHistory={pane==='home'||pane==='continue'} resumeOnly={pane==='continue'} seriesDiscovery={pane==='discover'||pane==='calendar'} calendarOnly={pane==='calendar'} browseNavigation={hubNavigation} viewContinue={()=>void selectPane('continue')} viewQueue={()=>void selectPane('queue')} cardActions={cardActions} openTitle={(item,sourceId)=>void openTitle(item,sourceId)} openHistory={openHistory} openAddons={()=>void selectPane('addons')}/>}
     {workspace&&onPlay&&profileReady&&profileId!==undefined&&pane==='asian-drama'&&<WatchAsianDrama key={profileId} profileId={profileId} detailOpen={!!title} busy={busy} posterPattern={posterPattern} queue={collections?.queue} cardActions={cardActions} openTitle={item=>void openTitle(item)} openHistory={openHistory} openQueue={()=>void selectPane('queue')} viewHistory={()=>void selectPane('history')} openTmdb={()=>void selectPane('tmdb')}/>}
-    {workspace&&onPlay&&profileReady&&profileId!==undefined&&pane==='amvs'&&<div className="tsugi-watch-board" hidden={!!title} inert={!!title}><WatchAmvLibrary profileId={profileId} active={historyActive&&!title}/></div>}
+    {workspace&&onPlay&&profileReady&&profileId!==undefined&&pane==='amvs'&&<div className="tsugi-watch-board" hidden={!!title} inert={!!title}><WatchAmvLibrary profileId={profileId} active={historyActive&&!title} searchWatch={busy?undefined:searchAnimeFromAmv}/></div>}
     {workspace&&onPlay&&!title&&pane==='queue'&&hubNavigation}
     {workspace&&onPlay&&isWatchPlaybackSection(pane)&&<section className="min-w-0" data-ui="watch-playback-settings"><WatchPlaybackSettings key={pane} section={pane} subtitleScope={profileId===undefined?undefined:{profileId,sources:sources.filter(s=>s.enabled&&s.manifest.resources.includes('subtitles')).map(s=>({sourceId:s.sourceId,name:s.manifest.name}))}}/></section>}
     {show('profile')&&<>
@@ -1073,7 +1078,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       </div>)}</div>}
     </section>}
     {workspace&&pane==='history'&&historyActive&&profileReady&&profileId!==undefined&&<WatchHistory key={profileId} profileId={profileId} busy={busy} simklConnected={activeTrackers?.simkl===true} run={run} open={openHistory} removed={clearTitle}/>}
-    {workspace&&(pane==='anime'||pane==='anime-import')&&profileReady&&profileId!==undefined&&<MalAnimeLibrary key={profileId+':'+pane} profileId={profileId} posterPattern={posterPattern} sources={sources} busy={busy} historyActive={pane==='anime'&&historyActive} setupOnly={!onPlay||pane==='anime-import'} detailOpen={!!title} searchMount={searchMount} collections={collections} run={run} cardActions={onPlay?cardActions:undefined} openTitle={(item,sourceId)=>void openTitle(item,sourceId)} openHistory={openHistory} clearTitle={clearTitle} openAddons={()=>void selectPane('addons')} openPlaybackSettings={onPlay?()=>void selectPane('playback'):undefined}/>}
+    {workspace&&(pane==='anime'||pane==='anime-import')&&profileReady&&profileId!==undefined&&<MalAnimeLibrary key={profileId+':'+pane} profileId={profileId} posterPattern={posterPattern} sources={sources} busy={busy} historyActive={pane==='anime'&&historyActive} setupOnly={!onPlay||pane==='anime-import'} detailOpen={!!title} searchMount={searchMount} initialSearch={pane==='anime'?animeSearch:undefined} collections={collections} run={run} cardActions={onPlay?cardActions:undefined} openTitle={(item,sourceId)=>void openTitle(item,sourceId)} openHistory={openHistory} clearTitle={clearTitle} openAddons={()=>void selectPane('addons')} openPlaybackSettings={onPlay?()=>void selectPane('playback'):undefined}/>}
     {workspace&&pane==='artwork'&&profileReady&&profileId!==undefined&&(nativePoster?<WatchPosterSettings key={profileId} configured={!!posterPattern} unavailable={!!nativePoster?.unavailable} onSave={async pattern=>{
       const capability=await savePosterPattern(profileId,pattern);
       writePosterPattern(profileId,undefined);

@@ -56,6 +56,21 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
     assert.equal(await starter.getByRole('listitem').count(),3,'the first visit includes real starter content without saved videos');
     assert.equal(await archive.locator('iframe').count(),0,'opening discovery never starts a player');
     assert.deepEqual(await page.evaluate(()=>window.__amvSearch.calls),[]);
+    const amvMenu=page.getByRole('menu',{name:'Actions for Still Here'});
+    await page.evaluate(()=>{window.open=(url,target,features)=>{window.__amvSearch.reference={url,target,features};return null;};});
+    await starter.getByRole('button',{name:'More actions for Still Here',exact:true}).click();
+    await amvMenu.waitFor();
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'amv-menu-1440.png'),animations:'disabled'});
+    await amvMenu.getByRole('menuitem',{name:'Look up anime on MyAnimeList',exact:true}).click();
+    const mal=await page.evaluate(()=>window.__amvSearch.reference);
+    assert.equal(new URL(mal.url).origin,'https://myanimelist.net');
+    assert.match(new URL(mal.url).searchParams.get('q'),/Frieren/);
+    assert.equal(mal.features,'noopener,noreferrer');
+    await starter.getByRole('button',{name:'More actions for Still Here',exact:true}).click();
+    await amvMenu.getByRole('menuitem',{name:'Find more edits for this anime',exact:true}).click();
+    await page.waitForFunction(()=>document.activeElement?.type==='search');
+    assert.match(await discover.getByRole('searchbox',{name:'Anime title'}).inputValue(),/Frieren/);
+    assert.equal(await page.evaluate(()=>window.__amvSearch.calls.length),0,'opening a more-edits search does not issue another request');
     const still=starter.getByRole('button',{name:'Watch Still Here',exact:true});
     await still.click();
     const frame=discover.locator('iframe');
@@ -201,6 +216,16 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
     await enter('Default');
     assert.equal(await archive.getByRole('list', { name: 'Saved AMVs' }).getByRole('listitem').count(), 6);
     assert.deepEqual(mediaRequests, [], 'selecting, saving and browsing do not load YouTube');
+    await archive.getByRole('list',{name:'Saved AMVs'}).getByRole('button',{name:'More actions for A cut in chrome',exact:true}).click();
+    const savedMenu=page.getByRole('menu',{name:'Actions for A cut in chrome'});
+    await savedMenu.getByRole('menuitem',{name:'Browse saved edits for this anime',exact:true}).click();
+    assert.equal(await matches.getByRole('listitem').count(),2);
+    await matches.getByRole('link',{name:/A cut in chrome/}).click({button:'right'});
+    await savedMenu.getByRole('menuitem',{name:'Find this anime in Watch',exact:true}).click();
+    const watchAnimeSearch=watch.getByRole('searchbox',{name:'Search across addons',exact:true});
+    await watchAnimeSearch.waitFor();
+    assert.equal(await watchAnimeSearch.inputValue(),'Ghost in the Shell');
+    assert.ok(await watch.getByRole('button',{name:'Anime Hub',exact:true}).evaluate(el=>el.getAttribute('aria-current')==='page'));
     console.log('PASS: Watch AMV archive preview/reel, keyboard, filters, source attribution, 4 widths and per-profile persistence.');
   } finally { await page.close(); }
 }

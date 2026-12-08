@@ -25,7 +25,7 @@ import { useResumeArtwork } from '@/lib/hosts/shell/watch-artwork';
 type Item=CatalogPage['items'][number];
 type View='home'|'discover'|'seasonal'|'schedule'|'continue'|'watchlist'|'favorites'|'list'|'import'|'history'|'connections';
 type Props={
-  profileId:number; posterPattern?:string; sources:AddonSource[]; busy:boolean;historyActive:boolean;setupOnly?:boolean;detailOpen?:boolean;searchMount?:HTMLElement|null;
+  profileId:number; posterPattern?:string; sources:AddonSource[]; busy:boolean;historyActive:boolean;setupOnly?:boolean;detailOpen?:boolean;initialSearch?:string;searchMount?:HTMLElement|null;
   collections?:WatchCollections;
   run(work:()=>Promise<void>):Promise<void>;
   cardActions?(item:Item):CardContextAction[];
@@ -57,7 +57,7 @@ function HistoryShelf({profileId,rows,busy,open,run,onChanged,full=false,all=fal
   </section>;
 }
 
-export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyActive,setupOnly=false,detailOpen=false,searchMount,collections,run,openTitle,openHistory,clearTitle,openAddons,openPlaybackSettings,cardActions}:Props){
+export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyActive,setupOnly=false,detailOpen=false,initialSearch,searchMount,collections,run,openTitle,openHistory,clearTitle,openAddons,openPlaybackSettings,cardActions}:Props){
   const [collection,setCollection]=React.useState<MalAnimeCollection|null>(null);
   const [history,setHistory]=React.useState<WatchHistoryEntry[]|null>(null);
   const [view,setView]=React.useState<View>(setupOnly?'list':'home');
@@ -139,7 +139,7 @@ export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyAct
       </div></div>
       {!setupOnly&&inLibrary&&<div className="tsugi-anime-subnav tsugi-watch-text-tabs" role="group" aria-label={t`Anime library sections`}>{([['watchlist',t`Watchlist`],['continue',t`Continue watching`],['favorites',t`Favorites`],['history',t`History`],['list',t`MyAnimeList`]] as const).map(([id,label])=><button type="button" key={id} aria-current={(view===id||id==='list'&&view==='import')?'page':undefined} disabled={busy} onClick={()=>navigate(id)}>{label}</button>)}</div>}
     </nav>
-    {!setupOnly&&<WatchCatalogueBoard searchOnly searchMount={searchMount} profileId={profileId} posterPattern={posterPattern} sources={sources} busy={busy} active={historyActive} paused={detailOpen} scope="anime" run={run} cardActions={cardActions} openTitle={openTitle} openAddons={openAddons}/>}
+    {!setupOnly&&<WatchCatalogueBoard searchOnly initialQuery={initialSearch} searchMount={searchMount} profileId={profileId} posterPattern={posterPattern} sources={sources} busy={busy} active={historyActive} paused={detailOpen} scope="anime" run={run} cardActions={cardActions} openTitle={openTitle} openAddons={openAddons}/>}
     {view==='connections'&&<section className="tsugi-anime-settings" data-ui="anime-connections">
       <header className="tsugi-discover-intro"><h1><Trans>Anime settings</Trans></h1></header>
       <section className="tsugi-anime-settings-group">

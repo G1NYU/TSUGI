@@ -13,6 +13,7 @@ export type DesktopAreaActions = {
   openVideo(): void;
   openMovies?: () => void;
   openServerSearch?: (title:string) => void;
+  openAnimeSearch?: (title:string) => void;
   openWatchPane?: (pane: WatchEntryPane, profileId?: number) => void;
   openSettings(): void;
   openUpdates?: () => void;

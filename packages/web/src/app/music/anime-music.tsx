@@ -2,6 +2,10 @@ import { animeStarterThemes } from '@/lib/music/anime-starters';
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
+import { AnimeCollectionMenu, animeSeriesActions, openCollectionReference } from '@/components/media/anime-collection-menu';
+import { CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
+import { musicBrainzRecordingSearchUrl, musicBrainzSoundtrackSearchUrl } from '@/lib/anime-collection-links';
+import { useDesktopArea } from '@/lib/desktop-area';
 import { BrushHeart, BrushSearch } from '@/components/tsugi-icons';
 import {
   ANIME_THEMES_SAVED_KEY, ITUNES_ANIME_CHART_PAGE, animeThemeKey, browseAnimeThemes, decodeSavedAnimeThemes,
@@ -68,6 +72,7 @@ function RecordSleeve({ kind, mark, variation = 0 }: { kind: 'OP' | 'ED' | 'char
 }
 
 export function AnimeMusic({ active, canSearchSource, onSearchSource }: Props) {
+  const searchWatch = useDesktopArea()?.openAnimeSearch;
   const [query, setQuery] = React.useState('');
   const [submitted, setSubmitted] = React.useState('');
   const [selected, setSelected] = React.useState<number | null>(null);
@@ -104,11 +109,11 @@ export function AnimeMusic({ active, canSearchSource, onSearchSource }: Props) {
     target?.scrollIntoView({ block: 'start', behavior: 'instant' });
   }
 
-  function runSearch(term: string, number: number) {
+  function runSearch(term: string, number: number, exactId: number | null = null) {
     const next = normalizeAnimeThemeQuery(term);
     if (!active || next.length < 2) return;
     setSubmitted(next);
-    setSelected(null);
+    setSelected(exactId);
     setFilter('all');
     void fetchSearch(signal => searchAnimeThemes(next, number, signal));
   }
@@ -151,33 +156,50 @@ export function AnimeMusic({ active, canSearchSource, onSearchSource }: Props) {
     return <button type="button" className="oto-anime-icon" aria-pressed={isSaved} onClick={() => toggle(entry)}
       aria-label={label} title={label}><BrushHeart aria-hidden fill={isSaved ? 'currentColor' : 'none'}/></button>;
   }
-  function lookup(title: string, artist: string) {
-    return <button type="button" className="oto-anime-icon" disabled={!canSearchSource}
-      onClick={() => onSearchSource({ title, artist })} aria-label={t`Find in music source: ${title}`}
-      title={canSearchSource ? t`Find in music source: ${title}` : t`Connect a music source to look up recordings.`}><BrushSearch aria-hidden/></button>;
+  function trackActions(title: string, artist: string, series?: string, animeId?: number, source?: { label: string; url: string }): CardContextAction[] {
+    const actions: CardContextAction[] = [{id:'search-music-source', label:t`Find in music source`, icon:'music', disabled:!canSearchSource,
+      run:() => onSearchSource({title, artist})}];
+    if (series) {
+      actions.push({id:'browse-anime-themes', label:t`Browse this anime’s themes`, icon:'disc', focusAfterClose:() => queryInput.current, run:() => {
+        setQuery(normalizeAnimeThemeQuery(series));
+        runSearch(series, 1, animeId ?? null);
+        setView('series');
+      }}, ...animeSeriesActions(series, searchWatch),
+      {id:'open-musicbrainz-soundtrack', label:t`Find soundtracks on MusicBrainz`, icon:'musicLibrary',
+        run:() => openCollectionReference(musicBrainzSoundtrackSearchUrl(series))});
+    }
+    if (source) actions.push({id:'open-track-credit', label:source.label, icon:'expand', run:() => openCollectionReference(source.url)});
+    actions.push({id:'open-musicbrainz', label:t`Look up recording on MusicBrainz`, icon:'disc',
+      run:() => openCollectionReference(musicBrainzRecordingSearchUrl(title, artist))});
+    return actions;
+  }
+  function more(title: string, actions: CardContextAction[]) {
+    return <AnimeCollectionMenu title={title} actions={actions} className="oto-anime-icon"/>;
   }
   function themeRow(entry: SavedAnimeTheme) {
     const theme = entry.theme;
     const mark = theme.kind + (theme.number ?? '');
-    return <li key={animeThemeKey(entry.animeId, theme.id)} className="oto-anime-row">
+    const actions = trackActions(theme.title, theme.artists.join(' '), entry.anime, entry.animeId);
+    return <CardContextMenu key={animeThemeKey(entry.animeId, theme.id)} title={theme.title} actions={actions}><li className="oto-anime-row">
       <RecordSleeve kind={theme.kind} mark={mark} variation={theme.id}/>
       <div className="oto-anime-credit"><strong>{theme.title}</strong>
         <small>{[theme.artists.join(', '), entry.anime].filter(Boolean).join(' · ')}</small>
       </div>
-      <div className="oto-anime-row-actions">{saveButton(entry)}{lookup(theme.title, theme.artists.join(' '))}</div>
-    </li>;
+      <div className="oto-anime-row-actions">{saveButton(entry)}{more(theme.title, actions)}</div>
+    </li></CardContextMenu>;
   }
   function openingCard(entry: SavedAnimeTheme) {
     const theme = entry.theme;
-    return <li key={animeThemeKey(entry.animeId, theme.id)} className="oto-anime-cover-card">
+    const actions = trackActions(theme.title, theme.artists.join(' '), entry.anime, entry.animeId);
+    return <CardContextMenu key={animeThemeKey(entry.animeId, theme.id)} title={theme.title} actions={actions}><li className="oto-anime-cover-card">
       <div className="oto-anime-cover-wrap">
         <RecordSleeve kind={theme.kind} mark={theme.kind + (theme.number ?? '')} variation={theme.id}/>
-        {lookup(theme.title, theme.artists.join(' '))}
+        {more(theme.title, actions)}
       </div>
       <div className="oto-anime-cover-copy"><div className="oto-anime-credit">
         <strong>{theme.title}</strong><small>{[theme.artists.join(', '), entry.anime].filter(Boolean).join(' · ')}</small>
       </div>{saveButton(entry)}</div>
-    </li>;
+    </li></CardContextMenu>;
   }
   function category(kind: ThemeKind, key: 'openings' | 'endings') {
     const all = browse.filter(entry => entry.theme.kind === kind);
@@ -193,15 +215,17 @@ export function AnimeMusic({ active, canSearchSource, onSearchSource }: Props) {
         </button>}
       </div>
       {!!shown.length && <ul className={kind === 'OP' ? 'oto-anime-cover-grid' : 'oto-anime-rows'}>{shown.map(kind === 'OP' ? openingCard : themeRow)}</ul>}
-      {!!starterRows.length && <ul className="oto-anime-rows">{starterRows.map((entry, index) =>
-        <li key={entry.title} className="oto-anime-row">
+      {!!starterRows.length && <ul className="oto-anime-rows">{starterRows.map((entry, index) => {
+        const actions = trackActions(entry.title, entry.artist, entry.series, undefined, {label:t`Open theme credit`, url:entry.credit});
+        return <CardContextMenu key={entry.title} title={entry.title} actions={actions}><li className="oto-anime-row">
           <RecordSleeve kind={entry.kind} mark={entry.kind} variation={index}/>
           <div className="oto-anime-credit"><strong>{entry.title}</strong>
             <small>{entry.artist} · {entry.series}</small>
             <a className="oto-anime-link" href={entry.credit} target="_blank" rel="noopener noreferrer"><Trans>Theme credit</Trans></a>
           </div>
-          {lookup(entry.title, entry.artist)}
-        </li>)}</ul>}
+          {more(entry.title, actions)}
+        </li></CardContextMenu>;
+      })}</ul>}
       {!shown.length && !starterRows.length && catalogue.pending && <p className="oto-anime-note" role="status"><Trans>Loading themes…</Trans></p>}
       {!shown.length && !starterRows.length && !catalogue.pending && !catalogue.failed && <p className="oto-anime-note"><Trans>No themes in this selection.</Trans></p>}
     </section>;
@@ -235,11 +259,15 @@ export function AnimeMusic({ active, canSearchSource, onSearchSource }: Props) {
         <h2 id="oto-anime-popular" data-anime-heading="popular" tabIndex={-1}><Trans>Popular anime songs</Trans></h2>
         <p><Trans>iTunes Store Japan · Anime genre</Trans></p>
         {!!chartRows.length && <ol className="oto-anime-rows oto-anime-chart-rows">
-          {chartRows.slice(0, chartExpanded ? 10 : 4).map(row => <li key={row.id} className="oto-anime-row">
+          {chartRows.slice(0, chartExpanded ? 10 : 4).map(row => {
+            // Apple's chart does not identify a series. Do not infer one from a track or album title.
+            const actions = trackActions(row.title, row.artist, undefined, undefined, {label:t`Open in Apple Music`, url:row.link});
+            return <CardContextMenu key={row.id} title={row.title} actions={actions}><li className="oto-anime-row">
             <span className="oto-anime-rank">{String(row.rank).padStart(2, '0')}</span>
             <div className="oto-anime-credit"><a href={row.link} target="_blank" rel="noopener noreferrer" title={row.title}>{row.title}</a><small>{row.artist}</small></div>
-            {lookup(row.title, row.artist)}
-          </li>)}
+            {more(row.title, actions)}
+          </li></CardContextMenu>;
+          })}
         </ol>}
         {chart.pending && <p className="oto-anime-note" role="status"><Trans>Loading the chart…</Trans></p>}
         {chart.failed && <p className="oto-anime-note" role="status"><Trans>The iTunes chart is unavailable right now.</Trans></p>}

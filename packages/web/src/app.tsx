@@ -219,6 +219,7 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
   // Restore only non-secret navigation choices. Native Watch still verifies
   // the active profile and its required setup before revealing the hub.
   const [initialWatchProfile,setInitialWatchProfile]=React.useState<number|undefined>(()=>desktop?readRememberedWatchProfile():undefined);
+  const [watchAnimeSearch,setWatchAnimeSearch]=React.useState('');
   const [watchPane,setWatchPane]=React.useState<WatchEntryPane>(()=>rememberedHub(streamingDestination));
   const [watchResumePane,setWatchResumePane]=React.useState<'hubs'|'home'|'anime'>(()=>rememberedHub(streamingDestination));
   const confirmWatchProfile=React.useCallback((id:number|undefined)=>{setInitialWatchProfile(id);saveRememberedWatchProfile(id);},[]);
@@ -232,7 +233,8 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
     if(base)confirmStreamingDestination('server');
     openVideo();
   },[base,confirmStreamingDestination,openVideo]);
-  const openWatchPane=React.useCallback((pane:WatchEntryPane,profileId?:number)=>{if(profileId!==undefined)setInitialWatchProfile(profileId);setResumeTarget(null);setVaultComicTarget(null);setWatchPane(pane);setArea('watch');},[]);
+  const openWatchPane=React.useCallback((pane:WatchEntryPane,profileId?:number)=>{if(profileId!==undefined)setInitialWatchProfile(profileId);setResumeTarget(null);setVaultComicTarget(null);setWatchAnimeSearch('');setWatchPane(pane);setArea('watch');},[]);
+  const openAnimeSearch=React.useCallback((title:string)=>{openWatchPane('anime');setWatchAnimeSearch(title);},[openWatchPane]);
   const openMovies=React.useCallback((profileId?:number)=>{
     if(moviesEntryArea(!!base,!!appBridge()?.stremioAddons,streamingDestination)==='video')openPreferredServer();
     else openWatchPane(watchResumePane,initialWatchProfile??validWatchProfile(profileId));
@@ -248,8 +250,8 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
     setResumeTarget({...target});
   }, [books, reading, readerReady, openBooks, openManga, openMusic]);
   const areaActions = React.useMemo(
-    () => ({ openWelcome, openMusic, openVideo, openMovies, openServerSearch, openWatchPane: appBridge()?.stremioAddons ? openWatchPane : undefined, openSettings, openUpdates, openResume, resumeTarget, consumeResume, vaultComicTarget, consumeVaultComic, musicResumeRows, readerReady, openVault, openVaultMusic, openLocalMusic, openLocalAudio, openVideoDownloads, openRead: reading || books ? openRead : undefined, openBooks: books ? openBooks : undefined, openStories: (reading || books) && storiesEnabled ? openStories : undefined, openManga: reading ? openManga : undefined, openVaultComic: reading ? openVaultComic : undefined }),
-    [openWelcome, openMusic, openVideo, openMovies, openServerSearch, openWatchPane, openSettings, openUpdates, openResume, resumeTarget, consumeResume, vaultComicTarget, consumeVaultComic, musicResumeRows, readerReady, openVault, openVaultMusic, openLocalMusic, openLocalAudio, openVideoDownloads, openRead, reading, books, openBooks, openManga, openVaultComic, storiesEnabled, openStories]
+    () => ({ openWelcome, openMusic, openVideo, openMovies, openServerSearch, openAnimeSearch: appBridge()?.stremioAddons ? openAnimeSearch : undefined, openWatchPane: appBridge()?.stremioAddons ? openWatchPane : undefined, openSettings, openUpdates, openResume, resumeTarget, consumeResume, vaultComicTarget, consumeVaultComic, musicResumeRows, readerReady, openVault, openVaultMusic, openLocalMusic, openLocalAudio, openVideoDownloads, openRead: reading || books ? openRead : undefined, openBooks: books ? openBooks : undefined, openStories: (reading || books) && storiesEnabled ? openStories : undefined, openManga: reading ? openManga : undefined, openVaultComic: reading ? openVaultComic : undefined }),
+    [openWelcome, openMusic, openVideo, openMovies, openServerSearch, openAnimeSearch, openWatchPane, openSettings, openUpdates, openResume, resumeTarget, consumeResume, vaultComicTarget, consumeVaultComic, musicResumeRows, readerReady, openVault, openVaultMusic, openLocalMusic, openLocalAudio, openVideoDownloads, openRead, reading, books, openBooks, openManga, openVaultComic, storiesEnabled, openStories]
   );
   // Who's watching, asked across the saved servers.
   const [picking, setPicking] = React.useState(() => {
@@ -363,7 +365,7 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
               <SplashEnd />
             </ServerInfoProvider>
           ) : desktop && area === 'watch' ? (
-            <ServerInfoProvider value={NO_SERVER_INFO}><DirectWatchPage openWelcome={openWelcome} openVideo={openPreferredServer} initialPane={watchPane} initialProfileId={initialWatchProfile} onProfileSelected={confirmWatchProfile} onHubSelected={confirmHub} settingsOpen={globalSettings} /><SplashEnd /></ServerInfoProvider>
+            <ServerInfoProvider value={NO_SERVER_INFO}><DirectWatchPage openWelcome={openWelcome} openVideo={openPreferredServer} initialPane={watchPane} initialAnimeSearch={watchAnimeSearch} initialProfileId={initialWatchProfile} onProfileSelected={confirmWatchProfile} onHubSelected={confirmHub} settingsOpen={globalSettings} /><SplashEnd /></ServerInfoProvider>
           ) : desktop && area === 'read' && (reading || books) ? (
             <ServerInfoProvider value={NO_SERVER_INFO}>
               {readPane === 'stories' ? <StoriesPage /> : readPane === 'books' ? <BooksPage /> : !readerReady && <ReadSetupPage openBooks={books ? openBooks : undefined} openWelcome={openWelcome} onReady={() => { setReaderReady(true); setReadVisited(true); }} />}

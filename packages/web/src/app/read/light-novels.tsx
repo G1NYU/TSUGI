@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { BrushBook, BrushBookmark, BrushCompass, BrushPlus, BrushSearch } from '@/components/tsugi-icons';
-import type { BookEntry } from './book-library';
+import { importBook, type BookEntry } from './book-library';
 import { bookDisplayTitle } from './book-metadata';
 import { CATALOGUE_NOVEL_TITLE_LIMIT, MANGABAKA_NOVEL_LICENSE, novelCatalogueUrl, type NovelCatalogueIdentity, type NovelCatalogueResult } from './light-novel-catalogue';
 import { LightNovelDiscovery } from './light-novel-discovery';
@@ -40,8 +40,8 @@ function messageFor(reason: unknown) {
   }
 }
 
-export function LightNovels({ books, booksLoading, busy, onOpenBook }: {
-  books: BookEntry[]; booksLoading: boolean; busy: boolean; onOpenBook(entry: BookEntry): void;
+export function LightNovels({ books, booksLoading, busy, onOpenBook, onBookImported }: {
+  books: BookEntry[]; booksLoading: boolean; busy: boolean; onOpenBook(entry: BookEntry): void; onBookImported(entry: BookEntry): void;
 }) {
   const [view, setView] = useState<'shelf' | 'catalogue' | 'sources'>('shelf');
   const [snapshot, setSnapshot] = useState<LightNovelSnapshot | null>(null);
@@ -53,6 +53,9 @@ export function LightNovels({ books, booksLoading, busy, onOpenBook }: {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [removeId, setRemoveId] = useState<string | null>(null);
   const titleField = useRef<HTMLInputElement>(null);
+  const localPicker = useRef<HTMLInputElement>(null);
+  const [importing, setImporting] = useState(false);
+  const importingFile = useRef(false);
   const addButton = useRef<HTMLButtonElement>(null);
   const editButtons = useRef(new Map<string, HTMLButtonElement>());
   const editing = draft ? (draft.id || 'new') : null;
@@ -96,12 +99,25 @@ export function LightNovels({ books, booksLoading, busy, onOpenBook }: {
   function update(patch: Partial<Draft>) {
     setDraft(current => current ? { ...current, ...patch } : current);
   }
+  async function attach(file?: File) {
+    if (!file || importingFile.current) return;
+    importingFile.current = true;
+    setImporting(true);
+    setError('');
+    try {
+      const book = await importBook(file);
+      onBookImported(book);
+      update({ bookId: book.id });
+      setNotice(t`Local ebook added to Books. Save this light novel to link it to your shelf.`);
+    } catch { setError(t`Could not import that file. Choose a valid EPUB or PDF of at most 128 MiB.`); }
+    finally { importingFile.current = false; setImporting(false); }
+  }
   function dismiss(id?: string) {
     setDraft(null);
     requestAnimationFrame(() => (id && editButtons.current.get(id) || addButton.current)?.focus());
   }
   function save() {
-    if (busy || !snapshot || !draft) return;
+    if (busy || importingFile.current || !snapshot || !draft) return;
     try {
       const previous = entries.find(entry => entry.id === draft.id);
       if (draft.bookId && draft.bookId !== previous?.bookId && !bookIndex.has(draft.bookId))
@@ -177,13 +193,17 @@ export function LightNovels({ books, booksLoading, busy, onOpenBook }: {
           <label className="grid min-w-0 gap-1"><span><Trans>Volumes read</Trans></span><input className="tsugi-read-input w-full" type="number" min={0} max={1_000_000} step={1} value={draft.volume} onChange={event => update({ volume: event.target.value })}/></label>
           <label className="grid min-w-0 gap-1"><span><Trans>Chapters read</Trans></span><input className="tsugi-read-input w-full" type="number" min={0} max={1_000_000} step={1} value={draft.chapter} onChange={event => update({ chapter: event.target.value })}/></label>
         </div>
-        <label className="grid min-w-0 gap-1"><span><Trans>Local ebook edition (optional)</Trans></span><select className="tsugi-read-input w-full" value={draft.bookId} disabled={booksLoading} onChange={event => update({ bookId: event.target.value })}>
+        <label className="grid min-w-0 gap-1"><span><Trans>Local ebook edition (optional)</Trans></span><select className="tsugi-read-input w-full" value={draft.bookId} disabled={booksLoading || importing} onChange={event => update({ bookId: event.target.value })}>
           <option value="">{t`No ebook linked`}</option>
           {draft.bookId && !bookIndex.has(draft.bookId) && <option value={draft.bookId}>{t`Linked ebook unavailable`}</option>}
           {books.filter(book => !taken.has(book.id)).map(book => <option key={book.id} value={book.id}>{bookDisplayTitle(book)} · {book.name}</option>)}
         </select></label>
-        <p className="text-sm text-[--tsugi-muted]"><Trans>Import an EPUB or PDF in Books to link it here. Shelf progress is separate from the page saved in the ebook.</Trans></p>
-        <div className="flex flex-wrap gap-2"><button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={busy || !draft.title.trim()}><Trans>Save light novel</Trans></button><button type="button" className="tsugi-read-action" onClick={() => { setError(''); dismiss(draft.id); }}><Trans>Cancel</Trans></button></div>
+        <div className="flex flex-wrap items-center gap-3">
+          <input ref={localPicker} hidden type="file" accept=".epub,.pdf" aria-label={t`Choose local ebook`} onChange={event => { void attach(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
+          <button type="button" className="tsugi-read-action" disabled={busy || importing} onClick={() => localPicker.current?.click()}><BrushPlus aria-hidden/>{importing ? <Trans>Importing ebook…</Trans> : <Trans>Import an EPUB or PDF</Trans>}</button>
+          <p className="text-sm text-[--tsugi-muted]"><Trans>Your saved page is separate from your shelf’s chapter and volume counts.</Trans></p>
+        </div>
+        <div className="flex flex-wrap gap-2"><button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={busy || importing || !draft.title.trim()}><Trans>Save light novel</Trans></button><button type="button" className="tsugi-read-action" disabled={importing} onClick={() => { setError(''); dismiss(draft.id); }}><Trans>Cancel</Trans></button></div>
       </form>}
 
       {!!entries.length && <div className="tsugi-reading-filters">
@@ -210,7 +230,7 @@ export function LightNovels({ books, booksLoading, busy, onOpenBook }: {
               {row.catalogue && <p className="tsugi-novel-source"><a href={novelCatalogueUrl(row.catalogue)} target="_blank" rel="noopener noreferrer"><Trans>View on MangaBaka</Trans></a></p>}
             </div>
             <div className="tsugi-novel-shelf-actions">
-              {book && <button className="tsugi-read-action" type="button" disabled={busy || !!draft} onClick={() => onOpenBook(book)}><Trans>Open local edition</Trans></button>}
+              {book && <button className="tsugi-read-action" type="button" disabled={busy || !!draft} onClick={() => onOpenBook(book)}>{book.position !== undefined ? <Trans>Resume reading</Trans> : <Trans>Open local edition</Trans>}</button>}
               <button type="button" ref={element => { if (element) editButtons.current.set(row.id, element); else editButtons.current.delete(row.id); }} className="tsugi-read-action" disabled={busy || !!draft} aria-label={t`Edit ${title}`} onClick={() => edit(row)}><Trans>Edit</Trans></button>
               {removeId === row.id ? <>
                 <button type="button" className="tsugi-read-action" disabled={busy} onClick={() => remove(row)}><Trans>Remove from shelf</Trans></button>

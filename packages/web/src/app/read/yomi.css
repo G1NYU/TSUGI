@@ -483,15 +483,35 @@
 .yomi-book-progress progress { width:100%; }
 .yomi-book-info { display:grid; grid-template-columns:1.4fr 1fr; gap:24px; margin-top:26px; }
 .yomi-workspace[data-read-view='book-reader'] .tsugi-reading-content { padding-top:14px; padding-bottom:18px; }
-.yomi-book-reader { min-height:calc(100dvh - 68px); gap:12px; }
-.yomi-book-reader .tsugi-book-toolbar { min-height:54px; gap:12px; padding:0 0 8px; background:transparent; border:0; }
-.yomi-book-reader .tsugi-book-toolbar strong { font-size:15px; font-weight:550; }
-.yomi-book-reader [data-ui='book-progress'] { color:var(--tsugi-sage,var(--tsugi-muted)); font-size:12px; font-variant-numeric:tabular-nums; }
-.yomi-book-reader .tsugi-book-preferences { padding:14px 18px; background:var(--tsugi-surface); border-radius:10px; gap:12px 22px; }
-.yomi-book-reader .tsugi-book-preferences label { color:var(--tsugi-muted); font-size:11px; gap:10px; }
-.yomi-book-reader .tsugi-book-preferences .tsugi-read-input { background:var(--tsugi-panel); }
-.yomi-book-reader .tsugi-book-preferences input[type='range'] { accent-color:var(--tsugi-accent); max-width:160px; }
-.yomi-book-reader iframe { min-height:460px; height:calc(100dvh - 210px); border:0; border-radius:12px; }
+.yomi-book-reader { position:relative; min-height:calc(100dvh - 68px); gap:8px; }
+.yomi-book-reader .tsugi-book-toolbar { min-height:52px; gap:8px 12px; padding:0 0 8px; background:transparent; border:0; flex-wrap:nowrap; }
+.tsugi-book-heading { min-width:0; flex:1; }
+.tsugi-book-heading h1 { margin:0; font-size:clamp(16px,2vw,24px); font-weight:750; line-height:1.15; letter-spacing:-.025em; }
+.tsugi-book-heading p { margin:3px 0 0; color:var(--tsugi-muted); font-size:12px; }
+.yomi-book-reader [data-ui='book-progress'],.tsugi-pdf-page { color:var(--tsugi-muted); font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.tsugi-book-tools { display:flex; align-items:center; gap:2px; }
+.tsugi-book-tools .tsugi-read-action,.tsugi-book-panel-heading .tsugi-read-action { min-width:36px; min-height:36px; padding:6px; justify-content:center; }
+.tsugi-book-tools .tsugi-read-action[aria-expanded='true'] { background:var(--tsugi-panel); color:var(--tsugi-accent); }
+.tsugi-book-panel { position:absolute; z-index:4; inset:58px 8px auto auto; width:min(340px,calc(100% - 16px)); max-height:calc(100dvh - 125px); display:grid; gap:12px; overflow:auto; overscroll-behavior:contain; padding:14px; background:var(--tsugi-surface); border:1px solid var(--tsugi-border); border-radius:12px; box-shadow:0 12px 30px #0005; }
+.tsugi-book-panel-heading { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+.tsugi-book-panel-heading h2 { margin:0; font-size:18px; font-weight:700; letter-spacing:-.02em; }
+.tsugi-book-panel .tsugi-read-input { min-width:0; background:var(--tsugi-panel); }
+.tsugi-book-panel > p { margin:4px 0; color:var(--tsugi-muted); font-size:13px; }
+.tsugi-book-panel[data-panel='contents'] { grid-template-rows:auto auto minmax(0,1fr); }
+.tsugi-ebook-chapters { display:grid; gap:2px; margin:0; padding:0; list-style:none; overflow:auto; overscroll-behavior:contain; }
+.tsugi-ebook-chapters button { display:block; width:100%; min-height:36px; padding:8px 10px; text-align:start; overflow-wrap:anywhere; border-radius:7px; font-size:13px; }
+.tsugi-ebook-chapters button:hover,.tsugi-ebook-chapters button[aria-current='location'] { background:var(--tsugi-panel); }
+.tsugi-ebook-chapters button[aria-current='location'] { font-weight:650; color:var(--tsugi-accent); }
+.yomi-book-reader .tsugi-book-preferences { padding:0; display:grid; gap:10px; }
+.yomi-book-reader .tsugi-book-preferences label { display:flex; justify-content:space-between; align-items:center; color:var(--tsugi-muted); font-size:13px; gap:8px; }
+.yomi-book-reader .tsugi-book-preferences label > span:first-child { margin-inline-end:auto; }
+.yomi-book-reader .tsugi-book-preferences input[type='range'] { accent-color:var(--tsugi-accent); width:clamp(65px,34%,95px); }
+.yomi-book-reader .tsugi-book-preferences .tsugi-book-value { min-width:32px; text-align:end; font-variant-numeric:tabular-nums; }
+.yomi-book-reader .tsugi-book-preferences form { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.yomi-book-reader .tsugi-book-preferences input[type='number'] { width:80px; }
+.tsugi-book-layout-note { color:var(--tsugi-muted); margin:0; font-size:13px; }
+.tsugi-book-reset { justify-self:start; }
+.yomi-book-reader iframe { min-height:240px; height:max(240px,calc(100dvh - 152px)); border:0; border-radius:12px; }
 .yomi-book-reader[data-fullscreen='true'],.yomi-book-reader:fullscreen {
   position:fixed; inset:0; z-index:100; width:100%; height:100dvh; min-height:0;
   display:flex; flex-direction:column; padding:16px var(--tsugi-page-gap,32px);
@@ -595,9 +615,11 @@
   .yomi-workspace .tsugi-search-source .tsugi-manga-grid { grid-template-columns:repeat(auto-fill,minmax(106px,1fr)); }
   :root[data-host='desktop'] .yomi-workspace .tsugi-reader-layout-options button { min-height:86px; padding:12px 6px; }
   .yomi-workspace .tsugi-reader-layout-options { gap:8px; }
-  .yomi-book-reader .tsugi-book-toolbar strong { order:-1; flex-basis:100%; }
-  .yomi-book-reader .tsugi-book-preferences { padding:12px; }
-  .yomi-book-reader .tsugi-book-preferences label { flex-wrap:wrap; }
+  .yomi-book-reader .tsugi-book-toolbar { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:6px; }
+  .yomi-book-reader .tsugi-book-back span { display:none; }
+  .yomi-book-reader .tsugi-book-tools { grid-column:1 / -1; justify-self:end; }
+  .yomi-book-reader .tsugi-book-panel { top:90px; }
+  .yomi-book-reader iframe { height:max(240px,calc(100dvh - 186px)); }
   :root[data-host='desktop'] .yomi-chapter-reader .tsugi-chapter-toolbar { gap:6px; padding:8px 10px; }
   :root[data-host='desktop'] .yomi-chapter-reader .tsugi-chapter-settings { position:absolute; inset:74px 10px 74px auto; z-index:4; width:min(320px,calc(100vw - 20px)); max-height:calc(100% - 148px); border-radius:13px; padding:18px; box-shadow:0 18px 60px rgba(0,0,0,.35); }
 }

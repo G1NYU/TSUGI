@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { installStremioFixture } from './stremio-addons-browser.mjs';
 
 export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB', reducedMotion: 'reduce' });
@@ -12,7 +13,7 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
   let releaseFirstBrowse;
   const firstBrowse = new Promise(resolve => { releaseFirstBrowse = resolve; });
   try {
-    await page.addInitScript({ content: `(${installDesktopFixture.toString()})();localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('music'));localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'${yt}',kind:'youtube-music',url:'https://music.youtube.com/'}]));` });
+    await page.addInitScript({ content: `(${installDesktopFixture.toString()})();(${installStremioFixture.toString()})();localStorage.setItem('tsugi.landscape.local-only','true');localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('music'));localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'${yt}',kind:'youtube-music',url:'https://music.youtube.com/'}]));` });
     await page.route('**/*', async route => {
       const url = new URL(route.request().url());
       if (url.origin === origin) return route.continue();
@@ -47,6 +48,10 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
       }
       calls.push(q);
       if (q === 'Blocked test') return route.fulfill({ status:403, headers });
+      if (q === 'New season anime') return route.fulfill({ headers, json:{ anime:[
+        {id:17,name:'New season anime',year:2013,season:'Spring',animethemes:[theme(12,'OP','Another edition’s song')]},
+        {id:6,name:'New season anime',year:2026,season:'Fall',animethemes:[theme(3,'OP','The start of something')]},
+      ],meta:{last_page:1}} });
       return route.fulfill({ headers, json: { anime: [
         { id:10, name:'Twin Anime', year:2020, season:'Spring', animethemes:[theme(1,'OP','First opening'), theme(2,'ED','First ending')] },
         { id:11, name:'Twin Anime', year:2024, season:'Fall', animethemes:[theme(1,'OP','Second opening')] },
@@ -125,7 +130,16 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
     await chart.getByRole('link',{name:'After the rain',exact:true}).waitFor();
     await jump.getByRole('button',{name:/Saved themes/}).click();
     await saved.getByText('First ending',{exact:true}).waitFor();
-    await saved.getByRole('button',{name:'Find in music source: First ending',exact:true}).click();
+    const savedMore = saved.getByRole('button',{name:'More actions for First ending',exact:true});
+    const actionMenu = page.getByRole('menu',{name:'Actions for First ending'});
+    await savedMore.focus();
+    await page.keyboard.press('Enter');
+    await actionMenu.waitFor();
+    await page.keyboard.press('Escape');
+    await actionMenu.waitFor({state:'hidden'});
+    assert.ok(await savedMore.evaluate(el=>el===document.activeElement),'menu returns keyboard focus to its opener');
+    await savedMore.click();
+    await actionMenu.getByRole('menuitem',{name:'Find in music source',exact:true}).click();
     await music.getByRole('heading',{name:'Search music',exact:true}).waitFor();
     assert.equal(await music.getByRole('textbox',{name:'Search music',exact:true}).inputValue(),'Theme artist First ending');
     assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length),0);
@@ -157,6 +171,39 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
     await catalogue.getByRole('button',{name:'Retry themes',exact:true}).click();
     await openings.getByText('The start of something',{exact:true}).waitFor();
     assert.deepEqual([browse,charts],[6,4],'only entering Anime Music, paging, and explicit retries request providers');
+    await openings.getByText('The start of something',{exact:true}).click({button:'right'});
+    const openingMenu = page.getByRole('menu',{name:'Actions for The start of something'});
+    await openingMenu.getByRole('menuitem',{name:'Browse this anime’s themes',exact:true}).click();
+    assert.equal(await catalogue.getByLabel('Anime title',{exact:true}).inputValue(),'New season anime');
+    await page.waitForFunction(()=>document.activeElement?.id==='anime-theme-query');
+    assert.equal(calls.at(-1),'New season anime');
+    await results.getByRole('button',{name:/New season anime Fall 2026/}).waitFor();
+    assert.equal(await results.getByRole('button',{name:/New season anime Fall 2026/}).getAttribute('aria-pressed'),'true');
+    assert.equal(await songs.getByText('Another edition’s song',{exact:true}).count(),0,'browse retains the exact AnimeThemes series ID');
+    await page.evaluate(()=>{window.open=(url,target,features)=>{window.__metadataLink={url,target,features};return null;};});
+    await page.setViewportSize({width:390,height:900});
+    await chart.getByRole('button',{name:'More actions for After the rain',exact:true}).click();
+    const chartMenu=page.getByRole('menu',{name:'Actions for After the rain'});
+    assert.equal(await chartMenu.getByRole('menuitem',{name:/this anime|look up anime/i}).count(),0,'the chart supplies no series identity');
+    assert.ok(await chartMenu.evaluate(menu=>{const box=menu.getBoundingClientRect();return box.left>=0&&box.right<=innerWidth;}));
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-music-menu-390.png'),animations:'disabled'});
+    await chartMenu.getByRole('menuitem',{name:'Look up recording on MusicBrainz',exact:true}).click();
+    const brainz=await page.evaluate(()=>window.__metadataLink);
+    assert.equal(new URL(brainz.url).origin,'https://musicbrainz.org');
+    assert.equal(new URL(brainz.url).searchParams.get('query'),'recording:"After the rain" AND artist:"Chart artist"');
+    assert.equal(brainz.features,'noopener,noreferrer');
+    await page.setViewportSize({width:1440,height:900});
+    await openings.getByRole('button',{name:'More actions for The start of something',exact:true}).click();
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-music-menu-1440.png'),animations:'disabled'});
+    await openingMenu.getByRole('menuitem',{name:'Find this anime in Watch',exact:true}).click();
+    const watch=page.locator('[data-page="direct-watch"]');
+    const profile=watch.locator('[data-ui="watch-profile-picker"]').getByRole('button',{name:/^Default 0 addons/});
+    const watchAnimeSearch=watch.getByRole('searchbox',{name:'Search across addons',exact:true});
+    await profile.or(watchAnimeSearch).first().waitFor();
+    if(await profile.isVisible())await profile.click();
+    await watchAnimeSearch.waitFor();
+    assert.equal(await watchAnimeSearch.inputValue(),'New season anime');
+    assert.ok(await watch.getByRole('button',{name:'Anime Hub',exact:true}).evaluate(el=>el.getAttribute('aria-current')==='page'));
     console.log('PASS: Anime Music category-first layout, attributed chart, browse pages, exact series selection, keyboard jump, saves, search-only handoff, Back and independent provider fallbacks.');
   } catch (error) {
     if (screenshotDir) await page.screenshot({path:join(screenshotDir,'anime-music-failure.png')}).catch(()=>undefined);

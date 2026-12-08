@@ -89,7 +89,7 @@ export async function verifyLightNovelShelfBrowser({ browser, origin, installDes
     await card('Zeta Novel').getByRole('button', { name: 'Open local edition', exact: true }).click();
     const bookReader = books.locator('[data-ui="tsugi-book-reader"]');
     await bookReader.waitFor();
-    await bookReader.getByRole('button', { name: 'Back to books', exact: true }).click();
+    await bookReader.getByRole('button', { name: 'Back to Light Novels', exact: true }).click();
     await card('Zeta Novel').getByText('Chapters read: 20', { exact: true }).waitFor();
     await card('Zeta Novel').getByRole('button', { name: 'Remove Zeta Novel from shelf', exact: true }).click();
     await card('Zeta Novel').getByRole('button', { name: 'Remove from shelf', exact: true }).click();
@@ -260,7 +260,7 @@ async function verifyCatalogueBrowser({ browser, origin, installDesktopFixture, 
     await row.getByRole('button', { name: 'Open local edition' }).click();
     const bookReader = books.locator('[data-ui="tsugi-book-reader"]');
     await bookReader.waitFor();
-    await bookReader.getByRole('button', { name: 'Back to books' }).click();
+    await bookReader.getByRole('button', { name: 'Back to Light Novels' }).click();
     await row.getByRole('link', { name: 'View on MangaBaka' }).waitFor();
     assert.deepEqual(errors, []);
     console.log('PASS: Light Novels catalogue is explicit, novel-only, attributed, prevents duplicate provider identities, saves offline without a file, and can link a local copy later.');

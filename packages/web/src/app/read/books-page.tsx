@@ -133,11 +133,11 @@ export function BooksPage() {
     </TsugiRail>
     <div className="tsugi-reading-content tsugi-books-content">
       <input ref={picker} type="file" hidden multiple accept=".epub,.pdf" aria-label={t`Choose ebook files`} onChange={event => { void add(event.target.files); event.currentTarget.value = ''; }}/>
-      {active ? <BookReader key={active.entry.id} {...active} onClose={library}/> : shelf === 'novels' ? <>
+      {active ? <BookReader key={active.entry.id} {...active} onClose={library} fromNovels={shelf === 'novels'}/> : shelf === 'novels' ? <>
         <header className="tsugi-reading-header"><div><p className="yomi-eyebrow"><Trans>Your reading space</Trans></p><h1><Trans>Light Novels</Trans></h1></div></header>
         {busy && <p role="status"><Trans>Working with local files…</Trans></p>}
         {error && <p role="alert" className="tsugi-read-error">{error}</p>}
-        <LightNovels books={books} booksLoading={loading} busy={busy} onOpenBook={entry => { void open(entry); }}/>
+        <LightNovels books={books} booksLoading={loading} busy={busy} onOpenBook={entry => { void open(entry); }} onBookImported={entry => setBooks(current => [entry, ...current])}/>
       </> : <>
         <header className="tsugi-reading-header">
           <div><p className="yomi-eyebrow"><Trans>Your reading space</Trans></p><h1><Trans>Books</Trans></h1>{loaded && <p className="tsugi-library-summary"><Trans>Saved titles</Trans> <strong>{books.length}</strong><span aria-hidden="true"> · </span><Trans>EPUB & PDF</Trans></p>}</div>

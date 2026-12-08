@@ -41,6 +41,7 @@ import { verifyAsianDramaBrowser } from './watch-asian-drama-browser.mjs';
 import { verifyWatchAmvArchiveBrowser } from './watch-amv-archive-browser.mjs';
 import { verifyVaultAudioImportsBrowser } from './vault-audio-import-browser.mjs';
 import { verifyVaultBookImportsBrowser } from './vault-book-import-browser.mjs';
+import { verifyNovelReadingBrowser } from './novel-reading-browser.mjs';
 import { verifyLightNovelShelfBrowser } from './light-novel-browser.mjs';
 import { verifyLandscapeDecorationBrowser } from './landscape-decoration-browser.mjs';
 import { verifyMusicBrainzBrowser, verifyMusicBrainzArtworkBrowser, verifyMusicBrainzCatalogueBrowser, verifyMusicBrainzEditionsBrowser } from './musicbrainz-browser.mjs';
@@ -594,6 +595,7 @@ try {
     ['verifyReaderProgressRaceBrowser', () => verifyReaderProgressRaceBrowser({ browser, origin, installDesktopFixture })],
     ['verifyReaderRepositoriesBrowser', () => verifyReaderRepositoriesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyVaultBookImportsBrowser', () => verifyVaultBookImportsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyNovelReadingBrowser', () => verifyNovelReadingBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyLightNovelShelfBrowser', () => verifyLightNovelShelfBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyVaultAudioImportsBrowser', () => verifyVaultAudioImportsBrowser({ browser, origin, installDesktopFixture })],
     ['verifySupportSummaryBrowser', () => verifySupportSummaryBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
@@ -2655,10 +2657,13 @@ try {
   const bookFrame=bookReader.frameLocator('iframe');
   await bookFrame.locator('canvas').waitFor({timeout:30000});
   await bookReader.locator('[data-ui="book-progress"]').getByText('50%',{exact:true}).waitFor();
+  const bookPreferences = bookReader.getByRole('button',{name:'Reading settings',exact:true});
+  await bookPreferences.click();
   assert.equal(await bookReader.getByRole('checkbox',{name:'Reading cat',exact:true}).isChecked(),true,'manga and books share the opt-in companion');
   const bookCat=bookReader.locator('[data-ui="reading-mascot"] svg');
   await bookCat.waitFor();
   assert.equal(await bookCat.locator('.book').count(),1);
+  await bookPreferences.click();
   assert.equal(await bookReader.locator('iframe').evaluate(el=>{
     try { return !!el.contentWindow.document; } catch { return false; }
   }),false,'ebook document is cross-origin from privileged page');
@@ -2696,12 +2701,14 @@ try {
   await actualBookCompletion;
   await bookCat.waitFor();
   await capture('12-book-pdf');
+  await bookPreferences.click();
   await bookReader.getByRole('checkbox',{name:'Reading cat',exact:true}).uncheck();
   await bookCat.waitFor({state:'hidden'});
   await bookReader.getByRole('button',{name:'Back to books',exact:true}).click();
   await books.locator('.tsugi-manga-card').filter({hasText:'Tsugi PDF Fixture'}).locator('img').waitFor();
   await books.locator('.tsugi-manga-card').filter({hasText:'Tsugi PDF Fixture'}).click();
   await books.getByRole('button',{name:'Resume reading',exact:true}).click();
+  await bookPreferences.click();
   await bookReader.getByRole('spinbutton',{name:'Page',exact:false}).waitFor();
   assert.equal(await bookReader.getByRole('spinbutton').inputValue(),'2');
   await bookReader.getByRole('button',{name:'Back to books',exact:true}).click();
@@ -2710,7 +2717,7 @@ try {
   await page.setViewportSize({width:700,height:900});
   await books.locator('.tsugi-manga-card').filter({hasText:'Tsugi EPUB Fixture'}).click();
   await books.getByRole('button',{name:'Read book',exact:true}).click();
-  await bookReader.getByRole('combobox',{name:'Contents',exact:true}).waitFor({timeout:30000});
+  await bookReader.getByRole('button',{name:'Contents',exact:true}).waitFor({timeout:30000});
   const epubFrame=page.frames().find(f=>f.url().startsWith('http://localhost:4179/tsugi-books/index.html'));
   assert.ok(epubFrame);
   await epubFrame.waitForFunction(()=>document.querySelector('foliate-view')?.renderer?.getContents?.().some(item=>item.doc?.body?.textContent.includes('Original words for the first chapter.')));
@@ -2744,11 +2751,15 @@ try {
   const forward=await pressEpubPage('ArrowRight',1);
   const backward=await pressEpubPage('ArrowLeft',-1);
   assert.equal(backward.after,forward.before,'left key returns to the original page');
-  await bookReader.getByRole('combobox',{name:'Contents',exact:true}).selectOption({label:'Chapter one'});
+  await bookReader.getByRole('button',{name:'Contents',exact:true}).click();
+  await bookReader.getByRole('button',{name:'Chapter one',exact:true}).click();
   await epubFrame.waitForFunction(()=>document.querySelector('foliate-view')?.lastLocation?.section?.current===0);
-  await bookReader.getByRole('combobox',{name:'Contents',exact:true}).selectOption({label:'Chapter two'});
+  await bookReader.getByRole('button',{name:'Contents',exact:true}).click();
+  await bookReader.getByRole('button',{name:'Chapter two',exact:true}).click();
   await epubFrame.waitForFunction(()=>document.querySelector('foliate-view')?.lastLocation?.section?.current===1);
+  await bookPreferences.click();
   await bookReader.getByRole('combobox',{name:'Paper',exact:true}).selectOption('paper');
+  await bookPreferences.click();
   await page.setViewportSize({width:1440,height:900});
   await capture('13-book-epub');
   await bookReader.getByRole('button',{name:'Back to books',exact:true}).click();
@@ -2760,6 +2771,7 @@ try {
   await books.locator('.tsugi-manga-card').filter({hasText:'Tsugi Original EPUB'}).waitFor();
   await books.locator('.tsugi-manga-card').filter({hasText:'Tsugi PDF Fixture'}).click();
   await books.getByRole('button',{name:'Resume reading',exact:true}).click();
+  await bookPreferences.click();
   await bookReader.getByRole('spinbutton').waitFor();
   assert.equal(await bookReader.getByRole('spinbutton').inputValue(),'2');
   await bookReader.getByRole('button',{name:'Back to books',exact:true}).click();
@@ -2805,6 +2817,7 @@ try {
   await books.locator('.tsugi-manga-card').filter({hasText:'Tsugi PDF Fixture'}).getByText('100%',{exact:true}).waitFor();
   await books.locator('.tsugi-manga-card').filter({hasText:'Tsugi PDF Fixture'}).click();
   await books.getByRole('button',{name:'Resume reading',exact:true}).click();
+  await bookPreferences.click();
   await bookReader.getByRole('spinbutton').waitFor();
   assert.equal(await bookReader.getByRole('spinbutton').inputValue(),'2');
   await bookReader.getByRole('button',{name:'Back to books',exact:true}).click();

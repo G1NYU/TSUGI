@@ -139,8 +139,130 @@ fn label(value: &Value, limit: usize) -> Option<&str> {
         !value.chars().any(char::is_control)).then_some(value)
 }
 
+// Search ranking is not format or series evidence. Keep this independent of
+// the Stories classifier and of uploader/channel names (which commonly say AMV
+// even when a particular upload isn't one).
+fn amv_words(text: &str) -> Vec<String> {
+    let normalized: String = text.chars().map(|ch| match ch {
+        '\u{ff01}'..='\u{ff5e}' => char::from_u32(u32::from(ch) - 0xfee0).unwrap_or(ch),
+        '\u{2019}' => '\'',
+        _ => ch,
+    }).flat_map(char::to_lowercase).collect();
+    normalized.split(|ch: char| !ch.is_alphanumeric()).filter(|part| !part.is_empty())
+        .map(str::to_owned).collect()
+}
+
+fn amv_phrase(words: &[String], phrase: &[&str]) -> bool {
+    words.windows(phrase.len()).any(|window| window.iter().zip(phrase).all(|(a, b)| a == b))
+}
+
+fn amv_explicit(words: &[String]) -> bool {
+    words.iter().any(|word| matches!(word.as_str(), "amv" | "amvs" | "animeedit" | "animeedits"))
+        || [&["anime", "music", "video"][..], &["anime", "edit"], &["anime", "edits"],
+            &["anime", "fan", "edit"], &["anime", "fanedit"]]
+            .iter().any(|phrase| amv_phrase(words, phrase))
+}
+
+fn amv_series_at(words: &[String], series: &[String]) -> bool {
+    words.starts_with(series) || (series.len() > 1 && words.first().is_some_and(|word| *word == series.concat()))
+}
+
+fn amv_series_in(words: &[String], series: &[String]) -> bool {
+    words.iter().enumerate().any(|(i, _)| amv_series_at(&words[i..], series))
+}
+
+fn amv_series_credit(snippet: &str, series: &[String]) -> Option<bool> {
+    let lowercase = snippet.to_lowercase();
+    let mut has_credit = false;
+    for label in ["anime", "series"] {
+        for (i, _) in lowercase.match_indices(label) {
+            if lowercase[..i].chars().next_back().is_some_and(char::is_alphanumeric) {
+                continue;
+            }
+            let rest = lowercase[i + label.len()..].trim_start();
+            let Some(separator) = rest.chars().next() else { continue; };
+            if !matches!(separator, ':' | '：' | '-' | '–' | '—') {
+                continue;
+            }
+            let credit = rest[separator.len_utf8()..].split(['|', '/', ';', '\n', ',', '•'])
+                .next().unwrap_or_default();
+            let words = amv_words(credit);
+            has_credit |= !words.is_empty();
+            // The query may be a base name within a longer official title
+            // ("Frieren" in "Sousou no Frieren"). Stop at separate credit fields.
+            for i in 0..words.len().min(4) {
+                if matches!(words[i].as_str(), "song" | "music" | "artist" | "also" | "with" | "from") {
+                    break;
+                }
+                if amv_series_at(&words[i..], series) { return Some(true); }
+            }
+        }
+    }
+    has_credit.then_some(false)
+}
+
+fn amv_title_matches(title: &str, description: Option<&str>, series: &[String]) -> bool {
+    let words = amv_words(title);
+    let unrelated = [
+        &["review"][..], &["reviews"], &["reaction"], &["reactions"], &["reacts"], &["tutorial"],
+        &["tutorials"], &["recap"], &["recaps"], &["explained"], &["breakdown"], &["commentary"],
+        &["gameplay"], &["cosplay"], &["mmv"], &["gmv"], &["ranking"], &["tier", "list"],
+        &["how", "to"], &["editing", "guide"], &["editing", "tips"], &["why", "you", "should"],
+        &["watch", "along"], &["first", "time", "watching"], &["real", "reason"],
+        &["full", "episode"], &["episode", "in", "full"], &["full", "scene"], &["raw", "clip"],
+        &["english", "dub"], &["english", "sub"], &["official", "trailer"], &["official", "opening"],
+        &["best", "moments"], &["funny", "moments"], &["radio", "edit"], &["audio", "edit"],
+        &["lyric", "video"], &["manga", "edit"], &["manhwa", "edit"], &["live", "action", "edit"],
+        &["photo", "edit"], &["photo", "editing"], &["image", "edit"], &["fan", "art"],
+        &["logo", "edit"], &["profile", "edit"], &["fanfiction"], &["edit", "preset"],
+    ];
+    if words.is_empty() || unrelated.iter().any(|phrase| amv_phrase(&words, phrase)) {
+        return false;
+    }
+
+    // Only the bounded public search snippet is inspected; nothing is returned
+    // to the UI except the original safe display fields. Require explicit
+    // series credit in description; do not accept incidental title mentions.
+    let snippet = description.map(|text| text.chars().take(1500).collect::<String>());
+    let credit = snippet.as_deref().and_then(|text| amv_series_credit(text, series));
+    // If the uploader explicitly credits another anime, the target could be
+    // the song title or a passing reference rather than the depicted series.
+    if credit == Some(false) { return false; }
+    let series_credit = credit == Some(true);
+    let description = snippet.as_deref().map(amv_words).unwrap_or_default();
+    let contextual_format = amv_explicit(&description)
+        && (series_credit || amv_series_in(&description, series));
+
+    let series_in_title = amv_series_in(&words, series);
+    if amv_explicit(&words) && (series_in_title || series_credit) {
+        return true;
+    }
+
+    // A standalone Edit/Edits label has no meaning unless attached to the
+    // requested series in the title or backed by explicit series/format credit.
+    // Generic edits compilations need an explicit AMV/anime-edit title instead.
+    if words.iter().any(|word| matches!(word.as_str(), "compilation" | "compilations")) {
+        return false;
+    }
+    for (i, word) in words.iter().enumerate() {
+        if !matches!(word.as_str(), "edit" | "edits" | "fanedit" | "fanedits") {
+            continue;
+        }
+        let end = words[..i].iter().rposition(|word| {
+            !matches!(word.as_str(), "4k" | "8k" | "hd" | "uhd" | "60fps" | "anime" | "fan")
+        }).map_or(0, |index| index + 1);
+        let adjacent = words[..end].ends_with(series) || (i == 0 && amv_series_at(&words[1..], series));
+        if adjacent || (series_in_title && contextual_format) || series_credit {
+            return true;
+        }
+    }
+    false
+}
+
 fn parse_amv_rows(bytes: &[u8], anime: &str) -> Result<Value, &'static str> {
     if bytes.len() > MAX_BYTES { return Err("AMV search response exceeded its size limit."); }
+    let series = amv_words(anime);
+    if series.is_empty() { return Err("Invalid AMV search."); }
     let mut ids = HashSet::new();
     let mut rows = Vec::new();
     for (index, line) in bytes.split(|&b| b == b'\n').filter(|line| !line.iter().all(u8::is_ascii_whitespace)).enumerate() {
@@ -154,6 +276,7 @@ fn parse_amv_rows(bytes: &[u8], anime: &str) -> Result<Value, &'static str> {
             || item["duration"].as_f64().is_some_and(|duration| !(10.0..=1200.0).contains(&duration)) { continue; }
         let Some(id) = item["id"].as_str().filter(|id| video_id(id)) else { continue; };
         let Some(title) = label(&item["title"], 180) else { continue; };
+        if !amv_title_matches(title, item["description"].as_str(), &series) { continue; }
         let Some(creator) = label(&item["channel"], 120).or_else(|| label(&item["uploader"], 120)) else { continue; };
         if ids.insert(id.to_owned()) {
             rows.push(json!({"id":id,"title":title,"creator":creator,"anime":anime}));
@@ -430,14 +553,81 @@ mod tests {
         let args: Vec<_> = scoped.get_args().map(|arg| arg.to_string_lossy()).collect();
         assert!(args.iter().any(|arg| arg.as_ref() == "--skip-download"));
         assert!(args.iter().any(|arg| arg.as_ref() == "1:12"));
-        let good = row("abcdefghijk", 160.0);
-        let mut restricted = row("abcdefghijl", 160.0);
+        let mut good = row("abcdefghijk", 160.0);
+        good["title"] = json!("Frieren [AMV] – Still Here");
+        let mut restricted = good.clone();
+        restricted["id"] = json!("abcdefghijl");
         restricted["availability"] = json!("needs_auth");
-        let mut adult = row("abcdefghijm", 180.0);
+        let mut adult = good.clone();
+        adult["id"] = json!("abcdefghijm");
         adult["age_limit"] = json!(18);
-        let data = parse_amv_rows(&bytes(&[good.clone(), good, restricted, adult, row("abcdefghijn", 7200.0)]), "Frieren").unwrap();
-        assert_eq!(data, json!([{"id":"abcdefghijk","title":"Example illustrated story","creator":"Example creator","anime":"Frieren"}]));
-        assert!(parse_amv_rows(&bytes(&vec![row("abcdefghijk",160.0);13]), "Frieren").is_err());
+        let mut long = good.clone();
+        long["id"] = json!("abcdefghijn");
+        long["duration"] = json!(7200.0);
+        let data = parse_amv_rows(&bytes(&[good.clone(), good.clone(), restricted, adult, long]), "Frieren").unwrap();
+        assert_eq!(data, json!([{"id":"abcdefghijk","title":"Frieren [AMV] – Still Here","creator":"Example creator","anime":"Frieren"}]));
+        assert!(parse_amv_rows(&bytes(&vec![good;13]), "Frieren").is_err());
+    }
+
+    #[test]
+    fn amv_search_admits_labelled_music_videos_and_actual_series_edits() {
+        let cases = [
+            ("Frieren", "LIKE THAT || Frieren AMV", "Pretty cool..."),
+            ("Frieren", "Frieren Beyond Journey’s End「AMV」 - Still Here [4K-Edit]", ""),
+            ("Frieren", "「ＡＭＶ」Fault Lines", "Subscribe! Anime: Sousou no Frieren 2nd Season"),
+            ("Frieren", "Stark - Burn [AMV/Edit]", "Anime : Frieren - Beyond Journey's End Song: Burn"),
+            ("Frieren", "Frieren Season 2 — Fever (Edit)", "Frieren: Beyond Journey's End - fever amv"),
+            ("Frieren", "@JVKE Hired Me for This Frieren Edit!!", "Project file available"),
+            ("Naruto", "Song Title | Naruto [4K Fan Edit]", ""),
+            ("Cowboy Bebop", "Starboy [Cowboy Bebop AMV]", "Anime: Cowboy Bebop by Studio Sunrise"),
+            ("Jujutsu Kaisen", "Dracula - Tame Impala | Jujutsu Kaisen EDIT", ""),
+            ("Jujutsu Kaisen", "Epic Battle [Anime Fan Edit]", "Anime — Jujutsu Kaisen"),
+            ("Frieren", "Frieren AMV compilation", ""),
+            ("進撃の巨人", "【AMV】進撃の巨人｜Final Battle", ""),
+        ];
+        for (anime, title, description) in cases {
+            let mut item = row("abcdefghijk", 56.0);
+            item["title"] = json!(title);
+            item["description"] = json!(description);
+            let result = parse_amv_rows(&bytes(&[item]), anime).unwrap();
+            assert_eq!(result, json!([{"id":"abcdefghijk","title":title,"creator":"Example creator","anime":anime}]), "{title}");
+        }
+    }
+
+    #[test]
+    fn amv_search_rejects_adjacent_formats_unrelated_edits_and_bare_keywords() {
+        let cases = [
+            ("Frieren", "Example illustrated story", ""),
+            ("Frieren", "Frieren reaction to the BEST AMV", "Anime: Frieren"),
+            ("Frieren", "Frieren Review — AMV", ""),
+            ("Frieren", "How To Make a Frieren AMV in CapCut", ""),
+            ("Frieren", "Frieren AMV Tutorial for Beginners", ""),
+            ("Frieren", "Frieren Full Episode 8 [AMV]", ""),
+            ("Frieren", "Frieren Ep 8 english dub | edit", ""),
+            ("Frieren", "Frieren Season 2 Episode 8", "Anime: Frieren"),
+            ("Frieren", "The REAL Reason Frieren TikTok Edits Are So Addictive", ""),
+            ("Frieren", "Frieren edits | Viral Tik Tok compilation", ""),
+            ("Frieren", "Frieren best moments compilation", ""),
+            ("Frieren", "Avengers Fan Edit / Anime Music Video", "Did you see the anime Frieren?"),
+            ("Frieren", "A Thousand Years (Lyrics / AMV)", "Listen to the song here!"),
+            ("Frieren", "New Song — Naruto AMV", "More anime I like: Frieren and One Piece"),
+            ("Frieren", "Taylor Swift favorite editor's edit // Frieren mentioned", ""),
+            ("Frieren", "Frierenish [AMV]", ""),
+            ("Frieren", "Frieren - photo edit", "Anime: Frieren"),
+            ("Frieren", "Frieren — A Thousand Years (Radio Edit)", "Anime: Frieren"),
+            ("Frieren", "Frieren Manga Edit", "Anime: Frieren"),
+            ("Frieren", "Elden Ring Gameplay — Frieren Edit", ""),
+            ("Jujutsu Kaisen", "Epic Battle [Hunter x Hunter AMV]", "I also love Jujutsu Kaisen"),
+            ("Jujutsu Kaisen", "A regular EDIT of some fan art", "Anime: Jujutsu Kaisen"),
+            ("Monster", "Monster [AMV] - Official Track", "Anime: One Piece Song: Monster"),
+        ];
+        for (anime, title, description) in cases {
+            let mut item = row("abcdefghijk", 56.0);
+            item["title"] = json!(title);
+            item["description"] = json!(description);
+            item["channel"] = json!("Testing AMV Channel");
+            assert_eq!(parse_amv_rows(&bytes(&[item]), anime).unwrap(), json!([]), "{title}");
+        }
     }
 
     #[test]
