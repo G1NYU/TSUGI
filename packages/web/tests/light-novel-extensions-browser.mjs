@@ -115,6 +115,22 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
       await shelf.waitFor();
     }
     await enter();
+    const novelNav=shelf.getByRole('navigation',{name:'Light Novels views'});
+    await novelNav.getByRole('button',{name:'Reading settings',exact:true}).click();
+    const defaults=shelf.locator('[data-ui="novel-reader-settings"]');
+    await defaults.getByLabel('Paper',{exact:true}).selectOption('paper');
+    await defaults.getByLabel('Typeface',{exact:true}).selectOption('serif');
+    await defaults.getByRole('slider',{name:'Text size',exact:true}).press('End');
+    await defaults.getByRole('checkbox',{name:'Use left and right arrows to change chapters'}).uncheck();
+    const preview=shelf.locator('.tsugi-novel-setting-preview .tsugi-lnreader-copy');
+    assert.equal(await preview.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(245, 239, 220)');
+    if(screenshotDir) {await mkdir(screenshotDir,{recursive:true});await page.screenshot({path:join(screenshotDir,'light-novel-settings-1440.png')});}
+    for(const width of [1024,768,390]){
+      await page.setViewportSize({width,height:900});
+      assert.ok(await defaults.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'settings fit at '+width);
+    }
+    await page.setViewportSize({width:1440,height:900});
+    await novelNav.getByRole('button',{name:'Your shelf',exact:true}).click();
     await shelf.getByRole('button',{name:'Add light novel',exact:true}).click();
     const form=shelf.getByRole('form',{name:'Add light novel',exact:true});
     await form.getByLabel('Novel title',{exact:true}).fill('Pride and Prejudice');
@@ -158,6 +174,10 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await edition2.getByRole('button',{name:'View chapters for Pride and Prejudice',exact:true}).click();
     await picker.getByText('Edition 42671',{exact:true}).waitFor();
     await picker.getByRole('button',{name:'Chapter 363',exact:true}).waitFor();
+    const chapterFilter=picker.getByRole('searchbox',{name:'Find a chapter',exact:true});
+    await chapterFilter.fill('Chapter 363');
+    assert.equal(await picker.getByRole('list',{name:'Source chapters',exact:true}).getByRole('listitem').count(),1);
+    await chapterFilter.fill('');
     const back=picker.getByRole('button',{name:'Back to sources',exact:true});
     const link=picker.getByRole('button',{name:'Link this edition',exact:true});
     for(const width of [1440,1024,768,390]){
@@ -170,6 +190,40 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await picker.getByRole('button',{name:'Link this edition',exact:true}).click();
     await picker.getByRole('button',{name:'Chapter 2',exact:true}).click();
     await picker.getByText('Edition 42671 chapter 2',{exact:true}).waitFor();
+    const copy=picker.locator('.tsugi-lnreader-copy');
+    const chapterHeading=picker.getByRole('heading',{name:'Chapter 2',exact:true});
+    assert.equal(await copy.getAttribute('data-novel-paper'),'paper');
+    assert.equal(await copy.getAttribute('data-novel-font'),'serif');
+    assert.equal(await copy.evaluate(node=>getComputedStyle(node).fontSize),'34px');
+    await chapterHeading.press('ArrowRight');
+    await chapterHeading.waitFor();
+    await page.setViewportSize({width:390,height:420});
+    const trigger=picker.getByRole('button',{name:'Reading settings for this chapter',exact:true});
+    await trigger.click();
+    const readingSettings=picker.getByRole('dialog',{name:'Light Novel settings',exact:true});
+    await readingSettings.waitFor();
+    assert.ok(await readingSettings.evaluate(node=>{const b=node.getBoundingClientRect();return b.width+8<=innerWidth&&b.height+8<=innerHeight;}));
+    if(screenshotDir) await page.screenshot({path:join(screenshotDir,'light-novel-settings-390.png')});
+    await readingSettings.getByLabel('Paper',{exact:true}).selectOption('dark');
+    await readingSettings.getByRole('slider',{name:'Text size',exact:true}).press('ArrowLeft');
+    await page.keyboard.press('Escape');
+    await readingSettings.waitFor({state:'hidden'});
+    assert.equal(await copy.getAttribute('data-novel-paper'),'dark');
+    assert.equal(await copy.evaluate(node=>getComputedStyle(node).fontSize),'33px');
+    await page.setViewportSize({width:1440,height:900});
+    await picker.getByRole('button',{name:'Find in chapter',exact:true}).click();
+    const find=picker.getByRole('form',{name:'Find in this chapter',exact:true});
+    await find.getByRole('searchbox',{name:'Find chapter text',exact:true}).fill('paragraph 11');
+    await find.getByRole('button',{name:'Next match',exact:true}).click();
+    await picker.locator('[data-novel-search-current]').filter({hasText:'Reading paragraph 11'}).waitFor();
+    await find.getByRole('button',{name:'Close search',exact:true}).click();
+    await picker.getByRole('button',{name:'Chapter list',exact:true}).click();
+    await chapterFilter.fill('Chapter 363');
+    await picker.getByRole('button',{name:'Jump to current',exact:true}).click();
+    assert.equal(await chapterFilter.inputValue(),'');
+    assert.equal(await picker.getByRole('button',{name:'Chapter 2',exact:true}).getAttribute('aria-current'),'location');
+    await picker.getByRole('button',{name:'Chapter 2',exact:true}).click();
+    await picker.getByRole('heading',{name:'Chapter 2',exact:true}).waitFor();
     assert.equal(await picker.locator('article script').count(),0);
     assert.ok(!network.some(url=>url.startsWith('https://unsafe.example.org')||url.includes('/cdn-cgi/')));
     assert.ok(await page.evaluate(()=>window.__readerFixture.nativeMessages.some(msg=>msg.action?.url==='https://fiction.example.org/popular?page=1')));
@@ -188,6 +242,8 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await card.getByRole('button',{name:'Pride and Prejudice',exact:true}).click();
     await picker.getByRole('button',{name:'Resume chapter',exact:true}).click();
     await picker.getByRole('heading',{name:'Chapter 2',exact:true}).waitFor();
+    assert.equal(await copy.getAttribute('data-novel-paper'),'dark');
+    assert.equal(await copy.evaluate(node=>getComputedStyle(node).fontSize),'33px');
     await page.waitForFunction(at=>{
       const row=document.querySelector('[data-paragraph="'+at+'"]');
       const box=row?.getBoundingClientRect();return box&&box.top>=0&&box.top<innerHeight;

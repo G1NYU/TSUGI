@@ -7,7 +7,9 @@ const allowedParent = location.origin === 'http://tsugi-books.localhost'
     ? 'http://127.0.0.1:' + location.port : '';
 const send = (type, data = {}) => parent.postMessage({channel:'tsugi-ebook', type, ...data}, allowedParent);
 let view, pdf, page = 1, rendering, sequence = 0, opened = false;
-let font = 18, flow = 'paginated', tone = 'dark', family = 'serif', line = 1.65, measure = 'balanced', wantsCover = true;
+let font = 18, flow = 'paginated', tone = 'dark', family = 'serif', line = 1.65, measure = 'balanced', alignment = 'publisher', wantsCover = true;
+let paragraphSpacing = null, pageMargin = null;
+let pdfFit = 'width', pdfZoom = 100, pdfRotation = 0;
 let ready = false, navigating = false;
 const attached = new WeakSet();
 function installKeys(doc) {
@@ -50,19 +52,35 @@ function applyStyle() {
   const set = (name, value) => { if (renderer.getAttribute(name) !== value) renderer.setAttribute(name,value); };
   set('max-inline-size', {narrow:'520px',balanced:'640px',wide:'760px'}[measure]);
   set('max-column-count', '1');
+  for (const edge of ['top','right','bottom','left']) {
+    const name = 'margin-'+edge;
+    if (pageMargin===null) { if (renderer.hasAttribute(name)) renderer.removeAttribute(name); }
+    else set(name,pageMargin+'px');
+  }
   set('flow', flow);
-  const fontFamily = family === 'sans' ? 'system-ui, sans-serif' : 'Georgia, serif';
-  renderer.setStyles?.('html { color-scheme: '+(tone==='dark'?'dark':'light')+'; background:'+colors[0]+' !important; color:'+colors[1]+' !important; } body, p { font-family:'+fontFamily+' !important; font-size:'+font+'px !important; line-height:'+line+' !important; }');
+  const fontStyle = family === 'publisher' ? '' : 'font-family:'+(family === 'sans' ? 'system-ui, sans-serif' : 'Georgia, serif')+' !important;';
+  const alignmentStyle = alignment === 'publisher' ? '' : 'text-align:'+alignment+' !important;';
+  const paragraphStyle = paragraphSpacing === null ? '' : ' p { margin-block-start:0 !important; margin-block-end:'+paragraphSpacing+'em !important; }';
+  renderer.setStyles?.('html { color-scheme: '+(tone==='dark'?'dark':'light')+'; background:'+colors[0]+' !important; color:'+colors[1]+' !important; } body, p { '+fontStyle+' font-size:'+font+'px !important; line-height:'+line+' !important; '+alignmentStyle+' }'+paragraphStyle);
 
 }
 function appearance(message) {
   font = finite(message.font,12,42,font);
   line = finite(message.line,1.35,2.15,line);
-  family = message.family === 'sans' ? 'sans' : 'serif';
+  family = ['sans','publisher'].includes(message.family) ? message.family : 'serif';
+  alignment = ['start','justify'].includes(message.alignment) ? message.alignment : 'publisher';
+  paragraphSpacing = finite(message.paragraphSpacing,0,1.5,null);
+  pageMargin = finite(message.pageMargin,0,64,null);
   measure = ['narrow','wide'].includes(message.measure) ? message.measure : 'balanced';
   tone = ['dark','paper','light'].includes(message.tone) ? message.tone : tone;
   flow = message.flow === 'scrolled' ? 'scrolled' : 'paginated';
+  const fit = ['width','page','actual','custom'].includes(message.pdfFit) ? message.pdfFit : pdfFit;
+  const zoom = finite(message.pdfZoom,50,200,pdfZoom);
+  const rotation = [0,90,180,270].includes(message.pdfRotation) ? message.pdfRotation : pdfRotation;
+  const relayout = fit !== pdfFit || (fit === 'custom' && zoom !== pdfZoom) || rotation !== pdfRotation;
+  pdfFit = fit; pdfZoom = zoom; pdfRotation = rotation;
   applyStyle();
+  return relayout;
 }
 function flatten(items, depth=0, output=[]) {
   if (depth>8 || !Array.isArray(items)) return output;
@@ -92,19 +110,31 @@ async function epubCover(book) {
   const image=await createImageBitmap(blob);
   try{await thumbnail(image,image.width,image.height);}finally{image.close();}
 }
-async function renderPDF() {
-  const id = ++sequence;
+function scrollFraction(scroll, size, viewport) {
+  return Math.max(0, Math.min(1, scroll / Math.max(1, size-viewport)));
+}
+async function renderPDF(preserveScroll = false) {
+  const id = ++sequence, number = page;
   rendering?.cancel();
-  const current = await pdf.getPage(page);
+  const current = await pdf.getPage(number);
   if (id !== sequence) return;
-  const first = current.getViewport({scale:1});
-  const scale = Math.min(2,Math.max(.3,(stage.clientWidth-28)/first.width));
-  const viewport = current.getViewport({scale});
+  const rotation = (current.rotate + pdfRotation) % 360;
+  const first = current.getViewport({scale:1,rotation});
+  const fitWidth = Math.min(2,Math.max(.05,(stage.clientWidth-24)/first.width));
+  const fitHeight = Math.min(2,Math.max(.05,(stage.clientHeight-24)/first.height));
+  const desired = pdfFit==='page' ? Math.min(fitWidth,fitHeight) :
+    pdfFit==='actual' ? 1 : pdfFit==='custom' ? pdfZoom/100 : fitWidth;
   const ratio = Math.min(2,window.devicePixelRatio||1);
-  if (!Number.isFinite(viewport.width*viewport.height) || viewport.width*viewport.height*ratio*ratio>24_000_000)
-    throw Error('Page too large');
+  const area = first.width*first.height;
+  if (!Number.isFinite(area) || area<=0) throw Error('Invalid PDF page size');
+  // Keep large scans/zoom bounded. The small headroom leaves room for canvas
+  // integer rounding when the requested size reaches the pixel budget.
+  const scale = Math.min(desired,Math.sqrt(23_900_000/area)/ratio);
+  const viewport = current.getViewport({scale,rotation});
+  const width = Math.ceil(viewport.width*ratio), height = Math.ceil(viewport.height*ratio);
+  if (!Number.isFinite(width*height) || width*height>24_000_000) throw Error('Page too large');
   const canvas = document.createElement('canvas');
-  canvas.width = Math.ceil(viewport.width*ratio); canvas.height = Math.ceil(viewport.height*ratio);
+  canvas.width = width; canvas.height = height;
   canvas.style.width = viewport.width+'px'; canvas.style.height = viewport.height+'px';
   const task = current.render({canvasContext:canvas.getContext('2d'),viewport,transform:ratio===1?null:[ratio,0,0,ratio,0,0]});
   rendering = task;
@@ -113,9 +143,15 @@ async function renderPDF() {
     throw error;
   }
   if (id!==sequence) return;
-  stage.replaceChildren(canvas); stage.scrollTop=0;
-  if (page===1 && wantsCover) await thumbnail(canvas,canvas.width,canvas.height).catch(()=>{});
-  send('progress',{position:page,fraction:page/pdf.numPages});
+  const samePage = preserveScroll && stage.dataset.page === String(number);
+  const top = samePage ? scrollFraction(stage.scrollTop,stage.scrollHeight,stage.clientHeight) : 0;
+  const left = samePage ? scrollFraction(Math.abs(stage.scrollLeft),stage.scrollWidth,stage.clientWidth) : 0;
+  stage.replaceChildren(canvas);
+  stage.dataset.page=String(number);
+  stage.scrollTop=top*Math.max(0,stage.scrollHeight-stage.clientHeight);
+  stage.scrollLeft=left*Math.max(0,stage.scrollWidth-stage.clientWidth);
+  if (number===1 && wantsCover) await thumbnail(canvas,canvas.width,canvas.height).catch(()=>{});
+  if (id===sequence) send('progress',{position:number,fraction:number/pdf.numPages});
 }
 async function open(message) {
   const file=message.file;
@@ -176,7 +212,7 @@ async function handle(message) {
       if(view?.renderer && typeof message.target==='string' && message.target.length<=4000)await view.goTo(message.target);
       else if(pdf && typeof message.target==='number'){page=Math.trunc(finite(message.target,1,pdf.numPages,page));await renderPDF();}
       break;
-    case 'appearance':appearance(message);break;
+    case 'appearance':if(appearance(message)&&pdf&&ready)await renderPDF(true);break;
   }
 }
 if(window.parent!==window && allowedParent) {
@@ -186,6 +222,6 @@ if(window.parent!==window && allowedParent) {
     void handle(event.data).catch(()=>send('error'));
   });
   let timer;
-  window.addEventListener('resize',()=>{clearTimeout(timer);timer=setTimeout(()=>{if(pdf)void renderPDF().catch(()=>send('error'));},180);});
+  window.addEventListener('resize',()=>{clearTimeout(timer);timer=setTimeout(()=>{if(pdf&&ready)void renderPDF(true).catch(()=>send('error'));},180);});
   send('ready');
 }

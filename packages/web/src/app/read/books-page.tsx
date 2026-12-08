@@ -7,17 +7,20 @@ import { t } from '@lingui/core/macro';
 import { toast } from 'sonner';
 import { Trans } from '@lingui/react/macro';
 import { TsugiRail } from '@/components/shell/tsugi-rail';
-import { BrushBook, BrushPlus, BrushSearch, BrushRefresh, BrushHistory, BrushGrid, BrushRight, BrushBack, BrushPlay, BrushBookmark } from '@/components/tsugi-icons';
+import { BrushBook, BrushPlus, BrushSearch, BrushRefresh, BrushHistory, BrushGrid, BrushRight, BrushBack, BrushPlay, BrushBookmark, BrushSliders, BrushClose } from '@/components/tsugi-icons';
 import { LandscapeSpotlight } from '@/components/landscape-spotlight';
 import { LandscapeDecoration } from '@/components/landscape-decoration';
 import { BrushHeading } from '@/components/brush-heading';
 import { useDesktopArea } from '@/lib/desktop-area';
 import { getBookFile, importBook, listBooks, removeBook, type BookEntry } from './book-library';
 import { BookReader } from './book-reader';
+import { BookReaderSettings } from './book-reader-settings';
+import { clearSpecificBookPreferences, readBookReaderPreferences, saveBookReaderPreferences } from './book-reader-preferences';
 import { BookMetadataPanel } from './book-metadata-panel';
 import { LightNovels } from './light-novels';
 import { bookCoverUrl, bookDisplayTitle, readBookMetadata } from './book-metadata';
 import './yomi.css';
+import './book-reader-settings.css';
 
 function BookCover({ book }: { book: BookEntry }) {
   const [url, setUrl] = useState('');
@@ -50,6 +53,13 @@ export function BooksPage() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | 'reading'>('all');
   const [format, setFormat] = useState<'all' | 'epub' | 'pdf'>('all');
+  const [showBookSettings, setShowBookSettings] = useState(false);
+  const [settingsFormat, setSettingsFormat] = useState<'epub' | 'pdf'>('epub');
+  const [bookPreferences, setBookPreferences] = useState(readBookReaderPreferences);
+  const bookSettingsTitle = useRef<HTMLHeadingElement>(null);
+  const openBookSettings = useRef<HTMLButtonElement>(null);
+  const hideBookSettings = () => { setShowBookSettings(false); openBookSettings.current?.focus(); };
+  useEffect(() => { if (showBookSettings) bookSettingsTitle.current?.focus(); }, [showBookSettings]);
   const [sort, setSort] = useState<'recent' | 'title'>('recent');
   const [spotlightId, setSpotlightId] = useState('');
   const [busy, setBusy] = useState(false);
@@ -82,7 +92,7 @@ export function BooksPage() {
   }
   async function open(entry: BookEntry) {
     setBusy(true); setError('');
-    try { setActive({ entry, file: await getBookFile(entry) }); setDetails(null); setConfirm(false); }
+    try { setActive({ entry, file: await getBookFile(entry) }); setShowBookSettings(false); setDetails(null); setConfirm(false); }
     catch { setError(t`Could not open the saved book.`); }
     finally { setBusy(false); }
   }
@@ -103,7 +113,7 @@ export function BooksPage() {
   }, [actions?.resumeTarget, loading, busy, books, active]);
   async function deleteCopy(entry: BookEntry) {
     setBusy(true); setError('');
-    try { await removeBook(entry.id); setDetails(null); setConfirm(false); await refresh(); }
+    try { await removeBook(entry.id); clearSpecificBookPreferences(entry.id); setDetails(null); setConfirm(false); await refresh(); }
     catch { setError(t`Could not remove the saved copy.`); }
     finally { setBusy(false); }
   }
@@ -115,11 +125,11 @@ export function BooksPage() {
     (filter === 'all' || (book.position !== undefined && (book.fraction || 0) < 1)) &&
     (format === 'all' || book.format === format)).sort((a, b) => sort === 'title' ? bookDisplayTitle(a).localeCompare(bookDisplayTitle(b)) : (b.lastReadAt || b.addedAt) - (a.lastReadAt || a.addedAt));
   function library() { setActive(null); setDetails(null); setConfirm(false); void refresh(); }
-  function selectShelf(next: typeof shelf) { setShelf(next); setError(''); library(); }
-  return <main data-page="books" data-read-view={active ? 'book-reader' : details ? 'book-detail' : shelf === 'novels' ? 'light-novels' : 'books'} className="tsugi-read-root tsugi-read-workspace yomi-workspace">
+  function selectShelf(next: typeof shelf) { setShelf(next); setError(''); setShowBookSettings(false); library(); }
+  return <main data-page="books" data-read-view={active ? 'book-reader' : shelf === 'novels' ? 'light-novels' : showBookSettings ? 'book-settings' : details ? 'book-detail' : 'books'} className="tsugi-read-root tsugi-read-workspace yomi-workspace">
     <TsugiRail area="read" disabled={busy} titleStrip={!active} workspaceTitle={shelf === 'novels' && !active ? t`Light Novels` : t`Books`} className="tsugi-reading-rail" mediaClassName="tsugi-read-media-header" utilities={<nav className="tsugi-rail-local" aria-label={t`Book tools`}><button type="button" title={t`Import books`} aria-label={t`Import books`} disabled={busy} onClick={() => picker.current?.click()}><BrushPlus aria-hidden/><Trans>Import books</Trans></button></nav>}>
       <nav className="tsugi-rail-local" aria-label={t`Reading sections`}>
-        {!active && shelf === 'books' && <button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" title={t`Search books`} aria-label={t`Search books`} disabled={busy} onClick={()=>railSearchInput.current?.focus()}><BrushSearch aria-hidden/><span><Trans>Search</Trans></span><kbd aria-hidden="true"><Trans>Ctrl K</Trans></kbd></button>}
+        {!active && shelf === 'books' && !showBookSettings && <button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" title={t`Search books`} aria-label={t`Search books`} disabled={busy} onClick={()=>railSearchInput.current?.focus()}><BrushSearch aria-hidden/><span><Trans>Search</Trans></span><kbd aria-hidden="true"><Trans>Ctrl K</Trans></kbd></button>}
         <span className="tsugi-rail-label"><Trans>Read</Trans></span>
         {actions?.openManga && <button type="button" title={t`Manga`} aria-label={t`Manga`} disabled={busy} onClick={actions.openManga}><BrushGrid aria-hidden/><Trans>Manga</Trans></button>}
         <button type="button" title={t`Books`} aria-label={t`Books`} disabled={busy} aria-current={shelf === 'books' ? 'page' : undefined} onClick={() => selectShelf('books')}><BrushBook aria-hidden/><Trans>Books</Trans></button>
@@ -141,8 +151,30 @@ export function BooksPage() {
       </> : <>
         <header className="tsugi-reading-header">
           <div><p className="yomi-eyebrow"><Trans>Your reading space</Trans></p><h1><Trans>Books</Trans></h1>{loaded && <p className="tsugi-library-summary"><Trans>Saved titles</Trans> <strong>{books.length}</strong><span aria-hidden="true"> · </span><Trans>EPUB & PDF</Trans></p>}</div>
-          <label className="tsugi-reading-global"><BrushSearch aria-hidden/><input ref={railSearchInput} value={query} onChange={event => { setQuery(event.target.value); setDetails(null); }} aria-label={t`Search books`} placeholder={t`Search books`}/></label>
+          <div className="tsugi-books-header-tools">
+            {!showBookSettings && <label className="tsugi-reading-global"><BrushSearch aria-hidden/><input ref={railSearchInput} value={query} onChange={event => { setQuery(event.target.value); setDetails(null); }} aria-label={t`Search books`} placeholder={t`Search books`}/></label>}
+            <button type="button" className="tsugi-read-action" ref={openBookSettings} aria-expanded={showBookSettings} aria-controls={showBookSettings ? 'book-reading-defaults' : undefined} disabled={busy} onClick={() => {
+              if (showBookSettings) hideBookSettings();
+              else { setBookPreferences(readBookReaderPreferences()); setShowBookSettings(true); }
+            }}><BrushSliders aria-hidden/><Trans>Reading settings</Trans></button>
+          </div>
         </header>
+        {showBookSettings ? <section id="book-reading-defaults" aria-labelledby="book-reading-settings-title" className="tsugi-books-settings" onKeyDown={event => {
+          if (event.key === 'Escape' && !event.defaultPrevented && !event.nativeEvent.isComposing) { event.preventDefault(); hideBookSettings(); }
+        }}>
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="book-reading-settings-title" tabIndex={-1} ref={bookSettingsTitle}><Trans>Book reading defaults</Trans></h2>
+            <button type="button" className="tsugi-read-action" aria-label={t`Close settings`} onClick={hideBookSettings}><BrushClose aria-hidden/></button>
+          </div>
+          <p className="tsugi-books-settings-intro">{settingsFormat === 'epub' ?
+            <Trans>Use these defaults for reflowable EPUBs. You can also change them while reading.</Trans> :
+            <Trans>Adjust how fixed PDF pages are shown. The document itself stays unchanged.</Trans>}</p>
+          <nav className="tsugi-read-subnav" aria-label={t`Book settings formats`}>
+            <button type="button" aria-pressed={settingsFormat === 'epub'} aria-current={settingsFormat === 'epub' ? 'page' : undefined} onClick={() => setSettingsFormat('epub')}>EPUB</button>
+            <button type="button" aria-pressed={settingsFormat === 'pdf'} aria-current={settingsFormat === 'pdf' ? 'page' : undefined} onClick={() => setSettingsFormat('pdf')}>PDF</button>
+          </nav>
+          <div className="tsugi-book-preferences"><BookReaderSettings format={settingsFormat} value={bookPreferences} onChange={next => { setBookPreferences(next); saveBookReaderPreferences(next); }}/></div>
+        </section> : <>
         {!details && <LandscapeSpotlight designArea="read" localArtwork="/design/shared/hero-train.webp" title={continuing ? bookDisplayTitle(continuing) : t`A room for words.`} eyebrow={continuing ? t`Continue reading` : t`Local books`} description={continuing ? t`${resumePercent}% read` : t`Keep your own EPUB and PDF collection available offline.`} actionLabel={continuing ? t`Resume reading` : t`Import books`} featuredKey={continuing?.id} featuredArtwork={continuing ? <BookCover book={continuing}/> : undefined} onNextFeatured={continuing && continuingBooks.length > 1 ? () => setSpotlightId(continuingBooks[(continuingBooks.indexOf(continuing) + 1) % continuingBooks.length].id) : undefined} onAction={() => continuing ? void open(continuing) : picker.current?.click()} disabled={busy || loading}/>}
         {loading && !busy && <p role="status" className="yomi-loading"><Trans>Loading your books…</Trans></p>}
         {busy && <p role="status"><Trans>Working with local files…</Trans></p>}
@@ -171,6 +203,7 @@ export function BooksPage() {
           <div className="tsugi-manga-grid">{rows.map(book => <CardContextMenu key={book.id} title={bookDisplayTitle(book)} disabled={busy} actions={discordShareActions(bookShare(readBookMetadata(book.metadata)))}><button className="tsugi-manga-card" disabled={busy} onClick={() => { setDetails(book); setConfirm(false); }}><BookCover book={book}/><span className="tsugi-manga-title">{bookDisplayTitle(book)}</span><span className="yomi-book-card-meta"><span>{book.format.toUpperCase()}</span><span>{book.position !== undefined ? `${Math.round((book.fraction || 0)*100)}%` : t`Not started`}</span></span><progress aria-label={t`Reading progress`} max={1} value={book.fraction || 0}/></button></CardContextMenu>)}</div>
           <div className="yomi-library-links"><button type="button" disabled={busy} onClick={() => picker.current?.click()}><BrushPlus aria-hidden/><span><strong><Trans>Bring your own stories</Trans></strong><small><Trans>Add EPUB and PDF files from your device.</Trans></small></span><BrushRight aria-hidden/></button>{actions?.openManga && <button type="button" disabled={busy} onClick={actions.openManga}><BrushGrid aria-hidden/><span><strong><Trans>Explore your manga</Trans></strong><small><Trans>Open sources, chapters and your manga collection.</Trans></small></span><BrushRight aria-hidden/></button>}</div>
         </section>}
+        </>}
       </>}
     </div>
   </main>;

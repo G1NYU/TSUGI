@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { BrushBook, BrushBookmark, BrushCompass, BrushPlus, BrushSearch } from '@/components/tsugi-icons';
+import { BrushBook, BrushBookmark, BrushCompass, BrushPlus, BrushSearch, BrushSliders } from '@/components/tsugi-icons';
 import { importBook, type BookEntry } from './book-library';
 import { bookDisplayTitle } from './book-metadata';
 import { CATALOGUE_NOVEL_TITLE_LIMIT, MANGABAKA_NOVEL_LICENSE, novelCatalogueUrl, type NovelCatalogueIdentity, type NovelCatalogueResult } from './light-novel-catalogue';
@@ -10,6 +10,8 @@ import { NovelCover } from './light-novel-cover';
 import { LightNovelSources } from './light-novel-sources';
 import { LightNovelExtensions, LNSourceCover, type NovelSourceTarget } from './light-novel-extensions';
 import { supportsNovelSources } from './lnreader-native';
+import { NovelReaderSettings } from './novel-reader-settings';
+import { normalizeNovelReaderPreferences, readNovelReaderPreferences, writeNovelReaderPreferences, type NovelReaderPreferences } from './novel-reader-preferences';
 import { readNovelSourceLinks, writeNovelSourceLink, type NovelSourceLink } from './lnreader-links';
 import { canFetchNovelURL, installedNovelSources, type InstalledNovelSource, type SourceNovel } from './lnreader-actions';
 import './light-novel-sources.css';
@@ -48,7 +50,8 @@ function messageFor(reason: unknown) {
 export function LightNovels({ books, booksLoading, busy, onOpenBook, onBookImported }: {
   books: BookEntry[]; booksLoading: boolean; busy: boolean; onOpenBook(entry: BookEntry): void; onBookImported(entry: BookEntry): void;
 }) {
-  const [view, setView] = useState<'shelf' | 'catalogue' | 'sources'>('shelf');
+  const [view, setView] = useState<'shelf' | 'catalogue' | 'sources' | 'settings'>('shelf');
+  const [readerPreferences, setReaderPreferences] = useState(() => readNovelReaderPreferences(localStorage));
   const [sourceTarget,setSourceTarget]=useState<NovelSourceTarget|null>(null);
   const [sourceLinks,setSourceLinks]=useState(()=>readNovelSourceLinks());
   const [installedSources,setInstalledSources]=useState<InstalledNovelSource[]>([]);
@@ -161,6 +164,11 @@ export function LightNovels({ books, booksLoading, busy, onOpenBook, onBookImpor
       setNotice(t`Added to your shelf as Plan to read.`);
     } catch (reason) { setError(messageFor(reason)); }
   }
+  function changeReaderPreferences(value: NovelReaderPreferences) {
+    const next = normalizeNovelReaderPreferences(value);
+    setReaderPreferences(next);
+    writeNovelReaderPreferences(localStorage,next);
+  }
   function show(next: typeof view) {
     if (next === view) return;
     setRemoveId(null);
@@ -223,13 +231,19 @@ export function LightNovels({ books, booksLoading, busy, onOpenBook, onBookImpor
       <button type="button" aria-pressed={view === 'shelf'} onClick={() => show('shelf')}><BrushBookmark aria-hidden/><Trans>Your shelf</Trans></button>
       <button type="button" aria-pressed={view === 'catalogue'} disabled={!!draft} onClick={() => show('catalogue')}><BrushSearch aria-hidden/><Trans>Find titles</Trans></button>
       <button type="button" aria-pressed={view === 'sources'} disabled={!!draft} onClick={() => show('sources')}><BrushCompass aria-hidden/><Trans>Sources</Trans></button>
+      {extensionSources&&<button type="button" aria-pressed={view === 'settings'} disabled={!!draft} onClick={() => show('settings')}><BrushSliders aria-hidden/><Trans>Reading settings</Trans></button>}
     </nav>
     {notice && <p role="status" className="text-sm text-[--tsugi-muted]">{notice}</p>}
     {error && <div className="flex flex-wrap items-center gap-3"><p role="alert" className="tsugi-read-error">{error}</p><button className="tsugi-read-action" type="button" onClick={() => reload()}><Trans>Reload shelf</Trans></button></div>}
     <LightNovelDiscovery activate={view === 'catalogue'} canSave={!!snapshot && !busy && !draft}
       savedIds={savedCatalogueIds} onSave={saveCatalogue}/>
     {extensionSources?<LightNovelExtensions active={view==='sources'} target={sourceTarget} clearTarget={()=>show('shelf')}
-      onLink={linkSource} onProgress={saveSourceProgress} onInstalled={setInstalledSources}/>:<LightNovelSources active={view === 'sources'}/>}
+      onLink={linkSource} onProgress={saveSourceProgress} onInstalled={setInstalledSources}
+      readerPreferences={readerPreferences} onReaderPreferencesChange={changeReaderPreferences}/>:<LightNovelSources active={view === 'sources'}/>}
+    {view==='settings'&&<section aria-labelledby="novel-reading-settings-title" className="tsugi-novel-discovery tsugi-novel-settings-view">
+      <div className="tsugi-novel-discovery-heading"><h2 id="novel-reading-settings-title"><Trans>Light Novel settings</Trans></h2></div>
+      <NovelReaderSettings value={readerPreferences} onChange={changeReaderPreferences} preview/>
+    </section>}
     <div hidden={view !== 'shelf'} className="space-y-5">
       <div className="yomi-section-heading">
         <div className="min-w-0">

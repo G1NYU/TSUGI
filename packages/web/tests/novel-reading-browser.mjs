@@ -15,13 +15,39 @@ export async function verifyNovelReadingBrowser({ browser, origin, installDeskto
       const current = new URL(route.request().url()).origin;
       return current === origin || current === engineOrigin ? route.continue() : route.abort();
     });
-    const land = async () => {
+    const books = page.locator('[data-page="books"]');
+    const goToNovels = () => books.getByRole('button', { name: 'Light Novels', exact: true }).click();
+    const land = async (novels = true) => {
       await page.locator('.tsugi-world-card[data-world="read"]').click();
       await page.locator('[data-page="read"]').getByRole('button', { name: 'Books', exact: true }).click();
-      await page.locator('[data-page="books"]').getByRole('button', { name: 'Light Novels', exact: true }).click();
+      if (novels) await goToNovels();
     };
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
-    await land();
+    await land(false);
+    const librarySettings = books.getByRole('button', { name: 'Reading settings', exact: true });
+    const libraryPreferences = books.getByRole('region', { name: 'Book reading defaults' });
+    await librarySettings.click();
+    assert.equal(await librarySettings.getAttribute('aria-expanded'), 'true');
+    await libraryPreferences.getByRole('combobox', { name: 'Text alignment' }).selectOption('justify');
+    await libraryPreferences.getByRole('combobox', { name: 'Paragraph spacing' }).selectOption('0.6');
+    await libraryPreferences.getByRole('combobox', { name: 'Page margins' }).selectOption('24');
+    await libraryPreferences.getByRole('button', { name: 'PDF', exact: true }).click();
+    assert.equal(await libraryPreferences.getByRole('combobox', { name: 'Typeface' }).count(),0);
+    await libraryPreferences.getByRole('combobox', { name: 'Page fit' }).selectOption('custom');
+    await libraryPreferences.getByRole('slider', { name: 'Zoom', exact: true }).fill('125');
+    await libraryPreferences.getByRole('combobox', { name: 'Rotation', exact: true }).selectOption('90');
+    await libraryPreferences.getByRole('combobox', { name: 'Background', exact: true }).selectOption('paper');
+    await page.setViewportSize({ width:390, height:420 });
+    assert.ok(await libraryPreferences.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'compact ebook settings do not overflow');
+    if (screenshotDir) {
+      await mkdir(screenshotDir, { recursive: true });
+      await page.screenshot({path:join(screenshotDir,'book-defaults-pdf-narrow.png')});
+    }
+    await page.keyboard.press('Escape');
+    assert.equal(await librarySettings.getAttribute('aria-expanded'), 'false');
+    assert.ok(await librarySettings.evaluate(button => button === document.activeElement));
+    await page.setViewportSize({ width:1440, height:900 });
+    await goToNovels();
     const shelf = page.locator('[data-ui="tsugi-light-novels"]');
     const attach = async (label, file) => {
       await shelf.getByRole('button', { name: 'Add light novel', exact: true }).click();
@@ -47,8 +73,11 @@ export async function verifyNovelReadingBrowser({ browser, origin, installDeskto
         const doc = view?.renderer.getContents().find(entry => entry.index === 1)?.doc;
         if (!doc?.body) return false;
         const css = doc.defaultView.getComputedStyle(doc.querySelector('p'));
-        return css.fontFamily.includes('system-ui') && css.fontSize === '24px' && css.lineHeight === '48px' &&
+        return css.fontFamily.includes('system-ui') && css.fontSize === '24px' && css.lineHeight === '48px' && css.textAlign === 'justify' &&
+          Math.abs(parseFloat(css.marginBlockEnd)-14.4)<0.02 &&
           view.renderer.getAttribute('flow') === 'scrolled' && view.renderer.getAttribute('max-inline-size') === '520px' &&
+          view.renderer.getAttribute('margin-left') === '24px' && view.renderer.getAttribute('margin-bottom') === '24px' &&
+
           doc.defaultView.getComputedStyle(doc.documentElement).backgroundColor === 'rgb(245, 239, 220)';
       });
     };
@@ -149,21 +178,91 @@ export async function verifyNovelReadingBrowser({ browser, origin, installDeskto
     assert.ok(await shortSettings.getByRole('button', { name: 'Close panel' }).evaluate(el => el.getBoundingClientRect().top >= el.closest('aside').getBoundingClientRect().top), 'close control stays visible while settings scroll');
     assert.ok(await shortSettings.locator('.tsugi-book-panel-heading').evaluate(el => el.getBoundingClientRect().top - el.closest('aside').getBoundingClientRect().top <= 2), 'sticky settings header covers the scrolled content');
     if (screenshotDir) await page.screenshot({path: join(screenshotDir, 'novel-reading-short-settings.png')});
+    const useBookSettings = reader.getByRole('checkbox', { name: 'Use settings for this book' });
+    await useBookSettings.check();
+    await shortSettings.getByRole('combobox', { name: 'Paragraph spacing' }).selectOption('0.9');
+    await shortSettings.getByRole('combobox', { name: 'Page margins' }).selectOption('32');
+    const customEpub = async () => await engine().waitForFunction(() => {
+      const renderer=document.querySelector('foliate-view')?.renderer;
+      const doc=renderer?.getContents().find(entry=>entry.index===1)?.doc;
+      const paragraph=doc?.querySelector('p');
+      return paragraph && renderer.getAttribute('margin-left')==='32px' &&
+        Math.abs(parseFloat(doc.defaultView.getComputedStyle(paragraph).marginBlockEnd)-21.6)<0.02;
+    });
+    await customEpub();
     await page.keyboard.press('Escape');
     await page.setViewportSize({ width: 390, height: 760 });
+    await back.click();
+    await open('Fixture Novel', 'Resume reading');
+    await activeChapter('Chapter two');
+    await customEpub();
+    await preferences.click();
+    assert.equal(await useBookSettings.isChecked(),true);
+    await reader.getByRole('button', { name: 'Use reading defaults', exact: true }).click();
+    assert.equal(await useBookSettings.isChecked(),false);
+    await checkStyle();
+    const afterReset = await engine().evaluate(readingPosition);
+    assert.ok(afterReset.chapter===1 && Math.abs(afterReset.paragraph - before.paragraph) <= 3,
+      'inheriting EPUB defaults does not rewind the reading position');
     await back.click();
 
     await attach('Fixture PDF', { name: 'Fixture.pdf', mimeType: 'application/pdf', buffer: pdfFixture() });
     await open('Fixture PDF');
     await reader.frameLocator('iframe').locator('canvas').waitFor();
     assert.equal(await contents.count(), 0, 'PDF does not expose EPUB text styling');
+    // Library PDF defaults take effect when the same file is opened from a
+    // Light Novel shelf; the actual rotated and zoomed canvas can be panned.
+    await engine().waitForFunction(() => {
+      const stage=document.querySelector('#stage'), canvas=stage.querySelector('canvas');
+      return canvas?.style.width==='990px' && stage.scrollWidth>stage.clientWidth &&
+        getComputedStyle(stage).backgroundColor==='rgb(245, 239, 220)';
+    });
     await preferences.click();
+    assert.equal(await reader.getByRole('combobox', { name: 'Typeface' }).count(),0);
     await reader.getByRole('spinbutton', { name: 'Page', exact: true }).fill('2');
     await reader.getByRole('button', { name: 'Go to page', exact: true }).click();
     await reader.locator('[data-ui="book-progress"]').getByText('100%', { exact: true }).waitFor();
+    await engine().evaluate(() => document.querySelector('#stage').scrollTo(300,100));
+    await preferences.click();
+    await useBookSettings.check();
+    await reader.getByRole('slider', { name: 'Zoom', exact: true }).fill('150');
+    await engine().waitForFunction(() => {
+      const stage=document.querySelector('#stage'), canvas=stage.querySelector('canvas');
+      return stage.dataset.page==='2' && canvas?.style.width==='1188px' &&
+        stage.scrollLeft>100 && stage.scrollTop>25;
+    });
+    const fit = reader.getByRole('combobox', { name: 'Page fit', exact: true });
+    await fit.selectOption('page');
+    await engine().waitForFunction(() => {
+      const stage=document.querySelector('#stage'), canvas=stage.querySelector('canvas');
+      return !!canvas && stage.dataset.page==='2' && stage.scrollWidth<=stage.clientWidth+1 &&
+        stage.scrollHeight<=stage.clientHeight+1;
+    });
+    await fit.selectOption('actual');
+    await engine().waitForFunction(() => document.querySelector('#stage canvas')?.style.width==='792px');
+    await reader.getByRole('combobox', { name: 'Rotation', exact: true }).selectOption('0');
+    await engine().waitForFunction(() => document.querySelector('#stage canvas')?.style.width==='612px');
     await back.click();
     await open('Fixture PDF', 'Resume reading');
     await reader.locator('[data-ui="book-progress"]').getByText('100%', { exact: true }).waitFor();
+    await reader.frameLocator('iframe').locator('canvas').waitFor();
+    await engine().waitForFunction(() => document.querySelector('#stage')?.dataset.page==='2' &&
+      document.querySelector('#stage canvas')?.style.width==='612px');
+    await back.click();
+    await attach('Second PDF', { name: 'Second.pdf', mimeType: 'application/pdf', buffer: pdfFixture() });
+    await open('Second PDF');
+    await reader.frameLocator('iframe').locator('canvas').waitFor();
+    await engine().waitForFunction(() => document.querySelector('#stage')?.dataset.page==='1' &&
+      document.querySelector('#stage canvas')?.style.width==='990px');
+    await back.click();
+    await open('Fixture PDF', 'Resume reading');
+    await reader.frameLocator('iframe').locator('canvas').waitFor();
+    await preferences.click();
+    assert.equal(await useBookSettings.isChecked(),true);
+    await reader.getByRole('button', { name: 'Use reading defaults', exact: true }).click();
+    await engine().waitForFunction(() => document.querySelector('#stage')?.dataset.page==='2' &&
+      document.querySelector('#stage canvas')?.style.width==='990px');
+    assert.equal(await useBookSettings.isChecked(),false);
     assert.deepEqual(errors, []);
     console.log('PASS: Light Novels imports and opens actual EPUB/PDF; searchable active contents, live saved formatting, keyboard page navigation, paragraph resume after reload and isolated ebook renderer.');
   } finally { await page.close(); }

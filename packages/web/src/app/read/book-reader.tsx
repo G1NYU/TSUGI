@@ -3,30 +3,14 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { BrushBack, BrushLeft, BrushRight, BrushExpand, BrushShrink, BrushList, BrushSliders, BrushClose } from '@/components/tsugi-icons';
 import { appBridge } from '@/lib/hosts/shell/bridge';
-import { storage } from '@/lib/storage';
 import { useMediaPresence } from '@/lib/rich-presence';
 import { updateBook, validBookProgress, type BookEntry } from './book-library';
 import { ReadingCat, ReaderCatSetting } from '@/components/reading-cat';
 
-type Tone = 'dark' | 'paper' | 'light';
-type Flow = 'paginated' | 'scrolled';
-type Appearance = {
-  font: number; tone: Tone; flow: Flow; family: 'serif' | 'sans'; line: number; measure: 'narrow' | 'balanced' | 'wide';
-};
+import { BookReaderSettings } from './book-reader-settings';
+import { bookEngineAppearance, clearSpecificBookPreferences, readBookReaderPreferences, readEffectiveBookPreferences, saveBookReaderPreferences, saveSpecificBookPreferences, type BookReaderPreferences } from './book-reader-preferences';
+
 type TocItem = { label: string; target: string; depth: number };
-const defaultAppearance: Appearance = { font: 18, tone: 'dark', flow: 'paginated', family: 'serif', line: 1.65, measure: 'balanced' };
-const key = 'tsugi-ebook-appearance-v1';
-function initialAppearance(): Appearance {
-  const saved = storage.get<Partial<Appearance>>(key);
-  return {
-    font: typeof saved?.font === 'number' && saved.font >= 12 && saved.font <= 42 ? saved.font : defaultAppearance.font,
-    tone: saved?.tone === 'paper' || saved?.tone === 'light' ? saved.tone : 'dark',
-    flow: saved?.flow === 'scrolled' ? 'scrolled' : 'paginated',
-    family: saved?.family === 'sans' ? 'sans' : 'serif',
-    line: typeof saved?.line === 'number' && saved.line >= 1.35 && saved.line <= 2.15 ? saved.line : defaultAppearance.line,
-    measure: saved?.measure === 'narrow' || saved?.measure === 'wide' ? saved.measure : 'balanced',
-  };
-}
 function isolatedOrigin() {
   if (location.origin === 'http://aiostreams.localhost') return 'http://tsugi-books.localhost';
   if (location.hostname === '127.0.0.1' && location.protocol === 'http:') return new URL(location.href.replace('127.0.0.1', 'localhost')).origin;
@@ -46,7 +30,8 @@ export function BookReader({ entry, file, onClose, fromNovels = false }: { entry
   const [fullscreen, setFullscreen] = useState(false);
   const sent = useRef(false);
   const writing = useRef<Promise<void>>(Promise.resolve());
-  const [appearance, setAppearance] = useState(initialAppearance);
+  const [appearanceState, setAppearanceState] = useState(() => readEffectiveBookPreferences(entry.id, entry.format));
+  const { value: appearance, override: bookOnly } = appearanceState;
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
   const [title, setTitle] = useState(entry.title);
@@ -151,8 +136,8 @@ export function BookReader({ entry, file, onClose, fromNovels = false }: { entry
   const init = useCallback(() => {
     if (sent.current) return;
     sent.current = true;
-    send('open', { file, position: entry.position, hasCover: !!entry.cover, ...appearance });
-  }, [file, entry.position, entry.cover, appearance, send]);
+    send('open', { file, position: entry.position, hasCover: !!entry.cover, ...bookEngineAppearance(entry.format, appearance) });
+  }, [file, entry.position, entry.cover, entry.format, appearance, send]);
   useEffect(() => {
     if (!origin) return;
     const receive = (event: MessageEvent) => {
@@ -193,8 +178,23 @@ export function BookReader({ entry, file, onClose, fromNovels = false }: { entry
     const timer = window.setTimeout(() => setError(t`The isolated ebook engine did not respond.`), 30000);
     return () => window.clearTimeout(timer);
   }, [ready, error, origin]);
-  function change(next: Appearance) {
-    setAppearance(next); storage.set(key, next); send('appearance', next);
+  function change(next: BookReaderPreferences) {
+    if (bookOnly) saveSpecificBookPreferences(entry.id, entry.format, next);
+    else saveBookReaderPreferences(next);
+    setAppearanceState({ value: next, override: bookOnly });
+    send('appearance', bookEngineAppearance(entry.format, next));
+  }
+  function setBookOnly(next: boolean) {
+    if (next === bookOnly) return;
+    if (next) {
+      saveSpecificBookPreferences(entry.id, entry.format, appearance);
+      setAppearanceState({ value: appearance, override: true });
+    } else {
+      clearSpecificBookPreferences(entry.id);
+      const defaults = readBookReaderPreferences();
+      setAppearanceState({ value: defaults, override: false });
+      send('appearance', bookEngineAppearance(entry.format, defaults));
+    }
   }
   async function close() {
     setClosing(true);
@@ -212,7 +212,7 @@ export function BookReader({ entry, file, onClose, fromNovels = false }: { entry
       <span data-ui="book-progress">{percentage}%</span>
       <div className="tsugi-book-tools">
         {!!toc.length && <button type="button" ref={openContents} className="tsugi-read-action" aria-label={t`Contents`} title={t`Contents`} aria-expanded={panel === 'contents'} aria-controls={panel === 'contents' ? 'ebook-reader-panel' : undefined} onClick={() => { setChapterQuery(''); setPanel(panel === 'contents' ? null : 'contents'); }}><BrushList aria-hidden/></button>}
-        <button type="button" ref={openAppearance} className="tsugi-read-action" aria-label={t`Reading settings`} title={t`Reading settings`} aria-expanded={panel === 'appearance'} aria-controls={panel === 'appearance' ? 'ebook-reader-panel' : undefined} disabled={!ready || closing} onClick={() => setPanel(panel === 'appearance' ? null : 'appearance')}><BrushSliders aria-hidden/></button>
+        <button type="button" ref={openAppearance} className="tsugi-read-action" aria-label={t`Reading settings`} title={t`Reading settings`} aria-expanded={panel === 'appearance'} aria-controls={panel === 'appearance' ? 'ebook-reader-panel' : undefined} disabled={!ready || closing} onClick={() => setPanel(panel === 'appearance' ? null : 'appearance')}><BrushSliders aria-hidden/><span className="tsugi-ebook-settings-label"><Trans>Settings</Trans></span></button>
         <button type="button" className="tsugi-read-action" aria-label={t`Previous page`} title={t`Previous page`} disabled={!ready || closing} onClick={() => send('prev')}><BrushLeft aria-hidden/></button>
         {entry.format === 'pdf' && pages > 0 && <span className="tsugi-pdf-page" title={t`Page ${page} of ${pages}`}>{page}/{pages}</span>}
         <button type="button" className="tsugi-read-action" aria-label={t`Next page`} title={t`Next page`} disabled={!ready || closing} onClick={() => send('next')}><BrushRight aria-hidden/></button>
@@ -236,18 +236,20 @@ export function BookReader({ entry, file, onClose, fromNovels = false }: { entry
           {chapters.map((item, i) => <li key={i}><button type="button" aria-current={item.target === chapter ? 'location' : undefined} style={{paddingInlineStart: 10 + Math.min(item.depth, 3) * 12}} onClick={() => { dismissPanel(); send('go', { target: item.target }); }}>{item.label}</button></li>)}
         </ol> : <p><Trans>No matching chapters</Trans></p>}
       </> : <div className="tsugi-book-preferences">
-        {reflowable ? <>
-          <label><span><Trans>Font size</Trans></span><input type="range" min={12} max={42} value={appearance.font} onChange={event => change({ ...appearance, font: Number(event.target.value) })}/><span className="tsugi-book-value" aria-hidden="true">{appearance.font} px</span></label>
-          <label><span><Trans>Typeface</Trans></span><select className="tsugi-read-input" value={appearance.family} onChange={event => change({ ...appearance, family: event.target.value === 'sans' ? 'sans' : 'serif' })}><option value="serif"><Trans>Serif</Trans></option><option value="sans"><Trans>Sans-serif</Trans></option></select></label>
-          <label><span><Trans>Line spacing</Trans></span><input type="range" min={1.35} max={2.15} step={0.05} value={appearance.line} onChange={event => change({ ...appearance, line: Number(event.target.value) })}/><span className="tsugi-book-value" aria-hidden="true">{appearance.line.toFixed(2)}</span></label>
-          <label><span><Trans>Reading width</Trans></span><select className="tsugi-read-input" value={appearance.measure} onChange={event => change({ ...appearance, measure: event.target.value as Appearance['measure'] })}><option value="narrow"><Trans>Narrow</Trans></option><option value="balanced"><Trans>Balanced</Trans></option><option value="wide"><Trans>Wide</Trans></option></select></label>
-          <label><span><Trans>Page layout</Trans></span><select className="tsugi-read-input" value={appearance.flow} onChange={event => change({ ...appearance, flow: event.target.value === 'scrolled' ? 'scrolled' : 'paginated' })}><option value="paginated"><Trans>Paginated</Trans></option><option value="scrolled"><Trans>Continuous scroll</Trans></option></select></label>
-          <label><span><Trans>Paper</Trans></span><select className="tsugi-read-input" value={appearance.tone} onChange={event => change({ ...appearance, tone: event.target.value === 'paper' ? 'paper' : event.target.value === 'light' ? 'light' : 'dark' })}><option value="dark"><Trans>Dark</Trans></option><option value="paper"><Trans>Sepia</Trans></option><option value="light"><Trans>Light</Trans></option></select></label>
-          <button type="button" className="tsugi-read-action tsugi-book-reset" onClick={() => change(defaultAppearance)}><Trans>Reset text and layout</Trans></button>
-        </> : pages > 0 ? <form onSubmit={event => { event.preventDefault(); const next = Number(new FormData(event.currentTarget).get('page')); if (Number.isInteger(next) && next >= 1 && next <= pages) { send('go', { target: next }); dismissPanel(); } }}>
+        {reflowable || entry.format === 'pdf' ? <>
+          <div className="tsugi-book-preference-scope">
+            <label><span><Trans>Use settings for this book</Trans></span><input type="checkbox" checked={bookOnly} onChange={event => setBookOnly(event.target.checked)}/></label>
+            <p>{bookOnly ? <Trans>Changes apply only to this book.</Trans> : entry.format === 'pdf' ?
+              <Trans>Changes apply to PDFs using your reading defaults.</Trans> :
+              <Trans>Changes apply to EPUBs using your reading defaults.</Trans>}</p>
+          </div>
+          <BookReaderSettings format={entry.format} value={appearance} onChange={change} onResetToDefaults={bookOnly ? () => setBookOnly(false) : undefined}/>
+        </> :
+          <p className="tsugi-book-layout-note"><Trans>This edition uses fixed pages; text and layout cannot be changed.</Trans></p>}
+        {entry.format === 'pdf' && pages > 0 && <form onSubmit={event => { event.preventDefault(); const next = Number(new FormData(event.currentTarget).get('page')); if (Number.isInteger(next) && next >= 1 && next <= pages) { send('go', { target: next }); dismissPanel(); } }}>
           <label><span><Trans>Page</Trans></span><input className="tsugi-read-input" type="number" name="page" min={1} max={pages} defaultValue={page} required/></label>
           <button type="submit" className="tsugi-read-action"><Trans>Go to page</Trans></button>
-        </form> : <p className="tsugi-book-layout-note"><Trans>This edition uses fixed pages; text and layout cannot be changed.</Trans></p>}
+        </form>}
         <ReaderCatSetting compact />
       </div>}
     </aside>}

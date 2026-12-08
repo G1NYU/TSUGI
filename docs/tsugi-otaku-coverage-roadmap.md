@@ -209,3 +209,38 @@ Fire returned 403 and Ranobes returned 503 from the cloud test. These are
 point-in-time observations, not promises about source coverage. Live cloud
 checks used the real WASM parser and ordinary public HTTP; Windows bridge and
 install verification are separate gates.
+
+## Reader settings and controls • 2026-12-08
+
+The UI has two entry points for the same defaults: **Read → Books → Reading
+settings** and the **Reading settings** action in an open book; **Read →
+Light Novels → Reading settings** and the corresponding action in an open
+source chapter. Labels and controls use TSUGI's existing settings styling.
+Default font/paper/flow and saved EPUB CFI, PDF page, and Light Novel chapter
+positions are not migrated as a side effect of opening settings.
+
+The references were reviewed in code, not adopted as dependencies:
+
+- [Readest settings dialog](https://github.com/readest/readest/blob/b23ddaf635e5a398324665647553a8625def7c06/apps/readest-app/src/components/settings/SettingsDialog.tsx),
+  [effective settings](https://github.com/readest/readest/blob/b23ddaf635e5a398324665647553a8625def7c06/apps/readest-app/src/helpers/settings.ts#L56-L107),
+  and [fixed-layout controls](https://github.com/readest/readest/blob/b23ddaf635e5a398324665647553a8625def7c06/apps/readest-app/src/app/reader/components/ViewMenu.tsx#L419-L547)
+  inform the distinction between text/paper and page controls, and between
+  defaults and an opt-in book override. EPUB has separate typeface, text size,
+  line/paragraph spacing, alignment, margins, paper and paged/scroll controls.
+  PDF is a fixed page: fit width, fit page, actual size, manual zoom, rotation
+  and surrounding background. PDFs do not expose EPUB font settings.
+- [LNReader's settings screen](https://github.com/LNReader/lnreader/blob/90e0bd99e628101db66379ad1c3c757473926b05/src/screens/settings/SettingsReaderScreen/SettingsReaderScreen.tsx),
+  [in-chapter settings](https://github.com/LNReader/lnreader/blob/90e0bd99e628101db66379ad1c3c757473926b05/src/screens/reader/components/ReaderBottomSheet/ReaderBottomSheet.tsx),
+  [chapter drawer](https://github.com/LNReader/lnreader/blob/90e0bd99e628101db66379ad1c3c757473926b05/src/screens/reader/components/ChapterDrawer/index.tsx)
+  and [in-chapter search](https://github.com/LNReader/lnreader/blob/90e0bd99e628101db66379ad1c3c757473926b05/src/screens/reader/components/ReaderSearchbar.tsx)
+  inform a shared preview and in-reader preferences, visible chapter navigation,
+  **Find a chapter**, **Jump to current**, and **Find in chapter**. TSUGI keeps
+  inert text, optional chapter arrow keys, and paragraph-anchored resume.
+
+No Android volume/gesture emulation, executable custom CSS or JavaScript,
+cloud settings sync, text-to-speech or annotation database was added. A true
+PDF text layer, document recoloring with images preserved, and pages or
+continuous chapter loading for Light Novel sources are separate features, not
+settings that can safely be relabeled into existence. Keep device-local
+overrides separate from progress and document their backup scope explicitly if
+adding them to Portable Backup later.
