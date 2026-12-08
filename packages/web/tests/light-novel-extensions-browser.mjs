@@ -9,6 +9,10 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
   page.setDefaultTimeout(30_000);
   const base='https://raw.githubusercontent.com/LNReader/lnreader-plugins';
   const revision='8b9f745b35eaac6c5592c87a0097bd197a3a7544';
+  const secondBase='https://raw.githubusercontent.com/OtherReader/fiction-sources';
+  const secondRevision='a'.repeat(40);
+  const tagRepo=secondBase+'/refs/tags/v3/.dist/plugins.min.json';
+  const novelSourcery='https://raw.githubusercontent.com/NovelSourcery/extensions/repo/index.pb';
   const packagePath='/.js/src/plugins/english/publicfixture.js';
   const manifest=[{id:'publicfixture',name:'Fixture Fiction',lang:'English',site:'https://fiction.example.org/',version:'1.0.0',url:base+'/plugins/v3.0.0'+packagePath}];
   const program=`
@@ -23,7 +27,7 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
         return JSON.parse(await fetchText('/popular?page='+page));
       },
       searchNovels: async term=>{
-        const response=await fetchApi(new URL('/search?q='+encodeURIComponent(term),'https://fiction.example.org/'));
+        const response=await fetch(new URL('/search?q='+encodeURIComponent(term),'https://fiction.example.org/'));
         return response.status===404?[]:response.json();
       },
       parseNovel: async path=>{
@@ -36,8 +40,8 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
       parsePage: async (path,number)=>JSON.parse(await fetchText(path+'?page='+number)),
       parseChapter: async path=>{
         if(dayjs('2026-01-02').format('YYYY-MM-DD')!=='2026-01-02')throw Error('date parser incompatible');
-        const text=atob(await fetchText(path));
-        if(typeof process !== 'undefined' || typeof window !== 'undefined' || typeof fetch !== 'undefined') throw Error('unexpected guest privilege');
+        const text=atob(await (await fetch(path)).text());
+        if(typeof process !== 'undefined' || typeof window !== 'undefined' || typeof XMLHttpRequest !== 'undefined') throw Error('unexpected guest privilege');
         return load(text).root().html();
       }
     };
@@ -119,6 +123,12 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
         return route.fulfill({headers,json:{ref:'refs/heads/plugins/v3.0.0',object:{type:'commit',sha:revision}}});
       if(url===base+'/'+revision+'/.dist/plugins.min.json')return route.fulfill({headers,json:manifest});
       if(url===base+'/'+revision+packagePath)return route.fulfill({headers,contentType:'text/plain',body:program});
+      if(url==='https://api.github.com/repos/OtherReader/fiction-sources/git/ref/tags/v3')
+        return route.fulfill({headers,json:{ref:'refs/tags/v3',object:{type:'commit',sha:secondRevision}}});
+      if(url===secondBase+'/'+secondRevision+'/.dist/plugins.min.json')return route.fulfill({headers,json:[
+        {...manifest[0],name:'Second Fixture Fiction',url:secondBase+'/refs/tags/v3'+packagePath},
+      ]});
+      if(url===secondBase+'/'+secondRevision+packagePath)return route.fulfill({headers,contentType:'text/plain',body:program});
       return route.abort();
     });
     const read=page.locator('[data-page="read"]'),books=page.locator('[data-page="books"]');
@@ -324,7 +334,35 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await picker.getByRole('button',{name:'Chapter 364',exact:true}).and(picker.locator('[aria-current="location"]:focus')).waitFor();
     assert.equal(await chapterFilter.inputValue(),'','return clears a filter that hides the newly current chapter');
     assert.ok(await page.evaluate(()=>window.__readerFixture.nativeMessages.some(msg=>msg.action?.url==='https://fiction.example.org/novel/42671?page=2')));
+    await novelNav.getByRole('button',{name:'Extensions',exact:true}).click();
+    const repoUrl=picker.getByLabel('Repository URL',{exact:true});
+    if(await repoUrl.isHidden()) await picker.getByRole('button',{name:'Extension repository',exact:true}).click();
+    await repoUrl.fill(tagRepo);
+    await picker.getByRole('button',{name:'Load repository',exact:true}).click();
+    await available.getByRole('button',{name:'Install Second Fixture Fiction',exact:true}).waitFor();
+    assert.equal(await installed.getByText('Fixture Fiction',{exact:true}).count(),1,'switching repositories keeps installed editions');
+    assert.ok(!network.some(url=>url.startsWith(secondBase)&&url.endsWith(packagePath)),'preview never downloads a bundle');
+    const approveCount=()=>page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.action?.kind==='novel-approve').length);
+    const beforeDuplicate=await approveCount();
+    await available.getByRole('button',{name:'Install Second Fixture Fiction',exact:true}).click();
+    await picker.getByRole('alert').filter({hasText:'This exact extension is already installed from another repository.'}).waitFor();
+    assert.equal(await approveCount(),beforeDuplicate,'identical bundle does not replace the first repository’s native approval');
+    await picker.getByRole('button',{name:'Extension repository',exact:true}).click();
+    const savedRepos=picker.getByLabel('Saved repositories',{exact:true});
+    await savedRepos.waitFor();
+    assert.equal(await savedRepos.locator('option').count(),3,'two loaded repositories plus the manual-entry option');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'light-novel-repository-switch-390.png')});
+    await savedRepos.selectOption(base+'/plugins/v3.0.0/.dist/plugins.min.json');
+    assert.equal(await repoUrl.inputValue(),base+'/plugins/v3.0.0/.dist/plugins.min.json');
+    await repoUrl.fill(novelSourcery);
+    await picker.getByRole('button',{name:'Load repository',exact:true}).click();
+    await picker.getByRole('alert').filter({hasText:'This is a Tsundoku repository.'}).waitFor();
+    assert.ok(!network.includes(novelSourcery),'incompatible native repository is not fetched or executed');
+    await enter();
+    await novelNav.getByRole('button',{name:'Extensions',exact:true}).click();
+    assert.equal(await repoUrl.inputValue(),tagRepo,'last successful repository persists, not an incompatible input');
+    assert.equal(await savedRepos.locator('option').count(),3);
     assert.deepEqual(errs,[]);
-    console.log('PASS: Manga-style novel install, poster browsing, exact edition/back focus, locked rows, 404/error handling, chapter navigation, reader settings, direct resume and preserved EPUB.');
+    console.log('PASS: Novel install, exact edition and chapter resume, guest fetch, tagged repository switching, original install preservation, and Tsundoku notice.');
   }finally{await page.close();}
 }

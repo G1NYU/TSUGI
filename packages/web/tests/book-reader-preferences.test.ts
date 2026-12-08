@@ -24,6 +24,30 @@ describe('ebook reading defaults', () => {
     expect(bookEngineAppearance('pdf', preferences)).toEqual({tone:'light',pdfFit:'custom',pdfZoom:175,pdfRotation:270});
     expect(bookEngineAppearance('epub', preferences)).toMatchObject({tone:'paper',family:'publisher',alignment:'justify'});
   });
+  it('normalizes and bounds the remembered custom EPUB width', () => {
+    const epub = (customWidth: unknown, measure = 'custom') => normalizeBookReaderPreferences({ measure, customWidth }).epub;
+    expect(epub(903)).toMatchObject({ measure:'custom', customWidth:900 });
+    expect(epub(920, 'narrow')).toMatchObject({ measure:'narrow', customWidth:920 });
+    for (const invalid of [NaN, Infinity, '800', 319, 1201, undefined]) {
+      expect(epub(invalid)).toMatchObject({ measure:'custom', customWidth:640 });
+    }
+    expect(epub(320).customWidth).toBe(320);
+    expect(epub(1200).customWidth).toBe(1200);
+  });
+  it('keeps a custom EPUB width scoped to one book if requested', () => {
+    const saved = new Map<string,string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key:string) => saved.get(key) ?? null,
+      setItem: (key:string, value:string) => { saved.set(key,value); },
+    });
+    const defaults = normalizeBookReaderPreferences({ measure:'custom', customWidth:800 });
+    saveBookReaderPreferences(defaults);
+    saveSpecificBookPreferences('width-one', 'epub', { ...defaults, epub:{ ...defaults.epub, customWidth:540 } });
+    expect(readEffectiveBookPreferences('width-one','epub')).toMatchObject({override:true,value:{epub:{measure:'custom',customWidth:540}}});
+    expect(readEffectiveBookPreferences('width-two','epub')).toMatchObject({override:false,value:{epub:{measure:'custom',customWidth:800}}});
+    clearSpecificBookPreferences('width-one');
+    expect(readEffectiveBookPreferences('width-one','epub')).toMatchObject({override:false,value:{epub:{measure:'custom',customWidth:800}}});
+  });
   it('keeps book-only changes private to that copy and inherits the latest defaults when reset', () => {
     const saved = new Map<string,string>();
     vi.stubGlobal('localStorage', {

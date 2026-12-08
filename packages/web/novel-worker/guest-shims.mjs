@@ -146,6 +146,12 @@ const fetchApi = async (value, init) => {
   return Object.freeze({ok:status>=200&&status<300,status,url:raw.url??url,headers:Object.freeze({get:()=>null}),
     text:async()=>text,json:async()=>JSON.parse(text)});
 };
+// Some LNReader bundles use the platform's fetch rather than @libs/fetch.
+// Give them the exact same public GET transport, never an ambient browser fetch.
+globalThis.fetch = async (input, init) => {
+  if(init?.method && String(init.method).toUpperCase()!=='GET') throw new Error('Unsupported request');
+  return fetchApi(input,init);
+};
 async function fetchText(url,init) {
   const response = await fetchApi(url,init);
   if (!response.ok) throw new Error('Source page not found');

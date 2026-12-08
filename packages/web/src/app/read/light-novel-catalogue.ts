@@ -1,9 +1,11 @@
-/** Public, user-initiated lookup of MangaBaka's own top-level metadata.
+/** Public lookup of MangaBaka's top-level metadata.
  * https://mangabaka.org/developers/guides/first-request
  * https://mangabaka.org/about/data-license */
 export const MANGABAKA_NOVEL_API = 'https://api.mangabaka.org/v2/series/search';
 export const MANGABAKA_NOVEL_LICENSE = 'https://mangabaka.org/about/data-license';
 export const NOVEL_SEARCH_LIMIT = 12;
+const NOVEL_POPULAR_LIMIT = 6;
+const NOVEL_POPULAR_TTL = 15 * 60 * 1000;
 const CATALOGUE_RESPONSE_LIMIT = 768 * 1024;
 export const CATALOGUE_NOVEL_TITLE_LIMIT = 1000;
 const RATINGS = ['safe', 'suggestive'] as const;
@@ -48,13 +50,13 @@ export function novelCoverURL(cover: unknown): string | undefined {
 }
 export const cachedNovelCover = (id: number) => coverCache.get(id);
 
-export function parseNovelCatalogue(payload: unknown) {
+function parseNovelMetadata(payload: unknown, ratings: readonly string[], limit: number) {
   if (!isRecord(payload) || payload.status !== 200 || !Array.isArray(payload.data)) throw new Error('novel-catalogue-response');
   const results: NovelCatalogueResult[] = [];
   const seen = new Set<number>();
-  for (const raw of payload.data.slice(0, NOVEL_SEARCH_LIMIT)) {
+  for (const raw of payload.data.slice(0, limit)) {
     if (!isRecord(raw) || raw.type !== 'novel' || raw.state !== 'active' || raw.merged_with !== null ||
-      !RATINGS.some(rating => rating === raw.content_rating)) continue;
+      !ratings.some(rating => rating === raw.content_rating)) continue;
     const identity = { provider: 'mangabaka', id: raw.id };
     if (!isNovelCatalogueIdentity(identity) || seen.has(identity.id) || !Array.isArray(raw.titles)) continue;
     const titles = raw.titles.slice(0, 100).flatMap(entry => {
@@ -80,7 +82,30 @@ export function parseNovelCatalogue(payload: unknown) {
   return { results, hasMore };
 }
 
+export function parseNovelCatalogue(payload: unknown) {
+  return parseNovelMetadata(payload, RATINGS, NOVEL_SEARCH_LIMIT);
+}
+
 let mangaBakaRetryAt = 0;
+let popularCatalogue: { expiresAt: number; results: NovelCatalogueResult[] } | undefined;
+
+/** One non-personal, provider-ranked request when the catalogue is opened.
+ * Keep the order the provider returns. Do not mix in search history or shelf data. */
+export async function fetchPopularNovelCatalogue(signal: AbortSignal) {
+  signal.throwIfAborted();
+  if (popularCatalogue && Date.now() < popularCatalogue.expiresAt) return popularCatalogue.results;
+  if (Date.now() < mangaBakaRetryAt) throw new Error('novel-catalogue-rate');
+  const url = new URL(MANGABAKA_NOVEL_API);
+  url.searchParams.set('type', 'novel');
+  url.searchParams.set('content_rating', 'safe');
+  url.searchParams.set('sort_by', 'popularity_asc');
+  url.searchParams.set('limit', String(NOVEL_POPULAR_LIMIT));
+  const { results } = parseNovelMetadata(await fetchNovelMetadata(url, signal), ['safe'], NOVEL_POPULAR_LIMIT);
+  signal.throwIfAborted();
+  if (results.length) popularCatalogue = { expiresAt: Date.now() + NOVEL_POPULAR_TTL, results };
+  return results;
+}
+
 export async function searchNovelCatalogue(query: string, signal: AbortSignal) {
   const cleaned = novelCatalogueQuery(query);
   if (!cleaned) throw new Error('novel-catalogue-query');

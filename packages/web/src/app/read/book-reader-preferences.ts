@@ -7,7 +7,8 @@ export type EpubPreferences = {
   flow: 'paginated' | 'scrolled';
   family: 'serif' | 'sans' | 'publisher';
   line: number;
-  measure: 'narrow' | 'balanced' | 'wide';
+  measure: 'narrow' | 'balanced' | 'wide' | 'custom';
+  customWidth: number;
   alignment: 'publisher' | 'start' | 'justify';
   paragraphSpacing: number | null;
   pageMargin: number | null;
@@ -21,11 +22,12 @@ export type PdfPreferences = {
 export type BookReaderPreferences = { epub: EpubPreferences; pdf: PdfPreferences };
 
 export const BOOK_READER_PREFS_KEY = 'tsugi-ebook-appearance-v1';
+export const EPUB_CUSTOM_WIDTH = { min: 320, max: 1200, step: 20, default: 640 } as const;
 type BookOverride = { format: 'epub'; value: EpubPreferences } | { format: 'pdf'; value: PdfPreferences };
 const bookOverrides = storedMap<BookOverride>('tsugi-ebook-overrides-v1', 400);
 export const EPUB_DEFAULTS: Readonly<EpubPreferences> = {
   font: 18, tone: 'dark', flow: 'paginated', family: 'serif', line: 1.65,
-  measure: 'balanced', alignment: 'publisher', paragraphSpacing: null, pageMargin: null,
+  measure: 'balanced', customWidth: EPUB_CUSTOM_WIDTH.default, alignment: 'publisher', paragraphSpacing: null, pageMargin: null,
 };
 export const PDF_DEFAULTS: Readonly<PdfPreferences> = { fit: 'width', zoom: 100, rotation: 0, tone: 'dark' };
 const record = (value: unknown) => value && typeof value === 'object' && !Array.isArray(value)
@@ -44,7 +46,9 @@ export function normalizeBookReaderPreferences(input: unknown): BookReaderPrefer
       flow: epub.flow === 'scrolled' ? 'scrolled' : 'paginated',
       family: epub.family === 'sans' || epub.family === 'publisher' ? epub.family : 'serif',
       line: isNumber(epub.line, 1.35, 2.15) ? epub.line : EPUB_DEFAULTS.line,
-      measure: epub.measure === 'narrow' || epub.measure === 'wide' ? epub.measure : 'balanced',
+      measure: epub.measure === 'narrow' || epub.measure === 'wide' || epub.measure === 'custom' ? epub.measure : 'balanced',
+      customWidth: isNumber(epub.customWidth, EPUB_CUSTOM_WIDTH.min, EPUB_CUSTOM_WIDTH.max)
+        ? Math.round(epub.customWidth / EPUB_CUSTOM_WIDTH.step) * EPUB_CUSTOM_WIDTH.step : EPUB_CUSTOM_WIDTH.default,
       alignment: epub.alignment === 'start' || epub.alignment === 'justify' ? epub.alignment : 'publisher',
       paragraphSpacing: isNumber(epub.paragraphSpacing, 0, 1.5) ? epub.paragraphSpacing : null,
       pageMargin: isNumber(epub.pageMargin, 0, 64) ? Math.round(epub.pageMargin) : null,

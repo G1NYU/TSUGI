@@ -11,8 +11,10 @@
 
 .tsugi-lnreader-repository,.tsugi-lnreader-browse{display:flex;align-items:end;gap:8px 12px;flex-wrap:wrap;margin-block:16px}
 .tsugi-lnreader-repository label{display:grid;gap:4px;flex:1 1 270px;min-width:0}
-.tsugi-lnreader-repository label input{width:100%;min-width:0}
-.tsugi-lnreader-repository input,.tsugi-lnreader-browse select{min-height:44px}
+.tsugi-lnreader-repository label :is(input,select){width:100%;min-width:0}
+.tsugi-lnreader-repository :is(input,select),.tsugi-lnreader-browse select{min-height:44px}
+.tsugi-lnreader-repository .tsugi-lnreader-saved-repos{flex-basis:100%}
+.tsugi-lnreader-saved-repos select{max-inline-size:420px}
 .tsugi-lnreader-repository a{font-size:13px;text-decoration:underline;align-self:center;color:var(--tsugi-muted)}
 .tsugi-lnreader-actions,.tsugi-lnreader-reading-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .tsugi-novel-edition,.tsugi-lnreader-reading{display:grid;align-content:start;gap:16px;padding-block:12px}

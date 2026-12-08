@@ -3,7 +3,7 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { BrushBookmark, BrushCheck, BrushSearch } from '@/components/tsugi-icons';
 import {
-  MANGABAKA_NOVEL_LICENSE, novelCatalogueQuery, novelCatalogueUrl, searchNovelCatalogue,
+  fetchPopularNovelCatalogue, MANGABAKA_NOVEL_LICENSE, novelCatalogueQuery, novelCatalogueUrl, searchNovelCatalogue,
   type NovelCatalogueResult,
 } from './light-novel-catalogue';
 import { NovelCover } from './light-novel-cover';
@@ -15,11 +15,42 @@ type SearchState =
   | { kind: 'error'; query: string; message: string }
   | { kind: 'done'; query: string; results: NovelCatalogueResult[]; hasMore: boolean };
 
+type DiscoveryState = { kind: 'idle' | 'error' } | { kind: 'done'; results: NovelCatalogueResult[] };
+
+function CatalogueCards({ results, label, canSave, savedIds, onSave }: {
+  results: NovelCatalogueResult[]; label: string; canSave: boolean; savedIds: ReadonlySet<number>;
+  onSave(result: NovelCatalogueResult): void;
+}) {
+  return <ul className="tsugi-manga-grid tsugi-novel-covers-grid" aria-label={label}>
+    {results.map((result) => {
+      const saved = savedIds.has(result.identity.id);
+      const { title } = result;
+      return <li key={result.identity.id} className="tsugi-novel-catalogue-card">
+        <div>
+          <NovelCover cover={result.cover}/>
+          <div className="tsugi-novel-result-title">
+            <h4><a href={novelCatalogueUrl(result.identity)} target="_blank" rel="noopener noreferrer" title={title}><bdi>{title}</bdi></a></h4>
+            {result.alternate && <p>{result.alternate}</p>}
+            {(result.author || result.year) && <p>{[result.author, result.year].filter(Boolean).join(' · ')}</p>}
+          </div>
+        </div>
+        <button className="tsugi-read-action tsugi-novel-result-save" type="button" aria-disabled={saved || !canSave}
+          aria-label={saved ? t`${title} is on your shelf` : t`Save ${title} to shelf`}
+          onClick={() => { if (!saved && canSave) onSave(result); }}>
+          {saved ? <><BrushCheck aria-hidden/><Trans>Saved</Trans></> : <><BrushBookmark aria-hidden/><Trans>Save to shelf</Trans></>}
+        </button>
+      </li>;
+    })}
+  </ul>;
+}
+
 export function LightNovelDiscovery({ activate, canSave, savedIds, onSave }: {
   activate: boolean; canSave: boolean; savedIds: ReadonlySet<number>; onSave(result: NovelCatalogueResult): void;
 }) {
   const [query, setQuery] = useState('');
   const [state, setState] = useState<SearchState>({ kind: 'idle' });
+  const [discovery, setDiscovery] = useState<DiscoveryState>({ kind: 'idle' });
+  const [discoveryRetry, setDiscoveryRetry] = useState(0);
   const activeRequest = useRef<AbortController | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const validQuery = novelCatalogueQuery(query);
@@ -33,6 +64,17 @@ export function LightNovelDiscovery({ activate, canSave, savedIds, onSave }: {
     }
     return () => { activeRequest.current?.abort(); activeRequest.current = null; };
   }, [activate]);
+
+  useEffect(() => {
+    if (!activate) return;
+    const request = new AbortController();
+    void fetchPopularNovelCatalogue(request.signal).then(results => {
+      if (!request.signal.aborted) setDiscovery({ kind: 'done', results });
+    }, () => {
+      if (!request.signal.aborted) setDiscovery({ kind: 'error' });
+    });
+    return () => request.abort();
+  }, [activate, discoveryRetry]);
 
   async function search() {
     if (!validQuery || activeRequest.current) return;
@@ -71,6 +113,7 @@ export function LightNovelDiscovery({ activate, canSave, savedIds, onSave }: {
               activeRequest.current = null;
               setState({ kind: 'idle' });
             }
+            if (!event.target.value.trim()) setState({ kind: 'idle' });
             setQuery(event.target.value);
           }}/>
       </label>
@@ -78,36 +121,30 @@ export function LightNovelDiscovery({ activate, canSave, savedIds, onSave }: {
         disabled={!validQuery || state.kind === 'loading'}><Trans>Search catalogue</Trans></button>
     </form>
     <div className="tsugi-novel-credit">
-      <span><Trans>Only your search title is sent to MangaBaka.</Trans></span>
+      <span><Trans>Browsing is not personalized. Search text is sent only when you search.</Trans></span>
       <a href={MANGABAKA_NOVEL_LICENSE} target="_blank" rel="noopener noreferrer"><Trans>MangaBaka data and license</Trans></a>
     </div>
+    {activate && state.kind === 'idle' && <>
+      <h3 className="tsugi-novel-results-heading"><Trans>Popular on MangaBaka</Trans></h3>
+      {discovery.kind === 'idle' && <p className="tsugi-novel-browse-feedback" role="status"><Trans>Loading popular light novels…</Trans></p>}
+      {(discovery.kind === 'error' || discovery.kind === 'done' && !discovery.results.length) &&
+        <div className="tsugi-novel-browse-feedback tsugi-novel-browse-unavailable">
+          <p role="status"><Trans>Popular titles are unavailable right now. You can still search by title.</Trans></p>
+          <button type="button" className="tsugi-read-action" onClick={() => {
+            input.current?.focus();
+            setDiscovery({ kind: 'idle' }); setDiscoveryRetry(current => current + 1);
+          }}><Trans>Retry popular titles</Trans></button>
+        </div>}
+      {discovery.kind === 'done' && discovery.results.length > 0 && <CatalogueCards results={discovery.results}
+        label={t`Popular light novels`} {...{ canSave, savedIds, onSave }}/>}
+    </>}
     {state.kind === 'loading' && <p className="tsugi-novel-feedback" role="status"><Trans>Searching MangaBaka…</Trans></p>}
     {state.kind === 'error' && <p className="tsugi-novel-feedback tsugi-read-error" role="alert">{state.message}</p>}
     {state.kind === 'done' && (() => {
       const resultQuery = state.query;
       return state.results.length ? <>
         <div role="status"><h3 className="tsugi-novel-results-heading"><Trans>Results for “{resultQuery}”</Trans></h3></div>
-        <ul className="tsugi-manga-grid tsugi-novel-covers-grid" aria-label={t`Catalogue results`}>
-          {state.results.map((result) => {
-            const saved = savedIds.has(result.identity.id);
-            const { title } = result;
-            return <li key={result.identity.id} className="tsugi-novel-catalogue-card">
-              <div>
-                <NovelCover cover={result.cover}/>
-                <div className="tsugi-novel-result-title">
-                <h4><a href={novelCatalogueUrl(result.identity)} target="_blank" rel="noopener noreferrer" title={title}><bdi>{title}</bdi></a></h4>
-                {result.alternate && <p>{result.alternate}</p>}
-                {(result.author || result.year) && <p>{[result.author, result.year].filter(Boolean).join(' · ')}</p>}
-                </div>
-              </div>
-              <button className="tsugi-read-action tsugi-novel-result-save" type="button" aria-disabled={saved || !canSave}
-                aria-label={saved ? t`${title} is on your shelf` : t`Save ${title} to shelf`}
-                onClick={() => { if (!saved && canSave) onSave(result); }}>
-                {saved ? <><BrushCheck aria-hidden/><Trans>Saved</Trans></> : <><BrushBookmark aria-hidden/><Trans>Save to shelf</Trans></>}
-              </button>
-            </li>;
-          })}
-        </ul>
+        <CatalogueCards results={state.results} label={t`Catalogue results`} {...{ canSave, savedIds, onSave }}/>
         {state.hasMore && <p className="tsugi-novel-feedback"><Trans>Try a more specific title to narrow these results.</Trans></p>}
       </> : <p className="tsugi-novel-feedback" role="status"><Trans>No light novels matched “{resultQuery}”. Try another title or spelling.</Trans></p>;
     })()}

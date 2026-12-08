@@ -1,5 +1,6 @@
+import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { EPUB_DEFAULTS, PDF_DEFAULTS, type BookReaderPreferences, type EbookTone } from './book-reader-preferences';
+import { EPUB_CUSTOM_WIDTH, EPUB_DEFAULTS, PDF_DEFAULTS, type BookReaderPreferences, type EbookTone } from './book-reader-preferences';
 
 function PaperOptions() {
   return <>
@@ -16,6 +17,7 @@ export function BookReaderSettings({ format, value, onChange, onResetToDefaults 
   onResetToDefaults?: () => void;
 }) {
   const { epub, pdf } = value;
+  const { customWidth } = epub;
   const setEpub = (patch: Partial<typeof epub>) => onChange({ ...value, epub: { ...epub, ...patch } });
   const setPdf = (patch: Partial<typeof pdf>) => onChange({ ...value, pdf: { ...pdf, ...patch } });
   return format === 'epub' ? <>
@@ -33,7 +35,13 @@ export function BookReaderSettings({ format, value, onChange, onResetToDefaults 
     </select></label>
     <label><span><Trans>Text alignment</Trans></span><select className="tsugi-read-input" value={epub.alignment} onChange={event => setEpub({ alignment: event.target.value as typeof epub.alignment })}><option value="publisher"><Trans>Publisher default</Trans></option><option value="start"><Trans>Align to start</Trans></option><option value="justify"><Trans>Justified</Trans></option></select></label>
     <h3 className="tsugi-book-settings-group"><Trans>Page</Trans></h3>
-    <label><span><Trans>Reading width</Trans></span><select className="tsugi-read-input" value={epub.measure} onChange={event => setEpub({ measure: event.target.value as typeof epub.measure })}><option value="narrow"><Trans>Narrow</Trans></option><option value="balanced"><Trans>Balanced</Trans></option><option value="wide"><Trans>Wide</Trans></option></select></label>
+    <label><span><Trans>Reading width</Trans></span><select className="tsugi-read-input" value={epub.measure} onChange={event => setEpub({ measure: event.target.value as typeof epub.measure })}><option value="narrow"><Trans>Narrow</Trans></option><option value="balanced"><Trans>Balanced</Trans></option><option value="wide"><Trans>Wide</Trans></option><option value="custom"><Trans>Custom</Trans></option></select></label>
+    {epub.measure === 'custom' && <label>
+      <span><Trans>Maximum width</Trans></span>
+      <input type="range" min={EPUB_CUSTOM_WIDTH.min} max={EPUB_CUSTOM_WIDTH.max} step={EPUB_CUSTOM_WIDTH.step} value={customWidth}
+        aria-valuetext={t`${customWidth} pixels`} onChange={event => setEpub({ customWidth: Number(event.target.value) })}/>
+      <span className="tsugi-book-value tsugi-book-width-value" aria-hidden="true">{customWidth} px</span>
+    </label>}
     <label><span><Trans>Page margins</Trans></span><select className="tsugi-read-input" value={epub.pageMargin ?? ''} onChange={event => setEpub({ pageMargin: event.target.value === '' ? null : Number(event.target.value) })}>
       <option value=""><Trans>Default</Trans></option>
       {[8,16,24,32,48,64].map(value => <option key={value} value={value}>{value} px</option>)}

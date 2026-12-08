@@ -38,7 +38,7 @@ function run(impl,operation,allowMadara,transport){
 
 test('standard URL parameters and header values work without passing source headers to the host',async()=>{
   const result=await run(`parseNovel:async()=>{
-    if(typeof fetch!=='undefined'||typeof process!=='undefined')throw Error('privilege regression');
+    if(typeof process!=='undefined'||typeof XMLHttpRequest!=='undefined'||typeof WebSocket!=='undefined')throw Error('privilege regression');
     const url=new URL('/search?a=x&a=y&keep=2#local','${origin}');
     url.searchParams.set('a','c/d');url.searchParams.append('q','雪 light');url.hash='';
     const h=new Headers({'Accept':'application/json'});h.append('X-Site-Data','one');
@@ -50,6 +50,22 @@ test('standard URL parameters and header values work without passing source head
     return {readable:true};
   });
   assert.deepEqual(result,{readable:true});
+});
+
+test('ordinary global fetch uses the worker broker without transferring credentials or accepting writes',async()=>{
+  const result=await run(`parseNovel:async()=>{
+    const url=new URL('/fiction?q=serial','${origin}');
+    const response=await fetch(url,{headers:{Authorization:'secret'},credentials:'include',redirect:'follow'});
+    return [response.ok,response.status,response.url,response.headers.get('set-cookie'),await response.json()];
+  }`,'parseNovel',false,row=>{
+    assert.deepEqual(row,{kind:'get',request:1,url:origin+'/fiction?q=serial'});
+    return {readable:true};
+  });
+  assert.deepEqual(result,[true,200,origin+'/fiction?q=serial',null,{readable:true}]);
+  for(const options of ['{method:"POST"}','{method:"HEAD"}','{body:"anything"}']){
+    assert.deepEqual(await run(`parseNovel:async()=>fetch('${origin}/novel/sample/ajax/chapters/',${options})`,
+      'parseNovel',true,()=>assert.fail('an unsupported request reached the transport')),{error:'unsupported'});
+  }
 });
 
 test('both Madara chapter-list variants use only the typed request',async()=>{

@@ -2,7 +2,7 @@ name: S27 Music Library and Lyrics Evaluation
 
 on:
   push:
-    branches: [research/s27-native-music-transport, research/app-wide-polish]
+    branches: [research/s27-native-music-transport, research/app-wide-polish, research/reader-compatibility]
     paths:
       - '.github/workflows/tsugi-music-library-evaluation.yml'
       - 'packages/web/src/app/music/**'
@@ -20,6 +20,8 @@ on:
       - 'packages/web/src/components/**'
       - 'packages/web/src/styles.css'
       - 'packages/web/src/app/read/**'
+      - 'packages/web/novel-worker/**'
+      - 'packages/web/public/tsugi-books/**'
       - 'packages/web/src/app/vault/**'
       - 'packages/web/src/app/watch/**'
       - 'packages/web/src/app/desktop-landing/**'
@@ -35,7 +37,7 @@ concurrency:
 
 jobs:
   music-web:
-    if: github.ref == 'refs/heads/research/s27-native-music-transport' || github.ref == 'refs/heads/research/app-wide-polish'
+    if: github.ref == 'refs/heads/research/s27-native-music-transport' || github.ref == 'refs/heads/research/app-wide-polish' || github.ref == 'refs/heads/research/reader-compatibility'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -54,7 +56,7 @@ jobs:
       - name: Music unit regression tests
         run: pnpm exec vitest run packages/web/tests/eclipse.test.ts packages/web/tests/music-connections.test.ts packages/web/tests/player-template.test.ts packages/web/tests/player-layout.test.ts packages/web/tests/music-feature-pack.test.ts packages/web/tests/music-lyrics.test.ts packages/web/tests/music-history.test.ts packages/web/tests/eclipse-appearance.test.ts packages/web/tests/music-library.test.ts packages/web/tests/music-followed-artists.test.ts packages/web/tests/audio-profiles.test.ts packages/web/tests/music-reactivity.test.ts packages/web/tests/youtube-session.test.ts packages/web/tests/preferences-backup.test.ts packages/web/tests/subtitle-studio.test.ts packages/web/tests/watch-identities.test.ts packages/web/tests/reader-utils.test.ts packages/web/tests/portable-archive.test.ts packages/web/tests/recommendation-artist.test.ts
       - name: Anime Music, AMV and Light Novels model checks
-        run: pnpm exec vitest run packages/web/tests/anime-themes.test.ts packages/web/tests/anime-collection-links.test.ts packages/web/tests/amv-collection.test.ts packages/web/tests/amv-youtube-catalogue.test.ts packages/web/tests/light-novel-library.test.ts packages/web/tests/light-novel-catalogue.test.ts packages/web/tests/lnreader-source-directory.test.ts packages/web/tests/lnreader-extension-package.test.ts packages/web/tests/lnreader-actions.test.ts packages/web/tests/lnreader-free-web-novel.test.ts packages/web/tests/lnreader-queue.test.ts packages/web/tests/novel-reader-preferences.test.ts packages/web/tests/book-reader-preferences.test.ts
+        run: pnpm exec vitest run packages/web/tests/anime-themes.test.ts packages/web/tests/anime-collection-links.test.ts packages/web/tests/amv-collection.test.ts packages/web/tests/amv-youtube-catalogue.test.ts packages/web/tests/light-novel-library.test.ts packages/web/tests/light-novel-catalogue.test.ts packages/web/tests/lnreader-source-directory.test.ts packages/web/tests/lnreader-extension-package.test.ts packages/web/tests/lnreader-actions.test.ts packages/web/tests/lnreader-repositories.test.ts packages/web/tests/lnreader-free-web-novel.test.ts packages/web/tests/lnreader-queue.test.ts packages/web/tests/novel-reader-preferences.test.ts packages/web/tests/book-reader-preferences.test.ts
       - name: Isolated LNReader worker compatibility
         run: |
           node packages/web/scripts/prepare-novel-worker.mjs

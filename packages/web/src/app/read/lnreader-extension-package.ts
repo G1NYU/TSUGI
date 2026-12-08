@@ -7,7 +7,7 @@ const VERSION = /^\d{1,5}\.\d{1,5}\.\d{1,5}(?:-[a-z0-9.-]{1,40})?$/i;
 const GIT_SHA = /^[a-f0-9]{40}$/i;
 const LIMIT = 1024 * 1024;
 type Entry = Record<string, unknown>;
-export type LNReaderRepositoryRevision = { owner: string; repo: string; ref: string; index: string; revision: string };
+export type LNReaderRepositoryRevision = { owner: string; repo: string; ref: string; refKind?: 'heads'|'tags'; index: string; revision: string };
 export type LNReaderExtensionDescriptor = {
   sourceKey: string; id: string; version: string; name: string; language: string;
   sourceOrigin: string; repository: LNReaderRepositoryRevision; bundle: string;
@@ -30,12 +30,34 @@ function rawPath(value: unknown): URL | undefined {
 export function parseNovelRepositoryRevision(input: unknown, verifiedRevision: string): LNReaderRepositoryRevision {
   const valid = rawPath(input);
   const match = valid?.pathname.match(/^\/([a-z0-9_-]{1,100})\/([a-z0-9_.-]{1,100})\/([a-z0-9_.\/-]{1,250})\/\.dist\/plugins\.min\.json$/i);
-  if (!match || !GIT_SHA.test(verifiedRevision) || !match[3].split('/').every(part => !!part && part !== '.' && part !== '..')) {
+  if (!match || !GIT_SHA.test(verifiedRevision)) {
     throw new Error('lnreader-extension-repository');
   }
-  const [, owner, repo, ref] = match;
+  const [, owner, repo, rawRef] = match;
+  const explicit = /^refs\/(heads|tags)\/(.+)$/.exec(rawRef);
+  const ref = explicit?.[2] ?? rawRef;
+  const refKind = explicit?.[1] as 'heads'|'tags'|undefined;
+  if (!validRef(ref) || !explicit && rawRef.startsWith('refs/')) throw new Error('lnreader-extension-repository');
   const revision = verifiedRevision.toLowerCase();
-  return { owner, repo, ref, index: RAW_ORIGIN + '/' + owner + '/' + repo + '/' + revision + INDEX_SUFFIX, revision };
+  return { owner, repo, ref, ...(refKind ? {refKind} : {}), index: RAW_ORIGIN + '/' + owner + '/' + repo + '/' + revision + INDEX_SUFFIX, revision };
+}
+
+const validRef = (ref: string) => /^[a-z0-9_.\/-]{1,250}$/i.test(ref) && !ref.includes('..') &&
+  ref.split('/').every(part => !!part && !part.startsWith('.') && !part.endsWith('.') && !part.endsWith('.lock'));
+
+function bundleRelative(path: string, prefix: string, repo: LNReaderRepositoryRevision) {
+  if (path.slice(0,prefix.length).toLowerCase() !== prefix) return;
+  const remainder = path.slice(prefix.length);
+  const separator = remainder.indexOf('/.js/');
+  if (separator <= 0) return;
+  const published = remainder.slice(0,separator);
+  const explicit = /^refs\/(heads|tags)\/(.+)$/.exec(published);
+  const sameSymbol = explicit ? explicit[2] === repo.ref && explicit[1] === repo.refKind : published === repo.ref;
+  // A commit-pinned manifest may still list the branch it was published from.
+  // Only its safe relative .js path is used; never fetch from that pointer.
+  const exactManifest = !repo.refKind && GIT_SHA.test(repo.ref);
+  if (!(published === repo.revision || sameSymbol || exactManifest && validRef(explicit?.[2] ?? published))) return;
+  return remainder.slice(separator + '/.js/'.length);
 }
 
 function publicOrigin(input: unknown) {
@@ -52,8 +74,6 @@ export function compatibleNovelPackages(payload: unknown, repo: LNReaderReposito
   if (!Array.isArray(payload) || payload.length > 1200) throw new Error('lnreader-extension-index');
   const repositoryId = (repo.owner + '/' + repo.repo).toLowerCase();
   const prefix = '/' + repositoryId + '/';
-  const publishedPrefix = prefix + repo.ref.toLowerCase() + '/.js/';
-  const exactPrefix = prefix + repo.revision + '/.js/';
   const output = new Map<string, LNReaderExtensionDescriptor>();
   const duplicated = new Set<string>();
   for (const raw of payload) {
@@ -63,11 +83,8 @@ export function compatibleNovelPackages(payload: unknown, repo: LNReaderReposito
     const bundlePath = rawPath(raw.url)?.pathname;
     if (typeof id !== 'string' || id.length > 80 || !ID.test(id) || typeof version !== 'string' || !VERSION.test(version) ||
       !name || !language || !sourceOrigin || !bundlePath) continue;
-    const folded = bundlePath.toLowerCase();
-    const prefixLength = folded.startsWith(exactPrefix) ? exactPrefix.length : folded.startsWith(publishedPrefix) ? publishedPrefix.length : 0;
-    if (!prefixLength) continue;
-    const relative = bundlePath.slice(prefixLength);
-    if (!/^[\w%/.[\]()&-]+\.js$/iu.test(relative) || relative.split('/').some(part => !part || part === '..' || part === '.')) continue;
+    const relative = bundleRelative(bundlePath,prefix,repo);
+    if (!relative || !/^[\w%/.[\]()&-]+\.js$/iu.test(relative) || relative.split('/').some(part => !part || part === '..' || part === '.')) continue;
     const sourceKey = repositoryId + ':' + id.toLowerCase();
     if (output.has(sourceKey) || duplicated.has(sourceKey)) {
       duplicated.add(sourceKey);

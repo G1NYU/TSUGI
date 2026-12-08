@@ -30,6 +30,7 @@
 .tsugi-books-settings .tsugi-book-preferences label > span:first-child { margin-inline-end:auto; }
 .tsugi-books-settings .tsugi-book-preferences input[type='range'] { width:clamp(72px,36%,160px); accent-color:var(--tsugi-accent); }
 .tsugi-books-settings .tsugi-book-value { min-width:34px; text-align:end; font-variant-numeric:tabular-nums; }
+.tsugi-book-preferences .tsugi-book-value.tsugi-book-width-value { min-inline-size:6ch; }
 .tsugi-books-settings .tsugi-book-reset { justify-self:start; margin-block-start:12px; }
 @media (max-width:700px) {
   .tsugi-books-header-tools { justify-content:flex-start; }

@@ -20,15 +20,17 @@ const SITE_ERRORS = new Set(['lnreader-site-moved','lnreader-site-denied','lnrea
 const originHint = 'https://www.royalroadcdn.com';
 const gitSha = /^[a-f0-9]{40}$/i;
 const digest = /^[a-f0-9]{64}$/;
+const missingRef = Symbol();
 export function isEntry(value: unknown): value is Entry {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 function display(value: unknown, length = 240) {
   return typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').trim().slice(0,length) : '';
 }
-async function rawJSON(url: string, limit: number, signal: AbortSignal) {
+async function rawJSON(url: string, limit: number, signal: AbortSignal, allowMissing=false) {
   const response = await fetch(url,{signal:AbortSignal.any([signal,AbortSignal.timeout(10_000)]),headers:{Accept:'application/json, text/plain;q=0.8'},
     credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'});
+  if (allowMissing && response.status===404) { await response.body?.cancel().catch(()=>undefined); return missingRef; }
   if (!response.ok || !response.body || Number(response.headers.get('Content-Length')) > limit) throw new Error('lnreader-repository');
   const reader = response.body.getReader(), decoder = new TextDecoder('utf-8',{fatal:true});
   let bytes = 0, text = '';
@@ -45,14 +47,35 @@ async function rawJSON(url: string, limit: number, signal: AbortSignal) {
 }
 export async function loadNovelRepository(index: string, signal: AbortSignal) {
   const provisional = parseNovelRepositoryRevision(index,'0'.repeat(40));
-  const { owner, repo, ref } = provisional;
+  const { owner, repo, ref, refKind } = provisional;
   let revision = ref;
-  if (!gitSha.test(ref)) {
-    const data = await rawJSON('https://api.github.com/repos/'+owner+'/'+repo+'/git/ref/heads/'+ref.split('/').map(encodeURIComponent).join('/'),64*1024,signal);
-    revision = isEntry(data) && data.ref === 'refs/heads/'+ref && isEntry(data.object) && data.object.type === 'commit' ? String(data.object.sha) : '';
+  let resolvedKind = refKind;
+  if (refKind || !gitSha.test(ref)) {
+    const repository = 'https://api.github.com/repos/'+owner+'/'+repo+'/git';
+    const escaped = ref.split('/').map(encodeURIComponent).join('/');
+    let refType = refKind ?? 'heads';
+    let data = await rawJSON(repository+'/ref/'+refType+'/'+escaped,64*1024,signal,!refKind);
+    // A precise tag is the fallback only when an unqualified branch is absent.
+    // Rate limits, authorization errors and malformed replies are not a fallback.
+    if (data === missingRef) {
+      refType = 'tags';
+      data = await rawJSON(repository+'/ref/tags/'+escaped,64*1024,signal);
+    }
+    if (!isEntry(data) || data.ref !== 'refs/'+refType+'/'+ref || !isEntry(data.object)) throw new Error('lnreader-repository');
+    let object = data.object;
+    for (let depth=0;refType==='tags'&&object.type==='tag'&&depth<3;depth++) {
+      const {sha} = object;
+      if (typeof sha !== 'string' || !gitSha.test(sha)) throw new Error('lnreader-repository');
+      const annotated=await rawJSON(repository+'/tags/'+sha,64*1024,signal);
+      if (!isEntry(annotated) || annotated.sha!==sha || !isEntry(annotated.object)) throw new Error('lnreader-repository');
+      object=annotated.object;
+    }
+    if (object.type !== 'commit' || typeof object.sha !== 'string' || !gitSha.test(object.sha)) throw new Error('lnreader-repository');
+    revision = object.sha;
+    resolvedKind = refType;
   }
   const exact = parseNovelRepositoryRevision(index,revision);
-  return compatibleNovelPackages(await rawJSON(exact.index,512*1024,signal),exact);
+  return compatibleNovelPackages(await rawJSON(exact.index,512*1024,signal),{...exact,refKind:resolvedKind});
 }
 function store(): Promise<IDBDatabase> {
   return new Promise((resolve,reject)=>{
@@ -154,6 +177,10 @@ export async function installNovelSource(row: LNReaderExtensionDescriptor, signa
   if(!existing && previous.length>=MAX_SOURCES) throw new Error('lnreader-storage');
   const incoming=await inspectNovelPackage(row,signal);
   if(await exactDigest(incoming.script)!==incoming.sha256) throw new Error('lnreader-script');
+  // Two repositories can list identical bytes. Native leases are keyed by
+  // digest, so a second entry must not replace the first entry's approval.
+  if(previous.some(source=>source.sourceKey!==row.sourceKey && source.digest===incoming.sha256))
+    throw new Error('lnreader-duplicate-bundle');
   const profile=await workerOperation(incoming.script,'describe',[],signal);
   let profileOrigin='';
   if (isEntry(profile) && typeof profile.site==='string') {
@@ -170,13 +197,15 @@ export async function installNovelSource(row: LNReaderExtensionDescriptor, signa
     if(existing?.digest!==incoming.sha256) await novelNative({kind:'novel-revoke',digest:incoming.sha256}).catch(()=>undefined);
     throw reason;
   }
-  if(existing && existing.digest!==incoming.sha256) {
+  if(existing && existing.digest!==incoming.sha256 && !previous.some(source=>source.sourceKey!==row.sourceKey && source.digest===existing.digest)) {
     await novelNative({kind:'novel-revoke',digest:existing.digest});
   }
   return installed;
 }
 export async function removeNovelSource(source: InstalledNovelSource) {
-  await novelNative({kind:'novel-revoke',digest:source.digest});
+  const rows=await installedNovelSources();
+  if(!rows.some(row=>row.sourceKey!==source.sourceKey && row.digest===source.digest))
+    await novelNative({kind:'novel-revoke',digest:source.digest});
   await transact('readwrite',s=>s.delete(source.sourceKey));
 }
 function ensureSource(source: InstalledNovelSource) {

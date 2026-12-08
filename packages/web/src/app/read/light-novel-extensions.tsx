@@ -4,6 +4,7 @@ import { Trans } from '@lingui/react/macro';
 import { FiArrowLeft, FiArrowRight, FiChevronRight, FiGrid, FiLock } from 'react-icons/fi';
 import { BrushBook, BrushBookmark, BrushCompass, BrushSearch, BrushSliders } from '@/components/tsugi-icons';
 import { LNREADER_PROJECT_URL, LNREADER_REPOSITORY_URL } from './lnreader-source-directory';
+import { isTsundokuNovelRepository, novelRepositoryLabel, readNovelRepositories, saveNovelRepositories } from './lnreader-repositories';
 import { type LNReaderExtensionDescriptor } from './lnreader-extension-package';
 import {
   canFetchNovelURL, installNovelSource, installedNovelSources, loadNovelRepository, readSourceChapter, readSourceChapterPage, readSourceEdition, readSourceNovels, removeNovelSource, runNovelSource, sourceCoverBlob,
@@ -24,12 +25,11 @@ const chapterLocked=(chapter:SourceChapter)=>/^🔒\s*/u.test(chapter.name);
 const chapterLabel=(chapter:SourceChapter)=>chapter.name.replace(/^🔒\s*/u,'');
 const chapterMatches=(chapter:SourceChapter,term:string)=>chapter.name.toLocaleLowerCase().includes(term);
 const resultKey=(row:NovelCandidate)=>JSON.stringify([row.source.sourceKey,row.novel.path]);
-const profileRepoKey='tsugi-lnreader-repository-v1';
 const pageSize=24;
 
-function readRepo() {
-  try { return localStorage.getItem(profileRepoKey)||LNREADER_REPOSITORY_URL; }
-  catch { return LNREADER_REPOSITORY_URL; }
+function knownRepos() {
+  try { return readNovelRepositories(localStorage); }
+  catch { return [LNREADER_REPOSITORY_URL]; }
 }
 function sourceError(error:unknown) {
   const code=error instanceof Error?error.message:'';
@@ -39,6 +39,7 @@ function sourceError(error:unknown) {
   if(code==='lnreader-site-unavailable')return t`This site is temporarily unavailable.`;
   if(code==='lnreader-source-limit')return t`This extension took too long to process the page.`;
   if(code==='lnreader-source-unsupported')return t`This extension needs features TSUGI does not support yet.`;
+  if(code==='lnreader-duplicate-bundle')return t`This exact extension is already installed from another repository.`;
   if(code==='lnreader-empty-chapter')return t`This source returned no readable chapter text.`;
   if(code==='lnreader-storage'||code==='lnreader-edition-link')return t`TSUGI could not save this change on the device.`;
   if(/cancelled/iu.test(code))return t`Installation cancelled.`;
@@ -86,7 +87,8 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
   readerPreferences: NovelReaderPreferences;
   onReaderPreferencesChange(value:NovelReaderPreferences):void;
 }) {
-  const [repository,setRepository]=useState(readRepo);
+  const [repositories,setRepositories]=useState(knownRepos);
+  const [repository,setRepository]=useState(()=>repositories[0]??LNREADER_REPOSITORY_URL);
   const [available,setAvailable]=useState<LNReaderExtensionDescriptor[]>([]);
   const [installed,setInstalled]=useState<InstalledNovelSource[]>([]);
   const [repoName,setRepoName]=useState('');
@@ -159,12 +161,17 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
   },[active,tab]);
 
   async function loadRepo() {
+    const url=repository.trim();
+    if (isTsundokuNovelRepository(url)) {
+      setProblem(t`This is a Tsundoku repository. TSUGI can install LNReader JavaScript extensions, but cannot run Tsundoku’s APK or JAR extensions.`);
+      return;
+    }
     const task=start('repo');
     try {
-      const rows=await loadNovelRepository(repository,task.signal);
+      const rows=await loadNovelRepository(url,task.signal);
       task.signal.throwIfAborted();
-      setAvailable(rows);setRepoName(repository);setRepoOpen(false);setLimit(pageSize);setLanguage('');
-      localStorage.setItem(profileRepoKey,repository);
+      setAvailable(rows);setRepoName(url);setRepoOpen(false);setLimit(pageSize);setLanguage('');setFilter('');
+      setRepository(url);setRepositories(saveNovelRepositories(url,repositories,localStorage));
     } catch { if(!task.signal.aborted)setProblem(t`Could not load a compatible LNReader repository. Check the URL and try again.`); }
     finally{stop(task);}
   }
@@ -498,6 +505,12 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
           onClick={()=>setRepoOpen(open=>!open)}><BrushSliders aria-hidden/><Trans>Extension repository</Trans></button>}
       </div>
       {(!repoName||repoOpen)&&<form className="tsugi-lnreader-repository" aria-label={t`Add a novel repository`} onSubmit={event=>{event.preventDefault();void loadRepo();}}>
+        {repositories.length>1&&<label className="tsugi-lnreader-saved-repos"><span><Trans>Saved repositories</Trans></span>
+          <select className="tsugi-read-input" aria-label={t`Saved repositories`} value={repositories.includes(repository)?repository:''} onChange={event=>{setRepository(event.target.value);setProblem('');}}>
+            <option value=""><Trans>Enter another repository</Trans></option>
+            {repositories.map(url=><option key={url} value={url}>{novelRepositoryLabel(url)}</option>)}
+          </select>
+        </label>}
         <label><span><Trans>Repository URL</Trans></span><input type="url" required maxLength={1024} className="tsugi-read-input" value={repository} onChange={event=>setRepository(event.target.value)} /></label>
         <button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={!!busy}>{repoName===repository?<Trans>Refresh repository</Trans>:<Trans>Load repository</Trans>}</button>
         <a href={LNREADER_PROJECT_URL} target="_blank" rel="noopener noreferrer"><Trans>LNReader project</Trans></a>

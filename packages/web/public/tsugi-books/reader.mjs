@@ -8,7 +8,7 @@ const allowedParent = location.origin === 'http://tsugi-books.localhost'
 const send = (type, data = {}) => parent.postMessage({channel:'tsugi-ebook', type, ...data}, allowedParent);
 let view, pdf, page = 1, rendering, sequence = 0, opened = false;
 let font = 18, flow = 'paginated', tone = 'dark', family = 'serif', line = 1.65, measure = 'balanced', alignment = 'publisher', wantsCover = true;
-let paragraphSpacing = null, pageMargin = null;
+let paragraphSpacing = null, pageMargin = null, customWidth = 640;
 let pdfFit = 'width', pdfZoom = 100, pdfRotation = 0;
 let ready = false, navigating = false;
 const attached = new WeakSet();
@@ -50,7 +50,7 @@ function applyStyle() {
   const renderer = view?.renderer;
   if (!renderer) return;
   const set = (name, value) => { if (renderer.getAttribute(name) !== value) renderer.setAttribute(name,value); };
-  set('max-inline-size', {narrow:'520px',balanced:'640px',wide:'760px'}[measure]);
+  set('max-inline-size', (measure === 'custom' ? customWidth : {narrow:520,balanced:640,wide:760}[measure])+'px');
   set('max-column-count', '1');
   for (const edge of ['top','right','bottom','left']) {
     const name = 'margin-'+edge;
@@ -71,7 +71,8 @@ function appearance(message) {
   alignment = ['start','justify'].includes(message.alignment) ? message.alignment : 'publisher';
   paragraphSpacing = finite(message.paragraphSpacing,0,1.5,null);
   pageMargin = finite(message.pageMargin,0,64,null);
-  measure = ['narrow','wide'].includes(message.measure) ? message.measure : 'balanced';
+  measure = ['narrow','wide','custom'].includes(message.measure) ? message.measure : 'balanced';
+  customWidth = Math.round(finite(message.customWidth,320,1200,640));
   tone = ['dark','paper','light'].includes(message.tone) ? message.tone : tone;
   flow = message.flow === 'scrolled' ? 'scrolled' : 'paginated';
   const fit = ['width','page','actual','custom'].includes(message.pdfFit) ? message.pdfFit : pdfFit;

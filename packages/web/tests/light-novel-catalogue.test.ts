@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MANGABAKA_NOVEL_API, novelCatalogueQuery, novelCoverURL, novelCatalogueUrl, parseNovelCatalogue, searchNovelCatalogue } from '../src/app/read/light-novel-catalogue';
+import { fetchPopularNovelCatalogue, MANGABAKA_NOVEL_API, novelCatalogueQuery, novelCoverURL, novelCatalogueUrl, parseNovelCatalogue, searchNovelCatalogue } from '../src/app/read/light-novel-catalogue';
 
 const novel = (patch: Record<string, unknown> = {}) => ({
   id: 501, type: 'novel', state: 'active', merged_with: null, original_language: 'ja', content_rating: 'safe',
@@ -56,6 +56,26 @@ describe('novel catalogue', () => {
     await expect(searchNovelCatalogue('oversized response', new AbortController().signal))
       .rejects.toThrow('novel-catalogue-response');
     expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it('loads one anonymous ranked starter page, strictly filters editions and caches only that page', async () => {
+    const mock = vi.fn(async (_url: URL, _init: RequestInit) => new Response(JSON.stringify(payload([
+      novel({ id: 912 }), novel({ id: 111, content_rating: 'suggestive' }), novel({ id: 909, type: 'manga' }),
+      novel({ id: 840, merged_with: 700 }), novel({ id: 501 }), novel({ id: 912 }), novel({ id: 200 }),
+    ]))));
+    vi.stubGlobal('fetch', mock);
+    const controller = new AbortController();
+    const popular = await fetchPopularNovelCatalogue(controller.signal);
+    expect(popular.map(row => row.identity.id)).toEqual([912, 501]);
+    expect(await fetchPopularNovelCatalogue(controller.signal)).toBe(popular);
+    expect(mock).toHaveBeenCalledTimes(1);
+    const [url, init] = mock.mock.calls[0];
+    expect(url.origin + url.pathname).toBe(MANGABAKA_NOVEL_API);
+    expect(Object.fromEntries(url.searchParams)).toEqual({ type: 'novel', content_rating: 'safe', sort_by: 'popularity_asc', limit: '6' });
+    expect(init).toMatchObject({ credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error' });
+    controller.abort();
+    await expect(fetchPopularNovelCatalogue(controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+    expect(mock).toHaveBeenCalledTimes(1);
   });
 
   it('observes Retry-After without an automatic retry', async () => {
