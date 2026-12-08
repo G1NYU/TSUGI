@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
-import { FiChevronRight, FiGrid } from 'react-icons/fi';
+import { FiChevronRight, FiGrid, FiMoreHorizontal } from 'react-icons/fi';
 import { Trans } from '@lingui/react/macro';
 import { BrushBook, BrushBookmark, BrushCompass, BrushPlus, BrushSearch, BrushSliders } from '@/components/tsugi-icons';
 import { importBook, type BookEntry } from './book-library';
 import { bookDisplayTitle } from './book-metadata';
 import { CATALOGUE_NOVEL_TITLE_LIMIT, MANGABAKA_NOVEL_LICENSE, novelCatalogueUrl, type NovelCatalogueIdentity, type NovelCatalogueResult } from './light-novel-catalogue';
+import { CardActionDropdown, CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
 import { LandscapeSpotlight } from '@/components/landscape-spotlight';
 import { SeriesBackdrop, type HeroCover } from './series-backdrop';
 import { novelEditionArtwork } from './novel-edition-artwork';
@@ -82,17 +83,16 @@ export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBo
   const [featuredId,setFeaturedId]=useState('');
   const [sort, setSort] = useState<'title' | 'recent'>('recent');
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [removeId, setRemoveId] = useState<string | null>(null);
   const titleField = useRef<HTMLInputElement>(null);
   const localPicker = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
   const importingFile = useRef(false);
   const addButton = useRef<HTMLButtonElement>(null);
-  const editButtons = useRef(new Map<string, HTMLButtonElement>());
+  const actionButtons = useRef(new Map<string, HTMLButtonElement>());
   const editing = draft ? (draft.id || 'new') : null;
 
   function reload() {
-    setDraft(null); setRemoveId(null);
+    setDraft(null);
     try { setSnapshot(loadLightNovels(localStorage)); setError(''); }
     catch {
       setSnapshot(null);
@@ -124,7 +124,6 @@ export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBo
   const bookIndex = new Map(books.map(book => [book.id, book]));
   const taken = new Set(entries.filter(row => row.id !== draft?.id && row.bookId).map(row => row.bookId));
   function edit(row?: LightNovel) {
-    setRemoveId(null);
     setError('');
     setNotice('');
     setDraft(row ? {
@@ -151,7 +150,7 @@ export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBo
   }
   function dismiss(id?: string) {
     setDraft(null);
-    requestAnimationFrame(() => (id && editButtons.current.get(id) || addButton.current)?.focus());
+    requestAnimationFrame(() => (id && actionButtons.current.get(id) || addButton.current)?.focus());
   }
   function save() {
     if (busy || importingFile.current || !snapshot || !draft) return;
@@ -190,7 +189,6 @@ export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBo
   }
   function show(next: typeof view) {
     if (next === view) return;
-    setRemoveId(null);
     setNotice('');
     if(next!=='sources'&&next!=='extensions')setSourceTarget(null);
     setView(next);
@@ -201,7 +199,6 @@ export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBo
       setSnapshot(writeLightNovel(localStorage, snapshot, { kind: 'remove', id: row.id }));
       if(sourceLinks.has(row.id))setSourceLinks(writeNovelSourceLink(row.id,null));
       setError('');
-      setRemoveId(null);
       setNotice(t`Light novel removed from the shelf.`);
       addButton.current?.focus();
     } catch (reason) { setError(messageFor(reason)); }
@@ -347,33 +344,39 @@ export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBo
           const cover=source&&linked?.novel.cover&&!(book&&book.cover)
             ? <LNSourceCover source={source} cover={linked.novel.cover} enabled={view==='shelf'}/>
             : <NovelCover id={row.catalogue?.id} local={book ? book.cover : undefined}/>;
+          const disabled=busy||!!draft;
+          const openLabel=extensionSources?(linked?t`Open ${title}`:t`Find sources for ${title}`):book?t`Open ${title}`:t`Edit ${title}`;
+          const open=()=>extensionSources?openSources(row):book?onOpenBook(book):edit(row);
+          const catalogue=row.catalogue;
+          const menu:CardContextAction[]=[
+            ...(extensionSources?[{id:'open',label:linked?t`Open chapters`:t`Find sources`,icon:'book' as const,run:open}]:[]),
+            ...(book?[{id:'open-local',label:book.position!==undefined?t`Resume reading`:t`Open local edition`,icon:'file' as const,run:()=>onOpenBook(book)}]:[]),
+            {id:'edit',label:t`Edit`,run:()=>edit(row),focusAfterClose:()=>titleField.current},
+            ...(catalogue?[{id:'open-catalogue',label:t`View on MangaBaka`,icon:'expand' as const,
+              run:()=>window.open(novelCatalogueUrl(catalogue),'_blank','noopener,noreferrer')}]:[]),
+            {id:'remove',label:t`Remove from shelf`,destructive:true,confirmLabel:t`Confirm removal`,run:()=>remove(row),focusAfterClose:()=>addButton.current},
+          ];
           return <li key={row.id} className="tsugi-novel-shelf-row" data-novel-id={row.id}>
-            <div className="tsugi-novel-cover-row">
-              {extensionSources?<button className="tsugi-novel-cover-button" type="button" disabled={busy||!!draft} aria-label={linked?t`Open ${title}`:t`Find sources for ${title}`}
-                onClick={()=>openSources(row)}>{cover}</button>:
-                <NovelCover id={row.catalogue?.id} local={book ? book.cover : undefined}/>}
-              <div className="min-w-0 max-w-full grow break-words">
-              <h3 title={row.title} className="font-semibold [overflow-wrap:anywhere]">{extensionSources?<button className="tsugi-novel-title-button"
-                type="button" disabled={busy||!!draft} onClick={()=>openSources(row)}><bdi>{row.title}</bdi></button>:<bdi>{row.title}</bdi>}</h3>
-              {row.edition && <p className="text-sm text-[--tsugi-muted]">{row.edition}</p>}
-              <p className="flex flex-wrap gap-x-3 text-sm text-[--tsugi-muted]">
-                <span>{statusLabel(row.status)}</span>
-                {volume !== null && <span><Trans>Volumes read: {volume}</Trans></span>}
-                {chapter !== null && <span><Trans>Chapters read: {chapter}</Trans></span>}
-                {row.bookId && !book && !booksLoading && <span><Trans>Linked ebook unavailable</Trans></span>}
-                {sourceLinks.has(row.id)&&<span><Trans>Online source linked</Trans></span>}
-              </p>
-              {row.catalogue && <p className="tsugi-novel-source"><a href={novelCatalogueUrl(row.catalogue)} target="_blank" rel="noopener noreferrer"><Trans>View on MangaBaka</Trans></a></p>}
+            <CardContextMenu title={title} actions={menu} disabled={disabled}>
+              <div className="tsugi-novel-cover-row">
+                <button className="tsugi-novel-cover-button" type="button" disabled={disabled} aria-label={openLabel} onClick={open}>{cover}</button>
+                <div className="min-w-0 max-w-full grow break-words">
+                  <h3 title={title} className="font-semibold [overflow-wrap:anywhere]"><bdi>{title}</bdi></h3>
+                  {row.edition && <p className="text-sm text-[--tsugi-muted]">{row.edition}</p>}
+                  <p className="flex flex-wrap gap-x-3 text-sm text-[--tsugi-muted]">
+                    <span>{statusLabel(row.status)}</span>
+                    {volume !== null && <span><Trans>Volumes read: {volume}</Trans></span>}
+                    {chapter !== null && <span><Trans>Chapters read: {chapter}</Trans></span>}
+                    {row.bookId && !book && !booksLoading && <span><Trans>Linked ebook unavailable</Trans></span>}
+                    {linked&&<span><Trans>Online source linked</Trans></span>}
+                  </p>
+                </div>
               </div>
-            </div>
-            <div className="tsugi-novel-shelf-actions">
-              {book && <button className="tsugi-read-action" type="button" disabled={busy || !!draft} onClick={() => onOpenBook(book)}>{book.position !== undefined ? <Trans>Resume reading</Trans> : <Trans>Open local edition</Trans>}</button>}
-              <button type="button" ref={element => { if (element) editButtons.current.set(row.id, element); else editButtons.current.delete(row.id); }} className="tsugi-read-action" disabled={busy || !!draft} aria-label={t`Edit ${title}`} onClick={() => edit(row)}><Trans>Edit</Trans></button>
-              {removeId === row.id ? <>
-                <button type="button" className="tsugi-read-action" disabled={busy} onClick={() => remove(row)}><Trans>Remove from shelf</Trans></button>
-                <button type="button" className="tsugi-read-action" onClick={() => setRemoveId(null)}><Trans>Keep on shelf</Trans></button>
-              </> : <button type="button" disabled={busy || !!draft} className="tsugi-read-action" aria-label={t`Remove ${title} from shelf`} onClick={() => setRemoveId(row.id)}><Trans>Remove</Trans></button>}
-            </div>
+            </CardContextMenu>
+            <CardActionDropdown title={title} actions={menu} disabled={disabled} align="end" ui="novel-card-actions"
+              trigger={<button type="button" className="reader-novel-card-menu" disabled={disabled}
+                ref={element=>{if(element)actionButtons.current.set(row.id,element);else actionButtons.current.delete(row.id);}}
+                aria-label={t`More actions for ${title}`} title={t`More actions`}><FiMoreHorizontal aria-hidden/></button>}/>
           </li>;
         })}
       </ul>}

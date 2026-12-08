@@ -1,3 +1,4 @@
+import { novelCardMenu } from './light-novel-browser.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -159,7 +160,8 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await shelf.getByRole('status').filter({hasText:'Local ebook added'}).waitFor();
     await form.getByRole('button',{name:'Save light novel',exact:true}).click();
     const list=shelf.getByRole('list',{name:'Saved light novels'}),card=list.getByRole('listitem').filter({hasText:'Pride and Prejudice'});
-    await card.getByRole('button',{name:'Open local edition',exact:true}).waitFor();
+    await (await novelCardMenu(page,card)).getByRole('menuitem',{name:'Open local edition',exact:true}).waitFor();
+    await page.keyboard.press('Escape');
     const rawRow=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-light-novels-v1')).entries[0]);
     assert.ok(rawRow.bookId);
     await card.getByRole('button',{name:'Find sources for Pride and Prejudice',exact:true}).click();

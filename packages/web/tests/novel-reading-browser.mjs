@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { novelCardMenu } from './light-novel-browser.mjs';
 import { epubFixture, pdfFixture } from './ebook-fixtures.mjs';
 
 export async function verifyNovelReadingBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
@@ -59,7 +60,7 @@ export async function verifyNovelReadingBrowser({ browser, origin, installDeskto
       await form.getByRole('button', { name: 'Save light novel', exact: true }).click();
     };
     const card = (name) => shelf.locator('[data-novel-id]').filter({ has: page.getByRole('heading', { name, exact: true }) });
-    const open = async (name, action = 'Open local edition') => await card(name).getByRole('button', { name: action, exact: true }).click();
+    const open = async (name, action = 'Open local edition') => await (await novelCardMenu(page,card(name))).getByRole('menuitem',{name:action,exact:true}).click();
     const reader = page.locator('[data-ui="tsugi-book-reader"]');
     const preferences = reader.getByRole('button', { name: 'Reading settings', exact: true });
     const contents = reader.getByRole('button', { name: 'Contents', exact: true });
@@ -159,7 +160,8 @@ export async function verifyNovelReadingBrowser({ browser, origin, installDeskto
     assert.ok(before.paragraph > 1, 'reading is inside a paragraph away from the chapter opening: ' + JSON.stringify(before));
     assert.equal(await engine().evaluate(() => document.querySelector('foliate-view').renderer.getContents().some(item => item.doc?.body?.hasAttribute('data-unsafe-script-ran'))), false);
     await back.click();
-    await card('Fixture Novel').getByRole('button', { name: 'Resume reading', exact: true }).waitFor();
+    await (await novelCardMenu(page,card('Fixture Novel'))).getByRole('menuitem',{name:'Resume reading',exact:true}).waitFor();
+    await page.keyboard.press('Escape');
     await page.reload({ waitUntil: 'domcontentloaded' });
     await land();
     await open('Fixture Novel', 'Resume reading');

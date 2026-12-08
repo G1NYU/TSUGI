@@ -3,6 +3,14 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pdfFixture } from './ebook-fixtures.mjs';
 
+export async function novelCardMenu(page,card){
+  const button=card.getByRole('button',{name:/^More actions for /});
+  await button.click();
+  const menu=page.getByRole('menu');
+  await menu.waitFor();
+  return menu;
+}
+
 export async function verifyLightNovelShelfBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB', reducedMotion: 'reduce' });
   page.setDefaultTimeout(20_000);
@@ -54,7 +62,11 @@ export async function verifyLightNovelShelfBrowser({ browser, origin, installDes
     await save();
     await card('Zeta Novel').getByText('Volumes read: 3', { exact: true }).waitFor();
     await card('Zeta Novel').getByText('Chapters read: 19', { exact: true }).waitFor();
-    await card('Zeta Novel').getByRole('button', { name: 'Open local edition', exact: true }).waitFor();
+    const zeta=card('Zeta Novel');
+    assert.equal(await zeta.locator('button').count(),2,'cover and compact menu are the only visible card controls');
+    await zeta.locator('.tsugi-novel-cover-button').click({button:'right'});
+    await page.getByRole('menuitem',{name:'Open local edition',exact:true}).waitFor();
+    await page.keyboard.press('Escape');
 
     await shelf.getByRole('button', { name: 'Add light novel', exact: true }).click();
     await form.getByLabel('Novel title').fill('Alpha Novel');
@@ -74,7 +86,10 @@ export async function verifyLightNovelShelfBrowser({ browser, origin, installDes
       await page.screenshot({ path: join(screenshotDir, 'light-novel-shelf-wide.png') });
     }
     await page.setViewportSize({ width: 600, height: 900 });
-    await card('Zeta Novel').getByRole('button', { name: 'Edit Zeta Novel', exact: true }).click();
+    await zeta.getByRole('button',{name:'More actions for Zeta Novel'}).press('Enter');
+    await page.getByRole('menuitem',{name:'Edit',exact:true}).click();
+    await form.getByLabel('Novel title').waitFor();
+    assert.equal(await form.getByLabel('Novel title').evaluate(node=>node===document.activeElement),true,'menu action moves focus to the editor');
     assert.ok(await form.evaluate(node => node.scrollWidth <= node.clientWidth + 1), 'no horizontal overflow in the narrow editor');
     await form.getByLabel('Chapters read').fill('20');
     if (screenshotDir) await page.screenshot({ path: join(screenshotDir, 'light-novel-editor-narrow.png') });
@@ -86,13 +101,19 @@ export async function verifyLightNovelShelfBrowser({ browser, origin, installDes
     await card('Zeta Novel').getByText('Volumes read: 3', { exact: true }).waitFor();
     await card('Zeta Novel').getByText('Chapters read: 20', { exact: true }).waitFor();
 
-    await card('Zeta Novel').getByRole('button', { name: 'Open local edition', exact: true }).click();
+    await (await novelCardMenu(page,zeta)).getByRole('menuitem',{name:'Open local edition',exact:true}).click();
     const bookReader = books.locator('[data-ui="tsugi-book-reader"]');
     await bookReader.waitFor();
     await bookReader.getByRole('button', { name: 'Back to Light Novels', exact: true }).click();
     await card('Zeta Novel').getByText('Chapters read: 20', { exact: true }).waitFor();
-    await card('Zeta Novel').getByRole('button', { name: 'Remove Zeta Novel from shelf', exact: true }).click();
-    await card('Zeta Novel').getByRole('button', { name: 'Remove from shelf', exact: true }).click();
+    let actions=await novelCardMenu(page,zeta);
+    await actions.getByRole('menuitem',{name:'Remove from shelf',exact:true}).click();
+    await actions.getByRole('menuitem',{name:'Cancel',exact:true}).click();
+    await page.keyboard.press('Escape');
+    assert.ok(await zeta.isVisible(),'cancel leaves the entry on the shelf');
+    actions=await novelCardMenu(page,zeta);
+    await actions.getByRole('menuitem',{name:'Remove from shelf',exact:true}).click();
+    await actions.getByRole('menuitem',{name:'Confirm removal',exact:true}).click();
     await card('Zeta Novel').waitFor({ state: 'detached' });
     await booksNav.click();
     await books.locator('.tsugi-manga-card').filter({ hasText: 'Local fiction fixture' }).waitFor();
@@ -238,13 +259,20 @@ async function verifyCatalogueBrowser({ browser, origin, installDesktopFixture, 
     assert.equal(await saved.evaluate(element => document.activeElement === element), true, 'save retains keyboard focus');
     await shelf.getByRole('button', { name: 'Your shelf', exact: true }).click();
     await row.getByText('Plan to read', { exact: true }).waitFor();
-    assert.equal(await row.getByRole('button', { name: 'Open local edition' }).count(), 0);
+    assert.equal(await row.getByRole('link',{name:'View on MangaBaka'}).count(),0);
+    await page.evaluate(()=>{window.open=(...args)=>{window.__novelMenuExternalOpen=args;return null;};});
+    const savedActions=await novelCardMenu(page,row);
+    assert.equal(await savedActions.getByRole('menuitem',{name:'Open local edition'}).count(),0);
+    await savedActions.getByRole('menuitem',{name:'View on MangaBaka',exact:true}).click();
+    assert.deepEqual(await page.evaluate(()=>window.__novelMenuExternalOpen),
+      ['https://mangabaka.org/novel/501','_blank','noopener,noreferrer'],'the card menu opens the exact catalogue entry');
     await row.locator('.tsugi-novel-cover img').waitFor();
     assert.equal(coverDetails.length,0,'saving a result reuses the known cover');
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await openShelf();
-    await row.getByRole('link', { name: 'View on MangaBaka' }).waitFor();
+    await (await novelCardMenu(page,row)).getByRole('menuitem',{name:'View on MangaBaka',exact:true}).waitFor();
+    await page.keyboard.press('Escape');
     await row.locator('.tsugi-novel-cover img').waitFor();
     assert.equal(coverDetails.length,1,'an existing shelf retrieves art by exact provider id after reload');
     assert.ok(coverDetails.every(headers=>!headers.cookie&&!headers.authorization&&!headers.referer));
@@ -264,7 +292,7 @@ async function verifyCatalogueBrowser({ browser, origin, installDesktopFixture, 
       name: 'Catalogue edition fixture.pdf', mimeType: 'application/pdf', buffer: pdfFixture(),
     });
     await shelf.getByRole('button', { name: 'Your shelf', exact: true }).click();
-    await row.getByRole('button', { name: 'Edit Catalogue fixture', exact: true }).click();
+    await (await novelCardMenu(page,row)).getByRole('menuitem',{name:'Edit',exact:true}).click();
     const editor = shelf.getByRole('form', { name: 'Edit light novel', exact: true });
     assert.equal(await editor.getByLabel('Novel title').getAttribute('readonly'), '');
     await editor.getByLabel('Local ebook edition (optional)').selectOption({ index: 1 });
@@ -274,11 +302,12 @@ async function verifyCatalogueBrowser({ browser, origin, installDesktopFixture, 
     await editor.getByRole('button', { name: 'Save light novel', exact: true }).click();
     await row.getByText('Volumes read: 2', { exact: true }).waitFor();
     await row.getByText('Chapters read: 14', { exact: true }).waitFor();
-    await row.getByRole('button', { name: 'Open local edition' }).click();
+    await (await novelCardMenu(page,row)).getByRole('menuitem',{name:'Open local edition',exact:true}).click();
     const bookReader = books.locator('[data-ui="tsugi-book-reader"]');
     await bookReader.waitFor();
     await bookReader.getByRole('button', { name: 'Back to Light Novels' }).click();
-    await row.getByRole('link', { name: 'View on MangaBaka' }).waitFor();
+    await (await novelCardMenu(page,row)).getByRole('menuitem',{name:'View on MangaBaka',exact:true}).waitFor();
+    await page.keyboard.press('Escape');
     assert.deepEqual(errors, []);
     console.log('PASS: Light Novels catalogue is explicit, novel-only, attributed, prevents duplicate provider identities, saves offline without a file, and can link a local copy later.');
   } finally { await page.close(); }
