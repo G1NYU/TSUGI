@@ -1,0 +1,15 @@
+.guide-header,.guide-footer{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px 24px;padding:12px clamp(20px,5vw,72px);border-bottom:1px solid var(--line)}
+.guide-header nav,.guide-footer{display:flex;flex-wrap:wrap;gap:0 20px}
+.guide-header a,.guide-footer a{display:inline-flex;align-items:center;min-height:44px}
+.guide-brand{gap:10px;font-weight:750;letter-spacing:-.03em}
+.guide{max-width:760px;margin:auto;padding:clamp(38px,7vw,100px) 20px 72px;font-size:1rem;line-height:1.6;overflow-wrap:anywhere}
+.guide h1{font-size:clamp(2.3rem,7vw,4.2rem);line-height:1.02;letter-spacing:-.045em;margin:10px 0 18px}
+.guide h2{font-size:clamp(1.35rem,4vw,1.9rem);line-height:1.2;letter-spacing:-.025em;margin-bottom:12px}
+.guide-kicker{color:var(--coral);font-size:.8rem;letter-spacing:.1em;font-weight:700}
+.guide-intro{font-size:1.15rem;color:var(--muted);max-width:58ch}
+.guide section{border-top:1px solid var(--line);margin-top:32px;padding-top:22px}
+.guide ol,.guide ul{padding-left:1.5rem}.guide li+li{margin-top:7px}
+.guide pre{overflow:auto;padding:12px;background:#242127;border-radius:6px}
+.guide a:not(.guide-cta),.guide-header a:hover,.guide-footer a:hover{text-decoration:underline;text-underline-offset:4px}
+.guide-cta{display:inline-flex;align-items:center;min-height:48px;margin-top:24px;padding:8px 16px;border-radius:6px;background:var(--coral);color:var(--ink);font-weight:700}
+.guide-footer{justify-content:flex-start;border-top:1px solid var(--line);border-bottom:0}

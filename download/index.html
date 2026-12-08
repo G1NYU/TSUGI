@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#171519">
+<meta name="description" content="Get the official TSUGI Windows x64 installer, verify its SHA-256 checksum, and choose your setup for video, music, or reading.">
+<title>Download TSUGI for Windows x64 | Installation Guide</title>
+<link rel="canonical" href="https://g1nyu.github.io/TSUGI/download/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="TSUGI">
+<meta property="og:title" content="Download TSUGI for Windows x64 | Installation Guide">
+<meta property="og:description" content="Get the official TSUGI Windows x64 installer, verify its SHA-256 checksum, and choose your setup for video, music, or reading.">
+<meta property="og:url" content="https://g1nyu.github.io/TSUGI/download/">
+<meta name="twitter:card" content="summary">
+<link rel="icon" type="image/svg+xml" href="../assets/mark.svg">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="guide-header"><a class="guide-brand" href="../"><img src="../assets/mark.svg" alt="" width="28" height="28">TSUGI</a><nav aria-label="Main navigation"><a href="../download/">Download</a><a href="../manga-reader/">Manga reader</a><a href="https://github.com/G1NYU/TSUGI">GitHub</a></nav></header>
+<main id="main" class="guide"><header><p class="guide-kicker">INSTALLATION GUIDE</p><h1>Download TSUGI for Windows</h1><p class="guide-intro">Get the official TSUGI Windows x64 installer, verify its SHA-256 checksum, and choose your setup for video, music, or reading.</p></header>
+<p><a class="guide-cta" href="https://github.com/G1NYU/TSUGI/releases/latest">Get the latest Windows release</a></p>
+<section><h2>Install TSUGI</h2><ol><li>Open the latest stable GitHub release and download <code>Tsugi-windows-x64-setup.exe</code> from Assets.</li><li>Download <code>SHA256SUMS.txt</code> from the same release. In PowerShell, run the command below from your download folder and compare the result with the installer entry in the checksum file.</li><li>Run the installer after verifying the file and follow the setup prompts.</li></ol><pre><code>Get-FileHash .\Tsugi-windows-x64-setup.exe -Algorithm SHA256</code></pre><p>A matching checksum checks that your download matches the one published on GitHub. It does not replace a code signature. Windows may show a SmartScreen warning for an unsigned installer.</p></section>
+<section><h2>Choose what you want to use</h2><ul><li><strong>Watch:</strong> Connect supported Stremio-compatible sources or your own compatible media server.</li><li><strong>Listen:</strong> Start with local music or configure a supported source.</li><li><strong>Read:</strong> Choose the Reader-only setup for manga, EPUBs, and PDFs without configuring TMDB or a streaming account. See the <a href="../manga-reader/">Windows manga reader guide</a>.</li></ul><p>TSUGI does not supply a content catalogue, subscriptions, or third-party addons.</p></section>
+</main>
+<footer class="guide-footer"><a href="../">TSUGI home</a><a href="https://github.com/G1NYU/TSUGI/issues">Report an issue</a><a href="https://github.com/G1NYU/TSUGI/blob/main/LICENSE">AGPL-3.0 license</a></footer>
+</body>
+</html>
