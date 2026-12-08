@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
+import { FiChevronRight, FiGrid } from 'react-icons/fi';
 import { Trans } from '@lingui/react/macro';
 import { BrushBook, BrushBookmark, BrushCompass, BrushPlus, BrushSearch, BrushSliders } from '@/components/tsugi-icons';
 import { importBook, type BookEntry } from './book-library';
@@ -50,7 +51,7 @@ function messageFor(reason: unknown) {
 export function LightNovels({ books, booksLoading, busy, onOpenBook, onBookImported }: {
   books: BookEntry[]; booksLoading: boolean; busy: boolean; onOpenBook(entry: BookEntry): void; onBookImported(entry: BookEntry): void;
 }) {
-  const [view, setView] = useState<'shelf' | 'catalogue' | 'sources' | 'settings'>('shelf');
+  const [view, setView] = useState<'shelf' | 'catalogue' | 'sources' | 'extensions' | 'settings'>('shelf');
   const [readerPreferences, setReaderPreferences] = useState(() => readNovelReaderPreferences(localStorage));
   const [sourceTarget,setSourceTarget]=useState<NovelSourceTarget|null>(null);
   const [sourceLinks,setSourceLinks]=useState(()=>readNovelSourceLinks());
@@ -173,7 +174,7 @@ export function LightNovels({ books, booksLoading, busy, onOpenBook, onBookImpor
     if (next === view) return;
     setRemoveId(null);
     setNotice('');
-    if(next!=='sources')setSourceTarget(null);
+    if(next!=='sources'&&next!=='extensions')setSourceTarget(null);
     setView(next);
   }
   function remove(row: LightNovel) {
@@ -188,10 +189,17 @@ export function LightNovels({ books, booksLoading, busy, onOpenBook, onBookImpor
     } catch (reason) { setError(messageFor(reason)); }
   }
 
-  function openSources(row:LightNovel) {
+  function openSources(row:LightNovel,resumeReading=false) {
     setError('');setNotice('');
-    setSourceTarget({id:row.id,title:row.title,link:sourceLinks.get(row.id)});
+    setSourceTarget({id:row.id,title:row.title,link:sourceLinks.get(row.id),resumeReading});
     setView('sources');
+  }
+
+  function findLinkedEdition({source,novel}: {source:InstalledNovelSource;novel:SourceNovel}) {
+    const exact=canFetchNovelURL(novel.path,source.sourceOrigin);
+    if(!exact)return;
+    for(const [id,link] of sourceLinks)if(entries.some(row=>row.id===id)&&link.sourceKey===source.sourceKey&&
+      canFetchNovelURL(link.novel.path,source.sourceOrigin)===exact)return {id,link};
   }
 
   function linkSource({source,novel}: {source:InstalledNovelSource;novel:SourceNovel}, targetId?:string) {
@@ -226,29 +234,44 @@ export function LightNovels({ books, booksLoading, busy, onOpenBook, onBookImpor
       setSourceLinks(writeNovelSourceLink(id,link));
   }
 
+  const continuing=rows.flatMap(row=>{
+    const link=sourceLinks.get(row.id);
+    const source=installedSources.find(item=>item.sourceKey===link?.sourceKey);
+    return source&&link?.chapter&&row.status!=='completed'?[{row,link,source}]:[];
+  }).slice(0,3);
   return <section data-ui="tsugi-light-novels" aria-label={t`Light novel shelf`} className="tsugi-novel-view space-y-5">
-    <nav className="tsugi-novel-nav" aria-label={t`Light Novels views`}>
-      <button type="button" aria-pressed={view === 'shelf'} onClick={() => show('shelf')}><BrushBookmark aria-hidden/><Trans>Your shelf</Trans></button>
-      <button type="button" aria-pressed={view === 'catalogue'} disabled={!!draft} onClick={() => show('catalogue')}><BrushSearch aria-hidden/><Trans>Find titles</Trans></button>
-      <button type="button" aria-pressed={view === 'sources'} disabled={!!draft} onClick={() => show('sources')}><BrushCompass aria-hidden/><Trans>Sources</Trans></button>
-      {extensionSources&&<button type="button" aria-pressed={view === 'settings'} disabled={!!draft} onClick={() => show('settings')}><BrushSliders aria-hidden/><Trans>Reading settings</Trans></button>}
+    <nav className="tsugi-library-shelves tsugi-novel-destinations" aria-label={t`Light Novels views`}>
+      <button type="button" aria-current={view==='shelf'?'page':undefined} onClick={() => show('shelf')}><BrushBookmark aria-hidden/><Trans>Your shelf</Trans></button>
+      <button type="button" aria-current={view==='sources'?'page':undefined} disabled={!!draft} onClick={() => show('sources')}><BrushCompass aria-hidden/><Trans>Sources</Trans></button>
+      {extensionSources&&<button type="button" aria-current={view==='extensions'?'page':undefined} disabled={!!draft} onClick={() => show('extensions')}><FiGrid aria-hidden/><Trans>Extensions</Trans></button>}
+      <button type="button" aria-current={view==='catalogue'?'page':undefined} disabled={!!draft} onClick={() => show('catalogue')}><BrushSearch aria-hidden/><Trans>Find titles</Trans></button>
+      {extensionSources&&<button type="button" aria-current={view==='settings'?'page':undefined} disabled={!!draft} onClick={() => show('settings')}><BrushSliders aria-hidden/><Trans>Reading settings</Trans></button>}
     </nav>
     {notice && <p role="status" className="text-sm text-[--tsugi-muted]">{notice}</p>}
     {error && <div className="flex flex-wrap items-center gap-3"><p role="alert" className="tsugi-read-error">{error}</p><button className="tsugi-read-action" type="button" onClick={() => reload()}><Trans>Reload shelf</Trans></button></div>}
     <LightNovelDiscovery activate={view === 'catalogue'} canSave={!!snapshot && !busy && !draft}
       savedIds={savedCatalogueIds} onSave={saveCatalogue}/>
-    {extensionSources?<LightNovelExtensions active={view==='sources'} target={sourceTarget} clearTarget={()=>show('shelf')}
-      onLink={linkSource} onProgress={saveSourceProgress} onInstalled={setInstalledSources}
+    {extensionSources?<LightNovelExtensions active={view==='sources'||view==='extensions'} tab={view==='extensions'?'extensions':'browse'}
+      onTabChange={next=>setView(next==='extensions'?'extensions':'sources')} target={sourceTarget} clearTarget={()=>show('shelf')}
+      findLinkedEdition={findLinkedEdition} onLink={linkSource} onProgress={saveSourceProgress} onInstalled={setInstalledSources}
       readerPreferences={readerPreferences} onReaderPreferencesChange={changeReaderPreferences}/>:<LightNovelSources active={view === 'sources'}/>}
     {view==='settings'&&<section aria-labelledby="novel-reading-settings-title" className="tsugi-novel-discovery tsugi-novel-settings-view">
       <div className="tsugi-novel-discovery-heading"><h2 id="novel-reading-settings-title"><Trans>Light Novel settings</Trans></h2></div>
       <NovelReaderSettings value={readerPreferences} onChange={changeReaderPreferences} preview/>
     </section>}
-    <div hidden={view !== 'shelf'} className="space-y-5">
+    <div hidden={view !== 'shelf'} className="space-y-5 tsugi-novel-shelf">
+      {!draft&&!!continuing.length&&!query.trim()&&filter==='all'&&<section className="tsugi-reading-resume" aria-label={t`Continue reading`}>
+        <div className="yomi-section-heading"><h2><Trans>Continue reading</Trans></h2></div>
+        <div className="tsugi-reading-resume-list">{continuing.map(({row,link,source})=>{const title=row.title;return <button type="button" className="tsugi-reading-resume-card tsugi-novel-resume-card" key={row.id} disabled={busy}
+            onClick={()=>openSources(row,true)} aria-label={t`Resume reading ${title}`}>
+            <LNSourceCover source={source} cover={link.novel.cover} enabled={view==='shelf'}/>
+            <span><strong><bdi>{row.title}</bdi></strong><small>{link.chapterName??source.name}</small>
+              <small className="yomi-resume-label"><Trans>Resume reading</Trans></small></span><FiChevronRight aria-hidden/>
+          </button>;})}</div>
+      </section>}
       <div className="yomi-section-heading">
         <div className="min-w-0">
           <h2><Trans>Your shelf</Trans></h2>
-          <p className="mt-1 text-[--tsugi-muted]"><Trans>Keep a reading list and track chapters and volumes, with or without a local ebook.</Trans></p>
         </div>
         <button ref={addButton} type="button" className="tsugi-read-action" disabled={busy || !snapshot || !!draft} onClick={() => edit()}><BrushPlus aria-hidden/><Trans>Add light novel</Trans></button>
       </div>
@@ -281,7 +304,7 @@ export function LightNovels({ books, booksLoading, busy, onOpenBook, onBookImpor
         <select className="tsugi-read-input" aria-label={t`Light novel status filter`} value={filter} onChange={event => setFilter(event.target.value as typeof filter)}><option value="all">{t`All statuses`}</option>{LIGHT_NOVEL_STATUSES.map(status => <option key={status} value={status}>{statusLabel(status)}</option>)}</select>
         <select className="tsugi-read-input" aria-label={t`Sort light novels`} value={sort} onChange={event => setSort(event.target.value as typeof sort)}><option value="recent">{t`Recently updated`}</option><option value="title">{t`Title`}</option></select>
       </div>}
-      {snapshot && !entries.length && !draft && <div className="tsugi-reading-empty"><BrushBook aria-hidden/><h3><Trans>No light novels saved</Trans></h3><p><Trans>Find a title in the catalogue or add one by hand.</Trans></p><button className="tsugi-read-action tsugi-series-primary" type="button" onClick={() => show('catalogue')}><BrushSearch aria-hidden/><Trans>Find a title</Trans></button></div>}
+      {snapshot && !entries.length && !draft && <div className="tsugi-reading-empty"><BrushBook aria-hidden/><h3><Trans>No light novels saved</Trans></h3><p><Trans>Browse a source to read online, or find a title to track it on your shelf.</Trans></p><div className="tsugi-empty-actions"><button className="tsugi-read-action tsugi-series-primary" type="button" onClick={() => show('sources')}><BrushCompass aria-hidden/><Trans>Browse sources</Trans></button><button className="tsugi-read-action" type="button" onClick={() => show('catalogue')}><BrushSearch aria-hidden/><Trans>Find a title</Trans></button></div></div>}
       {!!entries.length && !rows.length && <p className="text-[--tsugi-muted]"><Trans>No light novels match your filters.</Trans></p>}
       {!!rows.length && <ul aria-label={t`Saved light novels`}>
         {rows.map(row => {
@@ -294,7 +317,7 @@ export function LightNovels({ books, booksLoading, busy, onOpenBook, onBookImpor
             : <NovelCover id={row.catalogue?.id} local={book ? book.cover : undefined}/>;
           return <li key={row.id} className="tsugi-novel-shelf-row" data-novel-id={row.id}>
             <div className="tsugi-novel-cover-row">
-              {extensionSources?<button className="tsugi-novel-cover-button" type="button" disabled={busy||!!draft} aria-label={t`Find sources for ${title}`}
+              {extensionSources?<button className="tsugi-novel-cover-button" type="button" disabled={busy||!!draft} aria-label={linked?t`Open ${title}`:t`Find sources for ${title}`}
                 onClick={()=>openSources(row)}>{cover}</button>:
                 <NovelCover id={row.catalogue?.id} local={book ? book.cover : undefined}/>}
               <div className="min-w-0 max-w-full grow break-words">

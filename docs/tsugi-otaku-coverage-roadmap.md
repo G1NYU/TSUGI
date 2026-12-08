@@ -306,3 +306,35 @@ CI publishes an offline source-compatibility matrix on Reader runtime changes.
 It is reproducible with the pinned archive and
 `packages/web/tests/audit-lnreader-catalog.mjs`; the audit never contacts a
 novel site or runs its code outside the restricted production worker.
+
+### OT5 Reader flow: match Manga from source to chapter
+
+Use the existing Manga workspace in `read/page.tsx` as the interaction and
+layout reference. Light Novels now has one destination bar, explicit Sources
+and Extensions destinations, and source rows that open a cover grid. An
+installed extension exposes Browse immediately; keyboard focus moves to it
+after a successful install. The global search lives on the source landing and
+a source's own search stays in its catalog. Result paths do not appear in UI;
+same-title results retain separate exact identities and get a quiet listing
+label where otherwise indistinguishable.
+
+Edition pages follow the Manga hierarchy: cover and title, Start or Resume
+first, shelf action second, then searchable chapter rows and synopsis.
+Returning from a title preserves the query, focuses the exact result, and
+returns to its position. Returning from a chapter saves the current paragraph
+and focuses the active chapter. The text reader keeps its independent paper,
+type, keyboard and search controls; explicitly locked rows are labeled and
+never opened. The shelf can resume the saved edition directly, and also
+recognizes exact saved editions opened again from a source. The local
+EPUB/PDF file, catalogue tracking counts and online chapter progress remain
+separate. No source runtime or permission rules changed in this UI batch.
+
+Chromium exercises trusted repository loading, install and focus transfer,
+source browsing and cover loading, identical title isolation, correct Back
+focus, chapter search and locking, launch and paging, current chapter jump,
+reader appearance and text search, direct paragraph resume after reload, and
+preserved local EPUB and shelf values. The test captures the rendered edition
+at 1440, 1024, 768 and 390 pixels plus compact source/extension and short
+reader settings states. Installed Windows visuals and live source reading
+remain a separate test. Package this UI and the catalog-wide runtime fix as a
+single test installer after their applicable source gates are green.

@@ -55,10 +55,10 @@ export function LightNovelDiscovery({ activate, canSave, savedIds, onSave }: {
     } finally { if (activeRequest.current === controller) activeRequest.current = null; }
   }
 
-  return <section hidden={!activate} className="tsugi-novel-discovery" aria-label={t`Find light novels`}>
+  return <section hidden={!activate} className="tsugi-novel-discovery tsugi-novel-catalogue-view" aria-label={t`Find light novels`}>
     <div className="tsugi-novel-discovery-heading">
       <h2><Trans>Find a light novel</Trans></h2>
-      <p><Trans>Search by title, then save it to your shelf. You don’t need an ebook to track it.</Trans></p>
+      <p><Trans>Save titles from MangaBaka to your shelf, even without a reading source.</Trans></p>
     </div>
     <form aria-label={t`Search the light novel catalogue`} onSubmit={event => { event.preventDefault(); void search(); }}>
       <label className="tsugi-reading-global">
@@ -87,12 +87,12 @@ export function LightNovelDiscovery({ activate, canSave, savedIds, onSave }: {
       const resultQuery = state.query;
       return state.results.length ? <>
         <div role="status"><h3 className="tsugi-novel-results-heading"><Trans>Results for “{resultQuery}”</Trans></h3></div>
-        <ul className="tsugi-novel-results" aria-label={t`Catalogue results`}>
+        <ul className="tsugi-manga-grid tsugi-novel-covers-grid" aria-label={t`Catalogue results`}>
           {state.results.map((result) => {
             const saved = savedIds.has(result.identity.id);
             const { title } = result;
-            return <li key={result.identity.id}>
-              <div className="tsugi-novel-cover-row">
+            return <li key={result.identity.id} className="tsugi-novel-catalogue-card">
+              <div>
                 <NovelCover cover={result.cover}/>
                 <div className="tsugi-novel-result-title">
                 <h4><a href={novelCatalogueUrl(result.identity)} target="_blank" rel="noopener noreferrer" title={title}><bdi>{title}</bdi></a></h4>

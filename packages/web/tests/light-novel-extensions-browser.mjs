@@ -94,7 +94,7 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
                   listeners.forEach(fn=>fn({type:'read-result',request:msg.request,data,error}));
                   return;
                 }
-                const chapterList=Array.from({length:363},(_,i)=>'<li><a href="/chapters/'+id+'/'+(i+1)+'">Chapter '+(i+1)+'</a></li>').join('');
+                const chapterList=Array.from({length:363},(_,i)=>'<li><a href="/chapters/'+id+'/'+(i+1)+ '">'+(i===6?'🔒 ':'')+'Chapter '+(i+1)+'</a></li>').join('');
                 // Real public title pages are much larger than the original
                 // two-row JSON fixture. Model their chapter and markup sizes.
                 data={status:200,url:url.href+'/chapter-index',text:'<body><h1>Pride and Prejudice</h1><p class="summary">Edition '+id+'</p><ol>'+chapterList+
@@ -165,7 +165,15 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     assert.ok(!network.some(url=>url.endsWith(packagePath)),'a manifest listing never downloads an unselected extension');
     await available.getByRole('button',{name:'Install Fixture Fiction',exact:true}).click();
     const installed=picker.getByRole('list',{name:'Installed novel extensions'});
-    await installed.getByRole('button',{name:'Browse',exact:true}).click();
+    const browseNow=installed.getByRole('button',{name:'Browse',exact:true});
+    await browseNow.waitFor();
+    await page.waitForFunction(()=>document.activeElement?.hasAttribute('data-browse-installed'));
+    if(screenshotDir) {await mkdir(screenshotDir,{recursive:true});await page.screenshot({path:join(screenshotDir,'light-novel-extensions-1440.png')});}
+    await page.setViewportSize({width:390,height:700});
+    assert.ok(await picker.evaluate(el=>el.clientWidth+1>=el.scrollWidth),'extensions fit a compact window');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'light-novel-extensions-390.png')});
+    await page.setViewportSize({width:1440,height:900});
+    await page.keyboard.press('Enter');
     const search=picker.getByRole('form',{name:'Search installed novel sources'});
     const box=search.getByRole('searchbox',{name:'Novel title or author',exact:true});
     const editions=picker.getByRole('list',{name:'Matching source editions'});
@@ -183,26 +191,42 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await picker.getByText('No titles matched.',{exact:true}).waitFor();
     await box.fill('Pride and Prejudice');
     await search.getByRole('button',{name:'Search',exact:true}).click();
-    const edition2=editions.getByRole('listitem').filter({hasText:'/novel/42671'});
+    const edition2=editions.locator('[data-source-edition="/novel/42671"]');
     await edition2.getByRole('button',{name:'View chapters for Pride and Prejudice',exact:true}).waitFor();
     assert.equal(await editions.getByRole('listitem').count(),2);
+    assert.equal(await editions.getByText('/novel/42671',{exact:true}).count(),0,'internal provider paths stay out of the catalogue');
+    await edition2.getByText('Listing 2',{exact:false}).waitFor();
     const cover=edition2.locator('.tsugi-novel-cover img');
     await cover.waitFor();
     assert.equal(await cover.evaluate(async img=>(await (await fetch(img.src)).arrayBuffer()).byteLength),2_056_853);
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'light-novel-source-grid-1440.png')});
+    await page.setViewportSize({width:390,height:700});
+    assert.ok(await editions.evaluate(el=>el.clientWidth+1>=el.scrollWidth),'source grid fits a compact window');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'light-novel-source-grid-390.png')});
+    await page.setViewportSize({width:1440,height:900});
     await edition2.getByRole('button',{name:'View chapters for Pride and Prejudice',exact:true}).click();
     await picker.getByText('Edition 42671',{exact:true}).waitFor();
+    await picker.getByRole('button',{name:'Back to results',exact:true}).click();
+    assert.equal(await box.inputValue(),'Pride and Prejudice');
+    await page.waitForFunction(()=>document.activeElement?.closest('[data-source-edition]')?.getAttribute('data-source-edition')==='/novel/42671');
+    await page.keyboard.press('Enter');
+    await picker.getByText('Edition 42671',{exact:true}).waitFor();
+    assert.equal(await picker.getByRole('button',{name:'Chapter 7, locked by source',exact:true}).isDisabled(),true);
+    assert.ok(!await page.evaluate(()=>window.__readerFixture.nativeMessages.some(msg=>msg.action?.url?.endsWith('/42671/7'))));
     await picker.getByRole('button',{name:'Chapter 363',exact:true}).waitFor();
     const chapterFilter=picker.getByRole('searchbox',{name:'Find a chapter',exact:true});
     await chapterFilter.fill('Chapter 363');
     assert.equal(await picker.getByRole('list',{name:'Source chapters',exact:true}).getByRole('listitem').count(),1);
     await chapterFilter.fill('');
-    const back=picker.getByRole('button',{name:'Back to sources',exact:true});
-    const link=picker.getByRole('button',{name:'Link this edition',exact:true});
+    const back=picker.getByRole('button',{name:'Back to results',exact:true});
+    const startReading=picker.getByRole('button',{name:'Start reading',exact:true});
     for(const width of [1440,1024,768,390]){
       await page.setViewportSize({width,height:900});
       const geometry=await back.evaluate(button=>({button:button.getBoundingClientRect().width,container:button.parentElement.clientWidth}));
       assert.ok(geometry.button<geometry.container*0.75,'detail navigation does not stretch across the edition at '+width);
-      assert.ok(await link.evaluate(button=>button.classList.contains('tsugi-series-primary')),'linking is the primary edition action');
+      assert.ok(await startReading.evaluate(button=>button.classList.contains('tsugi-series-primary')),'reading is the primary edition action as in Manga');
+      assert.ok(await picker.evaluate(el=>el.clientWidth+1>=el.scrollWidth),'edition fits at '+width);
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'light-novel-edition-'+width+'.png')});
     }
     await page.setViewportSize({width:1440,height:900});
     await picker.getByRole('button',{name:'Link this edition',exact:true}).click();
@@ -236,6 +260,7 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await picker.locator('[data-novel-search-current]').filter({hasText:'Reading paragraph 11'}).waitFor();
     await find.getByRole('button',{name:'Close search',exact:true}).click();
     await picker.getByRole('button',{name:'Chapter list',exact:true}).click();
+    await picker.getByRole('button',{name:'Resume chapter',exact:true}).waitFor();
     await chapterFilter.fill('Chapter 363');
     await picker.getByRole('button',{name:'Jump to current',exact:true}).click();
     assert.equal(await chapterFilter.inputValue(),'');
@@ -257,8 +282,7 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await card.getByText('Chapters read: 19',{exact:true}).waitFor();
     assert.equal(await card.count(),1);
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-light-novels-v1')).entries[0].bookId),rawRow.bookId);
-    await card.getByRole('button',{name:'Pride and Prejudice',exact:true}).click();
-    await picker.getByRole('button',{name:'Resume chapter',exact:true}).click();
+    await shelf.getByRole('button',{name:'Resume reading Pride and Prejudice',exact:true}).click();
     await picker.getByRole('heading',{name:'Chapter 2',exact:true}).waitFor();
     assert.equal(await copy.getAttribute('data-novel-paper'),'dark');
     assert.equal(await copy.evaluate(node=>getComputedStyle(node).fontSize),'33px');
@@ -268,6 +292,7 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     },savedParagraph);
     assert.ok(await page.evaluate(()=>!!JSON.parse(localStorage.getItem('tsugi-lnreader-shelf-links-v1'))[0]?.[1].chapter));
     await picker.getByRole('button',{name:'Chapter list',exact:true}).click();
+    await picker.getByRole('button',{name:'Resume chapter',exact:true}).waitFor();
     await chapterFilter.fill('Chapter 363');
     await picker.getByRole('button',{name:'Chapter 363',exact:true}).click();
     await picker.getByRole('heading',{name:'Chapter 363',exact:true}).waitFor();
@@ -276,6 +301,6 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await picker.getByText('Edition 42671 chapter 364',{exact:true}).waitFor();
     assert.ok(await page.evaluate(()=>window.__readerFixture.nativeMessages.some(msg=>msg.action?.url==='https://fiction.example.org/novel/42671?page=2')));
     assert.deepEqual(errs,[]);
-    console.log('PASS: novel install, canonical response, 404 search, encoded chapter, page-boundary next, settings, resume and preserved EPUB.');
+    console.log('PASS: Manga-style novel install, poster browsing, exact edition/back focus, locked rows, 404/error handling, chapter navigation, reader settings, direct resume and preserved EPUB.');
   }finally{await page.close();}
 }
