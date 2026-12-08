@@ -53,7 +53,8 @@ export async function verifyNovelDownloadsBrowser({ browser, origin, installDesk
                 ]}),status:200,url:url.href };
               } else if(url.pathname.startsWith('/chapter/')) {
                 const [, , id, chapter]=url.pathname.split('/');
-                data={ text:'<p>Text from edition '+id+', chapter '+chapter+'.</p><p><em>Only the words are stored.</em></p>',status:200,url:url.href };
+                data={ text:'<p>Text from edition '+id+', chapter '+chapter+'.</p><p><em>Only the words are stored.</em></p>'+
+                  Array.from({length:36},(_,index)=>'<p>Reading paragraph '+index+' of a longer downloaded novel chapter.</p>').join(''),status:200,url:url.href };
               } else error='lnreader-site-unavailable';
             }
             handlers.forEach(fn=>fn({type:'read-result',request:msg.request,data,error}));
@@ -139,6 +140,44 @@ export async function verifyNovelDownloadsBrowser({ browser, origin, installDesk
     assert.equal(await reader.locator('[data-paragraph] em').count(),0,'saved chapter contains only inert text');
     assert.deepEqual(await nativeCalls(),[],'offline reading does not invoke an installed source or native transport');
     assert.deepEqual(external.slice(beforeExternal),[],'opening the cached text did not fetch external assets');
+    await reader.locator('[data-paragraph="18"]').evaluate(node=>node.scrollIntoView({block:'start'}));
+    const savedPosition=()=>page.evaluate(async()=>{
+      const db=await new Promise((resolve,reject)=>{
+        const request=indexedDB.open('tsugi-lnreader-offline-v1');
+        request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+      });
+      try {
+        const rows=await new Promise((resolve,reject)=>{
+          const request=db.transaction('chapters').objectStore('chapters').getAll();
+          request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+        });
+        return rows[0]?.paragraph;
+      } finally { db.close(); }
+    });
+    let at;
+    for(let i=0;i<60;i++){
+      at=await savedPosition();
+      if(Number.isInteger(at)&&Math.abs(at-18)<=1)break;
+      await new Promise(resolve=>setTimeout(resolve,100));
+    }
+    assert.ok(Number.isInteger(at)&&Math.abs(at-18)<=1,`expected to store paragraph 18, got ${at}`);
+    await enter();
+    await novelNav.getByRole('button',{name:'Downloads',exact:true}).click();
+    const beforeResume=external.length;
+    await savedRows.getByRole('button',{name:'Read offline',exact:true}).click();
+    await page.waitForFunction(position=>{
+      const row=document.querySelector('.tsugi-lnreader-reading [data-paragraph="'+position+'"]');
+      const box=row?.getBoundingClientRect();return box&&box.top>=0&&box.top<innerHeight*0.75;
+    },at,{timeout:10000}).catch(async error=>{
+      const bounds=await page.evaluate(position=>{
+        const rows=[...document.querySelectorAll('.tsugi-lnreader-reading [data-paragraph]')];
+        return {position,window:innerHeight,neighbors:rows.slice(position-2,position+4).map(row=>[row.getAttribute('data-paragraph'),row.getBoundingClientRect().top,row.getBoundingClientRect().bottom])};
+      },at);
+      throw new Error('Offline resume geometry '+JSON.stringify(bounds),{cause:error});
+    });
+    assert.deepEqual(await nativeCalls(),[],'restoring an offline position still does not start a source');
+    assert.deepEqual(external.slice(beforeResume).filter(value=>/fiction\.example\.org|githubusercontent\.com|api\.github\.com|mangabaka\.org|openlibrary\.org/u.test(value)),
+      [],'offline resume did not contact the source or a Reader catalogue');
     await reader.getByRole('button',{name:'Back to downloads',exact:true}).click();
     await savedRows.getByRole('button',{name:'Remove download',exact:true}).click();
     await savedRows.getByRole('button',{name:'Cancel',exact:true}).click();
@@ -162,7 +201,7 @@ export async function verifyNovelDownloadsBrowser({ browser, origin, installDesk
     });
     assert.deepEqual(storedCounts,[0,0],'removing a download deletes both metadata and offline text');
     assert.deepEqual(errors,[]);
-    console.log('PASS: novel bookmarks and exact chapter downloads, safe offline reading after uninstall/reload, and durable removal.');
+    console.log('PASS: novel bookmarks and exact chapter downloads, safe offline reading and retained position after uninstall/reload, and durable removal.');
   } catch (reason) {
     if(screenshotDir) {
       await mkdir(screenshotDir,{recursive:true});

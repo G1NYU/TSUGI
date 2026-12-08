@@ -24,7 +24,7 @@ Use the existing Books reader settings to choose a custom reading width without 
 
 ## Reading a downloaded novel chapter
 
-Use the bookmark or download action on the selected chapter’s row. A download is an explicit single-chapter action for readable text, not a bulk site fetch. Locked chapters cannot be downloaded. **Light Novels → Downloads** reads the local text with the existing novel reading controls, even if the extension has since been removed or updated. Titles sharing a display name are not merged. Online reads reuse a download only when the exact extension digest, edition and chapter all match. Local chapter copies and bookmarks do not sync to a service or move between different reading sources.
+Use the bookmark or download action on the selected chapter’s row. A download is an explicit single-chapter action for readable text, not a bulk site fetch. Locked chapters cannot be downloaded. **Light Novels → Downloads** reads the local text with the existing novel reading controls, even if the extension has since been removed or updated. The last visible paragraph is remembered separately for that exact download. Removing a local copy also removes its offline position. Titles sharing a display name are not merged. Online reads reuse a download only when the exact extension digest, edition and chapter all match. Local chapter copies and bookmarks do not sync to a service or move between different reading sources.
 
 ## Moving a Light Novel shelf
 

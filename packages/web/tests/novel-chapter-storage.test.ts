@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { novelBookmarkKey, novelChapterKey, readNovelChapterBookmarks, storeNovelDownload, toggleNovelChapterBookmark } from '../src/app/read/novel-chapter-storage';
+import { novelBookmarkKey, novelChapterKey, novelDownloadResumeAt, readNovelChapterBookmarks, storeNovelDownload, toggleNovelChapterBookmark } from '../src/app/read/novel-chapter-storage';
 
 vi.mock('../src/app/read/lnreader-native',()=>({ novelNative:vi.fn() }));
 
@@ -32,5 +32,11 @@ describe('saved chapter identity', () => {
     await expect(storeNovelDownload(source, novel, {...chapter, name:'🔒 Opening'}, ['text'], signal)).rejects.toThrow('novel-download-locked');
     await expect(storeNovelDownload(source, novel, chapter, ['本'.repeat(200_000)], signal)).rejects.toThrow('novel-download-size');
     await expect(storeNovelDownload(source, novel, chapter, [{html:'text'}], signal)).rejects.toThrow('lnreader-empty-chapter');
+  });
+  it('keeps older downloads readable and clamps a saved position to the exact local copy',()=>{
+    for(const bad of [undefined,null,Infinity,-1,3200,2.4,'18'])expect(novelDownloadResumeAt(bad,30)).toBe(0);
+    expect(novelDownloadResumeAt(18,30)).toBe(18);
+    expect(novelDownloadResumeAt(18,7)).toBe(6);
+    expect(novelDownloadResumeAt(18,0)).toBe(0);
   });
 });

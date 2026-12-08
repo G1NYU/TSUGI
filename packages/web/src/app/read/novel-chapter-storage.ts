@@ -8,6 +8,7 @@ export type NovelDownload = {
   chapter: SourceChapter;
   bytes: number;
   savedAt: number;
+  paragraph?: number;
 };
 const MAX_DOWNLOADS = 128;
 const MAX_CHAPTER_BYTES = 512 * 1024;
@@ -108,6 +109,37 @@ export async function savedNovelChapter(id: string) {
   return transaction([bodies], 'readonly', tx => {
     const request = tx.objectStore(bodies).get(id);
     return () => request.result === undefined ? undefined : checkedBlocks(request.result).blocks;
+  });
+}
+
+export function novelDownloadResumeAt(value:unknown, blocks:number) {
+  return typeof value==='number' && Number.isSafeInteger(value) && value>=0 && value<3200
+    ? Math.max(0,Math.min(value,blocks-1)) : 0;
+}
+
+export async function readDownloadedNovelChapter(id:string) {
+  return transaction([cards,bodies], 'readonly', tx=>{
+    const meta=tx.objectStore(cards).get(id), text=tx.objectStore(bodies).get(id);
+    return ()=>{
+      const row=meta.result as NovelDownload|undefined;
+      if(!row || row.id!==id || !Number.isSafeInteger(row.savedAt) || text.result===undefined)return;
+      const {blocks}=checkedBlocks(text.result);
+      return {blocks, savedAt:row.savedAt, at:novelDownloadResumeAt(row.paragraph,blocks.length)};
+    };
+  });
+}
+
+export async function saveNovelDownloadPosition(id:string,savedAt:number,paragraph:number) {
+  if(!Number.isSafeInteger(paragraph)||paragraph<0||paragraph>=3200)return;
+  await transaction([cards], 'readwrite', tx=>{
+    const table=tx.objectStore(cards), request=table.get(id);
+    request.onsuccess=()=>{
+      const row=request.result as NovelDownload|undefined;
+      // A late position write cannot recreate a deleted chapter or update a
+      // replacement copy with the same exact edition ID.
+      if(row?.id===id&&row.savedAt===savedAt&&row.paragraph!==paragraph)table.put({...row,paragraph});
+    };
+    return ()=>undefined;
   });
 }
 export async function storeNovelDownload(source: IdentitySource, novel: SourceNovel, chapter: SourceChapter, value: unknown, signal: AbortSignal) {

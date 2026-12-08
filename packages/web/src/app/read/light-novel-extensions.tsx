@@ -17,11 +17,11 @@ import { type NovelReaderPreferences } from './novel-reader-preferences';
 import { SeriesBackdrop, type HeroCover } from './series-backdrop';
 import { novelEditionArtwork } from './novel-edition-artwork';
 import { NovelReaderSettings, novelReadingStyle } from './novel-reader-settings';
-import { listNovelDownloads, novelBookmarkKey, novelChapterKey, readNovelChapterBookmarks, removeNovelDownload, savedNovelChapter, storeNovelDownload, toggleNovelChapterBookmark, type NovelDownload } from './novel-chapter-storage';
+import { listNovelDownloads, novelBookmarkKey, novelChapterKey, readDownloadedNovelChapter, readNovelChapterBookmarks, removeNovelDownload, saveNovelDownloadPosition, savedNovelChapter, storeNovelDownload, toggleNovelChapterBookmark, type NovelDownload } from './novel-chapter-storage';
 
 type NovelCandidate = { source:InstalledNovelSource; novel:SourceNovel };
 type Detail = NovelCandidate & { shelfId?:string; edition:SourceEdition; loadedPage:number; resume?:NovelSourceLink };
-type Reading = { chapter:SourceChapter; blocks:string[]; at:number; offlineTitle?:string };
+type Reading = { chapter:SourceChapter; blocks:string[]; at:number; offlineTitle?:string; download?:{id:string;savedAt:number} };
 export type NovelSourceTarget = { id:string; title:string; link?:NovelSourceLink; resumeReading?:boolean; catalogueId?:number };
 type SourceTab = 'browse'|'extensions'|'downloads';
 const chapterLocked=(chapter:SourceChapter)=>/^🔒\s*/u.test(chapter.name);
@@ -392,12 +392,13 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
   async function openDownloaded(saved:NovelDownload) {
     const task=start('offline');
     try {
-      const blocks=await savedNovelChapter(saved.id);
+      const chapter=await readDownloadedNovelChapter(saved.id);
       task.signal.throwIfAborted();
-      if(!blocks)throw Error('novel-download-missing');
+      if(!chapter)throw Error('novel-download-missing');
       // Offline rendering is independent of the installed source: do not
       // construct a guest, fetch cover art, or resolve a newer edition.
-      setDetail(null);setReading({chapter:saved.chapter,blocks,at:0,offlineTitle:saved.novel.name});lastParagraph.current=0;
+      setDetail(null);setReading({chapter:saved.chapter,blocks:chapter.blocks,at:chapter.at,offlineTitle:saved.novel.name,
+        download:{id:saved.id,savedAt:chapter.savedAt}});lastParagraph.current=chapter.at;
       setFindOpen(false);setFindText('');setActiveMatch(-1);setConfirmDownload(null);
     } catch { if(!task.signal.aborted)setProblem(t`Could not open this saved chapter. The local copy may be missing.`); }
     finally { stop(task); }
@@ -483,6 +484,40 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
     // Progress is attached to one open edition and chapter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[detail,reading]);
+  useEffect(()=>{
+    if(!active||!reading?.download||!reader.current)return;
+    const {id,savedAt}=reading.download;
+    const scroll=scrollFrame(), blocks=reader.current.querySelectorAll('[data-paragraph]');
+    const inset=blocks.length?(Number.parseFloat(getComputedStyle(blocks[0]).scrollMarginTop)||0):0;
+    let latest=reading.at, persisted=reading.at, writtenAt=0;
+    let pending:number|undefined;
+    let writes=Promise.resolve();
+    const flush=()=>{
+      if(pending!==undefined)window.clearTimeout(pending);
+      pending=undefined;
+      if(latest===persisted)return;
+      const position=latest;
+      persisted=position;writtenAt=Date.now();
+      writes=writes.then(()=>saveNovelDownloadPosition(id,savedAt,position)).catch(()=>undefined);
+    };
+    const remember=()=>{
+      // Paragraphs are laid out in order. Search their bounds without
+      // measuring every line on every scroll of a long chapter.
+      // Match the scroll margin used by scrollIntoView when reopening, so a
+      // restoration-induced scroll does not move the saved position backwards.
+      const top=(scroll instanceof HTMLElement?scroll.getBoundingClientRect().top:0)+inset;
+      let lo=0, hi=blocks.length;
+      while(lo<hi){const middle=(lo+hi)>>1;if(blocks[middle].getBoundingClientRect().bottom>=top)hi=middle;else lo=middle+1;}
+      if(lo>=blocks.length)return;
+      latest=lo;
+      if(pending!==undefined||latest===persisted)return;
+      const remaining=250-(Date.now()-writtenAt);
+      if(remaining>0)pending=window.setTimeout(flush,remaining);else flush();
+    };
+    scroll.addEventListener('scroll',remember,{passive:true});
+    window.addEventListener('pagehide',flush);
+    return()=>{scroll.removeEventListener('scroll',remember);window.removeEventListener('pagehide',flush);flush();};
+  },[active,reading]);
   const repoPublisher=repoName?new URL(repoName).pathname.split('/').slice(1,3).join('/'):'';
   const chosen=installedIndex.get(selection);
   const visibleSources=installed.filter(row=>[row.name,row.language].join(' ').toLocaleLowerCase().includes(sourceFilter.trim().toLocaleLowerCase()));
