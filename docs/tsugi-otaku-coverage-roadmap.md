@@ -1,0 +1,38 @@
+# TSUGI: anime music, Asian drama, AMVs and light novels
+
+Maintainer scope, 2026-12-08. This is the next release roadmap, not a feature announcement. TSUGI remains four workspaces: Watch, Listen, Read and Vault. Give the new collections a home within those workspaces instead of adding four more global destinations.
+
+## What EverythingMoe covers and where TSUGI fits
+
+The [EverythingMoe directory](https://everythingmoe.com/) groups media, apps, discovery and community services. Our primary fit is **Apps**; it is not necessary to imitate the entire directory or claim a listing.
+
+| Directory areas | TSUGI scope |
+| --- | --- |
+| Anime, Manga, Manhwa | Keep existing Watch and Reader flows. Recheck search, linked sources, lists and continuity. No replacement providers. |
+| Donghua, Schedule, Database | Check current discovery/catalogue and schedule coverage using exact title IDs. Keep differences visible; do not claim a standalone donghua catalogue until verified. |
+| Music | Add the **Anime Music** area in Listen, led by theme songs, not a general popularity chart. |
+| Drama | Add **Asian Drama** within Watch, with source-aware episode discovery and tracking. |
+| AMV | Add a dedicated collection in Watch, connected to Anime Music by anime title where verified. |
+| Novel | Add a **Light Novels** shelf in Read for saving, tracking and attaching local editions. |
+| Download, Western, Tools | Keep Vault, local media and existing Reader tools. Do not reopen paused downloader expansion or widen content access with this release. |
+| Games, Gacha, Quiz, Trends, Guides, Imageboards, VTuber, Cosplay, Forums, adult listings | Not new TSUGI product areas. Write only the setup guides users actually need. |
+
+## Ordered delivery
+
+| ID | User-facing outcome | Acceptance gate |
+| --- | --- | --- |
+| OT0 | Carry forward Artist header spacing, the Vault folder picker, and the current Reader exact-ID work. Remove the bottom ListenBrainz chart and its Discover-triggered fetch; keep provider shelves, recommendations, Now Playing and intentional metadata searches. | Exact source and CI recorded. Vault folder clearly described as shared by new local Vault and Watch downloads, never TorBox or old jobs. Test folder with spaces, cancel, queue, Open in Explorer, and persistence after relaunch. No invisible network call to the removed weekly chart. |
+| OT1 / P2.4/B5/G2 | Reader auto-tracking: one app-owned provider sign-in, choose a default, update completed whole chapters on existing account entries. Continue independent work while registration or live test approval is pending. | [Existing tracker safety and acceptance contract](reader-tracker-delivery.md#sign-in-once--current-acceptance-plan); no past-progress upload, no title-only guess, no silent remote additions. Re-read same verified account, exact title and progress. Source switch does not retarget an old queued update; require a new verified local completion on the new source. |
+| OT2 | **Anime Music:** replace the chart's discovery role with a discoverable area for anime opening, ending and insert themes, with series → season → theme → track/artist. Filter by season or theme type and save themes to a local list. | Inspect [AnimeThemes docs/source](https://github.com/AnimeThemes/animethemes-api-docs) as a metadata candidate; validate the fields and rights separately from media playback. Match the exact recording through a configured music source, preserve source/queue and mark unverified versions as search-only. Test duplicate titles, OP/ED versions, unavailable tracks, compact window, reload and existing playback. No automatic theme fetch outside the area. |
+| OT3 | **Asian Drama:** add a Watch collection for Korean, Japanese, Chinese-language and Thai drama; distinction between production region, original language and translated titles matters. Search, watchlist, episode progress and the existing stream selector work as elsewhere. | Verify [TMDB Discover TV](https://developer.themoviedb.org/reference/discover-tv) region/language filters and existing sourced IDs before selecting a backend. Cover localized aliases, title collisions, animated/live-action separation, individual seasons, unavailable stream fallback and correct progress. No bundle of streams or subscription promises. |
+| OT4 | **AMVs:** browse curated or user-saved videos by anime; preserve creator, source, title and original link. Use provider-approved embed when allowed, otherwise open the original video. Start with a small reviewed catalogue; keep AMVs distinct from official openings/endings. | Verify [YouTube embed and developer policies](https://developers.google.com/youtube/iframe_api_reference). Preserve credit, player controls and unavailable/age/embedding decisions; no scraping around access restrictions, unofficial downloads or forced autoplay. Test safe URL admission, duplicate saves, deletion and unavailable embeds. |
+| OT5 | **Light Novels:** dedicated shelf with status, series, editions, volume or chapter progress, history, search and optional local EPUB/PDF linking. Catalogue saving works without an ebook file; continue reading works with a linked local edition. | Evaluate the [MangaBaka API](https://mangabaka.org/developers) and [AniList MediaFormat](https://docs.anilist.co/reference/enum/mediaformat) for discovery; availability, permitted use, rate limits and coverage are not yet acceptance. Current manga import explicitly excludes novels; keep that behavior unless the user chooses the novel import path. Separate manga adaptation from novel and translations, preserve local bookmarks and user progress, and no new remote progress sync until edition mapping and consent are verified. No hosted ebook content. |
+| OT6 | Integrated Windows release candidate and reviewer handoff. | Reconcile [MN1–MN11/RN1–RN6](../ROADMAP.md) and [recent acceptance evidence](tsugi-navigation-next-checks.md); preserve already-shipped art, player settings, covers and duplicate-card fixes. Run unit, typecheck, lint, browser, native and packaging checks on the exact candidate. Verify installed Windows (upgrade, local state, focus, layout; use permitted live providers); check installer checksum. Prepare accurate release notes and a short EverythingMoe reviewer walkthrough with disclosure. Public GitHub release, Discord announcement and EverythingMoe submission are separate actions; do not post without authorization. |
+
+OT0, OT2 and OT5 can progress independently of MAL registration; OT3 and OT4 must not invent playable coverage when a provider or rights gate is still open. Prefer real, small end-to-end slices over placeholder launch cards. Preview the new collection layouts in the existing TSUGI visual system before replacing any approved composition.
+
+## Current evidence
+
+- The Windows Vault queue and integrated browser checks passed on the folder-picker change. The installed picker check is still open. The follow-row Artist fix was verified in browser CI.
+- Local Chromium covers chart removal and absence of ListenBrainz requests while Discover recommendations, artist/discography routes and active audio still work. It also covers the Vault chooser path, cancellation, narrow layout and audio imports. The native queue behavior is unchanged by the clarification copy.
+- AnimeThemes API documentation is public; the small direct development-environment request returned HTTP 403. Use documented metadata fixtures while checking supported access from the intended client. Do not retry by disguising the client. No live song availability or coverage is claimed.
