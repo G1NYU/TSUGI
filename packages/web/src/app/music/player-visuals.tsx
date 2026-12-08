@@ -3,6 +3,9 @@ import { InkCat } from '@/components/ink-cat';
 import { paintInkCat } from '@/lib/ink-cat-motion';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
+import { DotSeeker } from './wave-seeker';
+import { floatingPalette } from '@/lib/music/floating-player';
+import type { PlayerPalette } from '@/lib/music/player-theme';
 import { nativeMotionLevel, pcmMotionLevel, prepareMascot, readMascots, readPlayerVisuals, savePlayerVisuals, DEFAULT_SEEK_THEME, parseSeekColor, parseSeekTheme,
   CUSTOM_MASCOT_SLOTS, isCustomMascot, writeMascots, type CustomMascotSlot, type MascotLibrary, type MascotRecord, type NativeMotionSample, type PlayerVisuals } from '@/lib/music/player-visuals';
 
@@ -162,10 +165,10 @@ export function ListeningSpirit() {
   </span>;
 }
 
-export function SeekBarSettings({state, themeColor}: {state:VisualSettingsState;themeColor:string}) {
+export function SeekBarSettings({state, palette, imported = false}: {state:VisualSettingsState;palette:PlayerPalette;imported?:boolean}) {
   const {prefs,change,seekError} = state;
   const inputRef = React.useRef<HTMLInputElement>(null);
-  const color = prefs.seekColor ?? themeColor;
+  const color = prefs.seekColor ?? floatingPalette(palette).accent;
   return <section className="tsugi-player-setting-group" aria-label={t`Seek bar`}>
     <h3><Trans>Seek bar</Trans></h3>
     <div className="tsugi-player-setting-fields">
@@ -187,7 +190,7 @@ export function SeekBarSettings({state, themeColor}: {state:VisualSettingsState;
         <label className="oto-color-row">
           <span>
             <Trans>Seek bar color</Trans>
-            <small>{prefs.seekColor ? <code>{prefs.seekColor.toUpperCase()}</code> : <Trans>Uses the current theme</Trans>}</small>
+            <small>{prefs.seekColor ? <code>{prefs.seekColor.toUpperCase()}</code> : <Trans>Uses the theme color</Trans>}</small>
           </span>
           <input ref={inputRef} type="color" aria-label={t`Seek bar color`} value={color}
             onChange={e=>{ const next = parseSeekColor(e.target.value); if (next) change({...prefs,seekColor:next}); }} />
@@ -196,6 +199,11 @@ export function SeekBarSettings({state, themeColor}: {state:VisualSettingsState;
           <Trans>Reset to theme</Trans>
         </button>}
       </div>
+      <div className="tsugi-player-seek-preview" aria-hidden="true">
+        <span><Trans>Preview</Trans></span>
+        <DotSeeker preview position={92} duration={205} paused palette={palette} theme={prefs.seekTheme} color={prefs.seekColor} />
+      </div>
+      {imported && <p className="tsugi-player-setting-help"><Trans>Studio keeps its own seek bar shape and uses this color.</Trans></p>}
       <label className="flex items-center justify-between gap-4 text-sm">
         <Trans>Reactive seek bar</Trans>
         <input type="checkbox" checked={prefs.seekMotion} onChange={e=>change({...prefs,seekMotion:e.target.checked})} />

@@ -425,7 +425,7 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
       assert.equal(await detached.evaluate(()=>window.__floatingFixture.messages.at(-1).value),false);
       await detached.setViewportSize({width:340,height:280});
       assert.ok(await surface.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'floating controls fit minimum width');
-      for (const seekTheme of ['ferric', 'glass', 'splice']) {
+      for (const seekTheme of ['pixel','wave','phantom','regular','dots','ferric','glass','splice']) {
         await detached.evaluate(snapshot => window.__floatingFixture.publish({snapshot,pinned:false}),
           {...current,title:'Floating fixture track',seekTheme,seekColor:'#33c1dd',position:42,duration:180});
         const themed = surface.locator(`[data-seek-style="${seekTheme}"]`);
@@ -433,10 +433,22 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
         assert.equal(await themed.getByRole('slider',{name:'Seek position'}).getAttribute('aria-valuetext'),'0:42 of 3:00');
         assert.equal(await themed.getAttribute('data-seek-motion'),'off','floating paint does not run a second audio meter');
         assert.equal(await themed.getAttribute('data-seek-color'),'custom','the detached entry point applies the mirrored customization');
-        assert.match(await themed.locator('.tsugi-seek-material-fill').evaluate(node=>getComputedStyle(node).backgroundImage),/51, 193, 221/);
+        if (['ferric','glass','splice'].includes(seekTheme)) {
+          assert.match(await themed.locator('.tsugi-seek-material-fill').evaluate(node=>getComputedStyle(node).backgroundImage),/51, 193, 221/);
+        } else {
+          assert.equal(await themed.locator('.tsugi-theme-seek-thumb').evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(51, 193, 221)');
+        }
         if (seekTheme==='splice') assert.equal(await themed.locator('.tsugi-seek-material-head').textContent(),'0:42');
       }
 
+      await detached.evaluate(snapshot => window.__floatingFixture.publish({snapshot,pinned:false}),
+        {...current,title:'Floating fixture track',seekTheme:'splice',seekColor:'#08080a',position:86399,duration:86400});
+      const longHead = surface.locator('.tsugi-seek-material-head');
+      await surface.getByText('1439:59',{exact:true}).waitFor();
+      assert.equal(await longHead.evaluate(node=>{
+        const head = node.getBoundingClientRect(), track = node.parentElement.getBoundingClientRect();
+        return head.left >= track.left && head.right <= track.right + 1 && node.scrollWidth <= node.clientWidth;
+      }),true,'long timestamps fit at the far end of the narrow detached timeline');
       if(screenshotDir) await detached.screenshot({path:join(screenshotDir,'music-floating-player.png'),animations:'disabled'});
       await detached.keyboard.press('Escape');
       assert.equal(await detached.evaluate(()=>window.__floatingFixture.messages.at(-1).type),'close');

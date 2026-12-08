@@ -841,6 +841,26 @@ try {
   await mangaBackup.getByText('Restored progress or bookmarks for 1 chapters. Refresh your manga library to see the changes.',{exact:true}).waitFor();
   assert.deepEqual(await page.evaluate(()=>[window.__readerFixture.backupPage,window.__readerFixture.backupBookmarked]),[2,true]);
   const portable=bootSettings.getByRole('region',{name:'Portable backup',exact:true});
+  const includeManga=portable.getByRole('checkbox',{name:'Include manga progress',exact:true});
+  await portable.getByRole('heading',{name:'Portable backup',exact:true}).waitFor();
+  for(const width of [390,768,1024,1440]){
+    await page.setViewportSize({width,height:900});
+    await includeManga.scrollIntoViewIfNeeded();
+    const placement=await includeManga.evaluate(input=>{
+      const label=input.labels?.[0],range=document.createRange(),text=label?.lastChild;
+      if(!label||!text) return null;
+      range.selectNodeContents(text);
+      const ink=range.getBoundingClientRect(),box=input.getBoundingClientRect();
+      return {boxRight:box.right,textLeft:ink.left,verticalDelta:Math.abs(ink.top-box.top),layout:getComputedStyle(label).display};
+    });
+    assert.ok(placement?.layout==='flex'&&placement.textLeft>=placement.boxRight+5&&placement.verticalDelta<=5,'App settings keeps the actual native checkbox beside its label at '+width+'px: '+JSON.stringify(placement));
+  }
+  assert.equal(await includeManga.isChecked(),true);
+  await includeManga.focus();
+  await page.keyboard.press('Space');
+  assert.equal(await includeManga.isChecked(),false,'shared checkbox still responds to keyboard');
+  await page.keyboard.press('Space');
+  assert.equal(await includeManga.isChecked(),true);
   const archiveDownload=page.waitForEvent('download');
   await portable.getByRole('button',{name:'Export portable backup',exact:true}).click();
   const archiveFile=await archiveDownload;
@@ -1073,10 +1093,29 @@ try {
   assert.ok(await landing.evaluate(node => node.scrollWidth <= node.clientWidth + 1), 'compact illustrated home has no horizontal overflow');
   assert.equal(await landing.locator('[data-ui="tsugi-desktop-rail"]').count(),0,'compact Home also keeps the reference layout');
   await capture('01-launcher-compact');
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await landing.locator('.tsugi-world-card[data-world="vault"]').click();
-  const vault = page.locator('[data-page="vault"]');
+  await page.setViewportSize({width:390,height:700});
+  const compactMusicEntry=landing.locator('.tsugi-world-card[data-world="music"]');
+  await compactMusicEntry.scrollIntoViewIfNeeded();
+  assert.ok(await page.evaluate(()=>window.scrollY>100),'narrow Home requires real scrolling to reach the Music card');
+  await compactMusicEntry.click();
+  const compactMusic=page.locator('[data-page="music"]');
+  await compactMusic.getByRole('heading',{name:'Discover',exact:true}).waitFor();
+  await landing.waitFor({state:'detached'});
+  await page.waitForFunction(()=>window.scrollY===0);
+  assert.ok(await compactMusic.getByRole('heading',{name:'Discover',exact:true}).evaluate(node=>node.getBoundingClientRect().top>=40),'Music heading is not hidden under title strip after compact Home entry');
+  await capture('01-music-compact-entry');
+  await compactMusic.getByRole('button',{name:'All media',exact:true}).click();
+  await landing.waitFor();
+  const vaultEntry=landing.locator('.tsugi-world-card[data-world="vault"]');
+  await vaultEntry.scrollIntoViewIfNeeded();
+  assert.ok(await page.evaluate(()=>window.scrollY>100),'narrow Home requires real scrolling to reach the Vault card');
+  await vaultEntry.click();
+  const vault=page.locator('[data-page="vault"]');
   await vault.waitFor();
+  await page.waitForFunction(()=>window.scrollY===0);
+  assert.ok(await vault.getByRole('heading',{name:'Vault',exact:true}).evaluate(node=>node.getBoundingClientRect().top>=40),'Vault heading starts below the title strip rather than at the outgoing Home scroll offset');
+  await capture('01-vault-compact-entry');
+  await page.setViewportSize({width:1440,height:900});
   await assertReferenceWordmark(vault.locator('[data-ui="tsugi-desktop-rail"]'));
   const wordmarkAsset = await vault.locator('[data-ui="tsugi-desktop-rail"] .tsugi-rail-signature .tsugi-brand-wordmark').evaluate(async node => {
     const mask = getComputedStyle(node, '::before').maskImage;

@@ -16,6 +16,7 @@ import { useTrackLyrics, type TrackLyricsSession } from './use-track-lyrics';
 import { LyricsPanel, UnisonLyricCredit } from './lyrics-panel';
 import { usePanelViewport } from './panel-motion';
 import { storage } from '@/lib/storage';
+import { useVisuals } from './player-visuals';
 
 /** Render only known player controls, never foreign HTML or remote scripts. */
 function stageColor(layer: PlayerLayer, palette: PlayerPalette): string {
@@ -37,6 +38,7 @@ export function EclipseStudioStage({
   lyricSession?: TrackLyricsSession;
 }) {
   const song = p.track;
+  const { prefs: { seekColor } } = useVisuals();
   const [queueOpen, setQueueOpen] = React.useState(false);
   const [optionsOpen, setOptionsOpen] = React.useState(false);
   const [lyricsOpen, setLyricsOpen] = React.useState(false);
@@ -173,7 +175,7 @@ export function EclipseStudioStage({
         return <input aria-label={t`Seek position`} type="range"
           min={0} max={time} step={0.1} value={Math.min(time, p.position)}
           onChange={(e) => p.onSeek(Number(e.target.value))}
-          className="w-full cursor-pointer" style={{ accentColor: palette.accent }} />;
+          className="w-full cursor-pointer" style={{ accentColor: seekColor ?? palette.accent }} />;
       case 'playPause':
         return <button type="button" disabled={p.loading} onClick={p.onToggle}
           aria-label={p.paused ? t`Play` : t`Pause`} data-transport-action="toggle"

@@ -12,8 +12,7 @@ type Props = {
   theme: SeekTheme;
   color?: string;
   reactive?: boolean;
-  onSeek(seconds: number): void;
-};
+} & ({ preview?: false; onSeek(seconds: number): void } | { preview: true; onSeek?: never });
 const trace = (segments: number, fn: (x: number) => number, start = 0, end = 1) =>
   Array.from({length:segments+1},(_,i)=>{
     const x=start+i/segments*(end-start);
@@ -47,7 +46,7 @@ const MemoShape=React.memo(SeekShape);
 
 /** One continuous native range on every built-in layout. Themes are paint
  * only; the playhead, focus, keyboard, and seek request never use the sampler. */
-export function DotSeeker({position,duration,paused,palette,onSeek,theme,color,reactive=false}:Props){
+export function DotSeeker({position,duration,paused,palette,onSeek,theme,color,reactive=false,preview=false}:Props){
   const available=Number.isFinite(duration)&&duration>0;
   const max=available?duration:1;
   const value=available&&Number.isFinite(position)?Math.min(max,Math.max(0,position)):0;
@@ -57,6 +56,7 @@ export function DotSeeker({position,duration,paused,palette,onSeek,theme,color,r
   const surfaceTheme = theme === 'ferric' || theme === 'glass' || theme === 'splice';
   const elapsed = musicTime(value);
   const total = musicTime(duration);
+  const handleWidth = `max(39px, calc(${elapsed.length}ch + 9px))`;
   const id=React.useId(), svg=React.useRef<SVGSVGElement>(null);
   const [width,setWidth]=React.useState(700);
   React.useLayoutEffect(()=>{
@@ -70,7 +70,8 @@ export function DotSeeker({position,duration,paused,palette,onSeek,theme,color,r
     return ()=>observer.disconnect();
   },[theme]);
   return <div className="tsugi-theme-seeker" data-seek-motion={reactive?'on':'off'} data-seek-style={theme}
-      data-seek-color={custom ? 'custom' : undefined} data-playing={!paused&&available?'true':'false'} style={{'--seek-progress':progress*100+'%','--seek-accent':accent,'--seek-focus':palette.accent,'--seek-label-ink':custom ? seekColorInk(custom) : undefined,'--seek-muted':palette.muted,'--seek-ink':palette.foreground,'--seek-base':palette.surface} as React.CSSProperties}>
+      data-seek-preview={preview || undefined} aria-hidden={preview || undefined}
+      data-seek-color={custom ? 'custom' : undefined} data-playing={!paused&&available?'true':'false'} style={{'--seek-progress':progress*100+'%','--seek-accent':accent,'--seek-focus':palette.accent,'--seek-label-ink':custom ? seekColorInk(custom) : undefined,'--seek-handle-width':handleWidth,'--seek-muted':palette.muted,'--seek-ink':palette.foreground,'--seek-base':palette.surface} as React.CSSProperties}>
     <div className="tsugi-theme-seek-ink" aria-hidden="true">
       {surfaceTheme ? <>
         <div className="tsugi-seek-material-rail" />
@@ -82,19 +83,24 @@ export function DotSeeker({position,duration,paused,palette,onSeek,theme,color,r
         <svg ref={svg} viewBox="0 0 1000 46" preserveAspectRatio="none" focusable="false">
           <defs>
             <clipPath id={id+'-played'}><rect width={progress*1000} height="46"/></clipPath>
-            {theme==='phantom'&&<linearGradient id={id+'-veil'} x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop stopColor={accent} stopOpacity=".04"/><stop offset=".48" stopColor={accent} stopOpacity=".61"/><stop offset="1" stopColor={accent} stopOpacity=".05"/>
-            </linearGradient>}
+            {theme==='phantom' && <>
+              <linearGradient id={id+'-veil'} className="tsugi-seek-phantom-played" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop stopColor={accent} stopOpacity=".04"/><stop offset=".48" stopColor={accent} stopOpacity=".61"/><stop offset="1" stopColor={accent} stopOpacity=".05"/>
+              </linearGradient>
+              <linearGradient id={id+'-veil-base'} className="tsugi-seek-phantom-base" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop stopColor={palette.accent} stopOpacity=".04"/><stop offset=".48" stopColor={palette.accent} stopOpacity=".61"/><stop offset="1" stopColor={palette.accent} stopOpacity=".05"/>
+              </linearGradient>
+            </>}
           </defs>
-          <g className="tsugi-theme-seek-base"><MemoShape theme={theme} width={width} active={false} veil={id+'-veil'}/></g>
+          <g className="tsugi-theme-seek-base"><MemoShape theme={theme} width={width} active={false} veil={id+'-veil-base'}/></g>
           <g clipPath={'url(#'+id+'-played)'}><g className="tsugi-theme-seek-played"><MemoShape theme={theme} width={width} active veil={id+'-veil'}/></g></g>
         </svg>
         {available&&<i className="tsugi-theme-seek-thumb"/>}
       </>}
     </div>
-    <input type="range" min={0} max={max} step={0.1} value={value}
-      disabled={!available} onChange={event=>onSeek(Number(event.target.value))}
+    {!preview && <input type="range" min={0} max={max} step={0.1} value={value}
+      disabled={!available} onChange={event=>onSeek?.(Number(event.target.value))}
       aria-label={t`Seek position`}
-      aria-valuetext={surfaceTheme && available ? t`${elapsed} of ${total}` : undefined} />
+      aria-valuetext={available ? t`${elapsed} of ${total}` : undefined} />}
   </div>;
 }

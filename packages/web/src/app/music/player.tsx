@@ -32,7 +32,6 @@ import { DotSeeker } from './wave-seeker';
 import { ListeningSpirit, PlayerVisualsProvider, useMotionAllowed, usePlayerMotion, usePlayerVisualSettings, useVisuals } from './player-visuals';
 import { VolumeControl } from './volume-control';
 import { useFloatingMusic } from './use-floating-music';
-import { floatingPalette } from '@/lib/music/floating-player';
 import { storage } from '@/lib/storage';
 import type { AudioProfile } from '@/lib/music/audio-profiles';
 import type { AudioBadge } from '@/lib/music/audio-format';
@@ -428,7 +427,7 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
               onEqEnabled={p.onEqEnabled} eqError={p.eqError}
               crossfadeSeconds={p.crossfadeSeconds} crossfadeAvailable={p.crossfadeAvailable} onCrossfadeSeconds={p.onCrossfadeSeconds}
               matrixMode={matrixMode} onMatrixMode={(value) => { setMatrixMode(value); saveMatrixMode(value); }}
-              visualSettings={visualSettings} visualizerPrefs={visualizerPrefs} visualizerColors={visualizerColors} visualizerAccent={palette.accent} seekThemeColor={floatingPalette(palette).accent} onVisualizerPrefs={onVisualizerPrefs}
+              visualSettings={visualSettings} visualizerPrefs={visualizerPrefs} visualizerColors={visualizerColors} visualizerAccent={palette.accent} seekPalette={palette} onVisualizerPrefs={onVisualizerPrefs}
               artworkAccentEnabled={artworkAccentEnabled} onArtworkAccentEnabled={onArtworkAccentEnabled}
               showHeader={showHeader}
               studioContained={studioContained}

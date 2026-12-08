@@ -52,8 +52,8 @@ export function AudioBadgeSettings({preferences,onChange,lightSurface}:{
     }
   }
   const selectedCustom=preferences.custom.some(p=>p.id===pack.id);
-  return <section className="mb-9 border-t border-[--tsugi-line] pt-8" aria-label={t`Audio badges`}>
-    <h3 className="mb-5 text-lg font-semibold"><Trans>Audio badges</Trans></h3>
+  return <section className="tsugi-player-setting-group" aria-label={t`Audio badges`}>
+    <h3><Trans>Audio badges</Trans></h3>
     <label className="mb-3 block text-sm">
       <span className="mb-2 block text-[--tsugi-muted]"><Trans>Badge pack</Trans></span>
       <select aria-label={t`Audio badge pack`} className="tsugi-menu-select w-full" value={pack.id} disabled={busy}
@@ -82,7 +82,7 @@ export function AudioBadgeSettings({preferences,onChange,lightSurface}:{
     <label className="mt-4 block text-sm">
       <span className="mb-2 block text-[--tsugi-muted]"><Trans>Import audio badge JSON</Trans></span>
       <input aria-label={t`Import audio badge JSON`} type="file" accept=".json,application/json" disabled={busy}
-        className="block w-full min-w-0 text-xs" onChange={event=>{
+        className="tsugi-player-file-input" onChange={event=>{
           const file=event.target.files?.[0];event.target.value='';
           if(file)void runImport(async()=>file.size<=MAX_AUDIO_BADGE_PACK_BYTES?decodeAudioBadgePack(await file.text()):null);
         }}/>

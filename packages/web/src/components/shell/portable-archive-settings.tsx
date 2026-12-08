@@ -187,7 +187,7 @@ export function PortableArchiveSettings({archive,onArchive}:{archive:PortableArc
     finally{setBusy(false);}
   }
   return <section className="tsugi-app-general" aria-label={t`Portable backup`}>
-    <h3><Trans>Data &amp; storage</Trans></h3>
+    <h3><Trans>Portable backup</Trans></h3>
     <p><Trans>Export a single versioned backup of built-in preferences, saved music, and local book and manga progress. Reader backups include imported collections and saved custom covers. Each section has an integrity digest. Backups contain private library data and are not encrypted. Credentials, source URLs, downloaded media, imported Studio layouts and server-owned viewing history are not included.</Trans></p>
     {session&&<div className="space-y-3" aria-label={t`Restore checkpoint`}>
       <h4><Trans>Open restore checkpoint</Trans></h4>

@@ -30,6 +30,12 @@ export function DesktopLandingPage({ openVideo, openWatch, openMusic, openRead, 
   openVideo(): void; openWatch?: (profileId?: number) => void; openMusic(): void; openRead?: () => void; openVault?: () => void;
 }) {
   const desktopArea = useDesktopArea();
+  // Home's compact cards may scroll the shared document a long way. Clear
+  // that outgoing offset only after Home fades out; each workspace still
+  // owns its own content scroll and in-workspace history.
+  React.useLayoutEffect(() => () => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, []);
   const [upNextOpen, setUpNextOpen] = React.useState(false);
   const [introRevisit, setIntroRevisit] = React.useState(0);
   const [introProfile, setIntroProfile] = React.useState<number>();

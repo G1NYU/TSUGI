@@ -1,3 +1,4 @@
+import type { PlayerPalette } from '@/lib/music/player-theme';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -44,7 +45,7 @@ export function PlayerSettings({
   onClose, stage, onStage, importedName, importError,
   showHeader, onShowHeader, studioContained, onStudioContained, onImport, matrixMode, onMatrixMode,
   audioProfile, onAudioProfile, eqEnabled, eqAvailable, onEqEnabled, eqError, visualSettings,
-  artworkAccentEnabled, onArtworkAccentEnabled, visualizerPrefs, visualizerColors, visualizerAccent, onVisualizerPrefs, seekThemeColor,
+  artworkAccentEnabled, onArtworkAccentEnabled, visualizerPrefs, visualizerColors, visualizerAccent, onVisualizerPrefs, seekPalette,
   crossfadeSeconds, crossfadeAvailable, onCrossfadeSeconds,
   badgePreferences, onBadgePreferences, badgeLightSurface,
 }: {
@@ -76,7 +77,7 @@ export function PlayerSettings({
   visualizerPrefs:ArtVisualPalette;
   visualizerColors:readonly string[];
   visualizerAccent:string;
-  seekThemeColor:string;
+  seekPalette:PlayerPalette;
   onVisualizerPrefs(value:ArtVisualPalette):void;
   artworkAccentEnabled: boolean;
   onArtworkAccentEnabled(value: boolean): void;
@@ -152,7 +153,7 @@ export function PlayerSettings({
           </div>
         </section>
 
-        <SeekBarSettings state={visualSettings} themeColor={seekThemeColor} />
+        <SeekBarSettings state={visualSettings} palette={seekPalette} imported={stage === 'imported'} />
 
         {stage !== 'imported' && <section className="tsugi-player-setting-group tsugi-player-visualizer" aria-label={t`Audio-reactive visuals`}>
           <h3><Trans>Audio-reactive visuals</Trans></h3>
@@ -202,8 +203,8 @@ export function PlayerSettings({
         </section>
         <AudioBadgeSettings preferences={badgePreferences} onChange={onBadgePreferences} lightSurface={badgeLightSurface}/>
 
-        <section className="mb-9 border-t border-[--tsugi-line] pt-8" aria-label={t`Audio profiles`}>
-          <h3 className="mb-5 text-lg font-semibold"><Trans>Audio profiles</Trans></h3>
+        <section className="tsugi-player-setting-group" aria-label={t`Audio profiles`}>
+          <h3><Trans>Audio profiles</Trans></h3>
           <label className="mb-6 block text-sm">
             <span className="mb-2 block text-[--tsugi-muted]"><Trans>Sound profile</Trans></span>
             <select className="tsugi-menu-select w-full" value={audioProfile}
@@ -241,8 +242,8 @@ export function PlayerSettings({
           {eqError && <p role="alert" className="mt-3 text-xs text-amber-200">{eqError}</p>}
         </section>
 
-        {crossfadeAvailable && <section className="mb-9 border-t border-[--tsugi-line] pt-8" aria-label={t`Playback transitions`}>
-          <h3 className="mb-5 text-lg font-semibold"><Trans>Playback transitions</Trans></h3>
+        {crossfadeAvailable && <section className="tsugi-player-setting-group" aria-label={t`Playback transitions`}>
+          <h3><Trans>Playback transitions</Trans></h3>
           <label className="block text-sm">
             <span className="mb-2 block text-[--tsugi-muted]"><Trans>Crossfade</Trans></span>
             <select className="tsugi-menu-select w-full" aria-label={t`Crossfade duration`} value={crossfadeSeconds}

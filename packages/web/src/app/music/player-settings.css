@@ -35,3 +35,19 @@
 .tsugi-player-preferences [type='checkbox']{width:16px;height:16px;flex:none;accent-color:var(--tsugi-accent)}
 .tsugi-player-preferences :is(input,select,button,summary):focus-visible{outline:2px solid var(--tsugi-accent);outline-offset:3px}
 .tsugi-player-preferences .oto-color-row input[type='color']{min-height:44px}
+
+.tsugi-player-seek-preview{display:flex;align-items:center;min-width:0;gap:14px;padding:5px 10px;margin-block:0 4px;
+  background:var(--tsugi-panel);border:1px solid var(--tsugi-line);border-radius:7px}
+.tsugi-player-seek-preview > span{flex:none;color:var(--tsugi-muted);font-size:12px}
+
+/* Use working-panel treatments for native file and meter controls too. */
+.tsugi-player-file-input{display:block;width:100%;min-width:0;color:var(--tsugi-muted);font-size:12px}
+.tsugi-player-file-input::file-selector-button{min-height:36px;margin-inline-end:9px;padding-inline:12px;
+  border:1px solid var(--tsugi-line);border-radius:7px;background:var(--tsugi-panel);color:var(--tsugi-ink);font:inherit;cursor:pointer}
+.tsugi-player-file-input:disabled::file-selector-button{cursor:default;opacity:.65}
+.tsugi-player-preferences .oto-eq-preview meter{appearance:none;border:0;background:var(--tsugi-line);border-radius:3px;overflow:hidden}
+.tsugi-player-preferences .oto-eq-preview meter::-webkit-meter-bar{border:0;background:var(--tsugi-line);box-shadow:none}
+.tsugi-player-preferences .oto-eq-preview meter::-webkit-meter-optimum-value{background:var(--tsugi-accent)}
+.tsugi-player-preferences .oto-eq-preview meter::-moz-meter-bar{background:var(--tsugi-accent)}
+.tsugi-player-preferences .oto-eq-preview meter[value='0']::-webkit-meter-optimum-value{background:var(--tsugi-muted)}
+.tsugi-player-preferences .oto-eq-preview meter[value='0']::-moz-meter-bar{background:var(--tsugi-muted)}

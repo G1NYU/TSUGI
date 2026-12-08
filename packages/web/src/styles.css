@@ -3067,6 +3067,15 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 .tsugi-app-general h3 { font-weight:650; }
 .tsugi-app-general p,.tsugi-app-about { color:var(--tsugi-muted); font-size:.84rem; line-height:1.55; }
 .tsugi-app-general label { display:grid; gap:8px; font-size:14px; }
+/* Text fields keep the caption above; boolean choices read beside their control. */
+.tsugi-app-general label:has(> input:is([type='checkbox'],[type='radio'])) {
+  display:flex; align-items:flex-start; gap:9px; min-inline-size:0;
+  line-height:1.55; overflow-wrap:anywhere;
+}
+.tsugi-app-general label > input:is([type='checkbox'],[type='radio']) {
+  flex:none; margin-block-start:.25em;
+}
+
 .tsugi-app-about { display:grid; gap:8px; padding:18px 0 0; border-top:1px solid var(--tsugi-line); }
 
 /* Final library and fullscreen polish. Keep save targets separate from playback. */

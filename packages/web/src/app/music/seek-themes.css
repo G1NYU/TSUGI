@@ -81,8 +81,8 @@
   box-shadow:0 0 calc(6px * var(--seek-energy)) var(--splice-pink);
 }
 [data-seek-style='splice'] .tsugi-seek-material-head{
-  display:grid;place-items:center;min-width:39px;height:20px;padding:0 4px;
-  left:clamp(0px,calc(var(--seek-progress) - 20px),max(0px,100% - 40px));transform:translateY(-50%);
+  display:grid;place-items:center;width:var(--seek-handle-width);height:20px;padding:0 4px;
+  left:clamp(0px,calc(var(--seek-progress) - var(--seek-handle-width) / 2),max(0px,100% - var(--seek-handle-width)));transform:translateY(-50%);
   border-radius:6px 6px 6px 2px;background:var(--splice-pink);color:#331824;box-shadow:0 3px 9px #15091182;
   font:750 10px/1 ui-monospace,monospace;font-variant-numeric:tabular-nums;white-space:nowrap;
 }
@@ -101,6 +101,11 @@
 /* The optional color changes the played paint, not the untouched rail or
    shared focus color. Keep each material's relief and handle silhouette. */
 .tsugi-theme-seeker:focus-within{outline-color:var(--seek-focus)}
+/* The playhead also carries the color: at 0:00 there may be no played pixels. */
+[data-seek-color='custom'] .tsugi-theme-seek-thumb{
+  background:var(--seek-accent);
+  box-shadow:0 0 0 1px var(--seek-label-ink),0 0 0 2px var(--seek-base);
+}
 [data-seek-color='custom'] .tsugi-theme-seek-played{
   filter:drop-shadow(0 0 .45px var(--seek-ink));
 }
@@ -130,7 +135,9 @@
   .tsugi-theme-seeker:focus-within{outline-color:Highlight}
   .tsugi-theme-seeker .tsugi-theme-seek-base{color:GrayText;forced-color-adjust:none}
   .tsugi-theme-seeker .tsugi-theme-seek-played{color:Highlight;filter:none;forced-color-adjust:none}
-  .tsugi-theme-seeker .tsugi-theme-seek-thumb{background:Highlight;forced-color-adjust:none}
+  .tsugi-theme-seeker .tsugi-theme-seek-thumb{background:Highlight;box-shadow:none;forced-color-adjust:none}
+  .tsugi-seek-phantom-played stop{stop-color:Highlight;forced-color-adjust:none}
+  .tsugi-seek-phantom-base stop{stop-color:GrayText;forced-color-adjust:none}
   .tsugi-theme-seeker[data-seek-color][data-seek-style] .tsugi-seek-material-fill{background:Highlight;box-shadow:none}
   .tsugi-theme-seeker[data-seek-color][data-seek-style] .tsugi-seek-material-head{background:Highlight;color:HighlightText;border-color:HighlightText;box-shadow:none}
 }
