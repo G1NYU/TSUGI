@@ -160,15 +160,23 @@ try {
           emit({type:'torbox-result',request:message.request,data:{connected:authenticated,items:authenticated?[{id:1,name:'Fixture cloud archive.zip',state:'completed',finished:true},{id:2,name:'Fixture pending audio.m4a',state:'downloading',finished:false}]:[]},error:message.operation==='connect'&&!authenticated?'auth':null});
           return;
         }
+        if (message.type === 'download-folder') {
+          state.vaultFolderRequests=(state.vaultFolderRequests??0)+1;
+          if (!state.vaultNextFolder) return;
+          state.vaultFolder=state.vaultNextFolder;
+          state.vaultNextFolder=undefined;
+          emit({type:'download-state',folder:state.vaultFolder,jobs:state.vaultJobs,vault_rate_mib:state.vaultRate??0,aria2_available:true,persistence_error:state.vaultPersistenceError});
+          return;
+        }
         if (message.type === 'download-config') {state.vaultConcurrent=message.concurrent;return;}
-        if (message.type === 'vault-rate') {state.vaultRate=message.mib;emit({type:'download-state',folder:'Fixture downloads',jobs:state.vaultJobs,vault_rate_mib:state.vaultRate,aria2_available:true});return;}
+        if (message.type === 'vault-rate') {state.vaultRate=message.mib;emit({type:'download-state',folder:state.vaultFolder??'Fixture downloads',jobs:state.vaultJobs,vault_rate_mib:state.vaultRate,aria2_available:true});return;}
         if (message.type === 'download-list') {
-          emit({type:'download-state',folder:'Fixture downloads',jobs:state.vaultPersistenceError==='read'?[]:state.vaultJobs,vault_rate_mib:state.vaultRate??0,aria2_available:true,persistence_error:state.vaultPersistenceError});return;
+          emit({type:'download-state',folder:state.vaultFolder??'Fixture downloads',jobs:state.vaultPersistenceError==='read'?[]:state.vaultJobs,vault_rate_mib:state.vaultRate??0,aria2_available:true,persistence_error:state.vaultPersistenceError});return;
         }
         if (message.type === 'download-add') {
           state.vaultRequests.push(message);
           for(const job of message.jobs)state.vaultJobs.push({id:job.id,state:'queued',bytes:0,total:null,error:null,vault_title:job.title});
-          emit({type:'download-state',folder:'Fixture downloads',jobs:state.vaultJobs,vault_rate_mib:state.vaultRate??0,aria2_available:true,persistence_error:state.vaultPersistenceError});return;
+          emit({type:'download-state',folder:state.vaultFolder??'Fixture downloads',jobs:state.vaultJobs,vault_rate_mib:state.vaultRate??0,aria2_available:true,persistence_error:state.vaultPersistenceError});return;
         }
         if (message.type === 'download-remove') {(state.vaultRemoveRequests??=[]).push(message);return;}
         if (message.type === 'youtube-music-request') {

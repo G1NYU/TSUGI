@@ -38,6 +38,21 @@ export async function verifyVaultAudioImportsBrowser({browser,origin,installDesk
       return route.fulfill({contentType:'audio/wav',body:id==='vault-audio-invalid'?Buffer.alloc(one.length):id==='vault-audio-missing'?other:id==='vault-audio-interrupted'?third:one});
     });
     await page.goto(origin,{waitUntil:'domcontentloaded'});
+    const folder=page.getByRole('group',{name:'Download folder',exact:true});
+    const choose=folder.getByRole('button',{name:'Choose download folder',exact:true});
+    await folder.getByText('Fixture downloads',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Choose download folder',exact:true}).count(),1);
+    await choose.click(); // The native dialog was cancelled; the destination stays unchanged.
+    assert.equal(await page.evaluate(()=>window.__readerFixture.vaultFolderRequests),1);
+    await folder.getByText('Fixture downloads',{exact:true}).waitFor();
+    const selected='D:/Media Archive/Long folder name for downloads';
+    await page.evaluate(path=>{window.__readerFixture.vaultNextFolder=path;},selected);
+    await page.setViewportSize({width:390,height:900});
+    await choose.click();
+    await folder.getByText(selected,{exact:true}).waitFor();
+    assert.equal(await folder.getByText(selected,{exact:true}).getAttribute('title'),selected);
+    assert.ok(await folder.evaluate(el=>el.clientWidth+1>=el.scrollWidth),'Folder picker fits on a narrow window');
+    await page.setViewportSize({width:1440,height:1000});
     const row=id=>page.locator('[data-vault-job-id="vault-audio-'+id+'"]');
     const review=page.getByRole('dialog',{name:'Review audio import',exact:true});
     const start=async(id,retry=false)=>{await row(id).getByRole('button',{name:retry?'Retry audio import':'Import into Music',exact:true}).click();await review.waitFor();};

@@ -266,7 +266,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
       </div>
     </TsugiRail>
     {!supported ? <div className="kura-unavailable"><BrushFolder aria-hidden/><h2><Trans>Your downloads, together.</Trans></h2><p><Trans>Native Vault downloads require the Windows desktop application.</Trans></p></div> : <>
-      <p className="kura-local-note"><Trans>Completed files stay in your download folder.</Trans></p>
+      <p className="kura-local-note"><Trans>Changing the download folder only affects new downloads.</Trans></p>
       <div className="tsugi-dashboard-center">
         <div className="tsugi-dashboard-metrics">
           <div className="kura-speed-metric"><small><Trans>Total speed</Trans></small><strong>{ready?vaultTransferRate(speed):'—'}</strong><span><Trans>Local transfers</Trans></span></div>
@@ -289,6 +289,16 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
               <label><span>{mode==='youtube'?<Trans>YouTube Music track link</Trans>:<Trans>Public file URL</Trans>}</span><input type="url" required value={input} disabled={!!pendingCount} placeholder={t`Paste a YouTube or direct file link`} onChange={event=>{setInput(event.target.value);setMode(detectVaultSource(event.target.value));setTrackTitle('');setError('');}}/></label>
               <div className="tsugi-vault-source-info">{mode==='youtube'?<BrushDisc aria-hidden/>:<BrushFolder aria-hidden/>}<span>{trackTitle||(mode==='youtube'?t`YouTube · M4A audio`:t`Direct file · PDF, EPUB, CBZ or audio`)}</span></div>
             </>}
+            <div className="kura-local-folder" role="group" aria-labelledby="kura-local-folder-title">
+              <div className="kura-local-folder-copy">
+                <strong id="kura-local-folder-title"><Trans>Download folder</Trans></strong>
+                <span className="tsugi-vault-saved-path" title={folder || undefined} aria-live="polite">
+                  {folder || (ready ? <Trans>Folder unavailable</Trans> : <Trans>Loading download folder…</Trans>)}
+                </span>
+              </div>
+              {shellDownloads.folder && <button type="button" className="tsugi-read-action" disabled={!ready || !!pendingCount || !!persistenceError || navigationDisabled}
+                onClick={()=>shellDownloads.folder?.choose()}><BrushFolder aria-hidden/><Trans>Choose download folder</Trans></button>}
+            </div>
             <div className="tsugi-vault-submit-row">
               <button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={!ready||!!persistenceError||!input.trim()||!!pendingCount}><BrushDownload aria-hidden/>{batch?<Trans>Add batch to queue</Trans>:<Trans>Queue local download</Trans>}</button>
             </div>
@@ -363,10 +373,9 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
       <aside className="tsugi-dashboard-right" aria-label={t`Download inspector`}>
         <section className="tsugi-dashboard-panel kura-destination-panel"><p className="kura-eyebrow"><Trans>Destination</Trans></p><h3><Trans>Save to</Trans></h3>
           <div className="tsugi-vault-destinations" role="group" aria-label={t`Download destination`}>
-            <button type="button" aria-pressed={destination==='local'} disabled={!!pendingCount} onClick={()=>setDestination('local')}><BrushFolder aria-hidden/><span><strong><Trans>This PC</Trans></strong><small><Trans>Save in your download folder</Trans></small></span>{destination==='local'&&<BrushCheck aria-hidden/>}</button>
+            <button type="button" aria-pressed={destination==='local'} disabled={!!pendingCount} onClick={()=>setDestination('local')}><BrushFolder aria-hidden/><span><strong><Trans>This PC</Trans></strong><small><Trans>Use the folder shown under New download</Trans></small></span>{destination==='local'&&<BrushCheck aria-hidden/>}</button>
             {supportsNativeTorBox()&&<button type="button" aria-pressed={destination==='torbox'} disabled={!!pendingCount} onClick={()=>setDestination('torbox')}><BrushPlug aria-hidden/><span><strong><Trans>TorBox</Trans></strong><small><Trans>Send a link to your cloud</Trans></small></span>{destination==='torbox'&&<BrushCheck aria-hidden/>}</button>}
           </div>
-          {destination==='local'&&folder&&<p className="tsugi-vault-saved-path" title={folder}><BrushFolder aria-hidden/>{folder}</p>}
           <p className="tsugi-vault-hint">{destination==='local'?<Trans>Finished books, comics and audio can open in your local libraries.</Trans>:<Trans>Cloud submissions stay in TorBox. Follow their progress in your TorBox dashboard.</Trans>}</p>
         </section>
 
@@ -377,7 +386,6 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
           <details className="tsugi-vault-transfer-settings"><summary><BrushSliders aria-hidden/><Trans>Transfer settings</Trans></summary><div className="tsugi-vault-queue-tools">
             <label><span><Trans>Simultaneous local downloads</Trans></span><select className="tsugi-read-input" value={Math.min(4,Math.max(1,concurrent))} onChange={event=>{const value=Number(event.target.value);setConcurrent(value);shellDownloads.configure({concurrent:value,wifiOnly});}}>{[1,2,3,4].map(n=><option key={n} value={n}>{n}</option>)}</select></label>
             {rate!==undefined&&<label><span><Trans>Local transfer speed limit (MiB/s)</Trans></span><select aria-describedby="tsugi-vault-rate-scope" className="tsugi-read-input" value={rate} onChange={event=>appBridge()?.send({type:'vault-rate',mib:Number(event.target.value)})}><option value={0}><Trans>Unlimited</Trans></option>{[1,2,4,8,16].map(n=><option value={n} key={n}>{n}</option>)}</select><small id="tsugi-vault-rate-scope"><Trans>Applies to direct files and managed music transfers.</Trans></small></label>}
-            {shellDownloads.folder&&<button type="button" className="tsugi-read-action" onClick={()=>shellDownloads.folder?.choose()}><BrushFolder aria-hidden/><span><Trans>Choose download folder</Trans></span></button>}
           </div>{engineAvailable!==undefined&&<p className="tsugi-vault-hint">{engineAvailable?<Trans>Managed engine ready</Trans>:<Trans>Built-in fallback active</Trans>}</p>}</details>
         </section>
 

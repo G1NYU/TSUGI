@@ -1494,6 +1494,47 @@ mod vault_tests {
     }
 
     #[test]
+    fn choosing_a_download_folder_preserves_existing_job_paths() {
+        let dir = std::env::temp_dir().join(format!(
+            "tsugi-vault-folder-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        let original = dir.join("original");
+        let selected = dir.join("selected");
+        fs::create_dir_all(&original).unwrap();
+        fs::create_dir_all(&selected).unwrap();
+        let path = dir.join("queue.json");
+        let mut queue = persistence_fixture(path.clone(), original.clone(), false);
+        queue.jobs.push(Job {
+            spec: spec("https://example.org/book.epub", "Vault/vault-test/book.epub"),
+            folder: original.clone(),
+            state: State::Paused,
+            bytes: 0,
+            total: None,
+            error: None,
+        });
+        // Occupy both slots so the new job is staged without network traffic.
+        for id in ["fixture-slot-one", "fixture-slot-two"] {
+            queue.running.insert(id.into(), Arc::new(AtomicBool::new(false)));
+        }
+        queue.command(Command::SetFolder(selected.clone()));
+        let mut next = spec("https://example.org/next.epub", "Vault/vault-next/next.epub");
+        next.id = "vault-next".into();
+        next.title = "next.epub".into();
+        queue.command(Command::Add(vec![next]));
+        assert_eq!(queue.persistence_error, None);
+        let saved = load_saved(&path).unwrap();
+        assert_eq!(saved.folder, Some(selected.clone()));
+        assert_eq!(saved.jobs.len(), 2);
+        assert_eq!(saved.jobs[0].folder, original);
+        assert_eq!(saved.jobs[0].state, State::Paused);
+        assert_eq!(saved.jobs[1].folder, selected);
+        assert_eq!(saved.jobs[1].state, State::Queued);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn queue_write_failure_blocks_start_and_can_retry_without_readding() {
         let dir = std::env::temp_dir().join(format!("tsugi-vault-write-fault-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
         fs::create_dir_all(&dir).unwrap();

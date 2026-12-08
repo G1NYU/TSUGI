@@ -1,5 +1,11 @@
 ## MyAnimeList import cover loading — 2026-12-07
 
+## Vault local download folder — 2026-12-08
+
+- Vault → New download shows the current local path and the Windows folder picker next to the queue action. It uses the existing native persisted setting; files and queue entries already assigned to a folder are left where they are. TorBox does not show the local picker.
+- Focused Chromium fixture passed: native chooser dispatch, cancellation, changed path, narrow layout, and saved-audio regressions. A Windows queue test covers persistence and old/new job path isolation. Installed Windows dialog acceptance is separate.
+
+
 - Cold Reader grids previously waited on a serialized one-title artwork pipeline. Visible MAL cards now coalesce into exact-ID AniList lookups of up to 20 items, with the original catalogue fallback only for unmatched titles. Preserve existing saved and custom covers, progress, and extension links. Do not fetch the full import or send account information.
 - A Chromium fixture imported 1,000 titles and decoded several covers while one fallback request was still blocked. It also checked the saved cover after reopening and the existing import/extension flow. The read-only v0.1.16 Windows candidate still needs its automated checks and live acceptance; v0.1.15 remains the stable release.
 
