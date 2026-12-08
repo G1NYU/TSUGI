@@ -105,7 +105,9 @@ export async function verifyMalMangaCoverBatchBrowser({browser,origin,installDes
       }),{id,url});
     }
     releaseReload=true;
-    await page.reload({waitUntil:'domcontentloaded'});await enter.click();
+    await page.reload({waitUntil:'domcontentloaded'});
+    await reader.locator('.tsugi-reading-rail').getByRole('button',{name:'Library',exact:true}).click();
+    await enter.click();
     await decodedCover(card(10002),'metadata',{src:coverFor(10002)});
     await decodedCover(card(brokenId),'metadata',{src:fallbackFor(brokenId)});
     assert.deepEqual(jikanIds,[10001,brokenId],'the decoded replacement survives reload without another lookup');
@@ -238,7 +240,9 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
     }));
     await page.evaluate(()=>localStorage.removeItem('tsugi-imported-manga-artwork-v1'));
     await page.route('https://api.jikan.moe/v4/manga/501',route=>route.abort());
-    await page.reload({waitUntil:'domcontentloaded'});await enter.click();
+    await page.reload({waitUntil:'domcontentloaded'});
+    await reader.locator('.tsugi-reading-rail').getByRole('button',{name:'Library',exact:true}).click();
+    await enter.click();
     await decodedCover(row,'metadata',{src:coverUrl});
     assert.equal(await row.locator('img').getAttribute('src'),coverUrl);
     await row.waitFor();await assertOneLinkedCard();
@@ -252,17 +256,23 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
     }),coverUrl);
     const unavailable=route=>route.abort();
     await page.route(coverUrl,unavailable);
-    await page.reload({waitUntil:'domcontentloaded'});await enter.click();
+    await page.reload({waitUntil:'domcontentloaded'});
+    await reader.locator('.tsugi-reading-rail').getByRole('button',{name:'Library',exact:true}).click();
+    await enter.click();
     await decodedCover(row,'metadata',{blob:true});
     await page.evaluate(url=>new Promise((resolve,reject)=>{
       const req=indexedDB.open('tsugi-reader-catalogue-image-cache-v1',1);
       req.onerror=()=>reject(req.error);
       req.onsuccess=()=>{const db=req.result,tx=db.transaction('images','readwrite');tx.objectStore('images').delete(url);tx.oncomplete=()=>{db.close();resolve();};tx.onabort=()=>{db.close();reject(tx.error);};};
     }),coverUrl);
-    await page.reload({waitUntil:'domcontentloaded'});await enter.click();
+    await page.reload({waitUntil:'domcontentloaded'});
+    await reader.locator('.tsugi-reading-rail').getByRole('button',{name:'Library',exact:true}).click();
+    await enter.click();
     await decodedCover(row,'source');
     await page.unroute(coverUrl,unavailable);
-    await page.reload({waitUntil:'domcontentloaded'});await enter.click();
+    await page.reload({waitUntil:'domcontentloaded'});
+    await reader.locator('.tsugi-reading-rail').getByRole('button',{name:'Library',exact:true}).click();
+    await enter.click();
     await decodedCover(row,'metadata',{src:coverUrl});
     assert.equal(await row.locator('img').getAttribute('src'),coverUrl);
     const retained=(await stored()).links;
@@ -292,7 +302,9 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
     assert.deepEqual((await stored()).entries.filter(r=>r.malId===501).map(r=>[r.status,r.progress,r.volumesRead,r.score]),[['completed',30,4,9]]);
     assert.deepEqual((await stored()).links,retained);
     assert.equal((await requests()).filter(a=>a.kind==='set-library'||a.kind==='chapter-flags'||a.kind.startsWith('tracker-')).length,beforeReplacement);
-    await page.reload({waitUntil:'domcontentloaded'});await enter.click();await row.waitFor();
+    await page.reload({waitUntil:'domcontentloaded'});
+    await reader.locator('.tsugi-reading-rail').getByRole('button',{name:'Library',exact:true}).click();
+    await enter.click();await row.waitFor();
     assert.match(await row.innerText(),/30\s*\/\s*30 chapters/);
     assert.match(await row.innerText(),/Source selected/);
     await reader.getByRole('button',{name:'All manga',exact:true}).click();
@@ -330,6 +342,7 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
     await reader.getByRole('button',{name:'Find available sources',exact:true}).waitFor();
     await reader.getByRole('button',{name:'Back',exact:true}).click();
     await page.reload({waitUntil:'domcontentloaded'});
+    await reader.locator('.tsugi-reading-rail').getByRole('button',{name:'Library',exact:true}).click();
     await fern.waitFor();
     assert.equal(await fern.count(),1);
     await reader.getByRole('button',{name:'Import',exact:true}).click();
@@ -363,6 +376,7 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
     await reader.getByRole('button',{name:'Back',exact:true}).click();
     await decodedCover(deferred,'custom');
     await page.reload({waitUntil:'domcontentloaded'});
+    await reader.locator('.tsugi-reading-rail').getByRole('button',{name:'Library',exact:true}).click();
     await decodedCover(deferred,'custom');
     await deferred.click();
     await editor.getByRole('button',{name:'Reset cover',exact:true}).click();
