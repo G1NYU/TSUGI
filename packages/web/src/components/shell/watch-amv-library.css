@@ -191,9 +191,6 @@
   .tsugi-amv-browse-list { grid-template-columns: minmax(0, 1fr); }
 }
 
-.tsugi-amv-feature-layout[data-empty=true] { grid-template-columns: minmax(0, 1fr); }
-.tsugi-amv-feature[data-empty=true] { min-height: 208px; justify-content: center; }
-.tsugi-amv-feature[data-empty=true] .tsugi-amv-feature-copy { padding-block-end: 24px; }
 .tsugi-amv-feature-copy h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; padding-block-end: .08em; }
 .tsugi-amv-title-link, .tsugi-amv-title-label { max-width: 100%; }
 .tsugi-amv-title-label { align-items: baseline; }

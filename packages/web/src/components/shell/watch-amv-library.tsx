@@ -8,6 +8,8 @@ import {
   readWatchAmvs, removeWatchAmv, youtubeAmvUrl, type AmvDraft, type AmvFacetField,
   type AmvFailure, type AmvScope, type WatchAmv,
 } from '@/lib/amv-collection';
+import { WatchAmvDiscover } from './watch-amv-discover';
+import type { YouTubeAmv } from '@/lib/amv-youtube-catalogue';
 import './watch-amv-library.css';
 
 const EMPTY: AmvDraft = { url: '', title: '', creator: '', anime: '', song: '' };
@@ -66,12 +68,12 @@ function AmvMeta({ row }: { row: WatchAmv }) {
   </p>;
 }
 
-/** Personal shortcuts only. No account, external metadata fetch or embedded player. */
-export function WatchAmvLibrary({ profileId }: { profileId?: number }) {
-  return <AmvCollection key={profileId ?? 'local'} profileId={profileId} />;
+/** Provider discovery and the local archive keep independent state. */
+export function WatchAmvLibrary({ profileId, active = true }: { profileId?: number; active?: boolean }) {
+  return <AmvCollection key={profileId ?? 'local'} profileId={profileId} active={active} />;
 }
 
-function AmvCollection({ profileId }: { profileId?: number }) {
+function AmvCollection({ profileId, active }: { profileId?: number; active: boolean }) {
   const [collection, setCollection] = React.useState(() => loadCollection(profileId));
   const [adding, setAdding] = React.useState(false);
   const [draft, setDraft] = React.useState(EMPTY);
@@ -152,6 +154,21 @@ function AmvCollection({ profileId }: { profileId?: number }) {
       closeForm();
     } catch (reason) {
       setError(reason instanceof AmvCollectionError ? reason.reason : 'storage');
+    }
+  }
+
+  function saveDiscovered(video: YouTubeAmv) {
+    setError(undefined);
+    try {
+      const updated = addWatchAmv(window.localStorage, profileId, {
+        url: youtubeAmvUrl(video.id), title: video.title.slice(0, AMV_FIELDS.title), creator: video.creator.slice(0, AMV_FIELDS.creator),
+        anime: video.anime.slice(0, AMV_FIELDS.anime),
+      });
+      setCollection({ rows: updated, writable: true });
+      return true;
+    } catch (reason) {
+      setError(reason instanceof AmvCollectionError ? reason.reason : 'storage');
+      return false;
     }
   }
 
@@ -240,19 +257,16 @@ function AmvCollection({ profileId }: { profileId?: number }) {
       {feedback === 'saved' ? <Trans>Video saved.</Trans> : <Trans>Video removed.</Trans>}
     </p>}
 
-    {collection.writable && <div className="tsugi-amv-feature-layout" data-empty={!featured}>
-      <section className="tsugi-amv-feature" data-empty={!featured} aria-label={t`Featured edit`}>
+    <WatchAmvDiscover active={active} save={collection.writable ? saveDiscovered : undefined} savedIds={new Set(rows.map(row => row.id))}/>
+    {collection.writable && !featured && <p className="tsugi-amv-empty-text"><Trans>No AMVs saved yet.</Trans></p>}
+    {!!featured && <div className="tsugi-amv-feature-layout">
+      <section className="tsugi-amv-feature" aria-label={t`Featured edit`}>
         <div className="tsugi-amv-feature-art" aria-hidden="true"><span /><span /><span /></div>
         <div className="tsugi-amv-feature-copy">
-          {featured && <p className="tsugi-amv-kicker"><Trans>From your archive</Trans></p>}
-          {featured ? <>
-            <h2 title={featured.title}><bdi>{featured.title}</bdi></h2>
-            <AmvMeta row={featured} />
-            <SourceLink row={featured} primary />
-          </> : <>
-            <h2><Trans>Your first cut</Trans></h2>
-            <p className="tsugi-amv-meta"><Trans>No AMVs saved yet.</Trans></p>
-          </>}
+          <p className="tsugi-amv-kicker"><Trans>From your archive</Trans></p>
+          <h2 title={featured.title}><bdi>{featured.title}</bdi></h2>
+          <AmvMeta row={featured} />
+          <SourceLink row={featured} primary />
         </div>
         {reel.length > 1 && <div className="tsugi-amv-feature-track">
           <span className="tsugi-amv-index" aria-hidden>{String(featuredIndex + 1).padStart(2, '0')}</span>

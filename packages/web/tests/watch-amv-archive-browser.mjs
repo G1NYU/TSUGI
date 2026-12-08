@@ -7,10 +7,26 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
   page.setDefaultTimeout(15000);
   try {
     const mediaRequests = [];
+    const searches = [];
+    let quotaLimited = false;
+    const key = 'AIza' + 'F'.repeat(35);
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
       if (url.origin === origin) return route.continue();
-      if (/(^|\.)(youtube\.com|youtube-nocookie\.com|youtu\.be|ytimg\.com)$/.test(url.hostname)) mediaRequests.push(url.href);
+      if (url.origin === 'https://www.googleapis.com' && url.pathname === '/youtube/v3/search') {
+        searches.push({ url, headers: route.request().headers() });
+        const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'x-goog-api-key, accept' };
+        if (quotaLimited) return route.fulfill({ status:403, headers, json:{error:{errors:[{reason:'quotaExceeded'}]}}});
+        return route.fulfill({ headers, json:{items:[{
+          id:{kind:'youtube#video',videoId:'12345abcdef'},
+          snippet:{title:'A new Frieren edit',channelTitle:'Fixture creator',liveBroadcastContent:'none'},
+        }]} });
+      }
+      if (url.origin === 'https://www.youtube.com' && /^\/embed\//.test(url.pathname)) {
+        mediaRequests.push(url.href);
+        return route.fulfill({contentType:'text/html',body:'<!doctype html><title>Player fixture</title><p>Official YouTube player fixture</p>'});
+      }
+      if (/(^|\.)(youtube\.com|youtube-nocookie\.com|youtu\.be)$/.test(url.hostname)) mediaRequests.push(url.href);
       return route.abort();
     });
     await page.addInitScript({ content: '(' + installDesktopFixture.toString() + ')();(' + installStremioFixture.toString() + ')();(' + function () {
@@ -32,7 +48,48 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
     const archive = watch.locator('[data-ui="watch-amv-library"]');
     await archive.getByRole('heading', { name: 'AMV archive', exact: true }).waitFor();
     await archive.getByText('No AMVs saved yet.', { exact: true }).waitFor();
-    assert.equal(await archive.getByRole('link').count(), 0, 'empty states must not expose fabricated playable videos');
+    const discover=archive.locator('[data-ui="watch-amv-discover"]');
+    const starter=discover.getByRole('list',{name:'Starter selection'});
+    await starter.getByRole('button',{name:'Watch Still Here',exact:true}).waitFor();
+    assert.equal(await starter.getByRole('listitem').count(),3,'the first visit includes real starter content without saved videos');
+    assert.equal(await archive.locator('iframe').count(),0,'opening discovery never starts a player');
+    assert.deepEqual(searches,[]);
+    const still=starter.getByRole('button',{name:'Watch Still Here',exact:true});
+    await still.click();
+    const frame=discover.locator('iframe');
+    assert.equal(await frame.getAttribute('src'),'https://www.youtube.com/embed/xkbP9sImVro');
+    await frame.contentFrame().getByText('Official YouTube player fixture').waitFor();
+    await discover.getByRole('button',{name:'Close player'}).click();
+    await frame.waitFor({state:'detached'});
+    await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Watch Still Here');
+    const term=discover.getByRole('searchbox',{name:'Anime title'});
+    await term.fill('Frieren');
+    await discover.getByRole('button',{name:'Search YouTube',exact:true}).click();
+    await discover.getByRole('alert').getByText(/YouTube Data API key/).waitFor();
+    assert.deepEqual(searches,[],'no key means no API request');
+    await discover.getByLabel('YouTube Data API key',{exact:true}).fill(key);
+    await discover.getByRole('combobox',{name:'Search for'}).selectOption('edit');
+    await discover.getByRole('button',{name:'Search YouTube',exact:true}).click();
+    await discover.getByRole('heading',{name:'YouTube edits for Frieren'}).waitFor();
+    assert.equal(searches.length,1);
+    assert.equal(searches[0].url.searchParams.get('q'),'Frieren edit');
+    assert.equal(searches[0].url.searchParams.get('videoEmbeddable'),'true');
+    assert.equal(searches[0].url.searchParams.get('videoSyndicated'),'true');
+    assert.equal(searches[0].url.searchParams.get('safeSearch'),'strict');
+    assert.equal(searches[0].url.searchParams.has('key'),false);
+    assert.equal(searches[0].headers['x-goog-api-key'],key);
+    await discover.getByRole('button',{name:'Watch A new Frieren edit',exact:true}).click();
+    assert.equal(await frame.getAttribute('src'),'https://www.youtube.com/embed/12345abcdef');
+    await frame.contentFrame().getByText('Official YouTube player fixture').waitFor();
+    await discover.getByRole('button',{name:'Close player'}).click();
+    await frame.waitFor({state:'detached'});
+    quotaLimited=true;
+    await discover.getByRole('button',{name:'Search YouTube',exact:true}).click();
+    await discover.getByRole('alert').getByText(/reached its YouTube search limit/).waitFor();
+    await discover.getByRole('button',{name:'Back to starter selection'}).click();
+    await still.waitFor();
+    assert.deepEqual(mediaRequests,['https://www.youtube.com/embed/xkbP9sImVro','https://www.youtube.com/embed/12345abcdef'],'only explicitly selected videos open players');
+    mediaRequests.length=0;
     if (screenshotDir) await page.screenshot({ path: join(screenshotDir, 'amv-archive-empty-1440.png'), animations: 'disabled' });
 
     const add = archive.getByRole('button', { name: 'Add video', exact: true });
@@ -88,7 +145,7 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
     }
     const browse = archive.getByRole('region', { name: 'Find your cut' });
     const matches = browse.getByRole('list', { name: 'Matching AMVs' });
-    await archive.getByRole('searchbox').fill('Moonlit Walk');
+    await archive.getByRole('searchbox',{name:'Search AMVs',exact:true}).fill('Moonlit Walk');
     await page.keyboard.press('Enter');
     assert.equal(await browse.getByRole('heading', { name: 'Find your cut' }).evaluate(el => document.activeElement === el), true);
     assert.equal(await matches.getByRole('listitem').count(), 1);

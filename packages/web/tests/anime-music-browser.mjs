@@ -9,9 +9,11 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
   const theme = (id, type, title, sequence = 1) => ({ id, type, sequence, song: { title, artists: [{ name: 'Theme artist' }] } });
   const calls = [];
   let charts = 0, browse = 0, shouldFail = false;
+  let releaseFirstBrowse;
+  const firstBrowse = new Promise(resolve => { releaseFirstBrowse = resolve; });
   try {
     await page.addInitScript({ content: `(${installDesktopFixture.toString()})();localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('music'));localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'${yt}',kind:'youtube-music',url:'https://music.youtube.com/'}]));` });
-    await page.route('**/*', route => {
+    await page.route('**/*', async route => {
       const url = new URL(route.request().url());
       if (url.origin === origin) return route.continue();
       const headers = { 'access-control-allow-origin': '*' };
@@ -33,6 +35,7 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
       if (!q) {
         browse++;
         if (shouldFail) return route.fulfill({ status:403, headers });
+        if (browse === 1) await firstBrowse;
         assert.equal(url.searchParams.get('sort'), '-year,-id');
         const nextPage = url.searchParams.get('page[number]') === '2';
         return route.fulfill({ headers, json:{ anime: [
@@ -61,6 +64,10 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
     await rail.getByRole('button', { name:'Anime Music', exact:true }).waitFor();
     assert.deepEqual([browse,charts,calls.length], [0,0,0], 'Discover never triggers anime catalogue or chart requests');
     await rail.getByRole('button', { name:'Anime Music', exact:true }).click();
+    await openings.getByText('Tank!',{exact:true}).waitFor();
+    await endings.getByText('Shiki no Uta',{exact:true}).waitFor();
+    assert.equal(await openings.getByRole('button',{name:'Save theme: Tank!',exact:true}).count(),0,'editorial choices do not manufacture save IDs');
+    releaseFirstBrowse();
     await chart.getByRole('link',{name:'After the rain',exact:true}).waitFor();
     await openings.getByText('The start of something',{exact:true}).waitFor();
     await endings.getByText('Closing credits',{exact:true}).waitFor();
@@ -134,6 +141,10 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
     await rail.getByRole('button', { name:'Anime Music', exact:true }).click();
     await chart.getByText('The iTunes chart is unavailable right now.',{exact:true}).waitFor();
     await catalogue.getByText(/The AnimeThemes catalogue is unavailable/).waitFor();
+    await catalogue.getByRole('heading',{name:'Tank!',exact:true}).waitFor();
+    await openings.getByText('Peace Sign',{exact:true}).waitFor();
+    await endings.getByText('The Real Folk Blues',{exact:true}).waitFor();
+    assert.match(await endings.getByRole('link',{name:'Theme credit',exact:true}).first().getAttribute('href'), /^https:\/\/www\.milanrecords\.com\//);
     await saved.getByText('First ending',{exact:true}).waitFor();
     await page.setViewportSize({width:390,height:900});
     assert.equal(await catalogue.locator('.oto-anime-record').isVisible(),false,'the chart failure does not reserve a hero for its missing art');
@@ -150,5 +161,5 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
   } catch (error) {
     if (screenshotDir) await page.screenshot({path:join(screenshotDir,'anime-music-failure.png')}).catch(()=>undefined);
     throw error;
-  } finally { await page.close(); }
+  } finally { releaseFirstBrowse?.(); await page.close(); }
 }
