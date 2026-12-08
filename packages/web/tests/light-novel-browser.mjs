@@ -131,6 +131,7 @@ export async function verifyCatalogueBrowser({ browser, origin, installDesktopFi
   const errors = [];
   const requests = [];
   const starterRequests = [];
+  const previewRequests = [];
   const coverDetails=[];
   const coverTemplate='https://cdn.mangabaka.org/plain/w{width}/aHR0cHM6Ly9lLmlvL2MuanBn.{format}';
   const fixture = (id, title, patch = {}) => ({
@@ -146,6 +147,7 @@ export async function verifyCatalogueBrowser({ browser, origin, installDesktopFi
     await page.addInitScript({ content: `(${installDesktopFixture.toString()})();if(window.top===window){localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('read'));localStorage.setItem('tsugi-onboarding-complete-v1','true');window.__readerFixture.installed=true;}` });
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
+      if (url.hostname === 'j-novel.club') { previewRequests.push(url.href);return route.abort(); }
       if (url.hostname === 'raw.githubusercontent.com') {
         if (url.pathname !== '/LNReader/lnreader-plugins/plugins/v3.0.0/.dist/plugins.min.json') {
           unexpectedPluginRequests.push(url.href);
@@ -239,6 +241,14 @@ export async function verifyCatalogueBrowser({ browser, origin, installDesktopFi
     const starterList=shelf.getByRole('list',{name:'Popular light novels',exact:true});
     const starterRetry=shelf.getByRole('button',{name:'Retry popular titles',exact:true});
     await starterRetry.waitFor();
+    const previews=shelf.getByRole('region',{name:'Free publisher previews',exact:true});
+    const previewLinks=previews.getByRole('link');
+    assert.equal(await previewLinks.count(),4,'publisher links are usable even when the catalogue is unavailable');
+    assert.equal(await previews.getByRole('link',{name:'The Apothecary Diaries',exact:true}).getAttribute('href'),
+      'https://j-novel.club/read/the-apothecary-diaries-volume-1-part-1');
+    assert.ok(await previewLinks.evaluateAll(links=>links.every(link=>link.href.startsWith('https://j-novel.club/read/')&&
+      link.target==='_blank'&&link.relList.contains('noopener')&&link.relList.contains('noreferrer'))));
+    assert.deepEqual(previewRequests,[],'publisher is contacted only if the user follows a preview link');
     assert.ok(await title.isEnabled(),'starter outage does not block explicit title lookup');
     failStarter=false;
     await starterRetry.press('Enter');
@@ -252,6 +262,7 @@ export async function verifyCatalogueBrowser({ browser, origin, installDesktopFi
     for (const width of [1440,1024,768,390]) {
       await page.setViewportSize({width,height:900});
       assert.ok(await starterList.evaluate(node => node.scrollWidth <= node.clientWidth + 1),`starter cards fit at ${width}px`);
+      assert.ok(await previews.evaluate(node => node.scrollWidth <= node.clientWidth + 1),`publisher previews fit at ${width}px`);
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,`light-novel-popular-${width}.png`),animations:'disabled'});
     }
     await page.setViewportSize({width:1440,height:900});

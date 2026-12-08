@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
+import { FiArrowUpRight } from 'react-icons/fi';
 import { BrushBookmark, BrushCheck, BrushSearch } from '@/components/tsugi-icons';
 import {
   fetchPopularNovelCatalogue, MANGABAKA_NOVEL_LICENSE, novelCatalogueQuery, novelCatalogueUrl, searchNovelCatalogue,
@@ -16,6 +17,21 @@ type SearchState =
   | { kind: 'done'; query: string; results: NovelCatalogueResult[]; hasMore: boolean };
 
 type DiscoveryState = { kind: 'idle' | 'error' } | { kind: 'done'; results: NovelCatalogueResult[] };
+
+/** Official publisher samples, independent of catalogue or extension IDs.
+ * Link to their reader only. Never fetch, embed or store the preview text. */
+function OfficialNovelPreviews() {
+  return <section className="tsugi-novel-previews" aria-label={t`Free publisher previews`}>
+    <h3><Trans>Free previews</Trans></h3>
+    <p><Trans>Read a sample on J-Novel Club. No extension needed.</Trans></p>
+    <ul>
+      <li><a href="https://j-novel.club/read/the-apothecary-diaries-volume-1-part-1" target="_blank" rel="noopener noreferrer"><Trans>The Apothecary Diaries</Trans><FiArrowUpRight aria-hidden/></a></li>
+      <li><a href="https://j-novel.club/read/ascendance-of-a-bookworm" target="_blank" rel="noopener noreferrer"><Trans>Ascendance of a Bookworm</Trans><FiArrowUpRight aria-hidden/></a></li>
+      <li><a href="https://j-novel.club/read/slayers-volume-1-part-1" target="_blank" rel="noopener noreferrer"><Trans>Slayers</Trans><FiArrowUpRight aria-hidden/></a></li>
+      <li><a href="https://j-novel.club/read/campfire-cooking-in-another-world-with-my-absurd-skill-volume-1-part-1" target="_blank" rel="noopener noreferrer"><Trans>Campfire Cooking in Another World with My Absurd Skill</Trans><FiArrowUpRight aria-hidden/></a></li>
+    </ul>
+  </section>;
+}
 
 function CatalogueCards({ results, label, canSave, savedIds, onSave }: {
   results: NovelCatalogueResult[]; label: string; canSave: boolean; savedIds: ReadonlySet<number>;
@@ -125,6 +141,7 @@ export function LightNovelDiscovery({ activate, canSave, savedIds, onSave }: {
       <a href={MANGABAKA_NOVEL_LICENSE} target="_blank" rel="noopener noreferrer"><Trans>MangaBaka data and license</Trans></a>
     </div>
     {activate && state.kind === 'idle' && <>
+      <OfficialNovelPreviews/>
       <h3 className="tsugi-novel-results-heading"><Trans>Popular on MangaBaka</Trans></h3>
       {discovery.kind === 'idle' && <p className="tsugi-novel-browse-feedback" role="status"><Trans>Loading popular light novels…</Trans></p>}
       {(discovery.kind === 'error' || discovery.kind === 'done' && !discovery.results.length) &&

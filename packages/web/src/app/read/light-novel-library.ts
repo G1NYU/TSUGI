@@ -74,7 +74,7 @@ export function decodeLightNovels(raw: string | null): LightNovelSnapshot {
   return { raw, entries };
 }
 
-export function loadLightNovels(storage: ShelfStorage) {
+export function loadLightNovels(storage: Pick<ShelfStorage, 'getItem'>) {
   return decodeLightNovels(storage.getItem(LIGHT_NOVEL_STORAGE));
 }
 type NovelChange = { kind: 'save'; entry: LightNovelFields; id: string; now: number; replacing: boolean } | { kind: 'remove'; id: string };

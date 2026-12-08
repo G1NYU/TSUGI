@@ -110,3 +110,10 @@
 }
 .tsugi-novel-cover svg{width:18px;height:18px}
 .tsugi-novel-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tsugi-novel-previews { margin-block: 20px; padding-block: 12px; border-block: 1px solid var(--tsugi-line, rgba(255,255,255,.12)); }
+.tsugi-novel-previews h3 { font-weight: 650; font-size: 15px; color: var(--tsugi-fg, inherit); }
+.tsugi-novel-previews p { margin-block: 4px 8px; color: var(--tsugi-muted); font-size: 13px; }
+.tsugi-novel-previews ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; max-inline-size: 720px; }
+.tsugi-novel-previews a { display: inline-flex; min-block-size: 36px; align-items: center; gap: 6px; max-inline-size: 100%; padding-block: 4px; font-size: 13px; text-decoration: underline; text-underline-offset: .22em; }
+.tsugi-novel-previews a svg { flex: 0 0 14px; }
+@media (max-width: 680px) { .tsugi-novel-previews ul { grid-template-columns: minmax(0, 1fr); } }

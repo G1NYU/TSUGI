@@ -16,13 +16,14 @@ import { LightNovelSources } from './light-novel-sources';
 import { LightNovelExtensions, LNSourceCover, type NovelSourceTarget } from './light-novel-extensions';
 import { supportsNovelSources } from './lnreader-native';
 import { NovelReaderSettings } from './novel-reader-settings';
+import { NovelShelfTransferActions } from './light-novel-transfer-actions';
 import { normalizeNovelReaderPreferences, readNovelReaderPreferences, writeNovelReaderPreferences, type NovelReaderPreferences } from './novel-reader-preferences';
 import { readNovelSourceLinks, writeNovelSourceLink, type NovelSourceLink } from './lnreader-links';
 import { canFetchNovelURL, installedNovelSources, type InstalledNovelSource, type SourceNovel } from './lnreader-actions';
 import './light-novel-sources.css';
 import {
   LIGHT_NOVEL_STATUSES, LIGHT_NOVEL_STORAGE, lightNovelProgressInput, lightNovelRows,
-  loadLightNovels, writeLightNovel,
+  loadLightNovels, novelSearchKey, writeLightNovel,
   type LightNovel, type LightNovelSnapshot, type LightNovelStatus,
 } from './light-novel-library';
 
@@ -71,7 +72,11 @@ export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBo
 }) {
   const [readerPreferences, setReaderPreferences] = useState(() => readNovelReaderPreferences(localStorage));
   const [sourceTarget,setSourceTarget]=useState<NovelSourceTarget|null>(null);
-  useEffect(()=>{if(view!=='sources'&&view!=='extensions')setSourceTarget(null);},[view]);
+  const [deferredArtwork,setDeferredArtwork]=useState<ReadonlySet<string>>(()=>new Set());
+  useEffect(()=>{
+    if(view!=='sources'&&view!=='extensions')setSourceTarget(null);
+    if(view!=='shelf')setDeferredArtwork(current=>current.size?new Set():current);
+  },[view]);
   const [sourceLinks,setSourceLinks]=useState(()=>readNovelSourceLinks());
   const [installedSources,setInstalledSources]=useState<InstalledNovelSource[]>([]);
   const extensionSources=supportsNovelSources();
@@ -232,12 +237,13 @@ export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBo
     if(!target) {
       // A new source-owned edition must remain distinct even if two titles
       // and authors match. A real user-selected existing entry keeps its data.
-      const hash=novel.path.split('/').filter(Boolean).slice(-2).join('/').slice(-56);
-      const base=(source.name.slice(0,58)+' · '+hash).slice(0,126);
-      let edition=base, sequence=1;
-      while(entries.some(row=>row.title===novel.name.slice(0,220)&&row.edition===edition)) edition=base+' · '+ ++sequence;
+      const title=novel.name.slice(0,220),titleKey=novelSearchKey(title);
+      const name=source.name.slice(0,100).trim(), base=t`${name} edition`;
+      const editions=new Set(entries.filter(row=>!row.catalogue&&novelSearchKey(row.title)===titleKey).map(row=>novelSearchKey(row.edition)));
+      let edition=base.slice(0,126).trim(), sequence=1;
+      while(editions.has(novelSearchKey(edition)))edition=base.slice(0,126).trim()+' · '+ ++sequence;
       setSnapshot(writeLightNovel(localStorage,snapshot,{kind:'save',id,now:Date.now(),replacing:false,
-        entry:{title:novel.name.slice(0,220),edition,status:'planned',volume:null,chapter:null,bookId:null}}));
+        entry:{title,edition,status:'planned',volume:null,chapter:null,bookId:null}}));
     }
     setSourceLinks(writeNovelSourceLink(id,{sourceKey:source.sourceKey,novel}));
     return id;
@@ -288,7 +294,8 @@ export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBo
         disabled={busy}
         onAction={()=>{if(featuredLink&&extensionSources)openSources(featured,!!featuredLink.chapter);else if(featuredBook)onOpenBook(featuredBook);else if(extensionSources)openSources(featured);else edit(featured);}}
         onNextFeatured={rows.length>1?()=>setFeaturedId(rows[(rows.indexOf(featured)+1)%rows.length].id):undefined}
-        featuredPresentation={<NovelShelfArtwork key={featured.id+':'+(featuredBook?.id??'')+':'+(featuredSource?.digest??'')} row={featured} link={featuredLink} source={featuredSource} local={featuredBook?.cover}/>}
+        featuredPresentation={deferredArtwork.has(featured.id)?<div className="tsugi-spotlight-source-cover"><NovelCover/></div>:
+          <NovelShelfArtwork key={featured.id+':'+(featuredBook?.id??'')+':'+(featuredSource?.digest??'')} row={featured} link={featuredLink} source={featuredSource} local={featuredBook?.cover}/>}
       />}
       {!draft&&!!continuing.length&&!query.trim()&&filter==='all'&&<section className="tsugi-reading-resume" aria-label={t`Continue reading`}>
         <div className="yomi-section-heading"><h2><Trans>Continue reading</Trans></h2></div>
@@ -303,7 +310,19 @@ export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBo
         <div className="min-w-0">
           <h2><Trans>Your shelf</Trans></h2>
         </div>
-        <button ref={addButton} type="button" className="tsugi-read-action" disabled={busy || !snapshot || !!draft} onClick={() => edit()}><BrushPlus aria-hidden/><Trans>Add light novel</Trans></button>
+        <div className="flex flex-wrap items-center gap-2">
+          {view==='shelf'&&<NovelShelfTransferActions disabled={busy||!snapshot||!!draft} onImport={(next,ids)=>{
+            // The import is offline. Resume normal catalogue artwork lookup
+            // only when the user next opens the shelf.
+            setDeferredArtwork(current=>new Set([...current,...ids]));
+            setSourceLinks(current=>{
+              if (!ids.some(id=>current.has(id)))return current;
+              const next=new Map(current);for(const id of ids)next.delete(id);return next;
+            });
+            setSnapshot(next);setError('');
+          }} onNotice={setNotice}/>}
+          <button ref={addButton} type="button" className="tsugi-read-action" disabled={busy || !snapshot || !!draft} onClick={() => edit()}><BrushPlus aria-hidden/><Trans>Add light novel</Trans></button>
+        </div>
       </div>
       {draft && <form className="tsugi-read-settings tsugi-novel-editor space-y-3" aria-label={draft.id ? t`Edit light novel` : t`Add light novel`} onSubmit={event => { event.preventDefault(); save(); }}>
         <h3 className="text-lg font-semibold">{draft.id ? <Trans>Edit light novel</Trans> : <Trans>Add light novel</Trans>}</h3>
@@ -344,7 +363,7 @@ export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBo
           const source=installedSources.find(item=>item.sourceKey===linked?.sourceKey);
           const cover=source&&linked?.novel.cover&&!(book&&book.cover)
             ? <LNSourceCover source={source} cover={linked.novel.cover} enabled={view==='shelf'}/>
-            : <NovelCover id={row.catalogue?.id} local={book ? book.cover : undefined}/>;
+            : <NovelCover id={deferredArtwork.has(row.id)?undefined:row.catalogue?.id} local={book ? book.cover : undefined}/>;
           const disabled=busy||!!draft;
           const openLabel=extensionSources?(linked?t`Open ${title}`:t`Find sources for ${title}`):book?t`Open ${title}`:t`Edit ${title}`;
           const open=()=>extensionSources?openSources(row):book?onOpenBook(book):edit(row);

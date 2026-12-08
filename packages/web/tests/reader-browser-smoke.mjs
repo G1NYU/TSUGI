@@ -46,6 +46,7 @@ import { verifyLightNovelShelfBrowser } from './light-novel-browser.mjs';
 import { verifyLightNovelExtensionsBrowser } from './light-novel-extensions-browser.mjs';
 import { verifyEpubReadingWidthBrowser } from './epub-reading-width-browser.mjs';
 import { verifyNovelDownloadsBrowser } from './novel-downloads-browser.mjs';
+import { verifyLightNovelShelfTransferBrowser } from './light-novel-transfer-browser.mjs';
 import { verifyLandscapeDecorationBrowser } from './landscape-decoration-browser.mjs';
 import { verifyMusicBrainzBrowser, verifyMusicBrainzArtworkBrowser, verifyMusicBrainzCatalogueBrowser, verifyMusicBrainzEditionsBrowser } from './musicbrainz-browser.mjs';
 import { verifyMusicArtistRadioBrowser } from './music-artist-radio-browser.mjs';
@@ -604,6 +605,7 @@ try {
     ['verifyLightNovelExtensionsBrowser', () => verifyLightNovelExtensionsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyEpubReadingWidthBrowser', () => verifyEpubReadingWidthBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyNovelDownloadsBrowser', () => verifyNovelDownloadsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyLightNovelShelfTransferBrowser', () => verifyLightNovelShelfTransferBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyVaultAudioImportsBrowser', () => verifyVaultAudioImportsBrowser({ browser, origin, installDesktopFixture })],
     ['verifySupportSummaryBrowser', () => verifySupportSummaryBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderDownloadsBrowser', () => verifyReaderDownloadsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],

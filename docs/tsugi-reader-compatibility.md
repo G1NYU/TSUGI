@@ -26,6 +26,12 @@ Use the existing Books reader settings to choose a custom reading width without 
 
 Use the bookmark or download action on the selected chapter’s row. A download is an explicit single-chapter action for readable text, not a bulk site fetch. Locked chapters cannot be downloaded. **Light Novels → Downloads** reads the local text with the existing novel reading controls, even if the extension has since been removed or updated. Titles sharing a display name are not merged. Online reads reuse a download only when the exact extension digest, edition and chapter all match. Local chapter copies and bookmarks do not sync to a service or move between different reading sources.
 
+## Moving a Light Novel shelf
+
+The shelf’s backup menu exports an unencrypted versioned JSON file with title metadata, exact MangaBaka catalogue IDs, and manually recorded chapter and volume counts. On import, review the additions before confirming. The review appends new rows and skips conflicts without overwriting existing titles, ebook links, or progress. Source paths and links, downloaded text, paragraph position, ebooks, credentials, and installed extensions are not in the file. This is separate from the app-wide Portable Backup format.
+
 ## Discovering titles
 
 **Light Novels → Catalogue** can show popular entries from MangaBaka before the first search. The initial request contains no account data or search term and happens only when opening Catalogue. The same safe metadata and cover rules apply. Catalogue entries can be saved without installing a source or owning a file; they do not include chapters or grant reading access.
+
+A separate **Free previews** group links to four samples supplied by [J-Novel Club](https://j-novel.club/faq), even when the catalogue lookup is unavailable. These links open the publisher’s reader in the default browser. TSUGI does not prefetch, embed, store, or grant access to paid chapters, and it does not associate these links with a lookalike manga edition.
