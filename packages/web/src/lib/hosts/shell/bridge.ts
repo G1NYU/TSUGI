@@ -262,6 +262,7 @@ interface ShellBridge {
   simkl?: boolean;
   reading?: boolean;
   readingSetup?: boolean;
+  novelSources?: boolean;
   backupStore?: boolean;
   tsugiReleaseCheck?: boolean;
   subtitleFontFiles?: boolean;

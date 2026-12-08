@@ -43,6 +43,7 @@ import { verifyVaultAudioImportsBrowser } from './vault-audio-import-browser.mjs
 import { verifyVaultBookImportsBrowser } from './vault-book-import-browser.mjs';
 import { verifyNovelReadingBrowser } from './novel-reading-browser.mjs';
 import { verifyLightNovelShelfBrowser } from './light-novel-browser.mjs';
+import { verifyLightNovelExtensionsBrowser } from './light-novel-extensions-browser.mjs';
 import { verifyLandscapeDecorationBrowser } from './landscape-decoration-browser.mjs';
 import { verifyMusicBrainzBrowser, verifyMusicBrainzArtworkBrowser, verifyMusicBrainzCatalogueBrowser, verifyMusicBrainzEditionsBrowser } from './musicbrainz-browser.mjs';
 import { verifyMusicArtistRadioBrowser } from './music-artist-radio-browser.mjs';
@@ -597,6 +598,7 @@ try {
     ['verifyVaultBookImportsBrowser', () => verifyVaultBookImportsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyNovelReadingBrowser', () => verifyNovelReadingBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyLightNovelShelfBrowser', () => verifyLightNovelShelfBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyLightNovelExtensionsBrowser', () => verifyLightNovelExtensionsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyVaultAudioImportsBrowser', () => verifyVaultAudioImportsBrowser({ browser, origin, installDesktopFixture })],
     ['verifySupportSummaryBrowser', () => verifySupportSummaryBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderDownloadsBrowser', () => verifyReaderDownloadsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],

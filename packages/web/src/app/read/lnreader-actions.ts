@@ -1,0 +1,243 @@
+import {
+  compatibleNovelPackages, inspectNovelPackage, parseNovelRepositoryRevision, type LNReaderExtensionDescriptor,
+} from './lnreader-extension-package';
+import { novelNative } from './lnreader-native';
+
+type Entry = Record<string, unknown>;
+export type InstalledNovelSource = LNReaderExtensionDescriptor & { digest: string; script: string; artworkOrigin?: string };
+export type SourceNovel = { path: string; name: string; cover?: string; author?: string };
+export type SourceChapter = { path: string; name: string };
+export type SourceEdition = SourceNovel & { summary?: string; chapters: SourceChapter[]; totalPages: number };
+type Operation = 'describe'|'popularNovels'|'searchNovels'|'parseNovel'|'parsePage'|'parseChapter';
+const STORE = 'novelExtensions';
+const MAX_SOURCES = 80;
+const MAX_INPUT = 1024 * 1024;
+const MAX_COVER = 1420000;
+const originHint = 'https://www.royalroadcdn.com';
+const gitSha = /^[a-f0-9]{40}$/i;
+const digest = /^[a-f0-9]{64}$/;
+export function isEntry(value: unknown): value is Entry {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+function display(value: unknown, length = 240) {
+  return typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').trim().slice(0,length) : '';
+}
+async function rawJSON(url: string, limit: number, signal: AbortSignal) {
+  const response = await fetch(url,{signal:AbortSignal.any([signal,AbortSignal.timeout(10_000)]),headers:{Accept:'application/json, text/plain;q=0.8'},
+    credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'});
+  if (!response.ok || !response.body || Number(response.headers.get('Content-Length')) > limit) throw new Error('lnreader-repository');
+  const reader = response.body.getReader(), decoder = new TextDecoder('utf-8',{fatal:true});
+  let bytes = 0, text = '';
+  try {
+    for (;;) {
+      const row = await reader.read();
+      if (row.done) break;
+      bytes += row.value.length;
+      if (bytes > limit) throw new Error('lnreader-repository');
+      text += decoder.decode(row.value,{stream:true});
+    }
+    return JSON.parse(text+decoder.decode()) as unknown;
+  } finally { await reader.cancel().catch(()=>undefined); reader.releaseLock(); }
+}
+export async function loadNovelRepository(index: string, signal: AbortSignal) {
+  const provisional = parseNovelRepositoryRevision(index,'0'.repeat(40));
+  const { owner, repo, ref } = provisional;
+  let revision = ref;
+  if (!gitSha.test(ref)) {
+    const data = await rawJSON('https://api.github.com/repos/'+owner+'/'+repo+'/git/ref/heads/'+ref.split('/').map(encodeURIComponent).join('/'),64*1024,signal);
+    revision = isEntry(data) && data.ref === 'refs/heads/'+ref && isEntry(data.object) && data.object.type === 'commit' ? String(data.object.sha) : '';
+  }
+  const exact = parseNovelRepositoryRevision(index,revision);
+  return compatibleNovelPackages(await rawJSON(exact.index,512*1024,signal),exact);
+}
+function store(): Promise<IDBDatabase> {
+  return new Promise((resolve,reject)=>{
+    const req=indexedDB.open('tsugi-lnreader-sources-v1',1);
+    req.onupgradeneeded=()=>req.result.createObjectStore(STORE,{keyPath:'sourceKey'});
+    req.onsuccess=()=>resolve(req.result);
+    req.onerror=()=>reject(new Error('lnreader-storage'));
+    req.onblocked=()=>reject(new Error('lnreader-storage'));
+  });
+}
+async function transact<T>(mode: IDBTransactionMode, fn: (s:IDBObjectStore) => IDBRequest<T>) {
+  const database = await store();
+  try {
+    return await new Promise<T>((resolve,reject)=>{
+      const tx=database.transaction(STORE,mode),req=fn(tx.objectStore(STORE));
+      tx.oncomplete=()=>resolve(req.result);
+      tx.onerror=tx.onabort=()=>reject(new Error('lnreader-storage'));
+    });
+  } finally { database.close(); }
+}
+export const installedNovelSources = () => transact('readonly',s=>s.getAll(undefined,MAX_SOURCES)) as Promise<InstalledNovelSource[]>;
+function allowedArtwork(source: Pick<InstalledNovelSource,'sourceOrigin'|'id'|'repository'>) {
+  if (source.sourceOrigin === 'https://www.royalroad.com' && source.id === 'royalroad' &&
+      source.repository.owner.toLowerCase() === 'lnreader' && source.repository.repo.toLowerCase() === 'lnreader-plugins') {
+    return originHint;
+  }
+}
+async function exactDigest(script: string) {
+  const bytes=new TextEncoder().encode(script);
+  if (bytes.length > MAX_INPUT) throw new Error('lnreader-script');
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+}
+export function canFetchNovelURL(value: unknown, origin: string): string | undefined {
+  if (typeof value !== 'string' || value.length > 2048 || !value || /[\s\\]/u.test(value)) return;
+  try {
+    const url=new URL(value,origin);
+    const path=decodeURIComponent(url.pathname).toLowerCase();
+    if(/(^|\/)(?:\.within\.website|cdn-cgi)(?:\/|$)/u.test(path))return;
+    if (url.protocol==='https:' && url.origin===origin && !url.searchParams.has('token') && !url.username && !url.password && !url.port && !url.hash)
+      return url.href;
+  } catch { /* Invalid plugin path. */ }
+}
+async function workerOperation(script: string, operation: Operation, args: unknown[], signal: AbortSignal,
+  fetchText?: (url:string)=>Promise<string>) {
+  if(signal.aborted) throw new DOMException('','AbortError');
+  const worker=new Worker(new URL('./tsugi-novels/worker.mjs',location.origin + '/'),{type:'module'});
+  const {port1,port2}=new MessageChannel();
+  const result=await new Promise<unknown>((resolve,reject)=>{
+    let requests=0,ended=false;
+    const finish=(reason: unknown, value?: unknown)=>{
+      if(ended) return;
+      ended=true;
+      clearTimeout(timer);
+      signal.removeEventListener('abort',cancel);
+      port1.close(); worker.terminate();
+      if(reason) reject(reason); else resolve(value);
+    };
+    const cancel=()=>finish(new DOMException('','AbortError'));
+    const timer=setTimeout(()=>finish(new Error('lnreader-source-timeout')),28_000);
+    signal.addEventListener('abort',cancel,{once:true});
+    worker.onerror=()=>finish(new Error('lnreader-worker'));
+    port1.onmessage=event=>{
+      const row=event.data;
+      if(!isEntry(row)) return finish(new Error('lnreader-worker'));
+      if(row.kind==='result' && typeof row.text==='string' && row.text.length<=850_000) {
+        try { return finish(undefined,JSON.parse(row.text)); } catch { return finish(new Error('lnreader-worker')); }
+      }
+      if(row.kind==='error') return finish(new Error(row.code==='unsupported'?'lnreader-source-unsupported':'lnreader-source-unavailable'));
+      if(row.kind!=='get' || typeof row.url!=='string' || !Number.isSafeInteger(row.request) || ++requests>4 || !fetchText) return finish(new Error('lnreader-worker'));
+      const id=row.request;
+      void fetchText(row.url).then(text=>{if(!ended)port1.postMessage({request:id,text});},
+        ()=>{if(!ended)port1.postMessage({request:id});});
+    };
+    worker.postMessage({script,operation,args:JSON.stringify(args),port:port2},[port2]);
+  });
+  return result;
+}
+export async function installNovelSource(row: LNReaderExtensionDescriptor, signal: AbortSignal) {
+  const previous = await installedNovelSources();
+  const existing = previous.find(source=>source.sourceKey===row.sourceKey);
+  if(!existing && previous.length>=MAX_SOURCES) throw new Error('lnreader-storage');
+  const incoming=await inspectNovelPackage(row,signal);
+  if(await exactDigest(incoming.script)!==incoming.sha256) throw new Error('lnreader-script');
+  const profile=await workerOperation(incoming.script,'describe',[],signal);
+  let profileOrigin='';
+  if (isEntry(profile) && typeof profile.site==='string') {
+    try { profileOrigin=new URL(profile.site).origin; } catch { /* Unsupported. */ }
+  }
+  if(!isEntry(profile) || profileOrigin!==row.sourceOrigin || profile.id!==row.id || profile.version!==row.version)
+    throw new Error('lnreader-source-unsupported');
+  const artworkOrigin=allowedArtwork(row);
+  const approved=await novelNative({kind:'novel-approve',digest:incoming.sha256,origin:row.sourceOrigin,...(artworkOrigin?{artworkOrigin}:{})});
+  if(!isEntry(approved) || approved.approved!==true) throw new Error('lnreader-source-approval');
+  const installed = {...row,script:incoming.script,digest:incoming.sha256,...(artworkOrigin?{artworkOrigin}:{})};
+  try { await transact('readwrite',s=>s.put(installed)); }
+  catch(reason) {
+    if(existing?.digest!==incoming.sha256) await novelNative({kind:'novel-revoke',digest:incoming.sha256}).catch(()=>undefined);
+    throw reason;
+  }
+  if(existing && existing.digest!==incoming.sha256) {
+    await novelNative({kind:'novel-revoke',digest:existing.digest});
+  }
+  return installed;
+}
+export async function removeNovelSource(source: InstalledNovelSource) {
+  await novelNative({kind:'novel-revoke',digest:source.digest});
+  await transact('readwrite',s=>s.delete(source.sourceKey));
+}
+function ensureSource(source: InstalledNovelSource) {
+  if(!digest.test(source.digest) || typeof source.script!=='string' || source.script.length>MAX_INPUT) throw new Error('lnreader-script');
+}
+let nativeQueue:Promise<unknown>=Promise.resolve();
+function withSource<T>(source: InstalledNovelSource, signal:AbortSignal, operation:(session:string)=>Promise<T>) {
+  const result=nativeQueue.then(async ()=>{
+    signal.throwIfAborted(); ensureSource(source);
+    if(await exactDigest(source.script)!==source.digest) throw new Error('lnreader-script');
+    const data=await novelNative({kind:'novel-begin',digest:source.digest});
+    const session=isEntry(data)&&typeof data.session==='string'&&/^novel-[1-9]\d{0,19}$/.test(data.session) ? data.session : '';
+    if(!session) throw new Error('lnreader-source-unavailable');
+    try { signal.throwIfAborted(); return await operation(session); }
+    finally { await novelNative({kind:'novel-end',session}).catch(()=>undefined); }
+  });
+  nativeQueue=result.catch(()=>undefined);
+  return result;
+}
+export function runNovelSource(source:InstalledNovelSource,operation:Exclude<Operation,'describe'>,args:unknown[],signal:AbortSignal) {
+  return withSource(source,signal,session=>workerOperation(source.script,operation,args,signal,async raw=>{
+    const url=canFetchNovelURL(raw,source.sourceOrigin);
+    if(!url) throw new Error('lnreader-url');
+    const value=await novelNative({kind:'novel-get',session,url,image:false});
+    signal.throwIfAborted();
+    if(!isEntry(value)||typeof value.text!=='string'||value.text.length>MAX_INPUT) throw new Error('lnreader-source-unavailable');
+    return value.text;
+  }));
+}
+export function sourceCoverBlob(source:InstalledNovelSource,raw:string,signal:AbortSignal) {
+  return withSource(source,signal,async session=>{
+    const url=canFetchNovelURL(raw,source.artworkOrigin??source.sourceOrigin);
+    if(!url) throw new Error('lnreader-cover');
+    const reply=await novelNative({kind:'novel-get',session,url,image:true});
+    signal.throwIfAborted();
+    if(!isEntry(reply)||typeof reply.mime!=='string'||!['image/jpeg','image/png','image/webp'].includes(reply.mime)||
+      typeof reply.data!=='string'||reply.data.length>MAX_COVER) throw new Error('lnreader-cover');
+    const bytes=Uint8Array.from(atob(reply.data),char=>char.charCodeAt(0));
+    return new Blob([bytes],{type:reply.mime});
+  });
+}
+function readNovel(row:unknown,source:Pick<InstalledNovelSource,'sourceOrigin'|'artworkOrigin'>):SourceNovel|undefined {
+  if(!isEntry(row))return;
+  const path=typeof row.path==='string'&&canFetchNovelURL(row.path,source.sourceOrigin)?row.path:undefined;
+  const name=display(row.name),author=display(row.author);
+  if(!path || !name)return;
+  const cover=canFetchNovelURL(row.cover,source.artworkOrigin??source.sourceOrigin);
+  return {path,name,...(cover?{cover}:{}),...(author?{author}:{})};
+}
+export function readSourceNovels(raw:unknown,source:Pick<InstalledNovelSource,'sourceOrigin'|'artworkOrigin'>) {
+  if(!Array.isArray(raw)) throw new Error('lnreader-invalid-data');
+  const items = new Map<string,SourceNovel>();
+  for(const entry of raw.slice(0,100)) {
+    const row=readNovel(entry,source);
+    const key=row&&canFetchNovelURL(row.path,source.sourceOrigin);
+    if(row&&key&&!items.has(key))items.set(key,row);
+  }
+  if(raw.length&&!items.size)throw new Error('lnreader-invalid-data');
+  return [...items.values()];
+}
+export function readSourceEdition(raw:unknown,original:SourceNovel,source:Pick<InstalledNovelSource,'sourceOrigin'|'artworkOrigin'>):SourceEdition {
+  if(!isEntry(raw)||!Array.isArray(raw.chapters))throw new Error('lnreader-invalid-data');
+  const updated=readNovel({...raw,path:original.path},source);
+  const chapters=readSourceChapterPage(raw,source);
+  const summary=display(raw.summary,4500);
+  const totalPages=typeof raw.totalPages==='number'&&Number.isSafeInteger(raw.totalPages)
+    ? Math.max(1,Math.min(raw.totalPages,5000)):1;
+  return {...original,...updated,chapters,totalPages,...(summary?{summary}:{})};
+}
+export function readSourceChapterPage(raw:unknown,source:Pick<InstalledNovelSource,'sourceOrigin'>) {
+  if(!isEntry(raw)||!Array.isArray(raw.chapters))throw new Error('lnreader-invalid-data');
+  const chapters=new Map<string,SourceChapter>();
+  for(const row of raw.chapters.slice(0,3600)) {
+    if(!isEntry(row)||typeof row.path!=='string')continue;
+    const key=canFetchNovelURL(row.path,source.sourceOrigin);
+    if(!key||chapters.has(key))continue;
+    const name=display(row.name);
+    if(name)chapters.set(key,{path:row.path,name});
+  }
+  return [...chapters.values()];
+}
+
+export function readSourceChapter(raw:unknown) {
+  if(!Array.isArray(raw)||!raw.length||raw.length>3200||raw.some(row=>typeof row!=='string'||!row.trim()))throw new Error('lnreader-empty-chapter');
+  return raw as string[];
+}

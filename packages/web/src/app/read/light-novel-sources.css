@@ -8,3 +8,26 @@
 .tsugi-lnreader-more{margin-block-start:12px}
 :root[data-host=desktop] .tsugi-lnreader-filters .tsugi-reading-global:focus-within{border-color:var(--tsugi-line)}
 .tsugi-lnreader-filters :is(input,select),.tsugi-lnreader-toolbar>.tsugi-read-action{min-height:44px}
+
+.tsugi-novel-extensions{max-width:880px}
+.tsugi-lnreader-repository,.tsugi-lnreader-browse{display:flex;align-items:end;gap:8px 12px;flex-wrap:wrap;margin-block:16px}
+.tsugi-lnreader-repository label{display:grid;gap:4px;flex:1 1 270px;min-width:0}
+.tsugi-lnreader-repository label input{width:100%;min-width:0}
+.tsugi-lnreader-repository input,.tsugi-lnreader-browse select{min-height:44px}
+.tsugi-lnreader-repository a{font-size:13px;text-decoration:underline;align-self:center;color:var(--tsugi-muted)}
+.tsugi-lnreader-actions,.tsugi-lnreader-reading-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tsugi-lnreader-exit{margin-block:12px}
+.tsugi-lnreader-chapters{max-height:55vh;overflow:auto;list-style:none;padding:0}
+.tsugi-lnreader-chapters button{width:100%;justify-content:start;padding:8px 10px;text-align:start}
+.tsugi-novel-edition,.tsugi-lnreader-reading{display:grid;align-content:start;gap:16px;padding-block:12px}
+.tsugi-novel-edition h3,.tsugi-lnreader-copy h2{font-size:clamp(23px,3cqi,34px);line-height:1.15;font-weight:750;overflow-wrap:anywhere}
+.tsugi-lnreader-copy{width:100%;margin-inline:auto;padding-inline:clamp(6px,3cqi,28px);overflow-wrap:anywhere}
+.tsugi-lnreader-copy p{margin-block:1.1em}
+.tsugi-lnreader-copy [data-paragraph]{scroll-margin-top:100px}
+.tsugi-lnreader-reading-tools details{padding:5px 10px;max-width:100%;border:1px solid var(--tsugi-line);border-radius:6px}
+.tsugi-lnreader-reading-tools label{display:grid;grid-template-columns:92px minmax(0,1fr);align-items:center;gap:6px;font-size:13px}
+.tsugi-lnreader-reading-tools input{max-width:100%}
+.tsugi-novel-cover-button,.tsugi-novel-title-button{border-radius:4px;min-width:0;text-align:start}
+.tsugi-novel-cover-button{flex:none}
+.tsugi-novel-title-button:hover{text-decoration:underline;text-underline-offset:.2em}
+.tsugi-lnreader-extensions .tsugi-novel-result-title small{display:block;color:var(--tsugi-muted);overflow-wrap:anywhere}

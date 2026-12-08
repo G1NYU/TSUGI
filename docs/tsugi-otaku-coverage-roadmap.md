@@ -133,3 +133,37 @@ The v0.1.21 test installer remains unchanged. This source follow-up addresses th
 The required journey is the same as manga: add or load a repository, see available/installed extensions, explicitly install a source, search across installed sources or browse one, choose the exact novel edition, view its cover and chapter list, and read/resume without leaving TSUGI. Shelf titles without a source must open an in-app source chooser, preserve existing progress and local EPUB/PDF links, and never silently merge a novel, manga adaptation, or translation.
 
 Trace [LNReader v2.1.5's plugin loader](https://github.com/LNReader/lnreader/blob/90e0bd99e628101db66379ad1c3c757473926b05/src/plugins/pluginManager.ts), the [plugin API](https://github.com/LNReader/lnreader/blob/90e0bd99e628101db66379ad1c3c757473926b05/src/plugins/types/index.ts), [the v3 repository](https://raw.githubusercontent.com/LNReader/lnreader-plugins/plugins/v3.0.0/.dist/plugins.min.json), and [Mihon's extension installer](https://github.com/mihonapp/mihon/blob/0ea2a8a7f971fa198f2cc0d36213de57dedb4430/app/src/main/java/eu/kanade/tachiyomi/extension/util/ExtensionInstaller.kt). LNReader's installation and compatibility model are useful, but neither a React Native `Function` call nor the CLI's Node VM is a sufficient privilege boundary for TSUGI's desktop. The plugin script must run outside the privileged app renderer, in a restricted worker with a bounded broker and source-specific consent, no profile/filesystem/credentials access, and no executable chapter HTML. Preserve the existing directory and ebook path until the install-to-read and sandbox gates pass. Do not call a repository entry, a staged bundle, or an external link an installed, readable source. Verify the whole sequence first with a controlled extension and then with compatible real public content in an installed Windows build.
+
+## LNReader extensions in TSUGI
+
+The Windows TSUGI Reader now has a proper repository, installer and source
+workflow backed by the isolated novel worker. In **Read → Light Novels →
+Sources → Extensions**, load the official repository or another compatible
+public GitHub LNReader v3 repository. The app resolves the manifest to an
+immutable revision before loading it. Install a source individually and review
+its exact site permissions in the native confirmation. Use **Browse sources**
+to browse or search installed sources. Opening a shelf cover searches for that
+title or opens its linked edition. Choose the exact result, link it to the
+existing shelf card or add it as a new edition, open a chapter in the novel
+reader, and resume the same chapter and paragraph. Source links do not replace
+existing EPUB/PDF links, ebook position, novel status, or user-entered progress.
+
+Catalogue covers and plugin-provided book covers are separate from extension
+icons and source availability. Source cover downloads accept only raster
+images at the reviewed origin (or separately reviewed official cover origin).
+The native broker strips credentials and refuses off-origin URLs, nonpublic
+addresses, redirects, and challenge requests. Guest code runs in a bounded
+QuickJS worker with a narrow LNReader API; text-only chapter blocks cannot run
+scripts or remote markup. This initial subset does not support sign-in, source
+custom styles, embedded chapter media, anti-bot challenges, or every optional
+LNReader module. An extension that needs those capabilities can be unavailable
+without affecting installed sources or saved books.
+
+Chromium acceptance uses the real worker and a controlled extension plus a
+mock native bridge. It distinguishes same-title editions, checks the cover,
+opens chapter 2, resumes after reload, and preserves the attached EPUB and
+separate reading data. The official manifest and one current upstream bundle
+are tested separately with synthetic source HTML, not against a live site.
+The Windows-native workflow also checks the actual app build, approval store,
+and public origin broker. Live source availability and installed Windows
+acceptance remain separate from the source push.

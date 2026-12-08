@@ -1,0 +1,161 @@
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { epubFixture } from './ebook-fixtures.mjs';
+
+export async function verifyLightNovelExtensionsBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
+  const page=await browser.newPage({viewport:{width:1440,height:900},locale:'en-GB',reducedMotion:'reduce'});
+  page.setDefaultTimeout(30_000);
+  const base='https://raw.githubusercontent.com/LNReader/lnreader-plugins';
+  const revision='8b9f745b35eaac6c5592c87a0097bd197a3a7544';
+  const packagePath='/.js/src/plugins/english/publicfixture.js';
+  const manifest=[{id:'publicfixture',name:'Fixture Fiction',lang:'English',site:'https://fiction.example.org/',version:'1.0.0',url:base+'/plugins/v3.0.0'+packagePath}];
+  const program=`
+    const { fetchText } = require('@libs/fetch');
+    const { load } = require('cheerio');
+    module.exports.default = {
+      id:'publicfixture',site:'https://fiction.example.org/',version:'1.0.0',
+      popularNovels: async()=>JSON.parse(await fetchText('/popular')),
+      searchNovels: async term=>JSON.parse(await fetchText('/search?q='+encodeURIComponent(term))),
+      parseNovel: async path=>JSON.parse(await fetchText(path)),
+      parseChapter: async path=>{
+        const text=await fetchText(path);
+        if(typeof process !== 'undefined' || typeof window !== 'undefined' || typeof fetch !== 'undefined') throw Error('unexpected guest privilege');
+        return load(text).root().html();
+      }
+    };
+  `;
+  const network=[],errs=[];
+  page.on('pageerror',reason=>errs.push(reason.message));
+  try{
+    await page.addInitScript({content:`(${installDesktopFixture.toString()})();(${function(){
+      if(window.top!==window)return;
+      localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('read'));
+      localStorage.setItem('tsugi-onboarding-complete-v1','true');
+      window.__readerFixture.installed=true;
+      const original=window.aiostreamsApp;
+      let serial=0,active='';
+      const listeners=new Set();
+      const decode=()=>JSON.parse(localStorage.getItem('test-native-novel-approvals')||'{}');
+      const expire=items=>localStorage.setItem('test-native-novel-approvals',JSON.stringify(items));
+      const novels=[
+        {name:'Pride and Prejudice',author:'Jane Austen',path:'/novel/1342',cover:'/cover/1342'},
+        {name:'Pride and Prejudice',author:'Jane Austen',path:'/novel/42671',cover:'/cover/42671'},
+      ];
+      window.aiostreamsApp={
+        ...original,novelSources:true,
+        subscribe(fn){listeners.add(fn);const stop=original.subscribe(fn);return()=>{listeners.delete(fn);stop();};},
+        send(msg){
+          const a=msg.action;
+          if(msg.type!=='read-request'||!a?.kind?.startsWith('novel-'))return original.send(msg);
+          window.__readerFixture.nativeMessages.push(msg);
+          queueMicrotask(()=>{
+            let data,error;
+            if(a.kind==='novel-approve'){
+              if(a.origin!=='https://fiction.example.org')error='bad origin';
+              else{const permissions=decode();permissions[a.digest]=a.origin;expire(permissions);data={approved:true};}
+            }else if(a.kind==='novel-revoke'){
+              const permissions=decode();delete permissions[a.digest];expire(permissions);data={revoked:true};
+            }else if(a.kind==='novel-begin'){
+              if(decode()[a.digest]){active='novel-'+ ++serial;data={session:active};}else error='approval unavailable';
+            }else if(a.kind==='novel-end'){active='';data={closed:true};}
+            else if(a.kind==='novel-get'){
+              const url=new URL(a.url);
+              if(a.session!==active||url.origin!=='https://fiction.example.org')error='outside approved source';
+              else if(a.image){data={mime:'image/png',data:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg=='};}
+              else if(url.pathname==='/search'||url.pathname==='/popular'){data={text:JSON.stringify(novels)};}
+              else if(url.pathname.startsWith('/novel/')){
+                const id=url.pathname.split('/').at(-1);const row=novels.find(item=>item.path===url.pathname);
+                data={text:JSON.stringify({...row,summary:'Edition '+id,chapters:[
+                  {name:'Chapter 1',path:'/chapters/'+id+'/1'},{name:'Chapter 2',path:'/chapters/'+id+'/2'},
+                ]})};
+              }else if(url.pathname.startsWith('/chapters/')){
+                const parts=url.pathname.split('/');
+                data={text:'<body><p>Edition '+parts[2]+' chapter '+parts[3]+'</p><script>window.__unsafeNovel=true</script><img src="https://unsafe.example.org/image"><p>A quiet opening paragraph.</p>'+Array.from({length:40},(_,i)=>'<p>Reading paragraph '+i+'</p>').join('')+'</body>'};
+              }else error='unavailable';
+            }
+            listeners.forEach(fn=>fn({type:'read-result',request:msg.request,data,error}));
+          });
+        }
+      };
+    }.toString()})();`});
+    await page.route('**/*',route=>{
+      const url=route.request().url();
+      if(url.startsWith(origin+'/')||url.startsWith(origin.replace('127.0.0.1','localhost')+'/tsugi-books/'))return route.continue();
+      network.push(url);
+      const headers={'access-control-allow-origin':'*'};
+      if(url==='https://api.github.com/repos/LNReader/lnreader-plugins/git/ref/heads/plugins/v3.0.0')
+        return route.fulfill({headers,json:{ref:'refs/heads/plugins/v3.0.0',object:{type:'commit',sha:revision}}});
+      if(url===base+'/'+revision+'/.dist/plugins.min.json')return route.fulfill({headers,json:manifest});
+      if(url===base+'/'+revision+packagePath)return route.fulfill({headers,contentType:'text/plain',body:program});
+      return route.abort();
+    });
+    const read=page.locator('[data-page="read"]'),books=page.locator('[data-page="books"]');
+    const shelf=books.locator('[data-ui="tsugi-light-novels"]');
+    const picker=shelf.locator('[data-ui="lnreader-extensions"]');
+    async function enter() {
+      await page.goto(origin,{waitUntil:'domcontentloaded'});
+      await read.getByRole('button',{name:'Books',exact:true}).click();
+      await books.getByRole('button',{name:'Light Novels',exact:true}).click();
+      await shelf.waitFor();
+    }
+    await enter();
+    await shelf.getByRole('button',{name:'Add light novel',exact:true}).click();
+    const form=shelf.getByRole('form',{name:'Add light novel',exact:true});
+    await form.getByLabel('Novel title',{exact:true}).fill('Pride and Prejudice');
+    await form.getByLabel('Volumes read',{exact:true}).fill('3');
+    await form.getByLabel('Chapters read',{exact:true}).fill('19');
+    await form.getByLabel('Choose local ebook',{exact:true}).setInputFiles({name:'Existing edition.epub',mimeType:'application/epub+zip',buffer:epubFixture()});
+    await shelf.getByRole('status').filter({hasText:'Local ebook added'}).waitFor();
+    await form.getByRole('button',{name:'Save light novel',exact:true}).click();
+    const list=shelf.getByRole('list',{name:'Saved light novels'}),card=list.getByRole('listitem').filter({hasText:'Pride and Prejudice'});
+    await card.getByRole('button',{name:'Open local edition',exact:true}).waitFor();
+    const rawRow=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-light-novels-v1')).entries[0]);
+    assert.ok(rawRow.bookId);
+    await card.getByRole('button',{name:'Find sources for Pride and Prejudice',exact:true}).click();
+    await picker.getByRole('button',{name:'Load repository',exact:true}).click();
+    const available=picker.getByRole('list',{name:'Available novel extensions'});
+    await available.getByRole('button',{name:'Install Fixture Fiction',exact:true}).waitFor();
+    assert.ok(!network.some(url=>url.endsWith(packagePath)),'a manifest listing never downloads an unselected extension');
+    await available.getByRole('button',{name:'Install Fixture Fiction',exact:true}).click();
+    const installed=picker.getByRole('list',{name:'Installed novel extensions'});
+    await installed.getByRole('button',{name:'Browse',exact:true}).click();
+    const search=picker.getByRole('form',{name:'Search installed novel sources'});
+    await search.getByRole('searchbox',{name:'Novel title or author',exact:true}).fill('Pride and Prejudice');
+    await search.getByRole('button',{name:'Search',exact:true}).click();
+    const editions=picker.getByRole('list',{name:'Matching source editions'});
+    const edition2=editions.getByRole('listitem').filter({hasText:'/novel/42671'});
+    await edition2.getByRole('button',{name:'View chapters for Pride and Prejudice',exact:true}).waitFor();
+    assert.equal(await editions.getByRole('listitem').count(),2);
+    await edition2.locator('.tsugi-novel-cover img').waitFor();
+    await edition2.getByRole('button',{name:'View chapters for Pride and Prejudice',exact:true}).click();
+    await picker.getByText('Edition 42671',{exact:true}).waitFor();
+    await picker.getByRole('button',{name:'Link this edition',exact:true}).click();
+    await picker.getByRole('button',{name:'Chapter 2',exact:true}).click();
+    await picker.getByText('Edition 42671 chapter 2',{exact:true}).waitFor();
+    assert.equal(await picker.locator('article script').count(),0);
+    assert.ok(!network.some(url=>url.startsWith('https://unsafe.example.org')));
+    assert.equal(await page.evaluate(()=>window.__unsafeNovel),undefined);
+    if(screenshotDir) {await mkdir(screenshotDir,{recursive:true});await page.screenshot({path:join(screenshotDir,'light-novel-extension-reader-1440.png')});}
+    await page.setViewportSize({width:390,height:650});
+    assert.ok(await picker.evaluate(el=>el.clientWidth+1>=el.scrollWidth));
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'light-novel-extension-reader-390.png')});
+    await picker.locator('[data-paragraph="24"]').evaluate(el=>el.scrollIntoView({block:'start'}));
+    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('tsugi-lnreader-shelf-links-v1'))[0]?.[1].paragraph>=18);
+    const savedParagraph=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-lnreader-shelf-links-v1'))[0][1].paragraph);
+    await enter();
+    await card.getByText('Chapters read: 19',{exact:true}).waitFor();
+    assert.equal(await card.count(),1);
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-light-novels-v1')).entries[0].bookId),rawRow.bookId);
+    await card.getByRole('button',{name:'Pride and Prejudice',exact:true}).click();
+    await picker.getByRole('button',{name:'Resume chapter',exact:true}).click();
+    await picker.getByRole('heading',{name:'Chapter 2',exact:true}).waitFor();
+    await page.waitForFunction(at=>{
+      const row=document.querySelector('[data-paragraph="'+at+'"]');
+      const box=row?.getBoundingClientRect();return box&&box.top>=0&&box.top<innerHeight;
+    },savedParagraph);
+    assert.ok(await page.evaluate(()=>!!JSON.parse(localStorage.getItem('tsugi-lnreader-shelf-links-v1'))[0]?.[1].chapter));
+    assert.deepEqual(errs,[]);
+    console.log('PASS: novel manifest, isolated extension install/search/cover, edition-safe shelf link, inert chapter, preserved EPUB and reload resume.');
+  }finally{await page.close();}
+}

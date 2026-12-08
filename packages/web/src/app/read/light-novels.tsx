@@ -8,6 +8,10 @@ import { CATALOGUE_NOVEL_TITLE_LIMIT, MANGABAKA_NOVEL_LICENSE, novelCatalogueUrl
 import { LightNovelDiscovery } from './light-novel-discovery';
 import { NovelCover } from './light-novel-cover';
 import { LightNovelSources } from './light-novel-sources';
+import { LightNovelExtensions, LNSourceCover, type NovelSourceTarget } from './light-novel-extensions';
+import { supportsNovelSources } from './lnreader-native';
+import { readNovelSourceLinks, writeNovelSourceLink, type NovelSourceLink } from './lnreader-links';
+import { canFetchNovelURL, installedNovelSources, type InstalledNovelSource, type SourceNovel } from './lnreader-actions';
 import './light-novel-sources.css';
 import {
   LIGHT_NOVEL_STATUSES, LIGHT_NOVEL_STORAGE, lightNovelProgressInput, lightNovelRows,
@@ -45,6 +49,10 @@ export function LightNovels({ books, booksLoading, busy, onOpenBook, onBookImpor
   books: BookEntry[]; booksLoading: boolean; busy: boolean; onOpenBook(entry: BookEntry): void; onBookImported(entry: BookEntry): void;
 }) {
   const [view, setView] = useState<'shelf' | 'catalogue' | 'sources'>('shelf');
+  const [sourceTarget,setSourceTarget]=useState<NovelSourceTarget|null>(null);
+  const [sourceLinks,setSourceLinks]=useState(()=>readNovelSourceLinks());
+  const [installedSources,setInstalledSources]=useState<InstalledNovelSource[]>([]);
+  const extensionSources=supportsNovelSources();
   const [snapshot, setSnapshot] = useState<LightNovelSnapshot | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -81,6 +89,12 @@ export function LightNovels({ books, booksLoading, busy, onOpenBook, onBookImpor
     return () => window.removeEventListener('storage', update);
   }, []);
   useEffect(() => { if (editing) titleField.current?.focus(); }, [editing]);
+  useEffect(() => {
+    if(!extensionSources)return;
+    let live=true;
+    void installedNovelSources().then(rows=>{if(live)setInstalledSources(rows);},()=>{});
+    return()=>{live=false;};
+  },[extensionSources]);
 
   const entries = snapshot?.entries ?? [];
   const rows = lightNovelRows(entries, query, filter, sort);
@@ -151,17 +165,57 @@ export function LightNovels({ books, booksLoading, busy, onOpenBook, onBookImpor
     if (next === view) return;
     setRemoveId(null);
     setNotice('');
+    if(next!=='sources')setSourceTarget(null);
     setView(next);
   }
   function remove(row: LightNovel) {
     if (busy || !snapshot) return;
     try {
       setSnapshot(writeLightNovel(localStorage, snapshot, { kind: 'remove', id: row.id }));
+      if(sourceLinks.has(row.id))setSourceLinks(writeNovelSourceLink(row.id,null));
       setError('');
       setRemoveId(null);
       setNotice(t`Light novel removed from the shelf.`);
       addButton.current?.focus();
     } catch (reason) { setError(messageFor(reason)); }
+  }
+
+  function openSources(row:LightNovel) {
+    setError('');setNotice('');
+    setSourceTarget({id:row.id,title:row.title,link:sourceLinks.get(row.id)});
+    setView('sources');
+  }
+
+  function linkSource({source,novel}: {source:InstalledNovelSource;novel:SourceNovel}, targetId?:string) {
+    if(!snapshot||busy||draft)throw new Error('lnreader-edition-link');
+    const exact=canFetchNovelURL(novel.path,source.sourceOrigin);
+    if(!exact)throw new Error('lnreader-edition-link');
+    const links=readNovelSourceLinks();
+    const known=[...links].find(([id,link])=>entries.some(row=>row.id===id)&&link.sourceKey===source.sourceKey&&
+      canFetchNovelURL(link.novel.path,source.sourceOrigin)===exact);
+    if(known&&(!targetId||known[0]===targetId))return known[0];
+    if(known)throw new Error('lnreader-edition-link');
+    const target=targetId&&entries.find(row=>row.id===targetId);
+    if(targetId&&!target)throw new Error('lnreader-edition-link');
+    const id=targetId??randomId();
+    if(!target) {
+      // A new source-owned edition must remain distinct even if two titles
+      // and authors match. A real user-selected existing entry keeps its data.
+      const hash=novel.path.split('/').filter(Boolean).slice(-2).join('/').slice(-56);
+      const base=(source.name.slice(0,58)+' · '+hash).slice(0,126);
+      let edition=base, sequence=1;
+      while(entries.some(row=>row.title===novel.name.slice(0,220)&&row.edition===edition)) edition=base+' · '+ ++sequence;
+      setSnapshot(writeLightNovel(localStorage,snapshot,{kind:'save',id,now:Date.now(),replacing:false,
+        entry:{title:novel.name.slice(0,220),edition,status:'planned',volume:null,chapter:null,bookId:null}}));
+    }
+    setSourceLinks(writeNovelSourceLink(id,{sourceKey:source.sourceKey,novel}));
+    return id;
+  }
+
+  function saveSourceProgress(id:string,link:NovelSourceLink) {
+    const current=readNovelSourceLinks().get(id);
+    if(current&&current.sourceKey===link.sourceKey&&current.novel.path===link.novel.path)
+      setSourceLinks(writeNovelSourceLink(id,link));
   }
 
   return <section data-ui="tsugi-light-novels" aria-label={t`Light novel shelf`} className="tsugi-novel-view space-y-5">
@@ -174,7 +228,8 @@ export function LightNovels({ books, booksLoading, busy, onOpenBook, onBookImpor
     {error && <div className="flex flex-wrap items-center gap-3"><p role="alert" className="tsugi-read-error">{error}</p><button className="tsugi-read-action" type="button" onClick={() => reload()}><Trans>Reload shelf</Trans></button></div>}
     <LightNovelDiscovery activate={view === 'catalogue'} canSave={!!snapshot && !busy && !draft}
       savedIds={savedCatalogueIds} onSave={saveCatalogue}/>
-    <LightNovelSources active={view === 'sources'}/>
+    {extensionSources?<LightNovelExtensions active={view==='sources'} target={sourceTarget} clearTarget={()=>show('shelf')}
+      onLink={linkSource} onProgress={saveSourceProgress} onInstalled={setInstalledSources}/>:<LightNovelSources active={view === 'sources'}/>}
     <div hidden={view !== 'shelf'} className="space-y-5">
       <div className="yomi-section-heading">
         <div className="min-w-0">
@@ -218,17 +273,26 @@ export function LightNovels({ books, booksLoading, busy, onOpenBook, onBookImpor
         {rows.map(row => {
           const book = row.bookId && bookIndex.get(row.bookId);
           const { title, volume, chapter } = row;
+          const linked=sourceLinks.get(row.id);
+          const source=installedSources.find(item=>item.sourceKey===linked?.sourceKey);
+          const cover=source&&linked?.novel.cover&&!(book&&book.cover)
+            ? <LNSourceCover source={source} cover={linked.novel.cover} enabled={view==='shelf'}/>
+            : <NovelCover id={row.catalogue?.id} local={book ? book.cover : undefined}/>;
           return <li key={row.id} className="tsugi-novel-shelf-row" data-novel-id={row.id}>
             <div className="tsugi-novel-cover-row">
-              <NovelCover id={row.catalogue?.id} local={book ? book.cover : undefined}/>
+              {extensionSources?<button className="tsugi-novel-cover-button" type="button" disabled={busy||!!draft} aria-label={t`Find sources for ${title}`}
+                onClick={()=>openSources(row)}>{cover}</button>:
+                <NovelCover id={row.catalogue?.id} local={book ? book.cover : undefined}/>}
               <div className="min-w-0 max-w-full grow break-words">
-              <h3 title={row.title} className="font-semibold [overflow-wrap:anywhere]"><bdi>{row.title}</bdi></h3>
+              <h3 title={row.title} className="font-semibold [overflow-wrap:anywhere]">{extensionSources?<button className="tsugi-novel-title-button"
+                type="button" disabled={busy||!!draft} onClick={()=>openSources(row)}><bdi>{row.title}</bdi></button>:<bdi>{row.title}</bdi>}</h3>
               {row.edition && <p className="text-sm text-[--tsugi-muted]">{row.edition}</p>}
               <p className="flex flex-wrap gap-x-3 text-sm text-[--tsugi-muted]">
                 <span>{statusLabel(row.status)}</span>
                 {volume !== null && <span><Trans>Volumes read: {volume}</Trans></span>}
                 {chapter !== null && <span><Trans>Chapters read: {chapter}</Trans></span>}
                 {row.bookId && !book && !booksLoading && <span><Trans>Linked ebook unavailable</Trans></span>}
+                {sourceLinks.has(row.id)&&<span><Trans>Online source linked</Trans></span>}
               </p>
               {row.catalogue && <p className="tsugi-novel-source"><a href={novelCatalogueUrl(row.catalogue)} target="_blank" rel="noopener noreferrer"><Trans>View on MangaBaka</Trans></a></p>}
               </div>

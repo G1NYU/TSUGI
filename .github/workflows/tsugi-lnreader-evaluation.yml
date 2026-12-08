@@ -1,0 +1,41 @@
+name: TSUGI LNReader Native Evaluation
+
+on:
+  push:
+    branches: [research/app-wide-polish]
+    paths:
+      - 'packages/desktop/app/src/reading*.rs'
+      - 'packages/desktop/app/src/bridge.js'
+      - 'packages/desktop/core/src/bridge.rs'
+      - '.github/workflows/tsugi-lnreader-evaluation.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tsugi-lnreader-evaluation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-native:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Fetch pinned libmpv for x64
+        run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Test native novel extension approval and transport
+        working-directory: packages/desktop
+        run: cargo test --locked -p aiostreams-desktop reading_novels::tests
+      - name: Test the guarded native origin broker
+        working-directory: packages/desktop
+        run: cargo test --locked -p aiostreams-desktop-core --lib stremio::nuvio_broker::tests

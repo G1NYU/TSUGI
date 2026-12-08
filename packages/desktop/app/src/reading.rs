@@ -20,6 +20,9 @@ use serde_json::{Value, json};
 
 use crate::Args;
 
+#[path = "reading_novels.rs"]
+mod reading_novels;
+
 pub(crate) fn bundled_directory(args: &Args, web: Option<&Path>) -> Option<PathBuf> {
     if args.web.is_some() || args.web_dir.is_some() || args.devtools || args.debug_port.is_some()
         || std::env::var_os("AIOSTREAMS_WEB_DIR").is_some()
@@ -174,6 +177,7 @@ impl Worker {
         let (stopped, images, reply) = (stop.clone(), cache.clone(), emit.clone());
         let thread = thread::spawn(move || {
             let mut reader: Option<ReadRuntime> = None;
+            let mut novels = reading_novels::NovelAccess::new(data.join("novel-source-approvals.json"));
             let mut automatic: Option<TrackerActor> = None;
             let mut chapter = None;
             let mut cleanup = None;
@@ -192,6 +196,12 @@ impl Worker {
                     Err(RecvTimeoutError::Disconnected) => break,
                 };
                 if stopped.load(Ordering::Acquire) { break; }
+                if reading_novels::is_novel(&action) {
+                    let result = novels.handle(action, &stopped, |message|
+                        confirm(owner, "Tsugi novel extension", message) && !stopped.load(Ordering::Acquire));
+                    if !stopped.load(Ordering::Acquire) { answer(&reply, request, result); }
+                    continue;
+                }
                 let result = (|| {
                     let preparing = matches!(&action, ReadAction::Prepare);
                     if preparing {
@@ -386,6 +396,8 @@ fn execute(
         }
         ReadAction::AutoTrackerRetry { id } => automatic.as_mut().ok_or(AUTO_UNAVAILABLE)?.retry(provider_from_id(id)?),
         ReadAction::Prepare => Err("Invalid reading setup state."),
+        ReadAction::NovelApprove { .. } | ReadAction::NovelRevoke { .. } | ReadAction::NovelBegin { .. } |
+        ReadAction::NovelGet { .. } | ReadAction::NovelEnd { .. } => Err("Invalid novel request state."),
         ReadAction::ReviewMihonImport { input } => {
             *mihon_import = None;
             if chapter.is_some() { return Err("Close the current chapter before reviewing a Mihon import."); }

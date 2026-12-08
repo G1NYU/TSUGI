@@ -1,0 +1,107 @@
+import { newQuickJSWASMModuleFromVariant } from 'quickjs-emscripten-core';
+import browserRelease from '@jitl/quickjs-singlefile-browser-release-sync';
+import guest from 'tsugi-novel-guest-bundle';
+const operations = new Set(['describe','popularNovels','searchNovels','parseNovel','parsePage','parseChapter']);
+let busy = false;
+const LOOKUPS = 4;
+const MAX_INPUT = 1024 * 1024;
+const MAX_TEXT = 1024 * 1024;
+const MAX_OUTPUT = 850_000;
+
+self.onmessage = event => {
+  if (busy) return;
+  busy = true;
+  const { script, operation, args, port } = event.data ?? {};
+  if (!(port instanceof MessagePort)) return;
+  if (typeof script !== 'string' || script.length > MAX_INPUT || !operations.has(operation) ||
+      typeof args !== 'string' || args.length > 4096) { port.postMessage({kind:'error',code:'invalid'}); port.close(); return; }
+  void execute(port, script, operation, args);
+};
+
+async function execute(port, script, operation, args) {
+  const started = Date.now();
+  const end = started + 24_000;
+  let remainingCpu = 460;
+  let entry = Date.now();
+  const q = await newQuickJSWASMModuleFromVariant(browserRelease).catch(() => undefined);
+  if (!q) { port.postMessage({kind:'error',code:'engine'}); port.close(); return; }
+  const vm = q.newContext();
+  const runtime = vm.runtime;
+  runtime.setMemoryLimit(30 * 1024 * 1024);
+  runtime.setMaxStackSize(320 * 1024);
+  runtime.setInterruptHandler(() => remainingCpu < Date.now() - entry || Date.now() >= end);
+  let live = true;
+  let next = 0;
+  let deadline;
+  const transfers = new Map();
+  const budget = fn => {
+    entry = Date.now();
+    try { return fn(); }
+    finally { remainingCpu -= Date.now() - entry; }
+  };
+  const runJobs = () => {
+    const result = budget(() => runtime.executePendingJobs(100));
+    if (result.error) result.error.dispose();
+  };
+  const fetchText = vm.newFunction('__tsugiFetchText', arg => {
+    const url = vm.typeof(arg) === 'string' ? vm.getString(arg) : '';
+    if (operation === 'describe' || !url || url.length > 2048 || next >= LOOKUPS)
+      return {error:vm.newError('Source request denied')};
+    const request = ++next;
+    const pending = vm.newPromise();
+    transfers.set(request, pending);
+    port.postMessage({ kind:'get', request, url });
+    return pending.handle;
+  });
+  const errors = reason => {
+    const value = typeof reason?.message === 'string' ? reason.message : '';
+    return /TSUGI_UNSUPPORTED_|^Unsupported request$/.test(value) ? 'unsupported' : 'source';
+  };
+  port.onmessage = event => {
+    const { request, text } = event.data ?? {};
+    const transfer = transfers.get(request);
+    if (!live || !transfer) return;
+    transfers.delete(request);
+    if (typeof text === 'string' && text.length <= MAX_TEXT) {
+      const handle = vm.newString(text);
+      try { transfer.resolve(handle); } finally { handle.dispose(); }
+    } else {
+      const handle = vm.newError('Source unavailable');
+      try { transfer.reject(handle); } finally { handle.dispose(); }
+    }
+    runJobs();
+    transfer.dispose();
+  };
+  let promise;
+  const values = [script,operation,args].map(str=>vm.newString(str));
+  try {
+    vm.setProp(vm.global, '__tsugiFetchText', fetchText);
+    const init = budget(() => vm.unwrapResult(vm.evalCode(guest,'bundled-novel-guest.js')));
+    init.dispose();
+    const runner = vm.getProp(vm.global,'__tsugiRunPlugin');
+    try { promise = budget(() => vm.unwrapResult(vm.callFunction(runner,vm.undefined,...values))); }
+    finally { runner.dispose(); }
+    const result = vm.resolvePromise(promise);
+    runJobs();
+    const settled = await Promise.race([result,new Promise((_,reject)=>{
+      deadline=setTimeout(()=>reject(new Error('Source unavailable')),Math.max(1,end-Date.now()));
+    })]);
+    const output = vm.unwrapResult(settled);
+    try {
+      if (vm.typeof(output) !== 'string') throw new Error('Invalid source output');
+      const text = vm.getString(output);
+      if (text.length > MAX_OUTPUT) throw new Error('Source output exceeds limit');
+      port.postMessage({kind:'result',text});
+    } finally { output.dispose(); }
+  } catch (reason) { port.postMessage({kind:'error',code:errors(reason)}); }
+  finally {
+    live = false;
+    clearTimeout(deadline);
+    promise?.dispose();
+    values.forEach(handle=>handle.dispose());
+    fetchText.dispose();
+    for (const pending of transfers.values()) pending.dispose();
+    port.close();
+    vm.dispose();
+  }
+}

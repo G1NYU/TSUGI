@@ -1,3 +1,5 @@
 .env*
 
 /public/tsugi-books/engine/
+
+/public/tsugi-novels/

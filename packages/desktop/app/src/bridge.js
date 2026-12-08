@@ -38,6 +38,7 @@
     torbox: __PLATFORM__ === 'windows',
     reading: __READING__,
     readingSetup: __READING_SETUP__,
+    novelSources: __PLATFORM__ === 'windows' && __READING_SETUP__,
     backupStore: __BACKUP_STORE__,
     musicFloating: __PLATFORM__ === 'windows' && __BACKUP_STORE__,
     musicBrainzAlbum: __PLATFORM__ === 'windows' && __BACKUP_STORE__,
