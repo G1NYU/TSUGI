@@ -4,7 +4,8 @@ type Operation =
   | { kind: 'novel-approve'; digest: string; origin: string; artworkOrigin?: string }
   | { kind: 'novel-revoke' | 'novel-begin'; digest: string }
   | { kind: 'novel-end'; session: string }
-  | { kind: 'novel-get'; session: string; url: string; image: boolean };
+  | { kind: 'novel-get'; session: string; url: string; image: boolean }
+  | { kind: 'novel-madara-index'; session: string; url: string; postId?: number };
 let serial = 0;
 export const supportsNovelSources = () => appBridge()?.novelSources === true;
 export async function novelNative(action: Operation): Promise<unknown> {

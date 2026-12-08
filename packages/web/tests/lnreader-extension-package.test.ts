@@ -16,6 +16,14 @@ describe('LNReader package intake', () => {
     expect(pkg.bundle).toBe('https://raw.githubusercontent.com/LNReader/lnreader-plugins/' + revision + '/.js/src/plugins/english/Books[fiction].js');
     expect(() => parseNovelRepositoryRevision(LNREADER_REPOSITORY_URL,'main')).toThrow();
   });
+  it('supports valid ampersand and Unicode filenames without allowing new origins or routes',()=>{
+    for(const name of ['TC&Sega[lightnovelwp].js','СвободныйМирРанобэ[ifreedom].js']){
+      const [bundle]=compatibleNovelPackages([{...fixture,url:published+'/'+name}],repo);
+      expect(bundle).toBeDefined();
+      expect(decodeURIComponent(new URL(bundle.bundle).pathname)).toContain('/'+revision+'/.js/src/plugins/english/'+name);
+    }
+    expect(compatibleNovelPackages([{...fixture,url:published+'/nested%2F..%2Fsecret.js'}],repo)).toEqual([]);
+  });
   it('discards ambiguous ids, unrelated repos and unapproved URLs', () => {
     expect(compatibleNovelPackages([fixture, {...fixture,id:'BookSource',url:published+'/Other.js'}],repo)).toEqual([]);
     expect(compatibleNovelPackages([

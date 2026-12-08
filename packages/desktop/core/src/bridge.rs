@@ -250,6 +250,7 @@ pub enum ReadAction {
     NovelRevoke { digest: String },
     NovelBegin { digest: String },
     NovelGet { session: String, url: String, image: bool },
+    NovelMadaraIndex { session: String, url: String, post_id: Option<u32> },
     NovelEnd { session: String },
     Prepare,
     Status,

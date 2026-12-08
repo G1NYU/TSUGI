@@ -110,14 +110,17 @@ fn read_body(reader: impl Read, limit: usize) -> Result<Vec<u8>> {
     Ok(body)
 }
 
-fn request_https(url: &Url, timeout: Duration) -> Result<ureq::http::Response<ureq::Body>> {
+fn guarded_agent(url: &Url, timeout: Duration) -> ureq::Agent {
     let resolver = GuardedResolver {
         origin: url.origin().ascii_serialization(),
         inner: DefaultResolver::default(),
     };
-    let agent = ureq::Agent::with_parts(config(timeout), DefaultConnector::default(), resolver);
+    ureq::Agent::with_parts(config(timeout), DefaultConnector::default(), resolver)
+}
+
+fn request_https(url: &Url, timeout: Duration) -> Result<ureq::http::Response<ureq::Body>> {
     // No caller headers, cookies, authentication, body, method or proxy.
-    agent.get(url.as_str()).header("Accept", "*/*")
+    guarded_agent(url, timeout).get(url.as_str()).header("Accept", "*/*")
         .header("User-Agent", "TSUGI-Nuvio-Broker/1")
         .call().map_err(|_| "broker-network")
 }
@@ -142,7 +145,10 @@ enum NovelHop {
 }
 
 fn novel_hop(url: &Url, timeout: Duration) -> Result<NovelHop> {
-    let response = request_https(url, timeout)?;
+    classify_novel_response(request_https(url, timeout)?)
+}
+
+fn classify_novel_response(response: ureq::http::Response<ureq::Body>) -> Result<NovelHop> {
     if response.headers().get("cf-mitigated").is_some_and(|value| {
         value.to_str().is_ok_and(|value| value.eq_ignore_ascii_case("challenge"))
     }) {
@@ -179,6 +185,39 @@ fn novel_destination(url: &Url) -> bool {
         && !url.query_pairs().any(|(key, _)| key.eq_ignore_ascii_case("token"))
 }
 
+fn madara_slug(part: &str) -> bool {
+    if part.is_empty() || part.len() > 220 || matches!(part, "." | "..") { return false; }
+    let bytes=part.as_bytes();
+    let mut i=0;
+    while i<bytes.len() {
+        let c=bytes[i];
+        if c.is_ascii_alphanumeric() || matches!(c,b'-'|b'_'|b'.') { i+=1; continue; }
+        if c!=b'%' || i+2>=bytes.len() { return false; }
+        let Some(value)=part.get(i+1..i+3).and_then(|hex|u8::from_str_radix(hex,16).ok()) else { return false; };
+        // Accept encoded non-ASCII slugs, never encoded separators, controls
+        // or traversal. The URL parser/resolver still validates the origin.
+        if value<0x80 { return false; }
+        i+=3;
+    }
+    true
+}
+
+fn madara_index_body(url: &Url, id: Option<u32>) -> Result<String> {
+    if url.query().is_some() || !novel_destination(url) { return Err("novel-operation-denied"); }
+    match id {
+        Some(post) if (1..=999_999_999).contains(&post) && url.path() == "/wp-admin/admin-ajax.php" =>
+            Ok(format!("action=manga_get_chapters&manga={post}")),
+        None => {
+            let path = url.path().trim_end_matches('/');
+            let novel = path.strip_suffix("/ajax/chapters").ok_or("novel-operation-denied")?;
+            let segments: Vec<_> = novel.strip_prefix('/').ok_or("novel-operation-denied")?.split('/').collect();
+            if segments.is_empty() || segments.len() > 8 || segments.iter().any(|part| !madara_slug(part)) { return Err("novel-operation-denied"); }
+            Ok(String::new())
+        }
+        _ => Err("novel-operation-denied"),
+    }
+}
+
 /// A short-lived, serial native session. Review origins must be supplied by
 /// the future native supervisor, never taken directly from script requests.
 /// No raw URL or response is included in errors or display state here.
@@ -211,6 +250,36 @@ impl Broker {
     /// original four-attempt budget. Cross-origin moves require new review.
     pub fn get_novel_page(&mut self, raw: &str, cancelled: &AtomicBool) -> Result<NovelPage> {
         self.get_novel_with(raw, cancelled, novel_hop)
+    }
+
+    /// The reviewed Madara package can read its anonymous chapter list.
+    /// No arbitrary POST, form, headers, cookies, or redirect are accepted.
+    pub fn get_madara_index(&mut self, raw: &str, id: Option<u32>, cancelled: &AtomicBool) -> Result<NovelPage> {
+        self.get_madara_with(raw, id, cancelled, |url, body, timeout| {
+            let request = guarded_agent(url, timeout).post(url.as_str())
+                .header("Accept", "text/html")
+                .header("X-Requested-With", "XMLHttpRequest")
+                .header("User-Agent", "TSUGI-Nuvio-Broker/1");
+            let response = if body.is_empty() {
+                request.send_empty()
+            } else {
+                request.header("Content-Type", "application/x-www-form-urlencoded").send(body.as_bytes())
+            }.map_err(|_| "broker-network")?;
+            classify_novel_response(response)
+        })
+    }
+
+    fn get_madara_with<F>(&mut self, raw: &str, id: Option<u32>, cancelled: &AtomicBool, transport: F) -> Result<NovelPage>
+    where F: FnOnce(&Url, &str, Duration) -> Result<NovelHop> {
+        self.attempt(raw, cancelled, |url, timeout| {
+            let body = madara_index_body(url, id)?;
+            match transport(url, &body, timeout)? {
+                NovelHop::Page(body,status) if body.len() <= MAX_BODY =>
+                    Ok(NovelPage { body,status,final_url:url.clone() }),
+                NovelHop::Page(..) => Err("broker-body-limit"),
+                NovelHop::Redirect(_) => Err("novel-redirect-origin"),
+            }
+        })
     }
 
     pub fn get_novel_cover(&mut self, raw: &str, cancelled: &AtomicBool) -> Result<Vec<u8>> {
@@ -279,6 +348,44 @@ impl Broker {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn madara_chapter_index_only_sends_bounded_read_only_shapes() {
+        let stop=AtomicBool::new(false);
+        let mut broker=Broker::from_reviewed_origins(&["https://fiction.example.org"]).unwrap();
+        let reply=broker.get_madara_with("https://fiction.example.org/wp-admin/admin-ajax.php",Some(42),&stop,|url,body,_|{
+            assert_eq!(url.path(),"/wp-admin/admin-ajax.php");
+            assert_eq!(body,"action=manga_get_chapters&manga=42");
+            Ok(NovelHop::Page(b"sample index".to_vec(),200))
+        }).unwrap();
+        assert_eq!(reply.status,200);
+        let moved=broker.get_madara_with("https://fiction.example.org/novel/%E6%9C%AC/ajax/chapters/",None,&stop,|url,body,_|{
+            assert_eq!(url.path(),"/novel/%E6%9C%AC/ajax/chapters/");
+            assert!(body.is_empty());
+            Ok(NovelHop::Redirect("/login".into()))
+        });
+        assert_eq!(moved,Err("novel-redirect-origin"));
+        assert_eq!(broker.attempts,2);
+    }
+
+    #[test]
+    fn madara_index_rejects_all_unreviewed_routes_before_transport() {
+        let stop=AtomicBool::new(false);
+        for (url,id) in [
+            ("https://elsewhere.example.org/wp-admin/admin-ajax.php",Some(42)),
+            ("https://fiction.example.org/wp-admin/admin-ajax.php?action=other",Some(42)),
+            ("https://fiction.example.org/wp-admin/admin-ajax.php",None),
+            ("https://fiction.example.org/novel/sample/ajax/chapters/",Some(42)),
+            ("https://fiction.example.org/wp-admin/admin-ajax.php",Some(0)),
+            ("https://fiction.example.org/wp-admin/admin-ajax.php",Some(1_000_000_000)),
+            ("https://fiction.example.org/write",None),
+            ("https://fiction.example.org/novel/s%2fle/ajax/chapters/",None),
+            ("https://fiction.example.org/ajax/chapters/",None),
+        ] {
+            let mut broker=Broker::from_reviewed_origins(&["https://fiction.example.org"]).unwrap();
+            assert!(broker.get_madara_with(url,id,&stop,|_,_,_|panic!("invalid shape reached transport")).is_err());
+        }
+    }
 
     #[test]
     fn refuses_nonpublic_and_non_ipv4_socket_addresses() {

@@ -67,7 +67,7 @@ export function compatibleNovelPackages(payload: unknown, repo: LNReaderReposito
     const prefixLength = folded.startsWith(exactPrefix) ? exactPrefix.length : folded.startsWith(publishedPrefix) ? publishedPrefix.length : 0;
     if (!prefixLength) continue;
     const relative = bundlePath.slice(prefixLength);
-    if (!/^[\w%/.[\]()-]+\.js$/iu.test(relative) || relative.split('/').some(part => !part || part === '..' || part === '.')) continue;
+    if (!/^[\w%/.[\]()&-]+\.js$/iu.test(relative) || relative.split('/').some(part => !part || part === '..' || part === '.')) continue;
     const sourceKey = repositoryId + ':' + id.toLowerCase();
     if (output.has(sourceKey) || duplicated.has(sourceKey)) {
       duplicated.add(sourceKey);

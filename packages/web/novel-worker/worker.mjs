@@ -11,14 +11,14 @@ const MAX_OUTPUT = 850_000;
 self.onmessage = event => {
   if (busy) return;
   busy = true;
-  const { script, operation, args, port } = event.data ?? {};
+  const { script, operation, args, port, allowMadara } = event.data ?? {};
   if (!(port instanceof MessagePort)) return;
   if (typeof script !== 'string' || script.length > MAX_INPUT || !operations.has(operation) ||
       typeof args !== 'string' || args.length > 4096) { port.postMessage({kind:'error',code:'invalid'}); port.close(); return; }
-  void execute(port, script, operation, args);
+  void execute(port, script, operation, args, allowMadara===true);
 };
 
-async function execute(port, script, operation, args) {
+async function execute(port, script, operation, args, allowMadara) {
   const started = Date.now();
   const end = started + 24_000;
   // Full public catalogue pages and chapter indexes take longer than the
@@ -50,14 +50,18 @@ async function execute(port, script, operation, args) {
     if (result.error) result.error.dispose();
     if (remainingCpu <= 0) failExecution(new Error('TSUGI_CPU_LIMIT'));
   };
-  const fetchText = vm.newFunction('__tsugiFetchText', arg => {
+  const fetchText = vm.newFunction('__tsugiFetchText', (arg, operationKind, postIdArg) => {
     const url = vm.typeof(arg) === 'string' ? vm.getString(arg) : '';
+    const kind = operationKind && vm.typeof(operationKind)==='string' ? vm.getString(operationKind) : '';
+    const postId = postIdArg && vm.typeof(postIdArg)==='string' ? vm.getString(postIdArg) : '';
+    if(kind && (kind!=='madara'||!allowMadara||operation!=='parseNovel'||postId&&!/^\d{1,9}$/.test(postId)))
+      return {error:vm.newError('Unsupported request')};
     if (operation === 'describe' || !url || url.length > 2048 || next >= LOOKUPS)
       return {error:vm.newError('Source request denied')};
     const request = ++next;
     const pending = vm.newPromise();
     transfers.set(request, pending);
-    port.postMessage({ kind:'get', request, url });
+    port.postMessage(kind==='madara'?{kind,request,url,postId}:{kind:'get',request,url});
     return pending.handle;
   });
   const parseURL = vm.newFunction('__tsugiParseURL', (input, base) => {

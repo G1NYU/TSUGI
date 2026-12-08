@@ -397,7 +397,7 @@ fn execute(
         ReadAction::AutoTrackerRetry { id } => automatic.as_mut().ok_or(AUTO_UNAVAILABLE)?.retry(provider_from_id(id)?),
         ReadAction::Prepare => Err("Invalid reading setup state."),
         ReadAction::NovelApprove { .. } | ReadAction::NovelRevoke { .. } | ReadAction::NovelBegin { .. } |
-        ReadAction::NovelGet { .. } | ReadAction::NovelEnd { .. } => Err("Invalid novel request state."),
+        ReadAction::NovelGet { .. } | ReadAction::NovelMadaraIndex { .. } | ReadAction::NovelEnd { .. } => Err("Invalid novel request state."),
         ReadAction::ReviewMihonImport { input } => {
             *mihon_import = None;
             if chapter.is_some() { return Err("Close the current chapter before reviewing a Mihon import."); }

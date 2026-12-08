@@ -96,7 +96,7 @@ export function canFetchNovelURL(value: unknown, origin: string): string | undef
 }
 type SourceResponse = { text:string; status:number; url:string };
 async function workerOperation(script: string, operation: Operation, args: unknown[], signal: AbortSignal,
-  fetchText?: (url:string)=>Promise<SourceResponse>) {
+  fetchText?: (url:string,madara?:{postId?:number})=>Promise<SourceResponse>, allowMadara=false) {
   if(signal.aborted) throw new DOMException('','AbortError');
   const worker=new Worker(new URL('./tsugi-novels/worker.mjs',location.origin + '/'),{type:'module'});
   const {port1,port2}=new MessageChannel();
@@ -127,16 +127,24 @@ async function workerOperation(script: string, operation: Operation, args: unkno
           siteError??'lnreader-source-unavailable';
         return finish(new Error(code));
       }
-      if(row.kind!=='get' || typeof row.url!=='string' || !Number.isSafeInteger(row.request) || ++requests>4 || !fetchText) return finish(new Error('lnreader-worker'));
+      const scopedIndex=row.kind==='madara';
+      if((!scopedIndex&&row.kind!=='get') || typeof row.url!=='string' || !Number.isSafeInteger(row.request) ||
+        ++requests>4 || !fetchText) return finish(new Error('lnreader-worker'));
+      let indexRequest: {postId?:number}|undefined;
+      if(scopedIndex){
+        if(!allowMadara||operation!=='parseNovel'||typeof row.postId!=='string'||
+          row.postId!==''&&!/^[1-9]\d{0,8}$/.test(row.postId))return finish(new Error('lnreader-source-unsupported'));
+        indexRequest=row.postId?{postId:Number(row.postId)}:{};
+      }
       const id=row.request;
-      void fetchText(row.url).then(response=>{if(!ended)port1.postMessage({request:id,...response});},
+      void fetchText(row.url,indexRequest).then(response=>{if(!ended)port1.postMessage({request:id,...response});},
         (error:unknown)=>{
           if(ended)return;
           if(error instanceof Error && SITE_ERRORS.has(error.message)) siteError=error.message;
           port1.postMessage({request:id});
         });
     };
-    worker.postMessage({script,operation,args:JSON.stringify(args),port:port2},[port2]);
+    worker.postMessage({script,operation,args:JSON.stringify(args),port:port2,allowMadara},[port2]);
   });
   return result;
 }
@@ -187,18 +195,37 @@ function withSource<T>(source: InstalledNovelSource, signal:AbortSignal, operati
   },artwork);
 }
 export function runNovelSource(source:InstalledNovelSource,operation:Exclude<Operation,'describe'>,args:unknown[],signal:AbortSignal) {
-  return withSource(source,signal,session=>workerOperation(source.script,operation,args,signal,async raw=>{
-    const url=canFetchNovelURL(raw,source.sourceOrigin);
-    if(!url) throw new Error('lnreader-url');
-    const value=await novelNative({kind:'novel-get',session,url,image:false});
-    signal.throwIfAborted();
-    if(!isEntry(value)||typeof value.text!=='string'||value.text.length>MAX_INPUT) throw new Error('lnreader-source-unavailable');
-    const status=value.status??200;
-    const finalUrl=value.url===undefined?url:canFetchNovelURL(value.url,source.sourceOrigin);
-    if(!finalUrl||typeof status!=='number'||!Number.isInteger(status)||!(status===404||status>=200&&status<300))
-      throw new Error('lnreader-source-unavailable');
-    return {text:value.text,status,url:finalUrl};
-  }));
+  return withSource(source,signal,async session=>{
+    const allowMadara=operation==='parseNovel'&&source.sourceKey.startsWith('lnreader/lnreader-plugins:')&&
+      /(?:\[madara\]|%5bmadara%5d)\.js$/i.test(source.bundle);
+    const fetchText=async (raw:string,madara?:{postId?:number}):Promise<SourceResponse>=>{
+      const url=canFetchNovelURL(raw,source.sourceOrigin);
+      if(!url) throw new Error('lnreader-url');
+      const value=await novelNative(madara&&allowMadara?{kind:'novel-madara-index',session,url,...madara}:
+        {kind:'novel-get',session,url,image:false});
+      signal.throwIfAborted();
+      if(!isEntry(value)||typeof value.text!=='string'||value.text.length>MAX_INPUT) throw new Error('lnreader-source-unavailable');
+      const status=value.status??200;
+      const finalUrl=value.url===undefined?url:canFetchNovelURL(value.url,source.sourceOrigin);
+      if(!finalUrl||typeof status!=='number'||!Number.isInteger(status)||!(status===404||status>=200&&status<300))
+        throw new Error('lnreader-source-unavailable');
+      return {text:value.text,status,url:finalUrl};
+    };
+    // Only the reviewed official 2.4.0 bundle uses this index adaptation.
+    // The native lease still enforces the same bounded anonymous HTTPS GET.
+    if((operation==='parseNovel'||operation==='parsePage')&&source.sourceKey==='lnreader/lnreader-plugins:fwn.com'&&
+      source.id==='FWN.com'&&source.version==='2.4.0'&&source.sourceOrigin==='https://freewebnovel.com'&&
+      source.digest==='8ede8365b67c6d448a16172907c2fd610313ae195ae3e1d4fa0fb2ee2b78322b'){
+      const {freeWebNovelIndexURL,parseFreeWebNovelIndex}=await import('./lnreader-free-web-novel');
+      const index=freeWebNovelIndexURL(args[0],operation==='parseNovel'?'1':args[1]);
+      if(!index)throw new Error('lnreader-url');
+      signal.throwIfAborted();
+      const page=await fetchText(index.href);
+      if(page.status!==200||page.url!==index.href)throw new Error('lnreader-source-unavailable');
+      return parseFreeWebNovelIndex(page.text,index);
+    }
+    return workerOperation(source.script,operation,args,signal,fetchText,allowMadara);
+  });
 }
 export function sourceCoverBlob(source:InstalledNovelSource,raw:string,signal:AbortSignal) {
   return withSource(source,signal,async session=>{

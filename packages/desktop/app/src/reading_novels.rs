@@ -1,6 +1,6 @@
 //! Native approval and bounded public network transport for isolated novel workers.
 //! No bundle, script, chapter markup, or cookies are ever executed here.
-use aiostreams_desktop_core::{bridge::ReadAction, stremio::nuvio_broker::Broker};
+use aiostreams_desktop_core::{bridge::ReadAction, stremio::nuvio_broker::{Broker, NovelPage}};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -26,13 +26,14 @@ impl Approval {
 }
 pub(super) fn is_novel(action: &ReadAction) -> bool {
     matches!(action, ReadAction::NovelApprove { .. } | ReadAction::NovelRevoke { .. } |
-        ReadAction::NovelBegin { .. } | ReadAction::NovelGet { .. } | ReadAction::NovelEnd { .. })
+        ReadAction::NovelBegin { .. } | ReadAction::NovelGet { .. } | ReadAction::NovelMadaraIndex { .. } | ReadAction::NovelEnd { .. })
 }
 struct Lease {
     session: String,
     digest: String,
     text: Broker,
     image: Broker,
+    madara_index: bool,
 }
 pub(super) struct NovelAccess {
     path: PathBuf,
@@ -41,6 +42,24 @@ pub(super) struct NovelAccess {
 }
 fn valid_digest(digest: &str) -> bool {
     digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+fn reviewed_madara(digest: &str, origin: &str) -> bool {
+    include_str!("lnreader-madara-reviewed.tsv").lines()
+        .filter_map(|line| line.split_once('\t'))
+        .any(|(hash, site)| hash == digest && site == origin)
+}
+fn page_result(page: std::result::Result<NovelPage, &'static str>) -> Result<Value> {
+    let reply=page.map_err(|reason| match reason {
+        "novel-redirect-origin" => "lnreader-site-moved",
+        "novel-site-denied" => "lnreader-site-denied",
+        "novel-site-rate-limited" => "lnreader-site-rate-limited",
+        "novel-site-unavailable" => "lnreader-site-unavailable",
+        _ => ACCESS_ERROR,
+    })?;
+    let text=String::from_utf8(reply.body).map_err(|_| ACCESS_ERROR)?;
+    if ["id=\"anubis_challenge\"", "id='anubis_challenge'", "_cf_chl_opt", "challenge-form"].iter()
+        .any(|marker| text.contains(*marker)) { return Err("lnreader-site-denied"); }
+    Ok(json!({"text":text,"status":reply.status,"url":reply.final_url.as_str()}))
 }
 fn image_type(bytes: &[u8]) -> Option<&'static str> {
     if bytes.starts_with(&[0xff, 0xd8, 0xff]) { Some("image/jpeg") }
@@ -113,7 +132,8 @@ impl NovelAccess {
                 let row = index.get(&digest).ok_or(ACCESS_ERROR)?;
                 self.serial = self.serial.checked_add(1).ok_or(ACCESS_ERROR)?;
                 let session = format!("novel-{}", self.serial);
-                self.active = Some(Lease { session: session.clone(), digest, text: row.broker(false)?, image: row.broker(true)? });
+                let madara_index=reviewed_madara(&digest,&row.origin);
+                self.active = Some(Lease { session: session.clone(), digest, text: row.broker(false)?, image: row.broker(true)?, madara_index });
                 Ok(json!({"session":session}))
             }
             ReadAction::NovelGet { session, url, image } => {
@@ -125,18 +145,12 @@ impl NovelAccess {
                     let mime = image_type(&bytes).ok_or(ACCESS_ERROR)?;
                     Ok(json!({"mime":mime,"data":STANDARD.encode(bytes)}))
                 } else {
-                    let reply=lease.text.get_novel_page(&url, stopped).map_err(|reason| match reason {
-                        "novel-redirect-origin" => "lnreader-site-moved",
-                        "novel-site-denied" => "lnreader-site-denied",
-                        "novel-site-rate-limited" => "lnreader-site-rate-limited",
-                        "novel-site-unavailable" => "lnreader-site-unavailable",
-                        _ => ACCESS_ERROR,
-                    })?;
-                    let text = String::from_utf8(reply.body).map_err(|_| ACCESS_ERROR)?;
-                    if ["id=\"anubis_challenge\"", "id='anubis_challenge'", "_cf_chl_opt", "challenge-form"].iter()
-                        .any(|marker| text.contains(*marker)) { return Err("lnreader-site-denied"); }
-                    Ok(json!({"text":text,"status":reply.status,"url":reply.final_url.as_str()}))
+                    page_result(lease.text.get_novel_page(&url, stopped))
                 }
+            }
+            ReadAction::NovelMadaraIndex { session, url, post_id } => {
+                let lease=self.active.as_mut().filter(|lease| lease.session==session && lease.madara_index).ok_or(ACCESS_ERROR)?;
+                page_result(lease.text.get_madara_index(&url, post_id, stopped))
             }
             ReadAction::NovelEnd { session } => {
                 if self.active.as_ref().is_some_and(|lease| lease.session == session) { self.active = None; }
@@ -150,6 +164,16 @@ impl NovelAccess {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn madara_capability_requires_exact_audited_bundle_and_origin() {
+        let mut reviewed=include_str!("lnreader-madara-reviewed.tsv").lines().filter_map(|line|line.split_once('\t'));
+        let (digest,origin)=reviewed.next().expect("manifest is populated");
+        assert!(reviewed_madara(digest,origin));
+        assert!(!reviewed_madara(digest,"https://other.example.org"));
+        assert!(!reviewed_madara(&"0".repeat(64),origin));
+        assert_eq!(reviewed.count()+1,73);
+    }
+
     #[test]
     fn only_raster_cover_bytes() {
         assert_eq!(image_type(b"RIFF....WEBP"), Some("image/webp"));

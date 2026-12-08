@@ -269,3 +269,40 @@ automatic cross-origin moves. Opening a chapter takes priority over queued
 cover loads, while retaining one active native lease. **Next chapter** loads
 the next index page on demand within that source and keeps the original
 edition and resume state.
+
+### OT5 compatibility matrix: one coordinated Reader candidate
+
+The [official pinned v3 catalog](https://github.com/LNReader/lnreader-plugins/tree/8b9f745b35eaac6c5592c87a0097bd197a3a7544)
+has 385 catalog entries. In the baseline, 382 were eligible and 377 passed
+metadata/startup; the revised worker accepts 383 and starts 380. The remaining
+manifest exceptions are an HTTP-only entry and a user-configured host, which
+are not appropriate for this public source runtime. Two extensions require a
+module that is not provided, and one fails on initialization. Starting a
+request is not a reading pass: 366 can start Browse and 346 can start Search
+in the offline probe. Some others return local or empty results. Keep that
+boundary visible in compatibility reports.
+
+All 73 official Madara bundles in the pinned catalog passed chapter-index
+and first-chapter fixtures using the production QuickJS worker. Both
+[upstream chapter-list forms](https://github.com/LNReader/lnreader-plugins/blob/e592ea45e1a919bf2bded40460fec4b4257d53a9/plugins/multisrc/madara/template.ts)
+read via narrow native requests; only exact reviewed bundle digests/origins
+may use them. The broker supplies fixed read-only request data, disallows
+redirects for those two forms, and does not add arbitrary POST, authentication,
+challenge handling, or relaxed origin rules. Long lists that require an
+unreviewed paginated AJAX variant remain bounded, and are not represented as a
+complete live catalog. The older GET-only candidate remains historical.
+
+Representative public tests: Etude Translations returned a browse list, 148
+chapter entries and a readable first chapter. Foxaholic refused the request;
+GuavaRead and Light Novel Updates requested a different origin, which was
+not followed. These are source availability/approval issues, not proof that
+all Madara sites work. The exact Free Web Novel 2.4.0 package now reads the
+site's public chapter-list pages and hands the chapter path back to the
+original isolated reader. Live replay of the report's title covered search,
+View chapters, page 2 and Chapter 1. The real Windows app and installer still
+have their own native, browser, and packaging gates.
+
+CI publishes an offline source-compatibility matrix on Reader runtime changes.
+It is reproducible with the pinned archive and
+`packages/web/tests/audit-lnreader-catalog.mjs`; the audit never contacts a
+novel site or runs its code outside the restricted production worker.
