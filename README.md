@@ -4,11 +4,13 @@
 
 # TSUGI — Stremio desktop client, manga reader, music player & download manager
 
-**One home. Many worlds.** An open-source, portable Windows x64 media center that brings **Stremio and Nuvio addons, Mihon-compatible manga extensions, YouTube Music, SoundCloud, Eclipse music addons and aria2 downloads** into one native desktop workspace.
+**One home. Many worlds.** An open-source Windows x64 media center that brings **Stremio and Nuvio addons, Mihon-compatible manga extensions, YouTube Music, SoundCloud, Eclipse music addons and aria2 downloads** into one native desktop workspace.
 
 <p align="center">
-  <a href="https://github.com/G1NYU/TSUGI/releases"><strong>Download for Windows</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/G1NYU/TSUGI/tree/feature/tsugi-read-runtime">Application source</a> &nbsp;·&nbsp;
+  <a href="https://g1nyu.github.io/TSUGI/download/"><strong>Download for Windows</strong></a> &nbsp;·&nbsp;
+  <a href="https://g1nyu.github.io/TSUGI/">Official website</a> &nbsp;·&nbsp;
+  <a href="https://g1nyu.github.io/TSUGI/manga-reader/">Manga reader guide</a> &nbsp;·&nbsp;
+  <a href="https://github.com/G1NYU/TSUGI/releases/latest">Latest release &amp; source tag</a> &nbsp;·&nbsp;
   <a href="https://github.com/G1NYU/TSUGI/issues">Report a bug</a> &nbsp;·&nbsp;
   <a href="LICENSE">AGPL-3.0</a>
 </p>
@@ -24,7 +26,7 @@
 | :---: | :---: | :---: | :---: |
 | Stremio · Nuvio · AIOStreams | YouTube Music · SoundCloud · Eclipse | Mihon · Tachiyomi · EPUB · PDF | aria2 · yt-dlp · TorBox |
 
-> **Build scope:** This feature guide describes the validated Windows development line prepared for **v0.1.1**. Download the version actually available on [GitHub Releases](https://github.com/G1NYU/TSUGI/releases); the original v0.1.0 package does not include all the features below. Live service availability and addon compatibility vary.
+> This guide describes TSUGI’s Windows app. See the [latest stable release](https://github.com/G1NYU/TSUGI/releases/latest) for version-specific changes and the matching source tag. Live service availability and addon compatibility vary.
 
 ## 次 / The identity
 
@@ -204,14 +206,13 @@ TSUGI is a collection of interoperable media engines, not one universal extensio
 
 ## Download & first launch
 
-**Windows x64 portable application.** Visit [GitHub Releases](https://github.com/G1NYU/TSUGI/releases) for published ZIP archives, SHA-256 checksums and release notes.
+**Windows x64.** The current stable release includes a Windows installer. Follow the [Windows installation guide](https://g1nyu.github.io/TSUGI/download/) or go directly to the [latest release on GitHub](https://github.com/G1NYU/TSUGI/releases/latest).
 
-1. Download `Tsugi-windows-x64.zip` and check its SHA-256 against the release checksum.
-2. Extract the **entire ZIP** to a writable folder, keeping its `.portable` marker and companion files.
-3. Launch `current/Tsugi.exe`. Windows may display a warning for the unsigned executable.
-4. Choose your appearance and destination. In Movies & TV, connect your supported metadata and Stremio/Nuvio setup, or use the compatible server route. Music, Read and Vault have independent source setup.
+1. Under Assets, download `Tsugi-windows-x64-setup.exe` and `SHA256SUMS.txt` from the same release.
+2. Compare the installer's SHA-256 with its entry in `SHA256SUMS.txt` before running setup. Windows may show a SmartScreen warning for an unsigned installer.
+3. Choose a workspace. For manga, EPUBs, and PDFs, select **Manga & Books** to get started without configuring TMDB or a streaming account.
 
-Do not copy only the EXE or overwrite an active installation. Keep your existing data backed up; no automatic installation replacement is performed. Reader may download its verified runtime on first use.
+Keep a backup of your TSUGI data before upgrading. If you're using an older portable release, follow that release's own ZIP instructions rather than copying an executable into it.
 
 [Windows development & acceptance guide](https://github.com/G1NYU/TSUGI/blob/feature/tsugi-read-runtime/docs/windows-development.md) · [Current development builds](https://github.com/G1NYU/TSUGI/actions/workflows/tsugi-unified-windows.yml) · [Support](https://github.com/G1NYU/TSUGI/blob/feature/tsugi-read-runtime/docs/support.md)
 
