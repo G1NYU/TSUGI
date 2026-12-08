@@ -612,30 +612,30 @@ export function MusicCollection({
             </p>
             {metadata && <p className="oto-reference-collection-meta"><Trans>YouTube Music metadata · Playback: {sourceName}</Trans></p>}
             {metadata && !!detail?.tracks.length && <p className="oto-reference-collection-meta"><Trans>Tracks are matched against your selected music source before playback or saving.</Trans></p>}
-            {detail && detail.tracks.length > 0 && <div className="tsugi-collection-actions oto-reference-collection-actions">
-              <button type="button" disabled={!!matchProgress} onClick={() => metadata ? void runMetadataAction(detail.tracks, 'play') : onPlay(source, detail.tracks, 0)}
-                className="oto-reference-collection-play" aria-label={more || detail.songsPreview ? t`Play loaded tracks` : t`Play all`}><BiPlay aria-hidden/><Trans>Play</Trans></button>
-              <button type="button" disabled={!!matchProgress} className="oto-reference-collection-shuffle" onClick={()=>{if(metadata){void runMetadataAction(detail.tracks,'shuffle');return;}const tracks=[...detail.tracks];for(let i=tracks.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[tracks[i],tracks[j]]=[tracks[j],tracks[i]];}onPlay(source,tracks,0);}}><BrushShuffle aria-hidden/><Trans>Shuffle</Trans></button>
-              {current.type !== 'track' && <button type="button" className="oto-reference-collection-icon tsugi-save-track" title={collectionSaved?t`Saved to library`:t`Save collection to library`} aria-label={collectionSaved?t`Saved to library`:t`Save collection to library`} disabled={collectionSaved||!!matchProgress} aria-pressed={collectionSaved} onClick={()=>metadata?void runMetadataAction(detail.tracks,'save-collection'):setSaveNotice(saving.onSaveCollection(source,current,detail.title||current.title,detail.tracks)?t`Collection saved to your library.`:t`Could not save this collection. Check storage and library limits.`)}><BrushHeart aria-hidden fill={collectionSaved?'currentColor':'none'}/></button>}
-              <button type="button" className="oto-reference-collection-icon" title={t`Add to queue`} aria-label={t`Add to queue`} disabled={!!matchProgress} onClick={()=>metadata?void runMetadataAction(detail.tracks,'append'):saving.onQueue(source,detail.tracks,'append')}><BrushPlus aria-hidden/></button>
-              <button type="button" className="oto-reference-collection-icon" title={t`Play next`} aria-label={t`Play next`} disabled={!!matchProgress} onClick={()=>metadata?void runMetadataAction(detail.tracks,'next'):saving.onQueue(source,detail.tracks,'next')}><BrushNext aria-hidden/></button>
+            {((detail && detail.tracks.length > 0) || canFollowArtist || radioKind) && <div className="tsugi-collection-actions oto-reference-collection-actions">
+              {detail && detail.tracks.length > 0 && <>
+                <button type="button" disabled={!!matchProgress} onClick={() => metadata ? void runMetadataAction(detail.tracks, 'play') : onPlay(source, detail.tracks, 0)}
+                  className="oto-reference-collection-play" aria-label={more || detail.songsPreview ? t`Play loaded tracks` : t`Play all`}><BiPlay aria-hidden/><Trans>Play</Trans></button>
+                <button type="button" disabled={!!matchProgress} className="oto-reference-collection-shuffle" onClick={()=>{if(metadata){void runMetadataAction(detail.tracks,'shuffle');return;}const tracks=[...detail.tracks];for(let i=tracks.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[tracks[i],tracks[j]]=[tracks[j],tracks[i]];}onPlay(source,tracks,0);}}><BrushShuffle aria-hidden/><Trans>Shuffle</Trans></button>
+                {current.type !== 'track' && <button type="button" className="oto-reference-collection-icon tsugi-save-track" title={collectionSaved?t`Saved to library`:t`Save collection to library`} aria-label={collectionSaved?t`Saved to library`:t`Save collection to library`} disabled={collectionSaved||!!matchProgress} aria-pressed={collectionSaved} onClick={()=>metadata?void runMetadataAction(detail.tracks,'save-collection'):setSaveNotice(saving.onSaveCollection(source,current,detail.title||current.title,detail.tracks)?t`Collection saved to your library.`:t`Could not save this collection. Check storage and library limits.`)}><BrushHeart aria-hidden fill={collectionSaved?'currentColor':'none'}/></button>}
+                <button type="button" className="oto-reference-collection-icon" title={t`Add to queue`} aria-label={t`Add to queue`} disabled={!!matchProgress} onClick={()=>metadata?void runMetadataAction(detail.tracks,'append'):saving.onQueue(source,detail.tracks,'append')}><BrushPlus aria-hidden/></button>
+                <button type="button" className="oto-reference-collection-icon" title={t`Play next`} aria-label={t`Play next`} disabled={!!matchProgress} onClick={()=>metadata?void runMetadataAction(detail.tracks,'next'):saving.onQueue(source,detail.tracks,'next')}><BrushNext aria-hidden/></button>
+              </>}
+              {canFollowArtist && <button type="button" className="oto-reference-catalogue-action tsugi-read-action" aria-pressed={artistFollowed}
+                onClick={() => saving.onArtistFollow?.(source.id, current.id, catalogueTitle, !artistFollowed)}>
+                <BrushHeart aria-hidden fill={artistFollowed ? 'currentColor' : 'none'} />
+                {artistFollowed ? <Trans>Unfollow artist</Trans> : <Trans>Follow artist</Trans>}
+              </button>}
+              {radioKind && <button type="button" className="oto-reference-catalogue-action tsugi-read-action" aria-disabled={catalogueRadioState === 'pending'}
+                onClick={() => void startCatalogueRadio()}>{radioKind === 'artist' ? <Trans>Start artist radio</Trans> : <Trans>Start album radio</Trans>}</button>}
+              {catalogueRadioState === 'pending' && <button type="button" className="oto-reference-catalogue-action tsugi-read-action" onClick={cancelCatalogueRadio}><Trans>Cancel radio</Trans></button>}
             </div>}
+            {radioKind && <p role="status" className="oto-reference-collection-meta oto-reference-catalogue-status">
+              {catalogueRadioState === 'pending' && <Trans>Loading radio…</Trans>}
+              {catalogueRadioState === 'unavailable' && <Trans>This radio is unavailable. Try again.</Trans>}
+            </p>}
           </div>
         </header>
-        {(canFollowArtist || radioKind) && <div className="mt-4 flex flex-wrap items-center gap-3">
-          {canFollowArtist && <button type="button" className="tsugi-read-action" aria-pressed={artistFollowed}
-            onClick={() => saving.onArtistFollow?.(source.id, current.id, catalogueTitle, !artistFollowed)}>
-            <BrushHeart aria-hidden fill={artistFollowed ? 'currentColor' : 'none'} />
-            {artistFollowed ? <Trans>Unfollow artist</Trans> : <Trans>Follow artist</Trans>}
-          </button>}
-          {radioKind && <button type="button" className="tsugi-read-action" aria-disabled={catalogueRadioState === 'pending'}
-            onClick={() => void startCatalogueRadio()}>{radioKind === 'artist' ? <Trans>Start artist radio</Trans> : <Trans>Start album radio</Trans>}</button>}
-          {catalogueRadioState === 'pending' && <button type="button" className="tsugi-read-action" onClick={cancelCatalogueRadio}><Trans>Cancel radio</Trans></button>}
-          <span role="status" className="oto-reference-collection-meta">
-            {catalogueRadioState === 'pending' && <Trans>Loading radio…</Trans>}
-            {catalogueRadioState === 'unavailable' && <Trans>This radio is unavailable. Try again.</Trans>}
-          </span>
-        </div>}
         {playlistChanged && <p role="status" className="tsugi-library-muted"><Trans>This playlist changed. Showing the tracks confirmed by its source.</Trans></p>}
         {(more || detail?.songsPreview) && <p className="tsugi-library-muted"><Trans>Playback, queue and save use tracks loaded so far.</Trans></p>}
         {matchProgress && <div className="flex flex-wrap items-center gap-3"><p role="status" className="tsugi-library-muted"><Trans>Matching tracks</Trans> · {matchProgress.done} / {matchProgress.total}</p><button type="button" className="tsugi-read-action" onClick={cancelMetadataMatching}><Trans>Cancel matching</Trans></button></div>}

@@ -17,7 +17,27 @@ export async function verifyMusicFollowingBrowser({ browser, origin, installDesk
     await music.locator('.tsugi-search-track-line').filter({ hasText: 'Native fixture track' }).getByRole('button', { name: 'Queue actions', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Go to artist: ' + title, exact: true }).click();
     const detail = music.locator('[data-ui="music-collection-workspace"]');
-    await detail.getByRole('button', { name: 'Follow artist', exact: true }).click();
+    const follow = detail.getByRole('button', { name: 'Follow artist', exact: true });
+    const hero = detail.locator('header[data-kind="artist"]');
+    const play = hero.getByRole('button', { name: /^Play (all|loaded tracks)$/ });
+    const topSongs = detail.getByRole('heading', { name: 'Top songs', exact: true });
+    await play.waitFor();
+    assert.equal(await hero.getByRole('button', { name: 'Follow artist', exact: true }).count(), 1);
+    for (const width of [1440, 768, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      const [playBox, followBox, headingBox, heroBox] = await Promise.all(
+        [play, follow, topSongs, hero].map(locator => locator.boundingBox()));
+      assert.ok(playBox && followBox && headingBox && heroBox, 'Artist header actions and section must stay visible');
+      assert.ok(followBox.x >= heroBox.x - 1 && followBox.x + followBox.width <= heroBox.x + heroBox.width + 1,
+        'Follow must stay inside the artist header at width ' + width);
+      assert.ok(headingBox.y - heroBox.y - heroBox.height >= 16, 'Top songs must breathe below the artist header');
+      if (width === 1440) {
+        assert.ok(Math.abs((followBox.y + followBox.height / 2) - (playBox.y + playBox.height / 2)) <= 2,
+          'Follow and Play should share a row on desktop');
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await follow.click();
     await detail.getByRole('button', { name: 'Unfollow artist', exact: true }).waitFor();
     assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('tsugi-followed-music-artists-v1'))),
       [{ sourceId: yt, artistId: 'UCfixtureNav', title }]);

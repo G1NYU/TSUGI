@@ -875,6 +875,14 @@
 :root[data-host='desktop'] .tsugi-oto .oto-reference-collection-actions > button.oto-reference-collection-icon {
   width:40px; padding:0; border:0; color:var(--oto-reference-secondary);
 }
+:root[data-host='desktop'] .tsugi-oto .oto-reference-collection-actions > .oto-reference-catalogue-action {
+  max-width:100%; min-width:0; height:auto; white-space:normal; overflow-wrap:anywhere; text-align:start;
+}
+:root[data-host='desktop'] .tsugi-oto .oto-reference-collection-actions > .oto-reference-catalogue-action[aria-pressed='true'] {
+  color:var(--tsugi-accent);
+}
+.tsugi-oto .oto-reference-catalogue-status { margin:4px 0 0; }
+.tsugi-oto .oto-reference-catalogue-status:empty { margin:0; }
 .tsugi-oto .oto-reference-collection-actions > button > svg { width:16px; height:16px; }
 .tsugi-oto .oto-reference-collection-actions > button:focus-visible { outline:2px solid var(--tsugi-accent); outline-offset:2px; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-library-section-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 0 12px; padding:0; }
