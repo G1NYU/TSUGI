@@ -252,6 +252,7 @@ interface ShellBridge {
   youtubeMusicAlbumRadio?: boolean;
   youtubeMusicLyrics?: boolean;
   storyCatalogue?: boolean;
+  amvCatalogue?: boolean;
   soundcloudMusic?: boolean;
   nativeMusicAudio?: boolean;
   nativeMusicCrossfade?: boolean;

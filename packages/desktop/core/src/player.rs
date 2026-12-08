@@ -303,6 +303,8 @@ pub struct Player {
     soundcloud_search: Mutex<Option<crate::soundcloud::Searches>>,
     #[cfg(windows)]
     story_search: Mutex<Option<crate::story_catalogue::Searches>>,
+    #[cfg(windows)]
+    amv_search: Mutex<Option<crate::story_catalogue::Searches>>,
     emit: Emit,
 }
 
@@ -404,6 +406,8 @@ impl Player {
             soundcloud_search: Mutex::default(),
             #[cfg(windows)]
             story_search: Mutex::default(),
+            #[cfg(windows)]
+            amv_search: Mutex::default(),
             emit,
         })
     }
@@ -483,12 +487,29 @@ impl Player {
             else { (self.emit)(Outbound::YoutubeResolved { request, url: None, original_language: None }); }
             return;
         }
+        if operation == "amv-search" {
+            #[cfg(windows)]
+            if let Ok(mut search) = self.amv_search.lock() {
+                if search.is_none() { *search = crate::story_catalogue::Searches::new(self.emit.clone()).ok(); }
+                if let Some(search) = &*search
+                    && search.start(request.clone(), format!("amv-search:{value}")) { return; }
+            }
+            (self.emit)(Outbound::YoutubeMusicResult { request, data: None,
+                error: Some("AMV search is unavailable.".into()) });
+            return;
+        }
+        if operation == "amv-stop" {
+            #[cfg(windows)]
+            if value.is_empty() && let Ok(search) = self.amv_search.lock()
+                && let Some(search) = &*search { search.cancel(&request); }
+            return;
+        }
         if operation == "stories" {
             #[cfg(windows)]
             if let Ok(mut search) = self.story_search.lock() {
                 if search.is_none() { *search = crate::story_catalogue::Searches::new(self.emit.clone()).ok(); }
                 if let Some(search) = &*search
-                    && search.start(request.clone(), value.clone()) { return; }
+                    && !value.starts_with("amv-search:") && search.start(request.clone(), value.clone()) { return; }
             }
             (self.emit)(Outbound::YoutubeMusicResult { request, data: None,
                 error: Some("Story search is unavailable.".into()) });
@@ -1030,6 +1051,8 @@ impl Drop for Player {
         if let Ok(search) = self.soundcloud_search.get_mut() { search.take(); }
         #[cfg(windows)]
         if let Ok(search) = self.story_search.get_mut() { search.take(); }
+        #[cfg(windows)]
+        if let Ok(search) = self.amv_search.get_mut() { search.take(); }
         // Stop the independent music engine before tearing down video playback.
         if let Ok(audio) = self.music_audio.get_mut() {
             audio.take();

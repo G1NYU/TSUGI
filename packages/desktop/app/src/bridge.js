@@ -31,6 +31,7 @@
     youtubeMusicAlbumRadio: true,
     youtubeMusicLyrics: true,
     storyCatalogue: __PLATFORM__ === 'windows',
+    amvCatalogue: __PLATFORM__ === 'windows',
     soundcloudMusic: __PLATFORM__ === 'windows',
     nativeMusicAudio: true,
     nativeMusicCrossfade: true,

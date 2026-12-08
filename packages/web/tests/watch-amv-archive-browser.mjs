@@ -7,21 +7,9 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
   page.setDefaultTimeout(15000);
   try {
     const mediaRequests = [];
-    const searches = [];
-    let quotaLimited = false;
-    const key = 'AIza' + 'F'.repeat(35);
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
       if (url.origin === origin) return route.continue();
-      if (url.origin === 'https://www.googleapis.com' && url.pathname === '/youtube/v3/search') {
-        searches.push({ url, headers: route.request().headers() });
-        const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'x-goog-api-key, accept' };
-        if (quotaLimited) return route.fulfill({ status:403, headers, json:{error:{errors:[{reason:'quotaExceeded'}]}}});
-        return route.fulfill({ headers, json:{items:[{
-          id:{kind:'youtube#video',videoId:'12345abcdef'},
-          snippet:{title:'A new Frieren edit',channelTitle:'Fixture creator',liveBroadcastContent:'none'},
-        }]} });
-      }
       if (url.origin === 'https://www.youtube.com' && /^\/embed\//.test(url.pathname)) {
         mediaRequests.push(url.href);
         return route.fulfill({contentType:'text/html',body:'<!doctype html><title>Player fixture</title><p>Official YouTube player fixture</p>'});
@@ -31,8 +19,22 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
     });
     await page.addInitScript({ content: '(' + installDesktopFixture.toString() + ')();(' + installStremioFixture.toString() + ')();(' + function () {
       localStorage.setItem('tsugi.landscape.local-only', 'true');
+      const host=window.aiostreamsApp, send=host.send.bind(host);
+      host.amvCatalogue=true;
+      const amv=window.__amvSearch={calls:[], stopped:[], unavailable:false};
       const f = window.__stremioFixture;
       f.profiles.push({ ...structuredClone(f.profiles[0]), profileId: 2, name: 'Other' });
+      host.send=message=>{
+        if(message.type==='youtube-music-request' && message.operation==='amv-stop'){
+          amv.stopped.push(message.request);return;
+        }
+        if(message.type!=='youtube-music-request'||message.operation!=='amv-search')return send(message);
+        amv.calls.push(message);
+        const anime=message.value.slice(message.value.indexOf(':')+1);
+        queueMicrotask(()=>f.emitPlayer({type:'youtube-music-result',request:message.request,
+          data:amv.unavailable?null:[{id:'12345abcdef',title:'A new Frieren edit',creator:'Fixture creator',anime}],
+          error:amv.unavailable?'YouTube search is unavailable.':null}));
+      };
     }.toString() + ')();' });
     await page.goto(origin);
     await page.getByRole('button', { name: 'Movies & TV', exact: true }).first().click();
@@ -53,7 +55,7 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
     await starter.getByRole('button',{name:'Watch Still Here',exact:true}).waitFor();
     assert.equal(await starter.getByRole('listitem').count(),3,'the first visit includes real starter content without saved videos');
     assert.equal(await archive.locator('iframe').count(),0,'opening discovery never starts a player');
-    assert.deepEqual(searches,[]);
+    assert.deepEqual(await page.evaluate(()=>window.__amvSearch.calls),[]);
     const still=starter.getByRole('button',{name:'Watch Still Here',exact:true});
     await still.click();
     const frame=discover.locator('iframe');
@@ -63,29 +65,23 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
     await frame.waitFor({state:'detached'});
     await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Watch Still Here');
     const term=discover.getByRole('searchbox',{name:'Anime title'});
+    assert.equal(await discover.getByText('YouTube Data API key',{exact:true}).count(),0);
     await term.fill('Frieren');
-    await discover.getByRole('button',{name:'Search YouTube',exact:true}).click();
-    await discover.getByRole('alert').getByText(/YouTube Data API key/).waitFor();
-    assert.deepEqual(searches,[],'no key means no API request');
-    await discover.getByLabel('YouTube Data API key',{exact:true}).fill(key);
     await discover.getByRole('combobox',{name:'Search for'}).selectOption('edit');
     await discover.getByRole('button',{name:'Search YouTube',exact:true}).click();
     await discover.getByRole('heading',{name:'YouTube edits for Frieren'}).waitFor();
-    assert.equal(searches.length,1);
-    assert.equal(searches[0].url.searchParams.get('q'),'Frieren edit');
-    assert.equal(searches[0].url.searchParams.get('videoEmbeddable'),'true');
-    assert.equal(searches[0].url.searchParams.get('videoSyndicated'),'true');
-    assert.equal(searches[0].url.searchParams.get('safeSearch'),'strict');
-    assert.equal(searches[0].url.searchParams.has('key'),false);
-    assert.equal(searches[0].headers['x-goog-api-key'],key);
+    const calls=await page.evaluate(()=>window.__amvSearch.calls);
+    assert.equal(calls.length,1);
+    assert.deepEqual({...calls[0],request:'request'},{type:'youtube-music-request',operation:'amv-search',request:'request',value:'edit:Frieren'});
     await discover.getByRole('button',{name:'Watch A new Frieren edit',exact:true}).click();
     assert.equal(await frame.getAttribute('src'),'https://www.youtube.com/embed/12345abcdef');
     await frame.contentFrame().getByText('Official YouTube player fixture').waitFor();
     await discover.getByRole('button',{name:'Close player'}).click();
     await frame.waitFor({state:'detached'});
-    quotaLimited=true;
+    await page.evaluate(()=>{window.__amvSearch.unavailable=true;});
     await discover.getByRole('button',{name:'Search YouTube',exact:true}).click();
-    await discover.getByRole('alert').getByText(/reached its YouTube search limit/).waitFor();
+    await discover.getByRole('alert').getByText(/In-app search is unavailable/).waitFor();
+    assert.equal(await discover.getByRole('link',{name:'Search on YouTube',exact:true}).getAttribute('href'),'https://www.youtube.com/results?search_query=Frieren%20edit');
     await discover.getByRole('button',{name:'Back to starter selection'}).click();
     await still.waitFor();
     assert.deepEqual(mediaRequests,['https://www.youtube.com/embed/xkbP9sImVro','https://www.youtube.com/embed/12345abcdef'],'only explicitly selected videos open players');
@@ -190,8 +186,17 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
     assert.equal(await archive.getByRole('list', { name: 'Saved AMVs' }).getByRole('listitem').count(), 6);
 
     await watch.getByRole('button', { name: 'Switch profile', exact: true }).click();
+    await page.evaluate(()=>{
+      window.aiostreamsApp.amvCatalogue=false;
+      window.open=url=>{window.__amvSearch.external=String(url);return null;};
+    });
     await enter('Other');
     await archive.getByText('No AMVs saved yet.', { exact: true }).waitFor();
+    await starter.getByRole('button',{name:'Watch Still Here',exact:true}).waitFor();
+    await term.fill('Cowboy Bebop');
+    await discover.getByRole('button',{name:'Search on YouTube',exact:true}).click();
+    assert.equal(await page.evaluate(()=>window.__amvSearch.external),'https://www.youtube.com/results?search_query=Cowboy%20Bebop%20AMV');
+    assert.equal(await page.evaluate(()=>window.__amvSearch.calls.length),2,'unsupported platforms only open the external search');
     await watch.getByRole('button', { name: 'Switch profile', exact: true }).click();
     await enter('Default');
     assert.equal(await archive.getByRole('list', { name: 'Saved AMVs' }).getByRole('listitem').count(), 6);

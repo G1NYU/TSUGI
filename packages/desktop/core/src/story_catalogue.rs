@@ -1,10 +1,11 @@
-//! Bounded, anonymous YouTube discovery for the opt-in Reader story hub.
+//! Bounded, anonymous YouTube discovery for Reader stories and Watch AMVs.
 //! Fixed themes, literal YouTube search queries, and exact single-video IDs; no arbitrary URLs or extractor flags.
 use serde_json::{Value, json};
 use std::{collections::HashSet, path::Path, process::Command};
 
 const MAX_ROWS: usize = 100;
 const MAX_PAGES: usize = 6;
+const AMV_LIMIT: usize = 12;
 const MAX_BYTES: usize = 2 * 1024 * 1024;
 const REFERENCE_VIDEO_IDS: &str = include_str!("story_reference_ids.txt");
 
@@ -37,7 +38,7 @@ fn story_title_matches(id: &str, title: &str) -> bool {
 }
 
 #[derive(Clone, Copy)]
-enum StoryRequest<'a> { Theme(&'static str), Search(&'a str), Import(&'a str) }
+enum StoryRequest<'a> { Theme(&'static str), Search(&'a str), Import(&'a str), Amv(&'a str, &'static str) }
 
 fn video_id(id: &str) -> bool {
     id.len() == 11 && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
@@ -69,6 +70,16 @@ fn theme_queries(category: &str) -> Option<[&'static str; 3]> {
 
 fn parse_request(value: &str) -> Result<StoryRequest<'_>, &'static str> {
     let (value, page) = request_page(value)?;
+    if let Some(raw) = value.strip_prefix("amv-search:") {
+        let (kind, anime) = raw.split_once(':').ok_or("Invalid AMV search.")?;
+        let suffix = match kind { "amv" => "AMV", "edit" => "edit", _ => return Err("Invalid AMV search.") };
+        let anime = anime.trim();
+        if page != 1 || anime.encode_utf16().count() > 100 || !anime.chars().any(char::is_alphanumeric)
+            || anime.chars().any(char::is_control) || anime.contains('|') {
+            return Err("Invalid AMV search.");
+        }
+        return Ok(StoryRequest::Amv(anime, suffix));
+    }
     if let Some(query) = value.strip_prefix("search:") {
         let query = query.trim();
         if query.is_empty() || query.encode_utf16().count() > 240 || query.chars().any(char::is_control) {
@@ -91,6 +102,7 @@ pub(crate) fn search_target(value: &str) -> Result<String, &'static str> {
         StoryRequest::Theme(query) => format!("ytsearch{}:{query}", ((page - 1) / 3 + 1) * MAX_ROWS),
         StoryRequest::Search(query) => format!("ytsearch{}:{query}", page * MAX_ROWS),
         StoryRequest::Import(id) => format!("https://www.youtube.com/watch?v={id}"),
+        StoryRequest::Amv(anime, suffix) => format!("ytsearch{AMV_LIMIT}:{anime} {suffix}"),
     })
 }
 
@@ -112,9 +124,9 @@ pub(crate) fn search_command(resolver: &Path, directory: &Path, target: &str) ->
         // original subprocess byte/row/time limits intact.
         let end = target.strip_prefix("ytsearch").and_then(|v| v.split_once(':'))
             .and_then(|(n, _)| n.parse::<usize>().ok())
-            .filter(|n| *n >= MAX_ROWS && *n <= MAX_ROWS * MAX_PAGES && *n % MAX_ROWS == 0)
+            .filter(|n| *n == AMV_LIMIT || (*n >= MAX_ROWS && *n <= MAX_ROWS * MAX_PAGES && *n % MAX_ROWS == 0))
             .unwrap_or(MAX_ROWS);
-        let range = format!("{}:{}", end - MAX_ROWS + 1, end);
+        let range = format!("{}:{}", end.saturating_sub(MAX_ROWS) + 1, end);
         command.args(["--flat-playlist", "--lazy-playlist", "--playlist-items", &range, "--dump-json"]);
     }
     command.args(["--", target]);
@@ -125,6 +137,29 @@ fn label(value: &Value, limit: usize) -> Option<&str> {
     let value = value.as_str()?.trim();
     (!value.is_empty() && value.encode_utf16().count() <= limit &&
         !value.chars().any(char::is_control)).then_some(value)
+}
+
+fn parse_amv_rows(bytes: &[u8], anime: &str) -> Result<Value, &'static str> {
+    if bytes.len() > MAX_BYTES { return Err("AMV search response exceeded its size limit."); }
+    let mut ids = HashSet::new();
+    let mut rows = Vec::new();
+    for (index, line) in bytes.split(|&b| b == b'\n').filter(|line| !line.iter().all(u8::is_ascii_whitespace)).enumerate() {
+        if index >= AMV_LIMIT || line.len() > 128 * 1024 { return Err("AMV search response exceeded its row limit."); }
+        let item: Value = serde_json::from_slice(line).map_err(|_| "Invalid AMV search response.")?;
+        if !item.is_object() { return Err("Invalid AMV search response."); }
+        if item["ie_key"].as_str() != Some("Youtube") || item["is_live"] == true
+            || matches!(item["live_status"].as_str(), Some("is_live" | "is_upcoming" | "post_live"))
+            || matches!(item["availability"].as_str(), Some("private" | "needs_auth" | "premium_only" | "subscriber_only"))
+            || item["age_limit"].as_u64().is_some_and(|age| age >= 18)
+            || item["duration"].as_f64().is_some_and(|duration| !(10.0..=1200.0).contains(&duration)) { continue; }
+        let Some(id) = item["id"].as_str().filter(|id| video_id(id)) else { continue; };
+        let Some(title) = label(&item["title"], 180) else { continue; };
+        let Some(creator) = label(&item["channel"], 120).or_else(|| label(&item["uploader"], 120)) else { continue; };
+        if ids.insert(id.to_owned()) {
+            rows.push(json!({"id":id,"title":title,"creator":creator,"anime":anime}));
+        }
+    }
+    Ok(Value::Array(rows))
 }
 
 fn parse_rows(bytes: &[u8], request: &str) -> Result<Value, &'static str> {
@@ -320,6 +355,8 @@ mod worker {
                         let result = outcome.and_then(|bytes| {
                             if let Some(probe) = probe {
                                 probe.complete(&bytes).map(InitialCatalogue::Complete)
+                            } else if let Ok(StoryRequest::Amv(anime, _)) = parse_request(&intent.category) {
+                                parse_amv_rows(&bytes, anime).map(InitialCatalogue::Complete)
                             } else if matches!(parse_request(&intent.category), Ok(StoryRequest::Import(_))) {
                                 initial_catalogue(&bytes, &intent.category)
                             } else {
@@ -382,6 +419,27 @@ mod tests {
     fn bytes(rows: &[Value]) -> Vec<u8> {
         rows.iter().map(|row| row.to_string()).collect::<Vec<_>>().join("\n").into_bytes()
     }
+    #[test]
+    fn amv_search_is_one_bounded_metadata_request_and_has_its_own_result_shape() {
+        assert_eq!(search_target("amv-search:edit:Cowboy Bebop").unwrap(), "ytsearch12:Cowboy Bebop edit");
+        assert!(search_target("amv-search:other:Cowboy Bebop").is_err());
+        assert!(search_target("amv-search:amv:Frieren|other").is_err());
+        assert!(search_target("page:2:amv-search:amv:Frieren").is_err());
+        let target = search_target("amv-search:amv:Frieren").unwrap();
+        let scoped = search_command(Path::new("yt-dlp"), Path::new("."), &target);
+        let args: Vec<_> = scoped.get_args().map(|arg| arg.to_string_lossy()).collect();
+        assert!(args.iter().any(|arg| arg.as_ref() == "--skip-download"));
+        assert!(args.iter().any(|arg| arg.as_ref() == "1:12"));
+        let good = row("abcdefghijk", 160.0);
+        let mut restricted = row("abcdefghijl", 160.0);
+        restricted["availability"] = json!("needs_auth");
+        let mut adult = row("abcdefghijm", 180.0);
+        adult["age_limit"] = json!(18);
+        let data = parse_amv_rows(&bytes(&[good.clone(), good, restricted, adult, row("abcdefghijn", 7200.0)]), "Frieren").unwrap();
+        assert_eq!(data, json!([{"id":"abcdefghijk","title":"Example illustrated story","creator":"Example creator","anime":"Frieren"}]));
+        assert!(parse_amv_rows(&bytes(&vec![row("abcdefghijk",160.0);13]), "Frieren").is_err());
+    }
+
     #[test]
     fn admits_only_bounded_public_long_form_metadata() {
         let valid = row("abcdefghijk", 7200.0);
