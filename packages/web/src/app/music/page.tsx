@@ -953,9 +953,9 @@ export function MusicPage({
     }
   }
 
-  async function findChartTrack(song: Pick<EclipseTrack, 'title' | 'artist'>, metadataTrack?: EclipseTrack) {
-    // Charts still require a manual selection. An explicit metadata-track click
-    // may play an unambiguous recording returned by the selected Eclipse addon.
+  async function findMetadataTrack(song: Pick<EclipseTrack, 'title' | 'artist'>, metadataTrack?: EclipseTrack) {
+    // An explicit metadata-track click may play an unambiguous recording
+    // returned by the selected Eclipse addon.
     const source = activeSource;
     const term = (song.artist + ' ' + song.title).trim();
     setTab('search');
@@ -2009,8 +2009,8 @@ export function MusicPage({
             ? { track: playing, sourceId: playingSourceId, sourceName: playingSourceId === LOCAL_SOURCE ? t`Local audio` : playingSource?.manifest.name }
             : undefined}
           onOpenPlayer={() => setExpanded(true)}
-          onFind={(song) => { void findChartTrack(song); }} metadataAvailable={supportsYouTubeMusic()}
-          onFindMetadataTrack={track => { void findChartTrack(track, track); }}
+          metadataAvailable={supportsYouTubeMusic()}
+          onFindMetadataTrack={track => { void findMetadataTrack(track, track); }}
           recent={recent}
           onPlayRecent={(entry) => {
             const source = connections.find((item) => item.id === entry.sourceId);
@@ -2289,7 +2289,7 @@ export function MusicPage({
         <MusicCollection key={JSON.stringify([collectionSource.id, selectedCollection.type, selectedCollection.id, collectionMetadata, collectionFocus])}
           source={collectionSource} selected={selectedCollection} playing={playing} playingSourceId={playingSourceId} playbackQueue={queue} playbackIndex={queueIndex}
           historyCapture={collectionHistoryCapture} historyState={collectionHistoryState}
-          metadata={collectionMetadata} focusDiscography={collectionFocus==='discography'} onFindMetadataTrack={track => { void findChartTrack(track); }}
+          metadata={collectionMetadata} focusDiscography={collectionFocus==='discography'} onFindMetadataTrack={track => { void findMetadataTrack(track); }}
           captureMetadataAction={() => {
             const playback = playbackRequest.current, request = generation.current;
             return () => playbackAllowedRef.current && playback === playbackRequest.current && request === generation.current;

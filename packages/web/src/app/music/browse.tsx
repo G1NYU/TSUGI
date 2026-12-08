@@ -14,8 +14,6 @@ import {
 import { youtubeMusicConnection, YOUTUBE_MUSIC_ID, type MusicConnection } from '@/lib/music/connections';
 import { loadDiscoveryShelves, matchDiscoveryTracks, metadataSnapshotItem, type DiscoveryShelf } from '@/lib/music/metadata-discovery';
 import { providerFor, type MusicPageSession, type MusicReleasePageSession } from '@/lib/music/providers';
-import type { TrendingRecording } from '@/lib/music/discovery';
-import { MusicCharts } from './charts';
 import { MusicArtwork } from './music-artwork';
 import { appBridge } from '@/lib/hosts/shell/bridge';
 import { MoodExplorer } from './mood-explorer';
@@ -801,7 +799,7 @@ export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue,c
 }
 
 export function MusicDiscover({
-  source, onPlay, onFind, recent, onPlayRecent, onConfigure, onLibrary, onSearch, saving, recommendations, onOpenCollection, catalogueActionsFor,
+  source, onPlay, recent, onPlayRecent, onConfigure, onLibrary, onSearch, saving, recommendations, onOpenCollection, catalogueActionsFor,
   metadataAvailable, onFindMetadataTrack, nowPlaying, onOpenPlayer,
 }: {
   source: MusicConnection | undefined;
@@ -813,7 +811,6 @@ export function MusicDiscover({
   onFindMetadataTrack(track: EclipseTrack): void;
   onPlay: PlayCollection;
   saving: CollectionSaving;
-  onFind(recording: TrendingRecording): void;
   recent: RecentMusicPlay[];
   onPlayRecent(item: RecentMusicPlay): void;
   onConfigure(): void;
@@ -1028,7 +1025,6 @@ export function MusicDiscover({
         </section>
       ))}
 
-      <MusicCharts onFind={onFind} />
     </section>
   );
 }

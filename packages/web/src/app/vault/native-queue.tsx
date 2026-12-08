@@ -266,7 +266,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
       </div>
     </TsugiRail>
     {!supported ? <div className="kura-unavailable"><BrushFolder aria-hidden/><h2><Trans>Your downloads, together.</Trans></h2><p><Trans>Native Vault downloads require the Windows desktop application.</Trans></p></div> : <>
-      <p className="kura-local-note"><Trans>Changing the download folder only affects new downloads.</Trans></p>
+      <p className="kura-local-note"><Trans>New Vault and Watch downloads use this folder. Existing jobs keep their folders.</Trans></p>
       <div className="tsugi-dashboard-center">
         <div className="tsugi-dashboard-metrics">
           <div className="kura-speed-metric"><small><Trans>Total speed</Trans></small><strong>{ready?vaultTransferRate(speed):'—'}</strong><span><Trans>Local transfers</Trans></span></div>

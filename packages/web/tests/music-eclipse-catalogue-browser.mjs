@@ -33,11 +33,13 @@ export async function verifyEclipseCatalogueBrowser({ browser, origin, installDe
     { ...row, title: 'Foreign hint', sourceId: b, albumLink: link },
   ] }];
   const visited = [];
+  const chartRequests = [];
   const wav = shortAudio();
   try {
     await page.addInitScript({ content: `(${installDesktopFixture.toString()})(true);localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('music'));localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify(${JSON.stringify(endpoints)}));localStorage.setItem('tsugi-independent-playlists-v1',JSON.stringify(${JSON.stringify(saved)}));` });
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
+      if (url.hostname === 'api.listenbrainz.org') chartRequests.push(url.pathname);
       if (url.origin === origin) return route.continue();
       if (/^owner-[ab]\.test$/.test(url.hostname) && url.pathname.startsWith('/album/')) {
         visited.push(url.hostname);
@@ -135,6 +137,8 @@ export async function verifyEclipseCatalogueBrowser({ browser, origin, installDe
     assert.ok(await discography.evaluate(heading=>document.activeElement===heading),'the discography action focuses the release section');
     assert.equal(await audio.getAttribute('data-audio-request'),request,'artist and discography navigation do not restart audio');
     assert.deepEqual([...new Set(visited)],['owner-a.test']);
+    assert.deepEqual(chartRequests, [], 'Discover does not request the removed ListenBrainz chart');
+    assert.equal(await music.getByText('ListenBrainz charts', { exact: true }).count(),0);
     console.log('PASS: Eclipse links, follows, dated releases, floating navigation, and recommendation artist/discography actions preserve the owning addon and audio session.');
   } finally { await page.close(); }
 }
