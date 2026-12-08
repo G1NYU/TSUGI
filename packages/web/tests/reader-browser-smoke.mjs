@@ -18,6 +18,7 @@ import { verifyRestoreSessionBrowser } from './restore-session-browser.mjs';
 import { verifyExtensionUpdatesBrowser } from './extension-updates-browser.mjs';
 import { verifyMihonImportBrowser } from './mihon-import-browser.mjs';
 import { verifyMalMangaBrowser, verifyMalMangaCoverBatchBrowser } from './mal-manga-browser.mjs';
+import { verifyAnimeMusicBrowser } from './anime-music-browser.mjs';
 import { verifyMihonReconstructionBrowser } from './mihon-reconstruction-browser.mjs';
 import { verifyDiscordPresenceBrowser } from './discord-presence-browser.mjs';
 import { verifyDiscordWebhooksBrowser } from './discord-webhooks-browser.mjs';
@@ -36,8 +37,10 @@ import { verifySupportSummaryBrowser } from './support-summary-browser.mjs';
 import { verifyReaderDownloadsBrowser } from './reader-downloads-browser.mjs';
 import { verifyLocalComicImportBrowser } from './local-comic-import-browser.mjs';
 import { verifyStremioAddonsBrowser } from './stremio-addons-browser.mjs';
+import { verifyAsianDramaBrowser } from './watch-asian-drama-browser.mjs';
 import { verifyVaultAudioImportsBrowser } from './vault-audio-import-browser.mjs';
 import { verifyVaultBookImportsBrowser } from './vault-book-import-browser.mjs';
+import { verifyLightNovelShelfBrowser } from './light-novel-browser.mjs';
 import { verifyLandscapeDecorationBrowser } from './landscape-decoration-browser.mjs';
 import { verifyMusicBrainzBrowser, verifyMusicBrainzArtworkBrowser, verifyMusicBrainzCatalogueBrowser, verifyMusicBrainzEditionsBrowser } from './musicbrainz-browser.mjs';
 import { verifyMusicArtistRadioBrowser } from './music-artist-radio-browser.mjs';
@@ -551,6 +554,7 @@ try {
     ['verifyEclipseCatalogueBrowser', () => verifyEclipseCatalogueBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicSearchHistoryBrowser', () => verifyMusicSearchHistoryBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicFollowingBrowser', () => verifyMusicFollowingBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyAnimeMusicBrowser', () => verifyAnimeMusicBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicCollectionHistoryBrowser', () => verifyMusicCollectionHistoryBrowser({ browser, origin, installDesktopFixture })],
     ['verifyReaderContinuousBrowser', () => verifyReaderContinuousBrowser({ browser, origin, installDesktopFixture })],
     ['verifyReaderDirectionBrowser', () => verifyReaderDirectionBrowser({ browser, origin, installDesktopFixture })],
@@ -589,6 +593,7 @@ try {
     ['verifyReaderProgressRaceBrowser', () => verifyReaderProgressRaceBrowser({ browser, origin, installDesktopFixture })],
     ['verifyReaderRepositoriesBrowser', () => verifyReaderRepositoriesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyVaultBookImportsBrowser', () => verifyVaultBookImportsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyLightNovelShelfBrowser', () => verifyLightNovelShelfBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyVaultAudioImportsBrowser', () => verifyVaultAudioImportsBrowser({ browser, origin, installDesktopFixture })],
     ['verifySupportSummaryBrowser', () => verifySupportSummaryBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderDownloadsBrowser', () => verifyReaderDownloadsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
@@ -609,6 +614,7 @@ try {
       await verifyIndependent(...verifier);
     }
   }
+  await verifyAsianDramaBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyStremioAddonsBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await page.addInitScript(installDesktopFixture,true);
   const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=', 'base64');

@@ -67,9 +67,10 @@ import {
   savedTrack, type SavedMusicTrack,
 } from '@/lib/music/library';
 import { TsugiRail } from '@/components/shell/tsugi-rail';
-import { BrushCompass, BrushSearch, BrushMusicLibrary, BrushDownload, BrushHistory, BrushFolder, BrushHeart, BrushLeft, BrushRight, BrushRefresh, BrushGrid, BrushMinus, BrushExpand } from '@/components/tsugi-icons';
+import { BrushCompass, BrushSearch, BrushMusicLibrary, BrushDownload, BrushHistory, BrushFolder, BrushHeart, BrushLeft, BrushRight, BrushRefresh, BrushGrid, BrushMinus, BrushExpand, TsugiIcon } from '@/components/tsugi-icons';
 import { useDesktopArea } from '@/lib/desktop-area';
 import { MusicCollection, MusicDiscover, MusicRecommendations, type PlayCollection } from './browse';
+import { AnimeMusic } from './anime-music';
 import { useMusicSuggestions } from './use-music-suggestions';
 import { radioContinuation } from '@/lib/music/suggestions';
 import { recommendationArtistName, resolveRecommendationArtist } from '@/lib/music/recommendation-artist';
@@ -1930,6 +1931,8 @@ export function MusicPage({
           <span className="tsugi-rail-label"><Trans>Music</Trans></span>
           <button type="button" aria-current={tab === 'discover' ? 'page' : undefined}
             title={t`Discover`} onClick={() => setTab('discover')}><BrushCompass /><Trans>Discover</Trans></button>
+          <button type="button" aria-current={tab === 'anime-music' ? 'page' : undefined}
+            title={t`Anime Music`} onClick={() => setTab('anime-music')}><TsugiIcon name="video" aria-hidden/><Trans>Anime Music</Trans></button>
           <button type="button" aria-current={tab === 'listen' ? 'page' : undefined} title={t`Listen`} onClick={() => setTab('listen')}><BiDisc /><Trans>Listen</Trans></button>
           <button type="button" aria-current={tab === 'ink' ? 'page' : undefined} title={t`INK`} onClick={() => setTab('ink')}><BrushGrid aria-hidden /><Trans>INK</Trans></button>
           <button type="button" aria-current={tab === 'library' && libraryView === 'overview' ? 'page' : undefined}
@@ -1994,14 +1997,14 @@ export function MusicPage({
             <button type="button" className="tsugi-icon-action" aria-label={t`Next music view`} title={t`Next music view`} disabled={!rootCanForward} onClick={musicForward}><BrushRight aria-hidden/></button>
             <button type="button" onClick={() => setTab('discover')}><Trans>Your space</Trans></button>
             <BrushRight aria-hidden />
-            <span>{tab === 'discover' ? t`Discover` : tab === 'listen' ? t`Listen` : tab === 'ink' ? t`INK` : tab === 'search' ? t`Search` : t`Library`}</span>
+            <span>{tab === 'discover' ? t`Discover` : tab === 'anime-music' ? t`Anime Music` : tab === 'listen' ? t`Listen` : tab === 'ink' ? t`INK` : tab === 'search' ? t`Search` : t`Library`}</span>
           </nav>
           <button type="button" className="oto-search-shortcut" aria-label={t`Search music`} onClick={() => setTab('search')}>
             <BiSearch aria-hidden /><span><Trans>Search music</Trans></span>
           </button>
         </header>
         {tab !== 'library' && <div className="tsugi-music-section-header">
-          <h1 id="music-workspace-heading">{tab === 'search' ? <Trans>Search music</Trans> : tab === 'listen' ? <Trans>Listen</Trans> : tab === 'ink' ? <Trans>INK</Trans> : <Trans>Discover</Trans>}</h1>
+          <h1 id="music-workspace-heading">{tab === 'search' ? <Trans>Search music</Trans> : tab === 'anime-music' ? <Trans>Anime Music</Trans> : tab === 'listen' ? <Trans>Listen</Trans> : tab === 'ink' ? <Trans>INK</Trans> : <Trans>Discover</Trans>}</h1>
         </div>}
 
         {tab === 'discover' && <MusicDiscover source={activeSource} onPlay={playCollection} saving={collectionSaving} onOpenCollection={openCollection} catalogueActionsFor={catalogueActionsFor}
@@ -2020,6 +2023,11 @@ export function MusicPage({
           }}
           onConfigure={() => setSettingsOpen(true)} onLibrary={() => setTab('library')} onSearch={() => setTab('search')}
           recommendations={suggestionSource&&suggestionSeed&&suggestions&&<MusicRecommendations source={suggestionSource} seed={suggestionSeed} state={suggestions} automix={automixControl} onPlay={playCollection} onQueue={queueMusic} catalogueActionsFor={recommendationCatalogueActionsFor}/>}/>}
+
+        <div hidden={tab !== 'anime-music'}>
+          <AnimeMusic active={visible && tab === 'anime-music'} canSearchSource={!!activeSource}
+            onSearchSource={song => { void findMetadataTrack(song); }} />
+        </div>
 
         {tab === 'ink' && <InkWorkspace source={activeSource} active={visible && playbackAllowed && !expanded && !settingsOpen}
           stationId={broadcast?.id} paused={paused} loading={resolving} error={broadcast ? playError : ''}

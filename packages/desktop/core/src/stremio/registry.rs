@@ -132,6 +132,7 @@ pub enum Action {
     RefractWatchlist { media_type: String, item_id: String, add: bool },
     TmdbSearch { query:String },
     TmdbPopular { media_type:String },
+    TmdbAsianDrama { origin_country:String, page:u32 },
     TmdbTitle { media_type:String,item_id:String },
     TmdbIdentity { media_type:String,item_id:String },
     TmdbSeason { tmdb_id:u64,season:u32 },
@@ -766,6 +767,7 @@ impl Worker {
                 Action::BrowseMetadata{source_id,media_type,item_id}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::Metadata{source_id,media_type,item_id}})).is_ok(),
                 Action::TmdbSearch{query}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbSearch{query}})).is_ok(),
                 Action::TmdbPopular{media_type}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbPopular{media_type}})).is_ok(),
+                Action::TmdbAsianDrama{origin_country,page}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbAsianDrama{origin_country,page}})).is_ok(),
                 Action::TmdbIdentity{media_type,item_id}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbIdentity{media_type,item_id}})).is_ok(),
                 Action::TmdbTitle{media_type,item_id}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbTitle{media_type,item_id}})).is_ok(),
                 Action::TmdbSeason{tmdb_id,season}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbSeason{tmdb_id,season}})).is_ok(),
@@ -842,6 +844,10 @@ mod tests {
         assert!(worker.request("passive-title".into(),Action::ProfileRequest{profile_id:1,action:Box::new(Action::BrowseMetadata{source_id:0,media_type:"movie".into(),item_id:"tt123".into()})}));
         assert!(matches!(metadata_rx.try_recv().unwrap().1.kind,browse::ReadKind::TmdbPopular{..}));
         assert!(matches!(metadata_rx.try_recv().unwrap().1.kind,browse::ReadKind::Metadata{..}));
+        assert!(worker.request("regional-feed".into(),Action::ProfileRequest{profile_id:1,action:Box::new(Action::TmdbAsianDrama{origin_country:"TW".into(),page:2})}));
+        let (id,request)=metadata_rx.try_recv().unwrap();
+        assert_eq!((id.as_str(),request.profile_id),("regional-feed",1));
+        assert!(matches!(request.kind,browse::ReadKind::TmdbAsianDrama{origin_country,page:2} if origin_country=="TW"));
         assert_eq!(worker.1.lock().unwrap().generation,0);
         assert!(worker.request("profile-read".into(),Action::ProfileList));
         assert!(worker.request("history-read".into(),Action::ProfileRequest{profile_id:1,action:Box::new(Action::WatchHistory)}));

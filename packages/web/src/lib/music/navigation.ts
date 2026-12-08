@@ -1,7 +1,7 @@
 import type { EclipseCatalogItem, EclipseSearchResults, EclipseTrack, MusicDiscographySection, MusicReleaseKind } from './eclipse';
 import type { YouTubeSearchFilter } from './youtube-music';
 
-export type MusicTab = 'discover' | 'listen' | 'ink' | 'search' | 'library';
+export type MusicTab = 'discover' | 'anime-music' | 'listen' | 'ink' | 'search' | 'library';
 export type MusicRoute = {
   tab: MusicTab;
   libraryView: string;

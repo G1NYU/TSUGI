@@ -1,0 +1,102 @@
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { pdfFixture } from './ebook-fixtures.mjs';
+
+export async function verifyLightNovelShelfBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB', reducedMotion: 'reduce' });
+  page.setDefaultTimeout(20_000);
+  const localBookOrigin = new URL(origin);
+  localBookOrigin.hostname = 'localhost';
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  try {
+    await page.addInitScript({ content: `(${installDesktopFixture.toString()})();if(window.top===window){localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('read'));localStorage.setItem('tsugi-onboarding-complete-v1','true');window.__readerFixture.installed=true;}` });
+    await page.route('**/*', route => {
+      const url = route.request().url();
+      return url.startsWith(origin + '/') || url.startsWith(localBookOrigin.origin + '/tsugi-books/')
+        ? route.continue() : route.abort();
+    });
+    const reader = page.locator('[data-page="read"]');
+    const books = page.locator('[data-page="books"]');
+    const shelf = books.locator('[data-ui="tsugi-light-novels"]');
+    const novels = books.getByRole('button', { name: 'Light Novels', exact: true });
+    const booksNav = books.getByRole('button', { name: 'Books', exact: true });
+    const form = shelf.getByRole('form');
+    const shelfRows = shelf.getByRole('list', { name: 'Saved light novels' });
+    const save = () => form.getByRole('button', { name: 'Save light novel', exact: true }).click();
+    const card = name => shelfRows.getByRole('listitem').filter({ has: page.getByRole('heading', { name, exact: true }) });
+    async function openShelf() {
+      await reader.getByRole('button', { name: 'Books', exact: true }).click();
+      await novels.click();
+      await shelf.waitFor();
+    }
+    await page.goto(origin, { waitUntil: 'domcontentloaded' });
+    await reader.getByRole('button', { name: 'Books', exact: true }).click();
+    await books.getByLabel('Choose ebook files').setInputFiles({
+      name: 'Local fiction fixture.pdf', mimeType: 'application/pdf', buffer: pdfFixture(),
+    });
+    await books.locator('.tsugi-manga-card').filter({ hasText: 'Local fiction fixture' }).waitFor();
+    await novels.click();
+    assert.equal(await novels.getAttribute('aria-current'), 'page');
+    await shelf.getByRole('heading', { name: 'No light novels saved', exact: true }).waitFor();
+    assert.equal(await shelf.getByText('Local fiction fixture', { exact: true }).count(), 0, 'ordinary books stay out of the novel shelf');
+
+    await shelf.getByRole('button', { name: 'Add light novel', exact: true }).click();
+    await page.waitForFunction(() => document.activeElement?.closest('label')?.textContent?.trim() === 'Novel title');
+    await form.getByLabel('Novel title').fill('Zeta Novel');
+    await form.getByLabel('Edition or translation (optional)').fill('Japanese paperback');
+    await form.getByLabel('Reading status').selectOption('reading');
+    await form.getByLabel('Volumes read').fill('3');
+    await form.getByLabel('Chapters read').fill('19');
+    const bookLink = form.getByLabel('Local ebook edition (optional)');
+    await bookLink.selectOption({ index: 1 });
+    await save();
+    await card('Zeta Novel').getByText('Volumes read: 3', { exact: true }).waitFor();
+    await card('Zeta Novel').getByText('Chapters read: 19', { exact: true }).waitFor();
+    await card('Zeta Novel').getByRole('button', { name: 'Open local edition', exact: true }).waitFor();
+
+    await shelf.getByRole('button', { name: 'Add light novel', exact: true }).click();
+    await form.getByLabel('Novel title').fill('Alpha Novel');
+    await save();
+    await card('Alpha Novel').waitFor();
+    await shelf.getByLabel('Sort light novels').selectOption('title');
+    assert.deepEqual(await shelfRows.getByRole('heading').allTextContents(), ['Alpha Novel', 'Zeta Novel']);
+    await shelf.getByLabel('Light novel status filter').selectOption('reading');
+    assert.deepEqual(await shelfRows.getByRole('heading').allTextContents(), ['Zeta Novel']);
+    await shelf.getByLabel('Light novel status filter').selectOption('all');
+    await shelf.getByLabel('Search light novels').fill('Japanese');
+    assert.deepEqual(await shelfRows.getByRole('heading').allTextContents(), ['Zeta Novel']);
+    await shelf.getByLabel('Search light novels').clear();
+
+    if (screenshotDir) {
+      await mkdir(screenshotDir, { recursive: true });
+      await page.screenshot({ path: join(screenshotDir, 'light-novel-shelf-wide.png') });
+    }
+    await page.setViewportSize({ width: 600, height: 900 });
+    await card('Zeta Novel').getByRole('button', { name: 'Edit Zeta Novel', exact: true }).click();
+    assert.ok(await form.evaluate(node => node.scrollWidth <= node.clientWidth + 1), 'no horizontal overflow in the narrow editor');
+    await form.getByLabel('Chapters read').fill('20');
+    if (screenshotDir) await page.screenshot({ path: join(screenshotDir, 'light-novel-editor-narrow.png') });
+    await save();
+    await card('Zeta Novel').getByText('Chapters read: 20', { exact: true }).waitFor();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await openShelf();
+    await card('Zeta Novel').getByText('Volumes read: 3', { exact: true }).waitFor();
+    await card('Zeta Novel').getByText('Chapters read: 20', { exact: true }).waitFor();
+
+    await card('Zeta Novel').getByRole('button', { name: 'Open local edition', exact: true }).click();
+    const bookReader = books.locator('[data-ui="tsugi-book-reader"]');
+    await bookReader.waitFor();
+    await bookReader.getByRole('button', { name: 'Back to books', exact: true }).click();
+    await card('Zeta Novel').getByText('Chapters read: 20', { exact: true }).waitFor();
+    await card('Zeta Novel').getByRole('button', { name: 'Remove Zeta Novel from shelf', exact: true }).click();
+    await card('Zeta Novel').getByRole('button', { name: 'Remove from shelf', exact: true }).click();
+    await card('Zeta Novel').waitFor({ state: 'detached' });
+    await booksNav.click();
+    await books.locator('.tsugi-manga-card').filter({ hasText: 'Local fiction fixture' }).waitFor();
+    assert.deepEqual(errors, []);
+    console.log('PASS: Light Novels remembers explicit editions, separate status/chapter/volume progress, search/sort, and opens an existing local book without reclassifying or deleting it.');
+  } finally { await page.close(); }
+}

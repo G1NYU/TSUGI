@@ -7,7 +7,7 @@ import { t } from '@lingui/core/macro';
 import { toast } from 'sonner';
 import { Trans } from '@lingui/react/macro';
 import { TsugiRail } from '@/components/shell/tsugi-rail';
-import { BrushBook, BrushPlus, BrushSearch, BrushRefresh, BrushHistory, BrushGrid, BrushRight, BrushBack, BrushPlay } from '@/components/tsugi-icons';
+import { BrushBook, BrushPlus, BrushSearch, BrushRefresh, BrushHistory, BrushGrid, BrushRight, BrushBack, BrushPlay, BrushBookmark } from '@/components/tsugi-icons';
 import { LandscapeSpotlight } from '@/components/landscape-spotlight';
 import { LandscapeDecoration } from '@/components/landscape-decoration';
 import { BrushHeading } from '@/components/brush-heading';
@@ -15,6 +15,7 @@ import { useDesktopArea } from '@/lib/desktop-area';
 import { getBookFile, importBook, listBooks, removeBook, type BookEntry } from './book-library';
 import { BookReader } from './book-reader';
 import { BookMetadataPanel } from './book-metadata-panel';
+import { LightNovels } from './light-novels';
 import { bookCoverUrl, bookDisplayTitle, readBookMetadata } from './book-metadata';
 import './yomi.css';
 
@@ -45,6 +46,7 @@ export function BooksPage() {
   const [books, setBooks] = useState<BookEntry[]>([]);
   const [active, setActive] = useState<{entry: BookEntry; file: File} | null>(null);
   const [details, setDetails] = useState<BookEntry | null>(null);
+  const [shelf, setShelf] = useState<'books' | 'novels'>('books');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | 'reading'>('all');
   const [format, setFormat] = useState<'all' | 'epub' | 'pdf'>('all');
@@ -96,6 +98,7 @@ export function BooksPage() {
     }
     const entry = books.find(book => book.id === target.id);
     if (!entry) { setError(t`The saved book file is missing.`); return; }
+    setShelf('books');
     void open(entry);
   }, [actions?.resumeTarget, loading, busy, books, active]);
   async function deleteCopy(entry: BookEntry) {
@@ -112,23 +115,30 @@ export function BooksPage() {
     (filter === 'all' || (book.position !== undefined && (book.fraction || 0) < 1)) &&
     (format === 'all' || book.format === format)).sort((a, b) => sort === 'title' ? bookDisplayTitle(a).localeCompare(bookDisplayTitle(b)) : (b.lastReadAt || b.addedAt) - (a.lastReadAt || a.addedAt));
   function library() { setActive(null); setDetails(null); setConfirm(false); void refresh(); }
-  return <main data-page="books" data-read-view={active ? 'book-reader' : details ? 'book-detail' : 'books'} className="tsugi-read-root tsugi-read-workspace yomi-workspace">
-    <TsugiRail area="read" disabled={busy} titleStrip={!active} workspaceTitle={t`Books`} className="tsugi-reading-rail" mediaClassName="tsugi-read-media-header" utilities={<nav className="tsugi-rail-local" aria-label={t`Book tools`}><button type="button" title={t`Import books`} aria-label={t`Import books`} disabled={busy} onClick={() => picker.current?.click()}><BrushPlus aria-hidden/><Trans>Import books</Trans></button></nav>}>
+  function selectShelf(next: typeof shelf) { setShelf(next); setError(''); library(); }
+  return <main data-page="books" data-read-view={active ? 'book-reader' : details ? 'book-detail' : shelf === 'novels' ? 'light-novels' : 'books'} className="tsugi-read-root tsugi-read-workspace yomi-workspace">
+    <TsugiRail area="read" disabled={busy} titleStrip={!active} workspaceTitle={shelf === 'novels' && !active ? t`Light Novels` : t`Books`} className="tsugi-reading-rail" mediaClassName="tsugi-read-media-header" utilities={<nav className="tsugi-rail-local" aria-label={t`Book tools`}><button type="button" title={t`Import books`} aria-label={t`Import books`} disabled={busy} onClick={() => picker.current?.click()}><BrushPlus aria-hidden/><Trans>Import books</Trans></button></nav>}>
       <nav className="tsugi-rail-local" aria-label={t`Reading sections`}>
-        {!active&&<button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" title={t`Search books`} aria-label={t`Search books`} disabled={busy} onClick={()=>railSearchInput.current?.focus()}><BrushSearch aria-hidden/><span><Trans>Search</Trans></span><kbd aria-hidden="true"><Trans>Ctrl K</Trans></kbd></button>}
+        {!active && shelf === 'books' && <button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" title={t`Search books`} aria-label={t`Search books`} disabled={busy} onClick={()=>railSearchInput.current?.focus()}><BrushSearch aria-hidden/><span><Trans>Search</Trans></span><kbd aria-hidden="true"><Trans>Ctrl K</Trans></kbd></button>}
         <span className="tsugi-rail-label"><Trans>Read</Trans></span>
         {actions?.openManga && <button type="button" title={t`Manga`} aria-label={t`Manga`} disabled={busy} onClick={actions.openManga}><BrushGrid aria-hidden/><Trans>Manga</Trans></button>}
-        <button type="button" title={t`Books`} aria-label={t`Books`} aria-current="page" onClick={library}><BrushBook aria-hidden/><Trans>Books</Trans></button>
+        <button type="button" title={t`Books`} aria-label={t`Books`} disabled={busy} aria-current={shelf === 'books' ? 'page' : undefined} onClick={() => selectShelf('books')}><BrushBook aria-hidden/><Trans>Books</Trans></button>
+        <button type="button" title={t`Light Novels`} aria-label={t`Light Novels`} disabled={busy} aria-current={shelf === 'novels' ? 'page' : undefined} onClick={() => selectShelf('novels')}><BrushBookmark aria-hidden/><Trans>Light Novels</Trans></button>
         {actions?.openStories && <button type="button" disabled={busy || !!active} onClick={actions.openStories} title={t({ id: "AI Slop Stories", message: "AI Slop Stories" })}><BrushPlay aria-hidden/><Trans id="AI Slop Stories">AI Slop Stories</Trans></button>}
         
         <span className="tsugi-rail-label"><Trans>Collection</Trans></span>
-        <button type="button" title={t`All books`} aria-label={t`All books`} disabled={busy} onClick={() => { library(); setFilter('all'); }}><BrushGrid aria-hidden/><Trans>All books</Trans></button>
-        <button type="button" title={t`In progress`} aria-label={t`In progress`} disabled={busy} onClick={() => { library(); setFilter('reading'); }}><BrushHistory aria-hidden/><Trans>In progress</Trans></button>
+        <button type="button" title={t`All books`} aria-label={t`All books`} disabled={busy} onClick={() => { selectShelf('books'); setFilter('all'); }}><BrushGrid aria-hidden/><Trans>All books</Trans></button>
+        <button type="button" title={t`In progress`} aria-label={t`In progress`} disabled={busy} onClick={() => { selectShelf('books'); setFilter('reading'); }}><BrushHistory aria-hidden/><Trans>In progress</Trans></button>
       </nav>
     </TsugiRail>
     <div className="tsugi-reading-content tsugi-books-content">
       <input ref={picker} type="file" hidden multiple accept=".epub,.pdf" aria-label={t`Choose ebook files`} onChange={event => { void add(event.target.files); event.currentTarget.value = ''; }}/>
-      {active ? <BookReader key={active.entry.id} {...active} onClose={library}/> : <>
+      {active ? <BookReader key={active.entry.id} {...active} onClose={library}/> : shelf === 'novels' ? <>
+        <header className="tsugi-reading-header"><div><p className="yomi-eyebrow"><Trans>Your reading space</Trans></p><h1><Trans>Light Novels</Trans></h1></div></header>
+        {busy && <p role="status"><Trans>Working with local files…</Trans></p>}
+        {error && <p role="alert" className="tsugi-read-error">{error}</p>}
+        <LightNovels books={books} booksLoading={loading} busy={busy} onOpenBook={entry => { void open(entry); }}/>
+      </> : <>
         <header className="tsugi-reading-header">
           <div><p className="yomi-eyebrow"><Trans>Your reading space</Trans></p><h1><Trans>Books</Trans></h1>{loaded && <p className="tsugi-library-summary"><Trans>Saved titles</Trans> <strong>{books.length}</strong><span aria-hidden="true"> · </span><Trans>EPUB & PDF</Trans></p>}</div>
           <label className="tsugi-reading-global"><BrushSearch aria-hidden/><input ref={railSearchInput} value={query} onChange={event => { setQuery(event.target.value); setDetails(null); }} aria-label={t`Search books`} placeholder={t`Search books`}/></label>

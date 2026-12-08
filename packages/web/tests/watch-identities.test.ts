@@ -7,7 +7,7 @@ import { adjacentWatchVideo, mergeAliasMetadata, titleIdentityRoutes, watchVideo
 import { nearEpisodeEnd, nextEpisodeCandidates, nextEpisodeFromMetadata, nextEpisodeSources } from '../src/lib/hosts/shell/watch-next-episodes';
 import { BETTER_POSTERS_PATTERN, POSTERS_PLUS_PATTERN, validatePosterPattern, customPosterUrl, watchPosterSources } from '../src/lib/watch-poster-pattern';
 import type { AddonMetadata, AddonVideo, AddonSource, WatchHistoryEntry } from '../src/lib/hosts/shell/stremio';
-import { refractState } from '../src/lib/hosts/shell/stremio';
+import { parseAsianDramaPage, refractState } from '../src/lib/hosts/shell/stremio';
 import { parseRefractHistoryId, refractMappedEpisodes, refractPlaybackHint, refractTitleIds } from '../src/lib/hosts/shell/refract-playback-identity';
 
 const video=(id:string,season:number|null,episode:number|null):AddonVideo=>({id,name:id,season,episode});
@@ -272,5 +272,33 @@ describe('Discord reviewed media identities',()=>{
     expect(storyShare({id:'abcdefghijk',title:'Story'}).catalogue).toEqual({kind:'youtube',id:'abcdefghijk'});
     expect(storyShare({id:'https://example.test/secret',title:'Story'}).catalogue).toBeUndefined();
     expect(shareDescription({kind:'movie',title:'Fixture',rating:8,comment:'Enjoyed it'})).toBe('Movie\nRating: 8/10\n\nEnjoyed it');
+  });
+});
+
+describe('Asian Drama catalogue identities',()=>{
+  const drama={id:'tmdb:tv:123',mediaType:'series',name:'Shared title',originalName:'原題',originCountry:'HK',originalLanguage:'zh'};
+  it('retains exact TV IDs when titles match and does not infer a production region from language',()=>{
+    const page=parseAsianDramaPage({originCountry:'HK',page:1,nextPage:2,items:[
+      {...drama,imdbId:'tt123',identities:['tt123','tmdb:tv:456']},
+      {...drama,id:'tmdb:tv:456',originalLanguage:'ja'},
+      {...drama,id:'tmdb:tv:789',originCountry:'TW'},
+      {...drama,id:'tmdb:tv:999',originalLanguage:'JPN'},
+      {...drama,id:'tmdb:movie:147',mediaType:'movie'},
+      drama,
+    ]},'HK',1);
+    expect(page.nextPage).toBe(2);
+    expect(page.items.map(({id,originCountry,originalLanguage,originalName,imdbId,identities})=>({id,originCountry,originalLanguage,originalName,imdbId,identities}))).toEqual([
+      {id:'tmdb:tv:123',originCountry:'HK',originalLanguage:'zh',originalName:'原題',imdbId:undefined,identities:['tmdb:tv:123']},
+      {id:'tmdb:tv:456',originCountry:'HK',originalLanguage:'ja',originalName:'原題',imdbId:undefined,identities:['tmdb:tv:456']},
+    ]);
+  });
+  it('rejects a reply for another region, mismatched page or out-of-bounds cursor',()=>{
+    const valid={originCountry:'HK',page:1,nextPage:2,items:[drama]};
+    expect(()=>parseAsianDramaPage({...valid,originCountry:'TW'},'HK',1)).toThrow();
+    expect(()=>parseAsianDramaPage({...valid,page:2},'HK',1)).toThrow();
+    expect(()=>parseAsianDramaPage({...valid,nextPage:3},'HK',1)).toThrow();
+    expect(()=>parseAsianDramaPage({...valid,page:5,nextPage:6},'HK',5)).toThrow();
+    expect(()=>parseAsianDramaPage({...valid,items:Array(21).fill(drama)},'HK',1)).toThrow();
+    expect(parseAsianDramaPage({...valid,page:5,nextPage:null,items:[]},'HK',5)).toEqual({items:[],nextPage:null});
   });
 });

@@ -89,6 +89,42 @@ fn popular_items(raw:&Value,media_type:&str)->Result<Value>{
     }).take(18).collect();
     Ok(json!({"mediaType":media_type,"items":items}))
 }
+// Production country and original language answer different questions. Do
+// not infer one from the other or turn a catalogue result into a stream route.
+const ASIAN_DRAMA_MAX_PAGES:u32=5;
+fn asian_drama_scope(country:&str,page:u32)->Result<()>{
+    if !matches!(country,"KR"|"JP"|"CN"|"TW"|"HK"|"TH")||!(1..=ASIAN_DRAMA_MAX_PAGES).contains(&page){
+        return Err("invalid-resource");
+    }
+    Ok(())
+}
+fn asian_drama_items(raw:&Value,country:&str,page:u32)->Result<Value>{
+    asian_drama_scope(country,page)?;
+    if raw["page"].as_u64()!=Some(u64::from(page)){return Err("tmdb-response");}
+    let total=raw["total_pages"].as_u64().ok_or("tmdb-response")?;
+    let rows=raw["results"].as_array().ok_or("tmdb-response")?;
+    let mut seen=std::collections::HashSet::new();
+    let items:Vec<_>=rows.iter().take(20).filter_map(|row|{
+        let countries=row["origin_country"].as_array()?;
+        let genres=row["genre_ids"].as_array()?;
+        if !countries.iter().any(|entry|entry.as_str()==Some(country))
+            || !genres.iter().any(|entry|entry.as_u64()==Some(18))
+            || genres.iter().any(|entry|entry.as_u64()==Some(16))
+            || row["adult"].as_bool()!=Some(false)
+            || row["media_type"].as_str().is_some_and(|kind|kind!="tv"){return None;}
+        let original_language=row["original_language"].as_str()
+            .filter(|lang|lang.len()==2&&lang.bytes().all(|byte|byte.is_ascii_lowercase()))?;
+        let id=number(&row["id"])?;
+        let mut item=summary(row,"tv")?;
+        if !seen.insert(id){return None;}
+        item["originCountry"]=json!(country);
+        item["originalLanguage"]=json!(original_language);
+        item["originalName"]=json!(clean(&row["original_name"],512));
+        Some(item)
+    }).collect();
+    let next=(page<ASIAN_DRAMA_MAX_PAGES&&u64::from(page)<total).then_some(page+1);
+    Ok(json!({"originCountry":country,"page":page,"nextPage":next,"items":items}))
+}
 /// Exact-title public YouTube IDs only. Prefer official trailers, then
 /// other trailers, then teasers. No arbitrary provider playback URLs.
 fn title_trailers(row:&Value)->Vec<Value>{
@@ -213,6 +249,15 @@ impl Connection{
         let raw=self.request(path,&[])?;
         popular_items(&raw,media_type)
     }
+    pub(super) fn asian_drama(&self,country:&str,page:u32)->Result<Value>{
+        asian_drama_scope(country,page)?;
+        let raw=self.request("discover/tv",&[
+            ("with_origin_country",country.into()),("with_genres","18".into()),
+            ("without_genres","16".into()),("include_adult","false".into()),
+            ("sort_by","popularity.desc".into()),("page",page.to_string()),
+        ])?;
+        asian_drama_items(&raw,country,page)
+    }
     pub(super) fn search(&self,query:&str)->Result<Value>{
         let query=query.trim();
         if query.is_empty()||query.chars().count()>512||query.chars().any(char::is_control){return Err("invalid-resource");}
@@ -323,6 +368,39 @@ mod tests{
         let shows=popular_items(&json!({"results":[{"id":12,"name":"Show","backdrop_path":"/show.jpg"}]}),"series").unwrap();
         assert_eq!(shows["items"][0]["id"],"tmdb:tv:12");
         assert!(Connection::default().popular("series").is_err());
+    }
+    #[test]
+    fn asian_drama_is_bounded_and_checks_exact_country_separately_from_language(){
+        let drama=|id:u64,country:&str,lang:&str,genres:Vec<u32>,adult:bool|json!({
+            "id":id,"name":"Same title","original_name":"原題","origin_country":[country],
+            "genre_ids":genres,"original_language":lang,"adult":adult,"poster_path":"/drama.jpg",
+        });
+        let mut movie=drama(8,"TW","zh",vec![18],false);
+        movie["media_type"]=json!("movie");
+        let raw=json!({"page":2,"total_pages":100,"results":[
+            drama(1,"TW","ja",vec![18,9648],false),
+            drama(3,"CN","zh",vec![18],false),
+            drama(4,"TW","zh",vec![18,16],false),
+            drama(5,"TW","zh",vec![9648],false),
+            drama(2,"TW","zh",vec![18],false),
+            drama(2,"TW","zh",vec![18],false),
+            drama(6,"TW","zh",vec![18],true),
+            drama(7,"TW","invalid",vec![18],false),movie,
+        ]});
+        let result=asian_drama_items(&raw,"TW",2).unwrap();
+        assert_eq!(result["nextPage"],3);
+        let items=result["items"].as_array().unwrap();
+        assert_eq!(items.len(),2);
+        assert_eq!(items[0]["id"],"tmdb:tv:1");
+        assert_eq!(items[0]["originCountry"],"TW");
+        assert_eq!(items[0]["originalLanguage"],"ja");
+        assert_eq!(items[1]["id"],"tmdb:tv:2");
+        assert_eq!(items[1]["poster"],"https://image.tmdb.org/t/p/w500/drama.jpg");
+        assert!(asian_drama_items(&raw,"TW",1).is_err());
+        assert!(asian_drama_items(&raw,"TW|CN",2).is_err());
+        assert_eq!(asian_drama_scope("JP",6),Err("invalid-resource"));
+        assert!(asian_drama_items(&json!({"page":5,"total_pages":500,"results":[]}),"TW",5).unwrap()["nextPage"].is_null());
+        assert!(asian_drama_items(&json!({"page":1,"total_pages":0,"results":[]}),"JP",1).unwrap()["nextPage"].is_null());
     }
     #[test]
     fn watch_regions_preserve_country_and_mode_without_private_links(){
