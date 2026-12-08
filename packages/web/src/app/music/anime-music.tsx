@@ -201,10 +201,10 @@ export function AnimeMusic({ active, canSearchSource, onSearchSource }: Props) {
     </nav>
 
     <div className="oto-anime-feature">
-      <div className="oto-anime-spotlight">
+      <div className="oto-anime-spotlight" data-has-chart={!!featured}>
         <div className="oto-anime-spot-copy">
           <div className="oto-anime-kicker">{featured ? <Trans>From the chart</Trans> : <Trans>Anime music archive</Trans>}</div>
-          <h2>{featured ? featured.title : <Trans>Opening and ending themes</Trans>}</h2>
+          <h2 title={featured?.title}>{featured ? featured.title : <Trans>Opening and ending themes</Trans>}</h2>
           <p>{featured ? featured.artist : <Trans>Find opening and ending tracks by anime title.</Trans>}</p>
           <div className="oto-anime-spot-actions">
             {featured && canSearchSource
@@ -242,6 +242,7 @@ export function AnimeMusic({ active, canSearchSource, onSearchSource }: Props) {
     </div>
 
     <div className="oto-anime-browse">
+      {catalogue.failed && <p className="oto-anime-note" role="status"><Trans>The AnimeThemes catalogue is unavailable. The chart and saved themes are separate.</Trans></p>}
       <div className="oto-anime-theme-pair">{category('OP', 'openings')}{category('ED', 'endings')}</div>
       <div className="oto-anime-section-head oto-anime-browse-footer">
         <a className="oto-anime-link" href={catalogueHome} target="_blank" rel="noopener noreferrer"><Trans>Newer series · AnimeThemes</Trans></a>
@@ -253,7 +254,6 @@ export function AnimeMusic({ active, canSearchSource, onSearchSource }: Props) {
             onClick={() => loadBrowse((catalogue.value?.page ?? 1) + 1)}><Trans>Next series</Trans></button>}
         </div>
       </div>
-      {catalogue.failed && <p className="oto-anime-note" role="status"><Trans>The AnimeThemes catalogue is unavailable. The chart and saved themes are separate.</Trans></p>}
     </div>
 
     <section className="oto-anime-find" aria-labelledby="oto-anime-series">

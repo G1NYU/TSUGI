@@ -135,6 +135,11 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
     await chart.getByText('The iTunes chart is unavailable right now.',{exact:true}).waitFor();
     await catalogue.getByText(/The AnimeThemes catalogue is unavailable/).waitFor();
     await saved.getByText('First ending',{exact:true}).waitFor();
+    await page.setViewportSize({width:390,height:900});
+    assert.equal(await catalogue.locator('.oto-anime-record').isVisible(),false,'the chart failure does not reserve a hero for its missing art');
+    assert.ok(await catalogue.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'provider failure fits the compact view');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-music-unavailable-390.png'),animations:'disabled'});
+    await page.setViewportSize({width:1440,height:900});
     shouldFail = false;
     await chart.getByRole('button',{name:'Retry chart',exact:true}).click();
     await chart.getByRole('link',{name:'After the rain',exact:true}).waitFor();

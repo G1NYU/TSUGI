@@ -78,7 +78,8 @@
   min-width:0;
   position:relative;
   z-index:1;
-  padding:28px 0 28px 28px
+  padding-block:28px;
+  padding-inline-start:28px
 }
 .oto-anime-kicker,.oto-anime-side-label{
   display:flex;
@@ -112,7 +113,7 @@
   display:grid;
   place-items:center;
   position:absolute;
-  right:5%;
+  inset-inline-end:5%;
   width:min(64%,250px);
   aspect-ratio:1;
   border:1px solid #494644;
@@ -286,7 +287,7 @@
   .oto-anime-feature{grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:16px}
   .oto-anime-spotlight,.oto-anime-chart{min-height:296px}
   .oto-anime-record{min-height:288px}
-  .oto-anime-spot-copy{padding:24px 0 24px 20px}
+  .oto-anime-spot-copy{padding-block:24px;padding-inline-start:20px}
   .oto-anime-theme-pair{gap:20px}
   .oto-anime-cover-grid{gap:12px}
   .oto-anime-cover-wrap>.oto-anime-icon{inset:auto 4px 4px auto}
@@ -305,12 +306,15 @@
   .oto-anime-jump button:first-child{margin-inline-start:-6px}
   .oto-anime-spotlight{grid-template-columns:minmax(0,1fr)}
   .oto-anime-spot-copy{padding:20px 16px 0}
+  .oto-anime-spotlight[data-has-chart=false]{min-height:0}
+  .oto-anime-spotlight[data-has-chart=false] .oto-anime-spot-copy{padding-block-end:20px}
+  .oto-anime-spotlight[data-has-chart=false] .oto-anime-record{display:none}
   .oto-anime-record{min-height:160px}
-  .oto-anime-record>.oto-anime-vinyl{width:min(53%,172px);right:13%}
+  .oto-anime-record>.oto-anime-vinyl{width:min(53%,172px);inset-inline-end:13%}
   .oto-anime-record>.oto-anime-sleeve{width:min(53%,172px)}
   .oto-anime-cover-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-  .oto-anime-cover-copy{flex-wrap:wrap}
-  .oto-anime-cover-copy>.oto-anime-icon{margin-inline-start:auto}
+  .oto-anime-cover-copy{display:grid;grid-template-columns:minmax(0,1fr) 40px;align-items:start;gap:4px}
+  .oto-anime-cover-copy>.oto-anime-icon{margin-inline-start:0}
   .oto-anime-row{gap:8px}
   .oto-anime-row>.oto-anime-sleeve{width:36px}
   .oto-anime-row-actions{gap:0;flex-wrap:nowrap}
@@ -319,3 +323,10 @@
   .oto-anime-music :is(button,.oto-anime-icon){min-height:44px}
   .oto-anime-icon{width:44px}
 }
+
+/* Provider strings can be much longer than the feature art can support. */
+.oto-anime-spot-copy h2{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;padding-block-end:.08em}
+.oto-anime-spot-copy p{overflow-wrap:anywhere}
+.oto-anime-cover-wrap>.oto-anime-icon{inset-block:auto 8px;inset-inline:auto 8px}
+@container(max-width:850px){.oto-anime-cover-wrap>.oto-anime-icon{inset-block-end:4px;inset-inline-end:4px}}
+@media(pointer:coarse){.oto-anime-cover-copy{grid-template-columns:minmax(0,1fr) 44px}}

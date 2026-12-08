@@ -51,7 +51,7 @@ function SourceLink({ row, primary = false }: { row: WatchAmv; primary?: boolean
 
 function VideoTitleLink({ row, frame }: { row: WatchAmv; frame?: number }) {
   const { title } = row;
-  return <a className="tsugi-amv-title-link" href={youtubeAmvUrl(row.id)}
+  return <a className="tsugi-amv-title-link" title={title} href={youtubeAmvUrl(row.id)}
     target="_blank" rel="noopener noreferrer" aria-label={t`Open saved edit on YouTube: ${title}`}>
     {frame !== undefined && <span className="tsugi-amv-frame" aria-hidden><span>{String(frame).padStart(2, '0')}</span></span>}
     <span className="tsugi-amv-title-label"><bdi>{title}</bdi><MovieGlyph name="forward" /></span>
@@ -240,18 +240,18 @@ function AmvCollection({ profileId }: { profileId?: number }) {
       {feedback === 'saved' ? <Trans>Video saved.</Trans> : <Trans>Video removed.</Trans>}
     </p>}
 
-    {collection.writable && <div className="tsugi-amv-feature-layout">
-      <section className="tsugi-amv-feature" aria-label={t`Featured edit`}>
+    {collection.writable && <div className="tsugi-amv-feature-layout" data-empty={!featured}>
+      <section className="tsugi-amv-feature" data-empty={!featured} aria-label={t`Featured edit`}>
         <div className="tsugi-amv-feature-art" aria-hidden="true"><span /><span /><span /></div>
         <div className="tsugi-amv-feature-copy">
-          <p className="tsugi-amv-kicker"><Trans>From your archive</Trans></p>
+          {featured && <p className="tsugi-amv-kicker"><Trans>From your archive</Trans></p>}
           {featured ? <>
-            <h2><bdi>{featured.title}</bdi></h2>
+            <h2 title={featured.title}><bdi>{featured.title}</bdi></h2>
             <AmvMeta row={featured} />
             <SourceLink row={featured} primary />
           </> : <>
             <h2><Trans>Your first cut</Trans></h2>
-            <p className="tsugi-amv-meta"><Trans>Save a YouTube edit to start your personal AMV archive.</Trans></p>
+            <p className="tsugi-amv-meta"><Trans>No AMVs saved yet.</Trans></p>
           </>}
         </div>
         {reel.length > 1 && <div className="tsugi-amv-feature-track">
@@ -264,19 +264,19 @@ function AmvCollection({ profileId }: { profileId?: number }) {
             onClick={() => setFeaturedId(reel[(featuredIndex + 1) % reel.length].id)}><MovieGlyph name="forward" /></button>
         </div>}
       </section>
-      <aside className="tsugi-amv-reel" aria-label={t`The selection`}>
+      {!!reel.length && <aside className="tsugi-amv-reel" aria-label={t`The selection`}>
         <div className="tsugi-amv-reel-heading">
           <h2><Trans>The selection</Trans></h2>
           {!!reel.length && <span className="tsugi-amv-index" aria-hidden>{String(reel.length).padStart(2, '0')}</span>}
         </div>
-        {reel.length ? <ul>
+        <ul>
           {reel.map((row, index) => <li key={row.id}><button type="button" className="tsugi-amv-reel-button"
             aria-pressed={featured.id === row.id} onClick={() => setFeaturedId(row.id)}>
             <span className="tsugi-amv-frame" aria-hidden><span>{String(index + 1).padStart(2, '0')}</span></span>
             <span className="tsugi-amv-reel-text"><strong><bdi>{row.title}</bdi></strong><small><bdi>{row.creator}</bdi></small></span>
           </button></li>)}
-        </ul> : <p className="tsugi-amv-empty-text"><Trans>Your latest saved edits appear here.</Trans></p>}
-      </aside>
+        </ul>
+      </aside>}
     </div>}
 
     {!!rotation.length && <section className="tsugi-amv-section" aria-label={t`In rotation`}>
@@ -330,10 +330,10 @@ function AmvCollection({ profileId }: { profileId?: number }) {
       <FacetSection field="song" rows={rows} onChoose={openBrowse} />
     </div>}
 
-    {collection.writable && <section className="tsugi-amv-section tsugi-amv-screening" aria-labelledby={savedHeadingId}>
+    {collection.writable && !!rows.length && <section className="tsugi-amv-section tsugi-amv-screening" aria-labelledby={savedHeadingId}>
       <h2 ref={screeningHeading} tabIndex={-1} id={savedHeadingId}><Trans>Your screening room</Trans></h2>
       <p className="tsugi-amv-subhead"><Trans>Manage your saved edits. Removing a link doesn’t change the original video.</Trans></p>
-      {rows.length ? <ul className="tsugi-amv-saved-list" aria-label={t`Saved AMVs`}>
+      <ul className="tsugi-amv-saved-list" aria-label={t`Saved AMVs`}>
         {rows.map(row => {
           const { title } = row;
           return <li key={row.id}>
@@ -342,7 +342,7 @@ function AmvCollection({ profileId }: { profileId?: number }) {
               aria-label={t`Remove saved video: ${title}`} onClick={() => remove(row.id)}><Trans>Remove</Trans></button>
           </li>;
         })}
-      </ul> : <p className="tsugi-amv-empty-text"><Trans>No AMVs saved yet.</Trans></p>}
+      </ul>
     </section>}
   </section>;
 }

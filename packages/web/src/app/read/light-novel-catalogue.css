@@ -1,3 +1,4 @@
+.tsugi-novel-view { container: light-novels / inline-size; min-width: 0; }
 .tsugi-novel-nav {
   display: flex;
   flex-wrap: wrap;
@@ -7,7 +8,8 @@
 .tsugi-novel-nav button {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  min-height: 44px;
+  gap: 8px;
   padding: 8px 0 10px;
   border-bottom: 2px solid transparent;
   color: var(--tsugi-muted);
@@ -47,16 +49,32 @@
 .tsugi-novel-results { margin-top: 6px; }
 .tsugi-novel-results li {
   border-bottom: 1px solid var(--tsugi-line);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px 16px;
   padding-block: 12px;
 }
-.tsugi-novel-result-title { min-width: 0; flex: 1 1 280px; overflow-wrap: anywhere; }
+.tsugi-novel-result-title { min-width: 0; overflow-wrap: anywhere; }
 .tsugi-novel-result-title h4 { font-size: 16px; line-height: 1.25; font-weight: 600; }
+.tsugi-novel-result-title h4 a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; padding-block-end: .08em; }
 .tsugi-novel-result-title h4 a:hover { text-decoration: underline; text-underline-offset: .17em; }
 .tsugi-novel-result-title p { margin-top: 2px; font-size: 13px; }
 .tsugi-novel-result-save[aria-disabled='true'] { cursor: default; color: var(--tsugi-muted); background: transparent; }
 .tsugi-novel-source { color: var(--tsugi-muted); font-size: 13px; }
+
+.tsugi-novel-result-save { min-height: 44px; justify-self: start; }
+.tsugi-novel-shelf-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 12px 16px; padding-block: 12px; border-block-end: 1px solid var(--tsugi-line); }
+.tsugi-novel-shelf-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: end; max-width: 260px; }
+.tsugi-novel-edition-fields, .tsugi-novel-progress-fields { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tsugi-novel-progress-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@container light-novels (max-width: 460px) {
+  .tsugi-novel-results li, .tsugi-novel-shelf-row, .tsugi-novel-edition-fields { grid-template-columns: minmax(0, 1fr); }
+  .tsugi-novel-shelf-actions { justify-content: start; max-width: none; }
+  .tsugi-novel-progress-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tsugi-novel-progress-fields > :first-child { grid-column: 1 / -1; }
+  .tsugi-novel-discovery form { gap: 8px; }
+}
+
+/* The composite field owns the visible ring; the nested input stays focused. */
+:root[data-host=desktop] .tsugi-novel-view .tsugi-reading-global > input:focus-visible { outline: none; box-shadow: none; }

@@ -147,6 +147,7 @@ async function verifyCatalogueBrowser({ browser, origin, installDesktopFixture, 
     await openShelf();
     await shelf.getByRole('button', { name: 'Find a title', exact: true }).click();
     await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Catalogue title');
+    assert.ok(await title.evaluate(el=>getComputedStyle(el).outlineStyle==='none'&&getComputedStyle(el.parentElement).outlineStyle!=='none'),'search uses one focus ring on the field wrapper');
     await title.fill('Catalogue fixture');
     assert.equal(requests.length, 0, 'entering the view and typing do not send a query');
     await title.press('Enter');
@@ -168,6 +169,8 @@ async function verifyCatalogueBrowser({ browser, origin, installDesktopFixture, 
       await page.setViewportSize({ width, height: 900 });
       assert.ok(await shelf.getByRole('region', { name: 'Find light novels' }).evaluate(node => node.scrollWidth <= node.clientWidth + 1),
         `catalogue results fit at ${width}px`);
+      const bounded=await shelf.getByRole('link',{name:/^Long title /}).evaluate(el=>({height:el.clientHeight,line:parseFloat(getComputedStyle(el).lineHeight),title:el.title}));
+      assert.ok(bounded.height<=bounded.line*3.25 && bounded.title.length>150, 'long titles have three lines and retain their full label');
       if (screenshotDir) await page.screenshot({ path: join(screenshotDir, `light-novel-catalogue-${width}.png`) });
     }
     await page.setViewportSize({ width: 1440, height: 900 });

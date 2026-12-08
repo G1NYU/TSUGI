@@ -91,6 +91,7 @@ function DramaCard({item, posterPattern, busy, cardActions, openTitle, explore}:
 
 export function WatchAsianDrama({profileId, busy, detailOpen, posterPattern, queue, openTitle, openHistory, cardActions, openTmdb, openQueue, viewHistory}: Props) {
   const titleId = React.useId();
+  const [activeSection, setActiveSection] = React.useState('featured');
   const [featured, setFeatured] = React.useState<AsianDramaRegion>('KR');
   const [states, setStates] = React.useState<Partial<Record<AsianDramaRegion, RegionState>>>({});
   const [country, setCountry] = React.useState<AsianDramaRegion | ''>('');
@@ -198,7 +199,11 @@ export function WatchAsianDrama({profileId, busy, detailOpen, posterPattern, que
   const cardProps = {posterPattern, busy, cardActions, openTitle};
   function jump(section: string) {
     const heading = document.getElementById(guideKey(section));
-    if (!heading || !root.current?.contains(heading)) return;
+    const board = root.current;
+    if (!heading || !board?.contains(heading)) return;
+    setActiveSection(section);
+    const navigation = board.querySelector('.tsugi-drama-jump');
+    board.style.setProperty('--drama-jump-offset', (Math.ceil(navigation?.getBoundingClientRect().height ?? 0) + 16) + 'px');
     heading.focus({ preventScroll: true });
     heading.scrollIntoView({ block: 'start', behavior: 'instant' });
   }
@@ -223,20 +228,20 @@ export function WatchAsianDrama({profileId, busy, detailOpen, posterPattern, que
       <button type="button" className="tsugi-drama-button" onClick={() => showLibrary('saved')}><RailGlyph name="list"/><Trans>My drama list</Trans></button>
     </header>
     <nav className="tsugi-drama-jump" aria-label={t`Drama page sections`}>
-      <button type="button" onClick={() => jump('featured')}><Trans>Featured</Trans></button>
-      {screeningRooms.map(({code}) => <button key={code} type="button" onClick={() => jump(code)}>{regionName(code)}</button>)}
-      <button type="button" onClick={() => jump('genres')}><Trans>Genres</Trans></button>
-      <button type="button" onClick={() => jump('explore')}><Trans>Explore all</Trans></button>
+      <button type="button" aria-current={activeSection === 'featured' ? 'location' : undefined} onClick={() => jump('featured')}><Trans>Featured</Trans></button>
+      {screeningRooms.map(({code}) => <button key={code} type="button" aria-current={activeSection === code ? 'location' : undefined} onClick={() => jump(code)}>{regionName(code)}</button>)}
+      <button type="button" aria-current={activeSection === 'genres' ? 'location' : undefined} onClick={() => jump('genres')}><Trans>Genres</Trans></button>
+      <button type="button" aria-current={activeSection === 'explore' ? 'location' : undefined} onClick={() => jump('explore')}><Trans>Explore all</Trans></button>
     </nav>
 
     <div className="tsugi-drama-premiere">
       <article className="tsugi-drama-hero" data-region={featured}>
-        {lead && <div className="tsugi-drama-hero-art"><Artwork src={lead.background ?? lead.poster ?? ''} alt="" eager/></div>}
+        {lead && (lead.background || lead.poster) && <div className="tsugi-drama-hero-art"><Artwork src={[lead.background, lead.poster].filter((source): source is string => !!source)} alt="" eager/></div>}
         <div className="tsugi-drama-hero-copy">
           <div className="tsugi-drama-eyebrow"><Trans>Featured screening</Trans> <span>{formatIndex(index)}</span></div>
           {lead ? <>
             <div className="tsugi-drama-hero-meta"><span>{regionName(featured)}</span>{yearOf(lead) && <span>{yearOf(lead)}</span>}</div>
-            <h2>{lead.name}</h2>
+            <h2 title={lead.name}>{lead.name}</h2>
             {lead.description && <p>{lead.description}</p>}
             <div className="tsugi-drama-actions">
               {resumeByTitle.has(lead.id)
@@ -256,7 +261,7 @@ export function WatchAsianDrama({profileId, busy, detailOpen, posterPattern, que
             const item = leadFor(code);
             return <button key={code} type="button" className="tsugi-drama-program-row" aria-label={regionName(code)} aria-pressed={code === featured} onClick={() => setFeatured(code)}>
               <span className="tsugi-drama-number">{formatIndex(i)}</span>
-              <span className="tsugi-drama-program-art"><Artwork src={item?.background ?? item?.poster ?? ''} alt=""/></span>
+              <span className="tsugi-drama-program-art"><Artwork src={[item?.background, item?.poster].filter((source): source is string => !!source)} alt=""/></span>
               <span className="tsugi-drama-program-label"><strong>{regionName(code)}</strong>{item && <small>{item.name}</small>}</span>
               <span aria-hidden="true">›</span>
             </button>;
@@ -291,7 +296,7 @@ export function WatchAsianDrama({profileId, busy, detailOpen, posterPattern, que
         </header>
         {feature ? <div className="tsugi-drama-country-grid" data-reverse={i % 2 === 1}>
           <div className="tsugi-drama-spotlight">
-            <button type="button" className="tsugi-drama-landscape" disabled={busy} aria-label={t`Details for ${featureName}`} onClick={() => openTitle(feature)}>
+            <button type="button" className="tsugi-drama-landscape" disabled={busy} title={featureName} aria-label={t`Details for ${featureName}`} onClick={() => openTitle(feature)}>
               <Artwork src={feature.background ?? feature.poster ?? ''} alt=""/>
               <span><small><Trans>Featured screening</Trans></small><strong>{feature.name}</strong></span>
             </button>

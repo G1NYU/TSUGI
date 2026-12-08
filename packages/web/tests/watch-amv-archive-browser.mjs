@@ -106,6 +106,25 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
       await page.screenshot({ path: join(screenshotDir, 'amv-archive-browse-1440.png'), animations: 'disabled' });
     }
 
+    await page.setViewportSize({width:390,height:900});
+    const longTitle='夜と光のアーカイブ '+ 'UnbrokenTitle'.repeat(10);
+    await save({ ...items[0], url:'https://youtu.be/abcd1234XY8', title:longTitle });
+    await featured.getByRole('heading',{name:longTitle,exact:true}).waitFor();
+    const bounded=await featured.locator('.tsugi-amv-feature-copy h2').evaluate(el=>({height:el.clientHeight,line:parseFloat(getComputedStyle(el).lineHeight),title:el.title}));
+    assert.ok(bounded.height<=bounded.line*3.25 && bounded.title===longTitle);
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'amv-long-title-390.png'),animations:'disabled'});
+    assert.ok(await featured.evaluate(el=>{
+      const frame=el.getBoundingClientRect();
+      return [...el.querySelectorAll('h2, p, a, button')].every(node=>{
+        const box=node.getBoundingClientRect();
+        return box.left>=frame.left-1&&box.right<=frame.right+1&&box.bottom<=frame.bottom+1;
+      });
+    }),'the featured title, metadata, and controls stay inside the frame');
+    assert.ok(await archive.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'the long-title archive itself does not scroll horizontally');
+    await archive.getByRole('button',{name:'Remove saved video: '+longTitle,exact:true}).click();
+    await archive.getByRole('button',{name:'Remove saved video: '+longTitle,exact:true}).waitFor({state:'detached'});
+    await page.setViewportSize({width:1440,height:900});
+
     await save({ ...items[0], url: 'https://www.youtube.com/watch?v=abcd1234XY1' });
     await archive.getByRole('alert').getByText('This video is already saved.').waitFor();
     await page.keyboard.press('Escape');

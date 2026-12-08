@@ -92,7 +92,7 @@ export function LightNovelDiscovery({ activate, canSave, savedIds, onSave }: {
             const { title } = result;
             return <li key={result.identity.id}>
               <div className="tsugi-novel-result-title">
-                <h4><a href={novelCatalogueUrl(result.identity)} target="_blank" rel="noopener noreferrer">{title}</a></h4>
+                <h4><a href={novelCatalogueUrl(result.identity)} target="_blank" rel="noopener noreferrer" title={title}><bdi>{title}</bdi></a></h4>
                 {result.alternate && <p>{result.alternate}</p>}
                 {(result.author || result.year) && <p>{[result.author, result.year].filter(Boolean).join(' · ')}</p>}
               </div>

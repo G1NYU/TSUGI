@@ -41,9 +41,9 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
         }
         if(originCountry==='TH'&&!f.allowThai)return respond(null,'tmdb-auth');
         if(originCountry==='TH')return respond(data(titles(350,'th',['A Summer in Bangkok','Night Garden','The Old House','Our Season','After the Rain'])));
-        if(originCountry==='CN')return respond(data(titles(650,'zh',['The Long Season','In the Valley','Hidden Valley','Meet Me Here','Winter Light'])));
         if(originCountry==='IN')return respond(data([entry(90021,'An Indian drama','தமிழ் நாடகம்','ta','IN','2024',[18,9648]),...titles(850,'hi',['The Village','A Second Story','Delhi Letters','A Clear Day'])]));
         if(originCountry==='HK')return respond(data([entry(770,'Hong Kong drama','原題','zh')]));
+        if(originCountry==='CN')return respond(data(titles(650,'zh',['The Long Season','In the Valley','Hidden Valley','Meet Me Here','Winter Light']).map(item=>({...item,poster:undefined,background:undefined}))));
         if(originCountry==='KR'&&page===1)return respond(data([
           entry(90062,'Spotlight series three','드라마','ko'),
           entry(177,'Spotlight series three','原題','ja'),
@@ -147,12 +147,20 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
         await page.waitForFunction(()=>{const art=document.querySelector('.tsugi-drama-hero-art img');return art?.complete&&art.naturalWidth>0&&Number(getComputedStyle(art).opacity)>.98;});
         await page.screenshot({path:join(screenshotDir,'watch-asian-drama-'+width+'.png'),animations:'disabled'});
       }
+      const navFits=await sectionNav.evaluate(el=>el.clientWidth+1>=el.scrollWidth);
+      assert.ok(navFits, 'all page shortcuts visible without horizontal scrolling at '+width);
       const dimensions=await collection.evaluate(node=>({actual:node.scrollWidth,expected:node.clientWidth}));
       assert.ok(dimensions.actual<=dimensions.expected+1,'whole Asian Drama page fits at '+width+' ('+JSON.stringify(dimensions)+')');
       assert.ok(await region.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'screening-room programme fits at '+width);
     }
+    await region.getByRole('button',{name:'China',exact:true}).click();
+    await hero.getByRole('heading',{name:'The Long Season',exact:true}).waitFor();
+    assert.equal(await hero.locator('.tsugi-drama-hero-art').count(),0,'missing art leaves no blank image area');
+    await sectionNav.getByRole('button',{name:'Explore all',exact:true}).click();
+    const exploreHeading=collection.locator('#tsugi-drama-explore');
+    assert.equal(await exploreHeading.evaluate(el=>document.activeElement===el),true);
+    assert.ok(await exploreHeading.evaluate(el=>el.getBoundingClientRect().top>=document.querySelector('.tsugi-drama-jump').getBoundingClientRect().bottom-1),'sticky shortcuts do not cover the focused Explore heading');
     if(screenshotDir){
-      await sectionNav.getByRole('button',{name:'Explore all',exact:true}).click();
       await page.screenshot({path:join(screenshotDir,'watch-asian-drama-explore-390.png'),animations:'disabled'});
     }
     console.log('PASS: Asian Drama screening rooms, India, TMDB filters, Watch queue, history, exact stream route, settings recovery and compact layouts.');
