@@ -367,10 +367,11 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
   useEffect(()=>{
     if(!reading||!detail?.shelfId)return;
     const scroll=scrollFrame();
-    let elapsed=0;
+    let savedAt=0;
+    let pending:number|undefined;
     const save=()=>{
-      if(Date.now()-elapsed<250)return;
-      elapsed=Date.now();
+      pending=undefined;
+      savedAt=Date.now();
       const blocks=reader.current?.querySelectorAll('[data-paragraph]');
       if(!blocks?.length)return;
       const top=scroll instanceof HTMLElement?scroll.getBoundingClientRect().top:0;
@@ -379,8 +380,18 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
       lastParagraph.current=match;
       onProgress(detail.shelfId!,siteLink(detail,reading.chapter,match));
     };
-    scroll.addEventListener('scroll',save,{passive:true});
-    return()=>scroll.removeEventListener('scroll',save);
+    // Persist both the first and final positions in a short scroll burst.
+    const saveOnScroll=()=>{
+      if(pending!==undefined)return;
+      const remaining=250-(Date.now()-savedAt);
+      if(remaining>0)pending=window.setTimeout(save,remaining);
+      else save();
+    };
+    scroll.addEventListener('scroll',saveOnScroll,{passive:true});
+    return()=>{
+      if(pending!==undefined)window.clearTimeout(pending);
+      scroll.removeEventListener('scroll',saveOnScroll);
+    };
     // Progress is attached to one open edition and chapter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[detail,reading]);
