@@ -1291,7 +1291,8 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await watch.evaluate(node=>node.scrollTo({top:0,behavior:'instant'}));
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-discover-editorial.png'),animations:'disabled'});
     await catalogue.scrollIntoViewIfNeeded();
-    await assertArtwork(landscape.first());
+    // The shared Artwork worker can paint a canvas while it encodes a cached image.
+    await assertRenderedArtwork(landscape.first());
     const savedTile=landscape.first().getByRole('button',{name:'Add to queue',exact:true});
     await savedTile.click();
     await landscape.first().getByRole('button',{name:'Remove from queue',exact:true}).click();
