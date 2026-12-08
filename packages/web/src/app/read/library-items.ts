@@ -1,5 +1,5 @@
 import type { MalEntry, MalStatus } from '@/lib/mal-collection';
-import { persist, sameBinding, type Link, type CatalogueCollection, type SourceBinding } from '../../lib/backup/mal-manga';
+import { persist, positive, sameBinding, type Link, type CatalogueCollection, type SourceBinding } from '../../lib/backup/mal-manga';
 import type { AniListEntry } from '@/lib/anilist-collection';
 import type { DeferredManga } from '../../lib/backup/deferred-manga';
 
@@ -89,6 +89,27 @@ export function saveCatalogueBinding(current:CatalogueCollection,key:string,matc
 function nativeKey(id: number | string, sourceId?: string, identity?: string) {
   return JSON.stringify([String(id), sourceId, identity]);
 }
+/**
+ * A previously reviewed import's exact provider IDs are discovery hints,
+ * not authorization to create a remote entry or to send reading progress.
+ * A title label, a deferred import or a different edition is never evidence.
+ */
+export function reviewedImportedTrackerIds(native: NativeLibraryTitle, entry?: ImportedLibraryTitle): ReadonlyMap<number, string> {
+  const hints = new Map<number, string>();
+  const binding = entry?.binding;
+  if (!binding || !native.inLibrary ||
+    nativeKey(native.id, native.sourceId, native.readerIdentity) !== nativeKey(binding.mangaId, binding.sourceId, binding.identity)) return hints;
+  if (positive(entry?.mal?.malId)) hints.set(1, String(entry.mal.malId));
+  if (positive(entry?.anilist?.anilistId)) hints.set(2, String(entry.anilist.anilistId));
+  return hints;
+}
+
+export function exactTrackerSearchMatch<T extends { remoteId: string }>(results: readonly T[], expected?: string): T | undefined {
+  if (!expected || !/^[1-9][0-9]{0,9}$/.test(expected) || !positive(Number(expected))) return undefined;
+  const exact = results.filter(row => row.remoteId === expected);
+  return exact.length === 1 ? exact[0] : undefined;
+}
+
 /** Membership never depends on extension availability. Only a verified
  * persisted binding can merge an imported record with a native library row. */
 export function projectReaderLibrary<T extends NativeLibraryTitle>(native: readonly T[], imported: readonly ImportedLibraryTitle[]): LibraryItem<T>[] {

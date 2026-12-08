@@ -18,7 +18,7 @@ import { MalMangaLibrary } from './mal-manga-library';
 import { ImportedMangaDetail, ImportedMangaSnapshot } from './imported-manga-detail';
 import { CustomCoverEditor,customCoverKeys,useCustomMangaCover } from './custom-manga-cover';
 import { ImportedMangaCover, useCatalogueJacket, refreshCatalogueJacket } from './imported-manga-artwork';
-import { catalogueLibraryTitles, importedTitleKeys, importedSnapshot, removeCatalogueTitle, projectReaderLibrary, filterReaderLibrary, libraryWindow, type ImportedLibraryTitle } from './library-items';
+import { catalogueLibraryTitles, importedTitleKeys, importedSnapshot, removeCatalogueTitle, projectReaderLibrary, filterReaderLibrary, libraryWindow, reviewedImportedTrackerIds, type ImportedLibraryTitle } from './library-items';
 import { load as loadMalCollection, safeLoad as safeLoadMalCollection, persist as persistMalCollection, saveImportedShelves, renameImportedShelf, MAL_LIBRARY_CHANGED } from '@/lib/backup/mal-manga';
 import { LandscapeSpotlight } from '@/components/landscape-spotlight';
 import { SeriesBackdrop } from './series-backdrop';
@@ -930,7 +930,7 @@ export function ReadPage({ visible, releaseChapter = false }: {
       </aside>
       <div className="yomi-series-body">
       <div className="tsugi-series-chapters">
-      {trackingOpen && <MangaTracking key={details.manga.id} mangaId={Number(details.manga.id)} title={details.manga.title} busy={busy} run={run} openAccounts={() => openSettings('trackers')} />}
+      {trackingOpen && <MangaTracking key={details.manga.id} mangaId={Number(details.manga.id)} title={details.manga.title} importedTrackerIds={reviewedImportedTrackerIds(details.manga, catalogueEntry(details.manga))} busy={busy} run={run} openAccounts={() => openSettings('trackers')} />}
       <div className="tsugi-reading-list-header"><h3 className="text-xl font-medium"><Trans id="Chapters">Chapters</Trans> <span className="text-sm text-[--tsugi-muted]">({chapterRows.length})</span></h3><div className="tsugi-reading-filters"><input data-reader-chapter-filter="" className="tsugi-read-input" value={chapterFilter} onChange={(event) => setChapterFilter(event.target.value)} placeholder={t({ id: "Find a chapter", message: "Find a chapter" })} aria-label={t({ id: "Find a chapter", message: "Find a chapter" })} /><select className="tsugi-read-input" aria-label={t({ id: "Chapter status", message: "Chapter status" })} value={chapterState} onChange={(event) => setChapterState(event.target.value as typeof chapterState)}><option value="all"><Trans id="All chapters">All chapters</Trans></option><option value="unread"><Trans id="Unread">Unread</Trans></option><option value="read"><Trans id="Read">Read</Trans></option><option value="bookmarked"><Trans id="Bookmarked">Bookmarked</Trans></option></select><button className="tsugi-read-action" onClick={() => setChapterOrder(chapterOrder === 'asc' ? 'desc' : 'asc')}>{chapterOrder === 'asc' ? t({ id: "Oldest first", message: "Oldest first" }) : t({ id: "Newest first", message: "Newest first" })}</button></div></div>
       {!details.chapters.length && <p><Trans id="No chapters found.">No chapters found.</Trans></p>}
       {!chapterRows.length && details.chapters.length > 0 && <p className="py-6 text-[--tsugi-muted]"><Trans id="No chapters match your filters.">No chapters match your filters.</Trans></p>}

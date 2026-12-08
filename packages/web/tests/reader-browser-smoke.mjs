@@ -457,7 +457,7 @@ try {
             if(a.originalId!==1||a.replacementId!==3||a.trackerId!==1||a.remoteId!=='44'||a.recordId!==91||
               !a.originalIdentity||!a.replacementIdentity||a.originalIdentity===a.replacementIdentity)throw Error('Unexpected binding migration');
             data={verified:true};break;
-          case 'tracker-search': data = { trackSearches: [{ remoteId: '44', title: 'Original tracker match', totalChapters: 2, publishingType: 'Manga', publishingStatus: 'Finished', startDate: '2025' }] }; break;
+          case 'tracker-search': data = { trackSearches: state.trackerSearchResults ?? [{ remoteId: '44', title: 'Original tracker match', totalChapters: 2, publishingType: 'Manga', publishingStatus: 'Finished', startDate: '2025' }] }; break;
           case 'tracker-bind': if (a.remoteId !== '44') throw new Error('Expected lossless tracker ID'); state.trackRecord = { id: 91, trackerId: 1, title: 'Original tracker match', lastChapterRead: 0, totalChapters: 2 }; data = { trackRecord: state.trackRecord }; break;
           case 'tracker-sync': state.trackRecord.lastChapterRead = 1; data = { trackRecords: [state.trackRecord] }; break;
           case 'tracker-unbind': state.trackRecord = null; data = { clientMutationId: null }; break;

@@ -195,6 +195,23 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
     assert.ok((await requests()).some(a=>a.kind==='set-library'&&a.id===3&&a.inLibrary));
     assert.equal((await requests()).some(a=>a.kind==='chapter-flags'||a.kind==='tracker-bind'),false);
     assert.deepEqual((await stored()).links,[{malId:501,mangaId:3,sourceId:'67890',identity:'3'.padStart(64,'0')}]);
+    await page.evaluate(()=>{
+      window.__readerFixture.trackerConnected=true;
+      window.__readerFixture.trackerSearchResults=[
+        {remoteId:'502',title:'Tsugi Original Fixture',totalChapters:2,publishingType:'Manga'},
+        {remoteId:'501',title:'Alternate catalogue title',totalChapters:2,publishingType:'Manga'},
+      ];
+    });
+    await reader.getByRole('button',{name:'Tracking',exact:true}).click();
+    const tracking=reader.locator('.tsugi-manga-tracking');
+    await tracking.getByRole('button',{name:'Load tracking',exact:true}).click();
+    await tracking.getByRole('button',{name:'Search tracker',exact:true}).click();
+    const matchRows=tracking.getByRole('button',{name:/Alternate catalogue title|Tsugi Original Fixture/});
+    await matchRows.first().waitFor();
+    assert.match(await matchRows.first().innerText(),/Alternate catalogue title.*Matches imported tracker ID/s);
+    assert.equal(await matchRows.first().getAttribute('aria-pressed'),'false');
+    assert.equal((await requests()).some(a=>['tracker-bind','tracker-sync','auto-tracker-bind'].includes(a.kind)),false,
+      'an exact imported ID ranks a result but cannot attach or update it');
     await reader.getByRole('button',{name:'Back',exact:true}).click();
     await decodedCover(row,'metadata',{src:coverUrl});
     assert.equal(await row.locator('img').getAttribute('src'),coverUrl);

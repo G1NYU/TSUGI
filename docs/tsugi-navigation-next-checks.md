@@ -4,6 +4,21 @@ Development branch: `research/app-wide-polish`. Keep the source, browser, native
 package integrity and installed Windows acceptance evidence separate. None of
 these development slices publishes a release or closes a whole milestone.
 
+## December 8 acceptance recheck
+
+Focused Chromium against the current development source, using synthetic data and native fixtures:
+
+| Milestones | Freshly exercised | Still not proven by this run |
+| --- | --- | --- |
+| MN1–MN2 | Nested catalogue history, loaded filters, saved owner identity and no playback restart | Physical detached-player/history behavior, remaining provider identity paths |
+| MN3–MN4 | Explicit artist co-credits, sorted discs and exact duplicate-occurrence playback | Broader appearance/edition coverage and live provider metadata |
+| MN5–MN6 | Source-owned Eclipse actions, exact MusicBrainz recording/edition lookup and artwork fallback ownership | Installed floating player and live Windows provider/metadata behavior |
+| MN7–MN10 | Follow and reopen without starting audio, exact queue snapshots, explicit artist/album radio and compact source-owned track details | Broader organization and live-provider acceptance; account-connected scrobbling remains separately scoped |
+| RN1–RN5 | Directional and chronological keyboard navigation, scanlation/page resume, exact viewport return and confirmed continuous reading | Complete installed/physical Windows acceptance including mouse and DPI behavior |
+| MN11 / RN6 | Targeted regressions only, no new installer | Final installed build, accessibility and physical/live acceptance |
+
+These checks do not close whole milestones or supersede the individual requirements below.
+
 ## Follow-up verification
 
 - **Watch subtitle fonts:** Local TTF/OTF import, browser preview, removal and

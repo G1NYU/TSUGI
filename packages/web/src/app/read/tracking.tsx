@@ -4,13 +4,14 @@ import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
 import { readRequest } from '@/lib/hosts/shell/reading';
 import { AutomaticMangaTracking } from './auto-tracking';
+import { exactTrackerSearchMatch } from './library-items';
 
 export type Tracker = { id: number; name: string; isLoggedIn: boolean; supportsReadingDates: boolean; supportsPrivateTracking: boolean };
 type Record = { id: number; trackerId: number; title: string; lastChapterRead: number; totalChapters: number; displayScore?: string };
 type Match = { remoteId: string; title: string; totalChapters: number; publishingType: string; publishingStatus: string; startDate: string };
-type Props = { mangaId: number; title: string; busy: boolean; run(work: () => Promise<void>): Promise<void>; openAccounts(): void };
+type Props = { mangaId: number; title: string; importedTrackerIds: ReadonlyMap<number, string>; busy: boolean; run(work: () => Promise<void>): Promise<void>; openAccounts(): void };
 
-export function MangaTracking({ mangaId, title, busy, run, openAccounts }: Props) {
+export function MangaTracking({ mangaId, title, importedTrackerIds, busy, run, openAccounts }: Props) {
   const [accounts, setAccounts] = React.useState<Tracker[]>([]);
   const [records, setRecords] = React.useState<Record[]>([]);
   const [loaded, setLoaded] = React.useState(false);
@@ -32,6 +33,8 @@ export function MangaTracking({ mangaId, title, busy, run, openAccounts }: Props
     const result = await readRequest<{ trackSearches: Match[] }>({ kind: 'tracker-search', id: provider, query: query.trim() });
     setMatches(result.trackSearches);
   }
+  const exactMatch = matches && exactTrackerSearchMatch(matches, importedTrackerIds.get(provider));
+  const orderedMatches = matches && exactMatch ? [exactMatch, ...matches.filter(row => row !== exactMatch)] : matches;
   const available = accounts.filter((p) => p.isLoggedIn && [1, 2].includes(p.id) && !records.some((r) => r.trackerId === p.id));
   return <section className="tsugi-manga-tracking my-5 space-y-4 border-b border-[--tsugi-line] pb-5">
     <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="text-xl font-semibold"><Trans id="Tracking">Tracking</Trans></h3><div className="flex gap-2"><button className="tsugi-read-action" disabled={busy} onClick={openAccounts}><Trans id="Tracker accounts">Tracker accounts</Trans></button><button className="tsugi-read-action" disabled={busy} onClick={() => void run(refresh)}>{loaded ? t({id: "Refresh trackers", message: "Refresh trackers"}) : t({id: "Load tracking", message: "Load tracking"})}</button></div></div>
@@ -46,7 +49,7 @@ export function MangaTracking({ mangaId, title, busy, run, openAccounts }: Props
       <input className="tsugi-read-input grow" aria-label={t({ id: "Search tracker", message: "Search tracker" })} value={query} maxLength={200} disabled={busy} onChange={(event) => { setQuery(event.target.value); setMatches(null); setSelected(null); }} />
       <button className="tsugi-read-action" disabled={busy || !provider || !query.trim()}><Trans id="Search tracker">Search tracker</Trans></button>
     </form>
-    {matches?.map((match) => <button key={String(match.remoteId)} className="tsugi-read-row" aria-pressed={selected?.remoteId === match.remoteId} disabled={busy} onClick={() => setSelected(match)}><span><strong className="block">{match.title}</strong><small className="text-[--tsugi-muted]">{[match.publishingType, match.publishingStatus, match.startDate].filter(Boolean).join(' · ')}</small></span><span>{match.totalChapters || '—'}</span></button>)}
+    {orderedMatches?.map((match) => <button key={String(match.remoteId)} className="tsugi-read-row" aria-pressed={selected?.remoteId === match.remoteId} disabled={busy} onClick={() => setSelected(match)}><span><strong className="block">{match.title}</strong><small className="text-[--tsugi-muted]">{[match.publishingType, match.publishingStatus, match.startDate].filter(Boolean).join(' · ')}{match === exactMatch && <> · <Trans id="Matches imported tracker ID">Matches imported tracker ID</Trans></>}</small></span><span>{match.totalChapters || '—'}</span></button>)}
     {matches?.length === 0 && <p><Trans id="No tracker matches found.">No tracker matches found.</Trans></p>}
     {selected && <div className="flex flex-wrap items-center gap-3"><strong>{selected.title}</strong><button className="tsugi-read-action" disabled={busy || !/^[1-9][0-9]{0,18}$/.test(selected.remoteId)} onClick={() => void run(async () => { await readRequest({ kind: 'tracker-bind', mangaId, id: provider, remoteId: selected.remoteId }); setSelected(null); setMatches(null); await refresh(); })}><Trans id="Link selected series">Link selected series</Trans></button></div>}</>}
   </section>;

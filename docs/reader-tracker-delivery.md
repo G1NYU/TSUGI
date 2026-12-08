@@ -26,3 +26,15 @@ Same-account access-token renewal re-verifies the provider's exact account, requ
 
 
 Same-account token-renewal native fixture passed in both 318-test Windows jobs 141726722529 and 141732082386. Application checkpoint retains that source exactly; full renewed browser run and live provider acceptance remain required.
+
+
+## Sign-in once — current acceptance plan
+
+The user-facing target is one TSUGI browser sign-in, a default tracker, and automatic progress when a matching title is already on that account’s list. Today, regular Reader login is owned by the reading engine, and durable automatic delivery uses a separate verified TSUGI-native account. Do not copy tokens from engine files, WebView storage, or any unrelated registered client. Do not replace identity/readback checks with a blind manual-sync call.
+
+1. **MAL first, AniList second.** Use a TSUGI-owned OAuth app registration and a provider-approved callback. [MAL authorization](https://myanimelist.net/apiconfig/references/authorization) documents an exactly registered redirect, PKCE plain and a refresh token. Verify native loopback redirect acceptance with the app registration before wiring it to a release. [AniList authorization](https://docs.anilist.co/guide/auth/) has a separate contract; never bake a confidential client secret into the Windows app. Keep refresh and access tokens in native private storage, not renderer state, backups, logs, or messages. Test callback origin/state/error/timeout and same-account renewal without network writes.
+2. **Exact title eligibility.** Use stable native manga identity, an actually reviewed catalogue/source association, the provider’s exact media ID and an existing entry on the verified account. Persist the authorization and source-link provenance together before automatic delivery. Preserve source/edition audit and checked migration. A title resemblance, metadata-only cross-reference without a verified source association, ambiguous match, or missing remote entry is not authority to write or add a title.
+3. **Default and delivery.** Opt in to one default for eligible titles; do not activate other accounts or repurpose existing reviewed links. Reuse the native final-page readback, durable monotonic queue, account and binding revisions, pause/resume, and provider readback. Don’t backfill historical completions. No write when no unique existing remote entry is confirmed. Show review when eligibility is ambiguous.
+4. **Acceptance.** Use offline fixtures first, then an explicitly authorized test account and a chosen existing manga entry to verify browser sign-in, restart/renewal, linked-source change, exact whole-chapter readback and failed delivery recovery. Keep manual tracking and existing accounts intact. Full Reader and Music physical Windows checks remain separate.
+
+The first source slice reuses the already-reviewed local import link to recognize the exact provider ID in Tracker search. It intentionally never attaches or changes anything automatically.

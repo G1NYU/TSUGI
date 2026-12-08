@@ -2,6 +2,13 @@
 
 This is the next development scope on `research/app-wide-polish`. Preserve the existing TSUGI visual identity, approved Music layouts and playback architecture; the goal is interconnected, complete navigation rather than a new visual theme. The MN1/MN2 and RN1/RN2 first implementation slices are on the development branch; integration and physical acceptance remain open. Existing roadmaps and release gates remain binding; earlier checkpoint descriptions below are historical.
 
+## Current delivery order — 2026-12-08
+
+- Vault local destination: existing Windows picker is visible with its current path in New download. Local browser regression passed; Windows queue and installed dialog evidence are separate.
+- Next: **P2.4/B5/G2, Reader sign-in-once auto-tracking**. Preserve IDs from an exact reviewed import/source link, then finish the [TSUGI-owned sign-in, per-account default, exact existing-entry match, queue and live readback gates](docs/reader-tracker-delivery.md#sign-in-once--current-acceptance-plan).
+- Then reconcile the remaining **MN1–MN11 / RN1–RN6** rows against cumulative release evidence and complete the outstanding local acceptance steps before physical Windows and permitted live-provider gates. The historical count below is not a new verification or scope expansion.
+
+
 ## Navigation development and acceptance gates — 2026-12-06
 
 - Verified baseline: [249d572 browser CI](https://github.com/G1NYU/TSUGI/actions/runs/47696005047) and [native Windows checks](https://github.com/G1NYU/TSUGI/actions/runs/47696005075) passed.
