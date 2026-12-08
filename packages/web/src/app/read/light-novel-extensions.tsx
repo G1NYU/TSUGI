@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { FiArrowLeft, FiArrowRight, FiChevronRight, FiGrid, FiLock } from 'react-icons/fi';
-import { BrushBook, BrushBookmark, BrushCompass, BrushSearch, BrushSliders } from '@/components/tsugi-icons';
+import { BrushBook, BrushBookmark, BrushCompass, BrushDownload, BrushSearch, BrushSliders } from '@/components/tsugi-icons';
 import { LNREADER_PROJECT_URL, LNREADER_REPOSITORY_URL } from './lnreader-source-directory';
 import { type LNReaderExtensionDescriptor } from './lnreader-extension-package';
 import {
@@ -12,12 +12,17 @@ import {
 import { type NovelSourceLink } from './lnreader-links';
 import { type NovelReaderPreferences } from './novel-reader-preferences';
 import { NovelReaderSettings, novelReadingStyle } from './novel-reader-settings';
+import { CardContextMenu } from '@/components/media/card-context-menu';
+import { listNovelDownloads, novelBookmarkKey, novelChapterKey, readNovelChapterBookmarks, removeNovelDownload, savedNovelChapter, storeNovelDownload, toggleNovelChapterBookmark, type NovelDownload } from './novel-chapter-storage';
+import './reading-room.css';
+import { NovelHeroArtwork } from './novel-hero-artwork';
+import type { ReaderProjection } from './series-backdrop';
 
 type NovelCandidate = { source:InstalledNovelSource; novel:SourceNovel };
-type Detail = NovelCandidate & { shelfId?:string; edition:SourceEdition; loadedPage:number; resume?:NovelSourceLink };
+type Detail = NovelCandidate & { shelfId?:string; edition:SourceEdition; loadedPage:number; resume?:NovelSourceLink; offline?:boolean };
 type Reading = { chapter:SourceChapter; blocks:string[]; at:number };
 export type NovelSourceTarget = { id:string; title:string; link?:NovelSourceLink; resumeReading?:boolean };
-type SourceTab = 'browse'|'extensions';
+type SourceTab = 'browse'|'extensions'|'downloads';
 const chapterLocked=(chapter:SourceChapter)=>/^🔒\s*/u.test(chapter.name);
 const chapterLabel=(chapter:SourceChapter)=>chapter.name.replace(/^🔒\s*/u,'');
 const chapterMatches=(chapter:SourceChapter,term:string)=>chapter.name.toLocaleLowerCase().includes(term);
@@ -43,27 +48,41 @@ function sourceError(error:unknown) {
   return t`This source could not respond. Try again or choose another source.`;
 }
 
-export function LNSourceCover({source,cover,enabled=true}:{source:InstalledNovelSource;cover?:string;enabled?:boolean}) {
+export function LNSourceCover({source,cover,enabled=true,onProjection}:{source:InstalledNovelSource;cover?:string;enabled?:boolean;onProjection?(art:ReaderProjection|null|undefined):void}) {
   const ref = useRef<HTMLSpanElement>(null);
   const [art,setArt]=useState<{key:string;url:string}|null>(null);
   const key=source.digest+'|'+cover;
   const url=art?.key===key?art.url:undefined;
   useEffect(()=>{
-    if(!cover||!enabled||!ref.current)return;
+    if(!enabled)return;
+    if(!cover){onProjection?.(null);return;}
+    if(!ref.current)return;
+    onProjection?.(undefined);
     const controller=new AbortController();
     let seenURL='';
-    const observer=new IntersectionObserver(rows=>{
-      if(!rows.some(row=>row.isIntersecting))return;
-      observer.disconnect();
-      void sourceCoverBlob(source,cover,controller.signal).then(blob=>{
+    function load(){
+      const readyCover=cover;
+      if(!readyCover)return;
+      void sourceCoverBlob(source,readyCover,controller.signal).then(blob=>{
         if(controller.signal.aborted)return;
         seenURL=URL.createObjectURL(blob);setArt({key,url:seenURL});
-      },()=>{});
+      },()=>{if(!controller.signal.aborted)onProjection?.(null);});
+    }
+    const observer=new IntersectionObserver(rows=>{
+      if(!rows.some(row=>row.isIntersecting))return;
+      observer.disconnect();load();
     });
-    observer.observe(ref.current);
+    if(onProjection)load();
+    else observer.observe(ref.current);
     return ()=>{observer.disconnect();controller.abort();if(seenURL)URL.revokeObjectURL(seenURL);};
-  },[source,cover,enabled,key]);
-  return <span className="tsugi-novel-cover" ref={ref} aria-hidden="true"><BrushBook aria-hidden/>{url&&<img src={url} alt="" onError={()=>setArt(null)}/>}</span>;
+  },[source,cover,enabled,key,onProjection]);
+  return <span className="tsugi-novel-cover" ref={ref} aria-hidden="true"><BrushBook aria-hidden/>{url&&<img src={url} alt=""
+    onLoad={event=>{
+      const image=event.currentTarget;
+      if(image.naturalWidth<2||image.naturalHeight<2){onProjection?.(null);return;}
+      onProjection?.({url,provider:'source',kind:image.naturalWidth>=400&&image.naturalHeight>=150&&image.naturalWidth/image.naturalHeight>=1.2?'banner':'cover'});
+    }}
+    onError={()=>{setArt(null);onProjection?.(null);}}/>}</span>;
 }
 
 export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,findLinkedEdition,onLink,onProgress,onInstalled,readerPreferences,onReaderPreferencesChange}:{
@@ -94,8 +113,16 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
   const [searchSource,setSearchSource]=useState('');
   const [sourceProgress,setSourceProgress]=useState('');
   const [detail,setDetail]=useState<Detail|null>(null);
+  const [editionCover,setEditionCover]=useState<ReaderProjection|null>();
   const [reading,setReading]=useState<Reading|null>(null);
   const [chapterQuery,setChapterQuery]=useState('');
+  const [bookmarkOnly,setBookmarkOnly]=useState(false);
+  const [chapterRange,setChapterRange]=useState('all');
+  const [bookmarks,setBookmarks]=useState<string[]>([]);
+  const bookmarkedChapters=useMemo(()=>new Set(bookmarks),[bookmarks]);
+  const [downloadRows,setDownloadRows]=useState<NovelDownload[]>([]);
+  const [downloadsReady,setDownloadsReady]=useState(false);
+  const [removeDownload,setRemoveDownload]=useState<string|null>(null);
   const [lastOpened,setLastOpened]=useState<{edition:string;path:string}|null>(null);
   const [findOpen,setFindOpen]=useState(false);
   const [findText,setFindText]=useState('');
@@ -144,7 +171,16 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
   }
   useEffect(()=>{
     if(!active)setBusy(null);
-    if(tab==='extensions'){setDetail(null);setReading(null);}
+    if(tab!=='browse'){setDetail(null);setReading(null);}
+    setRemoveDownload(null);
+  },[active,tab]);
+  useEffect(()=>{
+    if(!active)return;
+    let live=true;
+    try{setBookmarks(readNovelChapterBookmarks());}catch{setProblem(t`Chapter bookmarks could not be loaded.`);}
+    setDownloadsReady(false);
+    void listNovelDownloads().then(rows=>{if(live){setDownloadRows(rows);setDownloadsReady(true);}},()=>{if(live)setProblem(t`Saved chapters could not be loaded.`);});
+    return()=>{live=false;};
   },[active,tab]);
 
   async function loadRepo() {
@@ -241,8 +277,8 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
       const edition=readSourceEdition(raw,candidate.novel,candidate.source);
       task.signal.throwIfAborted();
       const next={...candidate,edition,shelfId,resume,loadedPage:1};
-      setChapterQuery('');setChapterOrder('source');
-      setDetail(next);
+      setChapterQuery('');setChapterOrder('source');setChapterRange('all');setBookmarkOnly(false);
+      setEditionCover(undefined);setDetail(next);
       if(resumeReading&&resume?.chapter&&canFetchNovelURL(resume.chapter,candidate.source.sourceOrigin)){
         const saved=edition.chapters.find(ch=>ch.path===resume.chapter)??{path:resume.chapter,name:resume.chapterName??t`Saved chapter`};
         if(!chapterLocked(saved))await openChapterText(next,saved,task,resume.paragraph);
@@ -300,13 +336,55 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
     } catch(reason){setProblem(sourceError(reason));}
   }
   async function openChapterText(row:Detail,chapter:SourceChapter,task:AbortController,resumeAt=0) {
-    const text=readSourceChapter(await runNovelSource(row.source,'parseChapter',[chapter.path],task.signal));
+    const stored=await savedNovelChapter(novelChapterKey(row.source,row.novel,chapter)).catch(()=>undefined);
+    task.signal.throwIfAborted();
+    if(row.offline&&!stored)throw Error('novel-chapter-storage');
+    const text=stored??readSourceChapter(await runNovelSource(row.source,'parseChapter',[chapter.path],task.signal));
     task.signal.throwIfAborted();
     const at=Math.min(text.length-1,Math.max(0,resumeAt));
     setReading({chapter,blocks:text,at});lastParagraph.current=at;
     setLastOpened({edition:resultKey(row),path:chapter.path});
     setFindOpen(false);setFindText('');setActiveMatch(-1);
     if(row.shelfId) onProgress(row.shelfId,siteLink(row,chapter,at));
+  }
+  function isBookmarked(row:Detail,chapter:SourceChapter) {
+    return bookmarkedChapters.has(novelBookmarkKey(row.source,row.novel,chapter));
+  }
+  function changeBookmark(row:Detail,chapter:SourceChapter) {
+    try{setBookmarks(toggleNovelChapterBookmark(novelBookmarkKey(row.source,row.novel,chapter)));setProblem('');}
+    catch{setProblem(t`Could not change the chapter bookmark.`);}
+  }
+  async function saveChapter(row:Detail,chapter:SourceChapter) {
+    if(!downloadsReady||row.offline||chapterLocked(chapter)||busy)return;
+    const task=start('download');
+    try{
+      const text=await runNovelSource(row.source,'parseChapter',[chapter.path],task.signal);
+      const saved=await storeNovelDownload(row.source,row.novel,chapter,text,task.signal);
+      task.signal.throwIfAborted();
+      setDownloadRows(previous=>[saved,...previous.filter(item=>item.id!==saved.id)]);
+      setMessage(t`Chapter saved for offline reading.`);
+    }catch{if(!task.signal.aborted)setProblem(t`Could not save this chapter. The source may be unavailable or the chapter storage limit may have been reached.`);}
+    finally{stop(task);}
+  }
+  async function openDownloaded(saved:NovelDownload) {
+    const source=installedIndex.get(saved.sourceKey);
+    if(!source||source.digest!==saved.digest){setProblem(t`This download needs its original installed extension version.`);return;}
+    const task=start('saved-chapter');
+    try {
+      if(novelChapterKey(source,saved.novel,saved.chapter)!==saved.id)throw Error('novel-chapter-storage');
+      const linked=findLinkedEdition({source,novel:saved.novel});
+      const resume=linked?.link;
+      const next:Detail={source,novel:saved.novel,edition:{...saved.novel,chapters:[saved.chapter],totalPages:1},loadedPage:1,offline:true,shelfId:linked?.id,resume};
+      await openChapterText(next,saved.chapter,task,resume?.chapter===saved.chapter.path?resume.paragraph:0);
+      setChapterQuery('');setBookmarkOnly(false);setChapterRange('all');setDetail(next);
+    } catch { if(!task.signal.aborted)setProblem(t`Could not open the saved chapter.`); }
+    finally{stop(task);}
+  }
+  async function clearDownload(id:string) {
+    const task=start('remove-download');
+    try{await removeNovelDownload(id);task.signal.throwIfAborted();setDownloadRows(previous=>previous.filter(item=>item.id!==id));setRemoveDownload(null);}
+    catch{if(!task.signal.aborted)setProblem(t`Could not remove the saved chapter.`);}
+    finally{stop(task);}
   }
   async function readChapter(row:Detail,chapter:SourceChapter,resumeAt=0) {
     if(chapterLocked(chapter))return;
@@ -322,7 +400,10 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
     setDetail({...detail,resume:link});
     const current=detail.edition.chapters.find(chapter=>chapter.path===reading.chapter.path);
     if(current&&!chapterMatches(current,chapterQuery.trim().toLocaleLowerCase()))setChapterQuery('');
-    returnToChapter.current=true;setReading(null);setProblem('');
+    if(current&&bookmarkOnly&&!isBookmarked(detail,current))setBookmarkOnly(false);
+    if(current&&chapterRange!=='all'&&Math.floor(detail.edition.chapters.indexOf(current)/12)!==Number(chapterRange))setChapterRange('all');
+    if(detail.offline){setReading(null);setDetail(null);setProblem('');return;}
+    setEditionCover(undefined);returnToChapter.current=true;setReading(null);setProblem('');
   }
   useEffect(()=>{
     if(!reading) return;
@@ -376,7 +457,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
   const repoPublisher=repoName?new URL(repoName).pathname.split('/').slice(1,3).join('/'):'';
   const chosen=installedIndex.get(selection);
   const visibleSources=installed.filter(row=>[row.name,row.language].join(' ').toLocaleLowerCase().includes(sourceFilter.trim().toLocaleLowerCase()));
-  const screen=reading?'reader':detail?'detail':tab==='extensions'?'extensions':chosen?'source':'sources';
+  const screen=reading?'reader':detail?'detail':tab==='extensions'?'extensions':tab==='downloads'?'downloads':chosen?'source':'sources';
   const editionKey=detail?resultKey(detail):'';
   useEffect(()=>{
     if(!active||screen==='reader')return;
@@ -399,7 +480,11 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
   const readIndex=reading&&detail?detail.edition.chapters.findIndex(ch=>ch.path===reading.chapter.path):-1;
   const currentChapter=detail&&(lastOpened?.edition===resultKey(detail)?lastOpened.path:priorChapter?.path);
   const chapterTerm=chapterQuery.trim().toLocaleLowerCase();
-  const visibleChapters=detail?.edition.chapters.filter(chapter=>chapterMatches(chapter,chapterTerm))??[];
+  const visibleChapters=detail?.edition.chapters.filter((chapter,i)=>
+    chapterMatches(chapter,chapterTerm)&&(!bookmarkOnly||isBookmarked(detail,chapter))&&
+    (chapterRange==='all'||chapterTerm||bookmarkOnly||Math.floor(i/12)===Number(chapterRange)))??[];
+  const chapterOrdinals=new Map(detail?.edition.chapters.map(({path},index)=>[path,index+1]));
+  const downloadedKeys=new Set(downloadRows.map(row=>row.id));
   const chapterRows=chapterOrder==='reverse'?[...visibleChapters].reverse():visibleChapters;
   const primaryChapter=priorChapter&&!chapterLocked(priorChapter)?priorChapter:detail?.edition.chapters.find(chapter=>!chapterLocked(chapter));
   function scrollToCurrent() {
@@ -407,9 +492,9 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
   }
   useLayoutEffect(()=>{
     if(chapterJump.current){chapterJump.current=false;scrollToCurrent();}
-  },[chapterQuery]);
+  },[chapterQuery,bookmarkOnly,chapterRange]);
   function jumpToCurrent() {
-    if(chapterQuery){chapterJump.current=true;setChapterQuery('');return;}
+    if(chapterQuery||bookmarkOnly||chapterRange!=='all'){chapterJump.current=true;setChapterQuery('');setBookmarkOnly(false);setChapterRange('all');return;}
     scrollToCurrent();
   }
   const matches=useMemo(()=>{
@@ -465,9 +550,22 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
   for(const entries of matchesPerTitle.values())if(entries.length>1)entries.forEach((row,index)=>editionOrdinals.set(resultKey(row),index+1));
   const unavailableList=failedSources.map(row=>row.name).join(', ');
 
-  return <section hidden={!active} className="tsugi-novel-workspace" data-ui="lnreader-extensions" data-screen={screen} aria-labelledby="lnreader-extension-heading">
+  return <section hidden={!active} className="tsugi-novel-workspace reader-room-novel" data-ui="lnreader-extensions" data-screen={screen} aria-labelledby="lnreader-extension-heading">
     {message&&<p role="status" className="tsugi-novel-workspace-status">{message}</p>}
     {problem&&<p role="alert" className="tsugi-read-error tsugi-novel-workspace-status">{problem}</p>}
+
+    {tab==='downloads'&&!reading&&<section aria-labelledby="lnreader-extension-heading">
+      <div className="tsugi-reading-list-header tsugi-novel-workspace-heading">
+        <h2 id="lnreader-extension-heading" ref={workTitle} tabIndex={-1}><Trans>Novel downloads</Trans></h2>
+      </div>
+      <p className="tsugi-novel-feedback"><Trans>Chapters saved on this device. The original extension version is needed to open them.</Trans></p>
+      {downloadsReady&&!downloadRows.length&&<p><Trans>No saved chapters. Use the download button beside a chapter bookmark.</Trans></p>}
+      {downloadRows.map(item=><div key={item.id} className="tsugi-read-row flex-wrap gap-3">
+        <div className="min-w-0 grow"><strong className="block break-words">{item.novel.name}</strong><small>{item.chapter.name} · {item.sourceName}</small></div>
+        <button type="button" className="tsugi-read-action" disabled={!!busy} onClick={()=>void openDownloaded(item)}><Trans>Read offline</Trans></button>
+        {removeDownload===item.id?<><button type="button" className="tsugi-read-action" disabled={!!busy} onClick={()=>void clearDownload(item.id)}><Trans>Confirm removal</Trans></button><button type="button" className="tsugi-read-action" disabled={!!busy} onClick={()=>setRemoveDownload(null)}><Trans>Cancel</Trans></button></>:<button type="button" className="tsugi-read-action" disabled={!!busy} onClick={()=>setRemoveDownload(item.id)}><Trans>Remove download</Trans></button>}
+      </div>)}
+    </section>}
 
     {tab==='extensions'&&<>
       <div className="tsugi-reading-list-header tsugi-novel-workspace-heading">
@@ -559,12 +657,14 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
         {results.map(row=>{
           const name=row.novel.name,key=resultKey(row),ordinal=editionOrdinals.get(key);
           return <li key={key} data-source-edition={row.novel.path}>
-            <button type="button" className="tsugi-manga-card tsugi-novel-cover-card" data-novel-candidate={key} disabled={busy==='edition'} aria-label={t`View chapters for ${name}`}
+            <CardContextMenu title={name} disabled={!!busy} actions={[
+              {id:'open',label:t`View chapters`,icon:'expand',run:()=>{lastCard.current=key;void open(row);}},
+            ]}><button type="button" className="tsugi-manga-card tsugi-novel-cover-card" data-novel-candidate={key} disabled={busy==='edition'} aria-label={t`View chapters for ${name}`}
               onClick={()=>{lastCard.current=key;void open(row);}}>
               <LNSourceCover source={row.source} cover={row.novel.cover} enabled={active&&busy!=='edition'}/>
               <span className="tsugi-manga-title" title={name}><bdi>{name}</bdi></span>
               <small>{[row.novel.author,!chosen&&row.source.name,ordinal?t`Listing ${ordinal}`:undefined].filter(Boolean).join(' · ')}</small>
-            </button>
+            </button></CardContextMenu>
           </li>;
         })}
       </ul>}
@@ -575,14 +675,15 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
       </div>}
     </>}
 
-    {detail&&!reading&&<div className="tsugi-novel-edition">
-      <div className="tsugi-lnreader-actions tsugi-novel-detail-back"><button type="button" className="tsugi-read-action" disabled={!!busy} onClick={()=>{setDetail(null);setProblem('');setMessage('');}}><FiArrowLeft aria-hidden/>{results.length?<Trans>Back to results</Trans>:target?<Trans>Back to source search</Trans>:<Trans>Back to sources</Trans>}</button></div>
-      <div className="tsugi-series-layout">
-        <aside className="tsugi-manga-detail yomi-series-hero tsugi-novel-series-hero" data-long-title={detail.edition.name.length>80||/\S{29,}/u.test(detail.edition.name)||undefined}>
-          <LNSourceCover source={detail.source} cover={detail.edition.cover} enabled={active}/>
-          <div className="min-w-0">
+    {detail&&!reading&&<div className="tsugi-novel-edition reader-room-edition">
+      <div className="tsugi-lnreader-actions tsugi-novel-detail-back reader-room-edition-back"><button type="button" className="tsugi-read-action" disabled={!!busy} onClick={()=>{setDetail(null);setProblem('');setMessage('');}}><FiArrowLeft aria-hidden/>{results.length?<Trans>Back to results</Trans>:target?<Trans>Back to source search</Trans>:<Trans>Back to sources</Trans>}</button></div>
+      <div className="tsugi-series-layout reader-room-edition-layout">
+        <aside className="tsugi-manga-detail yomi-series-hero tsugi-novel-series-hero reader-room-edition-hero" data-long-title={detail.edition.name.length>80||/\S{29,}/u.test(detail.edition.name)||undefined}>
+          <NovelHeroArtwork key={editionKey} title={detail.edition.name} author={detail.edition.author} active={active} sourceArt={editionCover}/>
+          <div className="reader-room-edition-words min-w-0">
             <p className="tsugi-novel-edition-source">{detail.source.name}{detail.edition.author&&<> · <bdi>{detail.edition.author}</bdi></>}</p>
             <h2 className="tsugi-novel-edition-title" id="lnreader-extension-heading" ref={workTitle} tabIndex={-1}><bdi>{detail.edition.name}</bdi></h2>
+            {detail.edition.summary&&<p className="reader-room-edition-description">{detail.edition.summary.slice(0,200)}</p>}
             {target&&!detail.shelfId&&<p className="tsugi-novel-edition-source"><Trans>Linking to {sourceTitle}</Trans></p>}
             <div className="tsugi-series-actions tsugi-lnreader-actions">
               {primaryChapter&&<button type="button" className="tsugi-read-action tsugi-series-primary" disabled={!!busy}
@@ -592,8 +693,8 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
             </div>
           </div>
         </aside>
-        <div className="yomi-series-body">
-          <div className="tsugi-series-chapters">
+        <div className="yomi-series-body reader-room-index">
+          <div className="tsugi-series-chapters reader-room-index-main">
             <div className="tsugi-reading-list-header tsugi-novel-subheading"><h3><Trans>Chapters</Trans> <span>({detail.edition.chapters.length})</span></h3>
               {!!detail.edition.chapters.length&&<button type="button" className="tsugi-read-action" onClick={()=>setChapterOrder(chapterOrder==='source'?'reverse':'source')}>
                 {chapterOrder==='source'?<Trans>Reverse order</Trans>:<Trans>Source order</Trans>}</button>}
@@ -608,22 +709,48 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
               {currentChapter&&detail.edition.chapters.some(chapter=>chapter.path===currentChapter)&&
                 <button type="button" className="tsugi-read-action" onClick={jumpToCurrent}><Trans>Jump to current</Trans></button>}
             </div>}
-            {chapterTerm&&chapterRows.length===0&&<p className="tsugi-novel-feedback" role="status"><Trans>No loaded chapters match.</Trans></p>}
+            {!!detail.edition.chapters.length&&<div className="reader-room-index-tools">
+              {detail.edition.chapters.length>12&&<select className="tsugi-read-input" aria-label={t`Chapter range`} disabled={!!chapterTerm||bookmarkOnly} value={chapterRange} onChange={event=>setChapterRange(event.target.value)}>
+                <option value="all"><Trans>All loaded chapters</Trans></option>
+                {Array.from({length:Math.ceil(detail.edition.chapters.length/12)},(_,index)=>{
+                  const first=index*12+1,last=Math.min((index+1)*12,detail.edition.chapters.length);
+                  return <option key={index} value={index}><Trans>Chapters {first}–{last}</Trans></option>;
+                })}
+              </select>}
+              <button type="button" className="tsugi-read-action" aria-pressed={bookmarkOnly} onClick={()=>setBookmarkOnly(!bookmarkOnly)}><BrushBookmark aria-hidden/><Trans>Bookmarks</Trans></button>
+            </div>}
+            {(chapterTerm||bookmarkOnly)&&chapterRows.length===0&&<p className="tsugi-novel-feedback" role="status"><Trans>No loaded chapters match.</Trans></p>}
             <ol ref={chapterList} className="tsugi-novel-chapter-list" aria-label={t`Source chapters`}>
               {chapterRows.map(chapter=>{
                 const locked=chapterLocked(chapter),current=chapter.path===currentChapter,label=chapterLabel(chapter);
-                return <li key={chapter.path}><button type="button" className="tsugi-read-row tsugi-chapter-row tsugi-novel-chapter-row"
+                const saved=downloadedKeys.has(novelChapterKey(detail.source,detail.novel,chapter));
+                const marked=isBookmarked(detail,chapter);
+                const ordinal=chapterOrdinals.get(chapter.path);
+                return <li key={chapter.path} className="reader-room-chapter-row"><button type="button" className="tsugi-read-row tsugi-chapter-row tsugi-novel-chapter-row"
                   disabled={!!busy||locked} aria-label={locked?t`${label}, locked by source`:label}
                   aria-current={current?'location':undefined} onClick={()=>void readChapter(detail,chapter)}>
-                  <span><bdi>{label}</bdi></span>
+                  <span className="reader-room-chapter-name"><span aria-hidden="true" className="reader-room-chapter-no">{String(ordinal).padStart(2,'0')}</span><bdi>{label}</bdi></span>
                   <span className="tsugi-novel-chapter-status">{locked?<><FiLock aria-hidden/><Trans>Locked</Trans></>:current?<><Trans>Current chapter</Trans><FiChevronRight aria-hidden/></>:<FiChevronRight aria-hidden/>}</span>
-                </button></li>;
+                </button>
+                  <button type="button" className="tsugi-reader-icon" data-novel-bookmark="" disabled={!!busy} aria-pressed={marked} aria-label={marked?t`Remove bookmark for ${label}`:t`Bookmark ${label}`} onClick={()=>changeBookmark(detail,chapter)}><BrushBookmark aria-hidden/></button>
+                  <button type="button" className="tsugi-reader-icon reader-room-chapter-download" data-novel-download="" disabled={!!busy||locked||saved||!downloadsReady} aria-label={saved?t`Downloaded: ${label}`:t`Download ${label}`} onClick={()=>void saveChapter(detail,chapter)}><BrushDownload aria-hidden/></button>
+                </li>;
               })}
             </ol>
             {detail.loadedPage<detail.edition.totalPages&&<button type="button" className="tsugi-read-action tsugi-lnreader-more" disabled={!!busy}
               onClick={()=>void loadMoreChapters(detail)}><Trans>Load more chapters</Trans></button>}
           </div>
-          {detail.edition.summary&&<aside className="yomi-series-summary tsugi-novel-synopsis"><h3><Trans>About this story</Trans></h3><p className="yomi-series-synopsis">{detail.edition.summary}</p></aside>}
+          <aside className="yomi-series-summary tsugi-novel-synopsis reader-room-edition-facts">
+            <h3><Trans>Your edition</Trans></h3>
+            <div className="reader-room-mini-cover">
+              <LNSourceCover key={editionKey} source={detail.source} cover={detail.edition.cover} enabled={active} onProjection={setEditionCover}/>
+              <span><small><Trans>Light novel</Trans></small><strong>{detail.edition.name}</strong>{detail.edition.author&&<small>{detail.edition.author}</small>}</span>
+            </div>
+            <dl className="yomi-facts"><div><dt><Trans>Reading source</Trans></dt><dd>{detail.source.name}</dd></div><div><dt><Trans>Language</Trans></dt><dd>{detail.source.language.toUpperCase()}</dd></div></dl>
+            <button type="button" className="tsugi-library-action" onClick={openSettings}><Trans>Reading settings</Trans><FiChevronRight aria-hidden/></button>
+            <button type="button" className="tsugi-library-action" disabled={!!busy} onClick={()=>onTabChange('downloads')}><Trans>View Downloads</Trans><FiChevronRight aria-hidden/></button>
+            {detail.edition.summary&&detail.edition.summary.length>200&&<><h4><Trans>About this story</Trans></h4><p className="yomi-series-synopsis">{detail.edition.summary}</p></>}
+          </aside>
         </div>
       </div>
     </div>}
@@ -643,7 +770,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
       }
     }}>
       <header className="tsugi-lnreader-reading-tools">
-        <button type="button" className="tsugi-read-action" disabled={!!busy} onClick={returnToEdition}><FiGrid aria-hidden/><Trans>Chapter list</Trans></button>
+        <button type="button" className="tsugi-read-action" disabled={!!busy} onClick={returnToEdition}><FiGrid aria-hidden/>{detail.offline?<Trans>Back to downloads</Trans>:<Trans>Chapter list</Trans>}</button>
         <button type="button" className="tsugi-read-action tsugi-novel-compact-tool" aria-label={t`Previous chapter`} title={t`Previous chapter`}
           disabled={readIndex<=0||!!busy||chapterLocked(detail.edition.chapters[readIndex-1])} onClick={()=>void changeChapter(-1)}>
           <FiArrowLeft aria-hidden/><span><Trans>Previous chapter</Trans></span></button>
@@ -676,12 +803,6 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
           (activeMatch>=0?<Trans>{matchNumber} of {matchCount} matching paragraphs</Trans>:<Trans>Matching paragraphs: {matchCount}</Trans>):
           <Trans>No matching paragraphs.</Trans>}</span>}
       </form>}
-      <dialog ref={settingsDialog} className="tsugi-novel-settings-dialog" aria-labelledby="novel-chapter-settings-title">
-        <header><h2 id="novel-chapter-settings-title"><Trans>Light Novel settings</Trans></h2>
-          <button type="button" className="tsugi-read-action" onClick={()=>settingsDialog.current?.close()}><Trans>Done</Trans></button>
-        </header>
-        <NovelReaderSettings value={readerPreferences} onChange={changeReadingAppearance}/>
-      </dialog>
       <div className="tsugi-lnreader-copy" data-novel-paper={readerPreferences.paper} data-novel-font={readerPreferences.font}
         style={novelReadingStyle(readerPreferences)}>
         <p className="tsugi-novel-reader-book">{detail.edition.name}</p>
@@ -689,5 +810,11 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
         {reading.blocks.map((block,i)=><p key={i} data-paragraph={i} data-novel-search-current={activeParagraph===i||undefined}>{block}</p>)}
       </div>
     </article>}
+    {detail&&<dialog ref={settingsDialog} className="tsugi-novel-settings-dialog" aria-labelledby="novel-chapter-settings-title">
+        <header><h2 id="novel-chapter-settings-title"><Trans>Light Novel settings</Trans></h2>
+          <button type="button" className="tsugi-read-action" onClick={()=>settingsDialog.current?.close()}><Trans>Done</Trans></button>
+        </header>
+        <NovelReaderSettings value={readerPreferences} onChange={changeReadingAppearance}/>
+      </dialog>}
   </section>;
 }

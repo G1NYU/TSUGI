@@ -111,7 +111,7 @@ export async function verifySourceSettingsBrowser({ browser, origin, installDesk
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=', 'base64');
     await page.route('**/__tsugi_read/page/*', route => route.fulfill({ contentType: 'image/png', body: png }));
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
-    await rail.getByRole('button', { name: 'Browse', exact: true }).click();
+    await rail.getByRole('button', { name: 'Browse all', exact: true }).click();
     await sources.locator('[data-source-id="9007199254740993"]').waitFor();
     assert.deepEqual(await calls('source-preferences'), [], 'browsing never evaluates extension preference screens');
     assert.equal(await sources.getByRole('button', { name: 'Settings for Original fixed source', exact: true }).count(), 0);
@@ -119,7 +119,7 @@ export async function verifySourceSettingsBrowser({ browser, origin, installDesk
     await sources.getByRole('combobox', { name: 'Source content', exact: true }).selectOption('');
     await rail.getByRole('button', { name: 'Feed', exact: true }).click();
     await page.locator('[data-ui="source-feed"]').waitFor();
-    await rail.getByRole('button', { name: 'Browse', exact: true }).click();
+    await rail.getByRole('button', { name: 'Browse all', exact: true }).click();
     await sources.getByRole('button', { name: 'Settings for Original configurable source', exact: true }).waitFor();
     assert.deepEqual(await calls('source-preferences'), [], 'filtering and opening Feed do not evaluate source settings');
     const open = sources.getByRole('button', { name: 'Settings for Original configurable source', exact: true });

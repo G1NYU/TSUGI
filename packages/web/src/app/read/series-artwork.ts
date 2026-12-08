@@ -185,6 +185,11 @@ async function request(provider:SeriesArtworkProvider,identity:SeriesArtworkIden
     return confirmedId?items.find(item=>item.id===confirmedId):identityMatch(items,identity,provider==='open-library');
   }catch{return;}
 }
+/** Novels may use verified book metadata, not manga editions of the same name. */
+export async function lookupOpenLibraryArtwork(identity:SeriesArtworkIdentity,signal:AbortSignal){
+  if(!identity.title.trim()||identity.title.length>220||!creatorsFor(identity).size||signal.aborted)return;
+  return (await request('open-library',identity,signal))?.art[0];
+}
 export async function lookupLibraryCover(identity:SeriesArtworkIdentity,signal:AbortSignal){
   const match=await request('mangabaka',identity,signal);
   if(match?.art.length)return match.art[0].url;

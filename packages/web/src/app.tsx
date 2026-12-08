@@ -195,7 +195,9 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
   const openSettings = React.useCallback(() => {setSettingsSection(undefined);setGlobalSettings(true);}, []);
   const openUpdates = React.useCallback(() => {setSettingsSection('updates');setGlobalSettings(true);}, []);
   const storiesEnabled = useStoriesEnabled();
-  const [readMode, setReadMode] = React.useState<'manga' | 'books' | 'stories'>(reading ? 'manga' : 'books');
+  const [novelRoomTarget,setNovelRoomTarget]=React.useState<{id:string;resume:boolean}>();
+  const clearNovelRoomTarget=React.useCallback(()=>setNovelRoomTarget(undefined),[]);
+  const [readMode, setReadMode] = React.useState<'manga' | 'books' | 'novels' | 'stories'>(reading ? 'manga' : 'books');
   const readPane = readMode === 'stories' && !storiesEnabled ? (books ? 'books' : 'manga') : readMode;
   React.useEffect(() => { if (readMode !== readPane) setReadMode(readPane); }, [readMode, readPane]);
   const openStories = React.useCallback(() => {
@@ -204,7 +206,8 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
   }, []);
   const openRead = React.useCallback(() => { setResumeTarget(null); setVaultComicTarget(null); setReadVisited(true); setArea('read'); }, []);
   const openBooks = React.useCallback(() => { setResumeTarget(null); setVaultComicTarget(null); setReadMode('books'); setArea('read'); }, []);
-  const openManga = React.useCallback(() => { setResumeTarget(null); setVaultComicTarget(null); setReadMode('manga'); setReadVisited(true); setArea('read'); }, []);
+  const openLightNovels = React.useCallback((target?:{id:string;resume:boolean}) => { setNovelRoomTarget(target); setResumeTarget(null); setVaultComicTarget(null); setReadMode('novels'); setArea('read'); }, []);
+  const openManga = React.useCallback(() => { setNovelRoomTarget(undefined); setResumeTarget(null); setVaultComicTarget(null); setReadMode('manga'); setReadVisited(true); setArea('read'); }, []);
   const openVaultComic = React.useCallback((jobId: string) => { openManga(); setVaultComicTarget({jobId}); }, [openManga]);
   const [musicLibraryRequest, setMusicLibraryRequest] = React.useState(0);
   const openMusic = React.useCallback(() => { setResumeTarget(null); setVaultComicTarget(null); setArea('music'); }, []);
@@ -250,8 +253,8 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
     setResumeTarget({...target});
   }, [books, reading, readerReady, openBooks, openManga, openMusic]);
   const areaActions = React.useMemo(
-    () => ({ openWelcome, openMusic, openVideo, openMovies, openServerSearch, openAnimeSearch: appBridge()?.stremioAddons ? openAnimeSearch : undefined, openWatchPane: appBridge()?.stremioAddons ? openWatchPane : undefined, openSettings, openUpdates, openResume, resumeTarget, consumeResume, vaultComicTarget, consumeVaultComic, musicResumeRows, readerReady, openVault, openVaultMusic, openLocalMusic, openLocalAudio, openVideoDownloads, openRead: reading || books ? openRead : undefined, openBooks: books ? openBooks : undefined, openStories: (reading || books) && storiesEnabled ? openStories : undefined, openManga: reading ? openManga : undefined, openVaultComic: reading ? openVaultComic : undefined }),
-    [openWelcome, openMusic, openVideo, openMovies, openServerSearch, openAnimeSearch, openWatchPane, openSettings, openUpdates, openResume, resumeTarget, consumeResume, vaultComicTarget, consumeVaultComic, musicResumeRows, readerReady, openVault, openVaultMusic, openLocalMusic, openLocalAudio, openVideoDownloads, openRead, reading, books, openBooks, openManga, openVaultComic, storiesEnabled, openStories]
+    () => ({ openWelcome, openMusic, openVideo, openMovies, openServerSearch, openAnimeSearch: appBridge()?.stremioAddons ? openAnimeSearch : undefined, openWatchPane: appBridge()?.stremioAddons ? openWatchPane : undefined, openSettings, openUpdates, openResume, resumeTarget, consumeResume, vaultComicTarget, consumeVaultComic, musicResumeRows, readerReady, openVault, openVaultMusic, openLocalMusic, openLocalAudio, openVideoDownloads, openRead: reading || books ? openRead : undefined, openBooks: books ? openBooks : undefined, openLightNovels: books ? openLightNovels : undefined, openStories: (reading || books) && storiesEnabled ? openStories : undefined, openManga: reading ? openManga : undefined, openVaultComic: reading ? openVaultComic : undefined }),
+    [openWelcome, openMusic, openVideo, openMovies, openServerSearch, openAnimeSearch, openWatchPane, openSettings, openUpdates, openResume, resumeTarget, consumeResume, vaultComicTarget, consumeVaultComic, musicResumeRows, readerReady, openVault, openVaultMusic, openLocalMusic, openLocalAudio, openVideoDownloads, openRead, reading, books, openBooks, openLightNovels, openManga, openVaultComic, storiesEnabled, openStories]
   );
   // Who's watching, asked across the saved servers.
   const [picking, setPicking] = React.useState(() => {
@@ -368,7 +371,7 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
             <ServerInfoProvider value={NO_SERVER_INFO}><DirectWatchPage openWelcome={openWelcome} openVideo={openPreferredServer} initialPane={watchPane} initialAnimeSearch={watchAnimeSearch} initialProfileId={initialWatchProfile} onProfileSelected={confirmWatchProfile} onHubSelected={confirmHub} settingsOpen={globalSettings} /><SplashEnd /></ServerInfoProvider>
           ) : desktop && area === 'read' && (reading || books) ? (
             <ServerInfoProvider value={NO_SERVER_INFO}>
-              {readPane === 'stories' ? <StoriesPage /> : readPane === 'books' ? <BooksPage /> : !readerReady && <ReadSetupPage openBooks={books ? openBooks : undefined} openWelcome={openWelcome} onReady={() => { setReaderReady(true); setReadVisited(true); }} />}
+              {readPane === 'stories' ? <StoriesPage /> : (readPane === 'books' || readPane === 'novels') ? <BooksPage key={readPane} initialShelf={readPane === 'novels' ? 'novels' : 'books'} novelRoomTarget={readPane === 'novels' ? novelRoomTarget : undefined} onNovelRoomTargetHandled={clearNovelRoomTarget} /> : !readerReady && <ReadSetupPage openBooks={books ? openBooks : undefined} openWelcome={openWelcome} onReady={() => { setReaderReady(true); setReadVisited(true); }} />}
               <SplashEnd />
             </ServerInfoProvider>
           ) : desktop && area === 'vault' ? (

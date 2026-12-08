@@ -71,6 +71,7 @@ export async function verifyMalMangaCoverBatchBrowser({browser,origin,installDes
       'localStorage.setItem("tsugi-onboarding-complete-v1","true");localStorage.setItem("tsugi-startup-area-v1",JSON.stringify("read"));localStorage.setItem("tsugi.landscape.local-only","true");window.__readerFixture.installed=true;window.__readerFixture.transferEnabled=true;'});
     await page.goto(origin,{waitUntil:'domcontentloaded'});
     const reader=page.locator('[data-page="read"]');
+    await reader.getByRole('button',{name:'Library',exact:true}).click();
     const enter=reader.getByRole('button',{name:'MyAnimeList',exact:true});
     await enter.click();
     const panel=reader.locator('[data-ui="mal-collection"]');
@@ -129,6 +130,7 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
     const errors=[];page.on('pageerror',error=>errors.push(error.message));
     await page.goto(origin,{waitUntil:'domcontentloaded'});
     const reader=page.locator('[data-page="read"]');
+    await reader.getByRole('button',{name:'Library',exact:true}).click();
     const enter=reader.getByRole('button',{name:'MyAnimeList',exact:true});
     await enter.click();
     const shelf=reader.locator('[data-ui="mal-manga-library"]');
