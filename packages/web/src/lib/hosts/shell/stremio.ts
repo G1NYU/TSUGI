@@ -352,9 +352,9 @@ export function parseTmdbPopular(value:unknown,mediaType:'movie'|'series'):Metad
     }catch{return [];}
   });
 }
-export const ASIAN_DRAMA_REGIONS=['KR','JP','CN','TW','HK','TH'] as const;
+export const ASIAN_DRAMA_REGIONS=['KR','CN','JP','TH','IN','TW','HK'] as const;
 export type AsianDramaRegion=typeof ASIAN_DRAMA_REGIONS[number];
-export type AsianDramaItem=MetadataItem&{originCountry:AsianDramaRegion;originalLanguage:string;originalName?:string};
+export type AsianDramaItem=MetadataItem&{originCountry:AsianDramaRegion;originalLanguage:string;originalName?:string;genreIds:number[]};
 export type AsianDramaPage={items:AsianDramaItem[];nextPage:number|null};
 const ASIAN_DRAMA_MAX_PAGES=5;
 export function parseAsianDramaPage(value:unknown,originCountry:AsianDramaRegion,page:number):AsianDramaPage{
@@ -370,7 +370,7 @@ export function parseAsianDramaPage(value:unknown,originCountry:AsianDramaRegion
       seen.add(item.id);
       // The collection attests to the canonical TMDB ID only. Alternate
       // provider IDs are resolved by the existing Watch detail flow.
-      return [{...item,imdbId:undefined,identities:[item.id],originCountry,originalLanguage,originalName:optionalDisplay(data.originalName,512)}];
+      return [{...item,imdbId:undefined,identities:[item.id],originCountry,originalLanguage,originalName:optionalDisplay(data.originalName,512),genreIds:Array.isArray(data.genreIds)?[...new Set(data.genreIds.slice(0,20).filter((id):id is number=>Number.isSafeInteger(id)&&id>0&&id<=99_999))]:[]}];
     }catch{return [];}
   });
   return {items,nextPage};

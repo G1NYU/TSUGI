@@ -93,7 +93,7 @@ fn popular_items(raw:&Value,media_type:&str)->Result<Value>{
 // not infer one from the other or turn a catalogue result into a stream route.
 const ASIAN_DRAMA_MAX_PAGES:u32=5;
 fn asian_drama_scope(country:&str,page:u32)->Result<()>{
-    if !matches!(country,"KR"|"JP"|"CN"|"TW"|"HK"|"TH")||!(1..=ASIAN_DRAMA_MAX_PAGES).contains(&page){
+    if !matches!(country,"KR"|"JP"|"CN"|"TW"|"HK"|"TH"|"IN")||!(1..=ASIAN_DRAMA_MAX_PAGES).contains(&page){
         return Err("invalid-resource");
     }
     Ok(())
@@ -120,6 +120,8 @@ fn asian_drama_items(raw:&Value,country:&str,page:u32)->Result<Value>{
         item["originCountry"]=json!(country);
         item["originalLanguage"]=json!(original_language);
         item["originalName"]=json!(clean(&row["original_name"],512));
+        let genre_ids:Vec<_>=genres.iter().filter_map(Value::as_u64).filter(|id|(1..=99_999).contains(id)).take(20).collect();
+        item["genreIds"]=json!(genre_ids);
         Some(item)
     }).collect();
     let next=(page<ASIAN_DRAMA_MAX_PAGES&&u64::from(page)<total).then_some(page+1);
@@ -399,6 +401,10 @@ mod tests{
         assert!(asian_drama_items(&raw,"TW",1).is_err());
         assert!(asian_drama_items(&raw,"TW|CN",2).is_err());
         assert_eq!(asian_drama_scope("JP",6),Err("invalid-resource"));
+        assert_eq!(asian_drama_scope("IN",1),Ok(()));
+        let indian=asian_drama_items(&json!({"page":1,"total_pages":1,"results":[{"id":811,"name":"Tamil drama","origin_country":["IN"],"original_language":"ta","genre_ids":[18,9648],"adult":false}]}),"IN",1).unwrap();
+        assert_eq!(indian["items"][0]["originalLanguage"],"ta");
+        assert_eq!(indian["items"][0]["genreIds"],json!([18,9648]));
         assert!(asian_drama_items(&json!({"page":5,"total_pages":500,"results":[]}),"TW",5).unwrap()["nextPage"].is_null());
         assert!(asian_drama_items(&json!({"page":1,"total_pages":0,"results":[]}),"JP",1).unwrap()["nextPage"].is_null());
     }

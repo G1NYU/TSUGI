@@ -8,30 +8,46 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
   page.setDefaultTimeout(15_000);
   try{
     await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
-    const art=await readFile(new URL('../public/design/shared/hero-neon.webp',import.meta.url));
-    await page.route('https://image.tmdb.org/t/p/w500/drama-fixture.webp',route=>route.fulfill({contentType:'image/webp',body:art}));
+    const artworks = await Promise.all(['hero-neon','hero-train'].map(file=>readFile(new URL('../public/design/shared/'+file+'.webp',import.meta.url))));
+    await page.route(/https:\/\/image\.tmdb\.org\/t\/p\/w(?:500|1280)\/drama-fixture-[0-9]+\.webp$/,route=>{
+      const id=Number(route.request().url().match(/-(\d+)\.webp$/)?.[1]??0);
+      return route.fulfill({contentType:'image/webp',headers:{'access-control-allow-origin':'*'},body:artworks[id%artworks.length]});
+    });
     await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();('+function(){
       const f=window.__stremioFixture,host=window.aiostreamsApp,send=host.send.bind(host);
       f.boardFixture=true;f.dramaCalls=[];
       localStorage.setItem('tsugi.landscape.local-only','true');
       f.profiles[0].sources=[{sourceId:102,enabled:true,manifest:{id:'fixture.102',name:'Drama stream fixture',version:'1.0.0',resources:['stream'],configurable:false,configurationRequired:false,p2p:false,adult:false,catalogs:[]}}];
+      const history=(itemId,videoId,title,episodeTitle,completed=false)=>({updatedAt:Date.now(),progress:{mediaType:'series',itemId,videoId,title,episodeTitle,positionMs:completed?100000:38000,durationMs:100000,completed}});
+      f.profiles[0].history=[
+        history('tmdb:tv:90062','tt90062:1:1','Spotlight series three','The first episode'),
+        history('tmdb:tv:90062','tt90062:1:2','Spotlight series three','The completed episode',true),
+        history('tmdb:tv:11111','tt11111:1:1','Spotlight series three','Not this show'),
+      ];
       host.send=message=>{
         const scoped=message.action,action=scoped?.action;
         if(message.type!=='stremio-request'||scoped?.kind!=='profile-request'||action?.kind!=='tmdb-asian-drama')return send(message);
         const {originCountry,page}=action,profileId=scoped.profileId;
         f.dramaCalls.push({profileId,originCountry,page});
-        const entry=(id,name,originalName,originalLanguage,country=originCountry)=>({id:'tmdb:tv:'+id,mediaType:'series',originCountry:country,name,originalName,originalLanguage,poster:'https://image.tmdb.org/t/p/w500/drama-fixture.webp',releaseInfo:'2026'});
+        const entry=(id,name,originalName,originalLanguage,country=originCountry,year='2026',genreIds=[18,35])=>({id:'tmdb:tv:'+id,mediaType:'series',originCountry:country,name,originalName,originalLanguage,genreIds,description:'A family mystery unfolds across three generations after a quiet town loses one of its own.',poster:'https://image.tmdb.org/t/p/w500/drama-fixture-'+id+'.webp',background:'https://image.tmdb.org/t/p/w1280/drama-fixture-'+id+'.webp',releaseInfo:year+'-03-15'});
+        const titles=(base,language,names)=>names.map((name,index)=>entry(base+index,name,undefined,language,originCountry,String(2026-index),[18,[35,9648,80,10765][index%4]]));
         const data=(items,nextPage=null)=>({profileId,originCountry,page,items,nextPage});
         const respond=(data,error=null)=>queueMicrotask(()=>f.emitPlayer({type:'stremio-result',request:message.request,data,error}));
         if(originCountry==='JP'){
-          f.releaseDrama=()=>respond(data([entry(778,'Late Japanese drama','原題','ja')]));
+          const sendJapan=()=>respond(data(titles(778,'ja',['Late Japanese drama','Silent Town','Last Train','Still Water','Blue Hour'])));
+          if(f.japanReleased)return sendJapan();
+          f.releaseDrama=()=>{f.japanReleased=true;sendJapan();};
           return;
         }
-        if(originCountry==='TH')return respond(null,'tmdb-auth');
+        if(originCountry==='TH'&&!f.allowThai)return respond(null,'tmdb-auth');
+        if(originCountry==='TH')return respond(data(titles(350,'th',['A Summer in Bangkok','Night Garden','The Old House','Our Season','After the Rain'])));
+        if(originCountry==='CN')return respond(data(titles(650,'zh',['The Long Season','In the Valley','Hidden Valley','Meet Me Here','Winter Light'])));
+        if(originCountry==='IN')return respond(data([entry(90021,'An Indian drama','தமிழ் நாடகம்','ta','IN','2024',[18,9648]),...titles(850,'hi',['The Village','A Second Story','Delhi Letters','A Clear Day'])]));
         if(originCountry==='HK')return respond(data([entry(770,'Hong Kong drama','原題','zh')]));
         if(originCountry==='KR'&&page===1)return respond(data([
           entry(90062,'Spotlight series three','드라마','ko'),
           entry(177,'Spotlight series three','原題','ja'),
+          ...titles(250,'ko',['Season of Change','The Missing Door','As We Were']),
           entry(788,'Wrong country','原題','ko','TW'),
         ],2));
         if(originCountry==='KR'&&page===2)return respond(data([entry(90062,'Duplicate page title','드라마','ko'),entry(179,'Second page drama','제목','ko')]));
@@ -47,22 +63,53 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
     await hub.getByRole('button',{name:'Continue',exact:true}).click();
     await watch.getByRole('navigation',{name:'Watch navigation'}).getByRole('button',{name:'Asian Drama',exact:true}).click();
     const collection=watch.locator('[data-ui="watch-asian-drama"]');
-    const card=collection.locator('[data-tmdb-id="tmdb:tv:90062"]').getByRole('button',{name:'Spotlight series three',exact:true});
-    await card.waitFor();
-    assert.equal(await collection.getByRole('button',{name:'Spotlight series three',exact:true}).count(),2,'same title may have two canonical series IDs');
-    assert.equal(await collection.getByRole('button',{name:'Wrong country',exact:true}).count(),0);
-    assert.ok(await collection.getByText('Original language: Japanese',{exact:true}).isVisible(),'original language stays distinct from the South Korea production filter');
-    await collection.getByRole('button',{name:'Load more dramas',exact:true}).click();
-    await collection.getByRole('button',{name:'Second page drama',exact:true}).waitFor();
-    assert.equal(await collection.getByRole('button',{name:'Duplicate page title',exact:true}).count(),0);
+    const grid=collection.locator('[data-ui="watch-asian-drama-grid"]');
+    const card=grid.locator('[data-tmdb-id="tmdb:tv:90062"]').getByRole('button',{name:'Spotlight series three',exact:true});
+    const region=collection.getByRole('group',{name:'Production region'});
     const filter=collection.getByRole('searchbox',{name:'Filter loaded titles'});
-    await filter.fill('드라마');
-    assert.equal(await collection.locator('[data-tmdb-id]').count(),1,'filter matches original-language titles');
-    await card.click();
+    const hero=collection.locator('.tsugi-drama-hero');
+    const library=collection.locator('section[aria-labelledby="tsugi-drama-library"]');
+    await card.waitFor();
+    await region.getByRole('button',{name:'Japan',exact:true}).click();
+    await page.waitForFunction(()=>window.__stremioFixture.releaseDrama);
+    await region.getByRole('button',{name:'India',exact:true}).click();
+    await hero.getByRole('heading',{name:'An Indian drama'}).waitFor();
+    await page.evaluate(()=>window.__stremioFixture.releaseDrama());
+    assert.equal(await hero.getByRole('heading',{name:'Late Japanese drama'}).count(),0,'late region results cannot replace the current hero');
+    await collection.getByRole('button',{name:'Browse dramas from India'}).click();
+    assert.equal(await collection.getByRole('combobox',{name:'Country'}).inputValue(),'IN');
+    await grid.getByText('Original language: Tamil',{exact:true}).waitFor();
+    await collection.getByRole('combobox',{name:'Genre'}).selectOption('9648');
+    await collection.getByRole('combobox',{name:'Year'}).selectOption('2024');
+    await filter.fill('தமிழ்');
+    assert.equal(await grid.locator('[data-tmdb-id]').count(),1);
+    await grid.getByRole('button',{name:'An Indian drama',exact:true}).click();
     const details=watch.locator('[data-ui="watch-item-details"]');
+    await details.waitFor();
+    await page.waitForFunction(()=>window.__stremioFixture.calls.some(c=>c.action?.kind==='tmdb-identity'&&c.action.itemId==='tmdb:tv:90021'));
+    await watch.getByRole('button',{name:'Close title',exact:true}).click();
+    assert.equal(await filter.inputValue(),'தமிழ்');
+
+    await collection.getByRole('button',{name:'Reset filters',exact:true}).click();
+    await collection.getByRole('button',{name:'Browse dramas from South Korea'}).click();
+    assert.equal(await grid.getByRole('button',{name:'Spotlight series three',exact:true}).count(),2,'same title may have two canonical series IDs');
+    assert.equal(await grid.getByRole('button',{name:'Wrong country',exact:true}).count(),0);
+    assert.ok(await grid.getByText('Original language: Japanese',{exact:true}).isVisible(),'original language stays distinct from the South Korea production filter');
+    await collection.getByRole('button',{name:'Load more dramas',exact:true}).click();
+    await grid.getByRole('button',{name:'Second page drama',exact:true}).waitFor();
+    assert.equal(await grid.getByRole('button',{name:'Duplicate page title',exact:true}).count(),0);
+    await filter.fill('드라마');
+    assert.equal(await grid.locator('[data-tmdb-id]').count(),1,'filter matches original-language titles');
+    await grid.getByRole('button',{name:'Save Spotlight series three to drama watchlist',exact:true}).click();
+    await library.getByRole('button',{name:'Spotlight series three',exact:true}).waitFor();
+    assert.ok(await page.evaluate(()=>window.__stremioFixture.calls.some(c=>c.action?.kind==='watch-collection-set'&&c.action.collection==='queue'&&c.action.item.id==='tmdb:tv:90062'&&c.action.enabled)));
+    await library.getByRole('button',{name:'Completed episodes',exact:true}).click();
+    await library.getByText('The completed episode',{exact:true}).waitFor();
+    assert.equal(await library.getByText('Not this show',{exact:true}).count(),0,'history never matches by name');
+    await card.click();
     const episode=details.locator('[data-video-id="tt90062:1:1"]');
     await episode.waitFor();
-    assert.ok(await page.evaluate(()=>window.__stremioFixture.calls.some(c=>c.kind==='profile-request'&&c.profileId===1&&c.action.kind==='tmdb-identity'&&c.action.itemId==='tmdb:tv:90062')));
+    await page.waitForFunction(()=>window.__stremioFixture.calls.some(c=>c.kind==='profile-request'&&c.profileId===1&&['tmdb-identity','tmdb-title'].includes(c.action.kind)&&c.action.itemId==='tmdb:tv:90062'));
     assert.equal(await page.evaluate(()=>window.__stremioFixture.calls.some(c=>c.action?.kind==='begin-stream-options')),false,'opening a title never offers an invented stream');
     await episode.click();
     const streams=page.locator('[data-ui="watch-stream-groups"]');
@@ -73,23 +120,42 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
     await watch.getByRole('button',{name:'Close title',exact:true}).click();
     assert.equal(await filter.inputValue(),'드라마');
     await page.waitForFunction(()=>document.activeElement?.closest('[data-tmdb-id]')?.getAttribute('data-tmdb-id')==='tmdb:tv:90062');
-    const region=collection.getByRole('group',{name:'Production region'});
-    await region.getByRole('button',{name:'Japan',exact:true}).click();
-    await page.waitForFunction(()=>window.__stremioFixture.releaseDrama);
-    await region.getByRole('button',{name:'Hong Kong',exact:true}).click();
-    await collection.getByRole('button',{name:'Hong Kong drama',exact:true}).waitFor();
-    await page.evaluate(()=>window.__stremioFixture.releaseDrama());
-    assert.equal(await collection.getByRole('button',{name:'Late Japanese drama',exact:true}).count(),0,'late region results cannot replace the current one');
-    await page.setViewportSize({width:390,height:844});
-    assert.ok(await collection.evaluate(node=>node.scrollWidth<=node.clientWidth),'region rail should wrap on compact window');
-    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-asian-drama.png'),animations:'disabled'});
+
+    await collection.getByRole('combobox',{name:'Country'}).selectOption('HK');
+    await filter.fill('');
+    await grid.getByRole('button',{name:'Hong Kong drama',exact:true}).waitFor();
+    assert.equal(await collection.getByRole('combobox',{name:'Country'}).locator('option[value="TW"]').textContent(),'Taiwan');
     await region.getByRole('button',{name:'Thailand',exact:true}).click();
-    await collection.getByRole('button',{name:'Open TMDB settings',exact:true}).click();
+    await hero.getByRole('button',{name:'Open TMDB settings',exact:true}).click();
     await watch.locator('[data-watch-pane="tmdb"]').waitFor();
+    await page.evaluate(()=>{window.__stremioFixture.allowThai=true;});
     await watch.getByRole('button',{name:'Back to streaming hub',exact:true}).click();
-    await collection.getByRole('button',{name:'Spotlight series three',exact:true}).first().waitFor();
+    await hero.getByRole('heading',{name:'Spotlight series three',exact:true}).waitFor();
+    await region.getByRole('button',{name:'Thailand',exact:true}).click();
+    await hero.getByRole('heading',{name:'A Summer in Bangkok',exact:true}).waitFor();
+    await region.getByRole('button',{name:'South Korea',exact:true}).click();
+    await hero.getByRole('heading',{name:'Spotlight series three',exact:true}).waitFor();
+    const sectionNav=collection.getByRole('navigation',{name:'Drama page sections'});
+    await sectionNav.getByRole('button',{name:'India',exact:true}).focus();
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>document.activeElement?.id==='tsugi-drama-IN');
     assert.ok((await page.evaluate(()=>window.__stremioFixture.dramaCalls)).every(call=>call.profileId===1));
-    console.log('PASS: Asian Drama validates regional identity and keeps exact episode playback in the normal Watch selector.');
+    for(const width of [1440,1024,768,390]){
+      await page.setViewportSize({width,height:900});
+      await sectionNav.getByRole('button',{name:'Featured',exact:true}).click();
+      if(screenshotDir){
+        await page.waitForFunction(()=>{const art=document.querySelector('.tsugi-drama-hero-art img');return art?.complete&&art.naturalWidth>0&&Number(getComputedStyle(art).opacity)>.98;});
+        await page.screenshot({path:join(screenshotDir,'watch-asian-drama-'+width+'.png'),animations:'disabled'});
+      }
+      const dimensions=await collection.evaluate(node=>({actual:node.scrollWidth,expected:node.clientWidth}));
+      assert.ok(dimensions.actual<=dimensions.expected+1,'whole Asian Drama page fits at '+width+' ('+JSON.stringify(dimensions)+')');
+      assert.ok(await region.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'screening-room programme fits at '+width);
+    }
+    if(screenshotDir){
+      await sectionNav.getByRole('button',{name:'Explore all',exact:true}).click();
+      await page.screenshot({path:join(screenshotDir,'watch-asian-drama-explore-390.png'),animations:'disabled'});
+    }
+    console.log('PASS: Asian Drama screening rooms, India, TMDB filters, Watch queue, history, exact stream route, settings recovery and compact layouts.');
     const externalVideoRequests=[];
     page.on('request',req=>{if(/(^|\.)(youtube\.com|youtu\.be)$/.test(new URL(req.url()).hostname)) externalVideoRequests.push(req.url());});
     const nav=watch.getByRole('navigation',{name:'Watch navigation'});

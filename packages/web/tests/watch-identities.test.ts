@@ -292,6 +292,11 @@ describe('Asian Drama catalogue identities',()=>{
       {id:'tmdb:tv:456',originCountry:'HK',originalLanguage:'ja',originalName:'原題',imdbId:undefined,identities:['tmdb:tv:456']},
     ]);
   });
+  it('accepts Indian production independently of language and sanitizes genre IDs',()=>{
+    const indian={...drama,originCountry:'IN',originalLanguage:'ta',genreIds:[18,9648,18,'35',-5,100000,null]};
+    const page=parseAsianDramaPage({originCountry:'IN',page:1,nextPage:null,items:[indian]},'IN',1);
+    expect(page.items[0]).toMatchObject({originCountry:'IN',originalLanguage:'ta',genreIds:[18,9648]});
+  });
   it('rejects a reply for another region, mismatched page or out-of-bounds cursor',()=>{
     const valid={originCountry:'HK',page:1,nextPage:2,items:[drama]};
     expect(()=>parseAsianDramaPage({...valid,originCountry:'TW'},'HK',1)).toThrow();
