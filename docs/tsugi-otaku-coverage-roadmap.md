@@ -47,6 +47,19 @@ OT0, OT2 and OT5 can progress independently of MAL registration; OT3 and OT4 mus
 Keep **OT1** open: the exact-ID Reader groundwork is not the sign-in-once workflow. Keep **OT6** open: native and full CI, live provider access, installed checks and an approved release remain separate from fixture success.
 
 
+## Collection design refinement — 2026-12-08
+
+The supplied one-page Anime Music and AMV HTML files govern the in-workspace content. Keep the existing Music transport and Watch sidebar; do not reproduce the prototype's sample browser chrome or simulated playback. In-app content should use live, attributed metadata or real saves, never prototype charts, artwork, engagement counts or videos.
+
+| Area | Design contract and validation |
+| --- | --- |
+| Anime Music | Openings, Endings, Popular and series search are visible entry points before browsing detail. Show the real Japan iTunes Anime chart in provider order, labelled with its market. Track actions search the configured Music source or open the iTunes listing; they do not choose a recording or interrupt playback. AnimeThemes live request acceptance remains separate from browser fixtures. |
+| AMVs | One continuous Watch page with a featured reel, rotation, filterable browse, anime/editor/soundtrack groupings, and the saved collection. Use the user's actual saved links; decorative frames are not video thumbnails. Open the original YouTube page without contacting YouTube while browsing the archive. |
+| Light Novels | Keep the local shelf and separate volumes/chapters. Find titles through explicit [MangaBaka catalogue search](https://mangabaka.org/developers/guides/first-request), save exact novel records without a file, and optionally attach a local EPUB/PDF later. No account or progress writes. Match only by the provider ID; do not silently merge manual editions. MangaBaka is credited under its [non-commercial data terms](https://mangabaka.org/about/data-license). |
+| Watch navigation | Match the supplied ramen bowl as a shared outline glyph in the Watch rail and Streaming Hubs. Keep focus, selection, spacing, and hit targets unchanged. |
+
+Reference SHA-256: Anime Music HTML `0b895d3c19a4345af2fc9704e3d5ed76900da8474ed6d0b0b2b0a48b897b770a`; AMV HTML `869495fb7950752b08a436b42e0c420a67bbe5cd9e2cc741dae57832297d8971`; ramen image `906a73ee979d4e31866167cccbfa6c22abc5edf3504862d3501200241f04d6e6`. The client design check uses corresponding states at 390, 768, 1024 and 1440 pixels; fixture and live evidence stay distinct.
+
 ## Persistence and review before release
 
 - **Portable Backup scope:** Saved anime themes, AMV bookmarks, and Light Novel shelf entries (including volume, chapter, status, and ebook links) stay on this device and are not included in portable backups. Regular Books backup covers reading position for matching local ebooks, not the novel shelf. Verify that the new collections survive relaunch and an in-place Windows upgrade; a clean backup restore is a separate check. Carry this limitation into the release notes.

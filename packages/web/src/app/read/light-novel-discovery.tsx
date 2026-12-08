@@ -1,0 +1,111 @@
+import { useEffect, useRef, useState } from 'react';
+import { t } from '@lingui/core/macro';
+import { Trans } from '@lingui/react/macro';
+import { BrushBookmark, BrushCheck, BrushSearch } from '@/components/tsugi-icons';
+import {
+  MANGABAKA_NOVEL_LICENSE, novelCatalogueQuery, novelCatalogueUrl, searchNovelCatalogue,
+  type NovelCatalogueResult,
+} from './light-novel-catalogue';
+import './light-novel-catalogue.css';
+
+type SearchState =
+  | { kind: 'idle' }
+  | { kind: 'loading'; query: string }
+  | { kind: 'error'; query: string; message: string }
+  | { kind: 'done'; query: string; results: NovelCatalogueResult[]; hasMore: boolean };
+
+export function LightNovelDiscovery({ activate, canSave, savedIds, onSave }: {
+  activate: boolean; canSave: boolean; savedIds: ReadonlySet<number>; onSave(result: NovelCatalogueResult): void;
+}) {
+  const [query, setQuery] = useState('');
+  const [state, setState] = useState<SearchState>({ kind: 'idle' });
+  const activeRequest = useRef<AbortController | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const validQuery = novelCatalogueQuery(query);
+
+  useEffect(() => {
+    if (activate) input.current?.focus();
+    else {
+      activeRequest.current?.abort();
+      activeRequest.current = null;
+      setState(current => current.kind === 'loading' ? { kind: 'idle' } : current);
+    }
+    return () => { activeRequest.current?.abort(); activeRequest.current = null; };
+  }, [activate]);
+
+  async function search() {
+    if (!validQuery || activeRequest.current) return;
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    setState({ kind: 'loading', query: validQuery });
+    try {
+      const result = await searchNovelCatalogue(validQuery, controller.signal);
+      if (activeRequest.current === controller) setState({ kind: 'done', query: validQuery, ...result });
+    } catch (reason) {
+      if (activeRequest.current !== controller || controller.signal.aborted) return;
+      const rate = reason instanceof Error && reason.message === 'novel-catalogue-rate';
+      const timeout = reason instanceof Error && reason.name === 'TimeoutError';
+      setState({
+        kind: 'error', query: validQuery,
+        message: rate ? t`MangaBaka is limiting searches right now. Wait a little and try again.`
+          : timeout ? t`MangaBaka took too long to respond. Try again when you’re ready.`
+            : t`Couldn’t reach the MangaBaka catalogue. Try again, or add the title manually from Your shelf.`,
+      });
+    } finally { if (activeRequest.current === controller) activeRequest.current = null; }
+  }
+
+  return <section hidden={!activate} className="tsugi-novel-discovery" aria-label={t`Find light novels`}>
+    <div className="tsugi-novel-discovery-heading">
+      <h2><Trans>Find a light novel</Trans></h2>
+      <p><Trans>Search by title, then save it to your shelf. You don’t need an ebook to track it.</Trans></p>
+    </div>
+    <form aria-label={t`Search the light novel catalogue`} onSubmit={event => { event.preventDefault(); void search(); }}>
+      <label className="tsugi-reading-global">
+        <BrushSearch aria-hidden/>
+        <input ref={input} value={query} maxLength={220} minLength={2} required aria-label={t`Catalogue title`}
+          placeholder={t`Enter a light novel title`}
+          onChange={event => {
+            if (activeRequest.current) {
+              activeRequest.current.abort();
+              activeRequest.current = null;
+              setState({ kind: 'idle' });
+            }
+            setQuery(event.target.value);
+          }}/>
+      </label>
+      <button className="tsugi-read-action tsugi-series-primary" type="submit"
+        disabled={!validQuery || state.kind === 'loading'}><Trans>Search catalogue</Trans></button>
+    </form>
+    <div className="tsugi-novel-credit">
+      <span><Trans>Only your search title is sent to MangaBaka.</Trans></span>
+      <a href={MANGABAKA_NOVEL_LICENSE} target="_blank" rel="noopener noreferrer"><Trans>MangaBaka data and license</Trans></a>
+    </div>
+    {state.kind === 'loading' && <p className="tsugi-novel-feedback" role="status"><Trans>Searching MangaBaka…</Trans></p>}
+    {state.kind === 'error' && <p className="tsugi-novel-feedback tsugi-read-error" role="alert">{state.message}</p>}
+    {state.kind === 'done' && (() => {
+      const resultQuery = state.query;
+      return state.results.length ? <>
+        <div role="status"><h3 className="tsugi-novel-results-heading"><Trans>Results for “{resultQuery}”</Trans></h3></div>
+        <ul className="tsugi-novel-results" aria-label={t`Catalogue results`}>
+          {state.results.map((result) => {
+            const saved = savedIds.has(result.identity.id);
+            const { title } = result;
+            return <li key={result.identity.id}>
+              <div className="tsugi-novel-result-title">
+                <h4><a href={novelCatalogueUrl(result.identity)} target="_blank" rel="noopener noreferrer">{title}</a></h4>
+                {result.alternate && <p>{result.alternate}</p>}
+                {(result.author || result.year) && <p>{[result.author, result.year].filter(Boolean).join(' · ')}</p>}
+              </div>
+              <button className="tsugi-read-action tsugi-novel-result-save" type="button" aria-disabled={saved || !canSave}
+                aria-label={saved ? t`${title} is on your shelf` : t`Save ${title} to shelf`}
+                onClick={() => { if (!saved && canSave) onSave(result); }}>
+                {saved ? <><BrushCheck aria-hidden/><Trans>Saved</Trans></> : <><BrushBookmark aria-hidden/><Trans>Save to shelf</Trans></>}
+              </button>
+            </li>;
+          })}
+        </ul>
+        {state.hasMore && <p className="tsugi-novel-feedback"><Trans>Try a more specific title to narrow these results.</Trans></p>}
+      </> : <p className="tsugi-novel-feedback" role="status"><Trans>No light novels matched “{resultQuery}”. Try another title or spelling.</Trans></p>;
+    })()}
+  </section>;
+}

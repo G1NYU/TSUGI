@@ -1,15 +1,27 @@
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
-import { t } from '@lingui/core/macro';
-import { MovieGlyph } from '@/components/movie-icons';
+import { msg, t } from '@lingui/core/macro';
+import { i18n } from '@lingui/core';
+import { MovieGlyph, RailGlyph } from '@/components/movie-icons';
 import {
-  addWatchAmv, amvAnimeFilters, AmvCollectionError, AMV_FIELDS, filterWatchAmvs,
-  readWatchAmvs, removeWatchAmv, youtubeAmvUrl, type AmvDraft, type AmvFailure, type WatchAmv,
+  addWatchAmv, amvAnimeFilters, AmvCollectionError, AMV_FIELDS, amvFacets, filterWatchAmvs,
+  readWatchAmvs, removeWatchAmv, youtubeAmvUrl, type AmvDraft, type AmvFacetField,
+  type AmvFailure, type AmvScope, type WatchAmv,
 } from '@/lib/amv-collection';
 import './watch-amv-library.css';
 
-const EMPTY: AmvDraft = { url: '', title: '', creator: '', anime: '' };
+const EMPTY: AmvDraft = { url: '', title: '', creator: '', anime: '', song: '' };
 type CollectionState = { rows: WatchAmv[]; writable: boolean };
+const FACET_LABELS = {
+  anime: msg`Anime in the edit`,
+  creator: msg`Behind the cut`,
+  song: msg`From the soundtrack`,
+};
+const FACET_EMPTY = {
+  anime: msg`Add an anime title when saving an edit to browse it here.`,
+  creator: msg`Creators of your saved edits appear here.`,
+  song: msg`Add a track title when saving an edit to browse it here.`,
+};
 
 function loadCollection(profileId?: number): CollectionState {
   try {
@@ -29,9 +41,33 @@ function failureMessage(error: AmvFailure) {
   }
 }
 
+function SourceLink({ row, primary = false }: { row: WatchAmv; primary?: boolean }) {
+  const { title } = row;
+  return <a className={primary ? 'tsugi-read-action tsugi-series-primary' : 'tsugi-watch-text-action'} href={youtubeAmvUrl(row.id)}
+    target="_blank" rel="noopener noreferrer" aria-label={t`Open on YouTube: ${title}`}>
+    <Trans>Open on YouTube</Trans><MovieGlyph name="forward" />
+  </a>;
+}
+
+function VideoTitleLink({ row, frame }: { row: WatchAmv; frame?: number }) {
+  const { title } = row;
+  return <a className="tsugi-amv-title-link" href={youtubeAmvUrl(row.id)}
+    target="_blank" rel="noopener noreferrer" aria-label={t`Open saved edit on YouTube: ${title}`}>
+    {frame !== undefined && <span className="tsugi-amv-frame" aria-hidden><span>{String(frame).padStart(2, '0')}</span></span>}
+    <span className="tsugi-amv-title-label"><bdi>{title}</bdi><MovieGlyph name="forward" /></span>
+  </a>;
+}
+
+function AmvMeta({ row }: { row: WatchAmv }) {
+  return <p className="tsugi-amv-meta">
+    <bdi>{row.creator}</bdi>
+    {row.anime && <><span aria-hidden>·</span><bdi>{row.anime}</bdi></>}
+    {row.song && <><span aria-hidden>·</span><bdi>{row.song}</bdi></>}
+  </p>;
+}
+
 /** Personal shortcuts only. No account, external metadata fetch or embedded player. */
 export function WatchAmvLibrary({ profileId }: { profileId?: number }) {
-  // A profile switch must not reuse another profile's draft, labels or list.
   return <AmvCollection key={profileId ?? 'local'} profileId={profileId} />;
 }
 
@@ -41,17 +77,30 @@ function AmvCollection({ profileId }: { profileId?: number }) {
   const [draft, setDraft] = React.useState(EMPTY);
   const [query, setQuery] = React.useState('');
   const [anime, setAnime] = React.useState('');
+  const [scope, setScope] = React.useState<AmvScope>();
+  const [sort, setSort] = React.useState<'recent' | 'title'>('recent');
+  const [featuredId, setFeaturedId] = React.useState('');
   const [error, setError] = React.useState<AmvFailure>();
   const [feedback, setFeedback] = React.useState<'saved' | 'removed'>();
   const addButton = React.useRef<HTMLButtonElement>(null);
   const linkInput = React.useRef<HTMLInputElement>(null);
-  const searchInput = React.useRef<HTMLInputElement>(null);
+  const screeningHeading = React.useRef<HTMLHeadingElement>(null);
+  const browseHeading = React.useRef<HTMLHeadingElement>(null);
   const titleId = React.useId();
   const formId = React.useId();
   const messageId = React.useId();
-  const animeFilters = amvAnimeFilters(collection.rows);
+  const savedHeadingId = React.useId();
+  const browseHeadingId = React.useId();
+
+  const { rows } = collection;
+  const reel = rows.slice(0, 3);
+  const featuredIndex = Math.max(0, reel.findIndex(row => row.id === featuredId));
+  const featured = reel[featuredIndex];
+  const rotation = rows.slice(3, 7);
+  const animeFilters = amvAnimeFilters(rows);
   const currentAnime = animeFilters.some(row => row.key === anime) ? anime : '';
-  const shown = filterWatchAmvs(collection.rows, query, currentAnime);
+  const shown = filterWatchAmvs(rows, query, currentAnime, scope);
+  if (sort === 'title') shown.sort((a, b) => a.title.localeCompare(b.title));
 
   React.useEffect(() => {
     const refresh = (evt: StorageEvent) => {
@@ -77,14 +126,28 @@ function AmvCollection({ profileId }: { profileId?: number }) {
     if (error) setError(undefined);
   }
 
+  function clearFilters() {
+    setQuery('');
+    setAnime('');
+    setScope(undefined);
+  }
+
+  function openBrowse(next?: AmvScope) {
+    setQuery('');
+    setAnime('');
+    setScope(next);
+    browseHeading.current?.focus();
+    browseHeading.current?.scrollIntoView({ block: 'nearest' });
+  }
+
   function save(event: React.FormEvent) {
     event.preventDefault();
     setFeedback(undefined);
     try {
-      const rows = addWatchAmv(window.localStorage, profileId, draft);
-      setCollection({ rows, writable: true });
-      setQuery('');
-      setAnime('');
+      const updated = addWatchAmv(window.localStorage, profileId, draft);
+      setCollection({ rows: updated, writable: true });
+      setFeaturedId(updated[0]?.id ?? '');
+      clearFilters();
       setFeedback('saved');
       closeForm();
     } catch (reason) {
@@ -96,9 +159,10 @@ function AmvCollection({ profileId }: { profileId?: number }) {
     setError(undefined);
     setFeedback(undefined);
     try {
-      const rows = removeWatchAmv(window.localStorage, profileId, id);
-      (rows.length === 0 ? addButton.current : searchInput.current)?.focus();
-      setCollection({ rows, writable: true });
+      const updated = removeWatchAmv(window.localStorage, profileId, id);
+      (updated.length === 0 ? addButton.current : screeningHeading.current)?.focus();
+      setCollection({ rows: updated, writable: true });
+      if (scope && !amvFacets(updated, scope.field).some(item => item.key === scope.key)) setScope(undefined);
       setFeedback('removed');
     } catch {
       setError('storage');
@@ -106,26 +170,41 @@ function AmvCollection({ profileId }: { profileId?: number }) {
   }
 
   return <section className="tsugi-watch-amv" aria-labelledby={titleId} data-ui="watch-amv-library">
-    <div className="tsugi-watch-amv-heading">
+    <header className="tsugi-amv-mast">
       <div>
-        <h2 id={titleId}><Trans>AMVs</Trans></h2>
-        <p><Trans>Save anime music videos and open them on their original YouTube page.</Trans></p>
+        <h1 id={titleId}><Trans>AMV archive</Trans></h1>
+        <p><Trans>Anime, music and the art of the cut.</Trans></p>
       </div>
-      <button ref={addButton} type="button" className="tsugi-read-action" aria-expanded={adding}
-        aria-controls={adding ? formId : undefined} disabled={!collection.writable}
-        onClick={() => adding ? closeForm() : setAdding(true)}>
-        <MovieGlyph name="add" aria-hidden /><Trans>Add video</Trans>
-      </button>
-    </div>
+      <div className="tsugi-amv-toolbar">
+        {!!rows.length && <label className="tsugi-amv-search">
+          <span className="sr-only"><Trans>Search AMVs</Trans></span>
+          <RailGlyph name="search" />
+          <input className="tsugi-read-input" type="search" maxLength={180}
+            value={query} onChange={event => setQuery(event.currentTarget.value)}
+            onKeyDown={event => {
+              if (event.key !== 'Enter') return;
+              event.preventDefault();
+              browseHeading.current?.focus();
+              browseHeading.current?.scrollIntoView({ block: 'nearest' });
+            }}
+            placeholder={t`Search your archive`} />
+        </label>}
+        <button ref={addButton} type="button" className={rows.length ? "tsugi-read-action" : "tsugi-read-action tsugi-series-primary"} aria-expanded={adding}
+          aria-controls={adding ? formId : undefined} disabled={!collection.writable}
+          onClick={() => adding ? closeForm() : setAdding(true)}>
+          <MovieGlyph name="add" /><Trans>Add video</Trans>
+        </button>
+      </div>
+    </header>
 
-    {adding && <form id={formId} aria-label={t`Save an AMV`} className="tsugi-watch-amv-form" onSubmit={save}
+    {adding && <form id={formId} aria-label={t`Save an AMV`} className="tsugi-amv-form" onSubmit={save}
       onKeyDown={event => {
         if (event.key !== 'Escape') return;
         event.preventDefault();
         event.stopPropagation();
         closeForm();
       }}>
-      <label className="tsugi-watch-amv-url"><Trans>YouTube video link</Trans>
+      <label className="tsugi-amv-url"><Trans>YouTube video link</Trans>
         <input ref={linkInput} type="url" required autoComplete="off" maxLength={AMV_FIELDS.url}
           className="tsugi-read-input" value={draft.url} onChange={event => update('url', event.currentTarget.value)}
           aria-invalid={error === 'link' || error === 'duplicate'}
@@ -143,55 +222,152 @@ function AmvCollection({ profileId }: { profileId?: number }) {
         <input autoComplete="off" maxLength={AMV_FIELDS.anime} className="tsugi-read-input"
           value={draft.anime} onChange={event => update('anime', event.currentTarget.value)} />
       </label>
-      <div className="tsugi-watch-amv-actions">
+      <label><Trans>Song (optional)</Trans>
+        <input autoComplete="off" maxLength={AMV_FIELDS.song} className="tsugi-read-input"
+          value={draft.song} onChange={event => update('song', event.currentTarget.value)} />
+      </label>
+      <div className="tsugi-amv-actions">
         <button type="submit" className="tsugi-read-action tsugi-series-primary"><Trans>Save video</Trans></button>
         <button type="button" className="tsugi-watch-text-action" onClick={closeForm}><Trans>Cancel</Trans></button>
       </div>
     </form>}
 
-    {!collection.writable && <p role="alert" className="tsugi-watch-amv-error">
+    {!collection.writable && <p role="alert" className="tsugi-amv-error">
       <Trans>Could not load your saved AMVs. Your collection has not been changed.</Trans>
     </p>}
-    {error && <p role="alert" id={messageId} className="tsugi-watch-amv-error">{failureMessage(error)}</p>}
+    {error && <p role="alert" id={messageId} className="tsugi-amv-error">{failureMessage(error)}</p>}
     {feedback && <p role="status" className="sr-only">
       {feedback === 'saved' ? <Trans>Video saved.</Trans> : <Trans>Video removed.</Trans>}
     </p>}
 
-    {collection.writable && (collection.rows.length ? <>
-      <div className="tsugi-watch-amv-filters">
-        <label><Trans>Search AMVs</Trans>
-          <input ref={searchInput} className="tsugi-read-input" type="search" maxLength={180}
-            value={query} onChange={event => setQuery(event.currentTarget.value)}
-            placeholder={t`Title, creator or anime`} />
-        </label>
-        {!!animeFilters.length && <label><Trans>Filter by anime</Trans>
-          <select className="tsugi-menu-select" value={currentAnime} onChange={event => setAnime(event.currentTarget.value)}>
-            <option value=""><Trans>All anime</Trans></option>
-            {animeFilters.map(row => <option key={row.key} value={row.key}>{row.label}</option>)}
-          </select>
-        </label>}
-      </div>
-      {shown.length ? <ul className="tsugi-watch-amv-list" aria-label={t`Saved AMVs`}>
-        {shown.map(row => {
+    {collection.writable && <div className="tsugi-amv-feature-layout">
+      <section className="tsugi-amv-feature" aria-label={t`Featured edit`}>
+        <div className="tsugi-amv-feature-art" aria-hidden="true"><span /><span /><span /></div>
+        <div className="tsugi-amv-feature-copy">
+          <p className="tsugi-amv-kicker"><Trans>From your archive</Trans></p>
+          {featured ? <>
+            <h2><bdi>{featured.title}</bdi></h2>
+            <AmvMeta row={featured} />
+            <SourceLink row={featured} primary />
+          </> : <>
+            <h2><Trans>Your first cut</Trans></h2>
+            <p className="tsugi-amv-meta"><Trans>Save a YouTube edit to start your personal AMV archive.</Trans></p>
+          </>}
+        </div>
+        {reel.length > 1 && <div className="tsugi-amv-feature-track">
+          <span className="tsugi-amv-index" aria-hidden>{String(featuredIndex + 1).padStart(2, '0')}</span>
+          <span className="tsugi-amv-ticks" aria-hidden><span style={{ width: `${(featuredIndex + 1) / reel.length * 100}%` }} /></span>
+          <span className="tsugi-amv-index" aria-hidden>{String(reel.length).padStart(2, '0')}</span>
+          <button type="button" className="tsugi-watch-text-action" aria-label={t`Previous featured edit`}
+            onClick={() => setFeaturedId(reel[(featuredIndex + reel.length - 1) % reel.length].id)}><MovieGlyph name="back" /></button>
+          <button type="button" className="tsugi-watch-text-action" aria-label={t`Next featured edit`}
+            onClick={() => setFeaturedId(reel[(featuredIndex + 1) % reel.length].id)}><MovieGlyph name="forward" /></button>
+        </div>}
+      </section>
+      <aside className="tsugi-amv-reel" aria-label={t`The selection`}>
+        <div className="tsugi-amv-reel-heading">
+          <h2><Trans>The selection</Trans></h2>
+          {!!reel.length && <span className="tsugi-amv-index" aria-hidden>{String(reel.length).padStart(2, '0')}</span>}
+        </div>
+        {reel.length ? <ul>
+          {reel.map((row, index) => <li key={row.id}><button type="button" className="tsugi-amv-reel-button"
+            aria-pressed={featured.id === row.id} onClick={() => setFeaturedId(row.id)}>
+            <span className="tsugi-amv-frame" aria-hidden><span>{String(index + 1).padStart(2, '0')}</span></span>
+            <span className="tsugi-amv-reel-text"><strong><bdi>{row.title}</bdi></strong><small><bdi>{row.creator}</bdi></small></span>
+          </button></li>)}
+        </ul> : <p className="tsugi-amv-empty-text"><Trans>Your latest saved edits appear here.</Trans></p>}
+      </aside>
+    </div>}
+
+    {!!rotation.length && <section className="tsugi-amv-section" aria-label={t`In rotation`}>
+      <h2><Trans>In rotation</Trans></h2>
+      <ul className="tsugi-amv-rotation">
+        {rotation.map((row, index) => <li key={row.id}>
+          <h3 className="tsugi-amv-rotation-title"><VideoTitleLink row={row} frame={index + 4} /></h3>
+          <AmvMeta row={row} />
+        </li>)}
+      </ul>
+    </section>}
+
+    {!!rows.length && <div className="tsugi-amv-section tsugi-amv-browse-layout">
+      <section className="tsugi-amv-browse" aria-labelledby={browseHeadingId}>
+        <h2 ref={browseHeading} id={browseHeadingId} tabIndex={-1}><Trans>Find your cut</Trans></h2>
+        <p className="tsugi-amv-subhead"><Trans>Browse the edits you’ve saved on this device.</Trans></p>
+        <div className="tsugi-amv-filters">
+          {!!animeFilters.length && <label><Trans>Filter by anime</Trans>
+            <select className="tsugi-menu-select" value={currentAnime} onChange={event => {
+              setScope(undefined);
+              setAnime(event.currentTarget.value);
+            }}>
+              <option value=""><Trans>All anime</Trans></option>
+              {animeFilters.map(row => <option key={row.key} value={row.key}>{row.label}</option>)}
+            </select>
+          </label>}
+          <label><Trans>Sort by</Trans>
+            <select className="tsugi-menu-select" value={sort}
+              onChange={event => setSort(event.currentTarget.value === 'title' ? 'title' : 'recent')}>
+              <option value="recent"><Trans>Recently saved</Trans></option>
+              <option value="title"><Trans>Title (A–Z)</Trans></option>
+            </select>
+          </label>
+          {(scope || currentAnime || query) && <button type="button" className="tsugi-watch-text-action"
+            onClick={() => { clearFilters(); browseHeading.current?.focus(); }}><Trans>Clear filters</Trans></button>}
+        </div>
+        {scope && <p className="tsugi-amv-scope"><Trans>Showing edits for</Trans> <bdi>{scope.label}</bdi></p>}
+        {shown.length ? <ul className="tsugi-amv-browse-list" aria-label={t`Matching AMVs`}>
+          {shown.map(row => <li key={row.id}>
+            <h3><VideoTitleLink row={row} /></h3><AmvMeta row={row} />
+          </li>)}
+        </ul> : <p className="tsugi-amv-empty-text"><Trans>No saved AMVs match these filters.</Trans></p>}
+      </section>
+      <aside className="tsugi-amv-anime">
+        <FacetSection field="anime" rows={rows} onChoose={openBrowse} />
+      </aside>
+    </div>}
+
+    {!!rows.length && <div className="tsugi-amv-section tsugi-amv-byline">
+      <FacetSection field="creator" rows={rows} onChoose={openBrowse} />
+      <FacetSection field="song" rows={rows} onChoose={openBrowse} />
+    </div>}
+
+    {collection.writable && <section className="tsugi-amv-section tsugi-amv-screening" aria-labelledby={savedHeadingId}>
+      <h2 ref={screeningHeading} tabIndex={-1} id={savedHeadingId}><Trans>Your screening room</Trans></h2>
+      <p className="tsugi-amv-subhead"><Trans>Manage your saved edits. Removing a link doesn’t change the original video.</Trans></p>
+      {rows.length ? <ul className="tsugi-amv-saved-list" aria-label={t`Saved AMVs`}>
+        {rows.map(row => {
           const { title } = row;
           return <li key={row.id}>
-          <div className="tsugi-watch-amv-video">
-            <strong><bdi>{row.title}</bdi></strong>
-            <p><bdi>{row.creator}</bdi>{row.anime && <> <span aria-hidden>·</span> <bdi>{row.anime}</bdi></>}</p>
-          </div>
-          <div className="tsugi-watch-amv-actions">
-            <a className="tsugi-watch-text-action" href={youtubeAmvUrl(row.id)} target="_blank" rel="noopener noreferrer"
-              aria-label={t`Open on YouTube: ${title}`}>
-              <Trans>Open on YouTube</Trans><MovieGlyph name="forward" aria-hidden />
-            </a>
+            <div><strong><bdi>{title}</bdi></strong><AmvMeta row={row} /></div>
             <button type="button" className="tsugi-watch-text-action"
-              aria-label={t`Remove saved video: ${title}`} onClick={() => remove(row.id)}>
-              <Trans>Remove</Trans>
-            </button>
-          </div>
-        </li>;
+              aria-label={t`Remove saved video: ${title}`} onClick={() => remove(row.id)}><Trans>Remove</Trans></button>
+          </li>;
         })}
-      </ul> : <p className="tsugi-watch-amv-empty"><Trans>No saved AMVs match these filters.</Trans></p>}
-    </> : !adding && <p className="tsugi-watch-amv-empty"><Trans>No AMVs saved yet.</Trans></p>)}
+      </ul> : <p className="tsugi-amv-empty-text"><Trans>No AMVs saved yet.</Trans></p>}
+    </section>}
+  </section>;
+}
+
+function FacetSection({ field, rows, onChoose }: {
+  field: AmvFacetField; rows: WatchAmv[]; onChoose: (scope: AmvScope) => void;
+}) {
+  const items = amvFacets(rows, field);
+  const [showAll, setShowAll] = React.useState(false);
+  const id = React.useId();
+  return <section className="tsugi-amv-facet" aria-labelledby={id}>
+    <h2 id={id}>{i18n._(FACET_LABELS[field])}</h2>
+    {items.length ? <>
+      <ul>{items.slice(0, showAll ? undefined : 5).map(({ key, label, count }) => <li key={key}>
+        <button type="button" className="tsugi-amv-facet-button" onClick={() => onChoose({ field, key, label })}>
+          <span className="tsugi-amv-facet-label"><bdi>{label}</bdi></span>
+          <span className="tsugi-amv-index" aria-hidden>{count}</span>
+          <span className="sr-only"><Trans>Saved edits: {count}</Trans></span>
+          <MovieGlyph name="forward" />
+        </button>
+      </li>)}</ul>
+      {items.length > 5 && <button type="button" className="tsugi-watch-text-action" aria-expanded={showAll}
+        onClick={() => setShowAll(value => !value)}>
+        {showAll ? <Trans>Show fewer</Trans> : <Trans>Show all</Trans>}
+      </button>}
+    </> : <p className="tsugi-amv-empty-text">{i18n._(FACET_EMPTY[field])}</p>}
   </section>;
 }

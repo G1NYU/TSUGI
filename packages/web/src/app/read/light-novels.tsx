@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { BrushBook, BrushPlus, BrushSearch } from '@/components/tsugi-icons';
+import { BrushBook, BrushBookmark, BrushPlus, BrushSearch } from '@/components/tsugi-icons';
 import type { BookEntry } from './book-library';
 import { bookDisplayTitle } from './book-metadata';
+import { CATALOGUE_NOVEL_TITLE_LIMIT, MANGABAKA_NOVEL_LICENSE, novelCatalogueUrl, type NovelCatalogueIdentity, type NovelCatalogueResult } from './light-novel-catalogue';
+import { LightNovelDiscovery } from './light-novel-discovery';
 import {
   LIGHT_NOVEL_STATUSES, LIGHT_NOVEL_STORAGE, lightNovelProgressInput, lightNovelRows,
   loadLightNovels, writeLightNovel,
   type LightNovel, type LightNovelSnapshot, type LightNovelStatus,
 } from './light-novel-library';
 
-type Draft = { id?: string; title: string; edition: string; status: LightNovelStatus; volume: string; chapter: string; bookId: string };
+type Draft = { id?: string; title: string; edition: string; status: LightNovelStatus; volume: string; chapter: string; bookId: string; catalogue?: NovelCatalogueIdentity };
+const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
 const blank = (): Draft => ({ title: '', edition: '', status: 'planned', volume: '', chapter: '', bookId: '' });
 
 function statusLabel(status: LightNovelStatus) {
@@ -25,6 +28,7 @@ function statusLabel(status: LightNovelStatus) {
 function messageFor(reason: unknown) {
   const code = reason instanceof Error ? reason.message : '';
   switch (code) {
+    case 'novel-catalogue-duplicate': return t`That MangaBaka title is already on your shelf.`;
     case 'novel-duplicate': return t`That title and edition are already saved.`;
     case 'novel-fields': return t`Enter a title and whole, nonnegative progress numbers, or leave progress blank.`;
     case 'novel-limit': return t`This shelf has reached its limit of 512 entries.`;
@@ -37,6 +41,7 @@ function messageFor(reason: unknown) {
 export function LightNovels({ books, booksLoading, busy, onOpenBook }: {
   books: BookEntry[]; booksLoading: boolean; busy: boolean; onOpenBook(entry: BookEntry): void;
 }) {
+  const [view, setView] = useState<'shelf' | 'catalogue'>('shelf');
   const [snapshot, setSnapshot] = useState<LightNovelSnapshot | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -73,6 +78,7 @@ export function LightNovels({ books, booksLoading, busy, onOpenBook }: {
 
   const entries = snapshot?.entries ?? [];
   const rows = lightNovelRows(entries, query, filter, sort);
+  const savedCatalogueIds = new Set(entries.flatMap(entry => entry.catalogue ? [entry.catalogue.id] : []));
   const bookIndex = new Map(books.map(book => [book.id, book]));
   const taken = new Set(entries.filter(row => row.id !== draft?.id && row.bookId).map(row => row.bookId));
   function edit(row?: LightNovel) {
@@ -82,7 +88,7 @@ export function LightNovels({ books, booksLoading, busy, onOpenBook }: {
     setDraft(row ? {
       id: row.id, title: row.title, edition: row.edition, status: row.status,
       volume: row.volume === null ? '' : String(row.volume), chapter: row.chapter === null ? '' : String(row.chapter),
-      bookId: row.bookId || '',
+      bookId: row.bookId || '', catalogue: row.catalogue,
     } : blank());
   }
   function update(patch: Partial<Draft>) {
@@ -98,17 +104,35 @@ export function LightNovels({ books, booksLoading, busy, onOpenBook }: {
       const previous = entries.find(entry => entry.id === draft.id);
       if (draft.bookId && draft.bookId !== previous?.bookId && !bookIndex.has(draft.bookId))
         throw new Error('novel-changed');
-      const id = draft.id ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
+      const id = draft.id ?? randomId();
       const next = writeLightNovel(localStorage, snapshot, { kind: 'save', id, replacing: !!draft.id, now: Date.now(), entry: {
         title: draft.title, edition: draft.edition, status: draft.status,
         volume: lightNovelProgressInput(draft.volume), chapter: lightNovelProgressInput(draft.chapter),
         bookId: draft.bookId || null,
+        ...(draft.catalogue ? { catalogue: draft.catalogue } : {}),
       } });
       setSnapshot(next);
       setError('');
       setNotice(t`Light novel saved.`);
       dismiss(draft.id);
     } catch (reason) { setError(messageFor(reason)); }
+  }
+  function saveCatalogue(result: NovelCatalogueResult) {
+    if (busy || !snapshot || draft) return;
+    try {
+      setSnapshot(writeLightNovel(localStorage, snapshot, {
+        kind: 'save', id: randomId(), replacing: false, now: Date.now(),
+        entry: { title: result.title, edition: '', status: 'planned', volume: null, chapter: null, bookId: null, catalogue: result.identity },
+      }));
+      setError('');
+      setNotice(t`Added to your shelf as Plan to read.`);
+    } catch (reason) { setError(messageFor(reason)); }
+  }
+  function show(next: typeof view) {
+    if (next === view) return;
+    setRemoveId(null);
+    setNotice('');
+    setView(next);
   }
   function remove(row: LightNovel) {
     if (busy || !snapshot) return;
@@ -122,69 +146,80 @@ export function LightNovels({ books, booksLoading, busy, onOpenBook }: {
   }
 
   return <section data-ui="tsugi-light-novels" aria-label={t`Light novel shelf`} className="space-y-5">
-    <div className="yomi-section-heading">
-      <div className="min-w-0">
-        <h2><Trans>Your shelf</Trans></h2>
-        <p className="mt-1 text-[--tsugi-muted]"><Trans>Keep a reading list and track chapters and volumes, with or without a local ebook.</Trans></p>
-      </div>
-      <button ref={addButton} type="button" className="tsugi-read-action tsugi-series-primary" disabled={busy || !snapshot || !!draft} onClick={() => edit()}><BrushPlus aria-hidden/><Trans>Add light novel</Trans></button>
-    </div>
-
+    <nav className="tsugi-novel-nav" aria-label={t`Light Novels views`}>
+      <button type="button" aria-pressed={view === 'shelf'} onClick={() => show('shelf')}><BrushBookmark aria-hidden/><Trans>Your shelf</Trans></button>
+      <button type="button" aria-pressed={view === 'catalogue'} disabled={!!draft} onClick={() => show('catalogue')}><BrushSearch aria-hidden/><Trans>Find titles</Trans></button>
+    </nav>
     {notice && <p role="status" className="text-sm text-[--tsugi-muted]">{notice}</p>}
     {error && <div className="flex flex-wrap items-center gap-3"><p role="alert" className="tsugi-read-error">{error}</p><button className="tsugi-read-action" type="button" onClick={() => reload()}><Trans>Reload shelf</Trans></button></div>}
-    {draft && <form className="tsugi-read-settings space-y-3" aria-label={draft.id ? t`Edit light novel` : t`Add light novel`} onSubmit={event => { event.preventDefault(); save(); }}>
-      <h3 className="text-lg font-semibold">{draft.id ? <Trans>Edit light novel</Trans> : <Trans>Add light novel</Trans>}</h3>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="grid min-w-0 gap-1"><span><Trans>Novel title</Trans></span><input ref={titleField} className="tsugi-read-input w-full" required value={draft.title} maxLength={220} onChange={event => update({ title: event.target.value })}/></label>
-        <label className="grid min-w-0 gap-1"><span><Trans>Edition or translation (optional)</Trans></span><input className="tsugi-read-input w-full" value={draft.edition} maxLength={140} onChange={event => update({ edition: event.target.value })}/></label>
+    <LightNovelDiscovery activate={view === 'catalogue'} canSave={!!snapshot && !busy && !draft}
+      savedIds={savedCatalogueIds} onSave={saveCatalogue}/>
+    <div hidden={view !== 'shelf'} className="space-y-5">
+      <div className="yomi-section-heading">
+        <div className="min-w-0">
+          <h2><Trans>Your shelf</Trans></h2>
+          <p className="mt-1 text-[--tsugi-muted]"><Trans>Keep a reading list and track chapters and volumes, with or without a local ebook.</Trans></p>
+        </div>
+        <button ref={addButton} type="button" className="tsugi-read-action" disabled={busy || !snapshot || !!draft} onClick={() => edit()}><BrushPlus aria-hidden/><Trans>Add light novel</Trans></button>
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <label className="grid min-w-0 gap-1"><span><Trans>Reading status</Trans></span><select className="tsugi-read-input w-full" value={draft.status} onChange={event => update({ status: event.target.value as LightNovelStatus })}>{LIGHT_NOVEL_STATUSES.map(status => <option key={status} value={status}>{statusLabel(status)}</option>)}</select></label>
-        <label className="grid min-w-0 gap-1"><span><Trans>Volumes read</Trans></span><input className="tsugi-read-input w-full" type="number" min={0} max={1_000_000} step={1} value={draft.volume} onChange={event => update({ volume: event.target.value })}/></label>
-        <label className="grid min-w-0 gap-1"><span><Trans>Chapters read</Trans></span><input className="tsugi-read-input w-full" type="number" min={0} max={1_000_000} step={1} value={draft.chapter} onChange={event => update({ chapter: event.target.value })}/></label>
-      </div>
-      <label className="grid min-w-0 gap-1"><span><Trans>Local ebook edition (optional)</Trans></span><select className="tsugi-read-input w-full" value={draft.bookId} disabled={booksLoading} onChange={event => update({ bookId: event.target.value })}>
-        <option value="">{t`No ebook linked`}</option>
-        {draft.bookId && !bookIndex.has(draft.bookId) && <option value={draft.bookId}>{t`Linked ebook unavailable`}</option>}
-        {books.filter(book => !taken.has(book.id)).map(book => <option key={book.id} value={book.id}>{bookDisplayTitle(book)} · {book.name}</option>)}
-      </select></label>
-      <p className="text-sm text-[--tsugi-muted]"><Trans>Import an EPUB or PDF in Books to link it here. Shelf progress is separate from the page saved in the ebook.</Trans></p>
-      <div className="flex flex-wrap gap-2"><button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={busy || !draft.title.trim()}><Trans>Save light novel</Trans></button><button type="button" className="tsugi-read-action" onClick={() => { setError(''); dismiss(draft.id); }}><Trans>Cancel</Trans></button></div>
-    </form>}
+      {draft && <form className="tsugi-read-settings space-y-3" aria-label={draft.id ? t`Edit light novel` : t`Add light novel`} onSubmit={event => { event.preventDefault(); save(); }}>
+        <h3 className="text-lg font-semibold">{draft.id ? <Trans>Edit light novel</Trans> : <Trans>Add light novel</Trans>}</h3>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="grid min-w-0 gap-1"><span><Trans>Novel title</Trans></span><input ref={titleField} className="tsugi-read-input w-full" required value={draft.title} readOnly={!!draft.catalogue} maxLength={draft.catalogue ? CATALOGUE_NOVEL_TITLE_LIMIT : 220} onChange={event => update({ title: event.target.value })}/></label>
+          <label className="grid min-w-0 gap-1"><span><Trans>Edition or translation (optional)</Trans></span><input className="tsugi-read-input w-full" value={draft.edition} maxLength={140} onChange={event => update({ edition: event.target.value })}/></label>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <label className="grid min-w-0 gap-1"><span><Trans>Reading status</Trans></span><select className="tsugi-read-input w-full" value={draft.status} onChange={event => update({ status: event.target.value as LightNovelStatus })}>{LIGHT_NOVEL_STATUSES.map(status => <option key={status} value={status}>{statusLabel(status)}</option>)}</select></label>
+          <label className="grid min-w-0 gap-1"><span><Trans>Volumes read</Trans></span><input className="tsugi-read-input w-full" type="number" min={0} max={1_000_000} step={1} value={draft.volume} onChange={event => update({ volume: event.target.value })}/></label>
+          <label className="grid min-w-0 gap-1"><span><Trans>Chapters read</Trans></span><input className="tsugi-read-input w-full" type="number" min={0} max={1_000_000} step={1} value={draft.chapter} onChange={event => update({ chapter: event.target.value })}/></label>
+        </div>
+        <label className="grid min-w-0 gap-1"><span><Trans>Local ebook edition (optional)</Trans></span><select className="tsugi-read-input w-full" value={draft.bookId} disabled={booksLoading} onChange={event => update({ bookId: event.target.value })}>
+          <option value="">{t`No ebook linked`}</option>
+          {draft.bookId && !bookIndex.has(draft.bookId) && <option value={draft.bookId}>{t`Linked ebook unavailable`}</option>}
+          {books.filter(book => !taken.has(book.id)).map(book => <option key={book.id} value={book.id}>{bookDisplayTitle(book)} · {book.name}</option>)}
+        </select></label>
+        <p className="text-sm text-[--tsugi-muted]"><Trans>Import an EPUB or PDF in Books to link it here. Shelf progress is separate from the page saved in the ebook.</Trans></p>
+        <div className="flex flex-wrap gap-2"><button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={busy || !draft.title.trim()}><Trans>Save light novel</Trans></button><button type="button" className="tsugi-read-action" onClick={() => { setError(''); dismiss(draft.id); }}><Trans>Cancel</Trans></button></div>
+      </form>}
 
-    {!!entries.length && <div className="tsugi-reading-filters">
-      <label className="tsugi-reading-global"><BrushSearch aria-hidden/><input value={query} maxLength={220} aria-label={t`Search light novels`} placeholder={t`Search light novels`} onChange={event => setQuery(event.target.value)}/></label>
-      <select className="tsugi-read-input" aria-label={t`Light novel status filter`} value={filter} onChange={event => setFilter(event.target.value as typeof filter)}><option value="all">{t`All statuses`}</option>{LIGHT_NOVEL_STATUSES.map(status => <option key={status} value={status}>{statusLabel(status)}</option>)}</select>
-      <select className="tsugi-read-input" aria-label={t`Sort light novels`} value={sort} onChange={event => setSort(event.target.value as typeof sort)}><option value="recent">{t`Recently updated`}</option><option value="title">{t`Title`}</option></select>
-    </div>}
-    {snapshot && !entries.length && !draft && <div className="tsugi-reading-empty"><BrushBook aria-hidden/><h3><Trans>No light novels saved</Trans></h3><p><Trans>Add a title to start your shelf.</Trans></p></div>}
-    {!!entries.length && !rows.length && <p className="text-[--tsugi-muted]"><Trans>No light novels match your filters.</Trans></p>}
-    {!!rows.length && <ul aria-label={t`Saved light novels`}>
-      {rows.map(row => {
-        const book = row.bookId && bookIndex.get(row.bookId);
-        const { title, volume, chapter } = row;
-        return <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-[--tsugi-line] py-3" data-novel-id={row.id}>
-          <div className="min-w-0 max-w-full grow break-words">
-            <h3 className="font-semibold">{row.title}</h3>
-            {row.edition && <p className="text-sm text-[--tsugi-muted]">{row.edition}</p>}
-            <p className="flex flex-wrap gap-x-3 text-sm text-[--tsugi-muted]">
-              <span>{statusLabel(row.status)}</span>
-              {volume !== null && <span><Trans>Volumes read: {volume}</Trans></span>}
-              {chapter !== null && <span><Trans>Chapters read: {chapter}</Trans></span>}
-              {row.bookId && !book && !booksLoading && <span><Trans>Linked ebook unavailable</Trans></span>}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {book && <button className="tsugi-read-action" type="button" disabled={busy || !!draft} onClick={() => onOpenBook(book)}><Trans>Open local edition</Trans></button>}
-            <button type="button" ref={element => { if (element) editButtons.current.set(row.id, element); else editButtons.current.delete(row.id); }} className="tsugi-read-action" disabled={busy || !!draft} aria-label={t`Edit ${title}`} onClick={() => edit(row)}><Trans>Edit</Trans></button>
-            {removeId === row.id ? <>
-              <button type="button" className="tsugi-read-action" disabled={busy} onClick={() => remove(row)}><Trans>Remove from shelf</Trans></button>
-              <button type="button" className="tsugi-read-action" onClick={() => setRemoveId(null)}><Trans>Keep on shelf</Trans></button>
-            </> : <button type="button" disabled={busy || !!draft} className="tsugi-read-action" aria-label={t`Remove ${title} from shelf`} onClick={() => setRemoveId(row.id)}><Trans>Remove</Trans></button>}
-          </div>
-        </li>;
-      })}
-    </ul>}
-    <p className="text-sm text-[--tsugi-muted]"><Trans>Light novels are saved on this device. They don’t sync to a tracker or change your manga or ebook progress.</Trans></p>
+      {!!entries.length && <div className="tsugi-reading-filters">
+        <label className="tsugi-reading-global"><BrushSearch aria-hidden/><input value={query} maxLength={220} aria-label={t`Search light novels`} placeholder={t`Search light novels`} onChange={event => setQuery(event.target.value)}/></label>
+        <select className="tsugi-read-input" aria-label={t`Light novel status filter`} value={filter} onChange={event => setFilter(event.target.value as typeof filter)}><option value="all">{t`All statuses`}</option>{LIGHT_NOVEL_STATUSES.map(status => <option key={status} value={status}>{statusLabel(status)}</option>)}</select>
+        <select className="tsugi-read-input" aria-label={t`Sort light novels`} value={sort} onChange={event => setSort(event.target.value as typeof sort)}><option value="recent">{t`Recently updated`}</option><option value="title">{t`Title`}</option></select>
+      </div>}
+      {snapshot && !entries.length && !draft && <div className="tsugi-reading-empty"><BrushBook aria-hidden/><h3><Trans>No light novels saved</Trans></h3><p><Trans>Find a title in the catalogue or add one by hand.</Trans></p><button className="tsugi-read-action tsugi-series-primary" type="button" onClick={() => show('catalogue')}><BrushSearch aria-hidden/><Trans>Find a title</Trans></button></div>}
+      {!!entries.length && !rows.length && <p className="text-[--tsugi-muted]"><Trans>No light novels match your filters.</Trans></p>}
+      {!!rows.length && <ul aria-label={t`Saved light novels`}>
+        {rows.map(row => {
+          const book = row.bookId && bookIndex.get(row.bookId);
+          const { title, volume, chapter } = row;
+          return <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-[--tsugi-line] py-3" data-novel-id={row.id}>
+            <div className="min-w-0 max-w-full grow break-words">
+              <h3 className="font-semibold [overflow-wrap:anywhere]">{row.title}</h3>
+              {row.edition && <p className="text-sm text-[--tsugi-muted]">{row.edition}</p>}
+              <p className="flex flex-wrap gap-x-3 text-sm text-[--tsugi-muted]">
+                <span>{statusLabel(row.status)}</span>
+                {volume !== null && <span><Trans>Volumes read: {volume}</Trans></span>}
+                {chapter !== null && <span><Trans>Chapters read: {chapter}</Trans></span>}
+                {row.bookId && !book && !booksLoading && <span><Trans>Linked ebook unavailable</Trans></span>}
+              </p>
+              {row.catalogue && <p className="tsugi-novel-source"><a href={novelCatalogueUrl(row.catalogue)} target="_blank" rel="noopener noreferrer"><Trans>View on MangaBaka</Trans></a></p>}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {book && <button className="tsugi-read-action" type="button" disabled={busy || !!draft} onClick={() => onOpenBook(book)}><Trans>Open local edition</Trans></button>}
+              <button type="button" ref={element => { if (element) editButtons.current.set(row.id, element); else editButtons.current.delete(row.id); }} className="tsugi-read-action" disabled={busy || !!draft} aria-label={t`Edit ${title}`} onClick={() => edit(row)}><Trans>Edit</Trans></button>
+              {removeId === row.id ? <>
+                <button type="button" className="tsugi-read-action" disabled={busy} onClick={() => remove(row)}><Trans>Remove from shelf</Trans></button>
+                <button type="button" className="tsugi-read-action" onClick={() => setRemoveId(null)}><Trans>Keep on shelf</Trans></button>
+              </> : <button type="button" disabled={busy || !!draft} className="tsugi-read-action" aria-label={t`Remove ${title} from shelf`} onClick={() => setRemoveId(row.id)}><Trans>Remove</Trans></button>}
+            </div>
+          </li>;
+        })}
+      </ul>}
+      <footer className="tsugi-novel-credit">
+        <p><Trans>Light novels are saved on this device. They don’t sync to a tracker or change your manga or ebook progress.</Trans></p>
+        {!!savedCatalogueIds.size && <a href={MANGABAKA_NOVEL_LICENSE} target="_blank" rel="noopener noreferrer"><Trans>MangaBaka data and license</Trans></a>}
+      </footer>
+    </div>
   </section>;
 }

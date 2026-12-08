@@ -3533,6 +3533,9 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     const watch=firstLaunch.locator('[data-page="direct-watch"]');
     await watch.locator('[data-ui="watch-hub-picker"]').waitFor();
     assert.equal(await watch.locator('[data-ui="watch-profile-picker"]').count(),0);
+    const chooserAnimeIcon=watch.locator('[data-watch-destination="anime"] [data-rail-glyph="anime"]');
+    const chooserAnimePath=await chooserAnimeIcon.locator('path').getAttribute('d');
+    assert.equal(await chooserAnimeIcon.getAttribute('stroke'),'currentColor');
     await watch.locator('[data-ui="watch-hub-picker"] [data-watch-destination="standalone"]').click();
     await watch.locator('[data-ui="watch-hub-picker"]').getByRole('button',{name:'Continue',exact:true}).click();
     const firstLaunchHomeHeading=watch.locator('.tsugi-watch-home-topbar .tsugi-watch-heading-copy h3');
@@ -3550,6 +3553,9 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
       assert.equal(await shortcut.locator('[data-rail-glyph]').getAttribute('data-rail-glyph'),glyph);
     }
     assert.ok(watchGlyphs.every(g=>g.fill==='none'&&g.stroke==='currentColor'),'all navigation and utility icons match the reference outline family');
+    const railAnimeIcon=rail.getByRole('button',{name:'Anime Hub',exact:true}).locator('[data-rail-glyph="anime"]');
+    assert.equal(await railAnimeIcon.locator('path').getAttribute('d'),chooserAnimePath,'Anime Hub keeps the same outline icon in the chooser and rail');
+    assert.equal(await railAnimeIcon.getAttribute('aria-hidden'),'true','the labelled button owns the icon’s accessible name');
     const switchGlyph=rail.locator('.tsugi-rail-profile').getByRole('button',{name:'Switch profile',exact:true}).locator('[data-rail-glyph="switch"]');
     assert.equal(await switchGlyph.count(),1,'profile switch uses the reference chevrons');
     assert.equal(await switchGlyph.getAttribute('fill'),'none');

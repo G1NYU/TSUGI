@@ -50,6 +50,36 @@ describe('device-local light novel shelf', () => {
     expect(lightNovelRows(second.entries, '', 'planned', 'recent').map(row => row.id)).toEqual([id(2), id(1)]);
   });
 
+  it('retains existing manual editions and deduplicates catalogue entries only by provider ID', () => {
+    const store = memoryStorage();
+    const before = writeLightNovel(store, loadLightNovels(store), {
+      kind: 'save', id: id(1), now: 1, replacing: false, entry: fields(),
+    });
+    const prior = loadLightNovels(store);
+    expect(prior).toEqual(before);
+    expect('catalogue' in prior.entries[0]).toBe(false);
+    const catalogue = { provider: 'mangabaka', id: 501 } as const;
+    const saved = writeLightNovel(store, prior, {
+      kind: 'save', id: id(2), now: 2, replacing: false, entry: fields({ catalogue }),
+    });
+    expect(() => writeLightNovel(store, saved, {
+      kind: 'save', id: id(3), now: 3, replacing: false, entry: fields({ catalogue, title: 'An alias', edition: 'EN' }),
+    })).toThrow('novel-catalogue-duplicate');
+    const distinct = writeLightNovel(store, saved, {
+      kind: 'save', id: id(3), now: 3, replacing: false, entry: fields({ catalogue: { provider: 'mangabaka', id: 502 } }),
+    });
+    expect(distinct.entries).toHaveLength(3);
+    expect(() => writeLightNovel(store, distinct, {
+      kind: 'save', id: id(2), now: 4, replacing: true, entry: fields(),
+    })).toThrow('novel-changed');
+    const updated = writeLightNovel(store, distinct, {
+      kind: 'save', id: id(2), now: 4, replacing: true,
+      entry: fields({ catalogue, status: 'reading', volume: 2, chapter: 14, bookId: id(44) }),
+    });
+    expect(updated.entries[1]).toMatchObject({ catalogue, status: 'reading', volume: 2, chapter: 14, bookId: id(44) });
+    expect(loadLightNovels(store)).toEqual(updated);
+  });
+
   it('does not silently replace invalid data or overwrite a stale shelf snapshot', () => {
     const store = memoryStorage();
     const empty = loadLightNovels(store);

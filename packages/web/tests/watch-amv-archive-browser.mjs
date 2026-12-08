@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { installStremioFixture } from './stremio-addons-browser.mjs';
+
+export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB', reducedMotion: 'reduce' });
+  page.setDefaultTimeout(15000);
+  try {
+    const mediaRequests = [];
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url());
+      if (url.origin === origin) return route.continue();
+      if (/(^|\.)(youtube\.com|youtube-nocookie\.com|youtu\.be|ytimg\.com)$/.test(url.hostname)) mediaRequests.push(url.href);
+      return route.abort();
+    });
+    await page.addInitScript({ content: '(' + installDesktopFixture.toString() + ')();(' + installStremioFixture.toString() + ')();(' + function () {
+      localStorage.setItem('tsugi.landscape.local-only', 'true');
+      const f = window.__stremioFixture;
+      f.profiles.push({ ...structuredClone(f.profiles[0]), profileId: 2, name: 'Other' });
+    }.toString() + ')();' });
+    await page.goto(origin);
+    await page.getByRole('button', { name: 'Movies & TV', exact: true }).first().click();
+    const watch = page.locator('[data-page="direct-watch"]');
+    async function enter(profile) {
+      await watch.locator('[data-ui="watch-profile-picker"]').getByRole('button', { name: new RegExp('^' + profile + ' 0 addons') }).click();
+      const hub = watch.locator('[data-ui="watch-hub-picker"]');
+      await hub.locator('[data-watch-destination="standalone"]').click();
+      await hub.getByRole('button', { name: 'Continue', exact: true }).click();
+      await watch.getByRole('navigation', { name: 'Watch navigation' }).getByRole('button', { name: 'AMVs', exact: true }).click();
+    }
+    await enter('Default');
+    const archive = watch.locator('[data-ui="watch-amv-library"]');
+    await archive.getByRole('heading', { name: 'AMV archive', exact: true }).waitFor();
+    await archive.getByText('No AMVs saved yet.', { exact: true }).waitFor();
+    assert.equal(await archive.getByRole('link').count(), 0, 'empty states must not expose fabricated playable videos');
+    if (screenshotDir) await page.screenshot({ path: join(screenshotDir, 'amv-archive-empty-1440.png'), animations: 'disabled' });
+
+    const add = archive.getByRole('button', { name: 'Add video', exact: true });
+    const youtube = archive.getByLabel('YouTube video link');
+    await add.focus();
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.activeElement?.type === 'url');
+    await page.keyboard.press('Escape');
+    assert.equal(await add.evaluate(el => document.activeElement === el), true);
+
+    async function save(item) {
+      await add.click();
+      await youtube.fill(item.url);
+      await archive.getByLabel('Video title').fill(item.title);
+      await archive.getByLabel('Creator').fill(item.creator);
+      await archive.getByLabel('Anime (optional)').fill(item.anime);
+      await archive.getByLabel('Song (optional)').fill(item.song);
+      await archive.getByRole('button', { name: 'Save video', exact: true }).click();
+    }
+    const items = [
+      { url: 'https://youtu.be/abcd1234XY1?si=discard', title: 'Afterimage', creator: 'Aoi', anime: 'Spirited Away', song: 'Moonlit Walk' },
+      { url: 'https://youtu.be/abcd1234XY2', title: 'A cut in chrome', creator: 'Iori', anime: 'Ghost in the Shell', song: 'Night Signal' },
+      { url: 'https://youtu.be/abcd1234XY3', title: 'Slow burn', creator: 'Aoi', anime: 'Cowboy Bebop', song: 'Night Signal' },
+      { url: 'https://youtu.be/abcd1234XY4', title: 'A city on pause', creator: 'Mika', anime: 'Ghost in the Shell', song: 'Street Lights' },
+      { url: 'https://youtu.be/abcd1234XY5', title: 'Blue hour in motion', creator: 'Akira', anime: 'Cowboy Bebop', song: 'Blue Minor' },
+      { url: 'https://youtu.be/abcd1234XY6', title: 'Where the tide breaks', creator: 'Rin', anime: 'Spirited Away', song: 'Low Tide' },
+      { url: 'https://youtu.be/abcd1234XY7', title: 'All the ways home', creator: 'Aoi', anime: 'Spirited Away', song: 'Last Light' },
+    ];
+    for (const item of items) await save(item);
+    const selection = archive.getByRole('complementary', { name: 'The selection' });
+    assert.equal(await selection.getByRole('button').count(), 3);
+    await selection.getByRole('button', { name: /Blue hour in motion/ }).click();
+    const featured = archive.getByRole('region', { name: 'Featured edit' });
+    await featured.getByRole('heading', { name: 'Blue hour in motion' }).waitFor();
+    const source = featured.getByRole('link', { name: 'Open on YouTube: Blue hour in motion', exact: true });
+    assert.equal(await source.getAttribute('href'), 'https://www.youtube.com/watch?v=abcd1234XY5');
+    assert.equal(await source.getAttribute('target'), '_blank');
+    assert.match(await source.getAttribute('rel') ?? '', /noreferrer/);
+    await featured.getByRole('button', { name: 'Next featured edit' }).focus();
+    await page.keyboard.press('Enter');
+    await featured.getByRole('heading', { name: 'All the ways home' }).waitFor();
+    assert.equal(await archive.getByRole('region', { name: 'In rotation' }).getByRole('listitem').count(), 4);
+    for (const width of [1440, 1024, 768, 390]) {
+      await page.setViewportSize({ width, height: width <= 768 ? 844 : 900 });
+      await archive.getByRole('heading', { name: 'AMV archive' }).evaluate(el => el.scrollIntoView({ block: 'center' }));
+      assert.ok(await archive.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'no archive overflow at ' + width);
+      const reelAndFeature = await archive.locator('.tsugi-amv-feature-layout').evaluate(el => ({
+        archiveWidth: el.clientWidth,
+        columns: getComputedStyle(el).gridTemplateColumns.split(' ').length,
+      }));
+      assert.equal(reelAndFeature.columns, reelAndFeature.archiveWidth <= 710 ? 1 : 2);
+      if (screenshotDir) await page.screenshot({ path: join(screenshotDir, 'amv-archive-' + width + '.png'), animations: 'disabled' });
+    }
+    const browse = archive.getByRole('region', { name: 'Find your cut' });
+    const matches = browse.getByRole('list', { name: 'Matching AMVs' });
+    await archive.getByRole('searchbox').fill('Moonlit Walk');
+    await page.keyboard.press('Enter');
+    assert.equal(await browse.getByRole('heading', { name: 'Find your cut' }).evaluate(el => document.activeElement === el), true);
+    assert.equal(await matches.getByRole('listitem').count(), 1);
+    await matches.getByRole('link', { name: /Afterimage/ }).waitFor();
+    await browse.getByRole('button', { name: 'Clear filters' }).click();
+    await browse.getByLabel('Filter by anime').selectOption({ label: 'Ghost in the Shell' });
+    assert.equal(await matches.getByRole('listitem').count(), 2);
+    await browse.getByRole('button', { name: 'Clear filters' }).click();
+    await archive.getByRole('region', { name: 'From the soundtrack' }).getByRole('button', { name: /Night Signal/ }).click();
+    assert.equal(await matches.getByRole('listitem').count(), 2);
+    await browse.getByRole('button', { name: 'Clear filters' }).click();
+    if (screenshotDir) {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await browse.getByRole('heading', { name: 'Find your cut' }).evaluate(el => el.scrollIntoView({ block: 'center' }));
+      await page.screenshot({ path: join(screenshotDir, 'amv-archive-browse-1440.png'), animations: 'disabled' });
+    }
+
+    await save({ ...items[0], url: 'https://www.youtube.com/watch?v=abcd1234XY1' });
+    await archive.getByRole('alert').getByText('This video is already saved.').waitFor();
+    await page.keyboard.press('Escape');
+    await archive.getByRole('button', { name: 'Remove saved video: Afterimage' }).click();
+    await archive.getByRole('status').getByText('Video removed.').waitFor();
+    assert.equal(await archive.getByRole('list', { name: 'Saved AMVs' }).getByRole('listitem').count(), 6);
+
+    await watch.getByRole('button', { name: 'Switch profile', exact: true }).click();
+    await enter('Other');
+    await archive.getByText('No AMVs saved yet.', { exact: true }).waitFor();
+    await watch.getByRole('button', { name: 'Switch profile', exact: true }).click();
+    await enter('Default');
+    assert.equal(await archive.getByRole('list', { name: 'Saved AMVs' }).getByRole('listitem').count(), 6);
+    assert.deepEqual(mediaRequests, [], 'selecting, saving and browsing do not load YouTube');
+    console.log('PASS: Watch AMV archive preview/reel, keyboard, filters, source attribution, 4 widths and per-profile persistence.');
+  } finally { await page.close(); }
+}

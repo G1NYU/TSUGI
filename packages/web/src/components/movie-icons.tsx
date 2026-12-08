@@ -49,7 +49,8 @@ export const MovieIcons={
 const railShapes = {
   home:'M2.8 11 12 3l9.2 8M5 9.3V20h5v-6h4v6h5V9.3M16 5V3h3v4',
   discover:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm4.5 4.5-2.4 6.6-6.6 2.4 2.4-6.6Z',
-  anime:'M3 21h18M5.5 21V5.5L14 2v19M14 5h4.5v16M10.5 11v2M3 18h2.5',
+  // Ramen bowl from the maintainer's reference, simplified for the 18px outline rail.
+  anime:'M3 12.5h18c-.5 3.4-2.7 5.7-6.1 6.7v1.3H9.1v-1.3C5.7 18.2 3.5 15.9 3 12.5ZM5.2 8.5 20 3.5M7 10l13.5-3.1M7 12.5a3 3 0 0 1 5.5-1.6m.9 1.6a2.1 2.1 0 0 1 4.2 0',
   amv:'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm2 0v16M17 4v16M3 9h4m-4 6h4m10-6h4m-4 6h4m-11-6 4 3-4 3Z',
   calendar:'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7 3v4m10-4v4M3 10h18M7 14h.01M12 14h.01M17 14h.01M7 17h.01M12 17h.01',
   tv:'M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4Z',

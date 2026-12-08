@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  addWatchAmv, amvAnimeFilters, AmvCollectionError, filterWatchAmvs, parseAmvCollection,
+  addWatchAmv, amvAnimeFilters, amvFacets, AmvCollectionError, filterWatchAmvs, parseAmvCollection,
   readWatchAmvs, removeWatchAmv, youtubeAmvUrl, type AmvDraft,
 } from '../src/lib/amv-collection';
 
@@ -87,5 +87,36 @@ describe('local AMV collection', () => {
     const store = { getItem: () => null, setItem: vi.fn() };
     expect(() => addWatchAmv(store, 1, draft)).toThrow(new AmvCollectionError('storage'));
     expect(store.setItem).toHaveBeenCalledOnce();
+  });
+});
+
+describe('AMV archive editorial groupings', () => {
+  it('keeps existing saves readable while adding optional, searchable soundtrack labels', () => {
+    const store = memoryStorage();
+    addWatchAmv(store, 1, draft);
+    const rows = addWatchAmv(store, 1, {
+      ...draft, url: 'https://youtu.be/abcd1234XY2', title: 'Afterimage', song: '  Haru / ＡＩ  ',
+    });
+    expect(readWatchAmvs(store, 1)).toEqual(rows);
+    expect(rows[1]).not.toHaveProperty('song');
+    expect(rows[0].song).toBe('Haru / ＡＩ');
+    expect(filterWatchAmvs(rows, 'haru ai')).toEqual([rows[0]]);
+    expect(() => addWatchAmv(store, 1, { ...draft, song: 'x'.repeat(181) })).toThrow(new AmvCollectionError('labels'));
+  });
+
+  it('groups actual labels by identically normalized, scoped counts', () => {
+    const store = memoryStorage();
+    addWatchAmv(store, 1, { ...draft, song: 'Comet' });
+    addWatchAmv(store, 1, { ...draft, url: 'https://youtu.be/abcd1234XY2', creator: 'AOI', song: 'ＣＯＭＥＴ' });
+    const rows = addWatchAmv(store, 1, { ...draft, url: 'https://youtu.be/abcd1234XY3', creator: 'Mika', song: 'Another song' });
+    expect(amvFacets(rows, 'song')).toEqual([
+      { key: 'comet', label: 'ＣＯＭＥＴ', count: 2 },
+      { key: 'another song', label: 'Another song', count: 1 },
+    ]);
+    expect(amvFacets(rows, 'creator')).toEqual([
+      { key: 'aoi', label: 'AOI', count: 2 }, { key: 'mika', label: 'Mika', count: 1 },
+    ]);
+    expect(filterWatchAmvs(rows, '', undefined, { field: 'song', key: 'comet', label: 'Comet' }))
+      .toEqual(rows.slice(1));
   });
 });

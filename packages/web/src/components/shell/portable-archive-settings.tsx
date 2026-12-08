@@ -188,7 +188,7 @@ export function PortableArchiveSettings({archive,onArchive}:{archive:PortableArc
   }
   return <section className="tsugi-app-general" aria-label={t`Portable backup`}>
     <h3><Trans>Portable backup</Trans></h3>
-    <p><Trans>Export a single versioned backup of built-in preferences, saved music, and local book and manga progress. Reader backups include imported collections and saved custom covers. Each section has an integrity digest. Backups contain private library data and are not encrypted. Credentials, source URLs, downloaded media, imported Studio layouts and server-owned viewing history are not included.</Trans></p>
+    <p><Trans>Back up built-in preferences, Music library, local book positions and manga progress, including imported manga collections and custom covers. Backups contain private library data and are not encrypted.</Trans></p>
     {session&&<div className="space-y-3" aria-label={t`Restore checkpoint`}>
       <h4><Trans>Open restore checkpoint</Trans></h4>
       <p><Trans>Prepared</Trans> · {new Date(session.createdAt).toLocaleString()}</p>
@@ -205,6 +205,10 @@ export function PortableArchiveSettings({archive,onArchive}:{archive:PortableArc
       <button className="tsugi-read-action" type="button" disabled={operationBusy||!finishAcknowledged} onClick={()=>void finishRestore()}>{restoreState.kind==='invalid'?t`Clear invalid restore record`:t`Finish restore record`}</button>
       <p><Trans>Finishing clears only this record. It keeps your current data and every managed copy, including any partial changes.</Trans></p>
     </div>}
+    <details>
+      <summary><Trans>What this backup leaves out</Trans></summary>
+      <p><Trans>Saved anime themes, AMV bookmarks, and Light Novel shelves, progress and file links are not included. Portable backups also exclude credentials, source URLs, downloaded media, imported Studio layouts and server-owned viewing history.</Trans></p>
+    </details>
     {readerAvailable?<label className="flex items-center gap-2"><input type="checkbox" checked={includeManga} disabled={operationBusy} onChange={event=>setOmitManga(!event.target.checked)}/><Trans>Include manga progress</Trans></label>:<p><Trans>Manga progress is unavailable until the Reader runtime is set up. The archive will explicitly omit it.</Trans></p>}
     <div className="flex flex-wrap gap-2"><button className="tsugi-read-action" type="button" disabled={operationBusy} onClick={()=>void download()}><Trans>Export portable backup</Trans></button>
       {nativeAvailable&&<button className="tsugi-read-action" type="button" disabled={operationBusy} onClick={()=>void saveManaged()}><Trans>Save managed backup</Trans></button>}

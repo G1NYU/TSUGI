@@ -1,3 +1,9 @@
+## Collection layouts and Light Novels discovery — 2026-12-08
+
+- Previous collection baseline `6b750f6`: [integrated browser CI](https://github.com/G1NYU/TSUGI/actions/runs/48023257920) and [Windows registry CI](https://github.com/G1NYU/TSUGI/actions/runs/48023257946) passed after the fixture repairs. This was not a Windows package.
+- Refined destinations and provider boundaries are recorded in the [OT roadmap](docs/tsugi-otaku-coverage-roadmap.md#collection-design-refinement--2026-12-08). The supplied references govern Anime Music and the single-page AMV archive. A new Anime Hub outline is shared by the Streaming Hubs chooser and rail.
+- Light Novels now saves MangaBaka titles without an ebook. EPUB/PDF linking remains optional; progress and provider identity are local. Portable Backup names the new collections it does not include.
+
 ## Reader sign-in-once tracking — 2026-12-08
 
 - Resumed P2.4/B5/G2 after the Vault folder work. A previously reviewed import's exact MAL or AniList ID can now be recognized in Tracker search for the current source edition. Same-name, duplicate, stale and unlinked results are not preferred. Recognition does not attach an account, bind a title, start a sync, or authorize a write.

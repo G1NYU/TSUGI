@@ -99,4 +99,122 @@ export async function verifyLightNovelShelfBrowser({ browser, origin, installDes
     assert.deepEqual(errors, []);
     console.log('PASS: Light Novels remembers explicit editions, separate status/chapter/volume progress, search/sort, and opens an existing local book without reclassifying or deleting it.');
   } finally { await page.close(); }
+  await verifyCatalogueBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+}
+
+async function verifyCatalogueBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB', reducedMotion: 'reduce' });
+  page.setDefaultTimeout(20_000);
+  const localBookOrigin = new URL(origin);
+  localBookOrigin.hostname = 'localhost';
+  const errors = [];
+  const requests = [];
+  const fixture = (id, title, patch = {}) => ({
+    id, titles: [{ title, language: 'en', is_primary: true }], type: 'novel', state: 'active',
+    merged_with: null, content_rating: 'safe', authors: ['Fixture Author'], published: { start_date: '2021-01-30' }, ...patch,
+  });
+  page.on('pageerror', error => errors.push(error.message));
+  try {
+    await page.addInitScript({ content: `(${installDesktopFixture.toString()})();if(window.top===window){localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('read'));localStorage.setItem('tsugi-onboarding-complete-v1','true');window.__readerFixture.installed=true;}` });
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url());
+      if (url.origin === 'https://api.mangabaka.org' && url.pathname === '/v2/series/search') {
+        requests.push({ url, headers: route.request().headers() });
+        const q = url.searchParams.get('q');
+        if (q === 'rate limited') return route.fulfill({ status: 429, headers: { 'Access-Control-Allow-Origin': '*', 'Retry-After': '8' } });
+        const results = q === 'no match' ? []
+          : q === 'different alias' ? [fixture(501, 'Catalogue alias')]
+            : [fixture(501, 'Catalogue fixture'), fixture(502, 'Manga adaptation', { type: 'manga' }),
+              fixture(503, 'Hidden rating', { content_rating: 'pornographic' }), fixture(504, 'Long title ' + 'x'.repeat(160))];
+        return route.fulfill({ json: { status: 200, pagination: { next: null }, data: results }, headers: { 'Access-Control-Allow-Origin': '*' } });
+      }
+      return url.origin === origin || url.href.startsWith(localBookOrigin.origin + '/tsugi-books/')
+        ? route.continue() : route.abort();
+    });
+    const reader = page.locator('[data-page="read"]');
+    const books = page.locator('[data-page="books"]');
+    const shelf = books.locator('[data-ui="tsugi-light-novels"]');
+    const find = shelf.getByRole('button', { name: 'Find titles', exact: true });
+    const findForm = shelf.getByRole('form', { name: 'Search the light novel catalogue' });
+    const title = findForm.getByLabel('Catalogue title');
+    const row = shelf.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Catalogue fixture', exact: true }) });
+    async function openShelf() {
+      await reader.getByRole('button', { name: 'Books', exact: true }).click();
+      await books.getByRole('button', { name: 'Light Novels', exact: true }).click();
+      await shelf.waitFor();
+    }
+    await page.goto(origin, { waitUntil: 'domcontentloaded' });
+    await openShelf();
+    await shelf.getByRole('button', { name: 'Find a title', exact: true }).click();
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Catalogue title');
+    await title.fill('Catalogue fixture');
+    assert.equal(requests.length, 0, 'entering the view and typing do not send a query');
+    await title.press('Enter');
+    const exact = shelf.getByRole('link', { name: 'Catalogue fixture', exact: true });
+    await exact.waitFor();
+    assert.equal(await exact.getAttribute('href'), 'https://mangabaka.org/novel/501');
+    assert.equal(await shelf.getByRole('link', { name: 'MangaBaka data and license', exact: true }).getAttribute('href'), 'https://mangabaka.org/about/data-license');
+    assert.equal(await shelf.getByText('Manga adaptation', { exact: true }).count(), 0);
+    assert.equal(await shelf.getByText('Hidden rating', { exact: true }).count(), 0);
+    assert.equal(requests.length, 1);
+    assert.deepEqual(requests[0].url.searchParams.getAll('content_rating'), ['safe', 'suggestive']);
+    assert.equal(requests[0].url.searchParams.get('type'), 'novel');
+    assert.equal(requests[0].headers.authorization, undefined);
+    assert.equal(requests[0].headers.cookie, undefined);
+    assert.equal(requests[0].headers.referer, undefined);
+
+    if (screenshotDir) await mkdir(screenshotDir, { recursive: true });
+    for (const width of [1440, 1024, 768, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      assert.ok(await shelf.getByRole('region', { name: 'Find light novels' }).evaluate(node => node.scrollWidth <= node.clientWidth + 1),
+        `catalogue results fit at ${width}px`);
+      if (screenshotDir) await page.screenshot({ path: join(screenshotDir, `light-novel-catalogue-${width}.png`) });
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await shelf.getByRole('button', { name: 'Save Catalogue fixture to shelf', exact: true }).click();
+    const saved = shelf.getByRole('button', { name: 'Catalogue fixture is on your shelf' });
+    await saved.waitFor();
+    assert.equal(await saved.getAttribute('aria-disabled'), 'true');
+    assert.equal(await saved.evaluate(element => document.activeElement === element), true, 'save retains keyboard focus');
+    await shelf.getByRole('button', { name: 'Your shelf', exact: true }).click();
+    await row.getByText('Plan to read', { exact: true }).waitFor();
+    assert.equal(await row.getByRole('button', { name: 'Open local edition' }).count(), 0);
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await openShelf();
+    await row.getByRole('link', { name: 'View on MangaBaka' }).waitFor();
+    await find.click();
+    await title.fill('different alias');
+    await title.press('Enter');
+    await shelf.getByRole('button', { name: 'Catalogue alias is on your shelf' }).waitFor();
+
+    await title.fill('no match');
+    await title.press('Enter');
+    await shelf.getByText('No light novels matched “no match”. Try another title or spelling.', { exact: true }).waitFor();
+    await title.fill('rate limited');
+    await title.press('Enter');
+    await shelf.getByRole('alert').filter({ hasText: 'MangaBaka is limiting searches right now.' }).waitFor();
+
+    await books.getByLabel('Choose ebook files').setInputFiles({
+      name: 'Catalogue edition fixture.pdf', mimeType: 'application/pdf', buffer: pdfFixture(),
+    });
+    await shelf.getByRole('button', { name: 'Your shelf', exact: true }).click();
+    await row.getByRole('button', { name: 'Edit Catalogue fixture', exact: true }).click();
+    const editor = shelf.getByRole('form', { name: 'Edit light novel', exact: true });
+    assert.equal(await editor.getByLabel('Novel title').getAttribute('readonly'), '');
+    await editor.getByLabel('Local ebook edition (optional)').selectOption({ index: 1 });
+    await editor.getByLabel('Reading status').selectOption('reading');
+    await editor.getByLabel('Volumes read').fill('2');
+    await editor.getByLabel('Chapters read').fill('14');
+    await editor.getByRole('button', { name: 'Save light novel', exact: true }).click();
+    await row.getByText('Volumes read: 2', { exact: true }).waitFor();
+    await row.getByText('Chapters read: 14', { exact: true }).waitFor();
+    await row.getByRole('button', { name: 'Open local edition' }).click();
+    const bookReader = books.locator('[data-ui="tsugi-book-reader"]');
+    await bookReader.waitFor();
+    await bookReader.getByRole('button', { name: 'Back to books' }).click();
+    await row.getByRole('link', { name: 'View on MangaBaka' }).waitFor();
+    assert.deepEqual(errors, []);
+    console.log('PASS: Light Novels catalogue is explicit, novel-only, attributed, prevents duplicate provider identities, saves offline without a file, and can link a local copy later.');
+  } finally { await page.close(); }
 }

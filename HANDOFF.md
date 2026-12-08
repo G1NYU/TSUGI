@@ -1,3 +1,8 @@
+## Collection design and release gates — 2026-12-08
+
+- Use the [current OT roadmap](docs/tsugi-otaku-coverage-roadmap.md#collection-design-refinement--2026-12-08) for the supplied Anime Music, AMV and Anime Hub icon references, novel catalogue workflow, provider boundaries and backup scope. [Previous browser CI](https://github.com/G1NYU/TSUGI/actions/runs/48023257920) and [native registry CI](https://github.com/G1NYU/TSUGI/actions/runs/48023257946) passed.
+- A release still requires exact source CI, Windows packaging/installed acceptance, and normal live provider checks. Do not infer consent to publish or post from source approval. No new public tag or Discord/EverythingMoe post.
+
 ## v0.1.15 remaining release gate — 2026-12-07
 
 - Rebuild the isolated Windows candidate; the previous setup does not include the Rich Presence cover fix. Run the reported Music track and another track or episode in the live Discord client and verify the image changes. Buttons already passed from another account; Discord deliberately hides them in the owner's own profile. Do not publish until the live cover check passes.

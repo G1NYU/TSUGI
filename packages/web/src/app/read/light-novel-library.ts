@@ -1,11 +1,14 @@
 /** Device-local, explicitly entered light-novel titles. This does not classify
  * ordinary Books, sync with a tracker, or change an ebook's reading position. */
+import { CATALOGUE_NOVEL_TITLE_LIMIT, isNovelCatalogueIdentity, type NovelCatalogueIdentity } from './light-novel-catalogue';
+
 export const LIGHT_NOVEL_STORAGE = 'tsugi-light-novels-v1';
 export const LIGHT_NOVEL_STATUSES = ['planned', 'reading', 'completed', 'on-hold', 'dropped'] as const;
 export type LightNovelStatus = typeof LIGHT_NOVEL_STATUSES[number];
 export type LightNovelFields = {
   title: string; edition: string; status: LightNovelStatus;
   volume: number | null; chapter: number | null; bookId: string | null;
+  catalogue?: NovelCatalogueIdentity;
 };
 export type LightNovel = LightNovelFields & { id: string; updatedAt: number };
 export type LightNovelSnapshot = { raw: string | null; entries: LightNovel[] };
@@ -29,9 +32,11 @@ function text(value: unknown, limit: number, optional: boolean): value is string
 function valid(value: unknown): value is LightNovel {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const row = value as Record<string, unknown>;
-  return Object.keys(row).length === KEYS.length && KEYS.every(key => Object.hasOwn(row, key)) &&
+  return Object.keys(row).length === KEYS.length + Number(Object.hasOwn(row, 'catalogue')) &&
+    KEYS.every(key => Object.hasOwn(row, key)) &&
+    (!Object.hasOwn(row, 'catalogue') || isNovelCatalogueIdentity(row.catalogue)) &&
     typeof row.id === 'string' && ID.test(row.id) &&
-    text(row.title, 220, false) && text(row.edition, 140, true) &&
+    text(row.title, row.catalogue ? CATALOGUE_NOVEL_TITLE_LIMIT : 220, false) && text(row.edition, 140, true) &&
     LIGHT_NOVEL_STATUSES.some(status => status === row.status) &&
     progress(row.volume) && progress(row.chapter) &&
     (row.bookId === null || (typeof row.bookId === 'string' && ID.test(row.bookId))) &&
@@ -42,8 +47,11 @@ function valid(value: unknown): value is LightNovel {
 export function novelSearchKey(value: string) {
   return value.normalize('NFKC').toLowerCase().trim().replace(/\s+/gu, ' ');
 }
-function editionKey(row: LightNovelFields) {
-  return JSON.stringify([novelSearchKey(row.title), novelSearchKey(row.edition)]);
+function entryIdentityKey(row: LightNovelFields) {
+  // A catalogue match is an exact provider record, not a title merge.
+  return JSON.stringify(row.catalogue
+    ? [row.catalogue.provider, row.catalogue.id]
+    : ['manual', novelSearchKey(row.title), novelSearchKey(row.edition)]);
 }
 
 export function decodeLightNovels(raw: string | null): LightNovelSnapshot {
@@ -55,12 +63,12 @@ export function decodeLightNovels(raw: string | null): LightNovelSnapshot {
   const { version, entries } = payload as { version?: unknown; entries?: unknown };
   if (Object.keys(payload).length !== 2 || version !== 1 || !Array.isArray(entries) || entries.length > MAX_ROWS)
     throw new Error('novel-storage');
-  const ids = new Set<string>(), editions = new Set<string>(), bookIds = new Set<string>();
+  const ids = new Set<string>(), identities = new Set<string>(), bookIds = new Set<string>();
   for (const row of entries) {
-    if (!valid(row) || ids.has(row.id) || editions.has(editionKey(row)) ||
+    if (!valid(row) || ids.has(row.id) || identities.has(entryIdentityKey(row)) ||
       (row.bookId && bookIds.has(row.bookId))) throw new Error('novel-storage');
     ids.add(row.id);
-    editions.add(editionKey(row));
+    identities.add(entryIdentityKey(row));
     if (row.bookId) bookIds.add(row.bookId);
   }
   return { raw, entries };
@@ -85,8 +93,14 @@ export function writeLightNovel(storage: ShelfStorage, previous: LightNovelSnaps
       id: change.id, updatedAt: change.now,
     };
     if (!valid(entry)) throw new Error('novel-fields');
+    if (ix >= 0) {
+      const prior = snapshot.entries[ix].catalogue;
+      if (prior?.id !== entry.catalogue?.id || prior?.provider !== entry.catalogue?.provider)
+        throw new Error('novel-changed');
+    }
     const others = snapshot.entries.filter(row => row.id !== entry.id);
-    if (others.some(row => editionKey(row) === editionKey(entry))) throw new Error('novel-duplicate');
+    if (others.some(row => entryIdentityKey(row) === entryIdentityKey(entry)))
+      throw new Error(entry.catalogue ? 'novel-catalogue-duplicate' : 'novel-duplicate');
     if (entry.bookId && others.some(row => row.bookId === entry.bookId)) throw new Error('novel-book-in-use');
     if (ix < 0) {
       if (snapshot.entries.length >= MAX_ROWS) throw new Error('novel-limit');

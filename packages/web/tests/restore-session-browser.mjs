@@ -48,6 +48,11 @@ export async function verifyRestoreSessionBrowser({browser,origin,installDesktop
     await openSettings();
     const settings=page.getByRole('dialog');
     const portable=settings.getByRole('region',{name:'Portable backup',exact:true});
+    const onDevice=portable.getByText('What this backup leaves out',{exact:true});
+    await onDevice.focus();
+    await page.keyboard.press('Enter');
+    await portable.getByText(/Saved anime themes, AMV bookmarks, and Light Novel shelves/).waitFor();
+    await page.keyboard.press('Enter');
     const prefs=settings.getByRole('region',{name:'Preferences backup',exact:true});
     const finish=async()=>{
       await portable.getByLabel('I have reviewed the current state and want to finish this restore record.').check();

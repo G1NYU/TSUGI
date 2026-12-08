@@ -1,6 +1,8 @@
 /** AnimeThemes catalogue metadata only. This module never requests or returns media URLs. */
 export const ANIME_THEMES_ORIGIN = 'https://api.animethemes.moe';
 const PAGE_SIZE = 8;
+export const ITUNES_ANIME_CHART = 'https://itunes.apple.com/jp/rss/topsongs/limit=10/genre=29/json';
+export const ITUNES_ANIME_CHART_PAGE = 'https://music.apple.com/jp/new/top-charts/songs/?genreId=29';
 const MAX_PAGE = 30;
 const MAX_BYTES = 768 * 1024;
 const MAX_SAVED = 250;
@@ -13,6 +15,7 @@ export type ThemeSong = { id: number; kind: ThemeKind; number: number | null; ti
 export type AnimeThemedSeries = { id: number; title: string; year: number | null; season: AnimeSeason | null; themes: ThemeSong[] };
 export type SavedAnimeTheme = { animeId: number; anime: string; theme: ThemeSong };
 export type AnimeThemePage = { results: AnimeThemedSeries[]; page: number; more: boolean };
+export type AnimeChartSong = { id: string; rank: number; title: string; artist: string; link: string };
 
 function object(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
@@ -46,6 +49,15 @@ export function animeThemeRequest(query: string, page: number) {
   url.searchParams.set('include', 'animethemes.song.artists');
   return url;
 }
+export function animeThemeBrowseRequest(page: number) {
+  if (!integer(page, 1, MAX_PAGE)) throw Error('anime-theme-page');
+  const url = new URL('/anime/', ANIME_THEMES_ORIGIN);
+  url.searchParams.set('page[size]', String(PAGE_SIZE));
+  url.searchParams.set('page[number]', String(page));
+  url.searchParams.set('include', 'animethemes.song.artists');
+  url.searchParams.set('sort', '-year,-id');
+  return url;
+}
 export function parseAnimeThemePage(raw: unknown, page: number): AnimeThemePage {
   const data = object(raw);
   if (!Array.isArray(data?.anime) || data.anime.length > PAGE_SIZE) throw Error('anime-theme-response');
@@ -72,10 +84,12 @@ export function parseAnimeThemePage(raw: unknown, page: number): AnimeThemePage 
   }
   const last = integer(object(data.meta)?.last_page, 1, 10000);
   // Construct requests locally; never follow a provider-supplied link to another host.
-  return { results, page, more: !!last && page < last && page < MAX_PAGE };
+  const next = object(data.links)?.next;
+  // AnimeThemes also uses simple pagination (no last_page). Treat its next
+  // link only as a boolean availability hint, never a request target.
+  return { results, page, more: page < MAX_PAGE && (last ? page < last : typeof next === 'string' && next.length > 0) };
 }
-export async function searchAnimeThemes(query: string, page: number, signal: AbortSignal, request: typeof fetch = fetch) {
-  const url = animeThemeRequest(query, page);
+async function fetchCatalogueJSON(url: URL, signal: AbortSignal, request: typeof fetch) {
   const response = await request(url, { signal, redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', headers: { Accept: 'application/json' } });
   if (!response.ok || !response.body || Number(response.headers.get('content-length')) > MAX_BYTES) throw Error('anime-theme-response');
   const reader = response.body.getReader();
@@ -89,11 +103,50 @@ export async function searchAnimeThemes(query: string, page: number, signal: Abo
       if (size > MAX_BYTES) throw Error('anime-theme-response');
       text += decoder.decode(chunk.value, { stream: true });
     }
-    return parseAnimeThemePage(JSON.parse(text + decoder.decode()), page);
+    return JSON.parse(text + decoder.decode()) as unknown;
   } finally {
     await reader.cancel().catch(() => undefined);
     reader.releaseLock();
   }
+}
+export async function searchAnimeThemes(query: string, page: number, signal: AbortSignal, request: typeof fetch = fetch) {
+  return parseAnimeThemePage(await fetchCatalogueJSON(animeThemeRequest(query, page), signal, request), page);
+}
+export async function browseAnimeThemes(page: number, signal: AbortSignal, request: typeof fetch = fetch) {
+  return parseAnimeThemePage(await fetchCatalogueJSON(animeThemeBrowseRequest(page), signal, request), page);
+}
+/** Public iTunes Store Japan top songs by Anime genre, not anime play counts or
+ * verified OP/ED credits. Keep provider order, with no art or preview URLs. */
+export function parseAnimeChart(raw: unknown): AnimeChartSong[] {
+  const feed = object(object(raw)?.feed), entries = feed?.entry;
+  if (!Array.isArray(entries) || entries.length > 10) throw Error('anime-chart-response');
+  const seen = new Set<string>();
+  const songs: AnimeChartSong[] = [];
+  for (const [index, rawEntry] of entries.entries()) {
+    const row = object(rawEntry), itemId = object(row?.id);
+    const category = object(object(row?.category)?.attributes)?.['im:id'];
+    const trackId = object(itemId?.attributes)?.['im:id'];
+    const title = boundedTitle(object(row?.['im:name'])?.label);
+    const artist = boundedTitle(object(row?.['im:artist'])?.label);
+    const link = itemId?.label;
+    if ((category !== '29' && category !== 29) || typeof trackId !== 'string' ||
+      !/^\d{1,20}$/u.test(trackId) || seen.has(trackId) || !title || !artist || typeof link !== 'string' || link.length > 1200) continue;
+    try {
+      const url = new URL(link);
+      if ((url.origin !== 'https://music.apple.com' && url.origin !== 'https://itunes.apple.com') ||
+        url.username || url.password || !/^\/jp\/album\/(?:[^/]+\/)?(?:id)?[1-9]\d{0,19}$/u.test(url.pathname) ||
+        url.searchParams.get('i') !== trackId) continue;
+      seen.add(trackId);
+      url.search = '';
+      url.searchParams.set('i', trackId);
+      url.hash = '';
+      songs.push({ id: trackId, rank: index + 1, title, artist, link: url.href });
+    } catch { /* Discard malformed/unofficial track links. */ }
+  }
+  return songs;
+}
+export async function fetchAnimeChart(signal: AbortSignal, request: typeof fetch = fetch) {
+  return parseAnimeChart(await fetchCatalogueJSON(new URL(ITUNES_ANIME_CHART), signal, request));
 }
 export const animeThemeKey = (animeId: number, themeId: number) => animeId + ':' + themeId;
 export function decodeSavedAnimeThemes(raw: string | null): SavedAnimeTheme[] {

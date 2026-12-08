@@ -1,0 +1,62 @@
+.tsugi-novel-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  border-bottom: 1px solid var(--tsugi-line);
+}
+.tsugi-novel-nav button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 0 10px;
+  border-bottom: 2px solid transparent;
+  color: var(--tsugi-muted);
+  font-weight: 600;
+}
+.tsugi-novel-nav button:hover,
+.tsugi-novel-nav button[aria-pressed='true'] { color: var(--tsugi-ink); }
+.tsugi-novel-nav button[aria-pressed='true'] { border-bottom-color: var(--tsugi-accent); }
+.tsugi-novel-nav svg,
+.tsugi-novel-result-save svg { width: 15px; height: 15px; flex: none; }
+.tsugi-novel-discovery { max-width: 760px; min-width: 0; }
+.tsugi-novel-discovery-heading { display: grid; gap: 3px; margin-bottom: 16px; }
+.tsugi-novel-discovery-heading h2 {
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.tsugi-novel-discovery-heading p,
+.tsugi-novel-result-title p,
+.tsugi-novel-credit,
+.tsugi-novel-feedback { color: var(--tsugi-muted); }
+.tsugi-novel-discovery form {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.tsugi-novel-discovery .tsugi-reading-global { max-width: 100%; min-width: 0; flex: 1 1 240px; }
+.tsugi-novel-discovery .tsugi-reading-global input { min-width: 0; width: 100%; }
+.tsugi-novel-credit { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 9px; font-size: 12px; }
+.tsugi-novel-credit a,
+.tsugi-novel-source a { text-decoration: underline; text-underline-offset: .17em; }
+.tsugi-novel-credit a:hover,
+.tsugi-novel-source a:hover { color: var(--tsugi-ink); }
+.tsugi-novel-feedback { margin-top: 22px; font-size: 14px; }
+.tsugi-novel-results-heading { margin-top: 24px; color: var(--tsugi-ink); font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.tsugi-novel-results { margin-top: 6px; }
+.tsugi-novel-results li {
+  border-bottom: 1px solid var(--tsugi-line);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding-block: 12px;
+}
+.tsugi-novel-result-title { min-width: 0; flex: 1 1 280px; overflow-wrap: anywhere; }
+.tsugi-novel-result-title h4 { font-size: 16px; line-height: 1.25; font-weight: 600; }
+.tsugi-novel-result-title h4 a:hover { text-decoration: underline; text-underline-offset: .17em; }
+.tsugi-novel-result-title p { margin-top: 2px; font-size: 13px; }
+.tsugi-novel-result-save[aria-disabled='true'] { cursor: default; color: var(--tsugi-muted); background: transparent; }
+.tsugi-novel-source { color: var(--tsugi-muted); font-size: 13px; }
