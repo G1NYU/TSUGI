@@ -73,6 +73,7 @@ import { BrushCompass, BrushSearch, BrushMusicLibrary, BrushDownload, BrushHisto
 import { useDesktopArea } from '@/lib/desktop-area';
 import { MusicCollection, MusicDiscover, MusicRecommendations, type PlayCollection } from './browse';
 import { AnimeMusic } from './anime-music';
+import type { AnimeSeriesIntent } from '@/lib/anime-series-links';
 import { useMusicSuggestions } from './use-music-suggestions';
 import { radioContinuation } from '@/lib/music/suggestions';
 import { recommendationArtistName, resolveRecommendationArtist } from '@/lib/music/recommendation-artist';
@@ -94,6 +95,8 @@ export function MusicPage({
   playbackAllowed,
   reading,
   libraryRequest = 0,
+  seriesIntent,
+  onSeriesIntentOpened,
   vaultAudio = null,
   onVaultAudioImported,
   onResumeRows,
@@ -104,6 +107,8 @@ export function MusicPage({
   playbackAllowed: boolean;
   reading: boolean;
   libraryRequest?: number;
+  seriesIntent?: AnimeSeriesIntent | null;
+  onSeriesIntentOpened?: (intent: AnimeSeriesIntent) => void;
   vaultAudio?: File | null;
   onVaultAudioImported?: () => void;
   onResumeRows?: (rows: ResumeRow[]) => void;
@@ -850,6 +855,10 @@ export function MusicPage({
     document.addEventListener('keydown', dismiss);
     return () => document.removeEventListener('keydown', dismiss);
   }, [settingsOpen, visible]);
+
+  React.useEffect(() => {
+    if (visible && seriesIntent) setTab('anime-music');
+  }, [visible, seriesIntent, setTab]);
 
   React.useEffect(() => {
     if (!visible) setExpanded(false);
@@ -2076,7 +2085,13 @@ export function MusicPage({
 
         <div hidden={tab !== 'anime-music'}>
           <AnimeMusic active={visible && tab === 'anime-music'} canSearchSource={!!activeSource} savedMusicTracks={favorites?.tracks}
-            onSearchSource={song => { void findMetadataTrack(song); }} />
+            seriesIntent={seriesIntent} onSeriesIntentOpened={onSeriesIntentOpened}
+            onSearchSource={(song, keepPlayback) => {
+              if (!keepPlayback) { void findMetadataTrack(song); return; }
+              const term = [song.artist, song.title].filter(Boolean).join(' ');
+              setTab('search');setQuery(term);setSearchFilter('all');
+              void runCatalogueSearch(term, false, 'all');
+            }} />
         </div>
 
         {tab === 'ink' && <InkWorkspace source={activeSource} active={visible && playbackAllowed && !expanded && !settingsOpen}

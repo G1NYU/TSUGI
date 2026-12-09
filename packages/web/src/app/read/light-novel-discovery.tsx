@@ -60,8 +60,9 @@ function CatalogueCards({ results, label, canSave, savedIds, onSave }: {
   </ul>;
 }
 
-export function LightNovelDiscovery({ activate, canSave, savedIds, onSave }: {
+export function LightNovelDiscovery({ activate, canSave, savedIds, onSave, seriesSearch, onSeriesSearchOpened }: {
   activate: boolean; canSave: boolean; savedIds: ReadonlySet<number>; onSave(result: NovelCatalogueResult): void;
+  seriesSearch?: {title:string}|null; onSeriesSearchOpened?: (intent:{title:string}) => void;
 }) {
   const [query, setQuery] = useState('');
   const [state, setState] = useState<SearchState>({ kind: 'idle' });
@@ -70,6 +71,14 @@ export function LightNovelDiscovery({ activate, canSave, savedIds, onSave }: {
   const activeRequest = useRef<AbortController | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const validQuery = novelCatalogueQuery(query);
+  const handledIntent = useRef<unknown>(null);
+  useEffect(() => {
+    if (!activate || !seriesSearch || handledIntent.current === seriesSearch) return;
+    handledIntent.current = seriesSearch;
+    activeRequest.current?.abort();activeRequest.current=null;
+    setState({kind:'idle'});setQuery(seriesSearch.title);
+    onSeriesSearchOpened?.(seriesSearch);
+  }, [activate, seriesSearch, onSeriesSearchOpened]);
 
   useEffect(() => {
     if (activate) input.current?.focus();

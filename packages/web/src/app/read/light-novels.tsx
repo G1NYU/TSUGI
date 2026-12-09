@@ -66,8 +66,9 @@ function NovelShelfArtwork({row,source,link,local}:{row:LightNovel;source?:Insta
 
 export type NovelView='shelf'|'catalogue'|'sources'|'extensions'|'downloads'|'settings';
 
-export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBook, onBookImported }: {
+export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBook, onBookImported, seriesSearch, onSeriesSearchOpened }: {
   view:NovelView;setView(view:NovelView):void;
+  seriesSearch?:{title:string}|null;onSeriesSearchOpened?:(intent:{title:string})=>void;
   books: BookEntry[]; booksLoading: boolean; busy: boolean; onOpenBook(entry: BookEntry): void; onBookImported(entry: BookEntry): void;
 }) {
   const [readerPreferences, setReaderPreferences] = useState(() => readNovelReaderPreferences(localStorage));
@@ -275,7 +276,7 @@ export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBo
     </nav>
     {notice && <p role="status" className="text-sm text-[--tsugi-muted]">{notice}</p>}
     {error && <div className="flex flex-wrap items-center gap-3"><p role="alert" className="tsugi-read-error">{error}</p><button className="tsugi-read-action" type="button" onClick={() => reload()}><Trans>Reload shelf</Trans></button></div>}
-    <LightNovelDiscovery activate={view === 'catalogue'} canSave={!!snapshot && !busy && !draft}
+    <LightNovelDiscovery activate={view === 'catalogue'} seriesSearch={seriesSearch} onSeriesSearchOpened={onSeriesSearchOpened} canSave={!!snapshot && !busy && !draft}
       savedIds={savedCatalogueIds} onSave={saveCatalogue}/>
     {extensionSources?<LightNovelExtensions active={view==='sources'||view==='extensions'||view==='downloads'} tab={view==='extensions'||view==='downloads'?view:'browse'}
       onTabChange={next=>setView(next==='browse'?'sources':next)} target={sourceTarget} clearTarget={()=>show('shelf')}

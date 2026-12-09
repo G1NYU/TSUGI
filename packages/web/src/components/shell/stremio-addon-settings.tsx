@@ -16,6 +16,8 @@ import { WatchCatalogueBoard } from './watch-catalogue-board';
 import { WatchAsianDrama } from './watch-asian-drama';
 import { WatchAmvLibrary } from './watch-amv-library';
 import { WatchTitleContext } from './watch-title-context';
+import { AnimeSeriesLinks } from './anime-series-links';
+import { normalizeSeriesIntent, publicWatchMalId, type AnimeSeriesIntent } from '@/lib/anime-series-links';
 import { WatchTitleTrailer } from './watch-title-trailer';
 import { RefractSettings } from './refract-settings';
 import { SimklSettings, SimklTitleStatus, simklStatusLabel, simklStatusChoices } from './simkl-settings';
@@ -187,6 +189,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   const activeTrackers=trackerConnections?.profileId===profileId&&trackerConnections?.pane===pane?trackerConnections:null;
   React.useEffect(()=>{if(!entered||!onPlay||profileId===undefined||setupVerified!==profileId)return;let live=true;void listWatchCollections(profileId).then(data=>{if(live)setCollectionState({profileId,data});}).catch(()=>{});return ()=>{live=false;};},[entered,profileId,setupVerified,onPlay]);
   const [title,setTitle]=React.useState<CatalogPage['items'][number]|null>(null);
+  const [seriesLinks,setSeriesLinks]=React.useState<AnimeSeriesIntent|null>(null);
   const [details,setDetails]=React.useState<AddonMetadata|null>(null);
   const [titleLoading,setTitleLoading]=React.useState(false);
   const titleRequest=React.useRef<object|null>(null);
@@ -289,7 +292,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       window.removeEventListener('keydown',keydown,true);
     };
   },[automatic,sourceOpen,closeStreams]);
-  function clearTitle(){setManualTrailer(false);titleRequest.current=null;setTitleLoading(false);setTmdbSelectionId(undefined);stopStreams();setCinema(null);setSeasonArt(null);setTitle(null);setDetails(null);setVideoId('');setSeasonChoice(null);setDetailTab(null);setEpisodeFilter('all');setSourceOpen(false);setOptions(null);setResumeEntry(null);setStreamGroups(null);setAutomatic(false);}
+  function clearTitle(){setSeriesLinks(null);setManualTrailer(false);titleRequest.current=null;setTitleLoading(false);setTmdbSelectionId(undefined);stopStreams();setCinema(null);setSeasonArt(null);setTitle(null);setDetails(null);setVideoId('');setSeasonChoice(null);setDetailTab(null);setEpisodeFilter('all');setSourceOpen(false);setOptions(null);setResumeEntry(null);setStreamGroups(null);setAutomatic(false);}
   function rememberBrowse(){
     browseTrigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
     const ancestors:Element[]=[];
@@ -646,6 +649,10 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     const auto=contentPane();
     if(!retainBrowse)rememberBrowse();
     clearTitle();setTitle(item);setAutomatic(auto);
+    const malId = publicWatchMalId(item.id);
+    if (malId || pane === 'anime' || item.mediaType.startsWith('anime') || item.id.startsWith('kitsu:')) {
+      setSeriesLinks(normalizeSeriesIntent(item.name, malId));
+    }
     if(isWatchMovie(item.mediaType))setVideoId(item.id);
     function applyResolved(resolved:{item:Title;metadata:AddonMetadata|null}){
       const target=resolved.item,metadata=resolved.metadata;
@@ -1228,7 +1235,8 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       </MediaRow>:!!castNames?.length&&<section className="tsugi-watch-credits"><div><h5><Trans>Cast</Trans></h5><p>{castNames.join(', ')}</p></div></section>}
       </div>
       {automatic&&<div className="tsugi-watch-detail-panel" data-ui="watch-detail-related" hidden={activeDetailTab!=='related'}>
-      {!cinema?.related?.length&&<p className="tsugi-watch-muted"><Trans>No related titles available.</Trans></p>}
+      {seriesLinks && <AnimeSeriesLinks key={JSON.stringify([profileId, seriesLinks.malId, seriesLinks.title])} {...seriesLinks} active={activeDetailTab === 'related'} />}
+      {!seriesLinks&&!cinema?.related?.length&&<p className="tsugi-watch-muted"><Trans>No related titles available.</Trans></p>}
       {!!cinema?.related?.length&&<section data-ui="watch-related-titles" className="min-w-0 pt-4">
         <MediaRow contained shape="poster" title={t`More Like This`}>
           {cinema.related.map(item=><PosterCard key={item.id} title={item.name} image={watchPosterSources(item,posterPattern)} subtitle={item.releaseInfo?.slice(0,4)} badge={item.tmdbRating!==undefined&&item.tmdbRating>0?<><ProviderRating provider="tmdb" label={t`TMDB`} value={item.tmdbRating.toFixed(1)}/></>:undefined} disabled={busy} contextActions={cardActions(item)} onClick={()=>void openTitle(item,undefined,true)}/>)}

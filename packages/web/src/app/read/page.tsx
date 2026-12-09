@@ -110,9 +110,11 @@ async function requestMangaCatalogue(id: string, mode: Mode, page: number, query
   }
 }
 
-export function ReadPage({ visible, releaseChapter = false }: {
+export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeriesSearchOpened }: {
   visible: boolean;
   releaseChapter?: boolean;
+  seriesSearch?: { title: string } | null;
+  onSeriesSearchOpened?: (intent: { title: string }) => void;
 }) {
   const desktopArea = useDesktopArea();
   const [tab, setTab] = React.useState<Tab>('library');
@@ -570,6 +572,19 @@ export function ReadPage({ visible, releaseChapter = false }: {
     if (!target) throw new Error(t({ id: "This saved chapter is no longer available.", message: "This saved chapter is no longer available." }));
     await openChapter(target, data.manga);
   }
+  const handledSearch = React.useRef<unknown>(null);
+  React.useEffect(() => {
+    if (!visible || !seriesSearch || handledSearch.current === seriesSearch || busy || lock.current || transferBusy || reader) return;
+    handledSearch.current = seriesSearch;
+    onSeriesSearchOpened?.(seriesSearch);
+    searchGeneration.current++;
+    previewGeneration.current++;
+    setGlobalSearching(false);setGlobalStopped(false);setGlobalResults([]);setGlobalTerm('');setGlobalSourceCount(null);
+    setDetails(null);setPreviewManga(null);setPreviewLoading(false);setImportedTitleKey(null);setSettingsReturn(null);
+    setGlobalQuery(seriesSearch.title);setError('');setSource('');setBrowse(null);
+    setTab('browse');setBrowseTab('search');content.current?.scrollTo(0,0);
+    requestAnimationFrame(() => railSearchInput.current?.focus({ preventScroll: true }));
+  }, [visible, seriesSearch, busy, transferBusy, reader, onSeriesSearchOpened]);
   const handledResume = React.useRef<unknown>(null);
   React.useEffect(() => {
     const target = desktopArea?.resumeTarget;

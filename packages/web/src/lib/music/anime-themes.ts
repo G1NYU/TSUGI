@@ -147,6 +147,38 @@ async function fetchCatalogueJSON(url: URL, signal: AbortSignal, request: typeof
     reader.releaseLock();
   }
 }
+/** A title search is never a substitute for a verified external season ID. */
+export function animeThemeRequestByMalId(malId: number) {
+  if (!id(malId)) throw Error('anime-theme-external-id');
+  const url = new URL('/anime/', ANIME_THEMES_ORIGIN);
+  url.searchParams.set('filter[has]', 'resources');
+  url.searchParams.set('filter[site]', 'MyAnimeList');
+  url.searchParams.set('filter[external_id]', String(malId));
+  url.searchParams.set('include', 'resources,animethemes.song.artists,images');
+  url.searchParams.set('page[size]', String(PAGE_SIZE));
+  return url;
+}
+
+export function parseAnimeThemesByMalId(raw: unknown, malId: number): AnimeThemePage {
+  if (!id(malId)) throw Error('anime-theme-external-id');
+  const parsed = parseAnimeThemePage(raw, 1);
+  const anime = object(raw)?.anime as unknown[];
+  const matches = anime.filter(value => {
+    const row = object(value), resources = row?.resources;
+    return Array.isArray(resources) && resources.length <= 100 && resources.some(value => {
+      const resource = object(value);
+      return resource?.site === 'MyAnimeList' && (resource.external_id === malId || resource.external_id === String(malId));
+    });
+  });
+  const result = matches.length === 1 && !parsed.more ? parsed.results.find(row => row.id === object(matches[0])?.id) : undefined;
+  return { results: result ? [result] : [], page: 1, more: false };
+}
+
+export async function fetchAnimeThemesByMalId(malId: number, signal: AbortSignal, request: typeof fetch = fetch) {
+  const raw = await fetchCatalogueJSON(animeThemeRequestByMalId(malId), signal, request);
+  return parseAnimeThemesByMalId(raw, malId);
+}
+
 export async function searchAnimeThemes(query: string, page: number, signal: AbortSignal, request: typeof fetch = fetch) {
   return parseAnimeThemePage(await fetchCatalogueJSON(animeThemeRequest(query, page), signal, request), page);
 }

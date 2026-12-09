@@ -43,7 +43,7 @@ function bookDate(value: number | undefined) {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-export function BooksPage({shelf='books'}:{shelf?:'books'|'novels'}) {
+export function BooksPage({shelf='books',seriesSearch,onSeriesSearchOpened}:{shelf?:'books'|'novels';seriesSearch?:{title:string}|null;onSeriesSearchOpened?:(intent:{title:string})=>void}) {
   const actions = useDesktopArea();
   const picker = useRef<HTMLInputElement>(null);
   const railSearchInput = useRef<HTMLInputElement>(null);
@@ -51,6 +51,9 @@ export function BooksPage({shelf='books'}:{shelf?:'books'|'novels'}) {
   const [active, setActive] = useState<{entry: BookEntry; file: File} | null>(null);
   const [details, setDetails] = useState<BookEntry | null>(null);
   const [novelView,setNovelView]=useState<NovelView>('shelf');
+  useEffect(() => {
+    if (shelf === 'novels' && seriesSearch && !active) setNovelView('catalogue');
+  }, [shelf, seriesSearch, active]);
   const novelExtensions=supportsNovelSources();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | 'reading'>('all');
@@ -158,7 +161,7 @@ export function BooksPage({shelf='books'}:{shelf?:'books'|'novels'}) {
         <header className="tsugi-reading-header"><div><p className="yomi-eyebrow"><Trans>Your reading space</Trans></p><h1><Trans>Light Novels</Trans></h1></div></header>
         {busy && <p role="status"><Trans>Working with local files…</Trans></p>}
         {error && <p role="alert" className="tsugi-read-error">{error}</p>}
-        <LightNovels view={novelView} setView={setNovelView} books={books} booksLoading={loading} busy={busy} onOpenBook={entry => { void open(entry); }} onBookImported={entry => setBooks(current => [entry, ...current])}/>
+        <LightNovels view={novelView} setView={setNovelView} seriesSearch={seriesSearch} onSeriesSearchOpened={onSeriesSearchOpened} books={books} booksLoading={loading} busy={busy} onOpenBook={entry => { void open(entry); }} onBookImported={entry => setBooks(current => [entry, ...current])}/>
       </> : <>
         <header className="tsugi-reading-header">
           <div><p className="yomi-eyebrow"><Trans>Your reading space</Trans></p><h1><Trans>Books</Trans></h1>{loaded && <p className="tsugi-library-summary"><Trans>Saved titles</Trans> <strong>{books.length}</strong><span aria-hidden="true"> · </span><Trans>EPUB & PDF</Trans></p>}</div>

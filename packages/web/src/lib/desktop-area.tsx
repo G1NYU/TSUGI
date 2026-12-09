@@ -1,6 +1,7 @@
 import React from 'react';
 import { storage } from './storage';
 import type { ResumeRow, ResumeTarget } from './up-next';
+import type { AnimeSeriesIntent } from './anime-series-links';
 
 /** A desktop-only mode above the AIOStreams (Jellyfin) session boundary. */
 export type DesktopArea = 'welcome' | 'video' | 'music' | 'read' | 'vault' | 'watch';
@@ -14,6 +15,9 @@ export type DesktopAreaActions = {
   openMovies?: () => void;
   openServerSearch?: (title:string) => void;
   openAnimeSearch?: (title:string) => void;
+  openAnimeMusicFor?: (intent: AnimeSeriesIntent) => void;
+  openMangaSeriesSearch?: (title: string) => void;
+  openNovelSeriesSearch?: (title: string) => void;
   openWatchPane?: (pane: WatchEntryPane, profileId?: number) => void;
   openSettings(): void;
   openUpdates?: () => void;

@@ -6,10 +6,11 @@ import { AnimeCollectionMenu, animeSeriesActions, openCollectionReference } from
 import { CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
 import { musicBrainzRecordingSearchUrl, musicBrainzSoundtrackSearchUrl } from '@/lib/anime-collection-links';
 import { useDesktopArea } from '@/lib/desktop-area';
+import type { AnimeSeriesIntent } from '@/lib/anime-series-links';
 import { BrushHeart, BrushSearch } from '@/components/tsugi-icons';
 import {
   ANIME_THEMES_SAVED_KEY, ANIME_THEME_CREDIT_SAVED_KEY, ITUNES_ANIME_CHART_PAGE, animeThemeKey, asAnimeThemeCredit, browseAnimeThemes, decodeSavedAnimeThemes,
-  encodeSavedAnimeThemes, fetchAnimeChart, matchingSavedThemeCredits, mergeAnimeThemeCredits, normalizeAnimeThemeQuery, searchAnimeThemes, toggleSavedAnimeTheme,
+  encodeSavedAnimeThemes, fetchAnimeThemesByMalId, fetchAnimeChart, matchingSavedThemeCredits, mergeAnimeThemeCredits, normalizeAnimeThemeQuery, searchAnimeThemes, toggleSavedAnimeTheme,
   type AnimeChartSong, type AnimeThemeCredit, type AnimeThemePage, type AnimeThemedSeries, type SavedAnimeTheme, type ThemeKind,
 } from '@/lib/music/anime-themes';
 import './anime-music.css';
@@ -20,7 +21,9 @@ type Props = {
   canSearchSource: boolean;
   savedMusicTracks?: readonly Song[];
   /** Catalogue metadata is not proof of an exact playable recording. */
-  onSearchSource(song: Song): void;
+  onSearchSource(song: Song, keepPlayback?: boolean): void;
+  seriesIntent?: AnimeSeriesIntent | null;
+  onSeriesIntentOpened?: (intent: AnimeSeriesIntent) => void;
 };
 type Shelf = 'openings' | 'endings' | 'popular' | 'series' | 'saved';
 type Remote<T> = { value: T | null; pending: boolean; failed: boolean };
@@ -81,11 +84,13 @@ function RecordSleeve({ kind, mark, artwork, eager = false, variation = 0 }: {
   </div>;
 }
 
-export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onSearchSource }: Props) {
+export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onSearchSource, seriesIntent, onSeriesIntentOpened }: Props) {
   const searchWatch = useDesktopArea()?.openAnimeSearch;
   const [query, setQuery] = React.useState('');
   const [submitted, setSubmitted] = React.useState('');
   const [selected, setSelected] = React.useState<number | null>(null);
+  const [linkedLookup, setLinkedLookup] = React.useState<'exact' | 'search' | null>(null);
+  const opened = React.useRef<AnimeSeriesIntent | null>(null);
   const [filter, setFilter] = React.useState<'all' | ThemeKind>('all');
   const [saved, setSaved] = React.useState(loadSaved);
   const [savedStarters, setSavedStarters] = React.useState(() => {
@@ -123,10 +128,26 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
     target?.scrollIntoView({ block: 'start', behavior: 'instant' });
   }
 
+  React.useEffect(() => {
+    if (!active || !seriesIntent || opened.current === seriesIntent) return;
+    opened.current = seriesIntent;
+    onSeriesIntentOpened?.(seriesIntent);
+    const { title, malId } = seriesIntent;
+    setQuery(title);setSubmitted(title);setSelected(null);setFilter('all');setView('series');
+    setLinkedLookup(malId ? 'exact' : 'search');
+    void fetchSearch(signal => malId ? fetchAnimeThemesByMalId(malId, signal) : searchAnimeThemes(title, 1, signal));
+    requestAnimationFrame(() => {
+      const field = queryInput.current;
+      field?.focus({ preventScroll: true });
+      field?.closest('section')?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    });
+  }, [active, seriesIntent, onSeriesIntentOpened, fetchSearch]);
+
   function runSearch(term: string, number: number, exactId: number | null = null) {
     const next = normalizeAnimeThemeQuery(term);
     if (!active || next.length < 2) return;
     setSubmitted(next);
+    setLinkedLookup(value => value ? 'search' : null);
     setSelected(exactId);
     setFilter('all');
     void fetchSearch(signal => searchAnimeThemes(next, number, signal));
@@ -185,7 +206,7 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
   }
   function trackActions(title: string, artist: string, series?: string, animeId?: number, source?: { label: string; url: string }): CardContextAction[] {
     const actions: CardContextAction[] = [{id:'search-music-source', label:t`Find in music source`, icon:'music', disabled:!canSearchSource,
-      run:() => onSearchSource({title, artist})}];
+      run:() => onSearchSource({title, artist}, !!linkedLookup)}];
     if (series) {
       actions.push({id:'browse-anime-themes', label:t`Browse this anime’s themes`, icon:'disc', focusAfterClose:() => queryInput.current, run:() => {
         setQuery(normalizeAnimeThemeQuery(series));
@@ -339,7 +360,9 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
       </form>
       {search.pending && <p className="oto-anime-note" role="status"><Trans>Looking up anime themes…</Trans></p>}
       {search.failed && <p className="oto-anime-note" role="status"><Trans>AnimeThemes is unavailable right now. Saved themes are still available.</Trans></p>}
-      {!search.pending && !search.failed && page && !page.results.length && <p className="oto-anime-note" role="status"><Trans>No anime matched that title.</Trans></p>}
+      {!search.pending && !search.failed && page && !page.results.length && <p className="oto-anime-note" role="status">
+        {linkedLookup === 'exact' ? <Trans>No verified match for this season. Search the title to browse possible matches.</Trans> : <Trans>No anime matched that title.</Trans>}
+      </p>}
       {page && !!page.results.length && <>
         <ul className="oto-anime-music-series" aria-label={t`Anime results`}>
           {page.results.map(row => <li key={row.id}><button type="button" className="tsugi-read-action"
