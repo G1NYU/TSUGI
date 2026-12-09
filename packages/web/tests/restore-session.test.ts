@@ -1,9 +1,11 @@
 import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
 
-const mock=vi.hoisted(()=>({capture:vi.fn(),save:vi.fn(),saveScheduled:vi.fn(),open:vi.fn(),managed:vi.fn(),reader:vi.fn()}));
+const mock=vi.hoisted(()=>({capture:vi.fn(),save:vi.fn(),saveScheduled:vi.fn(),open:vi.fn(),managed:vi.fn(),reader:vi.fn(),bridge:vi.fn(),profiles:vi.fn()}));
 vi.mock('../src/lib/backup/archive',async original=>({...await original<typeof import('../src/lib/backup/archive')>(),capturePortableArchive:mock.capture}));
 vi.mock('../src/lib/backup/managed-archive',()=>({saveManagedArchive:mock.save,saveScheduledArchive:mock.saveScheduled,openManagedArchive:mock.open,supportsManagedBackups:mock.managed}));
 vi.mock('../src/lib/hosts/shell/reading',()=>({supportsReading:mock.reader}));
+vi.mock('../src/lib/hosts/shell/bridge',()=>({appBridge:mock.bridge}));
+vi.mock('../src/lib/hosts/shell/stremio',()=>({listAddonProfiles:mock.profiles}));
 
 import { createPortableArchive,type PortableArchive } from '../src/lib/backup/archive';
 import type { PreferencesBackup } from '../src/lib/backup/preferences';
@@ -17,6 +19,7 @@ import { BACKUP_SCHEDULE_KEY,defaultSchedule,readBackupSchedule } from '../src/l
 
 const preferences:PreferencesBackup={format:'tsugi-preferences',version:1,settings:{theme:'mocha',accent:'blue',startup:'auto',matrix:'wave',layout:'default',audioProfile:'flat',reader:{mode:'scroll',width:55,gap:false,rtl:false,fit:'width',background:'black',focus:false,autoNext:false,wheelZoom:true,resume:true}}};
 const manga:MangaBackup={format:'tsugi-manga-progress',version:2,manga:[],categories:['Reading']};
+const defaultCatalogues={novels:false,animeMusic:false,amvProfileId:undefined};
 function make(includeManga=true,changed=false){
   return createPortableArchive({preferences:{...preferences,settings:{...preferences.settings,matrix:changed?'off':'wave'}},
     music:{format:'tsugi-music-library',version:1,playlists:[]},books:{format:'tsugi-book-progress',version:1,books:[]},
@@ -85,7 +88,8 @@ describe('verified portable restore session',()=>{
     const source=make(true,true),work=vi.fn(()=>true);
     expect(()=>reviewRestoreSection('preferences',payload(source))).toThrow('restore-prepare');
     const session=await prepareRestoreSession(source);
-    expect(mock.capture).toHaveBeenCalledWith(true,undefined,true,false);
+    expect(mock.capture).toHaveBeenCalledWith(true,undefined,true,false,defaultCatalogues);
+    expect(mock.profiles).not.toHaveBeenCalled();
     expect(copies.get(session.recovery.name)).toEqual(make());
     expect(copies.get(session.source.name)).toEqual(source);
     expect(mock.open).toHaveBeenCalledTimes(2);
@@ -102,6 +106,31 @@ describe('verified portable restore session',()=>{
     expect(work).toHaveBeenCalledTimes(1);
     expect(ready().session.steps[0]).toMatchObject({state:'done',attempts:1});
     expect(restoreSessionBusy()).toBe(false);
+  });
+
+  it('pins a v2 AMV restore to the reviewed profile and refuses to write after a profile switch',async()=>{
+    const makeAmv=(rows:Array<{id:string;title:string;creator:string;anime:string}>)=>createPortableArchive({
+      preferences,music:{format:'tsugi-music-library',version:1,playlists:[]},books:{format:'tsugi-book-progress',version:1,books:[]},
+      amvs:{format:'tsugi-amv-bookmarks',version:1,rows},
+    });
+    const source=makeAmv([{id:'abcdefghijk',title:'Fixture music video',creator:'Fixture',anime:'Fixture'}]);
+    mock.capture.mockResolvedValue(makeAmv([]));
+    mock.bridge.mockReturnValue({stremioAddons:true});
+    mock.profiles.mockResolvedValue({activeProfileId:2});
+    await expect(prepareRestoreSession(source,1)).rejects.toThrow('restore-changed');
+    expect(mock.capture).not.toHaveBeenCalled();
+    mock.profiles.mockResolvedValue({activeProfileId:1});
+    await expect(prepareRestoreSession(source,1)).resolves.toMatchObject({version:2,amvProfileId:1});
+    expect(mock.capture).toHaveBeenCalledWith(false,undefined,false,false,{...defaultCatalogues,amvProfileId:1});
+    const incoming=payload(source,'amvs'),review=reviewRestoreSection('amvs',incoming),work=vi.fn();
+    mock.profiles.mockResolvedValue({activeProfileId:2});
+    await expect(runRestoreSection('amvs',incoming,review,work)).rejects.toThrow('restore-changed');
+    expect(work).not.toHaveBeenCalled();
+    expect(ready().session.steps.find(step=>step.kind==='amvs')).toMatchObject({state:'pending',attempts:0});
+    mock.profiles.mockResolvedValue({activeProfileId:1});
+    await runRestoreSection('amvs',incoming,review,work);
+    expect(work).toHaveBeenCalledTimes(1);
+    expect(ready().session.steps.find(step=>step.kind==='amvs')).toMatchObject({state:'done',attempts:1});
   });
 
   it('leaves no executable record when a saved copy fails readback or the initial record cannot persist',async()=>{
@@ -229,7 +258,7 @@ describe('verified portable restore session',()=>{
   it('keeps unsupported Reader sections unavailable and never silently captures default progress',async()=>{
     mock.reader.mockReturnValue(false);
     const source=make(),session=await prepareRestoreSession(source);
-    expect(mock.capture).toHaveBeenCalledWith(false,undefined,true,false);
+    expect(mock.capture).toHaveBeenCalledWith(false,undefined,true,false,defaultCatalogues);
     expect(session.steps.filter(step=>step.state==='unavailable').map(step=>step.kind)).toEqual(['manga','categories']);
     expect(()=>reviewRestoreSection('manga',payload(source,'manga'))).toThrow('restore-reader');
     await finishRestoreSession(ready().token);
@@ -243,7 +272,7 @@ describe('verified portable restore session',()=>{
     const source=createPortableArchive(sections,'2026-01-01T00:00:00.000Z');
     mock.capture.mockResolvedValue(source);
     const session=await prepareRestoreSession(source);
-    expect(mock.capture).toHaveBeenCalledWith(false,undefined,false,true);
+    expect(mock.capture).toHaveBeenCalledWith(false,undefined,false,true,defaultCatalogues);
     expect(session.steps.find(step=>step.kind==='covers')?.state).toBe('pending');
     const incoming=payload(source,'covers'),work=vi.fn(()=>true);
     await runRestoreSection('covers',incoming,reviewRestoreSection('covers',incoming),work);
