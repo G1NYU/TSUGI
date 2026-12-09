@@ -112,21 +112,26 @@
 .oto-anime-spot-actions{display:flex;flex-wrap:wrap;min-width:0;gap:8px}
 .oto-anime-spot-actions button{white-space:normal;min-height:44px;text-align:start}
 .oto-anime-record{
-  position:relative;
   display:grid;
   place-items:center;
   align-self:stretch;
-  --anime-sleeve-size:min(58%,250px);
   min-height:324px
+}
+.oto-anime-record-lockup{
+  position:relative;
+  display:grid;
+  grid-template-columns:minmax(0,5fr) minmax(0,2fr);
+  width:min(82%,350px)
 }
 .oto-anime-vinyl{
   display:grid;
   place-items:center;
-  position:relative;
-  grid-area:1 / 1;
-  width:var(--anime-sleeve-size);
+  position:absolute;
+  inset-inline-end:0;
+  inset-block-start:50%;
+  width:65%;
   z-index:0;
-  transform:translateX(21%);
+  transform:translateY(-50%);
   aspect-ratio:1;
   border:1px solid #494644;
   border-radius:50%;
@@ -183,16 +188,15 @@
   white-space:nowrap;
   opacity:.8
 }
-.oto-anime-record>.oto-anime-sleeve{
-  grid-area:1 / 1;
-  width:var(--anime-sleeve-size);
+.oto-anime-record-lockup>.oto-anime-sleeve{
+  grid-column:1;
+  width:100%;
   z-index:1;
   border-radius:2px;
-  box-shadow:7px 12px 24px #0006;
-  transform:translateX(-22%) rotate(-5deg)
+  box-shadow:7px 12px 24px #0006
 }
-.oto-anime-record>.oto-anime-sleeve b{font-size:clamp(25px,4.2cqi,54px)}
-.oto-anime-record>.oto-anime-sleeve span{font-size:clamp(7px,1cqi,11px)}
+.oto-anime-record-lockup>.oto-anime-sleeve b{font-size:clamp(25px,4.2cqi,54px)}
+.oto-anime-record-lockup>.oto-anime-sleeve span{font-size:clamp(7px,1cqi,11px)}
 .oto-anime-chart{
   min-width:0;
   min-height:332px;
@@ -321,7 +325,8 @@
   .oto-anime-spotlight[data-has-chart=false]{min-height:0}
   .oto-anime-spotlight[data-has-chart=false] .oto-anime-spot-copy{padding-block-end:20px}
   .oto-anime-spotlight[data-has-chart=false] .oto-anime-record{display:none}
-  .oto-anime-record{--anime-sleeve-size:min(56%,172px);min-height:180px}
+  .oto-anime-record{min-height:180px}
+  .oto-anime-record-lockup{width:min(78%,220px)}
   .oto-anime-cover-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
   .oto-anime-cover-copy{display:grid;grid-template-columns:minmax(0,1fr) 40px;align-items:start;gap:4px}
   .oto-anime-cover-copy>.oto-anime-icon{margin-inline-start:0}
@@ -346,5 +351,3 @@
 .oto-anime-saved-group+.oto-anime-saved-group{margin-block-start:18px}
 .oto-anime-saved-group h3{margin-block-end:8px}
 
-[dir='rtl'] .oto-anime-record>.oto-anime-vinyl{transform:translateX(-21%)}
-[dir='rtl'] .oto-anime-record>.oto-anime-sleeve{transform:translateX(22%) rotate(5deg)}

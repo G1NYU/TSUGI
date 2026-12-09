@@ -25,6 +25,19 @@ describe('Light Novel chapter reading defaults', () => {
     })).toEqual({ ...NOVEL_READER_DEFAULTS, fontSize: 34, lineWidth: 36, lineHeight: 1.7 });
   });
 
+  it('validates uploaded font references and clamps new typography controls', () => {
+    const font = 'upload-' + 'a'.repeat(64);
+    expect(normalizeNovelReaderPreferences({
+      font, paper: 'mist', paragraphGap: -1, letterSpacing: 0.075, wordSpacing: 9,
+      indent: 2.45, inset: -10, showProgress: true,
+    })).toEqual({
+      ...NOVEL_READER_DEFAULTS, font, paper: 'mist', paragraphGap: 0, letterSpacing: 0.08,
+      wordSpacing: 0.32, indent: 2.5, inset: 0, showProgress: true,
+    });
+    expect(normalizeNovelReaderPreferences({ font: 'upload-foo; background: red', showProgress: 'true' }))
+      .toEqual(NOVEL_READER_DEFAULTS);
+  });
+
   it('reloads and resets only the Light Novel chapter preferences', () => {
     const storage = memoryStorage({ 'tsugi-lnreader-shelf-links-v1': 'keep', 'tsugi-lnreader-font-v1': '32', book: 'keep' });
     const updated = { ...NOVEL_READER_DEFAULTS, fontSize: 34, paper: 'paper', chapterKeys: false } as const;

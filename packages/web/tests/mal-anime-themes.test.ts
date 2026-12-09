@@ -20,27 +20,40 @@ describe('MyAnimeList theme catalogue fallback',()=>{
     expect(parseMalThemeSeries(full(5114),52991)).toBeUndefined();
     expect(parseMalThemeSeries({data:{...full().data,rating:'Rx - Hentai'}},52991)).toBeUndefined();
     expect(readMalTheme('Unstructured artist: Unknown', 'ED')).toBeUndefined();
+    expect(readMalTheme('S1: "bliss" by milet (eps Special Broadcast: 1-4)', 'ED')).toMatchObject({title:'bliss',artists:['milet'],number:null});
   });
-  it('queries bounded Jikan full records only if AnimeThemes is unavailable',async()=>{
-    const request=vi.fn(async (value:URL)=>{
-      if(value.hostname==='api.animethemes.moe')return unavailable();
-      const id=Number(value.pathname.split('/')[3]);
-      if(id===5114)return unavailable();
-      return response(full(id));
+  it('loads one popular Tenrai page and batches its exact MAL records if AnimeThemes is unavailable',async()=>{
+    const request=vi.fn(async (url:URL)=>{
+      if(url.hostname==='api.animethemes.moe')return unavailable();
+      expect(url.origin).toBe('https://api.tenrai.org');
+      expect(url.searchParams.get('sfw')).toBe('true');
+      if(url.pathname==='/v1/top/anime'){
+        expect(url.searchParams.get('filter')).toBe('bypopularity');
+        expect(url.searchParams.get('limit')).toBe('3');
+        return response({data:[52991,5114,16498].map(mal_id=>({mal_id})),pagination:{has_next_page:true}});
+      }
+      expect(url.pathname).toBe('/v1/anime/52991/full');
+      if(url.searchParams.has('ids')){
+        expect(url.searchParams.get('ids')).toBe('5114,16498');
+        return response({...full(),included:[full(16498).data,full(1).data]});
+      }
+      return response(full());
     });
     const row=await browseAnimeMusicWithFallback(1,signal(),request as typeof fetch);
     expect(row.provider).toBe('mal');
+    expect(row.more).toBe(true);
     expect(row.results.map(item=>item.id)).toEqual([52991,16498]);
-    expect(request.mock.calls.map(([url])=>url.hostname)).toEqual(['api.animethemes.moe','api.jikan.moe','api.jikan.moe','api.jikan.moe']);
+    expect(row.results[0].artwork).toBe('https://cdn.myanimelist.net/images/anime/1015/138006l.jpg');
+    expect(request.mock.calls.map(([url])=>url.hostname)).toEqual(['api.animethemes.moe','api.tenrai.org','api.tenrai.org']);
     expect((await lookupAnimeMusicByMalId(52991,signal(),request as typeof fetch)).results[0].id).toBe(52991);
-    const primary=vi.fn(async ()=>response({anime:[{id:7,name:'Primary',animethemes:[]}],meta:{page:{lastPage:1}}}));
-    await browseAnimeMusicWithFallback(1,signal(),primary as typeof fetch).catch(()=>undefined);
+    const primary=vi.fn(async ()=>response({anime:[{id:7,name:'Primary',animethemes:[{id:9,type:'OP',song:{title:'Opening'}}]}]}));
+    await browseAnimeMusicWithFallback(1,signal(),primary as typeof fetch);
     expect(primary.mock.calls).toHaveLength(1);
   });
   it('sends an explicit title query at most once and hydrates only returned safe IDs',async()=>{
     const request=vi.fn(async (url:URL)=>{
       if(url.hostname==='api.animethemes.moe')return unavailable();
-      if(url.pathname==='/v4/anime'){
+      if(url.pathname==='/v1/anime'){
         expect(url.searchParams.get('q')).toBe('Frieren');expect(url.searchParams.get('sfw')).toBe('true');
         return response({data:[{mal_id:52991}],pagination:{has_next_page:false}});
       }
@@ -49,6 +62,18 @@ describe('MyAnimeList theme catalogue fallback',()=>{
     const page=await searchAnimeMusicWithFallback('Frieren',1,signal(),request as typeof fetch);
     expect(page.results[0].title).toMatch(/Frieren/);
     expect(request.mock.calls).toHaveLength(3);
+  });
+  it('stays on the same provider when paging, and rejects an incorrect primary batch identity',async()=>{
+    const request=vi.fn(async (url:URL)=>{
+      expect(url.origin).toBe('https://api.tenrai.org');
+      if(url.pathname==='/v1/top/anime'){
+        expect(url.searchParams.get('page')).toBe('2');
+        return response({data:[{mal_id:52991}],pagination:{has_next_page:true}});
+      }
+      return response(full(5114));
+    });
+    await expect(browseAnimeMusicWithFallback(2,signal(),request as typeof fetch,true)).rejects.toThrow('mal-theme-identity');
+    expect(request.mock.calls).toHaveLength(2);
   });
   it('keeps provider identity in saved metadata and portable archives without artwork or credentials',()=>{
     const row=parseMalThemeSeries(full(),52991)!;

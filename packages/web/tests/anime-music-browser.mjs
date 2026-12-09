@@ -20,7 +20,7 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
       const url = new URL(route.request().url());
       if (url.origin === origin) return route.continue();
       const headers = { 'access-control-allow-origin': '*' };
-      if (url.hostname.endsWith('.mzstatic.com') || url.origin === 'https://images.animethemes.moe') {
+      if (url.hostname.endsWith('.mzstatic.com') || url.origin === 'https://images.animethemes.moe' || url.hostname === 'cdn.myanimelist.net') {
         return route.fulfill({ contentType:'image/gif', body:Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7','base64') });
       }
       if (url.origin === 'https://itunes.apple.com') {
@@ -34,13 +34,21 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
         });
         return route.fulfill({ headers, json:{feed:{entry:rows}} });
       }
-      if(url.origin==='https://api.jikan.moe'&&useMalFallback){
+      if(url.origin==='https://api.tenrai.org'&&useMalFallback){
         malCalls.push(url.pathname);
+        assert.equal(url.searchParams.get('sfw'),'true');
+        const row=id=>({mal_id:id,title:'MAL series '+id,title_english:id===52991?'Verified fallback season':'Companion anime '+id,year:2023,season:'fall',
+          images:{jpg:{large_image_url:'https://cdn.myanimelist.net/images/anime/1015/'+id+'l.jpg'}},
+          theme:{openings:[`1: "MAL opening ${id}" by Theme artist (eps 1-12)`,`2: "Another MAL opening ${id}" by Theme artist`],endings:[`"MAL ending ${id}" by Ending artist`]}});
+        if(url.pathname==='/v1/top/anime'){
+          assert.equal(url.searchParams.get('filter'),'bypopularity');
+          const second=url.searchParams.get('page')==='2';
+          return route.fulfill({headers,json:{data:(second?[20583]:[52991,5114,16498]).map(mal_id=>({mal_id})),pagination:{has_next_page:!second}}});
+        }
         const id=Number(url.pathname.split('/')[3]);
         if(!id)return route.fulfill({headers,json:{data:[{mal_id:52991}],pagination:{has_next_page:false}}});
-        const data={mal_id:id,title:'MAL series '+id,title_english:id===52991?'Verified fallback season':'Companion anime '+id,year:2023,season:'fall',
-          theme:{openings:[`1: "MAL opening ${id}" by Theme artist (eps 1-12)`],endings:[`"MAL ending ${id}" by Ending artist`]}};
-        return route.fulfill({headers,json:{data}});
+        const included=url.searchParams.get('ids')?.split(',').map(Number).map(row);
+        return route.fulfill({headers,json:{data:row(id),...(included?{included}:{})}});
       }
       if (url.origin !== 'https://api.animethemes.moe') return route.abort();
       assert.equal(url.pathname, '/anime/');
@@ -100,7 +108,7 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
     assert.match(await catalogue.locator('.oto-anime-record img').getAttribute('src'),/440x440bb\.jpg$/);
     assert.deepEqual(await chart.getByRole('listitem').locator('.oto-anime-rank').allTextContents(),['01','02','03','04']);
     if (screenshotDir) await mkdir(screenshotDir,{recursive:true});
-    for (const width of [1440,1024,768,390]) {
+    for (const width of [2048,1440,1024,768,390]) {
       await page.setViewportSize({width,height:900});
       if (screenshotDir) await page.screenshot({path:join(screenshotDir,`anime-music-catalogue-${width}.png`),animations:'disabled'});
       const layout = await catalogue.evaluate(el => {
@@ -117,11 +125,15 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
       const record=await catalogue.locator('.oto-anime-record').evaluate(box=>{
         const position=node=>node.getBoundingClientRect();
         const vinyl=box.querySelector('.oto-anime-vinyl'),sleeve=box.querySelector('.oto-anime-sleeve');
-        const a=position(vinyl),b=position(sleeve);
+        const a=position(vinyl),b=position(sleeve),c=position(box);
         return {overlap:(Math.min(a.right,b.right)-Math.max(a.left,b.left))/a.width,
-          front:Number(getComputedStyle(sleeve).zIndex)>Number(getComputedStyle(vinyl).zIndex)};
+          front:Number(getComputedStyle(sleeve).zIndex)>Number(getComputedStyle(vinyl).zIndex),
+          centerline:Math.abs((a.top+a.bottom-b.top-b.bottom)/2),
+          equalGutters:Math.abs(Math.min(a.left,b.left)-c.left-(c.right-Math.max(a.right,b.right))),
+          heightShare:a.height/b.height, upright:getComputedStyle(sleeve).transform==='none'};
       });
       assert.ok(record.overlap>.32&&record.overlap<.8&&record.front,'the record sits partly behind the sleeve at '+width+' '+JSON.stringify(record));
+      assert.ok(record.centerline<1&&record.equalGutters<2&&record.heightShare>.88&&record.heightShare<.95&&record.upright,'the sleeve and record share a centered lockup at '+width+' '+JSON.stringify(record));
 
     }
     await page.setViewportSize({width:1440,height:900});
@@ -177,14 +189,14 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
     await saved.getByText('First ending',{exact:true}).waitFor();
     await catalogue.getByLabel('Anime title',{exact:true}).fill('Blocked test');
     await catalogue.getByRole('button',{name:'Search themes',exact:true}).click();
-    await catalogue.getByText(/AnimeThemes is unavailable right now/).waitFor();
+    await catalogue.getByText(/Theme catalogues are unavailable right now/).waitFor();
     await saved.getByText('First ending',{exact:true}).waitFor();
     assert.deepEqual(calls,['Twin Anime','Blocked test']);
     shouldFail = true;
     await page.goto(origin,{waitUntil:'domcontentloaded'});
     await rail.getByRole('button', { name:'Anime Music', exact:true }).click();
     await chart.getByText('The iTunes chart is unavailable right now.',{exact:true}).waitFor();
-    await catalogue.getByText(/The AnimeThemes catalogue is unavailable/).waitFor();
+    await catalogue.getByText(/Live theme catalogues are unavailable/).waitFor();
     await catalogue.getByRole('heading',{name:'Tank!',exact:true}).waitFor();
     await openings.getByText('Peace Sign',{exact:true}).waitFor();
     await endings.getByText('The Real Folk Blues',{exact:true}).waitFor();
@@ -238,11 +250,23 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
     shouldFail=true;useMalFallback=true;
     await page.goto(origin,{waitUntil:'domcontentloaded'});
     await rail.getByRole('button',{name:'Anime Music',exact:true}).click();
-    await catalogue.getByText('Opening and ending credits from MyAnimeList via Jikan.',{exact:true}).waitFor();
+    await catalogue.getByText('Popular series · Theme credits from MyAnimeList via Tenrai.',{exact:true}).waitFor();
     await openings.getByText('MAL opening 52991',{exact:true}).waitFor();
     await endings.getByText('MAL ending 52991',{exact:true}).waitFor();
-    assert.deepEqual(malCalls,[...new Set(malCalls)]);
-    assert.equal(malCalls.length,3,'fallback loads three exact public season records without keys');
+    assert.deepEqual(malCalls,['/v1/top/anime','/v1/anime/52991/full'],'fallback fetches one list and one batch without keys');
+    const openingArt=openings.locator('.oto-anime-sleeve img');
+    const endingArt=endings.locator('.oto-anime-sleeve img');
+    assert.deepEqual(await openingArt.evaluateAll(images=>images.map(img=>new URL(img.src).pathname.split('/').at(-1))),['52991l.jpg','5114l.jpg','16498l.jpg'],'the initial tiles use distinct exact-season covers, not the top series repeated');
+    await openingArt.first().scrollIntoViewIfNeeded();
+    await page.waitForFunction(()=>[...document.querySelectorAll('.oto-anime-category img')].slice(0,3).every(img=>img.complete&&img.naturalWidth>0));
+    assert.match(await endingArt.first().getAttribute('src'),/52991l\.jpg$/);
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-music-tenrai-artwork-1440.png'),animations:'disabled'});
+    const officialBrowseCount=browse;
+    await catalogue.getByRole('button',{name:'Next series',exact:true}).click();
+    await openings.getByText('MAL opening 20583',{exact:true}).waitFor();
+    assert.equal(browse,officialBrowseCount,'fallback pagination does not switch providers mid-list');
+    await catalogue.getByRole('button',{name:'Previous series',exact:true}).click();
+    await openings.getByText('MAL opening 52991',{exact:true}).waitFor();
     await openings.getByRole('button',{name:'Save theme: MAL opening 52991',exact:true}).click();
     await saved.getByText('MAL opening 52991',{exact:true}).waitFor();
     await page.reload({waitUntil:'domcontentloaded'});
@@ -250,7 +274,7 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
     await saved.getByText('MAL opening 52991',{exact:true}).waitFor();
     await saved.getByRole('link',{name:'Theme credit',exact:true}).filter({hasText:'Theme credit'}).last().waitFor();
     assert.ok(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-anime-themes-v1')).themes.some(row=>row.animeId===52991&&row.provider==='mal')));
-    console.log('PASS: Anime Music artwork overlaps correctly; live Jikan credits fill both categories on AnimeThemes failure and survive reload.');
+    console.log('PASS: centered Anime Music record, exact API covers, keyless Tenrai failure fallback/pagination and persistent theme saves.');
 
   } catch (error) {
     if (screenshotDir) await page.screenshot({path:join(screenshotDir,'anime-music-failure.png')}).catch(()=>undefined);

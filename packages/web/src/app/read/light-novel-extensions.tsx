@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { FiArrowLeft, FiArrowRight, FiCheck, FiChevronRight, FiGrid, FiLock } from 'react-icons/fi';
@@ -16,6 +16,7 @@ import { type NovelSourceLink } from './lnreader-links';
 import { SourceHealthBadge, SourceHealthCheck } from '@/components/shell/source-health';
 import { healthSource, readHealthFailure, sourceHealth } from '@/lib/source-health';
 import { type NovelReaderPreferences } from './novel-reader-preferences';
+import { novelFontId, prepareNovelFont } from './novel-reader-fonts';
 import { SeriesBackdrop, type HeroCover } from './series-backdrop';
 import { novelEditionArtwork } from './novel-edition-artwork';
 import { NovelReaderSettings, novelReadingStyle } from './novel-reader-settings';
@@ -90,6 +91,48 @@ function sourceError(error:unknown) {
   if(code==='lnreader-storage'||code==='lnreader-edition-link')return t`TSUGI could not save this change on the device.`;
   if(/cancelled/iu.test(code))return t`Installation cancelled.`;
   return t`This source could not respond. Try again or choose another source.`;
+}
+
+function novelScrollFrame(article: HTMLElement | null) {
+  let parent=article?.parentElement;
+  while(parent && !/(auto|scroll)/u.test(getComputedStyle(parent).overflowY)) parent=parent.parentElement;
+  return parent ?? window;
+}
+
+function NovelChapterProgress({ reader, body }: { reader: RefObject<HTMLElement|null>; body: RefObject<HTMLDivElement|null> }) {
+  const [percent,setPercent]=useState(0);
+  useEffect(()=>{
+    const text=body.current;
+    if(!text)return;
+    const frame=novelScrollFrame(reader.current);
+    let nextFrame=0;
+    const update=()=>{
+      nextFrame=0;
+      const rect=text.getBoundingClientRect();
+      const bounds=frame instanceof HTMLElement?frame.getBoundingClientRect():null;
+      const top=Math.max(0,bounds?.top??0);
+      const bottom=Math.min(window.innerHeight,bounds?.bottom??window.innerHeight);
+      const travel=rect.height-Math.max(0,bottom-top);
+      const amount=rect.bottom<=bottom?100:travel>0?Math.round((top-rect.top)/travel*100):0;
+      setPercent(Math.max(0,Math.min(100,amount)));
+    };
+    const schedule=()=>{if(!nextFrame)nextFrame=requestAnimationFrame(update);};
+    const resize=new ResizeObserver(schedule);
+    resize.observe(text);
+    if(frame instanceof HTMLElement)resize.observe(frame);
+    frame.addEventListener('scroll',schedule,{passive:true});
+    window.addEventListener('resize',schedule,{passive:true});
+    schedule();
+    return()=>{
+      if(nextFrame)cancelAnimationFrame(nextFrame);
+      resize.disconnect();frame.removeEventListener('scroll',schedule);
+      window.removeEventListener('resize',schedule);
+    };
+  },[body,reader]);
+  return <div className="tsugi-novel-reading-progress">
+    <progress aria-label={t`Chapter progress`} max={100} value={percent}/>
+    <span aria-hidden="true">{percent}%</span>
+  </div>;
 }
 
 export function LNSourceCover({source,cover,enabled=true,onHeroCover}:{source:InstalledNovelSource;cover?:string;enabled?:boolean;onHeroCover?(cover:HeroCover|null|undefined):void}) {
@@ -427,6 +470,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
     const stored=await savedNovelChapter(novelChapterKey(row.source,row.novel,chapter)).catch(()=>undefined);
     task.signal.throwIfAborted();
     const text=stored??await observedNovelChapter(row.source,chapter.path,task.signal);
+    if(novelFontId(readerPreferences.font))await prepareNovelFont(readerPreferences.font).catch(()=>{});
     task.signal.throwIfAborted();
     const at=Math.min(text.length-1,Math.max(0,resumeAt));
     setReading({chapter,blocks:text,at,noteScope:chapterNoteScope(row.source,row.novel,chapter)});lastParagraph.current=at;
@@ -463,6 +507,8 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
       const chapter=await readDownloadedNovelChapter(saved.id);
       task.signal.throwIfAborted();
       if(!chapter)throw Error('novel-download-missing');
+      if(novelFontId(readerPreferences.font))await prepareNovelFont(readerPreferences.font).catch(()=>{});
+      task.signal.throwIfAborted();
       // Offline rendering is independent of the installed source: do not
       // construct a guest, fetch cover art, or resolve a newer edition.
       setDetail(null);setReading({chapter:saved.chapter,blocks:chapter.blocks,at:chapter.at,offlineTitle:saved.novel.name,
@@ -500,11 +546,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
       chapterField.current?.focus({preventScroll:true});
     });
   },[reading]);
-  function scrollFrame() {
-    let parent=reader.current?.parentElement;
-    while(parent && !/(auto|scroll)/u.test(getComputedStyle(parent).overflowY)) parent=parent.parentElement;
-    return parent ?? window;
-  }
+  function scrollFrame() { return novelScrollFrame(reader.current); }
   function changeReadingAppearance(next:NovelReaderPreferences) {
     const scroller=scrollFrame();
     const top=scroller instanceof HTMLElement?scroller.getBoundingClientRect().top:0;
@@ -922,6 +964,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
           aria-label={t`Reading settings for this chapter`} title={t`Reading settings`}
           aria-haspopup="dialog" aria-keyshortcuts="s" onClick={openSettings}><BrushSliders aria-hidden/><span><Trans>Reading settings</Trans></span></button>
       </header>
+      {readerPreferences.showProgress&&!findOpen&&<NovelChapterProgress key={reading.chapter.path} reader={reader} body={annotationBody}/>}
       {findOpen&&<form className="tsugi-lnreader-chapter-filter" aria-label={t`Find in this chapter`}
         onSubmit={event=>{event.preventDefault();visitMatch(1);}}
         onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeFind();}}}>

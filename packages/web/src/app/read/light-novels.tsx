@@ -17,6 +17,7 @@ import { LightNovelSources } from './light-novel-sources';
 import { LightNovelExtensions, LNSourceCover, type NovelSourceTarget } from './light-novel-extensions';
 import { supportsNovelSources } from './lnreader-native';
 import { NovelReaderSettings } from './novel-reader-settings';
+import { prepareNovelFont } from './novel-reader-fonts';
 import { NovelShelfTransferActions } from './light-novel-transfer-actions';
 import { normalizeNovelReaderPreferences, readNovelReaderPreferences, writeNovelReaderPreferences, type NovelReaderPreferences } from './novel-reader-preferences';
 import { readNovelSourceLinks, writeNovelSourceLink, type NovelSourceLink } from './lnreader-links';
@@ -75,6 +76,7 @@ export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBo
 }) {
   const desktop = useDesktopArea();
   const [readerPreferences, setReaderPreferences] = useState(() => readNovelReaderPreferences(localStorage));
+  useEffect(()=>{void prepareNovelFont(readerPreferences.font).catch(()=>{});},[readerPreferences.font]);
   const [sourceTarget,setSourceTarget]=useState<NovelSourceTarget|null>(null);
   const [deferredArtwork,setDeferredArtwork]=useState<ReadonlySet<string>>(()=>new Set());
   useEffect(()=>{

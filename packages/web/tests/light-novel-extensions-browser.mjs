@@ -1,6 +1,6 @@
 import { novelCardMenu } from './light-novel-browser.mjs';
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { epubFixture } from './ebook-fixtures.mjs';
 
@@ -167,10 +167,34 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await defaults.getByRole('checkbox',{name:'Use left and right arrows to change chapters'}).uncheck();
     const preview=shelf.locator('.tsugi-novel-setting-preview .tsugi-lnreader-copy');
     assert.equal(await preview.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(245, 239, 220)');
+    const upload=defaults.getByLabel('Upload font',{exact:true});
+    await upload.setInputFiles({name:'invalid.woff2',mimeType:'font/woff2',buffer:Buffer.from('bad font payload without font data')});
+    await defaults.getByRole('alert').filter({hasText:'Choose a valid TTF, OTF, or WOFF2 font.'}).waitFor();
+    assert.equal(await defaults.getByLabel('Typeface',{exact:true}).inputValue(),'serif');
+    const font=await readFile(new URL('../src/assets/design/interface-regular.woff2',import.meta.url));
+    await upload.setInputFiles({name:'Fixture Face.woff2',mimeType:'font/woff2',buffer:font});
+    await preview.locator('xpath=self::*[starts-with(@data-novel-font,"upload-")]').waitFor();
+    const fontChoice=await defaults.getByLabel('Typeface',{exact:true}).inputValue();
+    const customFamily='TsugiNovel-'+fontChoice.slice('upload-'.length);
+    const fontPainted=async target=>target.evaluate((node,family)=>getComputedStyle(node).fontFamily.includes(family)&&
+      Array.from(document.fonts).some(face=>face.family===family&&face.status==='loaded'),customFamily);
+    assert.ok(await fontPainted(preview),'imported font loads and is applied in the preview');
+    await defaults.getByText('Fine typography and margins',{exact:true}).press('Enter');
+    await defaults.getByRole('slider',{name:'Letter spacing',exact:true}).press('End');
+    await defaults.getByRole('slider',{name:'Word spacing',exact:true}).press('End');
+    await defaults.getByRole('slider',{name:'First-line indent',exact:true}).press('End');
+    await defaults.getByRole('slider',{name:'Extra side margins',exact:true}).press('End');
+    await defaults.getByRole('checkbox',{name:'Show chapter progress',exact:true}).check();
+    const typography=await preview.locator('p').first().evaluate(node=>{
+      const css=getComputedStyle(node);
+      return [css.letterSpacing,css.wordSpacing,css.textIndent];
+    });
+    assert.deepEqual(typography,['4.08px','10.88px','102px'],'fine typography paints the real preview');
     if(screenshotDir) {await mkdir(screenshotDir,{recursive:true});await page.screenshot({path:join(screenshotDir,'light-novel-settings-1440.png')});}
     for(const width of [1024,768,390]){
       await page.setViewportSize({width,height:900});
       assert.ok(await defaults.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'settings fit at '+width);
+      if(screenshotDir&&width===390)await page.screenshot({path:join(screenshotDir,'light-novel-settings-shelf-390.png')});
     }
     await page.setViewportSize({width:1440,height:900});
     await novelNav.getByRole('button',{name:'Your shelf',exact:true}).click();
@@ -279,8 +303,13 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     const copy=picker.locator('.tsugi-lnreader-copy');
     const chapterHeading=picker.getByRole('heading',{name:'Chapter 2',exact:true});
     assert.equal(await copy.getAttribute('data-novel-paper'),'paper');
-    assert.equal(await copy.getAttribute('data-novel-font'),'serif');
+    assert.equal(await copy.getAttribute('data-novel-font'),fontChoice);
+    assert.ok(await fontPainted(copy),'the chapter uses the actual imported face');
     assert.equal(await copy.evaluate(node=>getComputedStyle(node).fontSize),'34px');
+    assert.equal(await copy.locator('[data-paragraph="1"]').evaluate(node=>getComputedStyle(node).textIndent),'102px');
+    const progress=picker.getByRole('progressbar',{name:'Chapter progress',exact:true});
+    await progress.waitFor();
+    const firstProgress=await progress.evaluate(node=>node.value);
     await chapterHeading.press('ArrowRight');
     await chapterHeading.waitFor();
     await page.setViewportSize({width:390,height:420});
@@ -323,6 +352,7 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await readingTools.getByRole('button',{name:'Next chapter',exact:true}).waitFor();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'light-novel-extension-reader-390.png')});
     await picker.locator('[data-paragraph="24"]').evaluate(el=>el.scrollIntoView({block:'start'}));
+    await page.waitForFunction(start=>document.querySelector('.tsugi-novel-reading-progress progress')?.value>start,firstProgress);
     await page.waitForFunction(()=>JSON.parse(localStorage.getItem('tsugi-lnreader-shelf-links-v1'))[0]?.[1].paragraph>=18);
     const savedParagraph=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-lnreader-shelf-links-v1'))[0][1].paragraph);
     await enter();
@@ -333,6 +363,7 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await picker.getByRole('heading',{name:'Chapter 2',exact:true}).waitFor();
     assert.equal(await copy.getAttribute('data-novel-paper'),'dark');
     assert.equal(await copy.evaluate(node=>getComputedStyle(node).fontSize),'33px');
+    assert.ok(await fontPainted(copy),'a reload reads the persisted font bytes before restoring a chapter position');
     await page.waitForFunction(at=>{
       const row=document.querySelector('[data-paragraph="'+at+'"]');
       const box=row?.getBoundingClientRect();return box&&box.top>=0&&box.top<innerHeight;
@@ -393,6 +424,14 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await novelNav.getByRole('button',{name:'Extensions',exact:true}).click();
     assert.equal(await repoUrl.inputValue(),tagRepo,'last successful repository persists, not an incompatible input');
     assert.equal(await savedRepos.locator('option').count(),3);
+    await novelNav.getByRole('button',{name:'Reading settings',exact:true}).click();
+    await defaults.getByRole('button',{name:'Remove selected font',exact:true}).click();
+    await defaults.getByRole('button',{name:'Remove selected font',exact:true}).waitFor({state:'hidden'});
+    assert.equal(await defaults.getByLabel('Typeface',{exact:true}).inputValue(),'app','removal switches back to the app face');
+    assert.equal(await defaults.getByLabel('Typeface',{exact:true}).locator('option').filter({hasText:'Fixture Face'}).count(),0);
+    await defaults.getByRole('button',{name:'Reset Light Novel settings',exact:true}).click();
+    assert.equal(await defaults.getByRole('checkbox',{name:'Show chapter progress',exact:true}).isChecked(),false);
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-light-novels-v1')).entries[0].bookId),rawRow.bookId);
     assert.deepEqual(errs,[]);
     console.log('PASS: Novel install, exact edition and chapter resume, guest fetch, tagged repository switching, original install preservation, and Tsundoku notice.');
   }finally{await page.close();}

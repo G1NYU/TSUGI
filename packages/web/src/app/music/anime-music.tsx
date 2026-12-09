@@ -34,6 +34,7 @@ const loadSaved = () => {
   catch { return []; }
 };
 const catalogueHome = 'https://animethemes.moe/';
+const malCatalogueHome = 'https://api.tenrai.org/documentation';
 
 function useCatalogueRequest<T>(active: boolean) {
   const [state, setState] = React.useState<Remote<T>>(idle);
@@ -110,9 +111,9 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
   const browsePage = React.useRef(1);
 
   const refreshChart = React.useCallback(() => void loadChart(fetchAnimeChart, true), [loadChart]);
-  const loadBrowse = React.useCallback((page: number) => {
+  const loadBrowse = React.useCallback((page: number, provider?: AnimeThemeProvider) => {
     browsePage.current = page;
-    void fetchBrowse(signal => browseAnimeMusicWithFallback(page, signal), true);
+    void fetchBrowse(signal => browseAnimeMusicWithFallback(page, signal, fetch, provider === 'mal'), true);
   }, [fetchBrowse]);
   React.useEffect(() => {
     if (active && !catalogue.value && !catalogue.pending && !catalogue.failed) loadBrowse(1);
@@ -151,7 +152,7 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
     setLinkedLookup(value => exactId&&provider==='mal'?'exact':value?'search':null);
     setSelected(exactId);
     setFilter('all');
-    void fetchSearch(signal => exactId&&provider==='mal'?lookupAnimeMusicByMalId(exactId,signal,fetch,true):searchAnimeMusicWithFallback(next,number,signal));
+    void fetchSearch(signal => exactId&&provider==='mal'?lookupAnimeMusicByMalId(exactId,signal,fetch,true):searchAnimeMusicWithFallback(next,number,signal,fetch,provider==='mal'));
   }
 
   function toggle(entry: AnimeThemeCredit) {
@@ -255,7 +256,10 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
     </li></CardContextMenu>;
   }
   function category(kind: ThemeKind, key: 'openings' | 'endings') {
-    const all = browse.filter(entry => entry.theme.kind === kind);
+    // Give each series one slot before repeating its cover for a later theme.
+    const groups = catalogue.value?.results.map(series => credits(series).filter(entry => entry.theme.kind === kind)) ?? [];
+    const all = Array.from({length:Math.max(0,...groups.map(rows=>rows.length))},(_,index)=>
+      groups.flatMap(rows=>rows[index]?[rows[index]]:[])).flat();
     const shown = all.slice(0, expanded[kind] ? 24 : 3);
     const starterRows = useStarters ? animeStarterThemes.filter(entry => entry.theme.kind === kind) : [];
     return <section className="oto-anime-category" aria-labelledby={'oto-anime-' + key}>
@@ -294,8 +298,10 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
           {featured && <a className="oto-anime-link" href={featured.link} target="_blank" rel="noopener noreferrer"><Trans>Open in Apple Music</Trans></a>}
         </div>
         <div className="oto-anime-record" aria-hidden="true">
-          <div className="oto-anime-vinyl"><i/></div>
-          <RecordSleeve kind="chart" mark={featured ? String(featured.rank).padStart(2, '0') : t`OP / ED`} artwork={featured?.artwork ?? starterSpotlight?.artwork} eager/>
+          <div className="oto-anime-record-lockup">
+            <div className="oto-anime-vinyl"><i/></div>
+            <RecordSleeve kind="chart" mark={featured ? String(featured.rank).padStart(2, '0') : t`OP / ED`} artwork={featured?.artwork ?? starterSpotlight?.artwork} eager/>
+          </div>
         </div>
       </div>
       <section className="oto-anime-chart" aria-labelledby="oto-anime-popular">
@@ -328,20 +334,20 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
 
     <div className="oto-anime-browse">
       {useStarters && <p className="oto-anime-note" role="status">
-        {catalogue.failed ? <Trans>The AnimeThemes catalogue is unavailable. Showing starter picks.</Trans> : <Trans>Starter picks from official series and soundtrack credits.</Trans>}
+        {catalogue.failed ? <Trans>Live theme catalogues are unavailable. Showing starter picks.</Trans> : <Trans>Starter picks from official series and soundtrack credits.</Trans>}
       </p>}
-      {catalogue.failed && !useStarters && <p className="oto-anime-note" role="status"><Trans>The AnimeThemes catalogue is unavailable. The chart and saved themes are separate.</Trans></p>}
-      {catalogue.value?.provider==='mal'&&<p className="oto-anime-note" role="status"><Trans>Opening and ending credits from MyAnimeList via Jikan.</Trans></p>}
+      {catalogue.failed && !useStarters && <p className="oto-anime-note" role="status"><Trans>Couldn’t load more themes. The chart and saved themes are separate.</Trans></p>}
+      {catalogue.value?.provider==='mal'&&<p className="oto-anime-note" role="status"><Trans>Popular series · Theme credits from MyAnimeList via Tenrai.</Trans></p>}
       <div className="oto-anime-theme-pair">{category('OP', 'openings')}{category('ED', 'endings')}</div>
       <div className="oto-anime-section-head oto-anime-browse-footer">
-        {catalogue.value?.provider==='mal'?<a className="oto-anime-link" href="https://myanimelist.net/anime.php" target="_blank" rel="noopener noreferrer"><Trans>Theme credits · MyAnimeList</Trans></a>:
+        {catalogue.value?.provider==='mal'?<a className="oto-anime-link" href={malCatalogueHome} target="_blank" rel="noopener noreferrer"><Trans>Theme credits · MyAnimeList via Tenrai</Trans></a>:
           <a className="oto-anime-link" href={catalogueHome} target="_blank" rel="noopener noreferrer">{useStarters ? <Trans>Live catalogue · AnimeThemes</Trans> : <Trans>Newer series · AnimeThemes</Trans>}</a>}
         <div className="oto-anime-controls" aria-label={t`Browse pages`}>
-          {catalogue.failed && <button type="button" className="oto-anime-text-button" onClick={() => loadBrowse(browsePage.current)}><Trans>Retry themes</Trans></button>}
+          {catalogue.failed && <button type="button" className="oto-anime-text-button" onClick={() => loadBrowse(browsePage.current,catalogue.value?.provider)}><Trans>Retry themes</Trans></button>}
           {(catalogue.value?.page ?? 1) > 1 && <button type="button" className="oto-anime-text-button" disabled={catalogue.pending}
-            onClick={() => loadBrowse((catalogue.value?.page ?? 1) - 1)}><Trans>Previous series</Trans></button>}
+            onClick={() => loadBrowse((catalogue.value?.page ?? 1) - 1,catalogue.value?.provider)}><Trans>Previous series</Trans></button>}
           {catalogue.value?.more && <button type="button" className="oto-anime-text-button" disabled={catalogue.pending}
-            onClick={() => loadBrowse((catalogue.value?.page ?? 1) + 1)}><Trans>Next series</Trans></button>}
+            onClick={() => loadBrowse((catalogue.value?.page ?? 1) + 1,catalogue.value?.provider)}><Trans>Next series</Trans></button>}
         </div>
       </div>
     </div>
@@ -350,7 +356,7 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
       <div className="oto-anime-section-head">
         <div><h2 id="oto-anime-series" data-anime-heading="series" tabIndex={-1}><Trans>Search by series</Trans></h2>
           <p><Trans>Choose a series or season to see its themes.</Trans></p></div>
-        {page?.provider==='mal'?<a className="oto-anime-link" href="https://myanimelist.net/anime.php" target="_blank" rel="noopener noreferrer"><Trans>Catalogue by MyAnimeList via Jikan</Trans></a>:
+        {page?.provider==='mal'?<a className="oto-anime-link" href={malCatalogueHome} target="_blank" rel="noopener noreferrer"><Trans>Catalogue by MyAnimeList via Tenrai</Trans></a>:
           <a className="oto-anime-link" href={catalogueHome} target="_blank" rel="noopener noreferrer"><Trans>Catalogue by AnimeThemes</Trans></a>}
       </div>
       <form className="oto-anime-music-search" onSubmit={event => { event.preventDefault(); runSearch(query, 1); }}>
@@ -363,7 +369,7 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
         </div>
       </form>
       {search.pending && <p className="oto-anime-note" role="status"><Trans>Looking up anime themes…</Trans></p>}
-      {search.failed && <p className="oto-anime-note" role="status"><Trans>AnimeThemes is unavailable right now. Saved themes are still available.</Trans></p>}
+      {search.failed && <p className="oto-anime-note" role="status"><Trans>Theme catalogues are unavailable right now. Saved themes are still available.</Trans></p>}
       {!search.pending && !search.failed && page && !page.results.length && <p className="oto-anime-note" role="status">
         {linkedLookup === 'exact' ? <Trans>No verified match for this season. Search the title to browse possible matches.</Trans> : <Trans>No anime matched that title.</Trans>}
       </p>}
@@ -376,8 +382,8 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
           </button></li>)}
         </ul>
         {(page.page > 1 || page.more) && <div className="oto-anime-controls" aria-label={t`Catalogue pages`}>
-          <button type="button" className="oto-anime-text-button" disabled={search.pending || page.page <= 1} onClick={() => runSearch(submitted, page.page - 1)}><Trans>Previous results</Trans></button>
-          <button type="button" className="oto-anime-text-button" disabled={search.pending || !page.more} onClick={() => runSearch(submitted, page.page + 1)}><Trans>More results</Trans></button>
+          <button type="button" className="oto-anime-text-button" disabled={search.pending || page.page <= 1} onClick={() => runSearch(submitted, page.page - 1, null, page.provider)}><Trans>Previous results</Trans></button>
+          <button type="button" className="oto-anime-text-button" disabled={search.pending || !page.more} onClick={() => runSearch(submitted, page.page + 1, null, page.provider)}><Trans>More results</Trans></button>
         </div>}
       </>}
       {anime && <div className="oto-anime-selection">
