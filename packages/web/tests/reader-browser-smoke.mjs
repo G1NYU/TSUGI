@@ -2820,9 +2820,10 @@ try {
   await books.locator('.tsugi-manga-card').filter({hasText:'Tsugi Original EPUB'}).waitFor();
   await books.locator('.tsugi-manga-card').filter({hasText:'Tsugi PDF Fixture'}).click();
   await books.getByRole('button',{name:'Resume reading',exact:true}).click();
-  await bookPreferences.click();
-  await bookReader.getByRole('spinbutton').waitFor();
-  assert.equal(await bookReader.getByRole('spinbutton').inputValue(),'2');
+  await selectBookPreferences('Layout');
+  const reloadedPdfPage=bookReader.getByRole('spinbutton',{name:'Page',exact:true});
+  await reloadedPdfPage.waitFor();
+  assert.equal(await reloadedPdfPage.inputValue(),'2','the saved PDF page survives a full reload');
   await bookReader.getByRole('button',{name:'Back to books',exact:true}).click();
   console.log('PASS: real isolated local EPUB/PDF rendering, disabled book scripts and persistent PDF resume.');
   await books.getByRole('button',{name:'App settings',exact:true}).click();
@@ -2866,9 +2867,10 @@ try {
   await books.locator('.tsugi-manga-card').filter({hasText:'Tsugi PDF Fixture'}).getByText('100%',{exact:true}).waitFor();
   await books.locator('.tsugi-manga-card').filter({hasText:'Tsugi PDF Fixture'}).click();
   await books.getByRole('button',{name:'Resume reading',exact:true}).click();
-  await bookPreferences.click();
-  await bookReader.getByRole('spinbutton').waitFor();
-  assert.equal(await bookReader.getByRole('spinbutton').inputValue(),'2');
+  await selectBookPreferences('Layout');
+  const restoredPdfPage=bookReader.getByRole('spinbutton',{name:'Page',exact:true});
+  await restoredPdfPage.waitFor();
+  assert.equal(await restoredPdfPage.inputValue(),'2','the restored PDF resumes on the original page');
   await bookReader.getByRole('button',{name:'Back to books',exact:true}).click();
   console.log('PASS: content-matched book progress restored to a freshly imported PDF.');
   // Test the actual Vault UI and browser storage, with a synthetic native file response.

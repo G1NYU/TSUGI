@@ -537,28 +537,22 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     const spotlightImageIndex=new Map([[90008,0],[90022,1],[90060,2],[90061,3],[90025,1],[90021,2],[90062,3],[90063,0]]);
     async function assertArtwork(card){
       await card.scrollIntoViewIfNeeded();
-      // Provider identities can also contain local images. They are not the
-      // title artwork and must not satisfy this decode/opacity assertion.
-      const image=card.locator('img[src]:not([src=""]):not([data-provider-mark] img):not([data-ui="provider-artwork"] img)');
-      await image.waitFor({state:'visible'});
-      assert.ok(await image.evaluate(async el=>{await el.decode();return el.naturalWidth>0&&el.naturalHeight>0;}),'actual artwork decodes');
-      await page.waitForFunction(el=>Number(getComputedStyle(el).opacity)>=0.95,await image.elementHandle());
-    }
-    async function assertRenderedArtwork(card){
-      await card.scrollIntoViewIfNeeded();
-      // A PosterCard can switch from its canvas to a resized image.
-      // Await each boolean explicitly: async waitForFunction predicates
-      // can pass on a truthy Promise even when it resolves to false.
+      // The shared Artwork worker can leave the rendered pixels in a canvas
+      // or swap to an image. Provider marks and empty stand-ins are not media art.
       const deadline=Date.now()+30_000;
       do{
         const painted=await card.evaluate(async node=>{
-          const visible=el=>{const bounds=el.getBoundingClientRect(),style=getComputedStyle(el);return el.isConnected&&bounds.width>0&&bounds.height>0&&style.visibility!=='hidden'&&Number(style.opacity)>=.95;};
-          for(const el of node.querySelectorAll('img[src]:not([src=""]):not([data-provider-mark] img):not([data-ui="provider-artwork"] img),canvas[data-ui="artwork"]')){
+          const visible=el=>{
+            const bounds=el.getBoundingClientRect(),style=getComputedStyle(el);
+            return el.isConnected&&bounds.width>0&&bounds.height>0&&style.visibility==='visible'&&Number(style.opacity)>=.95;
+          };
+          const candidates=node.querySelectorAll('img[src]:not([src=""]):not([data-provider-mark] img):not([data-ui="provider-artwork"] img),canvas[data-ui="artwork"]');
+          for(const el of candidates){
             if(!visible(el))continue;
             if(el instanceof HTMLImageElement){
               const src=el.currentSrc;
               if(!src||!el.complete||!el.naturalWidth||!el.naturalHeight)continue;
-              try{await el.decode();if(el.currentSrc===src&&visible(el)&&el.complete&&el.naturalWidth>0&&el.naturalHeight>0)return true;}catch{}
+              try{await el.decode();if(el.currentSrc===src&&visible(el)&&el.complete&&el.naturalWidth>0)return true;}catch{}
             }else if(el instanceof HTMLCanvasElement&&el.width>0&&el.height>0){
               const ctx=el.getContext('2d');
               if(ctx&&[.25,.5,.75].some(f=>ctx.getImageData(Math.floor((el.width-1)*f),Math.floor((el.height-1)*f),1,1).data[3]>0))return true;
@@ -717,7 +711,9 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       await img.evaluate(node=>node.decode());
       assert.ok(await img.evaluate(node=>node.naturalWidth===1817&&node.naturalHeight===866&&getComputedStyle(node).filter==='none'),'sharp bundled preview artwork');
       if(destination==='anime')assert.equal(await preview.locator('.tsugi-streaming-kicker').count(),0,'Anime Hub omits the removed eyebrow');
-      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-streaming-'+asset+'.png'),animations:'disabled'});
+      await page.waitForFunction(key=>[...document.querySelectorAll('.tsugi-streaming-art img')].every(node=>
+        Number(getComputedStyle(node).opacity)===(node.dataset.previewArt===key?1:0)),destination);
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-streaming-'+asset+'.png')});
     }
     await choice('aio').press('ArrowUp');
     await hubPicker.locator('[data-watch-destination="anime"][aria-pressed="true"]').waitFor();
@@ -803,15 +799,13 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await watch.locator('.tsugi-watch-nav').getByRole('button',{name:'Home',exact:true}).click();
     await film.waitFor();
     await film.scrollIntoViewIfNeeded();
-    await page.waitForFunction(()=>Array.from(document.querySelectorAll('[data-ui="poster-card"][aria-label="Fixture cinema film"] img')).some(img=>img.complete&&img.naturalWidth>0));
-    assert.ok(customRequests>0,'native custom poster capability was requested');
     await assertArtwork(film);
+    assert.ok(customRequests>0,'native custom poster capability was requested');
     console.log('PASS: opt-in custom poster requests fall back to original catalogue art on provider failure.');
     const cachedResume=board.locator('[data-ui="watch-continue-shelf"] [data-ui="wide-card"]').filter({hasText:'Saved fallback fixture'});
     await cachedResume.waitFor();
     await cachedResume.scrollIntoViewIfNeeded();
     await cachedResume.locator('[data-ui="wide-card-time"]').filter({hasText:'2 min left'}).waitFor();
-    await page.waitForFunction(card=>Array.from(card.querySelectorAll('img')).some(image=>image.complete&&image.naturalWidth>0),await cachedResume.elementHandle());
     await assertArtwork(cachedResume);
     assert.ok(missingResumeRequests>0&&availableResumeRequests>0,'persisted resume artwork falls back after a failed first URL');
     assert.equal(await page.evaluate(()=>window.__stremioFixture.calls.some(a=>a.kind==='profile-request'&&a.action.kind==='tmdb-title'&&a.action.itemId==='tt90031')),false);
@@ -1301,7 +1295,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-discover-editorial.png'),animations:'disabled'});
     await catalogue.scrollIntoViewIfNeeded();
     // The shared Artwork worker can paint a canvas while it encodes a cached image.
-    await assertRenderedArtwork(landscape.first());
+    await assertArtwork(landscape.first());
     const savedTile=landscape.first().getByRole('button',{name:'Add to queue',exact:true});
     await savedTile.click();
     await landscape.first().getByRole('button',{name:'Remove from queue',exact:true}).click();
@@ -1324,7 +1318,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     const firstCount=await catalogue.locator('[data-ui="poster-card"]').count();
     await catalogue.getByRole('button',{name:'Load more series',exact:true}).click();
     assert.ok(await catalogue.locator('[data-ui="poster-card"]').count()>firstCount,'more entries available beyond the initial grid');
-    await assertRenderedArtwork(catalogue.locator('[data-ui="poster-card"]').first());
+    await assertArtwork(catalogue.locator('[data-ui="poster-card"]').first());
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-discover-posters.png'),animations:'disabled'});
     await page.setViewportSize({width:720,height:900});
     await discoverControls.getByRole('button',{name:'Landscape',exact:true}).click();
@@ -1346,7 +1340,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     assert.equal(await board.locator('[data-ui="watch-catalogue-shelf"]').count(),0);
     assert.equal(await board.locator('[data-ui="watch-continue-shelf"]').count(),0);
     assert.equal(await discovery.getByRole('button',{name:'Unmapped series',exact:true}).count(),0);
-    await assertRenderedArtwork(feeds.first().getByRole('button',{name:'Family Guy',exact:true}));
+    await assertArtwork(feeds.first().getByRole('button',{name:'Family Guy',exact:true}));
     const korean=discovery.locator('[data-ui="series-discovery-category"][data-category="korean-dramas"]');
     await korean.getByRole('button',{name:'Korean drama fixture',exact:true}).waitFor();
     const drama=discovery.locator('[data-category="drama"]');
@@ -1433,7 +1427,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await filtered.getByRole('button',{name:'TVmaze drama fixture 01',exact:true}).waitFor();
     assert.equal(await filtered.getByRole('button',{name:'TVmaze drama fixture 02',exact:true}).count(),0,'status filter does not show running series in ended selection');
     await discovery.getByRole('combobox',{name:'Series status',exact:true}).selectOption('all');
-    await assertRenderedArtwork(filtered.getByRole('button',{name:'Korean drama fixture',exact:true}));
+    await assertArtwork(filtered.getByRole('button',{name:'Korean drama fixture',exact:true}));
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-redesign-genre-grid.png'),animations:'disabled'});
     await discovery.getByRole('combobox',{name:'Sort series',exact:true}).selectOption('provider');
     await genres.getByRole('button',{name:'All genres',exact:true}).click();
@@ -2429,7 +2423,7 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await relatedCard.scrollIntoViewIfNeeded();
     // Lazy artwork can remain a decoded canvas after the shared worker has
     // painted it. Assert visible pixels, not its eventual HTML element type.
-    await assertRenderedArtwork(relatedCard).catch(async error=>{
+    await assertArtwork(relatedCard).catch(async error=>{
       const details=await relatedCard.evaluate(node=>[...node.querySelectorAll('img,canvas,[data-ui="artwork-fallback"]')].map(el=>{
         const style=getComputedStyle(el),rect=el.getBoundingClientRect();
         return {tag:el.tagName,kind:el.getAttribute('data-ui'),width:rect.width,height:rect.height,opacity:style.opacity,visibility:style.visibility};
@@ -2673,7 +2667,6 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     }),'Schedule preview occupies the left column and Continue watching the right column in visual and DOM order');
     await publicPoster.waitFor();
     await publicPoster.scrollIntoViewIfNeeded();
-    await page.waitForFunction(card=>Array.from(card.querySelectorAll('img')).some(image=>image.complete&&image.naturalWidth>0),await publicPoster.elementHandle());
     await assertArtwork(publicPoster);
     await publicPoster.click({button:'right'});
     const animeMenu=page.locator('[data-ui="watch-card-menu"]');
@@ -2849,7 +2842,6 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await item.getByRole('heading',{name:'Public anime discovery fixture',exact:true}).waitFor();
     await item.getByText('Independent discovery without addon installation.',{exact:true}).waitFor();
     const publicBackdrop=item.locator('.tsugi-watch-title-art-primary');
-    await page.waitForFunction(card=>Array.from(card.querySelectorAll('img')).some(image=>image.complete&&image.naturalWidth>0),await publicBackdrop.elementHandle());
     await assertArtwork(publicBackdrop);
     assert.equal(await item.getByRole('button',{name:'Play',exact:true}).count(),0);
     await item.getByRole('button',{name:'Search this title across addons',exact:true}).click();
