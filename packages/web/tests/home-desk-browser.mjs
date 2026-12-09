@@ -11,6 +11,7 @@ export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixtu
   try{
     await page.route('**/*',route=>{
       const url=route.request().url();
+      if(url.startsWith(origin+'/__tsugi_read/page/'))return route.fulfill({contentType:'image/webp',body:imagery});
       if(url.startsWith(origin+'/'))return route.continue();
       if(url==='https://images.metahub.space/background/medium/tt10001/img')return route.fulfill({contentType:'image/webp',body:imagery});
       return route.abort();
@@ -41,6 +42,24 @@ export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixtu
     assert.equal(await bookOrSong.getAttribute('aria-pressed'),'true');
     assert.ok(await bookOrSong.evaluate(button=>document.activeElement===button),'selection does not steal focus');
     assert.equal(await hero.getByRole('progressbar').count(),0,'play history is not fabricated into playback progress');
+    const manga=queue.getByRole('button',{name:/Tsugi Original Fixture/});
+    await manga.click();
+    await page.waitForFunction(()=>{const art=document.querySelector('.art-layer[data-kind="manga"] img');return art?.src.startsWith('blob:')&&art.naturalWidth>0;});
+    const privateArtKeys=await page.evaluate(async()=>{
+      if(!(await indexedDB.databases()).some(db=>db.name==='aiostreams-web-cache'))return [];
+      return new Promise((resolve,reject)=>{
+        const request=indexedDB.open('aiostreams-web-cache');
+        request.onerror=()=>reject(request.error);
+        request.onsuccess=()=>{
+          const db=request.result;
+          if(!db.objectStoreNames.contains('entries')){db.close();resolve([]);return;}
+          const rows=db.transaction('entries').objectStore('entries').getAllKeys();
+          rows.onsuccess=()=>{db.close();resolve(rows.result.filter(id=>typeof id==='string'&&id.startsWith('blob:')));};
+          rows.onerror=()=>{db.close();reject(rows.error);};
+        };
+      });
+    });
+    assert.deepEqual(privateArtKeys,[],'native reading artwork is displayed without entering the Movies & TV cache');
     const film=queue.getByRole('button',{name:/Neon After Rain/});
     await film.click();await exact.waitFor();
     assert.equal(await hero.getByRole('progressbar').getAttribute('value'),String(2340000/6720000*100));
@@ -56,6 +75,12 @@ export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixtu
       assert.ok(await home.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'home fits horizontally');
       assert.ok(await home.evaluate(el=>el.querySelector('.mast').getBoundingClientRect().bottom<=el.querySelector('h1').getBoundingClientRect().top),'the native titlebar and toolbar never cover the Home heading');
       assert.equal(await hero.locator('.primary').evaluate(el=>getComputedStyle(el).color),'rgb(41, 23, 19)','the warm resume button uses its approved ink foreground');
+      const alignment=await home.locator('.mast').evaluate(el=>{
+        const mid=node=>{const box=node.getBoundingClientRect();return (box.top+box.bottom)/2;};
+        return {wordmark:mid(el.querySelector('.tsugi-brand-wordmark')),crumb:mid(el.querySelector('.crumb')),controls:mid(el.querySelector('.tool'))};
+      });
+      assert.ok(Math.abs(alignment.wordmark-alignment.crumb)<=1,'the wordmark sits on the Home label centerline');
+      if(width>485)assert.ok(Math.abs(alignment.wordmark-alignment.controls)<=1,'the brand and utility controls share the header centerline');
       assert.ok(await dock.locator('button').evaluateAll(nodes=>nodes.length===4&&nodes.every(button=>button.scrollWidth<=button.clientWidth+1&&getComputedStyle(button.querySelector('strong')).fontFamily.includes('Inter Display'))),'all four sans-serif hubs fit');
       const quietIcons=await home.locator('.hub-icon').evaluateAll(nodes=>nodes.map(node=>{
         const {backgroundColor,boxShadow}=getComputedStyle(node);

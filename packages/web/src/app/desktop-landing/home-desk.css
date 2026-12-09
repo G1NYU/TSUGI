@@ -22,7 +22,7 @@
 .tsugi-home-desk .mast{border-bottom:1px solid #dfeaff16;background:#0e131cbc;backdrop-filter:blur(24px) saturate(125%);position:sticky;top:var(--tsugi-window-strip,36px);z-index:5}
 .tsugi-home-desk .mast-inner{width:min(100%,1600px);margin:auto;padding:10px var(--gutter);display:flex;align-items:center;justify-content:space-between;gap:12px 24px;min-height:70px}
 .tsugi-home-desk .identity{display:flex;align-items:center;gap:16px;flex:none}
-.tsugi-home-desk .tsugi{background:none;border:0;padding:0 6px 0 0;min-height:44px;font:italic 780 28px/1 var(--desk-display),Inter,sans-serif;letter-spacing:-.08em}
+.tsugi-home-desk .tsugi{display:grid;place-items:center;min-height:44px;padding:0 6px 0 0;border:0;background:none;line-height:0}
 .tsugi-home-desk .dot{color:var(--accent)}
 .tsugi-home-desk .crumb{padding-inline-start:16px;border-inline-start:1px solid var(--rule);color:#c6cddd;font-size:12px}
 .tsugi-home-desk .tools{display:flex;gap:5px;align-items:center}
@@ -131,6 +131,7 @@
 .tsugi-home-desk .art-layer[data-kind=manga]>img,.tsugi-home-desk .art-layer[data-kind=manga] canvas{inset-inline-start:31%;width:69%}
 .tsugi-home-desk .thumb{position:relative;overflow:hidden;background:#243145;color:#abbdd8;display:grid;place-items:center}
 .tsugi-home-desk .thumb svg{width:17px;height:17px}
+.tsugi-home-desk .thumb>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .tsugi-home-desk .track{display:block;width:100%;appearance:none;border:0}
 .tsugi-home-desk .track::-webkit-progress-bar{background:transparent}
 .tsugi-home-desk .track::-webkit-progress-value{background:var(--accent);border-radius:6px}

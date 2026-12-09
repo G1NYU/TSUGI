@@ -46,9 +46,16 @@ function DeskArt({row,art,watchArt,hero=false}:{row:ResumeRow;art?:{url?:string;
     })();
     return()=>{controller.abort();if(allocated)URL.revokeObjectURL(allocated);};
   },[key,cover,load,mangaId,hero]);
-  const src=row.target.kind==='watch'?watchArt:[...new Set([art?.url,local?.key===key?local.url:undefined].filter((value):value is string=>!!value))];
-  const standIn=hero?null:<TsugiMediaIcon area={world(row)} aria-hidden/>;
-  return <Artwork src={src} alt="" eager standIn={standIn??<span aria-hidden/>}/>;
+  const sources=[...new Set([art?.url,local?.key===key?local.url:undefined].filter((value):value is string=>!!value))];
+  const signature=JSON.stringify(sources);
+  const [failed,setFailed]=React.useState<{key:string;index:number}>();
+  const index=failed?.key===signature?failed.index:0;
+  const standIn=hero?<span aria-hidden/>:<TsugiMediaIcon area={world(row)} aria-hidden/>;
+  if(row.target.kind==='watch')return <Artwork src={watchArt} alt="" eager standIn={standIn}/>;
+  const src=sources[index];
+  // The cover URL may be a short-lived native blob for a private reading
+  // record. It is not a Movies & TV cache entry and must never be persisted.
+  return src?<img src={src} alt="" decoding="async" referrerPolicy="no-referrer" onError={()=>setFailed({key:signature,index:index+1})}/>:standIn;
 }
 
 export function HomeMediaDesk({library,onOpen,onUpNext,onMovies}:{library:Library;onOpen?(target:ResumeTarget):void;onUpNext():void;onMovies():void}){
