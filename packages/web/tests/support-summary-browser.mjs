@@ -90,7 +90,11 @@ export async function verifySupportSummaryBrowser({ browser, origin, installDesk
     const first = await preview().inputValue(), firstData = JSON.parse(first);
     assertPrivate(first);
     assert.equal(await preview().evaluate(element => element.readOnly), true);
-    assert.deepEqual(Object.keys(firstData), ['format', 'version', 'web', 'native', 'capabilities']);
+    assert.deepEqual(Object.keys(firstData), ['format', 'version', 'web', 'native', 'capabilities', 'sourceHealth']);
+    assert.deepEqual(firstData.sourceHealth, {
+      manga: { total: 0, outcomes: {} }, novel: { total: 0, outcomes: {} },
+      watch: { total: 0, outcomes: {} }, music: { total: 0, outcomes: {} },
+    }, 'opening Diagnostics does not load source inventories or start checks');
     assert.deepEqual(firstData.native, {
       present: true, platform: 'windows', bridgeProtocol: 2, bridgeVersion: '0.28.0',
       details: 'available', appVersion: '0.28.0', mpvVersion: '0.40.0-rc.1', ffmpegVersion: '7.1.1',
