@@ -10,6 +10,10 @@ The development roadmap checkpoint includes Source Health, Series Links, My Libr
 
 Check 390, 768, 1024, 1440 and 2048 widths where applicable. Browser fixtures walk keyboard navigation, active controls, artwork fallback, provider failure, same-title/different-edition data, and new workflows. Fixture screenshots use synthetic titles and never imply live provider availability. The live AnimeThemes and MyAnimeList/Jikan calls are bounded and keyless; if both fail, the verified official starter credits remain useful. Reference: [Jikan REST API v4](https://docs.api.jikan.moe/) and [AnimeThemes JSON API documentation](https://api-docs.animethemes.moe/).
 
+## Reader settings and synced lyrics follow-up
+
+The owner requested one combined test build. Include [the expanded Manga Reader settings](tsugi-reader-display-settings.md), including two- and three-page views, plus both Eclipse lyric repairs, along with the already evaluated roadmap and design work. The separate package without these additions is a verification result only and is not the build to deliver.
+
 ## Test packaging
 
 Wait for the development branch’s web integration and native Windows evaluation on the same source tree. The separate `research/roadmap-windows-candidate` branch recognizes `[package roadmap candidate]` on an unchanged marker commit. Its read-only workflow builds Windows x64, checks the portable payload and verifies clean/current-user/all-user installer flows. It uploads test artifacts only. Check run identity and checksums; no public tag, release, or Discord post is part of this workflow. An installed Windows session with live sources is a separate acceptance step.

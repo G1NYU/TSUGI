@@ -2,7 +2,7 @@ import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { FiBookOpen, FiColumns, FiFile, FiLayers, FiMinus, FiPlus, FiX } from 'react-icons/fi';
-import { READER_DEFAULTS, DEFAULT_READER_SCROLL, readReaderScroll, saveReaderScroll, type ReaderPreferences } from './reader-preferences';
+import { READER_DEFAULTS, DEFAULT_READER_GAP, DEFAULT_READER_SCROLL, normalizeReaderPreferences, readReaderScroll, saveReaderScroll, type ReaderPreferences } from './reader-preferences';
 import { findReaderSettings } from './reader-settings-search';
 import { DEFAULT_READER_SHORTCUTS, availableReaderShortcutKeys, assignReaderShortcut, readReaderShortcuts, saveReaderShortcuts, readerKeycap, type ReaderShortcutAction, type ReaderShortcuts } from './reader-shortcuts';
 import { ReaderCatSetting } from '@/components/reading-cat';
@@ -10,7 +10,7 @@ import { ReaderCatSetting } from '@/components/reading-cat';
 type Props = { value: ReaderPreferences; onChange(value: ReaderPreferences): void; onClose?: () => void; initialQuery?: string;
   titleScope?: { enabled: boolean; onChange(enabled: boolean): void } };
 export function ReaderSettings({ value, onChange, onClose, titleScope, initialQuery = '' }: Props) {
-  const [section, setSection] = React.useState<'pages' | 'look' | 'controls'>('pages');
+  const [section, setSection] = React.useState<'pages' | 'look' | 'controls' | 'filters'>('pages');
   const [query, setQuery] = React.useState(initialQuery);
   const [scrollDistance, setScrollDistance] = React.useState(readReaderScroll);
   const [scrollError, setScrollError] = React.useState(false);
@@ -40,17 +40,47 @@ export function ReaderSettings({ value, onChange, onClose, titleScope, initialQu
   };
   const search = React.useRef<HTMLInputElement>(null);
   React.useEffect(() => { if (initialQuery) search.current?.focus(); }, [initialQuery]);
-  const change = (patch: Partial<ReaderPreferences>) => onChange({ ...value, ...patch });
-  const tabs = [{ id: 'pages' as const, label: t({ id: "Pages", message: "Pages" }) }, { id: 'look' as const, label: t({ id: "Appearance", message: "Appearance" }) }, { id: 'controls' as const, label: t({ id: "Controls", message: "Controls" }) }];
+  const change = (patch: Partial<ReaderPreferences>) => onChange(normalizeReaderPreferences({ ...value, ...patch }));
+  const tabs = [{ id: 'pages' as const, label: t({ id: "Pages", message: "Pages" }) }, { id: 'look' as const, label: t({ id: "Appearance", message: "Appearance" }) }, { id: 'controls' as const, label: t({ id: "Controls", message: "Controls" }) }, { id: 'filters' as const, label: t({ id: "Page filters", message: "Page filters" }) }];
   const modes = [{ id: 'scroll' as const, label: t({ id: "Scroll", message: "Scroll" }), hint: t({ id: "Long strip", message: "Long strip" }), Icon: FiLayers }, { id: 'single' as const, label: t({ id: "Single", message: "Single" }), hint: t({ id: "One page", message: "One page" }), Icon: FiFile }, { id: 'spread' as const, label: t({ id: "Spread", message: "Spread" }), hint: t({ id: "Two pages", message: "Two pages" }), Icon: FiColumns }];
+  const rotations = [
+    { degrees: undefined, label: t({ id: 'Reader artwork rotation original', message: 'Original' }) },
+    { degrees: 90 as const, label: '90°' }, { degrees: 180 as const, label: '180°' }, { degrees: 270 as const, label: '270°' },
+  ];
+  const vertical = t({ id: 'Paged vertically', message: 'Top to bottom' });
+  const clickLabel = t({ id: 'Page-edge clicks', message: 'Page-edge clicks' });
+  const clickHint = t({ id: 'Page-edge click help', message: 'Click near a page edge to turn. Follows the reading direction.' });
+  const spreadLayoutLabel = t({ id: 'Reader spread layout', message: 'Pages per spread' });
+  const spreadOptions = [
+    { layout: undefined, label: t({ id: 'Reader two-page spreads', message: 'Two pages' }) },
+    { layout: 'three' as const, label: t({ id: 'Reader three-page spreads', message: 'Three pages' }) },
+    { layout: 'adaptive' as const, label: t({ id: 'Reader adaptive spreads', message: 'Fit to window' }) },
+  ];
+  const spreadHelp = t({ id: 'Reader spread layout help', message: 'Show more pages on wide windows. Three-page and automatic layouts use one page in narrow windows.' });
+  const coverLabel = t({ id: 'First page alone', message: 'Show the first page on its own' });
+  const coverHint = t({ id: 'Reader cover pairing help', message: 'Start pairing pages after the cover.' });
+  const brightness = t({ id: 'Reader artwork brightness', message: 'Brightness' });
+  const contrast = t({ id: 'Reader artwork contrast', message: 'Contrast' });
+  const grayscale = t({ id: 'Reader grayscale artwork', message: 'Grayscale' });
+  const invert = t({ id: 'Reader invert artwork', message: 'Invert colors' });
+  const rotationLabel = t({ id: 'Reader artwork rotation', message: 'Rotate page artwork' });
+  const rotationHint = t({ id: 'Reader artwork rotation help', message: 'Changes the pages, not the window. Applies to single pages and spreads.' });
+  const gapLabel = t({ id: 'Long strip gap size', message: 'Gap between pages' });
+  const filterHint = t({ id: 'Reader filters affect artwork only', message: 'These adjustments change the page artwork, not the rest of the app.' });
+  const pagedVertical = value.mode === 'single' && value.verticalPages;
   const groups = [
     { id: 'layout', section: 'pages', text: [t({ id: 'Reading layout', message: 'Reading layout' }), ...modes.flatMap(mode => [mode.label, mode.hint])] },
-    { id: 'direction', section: 'pages', text: [t({ id: 'Reading direction', message: 'Reading direction' }), t({ id: 'Left to right', message: 'Left to right' }), t({ id: 'Right to left', message: 'Right to left' }), t({ id: 'Scroll reads from top to bottom.', message: 'Scroll reads from top to bottom.' })] },
+    { id: 'direction', section: 'pages', text: [t({ id: 'Reading direction', message: 'Reading direction' }), t({ id: 'Left to right', message: 'Left to right' }), t({ id: 'Right to left', message: 'Right to left' }), t({ id: 'Scroll reads from top to bottom.', message: 'Scroll reads from top to bottom.' }), vertical] },
+    { id: 'spread-layout', section: 'pages', text: [spreadLayoutLabel, spreadHelp, ...spreadOptions.map(option => option.label)] },
+    { id: 'cover-first', section: 'pages', text: [coverLabel, coverHint] },
+    { id: 'rotation', section: 'pages', text: [rotationLabel, rotationHint] },
     { id: 'size', section: 'pages', text: [t({ id: 'Page size', message: 'Page size' }), t({ id: 'Fit width', message: 'Fit width' }), t({ id: 'Fit height', message: 'Fit height' }), t({ id: 'Original', message: 'Original' }), t({ id: 'Zoom in', message: 'Zoom in' }), t({ id: 'Zoom out', message: 'Zoom out' }), t({ id: 'Page width', message: 'Page width' }), t({ id: 'Reset page size', message: 'Reset page size' })] },
-    { id: 'spacing', section: 'pages', text: [t({ id: 'Page spacing', message: 'Page spacing' }), t({ id: 'Leave a small gap between images.', message: 'Leave a small gap between images.' })] },
+    { id: 'spacing', section: 'pages', text: [t({ id: 'Page spacing', message: 'Page spacing' }), t({ id: 'Leave a small gap between images.', message: 'Leave a small gap between images.' }), gapLabel] },
     { id: 'background', section: 'look', text: [t({ id: 'Reader background', message: 'Reader background' }), t({ id: 'Black', message: 'Black' }), t({ id: 'Graphite', message: 'Graphite' }), t({ id: 'Paper', message: 'Paper' })] },
     { id: 'focus', section: 'look', text: [t({ id: 'Focus mode', message: 'Focus mode' }), t({ id: 'Hide navigation until you move the pointer to the top or bottom, or use the focus shortcut.', message: 'Hide navigation until you move the pointer to the top or bottom, or use the focus shortcut.' })] },
     { id: 'mascot', section: 'look', text: [t({ id: 'Reading cat', message: 'Reading cat' }), t({ id: 'Animated mascot for manga and books', message: 'Animated mascot for manga and books' })] },
+    { id: 'filters', section: 'filters', text: [brightness, contrast, grayscale, invert, filterHint] },
+    { id: 'click-zones', section: 'controls', text: [clickLabel, clickHint] },
     { id: 'resume', section: 'controls', text: [t({ id: 'Resume reading', message: 'Resume reading' }), t({ id: 'Open a chapter at the last saved page.', message: 'Open a chapter at the last saved page.' })] },
     { id: 'continuous', section: 'controls', text: [t({ id: 'Continuous reading', message: 'Continuous reading' }), t({ id: 'Open the next chapter after reaching the end of a scroll chapter.', message: 'Open the next chapter after reaching the end of a scroll chapter.' })] },
     { id: 'wheel', section: 'controls', text: [t({ id: 'Ctrl + scroll to zoom', message: 'Ctrl + scroll to zoom' }), t({ id: 'Adjust page width without opening settings.', message: 'Adjust page width without opening settings.' })] },
@@ -63,7 +93,8 @@ export function ReaderSettings({ value, onChange, onClose, titleScope, initialQu
   const show = (id: string) => searching ? matches.has(id) : groups.some(group => group.id === id && (group.section === section || group.section === 'all'));
   const matchingCount = matches.size;
   const clearSearch = () => { setQuery(''); search.current?.focus(); };
-  const toggle = (id: string, label: string, description: string, checked: boolean, update: (next: boolean) => void, disabled = false) => <label data-reader-setting={id} className="tsugi-reader-setting-toggle"><span><strong>{label}</strong><small>{description}</small></span><input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => update(event.target.checked)} /></label>;
+  const rate = (label: string, current: number, min: number, max: number, unit: string, callback: (next: number) => void) => <label className="tsugi-reader-filter-range"><span>{label}</span><input type="range" min={min} max={max} value={current} aria-label={label} aria-valuetext={current + unit} onChange={event => callback(Number(event.target.value))} /><output aria-hidden>{current}{unit}</output></label>;
+  const toggle = (id: string | undefined, label: string, description: string, checked: boolean, update: (next: boolean) => void, disabled = false) => <label data-reader-setting={id} className="tsugi-reader-setting-toggle"><span><strong>{label}</strong><small>{description}</small></span><input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => update(event.target.checked)} /></label>;
   return <div className="tsugi-reader-settings-content" data-ui="reader-settings">
     <div className="tsugi-reader-settings-title"><FiBookOpen aria-hidden /><h3><Trans id="Reader settings">Reader settings</Trans></h3>{onClose && <button className="tsugi-reader-icon" onClick={onClose} aria-label={t({ id: "Close settings", message: "Close settings" })}><FiX /></button>}</div>
     {titleScope && <div className="mb-2 space-y-2" data-ui="reader-preference-scope">
@@ -80,12 +111,31 @@ export function ReaderSettings({ value, onChange, onClose, titleScope, initialQu
     <nav className="tsugi-read-subnav" aria-label={t({ id: "Reader settings sections", message: "Reader settings sections" })}>{tabs.map((tab) => <button key={tab.id} aria-current={section === tab.id ? 'page' : undefined} onClick={() => { setSection(tab.id); setQuery(''); }}>{tab.label}</button>)}</nav>
     {searching && <p className="text-sm text-[--tsugi-muted]" role="status">{matchingCount ? <><Trans id="Matching settings">Matching settings</Trans>: {matchingCount}</> : <Trans id="No reader settings match this search.">No reader settings match this search.</Trans>}</p>}
     {show('layout') && <div data-reader-setting="layout" className="tsugi-reader-setting-group"><h4><Trans id="Reading layout">Reading layout</Trans></h4><div className="tsugi-reader-layout-options">{modes.map(({ id, label, hint, Icon }) => <button key={id} type="button" aria-pressed={value.mode === id} onClick={() => change({ mode: id })}><Icon /><strong>{label}</strong><small>{hint}</small></button>)}</div></div>}
-    {show('direction') && <div data-reader-setting="direction" className="tsugi-reader-setting-group"><h4><Trans id="Reading direction">Reading direction</Trans></h4><div className="tsugi-reader-choice"><button aria-pressed={!value.rtl} disabled={value.mode === 'scroll'} onClick={() => change({ rtl: false })}><Trans id="Left to right">Left to right</Trans></button><button aria-pressed={value.rtl} disabled={value.mode === 'scroll'} onClick={() => change({ rtl: true })}><Trans id="Right to left">Right to left</Trans></button></div>{value.mode === 'scroll' && <small><Trans id="Scroll reads from top to bottom.">Scroll reads from top to bottom.</Trans></small>}</div>}
+    {show('direction') && <div data-reader-setting="direction" className="tsugi-reader-setting-group"><h4><Trans id="Reading direction">Reading direction</Trans></h4><div className="tsugi-reader-choice"><button aria-pressed={value.mode !== 'scroll' && !value.rtl && !pagedVertical} disabled={value.mode === 'scroll'} onClick={() => change({ rtl: false, verticalPages: undefined })}><Trans id="Left to right">Left to right</Trans></button><button aria-pressed={value.mode !== 'scroll' && value.rtl && !pagedVertical} disabled={value.mode === 'scroll'} onClick={() => change({ rtl: true, verticalPages: undefined })}><Trans id="Right to left">Right to left</Trans></button><button aria-pressed={value.mode === 'single' && !!value.verticalPages} disabled={value.mode !== 'single'} onClick={() => change({ verticalPages: true })}>{vertical}</button></div>{value.mode === 'scroll' ? <small><Trans id="Scroll reads from top to bottom.">Scroll reads from top to bottom.</Trans></small> : value.mode === 'single' && value.verticalPages ? <small><Trans id="Up and down turn one page at a time.">Up and down turn one page at a time.</Trans></small> : null}</div>}
+    {show('spread-layout') && (value.mode === 'spread' || searching) && <div data-reader-setting="spread-layout" className="tsugi-reader-setting-group">
+      <h4>{spreadLayoutLabel}</h4><small>{spreadHelp}</small>
+      <div className="tsugi-reader-choice">{spreadOptions.map(({layout, label}) => <button key={layout ?? 'two'} type="button" disabled={value.mode !== 'spread'}
+        aria-pressed={value.spreadLayout === layout} onClick={() => change({ spreadLayout: layout })}>{label}</button>)}</div>
+    </div>}
+    {show('cover-first') && (value.mode === 'spread' || searching) && toggle('cover-first', coverLabel, coverHint, !!value.coverFirst, enabled => change({ coverFirst: enabled ? true : undefined }), value.mode !== 'spread')}
+    {show('rotation') && <div data-reader-setting="rotation" className="tsugi-reader-setting-group"><h4>{rotationLabel}</h4><small>{rotationHint}</small><div className="tsugi-reader-choice">{rotations.map(({degrees, label}) => <button key={degrees ?? 0} type="button" disabled={value.mode === 'scroll'} aria-pressed={value.rotation === degrees} onClick={() => change({ rotation: degrees })}>{label}</button>)}</div></div>}
     {show('size') && <div data-reader-setting="size" className="tsugi-reader-setting-group"><h4><Trans id="Page size">Page size</Trans></h4><div className="tsugi-reader-choice"><button aria-pressed={value.fit === 'width' || value.mode === 'scroll'} onClick={() => change({ fit: 'width' })}><Trans id="Fit width">Fit width</Trans></button><button disabled={value.mode === 'scroll'} aria-pressed={value.fit === 'height' && value.mode !== 'scroll'} onClick={() => change({ fit: 'height' })}><Trans id="Fit height">Fit height</Trans></button><button disabled={value.mode === 'scroll'} aria-pressed={value.fit === 'original' && value.mode !== 'scroll'} onClick={() => change({ fit: 'original' })}><Trans id="Original">Original</Trans></button></div><div className="tsugi-reader-zoom"><button className="tsugi-reader-icon" aria-label={t({ id: "Zoom out", message: "Zoom out" })} onClick={() => change({ width: Math.max(25, value.width - 5) })}><FiMinus /></button><input type="range" min={25} max={100} step={5} value={value.width} aria-label={t({ id: "Page width", message: "Page width" })} onChange={(event) => change({ width: Number(event.target.value) })} /><button className="tsugi-reader-icon" aria-label={t({ id: "Zoom in", message: "Zoom in" })} onClick={() => change({ width: Math.min(100, value.width + 5) })}><FiPlus /></button><strong>{value.width}%</strong></div><button className="tsugi-reader-link" onClick={() => change({ width: READER_DEFAULTS.width })}><Trans id="Reset page size">Reset page size</Trans></button></div>}
-    {show('spacing') && toggle('spacing', t({ id: "Page spacing", message: "Page spacing" }), t({ id: "Leave a small gap between images.", message: "Leave a small gap between images." }), value.gap, (gap) => change({ gap }))}
+    {show('spacing') && <div data-reader-setting="spacing" className="tsugi-reader-setting-group">
+      {toggle(undefined, t({ id: "Page spacing", message: "Page spacing" }), t({ id: "Leave a small gap between images.", message: "Leave a small gap between images." }), value.gap, gap => change({ gap }))}
+      {value.gap && rate(gapLabel, value.gapSize ?? DEFAULT_READER_GAP, 4, 48, ' px', gapSize => change({ gapSize }))}
+    </div>}
     {show('background') && <div data-reader-setting="background" className="tsugi-reader-setting-group"><h4><Trans id="Reader background">Reader background</Trans></h4><div className="tsugi-reader-layout-options">{([{ id: 'black', label: t({ id: "Black", message: "Black" }), color: '#08080b' }, { id: 'graphite', label: t({ id: "Graphite", message: "Graphite" }), color: '#24242c' }, { id: 'paper', label: t({ id: "Paper", message: "Paper" }), color: '#e5e2dc' }] as const).map(({ id, label, color }) => <button key={id} aria-pressed={value.background === id} onClick={() => change({ background: id })}><span className="tsugi-reader-swatch" style={{ backgroundColor: color }} />{label}</button>)}</div></div>}
     {show('mascot') && <ReaderCatSetting />}
     {show('focus') && toggle('focus', t({ id: "Focus mode", message: "Focus mode" }), t({ id: "Hide navigation until you move the pointer to the top or bottom, or use the focus shortcut.", message: "Hide navigation until you move the pointer to the top or bottom, or use the focus shortcut." }), value.focus, (focus) => change({ focus }))}
+    {show('filters') && <div data-reader-setting="filters" className="tsugi-reader-setting-group">
+      <h4><Trans id="Artwork adjustments">Artwork adjustments</Trans></h4><small>{filterHint}</small>
+      {rate(brightness, value.brightness ?? 100, 50, 150, '%', next => change({ brightness: next }))}
+      {rate(contrast, value.contrast ?? 100, 50, 150, '%', next => change({ contrast: next }))}
+      {toggle(undefined, grayscale, t({ id: 'Remove color from pages.', message: 'Remove color from pages.' }), !!value.grayscale, next => change({ grayscale: next ? true : undefined }))}
+      {toggle(undefined, invert, t({ id: 'Swap light and dark on the page.', message: 'Swap light and dark on the page.' }), !!value.invert, next => change({ invert: next ? true : undefined }))}
+      <button type="button" className="tsugi-reader-link" onClick={() => change({ brightness: undefined, contrast: undefined, grayscale: undefined, invert: undefined })}><Trans id="Reset page filters">Reset page filters</Trans></button>
+    </div>}
+    {show('click-zones') && toggle('click-zones', clickLabel, clickHint, !!value.clickZones, enabled => change({ clickZones: enabled ? true : undefined }), value.mode === 'scroll')}
     {show('resume') && toggle('resume', t({ id: "Resume reading", message: "Resume reading" }), t({ id: "Open a chapter at the last saved page.", message: "Open a chapter at the last saved page." }), value.resume, (resume) => change({ resume }))}
     {show('continuous') && toggle('continuous', t({ id: "Continuous reading", message: "Continuous reading" }), t({ id: "Open the next chapter after reaching the end of a scroll chapter.", message: "Open the next chapter after reaching the end of a scroll chapter." }), value.autoNext, (autoNext) => change({ autoNext }))}
     {show('wheel') && toggle('wheel', t({ id: "Ctrl + scroll to zoom", message: "Ctrl + scroll to zoom" }), t({ id: "Adjust page width without opening settings.", message: "Adjust page width without opening settings." }), value.wheelZoom, (wheelZoom) => change({ wheelZoom }))}

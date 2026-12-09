@@ -92,11 +92,18 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
       if(url.hostname==='lrclib.net'){
         requests.push(url.href);const title=url.searchParams.get('track_name');
         if(title==='Original Unison track')return route.fulfill({headers,json:[]});
+        if(['Original Eclipse recording','Original plain Eclipse'].includes(title))return route.fulfill({headers,json:[{id:98,trackName:title,
+          artistName:'Original artist',albumName:'Original studio',duration:188,plainLyrics:'Only plain text from LRCLIB'}]});
         const row={id:title==='Original audio'?20:10,trackName:title,artistName:'Original artist',albumName:'Original studio',duration:title==='Original audio'?180:188,syncedLyrics:lrc};
-        return route.fulfill({headers,json:title==='Original audio'?[{...row,id:19,duration:120,syncedLyrics:'[00:10.00]Wrong catalog timing'},row]:[row]});
+        return route.fulfill({headers,json:title==='Original audio'?[{...row,id:19,duration:120,syncedLyrics:'[00:10.00]Wrong catalog timing'},
+          row,{...row,id:21,duration:179.7,syncedLyrics:lrc.replace(/\.(?:00)\]/g,'.70]')}]:[row]});
       }
       if(url.hostname==='unison.betterlyrics.org'){
         const id=url.searchParams.get('v');unisonRequests.push(url.href);
+        if(url.searchParams.get('isrc')==='ZZTST2600001')return route.fulfill({headers,json:{success:true,data:{
+          id:124,videoId:'unisonisrc1',isrc:'ZZ-TST-26-00001',matchedBy:'isrc',format:'ttml',syncType:'linesync',
+          submitter:{keyId:'fixture-curator',displayName:'Original curator'},
+          lyrics:'<tt xmlns="http://www.w3.org/ns/ttml"><body dur="3:08.000"><div><p begin="0:06.000">First Eclipse line</p><p begin="0:19.000">Second Eclipse line</p></div></body></tt>'}}});
         if(id!=='unisonvid01')return route.fulfill({headers,status:404,json:{success:false}});
         return route.fulfill({headers,json:{success:true,data:{id:123,videoId:id,format:'ttml',syncType:'richsync',
           submitter:{keyId:'fixture-curator',displayName:'Original curator'},
@@ -104,7 +111,12 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
       }
       if(url.origin===source){
         if(url.pathname==='/manifest.json')return route.fulfill({headers,json:{id:'original.lyrics',name:'Original lyrics source',version:'1',resources:['search','stream']}});
-        if(url.pathname==='/search')return route.fulfill({headers,json:{tracks:[{id:'lyricvideo1',title:'Original video',artist:'Original artist',album:'Original studio',duration:120}]}});
+        if(url.pathname==='/search')return route.fulfill({headers,json:{tracks:[
+          {id:'lyricvideo1',title:'Original video',artist:'Original artist',album:'Original studio',duration:120},
+          {id:'private-eclipse-recording-id',title:'Original Eclipse recording',artist:'Original artist',
+            album:'Original studio',duration:120,isrc:'zz-tst-26-00001'},
+          {id:'private-plain-eclipse-id',title:'Original plain Eclipse',artist:'Original artist',album:'Original studio',duration:120},
+        ]}});
         if(url.pathname.startsWith('/stream/'))return route.fulfill({headers,json:{url:media+'/tone.wav',format:'WAV'}});
       }
       if(url.origin===media&&url.pathname==='/tone.wav')return route.fulfill({status:302,headers:{...headers,location:mediaLoopback+'/tone.wav'}});
@@ -341,6 +353,20 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
     await sources.getByRole('button',{name:'Connect',exact:true}).click();await sources.waitFor({state:'hidden'});
     await music.getByRole('textbox',{name:'Search music',exact:true}).fill('Original');
     await music.locator('.tsugi-music-search form').getByRole('button',{name:'Search',exact:true}).click();
+    await play('Original Eclipse recording');
+    await credit.getByRole('link',{name:'Lyrics from Unison'}).waitFor();
+    assert.equal(await credit.getByRole('link',{name:'Lyrics from Unison'}).getAttribute('href'),
+      'https://unison.betterlyrics.org/song/unisonisrc1');
+    await expanded.getByRole('button',{name:'Pause',exact:true}).click();
+    await expanded.locator('.oto-lyric-line').filter({hasText:'Second Eclipse line'}).click();
+    await expanded.locator('.oto-lyric-line[aria-current="true"]').filter({hasText:'Second Eclipse line'}).waitFor();
+    await page.waitForFunction(()=>Math.abs(document.querySelector('audio[data-ui="tsugi-audio-engine"]').currentTime-19)<.01);
+    assert.deepEqual(unisonRequests.filter(url=>url.includes('isrc=')), ['https://unison.betterlyrics.org/lyrics?isrc=ZZTST2600001']);
+    await close();
+    await play('Original plain Eclipse');
+    await expanded.getByText('Plain lyrics · No timing found for this recording',{exact:true}).waitFor();
+    assert.equal(await expanded.locator('.oto-lyric-line[aria-current]').count(),0);
+    await close();
     await music.locator('[data-ui="music-track-row"]').filter({hasText:'Original video'}).click();
     await page.waitForFunction(()=>{const audio=document.querySelector('audio[data-ui="tsugi-audio-engine"]');return audio?.duration===188&&!audio.paused;});
     await music.getByRole('button',{name:'Expand player',exact:true}).click();

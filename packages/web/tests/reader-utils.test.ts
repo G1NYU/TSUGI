@@ -1,7 +1,7 @@
 import { DEFAULT_READER_SHORTCUTS, assignReaderShortcut, normalizeReaderShortcuts, availableReaderShortcutKeys } from '../src/app/read/reader-shortcuts';
 import { describe, expect, it, vi } from 'vitest';
-import { chapterGroups, neighboringChapter, readerResumeChapter, readerWindow, cleanSynopsis, nextPageIndex, visibleReadingPage, readerKeyCommand, readerPageBoundary, initialReaderCoverage, type ReadingChapter } from '../src/app/read/reader-utils';
-import { normalizeReaderPreferences, normalizeReaderScroll, DEFAULT_READER_SCROLL, READER_DEFAULTS } from '../src/app/read/reader-preferences';
+import { chapterGroups, neighboringChapter, readerResumeChapter, readerWindow, cleanSynopsis, nextPageIndex, visibleReadingPage, readerKeyCommand, readerPageBoundary, initialReaderCoverage, readerClickCommand, readerGroupTurn, readerDisplayedPages, readerViewportColumns, type ReadingChapter } from '../src/app/read/reader-utils';
+import { normalizeReaderPreferences, normalizeReaderScroll, portableReaderPreferences, readerArtworkFilter, parseTitleReaderPreferences, DEFAULT_READER_SCROLL, READER_DEFAULTS } from '../src/app/read/reader-preferences';
 import { readFileSync } from 'node:fs';
 import { mangaBakaTransferRows, exportMalMangaXml } from '../src/app/read/reader-transfer-format';
 import { validateMalEntries, type MalEntry } from '../src/lib/mal-collection';
@@ -403,5 +403,55 @@ describe('reader chapter boundaries',()=>{
     expect([...initialReaderCoverage(2,4)]).toEqual([0,1]);
     expect(initialReaderCoverage(0,4).size).toBe(0);
     expect(initialReaderCoverage(-5,4).size).toBe(0);
+  });
+});
+
+describe('manga display controls', () => {
+  it('keeps old defaults and portable exports stable while validating local upgrades', () => {
+    const values = normalizeReaderPreferences({ ...READER_DEFAULTS, verticalPages: true, coverFirst: true, clickZones: true,
+      gapSize: 400, rotation: 90, brightness: 30, contrast: 135, grayscale: true, invert: true });
+    expect(values).toMatchObject({ verticalPages: true, coverFirst: true, clickZones: true, gapSize: 48, rotation: 90, brightness: 50, contrast: 135, grayscale: true, invert: true });
+    expect(portableReaderPreferences(values)).toEqual(READER_DEFAULTS);
+    expect(normalizeReaderPreferences({ rotation: '90', verticalPages: 'true', invert: 1, grayscale: null, brightness: NaN, contrast: 100, gapSize: 12 })).toEqual(READER_DEFAULTS);
+    expect(readerArtworkFilter(values)).toBe('grayscale(1) invert(1) brightness(50%) contrast(135%)');
+    expect(readerArtworkFilter(READER_DEFAULTS)).toBeUndefined();
+    const identity = '2'.repeat(64);
+    for (const settings of [READER_DEFAULTS, values]) {
+      expect(parseTitleReaderPreferences(JSON.stringify({version: 1, titles: [{identity, preferences: settings}]}))).toEqual([{identity, preferences: settings}]);
+    }
+    expect(() => parseTitleReaderPreferences(JSON.stringify({version: 1, titles: [{identity, preferences: {...values, rotation: 45}}]}))).toThrow();
+  });
+  it('keeps cover pairing deterministic, including jumps, resume and even-page endings', () => {
+    expect(readerDisplayedPages(0, 6, 'spread', true)).toEqual([0]);
+    expect(readerDisplayedPages(2, 6, 'spread', true)).toEqual([1, 2]);
+    expect(readerDisplayedPages(5, 6, 'spread', true)).toEqual([5]);
+    expect([0, 1, 2, 3, 4].map(page => readerGroupTurn(page, 6, 1, true, 2))).toEqual([1, 3, 3, 5, 5]);
+    expect([0, 1, 2, 3, 4, 5].map(page => readerGroupTurn(page, 6, -1, true, 2))).toEqual([0, 0, 0, 1, 1, 3]);
+    expect(readerPageBoundary(2, 3, 'spread', 1, true)).toBe(true);
+    expect(readerPageBoundary(0, 2, 'spread', 1, true)).toBe(false);
+    expect(readerDisplayedPages(0, 2, 'spread')).toEqual([0, 1]);
+  });
+  it('groups three-up deterministically and scales automatic columns at window breakpoints', () => {
+    expect([390,719,720,1199,1200,2200].map(readerViewportColumns)).toEqual([1,1,2,2,3,3]);
+    expect(readerDisplayedPages(0,9,'spread',false,3,true)).toEqual([0,1,2]);
+    expect(readerDisplayedPages(2,9,'spread',false,3,true)).toEqual([0,1,2]);
+    expect(readerDisplayedPages(2,9,'spread',true,3,true)).toEqual([1,2,3]);
+    expect(readerDisplayedPages(8,9,'spread',true,3,true)).toEqual([7,8]);
+    expect(readerDisplayedPages(2,9,'spread',true,1,true)).toEqual([2]);
+    expect(readerPageBoundary(2,9,'spread',-1,false,3,true)).toBe(true);
+    expect(readerPageBoundary(7,9,'spread',1,true,3,true)).toBe(true);
+    expect(readerGroupTurn(3,9,-1,true,3)).toBe(0);
+    expect(readerGroupTurn(2,9,1,false,3)).toBe(3);
+  });
+  it('turns vertically without changing existing horizontal or scroll key preferences', () => {
+    for (const [key, delta] of [['ArrowUp', -1], ['ArrowDown', 1]] as const) {
+      expect(readerKeyCommand({key}, 'single', true, undefined, true)).toEqual({kind:'page', delta});
+      expect(readerKeyCommand({key}, 'single', true)).toBeNull();
+      expect(readerKeyCommand({key}, 'scroll', true, undefined, true)).toEqual({kind:'scroll', delta});
+    }
+    expect(readerKeyCommand({key:'ArrowRight'}, 'single', true)).toEqual({kind:'page', delta:-1});
+    expect(readerKeyCommand({key:'ArrowRight'}, 'single', true, undefined, true)).toEqual({kind:'page', delta:1});
+    expect([.05, .3, .5, .7, .95, NaN].map(point=>readerClickCommand(point,false))).toEqual([-1, null, null, null, 1, null]);
+    expect([.05, .95].map(point=>readerClickCommand(point,true))).toEqual([1, -1]);
   });
 });

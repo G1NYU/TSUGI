@@ -11,6 +11,16 @@ export type ReaderPreferences = {
   autoNext: boolean;
   wheelZoom: boolean;
   resume: boolean;
+  verticalPages?: true;
+  coverFirst?: true;
+  spreadLayout?: 'three' | 'adaptive';
+  clickZones?: true;
+  gapSize?: number;
+  rotation?: 90 | 180 | 270;
+  brightness?: number;
+  contrast?: number;
+  grayscale?: true;
+  invert?: true;
 };
 
 export const READER_DEFAULTS: ReaderPreferences = {
@@ -18,8 +28,14 @@ export const READER_DEFAULTS: ReaderPreferences = {
   background: 'black', focus: false, autoNext: false, wheelZoom: true, resume: true,
 };
 export const READER_PREFERENCE_KEY = 'tsugi-reader-preferences';
+export const DEFAULT_READER_GAP = 12;
+const range = (value: unknown, min: number, max: number, base: number) =>
+  typeof value === 'number' && Number.isFinite(value) ? Math.round(Math.max(min, Math.min(max, value))) : base;
 export function normalizeReaderPreferences(value: unknown): ReaderPreferences {
   const v = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+  const gapSize = range(v.gapSize, 4, 48, DEFAULT_READER_GAP);
+  const brightness = range(v.brightness, 50, 150, 100);
+  const contrast = range(v.contrast, 50, 150, 100);
   return {
     mode: v.mode === 'single' || v.mode === 'spread' ? v.mode : 'scroll',
     width: typeof v.width === 'number' && Number.isFinite(v.width) ? Math.min(100, Math.max(25, v.width)) : READER_DEFAULTS.width,
@@ -28,7 +44,32 @@ export function normalizeReaderPreferences(value: unknown): ReaderPreferences {
     background: v.background === 'paper' || v.background === 'graphite' ? v.background : 'black',
     focus: v.focus === true, autoNext: v.autoNext === true,
     wheelZoom: v.wheelZoom !== false, resume: v.resume !== false,
+    ...(v.verticalPages === true ? { verticalPages: true } : {}),
+    ...(v.coverFirst === true ? { coverFirst: true } : {}),
+    ...(v.spreadLayout === 'three' || v.spreadLayout === 'adaptive' ? { spreadLayout: v.spreadLayout } : {}),
+    ...(v.clickZones === true ? { clickZones: true } : {}),
+    ...(gapSize !== DEFAULT_READER_GAP ? { gapSize } : {}),
+    ...(v.rotation === 90 || v.rotation === 180 || v.rotation === 270 ? { rotation: v.rotation } : {}),
+    ...(brightness !== 100 ? { brightness } : {}),
+    ...(contrast !== 100 ? { contrast } : {}),
+    ...(v.grayscale === true ? { grayscale: true } : {}),
+    ...(v.invert === true ? { invert: true } : {}),
   };
+}
+// Keep the existing portable preferences schema readable by older installers.
+// These new display controls stay on this device when applying a legacy backup.
+export function portableReaderPreferences(value: unknown): ReaderPreferences {
+  const full = normalizeReaderPreferences(value);
+  return Object.fromEntries(Object.keys(READER_DEFAULTS).map(key =>
+    [key, full[key as keyof ReaderPreferences]])) as ReaderPreferences;
+}
+export function readerArtworkFilter(value: ReaderPreferences): string | undefined {
+  const filters = [
+    value.grayscale && 'grayscale(1)', value.invert && 'invert(1)',
+    value.brightness !== undefined && `brightness(${value.brightness}%)`,
+    value.contrast !== undefined && `contrast(${value.contrast}%)`,
+  ].filter(Boolean);
+  return filters.length ? filters.join(' ') : undefined;
 }
 export function readReaderPreferences(): ReaderPreferences {
   try { return normalizeReaderPreferences(JSON.parse(localStorage.getItem(READER_PREFERENCE_KEY) || 'null')); }
@@ -46,7 +87,7 @@ export function saveReaderPreferences(value: ReaderPreferences): boolean {
 // mutable title text, runtime row number, or a raw extension URL.
 export const TITLE_READER_PREFERENCE_KEY = 'tsugi-title-reader-preferences-v1';
 export const MAX_TITLE_READER_PREFERENCES = 512;
-const MAX_TITLE_BYTES = 128 * 1024;
+const MAX_TITLE_BYTES = 224 * 1024;
 type TitlePreferences = { identity: string; preferences: ReaderPreferences };
 export function isReaderIdentity(value: unknown): value is string {
   return typeof value === 'string' && value.length === 64 && /^[a-f0-9]{64}$/.test(value);

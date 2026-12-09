@@ -73,6 +73,7 @@ import { verifyMusicFollowingBrowser } from './music-followed-artists-browser.mj
 import { verifyMusicCollectionHistoryBrowser } from './music-collection-history-browser.mjs';
 import { verifyReaderContinuousBrowser } from './reader-continuous-browser.mjs';
 import { verifyReaderDirectionBrowser } from './reader-direction-browser.mjs';
+import { verifyReaderDisplayBrowser } from './reader-display-browser.mjs';
 import { verifyMusicArtistCollaboratorsBrowser } from './music-artist-collaborators-browser.mjs';
 import { verifyMusicPagedPlaylistHistoryBrowser } from './music-paged-playlist-history-browser.mjs';
 import { verifyStoriesBrowser } from './stories-browser.mjs';
@@ -575,6 +576,7 @@ try {
     ['verifyMusicCollectionHistoryBrowser', () => verifyMusicCollectionHistoryBrowser({ browser, origin, installDesktopFixture })],
     ['verifyReaderContinuousBrowser', () => verifyReaderContinuousBrowser({ browser, origin, installDesktopFixture })],
     ['verifyReaderDirectionBrowser', () => verifyReaderDirectionBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyReaderDisplayBrowser', () => verifyReaderDisplayBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicArtistCollaboratorsBrowser', () => verifyMusicArtistCollaboratorsBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicPagedPlaylistHistoryBrowser', () => verifyMusicPagedPlaylistHistoryBrowser({ browser, origin, installDesktopFixture })],
     ['verifyStoriesBrowser', () => verifyStoriesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],

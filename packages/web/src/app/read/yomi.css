@@ -1022,3 +1022,86 @@
     flex:1 1 43%;min-inline-size:0;
   }
 }
+
+/* The compact settings drawer preserves a visible page preview. Desktop keeps
+   the same controls in the familiar right-side inspector. */
+@media(max-width:680px) {
+  :root[data-host='desktop'] .yomi-chapter-reader .tsugi-chapter-settings-options {
+    inset:auto 0 0;
+    width:100%;
+    max-height:72%;
+    padding:16px max(16px, env(safe-area-inset-right)) 20px max(16px, env(safe-area-inset-left));
+    border-radius:16px 16px 0 0;
+    overscroll-behavior:contain;
+  }
+}
+.yomi-chapter-reader .tsugi-reader-chapter-menu { overscroll-behavior:contain; }
+[data-ui='reader-settings'] .tsugi-reader-setting-group .tsugi-reader-choice { flex-wrap:wrap; }
+[data-ui='reader-settings'] .tsugi-reader-setting-group .tsugi-reader-zoom > label { min-width:0; flex:1; }
+[data-ui='reader-settings'] .tsugi-reader-zoom + .tsugi-reader-zoom { margin-top:12px; }
+[data-ui='reader-settings'] .tsugi-reader-filter-range {
+  display:grid; grid-template-columns:minmax(0,1fr) 3.25rem; gap:4px 12px; align-items:center;
+}
+[data-ui='reader-settings'] .tsugi-reader-filter-range > input { grid-column:1; min-width:0; width:100%; min-height:24px; }
+[data-ui='reader-settings'] .tsugi-reader-filter-range > output { grid-column:2; justify-self:end; font-variant-numeric:tabular-nums; }
+[data-ui='reader-settings'] .tsugi-reader-filter-range + .tsugi-reader-filter-range { margin-top:12px; }
+
+.tsugi-chapter-reader[data-page-rotation='180'] .tsugi-chapter-artwork > img { transform:rotate(180deg); }
+.tsugi-chapter-reader:is([data-page-rotation='90'],[data-page-rotation='270']) .tsugi-chapter-viewport { container-type:size; }
+.tsugi-chapter-reader:is([data-page-rotation='90'],[data-page-rotation='270']) .tsugi-chapter-artwork {
+  position:relative; width:100%; aspect-ratio:calc(1 / var(--reader-image-ratio)); overflow:clip;
+}
+.tsugi-chapter-reader:is([data-page-rotation='90'],[data-page-rotation='270']) .tsugi-chapter-artwork > img {
+  position:absolute; inset:50% auto auto 50%; width:calc(100% * var(--reader-image-ratio)); height:auto;
+  max-width:none; max-height:none; transform:translate(-50%,-50%) rotate(var(--reader-rotation));
+}
+.tsugi-chapter-reader:is([data-page-rotation='90'],[data-page-rotation='270'])[data-fit='height'] .tsugi-chapter-page {
+  width:min(var(--reader-width),calc(min(var(--reader-height),100cqh) / var(--reader-image-ratio,.72)));
+}
+.tsugi-chapter-reader:is([data-page-rotation='90'],[data-page-rotation='270'])[data-fit='original'] .tsugi-chapter-page {
+  width:min(var(--reader-artwork-height,720px),100%);
+}
+.tsugi-chapter-reader[data-mode='spread'] .tsugi-chapter-pages[data-page-count='1'] .tsugi-chapter-page {
+  max-width:100%;
+}
+.tsugi-chapter-reader[data-mode='spread'][data-fit='width'] .tsugi-chapter-pages[data-page-count='1'] .tsugi-chapter-page {
+  width:min(var(--reader-width),1440px);
+}
+@media(max-width:430px) {
+  :root[data-host='desktop'] .tsugi-chapter-settings-options [data-reader-setting='layout'] .tsugi-reader-layout-options { grid-template-columns:minmax(0,1fr); gap:8px; }
+  :root[data-host='desktop'] .tsugi-chapter-settings-options [data-reader-setting='layout'] .tsugi-reader-layout-options > button {
+    display:grid; grid-template-columns:24px minmax(0,1fr); gap:4px 12px;
+    min-height:64px; padding:12px; text-align:start; align-content:center; align-items:center;
+  }
+  :root[data-host='desktop'] .tsugi-chapter-settings-options [data-reader-setting='layout'] .tsugi-reader-layout-options > button > svg { grid-column:1; grid-row:1 / span 2; }
+  :root[data-host='desktop'] .tsugi-chapter-settings-options [data-reader-setting='layout'] .tsugi-reader-layout-options > button > :is(strong,small) { grid-column:2; }
+}
+/* One spread is one page group in the renderer; layout and keyboard direction
+   remain independent. Budget space for gutters instead of overflowing. */
+.tsugi-chapter-reader[data-mode='spread'] .tsugi-chapter-page {
+  max-width:calc((100% - (var(--reader-columns,2) - 1) * var(--reader-gap)) / var(--reader-columns,2));
+}
+.tsugi-chapter-reader[data-mode='spread'][data-fit='width'] .tsugi-chapter-page {
+  width:calc((var(--reader-width) - (var(--reader-columns,2) - 1) * var(--reader-gap)) / var(--reader-columns,2));
+}
+.tsugi-chapter-reader[data-mode='spread'][data-fit='width'] .tsugi-chapter-pages[data-page-count='1'] .tsugi-chapter-page {
+  width:min(var(--reader-width),1440px);
+}
+:root[data-host='desktop'] .tsugi-chapter-settings-options .tsugi-read-subnav {
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px;
+}
+:root[data-host='desktop'] .tsugi-chapter-settings-options .tsugi-read-subnav > button {
+  min-width:0; padding:6px 3px; white-space:normal; overflow-wrap:anywhere; text-align:center;
+}
+@media(max-width:430px) {
+  :root[data-host='desktop'] .yomi-chapter-reader .tsugi-chapter-toolbar:not(.tsugi-chapter-footer) {
+    display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); padding:8px 12px; gap:4px 8px;
+  }
+  .yomi-chapter-reader .tsugi-reader-exit { grid-column:1; grid-row:1; }
+  .yomi-chapter-reader .tsugi-reader-exit > span { display:none; }
+  .yomi-chapter-reader .tsugi-reader-title { grid-column:2 / 6; grid-row:1; }
+  .yomi-chapter-reader .tsugi-reader-settings-trigger { grid-column:6; grid-row:1; }
+  :root[data-host='desktop'] .yomi-chapter-reader .tsugi-chapter-toolbar:not(.tsugi-chapter-footer) > button {
+    justify-content:center; min-width:0; padding:6px;
+  }
+}

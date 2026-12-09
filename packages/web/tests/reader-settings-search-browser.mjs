@@ -274,7 +274,7 @@ export async function verifyReaderSettingsSearchBrowser({ browser, origin, insta
     await page.keyboard.press('Escape'); await frames();
     assert.equal(await settings.isVisible(), true, 'Escape clears the search before the chapter panel handles it');
     assert.equal(await section('Controls').getAttribute('aria-current'), 'page');
-    assert.deepEqual(await groups(), ['resume', 'continuous', 'wheel', 'scroll-distance', 'shortcuts', 'reset']);
+    assert.deepEqual(await groups(), ['click-zones', 'resume', 'continuous', 'wheel', 'scroll-distance', 'shortcuts', 'reset']);
     assert.deepEqual(await preferences(), chapterPreferences);
     assert.equal(await writes(), chapterWrites);
     assert.deepEqual(await providerCalls(), chapterCalls);

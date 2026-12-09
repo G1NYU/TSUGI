@@ -72,6 +72,27 @@ describe('LRCLIB lyrics opt-in', () => {
     expect(lyrics?.timingReason).toBeNull();
     expect(lyrics?.synced).toHaveLength(1);
     expect(native).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('checks the exact LRCLIB album when its generic search only finds plain text', async () => {
+    const track = { id: 'opaque-addon-track', title: 'Track', artist: 'Artist', album: 'Original album' };
+    const plain = { id: 1, trackName: track.title, artistName: track.artist, albumName: track.album, duration: 180, plainLyrics: 'Words' };
+    const timed = { ...plain, id: 2, syncedLyrics: '[00:18]Original words' };
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const request = new URL(url);
+      if (!request.searchParams.has('album_name')) return Response.json([plain]);
+      expect(request.searchParams.get('album_name')).toBe(track.album);
+      return Response.json([timed]);
+    }));
+    expect(await fetchTrackLyrics(track, undefined, 180, 'third-party-addon')).toMatchObject({
+      timingReason: null, synced: [{ at: 18, text: 'Original words' }],
+    });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(fetch).mock.calls.every(([url]) => !String(url).includes(track.id))).toBe(true);
+    vi.mocked(fetch).mockImplementationOnce(async () => Response.json([plain]))
+      .mockImplementationOnce(async () => new Response(null, { status: 503 }));
+    expect(await fetchTrackLyrics(track, undefined, 180, 'third-party-addon')).toMatchObject({ plain: ['Words'], synced: [] });
   });
   it('prefers real timestamps over a plain candidate when both match the recording duration', () => {
     const track = { id:'matching-record', title:'Track', artist:'Artist', album:'Album' };
@@ -132,6 +153,55 @@ describe('Unison exact-video lyrics fallback', () => {
     await fetchTrackLyrics(track, undefined, 180, 'third-party-addon');
     await fetchTrackLyrics(track, undefined, 0, YOUTUBE_MUSIC_ID);
     expect(fetch).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(fetch).mock.calls.every(([url]) => String(url).startsWith('https://lrclib.net/'))).toBe(true);
+  });
+
+  const eclipse = { ...track, id: 'secret-track-id', recordingType: 'song' as const, isrc: 'zz-tst-26-00001' };
+  const isrcEntry = { ...entry, isrc: 'ZZTST2600001', duration: 180, matchedBy: 'isrc' };
+  const eclipseLookup = (duration = 180, selected = eclipse) => fetchTrackLyrics(selected, undefined, duration, 'private-addon-id');
+
+  it('uses the public recording code to recover real timings when Eclipse has only plain lyrics', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url.startsWith('https://unison.betterlyrics.org/')
+      ? Response.json({ success: true, data: isrcEntry })
+      : Response.json([{ id: 1, trackName: eclipse.title, artistName: eclipse.artist, duration: 180, plainLyrics: 'Words without timing' }])));
+    expect(await eclipseLookup()).toMatchObject({ provider: 'unison', timingReason: null, synced: [{ at: 10, text: 'Unison first line' }],
+      unisonCredit: { songURL: 'https://unison.betterlyrics.org/song/abcdefghijk' } });
+    expect(fetch).toHaveBeenLastCalledWith('https://unison.betterlyrics.org/lyrics?isrc=ZZTST2600001',
+      expect.objectContaining({ credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' }));
+    expect(vi.mocked(fetch).mock.calls.every(([url]) => !String(url).includes('secret-track-id') && !String(url).includes('private-addon-id'))).toBe(true);
+  });
+
+  it.each([{ isrc: 'ZZTST2600002' }, { matchedBy: 'linked_video' }, { matchedBy: undefined }, { duration: 184 }])(
+    'rejects a fuzzy or different-duration recording (%o)', async patch => {
+      stub({ ...isrcEntry, ...patch });
+      expect(await eclipseLookup()).toBeNull();
+    });
+
+  it('keeps exact ISRC timestamps manual if the provider cannot confirm duration', async () => {
+    stub({ ...isrcEntry, duration: undefined });
+    expect(await eclipseLookup()).toMatchObject({ provider: 'unison', timingReason: 'unconfirmed', synced: [{ at: 10, text: 'Unison first line' }] });
+  });
+
+  it('lets Unison continue when LRCLIB times out', async () => {
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    const clocks = vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms =>
+      ms === 4000 ? AbortSignal.abort(new DOMException('Timed out', 'TimeoutError')) : timeout(ms));
+    try {
+      vi.stubGlobal('fetch', vi.fn(async (url: string, opts: RequestInit) => {
+        opts.signal?.throwIfAborted();
+        expect(url).toBe('https://unison.betterlyrics.org/lyrics?isrc=ZZTST2600001');
+        return Response.json({ success: true, data: isrcEntry });
+      }));
+      expect(await eclipseLookup()).toMatchObject({ provider: 'unison', timingReason: null });
+      expect(fetch).toHaveBeenCalledTimes(2);
+    } finally { clocks.mockRestore(); }
+  });
+
+  it('does not send an unvalidated code, use ISRC for a video, or trust catalogue duration', async () => {
+    stub(isrcEntry);
+    await eclipseLookup(180, { ...eclipse, isrc: 'https://private.example/code' });
+    await fetchTrackLyrics({ ...eclipse, recordingType: 'video' }, undefined, 180, 'private-addon-id');
+    await eclipseLookup(0, { ...eclipse, duration: 180 });
     expect(vi.mocked(fetch).mock.calls.every(([url]) => String(url).startsWith('https://lrclib.net/'))).toBe(true);
   });
 
@@ -213,6 +283,30 @@ describe('Recording-aware lyric timing', () => {
     const withoutAlbum = {...track,album:undefined};
     expect(selectTrackLyrics([record(),record({id:2,albumName:'Compilation'})],withoutAlbum,180)?.timingReason).toBeNull();
     expect(selectTrackLyrics([record(),record({id:2,syncedLyrics:'[00:14.00]Different original timing'})],withoutAlbum,180)?.timingReason).toBe('ambiguous');
+  });
+  const acrossRecording = [12, 24, 36, 48, 62, 74, 86, 100, 131, 143, 155, 167];
+  const timingFixture = (shift = 0, skip = -1, punctuation = '') => acrossRecording.flatMap((time, index) => {
+    if(index===skip)return [];
+    const at=time+shift;
+    return ['['+String(Math.floor(at/60)).padStart(2,'0')+':'+(at%60).toFixed(2).padStart(5,'0')+']Distinct fixture lyric '+index+punctuation];
+  }).join('\n');
+
+  it('auto-syncs slightly different lyric transcriptions only when unique lines agree throughout the track', () => {
+    const original = record({syncedLyrics:timingFixture()});
+    const nearCopy = record({id:2,duration:179.7,syncedLyrics:timingFixture(.7,3,'!')});
+    expect(selectTrackLyrics([nearCopy,original],track,180)?.timingReason).toBeNull();
+    expect(selectTrackLyrics([nearCopy,original],track,180)?.recording.id).toBe(1);
+    expect(selectTrackLyrics([nearCopy,original],track,179.7)?.timingReason).toBeNull();
+  });
+
+  it('keeps equally long edits manual when matching words are shifted or only cover one passage', () => {
+    const original = record({syncedLyrics:timingFixture()});
+    const shifted = record({id:2,syncedLyrics:timingFixture(4)});
+    const onlyOpening = record({id:3,syncedLyrics:timingFixture().split('\n').slice(0,5).join('\n')});
+    const chorusOnly = record({id:4,syncedLyrics:timingFixture().replace(/Distinct fixture lyric \d+/g,'Distinct fixture lyric 1')});
+    for (const alternate of [shifted,onlyOpening,chorusOnly]) {
+      expect(selectTrackLyrics([original,alternate],track,180)?.timingReason).toBe('ambiguous');
+    }
   });
   it('keeps unknown identity, unsupported embedded offsets and impossible timelines unconfirmed', () => {
     expect(selectTrackLyrics([record({id:undefined})],track,180)?.timingReason).toBe('unconfirmed');

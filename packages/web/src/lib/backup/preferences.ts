@@ -2,7 +2,7 @@ import { isPlayerTheme, isPlayerAccent, readPlayerTheme, readPlayerAccent, type 
 import { readMatrixMode, readPlayerStage, normalizeMatrixMode, type MatrixMode, type PlayerStageId } from '../music/player-layout';
 import { isStartupArea, readStartupArea, type StartupArea } from '../desktop-area';
 import { isAudioProfile, readAudioProfile, type AudioProfile } from '../music/audio-profiles';
-import { normalizeReaderPreferences, readReaderPreferences, type ReaderPreferences } from '../../app/read/reader-preferences';
+import { portableReaderPreferences, readReaderPreferences, type ReaderPreferences } from '../../app/read/reader-preferences';
 import { announceSourceFeedPreferencesChange, parseSourceFeedPreferences, readSourceFeedPreferences, SOURCE_FEED_PREFERENCE_KEY, type SourceFeedPreferences } from '../../app/read/source-feed-preferences';
 
 export const MAX_PREFERENCES_BACKUP_BYTES = 16 * 1024;
@@ -44,7 +44,7 @@ export function parsePreferencesBackup(text: string): PreferencesBackup {
   if (!p || !exact(p,['theme','accent','startup','matrix','layout','audioProfile','reader',...(root.version===2?['feed']:[])]) ||
       !isPlayerTheme(p.theme) || !isPlayerAccent(p.accent) || !isStartupArea(p.startup) ||
       !matrix || !(p.layout === null || builtIn(p.layout)) || !isAudioProfile(p.audioProfile)) throw new Error('preferences');
-  const reader=record(p.reader), normalized=normalizeReaderPreferences(p.reader);
+  const reader=record(p.reader), normalized=portableReaderPreferences(p.reader);
   if (!reader || !exact(reader,Object.keys(normalized)) ||
       Object.entries(normalized).some(([key,value])=>reader[key]!==value)) throw new Error('reader preferences');
   const settings:Preferences={theme:p.theme,accent:p.accent,startup:p.startup,matrix,
@@ -60,7 +60,7 @@ export function capturePreferencesBackup(): PreferencesBackupV2 {
   return {format:'tsugi-preferences',version:2,settings:{
     theme:readPlayerTheme(),accent:readPlayerAccent(),startup:readStartupArea(),
     matrix:readMatrixMode(),layout:builtIn(stage.id)?stage.id:null,
-    audioProfile:readAudioProfile(),reader:readReaderPreferences(),feed:readSourceFeedPreferences(),
+    audioProfile:readAudioProfile(),reader:portableReaderPreferences(readReaderPreferences()),feed:readSourceFeedPreferences(),
   }};
 }
 
@@ -79,7 +79,7 @@ export function applyPreferencesBackup(backup: PreferencesBackup, baseline?: Rea
   const writes: [string,string][]=[
     [keys.theme,JSON.stringify(p.theme)],[keys.accent,JSON.stringify(p.accent)],
     [keys.startup,JSON.stringify(p.startup)],[keys.matrix,JSON.stringify(p.matrix)],
-    [keys.audioProfile,JSON.stringify(p.audioProfile)],[keys.reader,JSON.stringify(p.reader)],
+    [keys.audioProfile,JSON.stringify(p.audioProfile)],[keys.reader,JSON.stringify({ ...readReaderPreferences(), ...p.reader })],
     [keys.importedColors,'false'],
   ];
   try {

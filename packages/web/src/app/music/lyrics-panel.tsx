@@ -34,6 +34,9 @@ export function LyricsPanel({ state, position, duration, onSeek, focusMode = fal
   return <>
     <LyricsControls target={controlsTarget}>
     {lyrics.provider === 'youtube-music' && <p className="text-xs text-[--tsugi-muted]">{lyrics.synced.length ? <Trans>Lyrics from YouTube Music · Timing from LRCLIB</Trans> : <Trans>Lyrics from YouTube Music · Plain text</Trans>}{lyrics.attribution && <> · {lyrics.attribution}</>}</p>}
+    {lyrics.provider !== 'youtube-music' && lyrics.synced.length === 0 && <p role="status" className="text-xs text-[--tsugi-muted]">
+      <Trans>Plain lyrics · No timing found for this recording</Trans>
+    </p>}
     {lyrics.synced.length > 0 && <div className="tsugi-lyrics-timing">
       {!state.synchronized && <p role="status">{lyrics.timingReason === 'video'
         ? <Trans>This video may have a different intro or edit. Lyric timing is unconfirmed.</Trans>

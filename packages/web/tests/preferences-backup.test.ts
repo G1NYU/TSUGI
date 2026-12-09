@@ -55,6 +55,17 @@ describe('Tsugi preferences backup',()=>{
     expect(values.get('jellyfin_credentials')).toBe('fixture-secret');
     expect(values.get('tsugi-independent-playlists-v1')).toBe('fixture-playlist');
   });
+  it('keeps new reader display settings local and preserves them when applying a portable archive',()=>{
+    const archive=capturePreferencesBackup();
+    archive.settings.reader.mode='spread';
+    const key='tsugi-reader-preferences';
+    values.set(key,JSON.stringify({...archive.settings.reader,mode:'scroll',rotation:90,brightness:70,coverFirst:true}));
+    expect(capturePreferencesBackup().settings.reader).not.toHaveProperty('rotation');
+    const invalid={...archive,settings:{...archive.settings,reader:{...archive.settings.reader,rotation:90}}};
+    expect(()=>parsePreferencesBackup(JSON.stringify(invalid))).toThrow();
+    expect(applyPreferencesBackup(archive,preferenceRestoreBaseline(archive))).toBe('applied');
+    expect(JSON.parse(values.get(key)!)).toMatchObject({mode:'spread',rotation:90,brightness:70,coverFirst:true});
+  });
   it('refuses a stale restore before writing, including changed local-only palette state',()=>{
     const file=capturePreferencesBackup();
     file.settings.theme='mocha';

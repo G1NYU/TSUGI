@@ -57,8 +57,13 @@ export function readerResumeChapter<T extends ReadingChapter>(chapters: T[], las
   return chapters.find(chapter => chapter.id === fallbackId);
 }
 
-export function readerWindow(index: number, count: number, mode: ReaderMode): number[] {
-  const candidates = mode === 'spread' ? [index, index + 1, index + 2, index + 3, index - 1, index - 2]
+export type ReaderColumns = 1 | 2 | 3;
+export function readerViewportColumns(width: number): ReaderColumns {
+  return width >= 1200 ? 3 : width >= 720 ? 2 : 1;
+}
+export function readerWindow(index: number, count: number, mode: ReaderMode, columns: ReaderColumns = 2): number[] {
+  const candidates = mode === 'spread' && columns === 3 ? [index, index + 1, index + 2, index + 3, index - 1, index - 2, index + 4, index + 5, index - 3]
+    : mode === 'spread' ? [index, index + 1, index + 2, index + 3, index - 1, index - 2]
     : [index, index + 1, index + 2, index - 1, index - 2];
   return [...new Set(candidates.filter((page) => page >= 0 && page < count))];
 }
@@ -76,9 +81,34 @@ export function nextPageIndex(index: number, count: number, mode: ReaderMode, de
   return Math.min(Math.max(0, count - 1), Math.max(0, index + step * delta));
 }
 
+/** Unlike legacy two-up, configured layouts group from the start of the
+ * chapter, so seek/resume on the second or third page reopens the same spread. */
+export function readerSpreadStart(index: number, coverFirst = false, columns: ReaderColumns = 2, fixed = coverFirst): number {
+  if (!fixed || index === 0) return index;
+  const offset = coverFirst ? 1 : 0;
+  return offset + Math.floor((index - offset) / columns) * columns;
+}
+export function readerDisplayedPages(index: number, count: number, mode: ReaderMode, coverFirst = false, columns: ReaderColumns = 2, fixed = coverFirst): number[] {
+  const start = mode === 'spread' ? readerSpreadStart(index, coverFirst, columns, fixed) : index;
+  if (start < 0 || start >= count) return [];
+  const visible = mode === 'spread' && !(coverFirst && start === 0) ? Math.min(columns, count - start) : 1;
+  return Array.from({length:visible}, (_, offset) => start + offset);
+}
+export function readerGroupTurn(index: number, count: number, delta: -1 | 1, coverFirst: boolean, columns: ReaderColumns): number {
+  const start = readerSpreadStart(index, coverFirst, columns, true);
+  if (delta < 0) return Math.max(0, start - columns);
+  return Math.min(count - 1, start + (coverFirst && start === 0 ? 1 : columns));
+}
+export function readerClickCommand(position: number, reversed: boolean): -1 | 1 | null {
+  if (!Number.isFinite(position) || position < 0 || position > 1 || (position >= 0.3 && position <= 0.7)) return null;
+  return (position > 0.7) !== reversed ? 1 : -1;
+}
+
 /** The final spread is a boundary even when its first page is count - 2. */
-export function readerPageBoundary(index:number,count:number,mode:ReaderMode,delta:-1|1):boolean {
+export function readerPageBoundary(index:number,count:number,mode:ReaderMode,delta:-1|1,coverFirst=false,columns:ReaderColumns=2,fixed=coverFirst):boolean {
   if(count<1)return false;
+  if (mode === 'spread' && fixed) return delta < 0 ? readerSpreadStart(index,coverFirst,columns,true) === 0
+    : (readerDisplayedPages(index,count,mode,coverFirst,columns,true).at(-1) ?? index) >= count - 1;
   return delta<0 ? index<=0 : index+(mode==='spread'?1:0)>=count-1;
 }
 
@@ -104,7 +134,7 @@ export function visibleReadingPage(rects: { index: number; top: number; bottom: 
 export type ReaderKeyCommand =
   | { kind: 'chapter' | 'page' | 'scroll' | 'viewport' | 'zoom'; delta: -1 | 1 }
   | { kind: 'first' | 'last' | 'focus' | 'settings' | 'chapters' | 'reset-zoom' };
-export function readerKeyCommand(event: ReaderShortcutKey, mode: ReaderMode, rtl: boolean, bindings:ReaderShortcuts=DEFAULT_READER_SHORTCUTS): ReaderKeyCommand | null {
+export function readerKeyCommand(event: ReaderShortcutKey, mode: ReaderMode, rtl: boolean, bindings:ReaderShortcuts=DEFAULT_READER_SHORTCUTS, verticalPages=false): ReaderKeyCommand | null {
   const original = originalReaderKey(event,bindings);
   if(!original)return null;
   const key = original.key.toLowerCase();
@@ -115,8 +145,9 @@ export function readerKeyCommand(event: ReaderShortcutKey, mode: ReaderMode, rtl
   if (key === ' ' && mode === 'scroll') return { kind: 'scroll', delta: shift ? -1 : 1 };
   // Shift is used to type + on many keyboard layouts.
   if (shift && key !== '+') return null;
-  if (key === 'arrowleft' || key === 'arrowright') return { kind: 'page', delta: key === (rtl && mode !== 'scroll' ? 'arrowleft' : 'arrowright') ? 1 : -1 };
-  if (mode === 'scroll' && (key === 'arrowup' || key === 'arrowdown')) return { kind: 'scroll', delta: key === 'arrowdown' ? 1 : -1 };
+  if (key === 'arrowleft' || key === 'arrowright') return { kind: 'page', delta: key === (rtl && mode !== 'scroll' && !(mode === 'single' && verticalPages) ? 'arrowleft' : 'arrowright') ? 1 : -1 };
+  if ((mode === 'scroll' || (mode === 'single' && verticalPages)) && (key === 'arrowup' || key === 'arrowdown'))
+    return { kind: mode === 'scroll' ? 'scroll' : 'page', delta: key === 'arrowdown' ? 1 : -1 };
   if (key === 'pageup' || key === 'pagedown') return { kind: mode === 'scroll' ? 'viewport' : 'page', delta: key === 'pagedown' ? 1 : -1 };
   if (key === 'home') return { kind: 'first' };
   if (key === 'end') return { kind: 'last' };

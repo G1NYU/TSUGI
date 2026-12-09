@@ -80,12 +80,40 @@ export function isVideoRecording(track: EclipseTrack): boolean {
   } catch { return false; }
 }
 
+/** Independent LRC copies can agree on the timeline without matching line for
+ * line. Only corroborate with distinctive, unrepeated lines spread across the
+ * recording, never with an identical chorus or similar total duration alone. */
+function lyricTimelineAgrees(left: TimedLyric[], right: TimedLyric[], duration: number): boolean {
+  const landmarks = (lines: TimedLyric[]) => {
+    const seen = new Map<string, number | null>();
+    for (const line of lines) {
+      const text = normalizeTranscript([line.text]);
+      if (text.length >= 10) seen.set(text, seen.has(text) ? null : line.at);
+    }
+    return new Map([...seen].filter((entry): entry is [string, number] => entry[1] !== null));
+  };
+  const a = landmarks(left), b = landmarks(right);
+  const offsets: number[] = [];
+  const segments = new Set<number>();
+  for (const [text, at] of a) {
+    const other = b.get(text);
+    if (other === undefined) continue;
+    const delta = Math.abs(other - at);
+    if (delta > 2 || at > duration || other > duration) return false;
+    offsets.push(delta);
+    segments.add(Math.min(2, Math.floor(at / (duration / 3))));
+  }
+  if (offsets.length < Math.max(8, Math.ceil(Math.min(a.size, b.size) / 3)) || segments.size !== 3) return false;
+  offsets.sort((x, y) => x - y);
+  return offsets[Math.floor(offsets.length / 2)] <= 1;
+}
+
 /** Prefer actual media duration and album agreement, never provider result
  * order alone. Videos can contain intros/edits even when total lengths match. */
 export function selectTrackLyrics(payload: unknown, track: EclipseTrack, playbackDuration?: number, source?: string): TrackLyrics | null {
   if (!Array.isArray(payload)) return null;
   const duration = durationOf(playbackDuration), album = normalize(track.album ?? '');
-  const candidates = payload.slice(0, 20).flatMap(candidate => {
+  const candidates = payload.slice(0, 40).flatMap(candidate => {
     if (!isRow(candidate) || candidate.instrumental === true
       || typeof candidate.trackName !== 'string' || typeof candidate.artistName !== 'string'
       || normalize(candidate.trackName) !== normalize(track.title) || normalize(candidate.artistName) !== normalize(track.artist)) return [];
@@ -113,7 +141,8 @@ export function selectTrackLyrics(payload: unknown, track: EclipseTrack, playbac
   const selected = candidates[0];
   if (!selected) return null;
   const ambiguous = candidates.some(candidate => candidate !== selected && candidate.difference <= 2
-    && candidate.albumMatch === selected.albumMatch && candidate.synced.length > 0 && candidate.timingKey !== selected.timingKey);
+    && candidate.albumMatch === selected.albumMatch && candidate.synced.length > 0 && candidate.timingKey !== selected.timingKey
+    && (!duration || candidate.malformedTiming || !lyricTimelineAgrees(selected.synced, candidate.synced, duration)));
   const timingReason: LyricTimingReason | null = isVideoRecording(track) ? 'video'
     : !duration || !selected.recording.duration || !selected.recording.id || selected.malformedTiming
       || source === YOUTUBE_MUSIC_ID && track.recordingType !== 'song' ? 'unconfirmed'
@@ -145,25 +174,47 @@ export class LyricTimingStore {
   reset(key: string): void { this.entries.delete(key); }
 }
 
-/** Explicit opt-in lookup. Never transmits addons, API keys or personal URLs. */
-async function fetchLRCLib(track: EclipseTrack, signal?: AbortSignal, playbackDuration?: number, source?: string): Promise<TrackLyrics | null> {
-  if (!track.title?.trim() || !track.artist?.trim()) return null;
+async function requestLRCLib(track: EclipseTrack, signal: AbortSignal, album?: string): Promise<unknown[]> {
   const url = new URL('https://lrclib.net/api/search');
   url.searchParams.set('track_name', track.title);
   url.searchParams.set('artist_name', track.artist);
+  if (album) url.searchParams.set('album_name', album);
   let response: Response;
   try {
-    response = await fetch(url.href, { signal, credentials: 'omit', redirect: 'error',
+    response = await fetch(url.href, { signal, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
       // eslint-disable-next-line lingui/no-unlocalized-strings -- Public HTTP client identity, not UI text.
       headers: { 'Lrclib-Client': 'TSUGI (https://github.com/G1NYU/TSUGI)' } });
   } catch (reason) {
     if (signal?.aborted) throw reason;
     throw new Error('Lyrics service is unreachable.');
   }
-  if (response.status === 404 || response.status === 204) return null;
+  if (response.status === 404 || response.status === 204) return [];
   if (!response.ok) throw new Error('Lyrics service is temporarily unavailable.');
   const payload: unknown = await response.json();
-  return selectTrackLyrics(payload, track, playbackDuration, source);
+  return Array.isArray(payload) ? payload.slice(0, 20) : [];
+}
+
+/** Search by release only after a normal miss. Broaden retrieval without
+ * relaxing matching, or discarding conflicting timelines already found. */
+async function fetchLRCLib(track: EclipseTrack, signal?: AbortSignal, playbackDuration?: number, source?: string): Promise<TrackLyrics | null> {
+  if (!track.title?.trim() || !track.artist?.trim()) return null;
+  const timeout = AbortSignal.timeout(4000);
+  const request = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  const rows = await requestLRCLib(track, request);
+  const primary = selectTrackLyrics(rows, track, playbackDuration, source);
+  const album = track.album?.trim();
+  if ((primary?.synced.length && primary.timingReason === null) || primary?.timingReason === 'ambiguous'
+      || !album || album.length > 300 || /:\/\//.test(album)
+      || !durationOf(playbackDuration) || isVideoRecording(track)
+      || (source === YOUTUBE_MUSIC_ID && track.recordingType !== 'song')) return primary;
+  try {
+    const release = await requestLRCLib(track, request, album);
+    const result = selectTrackLyrics([...rows, ...release], track, playbackDuration, source);
+    return result?.synced.length && result.timingReason === null ? result : primary ?? result;
+  } catch {
+    signal?.throwIfAborted();
+    return primary;
+  }
 }
 
 const UNISON_ORIGIN = 'https://unison.betterlyrics.org';
@@ -212,11 +263,21 @@ function unisonTTML(input: string): { lines: TimedLyric[]; duration?: number } |
   return { lines, duration };
 }
 
-export function selectUnisonLyrics(payload: unknown, videoId: string, playbackDuration: number): TrackLyrics | null {
-  if (!VIDEO_ID.test(videoId) || !durationOf(playbackDuration) || !isRow(payload)
-      || payload.success !== true || !isRow(payload.data)) return null;
+const publicISRC = (value: unknown) => {
+  if (typeof value !== 'string') return undefined;
+  const code = value.trim().toUpperCase();
+  if (!/^(?:[A-Z]{2}[A-Z0-9]{3}\d{7}|[A-Z]{2}-[A-Z0-9]{3}-\d{2}-\d{5})$/.test(code)) return undefined;
+  return code.replaceAll('-', '');
+};
+type UnisonRecording = { videoId: string } | { isrc: string };
+
+function selectUnisonRecording(payload: unknown, recording: UnisonRecording, playbackDuration: number): TrackLyrics | null {
+  if (!durationOf(playbackDuration) || !isRow(payload) || payload.success !== true || !isRow(payload.data)) return null;
   const row = payload.data;
-  if (row.videoId !== videoId || row.hidden === true || typeof row.id !== 'number'
+  const videoId = typeof row.videoId === 'string' && VIDEO_ID.test(row.videoId) ? row.videoId : undefined;
+  if (!videoId || ('videoId' in recording ? videoId !== recording.videoId
+    : publicISRC(row.isrc) !== recording.isrc || row.matchedBy !== 'isrc')
+      || row.hidden === true || typeof row.id !== 'number'
       || !Number.isSafeInteger(row.id) || row.id <= 0 || !isRow(row.submitter)
       || typeof row.submitter.keyId !== 'string' || !/^[\w-]{1,128}$/.test(row.submitter.keyId)
       || typeof row.submitter.displayName !== 'string' || !row.submitter.displayName.trim()
@@ -225,21 +286,32 @@ export function selectUnisonLyrics(payload: unknown, videoId: string, playbackDu
   const timed = row.format === 'ttml' ? unisonTTML(row.lyrics)
     : row.format === 'lrc' && row.lyrics.length <= 60_000 && !/\[offset:/i.test(row.lyrics)
       ? { lines: parseSyncedLyrics(row.lyrics), duration: undefined } : null;
-  if (!timed?.lines.length || (timed.duration !== undefined && Math.abs(timed.duration - playbackDuration) > 2)
-      || timed.lines.some(line => line.at > playbackDuration)) return null;
+  const declaredDuration = durationOf(row.duration);
+  if (!timed?.lines.length || [timed.duration, declaredDuration].some(duration =>
+    duration !== undefined && Math.abs(duration - playbackDuration) > 2)
+    || timed.lines.some(line => line.at > playbackDuration)) return null;
+  const matchedDuration = timed.duration ?? declaredDuration;
+  // An ISRC can link to a different presentation of the same recording.
+  // Without source duration only explicit manual following should be available.
+  const timingReason = 'isrc' in recording && matchedDuration === undefined ? 'unconfirmed' : null;
   const synced = timed.lines.sort((a, b) => a.at - b.at);
   const album = typeof row.album === 'string' ? row.album.slice(0, 300) : '';
-  return { synced, plain: synced.map(line => line.text), recording: { id: row.id, album, duration: timed.duration },
-    timingReason: null, identity: JSON.stringify(['unison', videoId, row.id, synced]), provider: 'unison',
+  return { synced, plain: synced.map(line => line.text), recording: { id: row.id, album, duration: matchedDuration },
+    timingReason, identity: JSON.stringify(['unison', videoId, row.id, synced]), provider: 'unison',
     unisonCredit: { songURL: UNISON_ORIGIN + '/song/' + videoId,
       contributorURL: UNISON_ORIGIN + '/curator/' + row.submitter.keyId, contributor: row.submitter.displayName.trim().slice(0, 100) } };
 }
 
-/** Only an explicitly opened lyric panel with an exact public Music video ID
- * and a measured playback duration may make the opt-in Unison lookup. */
-async function fetchUnisonLyrics(videoId: string, duration: number, signal?: AbortSignal): Promise<TrackLyrics | null> {
+export function selectUnisonLyrics(payload: unknown, videoId: string, playbackDuration: number): TrackLyrics | null {
+  return VIDEO_ID.test(videoId) ? selectUnisonRecording(payload, { videoId }, playbackDuration) : null;
+}
+
+/** Send only the public recording code (or the built-in source's exact video
+ * ID), never an addon track ID, stream, account, or configuration URL. */
+async function fetchUnisonLyrics(recording: UnisonRecording, duration: number, signal?: AbortSignal): Promise<TrackLyrics | null> {
   const url = new URL('/lyrics', UNISON_ORIGIN);
-  url.searchParams.set('v', videoId);
+  if ('videoId' in recording) url.searchParams.set('v', recording.videoId);
+  else url.searchParams.set('isrc', recording.isrc);
   const timeout = AbortSignal.timeout(3000);
   const response = await fetch(url.href, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' });
@@ -256,7 +328,7 @@ async function fetchUnisonLyrics(videoId: string, duration: number, signal?: Abo
       payload += decoder.decode(value, { stream: true });
     }
   } finally { reader.releaseLock(); }
-  return selectUnisonLyrics(JSON.parse(payload + decoder.decode()), videoId, duration);
+  return selectUnisonRecording(JSON.parse(payload + decoder.decode()), recording, duration);
 }
 
 
@@ -282,11 +354,14 @@ export async function fetchTrackLyrics(track: EclipseTrack, signal?: AbortSignal
   catch (error) { if (signal?.aborted) throw error; failure = error; }
   if (signal?.aborted) throw new DOMException('', 'AbortError');
   if (primary?.synced.length && primary.timingReason === null) return primary;
-  if (source === YOUTUBE_MUSIC_ID && VIDEO_ID.test(track.id) && playbackDuration && durationOf(playbackDuration)) {
+  const isrc = source && source !== YOUTUBE_MUSIC_ID && !isVideoRecording(track) ? publicISRC(track.isrc) : undefined;
+  const recording = source === YOUTUBE_MUSIC_ID && VIDEO_ID.test(track.id) ? { videoId: track.id }
+    : isrc ? { isrc } : undefined;
+  if (recording && playbackDuration && durationOf(playbackDuration)) {
     try {
-      const unison = await fetchUnisonLyrics(track.id, playbackDuration, signal);
+      const unison = await fetchUnisonLyrics(recording, playbackDuration, signal);
       signal?.throwIfAborted();
-      if (unison) return unison;
+      if (unison?.timingReason === null || (unison && !primary?.synced.length)) return unison;
     } catch { signal?.throwIfAborted(); /* Optional provider: keep the original fallback. */ }
   }
   if (nativeLyrics && source === YOUTUBE_MUSIC_ID && VIDEO_ID.test(track.id)) {
