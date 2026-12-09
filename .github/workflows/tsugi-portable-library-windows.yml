@@ -30,4 +30,4 @@ jobs:
         run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
       - name: Validate legacy and current portable archives
         working-directory: packages/desktop
-        run: cargo test --locked -p aiostreams-desktop-core --lib backup_store::
+        run: cargo test --locked -p aiostreams-desktop-core --lib backup_store
