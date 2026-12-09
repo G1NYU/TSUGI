@@ -1,3 +1,9 @@
+## Full interface craft review — 2026-12-09
+
+- See the [rendered evidence, corrections and unchanged design constraints](docs/tsugi-desktop-interaction-craft.md#full-craft-review-typography-surfaces-icons-performance-and-interaction). The pass is source-only; keep exact CI and installed Windows review separate.
+
+
+
 ## Button feedback and small transitions — 2026-12-09
 
 - Review the [microinteraction changes and browser scope](docs/tsugi-desktop-interaction-craft.md#microscale-motion-follow-up). Preserve the earlier Watch History and workspace paint repairs, all approved layouts, and original player behavior. No new Windows installer or public release.

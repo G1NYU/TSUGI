@@ -383,3 +383,5 @@
 }
 
 .kura-page .tsugi-vault-file-row > small { font-variant-numeric:tabular-nums; }
+
+.kura-progress-meta { font-variant-numeric:tabular-nums; }

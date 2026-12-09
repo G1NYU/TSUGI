@@ -919,3 +919,6 @@ button.tsugi-stream-select-row{min-height:40px;border-radius:4px}
 :root[data-host='desktop'] .tsugi-watch-content[data-watch-settings]>[data-ui='watch-playback-settings']:has([data-ui='subtitle-studio']){
   width:min(100%,1040px);
 }
+
+:root[data-host='desktop'] .tsugi-watch-destinations .tsugi-watch-heading-copy h3 { text-wrap:balance; }
+:root[data-host='desktop'] .tsugi-watch-destinations .tsugi-watch-heading-copy>p:last-child { text-wrap:pretty; }

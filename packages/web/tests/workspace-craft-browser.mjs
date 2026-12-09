@@ -66,7 +66,7 @@ async function verifyButtonFeedback(page,button,label,motion,{scale=true,disable
 
 /** Measure actual painted frames rather than waiting until overlapping workspaces settle. */
 export async function verifyWorkspaceCraftBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
-  for(const [width,height,motion] of [[1440,900,'no-preference'],[390,720,'reduce']]){
+  for(const [width,height,motion,rapid] of [[1440,900,'no-preference',false],[390,720,'reduce',false],[390,720,'no-preference',true]]){
     const context=await browser.newContext({viewport:{width,height},locale:'en-GB',reducedMotion:motion});
     const page=await context.newPage();
     page.setDefaultTimeout(18_000);
@@ -90,36 +90,55 @@ export async function verifyWorkspaceCraftBrowser({browser,origin,installDesktop
       const home=area(page,'desktop-landing');
       await home.waitFor();
       const shot=async label=>{if(screenshotDir)await page.screenshot({path:join(screenshotDir,`craft-${label}-${width}.png`),animations:'disabled'});};
+      const sample=()=>page.evaluate(screens=>{
+        // Inert blocks input/focus, not paint. Keep this predicate independent
+        // from the existing focus, hit target and activation assertions.
+        const eligibleForPaint=node=>{
+          if(!node.getClientRects().length)return false;
+          const box=node.getBoundingClientRect();
+          if(box.width===0||box.height===0)return false;
+          for(let parent=node;parent;parent=parent.parentElement){
+            const style=getComputedStyle(parent);
+            if(parent.hidden||style.display==='none'||style.visibility!=='visible'||Number(style.opacity)<0.02)return false;
+          }
+          return true;
+        };
+        if(!window.__craftCanaryVerified){
+          const exiting=document.createElement('div');
+          exiting.inert=true;
+          Object.assign(exiting.style,{position:'fixed',inset:'0 auto auto 0',width:'8px',height:'8px',background:'magenta'});
+          const control=document.createElement('button');
+          exiting.append(control);
+          document.body.append(exiting);
+          try{
+            control.focus();
+            if(!eligibleForPaint(exiting)||document.activeElement===control)
+              throw new Error('Inspector must count a visible inert surface without treating it as focusable');
+            exiting.style.opacity='0';
+            if(eligibleForPaint(exiting))throw new Error('Inspector must exclude a fully transparent surface');
+          }finally{exiting.remove();}
+          window.__craftCanaryVerified=true;
+        }
+        window.__craftSample=new Promise(resolve=>{
+          const frames=[];
+          const startSample=()=>{
+            window.removeEventListener('keydown',startSample,true);
+            window.removeEventListener('click',startSample,true);
+            const start=performance.now();
+            const tick=()=>{
+              frames.push(screens.filter(key=>Array.from(document.querySelectorAll(`[data-page="${key}"]`)).some(eligibleForPaint)));
+              if(performance.now()-start<380)requestAnimationFrame(tick);
+              else resolve(frames);
+            };
+            requestAnimationFrame(tick);
+          };
+          window.addEventListener('keydown',startSample,{once:true,capture:true});
+          window.addEventListener('click',startSample,{once:true,capture:true});
+        });
+      },screens);
       const swap=async (from,to,button,press)=>{
         await button.scrollIntoViewIfNeeded();
-        await page.evaluate(screens=>{
-          window.__craftSample=new Promise(resolve=>{
-            const frames=[];
-            const sample=()=>{
-              window.removeEventListener('keydown',sample,true);
-              window.removeEventListener('click',sample,true);
-              const start=performance.now();
-              const tick=()=>{
-                const visible=screens.filter(key=>Array.from(document.querySelectorAll(`[data-page="${key}"]`)).some(node=>{
-                  if(!node.getClientRects().length)return false;
-                  const box=node.getBoundingClientRect();
-                  if(box.width===0||box.height===0)return false;
-                  for(let parent=node;parent;parent=parent.parentElement){
-                    const style=getComputedStyle(parent);
-                    if(parent.hidden||parent.inert||style.display==='none'||style.visibility!=='visible'||Number(style.opacity)<0.02)return false;
-                  }
-                  return true;
-                }));
-                frames.push(visible);
-                if(performance.now()-start<380)requestAnimationFrame(tick);
-                else resolve(frames);
-              };
-              requestAnimationFrame(tick);
-            };
-            window.addEventListener('keydown',sample,{once:true,capture:true});
-            window.addEventListener('click',sample,{once:true,capture:true});
-          });
-        },screens);
+        await sample();
         if(press)await button.press('Enter');else await button.click();
         await area(page,to).waitFor();
         const frames=await page.evaluate(()=>window.__craftSample);
@@ -129,6 +148,20 @@ export async function verifyWorkspaceCraftBrowser({browser,origin,installDesktop
       };
       const rail=(owner,label)=>owner.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:label,exact:true});
       const world=label=>home.locator('.tsugi-world-grid').getByRole('button',{name:label,exact:true});
+      if(rapid){
+        const musicEntry=world('Music');
+        await musicEntry.scrollIntoViewIfNeeded();
+        await sample();
+        await musicEntry.press('Enter');
+        await rail(area(page,'music'),'Read').press('Enter');
+        await area(page,'read').waitFor();
+        const frames=await page.evaluate(()=>window.__craftSample);
+        assert.ok(frames.some(row=>row.includes('read')),'the final rapid navigation painted Reader');
+        assert.ok(frames.every(row=>row.length<=1),'rapid Home → Music → Reader never paints overlapping workspaces: '+JSON.stringify(frames.filter(row=>row.length>1)));
+        assert.equal(await home.count()+await area(page,'music').count(),0,'no earlier workspace is visible once Reader opens');
+        assert.deepEqual(errors,[],'no renderer errors after rapid navigation');
+        continue;
+      }
       await shot('home');
       await verifyButtonFeedback(page,home.getByRole('button',{name:'App settings',exact:true}),'home-toolbar',motion);
       const arrow=world('Music').locator('.tsugi-world-card-arrow');
@@ -213,5 +246,5 @@ export async function verifyWorkspaceCraftBrowser({browser,origin,installDesktop
       assert.deepEqual(errors,[],'no renderer errors across workspace changes');
     }finally{await context.close();}
   }
-  console.log('PASS: rendered hover/press/reduced-motion feedback on each workspace; frame-by-frame desktop workspace swaps, keyboard focus, Settings dismissal, Vault intake and empty History at wide and compact sizes.');
+  console.log('PASS: rendered hover/press/reduced-motion feedback on each workspace; frame-by-frame desktop workspace swaps, keyboard focus, Settings dismissal, Vault intake and empty History at wide and compact sizes, including rapid compact normal-motion swaps and the inert paint canary.');
 }

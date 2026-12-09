@@ -239,6 +239,11 @@ export async function verifyWatchCollectionsBrowser({browser,origin,installDeskt
     for(const width of [2048,1600,1440,1024,768,390])await audit(width);
     await page.setViewportSize({width:2048,height:1124});
     await longCard.locator('img[data-ui="artwork"]').evaluate(img=>img.decode());
+    assert.ok(await longCard.locator('[data-ui="poster-card-image"]').evaluate(node=>{
+      const rim=getComputedStyle(node,'::after');
+      return rim.pointerEvents==='none'&&rim.boxShadow==='rgba(255, 255, 255, 0.1) 0px 0px 0px 1px inset';
+    }),'the neutral poster rim preserves cached artwork, geometry and pointer input');
+
     const missing=history.getByRole('button',{name:'Harbor Season: The third evening',exact:true}).first();
     await missing.locator('[data-ui="artwork-fallback"]').waitFor();
     await history.locator('li').nth(30).scrollIntoViewIfNeeded();

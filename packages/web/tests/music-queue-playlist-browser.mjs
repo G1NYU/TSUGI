@@ -46,7 +46,16 @@ export async function verifyQueuePlaylistBrowser({ browser, origin, installDeskt
     await name.fill('Three queue occurrences');
     const before = await page.evaluate(() => JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue);
     await name.press('Enter');
-    await page.getByText('Queue saved as a playlist.', { exact: true }).waitFor();
+    const savedNotice=page.getByText('Queue saved as a playlist.',{exact:true});
+    await savedNotice.waitFor();
+    const noticeMotion=()=>savedNotice.evaluate(node=>{
+      const css=getComputedStyle(node.closest('[data-sonner-toast]'));
+      return {properties:css.transitionProperty.split(',').map(p=>p.trim()).sort(),duration:css.transitionDuration};
+    });
+    assert.deepEqual((await noticeMotion()).properties,['opacity','transform'],'a real toast animates only paint/compositor properties');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.equal((await noticeMotion()).duration,'0s','the announcement remains visible, without motion');
+    await page.emulateMedia({reducedMotion:'no-preference'});
     const state = await page.evaluate(() => ({
       loads: window.__readerFixture.nativeMessages.filter(message => message.type === 'music-audio-load').length,
       queue: JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue,

@@ -454,3 +454,71 @@
     transition:none;
   }
 }
+
+/* Control geometry and depth: outline stays inside scrollable rails, while
+ * table rows, chapter pages and workspace compositions keep their dimensions. */
+:root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-body button:focus-visible {
+  outline:2px solid var(--tsugi-focus);
+  outline-offset:-2px;
+}
+@media (pointer:coarse) {
+  :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media { padding-inline:0; }
+  :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media>button {
+    min-block-size:44px;
+    min-inline-size:44px;
+    justify-self:center;
+  }
+}
+@media (forced-colors:active) {
+  /* Current is a distinct, readable fill. Focus remains a separate outline. */
+  :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media>button[aria-current='page'] {
+    forced-color-adjust:none;
+    color:HighlightText;
+    background:Highlight;
+  }
+  :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media>button[aria-current='page']:focus-visible {
+    outline:2px solid HighlightText!important;
+  }
+}
+:root[data-host='desktop'] {
+  /* All built-in desktop palettes are dark. Keep artwork edges neutral even
+     when the selected accent is vivid. This is not a structural border. */
+  --tsugi-cover-edge:rgb(255 255 255 / .10);
+}
+:root[data-host='desktop'] [data-ui='poster-card-image']:not(.tsugi-home-spotlight *) { --tw-ring-color:transparent; }
+:root[data-host='desktop'] :is(
+  .tsugi-library-workspace .tsugi-manga-card .tsugi-manga-cover,
+  .tsugi-search-source .tsugi-manga-card .tsugi-manga-cover
+) { position:relative; }
+:root[data-host='desktop'] :is(
+  [data-ui='poster-card-image']:not(.tsugi-home-spotlight *),
+  .tsugi-library-workspace .tsugi-manga-card .tsugi-manga-cover,
+  .tsugi-search-source .tsugi-manga-card .tsugi-manga-cover
+)::after {
+  content:'';
+  position:absolute;
+  inset:0;
+  border-radius:inherit;
+  box-shadow:inset 0 0 0 1px var(--tsugi-cover-edge);
+  pointer-events:none;
+}
+/* Match the existing preview transition: once the poster hands off to the
+ * opened layer, leave no extra frame over the play surface. */
+:root[data-host='desktop'] [data-ui='media-row-item']:is([data-open],[data-opening],[data-trailer]) [data-ui='poster-card-image']::after {
+  content:none;
+}
+:root[data-host='desktop'] .tsugi-search-collections button img {
+  outline:1px solid var(--tsugi-cover-edge);
+  outline-offset:-1px;
+}
+
+/* Toasts move and fade without interpolating material or geometry. Sonner
+ * continues to own ordering, swipe and live announcements. */
+:root[data-host='desktop'] .toaster [data-sonner-toast] {
+  transition-property:transform,opacity;
+  transition-duration:180ms;
+  transition-timing-function:var(--tsugi-feedback-ease);
+}
+@media (prefers-reduced-motion:reduce) {
+  :root[data-host='desktop'] .toaster [data-sonner-toast] { transition:none; }
+}

@@ -1,3 +1,7 @@
+## Full desktop craft acceptance — December 9, 2026
+
+- Carry the [complete craft review](docs/tsugi-desktop-interaction-craft.md#full-craft-review-typography-surfaces-icons-performance-and-interaction), the prior motion follow-up and Watch History repair in the next authorized cumulative candidate. Keep exact source CI, installer checks and physical Windows acceptance distinct; no packaging or publication is authorized by this source pass.
+
 ## Current Windows candidate acceptance — December 9, 2026
 
 - Include [Watch History layout repair](docs/tsugi-v0.1.22-feedback.md#watch-history-long-titles-and-missing-covers), [desktop interaction fixes](docs/tsugi-desktop-interaction-craft.md), and the [whole-app button/motion follow-up](docs/tsugi-desktop-interaction-craft.md#microscale-motion-follow-up) in the next authorized cumulative candidate. Verify exact source CI and installed Windows review; these source changes do not authorize packaging or publication.

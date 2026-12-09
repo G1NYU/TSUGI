@@ -1,3 +1,8 @@
+## Full interface craft review — 2026-12-09
+
+- Repaired shared rail focus and forced-colors selection, compact touch targets, direction-aware Home arrows, cover edges, editorial wrapping and lightweight disclosure/toast feedback. See the [detail and regression ledger](docs/tsugi-desktop-interaction-craft.md#full-craft-review-typography-surfaces-icons-performance-and-interaction).
+
+
 ## Button feedback and small transitions — 2026-12-09
 
 - Added quick hover/press feedback to shared actions, an optional Home card cue and an interruptible Watch hub selection. The [desktop interaction record](docs/tsugi-desktop-interaction-craft.md#microscale-motion-follow-up) documents normal and reduced-motion checks in the real renderer.

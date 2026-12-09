@@ -72,6 +72,10 @@ export async function verifyMusicReleaseFeedbackBrowser({ browser, origin, insta
     assert.equal(await unsaved.getByText('Saved', { exact: true }).count(), 0);
     await page.waitForFunction(() => Array.from(document.querySelectorAll('.tsugi-search-collections button img')).slice(0, 2)
       .filter(image => image.complete && image.naturalWidth > 0).length === 2);
+    assert.ok(await saved.locator('img').evaluate(node=>{
+      const css=getComputedStyle(node);
+      return css.outlineWidth==='1px'&&css.outlineOffset==='-1px'&&css.outlineColor==='rgba(255, 255, 255, 0.1)';
+    }),'the neutral artwork edge is inset, leaving the search tile geometry unchanged');
     for (const [width, height] of [[2048, 1124], [1440, 900], [700, 900], [390, 844]]) {
       await page.setViewportSize({ width, height });
       const header = music.locator('.tsugi-music-section-header');

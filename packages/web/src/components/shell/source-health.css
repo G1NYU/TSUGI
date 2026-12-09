@@ -67,3 +67,12 @@
   font-size: .75rem;
   color: var(--tsugi-muted, currentColor);
 }
+
+/* Keep the actual disclosure immediate so repeated clicks and focus stay
+ * responsive. Only the small directional cue moves. */
+@media (prefers-reduced-motion:no-preference) {
+  :root[data-host='desktop'] .tsugi-source-health-toggle:not(:focus-visible)>svg {
+    transition:transform 140ms var(--tsugi-feedback-ease,ease-out);
+  }
+}
+.tsugi-source-health-operations time { font-variant-numeric:tabular-nums; }

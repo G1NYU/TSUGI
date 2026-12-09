@@ -51,7 +51,7 @@
 @media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
   .tsugi-world-card-arrow{transition:translate 150ms var(--tsugi-feedback-ease,ease-out)}
   .tsugi-world-card:hover:not(:disabled) .tsugi-world-card-arrow{translate:3px}
-  .tsugi-world-card:dir(rtl):hover:not(:disabled) .tsugi-world-card-arrow{translate:-3px}
+  .tsugi-worlds:is([dir='rtl'],[dir='rtl'] .tsugi-worlds) .tsugi-world-card:hover:not(:disabled) .tsugi-world-card-arrow{translate:-3px}
 }
 .tsugi-world-card-top{position:absolute;inset:18px auto auto 22px}
 .tsugi-world-card-top svg{width:27px;height:27px;filter:none}
@@ -244,3 +244,9 @@
 }
 :root[data-host='desktop'] .tsugi-world-setup :is(.tsugi-intro-masthead > button,.tsugi-onboarding-actions > button) { min-height:44px; }
 :root[data-host='desktop'] .tsugi-world-setup .tsugi-intro-content a:focus-visible { outline:2px solid var(--tsugi-focus); outline-offset:3px; }
+
+/* Short editorial headers only, not chapter prose, dense lists or player
+ * labels. Flip navigation glyphs, not the artwork or the playback icons. */
+:root[data-host='desktop'] .tsugi-worlds :is(.tsugi-world-hero-copy h1,.tsugi-world-heading h2,.tsugi-world-discovery h2) { text-wrap:balance; }
+:root[data-host='desktop'] .tsugi-worlds :is(.tsugi-world-heading p,.tsugi-world-discovery p) { text-wrap:pretty; }
+:root[data-host='desktop'] .tsugi-worlds:is([dir='rtl'],[dir='rtl'] .tsugi-worlds) :is(.tsugi-world-card-arrow,.tsugi-world-primary)>svg { scale:-1 1; }
