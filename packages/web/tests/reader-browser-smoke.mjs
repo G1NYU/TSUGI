@@ -411,7 +411,7 @@ try {
             state.categories = state.categories.filter(item => item.id !== a.id);
             for(const target of [manga,replacement,batchTitle])target.categories.nodes=target.categories.nodes.filter(item=>item.id!==a.id);
             data = { category: { id: a.id } }; break;
-          case 'history': data = nodes([{ ...chapters[0], ...(state.titleSettingsFixture?{lastPageRead:2,isRead:false}:{}), lastReadAt: 1760000000000, manga }]); break;
+          case 'history': data = nodes(state.emptyHomeHistory ? [] : [{ ...chapters[0], ...(state.titleSettingsFixture?{lastPageRead:2,isRead:false}:{}), lastReadAt: 1760000000000, manga }]); break;
           case 'updates': data = nodes(state.emptyUpdateBaseline ? [] : [{ ...chapters[1], fetchedAt: 1760000000000, manga }]); break;
           case 'backup-manga': {
             const item=[manga,{id:2,sourceId:'12345',title:'ZZ Missing Fixture'},replacement,batchTitle].find(m=>Number(m.id)===a.id);
@@ -672,6 +672,24 @@ try {
   await verifyLocalLibrarySearchBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyMyAiringBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyPortableCataloguesBrowser({ browser, origin, installDesktopFixture });
+  // A genuinely empty profile still has a useful Home-to-Watch path.
+  const emptyHome = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB' });
+  try {
+    await emptyHome.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
+    await emptyHome.addInitScript({ content: '(' + installDesktopFixture.toString() + ')();(' + function () {
+      if (window.top !== window) return;
+      window.__readerFixture.emptyHomeHistory = true;
+      localStorage.setItem('tsugi-onboarding-complete-v1', 'true');
+      localStorage.setItem('tsugi-startup-area-v1', '"welcome"');
+    }.toString() + ')();' });
+    await emptyHome.goto(origin, { waitUntil: 'domcontentloaded' });
+    const desk = emptyHome.locator('[data-ui="home-media-desk"]');
+    await desk.getByText('No recent media yet.', { exact: true }).waitFor();
+    await desk.getByRole('heading', { name: 'Pick up where you left off.', exact: true }).waitFor();
+    await desk.getByRole('button', { name: 'Open Movies & TV', exact: true }).click();
+    await emptyHome.locator('.tsugi-video-entry').getByRole('textbox', { name: /Server address/ }).waitFor();
+  } finally { await emptyHome.close(); }
+  console.log('PASS: an empty Home still opens Movies & TV.');
   await page.addInitScript(installDesktopFixture,true);
   const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=', 'base64');
   await page.route('**/__tsugi_read/page/*', async (route) => {
@@ -1089,7 +1107,12 @@ try {
   for(const label of ['Introduction','Up next','App settings'])assert.ok(await landing.locator('.tsugi-world-toolbar').getByRole('button',{name:label,exact:true}).isVisible());
   assert.ok(await landing.locator('[data-ui="home-continue-watching"]').isVisible(),'Home has a real resume destination even without saved history');
   assert.equal(await landing.locator('.tsugi-world-card img').count(),0,'only real content in the resume area has art');
-  assert.ok(await landing.getByRole('button',{name:'Open Movies & TV',exact:true}).isVisible(),'empty Home preserves a real Watch entry');
+  const homeResume = landing.locator('[data-ui="home-continue-watching"]');
+  await homeResume.getByRole('heading', { name: 'Tsugi Original Fixture', exact: true }).waitFor();
+  assert.ok(await homeResume.getByRole('button', { name: 'Resume reading', exact: true }).isVisible(),
+    'Home shows the saved manga history seeded by this fixture');
+  assert.ok(await landing.locator('.tsugi-world-grid').getByRole('button', { name: 'Movies & TV', exact: true }).isVisible(),
+    'the Watch dock entry remains available with a reading item featured');
   assert.equal(await page.locator('html').getAttribute('class').then(value => value.includes('tsugi-desktop-boot')),true);
   const assertLauncherGeometry=async()=>{
     const scene=await landing.locator('[data-ui="home-media-desk"]').boundingBox();
