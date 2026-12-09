@@ -2,6 +2,7 @@ import React from 'react';
 import { storage } from './storage';
 import type { ResumeRow, ResumeTarget } from './up-next';
 import type { AnimeSeriesIntent } from './anime-series-links';
+import type { LibraryTarget } from './local-library-search';
 
 /** A desktop-only mode above the AIOStreams (Jellyfin) session boundary. */
 export type DesktopArea = 'welcome' | 'video' | 'music' | 'read' | 'vault' | 'watch';
@@ -35,6 +36,9 @@ export type DesktopAreaActions = {
   openLocalAudio?: (file: File) => void;
   openVideoDownloads?: () => void;
   openResume?: (target: ResumeTarget) => void;
+  openLibrarySearch?: (query?: string) => void;
+  libraryTarget?: LibraryTarget | null;
+  consumeLibraryTarget?: (target: LibraryTarget) => void;
   resumeTarget?: ResumeTarget | null;
   consumeResume?: (target: ResumeTarget) => void;
   musicResumeRows?: ResumeRow[];

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
+import { useDesktopArea } from '@/lib/desktop-area';
 import { FiChevronRight, FiGrid, FiMoreHorizontal } from 'react-icons/fi';
 import { Trans } from '@lingui/react/macro';
 import { BrushBook, BrushBookmark, BrushCompass, BrushDownload, BrushPlus, BrushSearch, BrushSliders } from '@/components/tsugi-icons';
@@ -71,6 +72,7 @@ export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBo
   seriesSearch?:{title:string}|null;onSeriesSearchOpened?:(intent:{title:string})=>void;
   books: BookEntry[]; booksLoading: boolean; busy: boolean; onOpenBook(entry: BookEntry): void; onBookImported(entry: BookEntry): void;
 }) {
+  const desktop = useDesktopArea();
   const [readerPreferences, setReaderPreferences] = useState(() => readNovelReaderPreferences(localStorage));
   const [sourceTarget,setSourceTarget]=useState<NovelSourceTarget|null>(null);
   const [deferredArtwork,setDeferredArtwork]=useState<ReadonlySet<string>>(()=>new Set());
@@ -126,6 +128,18 @@ export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBo
 
   const entries = snapshot?.entries ?? [];
   const rows = lightNovelRows(entries, query, filter, sort);
+  useEffect(()=>{
+    const target=desktop?.libraryTarget;
+    if(target?.kind!=='novel'||!snapshot||busy||draft)return;
+    if(!snapshot.entries.some(row=>row.id===target.id)){desktop?.consumeLibraryTarget?.(target);return;}
+    if(view!=='shelf'||query||filter!=='all'){setView('shelf');setQuery('');setFilter('all');return;}
+    desktop?.consumeLibraryTarget?.(target);
+    requestAnimationFrame(()=>{
+      const row=Array.from(document.querySelectorAll<HTMLElement>('[data-novel-id]')).find(node=>node.dataset.novelId===target.id);
+      row?.scrollIntoView({block:'center'});
+      row?.querySelector<HTMLButtonElement>('button')?.focus({preventScroll:true});
+    });
+  },[desktop,snapshot,busy,draft,view,query,filter,setView]);
   const savedCatalogueIds = new Set(entries.flatMap(entry => entry.catalogue ? [entry.catalogue.id] : []));
   const bookIndex = new Map(books.map(book => [book.id, book]));
   const taken = new Set(entries.filter(row => row.id !== draft?.id && row.bookId).map(row => row.bookId));

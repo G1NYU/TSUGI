@@ -300,6 +300,12 @@ export function MusicPage({
     return () => cancelAnimationFrame(frame);
   },[navigation,visible,rootScrollPort]);
   const [playlists, setPlaylists] = React.useState(readMusicLibrary);
+  React.useEffect(()=>{
+    const target=desktopArea?.libraryTarget;
+    if(!visible||target?.kind!=='playlist')return;
+    desktopArea?.consumeLibraryTarget?.(target);
+    if(playlists.some(row=>row.id===target.id&&row.collection?.sourceId===target.sourceId))setTab('library',target.id);
+  },[desktopArea,visible,playlists,setTab]);
   const [followedArtists, setFollowedArtists] = React.useState(readFollowedArtists);
   React.useEffect(()=>{
     const refresh=()=>setPlaylists(readMusicLibrary());
@@ -2170,6 +2176,7 @@ export function MusicPage({
           </>
         )}
 
+        {tab === 'search' && desktopArea?.openLibrarySearch && <button className="tsugi-read-action" type="button" onClick={()=>desktopArea.openLibrarySearch?.(query)}><Trans>My Library</Trans></button>}
         {tab === 'search' && !activeAddon && <section className="tsugi-music-search tsugi-hub-empty">
           <h2><Trans>Connect a music source</Trans></h2>
           <p><Trans>Connect a source to search for artists, albums and tracks, or play your local music.</Trans></p>

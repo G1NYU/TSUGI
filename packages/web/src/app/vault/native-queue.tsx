@@ -118,6 +118,17 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
   const [torboxConnected,setTorboxConnected]=useState<boolean|null>(null);
   const [samples,setSamples]=useState<number[]>([]);
   const [kind,setKind]=useState<'all'|'audio'|'books'>('all');
+  useEffect(()=>{
+    const target=actions?.libraryTarget;
+    if(target?.kind!=='vault'||!rows.some(row=>row.id===target.jobId))return;
+    if(filter!=='all'||destination!=='local'||kind!=='all'){setFilter('all');setDestination('local');setKind('all');return;}
+    actions?.consumeLibraryTarget?.(target);
+    requestAnimationFrame(()=>{
+      const row=Array.from(document.querySelectorAll<HTMLElement>('[data-vault-job-id]')).find(node=>node.dataset.vaultJobId===target.jobId);
+      row?.scrollIntoView({block:'center'});
+      row?.querySelector<HTMLButtonElement>('button')?.focus({preventScroll:true});
+    });
+  },[actions,rows,filter,destination,kind]);
   useEffect(()=>{let alive=true;if(supportsNativeTorBox())void nativeTorBox('status').then(result=>{if(alive)setTorboxConnected(result.connected);}).catch(()=>{});return()=>{alive=false;};},[]);
   const [showHelp,setShowHelp]=useState(()=>{try{return localStorage.getItem('tsugi.vault.intro')!=='seen';}catch{return true;}});
   function dismissHelp(){setShowHelp(false);try{localStorage.setItem('tsugi.vault.intro','seen');}catch{/* session only */}}

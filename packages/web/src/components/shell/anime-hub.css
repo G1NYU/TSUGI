@@ -256,3 +256,21 @@
 .tsugi-anime-genre-actions{display:flex;flex-wrap:wrap;gap:6px;min-width:0;max-width:100%;margin-top:12px}
 .tsugi-anime-genre-actions>button{flex:none}
 @media(max-width:900px){.tsugi-anime-connections:not(:has([data-kind='import'])){grid-template-columns:1fr}}
+
+.tsugi-airing-follow-row {
+  display: grid;
+  min-inline-size: 0;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: center;
+  gap: .55rem;
+}
+.tsugi-airing-follow-row .tsugi-anime-air-row { min-inline-size: 0; }
+.tsugi-airing-follow-action { margin-inline-end: .3rem; }
+.tsugi-airing-follow-action[aria-pressed="true"] { color: var(--tsugi-accent); }
+@media (max-width: 500px) {
+  .tsugi-airing-follow-row { grid-template-columns: minmax(0,1fr); gap: .15rem; }
+  .tsugi-airing-follow-action { justify-self: end; margin-block-end: .35rem; }
+}
+.tsugi-airing-follow-row:nth-child(even) .tsugi-anime-air-row:not(:hover) {
+  background: color-mix(in srgb,var(--tsugi-surface) 95%,var(--tsugi-ink) 5%);
+}

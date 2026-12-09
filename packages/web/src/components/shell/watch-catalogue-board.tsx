@@ -1,4 +1,5 @@
 import { ProviderRating } from '@/components/provider-mark';
+import { useDesktopArea } from '@/lib/desktop-area';
 import React from 'react';
 import { useReducedMotion } from 'motion/react';
 import { FiPause, FiPlay } from 'react-icons/fi';
@@ -403,6 +404,7 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
     }
     window.addEventListener('keydown',shortcut);return ()=>window.removeEventListener('keydown',shortcut);
   },[discoverSearch,props.paused,props.active]);
+  const librarySearch = useDesktopArea()?.openLibrarySearch;
   const refreshLabel=seriesDiscovery?t`Refresh schedules`:resumeOnly?t`Refresh history`:t`Refresh catalogues`;
   const searchButton=<button data-rail-primary={railSearch?'search':undefined} aria-keyshortcuts={railSearch||discoverSearch?'Control+k Meta+k':undefined} type="button" data-ui="watch-search-trigger" className={railSearch?'tsugi-watch-nav-item':discoverSearch?'tsugi-discover-search-button':'tsugi-watch-search-trigger'} title={searchLabel} aria-label={searchLabel} aria-haspopup="dialog" aria-expanded={searchOpen} aria-controls={dialogId} disabled={props.busy} onClick={()=>setSearchOpen(true)}>{railSearch?<RailGlyph name="search"/>:<MovieGlyph name="search"/>}<span>{railSearch?<Trans>Search</Trans>:discoverSearch?(scope==='all'?<Trans>Search series…</Trans>:<Trans>Search anime…</Trans>):searchLabel}</span>{(railSearch||discoverSearch)&&<kbd><Trans>Ctrl K</Trans></kbd>}</button>;
   const refreshButton=<button type="button" data-ui="watch-catalogue-refresh" className="tsugi-watch-text-action tsugi-watch-catalogue-refresh" aria-label={refreshLabel} title={refreshLabel} disabled={props.busy} onClick={()=>{invalidateTmdbPopular(props.profileId);setRevision(r=>r+1);}}><MovieGlyph name="refresh"/><span><Trans>Refresh</Trans></span></button>;
@@ -431,6 +433,7 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
         {scope==='all'&&!seriesDiscovery&&<div className="tsugi-search-kind" aria-label={t`Media type`}>
           {([{value:'all',label:t`All titles`},{value:'series',label:t`Series`},{value:'movie',label:t`Movies`},{value:'anime',label:t`Anime`}] as const).map(({value,label})=><button type="button" key={value} aria-pressed={kind===value} onClick={()=>setKind(value)}>{label}</button>)}
         </div>}
+        {librarySearch&&<button type="button" className="tsugi-watch-text-action" onClick={()=>{setSearchOpen(false);librarySearch(query);}}><Trans>My Library</Trans></button>}
         {submitted&&<CardContextMenuPortal.Provider value={menuContainer}><CatalogueRows key={JSON.stringify([props.profileId,scope,kind,submitted,targets.map(row=>row.key)])} {...props} openTitle={(item,sourceId)=>{setSearchOpen(false);props.openTitle(item,sourceId);}} targets={targets} search={submitted} scope={scope} kind={kind} seriesDiscovery={seriesDiscovery} includeHistory={false}/></CardContextMenuPortal.Provider>}
       </div>}
     </dialog>

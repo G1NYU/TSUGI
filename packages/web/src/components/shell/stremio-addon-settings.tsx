@@ -644,6 +644,18 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     }catch{/* Offline or unmapped: keep the original public detail and search fallback. */}
     return {item,metadata:exact};
   }
+  const handledLibraryTarget=React.useRef<unknown>(null);
+  React.useEffect(()=>{
+    const target=desktopArea?.libraryTarget;
+    if(!workspace||!profileReady||busy||!collections||target?.kind!=='watch'||target.profileId!==profileId||handledLibraryTarget.current===target)return;
+    handledLibraryTarget.current=target;
+    desktopArea?.consumeLibraryTarget?.(target);
+    const item=[...collections.favorites,...collections.queue].find(row=>row.id===target.id&&row.mediaType===target.mediaType);
+    if(item)void openTitle(item);
+    else setNotice(t`This title is no longer saved in this profile.`);
+    // The verified profile and item list, not transient detail state, own this handoff.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[workspace,profileReady,busy,collections,desktopArea,profileId]);
   async function openTitle(item:Title,preferredSourceId?:number,retainBrowse=false){
     if(flight.current||profileId===undefined)return;
     const auto=contentPane();

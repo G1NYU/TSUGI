@@ -1,0 +1,32 @@
+.tsugi-library-search {
+  inline-size: min(42rem, calc(100vw - 2rem));
+  max-block-size: min(40rem, calc(100vh - 2rem));
+  padding: clamp(1rem, 3vw, 1.65rem);
+  border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  background: var(--tsugi-panel);
+  color: var(--tsugi-ink);
+}
+.tsugi-library-search-heading,.tsugi-library-search-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: .65rem;
+  margin-block-end: 1rem;
+}
+.tsugi-library-search-heading h2 { font-size: clamp(1.45rem, 3vw, 2rem); font-weight: 720; }
+.tsugi-library-search-heading p { color: var(--tsugi-muted); }
+.tsugi-library-search-controls > label { min-inline-size: 0; flex: 1 1 12rem; }
+.tsugi-library-search-results { margin: 0; padding: 0; list-style: none; }
+.tsugi-library-search-result {
+  display: flex;
+  inline-size: 100%;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: .75rem;
+  gap: .65rem;
+  text-align: start;
+}
+.tsugi-library-search-result > span { min-inline-size: 0; overflow-wrap: anywhere; }
+.tsugi-library-search-result small { color: var(--tsugi-muted); display: block; }
+.tsugi-library-search-result:focus-visible { outline: 2px solid var(--tsugi-accent); outline-offset: -2px; }

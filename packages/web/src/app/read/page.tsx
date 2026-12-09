@@ -572,6 +572,24 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     if (!target) throw new Error(t({ id: "This saved chapter is no longer available.", message: "This saved chapter is no longer available." }));
     await openChapter(target, data.manga);
   }
+  const handledLocalTarget = React.useRef<unknown>(null);
+  React.useEffect(() => {
+    const target=desktopArea?.libraryTarget;
+    if(!visible||busy||lock.current||transferBusy||reader||target?.kind!=='manga'||handledLocalTarget.current===target)return;
+    handledLocalTarget.current=target;
+    desktopArea?.consumeLibraryTarget?.(target);
+    void run(async()=>{
+      const data=await readRequest<Details>({kind:'cached-manga',id:target.mangaId});
+      if(!active.current)return;
+      if(String(data.manga.id)!==String(target.mangaId)||data.manga.sourceId!==target.sourceId||!data.manga.inLibrary){
+        throw Error(t`This saved manga is no longer available from the original source.`);
+      }
+      stopGlobalSearch();clearPreview();setTrackingOpen(false);setChapterFilter('');setChapterState('all');setSelectedChapters([]);setExpandedSynopsis(false);
+      setImportedTitleKey(null);setDetails(data);content.current?.scrollTo(0,0);
+    });
+    // The fixed target is a one-shot handoff; ignore later unrelated view changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[desktopArea,visible,busy,transferBusy,reader]);
   const handledSearch = React.useRef<unknown>(null);
   React.useEffect(() => {
     if (!visible || !seriesSearch || handledSearch.current === seriesSearch || busy || lock.current || transferBusy || reader) return;
@@ -1180,6 +1198,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           {!!extensions?.totalCount && <div className="mt-4 flex items-center justify-between gap-3"><button className="tsugi-read-action" disabled={busy || offset === 0} onClick={() => void run(() => loadExtensions(Math.max(0, offset - 100)))}><Trans id="Previous">Previous</Trans></button><span>{offset + extensions.nodes.length} / {extensions.totalCount}</span><button className="tsugi-read-action" disabled={busy || offset + 100 >= extensions.totalCount} onClick={() => void run(() => loadExtensions(offset + 100))}><Trans id="Next">Next</Trans></button></div>}
         </section> : browseTab === 'search' ? <section className="tsugi-global-search-workspace">
           <div className="tsugi-search-console">
+            {desktopArea?.openLibrarySearch&&<button type="button" className="tsugi-read-action" onClick={()=>desktopArea.openLibrarySearch?.(globalQuery)}><Trans>My Library</Trans></button>}
           <div className="tsugi-search-intro"><h2><Trans id="Find your next story">Find your next story</Trans></h2><p><Trans id="Search across installed manga sources and compare their results.">Search across installed manga sources and compare their results.</Trans></p></div>
           <form className="tsugi-search-form" onSubmit={(event) => { event.preventDefault(); void searchAll(); }}>
             <label className="tsugi-global-search-field"><FiSearch aria-hidden />
