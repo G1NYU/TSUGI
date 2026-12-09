@@ -267,6 +267,14 @@ export async function verifyWorkspaceCraftBrowser({browser,origin,installDesktop
       await watch.locator('[data-ui="watch-history"]').getByText('No Watch history for this profile.',{exact:true}).waitFor();
       await shot('watch-history-empty');
       await swap('direct-watch','desktop-landing',rail(watch,'All media'),true);
+      const discovery=home.locator('.tsugi-world-discovery');
+      const bannerArt=await discovery.evaluate(async banner=>{
+        const art=new Image();art.src='/design/launch/vault-archive.webp';await art.decode();
+        return {paint:getComputedStyle(banner,'::before').backgroundImage,wide:art.naturalWidth>art.naturalHeight*2};
+      });
+      assert.ok(bannerArt.wide&&bannerArt.paint.includes('/design/launch/vault-archive.webp'),'Home renders the dedicated wide Vault illustration');
+      await discovery.getByRole('button',{name:'Manage downloads',exact:true}).click();
+      await area(page,'vault').waitFor();
       assert.deepEqual(errors,[],'no renderer errors across workspace changes');
     }finally{await context.close();}
   }

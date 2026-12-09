@@ -76,7 +76,7 @@
 .tsugi-world-resume-copy progress::-moz-progress-bar{background:var(--tsugi-accent)}
 .tsugi-world-card-title .tsugi-world-title-symbol{font-family:var(--tsugi-font);font-size:.8em;font-style:italic;}
 .tsugi-world-discovery{justify-content:space-between;flex-wrap:wrap}
-.tsugi-world-discovery::before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,var(--tsugi-surface),color-mix(in srgb,var(--tsugi-surface) 75%,transparent) 55%,#10131b80),var(--tsugi-discovery-art) center right/cover}
+.tsugi-world-discovery::before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,var(--tsugi-surface),color-mix(in srgb,var(--tsugi-surface) 86%,transparent) 44%,color-mix(in srgb,var(--tsugi-surface) 18%,transparent) 80%),var(--tsugi-discovery-art) 70% 48%/cover}
 .tsugi-world-discovery>div:first-child{flex:1 1 250px;min-width:0}
 .tsugi-world-discovery h2{margin:7px 0 6px}
 .tsugi-world-discovery .tsugi-world-actions{margin-top:0;justify-content:flex-end}
