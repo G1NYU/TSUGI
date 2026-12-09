@@ -2424,7 +2424,7 @@ export function MusicPage({
           setTrackInformation(null);
           if (playlists.some(list => list.id === id)) setTab('library', id);
         }} />}
-      <MusicPlayer onBack={selectedCollection || rootCanBack ? musicBack : tab !== 'discover' ? () => setTab('discover') : undefined} dockAvailable={!settingsOpen} artworkAccent={artworkAppearance.accent} artworkAccentEnabled={artworkAppearance.enabled} onArtworkAccentEnabled={artworkAppearance.changeEnabled} visualizerPrefs={artworkAppearance.visualizerPrefs} visualizerColors={artworkAppearance.visualizerColors} onVisualizerPrefs={artworkAppearance.changeVisualizerPrefs} p={{
+      <MusicPlayer browseRoute={navigation.visits[navigation.cursor].route} onBack={selectedCollection || rootCanBack ? musicBack : tab !== 'discover' ? () => setTab('discover') : undefined} dockAvailable={!settingsOpen} artworkAccent={artworkAppearance.accent} artworkAccentEnabled={artworkAppearance.enabled} onArtworkAccentEnabled={artworkAppearance.changeEnabled} visualizerPrefs={artworkAppearance.visualizerPrefs} visualizerColors={artworkAppearance.visualizerColors} onVisualizerPrefs={artworkAppearance.changeVisualizerPrefs} p={{
         visible: visible && playbackAllowed,
         playbackAllowed, playbackEpoch: playbackRequest.current,
         track: playing,

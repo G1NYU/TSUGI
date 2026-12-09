@@ -172,8 +172,8 @@ export function Timeline({ p, palette, showDuration = false, ruler = false }: { 
 
 type ListeningDockMode = 'closed' | 'now' | 'lyrics' | 'queue';
 
-export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAccentEnabled, onArtworkAccentEnabled, visualizerPrefs,visualizerColors,onVisualizerPrefs,onBack }: {
-  p: MusicPlayerProps; dockAvailable?: boolean; artworkAccent: ArtworkAccent | null;
+export function MusicPlayer({ p, dockAvailable = true, browseRoute, artworkAccent, artworkAccentEnabled, onArtworkAccentEnabled, visualizerPrefs,visualizerColors,onVisualizerPrefs,onBack }: {
+  p: MusicPlayerProps; dockAvailable?: boolean; browseRoute?: object; artworkAccent: ArtworkAccent | null;
   artworkAccentEnabled: boolean; onArtworkAccentEnabled(value: boolean): void;
   visualizerPrefs:ArtVisualPalette; visualizerColors:readonly string[]; onVisualizerPrefs(value:ArtVisualPalette):void;
   onBack?: () => void;
@@ -186,6 +186,16 @@ export function MusicPlayer({ p, dockAvailable = true, artworkAccent, artworkAcc
   const restoreSettingsFocus = React.useRef(false);
   const dockPanel = React.useRef<HTMLElement>(null);
   const pendingDockFocus = React.useRef(false);
+  const previousBrowseRoute=React.useRef(browseRoute);
+  React.useLayoutEffect(()=>{
+    if(previousBrowseRoute.current===browseRoute)return;
+    previousBrowseRoute.current=browseRoute;
+    if(window.matchMedia('(max-width:760px)').matches){
+      // A rail or catalogue action reveals its destination in the narrow pane.
+      // Do not steal focus from the destination or change the shared audio.
+      setDockMode('closed');
+    }
+  },[browseRoute]);
   const expandedOpener = React.useRef<string | null>(null);
   const restoreExpandedFocus = React.useRef(false);
   const [initialStage] = React.useState(readPlayerStage);

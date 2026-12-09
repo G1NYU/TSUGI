@@ -81,6 +81,7 @@ import { verifyMusicPagedPlaylistHistoryBrowser } from './music-paged-playlist-h
 import { verifyStoriesBrowser } from './stories-browser.mjs';
 import { verifyWatchCollectionsBrowser } from './watch-collections-browser.mjs';
 import { verifyWorkspacePolishBrowser } from './workspace-polish-browser.mjs';
+import { verifyWorkspaceCraftBrowser } from './workspace-craft-browser.mjs';
 import { pathToFileURL } from 'node:url';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -659,6 +660,7 @@ try {
   await verifyWatchCollectionsBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyMusicReleaseFeedbackBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyWorkspacePolishBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+  await verifyWorkspaceCraftBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifySourceHealthBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyAnimeSeriesLinksBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyLocalLibrarySearchBrowser({ browser, origin, installDesktopFixture, screenshotDir });

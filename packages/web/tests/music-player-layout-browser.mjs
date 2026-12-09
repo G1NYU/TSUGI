@@ -357,6 +357,12 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await page.setViewportSize({width:440,height:900});
     const dockBounds = await dock.boundingBox();
     assert.ok(dockBounds.x >= 0 && dockBounds.x + dockBounds.width <= 441 && dockBounds.y >= 0 && dockBounds.y + dockBounds.height <= 901);
+    assert.ok(await dock.evaluate(node=>{
+      const root=node.closest('[data-page="music"]'),rail=root.querySelector('[data-ui="tsugi-desktop-rail"]');
+      const panel=node.getBoundingClientRect(),sidebar=rail.getBoundingClientRect();
+      return Math.abs(panel.left-sidebar.right)<2&&Math.abs(panel.right-innerWidth)<2&&
+        getComputedStyle(root.querySelector('.tsugi-music-workspace')).visibility==='hidden';
+    }),'the compact panel reaches the rail edge and hides the clipped browse column');
     await capture('49-dock-narrow');
     await page.setViewportSize({width:2048,height:1124});
     dockPosition = await dockAudio.evaluate(media => media.currentTime);
@@ -1088,6 +1094,18 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       await assertMusicRailPlayerSeam(page, 'restored mini player at ' + width + 'px');
     }
     console.log('PASS: Music rail tracks the measured mini-player boundary across dock switches, minimising and viewport changes.');
+    await page.setViewportSize({width:440,height:900});
+    const dockToggle=music.getByRole('button',{name:'Toggle listening panel',exact:true});
+    if(await dockToggle.getAttribute('aria-expanded')!=='true')await dockToggle.click();
+    await dock.waitFor();
+    const discover=music.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Discover',exact:true});
+    const elsewhere=await discover.getAttribute('aria-current')==='page'
+      ?music.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Search',exact:true}):discover;
+    await elsewhere.click();
+    await dock.waitFor({state:'detached'});
+    assert.equal(await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request'),request,'compact navigation closes the panel without re-opening audio');
+    assert.equal(await music.locator('.tsugi-music-workspace').evaluate(node=>getComputedStyle(node).visibility),'visible','the selected navigation destination is visible');
+    await capture('62-dock-narrow-navigation');
     assert.deepEqual(errors, [], 'Player layout changes raise no browser errors');
     console.log('PASS: narrow player scrolls safely; audio waveform, pause/play, queue, lyric seeking and minimise remain functional.');
   } catch (error) {

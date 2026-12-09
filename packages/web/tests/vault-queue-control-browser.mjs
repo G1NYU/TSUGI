@@ -62,6 +62,7 @@ export async function verifyVaultQueueControlBrowser({browser,origin,installDesk
     await page.getByText('Moved to the front of the local Vault queue.',{exact:true}).waitFor();
     assert.deepEqual(await page.locator('[data-vault-job-id][data-state="queued"]').evaluateAll(items=>items.map(item=>item.dataset.vaultJobId)),['vault-priority','vault-first']);
     assert.equal(await row('active').getAttribute('data-state'),'downloading');
+    assert.equal(await row('active').locator('.kura-task-meta').evaluate(node=>getComputedStyle(node).fontVariantNumeric),'tabular-nums','frequently updating byte counts do not shift by digit width');
     assert.equal(await row('active').getByRole('button',{name:'Move to front of queue'}).count(),0);
     assert.equal(await row('resume').getAttribute('data-state'),'failed');
     const start=async id=>{await row(id).getByRole('button',{name:'Review retry',exact:true}).click();await review.waitFor();};

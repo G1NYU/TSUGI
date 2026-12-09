@@ -28,12 +28,13 @@
 .tsugi-app-settings-index > button:hover, .tsugi-app-settings-matches > button:hover { background: var(--tsugi-wash); }
 .tsugi-app-settings-matches { display: grid; border-block: 1px solid var(--tsugi-line); }
 .tsugi-app-settings-dialog .tsugi-intro-content > .tsugi-app-settings-group {
-  flex: none; margin-block: 28px 8px; color: var(--tsugi-accent, var(--tsugi-ink));
+  flex: none; align-self: flex-start; max-inline-size: 100%; margin-block: 28px 8px; overflow-wrap: anywhere;
+  color: var(--tsugi-accent, var(--tsugi-ink));
   font-size: 1.24rem; font-weight: 600; letter-spacing: -.02em; line-height: 1.3;
 }
 .tsugi-app-settings-group:focus-visible,
 .tsugi-app-settings-dialog .tsugi-intro-content :is(h3, section):focus-visible {
-  outline: 2px solid var(--tsugi-focus); outline-offset: 3px;
+  --ring: var(--tsugi-focus); outline: 2px solid var(--tsugi-focus); outline-offset: 3px; border-radius: 3px;
 }
 :root[data-host='desktop'] .tsugi-global-settings.tsugi-world-setup.tsugi-app-settings-dialog .tsugi-intro-content > .tsugi-app-general {
   border-block-end: 0;
@@ -80,4 +81,8 @@
     grid-column: 1;
     padding-inline: clamp(16px, 3.2vw, 28px);
   }
+}
+
+@media (pointer:coarse) {
+  .tsugi-app-settings-dialog [data-ui="discord-presence-settings"] :is(fieldset, details) label { min-block-size: 44px; }
 }

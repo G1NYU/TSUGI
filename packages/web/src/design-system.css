@@ -354,3 +354,28 @@
   box-shadow:none;
   padding-inline:0;
 }
+
+
+/* Desktop interaction: routine menus respond immediately to keys or pointers.
+   Keep motion on actual sheets, not on menus opened repeatedly during browsing. */
+:root[data-host='desktop'] :is(.tsugi-card-menu,.UI-DropdownMenu__root,.UI-DropdownMenu__subContent,.UI-ContextMenu__root,.UI-Tooltip__root) {
+  animation:none;
+}
+:root[data-host='desktop'] .UI-Tooltip__root {
+  max-inline-size:min(24rem,var(--radix-tooltip-content-available-width,calc(100vw - 24px)));
+  overflow-wrap:anywhere;
+}
+:root[data-host='desktop'] :is(.UI-Drawer__content,.UI-Modal__content)[data-state='open'] {
+  animation-duration:220ms;
+  animation-timing-function:cubic-bezier(.23,1,.32,1);
+}
+:root[data-host='desktop'] :is(.UI-Drawer__content,.UI-Modal__content)[data-state='closed'] {
+  animation-duration:140ms;
+  animation-timing-function:cubic-bezier(.23,1,.32,1);
+}
+@media (prefers-reduced-motion:reduce) {
+  :root[data-host='desktop'] :is(.UI-Drawer__content,.UI-Drawer__overlay,.UI-Modal__content,.UI-Modal__overlay)[data-state] {
+    animation:none;
+    transition:none;
+  }
+}

@@ -30,3 +30,7 @@ Test at 390, 768, 1024 and 1440 CSS pixels with controlled fixture data. `worksp
 - A long title could set a history card's implicit column width even when the outer grid kept its allocated width. In the 48-entry reproduction, a 194.5 CSS-pixel slot contained a 643-pixel poster. Each history card now sizes its poster and overlays to its assigned track, with no change to Queue or Favorites.
 - Watch History still reads artwork locally. It skips damaged cached images, can use previously cached art for the exact series, and uses a quiet film icon when no local cover exists. Opening the page does not look up the user's viewing history with a provider.
 - The standalone Chromium regression covers 2048, 1600, 1440, 1024, 768 and 390 CSS pixels, multiple rows, long and unbroken names, artwork below the fold, keyboard action menus, exact saved position and local completion, cancellation, exact removal, and refresh. Review the rendered top, scrolled rows, and open menu; the sample library is not a native Windows or live provider test.
+
+## Desktop interaction craft
+
+See the [app-wide motion, focus and layout pass](tsugi-desktop-interaction-craft.md) for the separate workspace bleed-through correction, the interaction changes, their test coverage and remaining Windows acceptance.

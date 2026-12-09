@@ -436,12 +436,12 @@ export function PosterCard(props: PosterCardProps) {
         {props.cachedArtwork ? <CachedPosterArtwork urls={props.cachedArtwork} fallbackTitle={showTitle ? undefined : title}/> : <Artwork
           src={image}
           alt={title}
-          className="group-hover/poster:scale-[1.04] group-focus-visible/poster:scale-[1.04]"
+          className="motion-safe:group-hover/poster:scale-[1.04] motion-reduce:transition-none"
         />}
         {animated && active && <AnimatedPoster src={animated} />}
         <div
           data-ui="poster-card-shade"
-          className="absolute inset-0 bg-black/20 opacity-0 transition-opacity [transition-duration:250ms] group-hover/poster:opacity-100 group-focus-visible/poster:opacity-100"
+          className="absolute inset-0 bg-black/20 opacity-0 transition-opacity duration-150 motion-reduce:transition-none group-hover/poster:opacity-100 group-focus-visible/poster:opacity-100"
         />
         {watched && <WatchedMark />}
         {props.badge&&<span data-ui="poster-card-badge" className="pointer-events-none absolute bottom-2 end-2 z-[2] rounded-md bg-black/80 px-1.5 py-0.5 text-xs font-semibold text-white">{props.badge}</span>}

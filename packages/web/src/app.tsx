@@ -175,6 +175,17 @@ function WorkspacePresence({ children }: { children: React.ReactNode }) {
   return <PageShown.Provider value={present}>{children}</PageShown.Provider>;
 }
 
+/** Retained Music and Reader change visibility in the same commit as the
+ * destination. A delayed exit here can paint the old workspace over them. */
+function WorkspaceSwitch({desktop, workspaceKey, children}: {desktop:boolean;workspaceKey:string;children:React.ReactNode}) {
+  if(desktop)return <div key={workspaceKey}>{children}</div>;
+  return <AnimatePresence mode="wait" initial={false}>
+    <motion.div key={workspaceKey} initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} transition={{duration:.18}}>
+      <WorkspacePresence>{children}</WorkspacePresence>
+    </motion.div>
+  </AnimatePresence>;
+}
+
 function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
   const queryClient = useQueryClient();
   const [base, setBase] = React.useState(currentServer);
@@ -419,15 +430,7 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
       {desktop && <><RichPresenceSession /><GlobalAppearance /><DiscordShareHost /><GlobalSettingsDialog open={globalSettings} initialSection={settingsSection} onClose={() => setGlobalSettings(false)} hasReadSection={reading || books} /></>}
       {desktop && libraryQuery !== null && <LocalLibrarySearch initialQuery={libraryQuery} books={books} readerReady={readerReady} onClose={()=>setLibraryQuery(null)} onOpen={openLibraryResult} />}
       {desktop && area === 'video' && (!base || picking) && <MediaNavigation area="video" className="tsugi-entry-media-nav" />}
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={desktop && area !== 'video' ? area : (picking && base ? 'picker' : (base ?? 'servers'))}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.18 }}
-        >
-          <WorkspacePresence>
+      <WorkspaceSwitch desktop={desktop} workspaceKey={desktop && area !== 'video' ? area : (picking && base ? 'picker' : (base ?? 'servers'))}>
           {desktop && area === 'welcome' ? (
             <ServerInfoProvider value={NO_SERVER_INFO}>
               <DesktopLandingPage openVideo={openVideo} openWatch={appBridge()?.stremioAddons?openMovies:undefined} openMusic={openMusic} openRead={reading || books ? openRead : undefined} openVault={openVault} />
@@ -465,9 +468,7 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
               <SplashEnd />
             </ServerInfoProvider>
           )}
-          </WorkspacePresence>
-        </motion.div>
-      </AnimatePresence>
+      </WorkspaceSwitch>
       {desktop && reading && readerReady && (area === 'read' || readVisited) && (
         <ServerInfoProvider value={NO_SERVER_INFO}>
           <div hidden={area !== 'read' || readPane !== 'manga'} inert={area !== 'read' || readPane !== 'manga'}><ReadPage visible={area === 'read' && readPane === 'manga'} releaseChapter={area === 'video' || area === 'watch'} seriesSearch={mangaSeriesSearch} onSeriesSearchOpened={consumeMangaSeriesSearch} /></div>

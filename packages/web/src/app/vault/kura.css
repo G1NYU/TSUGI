@@ -116,7 +116,7 @@
 .kura-file-icon svg { width:22px; height:22px; }
 .kura-page .tsugi-vault-task-text strong { font-size:14px; line-height:1.5; font-weight:500; }
 .kura-page .tsugi-dashboard-transfer .tsugi-vault-task-text p { margin:5px 0 0; font-size:var(--tsugi-meta-size,12px); line-height:1.65; }
-.kura-page .tsugi-vault-task-text .kura-task-meta { display:flex; align-items:center; gap:9px; flex-wrap:wrap; }
+.kura-page .tsugi-vault-task-text .kura-task-meta { display:flex; font-variant-numeric:tabular-nums; align-items:center; gap:9px; flex-wrap:wrap; }
 .kura-page .tsugi-vault-task-state { display:inline-flex; align-items:center; color:var(--tsugi-muted); }
 .kura-page .tsugi-vault-task-state::before { content:''; width:5px; height:5px; border-radius:50%; background:currentColor; margin-inline-end:5px; }
 .kura-page .tsugi-vault-task-state[data-state='downloading'],.kura-page .tsugi-vault-task-state[data-state='done'],.kura-page [data-vault-import-state='imported'],.kura-page [data-vault-import-state='existing'] { color:var(--kura-sage); }
@@ -381,3 +381,5 @@
   .kura-page .kura-library-links .tsugi-read-action { flex:1 1 116px; min-height:44px; }
   .kura-page .tsugi-vault-queue-heading .tsugi-vault-commandbar .tsugi-vault-actions { flex-wrap:wrap; gap:8px; }
 }
+
+.kura-page .tsugi-vault-file-row > small { font-variant-numeric:tabular-nums; }

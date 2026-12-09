@@ -676,6 +676,15 @@
 }
 @media (max-width:760px) {
   .tsugi-listening-dock { width:min(100vw,340px); background:var(--tsugi-canvas); }
+  /* There is no useful browse column alongside an open dock at this width.
+     Keep the independent rail and leave the workspace, transport, and scroll
+     state mounted without painting or tabbing through clipped browse content. */
+  :root[data-host='desktop'] .tsugi-oto > .tsugi-listening-dock {
+    inset-inline:var(--tsugi-rail-width) 0; width:auto;
+  }
+  :root[data-host='desktop'] .tsugi-oto:has(> .tsugi-listening-dock) > :is(.tsugi-music-workspace,.tsugi-music-detail) {
+    visibility:hidden;
+  }
   .tsugi-dock-body { padding:12px; gap:12px; }
   .tsugi-dock-cover { max-width:min(100%,36dvh); }
 }

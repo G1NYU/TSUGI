@@ -48,7 +48,7 @@ export function CachedPosterArtwork({urls,fallbackTitle}:{urls:string[];fallback
     return()=>{current=false;release?.();};
   },[near,candidates,cacheEnabled,artworkEnabled]);
   return <div ref={view} className="absolute inset-0">
-    {displayed?<img src={displayed} alt="" data-ui="artwork" decoding="async" draggable={false} className="absolute inset-0 h-full w-full object-cover transition-transform group-hover/poster:scale-[1.04] group-focus-visible/poster:scale-[1.04]"/>:
+    {displayed?<img src={displayed} alt="" data-ui="artwork" decoding="async" draggable={false} className="absolute inset-0 h-full w-full object-cover motion-safe:transition-transform motion-safe:group-hover/poster:scale-[1.04]"/>:
       <div data-ui="artwork-fallback" aria-hidden="true" className="absolute inset-0 grid place-items-center bg-[--tsugi-surface] text-[--tsugi-muted]">
         <FiFilm className="h-6 w-6 opacity-70"/>
         {fallbackTitle&&<span className="absolute inset-x-2.5 bottom-2.5 line-clamp-2 break-words text-xs">{fallbackTitle}</span>}

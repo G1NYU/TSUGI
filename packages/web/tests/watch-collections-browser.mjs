@@ -253,6 +253,7 @@ export async function verifyWatchCollectionsBrowser({browser,origin,installDeskt
     const more=history.getByRole('button',{name:'More actions for '+longName,exact:true});
     await more.press('Enter');
     await page.getByRole('menuitem',{name:'Mark watched',exact:true}).waitFor();
+    assert.equal(await page.locator('[data-ui="watch-history-actions-menu"]').evaluate(el=>getComputedStyle(el).animationName),'none','the repeated keyboard menu opens without entrance motion');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-history-menu.png'),animations:'disabled'});
     await page.keyboard.press('Escape');
     await page.waitForFunction(name=>document.activeElement?.getAttribute('aria-label')===name,'More actions for '+longName);
