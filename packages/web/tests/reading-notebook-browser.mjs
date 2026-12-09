@@ -43,7 +43,7 @@ export async function verifyReadingNotebookBrowser({browser,origin,installDeskto
     });
     const landing=page.locator('[data-page="desktop-landing"]');
     const dialog=page.getByRole('dialog',{name:'Up next',exact:true});
-    await landing.getByRole('button',{name:'Up next: Resume exact novel',exact:true}).waitFor();
+    await landing.getByRole('heading',{name:'Home',exact:true}).waitFor();
     const open=()=>landing.locator('.tsugi-world-toolbar').getByRole('button',{name:'Up next',exact:true}).click();
     await open();
     const novel=dialog.locator('article').filter({has:page.getByRole('heading',{name:'Resume exact novel',exact:true})});

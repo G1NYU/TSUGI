@@ -75,8 +75,13 @@ export async function verifySupportSummaryBrowser({ browser, origin, installDesk
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
     const landing = page.locator('[data-page="desktop-landing"]');
     await landing.locator('.tsugi-world-toolbar').getByRole('button', { name: 'App settings', exact: true }).waitFor(); await frames();
-    const beforeOpen = (await infoCalls()).length;
+    const startupMessages = await messages();
+    const beforeOpen = startupMessages.filter(message => message.type === 'app-info').length;
     assert.equal(beforeOpen, 0, 'startup never requests native version details for the support summary');
+    // Home reads its local Vault queue for the saved-files count; Diagnostics
+    // must not read it again or collect any private payloads of its own.
+    const forbiddenSupportMessages = ['diagnostics', 'download-list', 'open-logs', 'crash-report'];
+    assert.deepEqual(startupMessages.filter(message => message.type !== 'download-list' && forbiddenSupportMessages.includes(message.type)), [], 'Home never requests logs or crash contents');
     await landing.locator('.tsugi-world-toolbar').getByRole('button', { name: 'App settings', exact: true }).click();
     await summary.getByRole('button', { name: 'Create support summary', exact: true }).waitFor(); await frames();
     assert.equal((await infoCalls()).length, beforeOpen, 'opening App settings never creates a support summary');
@@ -143,7 +148,7 @@ export async function verifySupportSummaryBrowser({ browser, origin, installDesk
     assert.equal((await infoCalls()).length, beforeUnavailable, 'missing bridge does not send a native request');
     await copy(unavailable);
     await page.evaluate(() => { window.aiostreamsApp = window.__supportSummaryFixture.bridge; });
-    const forbidden = (await messages()).filter(message => ['diagnostics', 'download-list', 'open-logs', 'crash-report'].includes(message.type));
+    const forbidden = (await messages()).slice(startupMessages.length).filter(message => forbiddenSupportMessages.includes(message.type));
     assert.deepEqual(forbidden, [], 'the support-summary flow never collects logs, downloads or crash contents');
     const report=page.locator('[data-ui="tsugi-report-bugs"]'),about=page.locator('[data-ui="tsugi-about"]');
     assert.equal(await report.getByRole('heading',{name:'Report bugs',exact:true}).locator('svg').count(),1);
