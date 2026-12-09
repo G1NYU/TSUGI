@@ -1,3 +1,9 @@
+## Emil interaction review — 2026-12-09
+
+- Watch Versions no longer leaves an empty overlay on mid-opening dismissal; Music Sources restores its actual trigger. [Record of interruption checks](docs/tsugi-desktop-interaction-craft.md#emil-interruption-pass-player-and-source-panels).
+
+
+
 ## Full interface craft review — 2026-12-09
 
 - Repaired shared rail focus and forced-colors selection, compact touch targets, direction-aware Home arrows, cover edges, editorial wrapping and lightweight disclosure/toast feedback. See the [detail and regression ledger](docs/tsugi-desktop-interaction-craft.md#full-craft-review-typography-surfaces-icons-performance-and-interaction).

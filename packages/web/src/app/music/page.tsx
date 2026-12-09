@@ -378,7 +378,13 @@ export function MusicPage({
   }
   const settingsCloseRef = React.useRef<HTMLButtonElement>(null);
   const settingsTriggerRef = React.useRef<HTMLButtonElement>(null);
+  const settingsReturnFocus = React.useRef<HTMLElement|null>(null);
   const wasSettingsOpen = React.useRef(false);
+  const openSourceSettings = React.useCallback((event?: React.MouseEvent<HTMLButtonElement>) => {
+    const opener=event?.currentTarget??document.activeElement;
+    settingsReturnFocus.current=opener instanceof HTMLElement&&opener.closest('[data-page="music"]')?opener:null;
+    setSettingsOpen(true);
+  }, []);
   const [selectedTrack, setPlaying] = React.useState<EclipseTrack | null>(restoredQueue.queue[restoredQueue.index] ?? null);
   const recent = React.useMemo(() => history.map(entry => entry.albumCover
     ? { ...entry, track: { ...entry.track, artworkURL: entry.albumCover, recordingType: isVideoRecording(entry.track) ? 'video' as const : entry.track.recordingType } } : entry), [history]);
@@ -856,7 +862,14 @@ export function MusicPage({
   }, []);
 
   React.useLayoutEffect(() => {
-    if (wasSettingsOpen.current && !settingsOpen && visible) settingsTriggerRef.current?.focus({ preventScroll: true });
+    if (wasSettingsOpen.current && !settingsOpen) {
+      const opener=settingsReturnFocus.current;
+      settingsReturnFocus.current=null;
+      if (visible) {
+        const available=opener?.isConnected&&opener.getClientRects().length&&!opener.closest('[inert],[hidden]')&&!opener.matches(':disabled');
+        (available?opener:settingsTriggerRef.current)?.focus({ preventScroll: true });
+      }
+    }
     wasSettingsOpen.current = settingsOpen;
   }, [settingsOpen, visible]);
 
@@ -2092,7 +2105,7 @@ export function MusicPage({
       }}
       onMouseDown={event=>{if(navigationAvailable()&&(event.button===3||event.button===4))event.preventDefault();}}
       onMouseUp={event=>{if(!navigationAvailable())return;if(event.button===3){event.preventDefault();musicBack();}else if(event.button===4){event.preventDefault();musicForward();}}}>
-      <TsugiRail area="music" utilities={<nav className="tsugi-rail-local" aria-label={t`Music tools`}><button ref={settingsTriggerRef} type="button" className="tsugi-music-source-trigger" title={t`Music sources`} onClick={() => setSettingsOpen(true)}><BiPlug aria-hidden /><Trans>Music sources</Trans></button></nav>}>{musicNavigation}</TsugiRail>
+      <TsugiRail area="music" utilities={<nav className="tsugi-rail-local" aria-label={t`Music tools`}><button ref={settingsTriggerRef} type="button" className="tsugi-music-source-trigger" title={t`Music sources`} onClick={openSourceSettings}><BiPlug aria-hidden /><Trans>Music sources</Trans></button></nav>}>{musicNavigation}</TsugiRail>
       {visible && playbackAllowed && !expanded && playing?.artworkURL && <div data-ui="music-workspace-backdrop" aria-hidden="true" className="oto-workspace-backdrop">
         <PlayingArtwork source={playing.artworkURL} target={544} projection readable={artworkAppearance.readable} className="oto-workspace-art" />
       </div>}
@@ -2128,7 +2141,7 @@ export function MusicPage({
             setQueue(queueTracks(source.id,[entry.track]));
             void play(entry.track, 0, source, true);
           }}
-          onConfigure={() => setSettingsOpen(true)} onLibrary={() => setTab('library')} onSearch={() => setTab('search')}
+          onConfigure={openSourceSettings} onLibrary={() => setTab('library')} onSearch={() => setTab('search')}
           recommendations={suggestionSource&&suggestionSeed&&suggestions&&<MusicRecommendations source={suggestionSource} seed={suggestionSeed} state={suggestions} automix={automixControl} onPlay={playCollection} onQueue={queueMusic} catalogueActionsFor={recommendationCatalogueActionsFor}/>}/>}
 
         <div hidden={tab !== 'anime-music'}>
@@ -2144,7 +2157,7 @@ export function MusicPage({
 
         {tab === 'ink' && <InkWorkspace source={activeSource} active={visible && playbackAllowed && !expanded && !settingsOpen}
           stationId={broadcast?.id} paused={paused} loading={resolving} error={broadcast ? playError : ''}
-          onRadio={chooseBroadcast} onConfigure={()=>setSettingsOpen(true)}
+          onRadio={chooseBroadcast} onConfigure={openSourceSettings}
           onPlay={(source, track) => { if (playbackAllowedRef.current) playCollection(source, [track], 0); }} />}
 
         {tab === 'listen' && <ListeningDesk track={playing} visualColors={artworkAppearance.visualizerPrefs.mode==='default'?undefined:artworkAppearance.visualizerColors} catalogueOpener={catalogueOpener} sourceId={playingSourceId} sourceName={broadcast?t`Live radio`:playingSourceId===LOCAL_SOURCE?t`Local audio`:playingSource?.manifest.name??''}
@@ -2172,7 +2185,7 @@ export function MusicPage({
                 const detail = await providerFor(owner).detail({ id: artist.artistId, type: 'artist', title: artist.title }, signal);
                 return detail.id === artist.artistId ? detail.albums : [];
               }}
-              onManageSources={()=>setSettingsOpen(true)} onDiscover={()=>setTab('discover')} onSearch={()=>setTab('search')}
+              onManageSources={openSourceSettings} onDiscover={()=>setTab('discover')} onSearch={()=>setTab('search')}
               onPlaySavedCollection={tracks => {
                 if (!tracks.length || !playbackAllowedRef.current) return;
                 const resolved = resolveSavedQueue(tracks);
@@ -2222,7 +2235,7 @@ export function MusicPage({
           <h2><Trans>Connect a music source</Trans></h2>
           <p><Trans>Connect a source to search for artists, albums and tracks, or play your local music.</Trans></p>
           <div className="tsugi-empty-actions">
-            <button type="button" className="tsugi-read-action tsugi-empty-primary" onClick={() => setSettingsOpen(true)}><Trans>Manage music sources</Trans></button>
+            <button type="button" className="tsugi-read-action tsugi-empty-primary" onClick={openSourceSettings}><Trans>Manage music sources</Trans></button>
             <button type="button" className="tsugi-read-action" onClick={() => setTab('library')}><Trans>Open library</Trans></button>
           </div>
         </section>}

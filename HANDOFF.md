@@ -1,3 +1,9 @@
+## Emil interaction review — 2026-12-09
+
+- [Interruption evidence](docs/tsugi-desktop-interaction-craft.md#emil-interruption-pass-player-and-source-panels) covers the exact Watch and Music modal follow-up. Preserve native playback, focus containment, episode handoff and release gates.
+
+
+
 ## Full interface craft review — 2026-12-09
 
 - See the [rendered evidence, corrections and unchanged design constraints](docs/tsugi-desktop-interaction-craft.md#full-craft-review-typography-surfaces-icons-performance-and-interaction). The pass is source-only; keep exact CI and installed Windows review separate.

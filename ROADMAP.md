@@ -1,3 +1,8 @@
+## Interrupted interaction acceptance — December 9, 2026
+
+- Include [Emil’s interaction follow-up](docs/tsugi-desktop-interaction-craft.md#emil-interruption-pass-player-and-source-panels) with the full craft review in the next authorized Windows test candidate, after exact source CI.
+
+
 ## Full desktop craft acceptance — December 9, 2026
 
 - Carry the [complete craft review](docs/tsugi-desktop-interaction-craft.md#full-craft-review-typography-surfaces-icons-performance-and-interaction), the prior motion follow-up and Watch History repair in the next authorized cumulative candidate. Keep exact source CI, installer checks and physical Windows acceptance distinct; no packaging or publication is authorized by this source pass.

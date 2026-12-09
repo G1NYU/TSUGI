@@ -27,10 +27,23 @@ async function verifyButtonFeedback(page,button,label,motion,{scale=true,disable
   assert.ok(box?.width&&box.height,label+' has a real target');
   const idle=await button.evaluate(feedbackStyle);
   const x=box.x+box.width/2,y=box.y+box.height/2;
+  // Observe the actual CSS event. On a constrained runner two rAFs can
+  // span the whole 110ms transition, making getAnimations() alone a race.
+  await button.evaluate(node=>{
+    const properties=[];
+    const listener=event=>{if(event.target===node)properties.push(event.propertyName);};
+    window.__craftHoverProbe={properties,listener};
+    node.addEventListener('transitionrun',listener);
+  });
   await page.mouse.move(x,y);
   await nextFrame(page);
-  const transitions=await button.evaluate(node=>node.getAnimations().filter(animation=>animation instanceof CSSTransition).map(animation=>animation.transitionProperty));
   await settle();
+  const transitions=await button.evaluate(node=>{
+    const {properties,listener}=window.__craftHoverProbe;
+    node.removeEventListener('transitionrun',listener);
+    delete window.__craftHoverProbe;
+    return properties;
+  });
   const hover=await button.evaluate(feedbackStyle);
   await page.mouse.down();
   let hold;
@@ -182,6 +195,17 @@ export async function verifyWorkspaceCraftBrowser({browser,origin,installDesktop
       await sourceDialog.waitFor();
       await page.keyboard.press('Escape');
       await sourceDialog.waitFor({state:'hidden'});
+      const configure=music.getByRole('button',{name:'Connect a music source',exact:true});
+      const focusLog=[];
+      for(let attempt=0;attempt<5;attempt++){
+        if(attempt%2)await configure.click();
+        else await configure.press('Enter');
+        await sourceDialog.waitFor();
+        await page.keyboard.press('Escape');
+        await sourceDialog.waitFor({state:'hidden'});
+        focusLog.push(await configure.evaluate(node=>document.activeElement===node));
+      }
+      assert.deepEqual(focusLog,[true,true,true,true,true],'rapid Music sources dismissals always return focus to the actual opener');
       await swap('music','read',rail(music,'Read'),false);
       const reader=area(page,'read');
       await verifyButtonFeedback(page,reader.getByRole('button',{name:'Refresh library',exact:true}),'reader-library',motion);

@@ -77,6 +77,8 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
   const [ended,setEnded]=React.useState(false),[loadTimedOut,setLoadTimedOut]=React.useState(false);
   const [dialog,setDialog]=React.useState<Dialog|null>(null);
   const dialogRef=React.useRef<Dialog|null>(null);
+  const versionReturnFocus=React.useRef<HTMLElement|null>(null);
+  const playerSurface=React.useRef<HTMLElement>(null);
   const [busy,setBusy]=React.useState(false),[notice,setNotice]=React.useState<string|null>(null),[error,setError]=React.useState(false);
   const [groups,setGroups]=React.useState<AddonStreamGroup[]|null>(null);
   const [streamPending,setStreamPending]=React.useState<number|null>(null);
@@ -214,6 +216,17 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
   }
   function openVersions(video:AddonVideo|null=null,mode:VersionMode='choose'){
     if(flight.current||closing.current||(mode==='direct-next'&&streamRequest.current?.direct))return;
+    if(dialogRef.current!=='versions'){
+      const focused=document.activeElement;
+      // Keep the initiator across the asynchronous direct-next fallback and
+      // provider retries. Episode Selector hands off from a portal, so its
+      // player opener is the appropriate return target instead of a dead row.
+      if(dialogRef.current==='episodes'){
+        versionReturnFocus.current=playerSurface.current?.querySelector<HTMLElement>('[data-ui="player-button"][data-name="episodes"]')??null;
+      }else{
+        versionReturnFocus.current=mode!=='autoplay'&&focused instanceof HTMLElement&&playerSurface.current?.contains(focused)?focused:null;
+      }
+    }
     stopVersions();
     const request:StreamRequest={cancelled:false,direct:mode==='direct-next'};
     showDialog(request.direct?null:'versions');
@@ -341,7 +354,7 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
   React.useEffect(()=>{if(!counting)return;const timer=setInterval(()=>setLeftMs(v=>Math.max(0,v-250)),250);return()=>clearInterval(timer);},[counting]);
   React.useEffect(()=>{if((counting&&leftMs===0)||(ended&&autoplay&&!dismissed&&!dialog&&!directLookup&&!busy&&!failure))advance.current();},[counting,leftMs,ended,autoplay,dismissed,dialog,directLookup,busy,failure,advance]);
   const nextItem:BaseItemDto|null=next?{Id:next.id,Name:next.name,Type:'Episode',SeriesName:playback.title,ParentIndexNumber:next.season??undefined,IndexNumber:next.episode??undefined}:null;
-  return <section className="fixed inset-0 text-white" data-page="player" data-ui="direct-watch-player" aria-label={playback.title}>
+  return <section ref={playerSurface} className="fixed inset-0 text-white" data-page="player" data-ui="direct-watch-player" aria-label={playback.title}>
     <PageSubtitle text={player.subtitleText} lift={player.subtitleLift} style={subtitleStyle}/>
     {player.stats&&<PlayerStats rows={player.stats.rows}/>}
     {asking&&nextItem?<StillWatching next={nextItem} title={nextItem.Name??''} loading={busy} onContinue={()=>{setAsking(false);openVersions(next!,'autoplay');}} onBack={()=>void leave()}/>:leaving||ended||failure?<div className="fixed inset-0 z-20 grid place-items-center bg-black/70 p-6">
@@ -366,7 +379,17 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
     {historyBusy&&<span className="sr-only" role="status"><Trans>Saving Watch progress…</Trans></span>}
     <Drawer onEscapeKeyDown={event=>{const picker=document.querySelector<HTMLButtonElement>('[data-ui="watch-player-versions"] [data-ui="stream-provider-trigger"][aria-expanded="true"]');if(picker){event.preventDefault();picker.click();picker.focus();}}} data-ui="dialog" data-name="versions" title={t`Versions`}
       open={dialog==='versions'} onOpenChange={open=>{if(!open&&!flight.current&&dialogRef.current==='versions')showDialog(null);}}
-      side="right" size="full" contentClass="tsugi-stream-player-drawer flex flex-col gap-3 overflow-y-auto p-4">
+      onCloseAutoFocus={event=>{
+        event.preventDefault();
+        if(!mounted.current||closing.current||dialogRef.current!==null)return;
+        const surface=playerSurface.current;
+        const trigger=versionReturnFocus.current;
+        versionReturnFocus.current=null;
+        const fallback=surface?.querySelector<HTMLElement>('[data-ui="player-button"][data-name="versions"]');
+        const restore=trigger?.isConnected&&surface?.contains(trigger)&&!trigger.matches(':disabled')?trigger:fallback;
+        restore?.focus({preventScroll:true});
+      }}
+      side="right" size="full" overlayClass="tsugi-stream-player-overlay" contentClass="tsugi-stream-player-drawer flex flex-col gap-3 overflow-y-auto p-4">
       {dialog==='versions'&&<div className="tsugi-player-stream-shell" data-ui="watch-player-versions">
         <StreamBackdrop artwork={versionArtwork}/>
         <div className="tsugi-stream-player-header"><button type="button" className="tsugi-stream-refresh" disabled={busy} onClick={()=>openVersions(target)}><FiRefreshCw aria-hidden/><Trans>Refresh streams</Trans></button></div>

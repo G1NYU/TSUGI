@@ -1986,9 +1986,13 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await player.getByRole('button',{name:'Versions',exact:true}).click();
     const versions=page.locator('[data-ui="watch-player-versions"]');
     await versions.locator('[data-stream-source="104"]').getByRole('button',{name:'Retry provider',exact:true}).waitFor();
-    assert.equal(await versions.evaluate(node=>getComputedStyle(node.closest('.UI-Drawer__content')).animationDuration),'0.22s','desktop player drawer is brief under normal motion');
+    const pointerMotion=await versions.evaluate(node=>{
+      const css=getComputedStyle(node.closest('.UI-Drawer__content'));
+      return {animate:css.animationName,properties:css.transitionProperty,time:css.transitionDuration};
+    });
+    assert.deepEqual(pointerMotion,{animate:'none',properties:'opacity',time:'0.16s'},'opening Versions with a pointer is an opacity reveal, not a full viewport slide');
     await page.emulateMedia({reducedMotion:'reduce'});
-    assert.equal(await versions.evaluate(node=>getComputedStyle(node.closest('.UI-Drawer__content')).animationName),'none','the actual player drawer does not slide under reduced motion');
+    assert.equal(await versions.evaluate(node=>getComputedStyle(node.closest('.UI-Drawer__content')).transitionDuration),'0s','the actual Versions layer opens immediately in reduced motion');
     await page.emulateMedia({reducedMotion:'no-preference'});
     // Capture even if the layout gate fails; wait for finite drawer motion
     // without weakening the full-height geometry requirement.
@@ -2898,6 +2902,72 @@ export async function verifyWatchDirectNextBrowser({browser,origin,installDeskto
     const currentCount=()=>page.evaluate(()=>window.__stremioFixture.mediaCalls.filter(m=>m.type==='stremio-consume-grant').length);
     const presenceArtwork=()=>page.evaluate(()=>window.__stremioFixture.presenceMessages.filter(m=>m.type==='presence').at(-1)?.presence?.artwork);
     await startEpisodeOne(true);
+    const versionsOpener=player.getByRole('button',{name:'Versions',exact:true});
+    const versionsFrame=page.locator('.tsugi-stream-player-drawer');
+    async function openVersionsForMotion(){
+      await player.hover();
+      await versionsOpener.click();
+      await versionsFrame.waitFor({state:'attached'});
+    }
+    const snapshotVersionAnimation=progress=>versionsFrame.evaluate((node,progress)=>{
+      const animation=node.getAnimations().find(value=>value.effect?.target===node);
+      if(!animation)return {exists:false};
+      animation.pause();
+      animation.currentTime=animation.effect.getComputedTiming().duration*progress;
+      const css=getComputedStyle(node), box=node.getBoundingClientRect();
+      return {exists:true,transform:css.transform,translate:css.translate,opacity:Number(css.opacity),left:box.left};
+    },progress);
+    const nextVersionFrame=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>{
+      const drawer=document.querySelector('.tsugi-stream-player-drawer');
+      const visibleContent=Boolean(drawer?.querySelector('[data-ui="watch-player-versions"]'));
+      const top=document.elementFromPoint(innerWidth/2,innerHeight/2);
+      resolve({drawer:!!drawer,visibleContent,pointerBlocked:document.body.style.pointerEvents==='none',
+        abovePlayer:!!top?.closest('[data-ui="direct-watch-player"]'),focus:document.activeElement?.getAttribute('data-name'),
+        closingLeft:drawer?.getBoundingClientRect().left??null});
+    })));
+    const inversions=[];
+    const grantCount=await currentCount();
+    const restoreVersionFocus=()=>versionsOpener.evaluate(node=>document.activeElement===node);
+    await page.evaluate(()=>window.__stremioFixture.emitPlayer({type:'player-state',positionMs:18000,durationMs:120000}));
+    const animationClock=await page.context().newCDPSession(page);
+    await animationClock.send('Animation.enable');
+    await animationClock.send('Animation.setPlaybackRate',{playbackRate:.1});
+    try{
+      for(const progress of [.3,.7]){
+        await openVersionsForMotion();
+        const before=await snapshotVersionAnimation(progress);
+        assert.ok(before.exists&&before.opacity>.84&&before.opacity<1&&Math.abs(before.left)<1,
+          'pointer Versions settles by opacity only at '+progress+': '+JSON.stringify(before));
+        await page.keyboard.press('Escape');
+        const after=await nextVersionFrame();
+        assert.equal(after.drawer||after.pointerBlocked,false,'Escape removes every Versions obstruction by the next frame: '+JSON.stringify(after));
+        await page.waitForFunction(()=>document.activeElement?.matches('[data-ui="player-button"][data-name="versions"]'));
+        assert.ok(await restoreVersionFocus());
+        inversions.push({progress,before,after});
+      }
+    }finally{
+      await animationClock.send('Animation.setPlaybackRate',{playbackRate:1});
+      await animationClock.detach();
+    }
+    // The short fade is not needed for keyboard actions or reduced motion.
+    // Reopen immediately with keyboard, then check a compact reduced-motion
+    // pointer path as well, without switching or reloading the current stream.
+    await versionsOpener.press('Enter');
+    await versionsFrame.waitFor();
+    assert.equal(await versionsFrame.evaluate(node=>getComputedStyle(node).transitionDuration),'0s','keyboard opens Versions without a transition');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(()=>document.activeElement?.matches('[data-ui="player-button"][data-name="versions"]'));
+    await page.setViewportSize({width:390,height:700});
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await openVersionsForMotion();
+    assert.equal(await versionsFrame.evaluate(node=>getComputedStyle(node).transitionDuration),'0s','compact reduced-motion pointer opens Versions without a transition');
+    await page.keyboard.press('Escape');
+    assert.equal((await nextVersionFrame()).drawer,false);
+    await page.waitForFunction(()=>document.activeElement?.matches('[data-ui="player-button"][data-name="versions"]'));
+    await page.setViewportSize({width:1440,height:900});
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    assert.equal(await currentCount(),grantCount,'interrupting or reopening Versions never replaces the playing stream');
+    console.log('PASS: Versions stops on Escape at 30% and 70%, restores the opener, and leaves playback intact. '+JSON.stringify(inversions));
     await page.waitForFunction(()=>window.__stremioFixture.presenceMessages.filter(m=>m.type==='presence').at(-1)?.presence?.artwork);
     const firstEpisodeArt=await presenceArtwork();
     assert.match(firstEpisodeArt,/^https:\/\/image\.tmdb\.org\/t\/p\/(?:w300\/episode|w500\/episode-one)\.jpg$/);
@@ -2971,6 +3041,7 @@ export async function verifyWatchDirectNextBrowser({browser,origin,installDeskto
     assert.equal(await presenceArtwork(),firstEpisodeArt,'previewing episode three never replaces the playing artwork');
     await page.keyboard.press('Escape');
     await versions.waitFor({state:'detached'});
+    await page.waitForFunction(()=>document.activeElement?.matches('[data-ui="player-button"][data-name="episodes"]'));
     console.log('PASS: right-side Episode Selector, exact current/selection, thumbnails, season/search/watched filters, keyboard and explicit stream opening.');
     const beforeOff=await currentCount();
     await next();
