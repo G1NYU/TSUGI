@@ -1,0 +1,216 @@
+/* Geometry and image treatment from the approved Streaming Hubs prototype.
+ * Everything is scoped to the chooser; profiles, Watch and player keep their own surfaces. */
+.tsugi-streaming-desk {
+  --stream-ink:#f4f1ed;
+  --stream-muted:#aeb8c9;
+  --stream-accent:#ffa282;
+  --stream-focus:#ffc5a9;
+  --stream-rule:#e4e9fb24;
+  --stream-gutter:clamp(20px,4.1vw,64px);
+  --stream-display:"Inter Display",Inter,system-ui,sans-serif;
+  --stream-ease:cubic-bezier(.2,.8,.2,1);
+  grid-column:1/-1;
+  min-height:100dvh;
+  min-width:0;
+  color:var(--stream-ink);
+  color-scheme:dark;
+  background:radial-gradient(ellipse at 68% 4%,#293954,transparent 58%),
+    radial-gradient(ellipse at 12% 48%,#182731,transparent 61%),linear-gradient(180deg,#141925,#0d1016 90%);
+  font:400 14px/1.5 var(--tsugi-font,Inter,system-ui,sans-serif);
+}
+.tsugi-streaming-desk :is(h1,h2,p) {margin:0}
+.tsugi-streaming-desk :is(h1,h2) {text-wrap:balance}
+.tsugi-streaming-desk p {text-wrap:pretty}
+.tsugi-streaming-desk button {cursor:pointer;-webkit-tap-highlight-color:transparent}
+.tsugi-streaming-desk button:disabled {opacity:.55;cursor:default}
+.tsugi-streaming-desk button:focus-visible {outline:2px solid var(--stream-focus);outline-offset:3px}
+.tsugi-streaming-desk svg {display:block;flex:none}
+.tsugi-streaming-mast {
+  position:sticky;top:0;z-index:3;padding-block-start:var(--tsugi-hero-strip,0px);
+  border-bottom:1px solid #dfeaff17;background:#0d121cbd;backdrop-filter:blur(24px) saturate(130%);
+}
+.tsugi-streaming-mast-inner {
+  width:min(100%,1600px);margin:auto;padding:10px var(--stream-gutter);
+  display:flex;align-items:center;justify-content:space-between;gap:8px 24px;min-height:70px;
+}
+.tsugi-streaming-identity,.tsugi-streaming-crumbs,.tsugi-streaming-desk .tsugi-watch-chooser-settings {
+  display:flex;align-items:center;
+}
+.tsugi-streaming-identity {gap:18px;min-width:0}
+.tsugi-streaming-brand {display:grid;place-items:center;min-height:44px;background:transparent;border:0;padding:0;line-height:0}
+.tsugi-streaming-desk .tsugi-brand-wordmark {width:63px;height:25px}
+.tsugi-streaming-crumbs {padding-inline-start:18px;border-inline-start:1px solid var(--stream-rule);gap:9px;color:var(--stream-muted);font-size:12px;line-height:1.25}
+.tsugi-streaming-crumbs [aria-current=page] {color:#e5e9f4}
+.tsugi-streaming-crumbs svg {width:12px;height:12px;color:#99aac5}
+.tsugi-streaming-desk .tsugi-watch-chooser-settings {gap:7px;flex-shrink:0}
+.tsugi-streaming-desk .tsugi-watch-chooser-settings button {
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  min-height:44px;padding:8px 10px;border:0;border-radius:10px;background:transparent;
+  color:#c5ccda;font-weight:600;font-size:12px;white-space:nowrap;
+}
+.tsugi-streaming-desk .tsugi-watch-chooser-settings button:hover:not(:disabled),
+.tsugi-streaming-desk .tsugi-watch-chooser-back:hover:not(:disabled) {background:#e5edfc14;color:#fff}
+.tsugi-streaming-desk .tsugi-watch-chooser-settings svg {width:16px;height:16px}
+.tsugi-streaming-shell {max-width:1600px;margin:auto;padding:36px var(--stream-gutter) 34px}
+.tsugi-streaming-titlebar {display:flex;align-items:flex-end;justify-content:space-between;gap:15px 20px;margin-block-end:23px}
+.tsugi-streaming-kicker {color:#bac6da;font-size:10px;font-weight:600;letter-spacing:.13em;text-transform:uppercase}
+.tsugi-streaming-titlebar .tsugi-streaming-kicker {margin-block-end:10px}
+:root .tsugi-streaming-desk[data-ui='watch-hub-picker'] .tsugi-streaming-titlebar h1 {font:700 clamp(43px,5vw,68px)/.98 var(--stream-display);letter-spacing:-.065em}
+.tsugi-streaming-period {color:var(--stream-accent)}
+.tsugi-streaming-titlebar p {margin-block-start:13px;font-size:14px;color:var(--stream-muted)}
+.tsugi-streaming-profile {
+  display:flex;align-items:center;gap:10px;width:max-content;max-width:min(100%,240px);min-height:44px;
+  padding:6px 12px 6px 7px;border-radius:13px;border:1px solid #e4ecfc29;background:#171e2b;color:#eef2f8;text-align:start;
+}
+.tsugi-streaming-profile:hover:not(:disabled) {background:#29364d}
+.tsugi-streaming-profile .tsugi-watch-avatar {
+  display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:8px;border:0;
+  font:650 13px/1 var(--tsugi-font,Inter,sans-serif);aspect-ratio:1;letter-spacing:0;
+  background:linear-gradient(145deg,#334b6e,#253147);box-shadow:inset 0 1px #fff2;color:#edf2fe;
+}
+.tsugi-streaming-profile-copy {min-width:0}
+.tsugi-streaming-profile :is(strong,small) {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tsugi-streaming-profile strong {font-size:12px}
+.tsugi-streaming-profile small {font-size:10px;color:#acb8cb}
+.tsugi-streaming-profile svg {width:13px;height:13px;color:#99aac5;margin-inline-start:4px}
+.tsugi-streaming-panel {
+  border:1px solid var(--stream-rule);border-radius:24px;overflow:hidden;
+  background:radial-gradient(ellipse at 34% -20%,#9fbdf81b,transparent 62%),linear-gradient(145deg,#2c375259,#10172165),#171e2ac2;
+  box-shadow:inset 0 1px #f6f7ff24,inset 0 -1px #0005,0 16px 55px #02051056;
+  backdrop-filter:blur(20px) saturate(135%);
+}
+.tsugi-streaming-stage {display:grid;grid-template-columns:minmax(274px,.64fr) minmax(0,1.26fr);gap:22px;align-items:stretch;padding:16px}
+.tsugi-streaming-list {padding:10px 0 6px 8px;min-width:0}
+.tsugi-streaming-choice-heading {display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 6px 13px}
+:root .tsugi-streaming-desk[data-ui='watch-hub-picker'] .tsugi-streaming-choice-heading h2 {font:700 23px/1.15 var(--stream-display);letter-spacing:-.035em}
+.tsugi-streaming-choice-heading span {color:#9ba9bd;font-size:11px;font-variant-numeric:tabular-nums}
+.tsugi-streaming-desk .tsugi-watch-destination-grid {display:grid;gap:6px;min-width:0}
+.tsugi-streaming-desk .tsugi-watch-destination {
+  display:grid;grid-template-columns:30px minmax(0,1fr) 22px;align-items:center;gap:12px;min-height:87px;min-width:0;
+  padding:13px 10px;border:1px solid transparent;border-radius:14px;background:transparent;color:var(--stream-ink);text-align:start;
+}
+.tsugi-streaming-desk .tsugi-watch-destination:not(:disabled,[aria-pressed=true]):hover {background:#dee9ff10;border-color:transparent}
+.tsugi-streaming-desk .tsugi-watch-destination[aria-pressed=true] {
+  background:linear-gradient(95deg,#9e584039,#2733478c);border-color:#eaa28f51;box-shadow:inset 0 1px #fff1;
+}
+.tsugi-streaming-desk .tsugi-watch-destination:focus-visible {outline-offset:-1px}
+.tsugi-streaming-desk .tsugi-watch-destination-icon {display:grid;place-items:center;color:#c0ccdf}
+.tsugi-streaming-desk .tsugi-watch-destination-icon svg {width:22px;height:22px}
+.tsugi-streaming-desk .tsugi-watch-destination[aria-pressed=true] .tsugi-watch-destination-icon {color:#ffb69e}
+.tsugi-streaming-desk .tsugi-watch-destination strong {display:block;margin:0 0 4px;font:700 19px/1.16 var(--stream-display);letter-spacing:-.015em;overflow-wrap:anywhere}
+.tsugi-streaming-desk .tsugi-watch-destination small {display:block;color:#b4bfd2;font-size:12px;line-height:1.42;overflow-wrap:anywhere}
+.tsugi-streaming-desk .tsugi-watch-destination-check {
+  display:grid;place-items:center;width:19px;height:19px;border:1px solid #8090aa93;border-radius:50%;color:#261913;
+}
+.tsugi-streaming-desk .tsugi-watch-destination-check svg {width:12px;height:12px;opacity:0;stroke-width:2}
+.tsugi-streaming-desk .tsugi-watch-destination[aria-pressed=true] .tsugi-watch-destination-check {border-color:var(--stream-accent);background:var(--stream-accent);box-shadow:0 2px 6px #0004}
+.tsugi-streaming-desk .tsugi-watch-destination[aria-pressed=true] .tsugi-watch-destination-check svg {opacity:1}
+.tsugi-streaming-desk .tsugi-watch-destination:disabled .tsugi-watch-destination-check {border-style:dashed}
+.tsugi-streaming-note {display:flex;align-items:flex-start;gap:8px;border-top:1px solid #e2ecfe19;margin:13px 6px 0;padding-top:13px;color:#aab8ca;font-size:11px}
+.tsugi-streaming-note svg {width:14px;height:14px;margin-top:1px}
+.tsugi-streaming-feature {
+  position:relative;display:grid;align-content:space-between;gap:72px;isolation:isolate;overflow:hidden;min-width:0;min-height:400px;
+  border-radius:16px;border:1px solid #c6d9fc32;background:#141e2e;box-shadow:inset 0 1px #f6f7ff25,0 10px 30px #0408096a;padding:20px 24px;
+}
+.tsugi-streaming-art,.tsugi-streaming-art img {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.tsugi-streaming-art {z-index:-4}
+.tsugi-streaming-art img {object-fit:cover;object-position:66% center;opacity:0;filter:none}
+:root[data-host=desktop] .tsugi-streaming-art img {filter:none}
+.tsugi-streaming-art img[data-selected=true] {opacity:1}
+.tsugi-streaming-feature::before {
+  content:"";position:absolute;inset:0;z-index:-3;
+  background:linear-gradient(90deg,#0d121cc4,#0d121c27 66%,transparent),linear-gradient(0deg,#0d1320f8 0%,#101722db 18%,#151b2967 43%,#0b111c11 75%);
+}
+.tsugi-streaming-feature::after {content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 1px #e8f4ff24}
+.tsugi-streaming-preview-top {display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.tsugi-streaming-selected {
+  display:inline-flex;align-items:center;gap:7px;border:1px solid #e5eeff2a;background:#111a2bb5;backdrop-filter:blur(12px);
+  border-radius:9px;color:#e3eaf7;font-size:11px;padding:6px 8px;min-height:28px;line-height:1.15;
+}
+.tsugi-streaming-selected svg {width:13px;height:13px;color:var(--stream-accent)}
+.tsugi-streaming-preview-index {font-variant-numeric:tabular-nums;white-space:nowrap;color:#e1e9fa;border:1px solid #ecf2ff24;border-radius:8px;background:#11192ba1;padding:5px 8px;font-size:11px;letter-spacing:.13em}
+.tsugi-streaming-feature-copy {min-width:0;max-width:510px;align-self:end}
+.tsugi-streaming-feature-copy .tsugi-streaming-kicker {display:flex;align-items:center;gap:8px;color:#ffd2bf}
+.tsugi-streaming-feature-copy .tsugi-streaming-kicker::before {content:"";flex:none;width:13px;height:2px;border-radius:2px;background:var(--stream-accent)}
+:root .tsugi-streaming-desk[data-ui='watch-hub-picker'] .tsugi-streaming-feature h2 {color:#fff6ee;font:700 clamp(39px,5.1vw,63px)/1.01 var(--stream-display);letter-spacing:-.053em;margin-block:9px}
+.tsugi-streaming-feature p {color:#dbe2ef;font-size:14px;max-width:43ch}
+.tsugi-streaming-capabilities {display:flex;flex-wrap:wrap;gap:6px 12px;margin:14px 0 0;padding:0;list-style-type:none}
+.tsugi-streaming-capabilities li {display:flex;align-items:center;gap:5px;color:#d4deed;font-size:11px}
+.tsugi-streaming-capabilities li+li::before {content:"";width:3px;height:3px;background:#a6aec2;border-radius:50%;margin-inline-end:7px}
+.tsugi-streaming-desk .tsugi-watch-chooser-footer {
+  border-top:1px solid #dbe8fd22;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 16px;
+}
+.tsugi-streaming-desk .tsugi-watch-chooser-footer p {color:#b4c0d3;font-size:12px;margin-inline-start:auto}
+.tsugi-streaming-desk .tsugi-watch-chooser-footer strong {color:#eef2fb;font-weight:600}
+.tsugi-streaming-desk .tsugi-watch-chooser-footer button {
+  display:inline-flex;align-items:center;justify-content:center;gap:9px;border-radius:11px;min-height:44px;
+  padding:7px 13px;font-weight:600;font-size:13px;white-space:nowrap;
+}
+.tsugi-streaming-desk .tsugi-watch-chooser-back {background:transparent;border:1px solid #e5edfc29;color:#e2e9f6}
+.tsugi-streaming-desk .tsugi-watch-chooser-continue {
+  border:1px solid #ffd1b9b0;background:linear-gradient(180deg,#ffb99b,#ffa080);color:#291713;
+  box-shadow:inset 0 1px #fff6,0 5px 16px #ab583434;
+}
+.tsugi-streaming-desk .tsugi-watch-chooser-continue:hover:not(:disabled) {background:#ffc1a4}
+.tsugi-streaming-desk .tsugi-watch-chooser-footer svg {width:16px;height:16px}
+.tsugi-streaming-desk:dir(rtl) :is(.tsugi-watch-chooser-footer svg,.tsugi-streaming-crumbs svg) {scale:-1 1}
+@media (prefers-reduced-motion:no-preference) {
+  .tsugi-streaming-art img {transition:opacity .2s var(--stream-ease)}
+  .tsugi-streaming-desk .tsugi-watch-destination-check,
+  .tsugi-streaming-desk .tsugi-watch-destination-check svg {transition:background-color .11s ease,border-color .11s ease,opacity .14s var(--stream-ease)}
+}
+@media (max-width:1000px) {
+  .tsugi-streaming-shell {padding-top:27px}
+  .tsugi-streaming-stage {gap:14px}
+  .tsugi-streaming-list {padding-inline-start:1px}
+  .tsugi-streaming-feature {padding:18px;min-height:380px}
+  .tsugi-streaming-desk .tsugi-watch-destination {min-height:82px;gap:9px}
+  .tsugi-streaming-desk .tsugi-watch-destination strong {font-size:18px}
+  .tsugi-streaming-desk .tsugi-watch-destination small {font-size:11px}
+  .tsugi-streaming-titlebar {margin-bottom:18px}
+}
+@media (max-width:755px) {
+  .tsugi-streaming-shell {padding-top:24px}
+  .tsugi-streaming-stage {grid-template-columns:minmax(0,1fr);gap:14px}
+  .tsugi-streaming-list {padding:0}
+  .tsugi-streaming-choice-heading {margin-bottom:8px}
+  .tsugi-streaming-desk .tsugi-watch-destination-grid {gap:3px}
+  .tsugi-streaming-desk .tsugi-watch-destination {min-height:62px;padding:8px 10px}
+  .tsugi-streaming-feature {min-height:300px;gap:44px}
+  .tsugi-streaming-note {margin-top:7px;padding-top:7px}
+  .tsugi-streaming-titlebar {align-items:center}
+  .tsugi-streaming-desk .tsugi-watch-chooser-footer {padding:10px 12px}
+  .tsugi-streaming-desk .tsugi-watch-chooser-footer p {display:none}
+}
+@media (max-width:485px) {
+  .tsugi-streaming-mast {position:relative;top:auto}
+  .tsugi-streaming-mast-inner {flex-wrap:wrap;gap:0 10px;min-height:0;padding-block:6px}
+  .tsugi-streaming-identity {gap:10px}
+  .tsugi-streaming-crumbs {padding-inline-start:10px;font-size:11px;gap:6px}
+  .tsugi-streaming-desk .tsugi-brand-wordmark {width:55px;height:24px}
+  .tsugi-streaming-desk .tsugi-watch-chooser-settings {margin-inline-start:-6px}
+  .tsugi-streaming-desk .tsugi-watch-chooser-settings button {padding-inline:7px;font-size:11px}
+  .tsugi-streaming-shell {padding-top:18px}
+  .tsugi-streaming-titlebar {flex-wrap:wrap;gap:12px}
+  :root .tsugi-streaming-desk[data-ui='watch-hub-picker'] .tsugi-streaming-titlebar h1 {font-size:clamp(35px,11.55vw,45px);overflow-wrap:anywhere}
+  .tsugi-streaming-titlebar p {margin-top:10px;font-size:13px}
+  .tsugi-streaming-titlebar .tsugi-streaming-kicker {margin-bottom:6px}
+  .tsugi-streaming-stage {padding:11px}
+  :root .tsugi-streaming-desk[data-ui='watch-hub-picker'] .tsugi-streaming-choice-heading h2 {font-size:21px}
+  .tsugi-streaming-choice-heading span {font-size:10px}
+  .tsugi-streaming-desk .tsugi-watch-destination {grid-template-columns:26px minmax(0,1fr) 19px}
+  .tsugi-streaming-desk .tsugi-watch-destination strong {font-size:17px}
+  .tsugi-streaming-feature {padding:14px;min-height:282px;gap:40px}
+  :root .tsugi-streaming-desk[data-ui='watch-hub-picker'] .tsugi-streaming-feature h2 {font-size:clamp(34px,10.52vw,41px);overflow-wrap:anywhere}
+  .tsugi-streaming-feature p {font-size:12px}
+  .tsugi-streaming-feature::before {background:linear-gradient(90deg,#0a121f6c,transparent),linear-gradient(0deg,#0b1221fb 1%,#0b1325bd 34%,#0b13262a 77%)}
+  .tsugi-streaming-capabilities {margin-top:10px}
+  .tsugi-streaming-capabilities li {font-size:10px}
+}
+@media (forced-colors:active) {
+  .tsugi-streaming-panel,.tsugi-streaming-feature,.tsugi-watch-chooser-footer button {border:1px solid ButtonText}
+  .tsugi-streaming-art {display:none}
+  .tsugi-streaming-desk .tsugi-watch-destination[aria-pressed=true] {border:2px solid Highlight}
+  .tsugi-streaming-desk button:focus-visible {outline-color:Highlight}
+  .tsugi-streaming-desk .tsugi-watch-destination-check {border-color:ButtonText;color:ButtonText}
+}

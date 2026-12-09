@@ -5,6 +5,7 @@ import { ProviderMark, ProviderRating, providerMarkId } from '@/components/provi
 import React from 'react';
 import { WatchPosterSettings } from './watch-poster-settings';
 import { WatchProfileAvatar,WatchProfilePicture } from './watch-profile-avatar';
+import { WatchHubChooser, type StreamingHubChoice } from './watch-hub-chooser';
 import { writeWatchAvatar } from '@/lib/watch-profile-avatar';
 import { writeWatchHomeLayout } from '@/lib/hosts/shell/watch-home-layout';
 import { readPosterPattern, writePosterPattern, watchPosterSources } from '@/lib/watch-poster-pattern';
@@ -25,12 +26,11 @@ import { appBridge } from '@/lib/hosts/shell/bridge';
 import { TsugiBrand } from '@/components/tsugi-brand';
 import { TsugiIcon, TsugiWorkspaceSettingsIcon } from '@/components/tsugi-icons';
 import { MovieGlyph, RailGlyph } from '@/components/movie-icons';
-import { FiArrowLeft, FiArrowRight, FiCheck, FiArrowUp, FiArrowDown, FiTrash2, FiRefreshCw, FiX, FiMoreHorizontal } from 'react-icons/fi';
+import { FiArrowLeft, FiArrowUp, FiArrowDown, FiTrash2, FiRefreshCw, FiX, FiMoreHorizontal } from 'react-icons/fi';
 import { MediaRow } from '@/components/media/media-row';
 import { Artwork, PosterCard } from '@/components/media/cards';
 import { CardActionDropdown, TitleActionMenu,type CardContextAction } from '@/components/media/card-context-menu';
 import { TsugiRail } from './tsugi-rail';
-import { TsugiReleaseShortcut } from './tsugi-release-settings';
 import { readWatchArtworkCandidates, rememberWatchArtwork, watchImdbBackdrop } from '@/lib/hosts/shell/watch-artwork';
 import { listWatchCollections,setWatchCollection,loadPosterPattern,savePosterPattern,refractStatus,refractWatchlist,simklStatus,simklSetListStatus,simklTitleSupported,simklCompletionSupported,simklSendCompletion,simklTitleState,type SimklTitleState,type WatchCollections,type WatchCollection,type WatchCollectionItem } from '@/lib/hosts/shell/stremio';
 import { createPortal } from 'react-dom';
@@ -125,7 +125,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     if(requestedPane==='amvs')setPane('home');
     if(settingsReturnPane.current==='amvs')settingsReturnPane.current='home';
   },[amvsEnabled,requestedPane]);
-  const [hubChoice,setHubChoice]=React.useState<'aio'|'standalone'|'anime'>('standalone');
+  const [hubChoice,setHubChoice]=React.useState<StreamingHubChoice>('standalone');
   const [creating,setCreating]=React.useState(false);
   const titleId=React.useId();
   const [profileState,setProfileState]=React.useState<ProfileState|null>(null);
@@ -844,7 +844,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     const previous=clearReview();
     if(next==='profile')setRenameName(activeProfile?.name??'');
     const browsingPanes:WatchPane[]=['home','discover','calendar','continue','anime','asian-drama','amvs','history','favorites','queue'];
-    if(browsingPanes.includes(pane)&&!browsingPanes.includes(next)&&next!=='hubs')settingsReturnPane.current=pane;
+    if((pane==='hubs'||browsingPanes.includes(pane))&&!browsingPanes.includes(next)&&next!=='hubs')settingsReturnPane.current=pane;
     if(next==='hubs'&&(pane==='anime'||pane==='home'))setHubChoice(pane==='anime'?'anime':'standalone');
     setImportActive(false);choose(null);setBoardSearch('');setAnimeSearch('');setPane(next);
     if(previous)await run(async()=>{await cancelAddonReview(previous.profileId,previous.reviewId);});
@@ -1028,43 +1028,8 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       </div>}
       </>}
     </header>}
-    {hubChooser&&<section className="tsugi-watch-destinations" data-ui="watch-hub-picker" aria-labelledby={titleId}>
-      <header className="tsugi-watch-workspace-banner" style={{'--tsugi-watch-art':"url('/design/watch/chooser-hero.webp')"} as React.CSSProperties}>
-        <div className="tsugi-watch-chooser-top"><TsugiBrand/>
-          <span className="tsugi-watch-chooser-label"><Trans>Streaming hub</Trans></span>
-        </div>
-        <div className="tsugi-watch-heading-copy">
-          <p className="tsugi-watch-chooser-kicker"><Trans>Watch profile</Trans> / {activeProfile?.name}</p>
-          <h3 id={titleId}><Trans>Choose your <em>streaming hub.</em></Trans></h3>
-          <p><Trans>Browse movies, series and anime using the sources you choose.</Trans></p>
-        </div>
-      </header>
-      <div className="tsugi-watch-destination-grid" role="group" aria-label={t`Streaming hub`}>
-        <button type="button" className="tsugi-watch-destination" data-watch-destination="aio" aria-pressed={hubChoice==='aio'} disabled={busy||!openServer} onClick={()=>setHubChoice('aio')} onDoubleClick={()=>confirmHub('aio')}>
-          <span className="tsugi-watch-destination-art"><img src="/design/watch/chooser-aio.webp" alt="" decoding="async"/></span>
-          <span className="tsugi-watch-destination-icon"><MovieGlyph name="tv"/></span>
-          <strong><Trans>AIOStreams</Trans></strong><small><Trans>Requires a configured AIOStreams or media server connection.</Trans></small>
-          <span className="tsugi-watch-destination-check" aria-hidden="true"><FiCheck/></span>
-        </button>
-        <button type="button" className="tsugi-watch-destination" data-watch-destination="standalone" aria-pressed={hubChoice==='standalone'} disabled={busy} onClick={()=>setHubChoice('standalone')} onDoubleClick={()=>confirmHub('standalone')}>
-          <span className="tsugi-watch-destination-art"><img src="/design/watch/chooser-movies.webp" alt="" decoding="async"/></span>
-          <span className="tsugi-watch-destination-icon"><MovieGlyph name="home"/></span>
-          <strong><Trans>Movies &amp; TV</Trans></strong><small><Trans>Browse without addons. Watch with Stremio, Nuvio or individual addons.</Trans></small>
-          <span className="tsugi-watch-destination-check" aria-hidden="true"><FiCheck/></span>
-        </button>
-        <button type="button" className="tsugi-watch-destination" data-watch-destination="anime" aria-pressed={hubChoice==='anime'} disabled={busy} onClick={()=>setHubChoice('anime')} onDoubleClick={()=>confirmHub('anime')}>
-          <span className="tsugi-watch-destination-art"><img src="/design/watch/chooser-anime.webp" alt="" decoding="async"/></span>
-          <span className="tsugi-watch-destination-icon"><RailGlyph name="anime"/></span>
-          <strong><Trans>Anime Hub</Trans></strong><small><Trans>Explore anime and films. No account or addon needed to browse.</Trans></small>
-          <span className="tsugi-watch-destination-check" aria-hidden="true"><FiCheck/></span>
-        </button>
-      </div>
-      <div className="tsugi-watch-chooser-settings"><TsugiReleaseShortcut className="tsugi-read-action" disabled={busy}/><button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void selectPane('addons')}><TsugiWorkspaceSettingsIcon /> <Trans>Watch settings</Trans></button></div>
-      <footer className="tsugi-watch-chooser-footer">
-        <button type="button" className="tsugi-read-action tsugi-watch-chooser-back" disabled={busy} onClick={()=>void backToProfiles()}><FiArrowLeft aria-hidden/><Trans>Back</Trans></button>
-        <button type="button" className="tsugi-read-action tsugi-series-primary tsugi-watch-chooser-continue" disabled={busy||hubChoice==='aio'&&!openServer} onClick={()=>confirmHub(hubChoice)}><Trans>Continue</Trans><FiArrowRight aria-hidden/></button>
-      </footer>
-    </section>}
+    {hubChooser&&<WatchHubChooser titleId={titleId} profile={activeProfile} choice={hubChoice} canOpenServer={!!openServer} busy={busy}
+      onChoose={setHubChoice} onConfirm={confirmHub} onBack={()=>void backToProfiles()} onSettings={()=>void selectPane('addons')} onHome={desktopArea?.openWelcome}/>}
     {workspace&&onPlay&&!hubChooser&&<TsugiRail area="video" disabled={busy} workspaceTitle={pane === 'anime' ? t`Anime Hub` : undefined} workspaceSettings={{ label: t`Open workspace settings`, open: () => void selectPane('addons') }} className="tsugi-watch-shared-rail"
       utilities={<nav className="tsugi-watch-nav tsugi-rail-local tsugi-watch-rail-actions" data-ui="watch-rail-actions">
         <button type="button" className="tsugi-watch-nav-item" title={t`Streaming hubs`} aria-label={t`Streaming hubs`} disabled={busy} onClick={()=>void selectPane('hubs')}><RailGlyph name="grid"/><span><Trans>Streaming hubs</Trans></span></button>

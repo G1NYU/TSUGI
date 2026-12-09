@@ -248,7 +248,6 @@
 :root[data-host='desktop'] .tsugi-worlds :is(.tsugi-world-eyebrow,.tsugi-world-detail,.tsugi-world-resume-copy small){
   color:var(--tsugi-detail-ink)
 }
-:root[data-host='desktop'] .tsugi-watch-destinations .tsugi-watch-chooser-kicker,
 :root[data-host='desktop'] .tsugi-anime-hub :is(.tsugi-anime-row-score,.tsugi-anime-resume-time,.tsugi-anime-season-cover small),
 :root[data-host='desktop'] :is(.tsugi-vault-root,.tsugi-music-root,.tsugi-read-root) .tsugi-vault-overline,
 :root[data-host='desktop'] .tsugi-hub-details dt{

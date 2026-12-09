@@ -705,30 +705,32 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await profilePicker.getByRole('button',{name:'Default 5 addons',exact:true}).click();
     const hubPicker=watch.locator('[data-ui="watch-hub-picker"]');
     await hubPicker.waitFor();
-    for(const [destination,asset] of [['aio','aio'],['standalone','movies'],['anime','anime']]){
-      const img=hubPicker.locator('[data-watch-destination="'+destination+'"] img');
-      assert.equal(await img.getAttribute('src'),'/design/watch/chooser-'+asset+'.webp');
+    const preview=hubPicker.locator('.tsugi-streaming-feature');
+    const featureHeading=preview.getByRole('heading');
+    const choice=destination=>hubPicker.locator('[data-watch-destination="'+destination+'"]');
+    for(const [destination,asset,title] of [['standalone','movies','Movies & TV'],['anime','anime','Anime Hub'],['aio','aio','AIOStreams']]){
+      await choice(destination).click();
+      assert.equal(await choice(destination).getAttribute('aria-pressed'),'true');
+      assert.equal(await featureHeading.innerText(),title);
+      const img=preview.locator('img[data-selected="true"]');
+      assert.equal(await img.getAttribute('src'),'/design/watch/desk-'+asset+'.webp');
       await img.evaluate(node=>node.decode());
-      assert.equal(await img.evaluate(node=>getComputedStyle(node).filter),'blur(12px)');
-      assert.equal(await hubPicker.locator('[data-watch-destination="'+destination+'"] .tsugi-watch-destination-icon svg').evaluate(node=>getComputedStyle(node).filter),'none');
+      assert.ok(await img.evaluate(node=>node.naturalWidth===1817&&node.naturalHeight===866&&getComputedStyle(node).filter==='none'),'sharp bundled preview artwork');
+      if(destination==='anime')assert.equal(await preview.locator('.tsugi-streaming-kicker').count(),0,'Anime Hub omits the removed eyebrow');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-streaming-'+asset+'.png'),animations:'disabled'});
     }
-    assert.equal(await hubPicker.locator('header').evaluate(node=>getComputedStyle(node,'::before').filter),'blur(8px)');
-    assert.ok(await hubPicker.locator('header').evaluate(node=>getComputedStyle(node,'::before').maskImage.includes('linear-gradient')&&getComputedStyle(node,'::after').backgroundImage.includes('linear-gradient')&&getComputedStyle(node,'::after').pointerEvents==='none'),'chooser artwork blends to the canvas with a separate bottom fade');
-    assert.equal(await hubPicker.locator('.tsugi-watch-chooser-steps').count(),0,'remove misleading progress steps');
-    const chooserLabel=hubPicker.locator('.tsugi-watch-chooser-label');
-    assert.equal(await chooserLabel.innerText(),'Streaming hub');
-    assert.equal(await chooserLabel.evaluate(node=>getComputedStyle(node).borderRadius),'999px');
-    assert.ok(await hubPicker.locator('.tsugi-watch-destination-art').evaluateAll(nodes=>nodes.length===3&&nodes.every(node=>{
-      const grain=getComputedStyle(node,'::before');
-      return grain.backgroundImage.includes('data:image/svg+xml')&&Number(grain.opacity)>0&&Number(grain.opacity)<.15&&grain.pointerEvents==='none';
-    })),'subtle grain affects only the artwork');
-    assert.equal(await hubPicker.locator('[data-watch-destination][aria-pressed="true"]').evaluate(node=>getComputedStyle(node).boxShadow),'none');
+    await choice('aio').press('ArrowUp');
+    await hubPicker.locator('[data-watch-destination="anime"][aria-pressed="true"]').waitFor();
+    assert.ok(await choice('anime').evaluate(node=>node===document.activeElement),'arrow navigation selects and focuses the exact row');
+    assert.equal(await featureHeading.innerText(),'Anime Hub');
+    assert.ok(await hubPicker.isVisible(),'previewing a choice does not enter the hub');
+    assert.equal(await hubPicker.locator('[data-watch-destination][aria-pressed="true"]').count(),1);
     const chooserActions=hubPicker.locator('footer button,.tsugi-watch-chooser-settings button');
     assert.equal(await chooserActions.count(),4,'Back, Continue, Watch settings and Updates remain available');
     for(const name of ['Back','Continue','Watch settings','Tsugi updates']){
       assert.equal(await hubPicker.getByRole('button',{name,exact:true}).count(),1,name+' is present');
     }
-    assert.ok(await chooserActions.evaluateAll(nodes=>nodes.every(node=>getComputedStyle(node).borderRadius==='999px')),'shared action capsule geometry');
+    assert.ok(await chooserActions.evaluateAll(nodes=>nodes.every(node=>node.getBoundingClientRect().height>=44)),'chooser keeps 44px action targets');
     const updateShortcut=hubPicker.getByRole('button',{name:'Tsugi updates',exact:true});
     assert.equal(await updateShortcut.getAttribute('data-ui'),'tsugi-release-shortcut');
     await updateShortcut.click();
@@ -740,28 +742,35 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
     await updateDialog.getByRole('button',{name:'Close',exact:true}).click();
     await updateDialog.waitFor({state:'hidden'});
     assert.ok(await hubPicker.isVisible(),'checking updates does not leave the hub chooser');
-    assert.equal(await hubPicker.locator('header').evaluate(node=>getComputedStyle(node).filter),'none');
-    const banner=await hubPicker.locator('header').evaluate(node=>getComputedStyle(node).getPropertyValue('--tsugi-watch-art'));
-    assert.ok(banner.includes('/design/watch/chooser-hero.webp'));
-    await page.evaluate(async()=>{const img=new Image();img.src='/design/watch/chooser-hero.webp';await img.decode();});
-    assert.equal(await hubPicker.locator('[aria-current="step"]').count(),0);
-    assert.equal(await hubPicker.locator('[data-watch-destination][aria-pressed="true"]').count(),1);
-    await hubPicker.locator('[data-watch-destination="anime"]').click();
-    assert.equal(await hubPicker.locator('[data-watch-destination="anime"]').getAttribute('aria-pressed'),'true');
-    assert.ok(await hubPicker.isVisible(),'selecting artwork does not enter the hub prematurely');
-    await hubPicker.locator('[data-watch-destination="standalone"]').click();
-    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-illustrated-hub-chooser.png'),animations:'disabled'});
-    const chooserLayout=await hubPicker.evaluate(node=>{
-      const root=node.closest('.tsugi-direct-watch'),bounds=root.getBoundingClientRect();
-      const left=bounds.left+root.clientLeft,right=left+root.clientWidth;
-      const cards=[...node.querySelectorAll('[data-watch-destination]')].map(c=>c.getBoundingClientRect().toJSON());
-      const header=node.querySelector('header').getBoundingClientRect().toJSON();
-      const footer=node.querySelector('footer').getBoundingClientRect().toJSON();
-      return {cards,header,footer,left,right,scroll:root.scrollWidth,client:root.clientWidth,top:bounds.top,controlsTop:node.querySelector('.tsugi-watch-chooser-top').getBoundingClientRect().top};
-    });
-    assert.ok(chooserLayout.cards.every(c=>Math.abs(c.top-chooserLayout.cards[0].top)<2&&Math.abs(c.height-chooserLayout.cards[0].height)<2&&c.left>=chooserLayout.left-1&&c.right<=chooserLayout.right+1),'equal illustrated chooser cards contained in the viewport: '+JSON.stringify(chooserLayout));
-    assert.ok(chooserLayout.scroll<=chooserLayout.client+1&&Math.abs(chooserLayout.header.top)<=2&&chooserLayout.controlsTop>=40&&Math.abs(chooserLayout.header.left-chooserLayout.left)<=2&&Math.abs(chooserLayout.header.right-chooserLayout.right)<=2&&chooserLayout.footer.left>=chooserLayout.left-1&&chooserLayout.footer.right<=chooserLayout.right+1,'full-bleed chooser header and footer without actual workspace overflow: '+JSON.stringify(chooserLayout));
-    await hubPicker.locator('[data-watch-destination="standalone"]').dblclick();
+    await hubPicker.getByRole('button',{name:'Watch settings',exact:true}).click();
+    await hubPicker.waitFor({state:'hidden'});
+    await watch.getByRole('button',{name:'Back to streaming hub',exact:true}).click();
+    await hubPicker.waitFor();
+    assert.equal(await featureHeading.innerText(),'Anime Hub','returning from Watch settings retains the selection');
+    await hubPicker.getByRole('button',{name:'Watch profile: Default',exact:true}).click();
+    await profilePicker.getByRole('button',{name:'Default 5 addons',exact:true}).click();
+    await choice('standalone').click();
+    for(const [width,height] of [[1600,900],[1440,900],[1040,850],[768,950],[390,844]]){
+      await page.setViewportSize({width,height});
+      const geometry=await hubPicker.evaluate(node=>{
+        const mid=el=>{const b=el.getBoundingClientRect();return (b.top+b.bottom)/2;};
+        const root=node.closest('.tsugi-direct-watch');
+        const list=node.querySelector('.tsugi-streaming-list').getBoundingClientRect();
+        const art=node.querySelector('.tsugi-streaming-feature').getBoundingClientRect();
+        const rect=node.querySelector('footer').getBoundingClientRect();
+        return {fits:root.scrollWidth<=root.clientWidth+1,rows:[...node.querySelectorAll('[data-watch-destination]')].map(e=>e.getBoundingClientRect().toJSON()),
+          split:art.left>=list.right&&Math.abs(list.top-art.top)<2,stack:art.top>=list.bottom,footer:rect.bottom,
+          baseline:Math.abs(mid(node.querySelector('.tsugi-brand-wordmark'))-mid(node.querySelector('.tsugi-streaming-crumbs'))),
+          mastY:node.querySelector('.tsugi-streaming-mast-inner').getBoundingClientRect().top};
+      });
+      assert.ok(geometry.fits&&geometry.baseline<=1&&geometry.mastY>=39,'chooser fits beneath native title strip: '+JSON.stringify(geometry));
+      assert.ok(geometry.rows.every((row,i)=>!i||geometry.rows[i-1].bottom<=row.top),'destination rows stack without overlap');
+      assert.ok(width>755?geometry.split:geometry.stack,'art stays beside the rows on desktop and below them on narrow views');
+      if(width>755)assert.ok(geometry.footer<=height+1,'desktop actions fit in the first viewport');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-streaming-fit-'+width+'.png'),animations:'disabled'});
+    }
+    await page.setViewportSize({width:1600,height:900});
+    await choice('standalone').dblclick();
     await hubPicker.waitFor({state:'hidden'});
     const board=watch.locator('[data-ui="watch-catalogue-board"]');
     const film=board.locator('[data-ui="poster-card"][aria-label="Fixture cinema film"]');

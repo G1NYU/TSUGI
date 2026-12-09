@@ -130,24 +130,13 @@
 @media(max-width:760px){.tsugi-watch-hub .tsugi-watch-nav{position:static;}.tsugi-watch-hub .tsugi-watch-content{padding-inline:0 1rem;}}
 
 /* Hub selection keeps the profile artwork language and shared TSUGI theme. */
-.tsugi-watch-destinations{grid-column:1/-1;display:grid;gap:24px;min-width:0;}
-.tsugi-watch-destination-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;}
-.tsugi-watch-destination{display:grid;align-content:start;text-align:start;gap:8px;min-width:0;color:var(--tsugi-ink);background:transparent;}
-.tsugi-watch-destination-art{position:relative;isolation:isolate;display:grid;place-items:center;aspect-ratio:16/9;overflow:hidden;border-radius:var(--tsugi-radius-art);background:var(--tsugi-surface);}
-.tsugi-watch-destination-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;}
-.tsugi-watch-destination-art::after{content:'';position:absolute;inset:0;background:linear-gradient(transparent,var(--tsugi-canvas));z-index:-1;}
-.tsugi-watch-destination-art svg{width:48px;height:48px;color:white;}
-.tsugi-watch-destination strong{font-size:1.25rem;font-weight:650;}
-.tsugi-watch-destination small{font-size:.875rem;color:var(--tsugi-muted);}
-.tsugi-watch-destination:is(:hover,:focus-visible) .tsugi-watch-destination-art{outline:2px solid var(--tsugi-focus);outline-offset:2px;}
-.tsugi-watch-destination:disabled{opacity:.55;}
 .tsugi-watch-content[hidden]{display:none;}
 .tsugi-watch-title-hero{position:relative;display:grid;grid-template-columns:minmax(100px,180px) minmax(0,1fr);gap:24px;align-items:start;}
 .tsugi-watch-title-art{position:relative;aspect-ratio:2/3;overflow:hidden;border-radius:var(--tsugi-radius-art);background:var(--tsugi-surface);}
 .tsugi-watch-title-copy{display:grid;gap:12px;min-width:0;}
 .tsugi-watch-title-copy h4{font-size:clamp(1.5rem,3vw,2.5rem);overflow-wrap:anywhere;}
 .tsugi-watch-episode-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:16px;max-height:480px;overflow:auto;padding:4px;}
-@media(max-width:760px){.tsugi-watch-destination-grid{grid-template-columns:1fr;gap:16px;}.tsugi-watch-title-hero{grid-template-columns:minmax(80px,112px) minmax(0,1fr);gap:16px;}.tsugi-watch-episode-grid{grid-template-columns:repeat(auto-fill,minmax(128px,1fr));}}
+@media(max-width:760px){.tsugi-watch-title-hero{grid-template-columns:minmax(80px,112px) minmax(0,1fr);gap:16px;}.tsugi-watch-episode-grid{grid-template-columns:repeat(auto-fill,minmax(128px,1fr));}}
 
 /* Season rows keep exact provider video IDs and avoid empty artwork cards. */
 .tsugi-watch-episode-list{display:grid;gap:8px;}
@@ -371,13 +360,6 @@
 .tsugi-addon-logo>img{width:100%;height:100%;object-fit:contain}
 .tsugi-addon-logo>svg{width:22px;height:22px}
 
-/* Original line-etched Watch art: a separate composition for each destination. */
-.tsugi-watch-destinations .tsugi-watch-workspace-banner::before { background-position:center,center 62%; }
-.tsugi-watch-destinations .tsugi-watch-destination-art::after {
-  background:linear-gradient(0deg,color-mix(in srgb,var(--tsugi-canvas) 60%,transparent),transparent 65%);
-}
-.tsugi-watch-destinations .tsugi-watch-destination-art img { object-position:center; }
-
 /* Compact contextual Watch actions share the application's palette; Radix
  * provides collision-safe positioning even at the edges of a shelf. */
 .tsugi-watch-title-menu-trigger{min-width:44px;min-height:44px;justify-content:center}
@@ -528,92 +510,6 @@
 /* Preserve the established compact profile form rather than inheriting the
    wider settings content measure. */
 :root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] > .tsugi-watch-form-stack{width:min(100%,44rem);max-width:44rem;gap:20px}
-
-/* Latest full-bleed streaming chooser reference. Keep native setup and
- * account/profile validation in the existing components: selecting a card
- * previews the destination and Continue commits the existing navigation. */
-:root[data-host='desktop'] .tsugi-watch-destinations {
-  --chooser-inset:clamp(16px,2.8vw,48px);
-  display:flex;flex-direction:column;gap:clamp(18px,3vh,36px);min-width:0;
-  min-height:calc(100dvh - 22px);
-}
-:root[data-host='desktop'] .tsugi-watch-destinations .tsugi-watch-workspace-banner {
-  display:flex;flex-direction:column;justify-content:space-between;align-items:stretch;
-  min-height:calc(clamp(230px,34vh,370px) + var(--tsugi-hero-strip,40px));gap:24px;
-  margin-inline:calc(-1 * var(--chooser-inset));padding:calc(var(--tsugi-hero-strip,40px) + 8px) var(--chooser-inset) 30px;
-  border-radius:0;isolation:isolate;
-}
-:root[data-host='desktop'] .tsugi-watch-destinations .tsugi-watch-workspace-banner::before {
-  inset:0;background:linear-gradient(90deg,color-mix(in srgb,var(--tsugi-canvas) 90%,transparent),transparent 65%),linear-gradient(0deg,var(--tsugi-canvas),transparent 53%),var(--tsugi-watch-art) right 45%/cover;
-  filter:blur(8px);transform:scale(1.06);
-  mask-image:linear-gradient(to bottom,#000 0%,#000 38%,#0009 61%,transparent 94%);
-}
-/* The independent unscaled fade makes the last artwork pixels exactly the
- * canvas color, rather than cutting a blurred overscanned layer at its edge. */
-:root[data-host='desktop'] .tsugi-watch-destinations .tsugi-watch-workspace-banner::after{
-  content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;
-  background:linear-gradient(to top,var(--tsugi-canvas) 0%,var(--tsugi-canvas) 5%,color-mix(in srgb,var(--tsugi-canvas) 70%,transparent) 22%,transparent 48%);
-}
-.tsugi-watch-chooser-top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;min-height:46px}
-.tsugi-watch-chooser-top .tsugi-brand-wordmark{width:76px}
-.tsugi-watch-chooser-top>[data-ui='tsugi-brand']{justify-self:start}
-.tsugi-watch-chooser-label{grid-column:2;justify-self:center;display:inline-flex;align-items:center;min-height:40px;padding:9px 17px;border:1px solid #ffffff18;border-radius:999px;background:#17191cbb;color:#f4f0e7;font-size:13px;font-weight:500;white-space:nowrap}
-:root[data-host='desktop'] .tsugi-watch-destinations .tsugi-watch-heading-copy {gap:13px;max-width:min(75ch,100%);padding:24px 0 26px}
-:root[data-host='desktop'] .tsugi-watch-destinations .tsugi-watch-heading-copy h3 {font-size:clamp(30px,3.1vw,53px);line-height:1.14;font-weight:650;letter-spacing:-.03em}
-.tsugi-watch-chooser-kicker{text-transform:uppercase;letter-spacing:.22em;font-size:12px;font-weight:600;color:var(--tsugi-muted)}
-.tsugi-watch-destinations .tsugi-watch-heading-copy h3 em{color:var(--tsugi-accent);font-style:normal}
-.tsugi-watch-destinations .tsugi-watch-heading-copy>p:last-child{font-size:clamp(14px,1.3vw,18px)}
-:root[data-host='desktop'] .tsugi-watch-destination-grid{gap:clamp(14px,1.35vw,24px);align-items:stretch}
-:root[data-host='desktop'] .tsugi-watch-destination{
-  position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;
-  min-width:0;min-height:clamp(240px,36vh,370px);gap:8px;padding:clamp(18px,2vw,32px);
-  border:1px solid var(--tsugi-line);border-radius:17px;background:var(--tsugi-surface);color:#f5f3ef;text-align:start;
-}
-:root[data-host='desktop'] .tsugi-watch-destination[aria-pressed='true']{
-  border-color:var(--tsugi-accent);box-shadow:none;
-}
-:root[data-host='desktop'] .tsugi-watch-destination-art{position:absolute;inset:0;z-index:-2;aspect-ratio:auto;border-radius:inherit;background:transparent}
-:root[data-host='desktop'] .tsugi-watch-destinations .tsugi-watch-destination-art img{
-  z-index:0;filter:blur(12px);transform:scale(1.09);
-}
-:root[data-host='desktop'] .tsugi-watch-destination-art::after{z-index:1;background:linear-gradient(0deg,#10131bee 2%,#10131bbb 27%,#10131b16 68%,transparent)}
-/* Fine grain on the decorative layer only. Keep the copy and icons sharp. */
-:root[data-host='desktop'] .tsugi-watch-destination-art::before{
-  content:'';position:absolute;inset:0;z-index:2;pointer-events:none;opacity:.075;mix-blend-mode:soft-light;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-:root[data-host='desktop'] .tsugi-watch-destination:is(:hover,:focus-visible) .tsugi-watch-destination-art{outline:0}
-.tsugi-watch-destination:focus-visible{outline:2px solid var(--tsugi-focus);outline-offset:3px}
-.tsugi-watch-destination-icon{display:grid;place-items:center;width:46px;height:46px;border-radius:13px;background:#0b0d14ae;color:#fff}
-.tsugi-watch-destination-icon svg{width:29px;height:29px}
-:root[data-host='desktop'] .tsugi-watch-destination strong{font-size:clamp(20px,1.9vw,28px);font-weight:650;line-height:1.25;padding-inline-end:28px}
-:root[data-host='desktop'] .tsugi-watch-destination small{max-width:38ch;font-size:clamp(12px,1.03vw,15px);line-height:1.55;color:#f4f0eb;padding-inline-end:32px}
-.tsugi-watch-destination-check{position:absolute;bottom:clamp(18px,4.5vh,54px);right:clamp(17px,2vw,33px);display:grid;place-items:center;width:27px;height:27px;border-radius:50%;border:1px solid #f4f1ee;background:#10131b77;color:var(--tsugi-on-accent)}
-.tsugi-watch-destination[aria-pressed='true'] .tsugi-watch-destination-check{border-color:var(--tsugi-accent);background:var(--tsugi-accent)}
-.tsugi-watch-destination-check svg{width:18px;height:18px;opacity:0}
-.tsugi-watch-destination[aria-pressed='true'] .tsugi-watch-destination-check svg{opacity:1}
-@media (prefers-reduced-motion:no-preference) {
-  .tsugi-watch-destination:not(:focus-visible) .tsugi-watch-destination-check{transition:background-color 110ms ease,border-color 110ms ease}
-  .tsugi-watch-destination:not(:focus-visible) .tsugi-watch-destination-check svg{
-    scale:.8;transition:opacity 110ms ease,scale 140ms var(--tsugi-feedback-ease,ease-out)
-  }
-  .tsugi-watch-destination[aria-pressed='true'] .tsugi-watch-destination-check svg{scale:1}
-}
-.tsugi-watch-chooser-settings{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-block:4px 0}
-.tsugi-watch-chooser-settings button{display:flex;align-items:center;gap:var(--tsugi-action-gap,9px);min-height:var(--tsugi-action-height,40px);border:1px solid var(--tsugi-line);border-radius:var(--tsugi-action-radius,999px);background:var(--tsugi-action-bg,var(--tsugi-surface));padding:9px 17px;font-size:13px}
-.tsugi-watch-chooser-footer{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-top:auto;padding-top:22px;border-top:1px solid var(--tsugi-line)}
-.tsugi-watch-chooser-footer button{display:flex;align-items:center;justify-content:center;gap:var(--tsugi-action-gap,9px);min-height:var(--tsugi-action-height,40px);border:1px solid var(--tsugi-line);border-radius:var(--tsugi-action-radius,999px);padding:9px 17px;font-size:13px}
-.tsugi-watch-chooser-footer svg{width:18px;height:18px;flex:none}
-.tsugi-watch-chooser-footer .tsugi-watch-chooser-back{background:var(--tsugi-action-bg,var(--tsugi-surface));color:var(--tsugi-ink)}
-.tsugi-watch-chooser-footer .tsugi-watch-chooser-continue{background:var(--tsugi-action-bg,var(--tsugi-surface));color:var(--tsugi-detail-ink,var(--tsugi-accent));border-color:color-mix(in srgb,var(--tsugi-accent) 45%,var(--tsugi-line));font-weight:650}
-.tsugi-watch-chooser-footer .tsugi-watch-chooser-continue:hover:not(:disabled){background:var(--tsugi-action-hover,var(--tsugi-surface));color:var(--tsugi-accent)}
-@media(max-width:760px){
-  :root[data-host='desktop'] .tsugi-watch-destinations .tsugi-watch-workspace-banner{margin-inline:calc(-1 * var(--chooser-inset));padding:calc(var(--tsugi-hero-strip,40px) + 4px) var(--chooser-inset) 16px;min-height:calc(220px + var(--tsugi-hero-strip,40px))}
-  .tsugi-watch-chooser-top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
-  .tsugi-watch-chooser-label{min-height:36px;padding:8px 12px;font-size:12px}
-  :root[data-host='desktop'] .tsugi-watch-destination-grid{grid-template-columns:minmax(0,1fr)}
-  :root[data-host='desktop'] .tsugi-watch-destination{min-height:210px}
-}
 
 /* Direct Watch settings share the outer navigation; no nested index. */
 :root[data-host='desktop'] .tsugi-watch-content[data-watch-settings]>[data-ui='watch-playback-settings']{
@@ -932,5 +828,3 @@ button.tsugi-stream-select-row{min-height:40px;border-radius:4px}
   width:min(100%,1040px);
 }
 
-:root[data-host='desktop'] .tsugi-watch-destinations .tsugi-watch-heading-copy h3 { text-wrap:balance; }
-:root[data-host='desktop'] .tsugi-watch-destinations .tsugi-watch-heading-copy>p:last-child { text-wrap:pretty; }

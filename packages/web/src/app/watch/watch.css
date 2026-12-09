@@ -160,7 +160,7 @@
 
 /* The chooser is full-width like Home. Its own Back action returns to the
  * confirmed profile picker; the native title strip remains reserved. */
-:root[data-host='desktop'] .tsugi-direct-watch:has([data-ui='watch-hub-picker']){--tsugi-hero-strip:max(40px,var(--tsugi-window-strip,40px));border-block-start:0;padding:0 clamp(16px,2.8vw,48px) 22px;scroll-padding-block-start:var(--tsugi-hero-strip)}
+:root[data-host='desktop'] .tsugi-direct-watch:has([data-ui='watch-hub-picker']){--tsugi-hero-strip:max(40px,var(--tsugi-window-strip,40px));border-block-start:0;padding:0;background:#0d1016;scroll-padding-block-start:calc(var(--tsugi-hero-strip) + 70px)}
 :root[data-host='desktop'] .tsugi-direct-watch:has([data-ui='watch-hub-picker'])>div>header:first-child{display:none}
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-hub[data-watch-pane='hubs']{display:block;min-width:0}
 
