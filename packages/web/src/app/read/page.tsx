@@ -1046,7 +1046,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
         {settingsReturn && <button type="button" disabled={busy || transferBusy} className="tsugi-read-action mb-4" onClick={returnFromSettings}><FiArrowLeft aria-hidden/><Trans id="Return to previous view">Return to previous view</Trans></button>}
         {settingsPage !== null && <nav className="yomi-settings-nav" aria-label={t({ id: "Reader settings sections", message: "Reader settings sections" })}>
           <label className="yomi-settings-compact">
-            <span><Trans>Settings section</Trans></span>
+            <span><Trans id="Settings section">Settings section</Trans></span>
             <select className="tsugi-menu-select" value={settingsPage} disabled={busy || transferBusy} onChange={event => {
               const next = settingsSections.find(section => section.id === event.target.value);
               if (next) openSettings(next.id);
