@@ -244,6 +244,10 @@
   outline:2px solid var(--tsugi-focus);outline-offset:2px;
 }
 .tsugi-watch-collection-remove:disabled,.tsugi-watch-history-actions:disabled{opacity:.55}
+/* A card's implicit grid column must not use a long, unwrapped title as its
+   minimum width. Its poster and overlay controls follow the outer track. */
+[data-ui="watch-history"] .tsugi-watch-collection-card{grid-template-columns:minmax(0,1fr)}
+[data-ui="watch-history"] [data-ui="poster-card"]{min-inline-size:0}
 .tsugi-watch-history-intro{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 16px}
 .tsugi-watch-history-intro p{font-size:.875rem;line-height:1.45}
 .tsugi-watch-history-intro .tsugi-watch-text-action{display:inline-flex;align-items:center;gap:6px;min-height:32px}
@@ -252,7 +256,7 @@
   display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center;
   padding-inline:2px;color:var(--tsugi-muted);font-size:.75rem;line-height:1.45;font-variant-numeric:tabular-nums;
 }
-.tsugi-watch-history-meta p{overflow-wrap:anywhere}
+.tsugi-watch-history-meta p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .tsugi-watch-history-actions{
   display:grid;place-items:center;inline-size:29px;block-size:29px;color:var(--tsugi-muted);
   border-radius:var(--tsugi-radius-control,8px);

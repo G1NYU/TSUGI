@@ -31,7 +31,7 @@ import { Artwork, PosterCard } from '@/components/media/cards';
 import { CardActionDropdown, TitleActionMenu,type CardContextAction } from '@/components/media/card-context-menu';
 import { TsugiRail } from './tsugi-rail';
 import { TsugiReleaseShortcut } from './tsugi-release-settings';
-import { readWatchArtworkCandidates, rememberWatchArtwork } from '@/lib/hosts/shell/watch-artwork';
+import { readWatchArtworkCandidates, rememberWatchArtwork, watchImdbBackdrop } from '@/lib/hosts/shell/watch-artwork';
 import { listWatchCollections,setWatchCollection,loadPosterPattern,savePosterPattern,refractStatus,refractWatchlist,simklStatus,simklSetListStatus,simklTitleSupported,simklCompletionSupported,simklSendCompletion,simklTitleState,type SimklTitleState,type WatchCollections,type WatchCollection,type WatchCollectionItem } from '@/lib/hosts/shell/stremio';
 import { createPortal } from 'react-dom';
 import { useDesktopArea, type WatchEntryPane } from '@/lib/desktop-area';
@@ -1430,12 +1430,15 @@ function WatchHistory({profileId,headingId,collections,busy,active,hidden,simklC
       })});
       const confirmRemoval:CardContextAction={id:'remove-history',label:t`Confirm removal`,destructive:true,run:()=>void remove(p),runWithOpener:opener=>void remove(p,opener)};
       const item=collections?.favorites.find(item=>item.id===p.itemId&&item.mediaType===p.mediaType)??collections?.queue.find(item=>item.id===p.itemId&&item.mediaType===p.mediaType);
+      // Look in the local image cache only. An exact series poster already
+      // seen elsewhere can fill in for a missing episode image.
+      const candidates=[...(item?watchPosterSources(item):[]),...artwork(p),...artwork({...p,videoId:p.itemId}),watchImdbBackdrop(p.itemId)];
       return <li key={key} className="tsugi-watch-collection-card">
-        <PosterCard title={p.title} accessibleTitle={name} image={null} cachedArtwork={[item?.poster,...artwork(p)].filter((url):url is string=>!!url)} disabled={busy} onClick={()=>open(p)} progress={!p.completed&&p.durationMs>0?p.positionMs/p.durationMs*100:null}/>
+        <PosterCard title={p.title} accessibleTitle={name} image={null} cachedArtwork={candidates.filter((url):url is string=>!!url)} disabled={busy} onClick={()=>open(p)} progress={!p.completed&&p.durationMs>0?p.positionMs/p.durationMs*100:null}/>
         <CardActionDropdown title={name} actions={[confirmRemoval]} disabled={busy} align="end" ui="watch-history-remove-menu" trigger={<button type="button" className="tsugi-watch-collection-remove" data-ui="watch-collection-remove" aria-label={removeLabel} title={removeLabel} disabled={busy}><FiX aria-hidden="true"/></button>}/>
         <div className="tsugi-watch-history-meta">
           <div>
-            {p.episodeTitle&&<p>{p.episodeTitle}</p>}
+            {p.episodeTitle&&<p title={p.episodeTitle}>{p.episodeTitle}</p>}
             <small>{p.completed?<Trans>Completed</Trans>:<>{watchTime(p.positionMs)} / {watchTime(p.durationMs)}</>}</small>
           </div>
           <CardActionDropdown title={name} actions={actions} disabled={busy} align="end" ui="watch-history-actions-menu" trigger={<button type="button" className="tsugi-watch-history-actions" aria-label={t`More actions for ${name}`} title={t`More actions for ${name}`} disabled={busy}><FiMoreHorizontal aria-hidden="true"/></button>}/>

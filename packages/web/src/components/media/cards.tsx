@@ -433,7 +433,7 @@ export function PosterCard(props: PosterCardProps) {
           SHAPE_CLASS[shape]
         )}
       >
-        {props.cachedArtwork ? <CachedPosterArtwork urls={props.cachedArtwork} alt={title}/> : <Artwork
+        {props.cachedArtwork ? <CachedPosterArtwork urls={props.cachedArtwork} fallbackTitle={showTitle ? undefined : title}/> : <Artwork
           src={image}
           alt={title}
           className="group-hover/poster:scale-[1.04] group-focus-visible/poster:scale-[1.04]"

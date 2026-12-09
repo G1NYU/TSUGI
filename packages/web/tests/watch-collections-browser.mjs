@@ -9,13 +9,20 @@ export async function verifyWatchCollectionsBrowser({browser,origin,installDeskt
   const localPoster='https://image.tmdb.org/t/p/w500/cached-portrait.webp';
   const uncached='https://image.tmdb.org/t/p/w500/uncached-portrait.webp';
   const savedPoster=await readFile(new URL('../public/design/shared/hero-neon.webp',import.meta.url));
+  const testPosters=await Promise.all([
+    'shared/hero-train.webp','yomi/hero-torii.webp','anime/art-neon.webp',
+    'watch/watch-anime.webp','watch/watch-movies.webp','launch/home-autumn.webp',
+  ].map(path=>readFile(new URL('../public/design/'+path,import.meta.url))));
+  const longTitle='The Night Train to the City at the End of the World: A Cartographer’s Record of an Impossible Journey';
+  const longEpisode='Part 3: The last passenger, the missing hour, and a map nobody remembers drawing';
+  const longerThanTrack='TheLongestUnbrokenTitleInTheWatchHistoryIsStillNotAllowedToResizeItsArtworkOrDisplaceTheOtherCards';
   const remoteHistoryReads=[];
   try{
     await page.route('**/*',route=>{
       const url=route.request().url();
       if(url.startsWith(origin+'/'))return route.continue();
       if(url===localPoster)return route.fulfill({contentType:'image/webp',headers:{'access-control-allow-origin':'*'},body:savedPoster});
-      if(url===uncached)remoteHistoryReads.push(url);
+      if(url===uncached||url.includes('/history-fixture-')||url.includes('/bad-cached-fixture.webp'))remoteHistoryReads.push(url);
       return route.abort();
     });
     await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();('+function(){
@@ -36,6 +43,16 @@ export async function verifyWatchCollectionsBrowser({browser,origin,installDeskt
         [JSON.stringify(['series','tt111','tt111:1:1'])]:[noPoster],
       }));
       host.send=message=>{
+        const request=message.action?.action;
+        if(message.type==='stremio-request'&&request?.kind==='watch-complete'){
+          const rows=f.profiles.find(profile=>profile.profileId===message.action.profileId)?.history??[];
+          const row=rows.find(({progress,updatedAt})=>progress.mediaType===request.mediaType&&progress.itemId===request.itemId&&progress.videoId===request.videoId&&updatedAt===request.updatedAt);
+          if(row&&!row.progress.completed){
+            row.progress={...row.progress,completed:true,positionMs:row.progress.durationMs};
+            f.emitPlayer({type:'stremio-result',request:message.request,data:{profileId:message.action.profileId,history:rows},error:null});
+          }else f.emitPlayer({type:'stremio-result',request:message.request,data:null,error:'watch-history-changed'});
+          return;
+        }
         if(message.type==='stremio-request'&&message.action?.action?.kind==='watch-history'&&f.holdLocalHistory){
           f.holdLocalHistory=false;
           f.releaseLocalHistory=fail=>fail
@@ -101,8 +118,8 @@ export async function verifyWatchCollectionsBrowser({browser,origin,installDeskt
 
     // Populate real artwork IndexedDB through the same format as the client.
     // The test route never serves an uncached history poster.
-    await page.evaluate(async (data)=>{
-      const blob=new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],{type:'image/webp'});
+    await page.evaluate(async ({posters})=>{
+      const toBlob=data=>new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],{type:'image/webp'});
       await new Promise((resolve,reject)=>{
         const request=indexedDB.open('aiostreams-web-cache',1);
         request.onupgradeneeded=()=>{
@@ -114,12 +131,17 @@ export async function verifyWatchCollectionsBrowser({browser,origin,installDeskt
         request.onsuccess=()=>{
           const db=request.result,tx=db.transaction(['entries','bodies'],'readwrite');
           const id='https://image.tmdb.org/t/p/w500/cached-portrait.webp';
-          tx.objectStore('entries').put({id,category:'artwork',scope:'',size:blob.size,usedAt:Date.now()});
-          tx.objectStore('bodies').put({id,type:'image/webp',blob});
+          const put=(url,blob)=>{
+            tx.objectStore('entries').put({id:url,category:'artwork',scope:'',size:blob.size,usedAt:Date.now()});
+            tx.objectStore('bodies').put({id:url,type:'image/webp',blob});
+          };
+          put(id,toBlob(posters[0]));
+          for(let index=1;index<posters.length;index++)put('https://image.tmdb.org/t/p/w500/history-fixture-'+index+'.webp',toBlob(posters[index]));
+          put('https://image.tmdb.org/t/p/w500/bad-cached-fixture.webp',new Blob(['not an image'],{type:'image/webp'}));
           tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>{db.close();reject(tx.error);};
         };
       });
-    },savedPoster.toString('base64'));
+    },{posters:[savedPoster,...testPosters].map(buf=>buf.toString('base64'))});
 
     await page.evaluate(()=>{window.__stremioFixture.holdLocalHistory=true;});
     await nav.getByRole('button',{name:'Watch history',exact:true}).click();
@@ -153,6 +175,100 @@ export async function verifyWatchCollectionsBrowser({browser,origin,installDeskt
     await nav.getByRole('button',{name:'Queue',exact:true}).click();
     await collections.getByRole('button',{name:'Remove Fixture movie from queue',exact:true}).click();
     await collections.getByText('Add movies and series to watch next from their details page.',{exact:true}).waitFor();
-    console.log('PASS: Watch collection headings, compact poster controls, history auto-load/error/retry, local artwork, exact removal and keyboard focus.');
+    // A real library has several rows, subtitle-length titles, and mixed cache
+    // hits/misses. A two-card fixture never exercised grid min-content sizing.
+    await page.setViewportSize({width:2048,height:1124});
+    await page.evaluate(({longTitle,longEpisode,longerThanTrack,posterCount})=>{
+      const f=window.__stremioFixture,cache={};
+      const titles=[longTitle,'The Lantern District','Under a Paper Moon','Harbor Season',
+        'The Silent Orchard','A Room Facing North','The River at Midnight','Stay for the Rain',
+        'A Field of Blue','The Station After Dark','The Seventh Letter','Old Harbor',
+        'The Last Map','The Lighthouse Door','A Season of Small Things','Pacific Lines','Summer Radio'];
+      for(let index=0;index<48;index++){
+        const itemId='tt'+String(90100+index),mediaType=index%3===0?'series':'movie';
+        const videoId=mediaType==='series'?itemId+':1:3':itemId;
+        const progress={mediaType,itemId,videoId,title:index===22?longerThanTrack:titles[index%titles.length],
+          ...(mediaType==='series'?{episodeTitle:index===0?longEpisode:'The third evening'}:{episodeTitle:null}),
+          positionMs:index%5===4?120000:30000+index*1000,durationMs:120000,completed:index%5===4};
+        if(index%5!==3||index===18){
+          const url='https://image.tmdb.org/t/p/w500/history-fixture-'+(1+index%posterCount)+'.webp';
+          cache[JSON.stringify([mediaType,itemId,index===18?itemId:videoId])]=index===0?['https://image.tmdb.org/t/p/w500/bad-cached-fixture.webp',url]:[url];
+        }
+        f.profiles[0].history.push({progress,updatedAt:Date.now()-index*1000});
+      }
+      f.profiles[0].history.shift();
+      localStorage.setItem('tsugi-watch-artwork-v2:1',JSON.stringify(cache));
+    },{longTitle,longEpisode,longerThanTrack,posterCount:testPosters.length});
+    await nav.getByRole('button',{name:'Watch history',exact:true}).click();
+    const longName=longTitle+': '+longEpisode;
+    const longCard=history.getByRole('button',{name:longName,exact:true});
+    await longCard.waitFor();
+    const paintedVisible=()=>page.waitForFunction(()=>[...document.querySelector('[data-ui="watch-history"] ul').children].every((card,index)=>{
+      const poster=card.querySelector('[data-ui="poster-card-image"]');
+      const rect=poster.getBoundingClientRect();
+      // The first row deliberately contains a damaged primary image; the
+      // fallback is asserted separately after the layout check.
+      return index===0||index%5===3||rect.bottom<=40||rect.top>=innerHeight||poster.querySelector('img[data-ui="artwork"]')?.naturalWidth>0;
+    }));
+    if(screenshotDir){await paintedVisible();await page.screenshot({path:join(screenshotDir,'watch-history-full.png'),animations:'disabled'});}
+    const audit=async width=>{
+      await page.setViewportSize({width,height:width>=1600?1124:900});
+      const errors=await history.evaluate(section=>{
+        const grid=section.querySelector('ul');
+        const entries=[...grid.children].map(card=>{
+          const rect=card.getBoundingClientRect();
+          const poster=card.querySelector('[data-ui="poster-card-image"]').getBoundingClientRect();
+          const remove=card.querySelector('[data-ui="watch-collection-remove"]').getBoundingClientRect();
+          return {title:card.querySelector('button').getAttribute('aria-label'),rect,poster,remove};
+        });
+        const errors=[];
+        if(grid.scrollWidth>grid.clientWidth+1)errors.push('horizontal overflow: '+grid.scrollWidth+' > '+grid.clientWidth);
+        for(const [index,{title,rect,poster,remove}] of entries.entries()){
+          const next=entries[index+1]?.rect;
+          if(Math.abs(poster.width-rect.width)>1||Math.abs(poster.height-poster.width*1.5)>2)
+            errors.push('poster escaped its slot: '+title+' '+JSON.stringify({rect:rect.width,poster:poster.width}));
+          if(remove.left<poster.left||remove.right>poster.right||remove.bottom>poster.bottom)
+            errors.push('remove button outside poster: '+title);
+          if(next&&Math.abs(next.top-rect.top)<1&&poster.right>next.left-8)
+            errors.push('overlap between neighbors: '+title);
+        }
+        return errors;
+      });
+      assert.deepEqual(errors,[],'no poster overlap, overflow or misaligned remove targets at '+width);
+    };
+    for(const width of [2048,1600,1440,1024,768,390])await audit(width);
+    await page.setViewportSize({width:2048,height:1124});
+    await longCard.locator('img[data-ui="artwork"]').evaluate(img=>img.decode());
+    const missing=history.getByRole('button',{name:'Harbor Season: The third evening',exact:true}).first();
+    await missing.locator('[data-ui="artwork-fallback"]').waitFor();
+    await history.locator('li').nth(30).scrollIntoViewIfNeeded();
+    await page.waitForFunction(()=>document.querySelector('[data-ui="watch-history"]').getBoundingClientRect().top<0);
+    await history.locator('li').nth(18).locator('img[data-ui="artwork"]').evaluate(img=>img.decode());
+    if(screenshotDir){await paintedVisible();await page.screenshot({path:join(screenshotDir,'watch-history-scrolled.png'),animations:'disabled'});}
+    await longCard.scrollIntoViewIfNeeded();
+    await longCard.click();
+    await watch.getByText('Saved playback position: 00:00:30',{exact:true}).waitFor();
+    await watch.getByRole('button',{name:'Close title',exact:true}).click();
+    await page.waitForFunction(name=>document.activeElement?.getAttribute('aria-label')===name,longName);
+    const more=history.getByRole('button',{name:'More actions for '+longName,exact:true});
+    await more.press('Enter');
+    await page.getByRole('menuitem',{name:'Mark watched',exact:true}).waitFor();
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-history-menu.png'),animations:'disabled'});
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(name=>document.activeElement?.getAttribute('aria-label')===name,'More actions for '+longName);
+    await more.click();
+    await page.getByRole('menuitem',{name:'Mark watched',exact:true}).click();
+    await history.locator('li').filter({has:page.getByRole('button',{name:longName,exact:true})}).getByText('Completed',{exact:true}).waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.__stremioFixture.profiles[0].history.filter(row=>row.progress.itemId==='tt90100').map(row=>[row.progress.videoId,row.progress.completed])),[['tt90100:1:3',true]]);
+    const longRemove=history.getByRole('button',{name:'Remove '+longName+' from history',exact:true});
+    await longRemove.click();
+    await page.getByRole('menuitem',{name:'Confirm removal',exact:true}).click();
+    await longCard.waitFor({state:'detached'});
+    assert.equal(await history.locator('li').count(),47,'exact removal after opening and returning from the long-title card');
+    await history.getByRole('button',{name:'Refresh history',exact:true}).click();
+    await history.locator('li').first().waitFor();
+    assert.equal(await history.locator('li').count(),47,'refresh keeps the remaining local entries');
+    assert.equal(remoteHistoryReads.length,0,'opening and refreshing history leave uncached artwork offline');
+    console.log('PASS: long Watch history on six widths, cached/fallback covers, scroll, exact entry, menus, focus, cancel, removal and refresh.');
   }finally{await page.close();}
 }
