@@ -48,7 +48,8 @@ export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixtu
     await details.click();await home.getByRole('dialog',{name:'Neon After Rain',exact:true}).waitFor();
     await page.keyboard.press('Escape');
     assert.ok(await details.evaluate(el=>document.activeElement===el),'Details restores focus on Escape');
-    await details.evaluate(el=>el.blur());
+    await page.waitForFunction(()=>!document.querySelector('.home-detail').open);
+    await home.locator('.titlebar h1').click();
     for(const width of [1440,1040,768,390]){
       await page.setViewportSize({width,height:996});
       await page.evaluate(()=>document.fonts.ready);
@@ -56,6 +57,12 @@ export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixtu
       assert.ok(await home.evaluate(el=>el.querySelector('.mast').getBoundingClientRect().bottom<=el.querySelector('h1').getBoundingClientRect().top),'the native titlebar and toolbar never cover the Home heading');
       assert.equal(await hero.locator('.primary').evaluate(el=>getComputedStyle(el).color),'rgb(41, 23, 19)','the warm resume button uses its approved ink foreground');
       assert.ok(await dock.locator('button').evaluateAll(nodes=>nodes.length===4&&nodes.every(button=>button.scrollWidth<=button.clientWidth+1&&getComputedStyle(button.querySelector('strong')).fontFamily.includes('Inter Display'))),'all four sans-serif hubs fit');
+      const quietIcons=await home.locator('.hub-icon').evaluateAll(nodes=>nodes.map(node=>{
+        const {backgroundColor,boxShadow}=getComputedStyle(node);
+        return {backgroundColor,boxShadow};
+      }));
+      assert.deepEqual(quietIcons,Array.from({length:5},()=>({backgroundColor:'rgba(0, 0, 0, 0)',boxShadow:'none'})),'hub and Vault glyphs have no separate box or shadow');
+      assert.ok(await dock.locator('button').evaluateAll(nodes=>nodes.every(button=>button.getBoundingClientRect().height>=44)),'whole dock entries retain their hit area');
       const positions=await home.locator('.scene').evaluate(el=>{
         const art=el.querySelector('.feature').getBoundingClientRect(),queue=el.querySelector('.queue').getBoundingClientRect();
         return {sameRow:Math.abs(art.y-queue.y)<2,below:queue.y>=art.bottom};
