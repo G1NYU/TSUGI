@@ -228,9 +228,16 @@ fn fetch_chunk(source:&Source, start:u64, end:u64, size:&mut RangeSize, job:&Ato
     }
     Err(RangeError::Interrupted)
 }
+fn configure_stream(stream: &TcpStream, write_timeout: Duration) -> std::io::Result<()> {
+    // Winsock can inherit the non-blocking mode of the listener. Only the
+    // accept loop is non-blocking; workers use bounded blocking reads/writes.
+    stream.set_nonblocking(false)?;
+    stream.set_read_timeout(Some(Duration::from_secs(2)))?;
+    stream.set_write_timeout(Some(write_timeout))
+}
+
 fn serve(mut stream:TcpStream,source:&Source,path:&str,job:&AtomicBool,shutdown:&AtomicBool) {
-    let _=stream.set_read_timeout(Some(Duration::from_secs(2)));
-    let _=stream.set_write_timeout(Some(Duration::from_secs(5)));
+    if configure_stream(&stream, Duration::from_secs(5)).is_err() { return; }
     let mut first=String::new();
     let mut range=None;
     {
@@ -376,6 +383,40 @@ mod tests {
     }
 
     #[test]
+    fn gateway_accepts_normal_headers_that_arrive_after_the_connection() {
+        let socket = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = socket.local_addr().unwrap();
+        let (ready, accepted) = std::sync::mpsc::channel();
+        let worker = thread::spawn(move || {
+            let (stream, _) = socket.accept().unwrap();
+            // Exercise the state inherited from a non-blocking Winsock listener
+            // explicitly, including on platforms that do not inherit it.
+            stream.set_nonblocking(true).unwrap();
+            ready.send(()).unwrap();
+            let source = Source {
+                agent: ureq::Agent::new_with_defaults(), url: "http://127.0.0.1:1/unused".into(),
+                total: 16, mime: "application/pdf".into(), etag: "\"vault-fixture\"".into(),
+                headers: vec![], single_stream: false, adaptive_ranges: true,
+            };
+            // HEAD reads only local metadata and contacts no origin.
+            serve(stream, &source, "/fixture", &AtomicBool::new(false), &AtomicBool::new(false));
+        });
+        let mut client = TcpStream::connect(addr).unwrap();
+        accepted.recv_timeout(Duration::from_secs(2)).unwrap();
+        client.set_read_timeout(Some(Duration::from_millis(100))).unwrap();
+        let idle = client.read(&mut [0u8;1]);
+        assert!(matches!(idle, Err(ref error) if matches!(error.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut)),
+            "the gateway closed before the client sent headers: {idle:?}");
+        client.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        client.write_all(b"HEAD /fixture HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").unwrap();
+        let mut response = String::new();
+        client.read_to_string(&mut response).unwrap();
+        worker.join().unwrap();
+        assert!(response.starts_with("HTTP/1.1 200 OK\r\n"), "{response}");
+        assert!(response.contains("Content-Length: 16\r\n"));
+    }
+
+    #[test]
     fn adaptive_gateway_completes_where_fixed_ranges_time_out() {
         // Scale the production range deadline down to keep the CI fixture short.
         // Both policies get the same origin, throttle, deadline and content.
@@ -400,8 +441,7 @@ mod tests {
                         }
                         Err(e) => panic!("fixture accept failed: {e}"),
                     };
-                    stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
-                    stream.set_write_timeout(Some(Duration::from_secs(2))).unwrap();
+                    configure_stream(&stream, Duration::from_secs(2)).unwrap();
                     let mut reader = BufReader::new(&mut stream);
                     let mut range = None;
                     let mut matches = false;

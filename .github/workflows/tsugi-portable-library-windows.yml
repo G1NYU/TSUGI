@@ -6,6 +6,7 @@ on:
     paths:
       - 'packages/desktop/core/src/backup_store.rs'
       - 'packages/desktop/core/src/downloads.rs'
+      - 'packages/desktop/core/src/vault_gateway.rs'
       - 'packages/desktop/core/src/bridge.rs'
       - 'packages/desktop/app/src/main.rs'
       - '.github/workflows/tsugi-portable-library-windows.yml'
@@ -40,3 +41,6 @@ jobs:
       - name: Validate Vault queue and verified recovery
         working-directory: packages/desktop
         run: cargo test --locked -p aiostreams-desktop-core --lib downloads::vault_tests
+      - name: Validate Vault gateway socket and adaptive transfers
+        working-directory: packages/desktop
+        run: cargo test --locked -p aiostreams-desktop-core --lib vault_gateway::tests
