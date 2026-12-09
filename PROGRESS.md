@@ -1,3 +1,13 @@
+## Button feedback and small transitions — 2026-12-09
+
+- Added quick hover/press feedback to shared actions, an optional Home card cue and an interruptible Watch hub selection. The [desktop interaction record](docs/tsugi-desktop-interaction-craft.md#microscale-motion-follow-up) documents normal and reduced-motion checks in the real renderer.
+
+## Watch History layout correction — 2026-12-09
+
+- Long titles can no longer enlarge their posters beyond the assigned history grid tracks. Cached art stays local; missing covers use a same-size fallback.
+- See the [rendered and interaction test scope](docs/tsugi-v0.1.22-feedback.md#watch-history-long-titles-and-missing-covers). The earlier Windows test installer does not include this repair; no release was published for it.
+
+
 ## Collection layouts and Light Novels discovery — 2026-12-08
 
 - Previous collection baseline `6b750f6`: [integrated browser CI](https://github.com/G1NYU/TSUGI/actions/runs/48023257920) and [Windows registry CI](https://github.com/G1NYU/TSUGI/actions/runs/48023257946) passed after the fixture repairs. This was not a Windows package.

@@ -1,3 +1,9 @@
+## Current Windows candidate acceptance — December 9, 2026
+
+- Include [Watch History layout repair](docs/tsugi-v0.1.22-feedback.md#watch-history-long-titles-and-missing-covers), [desktop interaction fixes](docs/tsugi-desktop-interaction-craft.md), and the [whole-app button/motion follow-up](docs/tsugi-desktop-interaction-craft.md#microscale-motion-follow-up) in the next authorized cumulative candidate. Verify exact source CI and installed Windows review; these source changes do not authorize packaging or publication.
+
+
+
 ## Next feature cycle — December 9, 2026
 
 [Current feature roadmap](docs/tsugi-next-feature-roadmap.md). Source Health (F3) goes first, including status dots on installed manga sources. Then follow the linked sequence. Prior roadmap sections below remain acceptance history and carry-forward work. The roadmap does not authorize public publication.

@@ -5,6 +5,65 @@ import { installStremioFixture } from './stremio-addons-browser.mjs';
 const screens=['desktop-landing','music','read','vault','direct-watch'];
 const area=(page,name)=>page.locator(`[data-page="${name}"]`).filter({visible:true});
 
+const feedbackStyle=node=>{
+  const style=getComputedStyle(node);
+  return {
+    active:node.matches(':active'), scale:style.scale, translate:style.translate,
+    background:style.backgroundColor, border:style.borderTopColor, color:style.color,
+    duration:style.transitionDuration, opacity:style.opacity, transform:style.transform,
+    width:node.offsetWidth,height:node.offsetHeight,
+  };
+};
+const nextFrame=page=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+
+async function verifyButtonFeedback(page,button,label,motion,{scale=true,disabled=false,hoverCue=true}={}) {
+  await button.scrollIntoViewIfNeeded();
+  await page.mouse.move(2,2);
+  await button.evaluate(node=>node.blur());
+  await nextFrame(page);
+  const settle=()=>button.evaluate(node=>Promise.all(node.getAnimations().filter(animation=>animation instanceof CSSTransition).map(animation=>animation.finished.catch(()=>{}))));
+  await settle();
+  const box=await button.boundingBox();
+  assert.ok(box?.width&&box.height,label+' has a real target');
+  const idle=await button.evaluate(feedbackStyle);
+  const x=box.x+box.width/2,y=box.y+box.height/2;
+  await page.mouse.move(x,y);
+  await nextFrame(page);
+  const transitions=await button.evaluate(node=>node.getAnimations().filter(animation=>animation instanceof CSSTransition).map(animation=>animation.transitionProperty));
+  await settle();
+  const hover=await button.evaluate(feedbackStyle);
+  await page.mouse.down();
+  let hold;
+  try {
+    await nextFrame(page);
+    await settle();
+    hold=await button.evaluate(feedbackStyle);
+
+  }finally{
+    await page.mouse.move(2,2);
+    await page.mouse.up();
+  }
+  await settle();
+  const release=await button.evaluate(feedbackStyle);
+  assert.deepEqual([hold.width,hold.height],[idle.width,idle.height],label+' preserves layout while held');
+  assert.equal(release.scale,'none',label+' returns to the exact resting scale');
+  if(disabled) {
+    assert.equal(hold.scale,'none',label+' disabled control stays still');
+    assert.deepEqual([idle.background,idle.border,idle.color],[hold.background,hold.border,hold.color],label+' disabled control does not misleadingly react');
+    return;
+  }
+  assert.equal(hold.active,true,label+' receives the pointer press');
+  if(hoverCue) assert.notDeepEqual([idle.background,idle.border,idle.color],[hover.background,hover.border,hover.color],label+' has a visible hover cue');
+  if(motion==='reduce') {
+    assert.ok(hold.duration.split(',').every(duration=>parseFloat(duration)===0),label+' reduced motion has no transition');
+    assert.equal(hold.scale,'none',label+' reduced motion preserves scale');
+  } else {
+    if(scale) assert.ok(Math.abs(parseFloat(hold.scale)-.96)<.002,label+' has tactile .96 press feedback, got '+hold.scale);
+    else assert.equal(hold.scale,'none',label+' row stays still');
+    if(hoverCue)assert.ok(transitions.some(property=>['color','background-color','border-top-color'].includes(property)),label+' blends its hover without a jump: '+transitions.join(','));
+  }
+}
+
 /** Measure actual painted frames rather than waiting until overlapping workspaces settle. */
 export async function verifyWorkspaceCraftBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
   for(const [width,height,motion] of [[1440,900,'no-preference'],[390,720,'reduce']]){
@@ -71,16 +130,35 @@ export async function verifyWorkspaceCraftBrowser({browser,origin,installDesktop
       const rail=(owner,label)=>owner.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:label,exact:true});
       const world=label=>home.locator('.tsugi-world-grid').getByRole('button',{name:label,exact:true});
       await shot('home');
+      await verifyButtonFeedback(page,home.getByRole('button',{name:'App settings',exact:true}),'home-toolbar',motion);
+      const arrow=world('Music').locator('.tsugi-world-card-arrow');
+      const artwork=world('Music').locator('img');
+      const restingArt=(await artwork.evaluate(feedbackStyle)).transform;
+      await world('Music').hover();
+      await nextFrame(page);
+      await arrow.evaluate(node=>Promise.all(node.getAnimations().map(animation=>animation.finished.catch(()=>{}))));
+      assert.equal((await arrow.evaluate(feedbackStyle)).translate,motion==='reduce'?'none':'3px','the Home arrow nudges only when motion is enabled');
+      if(motion==='reduce')assert.equal((await artwork.evaluate(feedbackStyle)).transform,restingArt,'Home artwork stays still in reduced motion');
       await swap('desktop-landing','music',world('Music'),true);
       const music=area(page,'music');
       await shot('music');
+      await verifyButtonFeedback(page,rail(music,'Read'),'music-media-rail',motion);
+      const musicSources=music.getByRole('button',{name:'Music sources',exact:true});
+      await musicSources.press('Enter');
+      const sourceDialog=music.getByRole('dialog',{name:'Music sources',exact:true});
+      await sourceDialog.waitFor();
+      await page.keyboard.press('Escape');
+      await sourceDialog.waitFor({state:'hidden'});
       await swap('music','read',rail(music,'Read'),false);
       const reader=area(page,'read');
+      await verifyButtonFeedback(page,reader.getByRole('button',{name:'Refresh library',exact:true}),'reader-library',motion);
       const settings=rail(reader,'App settings');
       await settings.press('Enter');
       const dialog=page.getByRole('dialog',{name:'App settings',exact:true});
       await dialog.waitFor();
-      await dialog.getByRole('button',{name:'Connections',exact:true}).press('Enter');
+      const connections=dialog.getByRole('button',{name:'Connections',exact:true});
+      await verifyButtonFeedback(page,connections,'settings-section',motion,{scale:false});
+      await connections.press('Enter');
       assert.ok(await dialog.getByRole('heading',{name:'Connections',exact:true}).evaluate(node=>{
         const text=document.createRange();text.selectNodeContents(node);
         return document.activeElement===node&&node.clientWidth<=text.getBoundingClientRect().width+4;
@@ -96,11 +174,36 @@ export async function verifyWorkspaceCraftBrowser({browser,origin,installDesktop
       const file=vault.getByRole('textbox',{name:'Public file URL',exact:true});
       assert.ok(await file.evaluate(node=>document.activeElement===node),'Vault intake focuses the real URL field');
       await shot('vault');
+      const queue=vault.getByRole('button',{name:'Queue local download',exact:true});
+      await queue.waitFor();
+      assert.equal(await queue.isDisabled(),true);
+      await verifyButtonFeedback(page,queue,'vault-disabled-submit',motion,{disabled:true});
+      await file.fill('https://example.test/test.epub');
+      await verifyButtonFeedback(page,queue,'vault-submit',motion,{hoverCue:false});
+      await file.clear();
       await swap('vault','direct-watch',rail(vault,'Movies & TV'),false);
       const watch=area(page,'direct-watch');
       await watch.locator('[data-ui="watch-profile-picker"]').getByRole('button',{name:/^Default 1 addon/}).click();
       const hub=watch.locator('[data-ui="watch-hub-picker"]');
-      await hub.locator('[data-watch-destination="standalone"]').click();
+      const standalone=hub.locator('[data-watch-destination="standalone"]');
+      const alternate=hub.locator('button[data-watch-destination]:not([aria-pressed="true"]):enabled').first();
+      await verifyButtonFeedback(page,alternate,'watch-hub-card',motion,{scale:false});
+      const anime=hub.locator('[data-watch-destination="anime"]');
+      await standalone.click();
+      await anime.click();
+      await standalone.click();
+      assert.equal(await standalone.getAttribute('aria-pressed'),'true');
+      assert.equal(await hub.locator('[data-watch-destination][aria-pressed="true"]').count(),1,'rapid changes select a single destination immediately');
+      const check=tile=>tile.locator('.tsugi-watch-destination-check svg').evaluate(async node=>{
+        await new Promise(resolve=>requestAnimationFrame(resolve));
+        await Promise.all(node.getAnimations().map(animation=>animation.finished.catch(()=>{})));
+        const css=getComputedStyle(node);
+        return {opacity:Number(css.opacity),duration:css.transitionDuration};
+      });
+      const chosen=await check(standalone);
+      assert.equal(chosen.opacity,1,'last-selected indicator is visible after the transition');
+      assert.equal((await check(anime)).opacity,0,'no stale indicator survives repeated changes');
+      assert.equal(chosen.duration==='0s',motion==='reduce','only normal motion gives the check a transition');
       await hub.getByRole('button',{name:'Continue',exact:true}).click();
       const history=watch.getByRole('navigation',{name:'Watch navigation'}).getByRole('button',{name:'Watch history',exact:true});
       await history.press('Enter');
@@ -110,5 +213,5 @@ export async function verifyWorkspaceCraftBrowser({browser,origin,installDesktop
       assert.deepEqual(errors,[],'no renderer errors across workspace changes');
     }finally{await context.close();}
   }
-  console.log('PASS: frame-by-frame desktop workspace swaps, keyboard focus, Settings dismissal, Vault intake and empty History at wide and compact sizes.');
+  console.log('PASS: rendered hover/press/reduced-motion feedback on each workspace; frame-by-frame desktop workspace swaps, keyboard focus, Settings dismissal, Vault intake and empty History at wide and compact sizes.');
 }

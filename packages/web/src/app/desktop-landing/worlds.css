@@ -43,10 +43,16 @@
 .tsugi-world-card[data-world='music']{--world-tone:#7eb4e1}
 .tsugi-world-card[data-world='read']{--world-tone:#d39258}
 .tsugi-world-card[data-world='vault']{--world-tone:#5da879}
-.tsugi-world-card>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;filter:blur(var(--tsugi-artwork-blur,2px));transition:filter .18s,transform .18s}
+.tsugi-world-card>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;filter:blur(var(--tsugi-artwork-blur,2px))}
 .tsugi-world-card::before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,#0d1117 2%,#0d1117c4 20%,#0d111722 65%,transparent);pointer-events:none}
-.tsugi-world-card:hover{border-color:var(--world-tone);box-shadow:inset 0 -2px var(--world-tone)}
-.tsugi-world-card:hover>img{filter:blur(var(--tsugi-artwork-blur,2px)) brightness(1.1);transform:scale(1.03)}
+@media (hover:hover) and (pointer:fine) {
+  .tsugi-world-card:hover:not(:disabled){border-color:var(--world-tone);box-shadow:inset 0 -2px var(--world-tone)}
+}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  .tsugi-world-card-arrow{transition:translate 150ms var(--tsugi-feedback-ease,ease-out)}
+  .tsugi-world-card:hover:not(:disabled) .tsugi-world-card-arrow{translate:3px}
+  .tsugi-world-card:dir(rtl):hover:not(:disabled) .tsugi-world-card-arrow{translate:-3px}
+}
 .tsugi-world-card-top{position:absolute;inset:18px auto auto 22px}
 .tsugi-world-card-top svg{width:27px;height:27px;filter:none}
 .tsugi-world-card-copy{display:grid;min-width:0;width:100%;gap:6px;padding-inline-end:36px}
@@ -164,8 +170,6 @@
  .tsugi-world-grid{grid-template-columns:minmax(0,1fr)}.tsugi-world-card{min-height:180px}
  .tsugi-world-resume,.tsugi-world-discovery{padding:16px}
 }
-@media(prefers-reduced-motion:reduce){.tsugi-world-card>img{transition:none}}
-.tsugi-worlds[data-motion='still'] .tsugi-world-card>img{transition:none}
 
 /* The live reference extends the artwork to the window edge, while retaining
  * 40px of clearance for the native drag, resize and window-button hit areas. */
@@ -193,7 +197,14 @@
     linear-gradient(0deg,var(--tsugi-canvas),transparent 45%);
 }
 :root[data-host='desktop'] .tsugi-worlds .tsugi-world-card>img{filter:blur(12px);transform:scale(1.09)}
-:root[data-host='desktop'] .tsugi-worlds .tsugi-world-card:hover>img{filter:blur(12px) brightness(1.1);transform:scale(1.12)}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  :root[data-host='desktop'] .tsugi-worlds:not([data-motion='still']) .tsugi-world-card>img {
+    transition:transform 150ms var(--tsugi-feedback-ease,ease-out);
+  }
+  :root[data-host='desktop'] .tsugi-worlds:not([data-motion='still']) .tsugi-world-card:hover:not(:disabled)>img {
+    transform:scale(1.12);
+  }
+}
 :root[data-host='desktop'] .tsugi-world-setup .tsugi-intro-masthead{padding:18px 48px 8px;justify-content:space-between;min-width:0}
 :root[data-host='desktop'] .tsugi-global-settings.tsugi-world-setup:not(.tsugi-watch-setup)[open]{grid-template-rows:76px minmax(0,1fr)}
 @media(max-width:760px){

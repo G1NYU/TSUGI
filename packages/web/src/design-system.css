@@ -379,3 +379,78 @@
     transition:none;
   }
 }
+
+/* Microinteractions belong to controls, not to the whole workspace. Shared
+ * palette cues blend quickly; list rows, seeks and menus never move. */
+:root[data-host='desktop'] {
+  --tsugi-feedback-duration:110ms;
+  --tsugi-feedback-ease:cubic-bezier(.23,1,.32,1);
+  --tsugi-feedback-release:140ms;
+  --tsugi-feedback-press:90ms;
+}
+:root[data-host='desktop'] button:is(
+  .tsugi-read-action,.UI-Button__root,.tsugi-icon-action,
+  .tsugi-world-toolbar>button,.tsugi-world-actions>button,.tsugi-world-choices>button,.tsugi-world-card,
+  .tsugi-watch-title-actions>button,.tsugi-watch-featured-actions>button,.tsugi-watch-destination,
+  .tsugi-watch-chooser-settings>button,.tsugi-watch-chooser-footer>button,.tsugi-watch-history-actions,.tsugi-watch-collection-remove,
+  .tsugi-desktop-rail :is(.tsugi-rail-media,.tsugi-rail-local,.tsugi-rail-footer)>button,.tsugi-workspace-shortcut,
+  .tsugi-app-settings-index>button,.tsugi-app-settings-matches>button,.tsugi-vault-quiet,
+  :is(.tsugi-watch-text-tabs,.tsugi-anime-nav-tabs,.tsugi-read-subnav,.oto-library-tabs,.tsugi-vault-tabs)>button,
+  .tsugi-chapter-row,[data-ui='music-track-row']
+):not(:where(:disabled,[aria-disabled='true'],[data-disabled],.tsugi-card-menu *,.tsugi-player-controls *,.tsugi-transport-button)) {
+  transition:
+    color var(--tsugi-feedback-duration) ease,
+    background-color var(--tsugi-feedback-duration) ease,
+    border-color var(--tsugi-feedback-duration) ease,
+    scale var(--tsugi-feedback-scale-duration,var(--tsugi-feedback-release)) var(--tsugi-feedback-ease);
+  &:focus-visible { transition:none; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  :root[data-host='desktop'] button:is(
+    .tsugi-read-action,.UI-Button__root:not([data-intent$='-link'],[data-intent$='-basic']),.tsugi-icon-action,
+    .tsugi-world-toolbar>button,.tsugi-world-actions>button,
+    .tsugi-watch-title-actions>button,.tsugi-watch-featured-actions>button,
+    .tsugi-watch-chooser-settings>button,.tsugi-watch-chooser-footer>button,.tsugi-watch-history-actions,.tsugi-watch-collection-remove,
+    .tsugi-rail-media>button,.tsugi-workspace-shortcut,.tsugi-vault-quiet
+  ):active:not(:where(
+    :disabled,[aria-disabled='true'],[data-disabled],:focus-visible,
+    [role='tab'],[role='switch'],[role='checkbox'],.tsugi-card-menu *,.tsugi-player-controls *,.tsugi-transport-button,
+    .tsugi-watch-episode,.tsugi-chapter-row,.tsugi-desktop-rail :not(.tsugi-rail-media)>button,
+    :is(.tsugi-watch-text-tabs,.tsugi-anime-nav-tabs,.tsugi-read-subnav,.oto-library-tabs,.tsugi-vault-tabs)>button
+  )) {
+    --tsugi-feedback-scale-duration:var(--tsugi-feedback-press);
+    scale:.96;
+  }
+}
+:root[data-host='desktop'] :is(.tsugi-world-card,.tsugi-watch-destination,.tsugi-world-choices>button):active:not(:disabled,[aria-disabled='true']) {
+  border-color:var(--tsugi-accent);
+}
+:root[data-host='desktop'] :is(.tsugi-app-settings-index,.tsugi-app-settings-matches)>button:active:not(:disabled,[aria-disabled='true']),
+:root[data-host='desktop'] :is(.tsugi-chapter-row,[data-ui='music-track-row']):active:not(:disabled,[aria-disabled='true']) {
+  background-color:var(--tsugi-row-hover,var(--tsugi-panel));
+}
+:root[data-host='desktop'] :is(.tsugi-world-primary,.tsugi-vault-intake .tsugi-series-primary):active:not(:disabled,[aria-disabled='true']) {
+  filter:brightness(.93);
+}
+@media (hover:hover) and (pointer:fine) {
+  :root[data-host='desktop'] :is(.tsugi-watch-destination,.tsugi-world-choices>button):hover:not(:disabled,[aria-disabled='true'],[aria-pressed='true']) {
+    border-color:var(--tsugi-muted);
+  }
+  :root[data-host='desktop'] .tsugi-vault-quiet:hover:not(:disabled,[aria-disabled='true']) {
+    color:var(--tsugi-accent);
+  }
+}
+:root[data-host='desktop'] .UI-Switch__root:focus-visible,
+:root[data-host='desktop'] .UI-Switch__root:focus-visible .UI-Switch__thumb {
+  transition:none;
+}
+@media (prefers-reduced-motion:reduce) {
+  :root[data-host='desktop'] {
+    --tsugi-feedback-duration:0ms;
+    --tsugi-feedback-release:0ms;
+    --tsugi-feedback-press:0ms;
+  }
+  :root[data-host='desktop'] :is(.UI-Switch__root,.UI-Switch__thumb) {
+    transition:none;
+  }
+}

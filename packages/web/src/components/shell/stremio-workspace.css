@@ -590,7 +590,15 @@
 :root[data-host='desktop'] .tsugi-watch-destination small{max-width:38ch;font-size:clamp(12px,1.03vw,15px);line-height:1.55;color:#f4f0eb;padding-inline-end:32px}
 .tsugi-watch-destination-check{position:absolute;bottom:clamp(18px,4.5vh,54px);right:clamp(17px,2vw,33px);display:grid;place-items:center;width:27px;height:27px;border-radius:50%;border:1px solid #f4f1ee;background:#10131b77;color:var(--tsugi-on-accent)}
 .tsugi-watch-destination[aria-pressed='true'] .tsugi-watch-destination-check{border-color:var(--tsugi-accent);background:var(--tsugi-accent)}
-.tsugi-watch-destination-check svg{width:18px;height:18px}
+.tsugi-watch-destination-check svg{width:18px;height:18px;opacity:0}
+.tsugi-watch-destination[aria-pressed='true'] .tsugi-watch-destination-check svg{opacity:1}
+@media (prefers-reduced-motion:no-preference) {
+  .tsugi-watch-destination:not(:focus-visible) .tsugi-watch-destination-check{transition:background-color 110ms ease,border-color 110ms ease}
+  .tsugi-watch-destination:not(:focus-visible) .tsugi-watch-destination-check svg{
+    scale:.8;transition:opacity 110ms ease,scale 140ms var(--tsugi-feedback-ease,ease-out)
+  }
+  .tsugi-watch-destination[aria-pressed='true'] .tsugi-watch-destination-check svg{scale:1}
+}
 .tsugi-watch-chooser-settings{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-block:4px 0}
 .tsugi-watch-chooser-settings button{display:flex;align-items:center;gap:var(--tsugi-action-gap,9px);min-height:var(--tsugi-action-height,40px);border:1px solid var(--tsugi-line);border-radius:var(--tsugi-action-radius,999px);background:var(--tsugi-action-bg,var(--tsugi-surface));padding:9px 17px;font-size:13px}
 .tsugi-watch-chooser-footer{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-top:auto;padding-top:22px;border-top:1px solid var(--tsugi-line)}

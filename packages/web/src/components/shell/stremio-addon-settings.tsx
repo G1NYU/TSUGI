@@ -1044,19 +1044,19 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
           <span className="tsugi-watch-destination-art"><img src="/design/watch/chooser-aio.webp" alt="" decoding="async"/></span>
           <span className="tsugi-watch-destination-icon"><MovieGlyph name="tv"/></span>
           <strong><Trans>AIOStreams</Trans></strong><small><Trans>Requires a configured AIOStreams or media server connection.</Trans></small>
-          <span className="tsugi-watch-destination-check" aria-hidden="true">{hubChoice==='aio'&&<FiCheck/>}</span>
+          <span className="tsugi-watch-destination-check" aria-hidden="true"><FiCheck/></span>
         </button>
         <button type="button" className="tsugi-watch-destination" data-watch-destination="standalone" aria-pressed={hubChoice==='standalone'} disabled={busy} onClick={()=>setHubChoice('standalone')} onDoubleClick={()=>confirmHub('standalone')}>
           <span className="tsugi-watch-destination-art"><img src="/design/watch/chooser-movies.webp" alt="" decoding="async"/></span>
           <span className="tsugi-watch-destination-icon"><MovieGlyph name="home"/></span>
           <strong><Trans>Movies &amp; TV</Trans></strong><small><Trans>Browse without addons. Watch with Stremio, Nuvio or individual addons.</Trans></small>
-          <span className="tsugi-watch-destination-check" aria-hidden="true">{hubChoice==='standalone'&&<FiCheck/>}</span>
+          <span className="tsugi-watch-destination-check" aria-hidden="true"><FiCheck/></span>
         </button>
         <button type="button" className="tsugi-watch-destination" data-watch-destination="anime" aria-pressed={hubChoice==='anime'} disabled={busy} onClick={()=>setHubChoice('anime')} onDoubleClick={()=>confirmHub('anime')}>
           <span className="tsugi-watch-destination-art"><img src="/design/watch/chooser-anime.webp" alt="" decoding="async"/></span>
           <span className="tsugi-watch-destination-icon"><RailGlyph name="anime"/></span>
           <strong><Trans>Anime Hub</Trans></strong><small><Trans>Explore anime and films. No account or addon needed to browse.</Trans></small>
-          <span className="tsugi-watch-destination-check" aria-hidden="true">{hubChoice==='anime'&&<FiCheck/>}</span>
+          <span className="tsugi-watch-destination-check" aria-hidden="true"><FiCheck/></span>
         </button>
       </div>
       <div className="tsugi-watch-chooser-settings"><TsugiReleaseShortcut className="tsugi-read-action" disabled={busy}/><button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void selectPane('addons')}><TsugiWorkspaceSettingsIcon /> <Trans>Watch settings</Trans></button></div>
