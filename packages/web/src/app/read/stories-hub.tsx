@@ -56,7 +56,7 @@ function StoryCard({ story, checkpoint, saved, disabled, onPlay, onSave, onParts
       </button>
       <button type="button" className="tsugi-story-save" disabled={disabled} aria-pressed={saved} aria-label={t({ id: 'Save story', message: 'Save story' })} aria-describedby={headingId} title={saved ? t({ id: 'Remove from library', message: 'Remove from library' }) : t({ id: 'Save to library', message: 'Save to library' })} onClick={onSave}>{saved ? <BrushCheck aria-hidden/> : <BrushBookmark aria-hidden/>}</button>
     </div>
-    <div className="tsugi-story-card-copy"><h3 id={headingId} title={story.title}>{story.title}</h3><p>{story.creator} · <Trans id="YouTube">YouTube</Trans></p>{checkpoint && <StoryProgress checkpoint={checkpoint}/>}<button type="button" className="tsugi-story-parts-trigger" aria-haspopup="dialog" aria-describedby={headingId} disabled={disabled} onClick={onParts}><BrushList aria-hidden/><Trans>Parts</Trans></button></div>
+    <div className="tsugi-story-card-copy"><h3 id={headingId} title={story.title}>{story.title}</h3><p>{story.creator} · <Trans id="YouTube">YouTube</Trans></p>{checkpoint && <StoryProgress checkpoint={checkpoint}/>}<button type="button" className="tsugi-story-parts-trigger" aria-haspopup="dialog" aria-describedby={headingId} disabled={disabled} onClick={onParts}><BrushList aria-hidden/><Trans id="Parts">Parts</Trans></button></div>
   </article></CardContextMenu>;
 }
 function ResumeCard({ story, disabled, onPlay, actions }: {story: StoryCheckpoint; disabled: boolean; onPlay(): void; actions: CardContextAction[]}) {
@@ -118,7 +118,7 @@ export function StoriesHub({state, history, saved, pending, failed, historyFaile
     if(checkpoint&&checkpoint.positionMs>0)result.push({id:'restart',label:t({id:'Restart story',message:'Restart story'}),run:()=>onPlay(story,0)});
     result.push({id:'save',icon:isSaved?'trash':'heart',destructive:isSaved,group:t({id:"Library",message:"Library"}),label:isSaved?t({id:'Remove from library',message:'Remove from library'}):t({id:'Save to library',message:'Save to library'}),disabled:libraryFailed,run:()=>onSave(story,!isSaved)});
     if(checkpoint)result.push({id:'remove-history',icon:'history',destructive:true,group:t({id:"Library",message:"Library"}),label:t({id:'Remove from story history',message:'Remove from history'}),confirmLabel:t({id:'Confirm remove story history',message:'Confirm removal from history'}),disabled:historyFailed,run:()=>onRemoveHistory(story.id)});
-    result.push({id:'story-parts',icon:'expand',group:t({id:'Source',message:'Source'}),label:t`Parts & chapters`,run:()=>showParts(story)});
+    result.push({id:'story-parts',icon:'expand',group:t({id:'Source',message:'Source'}),label:t({id:'Parts & chapters',message:'Parts & chapters'}),run:()=>showParts(story)});
     result.push({id:'youtube',icon:'expand',group:t({id:"Source",message:"Source"}),label:t({id:'Open on YouTube',message:'Open on YouTube'}),run:()=>window.open('https://www.youtube.com/watch?v='+story.id,'_blank','noopener')});
     result.push(...discordShareActions(storyShare(story)));
     return result;
