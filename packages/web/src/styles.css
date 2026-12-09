@@ -2225,7 +2225,9 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
   width:66px; aspect-ratio:66 / 26; font-size:0; line-height:0; color:transparent;
 }
 :root[data-host='desktop'] :is(.tsugi-brand-wordmark,.tsugi-index .tsugi-index-wordmark)::before {
-  content:''; display:block; position:absolute; inset:0; background:var(--tsugi-ink);
+  /* The period occupies the final five columns of the shared 66px mask. */
+  content:''; display:block; position:absolute; inset:0;
+  background:linear-gradient(to right,var(--tsugi-ink) 92.42%,var(--tsugi-accent,var(--tsugi-ink)) 92.42%);
 }
 :root[data-host='desktop'] .tsugi-media-navigation .tsugi-entry-home .tsugi-brand-wordmark {
   font-size:0; width:42px;

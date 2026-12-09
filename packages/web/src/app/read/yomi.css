@@ -989,3 +989,36 @@
 :root[data-host='desktop'] .yomi-workspace [data-ui='unified-manga-library'] > * { min-width:0; }
 :root[data-host='desktop'] .yomi-workspace .tsugi-novel-shelf .reader-novel-shelf-grid { margin-block-start:18px; }
 .yomi-workspace .reader-novel-shelf-grid .tsugi-novel-cover-row h3 { font-size:14px; line-height:1.45; }
+
+/* Center only the Books introduction, not a real edition’s artwork and metadata. */
+:root[data-host='desktop'] [data-page='books'][data-read-view='books'] .tsugi-landscape-spotlight[data-artwork-mode='illustration']{
+  container-type:inline-size;
+  align-items:center;
+  justify-content:center;
+}
+:root[data-host='desktop'] [data-page='books'][data-read-view='books'] .tsugi-landscape-spotlight[data-artwork-mode='illustration'] > .tsugi-spotlight-backdrop::after{
+  background:radial-gradient(ellipse at 50% 52%,#090a0ccc 0%,#090a0ca8 46%,#090a0c4d 100%),linear-gradient(0deg,#090a0c9c,transparent 58%);
+}
+:root[data-host='desktop'] [data-page='books'][data-read-view='books'] .tsugi-landscape-spotlight[data-artwork-mode='illustration'] .tsugi-spotlight-copy{
+  flex:0 1 100%;max-inline-size:none;min-inline-size:0;text-align:center;padding:clamp(22px,4cqi,56px) clamp(6px,3cqi,32px);
+}
+:root[data-host='desktop'] [data-page='books'][data-read-view='books'] .tsugi-landscape-spotlight[data-artwork-mode='illustration'] .tsugi-spotlight-copy h2{
+  max-inline-size:none;margin-inline:auto;font-size:clamp(30px,8.2cqi,86px);text-wrap:balance;letter-spacing:0;
+}
+:root[data-host='desktop'] [data-page='books'][data-read-view='books'] .tsugi-landscape-spotlight[data-artwork-mode='illustration'] .tsugi-spotlight-copy > p:not(.tsugi-feature-kicker){
+  max-inline-size:45ch;margin-inline:auto;
+}
+@media (max-width:760px){
+  :root[data-host='desktop'] [data-page='books'][data-read-view='books'] .tsugi-landscape-spotlight[data-artwork-mode='illustration']{
+    display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:12px;padding-block:18px 12px;
+  }
+  :root[data-host='desktop'] [data-page='books'][data-read-view='books'] .tsugi-landscape-spotlight[data-artwork-mode='illustration'] > .tsugi-spotlight-copy{
+    grid-row:1;width:100%;padding-block:20px 2px;
+  }
+  :root[data-host='desktop'] [data-page='books'][data-read-view='books'] .tsugi-landscape-spotlight[data-artwork-mode='illustration'] > .tsugi-landscape-credit{
+    grid-row:2;position:static;justify-content:center;max-inline-size:100%;margin:0;
+  }
+  :root[data-host='desktop'] [data-page='books'][data-read-view='books'] .tsugi-reading-filters > select{
+    flex:1 1 43%;min-inline-size:0;
+  }
+}

@@ -106,7 +106,34 @@ export async function verifyBrushHeadingsBrowser({ browser, origin, installDeskt
     await page.setViewportSize({ width: 1440, height: 900 });
     await rail.getByRole('button', { name: 'Books', exact: true }).click();
     const books = page.locator('[data-page="books"]');
-    await check('[data-page="books"] .tsugi-spotlight-copy h2');
+    for(const width of [2048,1440,1024,768,390]){
+      await page.setViewportSize({width,height:900});
+      const selector='[data-page="books"] .tsugi-spotlight-copy h2';
+      assert.equal((await check(selector)).lines,1,'Book introduction is one line at '+width);
+      assert.ok(await page.locator(selector).evaluate(node=>{
+        const range=document.createRange();range.selectNodeContents(node);
+        const title=range.getBoundingClientRect(),hero=node.closest('.tsugi-spotlight').getBoundingClientRect();
+        return Math.abs(title.left+title.width/2-hero.left-hero.width/2)<2;
+      }),'book introduction is centered across the illustration at '+width);
+      if(width===390){
+        const spacing=await books.evaluate(root=>{
+          const box=el=>el.getBoundingClientRect();
+          const credit=box(root.querySelector('.tsugi-spotlight .tsugi-landscape-credit'));
+          const importButton=box(root.querySelector('.tsugi-spotlight-copy button'));
+          const fields=[...root.querySelectorAll('.tsugi-reading-filters select')];
+          const ctx=document.createElement('canvas').getContext('2d');
+          const widths=fields.map(el=>{
+            const style=getComputedStyle(el);
+            ctx.font=style.fontSize+' '+style.fontFamily;
+            return box(el).width-ctx.measureText(el.selectedOptions[0].textContent).width-30;
+          });
+          return {creditGap:credit.top-importButton.bottom,widths};
+        });
+        assert.ok(spacing.creditGap>=8&&spacing.widths.every(width=>width>=0),'book filters and attribution leave readable breathing room '+JSON.stringify(spacing));
+      }
+      if([2048,390].includes(width))await capture('68-centered-books-hero-'+width);
+    }
+    await page.setViewportSize({width:1440,height:900});
     await books.getByLabel('Choose ebook files').setInputFiles({ name: title + '.pdf', mimeType: 'application/pdf', buffer: pdfFixture() });
     await books.locator('.tsugi-manga-card').filter({ hasText: title }).click();
     await check('[data-page="books"] .yomi-series-hero h2');

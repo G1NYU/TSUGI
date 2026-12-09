@@ -6,7 +6,7 @@
   --drama-bookmark-size:36px;
   --drama-film:#161819;
   --drama-film-ink:#f7f1e9;
-  width:100%;max-width:1600px;grid-template-columns:minmax(0,1fr);gap:0;margin-inline:auto;min-width:0;
+  width:100%;max-width:none;grid-template-columns:minmax(0,1fr);gap:0;min-width:0;
   color:var(--tsugi-ink);
 }
 .tsugi-asian-drama :is(h1,h2,p,ul){margin:0}
@@ -15,7 +15,9 @@
 :root[data-host='desktop'] .tsugi-watch-workspace .tsugi-asian-drama :is(h1,h2){
   font-family:var(--offcut-reference-font);font-weight:700;font-optical-sizing:none;font-synthesis:none
 }
-:root[data-host='desktop'] .tsugi-watch-workspace .tsugi-asian-drama :is(h1,.tsugi-drama-hero h2){font-weight:850}
+:root[data-host='desktop'] .tsugi-watch-workspace .tsugi-asian-drama .tsugi-drama-hero h2{font-weight:850}
+:root[data-host='desktop'] .tsugi-watch-workspace .tsugi-asian-drama :is(.tsugi-drama-mast h1,.tsugi-drama-country h2){font-family:var(--tsugi-feature-font);font-weight:400;letter-spacing:0;font-synthesis:none}
+.tsugi-drama-country h2 span{font-family:var(--tsugi-font,system-ui,sans-serif)}
 .tsugi-asian-drama h1{font-size:clamp(30px,3.4vw,49px)}
 .tsugi-asian-drama h2{font-size:clamp(22px,2.2vw,32px)}
 .tsugi-asian-drama :is(p,small){line-height:1.5}
@@ -38,7 +40,10 @@
 .tsugi-drama-text{border:0;background:transparent;color:var(--tsugi-muted);font-size:13px;padding:0 2px}
 .tsugi-drama-text:hover,.tsugi-drama-bookmark[aria-pressed=true]{color:var(--tsugi-accent)}
 .tsugi-drama-button:not(:disabled):hover,.tsugi-drama-bookmark:not(:disabled):hover{background:var(--tsugi-raised,var(--tsugi-surface));border-color:var(--tsugi-accent)}
-.tsugi-drama-jump{position:sticky;inset-block-start:0;z-index:4;background:var(--tsugi-canvas);min-width:0;display:flex;gap:clamp(4px,1vw,12px);overflow:auto;border-bottom:1px solid var(--tsugi-line);margin-block-end:var(--drama-gap);scrollbar-width:thin}
+.tsugi-drama-jump{position:sticky;inset-block-start:0;z-index:8;align-self:start;background:var(--tsugi-canvas);min-width:0;display:flex;gap:clamp(4px,1vw,12px);overflow-x:auto;border-bottom:1px solid var(--tsugi-line);margin-block-end:var(--drama-gap);scrollbar-width:thin}
+/* The Watch scroller has content padding below its native strip. Keep the
+ * pinned shortcuts flush to the strip instead of exposing cards above them. */
+:root[data-host='desktop'] .tsugi-direct-watch .tsugi-drama-jump{inset-block-start:calc(-1 * var(--tsugi-watch-top-inset,0px))}
 .tsugi-drama-jump button{border:0;border-bottom:2px solid transparent;background:transparent;padding-inline:8px;color:var(--tsugi-muted);font-size:13px;font-weight:500;flex-shrink:0}
 .tsugi-drama-jump button:first-child{padding-inline-start:2px}
 .tsugi-drama-jump button:last-child{margin-inline-start:auto}
@@ -66,11 +71,11 @@
 .tsugi-drama-hero .tsugi-drama-bookmark[aria-pressed=true]{color:color-mix(in srgb,var(--tsugi-accent) 69%,#fff)}
 .tsugi-drama-hero-index{position:absolute;inset-inline-end:14px;inset-block-end:12px;border-radius:4px;padding:5px 8px;background:#141414c9;color:#f7f1e9;font-size:11px}
 .tsugi-drama-number,.tsugi-drama-hero-index,.tsugi-drama-chapter{font-family:ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}
-.tsugi-drama-program{display:flex;flex-direction:column;justify-content:center;padding-block:12px;border-block:1px solid var(--tsugi-line);min-width:0}
-.tsugi-drama-program header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-block-end:8px}
+.tsugi-drama-program{display:flex;flex-direction:column;justify-content:center;padding-block:10px 12px;border-block-end:1px solid var(--tsugi-line);min-width:0}
+.tsugi-drama-program header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-block-end:10px;padding-inline:12px}
 .tsugi-drama-program header h2{font-size:clamp(21px,2vw,27px)}
 .tsugi-drama-program .tsugi-drama-number{color:var(--tsugi-muted);white-space:nowrap;font-size:11px;font-weight:400}
-.tsugi-drama-program-row{position:relative;display:grid;grid-template-columns:24px clamp(33px,4vw,66px) minmax(0,1fr) 12px;align-items:center;gap:7px;min-height:52px;width:100%;padding:5px 6px;border:0;border-bottom:1px solid var(--tsugi-line);background:transparent;color:var(--tsugi-ink);text-align:start}
+.tsugi-drama-program-row{position:relative;display:grid;grid-template-columns:24px clamp(33px,4vw,66px) minmax(0,1fr) 12px;align-items:center;gap:9px;min-height:52px;width:100%;padding:6px 12px;border:0;border-bottom:1px solid var(--tsugi-line);background:transparent;color:var(--tsugi-ink);text-align:start}
 .tsugi-drama-program-row:last-child{border-bottom:0}
 .tsugi-drama-program-row:is([aria-pressed=true],:hover){background:var(--tsugi-surface)}
 .tsugi-drama-program-row[aria-pressed=true]{box-shadow:inset 2px 0 var(--tsugi-accent)}
@@ -81,6 +86,7 @@
 .tsugi-drama-program-label small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--tsugi-muted);margin-block-start:2px;font-size:12px}
 .tsugi-drama-section{min-width:0;margin-block-start:clamp(26px,3.8vw,56px)}
 .tsugi-drama-section-head{margin-block-end:14px}
+.tsugi-drama-country .tsugi-drama-section-head{align-items:center;margin-block-end:clamp(12px,1.3vw,20px)}
 .tsugi-drama-section-head>div,.tsugi-drama-section-head>h2{min-width:0;overflow-wrap:anywhere}
 .tsugi-drama-section-head>.tsugi-drama-text{flex:0 0 auto;max-width:42%;white-space:normal;text-align:end}
 .tsugi-drama-section-head>.tsugi-drama-text span{flex:none}
@@ -151,7 +157,7 @@
 }
 @media(max-width:900px){
   .tsugi-drama-jump{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 4px;overflow:visible}
-  .tsugi-drama-jump button,.tsugi-drama-jump button:first-child{padding-inline:4px;min-height:36px;font-size:12px;line-height:1.2;white-space:normal;text-align:center;overflow-wrap:anywhere}
+  .tsugi-drama-jump button,.tsugi-drama-jump button:first-child{padding-inline:4px;min-height:40px;font-size:12px;line-height:1.2;white-space:normal;text-align:center;overflow-wrap:anywhere}
   .tsugi-drama-jump button:last-child{margin-inline-start:0}
 
   .tsugi-drama-premiere{grid-template-columns:minmax(0,1fr)}
@@ -175,6 +181,8 @@
   .tsugi-drama-filters .tsugi-drama-search{grid-column:1 / -1}
   .tsugi-drama-section-head{align-items:start}
   .tsugi-drama-mast p,.tsugi-drama-section-head p{font-size:12px}
+  .tsugi-drama-mast{flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 12px}
+  .tsugi-drama-mast>div{flex:1 0 100%}
   .tsugi-drama-mast h1{font-size:clamp(30px,7.3vw,38px)}
   .tsugi-drama-mast .tsugi-drama-button{padding-inline:7px;font-size:12px}
   .tsugi-drama-mast .tsugi-drama-button svg{display:none}

@@ -72,6 +72,18 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
     const hero=collection.locator('.tsugi-drama-hero');
     const library=collection.locator('section[aria-labelledby="tsugi-drama-library"]');
     await card.waitFor();
+    const dramaTitle=collection.getByRole('heading',{name:'Asian Drama',exact:true});
+    const japanHeading=collection.locator('#tsugi-drama-JP');
+    await page.evaluate(()=>document.fonts.ready);
+    for(const heading of [dramaTitle,japanHeading])assert.ok(await heading.evaluate(el=>getComputedStyle(el).fontFamily.split(',')[0].replace(/["']/g,'')==='Amanojaku'&&document.fonts.check('400 28px Amanojaku')),'annotated headings use the loaded Amanojaku face');
+    assert.equal(await collection.getByText(/^Screening room \/ [0-9]+$/).count(),0,'country shelves do not repeat numbered screening-room captions');
+    assert.equal(await collection.locator('.tsugi-drama-mast p').count(),0);
+    const pane=collection.locator('.tsugi-drama-program');
+    assert.equal(await pane.evaluate(el=>getComputedStyle(el).borderTopWidth),'0px');
+    assert.ok(await pane.locator('.tsugi-drama-program-row').first().evaluate(el=>{
+      const marker=el.querySelector('.tsugi-drama-number').getBoundingClientRect();return marker.left-el.getBoundingClientRect().left>=11;
+    }),'program number has a real inset from the selected edge');
+
     await region.getByRole('button',{name:'Japan',exact:true}).click();
     await page.waitForFunction(()=>window.__stremioFixture.releaseDrama);
     await region.getByRole('button',{name:'India',exact:true}).click();
@@ -184,6 +196,16 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
         });
         await bounds.screenshot({path:join(screenshotDir,'watch-asian-drama-screenings-'+width+'.png'),animations:'disabled'});
       }
+      const pinned=await collection.evaluate(el=>{
+        const scroll=el.closest('[data-page="direct-watch"]'),navigation=el.querySelector('.tsugi-drama-jump');
+        const previous=scroll.scrollTop, top=scroll.getBoundingClientRect().top+parseFloat(getComputedStyle(scroll).borderTopWidth);
+        scroll.scrollTop=850;const first=navigation.getBoundingClientRect().top;
+        scroll.scrollTop=1250;const second=navigation.getBoundingClientRect().top;
+        scroll.scrollTop=previous;
+        return {first,second,top,width:el.clientWidth,available:el.parentElement.clientWidth};
+      });
+      assert.ok(Math.abs(pinned.first-pinned.second)<2&&Math.abs(pinned.first-pinned.top)<2,'country tabs stay pinned below the window controls at '+width+' '+JSON.stringify(pinned));
+      if(width>=1440)assert.ok(pinned.width>=pinned.available-2,'catalogue uses the available Watch width at '+width);
       const navFits=await sectionNav.evaluate(el=>el.clientWidth+1>=el.scrollWidth);
       assert.ok(navFits, 'all page shortcuts visible without horizontal scrolling at '+width);
       const dimensions=await collection.evaluate(node=>({actual:node.scrollWidth,expected:node.clientWidth}));

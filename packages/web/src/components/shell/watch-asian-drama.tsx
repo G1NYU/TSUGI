@@ -1,6 +1,7 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
+import { BrushHeading } from '@/components/brush-heading';
 import { Artwork, PosterCard } from '@/components/media/cards';
 import { CachedImage } from '@/components/cached-image';
 import type { CardContextAction } from '@/components/media/card-context-menu';
@@ -237,7 +238,7 @@ export function WatchAsianDrama({profileId, busy, detailOpen, posterPattern, que
 
   return <section ref={root} className="tsugi-watch-board tsugi-asian-drama" data-ui="watch-asian-drama" data-origin-country={featured} aria-labelledby={titleId} hidden={detailOpen} inert={detailOpen}>
     <header className="tsugi-drama-mast">
-      <div id={guideKey('featured')} tabIndex={-1}><h1 id={titleId}><Trans>Asian Drama</Trans></h1><p><Trans>Series from Korea, China, Japan, Thailand and India</Trans></p></div>
+      <div id={guideKey('featured')} tabIndex={-1}><BrushHeading id={titleId} minLineHeight={1.18}><Trans>Asian Drama</Trans></BrushHeading></div>
       <button type="button" className="tsugi-drama-button" onClick={() => showLibrary('saved')}><RailGlyph name="list"/><Trans>My drama list</Trans></button>
     </header>
     <nav className="tsugi-drama-jump" aria-label={t`Drama page sections`}>
@@ -302,9 +303,8 @@ export function WatchAsianDrama({profileId, busy, detailOpen, posterPattern, que
       const name = regionName(code);
       const featureName = feature?.name;
       return <section key={code} className="tsugi-drama-section tsugi-drama-country" aria-labelledby={guideKey(code)}>
-        <div className="tsugi-drama-chapter"><Trans>Screening room</Trans> / {formatIndex(i)}</div>
         <header className="tsugi-drama-section-head">
-          <h2 id={guideKey(code)} tabIndex={-1}>{name} <span lang={language}>{local}</span></h2>
+          <BrushHeading as="h2" id={guideKey(code)} tabIndex={-1} minLineHeight={1.18}>{name} <span lang={language}>{local}</span></BrushHeading>
           <button type="button" className="tsugi-drama-text" aria-label={t`Browse dramas from ${name}`} onClick={() => browse(code)}><Trans>Browse all</Trans><span aria-hidden="true">›</span></button>
         </header>
         {feature ? <div className="tsugi-drama-country-grid" data-reverse={i % 2 === 1}>

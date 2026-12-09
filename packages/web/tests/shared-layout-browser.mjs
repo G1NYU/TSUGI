@@ -326,6 +326,8 @@ async function verifySharedPaletteBrowser(page, screenshotDir) {
     });
     assert.equal(actual.canvas, canvas, theme + ': root canvas');
     assert.equal(actual.accent, accentColor, theme + ': root accent');
+    const period=await page.locator('.tsugi-rail-signature .tsugi-brand-wordmark').first().evaluate(node=>getComputedStyle(node,'::before').backgroundImage);
+    assert.ok(period.includes(rgbPaletteColor(accentColor)),theme+': shared wordmark period uses the active accent');
     assert.equal(actual.background, rgbPaletteColor(canvas), theme + ': actual settings material');
     assert.match(actual.family, /^Interface(?:,|$)/, theme + ': consistent settings typography');
     await assertUnframedGroups(settings.locator(':scope > .tsugi-intro-content > :is(.tsugi-app-general,.tsugi-global-appearance,.tsugi-app-about)'), theme + ': unframed settings', 3);
