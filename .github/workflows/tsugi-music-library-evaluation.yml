@@ -69,6 +69,8 @@ jobs:
         run: |
           node packages/web/scripts/prepare-novel-worker.mjs
           node --test packages/web/tests/lnreader-worker-runtime.test.mjs
+      - name: Exact Up Next targets
+        run: pnpm exec vitest run packages/web/tests/up-next.test.ts packages/web/tests/novel-up-next.test.ts
       - name: Portable Library schema and merge
         run: pnpm exec vitest run packages/web/tests/portable-catalogues.test.ts packages/web/tests/portable-archive.test.ts
       - name: Offline chapters and NovelSourcery alternatives

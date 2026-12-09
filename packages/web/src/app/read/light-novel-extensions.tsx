@@ -21,10 +21,12 @@ import { novelEditionArtwork } from './novel-edition-artwork';
 import { NovelReaderSettings, novelReadingStyle } from './novel-reader-settings';
 import { listNovelDownloads, novelBookmarkKey, novelChapterKey, readDownloadedNovelChapter, readNovelChapterBookmarks, removeNovelDownload, saveNovelDownloadPosition, savedNovelChapter, storeNovelDownload, toggleNovelChapterBookmark, type NovelDownload } from './novel-chapter-storage';
 
+import { findNovelResumeRoute } from './novel-resume';
+
 type NovelCandidate = { source:InstalledNovelSource; novel:SourceNovel };
 type Detail = NovelCandidate & { shelfId?:string; edition:SourceEdition; loadedPage:number; resume?:NovelSourceLink };
 type Reading = { chapter:SourceChapter; blocks:string[]; at:number; offlineTitle?:string; download?:{id:string;savedAt:number} };
-export type NovelSourceTarget = { id:string; title:string; link?:NovelSourceLink; resumeReading?:boolean; catalogueId?:number };
+export type NovelSourceTarget = { id:string; title:string; link?:NovelSourceLink; resumeReading?:boolean; catalogueId?:number; exactResume?:{ offline:boolean } };
 type SourceTab = 'browse'|'extensions'|'downloads';
 const chapterLocked=(chapter:SourceChapter)=>/^🔒\s*/u.test(chapter.name);
 const chapterLabel=(chapter:SourceChapter)=>chapter.name.replace(/^🔒\s*/u,'');
@@ -349,10 +351,26 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
   useEffect(()=>{
     if(!active||!target)return;
     let live=true;
-    onTabChange('browse');setDetail(null);setReading(null);setQuery(target.title);setSelection('');setFailedSources([]);setResults([]);setResultQuery(null);
+    setDetail(null);setReading(null);setQuery(target.title);setSelection('');setFailedSources([]);setResults([]);setResultQuery(null);
+    if(target.exactResume&&target.link){
+      const link=target.link;
+      const preferOffline=target.exactResume.offline;
+      void Promise.allSettled([installedNovelSources(),listNovelDownloads()]).then(([sourceResult,downloadResult])=>{
+        if(!live)return;
+        const rows=sourceResult.status==='fulfilled'?sourceResult.value:[];
+        const copies=downloadResult.status==='fulfilled'?downloadResult.value:[];
+        setInstalled(rows);onInstalled(rows);
+        const {source,offline}=findNovelResumeRoute(link,rows,copies,canFetchNovelURL);
+        if(offline&&preferOffline&&tab==='downloads'){void openDownloaded(offline);return;}
+        if(source&&!preferOffline){void open({source,novel:link.novel},target.id,link,true);return;}
+        onTabChange('extensions');
+        setProblem(t`This chapter could not be opened. Reconnect its original extension or choose a saved copy in Downloads.`);
+      });
+      return ()=>{live=false;};
+    }
     void installedNovelSources().then(rows=>{
       if(!live)return;
-      setInstalled(rows);onInstalled(rows);
+      setInstalled(rows);onInstalled(rows);onTabChange('browse');
       const source=rows.find(row=>row.sourceKey===target.link?.sourceKey);
       if(source && target.link) void open({source,novel:target.link.novel},target.id,target.link,target.resumeReading);
       else if(rows.length)void search(target.title,'',rows);

@@ -8,6 +8,7 @@ import { verifyMoviesLayoutBrowser } from './movies-layout-browser.mjs';
 import { verifyMusicAudioBrowser } from './music-audio-browser.mjs';
 import { verifyEclipseHlsBrowser } from './eclipse-hls-browser.mjs';
 import { verifyUpNextBrowser } from './up-next-browser.mjs';
+import { verifyExactUpNextBrowser } from './exact-up-next-browser.mjs';
 import { verifyMusicReactivityBrowser } from './music-reactivity-browser.mjs';
 import { verifyMusicArtworkBrowser } from './music-artwork-browser.mjs';
 import { verifyMusicPlayerLayoutBrowser } from './music-player-layout-browser.mjs';
@@ -579,6 +580,7 @@ try {
     ['verifyEclipseHlsBrowser', () => verifyEclipseHlsBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicReactivityBrowser', () => verifyMusicReactivityBrowser({ browser, origin, installDesktopFixture })],
     ['verifyUpNextBrowser', () => verifyUpNextBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyExactUpNextBrowser', () => verifyExactUpNextBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicArtworkBrowser', () => verifyMusicArtworkBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicPlayerLayoutBrowser', () => verifyMusicPlayerLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicReferenceBrowser', () => verifyMusicReferenceBrowser({ browser, origin, installDesktopFixture, screenshotDir })],

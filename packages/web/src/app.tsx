@@ -278,10 +278,12 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
   const openResume = React.useCallback((target: ResumeTarget) => {
     if (target.kind === 'book' && books) openBooks();
     else if (target.kind === 'manga' && reading && readerReady) openManga();
+    else if (target.kind === 'novel' && books) { setNovelSeriesSearch(null); openLightNovels(); }
+    else if (target.kind === 'watch' && appBridge()?.stremioAddons) openWatchPane('continue', target.profileId);
     else if (target.kind === 'music') openMusic();
     else return;
     setResumeTarget({...target});
-  }, [books, reading, readerReady, openBooks, openManga, openMusic]);
+  }, [books, reading, readerReady, openBooks, openManga, openLightNovels, openWatchPane, openMusic]);
   const openLibraryResult = React.useCallback(async ({target}: LibrarySearchRecord, signal:AbortSignal)=>{
     switch(target.kind){
       case 'watch': {

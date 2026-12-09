@@ -4012,6 +4012,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     assert.equal(await watchResume.getByRole('progressbar').getAttribute('value'),'37.5');
     await watchResume.getByRole('button',{name:'Continue watching',exact:true}).click();
     await watch.locator('[data-watch-pane="continue"]').waitFor();
+    await firstLaunch.getByRole('dialog',{name:'Choose your stream',exact:true}).getByRole('button',{name:'Back',exact:true}).click();
     await watch.getByRole('button',{name:'All media',exact:true}).click();
     await homeResume.click();
     await watch.locator('[data-watch-pane="continue"]').waitFor();

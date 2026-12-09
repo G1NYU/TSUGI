@@ -20,6 +20,7 @@ import { NovelReaderSettings } from './novel-reader-settings';
 import { NovelShelfTransferActions } from './light-novel-transfer-actions';
 import { normalizeNovelReaderPreferences, readNovelReaderPreferences, writeNovelReaderPreferences, type NovelReaderPreferences } from './novel-reader-preferences';
 import { readNovelSourceLinks, writeNovelSourceLink, type NovelSourceLink } from './lnreader-links';
+import { exactNovelResume } from './novel-resume';
 import { canFetchNovelURL, installedNovelSources, type InstalledNovelSource, type SourceNovel } from './lnreader-actions';
 import './light-novel-sources.css';
 import {
@@ -77,7 +78,7 @@ export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBo
   const [sourceTarget,setSourceTarget]=useState<NovelSourceTarget|null>(null);
   const [deferredArtwork,setDeferredArtwork]=useState<ReadonlySet<string>>(()=>new Set());
   useEffect(()=>{
-    if(view!=='sources'&&view!=='extensions')setSourceTarget(null);
+    if(view!=='sources'&&view!=='extensions'&&view!=='downloads')setSourceTarget(null);
     if(view!=='shelf')setDeferredArtwork(current=>current.size?new Set():current);
   },[view]);
   const [sourceLinks,setSourceLinks]=useState(()=>readNovelSourceLinks());
@@ -140,6 +141,23 @@ export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBo
       row?.querySelector<HTMLButtonElement>('button')?.focus({preventScroll:true});
     });
   },[desktop,snapshot,busy,draft,view,query,filter,setView]);
+  const handledNovelResume=useRef<unknown>(null);
+  useEffect(()=>{
+    const target=desktop?.resumeTarget;
+    if(target?.kind!=='novel'||!snapshot||busy||draft||handledNovelResume.current===target)return;
+    handledNovelResume.current=target;
+    desktop?.consumeResume?.(target);
+    const row=snapshot.entries.find(item=>item.id===target.id);
+    const link=readNovelSourceLinks().get(target.id);
+    if(!row||!link||!exactNovelResume(row,link,target.fingerprint)){
+      setError(t`This saved chapter changed. Open the light novel from your shelf to choose where to resume.`);
+      return;
+    }
+    if(!extensionSources){setError(t`Light Novel sources are unavailable on this device.`);return;}
+    setError('');setNotice('');
+    setSourceTarget({id:row.id,title:row.title,catalogueId:row.catalogue?.id,link,resumeReading:true,exactResume:{offline:target.offline}});
+    setView(target.offline?'downloads':'sources');
+  },[desktop,snapshot,busy,draft,extensionSources,setView]);
   const savedCatalogueIds = new Set(entries.flatMap(entry => entry.catalogue ? [entry.catalogue.id] : []));
   const bookIndex = new Map(books.map(book => [book.id, book]));
   const taken = new Set(entries.filter(row => row.id !== draft?.id && row.bookId).map(row => row.bookId));

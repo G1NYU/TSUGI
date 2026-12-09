@@ -5,6 +5,8 @@ import type { EclipseTrack } from './music/eclipse';
 
 export type ResumeTarget =
   | { kind: 'book'; id: string }
+  | { kind: 'novel'; id: string; fingerprint: string; offline: boolean }
+  | { kind: 'watch'; profileId: number; mediaType: string; itemId: string; videoId: string }
   | { kind: 'manga'; mangaId: number; chapterId: number; title: string; chapter: string }
   | { kind: 'music'; sourceId: string; trackId: string };
 
@@ -39,6 +41,8 @@ function timestamp(value: unknown): number {
 export function resumeKey(target: ResumeTarget): string {
   switch (target.kind) {
     case 'book': return JSON.stringify(['book', target.id]);
+    case 'novel': return JSON.stringify(['novel', target.id, target.fingerprint]);
+    case 'watch': return JSON.stringify(['watch', target.profileId, target.mediaType, target.itemId, target.videoId]);
     case 'manga': return JSON.stringify(['manga', target.mangaId, target.chapterId]);
     case 'music': return JSON.stringify(['music', target.sourceId, target.trackId]);
   }

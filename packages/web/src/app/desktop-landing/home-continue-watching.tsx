@@ -21,7 +21,7 @@ export function useWatchResume(profileId?:number,enabled=true,revision=0) {
     void (async()=>{
       try{
         const profiles=await listAddonProfiles();
-        if(!profiles.profiles.some(profile=>profile.profileId===confirmed))return;
+        if(profiles.activeProfileId!==confirmed)return;
         const rows=await listWatchHistory(confirmed);
         const row=rows.filter(({progress:p})=>!p.completed&&p.positionMs>0&&p.durationMs>p.positionMs).sort((a,b)=>b.updatedAt-a.updatedAt)[0]??null;
         if(live)setResult({profileId:confirmed,row});

@@ -700,6 +700,38 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     catch(reason){if(live()&&!primary)setError(feedback(reason));}
     finally{if(live()){titleRequest.current=null;setTitleLoading(false);}}
   }
+  const requestedResume=desktopArea?.resumeTarget;
+  const consumeResume=desktopArea?.consumeResume;
+  React.useEffect(()=>{
+    const target=requestedResume;
+    if(!workspace||!profileReady||profileId===undefined||target?.kind!=='watch')return;
+    if(target.profileId!==profileId){consumeResume?.(target);return;}
+    if(!entered||!directWatch||setupVerified!==profileId||!historyActive||pane!=='continue'||busy)return;
+    let live=true;
+    void (async()=>{
+      try{
+        const initial=await listAddonProfiles();
+        if(!live||!mounted.current)return;
+        if(initial.activeProfileId!==target.profileId)throw Error('watch-resume-profile');
+        const rows=await listWatchHistory(target.profileId);
+        const latest=await listAddonProfiles();
+        if(!live||!mounted.current)return;
+        if(latest.activeProfileId!==target.profileId)throw Error('watch-resume-profile');
+        const entry=rows.find(({progress})=>progress.mediaType===target.mediaType&&progress.itemId===target.itemId&&
+          progress.videoId===target.videoId&&!progress.completed&&progress.positionMs>0&&progress.positionMs<progress.durationMs)?.progress;
+        consumeResume?.(target);
+        if(entry)openHistory(entry);
+        else setNotice(t`This episode is no longer in Continue watching.`);
+      }catch{
+        if(!live||!mounted.current)return;
+        consumeResume?.(target);
+        setNotice(t`Could not verify this episode on the active Watch profile. Choose it from Watch history.`);
+      }
+    })();
+    return()=>{live=false;};
+    // Run once for a verified destination; openHistory is the existing scoped path.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[requestedResume,consumeResume,workspace,profileReady,profileId,entered,directWatch,setupVerified,historyActive,pane,busy,sources]);
   function openHistory(entry:WatchProgress,verifiedMetadata?:AddonMetadata){
     if(flight.current||!profileReady)return;
     const item={id:entry.itemId,name:entry.title,mediaType:entry.mediaType};

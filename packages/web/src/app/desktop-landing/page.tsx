@@ -11,6 +11,10 @@ import { completeIntroduction, FirstBootAppearance, hasCompletedIntroduction } f
 import './worlds.css';
 import { HomeContinueWatching } from './home-continue-watching';
 import { TsugiReleaseShortcut } from '@/components/shell/tsugi-release-settings';
+import { loadLightNovels } from '@/app/read/light-novel-library';
+import { readNovelSourceLinks } from '@/app/read/lnreader-links';
+import { exactNovelResume } from '@/app/read/novel-resume';
+import { supportsNovelSources } from '@/app/read/lnreader-native';
 
 type World = 'video' | 'music' | 'read' | 'vault';
 type Preferences = { name: string; favorites: World[]; stillArtwork: boolean };
@@ -37,6 +41,13 @@ export function DesktopLandingPage({ openVideo, openWatch, openMusic, openRead, 
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, []);
   const [upNextOpen, setUpNextOpen] = React.useState(false);
+  const [novelPreview]=React.useState(()=>{
+    if(!desktopArea?.openLightNovels||!supportsNovelSources())return undefined;
+    try{
+      const links=readNovelSourceLinks();
+      return loadLightNovels(localStorage).entries.find(entry=>exactNovelResume(entry,links.get(entry.id)))?.title;
+    }catch{return undefined;}
+  });
   const [introRevisit, setIntroRevisit] = React.useState(0);
   const [introProfile, setIntroProfile] = React.useState<number>();
   const [welcome, setWelcome] = React.useState(() => !!openVault && !hasCompletedIntroduction());
@@ -107,7 +118,7 @@ export function DesktopLandingPage({ openVideo, openWatch, openMusic, openRead, 
       </nav>
       {!welcome && openVault && <div className="tsugi-world-bottom">
         <HomeContinueWatching profileId={introProfile} open={id => id!==undefined&&desktopArea?.openWatchPane ? desktopArea.openWatchPane('continue',id) : openWatch ? openWatch(introProfile) : openVideo()}/>
-        <section className="tsugi-world-discovery" style={{'--tsugi-discovery-art':"url('/design/launch/world-hero.webp')"} as React.CSSProperties}><div><span className="tsugi-world-eyebrow"><Trans>Your next discovery</Trans></span><h2><Trans>Bring your library together.</Trans></h2><p><Trans>Collect files, links and downloads in the Vault, or pick up a story where you left off.</Trans></p></div><div className="tsugi-world-actions"><button type="button" className="tsugi-world-primary" onClick={() => enter(openVault)}><Trans>Manage downloads</Trans><FiArrowRight aria-hidden/></button>{desktopArea?.openResume && <button type="button" className="tsugi-world-quiet" onClick={() => setUpNextOpen(true)}><Trans>Continue your journey</Trans></button>}</div></section>
+        <section className="tsugi-world-discovery" style={{'--tsugi-discovery-art':"url('/design/launch/world-hero.webp')"} as React.CSSProperties}><div><span className="tsugi-world-eyebrow"><Trans>Your next discovery</Trans></span><h2><Trans>Bring your library together.</Trans></h2><p><Trans>Collect files, links and downloads in the Vault, or pick up a story where you left off.</Trans></p></div><div className="tsugi-world-actions"><button type="button" className="tsugi-world-primary" onClick={() => enter(openVault)}><Trans>Manage downloads</Trans><FiArrowRight aria-hidden/></button>{desktopArea?.openResume&&novelPreview&&<button type="button" className="tsugi-world-quiet tsugi-up-next-preview" onClick={() => setUpNextOpen(true)}><Trans>Up next: {novelPreview}</Trans></button>}</div></section>
       </div>}
       {welcome&&<footer className="tsugi-world-footer"><span lang="ja">物語は、ここから。</span><span><Trans>Your stories. Your sounds. Your little universe.</Trans></span></footer>}
     </div>
