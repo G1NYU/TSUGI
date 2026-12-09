@@ -1,11 +1,13 @@
 import { sha256 } from '@noble/hashes/sha2.js';
-import { capturePortableArchive,createPortableArchive,parsePortableArchive,type ArchiveKind,type PortableArchive } from './archive';
+import { capturePortableArchive,createPortableArchive,parsePortableArchive,type ArchiveKind,type PortableArchive,type PortableCatalogueSelection } from './archive';
 import { parsePreferencesBackup } from './preferences';
 import { parseMusicBackup } from './music';
 import { parseBookBackup } from './books';
 import { parseMangaBackup } from './manga';
 import { openManagedArchive,saveManagedArchive,supportsManagedBackups } from './managed-archive';
 import { supportsReading } from '../hosts/shell/reading';
+import { appBridge } from '../hosts/shell/bridge';
+import { listAddonProfiles } from '../hosts/shell/stremio';
 
 export const RESTORE_SESSION_KEY='tsugi-portable-restore-session-v1';
 export const RESTORE_SESSION_EVENT='tsugi-restore-session-change';
@@ -14,12 +16,12 @@ export const RESTORE_SESSION_LOCK='tsugi-portable-restore';
 const NAME=/^tsugi-backup-\d{13}-[a-f\d]{32}\.json$/;
 const HASH=/^[a-f\d]{64}$/;
 const UUID=/^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/;
-export const RESTORE_STEPS=['preferences','music','books','manga','categories','mal','covers'] as const;
+export const RESTORE_STEPS=['preferences','music','books','manga','categories','mal','covers','novels','animeMusic','amvs'] as const;
 export type RestoreStep=typeof RESTORE_STEPS[number];
 type StepState='pending'|'running'|'done'|'failed'|'unavailable';
 type SavedCopy={name:string;sha256:string};
 export type RestoreSession={
-  format:'tsugi-restore-session';version:1;id:string;revision:number;createdAt:string;
+  format:'tsugi-restore-session';version:1|2;id:string;revision:number;createdAt:string;amvProfileId?:number;
   source:SavedCopy;recovery:SavedCopy;
   steps:{kind:RestoreStep;state:StepState;attempts:number}[];
 };
@@ -53,8 +55,8 @@ function copy(value:unknown):SavedCopy{
 export function parseRestoreSession(text:string):RestoreSession{
   if(new TextEncoder().encode(text).length>RECORD_LIMIT)throw Error('record-size');
   const row=object(JSON.parse(text));
-  exact(row,['format','version','id','revision','createdAt','source','recovery','steps']);
-  if(row.format!=='tsugi-restore-session'||row.version!==1||typeof row.id!=='string'||!UUID.test(row.id)||
+  exact(row,['format','version','id','revision','createdAt','source','recovery','steps',...(row.version===2&&Object.hasOwn(row,'amvProfileId')?['amvProfileId']:[])]);
+  if(row.format!=='tsugi-restore-session'||(row.version!==1&&row.version!==2)||typeof row.id!=='string'||!UUID.test(row.id)||
     !integer(row.revision,1_000_000)||typeof row.createdAt!=='string'||
     !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(row.createdAt)||!Number.isFinite(Date.parse(row.createdAt))||
     new Date(row.createdAt).toISOString()!==row.createdAt||!Array.isArray(row.steps)||!row.steps.length||row.steps.length>RESTORE_STEPS.length)throw Error('record');
@@ -67,9 +69,15 @@ export function parseRestoreSession(text:string):RestoreSession{
       (['running','done','failed'].includes(state)&&item.attempts===0))throw Error('step');
     seen.add(kind);return {kind,state,attempts:item.attempts};
   });
+  const anyNew = steps.some(step=>step.kind==='novels'||step.kind==='animeMusic'||step.kind==='amvs');
+  if ((row.version===2)!==anyNew)throw Error('record-version');
+  const amv=steps.find(step=>step.kind==='amvs');
+  const amvProfileId=row.amvProfileId;
+  if (amvProfileId!==undefined && (!amv||!integer(amvProfileId,0xffffffff)||amvProfileId===0))throw Error('record-profile');
+  if (amv && amv.state!=='unavailable' && amvProfileId===undefined)throw Error('record-profile');
   const source=copy(row.source),recovery=copy(row.recovery);
   if(source.name===recovery.name||steps.filter(step=>step.state==='running').length>1)throw Error('record');
-  return {format:'tsugi-restore-session',version:1,id:row.id,revision:row.revision,createdAt:row.createdAt,source,recovery,steps};
+  return {format:'tsugi-restore-session',version:row.version,id:row.id,revision:row.revision,createdAt:row.createdAt,source,recovery,steps,...(typeof amvProfileId==='number'?{amvProfileId}:{})};
 }
 export function readRestoreSessionState():RestoreSessionState{
   let raw:string|null;
@@ -143,25 +151,41 @@ function initialSteps(source:PortableArchive,recovery:PortableArchive,selected?:
   return RESTORE_STEPS.filter(kind=>available(kind,source)&&(!selected||selected.includes(kind)))
     .map(kind=>({kind,state:available(kind,recovery)?'pending' as const:'unavailable' as const,attempts:0}));
 }
-async function prepare(source:PortableArchive,recovery:PortableArchive,expected:string|null,selected?:readonly RestoreStep[]){
+async function prepare(source:PortableArchive,recovery:PortableArchive,expected:string|null,selected?:readonly RestoreStep[],amvProfileId?:number){
   if(!supportsManagedBackups())throw new RestoreSessionError('unavailable');
   // Both files are manual copies, excluded from scheduled retention. No domain
   // changes occur until the files AND the small intent record are verified.
   const before=await saveCopy(recovery);
   const incoming=await saveCopy(source);
-  const session:RestoreSession={format:'tsugi-restore-session',version:1,id:crypto.randomUUID(),revision:0,
-    createdAt:new Date().toISOString(),source:incoming,recovery:before,steps:initialSteps(source,recovery,selected)};
+  const steps=initialSteps(source,recovery,selected);
+  const expanded=steps.some(step=>step.kind==='novels'||step.kind==='animeMusic'||step.kind==='amvs');
+  const session:RestoreSession={format:'tsugi-restore-session',version:expanded?2:1,id:crypto.randomUUID(),revision:0,
+    createdAt:new Date().toISOString(),source:incoming,recovery:before,steps,...(amvProfileId!==undefined&&steps.some(step=>step.kind==='amvs')?{amvProfileId}:{})};
   write(session,expected);
   return session;
 }
-export async function prepareRestoreSession(archive:PortableArchive):Promise<RestoreSession>{
+async function catalogueRecoverySelection(archive:PortableArchive, expectedAmvProfileId?:number):Promise<PortableCatalogueSelection> {
+  const has=(kind:ArchiveKind)=>archive.entries.some(entry=>entry.kind===kind);
+  let amvProfileId:number|undefined;
+  if(has('amvs')&&appBridge()?.stremioAddons){
+    const {activeProfileId}=await listAddonProfiles();
+    if(expectedAmvProfileId!==undefined&&activeProfileId!==expectedAmvProfileId)throw new RestoreSessionError('changed');
+    amvProfileId=activeProfileId;
+  }else if(has('amvs')&&expectedAmvProfileId!==undefined)throw new RestoreSessionError('changed');
+  return {novels:has('novels'),animeMusic:has('animeMusic'),amvProfileId};
+}
+async function assertRestoreProfile(profileId:number|undefined) {
+  if(profileId===undefined||!appBridge()?.stremioAddons||(await listAddonProfiles()).activeProfileId!==profileId) throw new RestoreSessionError('changed');
+}
+export async function prepareRestoreSession(archive:PortableArchive,expectedAmvProfileId?:number):Promise<RestoreSession>{
   return locked(async()=>{
     requireEmpty();requireClosedReaders();
     if(!supportsManagedBackups())throw new RestoreSessionError('unavailable');
     const source=parsePortableArchive(JSON.stringify(archive));
-    const recovery=await capturePortableArchive(source.entries.some(entry=>entry.kind==='manga')&&supportsReading(),undefined,source.entries.some(entry=>entry.kind==='mal'||entry.kind==='manga'),source.entries.some(entry=>entry.kind==='covers'));
+    const catalogues=await catalogueRecoverySelection(source,expectedAmvProfileId);
+    const recovery=await capturePortableArchive(source.entries.some(entry=>entry.kind==='manga')&&supportsReading(),undefined,source.entries.some(entry=>entry.kind==='mal'||entry.kind==='manga'),source.entries.some(entry=>entry.kind==='covers'),catalogues);
     requireClosedReaders();
-    return prepare(source,recovery,null);
+    return prepare(source,recovery,null,undefined,catalogues.amvProfileId);
   });
 }
 /** External Mihon imports share the same guarded manga/category apply path. */
@@ -200,9 +224,10 @@ export async function reviewRestoreRecovery(id:string):Promise<PortableArchive>{
     if(state.kind!=='ready'||state.session.id!==id)throw new RestoreSessionError('changed');
     requireClosedReaders();
     const source=await verifyCopy(state.session.recovery);
-    const recovery=await capturePortableArchive(source.entries.some(entry=>entry.kind==='manga')&&supportsReading(),undefined,source.entries.some(entry=>entry.kind==='mal'||entry.kind==='manga'),source.entries.some(entry=>entry.kind==='covers'));
+    const catalogues=await catalogueRecoverySelection(source,state.session.amvProfileId);
+    const recovery=await capturePortableArchive(source.entries.some(entry=>entry.kind==='manga')&&supportsReading(),undefined,source.entries.some(entry=>entry.kind==='mal'||entry.kind==='manga'),source.entries.some(entry=>entry.kind==='covers'),catalogues);
     requireClosedReaders();
-    await prepare(source,recovery,state.token,state.session.steps.map(step=>step.kind));
+    await prepare(source,recovery,state.token,state.session.steps.map(step=>step.kind),catalogues.amvProfileId);
     return source;
   });
 }
@@ -242,6 +267,7 @@ export async function runRestoreSection<T>(kind:RestoreStep,payload:string|undef
     const selected=session.steps.find(step=>step.kind===kind);
     if(!selected)throw new RestoreSessionError('different');
     if(selected.state==='unavailable')throw new RestoreSessionError('reader');
+    if(kind==='amvs')await assertRestoreProfile(session.amvProfileId);
     const source=await verifyCopy(session.source),recovery=await verifyCopy(session.recovery);
     const entry=source.entries.find(value=>value.kind===archiveKind(kind));
     // Mihon conversion is canonicalized before it is saved. JSON whitespace

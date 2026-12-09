@@ -3,6 +3,11 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { archiveEntryCounts,capturePortableArchive,parsePortableArchive,PORTABLE_ARCHIVE_LIMIT,type ArchiveKind,type PortableArchive } from '@/lib/backup/archive';
 import { supportsReading } from '@/lib/hosts/shell/reading';
+import { appBridge } from '@/lib/hosts/shell/bridge';
+import { listAddonProfiles } from '@/lib/hosts/shell/stremio';
+import { applyLightNovelShelfImport,reviewLightNovelShelfImport } from '@/app/read/light-novel-transfer';
+import { LIGHT_NOVEL_STORAGE } from '@/app/read/light-novel-library';
+import { reviewAnimeMusicPortable,applyAnimeMusicPortable,reviewAmvPortable,applyAmvPortable } from '@/lib/backup/portable-catalogues';
 import { supportsManagedBackups,listManagedBackups,saveManagedArchive,openManagedArchive,type ManagedBackupList,type ManagedBackup } from '@/lib/backup/managed-archive';
 import { BACKUP_SCHEDULE_EVENT,configureSchedule,readBackupSchedule,writeBackupSchedule,type ScheduleOptions,type Cadence,type Retention } from '@/lib/backup/schedule';
 import { reviewRestoreSection,runRestoreSection,RESTORE_SESSION_EVENT,RESTORE_SESSION_KEY,finishRestoreSession,prepareRestoreSession,readRestoreSessionState,resumeRestoreSession,reviewRestoreRecovery,restoreSessionBusy,restoreSessionMatches,type RestoreStep } from '@/lib/backup/restore-session';
@@ -37,12 +42,80 @@ export function PortableArchiveSettings({archive,onArchive}:{archive:PortableArc
   const readerAvailable=supportsReading();
   const [omitManga,setOmitManga]=React.useState(false);
   const includeManga=readerAvailable&&!omitManga;
+  const [includeNovels,setIncludeNovels]=React.useState(false),[includeAnimeMusic,setIncludeAnimeMusic]=React.useState(false),[includeAmvs,setIncludeAmvs]=React.useState(false);
+  const [watchProfile,setWatchProfile]=React.useState<{id:number;name:string}|null>(null);
+  const amvSection=archive?.entries.some(entry=>entry.kind==='amvs')===true;
+  const needsWatchProfile=includeAmvs||amvSection;
+  React.useEffect(()=>{
+    if(!needsWatchProfile||!appBridge()?.stremioAddons)return;
+    let live=true;
+    void listAddonProfiles().then(state=>{
+      const profile=state.profiles.find(row=>row.profileId===state.activeProfileId);
+      if(live)setWatchProfile(profile?{id:profile.profileId,name:profile.name}:null);
+    },()=>{if(live)setWatchProfile(null);});
+    return()=>{live=false;};
+  },[needsWatchProfile]);
+  async function requireWatchProfile(expected:number){
+    const state=await listAddonProfiles();
+    if(state.activeProfileId!==expected){
+      const profile=state.profiles.find(row=>row.profileId===state.activeProfileId);
+      setWatchProfile(profile?{id:profile.profileId,name:profile.name}:null);
+      throw Error('portable-watch-profile-changed');
+    }
+    return state.activeProfileId;
+  }
+  const watchProfileName=watchProfile?.name??'';
   const counts=React.useMemo(()=>archive?.entries.map(entry=>({entry,...archiveEntryCounts(entry)}))??[],[archive]);
   const bookFiles=counts.find(row=>row.entry.kind==='books')?.items??0;
   const readerSources=counts.find(row=>row.entry.kind==='manga')?.sourceCount??0;
   const musicMatches=counts.find(row=>row.entry.kind==='music')?.metadataOnly??0;
   const session=restoreState.kind==='ready'?restoreState.session:null;
   const matchingSession=React.useMemo(()=>!!session&&!!archive&&restoreSessionMatches(session,archive),[session,archive]);
+  type CatalogueKind='novels'|'animeMusic'|'amvs';
+  const [catalogueReview,setCatalogueReview]=React.useState<{kind:CatalogueKind;payload:string;added:number;apply():Promise<void>}|null>(null);
+  const catalogueEntry=(kind:CatalogueKind)=>archive?.entries.find(row=>row.kind===kind);
+  async function restoreCatalogue(kind:CatalogueKind){
+    const entry=catalogueEntry(kind);
+    if(!entry||!matchingSession||!session||operationBusy)return;
+    const {payload}=entry;
+    setError('');setNotice('');setBusy(true);
+    try{
+      if(catalogueReview?.kind===kind&&catalogueReview.payload===payload){
+        await catalogueReview.apply();setCatalogueReview(null);
+        setNotice(t`Reviewed items added. Existing items were kept.`);
+        return;
+      }
+      const checkpoint=reviewRestoreSection(kind,payload);
+      if(kind==='novels'){
+        const review=reviewLightNovelShelfImport(payload,localStorage);
+        setCatalogueReview({kind,payload,added:review.added,apply:async()=>{
+          await runRestoreSection(kind,payload,checkpoint,()=>{
+            const result=applyLightNovelShelfImport(review,localStorage);
+            if(localStorage.getItem(LIGHT_NOVEL_STORAGE)!==result.snapshot.raw)throw Error('portable-novels-write');
+            if(result.ids.length)window.dispatchEvent(new StorageEvent('storage',{key:LIGHT_NOVEL_STORAGE}));
+          });
+        }});
+      }else if(kind==='animeMusic'){
+        const review=reviewAnimeMusicPortable(payload,localStorage);
+        setCatalogueReview({kind,payload,added:review.added,apply:async()=>{await runRestoreSection(kind,payload,checkpoint,()=>applyAnimeMusicPortable(review,localStorage));}});
+      }else{
+        const profileId=session.amvProfileId;
+        if(profileId===undefined)throw Error('portable-amv-profile-unavailable');
+        await requireWatchProfile(profileId);
+        const review=reviewAmvPortable(payload,localStorage,profileId);
+        setCatalogueReview({kind,payload,added:review.added,apply:async()=>{
+          await runRestoreSection(kind,payload,checkpoint,async()=>{
+            applyAmvPortable(review,localStorage,await requireWatchProfile(profileId));
+            window.dispatchEvent(new StorageEvent('storage',{key:review.key}));
+          });
+        }});
+      }
+    }catch(reason){
+      setCatalogueReview(null);
+      setError(restoreSessionFeedback(reason)??t`Could not confirm this section. Review it again and check the active Watch profile if it includes AMVs.`);
+    }finally{setBusy(false);}
+  }
+
   const malPayload=archive?.entries.find(entry=>entry.kind==='mal')?.payload;
   const [malReview,setMalReview]=React.useState<{
     merge:ReturnType<typeof reviewMalManga>; checkpoint:ReturnType<typeof reviewRestoreSection>; payload:string
@@ -88,13 +161,14 @@ export function PortableArchiveSettings({archive,onArchive}:{archive:PortableArc
     finally{setBusy(false);}
   }
   function activeReader(){return !!document.querySelector('[data-ui="tsugi-book-reader"], .tsugi-chapter-reader');}
-  function label(kind:ArchiveKind){return kind==='covers'?t`Custom manga covers`:kind==='mal'?t`Imported manga collections`:kind==='preferences'?t`Preferences`:kind==='music'?t`Music collections`:kind==='books'?t`Book progress`:t`Manga progress`;}
+  function label(kind:ArchiveKind){return kind==='novels'?t`Light Novel shelves`:kind==='animeMusic'?t`Saved anime themes`:kind==='amvs'?t`AMV bookmarks`:kind==='covers'?t`Custom manga covers`:kind==='mal'?t`Imported manga collections`:kind==='preferences'?t`Preferences`:kind==='music'?t`Music collections`:kind==='books'?t`Book progress`:t`Manga progress`;}
   function stepLabel(kind:RestoreStep){return kind==='categories'?t`Manga categories`:label(kind);}
   async function prepareRestore(){
     if(!archive||operationBusy)return;
+    if(amvSection&&appBridge()?.stremioAddons&&!watchProfile){setError(t`Confirm the active profile in Watch before preparing AMV restore.`);return;}
     setBusy(true);setError('');setNotice('');setProgress(t`Saving and verifying source and recovery copies…`);
     try{
-      await prepareRestoreSession(archive);
+      await prepareRestoreSession(archive,amvSection?watchProfile?.id:undefined);
       setNotice(t`Restore checkpoint prepared. Review each section immediately before applying its changes. Both managed copies will be kept.`);
     }catch(reason){setError(restoreSessionFeedback(reason)??t`Could not prepare a complete restore checkpoint. No restore action was started. Check managed storage and the selected sections.`);}
     finally{setBusy(false);setProgress('');}
@@ -121,10 +195,11 @@ export function PortableArchiveSettings({archive,onArchive}:{archive:PortableArc
     finally{setBusy(false);}
   }
   async function capture(){
+    const amvProfileId=includeAmvs?await requireWatchProfile(watchProfile?.id??0):undefined;
     return capturePortableArchive(includeManga,(kind,done,total)=>{
       const section=label(kind);
       setProgress(total?t`${section}: ${done} / ${total}`:section);
-    });
+    },undefined,undefined,{novels:includeNovels,animeMusic:includeAnimeMusic,amvProfileId});
   }
   async function download(){
     setNotice('');setError('');
@@ -207,9 +282,16 @@ export function PortableArchiveSettings({archive,onArchive}:{archive:PortableArc
     </div>}
     <details>
       <summary><Trans>What this backup leaves out</Trans></summary>
-      <p><Trans>Saved anime themes, AMV bookmarks, and Light Novel shelves, progress and file links are not included. Portable backups also exclude credentials, source URLs, downloaded media, imported Studio layouts and server-owned viewing history.</Trans></p>
+      <p><Trans>Portable backups exclude credentials, source URLs, downloaded media, imported Studio layouts and server-owned viewing history. Light Novel shelves can include manual progress, but never ebook links or online and offline reader position.</Trans></p>
     </details>
     {readerAvailable?<label className="flex items-center gap-2"><input type="checkbox" checked={includeManga} disabled={operationBusy} onChange={event=>setOmitManga(!event.target.checked)}/><Trans>Include manga progress</Trans></label>:<p><Trans>Manga progress is unavailable until the Reader runtime is set up. The archive will explicitly omit it.</Trans></p>}
+    <details>
+      <summary><Trans>Other saved collections</Trans></summary>
+      <label className="flex items-center gap-2"><input type="checkbox" checked={includeNovels} disabled={operationBusy} onChange={event=>setIncludeNovels(event.target.checked)}/><Trans>Include Light Novel shelves</Trans></label>
+      <label className="flex items-center gap-2"><input type="checkbox" checked={includeAnimeMusic} disabled={operationBusy} onChange={event=>setIncludeAnimeMusic(event.target.checked)}/><Trans>Include saved anime themes</Trans></label>
+      {appBridge()?.stremioAddons&&<label className="flex items-center gap-2"><input type="checkbox" checked={includeAmvs} disabled={operationBusy} onChange={event=>setIncludeAmvs(event.target.checked)}/><Trans>Include AMV bookmarks from the active Watch profile</Trans></label>}
+      {includeAmvs&&<p>{watchProfile?t`Watch profile: ${watchProfileName}`:t`Confirm the active profile in Watch before exporting AMV bookmarks.`}</p>}
+    </details>
     <div className="flex flex-wrap gap-2"><button className="tsugi-read-action" type="button" disabled={operationBusy} onClick={()=>void download()}><Trans>Export portable backup</Trans></button>
       {nativeAvailable&&<button className="tsugi-read-action" type="button" disabled={operationBusy} onClick={()=>void saveManaged()}><Trans>Save managed backup</Trans></button>}
     </div>
@@ -268,6 +350,24 @@ export function PortableArchiveSettings({archive,onArchive}:{archive:PortableArc
         {coverReview?.payload===coverPayload&&<p><Trans>Add {coverAdded} custom covers. Keep {coverKept} existing covers.</Trans></p>}
         <button className="tsugi-read-action" type="button" disabled={operationBusy} onClick={()=>void restoreCovers()}>{coverReview?.payload===coverPayload?t`Apply reviewed custom covers`:t`Review custom manga covers`}</button>
       </div>}
+      {matchingSession&&(['novels','animeMusic','amvs'] as const).map(kind=>{
+        const row=catalogueEntry(kind);
+        if(!row)return null;
+        const unavailable=session?.steps.find(step=>step.kind===kind)?.state==='unavailable';
+        const reviewed=catalogueReview?.kind===kind&&catalogueReview.payload===row.payload;
+        const added=catalogueReview?.added??0;
+        const action=kind==='novels'?(reviewed?t`Apply reviewed Light Novel shelves`:t`Review Light Novel shelves`):
+          kind==='animeMusic'?(reviewed?t`Apply reviewed saved anime themes`:t`Review saved anime themes`):
+          (reviewed?t`Apply reviewed AMV bookmarks`:t`Review AMV bookmarks`);
+        return <div key={kind} className="space-y-2">
+          {kind==='amvs'&&watchProfile&&<p><Trans>AMV restore destination: {watchProfileName}</Trans></p>}
+          {unavailable?<p><Trans>This section is unavailable in the current restore checkpoint.</Trans></p>:<>
+            {reviewed&&<p><Trans>Add {added} items. Existing items stay as they are.</Trans></p>}
+            <button type="button" className="tsugi-read-action" disabled={operationBusy}
+              onClick={()=>void restoreCatalogue(kind)}>{action}</button>
+          </>}
+        </div>;
+      })}
       {!archive.entries.some(entry=>entry.kind==='manga')&&<p><Trans>This archive does not contain manga progress.</Trans></p>}
       {archive.entries.some(entry=>entry.kind==='manga')&&!readerAvailable&&<p><Trans>Set up Reader before reviewing the manga section. The original source and title must be available.</Trans></p>}
       <button className="tsugi-read-action" type="button" disabled={operationBusy} onClick={()=>onArchive(null)}><Trans>Close portable backup</Trans></button>

@@ -1,12 +1,13 @@
-import { isEntry, type SourceNovel } from './lnreader-actions';
+import type { SourceNovel } from './lnreader-actions';
 
 export type NovelSourceLink = { sourceKey: string; novel: SourceNovel; chapter?: string; chapterName?: string; paragraph?: number };
 const STORAGE='tsugi-lnreader-shelf-links-v1';
 const MAX=512;
+const isRecord=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
 const bounded=(value:unknown,size:number):value is string=>typeof value==='string'&&value.length>0&&value.length<=size&&!/[\x00-\x1f\x7f]/u.test(value);
 
 function validSourceLink(row:unknown):row is NovelSourceLink {
-  return isEntry(row)&&bounded(row.sourceKey,320)&&isEntry(row.novel)&&bounded(row.novel.name,240)&&bounded(row.novel.path,2048)&&
+  return isRecord(row)&&bounded(row.sourceKey,320)&&isRecord(row.novel)&&bounded(row.novel.name,240)&&bounded(row.novel.path,2048)&&
     (row.novel.cover===undefined||bounded(row.novel.cover,2048))&&(row.novel.author===undefined||bounded(row.novel.author,240))&&
     (row.chapter===undefined||bounded(row.chapter,2048))&&(row.chapterName===undefined||bounded(row.chapterName,240))&&
     (row.paragraph===undefined||typeof row.paragraph==='number'&&Number.isSafeInteger(row.paragraph)&&row.paragraph>=0&&row.paragraph<3200);

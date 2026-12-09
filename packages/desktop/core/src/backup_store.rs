@@ -103,6 +103,31 @@ fn valid_payload(kind:&str,payload:&str)->bool {
                 row["width"].as_u64().is_some_and(|n|(32..=1000).contains(&n))&&
                 row["height"].as_u64().is_some_and(|n|(32..=1500).contains(&n))&&
                 row["data"].as_str().is_some_and(|s|!s.is_empty()&&s.len()<=349528&&s.len()%4==0&&s.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'+'|b'/'|b'=')))),
+        "novels"=>version==Some(1)&&value["format"]=="tsugi-light-novel-shelf"&&
+            fields(&value,&["format","version","entries"],&[])&&
+            array(&value["entries"],512,|row|
+                fields(row,&["id","title","edition","status","volume","chapter","updatedAt"],&["catalogue"])&&scalars(row,&["catalogue"])&&
+                row["id"].as_str().is_some_and(|id|id.len()==32&&id.bytes().all(|b|b.is_ascii_digit()||matches!(b,b'a'..=b'f')))&&
+                row["title"].is_string()&&(row["edition"].is_null()||row["edition"].is_string())&&
+                matches!(row["status"].as_str(),Some("planned"|"reading"|"completed"|"on-hold"|"dropped"))&&
+                (row["volume"].is_null()||row["volume"].as_u64().is_some_and(|n|n<=1_000_000))&&
+                (row["chapter"].is_null()||row["chapter"].as_u64().is_some_and(|n|n<=1_000_000))&&row["updatedAt"].as_u64().is_some()&&
+                row.get("catalogue").is_none_or(|item|fields(item,&["provider","id"],&[])&&item["provider"]=="mangabaka"&&
+                    item["id"].as_u64().is_some_and(|id|id>0&&id<=9_007_199_254_740_991))),
+        "animeMusic"=>version==Some(1)&&value["format"]=="tsugi-anime-music-saves"&&
+            fields(&value,&["format","version","themes","starterCredits"],&[])&&
+            array(&value["starterCredits"],250,|item|item.as_str().is_some_and(|key|key.len()<=100&&key.starts_with("credit:")))&&
+            array(&value["themes"],250,|row|fields(row,&["animeId","anime","theme"],&[])&&scalars(row,&["theme"])&&
+                row["animeId"].as_u64().is_some_and(|id|id>0&&id<=2_147_483_647)&&row["anime"].is_string()&&
+                fields(&row["theme"],&["id","kind","number","title","artists"],&[])&&scalars(&row["theme"],&["artists"])&&
+                row["theme"]["id"].as_u64().is_some_and(|id|id>0&&id<=2_147_483_647)&&matches!(row["theme"]["kind"].as_str(),Some("OP"|"ED"))&&
+                (row["theme"]["number"].is_null()||row["theme"]["number"].as_u64().is_some_and(|n|(1..=999).contains(&n)))&&
+                row["theme"]["title"].is_string()&&array(&row["theme"]["artists"],12,Value::is_string)),
+        "amvs"=>version==Some(1)&&value["format"]=="tsugi-amv-bookmarks"&&
+            fields(&value,&["format","version","rows"],&[])&&
+            array(&value["rows"],256,|row|fields(row,&["id","title","creator","anime"],&["song"])&&scalars(row,&[])&&
+                row["id"].as_str().is_some_and(|id|id.len()==11&&id.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'-'|b'_')))&&
+                row["title"].is_string()&&row["creator"].is_string()&&row["anime"].is_string()&&row.get("song").is_none_or(Value::is_string)),
         "manga"=>(version==Some(1)||version==Some(2))&&value["format"]=="tsugi-manga-progress"&&
             (if version==Some(2) {fields(&value,&["format","version","manga","categories"],&[])&&array(&value["categories"],100,Value::is_string)}
              else {fields(&value,&["format","version","manga"],&[])})&&
@@ -123,14 +148,16 @@ fn valid_timestamp(value:&str)->bool {
 fn validate_archive(text:&str)->Result<(),&'static str>{
     if text.is_empty()||text.len()>LIMIT{return Err("Invalid backup size.");}
     let archive:Archive=serde_json::from_str(text).map_err(|_|"Invalid backup manifest.")?;
-    if archive.format!="tsugi-portable"||archive.version!=1||!valid_timestamp(&archive.created_at)||
-        !(3..=6).contains(&archive.entries.len()){
+    let max_sections=if archive.version==1{6}else{9};
+    if archive.format!="tsugi-portable"||!matches!(archive.version,1|2)||!valid_timestamp(&archive.created_at)||
+        !(3..=max_sections).contains(&archive.entries.len()){
         return Err("Unsupported backup manifest.");
     }
-    let mut mask=0u8;
+    let mut mask=0u16;
     for entry in archive.entries{
         let (bit,max)=match entry.kind.as_str(){
             "preferences"=>(1,16*1024),"music"=>(2,4*1024*1024),"books"=>(4,2*1024*1024),"manga"=>(8,8*1024*1024),"mal"=>(16,3*1024*1024),"covers"=>(32,12*1024*1024),
+            "novels" if archive.version==2=>(64,1024*1024),"animeMusic" if archive.version==2=>(128,520*1024),"amvs" if archive.version==2=>(256,520*1024),
             _=>return Err("Unknown backup section."),
         };
         if mask&bit!=0||entry.bytes==0||entry.bytes>max||entry.bytes!=entry.payload.len()||
@@ -139,7 +166,7 @@ fn validate_archive(text:&str)->Result<(),&'static str>{
         }
         mask|=bit;
     }
-    if mask&7!=7{return Err("Missing required backup section.");}
+    if mask&7!=7 || (archive.version==2 && mask&0b111000000==0) {return Err("Missing required backup section.");}
     Ok(())
 }
 fn reparse(metadata:&fs::Metadata)->bool {
@@ -575,6 +602,37 @@ mod feed_schema_tests {
         json!({"format":"tsugi-portable","version":1,"createdAt":"2026-01-01T00:00:00.000Z","entries":entries}).to_string()
     }
     pub(super) fn fixture()->String {archive(preferences())}
+
+    fn entry(kind:&str,value:Value)->Value{
+        let payload=value.to_string();
+        json!({"kind":kind,"bytes":payload.len(),"sha256":sha256(payload.as_bytes()),"payload":payload})
+    }
+    #[test]
+    fn collection_archive_accepts_v2_and_keeps_v1_closed(){
+        let mut v2:Value=serde_json::from_str(&fixture()).unwrap();
+        v2["version"]=json!(2);
+        assert!(validate_archive(&v2.to_string()).is_err());
+        let rows=v2["entries"].as_array_mut().unwrap();
+        rows.push(entry("novels",json!({"format":"tsugi-light-novel-shelf","version":1,"entries":[{
+            "id":"a".repeat(32),"title":"Original novel","edition":null,"status":"reading","volume":1,"chapter":4,"updatedAt":100
+        }]})));
+        rows.push(entry("animeMusic",json!({"format":"tsugi-anime-music-saves","version":1,"starterCredits":[],"themes":[{
+            "animeId":100,"anime":"Fixture season","theme":{"id":5,"kind":"OP","number":1,"title":"Fixture theme","artists":["Artist"]}
+        }]})));
+        rows.push(entry("amvs",json!({"format":"tsugi-amv-bookmarks","version":1,"rows":[{
+            "id":"abcdefghijk","title":"Saved video","creator":"Creator","anime":"Anime"
+        }]})));
+        assert!(validate_archive(&v2.to_string()).is_ok());
+        let mut v1=v2.clone();v1["version"]=json!(1);
+        assert!(validate_archive(&v1.to_string()).is_err());
+        let mut private=v2.clone();
+        private["entries"][5]=entry("amvs",json!({"format":"tsugi-amv-bookmarks","version":1,"rows":[{
+            "id":"abcdefghijk","title":"Saved video","creator":"Creator","anime":"Anime","profileId":12
+        }]}));
+        assert!(validate_archive(&private.to_string()).is_err());
+        let mut duplicate=v2.clone(); duplicate["entries"].as_array_mut().unwrap().push(v2["entries"][5].clone());
+        assert!(validate_archive(&duplicate.to_string()).is_err());
+    }
 
     #[test]
     fn accepts_exact_legacy_and_feed_preferences_with_one_portable_manifest_version(){

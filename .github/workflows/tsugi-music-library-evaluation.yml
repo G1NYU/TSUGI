@@ -69,6 +69,8 @@ jobs:
         run: |
           node packages/web/scripts/prepare-novel-worker.mjs
           node --test packages/web/tests/lnreader-worker-runtime.test.mjs
+      - name: Portable Library schema and merge
+        run: pnpm exec vitest run packages/web/tests/portable-catalogues.test.ts packages/web/tests/portable-archive.test.ts
       - name: Offline chapters and NovelSourcery alternatives
         run: pnpm exec vitest run packages/web/tests/novel-chapter-storage.test.ts packages/web/tests/tsundoku-repository-alternatives.test.ts packages/web/tests/light-novel-transfer.test.ts
       - name: Build standalone web

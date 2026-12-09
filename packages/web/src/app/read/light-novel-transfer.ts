@@ -24,7 +24,7 @@ export type LightNovelImportReview = {
   text: string; base: string | null; rows: { id: string; title: string; edition: string | null; state: State }[]; added: number;
 };
 
-function parseBackup(text: string): Backup {
+export function parseLightNovelShelfBackup(text: string): Backup {
   if (text.length > NOVEL_TRANSFER_LIMIT || new TextEncoder().encode(text).length > NOVEL_TRANSFER_LIMIT)
     throw new Error('novel-transfer-size');
   const raw: unknown = JSON.parse(text);
@@ -58,7 +58,7 @@ export function exportLightNovelShelf(storage: Pick<Storage,'getItem'>) {
       ...(row.catalogue?{catalogue:{provider:row.catalogue.provider,id:row.catalogue.id}}:{})};
   })};
   const text = JSON.stringify(backup);
-  parseBackup(text);
+  parseLightNovelShelfBackup(text);
   return {text,count:backup.entries.length,redacted:backup.entries.filter(row=>row.edition===null).length};
 }
 
@@ -99,7 +99,7 @@ function preview(backup: Backup, storage: Pick<Storage,'getItem'>, base: LightNo
 }
 
 export function reviewLightNovelShelfImport(text: string, storage: Pick<Storage,'getItem'>): LightNovelImportReview {
-  const backup = parseBackup(text);
+  const backup = parseLightNovelShelfBackup(text);
   const base = loadLightNovels(storage);
   const {rows,additions} = preview(backup,storage,base);
   return {text,base:base.raw,rows,added:additions.length};
@@ -109,7 +109,7 @@ export function applyLightNovelShelfImport(review: LightNovelImportReview, stora
   const current = loadLightNovels(storage);
   if (current.raw !== review.base) throw new Error('novel-transfer-changed');
   // Reparse and recalculate at confirmation rather than trusting a UI plan.
-  const {rows,additions} = preview(parseBackup(review.text),storage,current);
+  const {rows,additions} = preview(parseLightNovelShelfBackup(review.text),storage,current);
   if (additions.length !== review.added || JSON.stringify(rows) !== JSON.stringify(review.rows))
     throw new Error('novel-transfer-changed');
   if (!additions.length) return {snapshot:current,ids:[] as string[]};

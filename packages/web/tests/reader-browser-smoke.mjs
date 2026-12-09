@@ -41,6 +41,7 @@ import { verifySourceHealthBrowser } from './source-health-browser.mjs';
 import { verifyAnimeSeriesLinksBrowser } from './anime-series-links-browser.mjs';
 import { verifyLocalLibrarySearchBrowser } from './local-library-search-browser.mjs';
 import { verifyMyAiringBrowser } from './my-airing-browser.mjs';
+import { verifyPortableCataloguesBrowser } from './portable-catalogues-browser.mjs';
 import { verifyAsianDramaBrowser } from './watch-asian-drama-browser.mjs';
 import { verifyWatchAmvArchiveBrowser } from './watch-amv-archive-browser.mjs';
 import { verifyVaultAudioImportsBrowser } from './vault-audio-import-browser.mjs';
@@ -637,6 +638,7 @@ try {
   await verifyAnimeSeriesLinksBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyLocalLibrarySearchBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyMyAiringBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+  await verifyPortableCataloguesBrowser({ browser, origin, installDesktopFixture });
   await page.addInitScript(installDesktopFixture,true);
   const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=', 'base64');
   await page.route('**/__tsugi_read/page/*', async (route) => {

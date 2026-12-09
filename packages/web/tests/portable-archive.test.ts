@@ -78,6 +78,21 @@ describe('portable archive',()=>{
     const invalid=JSON.parse(current.entries[0].payload);invalid.settings.feed.sources[0].token='fixture-secret';
     expect(()=>parsePortableArchive(JSON.stringify({...current,entries:[rehash(current.entries[0],JSON.stringify(invalid)),...current.entries.slice(1)]}))).toThrow();
   });
+  it('round-trips optional v2 collections without encoding profile identity or file links',()=>{
+    const novels={format:'tsugi-light-novel-shelf' as const,version:1 as const,entries:[{
+      id:'a'.repeat(32),title:'Fixture novel',edition:'Original novel',status:'reading' as const,volume:1,chapter:4,updatedAt:100,
+    }]};
+    const animeMusic={format:'tsugi-anime-music-saves' as const,version:1 as const,themes:[],starterCredits:[]};
+    const amvs={format:'tsugi-amv-bookmarks' as const,version:1 as const,rows:[{id:'abcdefghijk',title:'Saved video',creator:'Artist',anime:'Anime'}]};
+    const archive=createPortableArchive({preferences,music,books,novels,animeMusic,amvs},date);
+    expect(archive.version).toBe(2);
+    expect(parsePortableArchive(JSON.stringify(archive))).toEqual(archive);
+    expect(archive.entries.slice(-3).map(archiveEntryCounts)).toEqual([{items:1},{items:0},{items:1}]);
+    expect(make().version).toBe(1);
+    expect(()=>parsePortableArchive(JSON.stringify({...archive,version:1}))).toThrow();
+    const wrongIdentity=JSON.stringify({...amvs,profileId:1});
+    expect(()=>parsePortableArchive(JSON.stringify({...archive,entries:[...archive.entries.slice(0,-1),rehash(archive.entries.at(-1)!,wrongIdentity)]}))).toThrow();
+  });
   it('rejects tampering, malformed manifest, unknown sections and missing required sections',()=>{
     const archive=make(),first=archive.entries[0];
     for(const invalid of [{...archive,version:2},{...archive,token:'secret'},{...archive,createdAt:'2026-02-31T00:00:00.000Z'},
