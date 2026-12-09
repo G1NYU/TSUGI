@@ -2,7 +2,7 @@ name: TSUGI Portable Library Windows Tests
 
 on:
   push:
-    branches: [research/reader-compatibility]
+    branches: [research/portable-library-proof]
     paths:
       - 'packages/desktop/core/src/backup_store.rs'
       - '.github/workflows/tsugi-portable-library-windows.yml'
@@ -30,4 +30,4 @@ jobs:
         run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
       - name: Validate legacy and current portable archives
         working-directory: packages/desktop
-        run: cargo test --locked -p aiostreams-desktop-core --lib backup_store::tests
+        run: cargo test --locked -p aiostreams-desktop-core --lib backup_store::
