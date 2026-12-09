@@ -66,10 +66,10 @@ import {
   findLocalPlaylistMatch, findImportedTrackMatch, isTransferredTrack,
   readMusicLibrary, saveMusicLibrary, saveMusicCollection, saveMusicTracks, sameMusicCollection, isSavedMusicTrack,
   findMusicPlaylistMemberships,
-  savedTrack, type SavedMusicTrack,
+  savedTrack, type MusicPlaylist, type SavedMusicTrack,
 } from '@/lib/music/library';
 import { TsugiRail } from '@/components/shell/tsugi-rail';
-import { BrushCompass, BrushSearch, BrushMusicLibrary, BrushDownload, BrushHistory, BrushFolder, BrushHeart, BrushLeft, BrushRight, BrushRefresh, BrushGrid, BrushMinus, BrushExpand, TsugiIcon } from '@/components/tsugi-icons';
+import { BrushCompass, BrushSearch, BrushMusicLibrary, BrushDownload, BrushHistory, BrushFolder, BrushHeart, BrushLeft, BrushRight, BrushDown, BrushRefresh, BrushGrid, BrushMinus, BrushExpand, TsugiIcon } from '@/components/tsugi-icons';
 import { useDesktopArea } from '@/lib/desktop-area';
 import { MusicCollection, MusicDiscover, MusicRecommendations, type PlayCollection } from './browse';
 import { AnimeMusic } from './anime-music';
@@ -84,6 +84,7 @@ import { clearSmartPlayHistory, readSmartActivity, smartLibraryTracks, storeSmar
 import { makeRecentPlay, mergeRecentPlays, readRecentPlays, storeRecentPlays, type RecentMusicPlay } from '@/lib/music/history';
 
 const SAVED_PLAYLIST_ID = 'tsugi-saved-tracks';
+const RAIL_ALBUM_PREVIEW_COUNT = 3;
 type BrowserAudioMode = 'local' | 'cors' | 'direct' | 'hls' | 'hls-direct';
 const isHlsAudioMode = (mode?: BrowserAudioMode) => mode === 'hls' || mode === 'hls-direct';
 const bypassBrowserGraph = (mode?: BrowserAudioMode) => mode === 'direct' || mode === 'hls-direct';
@@ -301,6 +302,8 @@ export function MusicPage({
     return () => cancelAnimationFrame(frame);
   },[navigation,visible,rootScrollPort]);
   const [playlists, setPlaylists] = React.useState(readMusicLibrary);
+  const [railAlbums, setRailAlbums] = React.useState<'preview' | 'all' | 'closed'>('preview');
+  const railAlbumsId = React.useId();
   React.useEffect(()=>{
     const target=desktopArea?.libraryTarget;
     if(!visible||target?.kind!=='playlist')return;
@@ -1920,7 +1923,7 @@ export function MusicPage({
   const renderSearchCollection = (item: EclipseCatalogItem) => (
                     <button key={item.type + ':' + item.id} type="button"
                       onClick={() => openCollection(item)}
-                      className="tsugi-search-collection shrink-0 text-left">
+                      className="tsugi-search-collection flex shrink-0 flex-col items-stretch self-start text-start">
                       {item.artworkURL
                         ? <MusicArtwork source={item.artworkURL} target={384} loading="lazy"
                             className="aspect-square w-full rounded-xl object-cover" />
@@ -2008,6 +2011,18 @@ export function MusicPage({
   React.useEffect(()=>{
     if(collectionSourceId&&!connections.some(source=>source.id===collectionSourceId))resetMusicNavigation();
   },[collectionSourceId,connections,resetMusicNavigation]);
+  const railAlbumsList = playlists.filter(list => list.collection?.type === 'album');
+  const railOtherCollections = playlists.filter(list => list.id !== SAVED_PLAYLIST_ID && list.collection?.type !== 'album');
+  const renderRailCollection = (list: MusicPlaylist) => {
+    const name = list.name;
+    const artwork = list.tracks.find(track => track.artworkURL)?.artworkURL;
+    return <button key={list.id} type="button"
+      aria-label={t`Open saved collection: ${name}`} title={name} aria-current={tab === 'library' && libraryView === list.id ? 'page' : undefined}
+      onClick={() => { setTab('library',list.id); }}>
+      {artwork ? <MusicArtwork source={artwork} target={160} loading="lazy" className="oto-rail-cover" /> : <span className="oto-rail-cover oto-row-placeholder"><BiDisc aria-hidden /></span>}
+      <span className="oto-rail-collection-copy"><strong>{name}</strong><small>{list.collection?.type === 'album' ? <Trans>Album</Trans> : list.collection?.type === 'artist' ? <Trans>Artist</Trans> : <Trans>Playlist</Trans>}</small></span>
+    </button>;
+  };
   const musicNavigation = (
     <nav className="tsugi-rail-local tsugi-music-navigation"
           aria-label={t`Music sections`}>
@@ -2033,16 +2048,23 @@ export function MusicPage({
           <span className="tsugi-rail-label"><Trans>Playlists & albums</Trans></span>
           <button type="button" aria-current={tab === 'library' && libraryView === SAVED_PLAYLIST_ID ? 'page' : undefined}
             title={t`Saved tracks`} onClick={() => { setTab('library',SAVED_PLAYLIST_ID); }}><BrushHeart /><Trans>Saved tracks</Trans></button>
-          {playlists.some(list => list.id !== SAVED_PLAYLIST_ID) && <div className="oto-rail-collections">
-            {playlists.filter(list => list.id !== SAVED_PLAYLIST_ID).map(list => {
-              const name = list.name;
-              const artwork = list.tracks.find(track => track.artworkURL)?.artworkURL;
-              return <button key={list.id} type="button"
-              aria-label={t`Open saved collection: ${name}`} title={list.name} aria-current={tab === 'library' && libraryView === list.id ? 'page' : undefined}
-              onClick={() => { setTab('library',list.id); }}>
-              {artwork ? <MusicArtwork source={artwork} target={160} loading="lazy" className="oto-rail-cover" /> : <span className="oto-rail-cover oto-row-placeholder"><BiDisc aria-hidden /></span>}
-              <span className="oto-rail-collection-copy"><strong>{list.name}</strong><small>{list.collection?.type === 'album' ? <Trans>Album</Trans> : list.collection?.type === 'artist' ? <Trans>Artist</Trans> : <Trans>Playlist</Trans>}</small></span>
-            </button>; })}
+          {railOtherCollections.length > 0 && <div className="oto-rail-collections">{railOtherCollections.map(renderRailCollection)}</div>}
+          {railAlbumsList.length > 0 && <div className="oto-rail-albums">
+            <button type="button" className="oto-rail-album-toggle" aria-expanded={railAlbums !== 'closed'} aria-controls={railAlbumsId}
+              title={t`Saved albums`} onClick={() => setRailAlbums(current => current === 'closed' ? 'preview' : 'closed')}>
+              <BrushDown aria-hidden /><span><Trans>Saved albums</Trans></span>
+            </button>
+            <div id={railAlbumsId} hidden={railAlbums === 'closed'}>
+              <div className="oto-rail-collections">
+                {(railAlbums === 'closed' ? [] : railAlbums === 'all' ? railAlbumsList : railAlbumsList.slice(0, RAIL_ALBUM_PREVIEW_COUNT)).map(renderRailCollection)}
+              </div>
+              {railAlbumsList.length > RAIL_ALBUM_PREVIEW_COUNT && <button type="button" className="oto-rail-album-toggle oto-rail-album-more"
+                data-all={railAlbums === 'all'} aria-label={railAlbums === 'all' ? t`Show fewer saved albums` : t`Show all saved albums`}
+                title={railAlbums === 'all' ? t`Show fewer saved albums` : t`Show all saved albums`}
+                onClick={() => setRailAlbums(current => current === 'all' ? 'preview' : 'all')}>
+                <BrushDown aria-hidden /><span aria-hidden>{railAlbums === 'all' ? <Trans>Show fewer</Trans> : <Trans>Show all</Trans>}</span>
+              </button>}
+            </div>
           </div>}
         </nav>
   );
@@ -2089,6 +2111,7 @@ export function MusicPage({
         </header>
         {tab !== 'library' && <div className="tsugi-music-section-header">
           <h1 id="music-workspace-heading">{tab === 'search' ? <Trans>Search music</Trans> : tab === 'anime-music' ? <Trans>Anime Music</Trans> : tab === 'listen' ? <Trans>Listen</Trans> : tab === 'ink' ? <Trans>INK</Trans> : <Trans>Discover</Trans>}</h1>
+          {tab === 'search' && desktopArea?.openLibrarySearch && <button className="tsugi-read-action" type="button" onClick={()=>desktopArea.openLibrarySearch?.(query)}><Trans>My Library</Trans></button>}
         </div>}
 
         {tab === 'discover' && <MusicDiscover source={activeSource} onPlay={playCollection} saving={collectionSaving} onOpenCollection={openCollection} catalogueActionsFor={catalogueActionsFor}
@@ -2195,7 +2218,6 @@ export function MusicPage({
           </>
         )}
 
-        {tab === 'search' && desktopArea?.openLibrarySearch && <button className="tsugi-read-action" type="button" onClick={()=>desktopArea.openLibrarySearch?.(query)}><Trans>My Library</Trans></button>}
         {tab === 'search' && !activeAddon && <section className="tsugi-music-search tsugi-hub-empty">
           <h2><Trans>Connect a music source</Trans></h2>
           <p><Trans>Connect a source to search for artists, albums and tracks, or play your local music.</Trans></p>

@@ -16,6 +16,7 @@ import { settings, useSetting } from '@/lib/settings';
 import { CachedImage } from '@/components/cached-image';
 import { Anchor } from '@/components/anchor';
 import { CardContextMenu,type CardContextAction } from './card-context-menu';
+import { CachedPosterArtwork } from './cached-poster-artwork';
 
 type Sources = string | string[] | null;
 
@@ -377,6 +378,10 @@ export interface PosterCardProps {
   shape?: CardShape;
   image: ArtworkSource;
   title: string;
+  /** Optional disambiguation when several cards display the same title. */
+  accessibleTitle?: string;
+  /** Only look up images already available locally; never fetch these URLs. */
+  cachedArtwork?: string[];
   subtitle?: string;
   itemType?: string;
   watched?: boolean;
@@ -428,11 +433,11 @@ export function PosterCard(props: PosterCardProps) {
           SHAPE_CLASS[shape]
         )}
       >
-        <Artwork
+        {props.cachedArtwork ? <CachedPosterArtwork urls={props.cachedArtwork} alt={title}/> : <Artwork
           src={image}
           alt={title}
           className="group-hover/poster:scale-[1.04] group-focus-visible/poster:scale-[1.04]"
-        />
+        />}
         {animated && active && <AnimatedPoster src={animated} />}
         <div
           data-ui="poster-card-shade"
@@ -472,7 +477,7 @@ export function PosterCard(props: PosterCardProps) {
         </div>
       )}
   </>);
-  if(props.onClick)return <CardContextMenu title={title} actions={props.contextActions} disabled={props.disabled}><button type="button" data-ui="poster-card" data-shape={shape} data-type={itemType} data-focus="own" aria-label={title} disabled={props.disabled} onClick={props.onClick} className={cn('group/poster block w-full space-y-2 text-start',props.className)}>{body}</button></CardContextMenu>;
+  if(props.onClick)return <CardContextMenu title={title} actions={props.contextActions} disabled={props.disabled}><button type="button" data-ui="poster-card" data-shape={shape} data-type={itemType} data-focus="own" aria-label={props.accessibleTitle??title} disabled={props.disabled} onClick={props.onClick} className={cn('group/poster block w-full space-y-2 text-start',props.className)}>{body}</button></CardContextMenu>;
   return (
     <Anchor
       data-ui="poster-card"

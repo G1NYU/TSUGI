@@ -30,6 +30,26 @@
   gap: .35rem;
 }
 .tsugi-source-health-check svg { width: .9rem; height: .9rem; }
+.tsugi-source-health-toggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  column-gap: .75rem;
+  width: 100%;
+  min-height: 44px;
+  text-align: start;
+  border-bottom: 1px solid var(--tsugi-line);
+}
+.tsugi-source-health-toggle > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--tsugi-muted);
+}
+.tsugi-source-health-toggle[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.tsugi-source-health-toggle:hover > svg { color: var(--tsugi-ink); }
+.tsugi-source-health-toggle:focus-visible { outline: 2px solid var(--tsugi-focus); outline-offset: 3px; }
+.tsugi-source-health-panel:not([hidden]) { display: grid; gap: .75rem; }
 .tsugi-source-health-summary-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

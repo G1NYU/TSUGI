@@ -4019,9 +4019,8 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     assert.equal(await watch.locator('[data-ui="watch-profile-picker"]').count(),0,'Home resume opens the confirmed profile without asking again');
     await watch.locator('.tsugi-watch-nav').getByRole('button',{name:'Watch history',exact:true}).click();
     const history=watch.locator('[data-ui="watch-history"]');
-    await history.getByRole('button',{name:'Load history',exact:true}).click();
     await history.getByText('00:00:45 / 00:02:00',{exact:true}).waitFor();
-    await history.getByRole('button',{name:'Open saved title',exact:true}).click();
+    await history.getByRole('button',{name:'First original film',exact:true}).click();
     await item.getByText('Saved playback position: 00:00:45',{exact:true}).waitFor();
     await item.getByRole('button',{name:'Streams · Original addon fixture',exact:true}).click();
     await options.getByRole('button',{name:'Resume',exact:true}).click();
@@ -4035,7 +4034,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await player.hover();
     await player.getByRole('button',{name:'Back',exact:true}).click();
     await player.waitFor({state:'detached'});
-    await history.getByRole('button',{name:'Load history',exact:true}).click();
+    await watch.getByRole('button',{name:'Close title',exact:true}).click();
     await history.getByText('Completed',{exact:true}).waitFor();
     assert.equal(await firstLaunch.evaluate(()=>window.__stremioFixture.profiles.find(p=>p.profileId===1).refract.pending),1);
     assert.equal(await firstLaunch.evaluate(()=>window.__stremioFixture.profiles.find(p=>p.profileId===1).simkl.autoPending),1);
@@ -4051,7 +4050,6 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await animePanel.getByText('No imported titles yet.',{exact:true}).waitFor();
     assert.equal(await animeFilm.count(),0);
     await watch.locator('.tsugi-watch-nav').getByRole('button',{name:'Watch history',exact:true}).click();
-    await history.getByRole('button',{name:'Load history',exact:true}).click();
     await history.getByText('No Watch history for this profile.',{exact:true}).waitFor();
     await watchSetting('MDBList');
     await mdb.getByLabel('MDBList API key',{exact:true}).waitFor();
@@ -4095,10 +4093,9 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     assert.equal(await firstLaunch.evaluate(()=>window.__stremioFixture.profiles.find(p=>p.profileId===1).history.length),1);
     console.log('PASS: Anime Hub illustration navigation, real catalogue discovery, MAL movie/series filters, reviewed source persistence, history, profile isolation and removal.');
     await watch.locator('.tsugi-watch-nav').getByRole('button',{name:'Watch history',exact:true}).click();
-    await history.getByRole('button',{name:'Load history',exact:true}).click();
     await history.getByText('Completed',{exact:true}).waitFor();
-    await history.getByRole('button',{name:'Remove from history',exact:true}).click();
-    await history.getByRole('button',{name:'Confirm removal',exact:true}).click();
+    await history.getByRole('button',{name:'Remove First original film from history',exact:true}).click();
+    await firstLaunch.getByRole('menuitem',{name:'Confirm removal',exact:true}).click();
     await history.getByText('No Watch history for this profile.',{exact:true}).waitFor();
     await watchSetting('SIMKL');
     await simkl.getByText('SIMKL fixture member',{exact:true}).waitFor();

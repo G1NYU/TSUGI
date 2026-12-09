@@ -70,6 +70,7 @@ import { verifyMusicLibraryHistoryBrowser } from './music-library-history-browse
 import { verifyMusicSavedOwnerBrowser } from './music-saved-owner-browser.mjs';
 import { verifyEclipseCatalogueBrowser } from './music-eclipse-catalogue-browser.mjs';
 import { verifyMusicSearchHistoryBrowser } from './music-search-history-browser.mjs';
+import { verifyMusicReleaseFeedbackBrowser } from './music-release-feedback-browser.mjs';
 import { verifyMusicFollowingBrowser } from './music-followed-artists-browser.mjs';
 import { verifyMusicCollectionHistoryBrowser } from './music-collection-history-browser.mjs';
 import { verifyReaderContinuousBrowser } from './reader-continuous-browser.mjs';
@@ -78,6 +79,7 @@ import { verifyReaderDisplayBrowser } from './reader-display-browser.mjs';
 import { verifyMusicArtistCollaboratorsBrowser } from './music-artist-collaborators-browser.mjs';
 import { verifyMusicPagedPlaylistHistoryBrowser } from './music-paged-playlist-history-browser.mjs';
 import { verifyStoriesBrowser } from './stories-browser.mjs';
+import { verifyWatchCollectionsBrowser } from './watch-collections-browser.mjs';
 import { pathToFileURL } from 'node:url';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -653,6 +655,8 @@ try {
   await verifyAsianDramaBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyWatchAmvArchiveBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyStremioAddonsBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+  await verifyWatchCollectionsBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+  await verifyMusicReleaseFeedbackBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifySourceHealthBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyAnimeSeriesLinksBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyLocalLibrarySearchBrowser({ browser, origin, installDesktopFixture, screenshotDir });

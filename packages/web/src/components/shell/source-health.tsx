@@ -1,6 +1,6 @@
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
-import { BrushRefresh } from '@/components/tsugi-icons';
+import { BrushDown, BrushRefresh } from '@/components/tsugi-icons';
 import { evidenceState, operationResult, OPERATIONS, sourceHealth, type HealthSource, type HealthState, type SourceKind, type SourceOperation } from '@/lib/source-health';
 import './source-health.css';
 
@@ -73,14 +73,32 @@ export function SourceHealthCheck({ source, disabled, onCheck }: { source: Healt
 
 const PAGE = 12;
 const KINDS: readonly SourceKind[] = ['manga', 'novel', 'watch', 'music'];
-export function SourceHealthSettings({ actions = {} }: { actions?: Partial<Record<SourceKind, () => void>> }) {
+type SourceHealthActions = Partial<Record<SourceKind, () => void>>;
+
+export function SourceHealthSettings({ actions = {} }: { actions?: SourceHealthActions }) {
+  const [expanded, setExpanded] = React.useState(false);
+  const title = React.useId();
+  const panel = React.useId();
+  return <section className="tsugi-app-general" data-ui="source-health-settings" aria-labelledby={title}>
+    <h3 id={title}>
+      <button type="button" className="tsugi-source-health-toggle" aria-expanded={expanded} aria-controls={panel}
+        onClick={() => setExpanded(value => !value)}>
+        <span><Trans>Source Health</Trans></span>
+        <BrushDown aria-hidden />
+      </button>
+    </h3>
+    <div id={panel} className="tsugi-source-health-panel" hidden={!expanded}>
+      {expanded && <SourceHealthReport actions={actions} />}
+    </div>
+  </section>;
+}
+
+function SourceHealthReport({ actions }: { actions: SourceHealthActions }) {
   const time = useHealthTime();
   const [limit, setLimit] = React.useState(PAGE);
-  const title = React.useId();
   const rows = sourceHealth.list();
   let shown = 0;
-  return <section className="tsugi-app-general" data-ui="source-health-settings" aria-labelledby={title}>
-    <h3 id={title}><Trans>Source Health</Trans></h3>
+  return <>
     <p><Trans>See what worked in this session. Check a source in its workspace. TSUGI does not check sources in the background.</Trans></p>
     <p><Trans>A working catalogue does not guarantee every chapter or stream. Results expire after 15 minutes.</Trans></p>
     <div className="flex flex-wrap gap-2">{KINDS.map(kind => actions[kind] && <button key={kind} type="button" className="tsugi-read-action" onClick={actions[kind]}>{groupLabels[kind]}</button>)}</div>
@@ -109,5 +127,5 @@ export function SourceHealthSettings({ actions = {} }: { actions?: Partial<Recor
       </div>;
     })}
     {rows.length > limit && <button type="button" className="tsugi-read-action" onClick={() => setLimit(count => count + PAGE)}><Trans>Show more sources</Trans></button>}
-  </section>;
+  </>;
 }

@@ -19,6 +19,12 @@ function cache(profileId:number):Record<string,string[]>{
     return urls.length?[[k,urls] as const]:[];
   }).slice(-maxEntries));
 }
+/** Exact artwork references already seen by this profile. Consumers such as
+ * Watch history can use the local image cache without looking up watched IDs. */
+export function readWatchArtworkCandidates(profileId:number){
+  const saved=cache(profileId);
+  return (identity:Identity)=>saved[key(identity)]??[];
+}
 export function rememberWatchArtwork(profileId:number,p:Identity,...images:(string|undefined|null)[]){
   const urls=artworkCandidates(images);
   if(!urls.length)return;

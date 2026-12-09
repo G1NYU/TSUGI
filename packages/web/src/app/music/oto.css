@@ -794,6 +794,18 @@
 .oto-rail-collection-copy small { font-size:11px; color:var(--tsugi-muted); }
 :root[data-host='desktop'] .tsugi-oto .oto-rail-collections > button:focus-visible,
 :root[data-host='desktop'] .tsugi-oto .oto-rail-collection-links > button:focus-visible { outline:2px solid var(--tsugi-accent); outline-offset:2px; }
+.oto-rail-albums { min-width:0; }
+.oto-rail-albums > [hidden] { display:none; }
+.oto-rail-album-toggle {
+  display:flex; align-items:center; gap:8px; width:100%; min-height:36px; padding:4px 12px;
+  text-align:start; color:var(--tsugi-muted); font-size:12px; line-height:1.35; border-radius:6px;
+}
+.oto-rail-album-toggle > svg { width:14px; height:14px; flex:none; }
+.oto-rail-album-toggle[aria-expanded='false'] > svg { transform:rotate(-90deg); }
+:dir(rtl) .oto-rail-album-toggle[aria-expanded='false'] > svg { transform:rotate(90deg); }
+.oto-rail-album-more[data-all='true'] > svg { transform:rotate(180deg); }
+.oto-rail-album-toggle:hover, .oto-rail-album-toggle:focus-visible { color:var(--tsugi-ink); background:var(--tsugi-wash); }
+.oto-rail-album-toggle:focus-visible { outline:2px solid var(--tsugi-focus,var(--tsugi-accent)); outline-offset:-2px; }
 /* Keep collection actions, source metadata and folder management accessible;
    no parallel right-hand inspector when the listening dock is present. */
 :root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-library-shell { grid-template-columns:minmax(0,1fr); gap:24px; }
@@ -809,7 +821,8 @@
 @media(max-width:760px) {
   :root[data-host='desktop'] .tsugi-oto .oto-rail-collection-links { display:none; }
   :root[data-host='desktop'] .tsugi-oto .oto-rail-collection-copy { display:none; }
-  :root[data-host='desktop'] .tsugi-oto .oto-rail-collections > button { padding:4px 0; justify-content:center; }
+  :root[data-host='desktop'] .tsugi-oto .oto-rail-album-toggle { justify-content:center; padding-inline:0; }
+  :root[data-host='desktop'] .tsugi-oto .oto-rail-album-toggle > span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
   .oto-rail-cover { width:28px; height:28px; }
 }
 
@@ -930,6 +943,7 @@
 @media(max-width:760px) {
   :root[data-host='desktop'] .tsugi-oto .tsugi-desktop-rail[data-area='music'] .tsugi-rail-workspace .tsugi-rail-label { margin:4px 0; font-size:0; }
   :root[data-host='desktop'] .tsugi-oto .tsugi-desktop-rail[data-area='music'] .tsugi-rail-local > button:not([data-rail-primary='search']) { padding:0; justify-content:center; font-size:0; gap:0; }
+  :root[data-host='desktop'] .tsugi-oto .oto-rail-collections > button { padding:4px 0; justify-content:center; }
   :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-music-detail-hero > .tsugi-collection-portrait { width:88px; }
   :root[data-host='desktop'] .tsugi-oto .oto-reference-collection-actions > button { height:40px; min-height:40px; padding:0 8px; }
 }
@@ -1136,9 +1150,6 @@
 :root[data-host='desktop'] .tsugi-oto .tsugi-music-search > form.oto-catalog-search {
   gap:12px;padding:0 0 8px;margin-bottom:16px;background:transparent;border:0;border-bottom:1px solid var(--oto-editorial-rule);border-radius:0;
 }
-:root[data-host='desktop'] .tsugi-oto .oto-catalog-search > input {
-  padding:12px 0;min-height:44px;font-size:18px;line-height:1.4;border-radius:0;background:transparent;
-}
 :root[data-host='desktop'] .tsugi-oto .oto-catalog-search > button {
   min-height:44px;min-width:0;padding:8px 16px;border:0;border-radius:4px;font-size:13px;
 }
@@ -1316,20 +1327,27 @@
 /* P3b — Search uses the same flat control language as Discover and Library.
  * Actual workspace width (including an open listening dock) governs reflow. */
 :root[data-host='desktop'] .tsugi-oto .tsugi-music-search:has(> .oto-catalog-search) {container:oto-catalog-search / inline-size}
-:root[data-host='desktop'] .tsugi-oto .tsugi-music-search > form.oto-catalog-search {flex-direction:row;align-items:center;gap:8px 12px}
-:root[data-host='desktop'] .tsugi-oto .oto-catalog-search > input {min-width:0;outline-offset:2px}
-:root[data-host='desktop'] .tsugi-oto .oto-catalog-search > input:focus-visible {outline-color:var(--tsugi-focus,var(--tsugi-accent))}
+:root[data-host='desktop'] .tsugi-oto[data-music-view='search'] .tsugi-music-section-header {
+  margin-bottom:clamp(20px,3vw,34px); gap:12px 24px;
+}
+:root[data-host='desktop'] .tsugi-oto[data-music-view='search'] .tsugi-music-section-header > button {min-height:40px}
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-search > form.oto-catalog-search {
+  flex-direction:row;align-items:center;gap:10px 14px;padding-block-end:12px;margin-block-end:24px;
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-search > form.oto-catalog-search > input {
+  min-width:0;min-height:48px;padding:10px 12px;outline-offset:-2px;border-radius:4px;font-size:18px;line-height:1.4;
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-search > form.oto-catalog-search > input:focus-visible {outline-color:var(--tsugi-focus,var(--tsugi-accent))}
 :root[data-host='desktop'] .tsugi-oto .oto-catalog-search > button {white-space:normal;overflow-wrap:anywhere;line-height:1.35}
-/* The legacy compact form rule sets all actions to 40px. Keep the primary
- * Search command on the same 44px baseline as the input at every width. */
-:root[data-host='desktop'] .tsugi-oto .tsugi-music-search > form.oto-catalog-search > button[type='submit'] {min-height:44px}
+/* Align the submit and input at desktop and compact widths. */
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-search > form.oto-catalog-search > button[type='submit'] {min-height:48px}
 :root[data-host='desktop'] .tsugi-oto .tsugi-search-track-list {grid-template-columns:minmax(0,1fr)}
 :root[data-host='desktop'] .tsugi-oto .tsugi-search-track-line {min-width:0}
 :root[data-host='desktop'] .tsugi-oto .tsugi-search-track-line > .tsugi-icon-action {width:40px;height:40px}
 :root[data-host='desktop'] .tsugi-oto .tsugi-search-track-line .tsugi-save-track > svg {width:18px;height:18px}
 @container oto-catalog-search (max-width:640px) {
-  :root[data-host='desktop'] .tsugi-oto .tsugi-music-search > form.oto-catalog-search {display:grid;grid-template-columns:minmax(0,1fr) minmax(84px,42%);gap:8px}
-  :root[data-host='desktop'] .tsugi-oto .oto-catalog-search > input {width:100%;font-size:16px}
+  :root[data-host='desktop'] .tsugi-oto .tsugi-music-search > form.oto-catalog-search {display:grid;grid-template-columns:minmax(0,1fr) minmax(84px,min(112px,42%));gap:8px}
+  :root[data-host='desktop'] .tsugi-oto .tsugi-music-search > form.oto-catalog-search > input {width:100%;font-size:16px}
   :root[data-host='desktop'] .tsugi-oto .oto-catalog-search > button {min-width:0;padding-inline:8px}
   :root[data-host='desktop'] .tsugi-oto .oto-catalog-search > button:not([type='submit']) {grid-column:1/-1;justify-self:end;padding-inline:8px}
 }
