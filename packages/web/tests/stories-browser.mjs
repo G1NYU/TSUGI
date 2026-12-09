@@ -92,10 +92,21 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     await menu(manga).getByRole('button',{name:'Books',exact:true}).click();
     await books.waitFor({state:'visible'});assert.equal(await entry(books).count(),0);
     assert.equal(await menu(books).evaluate(node=>getComputedStyle(node).borderInlineEndWidth),'1px','Books keeps the shared rail divider');
+    const headingStyle=heading=>heading.evaluate(node=>{
+      const style=getComputedStyle(node);
+      return [style.fontFamily,style.fontSize,style.fontWeight,style.lineHeight,style.letterSpacing];
+    });
+    const booksHeading=await headingStyle(books.locator('.tsugi-reading-header h1'));
     await openSettings(books);assert.equal(await toggle.isChecked(),false);
     await toggle.check();await closeSettings();
     await entry(books).click();await stories.waitFor({state:'visible'});
     assert.equal(await menu(stories).evaluate(node=>getComputedStyle(node).borderInlineEndWidth),'1px','Stories keeps the shared rail divider');
+    const storyHeader=stories.locator('.tsugi-reading-header');
+    const title=storyHeader.getByRole('heading',{name:'AI Slop Stories',level:1,exact:true});
+    assert.deepEqual(await headingStyle(title),booksHeading,'Stories uses the same title styling as Books');
+    assert.equal(await storyHeader.getByText('Your reading space',{exact:true}).count(),1);
+    assert.equal(await storyHeader.getByText(/^Reader\s*\//).count(),0,'no breadcrumb before the Stories title');
+    await storyHeader.getByRole('searchbox',{name:'Search YouTube stories',exact:true}).waitFor();
     assert.equal(await searchCount(),0,'opening the enabled hub does not perform a request');
     await stories.locator('[data-ui="story-overview-hero"]').waitFor();
     assert.equal(await stories.locator('[data-ui="story-theme-tiles"] button').count(),6);
@@ -250,6 +261,7 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-wide.png'),animations:'disabled'});
     for(const width of [900,440]){
       await page.setViewportSize({width,height:650});
+      assert.ok(await storyHeader.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'title and actions fit the compact header');
       await assertThemeSurfaces();
       if(width===440){
         assert.equal(await themeButtons.first().locator('..').evaluate(el=>getComputedStyle(el).overflowX),'auto');

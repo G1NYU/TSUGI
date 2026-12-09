@@ -143,7 +143,7 @@ export function StoriesHub({state, history, saved, pending, failed, historyFaile
   return <div className="tsugi-stories-hub" data-story-view={view}>
     {parts&&<StoryPartsDialog key={parts.id} story={parts} loaded={[...state.rows,...saved,...history]}
       onClose={()=>setParts(null)} onPlay={onPlay} onPlayUpload={play}/>}
-    <header className="tsugi-story-top"><div className="tsugi-story-breadcrumb"><span><Trans id="Reader">Reader</Trans> / </span><h1><Trans id="AI Slop Stories">AI Slop Stories</Trans></h1></div>
+    <header className="tsugi-reading-header tsugi-story-top"><div className="tsugi-story-heading"><p className="yomi-eyebrow"><Trans id="Your reading space">Your reading space</Trans></p><h1><Trans id="AI Slop Stories">AI Slop Stories</Trans></h1></div>
       <form className="tsugi-story-top-actions" onSubmit={searchYouTube}><label className="tsugi-reading-global"><BrushSearch aria-hidden/><input type="search" value={query} maxLength={2048} disabled={disabled} onChange={event=>{setQuery(event.target.value);setInputError(null);}} placeholder={view==='library'||view==='history'?t({id:'Filter or search YouTube',message:'Filter or search YouTube'}):t({id:'Search YouTube or paste a link',message:'Search YouTube or paste a link'})} aria-label={t({id:'Search YouTube stories',message:'Search YouTube stories'})}/></label>
       <button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={disabled||!query.trim()} aria-label={t({id:'Search YouTube',message:'Search YouTube'})}><Trans id="Search">Search</Trans></button>
       <button type="button" className="tsugi-read-action" disabled={disabled} onClick={importLink}><Trans id="Import video">Import video</Trans></button>

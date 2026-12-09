@@ -1,10 +1,7 @@
 /* Layout adapted from the maintainer's tsugi-stories-hub.html. Theme, shell,
    typography and ordinary action controls stay owned by TSUGI. */
 .tsugi-stories-hub { min-width:0; width:100%; max-width:1800px; margin-inline:auto; }
-.tsugi-story-top { display:flex; align-items:center; justify-content:space-between; gap:16px; padding-block:0 14px; }
-.tsugi-story-breadcrumb { display:flex; align-items:baseline; gap:4px; flex-wrap:wrap; min-width:0; }
-.tsugi-story-breadcrumb>span { color:var(--tsugi-muted); font-size:12px; }
-.tsugi-story-breadcrumb h1 { font-size:20px; font-weight:650; margin:0; }
+.tsugi-story-heading { min-width:0; }
 .tsugi-story-top-actions,.tsugi-story-actions { display:flex; align-items:center; flex-wrap:wrap; gap:9px; min-width:0; }
 :root[data-host='desktop'] .yomi-workspace .tsugi-story-top-actions .tsugi-reading-global { width:clamp(200px,25vw,360px); min-width:0; }
 .tsugi-story-query { color:var(--tsugi-muted); font-size:13px; margin:0 0 12px; overflow-wrap:anywhere; }
@@ -91,7 +88,7 @@
   .tsugi-story-top-actions { width:100%; }
   :root[data-host='desktop'] .yomi-workspace .tsugi-story-top-actions .tsugi-reading-global { flex:1 1 300px; width:auto; }
 }
-@media(max-width:900px) { .tsugi-story-top { flex-wrap:wrap; } .tsugi-story-moods { grid-template-columns:repeat(2,minmax(0,1fr)); } .tsugi-story-hero-grid { grid-template-columns:minmax(0,1fr); } .tsugi-story-library-feature { min-height:190px; } .tsugi-story-resume-grid { grid-template-columns:minmax(0,1fr); } .tsugi-story-resume-card>.tsugi-story-art { flex-basis:min(30%,145px); } }
+@media(max-width:900px) { .tsugi-story-moods { grid-template-columns:repeat(2,minmax(0,1fr)); } .tsugi-story-hero-grid { grid-template-columns:minmax(0,1fr); } .tsugi-story-library-feature { min-height:190px; } .tsugi-story-resume-grid { grid-template-columns:minmax(0,1fr); } .tsugi-story-resume-card>.tsugi-story-art { flex-basis:min(30%,145px); } }
 @media(max-width:650px) { .tsugi-story-top-actions { width:100%; } :root[data-host='desktop'] .yomi-workspace .tsugi-story-top-actions .tsugi-reading-global { flex:1 1 100%; width:100%; } .tsugi-story-tabs>button,.tsugi-story-themes>button { padding:8px 10px; font-size:12px; } .tsugi-story-tabs>span { display:none; } .tsugi-story-hero { min-height:310px; } .tsugi-story-hero-copy { padding:22px; } .tsugi-story-moods>button { min-height:120px; padding:12px; } .tsugi-story-grid,.tsugi-story-grid[data-layout='compact'],.tsugi-story-grid[data-layout='editorial'] { grid-template-columns:repeat(2,minmax(0,1fr)); } .tsugi-story-grid[data-layout='editorial'] .tsugi-story-card:first-child { grid-column:1/-1; } .tsugi-story-grid[data-layout='list'] { grid-template-columns:minmax(0,1fr); } .tsugi-story-layout { margin-inline-start:0; } .tsugi-story-poster-play { min-height:85px; } .tsugi-story-save { top:5px; inset-inline-end:5px; min-height:28px; min-width:28px; } }
 
 /* Keep the catalogue compact without hiding the full accessible title. List
