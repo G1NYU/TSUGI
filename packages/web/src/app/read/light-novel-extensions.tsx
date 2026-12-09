@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { FiArrowLeft, FiArrowRight, FiCheck, FiChevronRight, FiGrid, FiLock } from 'react-icons/fi';
@@ -16,10 +16,12 @@ import { type NovelSourceLink } from './lnreader-links';
 import { SourceHealthBadge, SourceHealthCheck } from '@/components/shell/source-health';
 import { healthSource, readHealthFailure, sourceHealth } from '@/lib/source-health';
 import { type NovelReaderPreferences } from './novel-reader-preferences';
+import { novelEditionAppearance, readNovelEditionPreferences, saveNovelEditionAppearance } from './novel-edition-preferences';
 import { novelFontId, prepareNovelFont } from './novel-reader-fonts';
 import { SeriesBackdrop, type HeroCover } from './series-backdrop';
 import { novelEditionArtwork } from './novel-edition-artwork';
 import { NovelReaderSettings, novelReadingStyle } from './novel-reader-settings';
+import { NovelReadingTools } from './novel-reading-tools';
 import { listNovelDownloads, novelBookmarkKey, novelChapterKey, readDownloadedNovelChapter, readNovelChapterBookmarks, removeNovelDownload, saveNovelDownloadPosition, savedNovelChapter, storeNovelDownload, toggleNovelChapterBookmark, type NovelDownload } from './novel-chapter-storage';
 
 import { findNovelResumeRoute } from './novel-resume';
@@ -199,6 +201,15 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
   const [sourceProgress,setSourceProgress]=useState('');
   const [detail,setDetail]=useState<Detail|null>(null);
   const [reading,setReading]=useState<Reading|null>(null);
+  const liveReading=useRef(reading);
+  useLayoutEffect(()=>{liveReading.current=reading;},[reading]);
+  const [editionPreferences,setEditionPreferences]=useState(()=>readNovelEditionPreferences(localStorage));
+  const [settingsScope,setSettingsScope]=useState<'all'|'novel'>('all');
+  const [settingsOpen,setSettingsOpen]=useState(false);
+  const [settingsProblem,setSettingsProblem]=useState('');
+  const readingEdition=reading?.noteScope?.edition;
+  const chapterPreferences=useMemo(()=>novelEditionAppearance(readerPreferences,editionPreferences,readingEdition),
+    [readerPreferences,editionPreferences,readingEdition]);
   const [chapterQuery,setChapterQuery]=useState('');
   const [lastOpened,setLastOpened]=useState<{edition:string;path:string}|null>(null);
   const [findOpen,setFindOpen]=useState(false);
@@ -470,10 +481,12 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
     const stored=await savedNovelChapter(novelChapterKey(row.source,row.novel,chapter)).catch(()=>undefined);
     task.signal.throwIfAborted();
     const text=stored??await observedNovelChapter(row.source,chapter.path,task.signal);
-    if(novelFontId(readerPreferences.font))await prepareNovelFont(readerPreferences.font).catch(()=>{});
+    const noteScope=chapterNoteScope(row.source,row.novel,chapter);
+    const font=novelEditionAppearance(readerPreferences,editionPreferences,noteScope?.edition).font;
+    if(novelFontId(font))await prepareNovelFont(font).catch(()=>{});
     task.signal.throwIfAborted();
     const at=Math.min(text.length-1,Math.max(0,resumeAt));
-    setReading({chapter,blocks:text,at,noteScope:chapterNoteScope(row.source,row.novel,chapter)});lastParagraph.current=at;
+    setReading({chapter,blocks:text,at,noteScope});lastParagraph.current=at;
     setLastOpened({edition:resultKey(row),path:chapter.path});
     setFindOpen(false);setFindText('');setActiveMatch(-1);
     if(row.shelfId) onProgress(row.shelfId,siteLink(row,chapter,at));
@@ -507,12 +520,14 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
       const chapter=await readDownloadedNovelChapter(saved.id);
       task.signal.throwIfAborted();
       if(!chapter)throw Error('novel-download-missing');
-      if(novelFontId(readerPreferences.font))await prepareNovelFont(readerPreferences.font).catch(()=>{});
+      const noteScope=chapterNoteScope(saved.source,saved.novel,saved.chapter);
+      const font=novelEditionAppearance(readerPreferences,editionPreferences,noteScope?.edition).font;
+      if(novelFontId(font))await prepareNovelFont(font).catch(()=>{});
       task.signal.throwIfAborted();
       // Offline rendering is independent of the installed source: do not
       // construct a guest, fetch cover art, or resolve a newer edition.
       setDetail(null);setReading({chapter:saved.chapter,blocks:chapter.blocks,at:chapter.at,offlineTitle:saved.novel.name,
-        noteScope:chapterNoteScope(saved.source,saved.novel,saved.chapter),
+        noteScope,
         download:{id:saved.id,savedAt:chapter.savedAt}});lastParagraph.current=chapter.at;
       setFindOpen(false);setFindText('');setActiveMatch(-1);setConfirmDownload(null);
     } catch { if(!task.signal.aborted)setProblem(t`Could not open this saved chapter. The local copy may be missing.`); }
@@ -540,61 +555,85 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
     returnToChapter.current=true;setReading(null);setProblem('');
   }
   useEffect(()=>{
-    if(!reading) return;
+    if(!reading){setSettingsOpen(false);return;}
     requestAnimationFrame(()=>{
       if(reading.at) reader.current?.querySelector('[data-paragraph="'+reading.at+'"]')?.scrollIntoView({block:'start'});
       chapterField.current?.focus({preventScroll:true});
     });
   },[reading]);
-  function scrollFrame() { return novelScrollFrame(reader.current); }
-  function changeReadingAppearance(next:NovelReaderPreferences) {
+  const scrollFrame=useCallback(()=>novelScrollFrame(reader.current),[]);
+  function rememberReadingAnchor() {
     const scroller=scrollFrame();
     const top=scroller instanceof HTMLElement?scroller.getBoundingClientRect().top:0;
     const rows=reader.current?.querySelectorAll<HTMLElement>('[data-paragraph]');
     const block=rows&&Array.from(rows).find(row=>row.getBoundingClientRect().bottom>=top+100);
     anchor.current=block?{block,top:block.getBoundingClientRect().top,scroller}:null;
+  }
+  function changeEditionAppearance(value?:NovelReaderPreferences) {
+    if(!readingEdition)return;
+    try {
+      const next = saveNovelEditionAppearance(localStorage,readingEdition,readerPreferences,value);
+      if(editionPreferences.has(readingEdition)||next.has(readingEdition))rememberReadingAnchor();
+      setEditionPreferences(next);setSettingsProblem('');
+    } catch { setSettingsProblem(t`These settings could not be saved for this novel.`); }
+  }
+  function changeReadingAppearance(next:NovelReaderPreferences) {
+    if(settingsScope==='novel'&&readingEdition){changeEditionAppearance(next);return;}
+    rememberReadingAnchor();
     onReaderPreferencesChange(next);
   }
   useLayoutEffect(()=>{
     const saved=anchor.current;
     anchor.current=null;
     if(saved?.block.isConnected) saved.scroller.scrollBy({top:saved.block.getBoundingClientRect().top-saved.top,behavior:'instant'});
-  },[readerPreferences]);
+  },[chapterPreferences]);
   function openSettings() {
     const dialog=settingsDialog.current;
-    if(dialog&&!dialog.open)dialog.showModal();
+    if(dialog&&!dialog.open){
+      setSettingsScope(readingEdition&&editionPreferences.has(readingEdition)?'novel':'all');
+      setSettingsProblem('');
+      dialog.showModal();
+      setSettingsOpen(true);
+    }
   }
   useEffect(()=>{
-    if(!reading||!detail?.shelfId)return;
-    const scroll=scrollFrame();
-    let savedAt=0;
+    if(!active||!reading||!detail?.shelfId||!reader.current)return;
+    const scroll=scrollFrame(),blocks=reader.current.querySelectorAll('[data-paragraph]');
+    const inset=blocks.length?(Number.parseFloat(getComputedStyle(blocks[0]).scrollMarginTop)||0):0;
+    let position=lastParagraph.current, persisted=position, savedAt=0;
     let pending:number|undefined;
-    const save=()=>{
-      pending=undefined;
-      savedAt=Date.now();
-      const blocks=reader.current?.querySelectorAll('[data-paragraph]');
-      if(!blocks?.length)return;
-      const top=scroll instanceof HTMLElement?scroll.getBoundingClientRect().top:0;
-      const match=[...blocks].findIndex(block=>block.getBoundingClientRect().bottom>=top+100);
-      if(match<0||match===lastParagraph.current)return;
-      lastParagraph.current=match;
-      onProgress(detail.shelfId!,siteLink(detail,reading.chapter,match));
-    };
-    // Persist both the first and final positions in a short scroll burst.
-    const saveOnScroll=()=>{
-      if(pending!==undefined)return;
-      const remaining=250-(Date.now()-savedAt);
-      if(remaining>0)pending=window.setTimeout(save,remaining);
-      else save();
-    };
-    scroll.addEventListener('scroll',saveOnScroll,{passive:true});
-    return()=>{
+    const flush=()=>{
       if(pending!==undefined)window.clearTimeout(pending);
-      scroll.removeEventListener('scroll',saveOnScroll);
+      pending=undefined;
+      // Leaving flushes the latest old position, but a newly opened
+      // chapter already owns the shelf's resume entry.
+      if(liveReading.current!==reading||position===persisted)return;
+      savedAt=Date.now();
+      persisted=position;
+      onProgress(detail.shelfId!,siteLink(detail,reading.chapter,position));
+    };
+    const remember=()=>{
+      const top=(scroll instanceof HTMLElement?scroll.getBoundingClientRect().top:0)+inset;
+      let lo=0,hi=blocks.length;
+      while(lo<hi){const middle=(lo+hi)>>1;if(blocks[middle].getBoundingClientRect().bottom>=top)hi=middle;else lo=middle+1;}
+      if(lo>=blocks.length)return;
+      position=lo;
+      // Chapter list can be clicked before the asynchronous write fires.
+      lastParagraph.current=lo;
+      if(pending!==undefined||position===persisted)return;
+      const remaining=250-(Date.now()-savedAt);
+      if(remaining>0)pending=window.setTimeout(flush,remaining);else flush();
+    };
+    scroll.addEventListener('scroll',remember,{passive:true});
+    window.addEventListener('pagehide',flush);
+    return()=>{
+      scroll.removeEventListener('scroll',remember);
+      window.removeEventListener('pagehide',flush);
+      flush();
     };
     // Progress is attached to one open edition and chapter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[detail,reading]);
+  },[active,detail,reading,scrollFrame]);
   useEffect(()=>{
     if(!active||!reading?.download||!reader.current)return;
     const {id,savedAt}=reading.download;
@@ -938,7 +977,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
       if(event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||event.repeat||
         (event.target instanceof HTMLElement&&event.target.closest('input,button,select,textarea,summary,[contenteditable="true"]')))return;
       if(event.key.toLowerCase()==='s'){event.preventDefault();openSettings();}
-      if(detail&&readerPreferences.chapterKeys&&(event.key==='ArrowLeft'||event.key==='ArrowRight')){
+      if(detail&&chapterPreferences.chapterKeys&&(event.key==='ArrowLeft'||event.key==='ArrowRight')){
         event.preventDefault();void changeChapter(event.key==='ArrowRight'?1:-1);
       }
     }}>
@@ -958,13 +997,15 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
         <button type="button" ref={findButton} className="tsugi-read-action tsugi-novel-compact-tool tsugi-novel-reading-settings-button"
           aria-label={t`Find in chapter`} title={t`Find in chapter`}
           aria-expanded={findOpen} onClick={()=>findOpen?closeFind():setFindOpen(true)}><BrushSearch aria-hidden/><span><Trans>Find in chapter</Trans></span></button>
-        {reading.noteScope&&<ReadingNotebook key={reading.noteScope.section} root={annotationBody} scope={reading.noteScope}
+        {reading.noteScope&&<ReadingNotebook key={'notes:'+reading.noteScope.section} root={annotationBody} scope={reading.noteScope}
           title={detail?.edition.name??reading.offlineTitle??t`Light Novel`} section={chapterLabel(reading.chapter)}/>}
         <button type="button" className="tsugi-read-action tsugi-novel-compact-tool tsugi-novel-reading-settings-button"
           aria-label={t`Reading settings for this chapter`} title={t`Reading settings`}
           aria-haspopup="dialog" aria-keyshortcuts="s" onClick={openSettings}><BrushSliders aria-hidden/><span><Trans>Reading settings</Trans></span></button>
+        <NovelReadingTools key={'tools:'+(reading.noteScope?.section??reading.chapter.path)} readerRef={reader} paragraphRoot={annotationBody}
+          getScrollFrame={scrollFrame} active={active} blocked={findOpen||settingsOpen||!!busy}/>
       </header>
-      {readerPreferences.showProgress&&!findOpen&&<NovelChapterProgress key={reading.chapter.path} reader={reader} body={annotationBody}/>}
+      {chapterPreferences.showProgress&&!findOpen&&<NovelChapterProgress key={reading.chapter.path} reader={reader} body={annotationBody}/>}
       {findOpen&&<form className="tsugi-lnreader-chapter-filter" aria-label={t`Find in this chapter`}
         onSubmit={event=>{event.preventDefault();visitMatch(1);}}
         onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeFind();}}}>
@@ -979,14 +1020,24 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
           (activeMatch>=0?<Trans>{matchNumber} of {matchCount} matching paragraphs</Trans>:<Trans>Matching paragraphs: {matchCount}</Trans>):
           <Trans>No matching paragraphs.</Trans>}</span>}
       </form>}
-      <dialog ref={settingsDialog} className="tsugi-novel-settings-dialog" aria-labelledby="novel-chapter-settings-title">
+      <dialog ref={settingsDialog} className="tsugi-novel-settings-dialog" aria-labelledby="novel-chapter-settings-title" onClose={()=>setSettingsOpen(false)}>
         <header><h2 id="novel-chapter-settings-title"><Trans>Light Novel settings</Trans></h2>
           <button type="button" className="tsugi-read-action" onClick={()=>settingsDialog.current?.close()}><Trans>Done</Trans></button>
         </header>
-        <NovelReaderSettings value={readerPreferences} onChange={changeReadingAppearance}/>
+        {readingEdition&&<div className="tsugi-novel-setting-scope">
+          <div role="group" aria-label={t`Apply reading settings to`}>
+            <button type="button" className="tsugi-read-action" aria-pressed={settingsScope==='all'} onClick={()=>setSettingsScope('all')}><Trans>All light novels</Trans></button>
+            <button type="button" className="tsugi-read-action" aria-pressed={settingsScope==='novel'} onClick={()=>setSettingsScope('novel')}><Trans>This novel</Trans></button>
+          </div>
+          <p>{settingsScope==='novel'?<Trans>Only the settings you change override your defaults for this edition.</Trans>:
+            editionPreferences.has(readingEdition)?<Trans>This edition keeps its own changes.</Trans>:<Trans>These defaults apply to all light novels.</Trans>}</p>
+        </div>}
+        {settingsProblem&&<p role="alert" className="tsugi-read-error">{settingsProblem}</p>}
+        <NovelReaderSettings value={settingsScope==='novel'?chapterPreferences:readerPreferences} onChange={changeReadingAppearance} active={settingsOpen}
+          onReset={settingsScope==='novel'?()=>changeEditionAppearance():undefined}/>
       </dialog>
-      <div className="tsugi-lnreader-copy" data-novel-paper={readerPreferences.paper} data-novel-font={readerPreferences.font}
-        style={novelReadingStyle(readerPreferences)}>
+      <div className="tsugi-lnreader-copy" data-novel-paper={chapterPreferences.paper} data-novel-font={chapterPreferences.font}
+        style={novelReadingStyle(chapterPreferences)}>
         <p className="tsugi-novel-reader-book">{detail?.edition.name??reading.offlineTitle}</p>
         <h2 ref={chapterField} tabIndex={-1} id="lnreader-extension-heading">{chapterLabel(reading.chapter)}</h2>
         <div ref={annotationBody} data-ui="novel-annotation-body">{reading.blocks.map((block,i)=><p key={i} data-paragraph={i} data-novel-search-current={activeParagraph===i||undefined}>{block}</p>)}</div>

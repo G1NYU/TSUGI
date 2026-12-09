@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { importNovelFont, listNovelFonts, novelFontId, novelFontStack, prepareNovelFont, removeNovelFont, type NovelFont } from './novel-reader-fonts';
@@ -21,13 +21,18 @@ export function novelReadingStyle(value: NovelReaderPreferences): CSSProperties 
 
 type Slider = 'fontSize' | 'lineWidth' | 'lineHeight' | 'paragraphGap' | 'letterSpacing' | 'wordSpacing' | 'indent' | 'inset';
 type Toggle = 'chapterKeys' | 'showProgress';
-export function NovelReaderSettings({ value, onChange, preview = false, active = true }: {
-  value: NovelReaderPreferences; onChange(value: NovelReaderPreferences): void; preview?: boolean; active?: boolean;
+export function NovelReaderSettings({ value, onChange, onReset, preview = false, active = true }: {
+  value: NovelReaderPreferences; onChange(value: NovelReaderPreferences): void; onReset?():void; preview?: boolean; active?: boolean;
 }) {
   const [fonts, setFonts] = useState<NovelFont[]>([]);
   const [fontsReady, setFontsReady] = useState(false);
   const [fontBusy, setFontBusy] = useState(false);
   const [fontError, setFontError] = useState('');
+  const paperName = useId();
+  const paperChoices = [
+    { key:'app', label:t`Follow app` }, { key:'dark', label:t`Dark` }, { key:'paper', label:t`Sepia` },
+    { key:'light', label:t`Light` }, { key:'mist', label:t`Soft gray` },
+  ] as const;
   const typeface = useRef<HTMLSelectElement>(null);
   const latest = useRef({ value, onChange });
   latest.current = { value, onChange };
@@ -99,18 +104,22 @@ export function NovelReaderSettings({ value, onChange, preview = false, active =
       <input type="checkbox" checked={value[key]} onChange={event => onChange({ ...value, [key]: event.target.checked })}/>
     </label>;
   }
-  return <div className="tsugi-novel-preferences" data-ui="novel-reader-settings">
-    <p className="tsugi-novel-feedback"><Trans>Applies to chapters opened from Light Novel sources. Local EPUB and PDF files use Books settings.</Trans></p>
+  return <div className="tsugi-novel-preferences" data-ui="novel-reader-settings" data-preview={preview||undefined}>
+    {preview&&<p className="tsugi-novel-feedback"><Trans>Set the defaults for chapters from Light Novel sources. For local EPUB and PDF files, use Books settings.</Trans></p>}
     <div className="tsugi-novel-setting-controls">
+      <fieldset className="tsugi-novel-setting-rows tsugi-novel-paper-group">
+        <legend><Trans>Paper</Trans></legend>
+        <div className="tsugi-novel-paper-choices">
+          {paperChoices.map(({key,label})=><label key={key} className="tsugi-novel-paper-choice" data-paper-choice={key}>
+            <input type="radio" name={paperName} value={key} checked={value.paper===key}
+              onChange={()=>onChange({...value,paper:key})}/>
+            <span className="tsugi-novel-paper-sample" aria-hidden="true"><Trans>Aa</Trans></span>
+            <span>{label}</span>
+          </label>)}
+        </div>
+      </fieldset>
       <fieldset className="tsugi-novel-setting-rows">
-        <legend><Trans>Type &amp; paper</Trans></legend>
-        <label className="tsugi-novel-setting-row"><span><Trans>Paper</Trans></span>
-          <select className="tsugi-read-input" aria-label={t`Paper`} value={value.paper} onChange={event => onChange({ ...value, paper: event.target.value as NovelReaderPreferences['paper'] })}>
-            <option value="app"><Trans>Follow app</Trans></option>
-            <option value="dark"><Trans>Dark</Trans></option><option value="paper"><Trans>Sepia</Trans></option>
-            <option value="light"><Trans>Light</Trans></option><option value="mist"><Trans>Soft gray</Trans></option>
-          </select>
-        </label>
+        <legend><Trans>Typography</Trans></legend>
         <label className="tsugi-novel-setting-row"><span><Trans>Typeface</Trans></span>
           <select className="tsugi-read-input" aria-label={t`Typeface`} ref={typeface} value={value.font} disabled={fontBusy}
             onChange={event => void changeFont(event.target.value as NovelReaderPreferences['font'])}>
@@ -122,22 +131,28 @@ export function NovelReaderSettings({ value, onChange, preview = false, active =
             </optgroup>}
           </select>
         </label>
+        {range('fontSize', t`Text size`, 14, 34, 1, ' px')}
         <div className="tsugi-novel-font-upload">
-          <label><span><Trans>Upload font</Trans></span>
-            <input type="file" accept=".ttf,.otf,.woff2" disabled={fontBusy} onChange={event => {
-              const file = event.currentTarget.files?.[0];
-              event.currentTarget.value = '';
-              if (file) void importFont(file);
-            }}/>
-          </label>
-          <small><Trans>TTF, OTF or WOFF2, up to 24 MB. Fonts stay on this device.</Trans></small>
-          {currentFont && <button className="tsugi-read-action" type="button" disabled={fontBusy}
-            onClick={() => void removeFont(currentFont)}><Trans>Remove selected font</Trans></button>}
+          <div className="tsugi-novel-font-meta">
+            <strong><Trans>Custom fonts</Trans></strong>
+            <small><Trans>TTF, OTF or WOFF2, up to 24 MB. Stored on this device.</Trans></small>
+          </div>
+          <div className="tsugi-novel-font-actions">
+            <label className="tsugi-read-action tsugi-novel-file-action">
+              <input className="sr-only" type="file" aria-label={t`Upload font`} accept=".ttf,.otf,.woff2" disabled={fontBusy} onChange={event => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = '';
+                if (file) void importFont(file);
+              }}/>
+              <span><Trans>Upload font</Trans></span>
+            </label>
+            {currentFont && <button className="tsugi-read-action" type="button" disabled={fontBusy}
+              onClick={() => void removeFont(currentFont)}><Trans>Remove selected font</Trans></button>}
+          </div>
           {fontError && <p className="tsugi-read-error" role="alert">{fontError}</p>}
           {fontsReady && customId && !currentFont && !fontBusy && !fontError &&
             <small><Trans>The saved font is missing on this device. Choose another or upload it again.</Trans></small>}
         </div>
-        {range('fontSize', t`Text size`, 14, 34, 1, ' px')}
       </fieldset>
       <fieldset className="tsugi-novel-setting-rows">
         <legend><Trans>Layout</Trans></legend>
@@ -158,19 +173,23 @@ export function NovelReaderSettings({ value, onChange, preview = false, active =
         </details>
       </fieldset>
       <fieldset className="tsugi-novel-setting-rows">
-        <legend><Trans>Reading controls</Trans></legend>
+        <legend><Trans>Reading tools</Trans></legend>
         {toggle('showProgress', t`Show chapter progress`)}
         {toggle('chapterKeys', t`Use left and right arrows to change chapters`)}
+        <p className="tsugi-novel-tool-hint"><Trans>Open Reading tools in a chapter to start auto-scroll or turn on the reading ruler.</Trans></p>
       </fieldset>
       <button className="tsugi-read-action tsugi-novel-reset" type="button" disabled={fontBusy}
-        onClick={() => { setFontError(''); onChange({ ...NOVEL_READER_DEFAULTS }); }}><Trans>Reset Light Novel settings</Trans></button>
+        onClick={() => { setFontError(''); if(onReset)onReset();else onChange({ ...NOVEL_READER_DEFAULTS }); }}>
+        {onReset?<Trans>Reset this novel to defaults</Trans>:<Trans>Reset Light Novel settings</Trans>}
+      </button>
     </div>
-    {preview && <div className="tsugi-novel-setting-preview">
-      <h3><Trans>Preview</Trans></h3>
+    {preview && <aside className="tsugi-novel-setting-preview">
+      <header><h3><Trans>Live preview</Trans></h3><small><Trans>Sample chapter</Trans></small></header>
       <div className="tsugi-lnreader-copy" data-novel-paper={value.paper} data-novel-font={value.font} style={novelReadingStyle(value)}>
+        <h4><Trans>A window in the rain</Trans></h4>
         <p><Trans>The last light lingered in the window. She turned the page and let the quiet settle in.</Trans></p>
         <p><Trans>By the time the rain began, the house was still.</Trans></p>
       </div>
-    </div>}
+    </aside>}
   </div>;
 }

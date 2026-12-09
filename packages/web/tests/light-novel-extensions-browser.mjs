@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { epubFixture } from './ebook-fixtures.mjs';
+import { verifyNovelReadingWorkspaceBrowser } from './novel-reading-workspace-browser.mjs';
 
 export async function verifyLightNovelExtensionsBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
+  await verifyNovelReadingWorkspaceBrowser({browser,origin,installDesktopFixture,screenshotDir});
   const page=await browser.newPage({viewport:{width:1440,height:900},locale:'en-GB',reducedMotion:'reduce'});
   page.setDefaultTimeout(30_000);
   const base='https://raw.githubusercontent.com/LNReader/lnreader-plugins';
@@ -161,7 +163,7 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     assert.equal(await picker.getByRole('button',{name:/^(Find|Browse) extensions$/}).count(),1,'empty Sources shows one clear setup action');
     await novelNav.getByRole('button',{name:'Reading settings',exact:true}).click();
     const defaults=shelf.locator('[data-ui="novel-reader-settings"]');
-    await defaults.getByLabel('Paper',{exact:true}).selectOption('paper');
+    await defaults.getByRole('radio',{name:'Sepia',exact:true}).check();
     await defaults.getByLabel('Typeface',{exact:true}).selectOption('serif');
     await defaults.getByRole('slider',{name:'Text size',exact:true}).press('End');
     await defaults.getByRole('checkbox',{name:'Use left and right arrows to change chapters'}).uncheck();
@@ -319,7 +321,7 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await readingSettings.waitFor();
     assert.ok(await readingSettings.evaluate(node=>{const b=node.getBoundingClientRect();return b.width+8<=innerWidth&&b.height+8<=innerHeight;}));
     if(screenshotDir) await page.screenshot({path:join(screenshotDir,'light-novel-settings-390.png')});
-    await readingSettings.getByLabel('Paper',{exact:true}).selectOption('dark');
+    await readingSettings.getByRole('radio',{name:'Dark',exact:true}).check();
     await readingSettings.getByRole('slider',{name:'Text size',exact:true}).press('ArrowLeft');
     await page.keyboard.press('Escape');
     await readingSettings.waitFor({state:'hidden'});
@@ -354,7 +356,25 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await picker.locator('[data-paragraph="24"]').evaluate(el=>el.scrollIntoView({block:'start'}));
     await page.waitForFunction(start=>document.querySelector('.tsugi-novel-reading-progress progress')?.value>start,firstProgress);
     await page.waitForFunction(()=>JSON.parse(localStorage.getItem('tsugi-lnreader-shelf-links-v1'))[0]?.[1].paragraph>=18);
-    const savedParagraph=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-lnreader-shelf-links-v1'))[0][1].paragraph);
+    // Two scroll events in the same frame can occur during hands-free
+    // reading. The last event is still throttled when the app is closed.
+    const savedParagraph=await picker.evaluate(node=>{
+      let scroller=node.querySelector('article').parentElement;
+      while(scroller&&!/(auto|scroll)/.test(getComputedStyle(scroller).overflowY))scroller=scroller.parentElement;
+      scroller??=window;
+      const current=()=>JSON.parse(localStorage.getItem('tsugi-lnreader-shelf-links-v1'))[0][1].paragraph;
+      const move=at=>{
+        node.querySelector('[data-paragraph="'+at+'"]').scrollIntoView({block:'start',behavior:'instant'});
+        scroller.dispatchEvent(new Event('scroll'));
+      };
+      move(28);
+      const prior=current();
+      move(34);
+      if(current()!==prior||prior>=32)throw Error('expected a pending paragraph update before pagehide');
+      window.dispatchEvent(new Event('pagehide'));
+      return current();
+    });
+    assert.ok(savedParagraph>=32,'pagehide persists the last throttled paragraph without waiting for its timer');
     await enter();
     await card.getByText('Chapters read: 19',{exact:true}).waitFor();
     assert.equal(await card.count(),1);
