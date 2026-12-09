@@ -115,6 +115,14 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
       return await Promise.all(names.map(async name=>{const img=new Image();img.src='/design/stories/'+name+'.jpg';await img.decode();return [img.naturalWidth,img.naturalHeight];}));
     });
     assert.deepEqual(art,Array.from({length:8},()=>[1450,816]),'exact bundled reference illustrations decode');
+    const collection=stories.locator('.tsugi-story-library-feature');
+    const collectionArt=await collection.evaluate(async card=>{
+      const background=getComputedStyle(card).backgroundImage;
+      const image=new Image();image.src='/design/stories/saved-stories.webp';await image.decode();
+      return {background,width:image.naturalWidth,height:image.naturalHeight};
+    });
+    assert.ok(collectionArt.background.includes('/design/stories/saved-stories.webp'),'the Saved stories card uses its own bundled illustration');
+    assert.ok(collectionArt.width>=600&&collectionArt.height>=collectionArt.width,'the new artwork is portrait and supports high-density rendering');
     const kingdom=stories.locator('[data-ui="story-theme-tiles"]').getByRole('button',{name:'Kingdom building',exact:true});
     const kingdomArt=await kingdom.evaluate(async button=>{
       const background=getComputedStyle(button).backgroundImage;
@@ -257,6 +265,8 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     assert.equal(await stories.locator('.tsugi-story-library-feature strong').innerText(),'1');
     await assertContained();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-overview-populated.png'),animations:'disabled'});
+    await collection.getByRole('button',{name:'Open library',exact:true}).click();
+    await countCards(libraryPage,1);
     await tab('Discover');await countCards(discover,6);
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-wide.png'),animations:'disabled'});
     for(const width of [900,440]){
@@ -289,6 +299,7 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-'+width+'.png'),animations:'disabled'});
       await tab('Overview');await assertContained();
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-overview-'+width+'.png'),animations:'disabled'});
+      if(screenshotDir)await collection.screenshot({path:join(screenshotDir,'reader-stories-collection-'+width+'.png'),animations:'disabled'});
       await tab('Discover');await countCards(discover,6);
     }
     await page.setViewportSize({width:1440,height:900});
