@@ -44,6 +44,8 @@ import { refractTitleIds } from '@/lib/hosts/shell/refract-playback-identity';
 import './stremio-workspace.css';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
+import { SourceHealthBadge, SourceHealthCheck } from './source-health';
+import { healthSource, readHealthFailure, sourceHealth } from '@/lib/source-health';
 import { AddonError, retryAddonImport, cancelAddonImport, type ImportResult, listAddons, reviewAddon, mutateAddon, cancelAddonReview, loadAddonCatalog, listAddonProfiles, mutateAddonProfile, type ProfileState, type ProfileMutation, type AddonSource, type AddonReview, type CatalogPage, type Mutation, loadAddonMetadata, loadAddonOptions, beginAddonStreams, pollAddonStreams, cancelAddonStreams, retryAddonStreams, type AddonStreamGroup, type AddonMetadata, type AddonVideo, type AddonOptions, listWatchHistory, completeWatch, removeWatchHistory, type WatchPlayback, type WatchProgress, type WatchHistoryEntry, loadTmdbTitle, loadTmdbIdentity, loadTmdbSeason, type TmdbTitle, type TmdbEpisode, type VideoRoute } from '@/lib/hosts/shell/stremio';
 
 function feedback(reason: unknown) {
@@ -89,6 +91,16 @@ function feedback(reason: unknown) {
   }
 }
 type WatchPane = WatchPlaybackSection|'hubs'|'home'|'discover'|'calendar'|'continue'|'addons'|'stremio'|'nuvio'|'manual'|'plugins'|'profile'|'artwork'|'mdblist'|'tmdb'|'history'|'favorites'|'queue'|'refract'|'simkl'|'anime'|'anime-import'|'asian-drama'|'amvs';
+
+function watchSourceHealth(profileId: number, source: AddonSource) {
+  return healthSource('watch', [profileId, source.sourceId, source.manifest.version], source.manifest.name, source.enabled);
+}
+function defaultHealthCatalogue(source: AddonSource) {
+  return source.manifest.catalogs.find(catalog => catalog.extras.every(extra => !extra.required || extra.name === 'skip'));
+}
+function watchHealthFailure(reason: unknown) {
+  return readHealthFailure('watch', reason instanceof AddonError ? reason.code : reason);
+}
 
 export function StremioAddonSettings({workspace=false,initialProfileId,onProfileSelected,onHubSelected,onPlay,returnedPlayback,historyActive=false,setupConnections=false,initialPane='addons',initialAnimeSearch='',openServer}:{initialProfileId?:number;onProfileSelected?:(id:number|undefined)=>void;onHubSelected?:(pane:'home'|'anime')=>void;workspace?:boolean;openServer?:()=>void;onPlay?:(playback:WatchPlayback)=>void;returnedPlayback?:WatchPlayback|null;historyActive?:boolean;setupConnections?:boolean;initialPane?:WatchEntryPane;initialAnimeSearch?:string}={}){
   const desktopArea=useDesktopArea();
@@ -144,6 +156,9 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   const [consent,setConsent]=React.useState(false);
   const [review,setReview]=React.useState<AddonReview|null>(null);
   const [sources,setSources]=React.useState<AddonSource[]>([]);
+  React.useEffect(() => {
+    if (profileReady && profileId !== undefined) sourceHealth.publish('watch', sources.map(source => watchSourceHealth(profileId, source)));
+  }, [profileId, profileReady, sources]);
   const [busy,setBusy]=React.useState(false);
   const [error,setError]=React.useState('');
   const [importReport,setImportReport]=React.useState<{profileId:number;result:ImportResult}|null>(null);
@@ -328,6 +343,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       if(previous)await cancelAddonReview(previous.profileId,previous.reviewId).catch(()=>{});
       setSetupVerified(undefined);setProfileReady(false);setSources([]);choose(null);
       let result=await mutateAddonProfile(action);
+      if (result.activeProfileId !== profileId) sourceHealth.publish('watch', []);
       if(action.kind==='profile-remove'){try{writeWatchAvatar(action.profileId,null);}catch{/* A retired native profile ID is never reassigned. */}try{writeWatchHomeLayout(action.profileId,null);}catch{/* A retired profile cannot reuse this layout. */}}
       if(!mounted.current)return;
       if(enter&&action.kind==='profile-create'){
@@ -365,6 +381,18 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     setReview(null);pending.current=null;
     await run(async()=>{await cancelAddonReview(current.profileId,current.reviewId);});
   }
+  async function checkWatchSource(owner: AddonSource) {
+    const target = defaultHealthCatalogue(owner);
+    if (!target || !owner.enabled || flight.current || !profileReady || profileId === undefined) return;
+    await run(async () => {
+      const finish = sourceHealth.start(watchSourceHealth(profileId, owner), 'catalogue');
+      try {
+        await loadAddonCatalog(profileId, { kind:'catalog', sourceId:owner.sourceId, mediaType:target.mediaType, catalogId:target.id,
+          extras: target.extras.some(extra => extra.name === 'skip' && extra.required) ? { skip: '0' } : {} });
+        finish(mounted.current ? 'online' : undefined);
+      } catch (reason) { finish(mounted.current ? watchHealthFailure(reason) : undefined); }
+    });
+  }
   const validFilters=!!catalog&&catalog.extras.every(e=>e.name==='skip'||!e.required||!!filters.get(e.name)?.trim());
   async function load(skip:number){
     if(!source||!catalog||!validFilters||flight.current||profileId===undefined||!profileReady)return;
@@ -372,7 +400,15 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     if(catalog.extras.some(e=>e.name==='skip'&&(skip>0||e.required)))extras.skip=String(skip);
     await run(async()=>{
       if(skip===0)clearPage();
-      const next=await loadAddonCatalog(profileId,{kind:'catalog',sourceId:source.sourceId,mediaType:catalog.mediaType,catalogId:catalog.id,extras});
+      const finish = sourceHealth.start(watchSourceHealth(profileId, source), 'catalogue');
+      let next: CatalogPage;
+      try {
+        next=await loadAddonCatalog(profileId,{kind:'catalog',sourceId:source.sourceId,mediaType:catalog.mediaType,catalogId:catalog.id,extras});
+        finish(mounted.current ? 'online' : undefined);
+      } catch (reason) {
+        finish(mounted.current ? watchHealthFailure(reason) : undefined);
+        throw reason;
+      }
       if(!mounted.current)return;
       const fingerprint=JSON.stringify(next.items.map(i=>i.id).sort());
       if(seen.current.has(fingerprint)){setPage({...next,nextSkip:null});setNotice(t`This source repeated a page. Pagination stopped.`);}
@@ -473,6 +509,12 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
         if(groups!==published){published=groups;setStreamGroups(groups);}
         setStreamPending(snapshot.done?null:snapshot.pendingSourceIds.length);
         if(snapshot.done){
+          for (const group of groups) {
+            const owner = sources.find(entry => entry.sourceId === group.sourceId);
+            if (owner?.enabled) sourceHealth.start(watchSourceHealth(profileId, owner), 'stream')(
+              group.error ? readHealthFailure('watch', group.error) : group.options?.rows.length ? 'online' : 'limited'
+            );
+          }
           if(autoStart&&autoPlayFirst&&onPlay&&!flight.current){
             const preference=readContinuityPreference({profileId,mediaType:item.mediaType,itemId:item.id});
             const first=groups.find(group=>group.options?.rows.some(row=>row.supported))?.options;
@@ -710,7 +752,13 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     if(flight.current||streamPending!==null||profileId===undefined||!title||!videoId||!streamGroups?.some(group=>group.sourceId===sourceId))return;
     void run(async()=>{
       const group=await retryAddonStreams(profileId,sourceId,title.mediaType,videoId);
-      if(mounted.current)setStreamGroups(previous=>previous?.map(row=>row.sourceId===sourceId?group:row)??null);
+      if(mounted.current) {
+        const owner = sources.find(entry => entry.sourceId === sourceId);
+        if (owner?.enabled) sourceHealth.start(watchSourceHealth(profileId, owner), 'stream')(
+          group.error ? readHealthFailure('watch', group.error) : group.options?.rows.length ? 'online' : 'limited'
+        );
+        setStreamGroups(previous=>previous?.map(row=>row.sourceId===sourceId?group:row)??null);
+      }
     });
   }
   function refreshStreams(){
@@ -721,8 +769,16 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     if(flight.current||profileId===undefined||!title||!videoId)return;
     setOptions(null);setStreamGroups(null);
     await run(async()=>{
-      const result=await loadAddonOptions(profileId,sourceId,title.mediaType,videoId,subtitles);
-      if(mounted.current)setOptions({sourceId,subtitles,...result});
+      const owner = !subtitles && sources.find(entry => entry.sourceId === sourceId && entry.enabled);
+      const finish = owner ? sourceHealth.start(watchSourceHealth(profileId, owner), 'stream') : undefined;
+      try {
+        const result=await loadAddonOptions(profileId,sourceId,title.mediaType,videoId,subtitles);
+        finish?.(mounted.current ? (result.rows.length ? 'online' : 'limited') : undefined);
+        if(mounted.current)setOptions({sourceId,subtitles,...result});
+      } catch (reason) {
+        finish?.(mounted.current ? watchHealthFailure(reason) : undefined);
+        throw reason;
+      }
     });
   }
   const resumeMatch=title&&videoId?progressFor(title,videoId):null;
@@ -1052,9 +1108,12 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     <div className="tsugi-watch-addon-list" data-ui="watch-installed-addons">{sources.map((s,index)=><div key={s.sourceId} data-stremio-source-id={s.sourceId} className="tsugi-watch-addon-row">
       <div className="tsugi-watch-addon-identity">
         <AddonLogo logo={s.manifest.logo}/>
-        <div className="tsugi-watch-addon-copy"><span>{s.manifest.name}</span><small>{s.manifest.version} · {s.enabled?t`Enabled`:t`Disabled`}</small></div>
+        <div className="tsugi-watch-addon-copy"><span>{s.manifest.name}</span><small>{s.manifest.version} · {s.enabled?t`Enabled`:t`Disabled`}</small>
+          {profileId !== undefined && <SourceHealthBadge source={watchSourceHealth(profileId, s)} announce />}
+        </div>
       </div>
       <div className="tsugi-watch-addon-actions">
+        {profileId !== undefined && !!defaultHealthCatalogue(s) && <SourceHealthCheck source={watchSourceHealth(profileId, s)} disabled={busy || !profileReady} onCheck={()=>void checkWatchSource(s)} />}
         <button type="button" className="tsugi-watch-addon-browse" disabled={busy||!s.enabled||!s.manifest.catalogs.length} onClick={()=>choose({sourceId:s.sourceId,catalogIndex:0})}><Trans>Browse catalogues</Trans></button>
         <button type="button" className="tsugi-watch-addon-toggle" disabled={busy} aria-pressed={s.enabled} onClick={()=>void change({kind:'set-enabled',sourceId:s.sourceId,enabled:!s.enabled})}>{s.enabled?t`Disable`:t`Enable`}</button>
         <button type="button" className="tsugi-watch-addon-icon" aria-label={t`Move up`} title={t`Move up`} disabled={busy||index===0} onClick={()=>void change({kind:'move',sourceId:s.sourceId,position:index-1})}><FiArrowUp aria-hidden/></button>

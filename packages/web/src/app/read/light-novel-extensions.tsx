@@ -13,6 +13,8 @@ import {
   type InstalledNovelSource, type SourceChapter, type SourceEdition, type SourceNovel,
 } from './lnreader-actions';
 import { type NovelSourceLink } from './lnreader-links';
+import { SourceHealthBadge, SourceHealthCheck } from '@/components/shell/source-health';
+import { healthSource, readHealthFailure, sourceHealth } from '@/lib/source-health';
 import { type NovelReaderPreferences } from './novel-reader-preferences';
 import { SeriesBackdrop, type HeroCover } from './series-backdrop';
 import { novelEditionArtwork } from './novel-edition-artwork';
@@ -33,6 +35,34 @@ const pageSize=24;
 function knownRepos() {
   try { return readNovelRepositories(localStorage); }
   catch { return [LNREADER_REPOSITORY_URL]; }
+}
+function novelHealth(source: InstalledNovelSource) {
+  return healthSource('novel', [source.sourceKey, source.digest], source.name);
+}
+async function novelCatalogue(source: InstalledNovelSource, query: string, page: number, signal: AbortSignal) {
+  const end = sourceHealth.start(novelHealth(source), 'catalogue');
+  try {
+    const raw = await runNovelSource(source, query ? 'searchNovels' : 'popularNovels', query ? [query,page] : [page,{}], signal);
+    signal.throwIfAborted();
+    const rows = readSourceNovels(raw, source);
+    end('online');
+    return rows;
+  } catch (reason) {
+    end(signal.aborted ? undefined : readHealthFailure('novel', reason));
+    throw reason;
+  }
+}
+async function observedNovelChapter(source: InstalledNovelSource, path: string, signal: AbortSignal) {
+  const end = sourceHealth.start(novelHealth(source), 'chapters');
+  try {
+    const rows = readSourceChapter(await runNovelSource(source, 'parseChapter', [path], signal));
+    signal.throwIfAborted();
+    end('online');
+    return rows;
+  } catch (reason) {
+    end(signal.aborted ? undefined : readHealthFailure('novel', reason));
+    throw reason;
+  }
 }
 function sourceError(error:unknown) {
   const code=error instanceof Error?error.message:'';
@@ -147,6 +177,9 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
   const findButton=useRef<HTMLButtonElement>(null);
   const anchor=useRef<{ block: HTMLElement; top: number; scroller: HTMLElement | Window } | null>(null);
 
+  useEffect(() => {
+    if (loaded) sourceHealth.publish('novel', installed.map(novelHealth));
+  }, [installed, loaded]);
   const installedIndex=new Map(installed.map(row=>[row.sourceKey,row]));
   const downloadedKeys=useMemo(()=>new Set(downloads.map(row=>row.id)),[downloads]);
   const bookmarkedKeys=useMemo(()=>new Set(bookmarks),[bookmarks]);
@@ -230,6 +263,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
     const task=start(row.sourceKey);
     try {
       await removeNovelSource(row);
+      sourceHealth.forget(novelHealth(row));
       if(task.signal.aborted)return;
       const refreshed=await installedNovelSources();
       setInstalled(refreshed);onInstalled(refreshed);
@@ -241,6 +275,13 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
     finally{stop(task);}
   }
 
+  async function checkNovelSource(source: InstalledNovelSource) {
+    if (busy) return;
+    const task = start('source-check');
+    try { await novelCatalogue(source, '', 1, task.signal); }
+    catch { /* The same source row shows the checked outcome. */ }
+    finally { stop(task); }
+  }
   async function search(term:string,only:string, current=installed, page=1) {
     const q=term.trim();
     if(q.length<2 && !only)return;
@@ -253,9 +294,8 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
       if(task.signal.aborted)break;
       setSourceProgress(source.name);
       try{
-        const raw=await runNovelSource(source,q?'searchNovels':'popularNovels',q?[q,page]:[page,{}],task.signal);
+        const rows=await novelCatalogue(source,q,page,task.signal);
         task.signal.throwIfAborted();
-        const rows=readSourceNovels(raw,source);
         setResults(current=>[...current,...rows.map(novel=>({source,novel}))].slice(0,1200));
       }catch(reason){if(!task.signal.aborted)bad.push({name:source.name,reason});}
     }
@@ -358,7 +398,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
   async function openChapterText(row:Detail,chapter:SourceChapter,task:AbortController,resumeAt=0) {
     const stored=await savedNovelChapter(novelChapterKey(row.source,row.novel,chapter)).catch(()=>undefined);
     task.signal.throwIfAborted();
-    const text=stored??readSourceChapter(await runNovelSource(row.source,'parseChapter',[chapter.path],task.signal));
+    const text=stored??await observedNovelChapter(row.source,chapter.path,task.signal);
     task.signal.throwIfAborted();
     const at=Math.min(text.length-1,Math.max(0,resumeAt));
     setReading({chapter,blocks:text,at});lastParagraph.current=at;
@@ -381,7 +421,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
     if(busy||downloadState!=='ready'||chapterLocked(chapter)||downloadedKeys.has(novelChapterKey(row.source,row.novel,chapter)))return;
     const task=start('download');
     try {
-      const text=await runNovelSource(row.source,'parseChapter',[chapter.path],task.signal);
+      const text=await observedNovelChapter(row.source,chapter.path,task.signal);
       const saved=await storeNovelDownload(row.source,{...row.novel,name:row.edition.name},chapter,text,task.signal);
       task.signal.throwIfAborted();
       setDownloads(rows=>[saved,...rows.filter(item=>item.id!==saved.id)]);
@@ -639,7 +679,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
           {installed.map(row=>{const name=row.name;return <li key={row.sourceKey} className="tsugi-read-row tsugi-novel-extension-row">
             <FiGrid className="tsugi-novel-source-icon" aria-hidden/>
             <div className="tsugi-novel-row-copy"><strong>{row.name}</strong><small>{row.language} · {row.version}</small></div>
-            <div className="tsugi-lnreader-actions"><button type="button" className="tsugi-read-action" disabled={!!busy} data-browse-installed={row.sourceKey} onClick={()=>browseSource(row)}><Trans>Browse</Trans><FiChevronRight aria-hidden/></button>
+            <div className="tsugi-lnreader-actions"><SourceHealthBadge source={novelHealth(row)} announce /><SourceHealthCheck source={novelHealth(row)} disabled={!!busy} onCheck={()=>void checkNovelSource(row)} /><button type="button" className="tsugi-read-action" disabled={!!busy} data-browse-installed={row.sourceKey} onClick={()=>browseSource(row)}><Trans>Browse</Trans><FiChevronRight aria-hidden/></button>
               <button type="button" className="tsugi-read-action tsugi-novel-secondary" aria-label={t`Uninstall ${name}`} disabled={!!busy} onClick={()=>void remove(row)}><Trans>Uninstall</Trans></button></div>
           </li>;})}
         </ul>
@@ -701,7 +741,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
         {chosen&&<button type="button" className="tsugi-read-action" onClick={resetBrowse}><FiArrowLeft aria-hidden/><Trans>Sources</Trans></button>}
         {!chosen&&target&&<button type="button" className="tsugi-read-action" onClick={()=>{resetBrowse();clearTarget();}}><FiArrowLeft aria-hidden/><Trans>Back to shelf</Trans></button>}
         <h2 id="lnreader-extension-heading" ref={workTitle} tabIndex={-1}>{chosen?.name??(target?<Trans>Find a source for {sourceTitle}</Trans>:<Trans>Installed sources</Trans>)}</h2>
-        {chosen?<button type="button" className="tsugi-read-action" disabled={!!busy} onClick={()=>{setQuery('');void search('',chosen.sourceKey);}}><Trans>Popular</Trans></button>:
+        {chosen?<><SourceHealthBadge source={novelHealth(chosen)} announce /><button type="button" className="tsugi-read-action" disabled={!!busy} onClick={()=>{setQuery('');void search('',chosen.sourceKey);}}><Trans>Popular</Trans></button></>:
           !!installed.length&&<button type="button" className="tsugi-read-action" onClick={()=>onTabChange('extensions')}><FiGrid aria-hidden/><Trans>Browse extensions</Trans></button>}
       </div>
       {!loaded&&<p className="tsugi-novel-feedback" role="status"><Trans>Loading installed sources…</Trans></p>}
@@ -723,7 +763,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
         <ul className="tsugi-novel-source-rows" aria-label={t`Installed novel sources`}>
           {visibleSources.map(row=><li key={row.sourceKey}><button type="button" className="tsugi-read-row tsugi-novel-source-link" disabled={!!busy}
             onClick={()=>browseSource(row)}><BrushCompass className="tsugi-novel-source-icon" aria-hidden/><span className="tsugi-novel-row-copy">
-              <strong>{row.name}</strong><small>{row.language}</small></span><FiChevronRight aria-hidden/></button></li>)}
+              <strong>{row.name}</strong><small>{row.language}</small></span><SourceHealthBadge source={novelHealth(row)} /><FiChevronRight aria-hidden/></button></li>)}
         </ul>
         {!visibleSources.length&&<p className="tsugi-novel-feedback"><Trans>No sources match these filters.</Trans></p>}
       </>}

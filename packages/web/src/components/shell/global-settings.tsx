@@ -29,6 +29,8 @@ import { StremioAddonSettings } from './stremio-addon-settings';
 import { FirstVersionSwitch } from '@/app/settings/_components/first-version-switch';
 import { StoryOptInSettings } from '@/app/read/story-preferences';
 import { SupportSummarySettings } from './support-summary-settings';
+import { SourceHealthSettings } from './source-health';
+import { useDesktopArea } from '@/lib/desktop-area';
 import { Licenses } from '@/app/settings/_components/licenses';
 import { buildSupportSummary } from '@/lib/support-summary';
 import type { ArchiveKind, PortableArchive } from '@/lib/backup/archive';
@@ -180,6 +182,7 @@ export function GlobalAppearanceSettings({illustrated=true}:{illustrated?:boolea
   </section>;
 }
 export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialSection}:{open:boolean;onClose():void;hasReadSection?:boolean;initialSection?:'updates'}) {
+  const desktop = useDesktopArea();
   const [archive,setArchive]=React.useState<PortableArchive|null>(null);
   const [licensesOpen,setLicensesOpen]=React.useState(false);
   const [addonManager,setAddonManager]=React.useState(false);
@@ -326,6 +329,12 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
     {hasReadSection && bridge?.storyCatalogue && <StoryOptInSettings />}
     <GlobalAppearanceSettings />
     {groupHeading('connections')}
+    {open && <SourceHealthSettings actions={{
+      manga: desktop?.openManga ? () => { onClose(); desktop.openManga?.(); } : undefined,
+      novel: desktop?.openLightNovels ? () => { onClose(); desktop.openLightNovels?.(); } : undefined,
+      watch: bridge?.stremioAddons ? () => setAddonManager(true) : undefined,
+      music: desktop ? () => { onClose(); desktop.openMusic(); } : undefined,
+    }} />}
     <DiscordPresenceSettings />
     {open&&bridge?.stremioAddons&&<DiscordWebhookSettings/>}
     {bridge?.stremioAddons&&<section className="tsugi-app-general" aria-label={t`Watch connections`}><h3><FiLink2 aria-hidden/><Trans>Watch connections</Trans></h3><p><Trans>Installed sources are managed separately from application preferences.</Trans></p><button type="button" className="tsugi-read-action" onClick={()=>setAddonManager(true)}><Trans>Manage Watch addons</Trans></button></section>}

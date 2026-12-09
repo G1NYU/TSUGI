@@ -1,3 +1,7 @@
+## Next feature cycle — December 9, 2026
+
+[Current feature roadmap](docs/tsugi-next-feature-roadmap.md). Source Health (F3) goes first, including status dots on installed manga sources. Then follow the linked sequence. Prior roadmap sections below remain acceptance history and carry-forward work. The roadmap does not authorize public publication.
+
 ## Active roadmap — OFFCUT Music Navigation and Manga Reader Controls (maintainer approved, 2026-12-06)
 
 This is the next development scope on `research/app-wide-polish`. Preserve the existing TSUGI visual identity, approved Music layouts and playback architecture; the goal is interconnected, complete navigation rather than a new visual theme. The MN1/MN2 and RN1/RN2 first implementation slices are on the development branch; integration and physical acceptance remain open. Existing roadmaps and release gates remain binding; earlier checkpoint descriptions below are historical.

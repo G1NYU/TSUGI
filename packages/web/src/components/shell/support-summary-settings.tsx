@@ -3,7 +3,8 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { copyToClipboard } from '@aiostreams/ui/utils/clipboard';
 import { appBridge, ask } from '@/lib/hosts/shell/bridge';
-import { supportSummaryText } from '@/lib/support-summary';
+import { buildSupportSummary } from '@/lib/support-summary';
+import { sourceHealthDiagnostics } from '@/lib/source-health';
 
 export function SupportSummarySettings() {
   const [preview, setPreview] = React.useState('');
@@ -24,7 +25,7 @@ export function SupportSummarySettings() {
       }
     } catch { infoStatus = 'failed'; }
     if (!mounted.current) return;
-    setPreview(supportSummaryText({ webBuild: __APP_COMMIT__, webVersion: __APP_VERSION__, bridge, nativeInfo, infoStatus }));
+    setPreview(JSON.stringify({ ...buildSupportSummary({ webBuild: __APP_COMMIT__, webVersion: __APP_VERSION__, bridge, nativeInfo, infoStatus }), sourceHealth: sourceHealthDiagnostics() }, null, 2));
     if (infoStatus === 'failed') setMessage(t({ id: 'Native version details did not respond. Available build and capability fields are still included.', message: 'Native version details did not respond. Available build and capability fields are still included.' }));
     else if (!bridge) setMessage(t({ id: 'Native engine details are unavailable in this environment.', message: 'Native engine details are unavailable in this environment.' }));
     setBusy(false);
@@ -42,7 +43,7 @@ export function SupportSummarySettings() {
   }
   return <section className="tsugi-app-general" data-ui="support-summary" aria-label={t({ id: 'Diagnostics', message: 'Diagnostics' })}>
     <h3><Trans id="Diagnostics">Diagnostics</Trans></h3>
-    <p><Trans>Create a summary of your app and engine versions to attach to a report.</Trans></p>
+    <p><Trans>Create a summary of app and engine versions and source status counts to attach to a report.</Trans></p>
     <p><Trans>Review it before copying. Logs, library titles, accounts and connection addresses are not included.</Trans></p>
     <div className="flex flex-wrap gap-3">
       <button className="tsugi-read-action" disabled={busy || copying} onClick={() => void refresh()}>{preview ? <Trans id="Refresh support summary">Refresh support summary</Trans> : <Trans id="Create support summary">Create support summary</Trans>}</button>

@@ -24,6 +24,8 @@ import {
   soundcloudMusicConnection, SOUNDCLOUD_MUSIC_ID, nativeMusicKind, nativeMusicSourceId,
   type MusicConnection,
 } from '@/lib/music/connections';
+import { SourceHealthBadge, SourceHealthCheck } from '@/components/shell/source-health';
+import { healthSource, readHealthFailure, sourceHealth } from '@/lib/source-health';
 import { providerFor, clearYouTubeMusicMetadata } from '@/lib/music/providers';
 import { mountAddonHls } from '@/lib/music/eclipse-hls';
 import { storage } from '@/lib/storage';
@@ -113,6 +115,43 @@ export function MusicPage({
   const [storeLoading, setStoreLoading] = React.useState(true);
   const [manifestInput, setManifestInput] = React.useState('');
   const [connections, setConnections] = React.useState<MusicConnection[]>(readMusicSources);
+  const [checkingSource, setCheckingSource] = React.useState<string>();
+  const checkController = React.useRef<AbortController | null>(null);
+  function musicSourceHealth(source: MusicConnection) {
+    return healthSource('music', [source.id, source.manifest.version, source.kind ?? 'eclipse'], source.manifest.name);
+  }
+  React.useEffect(() => {
+    sourceHealth.publish('music', connections.map(source => healthSource('music', [source.id, source.manifest.version, source.kind ?? 'eclipse'], source.manifest.name)));
+  }, [connections]);
+  React.useEffect(() => () => checkController.current?.abort(), []);
+  async function checkMusicSource(source: MusicConnection) {
+    if (checkController.current) return;
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]);
+    checkController.current = controller;
+    setCheckingSource(source.id);
+    const finish = sourceHealth.start(musicSourceHealth(source), 'catalogue');
+    try {
+      const provider = providerFor(source);
+      if (source.kind === 'youtube-music') {
+        const definitions = await provider.catalogs(signal, true);
+        signal.throwIfAborted();
+        finish(definitions.length ? 'online' : 'limited');
+      } else {
+        const catalog = source.manifest.catalogs?.[0];
+        if (!catalog || source.kind === 'soundcloud') { finish(); return; }
+        await provider.catalog(catalog, 0, signal);
+        signal.throwIfAborted();
+        finish('online');
+      }
+    } catch (reason) { finish(controller.signal.aborted ? undefined : readHealthFailure('music', reason)); }
+    finally {
+      if (checkController.current === controller) {
+        checkController.current = null;
+        if (!controller.signal.aborted) setCheckingSource(undefined);
+      }
+    }
+  }
   const [rememberSources, setRememberSources] = React.useState(remembersMusicSources);
   const [importedMatches] = React.useState(() => new ImportedPlaylistMatches());
   React.useEffect(() => {
@@ -867,6 +906,7 @@ export function MusicPage({
       if (request !== generation.current) return;
       const existing = connections.find((source) => source.url === url);
       const id = existing?.id ?? crypto.randomUUID();
+      if (existing) sourceHealth.forget(musicSourceHealth(existing));
       setConnections((previous) => existing
         ? previous.map((source) => source.id === id ? { id, url, manifest: addon, kind: 'eclipse' as const } : source)
         : [...previous, { id, url, manifest: addon, kind: 'eclipse' as const }]);
@@ -924,16 +964,19 @@ export function MusicPage({
     setTracks([]);
     setCollections([]);
     setTopResult(undefined);
+    const finish = sourceHealth.start(musicSourceHealth(activeSource), 'catalogue');
     try {
       const result = await providerFor(activeSource).search(term, controller.signal, partial => {
         if (request === generation.current && !controller.signal.aborted) setTracks(partial.tracks);
       }, refresh, effectiveFilter);
+      finish(request === generation.current && !controller.signal.aborted ? 'online' : undefined);
       if (request === generation.current && !controller.signal.aborted) {
         setTracks(result.tracks);
         setCollections([...result.albums, ...result.artists, ...result.playlists]);
         setTopResult(result.topResult);
       }
     } catch (error) {
+      finish(request === generation.current && !controller.signal.aborted ? readHealthFailure('music', error) : undefined);
       if (request === generation.current && !controller.signal.aborted) setSearchError((error as Error).message);
     } finally {
       if (searchAbort.current === controller) searchAbort.current = null;
@@ -1689,6 +1732,13 @@ export function MusicPage({
   }
 
   function removeSource(id: string) {
+    const previous = connections.find(source => source.id === id);
+    if (previous) sourceHealth.forget(musicSourceHealth(previous));
+    if (checkingSource === id) {
+      checkController.current?.abort();
+      checkController.current = null;
+      setCheckingSource(undefined);
+    }
     revokeCrossfade();
     importedMatches.removeSource(id);
     if (id === YOUTUBE_MUSIC_ID) {
@@ -2224,6 +2274,8 @@ export function MusicPage({
                       <strong className="block truncate">{source.manifest.name}</strong>
                       <small>{selectedId === source.id ? t`Active source` : t`Connected`}</small>
                     </button>
+                    <SourceHealthBadge source={musicSourceHealth(source)} announce />
+                    {(source.kind==='youtube-music' || !!source.manifest.catalogs?.length) && <SourceHealthCheck source={musicSourceHealth(source)} disabled={checkingSource!==undefined} onCheck={()=>void checkMusicSource(source)} />}
                     <button type="button" className="tsugi-icon-action" onClick={() => removeSource(source.id)} aria-label={t`Remove music source`}><FiX aria-hidden /></button>
                   </div>)}
                 </div>

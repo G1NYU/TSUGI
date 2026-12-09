@@ -199,6 +199,13 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await picker.getByText('LNReader/lnreader-plugins',{exact:true}).waitFor();
     assert.equal(await picker.getByRole('searchbox',{name:'Filter available novel extensions'}).count(),0,'no inert extension filters once the repository is exhausted');
     await page.waitForFunction(()=>document.activeElement?.hasAttribute('data-browse-installed'));
+    const health = installed.locator('[data-ui="source-health-label"]');
+    await health.filter({hasText:'Not checked'}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.action?.url==='https://fiction.example.org/popular?page=1').length),0,'install does not check the source');
+    await installed.getByRole('button',{name:'Check source',exact:true}).click();
+    await health.filter({hasText:'Online'}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.action?.url==='https://fiction.example.org/popular?page=1').length),1,'one bounded catalogue operation verifies the source');
+    await browseNow.focus();
     if(screenshotDir) {await mkdir(screenshotDir,{recursive:true});await page.screenshot({path:join(screenshotDir,'light-novel-extensions-1440.png')});}
     await page.setViewportSize({width:390,height:700});
     assert.ok(await picker.evaluate(el=>el.clientWidth+1>=el.scrollWidth),'extensions fit a compact window');
@@ -217,6 +224,7 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await box.fill('Blocked');
     await search.getByRole('button',{name:'Search',exact:true}).click();
     await picker.getByText('This site did not allow the request.',{exact:false}).waitFor();
+    await picker.locator('[data-health="limited"]').filter({hasText:'Limited'}).waitFor();
     assert.equal(await picker.getByRole('button',{name:'More results',exact:true}).count(),0,'no result navigation on the first-page error');
     await box.fill('No result');
     await search.getByRole('button',{name:'Search',exact:true}).click();

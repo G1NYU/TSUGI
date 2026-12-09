@@ -34,6 +34,8 @@ import type { FeedManga } from './source-feed-state';
 import { normalizedContentWarning, sourceLanguages, sourceMatchesFilters, type ContentFilter, type SourceMetadata as Source } from './source-metadata';
 import { SourceSettings } from './source-settings';
 import { SourceIcon } from './source-icon';
+import { SourceHealthBadge, SourceHealthCheck } from '@/components/shell/source-health';
+import { healthSource, readHealthFailure, sourceHealth } from '@/lib/source-health';
 import { MangaTracking, type Tracker } from './tracking';
 import { AutomaticTrackerAccounts } from './auto-tracking';
 import { readEffectiveReaderPreferences, readReaderPreferences, saveReaderPreferences, isReaderIdentity } from './reader-preferences';
@@ -89,6 +91,24 @@ type BrowseTab = 'sources' | 'extensions' | 'search' | 'feed';
 type SettingsPage = 'repositories' | 'reader' | 'trackers' | 'transfer' | null;
 type SearchGroup = { source: Source; result?: Catalogue; error?: string };
 type Mode = 'popular' | 'latest' | 'search';
+
+function mangaHealth(source: Source) {
+  return healthSource('manga', [source.id, source.extension?.pkgName ?? '', source.extension?.versionCodeLong ?? source.extension?.versionName ?? ''], source.displayName || source.name);
+}
+async function requestMangaCatalogue(id: string, mode: Mode, page: number, query?: string, source?: Source, current = () => true) {
+  const end = source && source.id === id && id !== '0' ? sourceHealth.start(mangaHealth(source), 'catalogue') : undefined;
+  try {
+    const result = await readRequest<Catalogue>({ kind: 'catalogue', source: id, mode, page, query });
+    if (!Array.isArray(result.mangas) || typeof result.hasNextPage !== 'boolean') {
+      throw new Error(t({ id: 'Could not verify the source catalogue response.', message: 'Could not verify the source catalogue response.' }));
+    }
+    end?.(current() ? 'online' : undefined);
+    return result;
+  } catch (reason) {
+    end?.(current() ? readHealthFailure('manga', reason) : undefined);
+    throw reason;
+  }
+}
 
 export function ReadPage({ visible, releaseChapter = false }: {
   visible: boolean;
@@ -272,6 +292,7 @@ export function ReadPage({ visible, releaseChapter = false }: {
     await loadStores();
     const installed = result.nodes.filter((item) => item.id !== '0');
     setSources(installed);
+    sourceHealth.publish('manga', installed.map(mangaHealth));
     setSourcesLoaded(true);
     setSource((old) => installed.some((item) => item.id === old) ? old : '');
   }
@@ -328,7 +349,7 @@ export function ReadPage({ visible, releaseChapter = false }: {
           if (!current()) break;
           let group: SearchGroup;
           try {
-            group = { source: item, result: await readRequest<Catalogue>({ kind: 'catalogue', source: item.id, page: 1, mode: 'search', query: term }) };
+            group = { source: item, result: await requestMangaCatalogue(item.id, 'search', 1, term, sources.find(source => source.id === item.id), current) };
           } catch (error) {
             group = { source: item, error: error instanceof Error ? error.message : t({ id: "Search failed.", message: "Search failed." }) };
           }
@@ -511,8 +532,12 @@ export function ReadPage({ visible, releaseChapter = false }: {
   }
   async function catalogue(mode: Mode, page = 1, selection = source, term = query.trim()) {
     if (!selection || (mode === 'search' && !term)) return;
-    const result = await readRequest<Catalogue>({ kind: 'catalogue', source: selection, mode, page, query: mode === 'search' ? term : undefined });
+    const result = await requestMangaCatalogue(selection, mode, page, mode === 'search' ? term : undefined, sources.find(item => item.id === selection), () => active.current);
     setBrowse({ source: selection, query: term, mode, page, result });
+  }
+  async function checkMangaSource(item: Source) {
+    try { await requestMangaCatalogue(item.id, 'popular', 1, undefined, item, () => active.current); }
+    catch { /* The same source row shows the checked outcome. */ }
   }
   async function showManga(manga: Manga, cached = false, previewToken?:number) {
     setTrackingOpen(false);
@@ -523,7 +548,17 @@ export function ReadPage({ visible, releaseChapter = false }: {
     setChapterState('all');
     setSelectedChapters([]);
     setDownloadSelectionAttempted(false);
-    const data = await readRequest<Details>({ kind: cached ? 'cached-manga' : 'manga', id });
+    const owner = !cached && sources.find(item => item.id === manga.sourceId);
+    const current = () => active.current && (previewToken === undefined || previewGeneration.current === previewToken);
+    const end = owner ? sourceHealth.start(mangaHealth(owner), 'chapters') : undefined;
+    let data: Details;
+    try {
+      data = await readRequest<Details>({ kind: cached ? 'cached-manga' : 'manga', id });
+      end?.(current() ? (Array.isArray(data.chapters) && data.chapters.length > 0 ? 'online' : 'limited') : undefined);
+    } catch (reason) {
+      end?.(current() ? readHealthFailure('manga', reason) : undefined);
+      throw reason;
+    }
     if (!active.current || (previewToken!==undefined && previewGeneration.current!==previewToken)) return data;
     setImportedTitleKey(null);setDetails(data);
     content.current?.scrollTo(0, 0);
@@ -655,6 +690,7 @@ export function ReadPage({ visible, releaseChapter = false }: {
       setExtensionFailures((old) => ({ ...old, [extension.pkgName]: error instanceof Error ? error.message : t({ id: "Extension operation failed.", message: "Extension operation failed." }) }));
       return;
     }
+    for (const item of sources) if (item.extension?.pkgName === extension.pkgName) sourceHealth.forget(mangaHealth(item));
     // A successful mutation can be followed by a failed list refresh. Keep
     // that error visible at page level even after stale rows are cleared.
     await loadExtensions(offset);
@@ -679,6 +715,7 @@ export function ReadPage({ visible, releaseChapter = false }: {
             setExtensionFailures(previous => ({ ...previous, [extension.pkgName]: message }));
             break;
           }
+          for (const item of sources) if (item.extension?.pkgName === extension.pkgName) sourceHealth.forget(mangaHealth(item));
           setSelectedExtensions(previous => previous.filter(pkg => pkg !== extension.pkgName));
         } catch (reason) {
           if (!active.current) break;
@@ -1158,11 +1195,12 @@ export function ReadPage({ visible, releaseChapter = false }: {
           {sourcesLoaded && sources.length > 0 && !matchingSources.length && <p className="py-6 text-[--tsugi-muted]"><Trans id="No sources match these filters.">No sources match these filters.</Trans></p>}
           {matchingSources.map(item => <div key={item.id} className="tsugi-read-row flex-wrap gap-3"><button data-source-id={item.id} className="flex min-w-0 basis-52 flex-1 items-center gap-3 rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[--tsugi-accent]" disabled={busy} onClick={() => { setSource(item.id); setQuery(''); setBrowse(null); void run(() => catalogue('popular', 1, item.id, '')); }}>
             <SourceIcon extension={item.extension} /><span className="min-w-0 flex-1 text-left"><span className="block break-words font-medium">{item.displayName || item.name}</span><span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[--tsugi-muted]"><span>{languageLabel(item.lang)}</span><span>{contentWarningLabel(item.contentWarning)}</span>{item.supportsLatest && <span><Trans id="Latest supported">Latest supported</Trans></span>}{item.isConfigurable && <span><Trans id="Configurable source">Configurable source</Trans></span>}</span>{item.extension && <><span className="block break-words text-xs text-[--tsugi-muted]">{item.extension.name} · {versionLabel(item.extension.versionName, item.extension.isInstalled)}</span><span className="block break-all text-xs text-[--tsugi-muted]">{item.extension.pkgName}</span>{item.extension.isObsolete ? <span className="text-xs text-[--tsugi-muted]"><Trans id="Obsolete extension">Obsolete extension</Trans></span> : item.extension.hasUpdate && <span className="text-xs text-[--tsugi-accent]"><Trans id="Extension update available">Extension update available</Trans></span>}</>}</span><FiChevronRight className="shrink-0" aria-hidden />
-          </button>{item.isConfigurable && <button className="tsugi-read-action" aria-label={sourceSettingsLabel(item.displayName || item.name)} disabled={busy} onClick={() => setSourceSettings(item)}><TsugiWorkspaceSettingsIcon /><Trans id="Settings">Settings</Trans></button>}</div>)}
+          </button><SourceHealthBadge source={mangaHealth(item)} announce /><SourceHealthCheck source={mangaHealth(item)} disabled={busy || globalSearching} onCheck={() => void run(() => checkMangaSource(item))} />{item.isConfigurable && <button className="tsugi-read-action" aria-label={sourceSettingsLabel(item.displayName || item.name)} disabled={busy} onClick={() => setSourceSettings(item)}><TsugiWorkspaceSettingsIcon /><Trans id="Settings">Settings</Trans></button>}</div>)}
         </section> : <section>
           <div className="mb-5 flex flex-wrap items-center gap-3">
             <button className="tsugi-read-action" disabled={busy} onClick={() => { setSource(''); setBrowse(null); void run(loadSources); }}><FiArrowLeft aria-hidden /><Trans id="Sources">Sources</Trans></button>
             <h2 className="mr-auto text-xl font-semibold">{selectedSource?.displayName || selectedSource?.name}</h2>
+            {selectedSource && <SourceHealthBadge source={mangaHealth(selectedSource)} announce />}
             <button className="tsugi-read-action" disabled={busy} onClick={() => void run(() => catalogue('popular'))}><Trans id="Popular">Popular</Trans></button>
             <button className="tsugi-read-action" disabled={busy || !selectedSource?.supportsLatest} onClick={() => void run(() => catalogue('latest'))}><Trans id="Latest">Latest</Trans></button>
           </div>

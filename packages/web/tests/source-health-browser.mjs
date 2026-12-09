@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+
+export async function verifySourceHealthBrowser({browser, origin, installDesktopFixture, screenshotDir}) {
+  const page = await browser.newPage({viewport:{width:1440,height:900},locale:'en-GB',reducedMotion:'reduce'});
+  page.setDefaultTimeout(20_000);
+  try {
+    await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    await page.addInitScript({content:`
+      (${installDesktopFixture.toString()})();
+      if (window.top === window) {
+        localStorage.setItem('tsugi-onboarding-complete-v1','true');
+        localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('read'));
+        window.__readerFixture.installed = true;
+        window.__readerFixture.searchLayout = true;
+      }
+    `});
+    await page.goto(origin);
+    const manga = page.locator('[data-page="read"]');
+    await manga.getByRole('button',{name:'Browse',exact:true}).click();
+    const browserView = manga.locator('[data-ui="source-browser"]');
+    const row = id => browserView.locator('.tsugi-read-row').filter({has:page.locator(`[data-source-id="${id}"]`)});
+    const label = id => row(id).locator('[data-ui="source-health-label"]');
+    await label('12345').filter({hasText:'Not checked'}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='catalogue').length),0,'opening the source list sends no health probes');
+    await row('12345').getByRole('button',{name:'Check source',exact:true}).focus();
+    await page.keyboard.press('Enter');
+    await label('12345').filter({hasText:'Online'}).waitFor();
+    await row('45678').getByRole('button',{name:'Check source',exact:true}).click();
+    await label('45678').filter({hasText:'Check failed'}).waitFor();
+    await row('34567').getByRole('button',{name:'Check source',exact:true}).click();
+    await label('34567').filter({hasText:'Online'}).waitFor();
+    assert.equal(await label('23456').textContent(),'Not checked','checking three sources leaves a fourth untouched');
+    assert.deepEqual(await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='catalogue').map(({source,page,mode,query})=>({source,page,mode,query:query??null}))),[
+      {source:'12345',page:1,mode:'popular',query:null},
+      {source:'45678',page:1,mode:'popular',query:null},
+      {source:'34567',page:1,mode:'popular',query:null},
+    ]);
+    const colors = await Promise.all(['12345','45678'].map(id=>label(id).locator('.tsugi-source-health-dot').evaluate(node=>getComputedStyle(node).backgroundColor)));
+    assert.notEqual(colors[0],colors[1],'working and failed dots differ without relying on color for the label');
+    for (const width of [1440,390]) {
+      await page.setViewportSize({width,height:900});
+      assert.ok(await row('45678').evaluate(node=>node.scrollWidth<=node.clientWidth+1),'status actions do not overflow the row');
+      if (screenshotDir) {
+        await mkdir(screenshotDir,{recursive:true});
+        await row('45678').screenshot({path:join(screenshotDir,`source-health-manga-${width}.png`)});
+      }
+    }
+    await manga.getByRole('button',{name:'App settings',exact:true}).click();
+    const health = page.locator('[data-ui="source-health-settings"]');
+    await health.getByRole('heading',{name:'Source Health',exact:true}).waitFor();
+    const reportRow = health.getByRole('listitem').filter({hasText:'Unavailable source'});
+    await reportRow.getByText('Check failed',{exact:true}).waitFor();
+    assert.match(await reportRow.textContent(),/Catalogue: Check failed/);
+    await page.getByRole('button',{name:'Create support summary',exact:true}).click();
+    const summary = page.getByRole('textbox',{name:'Support summary preview'});
+    const report = JSON.parse(await summary.inputValue());
+    assert.equal(report.sourceHealth.manga.outcomes.online,2);
+    assert.equal(report.sourceHealth.manga.outcomes.failed,1);
+    assert.doesNotMatch(JSON.stringify(report),/Original source|Unavailable source|12345|45678/);
+    assert.equal(await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='catalogue').length),3,'opening Settings and exporting counts sends no probes');
+    console.log('PASS: manga health uses one explicit request, status is source-specific, and Settings exports redacted counts.');
+  } finally { await page.close(); }
+}

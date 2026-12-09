@@ -37,6 +37,7 @@ import { verifySupportSummaryBrowser } from './support-summary-browser.mjs';
 import { verifyReaderDownloadsBrowser } from './reader-downloads-browser.mjs';
 import { verifyLocalComicImportBrowser } from './local-comic-import-browser.mjs';
 import { verifyStremioAddonsBrowser } from './stremio-addons-browser.mjs';
+import { verifySourceHealthBrowser } from './source-health-browser.mjs';
 import { verifyAsianDramaBrowser } from './watch-asian-drama-browser.mjs';
 import { verifyWatchAmvArchiveBrowser } from './watch-amv-archive-browser.mjs';
 import { verifyVaultAudioImportsBrowser } from './vault-audio-import-browser.mjs';
@@ -629,6 +630,7 @@ try {
   await verifyAsianDramaBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyWatchAmvArchiveBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyStremioAddonsBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+  await verifySourceHealthBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await page.addInitScript(installDesktopFixture,true);
   const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=', 'base64');
   await page.route('**/__tsugi_read/page/*', async (route) => {

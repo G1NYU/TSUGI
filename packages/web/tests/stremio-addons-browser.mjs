@@ -3095,6 +3095,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await inspect();await review.getByRole('button',{name:'Install into profile'}).click();
     const row=panel.locator('[data-stremio-source-id="3"]');
     await row.waitFor();
+    await row.locator('[data-health="not-checked"]').filter({hasText:'Not checked'}).waitFor();
     assert.deepEqual((await calls()).find(a=>a.kind==='install'),{kind:'install',reviewId:3});
     await row.getByRole('button',{name:'Browse catalogues'}).click();
     const catalog=panel.locator('[data-ui="stremio-catalog"]');
@@ -3102,6 +3103,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await catalog.getByLabel('Search',{exact:true}).fill('original');
     await catalog.getByRole('button',{name:'Load catalogue'}).click();
     await catalog.getByText('First original film',{exact:true}).waitFor();
+    await row.locator('[data-health="online"]').filter({hasText:'Online'}).waitFor();
     assert.deepEqual((await calls()).find(a=>a.kind==='catalog'),{kind:'catalog',sourceId:3,mediaType:'movie',catalogId:'search',extras:{search:'original'}});
     await catalog.getByRole('button',{name:'Next page'}).click();
     await catalog.getByText('Second original film',{exact:true}).waitFor();
@@ -3110,6 +3112,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     assert.equal(await catalog.getByRole('button',{name:'Next page'}).count(),0);
     await row.getByRole('button',{name:'Disable',exact:true}).click();
     await row.getByRole('button',{name:'Enable',exact:true}).waitFor();
+    await row.locator('[data-health="disabled"]').waitFor();
     assert.equal(await row.getByRole('button',{name:'Browse catalogues'}).isEnabled(),false);
     await row.getByRole('button',{name:'Enable',exact:true}).click();
     await row.getByRole('button',{name:'Disable',exact:true}).waitFor();

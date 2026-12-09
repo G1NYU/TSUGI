@@ -17,6 +17,10 @@ export async function verifyMusicCollectionHistoryBrowser({ browser, origin, ins
     await music.getByRole('button', { name: 'Search', exact: true }).last().click();
     const searchTrack = music.locator('.tsugi-search-track-line').filter({ hasText: 'Native fixture track' });
     await searchTrack.waitFor();
+    await music.getByRole('button', { name: 'Music sources', exact: true }).click();
+    const healthSheet = music.getByRole('dialog',{name:'Music sources'});
+    await healthSheet.locator('[data-health="online"]').filter({hasText:'Online'}).waitFor();
+    await healthSheet.getByRole('button',{name:'Close',exact:true}).click();
     await music.getByRole('button', { name: 'Refresh results', exact: true }).waitFor();
     const searchCount = () => page.evaluate(() => window.__readerFixture.musicMetadataRequests.filter(message => message.operation.startsWith('search')).length);
     const originalSearches = await searchCount();
