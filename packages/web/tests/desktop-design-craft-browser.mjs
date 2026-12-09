@@ -58,6 +58,14 @@ export async function verifyDesktopDesignCraftBrowser({browser,origin,installDes
         return {x:box.x,y:box.y,width:box.width,height:box.height,style:css.outlineStyle,outline:parseFloat(css.outlineWidth),color:css.color,background:css.backgroundColor,border:css.borderColor};
       });
       const selectedPaint=await measure(selected), ordinaryPaint=await measure(unselected);
+      if(coarse) {
+        const wordmark=musicRail.locator('.tsugi-rail-brand .tsugi-brand-wordmark');
+        assert.ok(await wordmark.evaluate(node=>{
+          const mask=getComputedStyle(node,'::before');
+          const canvas=getComputedStyle(node.closest('[data-ui="tsugi-desktop-rail"]')).backgroundColor;
+          return mask.maskImage!=='none'&&mask.forcedColorAdjust==='none'&&mask.backgroundColor!==canvas&&mask.backgroundColor!=='rgba(0, 0, 0, 0)';
+        }),'system colors keep the masked Home shortcut visible');
+      }
       if(coarse&&screenshotDir)await musicRail.screenshot({path:join(screenshotDir,'craft-details-touch-rail-390.png'),animations:'disabled'});
       const search=button(musicRail,'Search');
       await search.press('Shift+Tab');
