@@ -1131,9 +1131,16 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
         if(findOpen)closeFind();else if(settingsOpen)closeSettings();else if(focusMode)toggleFocusMode();else if(deskNav)closeDeskNav();else return;
         event.preventDefault();return;
       }
-      if(event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||event.repeat||
+      if(event.altKey||event.ctrlKey||event.metaKey||event.repeat||event.nativeEvent.isComposing||
         (event.target instanceof HTMLElement&&event.target.closest('input,button,select,textarea,summary,[contenteditable="true"]')))return;
-      switch(event.key.toLowerCase()){
+      const key=event.key.toLowerCase();
+      if(event.shiftKey){
+        if(detail&&chapterPreferences.chapterKeys&&(key==='j'||key==='k')){
+          event.preventDefault();void changeChapter(key==='j'?1:-1);
+        }
+        return;
+      }
+      switch(key){
         case 's':event.preventDefault();openSettings();break;
         case 'c':event.preventDefault();if(deskNav)closeDeskNav();else switchDeskTab('contents');break;
         case 'f':event.preventDefault();toggleFocusMode();break;
@@ -1142,8 +1149,8 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
         case 'arrowleft':
         case 'arrowright':
           if(detail&&chapterPreferences.chapterKeys){event.preventDefault();void changeChapter(event.key==='ArrowRight'?1:-1);}break;
-        case 'pageup': case 'pagedown':
-          event.preventDefault();scrollChapter(event.key==='PageDown'?1:-1);break;
+        case 'pageup': case 'pagedown': case 'j': case 'k':
+          event.preventDefault();scrollChapter(key==='pagedown'||key==='j'?1:-1);break;
       }
     }}>
       <ReaderDeskFrame title={novelTitle} subtitle={shownChapter+' · '+(reading.offlineTitle?t`Offline novel`:t`Light novel`)} navOpen={deskNav} settingsOpen={settingsOpen} focusMode={focusMode}
@@ -1345,14 +1352,14 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
             <output aria-hidden="true">{chapterPercent}%</output>
           </div>
           <div className="rd-footer-nav">
-            <button type="button" className="rd-chapter-nav" aria-label={t`Previous chapter`} title={t`Previous chapter`}
+            <button type="button" className="rd-chapter-nav rd-compact-hit" aria-label={t`Previous chapter`} title={t`Previous chapter`}
               disabled={!detail||readIndex<=0||!!busy||chapterLocked(detail.edition.chapters[readIndex-1])} onClick={()=>void changeChapter(-1)}>
               <FiSkipBack aria-hidden/><span><Trans>Chapter</Trans></span></button>
             <div className="novel-desk-page-controls">
               <button type="button" className="rd-icon-button" aria-label={t`Previous screen of text`} title={t`Previous screen of text`} disabled={!chapterScrollable||!chapterPercent} onClick={()=>scrollChapter(-1)}><FiChevronLeft aria-hidden/></button>
               <button type="button" className="rd-icon-button" aria-label={t`Next screen of text`} title={t`Next screen of text`} disabled={!chapterScrollable||chapterPercent>=100} onClick={()=>scrollChapter(1)}><FiChevronRight aria-hidden/></button>
             </div>
-            <button type="button" className="rd-chapter-nav" aria-label={t`Next chapter`} title={t`Next chapter`}
+            <button type="button" className="rd-chapter-nav rd-compact-hit" aria-label={t`Next chapter`} title={t`Next chapter`}
               disabled={!detail||readIndex<0||!!busy||(detail.edition.chapters[readIndex+1]?chapterLocked(detail.edition.chapters[readIndex+1]):!hasAnotherChapterPage)}
               onClick={()=>void changeChapter(1)}><span><Trans>Chapter</Trans></span><FiSkipForward aria-hidden/></button>
           </div>

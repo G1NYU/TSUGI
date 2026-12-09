@@ -10,7 +10,7 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
   const theme = (id, type, title, sequence = 1) => ({ id, type, sequence, song: { title, artists: [{ name: 'Theme artist' }] } });
   const calls = [];
   let charts = 0, browse = 0, shouldFail = false;
-  let useMalFallback=false;
+  let useMalFallback=false, slowCollidingSearch=false;
   const malCalls=[];
   let releaseFirstBrowse;
   const firstBrowse = new Promise(resolve => { releaseFirstBrowse = resolve; });
@@ -46,7 +46,14 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
           return route.fulfill({headers,json:{data:(second?[20583]:[52991,5114,16498]).map(mal_id=>({mal_id})),pagination:{has_next_page:!second}}});
         }
         const id=Number(url.pathname.split('/')[3]);
-        if(!id)return route.fulfill({headers,json:{data:[{mal_id:52991}],pagination:{has_next_page:false}}});
+        if(!id){
+          if(slowCollidingSearch){
+            assert.equal(url.searchParams.get('q'),'New season anime');
+            await new Promise(resolve=>setTimeout(resolve,2_450));
+          }
+          return route.fulfill({headers,json:{data:[{mal_id:slowCollidingSearch?6:52991}],pagination:{has_next_page:false}}});
+        }
+        if(slowCollidingSearch)await new Promise(resolve=>setTimeout(resolve,3_850));
         const included=url.searchParams.get('ids')?.split(',').map(Number).map(row);
         return route.fulfill({headers,json:{data:row(id),...(included?{included}:{})}});
       }
@@ -68,7 +75,7 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
         ], meta:{last_page:2} } });
       }
       calls.push(q);
-      if (q === 'Blocked test') return route.fulfill({ status:403, headers });
+      if (q === 'Blocked test' || slowCollidingSearch && q === 'New season anime') return route.fulfill({ status:403, headers });
       if (q === 'New season anime') return route.fulfill({ headers, json:{ anime:[
         {id:17,name:'New season anime',year:2013,season:'Spring',animethemes:[theme(12,'OP','Another edition’s song')]},
         {id:6,name:'New season anime',year:2026,season:'Fall',animethemes:[theme(3,'OP','The start of something')]},
@@ -223,6 +230,16 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
     await results.getByRole('button',{name:/New season anime Fall 2026/}).waitFor();
     assert.equal(await results.getByRole('button',{name:/New season anime Fall 2026/}).getAttribute('aria-pressed'),'true');
     assert.equal(await songs.getByText('Another edition’s song',{exact:true}).count(),0,'browse retains the exact AnimeThemes series ID');
+    slowCollidingSearch=true;useMalFallback=true;
+    await openings.getByText('The start of something',{exact:true}).click({button:'right'});
+    await openingMenu.getByRole('menuitem',{name:'Browse this anime’s themes',exact:true}).click();
+    const collision=results.getByRole('button',{name:/Companion anime 6 Fall 2023/});
+    await collision.waitFor();
+    assert.equal(await collision.getAttribute('aria-pressed'),'false','fallback never reuses an AnimeThemes ID in MAL');
+    assert.equal(await songs.count(),0,'a single cross-provider candidate requires explicit selection');
+    await collision.click();
+    await songs.getByText('MAL opening 6',{exact:true}).waitFor();
+    slowCollidingSearch=false;useMalFallback=false;malCalls.length=0;
     await page.evaluate(()=>{window.open=(url,target,features)=>{window.__metadataLink={url,target,features};return null;};});
     await page.setViewportSize({width:390,height:900});
     await chart.getByRole('button',{name:'More actions for After the rain',exact:true}).click();

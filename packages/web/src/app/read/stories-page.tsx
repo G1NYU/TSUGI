@@ -16,7 +16,7 @@ import { settings, useSetting } from '@/lib/settings';
 import { useLatest } from '@/hooks/use-latest';
 import { storiesEnabledNow, useStoriesEnabled } from './story-preferences';
 import { requestStoryCatalogue, requestStoryVideo } from './story-transport';
-import { StoryCatalogue, parseStoryHistory, saveStoryCheckpoint, removeStoryHistory, STORIES_HISTORY_KEY, parseStoryLibrary, setStorySaved, STORIES_LIBRARY_KEY, type Story, type StoryCheckpoint } from './story-state';
+import { StoryCatalogue, MIN_STORY_SECONDS, MAX_STORY_SECONDS, parseStoryHistory, saveStoryCheckpoint, removeStoryHistory, STORIES_HISTORY_KEY, parseStoryLibrary, setStorySaved, STORIES_LIBRARY_KEY, type Story, type StoryCheckpoint } from './story-state';
 import { StoriesHub } from './stories-hub';
 import './yomi.css';
 
@@ -125,7 +125,7 @@ function StoryNativePlayer({playing,close,onSaved,onSaveError}:{playing:Playing;
     if (!p?.state.loaded||!p.state.started||!storiesEnabledNow()) return;
     const durationMs=Math.floor(p.state.durationMs);
     const positionMs=ended?durationMs:Math.min(durationMs,Math.max(0,Math.floor(p.playhead.positionMs)));
-    if(!Number.isSafeInteger(durationMs)||durationMs<3600000||durationMs>36000000||!Number.isSafeInteger(positionMs)) {
+    if(!Number.isSafeInteger(durationMs)||durationMs<MIN_STORY_SECONDS*1000||durationMs>MAX_STORY_SECONDS*1000||!Number.isSafeInteger(positionMs)) {
       if (durationMs>0) onSaveError();
       return;
     }
@@ -146,7 +146,7 @@ function StoryNativePlayer({playing,close,onSaved,onSaveError}:{playing:Playing;
     latest.current?.setPaused(true);
     checkpoint(ended);leaveFullscreen();close();
   }
-  const player=usePlayer([appEngine],{item,source,url,startMs,prefs,subtitleStyle,thumbnails:false,onEnded:()=>leave(true)});
+  const player=usePlayer([appEngine],{item,source,url,startMs,prefs,subtitleStyle,chapters:story.chapters,thumbnails:false,onEnded:()=>leave(true)});
   latest.current=player;
   const save=useLatest(checkpoint);
   usePlayerPage();

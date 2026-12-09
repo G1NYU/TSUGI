@@ -90,3 +90,7 @@
   .rd-book-host .rd-book-open-file,.rd-book-host .rd-book-focus-toggle{display:none}
   .rd-book-host [data-focus=true] .rd-book-focus-toggle{display:inline-flex}
 }
+@media(max-width:880px){
+ .rd-book-host .rd-reader-actions .tsugi-reading-note-button{inline-size:44px;min-block-size:44px}
+ .rd-book-host .rd-inspector .rd-book-pdf-page button{min-block-size:44px}
+}

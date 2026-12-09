@@ -24,12 +24,13 @@ export function storyVideoId(value: string): string | null {
     return id && VIDEO_ID.test(id) ? id : null;
   } catch { return null; }
 }
-export type Story = { id: string; title: string; creator: string; duration: number };
+export type StoryChapter = { title: string; startMs: number };
+export type Story = { id: string; title: string; creator: string; duration: number; channelId?:string; published?:string; chapters?:StoryChapter[] };
 export type StoryCheckpoint = Story & { positionMs: number; durationMs: number; updatedAt: number };
 export const STORIES_ENABLED_KEY = 'tsugi-ai-stories-enabled-v1';
 export const STORIES_HISTORY_KEY = 'tsugi-ai-stories-history-v1';
-const MIN_DURATION = 3600;
-const MAX_DURATION = 36000;
+export const MIN_STORY_SECONDS = 3600;
+export const MAX_STORY_SECONDS = 14 * 3600;
 const MAX_RESULTS = 100;
 const MAX_HISTORY = 256;
 const MAX_HISTORY_BYTES = 512 * 1024;
@@ -46,14 +47,28 @@ function integer(value: unknown, min: number, max: number): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min || value > max) throw Error('invalid-story-data');
   return value;
 }
-function story(value: unknown): Story {
+function story(value: unknown, includeChapters=false): Story {
   const row = record(value);
   if (typeof row.id !== 'string' || !/^[A-Za-z0-9_-]{11}$/.test(row.id)) throw Error('invalid-story-data');
-  return { id: row.id, title: label(row.title, 300), creator: label(row.creator, 200), duration: integer(row.duration, MIN_DURATION, MAX_DURATION) };
+  const parsed:Story = { id: row.id, title: label(row.title, 300), creator: label(row.creator, 200),
+    duration: integer(row.duration, MIN_STORY_SECONDS, MAX_STORY_SECONDS) };
+  if(typeof row.channelId==='string'&&/^UC[A-Za-z0-9_-]{22}$/.test(row.channelId))parsed.channelId=row.channelId;
+  if(typeof row.published==='string'&&/^\d{8}$/.test(row.published))parsed.published=row.published;
+  if(includeChapters&&Array.isArray(row.chapters)&&row.chapters.length<=100) {
+    const chapters:StoryChapter[]=[];
+    for (const raw of row.chapters) {
+      try {
+        const c=record(raw), startMs=integer(c.startMs,0,parsed.duration*1000-1), title=label(c.title,120);
+        if(startMs>(chapters.at(-1)?.startMs??-1))chapters.push({startMs,title});
+      } catch { /* Optional metadata does not invalidate a playable upload. */ }
+    }
+    if(chapters.length>=2)parsed.chapters=chapters;
+  }
+  return parsed;
 }
 export function parseStoryCatalogue(value: unknown): Story[] {
   if (!Array.isArray(value) || value.length > MAX_RESULTS) throw Error('invalid-story-data');
-  const rows = value.map(story);
+  const rows = value.map(value=>story(value,true));
   if (new Set(rows.map(row => row.id)).size !== rows.length) throw Error('invalid-story-data');
   return rows;
 }
@@ -76,7 +91,7 @@ export function parseStoryHistory(raw: string | null): StoryCheckpoint[] {
     const item = record(value), base = story(item);
     if (ids.has(base.id)) throw Error('invalid-story-history');
     ids.add(base.id);
-    const durationMs = integer(item.durationMs, MIN_DURATION * 1000, MAX_DURATION * 1000);
+    const durationMs = integer(item.durationMs, MIN_STORY_SECONDS * 1000, MAX_STORY_SECONDS * 1000);
     return { ...base, durationMs, positionMs: integer(item.positionMs, 0, durationMs), updatedAt: integer(item.updatedAt, 1, Number.MAX_SAFE_INTEGER) };
   });
 }
@@ -220,7 +235,7 @@ export function parseStoryLibrary(raw: string | null): Story[] {
   if (raw.length > MAX_HISTORY_BYTES || new TextEncoder().encode(raw).length > MAX_HISTORY_BYTES) throw Error('invalid-story-library');
   const root = record(JSON.parse(raw));
   if (root.version !== 1 || !Array.isArray(root.rows) || root.rows.length > MAX_HISTORY) throw Error('invalid-story-library');
-  const rows = root.rows.map(story);
+  const rows = root.rows.map(value=>story(value));
   if (new Set(rows.map(row => row.id)).size !== rows.length) throw Error('invalid-story-library');
   return rows;
 }

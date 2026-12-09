@@ -23,7 +23,8 @@ function installStoryFixture() {
   f.completePage=(request,page,rows,hasMore,scanned=100)=>emit({type:'youtube-music-result',request,error:null,data:{rows,page,hasMore,scanned}});
   f.fail=(request)=>emit({type:'youtube-music-result',request,error:'Fixture search failure',data:null});
   f.completeSingle=(request,id,title)=>emit({type:'youtube-music-result',request,error:null,data:[{id,title,creator:'Fixture creator',duration:7200}]});
-  f.position=positionMs=>emit({type:'player-state',positionMs,durationMs:7200000,paused:false});
+  f.completeExact=(request,row)=>emit({type:'youtube-music-result',request,error:null,data:[row]});
+  f.position=positionMs=>emit({type:'player-state',positionMs,durationMs:f.durationMs??7200000,paused:false});
   f.completeVideo=(request,url='https://tsugi-story.invalid/play/1')=>emit({type:'youtube-resolved',request,url,originalLanguage:'en'});
   host.send=message=>{
     if(message.type==='youtube-music-request'&&message.operation==='stories'){
@@ -41,7 +42,7 @@ function installStoryFixture() {
       queueMicrotask(()=>{
         emit({type:'player-event',name:'start'});
         emit({type:'player-tracks',tracks:[{id:'1',type:'audio',title:'English',language:'eng',default:true,forced:false,hearingImpaired:false,visualImpaired:false,external:false}]});
-        emit({type:'player-state',positionMs:message.startMs,durationMs:7200000,paused:false,volume:1,maxVolume:1,muted:false,speed:1,audio:'1',subtitle:null});
+        emit({type:'player-state',positionMs:message.startMs,durationMs:f.durationMs??7200000,paused:false,volume:1,maxVolume:1,muted:false,speed:1,audio:'1',subtitle:null});
         emit({type:'player-event',name:'loaded'});emit({type:'player-event',name:'restart'});
       });return;
     }
@@ -377,6 +378,43 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     assert.deepEqual(JSON.parse(await history()).rows,[]);
     assert.equal(await library(),beforeLibrary);
     await tab('Library');await countCards(libraryPage,1);
+    // The reference channel uses duplicate titles with no part numbers.
+    // Match exact channel identity, keep the ordering honest and seek a
+    // provider-supplied chapter inside a 13h52m fixture without an extra save.
+    const example={id:'jYj9zEDDuuw',title:'Illustrated sky islands and the missing hourglass',creator:'Fixture studio',
+      channelId:'UCq0dmizYYTl_QcBuHTPOLMQ',duration:49926,chapters:[{title:'Opening',startMs:0},{title:'Second island',startMs:3663000}]};
+    await search.fill('https://www.youtube.com/watch?v='+example.id);
+    await stories.getByRole('button',{name:'Import video',exact:true}).click();
+    await page.waitForFunction(id=>window.__storyFixture.searches.at(-1)?.category==='import:'+id,example.id);
+    await page.evaluate(({id,example})=>window.__storyFixture.completeExact(id,example),{id:await request(),example});
+    const exampleCard=discover.locator('[data-story-id="'+example.id+'"]');
+    await exampleCard.getByRole('button',{name:'Parts',exact:true}).click();
+    const parts=page.getByRole('dialog',{name:'Parts & chapters',exact:true});
+    await parts.waitFor();
+    assert.ok(await exampleCard.getByText('13:52:06',{exact:true}).count());
+    await parts.getByRole('button',{name:'Find other uploads',exact:true}).click();
+    await page.waitForFunction(query=>window.__storyFixture.searches.at(-1)?.category==='search:'+query,example.title);
+    await page.evaluate(({id,example})=>{
+      const {chapters,...anchor}=example;
+      window.__storyFixture.completePage(id,1,[
+        anchor,{...anchor,id:'fixturept01',duration:4852},
+        {...anchor,id:'fixturept02',title:anchor.title+' Part 2',duration:6300},
+        {...anchor,id:'fixturefake',channelId:'UC'+'x'.repeat(22),duration:4811},
+      ],false,4);
+    },{id:await request(),example});
+    const related=parts.getByRole('region',{name:'Uploads with the same title'});
+    await related.getByRole('button',{name:/Part 2$/}).waitFor();
+    assert.equal(await related.locator('li').count(),3,'a same-title upload from a different channel is not grouped');
+    assert.equal(JSON.parse(await library()).rows.length,2,'looking up related parts does not import them');
+    await page.setViewportSize({width:390,height:700});
+    assert.ok(await parts.evaluate(node=>node.getBoundingClientRect().width<innerWidth&&node.scrollWidth<=node.clientWidth+1),'parts dialog fits a compact window');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-parts-390.png'),animations:'disabled'});
+    await page.evaluate(ms=>{window.__storyFixture.durationMs=ms;window.__storyFixture.holdVideo=false;},example.duration*1000);
+    await parts.getByRole('button',{name:/Second island/}).click();
+    await player.locator('[data-ui="player-controls"]:not([data-loading])').waitFor();
+    assert.equal(await page.evaluate(()=>window.__storyFixture.loads.at(-1).startMs),3663000);
+    await player.getByRole('button',{name:'Back',exact:true}).click();
+    await page.waitForFunction(id=>JSON.parse(localStorage.getItem('tsugi-ai-stories-history-v1')).rows.some(row=>row.id===id&&row.positionMs>=3663000),example.id);
     assert.deepEqual(errors,[]);
   }finally{await page.close();}
 }

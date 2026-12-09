@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseStoryCatalogue, parseStoryPage, filterStoryRows, MAX_STORY_PAGES, storySearchQuery, storyVideoId, parseStoryHistory, readStoriesEnabled, writeStoriesEnabled, saveStoryCheckpoint, removeStoryHistory, StoryCatalogue, STORIES_ENABLED_KEY, STORIES_HISTORY_KEY, STORIES_LIBRARY_KEY, parseStoryLibrary, setStorySaved } from '../src/app/read/story-state';
+import { matchingStoryUploads, otherStoryQuery } from '../src/app/read/story-parts';
 
 const row = { id: 'abcdefghijk', title: 'A story', creator: 'Creator', duration: 7200 };
 function store() {
@@ -15,7 +16,7 @@ describe('opt-in long-form stories state', () => {
     writeStoriesEnabled(storage, true);
     expect(readStoriesEnabled(storage)).toBe(true);
     expect(parseStoryCatalogue([{ ...row, url: 'ignored' }])).toEqual([row]);
-    for (const duration of [3599, 36001, NaN, 3600.5]) expect(() => parseStoryCatalogue([{...row, duration}])).toThrow();
+    for (const duration of [3599, 50401, NaN, 3600.5]) expect(() => parseStoryCatalogue([{...row, duration}])).toThrow();
     expect(() => parseStoryCatalogue([row,row])).toThrow();
     expect(() => parseStoryCatalogue(Array(101).fill(row))).toThrow();
     expect(() => parseStoryCatalogue([{...row,id:'https://example.org'}])).toThrow();
@@ -133,7 +134,7 @@ describe('explicit story library', () => {
     writeStoriesEnabled(storage,true);
     const old = JSON.stringify({version:1,rows:[row]});
     storage.setItem(STORIES_LIBRARY_KEY,old);
-    for(const duration of [3599,36001,NaN]) {
+    for(const duration of [3599,50401,NaN]) {
       expect(()=>setStorySaved(storage,{...row,duration},true)).toThrow();
       expect(storage.getItem(STORIES_LIBRARY_KEY)).toBe(old);
     }
@@ -199,5 +200,34 @@ describe('story catalogue pagination and filters',()=>{
     expect(filterStoryRows(items,'kingdom Other','all','source')).toEqual([long]);
     expect(filterStoryRows(items,'fantasy','all','creator')).toEqual([middle,six]);
     expect(items).toEqual([long,row,six,middle]);
+  });
+});
+
+describe('long story parts',()=>{
+  const channelId='UCq0dmizYYTl_QcBuHTPOLMQ';
+  const title='Illustrated Sky Islands and the Missing Hourglass';
+  const anchor={...row,title,channelId,duration:49_926};
+  it('finds exact same-channel unnumbered titles without confusing other channels or titles',()=>{
+    const same={...anchor,id:'abcdefghijl',title:title.toUpperCase(),duration:4852};
+    const twopart={...anchor,id:'abcdefghijm',title:title+' [Parts 2–3]',duration:5100};
+    const explicit={...anchor,id:'abcdefghijn',title:'Part 1: '+title,duration:4700};
+    const lookalike={...anchor,id:'abcdefghijo',channelId:'UC'+'i'.repeat(22)};
+    const missingIdentity={...anchor,id:'abcdefghijp',channelId:undefined};
+    const different={...anchor,id:'abcdefghijq',title:title+' trailer'};
+    expect(otherStoryQuery(anchor)).toBe(title);
+    expect(matchingStoryUploads(anchor,[same,lookalike,different,missingIdentity,same]).map(x=>[x.story.id,x.part]))
+      .toEqual([[anchor.id,null],[same.id,null]]);
+    expect(matchingStoryUploads(anchor,[twopart,explicit]).map(x=>[x.story.id,x.part,x.lastPart]))
+      .toEqual([[explicit.id,1,1],[twopart.id,2,3],[anchor.id,null,null]]);
+    expect(matchingStoryUploads(missingIdentity,[same])).toEqual([]);
+  });
+  it('accepts 14 hours across browse, saved stories and checkpoints; keeps transient chapters off disk',()=>{
+    const chapters=[{title:'Beginning',startMs:0},{title:'Later',startMs:3_600_000},{title:'Past end',startMs:50_400_000}];
+    const [item]=parseStoryCatalogue([{...anchor,duration:50_400,chapters}]);
+    expect(item.chapters).toEqual(chapters.slice(0,2));
+    const storage=store();writeStoriesEnabled(storage,true);
+    expect(setStorySaved(storage,item,true)[0]).toEqual({...anchor,duration:50_400});
+    expect(saveStoryCheckpoint(storage,item,{id:item.id,positionMs:50_200_000,durationMs:50_400_000,updatedAt:10})[0].positionMs).toBe(50_200_000);
+    expect(()=>parseStoryCatalogue([{...anchor,duration:50_401}])).toThrow();
   });
 });

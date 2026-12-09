@@ -388,3 +388,21 @@
 [data-page=books]:has(.tsugi-reader-desk) > [data-ui=tsugi-desktop-rail]{visibility:hidden}
 .tsugi-reader-desk input[type=checkbox]{appearance:auto;min-height:0;width:17px;height:17px;padding:0;accent-color:var(--accent);flex:none}
 .tsugi-reader-desk input[type=radio]{min-height:0}
+
+/* Preserve the prototype's touch targets without widening the reading column. */
+.tsugi-reader-desk :is(.rd-inspector-header,.rd-settings-title) .rd-icon-button{inline-size:40px;min-block-size:40px}
+.tsugi-reader-desk .rd-settings-tabs button{min-block-size:40px}
+.tsugi-reader-desk .rd-workbench :is(.rd-sidebar,.rd-inspector)[tabindex="-1"]:focus-visible{outline-offset:-3px}
+.tsugi-reader-desk .rd-book-cover{box-shadow:0 0 0 1px oklch(1 0 0 / .1)}
+@media(max-width:880px){
+ .tsugi-reader-desk :is(.rd-topbar,.rd-inspector-header,.rd-settings-title,.rd-footer,.rd-side-top) :is(button.rd-icon-button,button.rd-compact-hit){
+   inline-size:44px;min-inline-size:44px;min-block-size:44px;padding-inline:0
+ }
+ .tsugi-reader-desk .rd-settings-tabs button{min-block-size:44px}
+}
+@media(max-width:360px){
+ .tsugi-reader-desk .rd-footer .rd-book-auto-scroll{display:none}
+}
+@media(prefers-reduced-motion:reduce){
+ .tsugi-reader-desk button:active{transform:none}
+}

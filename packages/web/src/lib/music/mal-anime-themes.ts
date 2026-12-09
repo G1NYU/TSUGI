@@ -7,6 +7,11 @@ import { boundedThemeTitle, browseAnimeThemes, fetchAnimeCatalogueJSON, fetchAni
 // public Jikan service. Only public theme credits and poster links are used.
 const BASE=TENRAI_API;
 const MAX_PAGE=30;
+// Public API responses can take several seconds each. Leave time for one
+// search/list plus one batched enrichment inside the UI's 17-second cap.
+const MAL_LIST_TIMEOUT_MS=5_500;
+const MAL_BATCH_TIMEOUT_MS=5_500;
+const MAL_EXACT_TIMEOUT_MS=6_000;
 const object=(value:unknown):Record<string,unknown>|undefined=>value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:undefined;
 const exactId=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=1&&n<=2147483647;
 const boundedSlice=(s:AbortSignal,ms:number)=>AbortSignal.any([s,AbortSignal.timeout(ms)]);
@@ -71,10 +76,10 @@ async function readMalPage(target:URL,page:number,limit:number,signal:AbortSigna
   target.searchParams.set('sfw','true');
   target.searchParams.set('limit',String(limit));
   target.searchParams.set('page',String(page));
-  const data=object(await fetchAnimeCatalogueJSON(target,boundedSlice(signal,2200),request));
+  const data=object(await fetchAnimeCatalogueJSON(target,boundedSlice(signal,MAL_LIST_TIMEOUT_MS),request));
   if(!Array.isArray(data?.data)||data.data.length>limit)throw Error('mal-theme-response');
   const ids=[...new Set(data.data.map(row=>object(row)?.mal_id).filter(exactId))];
-  const results=await readMalTitles(ids,signal,request,3600);
+  const results=await readMalTitles(ids,signal,request,MAL_BATCH_TIMEOUT_MS);
   return {results,page,more:object(data.pagination)?.has_next_page===true&&page<MAX_PAGE,provider:'mal'};
 }
 async function fallback(primary:(signal:AbortSignal)=>Promise<AnimeThemePage>,secondary:()=>Promise<AnimeThemePage>,signal:AbortSignal){
@@ -95,7 +100,7 @@ export function browseAnimeMusicWithFallback(page:number,signal:AbortSignal,requ
 }
 export function lookupAnimeMusicByMalId(id:number,signal:AbortSignal,request:typeof fetch=fetch,preferMal=false){
   const fromMal=async():Promise<AnimeThemePage>=>{
-    return {results:await readMalTitles([id],signal,request,4800),page:1,more:false,provider:'mal'};
+    return {results:await readMalTitles([id],signal,request,MAL_EXACT_TIMEOUT_MS),page:1,more:false,provider:'mal'};
   };
   return preferMal?fromMal():fallback(s=>fetchAnimeThemesByMalId(id,s,request),fromMal,signal);
 }

@@ -26,6 +26,8 @@ type Props = {
   seriesIntent?: AnimeSeriesIntent | null;
   onSeriesIntentOpened?: (intent: AnimeSeriesIntent) => void;
 };
+type SeriesSelection = { id: number; provider?: AnimeThemeProvider };
+const CATALOGUE_TIMEOUT_MS = 17_000;
 type Shelf = 'openings' | 'endings' | 'popular' | 'series' | 'saved';
 type Remote<T> = { value: T | null; pending: boolean; failed: boolean };
 const idle = { value: null, pending: false, failed: false };
@@ -36,7 +38,7 @@ const loadSaved = () => {
 const catalogueHome = 'https://animethemes.moe/';
 const malCatalogueHome = 'https://api.tenrai.org/documentation';
 
-function useCatalogueRequest<T>(active: boolean) {
+function useCatalogueRequest<T>(active: boolean, timeoutMs = 10_000) {
   const [state, setState] = React.useState<Remote<T>>(idle);
   const controller = React.useRef<AbortController | null>(null);
   const run = React.useCallback(async (fetchValue: (signal: AbortSignal) => Promise<T>, preserve = false) => {
@@ -48,7 +50,7 @@ function useCatalogueRequest<T>(active: boolean) {
       pending.abort();
       controller.current = null;
       setState(row => ({ ...row, pending: false, failed: true }));
-    }, 10000);
+    }, timeoutMs);
     setState(row => ({ value: preserve ? row.value : null, pending: true, failed: false }));
     try {
       const value = await fetchValue(pending.signal);
@@ -62,7 +64,7 @@ function useCatalogueRequest<T>(active: boolean) {
       window.clearTimeout(timeout);
       if (controller.current === pending) controller.current = null;
     }
-  }, []);
+  }, [timeoutMs]);
   React.useEffect(() => {
     if (!active) setState(row => row.pending ? { ...row, pending: false } : row);
     return () => { controller.current?.abort(); controller.current = null; };
@@ -90,7 +92,7 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
   const searchWatch = useDesktopArea()?.openAnimeSearch;
   const [query, setQuery] = React.useState('');
   const [submitted, setSubmitted] = React.useState('');
-  const [selected, setSelected] = React.useState<number | null>(null);
+  const [selected, setSelected] = React.useState<SeriesSelection | null>(null);
   const [linkedLookup, setLinkedLookup] = React.useState<'exact' | 'search' | null>(null);
   const opened = React.useRef<AnimeSeriesIntent | null>(null);
   const [filter, setFilter] = React.useState<'all' | ThemeKind>('all');
@@ -103,9 +105,9 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
   const [expanded, setExpanded] = React.useState<{ OP: boolean; ED: boolean }>({ OP: false, ED: false });
   const [view, setView] = React.useState<Shelf>('openings');
   const [chartExpanded, setChartExpanded] = React.useState(false);
-  const [catalogue, fetchBrowse] = useCatalogueRequest<AnimeThemePage>(active);
+  const [catalogue, fetchBrowse] = useCatalogueRequest<AnimeThemePage>(active, CATALOGUE_TIMEOUT_MS);
   const [chart, loadChart] = useCatalogueRequest<AnimeChartSong[]>(active);
-  const [search, fetchSearch] = useCatalogueRequest<AnimeThemePage>(active);
+  const [search, fetchSearch] = useCatalogueRequest<AnimeThemePage>(active, CATALOGUE_TIMEOUT_MS);
   const root = React.useRef<HTMLElement | null>(null);
   const queryInput = React.useRef<HTMLInputElement | null>(null);
   const browsePage = React.useRef(1);
@@ -150,7 +152,7 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
     if (!active || next.length < 2) return;
     setSubmitted(next);
     setLinkedLookup(value => exactId&&provider==='mal'?'exact':value?'search':null);
-    setSelected(exactId);
+    setSelected(exactId === null ? null : { id: exactId, provider });
     setFilter('all');
     void fetchSearch(signal => exactId&&provider==='mal'?lookupAnimeMusicByMalId(exactId,signal,fetch,true):searchAnimeMusicWithFallback(next,number,signal,fetch,provider==='mal'));
   }
@@ -183,7 +185,12 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
   const filters = [{ id: 'all', title: t`All themes` }, { id: 'OP', title: t`Openings` }, { id: 'ED', title: t`Endings` }] as const;
   const seasonLabels = { winter: t`Winter`, spring: t`Spring`, summer: t`Summer`, fall: t`Fall` };
   const page = search.value;
-  const anime = page?.results.find(row => row.id === (selected ?? (page.results.length === 1 ? page.results[0].id : null)));
+  // AnimeThemes and MAL can issue the same number to unrelated series.
+  // When an exact context lookup falls back, leave candidates for review
+  // rather than applying the old provider's selection or auto-picking one.
+  const anime = selected
+    ? page?.results.find(row => row.id === selected.id && row.provider === selected.provider)
+    : page?.results.length === 1 ? page.results[0] : undefined;
   const credits = (series: AnimeThemedSeries) => series.themes.map(theme =>
     asAnimeThemeCredit({ animeId: series.id, anime: series.title, theme, artwork: series.artwork, ...(series.provider?{provider:series.provider}:{}) }));
   const searchCredits = page?.results.flatMap(credits) ?? [];
@@ -376,7 +383,7 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
       {page && !!page.results.length && <>
         <ul className="oto-anime-music-series" aria-label={t`Anime results`}>
           {page.results.map(row => <li key={row.id}><button type="button" className="tsugi-read-action"
-            aria-pressed={row.id === anime?.id} onClick={() => {setSelected(row.id);setFilter('all');}}>
+            aria-pressed={row.id === anime?.id && row.provider === anime?.provider} onClick={() => {setSelected({ id: row.id, provider: row.provider });setFilter('all');}}>
             <span>{row.title}</span>
             {(row.year || row.season) && <small>{[row.season && seasonLabels[row.season], row.year].filter(Boolean).join(' ')}</small>}
           </button></li>)}

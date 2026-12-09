@@ -7,6 +7,7 @@ const MAX_ROWS: usize = 100;
 const MAX_PAGES: usize = 6;
 const AMV_LIMIT: usize = 12;
 const MAX_BYTES: usize = 2 * 1024 * 1024;
+const MAX_STORY_SECONDS: u64 = 14 * 3600;
 const REFERENCE_VIDEO_IDS: &str = include_str!("story_reference_ids.txt");
 
 fn reference_video(id: &str) -> bool {
@@ -117,7 +118,7 @@ pub(crate) fn search_command(resolver: &Path, directory: &Path, target: &str) ->
     if target.starts_with("https://www.youtube.com/watch?v=") {
         // Resolve only the canonical single-video metadata. No downloads or playlists.
         command.args(["--no-playlist", "--ignore-no-formats-error", "--print",
-            "%(.{id,title,channel,uploader,duration,extractor_key,live_status,is_live,availability})j"]);
+            "%(.{id,title,channel,channel_id,uploader,upload_date,chapters,duration,extractor_key,live_status,is_live,availability})j"]);
     } else {
         // search_target constructs the bounded prefix. yt-dlp consumes the
         // preceding ranked entries but emits only this window, keeping the
@@ -137,6 +138,36 @@ fn label(value: &Value, limit: usize) -> Option<&str> {
     let value = value.as_str()?.trim();
     (!value.is_empty() && value.encode_utf16().count() <= limit &&
         !value.chars().any(char::is_control)).then_some(value)
+}
+
+fn story_channel(value: &str) -> bool {
+    value.len() == 24 && value.starts_with("UC")
+        && value.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+}
+
+fn add_story_identity(row: &mut Value, item: &Value) {
+    if let Some(channel) = item["channel_id"].as_str().filter(|v| story_channel(v)) {
+        row["channelId"] = json!(channel);
+    }
+    if let Some(date) = item["upload_date"].as_str().filter(|v| v.len() == 8 && v.bytes().all(|b| b.is_ascii_digit())) {
+        row["published"] = json!(date);
+    }
+}
+
+fn add_story_chapters(row: &mut Value, item: &Value, duration: u64) {
+    let Some(list) = item["chapters"].as_array().filter(|rows| (2..=100).contains(&rows.len())) else { return; };
+    let mut chapters = Vec::new();
+    let mut previous = None;
+    for chapter in list {
+        let Some(title) = label(&chapter["title"], 120) else { continue; };
+        let Some(seconds) = chapter["start_time"].as_f64()
+            .filter(|s| s.is_finite() && *s >= 0.0 && *s < duration as f64) else { continue; };
+        let ms = (seconds * 1000.0).floor() as u64;
+        if previous.is_some_and(|p| p >= ms) { continue; }
+        previous = Some(ms);
+        chapters.push(json!({"title":title,"startMs":ms}));
+    }
+    if chapters.len() >= 2 { row["chapters"] = json!(chapters); }
 }
 
 // Search ranking is not format or series evidence. Keep this independent of
@@ -314,9 +345,13 @@ fn parse_rows(bytes: &[u8], request: &str) -> Result<Value, &'static str> {
         // Apply keyword heuristics only to curated themes, never user-directed queries.
         if is_theme && !story_title_matches(id, title) { continue; }
         let Some(creator) = label(&item["channel"], 200).or_else(|| label(&item["uploader"], 200)) else { continue; };
-        let Some(duration) = item["duration"].as_f64().filter(|d| d.is_finite() && *d >= 3600.0 && *d <= 36000.0) else { continue; };
+        let Some(duration) = item["duration"].as_f64().filter(|d| d.is_finite() && *d >= 3600.0 && *d <= MAX_STORY_SECONDS as f64) else { continue; };
         if ids.insert(id.to_owned()) {
-            rows.push(json!({"id": id, "title": title, "creator": creator, "duration": duration.round() as u64}));
+            let duration = duration.round() as u64;
+            let mut row = json!({"id": id, "title": title, "creator": creator, "duration": duration});
+            add_story_identity(&mut row, &item);
+            if matches!(request, StoryRequest::Import(_)) { add_story_chapters(&mut row, &item, duration); }
+            rows.push(row);
         }
     }
     // Keep provider order within each group; reference IDs rank first
@@ -345,6 +380,7 @@ struct ImportDurationProbe {
     title: String,
     creator: String,
     request: String,
+    metadata: Value,
 }
 enum InitialCatalogue {
     Complete(Value),
@@ -388,14 +424,16 @@ fn initial_catalogue(bytes: &[u8], request: &str) -> Result<InitialCatalogue, &'
     }
     let request = format!("search:{}", query.trim());
     search_target(&request)?;
+    let mut metadata = json!({});
+    add_story_identity(&mut metadata, &item);
     Ok(InitialCatalogue::MissingImportDuration(ImportDurationProbe {
-        id: expected.to_owned(), title: title.to_owned(), creator: creator.to_owned(), request,
+        id: expected.to_owned(), title: title.to_owned(), creator: creator.to_owned(), request, metadata,
     }))
 }
 
 impl ImportDurationProbe {
     fn complete(&self, bytes: &[u8]) -> Result<Value, &'static str> {
-        // Use the same public search admission checks, including the 1–10h
+        // Use the same public search admission checks, including the 1–14h
         // window. Independently refuse duplicate exact IDs (even if one would
         // otherwise be filtered out). Other search hits cannot supply duration.
         let rows = parse_rows(bytes, &self.request)?;
@@ -408,7 +446,11 @@ impl ImportDurationProbe {
         let Some(row) = rows.as_array().and_then(|rows| rows.iter().find(|row| row["id"].as_str() == Some(self.id.as_str())))
             else { return Ok(json!([])); };
         let duration = row["duration"].as_u64().ok_or("Invalid story duration.")?;
-        Ok(json!([{"id":self.id,"title":self.title,"creator":self.creator,"duration":duration}]))
+        let mut exact = json!({"id":self.id,"title":self.title,"creator":self.creator,"duration":duration});
+        for key in ["channelId", "published"] {
+            if let Some(value) = self.metadata.get(key).or_else(||row.get(key)) { exact[key] = value.clone(); }
+        }
+        Ok(json!([exact]))
     }
 }
 
@@ -638,11 +680,34 @@ mod tests {
         let mut other = row("abcdefghijm", 7200.0);
         other["ie_key"] = json!("Other");
         let parsed = parse_rows(&bytes(&[valid.clone(), valid, upcoming, other,
-            row("abcdefghijn",3599.0),row("abcdefghijo",36001.0)]), "visual-stories").unwrap();
+            row("abcdefghijn",3599.0),row("abcdefghijo",50401.0)]), "visual-stories").unwrap();
         assert_eq!(parsed,json!([{"id":"abcdefghijk","title":"Example illustrated story","creator":"Example creator","duration":7200}]));
         assert!(parse_rows(&bytes(&vec![row("abcdefghijk",7200.0);101]), "visual-stories").is_err());
         assert!(parse_rows(b"not json", "visual-stories").is_err());
         assert!(parse_rows(&vec![b' ';MAX_BYTES+1], "visual-stories").is_err());
+    }
+
+    #[test]
+    fn fourteen_hour_catalogue_import_and_verified_upload_identity() {
+        let id = "abcdefghijk";
+        let channel = "UCq0dmizYYTl_QcBuHTPOLMQ";
+        let mut item = row(id, 50400.0);
+        item["channel_id"] = json!(channel);
+        item["upload_date"] = json!("20261014");
+        item["chapters"] = json!([
+            {"title":"Opening","start_time":0},
+            {"title":"Part two","start_time":3600.5},
+            {"title":"Duplicate","start_time":3600.5},
+            {"title":"Past the end","start_time":50400}
+        ]);
+        let search = parse_rows(&bytes(&[item.clone()]), "search:illustrated story").unwrap();
+        assert_eq!(search[0]["channelId"], json!(channel));
+        assert_eq!(search[0]["published"], json!("20261014"));
+        assert!(search[0].get("chapters").is_none());
+        item["extractor_key"] = json!("Youtube");
+        let detail = parse_rows(&bytes(&[item]), "import:abcdefghijk").unwrap();
+        assert_eq!(detail[0]["duration"], json!(50400));
+        assert_eq!(detail[0]["chapters"], json!([{"title":"Opening","startMs":0},{"title":"Part two","startMs":3600500}]));
     }
     #[test]
     fn reference_examples_and_visual_narrative_signals_drive_discovery() {
@@ -769,7 +834,7 @@ mod tests {
         assert!(parse_rows(&bytes(&[metadata.clone()]),"import:abcdefghijl").is_err());
         let mut foreign = metadata.clone(); foreign["extractor_key"] = json!("Other");
         assert!(parse_rows(&bytes(&[foreign]),request).is_err());
-        for duration in [3599.0,36001.0] {
+        for duration in [3599.0,50401.0] {
             let mut invalid = metadata.clone(); invalid["duration"] = json!(duration);
             assert_eq!(parse_rows(&bytes(&[invalid]),request).unwrap(),json!([]));
         }
@@ -798,7 +863,7 @@ mod tests {
         assert_eq!(result, json!([{"id":"abcdefghijk","title":"Original exact story title","creator":"Example creator","duration":7200}]));
         assert_eq!(probe.complete(&bytes(&[other])).unwrap(), json!([]));
         assert_eq!(probe.complete(&bytes(&[matching.clone(), row("abcdefghijk", 9000.0)])).unwrap(), json!([]));
-        for duration in [3599.0, 36001.0] {
+        for duration in [3599.0, 50401.0] {
             assert_eq!(probe.complete(&bytes(&[row("abcdefghijk", duration)])).unwrap(), json!([]));
         }
         for (field, invalid) in [("availability",json!("private")),("live_status",json!("is_upcoming")),
@@ -810,7 +875,7 @@ mod tests {
         }
         // A detail result with any known duration, malformed metadata, access
         // restriction, or wrong identity never takes the alternate path.
-        for (field, invalid) in [("duration",json!(3599)),("duration",json!(36001)),
+        for (field, invalid) in [("duration",json!(3599)),("duration",json!(50401)),
             ("duration",json!("7200")),("availability",json!("needs_auth")),("is_live",json!(true)),
             ("live_status",json!("post_live")),("title",json!("")),("channel",json!(""))]
         {
@@ -867,7 +932,7 @@ mod tests {
                             label(&item["title"],300).is_some(),
                             label(&item["channel"],200).or_else(||label(&item["uploader"],200)).is_some(),
                             duration,
-                            duration.is_some_and(|d|d.is_finite()&&(3600.0..=36000.0).contains(&d)),
+                            duration.is_some_and(|d|d.is_finite()&&(3600.0..=50400.0).contains(&d)),
                             matches!(item["availability"].as_str(),Some("private"|"needs_auth"|"premium_only"|"subscriber_only")),
                             item["is_live"] == true || matches!(item["live_status"].as_str(),Some("is_live"|"is_upcoming"|"post_live")));
                     }
@@ -918,7 +983,7 @@ mod tests {
         let results=found.as_array().expect("Search catalogue is not an array");
         println!("Live explicit search admitted {} long-form results",results.len());
         assert!(!results.is_empty(),"YouTube returned no admissible long-form search results");
-        assert!(results.iter().all(|row|row["duration"].as_u64().is_some_and(|d|(3600..=36000).contains(&d))));
+        assert!(results.iter().all(|row|row["duration"].as_u64().is_some_and(|d|(3600..=50400).contains(&d))));
         if let Some(row)=admitted {
             let id=row["id"].as_str().expect("Imported identity missing");
             assert!(results.iter().any(|candidate|candidate["id"].as_str()==Some(id)),

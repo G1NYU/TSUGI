@@ -119,3 +119,8 @@ body:has(.novel-desk-host) > .tsugi-novel-auto-scroll-control{z-index:81}
 }
 .novel-desk-host .rd-reader-actions > button.tsugi-read-action:hover,
 .novel-desk-host .rd-reader-actions .novel-desk-notebook > button.tsugi-read-action:hover {background:#ffffff0b}
+@media(max-width:880px){
+ .novel-desk-host .rd-reader-actions > button.tsugi-read-action:not(dialog button){
+   inline-size:44px;min-block-size:44px
+ }
+}

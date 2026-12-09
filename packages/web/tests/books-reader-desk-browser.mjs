@@ -51,6 +51,15 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
     assert.equal(await desk.getAttribute('data-nav'),'true');
     assert.equal(await desk.getAttribute('data-settings'),'true');
     assert.ok(await desk.evaluate(node=>{const box=node.getBoundingClientRect();return box.left<3&&box.right>innerWidth-3&&box.bottom>innerHeight-3;}),'the desk fills the app window');
+    const sendChapterKey=(key)=>engine().evaluate(key=>{
+      const view=document.querySelector('foliate-view');
+      const doc=view.renderer.getContents().find(({index})=>index===view.lastLocation.section.current).doc;
+      doc.body.dispatchEvent(new doc.defaultView.KeyboardEvent('keydown',{key,shiftKey:true,bubbles:true,cancelable:true}));
+    },key);
+    await sendChapterKey('J');
+    await chapterTwo();
+    await sendChapterKey('K');
+    await engine().waitForFunction(()=>document.querySelector('foliate-view').lastLocation.section.current===0);
     const checkType=async()=>await engine().waitForFunction(()=>{
       const view=document.querySelector('foliate-view');
       const doc=view?.renderer.getContents().find(({index})=>index===view.lastLocation.section.current)?.doc;
@@ -153,6 +162,10 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
     await prefs.getByRole('button',{name:'Presets',exact:true}).click();
     await prefs.getByRole('button',{name:'Apply Custom study'}).waitFor();
     assert.ok(await desk.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1),'compact desk fits');
+    const settingsToggle=reader.getByRole('button',{name:'Reading settings',exact:true});
+    assert.ok(await settingsToggle.evaluate(el=>{const r=el.getBoundingClientRect();return r.width>=44&&r.height>=44;}),'compact toolbar action has a full touch target');
+    const motion=await settingsToggle.evaluate(el=>getComputedStyle(el).transitionDuration);
+    assert.ok(motion.split(',').every(value=>parseFloat(value)===0),'reduced motion disables transitions');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-desk-books-390.png'),animations:'disabled'});
     await reader.getByRole('button',{name:'Back to books',exact:true}).click();
     await openBook('Reader desk PDF');
@@ -161,7 +174,12 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
     assert.equal(await reader.getByRole('button',{name:'Notes',exact:true}).count(),0);
     assert.equal(await reader.getByRole('button',{name:'Read aloud',exact:true}).count(),0);
     await reader.getByRole('button',{name:'Reading settings',exact:true}).click();
+    await prefs.getByRole('button',{name:'Layout',exact:true}).waitFor();
+    await page.waitForFunction(()=>document.querySelector('.rd-inspector')?.contains(document.activeElement));
+    assert.equal(await desk.locator('.rd-reading-area').evaluate(el=>el.inert),true);
     await prefs.getByRole('combobox',{name:'Page fit',exact:true}).selectOption('page');
+    await page.keyboard.press('Escape');
+    assert.ok(await settingsToggle.evaluate(el=>el===document.activeElement),'closing a compact drawer restores toolbar focus');
     await scrub.fill('1000');
     await reader.locator('[data-ui=book-progress]').getByText('100%',{exact:true}).waitFor();
     assert.deepEqual(errors,[]);

@@ -23,18 +23,24 @@ function installKeys(doc) {
   for(const action of ['pointerdown','wheel','touchstart','keydown'])doc.addEventListener(action,stopAutoScroll,{capture:true,passive:true});
   doc.addEventListener('keydown', event => {
     const element = event.target;
-    if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey ||
+    if (event.defaultPrevented || event.isComposing || event.altKey ||
         element?.closest?.('input,textarea,select,button,[contenteditable]:not([contenteditable="false"]),[role="textbox"]')) return;
     const key=event.key.toLowerCase();
     if(event.ctrlKey||event.metaKey){
-      if(ready&&key==='f'&&view?.renderer?.setStyles&&!event.repeat){event.preventDefault();send('desk-shortcut',{key:'search'});}
+      if(ready&&key==='f'&&view?.renderer?.setStyles&&!event.repeat&&!event.shiftKey){event.preventDefault();send('desk-shortcut',{key:'search'});}
+      return;
+    }
+    if(event.shiftKey){
+      if(ready&&view&&!event.repeat&&(key==='j'||key==='k')){
+        event.preventDefault();send('desk-shortcut',{key:key==='j'?'chapter-next':'chapter-previous'});
+      }
       return;
     }
     if (event.key === 'Escape') { send('exit-fullscreen'); return; }
     if(ready&&!event.repeat&&['c','b','f','s','t'].includes(key)){
       event.preventDefault();send('desk-shortcut',{key});return;
     }
-    const direction = { ArrowLeft:'left', ArrowRight:'right', PageUp:'prev', PageDown:'next' }[event.key];
+    const direction = { ArrowLeft:'left', ArrowRight:'right', PageUp:'prev', PageDown:'next', j:'next', k:'prev' }[event.key];
     if (!ready || typeof direction !== 'string') return;
     event.preventDefault();
     void navigate(direction).catch(()=>send('error'));

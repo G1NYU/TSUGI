@@ -232,6 +232,15 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
     if(!ready||closing||error)return false;
     switch(key){
       case 'c': if(entry.format==='epub'&&!toc.length)return false;toggleNavigation(entry.format==='pdf'?'marks':'contents');return true;
+      case 'chapter-next':
+      case 'chapter-previous': {
+        if(!isWide()&&!focusMode&&(navOpen||settingsOpen))return false;
+        const index=toc.findIndex(item=>item.target===chapter);
+        const item=toc[index+(key==='chapter-next'?1:-1)];
+        if(!item)return false;
+        send('go',{target:item.target});
+        return true;
+      }
       case 'b': toggleBookmark();return true;
       case 'f': setFocusMode(value=>!value);return true;
       case 's': toggleSettings();return true;
@@ -240,13 +249,13 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
       case 'open': if(onOpenFile){onOpenFile();return true;}return false;
       default:return false;
     }
-  },[ready,closing,error,entry.format,toc.length,toggleNavigation,toggleBookmark,toggleSettings,reflowable,onOpenFile,speech.available,toggleSpeech]);
+  },[ready,closing,error,entry.format,toc,chapter,focusMode,navOpen,settingsOpen,send,toggleNavigation,toggleBookmark,toggleSettings,reflowable,onOpenFile,speech.available,toggleSpeech]);
   useEffect(() => {
     const keydown=(event: KeyboardEvent)=>{
-      if(event.defaultPrevented||event.isComposing||event.altKey||event.shiftKey)return;
+      if(event.defaultPrevented||event.isComposing||event.altKey)return;
       if(document.querySelector('dialog[open]'))return;
       if(event.ctrlKey||event.metaKey){
-        if(!event.repeat && shortcut(({f:'search',o:'open'} as Record<string,string>)[event.key.toLowerCase()]??''))event.preventDefault();
+        if(!event.shiftKey&&!event.repeat && shortcut(({f:'search',o:'open'} as Record<string,string>)[event.key.toLowerCase()]??''))event.preventDefault();
         return;
       }
       if(event.key==='Escape'){
@@ -254,9 +263,14 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
         if(full.current){event.preventDefault();exitFullscreen();return;}
       }
       if(event.target instanceof Element && event.target.closest('input,textarea,select,button,[contenteditable]:not([contenteditable="false"]),[role="textbox"]'))return;
-      if(!event.repeat&&shortcut(event.key.toLowerCase())){event.preventDefault();return;}
+      const key=event.key.toLowerCase();
+      if(event.shiftKey){
+        if(!event.repeat&&(key==='j'||key==='k')&&shortcut(key==='j'?'chapter-next':'chapter-previous'))event.preventDefault();
+        return;
+      }
+      if(!event.repeat&&shortcut(key)){event.preventDefault();return;}
       if(!ready||closing||error||(!isWide()&&!focusMode&&(navOpen||settingsOpen)))return;
-      const direction=({ArrowLeft:'left',ArrowRight:'right',PageUp:'prev',PageDown:'next'} as Record<string,string>)[event.key];
+      const direction=({ArrowLeft:'left',ArrowRight:'right',PageUp:'prev',PageDown:'next',j:'next',k:'prev'} as Record<string,string>)[event.key];
       if(direction){event.preventDefault();send(direction);}
     };
     window.addEventListener('keydown',keydown);
@@ -585,7 +599,7 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
       footer={<>
         <div className="rd-reader-actions">
           {canAnnotate&&<ReadingNotebook title={title} section={currentChapter?.label??''} epub={{edition:noteEdition,capture:captureNote,sendHighlights:publishNoteHighlights,jump:jumpToNote,unresolved:unresolvedNotes}}/>}
-          {canAnnotate&&appearance.epub.flow==='scrolled'&&<button type="button" className="rd-icon-button" aria-label={autoScrolling?t`Pause automatic reading scroll`:t`Start automatic reading scroll`}
+          {canAnnotate&&appearance.epub.flow==='scrolled'&&<button type="button" className="rd-icon-button rd-book-auto-scroll" aria-label={autoScrolling?t`Pause automatic reading scroll`:t`Start automatic reading scroll`}
             aria-pressed={autoScrolling} title={t`Auto-scroll`} onClick={toggleAutoScroll}><FiChevronsDown aria-hidden/></button>}
           <div className="rd-foot-meta"><strong>{entry.format==='pdf'&&pages>0?volume:readingTime!==null?t`${readingTime} min left`:t`Book progress`}</strong>
             <small>{currentChapter?.label??format}</small></div>
@@ -595,10 +609,10 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
           onChange={event=>seek(Number(event.target.value))}/>
           <span data-ui="book-progress">{percentage}%</span></div>
         <div className="rd-footer-nav">
-          {outlineVisible&&<button className="rd-outline rd-book-chapter-step" type="button" aria-label={t`Previous chapter`} title={t`Previous chapter`} disabled={!previousChapter||closing} onClick={()=>previousChapter&&jump(previousChapter.target)}><BrushPrevious aria-hidden/><span><Trans>Chapter</Trans></span></button>}
+          {outlineVisible&&<button className="rd-outline rd-book-chapter-step rd-compact-hit" type="button" aria-label={t`Previous chapter`} title={t`Previous chapter`} disabled={!previousChapter||closing} onClick={()=>previousChapter&&jump(previousChapter.target)}><BrushPrevious aria-hidden/><span><Trans>Chapter</Trans></span></button>}
           <button className="rd-icon-button" type="button" aria-label={t`Previous page`} title={t`Previous page`} disabled={!ready||closing} onClick={()=>send('prev')}><BrushLeft aria-hidden/></button>
           <button className="rd-icon-button" type="button" aria-label={t`Next page`} title={t`Next page`} disabled={!ready||closing} onClick={()=>send('next')}><BrushRight aria-hidden/></button>
-          {outlineVisible&&<button className="rd-outline rd-book-chapter-step" type="button" aria-label={t`Next chapter`} title={t`Next chapter`} disabled={!nextChapter||closing} onClick={()=>nextChapter&&jump(nextChapter.target)}><span><Trans>Chapter</Trans></span><BrushNext aria-hidden/></button>}
+          {outlineVisible&&<button className="rd-outline rd-book-chapter-step rd-compact-hit" type="button" aria-label={t`Next chapter`} title={t`Next chapter`} disabled={!nextChapter||closing} onClick={()=>nextChapter&&jump(nextChapter.target)}><span><Trans>Chapter</Trans></span><BrushNext aria-hidden/></button>}
         </div>
       </>}>
         <dialog ref={detailsDialog} className="rd-book-details" aria-label={t`Book details`}><h2>{headerTitle}</h2>{authors&&<p>{authors}</p>}

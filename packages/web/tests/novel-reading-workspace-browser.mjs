@@ -105,6 +105,10 @@ export async function verifyNovelReadingWorkspaceBrowser({browser,origin,install
     await page.setViewportSize({width:390,height:950});
     assert.deepEqual((await look()).slice(0,2),['paper','19px']);
     await openSettings();
+    assert.ok(await reading.getByRole('button',{name:'Reading settings for this chapter',exact:true}).evaluate(el=>{
+      const {width,height}=el.getBoundingClientRect();return width>=44&&height>=44;
+    }),'compact toolbar action has a full touch target');
+    assert.equal(await reading.locator('.rd-reading-area').evaluate(el=>el.inert),true,'the compact drawer keeps reading controls out of the tab order');
     await modal.getByRole('button',{name:'This novel',exact:true}).click();
     await modal.getByRole('radio',{name:'Dark',exact:true}).check();
     await modal.getByRole('slider',{name:'Text size',exact:true}).press('ArrowRight');
@@ -139,9 +143,15 @@ export async function verifyNovelReadingWorkspaceBrowser({browser,origin,install
     await page.waitForFunction(()=>Number(document.querySelector('.rd-footer-position input[type=range]')?.value)>=98);
     await jump.press('Home');
     await page.waitForFunction(()=>Number(document.querySelector('.rd-footer-position input[type=range]')?.value)<=2);
+    await reading.getByRole('region',{name:'Chapter text',exact:true}).focus();
+    await page.keyboard.press('j');
+    await page.waitForFunction(()=>document.querySelector('.novel-desk-scroll')?.scrollTop>80);
+    await page.keyboard.press('k');
+    await page.waitForFunction(()=>document.querySelector('.novel-desk-scroll')?.scrollTop<5);
     await reading.getByRole('button',{name:'Bookmark current position',exact:true}).click();
     await reading.locator('.rd-topbar').getByRole('button',{name:'Contents',exact:true}).click();
     const sidebar=reading.getByRole('complementary',{name:'Book navigation'});
+    await page.waitForFunction(()=>document.querySelector('.rd-sidebar')?.contains(document.activeElement));
     await sidebar.getByRole('button',{name:'Marks',exact:true}).click();
     await sidebar.getByText('Paragraph 1',{exact:true}).waitFor();
     await sidebar.getByRole('button',{name:'Close navigation',exact:true}).click();

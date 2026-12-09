@@ -11,7 +11,6 @@ struct Client {
     id: &'static str,
     version: &'static str,
     user_agent: &'static str,
-    key: Option<&'static str>,
     fields: &'static [(&'static str, &'static str)],
     /// An HLS playlist of every size, where the muxed formats stop at 360p.
     hls: bool,
@@ -23,7 +22,6 @@ const CLIENTS: &[Client] = &[
         id: "101",
         version: "1.02",
         user_agent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
-        key: None,
         fields: &[
             ("deviceMake", "Apple"),
             ("deviceModel", "RealityDevice17,1"),
@@ -37,7 +35,6 @@ const CLIENTS: &[Client] = &[
         id: "3",
         version: "20.10.41",
         user_agent: "com.google.android.youtube/20.10.41 (Linux; U; Android 11) gzip",
-        key: Some("AIzaSyA8eiZmM1FaDVjRy-df2KTyQ_vz_yYM39w"),
         fields: &[
             ("deviceMake", "Google"),
             ("deviceModel", "Pixel 5"),
@@ -104,7 +101,7 @@ fn visual_story_metadata(answer: &Value, video_id: &str) -> bool {
     let details = &answer["videoDetails"];
     details["videoId"].as_str() == Some(video_id)
         && details["lengthSeconds"].as_str().and_then(|value| value.parse::<u64>().ok())
-            .is_some_and(|seconds| (3600..=36000).contains(&seconds))
+            .is_some_and(|seconds| (3600..=14 * 3600).contains(&seconds))
         && ["isLive", "isLiveContent", "isUpcoming"].iter().all(|key| {
             details.get(*key).is_none_or(|value| value.as_bool() == Some(false))
         })
@@ -320,11 +317,8 @@ fn player(
         "contentCheckOk": true,
         "racyCheckOk": true,
     });
-    let key = client.key.map(|k| format!("key={k}&")).unwrap_or_default();
     let mut request = agent
-        .post(format!(
-            "https://www.youtube.com/youtubei/v1/player?{key}prettyPrint=false"
-        ))
+        .post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
         .header("Content-Type", "application/json")
         .header("User-Agent", client.user_agent)
         .header("Origin", "https://www.youtube.com")
@@ -822,8 +816,8 @@ mod visual_story_tests {
     fn visual_story_metadata_rechecks_identity_duration_and_live_state() {
         let id = "abcdefghijk";
         let make = |duration: &str| json!({"videoDetails":{"videoId":id,"lengthSeconds":duration},"playabilityStatus":{"status":"OK"}});
-        for duration in ["3600", "7200", "36000"] { assert!(visual_story_metadata(&make(duration),id)); }
-        for duration in ["3599","36001","0","-1","1.5","999999999999999999999999",""] {
+        for duration in ["3600", "7200", "49926", "50400"] { assert!(visual_story_metadata(&make(duration),id)); }
+        for duration in ["3599","50401","0","-1","1.5","999999999999999999999999",""] {
             assert!(!visual_story_metadata(&make(duration),id));
         }
         assert!(!visual_story_metadata(&make("7200"),"abcdefghijl"));

@@ -1,4 +1,4 @@
-import test from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { readNovelPositionMarks, toggleNovelPositionMark } from '../src/app/read/novel-reader-desk-marks';
 const fixture=()=>{let raw:string|null=null;return {getItem:()=>raw,setItem:(_:string,value:string)=>{raw=value;}};};
