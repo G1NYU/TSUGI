@@ -12,16 +12,28 @@ let view, ebookNotes, pdf, page = 1, rendering, sequence = 0, opened = false;
 let font = 18, flow = 'paginated', tone = 'dark', family = 'serif', line = 1.65, measure = 'balanced', alignment = 'publisher', wantsCover = true;
 let paragraphSpacing = null, pageMargin = null, customWidth = 640;
 let pdfFit = 'width', pdfZoom = 100, pdfRotation = 0;
-let ready = false, navigating = false;
+let ready = false, navigating = false, searchSequence = 0;
+let speechCapture, speechHighlight;
+let autoFrame=0, columns=1;
+let fontWeight=null, letterSpacing=null, indentParagraphs=false, dropCap=false;
 const attached = new WeakSet();
 function installKeys(doc) {
   if (!doc || attached.has(doc)) return;
   attached.add(doc);
+  for(const action of ['pointerdown','wheel','touchstart','keydown'])doc.addEventListener(action,stopAutoScroll,{capture:true,passive:true});
   doc.addEventListener('keydown', event => {
     const element = event.target;
-    if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+    if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey ||
         element?.closest?.('input,textarea,select,button,[contenteditable]:not([contenteditable="false"]),[role="textbox"]')) return;
+    const key=event.key.toLowerCase();
+    if(event.ctrlKey||event.metaKey){
+      if(ready&&key==='f'&&view?.renderer?.setStyles&&!event.repeat){event.preventDefault();send('desk-shortcut',{key:'search'});}
+      return;
+    }
     if (event.key === 'Escape') { send('exit-fullscreen'); return; }
+    if(ready&&!event.repeat&&['c','b','f','s','t'].includes(key)){
+      event.preventDefault();send('desk-shortcut',{key});return;
+    }
     const direction = { ArrowLeft:'left', ArrowRight:'right', PageUp:'prev', PageDown:'next' }[event.key];
     if (!ready || typeof direction !== 'string') return;
     event.preventDefault();
@@ -53,7 +65,7 @@ function applyStyle() {
   if (!renderer) return;
   const set = (name, value) => { if (renderer.getAttribute(name) !== value) renderer.setAttribute(name,value); };
   set('max-inline-size', (measure === 'custom' ? customWidth : {narrow:520,balanced:640,wide:760}[measure])+'px');
-  set('max-column-count', '1');
+  applyColumns();
   for (const edge of ['top','right','bottom','left']) {
     const name = 'margin-'+edge;
     if (pageMargin===null) { if (renderer.hasAttribute(name)) renderer.removeAttribute(name); }
@@ -62,21 +74,38 @@ function applyStyle() {
   set('flow', flow);
   const fontStyle = family === 'publisher' ? '' : 'font-family:'+(family === 'sans' ? 'system-ui, sans-serif' : 'Georgia, serif')+' !important;';
   const alignmentStyle = alignment === 'publisher' ? '' : 'text-align:'+alignment+' !important;';
+  const weightStyle=fontWeight===null?'':'font-weight:'+fontWeight+' !important;';
+  const letterStyle=letterSpacing===null?'':'letter-spacing:'+letterSpacing+'px !important;';
+  const indentStyle=indentParagraphs?' p { text-indent:1.45em !important; } p:first-of-type { text-indent:0 !important; }':'';
+  const capStyle=dropCap?' :is(body,section,article) > p:first-of-type::first-letter { float:inline-start; font-size:2.9em !important; line-height:.9; margin-inline-end:.14em; }':'';
   const paragraphStyle = paragraphSpacing === null ? '' : ' p { margin-block-start:0 !important; margin-block-end:'+paragraphSpacing+'em !important; }';
-  renderer.setStyles?.('html { color-scheme: '+(tone==='dark'?'dark':'light')+'; background:'+colors[0]+' !important; color:'+colors[1]+' !important; } body, p { '+fontStyle+' font-size:'+font+'px !important; line-height:'+line+' !important; '+alignmentStyle+' }'+paragraphStyle);
+  renderer.setStyles?.('html { color-scheme: '+(tone==='dark'?'dark':'light')+'; background:'+colors[0]+' !important; color:'+colors[1]+' !important; } body, p { '+fontStyle+' font-size:'+font+'px !important; line-height:'+line+' !important; '+alignmentStyle+weightStyle+letterStyle+' }'+paragraphStyle+indentStyle+capStyle+' ::highlight(tsugi-epub-speech) { background: #e8bc78; color: #281d14; }');
 
+}
+function applyColumns(){
+  const renderer=view?.renderer;
+  if(!renderer?.setStyles)return;
+  // A wide app window can still have a narrow reading canvas when both
+  // side panels are open. Adapt to the width of the actual isolated canvas.
+  const value=columns===2&&flow==='paginated'&&stage.clientWidth>=720?'2':'1';
+  if(renderer.getAttribute('max-column-count')!==value)renderer.setAttribute('max-column-count',value);
 }
 function appearance(message) {
   font = finite(message.font,12,42,font);
   line = finite(message.line,1.35,2.15,line);
   family = ['sans','publisher'].includes(message.family) ? message.family : 'serif';
   alignment = ['start','justify'].includes(message.alignment) ? message.alignment : 'publisher';
+  fontWeight=[400,500,600].includes(message.fontWeight)?message.fontWeight:null;
+  letterSpacing=finite(message.letterSpacing,-.5,2,null);
+  indentParagraphs=message.indentParagraphs===true;
+  dropCap=message.dropCap===true;
   paragraphSpacing = finite(message.paragraphSpacing,0,1.5,null);
   pageMargin = finite(message.pageMargin,0,64,null);
   measure = ['narrow','wide','custom'].includes(message.measure) ? message.measure : 'balanced';
   customWidth = Math.round(finite(message.customWidth,320,1200,640));
   tone = ['dark','paper','light'].includes(message.tone) ? message.tone : tone;
   flow = message.flow === 'scrolled' ? 'scrolled' : 'paginated';
+  columns = message.columns===2?2:1;
   const fit = ['width','page','actual','custom'].includes(message.pdfFit) ? message.pdfFit : pdfFit;
   const zoom = finite(message.pdfZoom,50,200,pdfZoom);
   const rotation = [0,90,180,270].includes(message.pdfRotation) ? message.pdfRotation : pdfRotation;
@@ -189,7 +218,8 @@ async function open(message) {
     function publishLocation(detail) {
       if (typeof detail?.cfi==='string' && detail.cfi.length<=4000) {
         const chapter = detail.tocItem?.href;
-        send('progress',{position:detail.cfi,fraction:finite(detail.fraction,0,1,0),chapter:typeof chapter==='string' && chapter.length<=4000 ? chapter : ''});
+        const minutes=typeof detail.time?.total==='number'&&Number.isFinite(detail.time.total)?finite(detail.time.total,0,20000,0):undefined;
+        send('progress',{position:detail.cfi,fraction:finite(detail.fraction,0,1,0),chapter:typeof chapter==='string' && chapter.length<=4000 ? chapter : '',minutes,section:detail.section?.current});
       }
     }
     view.addEventListener('relocate',event=>{ if (ready) {publishLocation(event.detail);ebookNotes?.render();} });
@@ -207,16 +237,131 @@ async function open(message) {
     void epubCover(book).catch(()=>{});
   } else throw Error('Unsupported book type');
 }
+async function findPassages(message) {
+  if(!ready||!view?.renderer?.setStyles||typeof message.request!=='string'||!(/^[a-f0-9]{32}$/u.test(message.request))||
+    typeof message.query!=='string'||message.query.length>120||/[\x00-\x1f\x7f]/u.test(message.query))return;
+  const query=message.query.trim();
+  if(query.length<2)return;
+  const request=message.request, sequence=++searchSequence, deadline=performance.now()+4000;
+  const rows=[];
+  let limited=false, sections=0;
+  const clip=value=>typeof value==='string'?value.slice(0,240):'';
+  try {
+    for await(const part of view.search({query,wholeWords:false})) {
+      if(sequence!==searchSequence)return;
+      if(part==='done')break;
+      if(typeof part.progress==='number'&&++sections>400){limited=true;break;}
+      for(const row of part.subitems??[]){
+        if(rows.length>=40){limited=true;break;}
+        const target=row?.cfi;
+        if(typeof target!=='string'||target.length>4000||!/^epubcfi\([^\x00-\x1f\x7f]+\)$/u.test(target))continue;
+        rows.push({target,label:clip(part.label),before:clip(row.excerpt?.pre),match:clip(row.excerpt?.match),after:clip(row.excerpt?.post)});
+      }
+      if(limited||performance.now()>=deadline){limited=true;break;}
+    }
+  } catch { limited=true; }
+  if(sequence===searchSequence)send('desk-search-result',{request,rows,limited});
+}
+const SPEECH_RANGE='tsugi-epub-speech';
+function clearSpokenPassage(){
+  if(speechHighlight?.registry.get(SPEECH_RANGE)===speechHighlight?.entry)speechHighlight?.registry.delete(SPEECH_RANGE);
+  speechHighlight=undefined;
+}
+function captureSpokenText(request){
+  if(!ready||!view?.renderer?.setStyles||typeof request!=='string'||!(/^[a-f0-9]{32}$/u.test(request)))return;
+  clearSpokenPassage();
+  const here=view.lastLocation, section=here?.section?.current;
+  const start=here?.range?.startContainer;
+  const element=start?.nodeType===1?start:start?.parentElement;
+  const doc=element?.ownerDocument;
+  const paragraphs=[],blocks=[];
+  if(doc?.body && view.renderer.getContents().some(item=>item.index===section&&item.doc===doc)){
+    const selector='h1,h2,h3,h4,p,li,blockquote,dd,dt';
+    const current=element.closest(selector);
+    const candidates=doc.body.querySelectorAll(selector);
+    const walker=doc.createTreeWalker(doc.body,NodeFilter.SHOW_ELEMENT);
+    let atCurrent=!current, total=0, walked=0;
+    for(let node=walker.nextNode();node&&walked++<12000;node=walker.nextNode()){
+      if(node===current)atCurrent=true;
+      if(!atCurrent||!node.matches(selector)||node.querySelector(selector)||node.closest('[hidden],[aria-hidden=true],nav,script,style'))continue;
+      if(paragraphs.length>=60||total>=24000)break;
+      const text=(node.textContent??'').trim().slice(0,Math.min(2500,24000-total));
+      if(!text)continue;
+      paragraphs.push(text);blocks.push(node);total+=text.length;
+    }
+    if(!paragraphs.length&&!candidates.length&&doc.body.innerText){
+      const text=doc.body.innerText.trim().slice(0,2500);
+      if(text)paragraphs.push(text);
+    }
+  }
+  speechCapture={request,section,blocks};
+  send('desk-speech-excerpt',{request,section,paragraphs});
+}
+function highlightSpokenPassage(message){
+  if(message.request!==speechCapture?.request)return;
+  clearSpokenPassage();
+  if(!Number.isInteger(message.index)||speechCapture.section!==view?.lastLocation?.section?.current)return;
+  const block=speechCapture.blocks[message.index],doc=block?.ownerDocument;
+  const registry=doc?.defaultView?.CSS?.highlights,Ctor=doc?.defaultView?.Highlight;
+  if(!block?.isConnected||!registry||typeof Ctor!=='function')return;
+  const range=doc.createRange();range.selectNodeContents(block);
+  const entry=new Ctor(range);
+  registry.set(SPEECH_RANGE,entry);speechHighlight={registry,entry};
+}
+function stopAutoScroll(){
+  if(!autoFrame)return;
+  cancelAnimationFrame(autoFrame);
+  autoFrame=0;
+  if(view?.renderer?.setStyles)view.renderer.subpixelOffset=0;
+  send('desk-scroll-state',{playing:false});
+}
+function startAutoScroll(speed){
+  stopAutoScroll();
+  const renderer=view?.renderer, section=view?.lastLocation?.section?.current;
+  if(!ready||document.hidden||!renderer?.setStyles||!renderer.scrolled||renderer.scrollProp!=='scrollTop'||
+    !Number.isInteger(section)||typeof speed!=='number'||!Number.isFinite(speed)||speed<10||speed>100){
+    send('desk-scroll-state',{playing:false});return;
+  }
+  let previous=performance.now(),carry=0;
+  send('desk-scroll-state',{playing:true});
+  const tick=now=>{
+    const room=renderer.viewSize-renderer.end;
+    if(document.hidden||view.renderer!==renderer||!renderer.scrolled||view.lastLocation?.section?.current!==section||
+      !Number.isFinite(room)||room<3){stopAutoScroll();return;}
+    carry+=Math.min(50,Math.max(0,now-previous))*speed/1000;previous=now;
+    const delta=Math.min(Math.floor(carry),Math.floor(room)-2);
+    if(delta>=1){
+      const offset=renderer.containerPosition;renderer.containerPosition=offset+delta;carry-=delta;
+      if(renderer.containerPosition<=offset){stopAutoScroll();return;}
+    }
+    renderer.subpixelOffset=Math.min(carry,.99);
+    autoFrame=requestAnimationFrame(tick);
+  };
+  autoFrame=requestAnimationFrame(tick);
+}
 async function handle(message) {
   switch(message.type) {
     case 'hello':send('ready');break;
     case 'open':await open(message);break;
-    case 'next':case 'prev':case 'left':case 'right':await navigate(message.type);break;
+    case 'next':case 'prev':case 'left':case 'right':stopAutoScroll();await navigate(message.type);break;
     case 'go':
+      stopAutoScroll();
       if(view?.renderer && typeof message.target==='string' && message.target.length<=4000)await view.goTo(message.target);
       else if(pdf && typeof message.target==='number'){page=Math.trunc(finite(message.target,1,pdf.numPages,page));await renderPDF();}
       break;
-    case 'appearance':if(appearance(message)&&pdf&&ready)await renderPDF(true);break;
+    case 'desk-seek':
+      stopAutoScroll();
+      if(ready&&view?.renderer&&typeof message.fraction==='number'&&Number.isFinite(message.fraction)&&message.fraction>=0&&message.fraction<=1)
+        await view.goToFraction(message.fraction);
+      break;
+    case 'desk-search':await findPassages(message);break;
+    case 'desk-search-cancel':searchSequence++;view?.clearSearch?.();break;
+    case 'desk-speech-text':captureSpokenText(message.request);break;
+    case 'desk-speech-progress':highlightSpokenPassage(message);break;
+    case 'desk-speech-clear':clearSpokenPassage();speechCapture=undefined;break;
+    case 'desk-scroll-start':startAutoScroll(message.speed);break;
+    case 'desk-scroll-stop':stopAutoScroll();break;
+    case 'appearance':stopAutoScroll();if(appearance(message)&&pdf&&ready)await renderPDF(true);break;
     case 'notes-capture':await ebookNotes?.capture(message.request);break;
     case 'notes-highlights':ebookNotes?.update(message.rows);break;
     case 'notes-jump':await ebookNotes?.jump(message.id);break;
@@ -229,6 +374,8 @@ if(window.parent!==window && allowedParent) {
     void handle(event.data).catch(()=>send('error'));
   });
   let timer;
-  window.addEventListener('resize',()=>{clearTimeout(timer);timer=setTimeout(()=>{if(pdf&&ready)void renderPDF(true).catch(()=>send('error'));},180);});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stopAutoScroll();});
+  window.addEventListener('pagehide',stopAutoScroll);
+  window.addEventListener('resize',()=>{stopAutoScroll();applyColumns();clearTimeout(timer);timer=setTimeout(()=>{if(pdf&&ready)void renderPDF(true).catch(()=>send('error'));},180);});
   send('ready');
 }

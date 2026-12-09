@@ -309,21 +309,21 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     assert.ok(await fontPainted(copy),'the chapter uses the actual imported face');
     assert.equal(await copy.evaluate(node=>getComputedStyle(node).fontSize),'34px');
     assert.equal(await copy.locator('[data-paragraph="1"]').evaluate(node=>getComputedStyle(node).textIndent),'102px');
-    const progress=picker.getByRole('progressbar',{name:'Chapter progress',exact:true});
+    const progress=picker.getByRole('slider',{name:'Jump to chapter progress',exact:true});
     await progress.waitFor();
-    const firstProgress=await progress.evaluate(node=>node.value);
+    const firstProgress=Number(await progress.inputValue());
     await chapterHeading.press('ArrowRight');
     await chapterHeading.waitFor();
     await page.setViewportSize({width:390,height:420});
     const trigger=picker.getByRole('button',{name:'Reading settings for this chapter',exact:true});
-    await trigger.click();
-    const readingSettings=picker.getByRole('dialog',{name:'Light Novel settings',exact:true});
+    if(await trigger.getAttribute('aria-expanded')!=='true')await trigger.click();
+    const readingSettings=picker.getByRole('complementary',{name:'Reader settings',exact:true});
     await readingSettings.waitFor();
     assert.ok(await readingSettings.evaluate(node=>{const b=node.getBoundingClientRect();return b.width+8<=innerWidth&&b.height+8<=innerHeight;}));
     if(screenshotDir) await page.screenshot({path:join(screenshotDir,'light-novel-settings-390.png')});
     await readingSettings.getByRole('radio',{name:'Dark',exact:true}).check();
     await readingSettings.getByRole('slider',{name:'Text size',exact:true}).press('ArrowLeft');
-    await page.keyboard.press('Escape');
+    await readingSettings.getByRole('button',{name:'Close settings',exact:true}).click();
     await readingSettings.waitFor({state:'hidden'});
     assert.equal(await copy.getAttribute('data-novel-paper'),'dark');
     assert.equal(await copy.evaluate(node=>getComputedStyle(node).fontSize),'33px');
@@ -349,12 +349,12 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     if(screenshotDir) {await mkdir(screenshotDir,{recursive:true});await page.screenshot({path:join(screenshotDir,'light-novel-extension-reader-1440.png')});}
     await page.setViewportSize({width:390,height:650});
     assert.ok(await picker.evaluate(el=>el.clientWidth+1>=el.scrollWidth));
-    const readingTools=picker.locator('.tsugi-lnreader-reading-tools');
+    const readingTools=picker.locator('.rd-footer');
     assert.ok(await readingTools.evaluate(el=>el.getBoundingClientRect().height<=88),'compact controls leave space for the chapter text');
     await readingTools.getByRole('button',{name:'Next chapter',exact:true}).waitFor();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'light-novel-extension-reader-390.png')});
     await picker.locator('[data-paragraph="24"]').evaluate(el=>el.scrollIntoView({block:'start'}));
-    await page.waitForFunction(start=>document.querySelector('.tsugi-novel-reading-progress progress')?.value>start,firstProgress);
+    await page.waitForFunction(start=>Number(document.querySelector('.rd-footer-position input[type=range]')?.value)>start,firstProgress);
     await page.waitForFunction(()=>JSON.parse(localStorage.getItem('tsugi-lnreader-shelf-links-v1'))[0]?.[1].paragraph>=18);
     // Two scroll events in the same frame can occur during hands-free
     // reading. The last event is still throttled when the app is closed.

@@ -9,8 +9,8 @@ export async function verifyNovelReadingWorkspaceBrowser({browser,origin,install
   page.setDefaultTimeout(18_000);
   const shelf=page.locator('[data-page="books"] [data-ui="tsugi-light-novels"]');
   const nav=shelf.getByRole('navigation',{name:'Light Novels views'});
-  const reading=shelf.locator('.tsugi-lnreader-reading');
-  const modal=reading.getByRole('dialog',{name:'Light Novel settings'});
+  const reading=shelf.locator('[data-ui="reader-desk"]');
+  const modal=reading.getByRole('complementary',{name:'Reader settings',exact:true});
   const copy=reading.locator('.tsugi-lnreader-copy');
   const panel=shelf.locator('[data-ui="novel-reader-settings"]');
   const screenshot=async name=>{
@@ -29,7 +29,8 @@ export async function verifyNovelReadingWorkspaceBrowser({browser,origin,install
     await reading.getByRole('heading',{name:title,exact:true}).waitFor();
   };
   const openSettings=async()=>{
-    await reading.getByRole('button',{name:'Reading settings for this chapter',exact:true}).click();
+    const trigger=reading.getByRole('button',{name:'Reading settings for this chapter',exact:true});
+    if(await trigger.getAttribute('aria-expanded')!=='true')await trigger.click();
     await modal.waitFor();
   };
   const look=()=>copy.evaluate(node=>[node.dataset.novelPaper,getComputedStyle(node).fontSize,getComputedStyle(node).lineHeight]);
@@ -39,6 +40,18 @@ export async function verifyNovelReadingWorkspaceBrowser({browser,origin,install
       localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('read'));
       localStorage.setItem('tsugi-onboarding-complete-v1','true');
       window.aiostreamsApp={...window.aiostreamsApp,novelSources:true};
+      const speechTrace={calls:[],stops:0};
+      window.__readerSpeech=speechTrace;
+      class Utterance { constructor(text){this.text=text;} }
+      Object.defineProperty(window,'SpeechSynthesisUtterance',{value:Utterance,configurable:true});
+      const synth=new EventTarget();
+      synth.getVoices=()=>[
+        {name:'Offline fixture voice',voiceURI:'offline-fixture',lang:'en-GB',localService:true,default:true},
+        {name:'Cloud fixture voice',voiceURI:'cloud-fixture',lang:'en-GB',localService:false},
+      ];
+      synth.speak=utterance=>speechTrace.calls.push({text:utterance.text,voice:utterance.voice.voiceURI,rate:utterance.rate});
+      synth.cancel=()=>{speechTrace.stops++;};
+      Object.defineProperty(window,'speechSynthesis',{value:synth,configurable:true});
     }.toString()})();`});
     await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
     await visit();
@@ -78,13 +91,24 @@ export async function verifyNovelReadingWorkspaceBrowser({browser,origin,install
       if(width===1440||width===390)await screenshot('light-novel-reading-settings-'+width+'.png');
     }
 
+    await page.setViewportSize({width:1440,height:950});
     await open('The window');
+    await reading.getByRole('complementary',{name:'Book navigation'}).waitFor();
+    await modal.waitFor();
+    const geometry=await reading.evaluate(node=>{
+      const rect=selector=>node.querySelector(selector).getBoundingClientRect();
+      const [a,b,c]=['.rd-sidebar','.rd-reading-area','.rd-inspector'].map(rect);
+      return [a.width,c.width,Math.round(a.right-b.left),Math.round(b.right-c.left)];
+    });
+    assert.deepEqual(geometry,[258,320,0,0],'Desk matches the prototype desktop rail widths');
+    await screenshot('light-novel-desk-1440.png');
+    await page.setViewportSize({width:390,height:950});
     assert.deepEqual((await look()).slice(0,2),['paper','19px']);
     await openSettings();
     await modal.getByRole('button',{name:'This novel',exact:true}).click();
     await modal.getByRole('radio',{name:'Dark',exact:true}).check();
     await modal.getByRole('slider',{name:'Text size',exact:true}).press('ArrowRight');
-    await page.keyboard.press('Escape');
+    await modal.getByRole('button',{name:'Close settings',exact:true}).click();
     await modal.waitFor({state:'hidden'});
     assert.deepEqual((await look()).slice(0,2),['dark','20px']);
     await reading.getByRole('button',{name:'Back to downloads',exact:true}).click();
@@ -106,12 +130,42 @@ export async function verifyNovelReadingWorkspaceBrowser({browser,origin,install
     assert.equal(await modal.getByRole('button',{name:'This novel',exact:true}).getAttribute('aria-pressed'),'true');
     assert.ok(await modal.evaluate(node=>node.clientWidth+1>=node.scrollWidth));
     await screenshot('light-novel-settings-this-novel-390.png');
-    await modal.getByRole('button',{name:'Reset this novel to defaults',exact:true}).click();
-    await page.keyboard.press('Escape');
+    await modal.getByRole('button',{name:'Reset reader settings',exact:true}).click();
+    await modal.getByRole('button',{name:'Close settings',exact:true}).click();
     await modal.waitFor({state:'hidden'});
     assert.deepEqual((await look()).slice(0,2),['paper','19px']);
+    const jump=reading.getByRole('slider',{name:'Jump to chapter progress',exact:true});
+    await jump.press('End');
+    await page.waitForFunction(()=>Number(document.querySelector('.rd-footer-position input[type=range]')?.value)>=98);
+    await jump.press('Home');
+    await page.waitForFunction(()=>Number(document.querySelector('.rd-footer-position input[type=range]')?.value)<=2);
+    await reading.getByRole('button',{name:'Bookmark current position',exact:true}).click();
+    await reading.locator('.rd-topbar').getByRole('button',{name:'Contents',exact:true}).click();
+    const sidebar=reading.getByRole('complementary',{name:'Book navigation'});
+    await sidebar.getByRole('button',{name:'Marks',exact:true}).click();
+    await sidebar.getByText('Paragraph 1',{exact:true}).waitFor();
+    await sidebar.getByRole('button',{name:'Close navigation',exact:true}).click();
     if (verifyTools) await verifyChapterTools(page,reading,screenshot);
-    console.log('PASS: Light Novel paper swatches, responsive preview, exact per-edition overrides, inherited defaults and reset.');
+    await openSettings();
+    await modal.getByRole('button',{name:'Audio',exact:true}).click();
+    const voices=modal.getByRole('combobox',{name:'Voice',exact:true});
+    assert.deepEqual(await voices.locator('option').allTextContents(),['System default','Offline fixture voice (en-GB)']);
+    await modal.getByRole('slider',{name:/Reading speed/}).press('ArrowRight');
+    await modal.getByRole('button',{name:'Read aloud',exact:true}).click();
+    const spoken=await page.evaluate(()=>window.__readerSpeech.calls[0]);
+    assert.ok(spoken?.text.startsWith('Reading paragraph '),'speech starts on the actual local chapter');
+    assert.deepEqual([spoken.voice,spoken.rate],['offline-fixture',1.1]);
+    await modal.getByRole('button',{name:'Stop reading',exact:true}).click();
+    assert.ok(await page.evaluate(()=>window.__readerSpeech.stops>0),'pausing speech cancels the device utterance');
+    await modal.getByRole('button',{name:'Presets',exact:true}).click();
+    await modal.getByRole('button',{name:'Save current preset',exact:true}).click();
+    await modal.getByRole('textbox',{name:'Profile name',exact:true}).fill('Desk proof');
+    await modal.getByRole('button',{name:'Save profile',exact:true}).click();
+    await modal.getByRole('button',{name:'Apply Late-night reading',exact:true}).click();
+    assert.deepEqual((await look()).slice(0,2),['dark','22px'],'built-in profile changes the rendered text');
+    await modal.getByRole('button',{name:'Apply Desk proof',exact:true}).click();
+    assert.deepEqual((await look()).slice(0,2),['paper','19px'],'saved profile restores its stored appearance');
+    console.log('PASS: Light Novel Desk geometry, chapter seek, position marks, scoped typography, local-only voice controls and saved profiles.');
   } finally { await page.close(); }
 }
 

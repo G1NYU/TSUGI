@@ -5,6 +5,12 @@ export type EpubPreferences = {
   font: number;
   tone: EbookTone;
   flow: 'paginated' | 'scrolled';
+  columns: 1 | 2;
+  scrollSpeed: number;
+  fontWeight: 400|500|600|null;
+  letterSpacing: number|null;
+  indentParagraphs: boolean;
+  dropCap: boolean;
   family: 'serif' | 'sans' | 'publisher';
   line: number;
   measure: 'narrow' | 'balanced' | 'wide' | 'custom';
@@ -26,7 +32,7 @@ export const EPUB_CUSTOM_WIDTH = { min: 320, max: 1200, step: 20, default: 640 }
 type BookOverride = { format: 'epub'; value: EpubPreferences } | { format: 'pdf'; value: PdfPreferences };
 const bookOverrides = storedMap<BookOverride>('tsugi-ebook-overrides-v1', 400);
 export const EPUB_DEFAULTS: Readonly<EpubPreferences> = {
-  font: 18, tone: 'dark', flow: 'paginated', family: 'serif', line: 1.65,
+  font: 18, tone: 'dark', flow: 'paginated', columns: 1, scrollSpeed: 35, fontWeight:null, letterSpacing:null, indentParagraphs:false, dropCap:false, family: 'serif', line: 1.65,
   measure: 'balanced', customWidth: EPUB_CUSTOM_WIDTH.default, alignment: 'publisher', paragraphSpacing: null, pageMargin: null,
 };
 export const PDF_DEFAULTS: Readonly<PdfPreferences> = { fit: 'width', zoom: 100, rotation: 0, tone: 'dark' };
@@ -44,6 +50,12 @@ export function normalizeBookReaderPreferences(input: unknown): BookReaderPrefer
       font: isNumber(epub.font, 12, 42) ? epub.font : EPUB_DEFAULTS.font,
       tone: tone(epub.tone),
       flow: epub.flow === 'scrolled' ? 'scrolled' : 'paginated',
+      columns: epub.columns===2?2:1,
+      scrollSpeed: isNumber(epub.scrollSpeed,10,100)?Math.round(epub.scrollSpeed):EPUB_DEFAULTS.scrollSpeed,
+      fontWeight: epub.fontWeight===400||epub.fontWeight===500||epub.fontWeight===600?epub.fontWeight:null,
+      letterSpacing: isNumber(epub.letterSpacing,-.5,2)?Math.round(epub.letterSpacing*10)/10:null,
+      indentParagraphs: epub.indentParagraphs===true,
+      dropCap: epub.dropCap===true,
       family: epub.family === 'sans' || epub.family === 'publisher' ? epub.family : 'serif',
       line: isNumber(epub.line, 1.35, 2.15) ? epub.line : EPUB_DEFAULTS.line,
       measure: epub.measure === 'narrow' || epub.measure === 'wide' || epub.measure === 'custom' ? epub.measure : 'balanced',

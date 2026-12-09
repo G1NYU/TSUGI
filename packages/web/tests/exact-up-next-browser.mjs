@@ -53,7 +53,8 @@ export async function verifyExactUpNextBrowser({browser,origin,installDesktopFix
     await page.waitForFunction(()=>{
       const p=document.querySelector('.tsugi-lnreader-reading [data-paragraph="12"]');
       const earlier=document.querySelector('.tsugi-lnreader-reading [data-paragraph="1"]');
-      return p&&earlier&&p.getBoundingClientRect().top>=-10&&p.getBoundingClientRect().top<400&&earlier.getBoundingClientRect().bottom<0;
+      const top=document.querySelector('.novel-desk-scroll')?.getBoundingClientRect().top??0;
+      return p&&earlier&&p.getBoundingClientRect().top>=top-10&&p.getBoundingClientRect().top<top+280&&earlier.getBoundingClientRect().bottom<top;
     });
     assert.ok(!outside.includes('fiction.example'),'no reads from the disconnected novel provider');
     await page.reload({waitUntil:'domcontentloaded'});

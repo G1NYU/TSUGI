@@ -34,6 +34,19 @@ describe('ebook reading defaults', () => {
     expect(epub(320).customWidth).toBe(320);
     expect(epub(1200).customWidth).toBe(1200);
   });
+  it('bounds the saved EPUB spread and auto-scroll preferences without changing PDF props', () => {
+    const preferences=normalizeBookReaderPreferences({columns:2,scrollSpeed:60.4});
+    expect(preferences.epub).toMatchObject({columns:2,scrollSpeed:60});
+    expect(normalizeBookReaderPreferences({columns:'2',scrollSpeed:101}).epub).toMatchObject({columns:1,scrollSpeed:35});
+    expect(bookEngineAppearance('pdf',preferences)).not.toHaveProperty('columns');
+    expect(bookEngineAppearance('pdf',preferences)).not.toHaveProperty('scrollSpeed');
+  });
+  it('keeps advanced typography opt-in and validates values before crossing the reader bridge', () => {
+    expect(normalizeBookReaderPreferences({fontWeight:'600',letterSpacing:3,indentParagraphs:1,dropCap:[]}).epub)
+      .toMatchObject({fontWeight:null,letterSpacing:null,indentParagraphs:false,dropCap:false});
+    expect(bookEngineAppearance('epub',normalizeBookReaderPreferences({fontWeight:500,letterSpacing:1.1,indentParagraphs:true,dropCap:true})))
+      .toMatchObject({fontWeight:500,letterSpacing:1.1,indentParagraphs:true,dropCap:true});
+  });
   it('keeps a custom EPUB width scoped to one book if requested', () => {
     const saved = new Map<string,string>();
     vi.stubGlobal('localStorage', {

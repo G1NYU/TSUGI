@@ -62,7 +62,7 @@ export async function verifyEpubNotebookBrowser({browser,origin,installDesktopFi
     await verifyHighlight(readingFrame);
     const settings=reader.getByRole('button',{name:'Reading settings',exact:true});
     await settings.click();
-    await reader.getByRole('combobox',{name:'Paper',exact:true}).selectOption('paper');
+    await reader.getByRole('button',{name:'Sepia',exact:true}).click();
     await settings.click();
     await verifyHighlight(readingFrame);
     await page.setViewportSize({width:390,height:840});

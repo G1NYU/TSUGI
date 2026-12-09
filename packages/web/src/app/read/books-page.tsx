@@ -46,6 +46,7 @@ function bookDate(value: number | undefined) {
 export function BooksPage({shelf='books',seriesSearch,onSeriesSearchOpened}:{shelf?:'books'|'novels';seriesSearch?:{title:string}|null;onSeriesSearchOpened?:(intent:{title:string})=>void}) {
   const actions = useDesktopArea();
   const picker = useRef<HTMLInputElement>(null);
+  const readerPicker = useRef<HTMLInputElement>(null);
   const railSearchInput = useRef<HTMLInputElement>(null);
   const [books, setBooks] = useState<BookEntry[]>([]);
   const [active, setActive] = useState<{entry: BookEntry; file: File} | null>(null);
@@ -84,15 +85,24 @@ export function BooksPage({shelf='books',seriesSearch,onSeriesSearchOpened}:{she
     window.addEventListener('tsugi-book-metadata-restored',restored);
     return ()=>window.removeEventListener('tsugi-book-metadata-restored',restored);
   },[refresh]);
-  async function add(files: FileList | null) {
+  async function add(files: FileList | null, enterReader=false) {
     if (!files || busy) return;
-    const selected = Array.from(files).slice(0, 20);
+    const selected = Array.from(files).slice(0, enterReader?1:20);
     setBusy(true); setError('');
     let failed = 0;
     for (const file of selected) {
-      try { await importBook(file); } catch { failed++; }
+      try {
+        const entry=await importBook(file);
+        if(enterReader){
+          setActive({entry,file:await getBookFile(entry)});
+          setDetails(null);setShowBookSettings(false);setConfirm(false);
+        }
+      } catch { failed++; }
     }
-    if (failed) setError(t`${failed} books could not be imported. Choose valid EPUB or PDF files of at most 128 MiB.`);
+    if (failed) {
+      const notice=t`${failed} books could not be imported. Choose valid EPUB or PDF files of at most 128 MiB.`;
+      setError(notice);if(enterReader)toast.error(notice);
+    }
     await refresh(); setBusy(false);
   }
   async function open(entry: BookEntry) {
@@ -157,7 +167,12 @@ export function BooksPage({shelf='books',seriesSearch,onSeriesSearchOpened}:{she
     </TsugiRail>
     <div className="tsugi-reading-content tsugi-books-content">
       <input ref={picker} type="file" hidden multiple accept=".epub,.pdf" aria-label={t`Choose ebook files`} onChange={event => { void add(event.target.files); event.currentTarget.value = ''; }}/>
-      {active ? <BookReader key={active.entry.id} {...active} onClose={library} fromNovels={shelf === 'novels'}/> : shelf === 'novels' ? <>
+      {active ? <>
+        <input ref={readerPicker} type="file" hidden accept=".epub,.pdf" aria-label={t`Choose a file to open in the reader`} onChange={event => {
+          void add(event.currentTarget.files,true);event.currentTarget.value='';
+        }}/>
+        <BookReader key={active.entry.id} {...active} onClose={library} fromNovels={shelf === 'novels'} onOpenFile={()=>readerPicker.current?.click()}/>
+      </> : shelf === 'novels' ? <>
         <header className="tsugi-reading-header"><div><p className="yomi-eyebrow"><Trans>Your reading space</Trans></p><h1><Trans>Light Novels</Trans></h1></div></header>
         {busy && <p role="status"><Trans>Working with local files…</Trans></p>}
         {error && <p role="alert" className="tsugi-read-error">{error}</p>}

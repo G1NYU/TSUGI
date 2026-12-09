@@ -178,7 +178,7 @@ export async function verifyNovelDownloadsBrowser({ browser, origin, installDesk
     assert.deepEqual(await nativeCalls(),[],'restoring an offline position still does not start a source');
     assert.deepEqual(external.slice(beforeResume).filter(value=>/fiction\.example\.org|githubusercontent\.com|api\.github\.com|mangabaka\.org|openlibrary\.org/u.test(value)),
       [],'offline resume did not contact the source or a Reader catalogue');
-    await reader.getByRole('button',{name:'Back to downloads',exact:true}).click();
+    await workspace.locator('[data-ui="reader-desk"]').getByRole('button',{name:'Back to downloads',exact:true}).click();
     await savedRows.getByRole('button',{name:'Remove download',exact:true}).click();
     await savedRows.getByRole('button',{name:'Cancel',exact:true}).click();
     await savedRows.getByRole('button',{name:'Remove download',exact:true}).click();

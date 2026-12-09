@@ -272,3 +272,22 @@
   .tsugi-lnreader-reading-tools>.tsugi-novel-compact-tool svg{flex:none}
   :root[data-host=desktop] .tsugi-books-content .tsugi-novel-catalogue-view>form{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
 }
+
+/* Live Light Novel typography from the Desk, and the same controls on the shelf. */
+.tsugi-lnreader-copy[data-novel-paper=custom]{background:var(--novel-custom-paper);color:var(--novel-custom-ink)}
+.tsugi-lnreader-copy[data-novel-dropcap=true] :is([data-ui=novel-annotation-body]>p:first-child,h4+p)::first-letter{
+  float:inline-start;font-size:2.7em;font-weight:600;line-height:.95;margin-inline-end:.09em;margin-block-start:.1em;
+}
+.tsugi-novel-custom-theme,.tsugi-novel-custom-color-pickers{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.tsugi-novel-custom-theme{margin-block-start:10px}
+.tsugi-novel-custom-color-pickers label{display:flex;align-items:center;gap:6px;padding-block:4px}
+.tsugi-novel-custom-color-pickers input[type=color]{inline-size:42px;block-size:34px;border:1px solid var(--tsugi-line);border-radius:6px;background:var(--tsugi-panel);padding:3px}
+.tsugi-reader-desk .tsugi-novel-setting-controls{gap:16px}
+.tsugi-reader-desk .tsugi-novel-setting-rows legend{font-size:12px;font-weight:500}
+.tsugi-reader-desk .tsugi-novel-paper-choices{grid-template-columns:repeat(auto-fit,minmax(45px,1fr));gap:5px}
+.tsugi-reader-desk .tsugi-novel-paper-choice{padding:4px;font-size:9px;text-align:center;border-radius:6px}
+.tsugi-reader-desk .tsugi-novel-paper-sample{min-height:31px}
+.tsugi-reader-desk .tsugi-novel-setting-row{gap:5px;min-height:38px;font-size:12px}
+.tsugi-reader-desk .tsugi-novel-setting-row select{min-height:34px;padding:4px 5px}
+.tsugi-reader-desk .tsugi-novel-font-upload{font-size:12px}
+.tsugi-reader-desk .tsugi-novel-font-upload small{font-size:11px}

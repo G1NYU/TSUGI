@@ -25,7 +25,8 @@ export async function verifyEpubReadingWidthBrowser({ browser, origin, installDe
     const reader = books.locator('[data-ui="tsugi-book-reader"]');
     const appearance = reader.getByRole('button', { name:'Reading settings', exact:true });
     const contents = reader.getByRole('button', { name:'Contents', exact:true });
-    const panel = reader.getByRole('complementary', { name:'Reading settings', exact:true });
+    const panel = reader.getByRole('complementary', { name:'Reader settings', exact:true });
+    const show = async (control) => {if(await control.getAttribute('aria-expanded')!=='true')await control.click();};
     const widthMode = panel.getByRole('combobox', { name:'Reading width', exact:true });
     const slider = panel.getByRole('slider', { name:'Maximum width', exact:true });
     const engine = () => page.frames().find(frame => frame.url().startsWith(engineOrigin + '/tsugi-books/index.html'));
@@ -55,12 +56,13 @@ export async function verifyEpubReadingWidthBrowser({ browser, origin, installDe
     ]);
     await books.locator('.tsugi-manga-card').filter({ hasText:'Width test EPUB' }).click();
     await books.getByRole('button', { name:'Read book', exact:true }).click();
-    await contents.click();
+    await show(contents);
     await reader.getByRole('button', { name:'Chapter two', exact:true }).click();
     await chapterTwo();
     await readWidth(640);
 
-    await appearance.click();
+    await show(appearance);
+    await panel.getByRole('button',{name:'Layout',exact:true}).click();
     assert.equal(await slider.count(), 0, 'presets do not add a permanent settings row');
     await panel.getByRole('combobox', { name:'Page layout' }).selectOption('scrolled');
     await widthMode.selectOption('custom');
@@ -116,7 +118,8 @@ export async function verifyEpubReadingWidthBrowser({ browser, origin, installDe
     const restoredParagraph = await engine().evaluate(readingParagraph);
     assert.ok(restoredParagraph > 1 && Math.abs(restoredParagraph - savedParagraph) <= 2,
       `saved width and reading position restore together (${savedParagraph} to ${restoredParagraph})`);
-    await appearance.click();
+    await show(appearance);
+    await panel.getByRole('button',{name:'Layout',exact:true}).click();
     assert.equal(await widthMode.inputValue(), 'custom');
     assert.equal(await slider.inputValue(), '880');
     await panel.getByRole('combobox', { name:'Page layout' }).selectOption('paginated');
@@ -127,7 +130,7 @@ export async function verifyEpubReadingWidthBrowser({ browser, origin, installDe
     await books.locator('.tsugi-manga-card').filter({ hasText:'Width test PDF' }).click();
     await books.getByRole('button', { name:'Read book', exact:true }).click();
     await reader.frameLocator('iframe').locator('canvas').waitFor();
-    await appearance.click();
+    await show(appearance);
     await panel.getByRole('combobox', { name:'Page fit', exact:true }).waitFor();
     assert.equal(await widthMode.count(), 0, 'custom width does not apply to PDF pages');
     assert.equal(await slider.count(), 0);

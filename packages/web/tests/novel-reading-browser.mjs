@@ -64,6 +64,8 @@ export async function verifyNovelReadingBrowser({ browser, origin, installDeskto
     const reader = page.locator('[data-ui="tsugi-book-reader"]');
     const preferences = reader.getByRole('button', { name: 'Reading settings', exact: true });
     const contents = reader.getByRole('button', { name: 'Contents', exact: true });
+    const show = async control => {if(await control.getAttribute('aria-expanded')!=='true')await control.click();};
+    const settingsTab=name=>reader.getByRole('complementary',{name:'Reader settings',exact:true}).getByRole('button',{name,exact:true}).click();
     const back = reader.getByRole('button', { name: 'Back to Light Novels', exact: true });
     const activeChapter = name => reader.locator('[data-ui="book-chapter"]').getByText(name, { exact: true }).waitFor();
     const engine = () => page.frames().find(f => f.url().startsWith(engineOrigin + '/tsugi-books/index.html'));
@@ -85,7 +87,7 @@ export async function verifyNovelReadingBrowser({ browser, origin, installDeskto
     await attach('Fixture Novel', { name: 'Fixture.epub', mimeType: 'application/epub+zip', buffer: epubFixture({long: true}) });
     await open('Fixture Novel');
     await activeChapter('Chapter one');
-    await contents.click();
+    await show(contents);
     assert.equal(await reader.getByRole('button', { name: 'Chapter one', exact: true }).getAttribute('aria-current'), 'location');
     const find = reader.getByRole('searchbox', { name: 'Find a chapter', exact: true });
     await find.fill('no match');
@@ -93,12 +95,13 @@ export async function verifyNovelReadingBrowser({ browser, origin, installDeskto
     await find.fill('two');
     await reader.getByRole('button', { name: 'Chapter two', exact: true }).click();
     await activeChapter('Chapter two');
-    assert.equal(await contents.getAttribute('aria-expanded'), 'false');
-    await preferences.click();
+    assert.equal(await contents.getAttribute('aria-expanded'), 'true', 'the desktop rail stays visible when changing chapters');
+    await show(preferences);
     await reader.getByRole('combobox', { name: 'Typeface' }).selectOption('sans');
     await reader.getByRole('slider', { name: 'Font size' }).fill('24');
     await reader.getByRole('slider', { name: 'Line spacing' }).fill('2');
-    await reader.getByRole('combobox', { name: 'Paper', exact: true }).selectOption('paper');
+    await reader.getByRole('button', { name: 'Sepia', exact: true }).click();
+    await settingsTab('Layout');
     await reader.getByRole('combobox', { name: 'Reading width' }).selectOption('narrow');
     await reader.getByRole('combobox', { name: 'Page layout' }).selectOption('scrolled');
     await checkStyle();
@@ -109,7 +112,7 @@ export async function verifyNovelReadingBrowser({ browser, origin, installDeskto
     await page.keyboard.press('Escape');
     assert.equal(await preferences.getAttribute('aria-expanded'), 'false');
     await page.setViewportSize({ width: 390, height: 760 });
-    await contents.click();
+    await show(contents);
     assert.equal(await reader.getByRole('button', { name: 'Chapter two', exact: true }).getAttribute('aria-current'), 'location');
     assert.ok(await reader.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'no reader overflow at compact width');
     if (screenshotDir) await page.screenshot({path: join(screenshotDir, 'novel-reading-chapters-narrow.png')});
@@ -170,9 +173,10 @@ export async function verifyNovelReadingBrowser({ browser, origin, installDeskto
     const restored = await engine().evaluate(readingPosition);
     assert.ok(Math.abs(restored.paragraph - before.paragraph) <= 2 && restored.paragraph > 1, 'resume returns to the same paragraph or its viewport neighbour: ' + JSON.stringify({before, restored}));
     await page.setViewportSize({ width: 390, height: 420 });
-    await preferences.click();
-    const shortSettings = reader.getByRole('complementary', { name: 'Reading settings' });
-    const bounds = await shortSettings.evaluate(el => ({ bottom: el.getBoundingClientRect().bottom, viewport: innerHeight, room: el.clientHeight, content: el.scrollHeight }));
+    await show(preferences);
+    const shortSettings = reader.getByRole('complementary', { name: 'Reader settings' });
+    await settingsTab('Controls');
+    const bounds = await shortSettings.locator('.rd-settings-content').evaluate(el => ({ bottom: el.getBoundingClientRect().bottom, viewport: innerHeight, room: el.clientHeight, content: el.scrollHeight }));
     assert.ok(bounds.bottom <= bounds.viewport - 4 && bounds.content > bounds.room, 'short-window settings scroll inside the visible reader: ' + JSON.stringify(bounds));
     await shortSettings.getByText('Reading cat', { exact: true }).scrollIntoViewIfNeeded();
     const cat = shortSettings.getByText('Reading cat', { exact: true });
@@ -182,7 +186,9 @@ export async function verifyNovelReadingBrowser({ browser, origin, installDeskto
     if (screenshotDir) await page.screenshot({path: join(screenshotDir, 'novel-reading-short-settings.png')});
     const useBookSettings = reader.getByRole('checkbox', { name: 'Use settings for this book' });
     await useBookSettings.check();
+    await settingsTab('Type');
     await shortSettings.getByRole('combobox', { name: 'Paragraph spacing' }).selectOption('0.9');
+    await settingsTab('Layout');
     await shortSettings.getByRole('combobox', { name: 'Page margins' }).selectOption('32');
     const customEpub = async () => await engine().waitForFunction(() => {
       const renderer=document.querySelector('foliate-view')?.renderer;
@@ -198,7 +204,8 @@ export async function verifyNovelReadingBrowser({ browser, origin, installDeskto
     await open('Fixture Novel', 'Resume reading');
     await activeChapter('Chapter two');
     await customEpub();
-    await preferences.click();
+    await show(preferences);
+    await settingsTab('Presets');
     assert.equal(await useBookSettings.isChecked(),true);
     await reader.getByRole('button', { name: 'Use reading defaults', exact: true }).click();
     assert.equal(await useBookSettings.isChecked(),false);
@@ -219,14 +226,16 @@ export async function verifyNovelReadingBrowser({ browser, origin, installDeskto
       return canvas?.style.width==='990px' && stage.scrollWidth>stage.clientWidth &&
         getComputedStyle(stage).backgroundColor==='rgb(245, 239, 220)';
     });
-    await preferences.click();
+    await show(preferences);
     assert.equal(await reader.getByRole('combobox', { name: 'Typeface' }).count(),0);
     await reader.getByRole('spinbutton', { name: 'Page', exact: true }).fill('2');
     await reader.getByRole('button', { name: 'Go to page', exact: true }).click();
     await reader.locator('[data-ui="book-progress"]').getByText('100%', { exact: true }).waitFor();
     await engine().evaluate(() => document.querySelector('#stage').scrollTo(300,100));
-    await preferences.click();
+    await show(preferences);
+    await settingsTab('Controls');
     await useBookSettings.check();
+    await settingsTab('Layout');
     await reader.getByRole('slider', { name: 'Zoom', exact: true }).fill('150');
     await engine().waitForFunction(() => {
       const stage=document.querySelector('#stage'), canvas=stage.querySelector('canvas');
@@ -259,7 +268,8 @@ export async function verifyNovelReadingBrowser({ browser, origin, installDeskto
     await back.click();
     await open('Fixture PDF', 'Resume reading');
     await reader.frameLocator('iframe').locator('canvas').waitFor();
-    await preferences.click();
+    await show(preferences);
+    await settingsTab('Presets');
     assert.equal(await useBookSettings.isChecked(),true);
     await reader.getByRole('button', { name: 'Use reading defaults', exact: true }).click();
     await engine().waitForFunction(() => document.querySelector('#stage')?.dataset.page==='2' &&

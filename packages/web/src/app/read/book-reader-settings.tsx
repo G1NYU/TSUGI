@@ -10,20 +10,39 @@ function PaperOptions() {
   </>;
 }
 
-export function BookReaderSettings({ format, value, onChange, onResetToDefaults }: {
+export type BookReaderSettingsSection = 'type' | 'layout' | 'presets';
+
+function PaperSwatches({ value, onChange }: { value: EbookTone; onChange(value: EbookTone): void }) {
+  const tones = [
+    { key: 'dark', label: t`Dark` }, { key: 'light', label: t`Light` }, { key: 'paper', label: t`Sepia` },
+  ] as const;
+  return <div className="rd-book-swatches" role="group" aria-label={t`Paper`}>
+    {tones.map(tone => <button key={tone.key} type="button" className="rd-book-swatch" data-tone={tone.key} aria-pressed={tone.key===value}
+      onClick={() => onChange(tone.key)}><span aria-hidden="true"><Trans>Aa</Trans></span>{tone.label}</button>)}
+  </div>;
+}
+
+export function BookReaderSettings({ format, value, onChange, onResetToDefaults, section }: {
   format: 'epub' | 'pdf';
   value: BookReaderPreferences;
   onChange(next: BookReaderPreferences): void;
   onResetToDefaults?: () => void;
+  section?: BookReaderSettingsSection;
 }) {
   const { epub, pdf } = value;
   const { customWidth } = epub;
   const setEpub = (patch: Partial<typeof epub>) => onChange({ ...value, epub: { ...epub, ...patch } });
   const setPdf = (patch: Partial<typeof pdf>) => onChange({ ...value, pdf: { ...pdf, ...patch } });
+  const show = (part:BookReaderSettingsSection) => !section || section===part;
   return format === 'epub' ? <>
-    <h3 className="tsugi-book-settings-group"><Trans>Text</Trans></h3>
+    {section==='type'&&<div className="rd-setting-group"><h3><Trans>Page theme</Trans></h3><PaperSwatches value={epub.tone} onChange={tone=>setEpub({tone})}/></div>}
+    {show('type')&&<>
+    <h3 className="tsugi-book-settings-group">{section?<Trans>Typography</Trans>:<Trans>Text</Trans>}</h3>
     <label><span><Trans>Font size</Trans></span><input type="range" min={12} max={42} value={epub.font} onChange={event => setEpub({ font: Number(event.target.value) })}/><span className="tsugi-book-value" aria-hidden="true">{epub.font} px</span></label>
     <label><span><Trans>Typeface</Trans></span><select className="tsugi-read-input" value={epub.family} onChange={event => setEpub({ family: event.target.value as typeof epub.family })}><option value="serif"><Trans>Serif</Trans></option><option value="sans"><Trans>Sans-serif</Trans></option><option value="publisher"><Trans>Publisher font</Trans></option></select></label>
+    {section==='type'&&<div className="rd-book-type-preview" data-tone={epub.tone} style={{fontFamily:epub.family==='sans'?'system-ui, sans-serif':'Georgia, serif',fontSize:Math.min(28,epub.font),lineHeight:epub.line,fontWeight:epub.fontWeight??undefined,letterSpacing:epub.letterSpacing??undefined}}>
+      <span aria-hidden="true"><Trans>Aa</Trans></span><p><Trans>Live text preview</Trans></p>
+    </div>}
     <label><span><Trans>Line spacing</Trans></span><input type="range" min={1.35} max={2.15} step={0.05} value={epub.line} onChange={event => setEpub({ line: Number(event.target.value) })}/><span className="tsugi-book-value" aria-hidden="true">{epub.line.toFixed(2)}</span></label>
     <label><span><Trans>Paragraph spacing</Trans></span><select className="tsugi-read-input" value={epub.paragraphSpacing ?? ''} onChange={event => setEpub({ paragraphSpacing: event.target.value === '' ? null : Number(event.target.value) })}>
       <option value=""><Trans>Publisher default</Trans></option>
@@ -33,7 +52,20 @@ export function BookReaderSettings({ format, value, onChange, onResetToDefaults 
       <option value="0.9"><Trans>Roomy</Trans></option>
       <option value="1.2"><Trans>Extra room</Trans></option>
     </select></label>
+    {section==='type'&&<>
+      <label><span><Trans>Font weight</Trans></span><select className="tsugi-read-input" value={epub.fontWeight??''}
+        onChange={event=>setEpub({fontWeight:event.target.value===''?null:Number(event.target.value) as typeof epub.fontWeight})}>
+        <option value=""><Trans>Publisher default</Trans></option><option value="400"><Trans>Regular</Trans></option>
+        <option value="500"><Trans>Medium</Trans></option><option value="600"><Trans>Semibold</Trans></option>
+      </select></label>
+      <label><span><Trans>Letter spacing</Trans></span><input type="range" min={-.5} max={2} step={.1} value={epub.letterSpacing??0}
+        onChange={event=>setEpub({letterSpacing:Number(event.target.value)})}/><span className="tsugi-book-value" aria-hidden="true">{(epub.letterSpacing??0).toFixed(1)} px</span></label>
+      <label><span><Trans>Indent paragraphs</Trans></span><input type="checkbox" checked={epub.indentParagraphs} onChange={event=>setEpub({indentParagraphs:event.target.checked})}/></label>
+      <label><span><Trans>Chapter drop cap</Trans></span><input type="checkbox" checked={epub.dropCap} onChange={event=>setEpub({dropCap:event.target.checked})}/></label>
+    </>}
     <label><span><Trans>Text alignment</Trans></span><select className="tsugi-read-input" value={epub.alignment} onChange={event => setEpub({ alignment: event.target.value as typeof epub.alignment })}><option value="publisher"><Trans>Publisher default</Trans></option><option value="start"><Trans>Align to start</Trans></option><option value="justify"><Trans>Justified</Trans></option></select></label>
+</>}
+    {show('layout')&&<>
     <h3 className="tsugi-book-settings-group"><Trans>Page</Trans></h3>
     <label><span><Trans>Reading width</Trans></span><select className="tsugi-read-input" value={epub.measure} onChange={event => setEpub({ measure: event.target.value as typeof epub.measure })}><option value="narrow"><Trans>Narrow</Trans></option><option value="balanced"><Trans>Balanced</Trans></option><option value="wide"><Trans>Wide</Trans></option><option value="custom"><Trans>Custom</Trans></option></select></label>
     {epub.measure === 'custom' && <label>
@@ -46,10 +78,13 @@ export function BookReaderSettings({ format, value, onChange, onResetToDefaults 
       <option value=""><Trans>Default</Trans></option>
       {[8,16,24,32,48,64].map(value => <option key={value} value={value}>{value} px</option>)}
     </select></label>
-    <label><span><Trans>Page layout</Trans></span><select className="tsugi-read-input" value={epub.flow} onChange={event => setEpub({ flow: event.target.value as typeof epub.flow })}><option value="paginated"><Trans>Paginated</Trans></option><option value="scrolled"><Trans>Continuous scroll</Trans></option></select></label>
-    <label><span><Trans>Paper</Trans></span><select className="tsugi-read-input" value={epub.tone} onChange={event => setEpub({ tone: event.target.value as EbookTone })}><PaperOptions/></select></label>
-    <button type="button" className="tsugi-read-action tsugi-book-reset" onClick={onResetToDefaults ?? (() => onChange({ ...value, epub: { ...EPUB_DEFAULTS } }))}>{onResetToDefaults ? <Trans>Use reading defaults</Trans> : <Trans>Reset text and layout</Trans>}</button>
+    <label><span><Trans>Page layout</Trans></span><select className="tsugi-read-input" value={epub.flow==='scrolled'?'scrolled':epub.columns===2?'spread':'paginated'} onChange={event=>{
+      const layout=event.target.value;setEpub({flow:layout==='scrolled'?'scrolled':'paginated',columns:layout==='spread'?2:1});
+    }}><option value="paginated"><Trans>Paginated</Trans></option><option value="spread"><Trans>Two-page spread</Trans></option><option value="scrolled"><Trans>Continuous scroll</Trans></option></select></label>
+    {!section&&<label><span><Trans>Paper</Trans></span><select className="tsugi-read-input" value={epub.tone} onChange={event => setEpub({ tone: event.target.value as EbookTone })}><PaperOptions/></select></label>}</>}
+    {show('presets')&&<button type="button" className="tsugi-read-action tsugi-book-reset" onClick={onResetToDefaults ?? (() => onChange({ ...value, epub: { ...EPUB_DEFAULTS } }))}>{onResetToDefaults ? <Trans>Use reading defaults</Trans> : <Trans>Reset text and layout</Trans>}</button>}
   </> : <>
+    {show('layout')&&<>
     <label><span><Trans>Page fit</Trans></span><select className="tsugi-read-input" value={pdf.fit} onChange={event => setPdf({ fit: event.target.value as typeof pdf.fit })}>
       <option value="width"><Trans>Fit width</Trans></option>
       <option value="page"><Trans>Fit page</Trans></option>
@@ -60,7 +95,8 @@ export function BookReaderSettings({ format, value, onChange, onResetToDefaults 
     <label><span><Trans>Rotation</Trans></span><select className="tsugi-read-input" value={pdf.rotation} onChange={event => setPdf({ rotation: Number(event.target.value) as typeof pdf.rotation })}>
       <option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option>
     </select></label>
-    <label><span><Trans>Background</Trans></span><select className="tsugi-read-input" value={pdf.tone} onChange={event => setPdf({ tone: event.target.value as EbookTone })}><PaperOptions/></select></label>
-    <button type="button" className="tsugi-read-action tsugi-book-reset" onClick={onResetToDefaults ?? (() => onChange({ ...value, pdf: { ...PDF_DEFAULTS } }))}>{onResetToDefaults ? <Trans>Use reading defaults</Trans> : <Trans>Reset PDF display</Trans>}</button>
+    {section?<div className="rd-setting-group"><h3><Trans>Background</Trans></h3><PaperSwatches value={pdf.tone} onChange={tone=>setPdf({tone})}/></div>
+      :<label><span><Trans>Background</Trans></span><select className="tsugi-read-input" value={pdf.tone} onChange={event => setPdf({ tone: event.target.value as EbookTone })}><PaperOptions/></select></label>}</>}
+    {show('presets')&&<button type="button" className="tsugi-read-action tsugi-book-reset" onClick={onResetToDefaults ?? (() => onChange({ ...value, pdf: { ...PDF_DEFAULTS } }))}>{onResetToDefaults ? <Trans>Use reading defaults</Trans> : <Trans>Reset PDF display</Trans>}</button>}
   </>;
 }

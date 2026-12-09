@@ -53,7 +53,8 @@ export async function verifyReadingNotebookBrowser({browser,origin,installDeskto
     await page.waitForFunction(()=>{
       const p=document.querySelector('.tsugi-lnreader-reading [data-paragraph="12"]');
       const earlier=document.querySelector('.tsugi-lnreader-reading [data-paragraph="1"]');
-      return p&&earlier&&p.getBoundingClientRect().top>=-10&&p.getBoundingClientRect().top<400&&earlier.getBoundingClientRect().bottom<0;
+      const top=document.querySelector('.novel-desk-scroll')?.getBoundingClientRect().top??0;
+      return p&&earlier&&p.getBoundingClientRect().top>=top-10&&p.getBoundingClientRect().top<top+280&&earlier.getBoundingClientRect().bottom<top;
     });
     assert.ok(!outside.includes('fiction.example'),'no reads from the disconnected novel provider');
     const select=()=>reader.locator('[data-paragraph="12"]').evaluate(node=>{
@@ -61,9 +62,16 @@ export async function verifyReadingNotebookBrowser({browser,origin,installDeskto
       const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
     });
     const notes=page.getByRole('dialog',{name:'Reading notes',exact:true});
-    const noteButton=reader.getByRole('button',{name:'Notes',exact:true});
+    const desk=page.locator('[data-ui="reader-desk"]');
+    const openNotes=async()=>{
+      const contents=desk.locator('.rd-topbar').getByRole('button',{name:'Contents',exact:true});
+      if(await contents.getAttribute('aria-expanded')!=='true')await contents.click();
+      const sidebar=desk.getByRole('complementary',{name:'Book navigation',exact:true});
+      await sidebar.getByRole('button',{name:'Notes and highlights',exact:true}).click();
+      await sidebar.getByRole('button',{name:'Open notebook',exact:true}).click();
+    };
     await select();
-    await noteButton.click();
+    await openNotes();
     await notes.getByRole('textbox',{name:'Note (optional)',exact:true}).fill('Keep this passage');
     await notes.getByRole('button',{name:'Save',exact:true}).click();
     await notes.getByText('Keep this passage',{exact:true}).waitFor();
@@ -78,7 +86,7 @@ export async function verifyReadingNotebookBrowser({browser,origin,installDeskto
     await open();
     await novel.getByRole('button',{name:'Read offline',exact:true}).click();
     await reader.getByRole('heading',{name:'Exact chapter 4',exact:true}).waitFor();
-    await noteButton.click();
+    await openNotes();
     await notes.getByText('Keep this passage',{exact:true}).waitFor();
     await notes.getByRole('button',{name:'Edit',exact:true}).click();
     await notes.getByRole('textbox',{name:'Note (optional)',exact:true}).fill('Revised on reload');

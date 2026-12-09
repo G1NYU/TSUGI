@@ -50,4 +50,12 @@ describe('Light Novel chapter reading defaults', () => {
     expect(storage.getItem('tsugi-lnreader-shelf-links-v1')).toBe('keep');
     expect(storage.getItem('book')).toBe('keep');
   });
+
+  it('keeps only safe color, brightness and typography values for Desk profiles', () => {
+    expect(normalizeNovelReaderPreferences({
+      paper:'custom',customBg:'#393044',customFg:'url(https://example.test/)',weight:600,brightness:64,dropCap:true,align:'center',
+    })).toEqual({
+      ...NOVEL_READER_DEFAULTS,paper:'custom',customBg:'#393044',weight:600,brightness:65,dropCap:true,align:'center',
+    });
+  });
 });
