@@ -177,14 +177,27 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
     const windowButtons = await page.locator('[data-ui="window-controls"]').boundingBox();
     if(windowButtons)assert.ok(titleStrip.x+titleStrip.width<=windowButtons.x,'shortcut group does not cover native window buttons');
     assert.ok(titleStrip.y>=4 && titleStrip.height<=36,'shortcuts clear the native resize edge');
+    const dockToggle=toolbar.getByRole('button',{name:'Toggle listening panel',exact:true});
     for (const width of [760,440,406,405,390,389,375,366,365,350]) {
       await page.setViewportSize({width,height:900});
       if(width===760||width===440){
-        const narrowRows=await collection.locator('.tsugi-music-detail-track').evaluateAll(rows=>rows.map(row=>{
+        // The narrow dock covers the whole browse pane, including its focus
+        // targets. Check both states using the same real collection and audio.
+        if(width===440)await dockToggle.click();
+        await dock.waitFor();
+        await collection.waitFor({state:'hidden'});
+        assert.equal(await music.locator('.tsugi-music-detail').evaluate(node=>getComputedStyle(node).visibility),'hidden','the open dock conceals the underlying collection at '+width);
+        await dockToggle.click();
+        await dock.waitFor({state:'hidden'});
+        await collection.getByRole('heading',{name:fixture.artist,exact:true}).waitFor();
+        const trackRows=collection.locator('.tsugi-music-detail-track');
+        await trackRows.first().waitFor();
+        const narrowRows=await trackRows.evaluateAll(rows=>rows.map(row=>{
           const rect=row.getBoundingClientRect(),play=row.querySelector('.tsugi-remote-track-play').getBoundingClientRect(),actions=row.querySelector('.tsugi-collection-queue-tools').getBoundingClientRect();
           return {height:rect.height,left:rect.left,right:rect.right,viewport:innerWidth,playRight:play.right,actionsLeft:actions.left,actionsRight:actions.right};
         }));
         assert.ok(narrowRows.length>0&&narrowRows.every(row=>row.height>=59&&row.left>=0&&row.right<=row.viewport+1&&row.playRight<=row.actionsLeft+1&&row.actionsRight<=row.right+1),'narrow collection retains row spacing and separate action column: '+JSON.stringify(narrowRows));
+        assert.equal(await audio.getAttribute('data-audio-request'),request,'narrow dock toggles leave the same audio request');
       }
       const narrowStrip=await toolbar.boundingBox();
       const narrowWindow=await page.locator('[data-ui="window-controls"]').boundingBox();
@@ -209,6 +222,10 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
       }
     }
     await page.setViewportSize(viewport);
+    await dockToggle.click();
+    await dock.waitFor();
+    assert.equal(await dock.getAttribute('data-mode'),'now');
+    assert.ok(Math.abs(await audio.evaluate(a=>a.currentTime)-position)<1,'restoring the wide dock preserves playback position');
     // Match real queue/order/favourites to the untouched reference renderer.
     await reference.evaluate(position=>{
       state.queueIds=tracks.map((_,i)=>i);state.queueAt=0;state.index=0;
