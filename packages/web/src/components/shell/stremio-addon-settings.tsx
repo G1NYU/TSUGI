@@ -997,6 +997,13 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     ['shortcuts',t`Shortcuts`,'settings'],
     ['profile',t`Profile settings`,'settings']
   ] as const).filter(([id])=>(id!=='plugins'||!!onPlay)&&(id!=='simkl'||appBridge()?.simkl===true&&(!!onPlay||setupConnections))&&(id!=='refract'||!!onPlay||setupConnections)&&(!isWatchPlaybackSection(id)||!!onPlay)&&(id!=='shortcuts'||!matchMedia('(pointer: coarse)').matches)&&(id!=='anime-import'||!!onPlay));
+  const settingChoices=(!onPlay&&setupConnections?[...settingsTabs,['anime',t`Anime`,'anime'] as const]:settingsTabs);
+  const settingGroups=([
+    [t`Sources`,['addons','stremio','nuvio','manual','plugins']],
+    [t`Connections`,['tmdb','mdblist','anime-import','refract','simkl','anime']],
+    [t`Watching`,['playback','player','audio','subtitles']],
+    [t`Preferences`,['artwork','interface','theme','shortcuts','profile']]
+  ] as const).map(([label,ids])=>({label,tabs:settingChoices.filter(([id])=>(ids as readonly string[]).includes(id))})).filter(group=>group.tabs.length);
   const hubNavigation=workspace&&onPlay&&<nav className="tsugi-watch-text-tabs" data-ui="watch-hub-tabs" aria-label={t`Browse Watch`}>
     {([['home',t`For you`],['discover',t`All series`],['anime',t`Anime`],['calendar',t`New episodes`],['queue',t`My queue`]] as const).map(([id,label])=><button key={id} type="button" aria-current={pane===id?'page':undefined} disabled={busy} onClick={()=>void selectPane(id)}>{label}</button>)}
   </nav>;
@@ -1074,15 +1081,14 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     </TsugiRail>}
     <div className={workspace?'tsugi-watch-content':'contents'} data-watch-settings={workspace&&inSettings||undefined} hidden={hubChooser}>
     {workspace&&(!onPlay||inSettings)&&<nav className="tsugi-watch-settings-nav" aria-label={t`Watch settings`} data-ui="watch-settings-navigation">
-      {([
-        [t`Sources`,['addons','stremio','nuvio','manual','plugins']],
-        [t`Connections`,['tmdb','mdblist','anime-import','refract','simkl','anime']],
-        [t`Watching`,['playback','player','audio','subtitles']],
-        [t`Preferences`,['artwork','interface','theme','shortcuts','profile']]
-      ] as const).map(([label,ids])=>{
-        const tabs=(!onPlay&&setupConnections?[...settingsTabs,['anime',t`Anime`,'anime'] as const]:settingsTabs).filter(([id])=>(ids as readonly string[]).includes(id));
-        return tabs.length>0&&<div className="tsugi-watch-settings-group" key={label}><span className="tsugi-watch-settings-group-label">{label}</span><div>{tabs.map(([id,name,icon])=><button key={id} type="button" className="tsugi-watch-nav-item" aria-pressed={pane===id} disabled={busy} onClick={()=>void selectPane(id)}>{!isWatchPlaybackSection(id)&&(providerMarkId(id)?<ProviderMark provider={id}/>:<MovieGlyph name={icon}/>)}<span>{name}</span></button>)}</div></div>;
-      })}
+      <label className="tsugi-watch-settings-compact">
+        <span><Trans>Settings section</Trans></span>
+        <select className="tsugi-menu-select" value={settingChoices.some(([id])=>id===pane)?pane:'addons'} disabled={busy}
+          onChange={event=>{const target=settingChoices.find(([id])=>id===event.target.value);if(target)void selectPane(target[0]);}}>
+          {settingGroups.map(({label,tabs})=><optgroup key={label} label={label}>{tabs.map(([id,name])=><option key={id} value={id}>{name}</option>)}</optgroup>)}
+        </select>
+      </label>
+      {settingGroups.map(({label,tabs})=><div className="tsugi-watch-settings-group" key={label}><span className="tsugi-watch-settings-group-label">{label}</span><div>{tabs.map(([id,name,icon])=><button key={id} type="button" className="tsugi-watch-nav-item" aria-pressed={pane===id} disabled={busy} onClick={()=>void selectPane(id)}>{!isWatchPlaybackSection(id)&&(providerMarkId(id)?<ProviderMark provider={id}/>:<MovieGlyph name={icon}/>)}<span>{name}</span></button>)}</div></div>)}
       {onPlay&&<button type="button" className="tsugi-watch-settings-back tsugi-watch-nav-item" disabled={busy} onClick={()=>void selectPane(settingsReturnPane.current)}><MovieGlyph name="back"/><span><Trans>Back to streaming hub</Trans></span></button>}
     </nav>}
     {!workspace&&<h3 id={titleId}><Trans>Stremio addons</Trans></h3>}

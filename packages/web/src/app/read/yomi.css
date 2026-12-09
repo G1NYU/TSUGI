@@ -418,11 +418,17 @@
 .yomi-workspace [data-ui='reader-downloads'] [data-ui='download-queue-state'] { padding:12px 16px; border-radius:8px; background:var(--tsugi-surface); }
 .yomi-workspace [data-ui='reader-downloads'] progress { height:4px; }
 .yomi-workspace .yomi-settings-summary { max-width:60ch; margin-top:8px; color:var(--tsugi-muted); font-size:13px; line-height:1.5; }
-.yomi-settings-nav { display:flex; flex-wrap:wrap; gap:4px 8px; padding-block-end:16px; margin-block-end:16px; border-bottom:1px solid var(--tsugi-line); }
-.yomi-settings-nav button { min-height:36px; padding:8px 12px; border:1px solid transparent; border-radius:var(--tsugi-radius-control,8px); background:transparent; color:var(--tsugi-muted); font:500 13px/1.5 var(--tsugi-font); }
-.yomi-settings-nav button[aria-current='page'] { color:var(--tsugi-ink); background:var(--tsugi-surface); border-color:var(--tsugi-line); }
+.yomi-settings-nav { display:flex; flex-wrap:wrap; gap:8px; padding-block-end:16px; margin-block-end:20px; border-bottom:1px solid var(--tsugi-line); }
+.yomi-settings-nav button { min-width:0; max-width:100%; min-height:40px; padding:8px 12px; border:1px solid transparent; border-radius:var(--tsugi-radius-control,8px); background:transparent; color:var(--tsugi-muted); font:500 13px/1.45 var(--tsugi-font); overflow-wrap:anywhere; }
 .yomi-settings-nav button:hover:not(:disabled) { color:var(--tsugi-ink); background:var(--tsugi-wash); }
-:root[data-host='desktop'] .yomi-workspace .tsugi-read-settings { max-width:1100px; }
+.yomi-settings-nav button[aria-current='page'] { color:var(--tsugi-accent); background:var(--tsugi-surface); border-color:var(--tsugi-line); }
+.yomi-settings-compact { display:none; }
+:root[data-host='desktop'] .yomi-workspace .tsugi-read-settings { max-width:1100px; container:reader-settings-nav / inline-size; }
+@container reader-settings-nav (max-width:600px) {
+  .yomi-settings-nav > button { display:none; }
+  .yomi-settings-compact { display:grid; gap:8px; width:min(100%,260px); min-width:0; color:var(--tsugi-accent); font:550 .82rem/1.35 var(--tsugi-font); }
+  .yomi-settings-compact > select { min-width:0; min-height:44px; padding-inline:12px; color:var(--tsugi-ink); font:500 .9rem/1.4 var(--tsugi-font); }
+}
 :root[data-host='desktop'] .yomi-workspace .tsugi-reading-settings-index { gap:0; }
 :root[data-host='desktop'] .yomi-workspace .tsugi-read-settings .tsugi-read-row { min-height:64px; padding:12px 8px; margin-bottom:0; border:0; border-bottom:1px solid var(--tsugi-line); border-radius:0; font-size:14px; gap:12px; }
 .yomi-workspace .tsugi-read-settings .tsugi-read-row > span { min-width:0; overflow-wrap:anywhere; }
@@ -757,6 +763,7 @@
   min-width:0; overflow-wrap:anywhere;
 }
 @container reader-settings (max-width:320px) {
+  :root[data-host='desktop'] [data-ui='reader-settings'] .tsugi-read-subnav { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 8px; }
   :root[data-host='desktop'] [data-reader-setting='layout'] .tsugi-reader-layout-options { grid-template-columns:minmax(0,1fr); gap:8px; }
   :root[data-host='desktop'] [data-reader-setting='layout'] .tsugi-reader-layout-options > button {
     display:grid; grid-template-columns:24px minmax(0,1fr); gap:4px 12px;

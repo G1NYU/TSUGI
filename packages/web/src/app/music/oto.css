@@ -1434,7 +1434,13 @@
 .tsugi-source-provider-actions {display:flex;flex-wrap:wrap;gap:8px;}
 .tsugi-source-provider-actions:empty {display:none;}
 .tsugi-source-provider-actions > button {min-height:44px;}
-.tsugi-source-manifest-field {display:grid;gap:7px;min-width:0;}
+.tsugi-source-manifest-field {display:grid;gap:8px;min-width:0;container:music-source-form / inline-size;}
 .tsugi-source-manifest-field > label {font-size:13px;font-weight:550;}
 .tsugi-source-manifest-field input {min-width:0;}
 .tsugi-source-sheet .tsugi-source-title > :is(h2,button) {color:var(--tsugi-ink);}
+.tsugi-source-sheet #music-source-heading {color:var(--tsugi-accent);}
+@container music-source-form (max-width: 355px) {
+  .tsugi-source-manifest-field > .tsugi-source-form {display:grid;grid-template-columns:minmax(0,1fr);}
+  .tsugi-source-manifest-field input {width:100%;}
+  .tsugi-source-manifest-field button[type='submit'] {justify-self:start;min-width:0;}
+}

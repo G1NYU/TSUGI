@@ -2,6 +2,7 @@
  * working pane whose headings and action edges stay aligned. */
 :root[data-host='desktop'] .tsugi-global-settings.tsugi-world-setup.tsugi-app-settings-dialog .tsugi-intro-content {
   background: var(--tsugi-canvas);
+  scroll-padding-block: 16px 24px;
 }
 :root[data-host='desktop'] .tsugi-global-settings.tsugi-world-setup.tsugi-app-settings-dialog .tsugi-onboarding-title { padding-inline-start: 0; }
 :root[data-host='desktop'] .tsugi-global-settings.tsugi-world-setup.tsugi-app-settings-dialog .tsugi-onboarding-title::before { content: none; }
@@ -15,17 +16,19 @@
   inline-size: 100%; min-inline-size: 0; min-block-size: 44px; padding-inline-start: 38px;
 }
 .tsugi-app-settings-index {
-  display: flex; flex-wrap: wrap; align-items: center; flex: none;
-  gap: 0 .4rem; padding-block: .5rem; border-block-end: 1px solid var(--tsugi-line);
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  align-items: stretch; flex: none; gap: 4px 8px; padding-block: 8px;
+  border-block-end: 1px solid var(--tsugi-line);
 }
 .tsugi-app-settings-index > button, .tsugi-app-settings-matches > button {
-  min-block-size: 44px; padding: 6px .6rem; color: var(--tsugi-ink); font-size: .86rem;
+  min-block-size: 44px; min-inline-size: 0; padding: 8px; color: var(--tsugi-ink);
+  font-size: .86rem; line-height: 1.4;
   text-align: start; border-radius: var(--tsugi-radius-control, 8px); overflow-wrap: anywhere;
 }
 .tsugi-app-settings-index > button:hover, .tsugi-app-settings-matches > button:hover { background: var(--tsugi-wash); }
 .tsugi-app-settings-matches { display: grid; border-block: 1px solid var(--tsugi-line); }
 .tsugi-app-settings-dialog .tsugi-intro-content > .tsugi-app-settings-group {
-  flex: none; margin-block: 28px 8px; color: var(--tsugi-ink);
+  flex: none; margin-block: 28px 8px; color: var(--tsugi-accent, var(--tsugi-ink));
   font-size: 1.24rem; font-weight: 600; letter-spacing: -.02em; line-height: 1.3;
 }
 .tsugi-app-settings-group:focus-visible,
@@ -43,4 +46,38 @@
 }
 :root[data-host='desktop'] .tsugi-global-settings.tsugi-world-setup.tsugi-app-settings-dialog .tsugi-intro-content > .tsugi-app-general p {
   font-size: .84rem; line-height: 1.55;
+}
+
+/* These are independent choices, not a row of source pills. Keep the four
+ * labels in even columns instead of leaving Books stranded on its own line. */
+.tsugi-app-settings-dialog [data-ui='discord-presence-settings'] > fieldset {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-width: 0; gap: 4px 12px; margin-block: 4px;
+}
+.tsugi-app-settings-dialog [data-ui='discord-presence-settings'] > fieldset legend {
+  margin-block-end: 8px; font-size: .88rem; font-weight: 600;
+}
+.tsugi-app-settings-dialog [data-ui='discord-presence-settings'] > fieldset label {
+  min-height: 36px; overflow-wrap: anywhere;
+}
+.tsugi-app-settings-dialog [data-ui='discord-presence-settings'] > details summary {
+  min-height: 44px; padding-block: 10px; cursor: pointer;
+}
+.tsugi-app-settings-dialog [data-ui='discord-presence-settings'] > details label {
+  min-height: 36px;
+}
+
+/* Preserve the illustrated split at a usable form width. At mid-size windows,
+ * the decorative pane was taking two fifths of the space from the controls. */
+@media (max-width: 900px) {
+  :root[data-host='desktop'] .tsugi-global-settings.tsugi-world-setup.tsugi-app-settings-dialog:not(.tsugi-watch-setup)[open] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :root[data-host='desktop'] .tsugi-global-settings.tsugi-world-setup.tsugi-app-settings-dialog .tsugi-intro-art {
+    display: none;
+  }
+  :root[data-host='desktop'] .tsugi-global-settings.tsugi-world-setup.tsugi-app-settings-dialog:not(.tsugi-watch-setup) .tsugi-intro-content {
+    grid-column: 1;
+    padding-inline: clamp(16px, 3.2vw, 28px);
+  }
 }

@@ -10,3 +10,17 @@ This update applies the six annotated Music, App settings and Watch screenshots 
 | Watch → Favorites / My queue / Watch history | One heading per page using the active accent, a shared larger poster grid and labeled X buttons over the posters. Watch history opens with local progress automatically, retains removal confirmation and existing episode / tracking actions, and only uses already cached images (no new provider lookup by history). |
 
 Browser coverage: `music-release-feedback-browser.mjs`, `watch-collections-browser.mjs`, `source-health-browser.mjs`, plus the existing Watch addons and support-summary flows in `reader-browser-smoke.mjs`. Fixtures exercise UI and navigation; they do not substitute for installed Windows acceptance of this revised candidate. Packaging alone does not publish to GitHub or Discord.
+
+## Whole-app spacing and accent pass
+
+Visual direction: TSUGI is a desktop media library and player. Keep it cinematic, calm, and precise. The approved rails, artwork, palette and Inter/brush type roles remain; real covers and playback get the visual emphasis. The user's accent marks navigation, a primary decision or the destination of an action, not decoration on every control.
+
+| Review area | Rendered scenarios | Correction |
+| --- | --- | --- |
+| App settings | Search, Preferences, Connections, Data and storage, Updates and support | The illustrated pane yields to the form at medium widths; the section index uses even columns, section headings follow the selected accent, and the Discord activity choices read as an even two-column checklist. |
+| Watch | Home, Discover, Anime Hub, Asian Drama, calendar, Continue watching, Favorites, queue, history, Watch settings, AMV archive and action menu | The wide settings groups remain visible. In tight windows a native grouped section picker replaces the overflowing tab strip. All existing sections and Back remain reachable. |
+| Music | Discover, Listen, Library, Anime Music, INK, Search, Player settings and Music sources | The source address fills the drawer width instead of sharing an undersized row with Connect. The accent marks the connect section. |
+| Read | Manga library, Browse, settings overview and settings pages, Books library, Light Novel catalogue and extension directory | The outer settings navigation switches to a native picker on compact windows; the inner reader tabs use a simple two-column layout when narrow. The accent marks the active settings subsection, not the reading column. |
+| Vault | Link capture, transfer dashboard, queued and failed examples, transfer settings | The intake destination glyph follows the selected accent. Queued and failed states still use their own labels and unchanged controls. |
+
+Test at 390, 768, 1024 and 1440 CSS pixels with controlled fixture data. `workspace-polish-browser.mjs` checks the changed controls, including keyboard access, section parity, and a non-default accent. The broader fixtures exercise menus, live Reader settings, catalogue and queue behavior. Browser passes cannot certify every extension, track, or native WebView2/DPI state. Verify the revised installed candidate before calling it ready to publish.

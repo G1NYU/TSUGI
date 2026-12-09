@@ -3570,7 +3570,9 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     async function watchSetting(name){
       const nav=watch.locator('[data-ui="watch-settings-navigation"]');
       if(!await nav.isVisible())await watch.locator('.tsugi-watch-nav').getByRole('button',{name:'Settings',exact:true}).click();
-      await nav.getByRole('button',{name,exact:true}).click();
+      const compact=nav.getByRole('combobox',{name:'Settings section',exact:true});
+      if(await compact.isVisible())await compact.selectOption({label:name});
+      else await nav.getByRole('button',{name,exact:true}).click();
     }
     await watchSetting('MyAnimeList XML');
     const settingsAnime=watch.locator('[data-ui="mal-anime-library"] [data-ui="mal-collection"]');
@@ -4132,11 +4134,16 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     assert.ok(narrow.scrollWidth<=narrow.clientWidth+2,`Watch workspace overflow: ${JSON.stringify(narrow)}`);
     const settingsNav=watch.locator('[data-ui="watch-settings-navigation"]');
     const narrowTabs=await settingsNav.evaluate(node=>({height:node.clientHeight,width:node.clientWidth,scroll:node.scrollWidth}));
-    assert.ok(narrowTabs.height<=80&&narrowTabs.scroll>narrowTabs.width,'narrow settings navigation is one scrollable row rather than a viewport-tall stack');
-    const finalTab=settingsNav.getByRole('button',{name:'Profile settings',exact:true});
-    await finalTab.focus();
-    assert.ok(await settingsNav.evaluate(node=>Math.abs(node.scrollLeft)>0),'keyboard focus brings later settings tabs into view');
-    await settingsNav.getByRole('button',{name:'Your addons',exact:true}).focus();
+    assert.ok(narrowTabs.height<=144&&narrowTabs.scroll<=narrowTabs.width+1,'compact settings navigation fits without horizontal scrolling');
+    const sectionPicker=settingsNav.getByRole('combobox',{name:'Settings section',exact:true});
+    assert.equal(await sectionPicker.inputValue(),'addons');
+    assert.ok(await sectionPicker.evaluate(select=>select instanceof HTMLSelectElement&&select.options.length>=14&&select.getBoundingClientRect().height>=44));
+    await sectionPicker.focus();
+    assert.ok(await sectionPicker.evaluate(select=>select===document.activeElement),'native section picker is keyboard reachable');
+    await sectionPicker.selectOption('profile');
+    await watch.locator('[data-ui="stremio-profile-management"]').waitFor();
+    await sectionPicker.selectOption('addons');
+    await watch.getByRole('heading',{name:'Installed addons',exact:true}).waitFor();
     // The shared rail hides the legacy outer header; measure the visible workspace instead.
     const visibleHeader=watch.locator('[data-ui="stremio-addon-settings"] > header');
     await visibleHeader.waitFor({state:'visible'});
