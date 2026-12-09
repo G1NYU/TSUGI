@@ -582,7 +582,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       const data=await readRequest<Details>({kind:'cached-manga',id:target.mangaId});
       if(!active.current)return;
       if(String(data.manga.id)!==String(target.mangaId)||data.manga.sourceId!==target.sourceId||!data.manga.inLibrary){
-        throw Error(t`This saved manga is no longer available from the original source.`);
+        throw Error(t({ id: "This saved manga is no longer available from the original source.", message: "This saved manga is no longer available from the original source." }));
       }
       stopGlobalSearch();clearPreview();setTrackingOpen(false);setChapterFilter('');setChapterState('all');setSelectedChapters([]);setExpandedSynopsis(false);
       setImportedTitleKey(null);setDetails(data);content.current?.scrollTo(0,0);
@@ -1198,7 +1198,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           {!!extensions?.totalCount && <div className="mt-4 flex items-center justify-between gap-3"><button className="tsugi-read-action" disabled={busy || offset === 0} onClick={() => void run(() => loadExtensions(Math.max(0, offset - 100)))}><Trans id="Previous">Previous</Trans></button><span>{offset + extensions.nodes.length} / {extensions.totalCount}</span><button className="tsugi-read-action" disabled={busy || offset + 100 >= extensions.totalCount} onClick={() => void run(() => loadExtensions(offset + 100))}><Trans id="Next">Next</Trans></button></div>}
         </section> : browseTab === 'search' ? <section className="tsugi-global-search-workspace">
           <div className="tsugi-search-console">
-            {desktopArea?.openLibrarySearch&&<button type="button" className="tsugi-read-action" onClick={()=>desktopArea.openLibrarySearch?.(globalQuery)}><Trans>My Library</Trans></button>}
+            {desktopArea?.openLibrarySearch&&<button type="button" className="tsugi-read-action" onClick={()=>desktopArea.openLibrarySearch?.(globalQuery)}><Trans id="My Library">My Library</Trans></button>}
           <div className="tsugi-search-intro"><h2><Trans id="Find your next story">Find your next story</Trans></h2><p><Trans id="Search across installed manga sources and compare their results.">Search across installed manga sources and compare their results.</Trans></p></div>
           <form className="tsugi-search-form" onSubmit={(event) => { event.preventDefault(); void searchAll(); }}>
             <label className="tsugi-global-search-field"><FiSearch aria-hidden />
