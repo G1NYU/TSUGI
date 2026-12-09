@@ -80,6 +80,34 @@ export function isVideoRecording(track: EclipseTrack): boolean {
   } catch { return false; }
 }
 
+/** Independent LRC copies can agree on the timeline without matching line for
+ * line. Only corroborate with distinctive, unrepeated lines spread across the
+ * recording, never with an identical chorus or similar total duration alone. */
+function lyricTimelineAgrees(left: TimedLyric[], right: TimedLyric[], duration: number): boolean {
+  const landmarks = (lines: TimedLyric[]) => {
+    const seen = new Map<string, number | null>();
+    for (const line of lines) {
+      const text = normalizeTranscript([line.text]);
+      if (text.length >= 10) seen.set(text, seen.has(text) ? null : line.at);
+    }
+    return new Map([...seen].filter((entry): entry is [string, number] => entry[1] !== null));
+  };
+  const a = landmarks(left), b = landmarks(right);
+  const offsets: number[] = [];
+  const segments = new Set<number>();
+  for (const [text, at] of a) {
+    const other = b.get(text);
+    if (other === undefined) continue;
+    const delta = Math.abs(other - at);
+    if (delta > 2 || at > duration || other > duration) return false;
+    offsets.push(delta);
+    segments.add(Math.min(2, Math.floor(at / (duration / 3))));
+  }
+  if (offsets.length < Math.max(8, Math.ceil(Math.min(a.size, b.size) / 3)) || segments.size !== 3) return false;
+  offsets.sort((x, y) => x - y);
+  return offsets[Math.floor(offsets.length / 2)] <= 1;
+}
+
 /** Prefer actual media duration and album agreement, never provider result
  * order alone. Videos can contain intros/edits even when total lengths match. */
 export function selectTrackLyrics(payload: unknown, track: EclipseTrack, playbackDuration?: number, source?: string): TrackLyrics | null {
@@ -113,7 +141,8 @@ export function selectTrackLyrics(payload: unknown, track: EclipseTrack, playbac
   const selected = candidates[0];
   if (!selected) return null;
   const ambiguous = candidates.some(candidate => candidate !== selected && candidate.difference <= 2
-    && candidate.albumMatch === selected.albumMatch && candidate.synced.length > 0 && candidate.timingKey !== selected.timingKey);
+    && candidate.albumMatch === selected.albumMatch && candidate.synced.length > 0 && candidate.timingKey !== selected.timingKey
+    && (!duration || candidate.malformedTiming || !lyricTimelineAgrees(selected.synced, candidate.synced, duration)));
   const timingReason: LyricTimingReason | null = isVideoRecording(track) ? 'video'
     : !duration || !selected.recording.duration || !selected.recording.id || selected.malformedTiming
       || source === YOUTUBE_MUSIC_ID && track.recordingType !== 'song' ? 'unconfirmed'

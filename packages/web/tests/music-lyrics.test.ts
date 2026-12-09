@@ -284,6 +284,30 @@ describe('Recording-aware lyric timing', () => {
     expect(selectTrackLyrics([record(),record({id:2,albumName:'Compilation'})],withoutAlbum,180)?.timingReason).toBeNull();
     expect(selectTrackLyrics([record(),record({id:2,syncedLyrics:'[00:14.00]Different original timing'})],withoutAlbum,180)?.timingReason).toBe('ambiguous');
   });
+  const acrossRecording = [12, 24, 36, 48, 62, 74, 86, 100, 131, 143, 155, 167];
+  const timingFixture = (shift = 0, skip = -1, punctuation = '') => acrossRecording.flatMap((time, index) => {
+    if(index===skip)return [];
+    const at=time+shift;
+    return ['['+String(Math.floor(at/60)).padStart(2,'0')+':'+(at%60).toFixed(2).padStart(5,'0')+']Distinct fixture lyric '+index+punctuation];
+  }).join('\n');
+
+  it('auto-syncs slightly different lyric transcriptions only when unique lines agree throughout the track', () => {
+    const original = record({syncedLyrics:timingFixture()});
+    const nearCopy = record({id:2,duration:179.7,syncedLyrics:timingFixture(.7,3,'!')});
+    expect(selectTrackLyrics([nearCopy,original],track,180)?.timingReason).toBeNull();
+    expect(selectTrackLyrics([nearCopy,original],track,180)?.recording.id).toBe(1);
+    expect(selectTrackLyrics([nearCopy,original],track,179.7)?.timingReason).toBeNull();
+  });
+
+  it('keeps equally long edits manual when matching words are shifted or only cover one passage', () => {
+    const original = record({syncedLyrics:timingFixture()});
+    const shifted = record({id:2,syncedLyrics:timingFixture(4)});
+    const onlyOpening = record({id:3,syncedLyrics:timingFixture().split('\n').slice(0,5).join('\n')});
+    const chorusOnly = record({id:4,syncedLyrics:timingFixture().replace(/Distinct fixture lyric \d+/g,'Distinct fixture lyric 1')});
+    for (const alternate of [shifted,onlyOpening,chorusOnly]) {
+      expect(selectTrackLyrics([original,alternate],track,180)?.timingReason).toBe('ambiguous');
+    }
+  });
   it('keeps unknown identity, unsupported embedded offsets and impossible timelines unconfirmed', () => {
     expect(selectTrackLyrics([record({id:undefined})],track,180)?.timingReason).toBe('unconfirmed');
     expect(selectTrackLyrics([record({syncedLyrics:'[offset:500]\n[00:10.00]Original line'})],track,180)?.timingReason).toBe('unconfirmed');

@@ -95,7 +95,8 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
         if(['Original Eclipse recording','Original plain Eclipse'].includes(title))return route.fulfill({headers,json:[{id:98,trackName:title,
           artistName:'Original artist',albumName:'Original studio',duration:188,plainLyrics:'Only plain text from LRCLIB'}]});
         const row={id:title==='Original audio'?20:10,trackName:title,artistName:'Original artist',albumName:'Original studio',duration:title==='Original audio'?180:188,syncedLyrics:lrc};
-        return route.fulfill({headers,json:title==='Original audio'?[{...row,id:19,duration:120,syncedLyrics:'[00:10.00]Wrong catalog timing'},row]:[row]});
+        return route.fulfill({headers,json:title==='Original audio'?[{...row,id:19,duration:120,syncedLyrics:'[00:10.00]Wrong catalog timing'},
+          row,{...row,id:21,duration:179.7,syncedLyrics:lrc.replace(/\.(?:00)\]/g,'.70]')}]:[row]});
       }
       if(url.hostname==='unison.betterlyrics.org'){
         const id=url.searchParams.get('v');unisonRequests.push(url.href);
