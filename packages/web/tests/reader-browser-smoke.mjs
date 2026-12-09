@@ -721,7 +721,7 @@ try {
   const seriesQueries=[];
   await page.route('https://api.mangabaka.org/v1/series/search?*',route=>route.fulfill({json:{data:[]}}));
   const coverQueries = [];
-  await page.route('https://api.jikan.moe/v4/manga?*', async route => {
+  await page.route('https://api.tenrai.org/v1/manga?*', async route => {
     coverQueries.push(new URL(route.request().url()).searchParams.get('q'));
     await route.fulfill({ json: { data: [{ mal_id: 42, type:'Manga', title: 'ZZ Missing Fixture', authors: [{ name: 'Tsugi' }], images: { jpg: { large_image_url: 'https://cdn.myanimelist.net/images/manga/1/2.jpg' } } }] }, headers: { 'access-control-allow-origin': '*' } });
   });

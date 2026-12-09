@@ -34,7 +34,7 @@ async function decodedCover(card,origin,{src,blob=false}={}){
 export async function verifyMalMangaCoverBatchBrowser({browser,origin,installDesktopFixture}){
   const page=await browser.newPage({viewport:{width:1440,height:950},locale:'en-GB',reducedMotion:'reduce'});
   const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=','base64');
-  const batches=[],jikanIds=[];
+  const batches=[],malFallbackIds=[];
   let releaseFallback,releaseReload=false,graphqlWhenReloaded=0;
   const coverFor=id=>'https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/fixture-'+id+'.jpg';
   const fallbackFor=id=>'https://cdn.myanimelist.net/images/manga/1/'+id+'.jpg';
@@ -57,8 +57,8 @@ export async function verifyMalMangaCoverBatchBrowser({browser,origin,installDes
           id:id+10000,idMal:id,type:'MANGA',format:'MANGA',isAdult:false,title:{english:'Batch fixture '+id},coverImage:{extraLarge:coverFor(id)},
         }))}}}});
       }
-      if(url.hostname==='api.jikan.moe'&&url.pathname.startsWith('/v4/manga/')){
-        const id=Number(url.pathname.split('/').at(-1));jikanIds.push(id);
+      if(url.hostname==='api.tenrai.org'&&url.pathname.startsWith('/v1/manga/')){
+        const id=Number(url.pathname.split('/').at(-1));malFallbackIds.push(id);
         if(id!==10001&&id!==brokenId)return route.abort();
         if(id===10001&&!releaseReload)await new Promise(resolve=>{releaseFallback=resolve;});
         return route.fulfill({headers:cors,json:{data:{mal_id:id,type:'Manga',title:'Batch fixture '+id,explicit_genres:[],images:{jpg:{large_image_url:fallbackFor(id)}}}}});
@@ -89,12 +89,12 @@ export async function verifyMalMangaCoverBatchBrowser({browser,origin,installDes
     assert.ok(batches.some(ids=>ids.length>=5),'visible titles arrive in one bounded batch');
     for(let i=0;i<60&&!releaseFallback;i++)await page.waitForTimeout(50);
     assert.ok(releaseFallback,'only the unmatched record enters the original provider lookup');
-    assert.deepEqual(jikanIds,[10001]);
+    assert.deepEqual(malFallbackIds,[10001]);
     assert.equal(await image(10001).count(),0,'matched covers decode while a slow fallback is blocked');
     releaseFallback();
     await decodedCover(card(10001),'metadata',{src:fallback});
     await decodedCover(card(brokenId),'metadata',{src:fallbackFor(brokenId)});
-    assert.deepEqual(jikanIds,[10001,brokenId],'a 404 only retries that title via its exact MAL ID');
+    assert.deepEqual(malFallbackIds,[10001,brokenId],'a 404 only retries that title via its exact MAL ID');
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-mal-manga-v1')).entries.length),1000);
     for(const [id,url] of [[10002,coverFor(10002)],[brokenId,fallbackFor(brokenId)]]){
       await page.waitForFunction(({id,url})=>new Promise(resolve=>{
@@ -107,7 +107,7 @@ export async function verifyMalMangaCoverBatchBrowser({browser,origin,installDes
     await page.reload({waitUntil:'domcontentloaded'});await enter.click();
     await decodedCover(card(10002),'metadata',{src:coverFor(10002)});
     await decodedCover(card(brokenId),'metadata',{src:fallbackFor(brokenId)});
-    assert.deepEqual(jikanIds,[10001,brokenId],'the decoded replacement survives reload without another lookup');
+    assert.deepEqual(malFallbackIds,[10001,brokenId],'the decoded replacement survives reload without another lookup');
     if(graphqlWhenReloaded)assert.ok(batches.at(-1)?.every(id=>id!==10002),'saved covers do not need another lookup');
     console.log('PASS: 1,000-title MAL import, bounded visible cover batches, healthy covers before a stalled fallback, isolated recovery from an AniList image 404, and stable covers after reload.');
   }finally{releaseFallback?.();await page.close();}
@@ -119,7 +119,7 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
     const fixtureCover=await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=96;canvas.height=144;const ctx=canvas.getContext('2d');ctx.fillStyle='#336699';ctx.fillRect(0,0,96,144);return canvas.toDataURL('image/png').split(',')[1];});
     await page.route('**/*',route=>{
       const url=new URL(route.request().url());
-      if(url.hostname==='api.jikan.moe'&&url.pathname==='/v4/manga/501')return route.fulfill({json:{data:{mal_id:501,type:'Manga',title:'Imported manga & fixture',explicit_genres:[],images:{jpg:{large_image_url:'https://cdn.myanimelist.net/images/manga/1/501.jpg'}},authors:[{name:'Fixture author'}],synopsis:'Fixture synopsis'}},headers:{'access-control-allow-origin':'*'}});
+      if(url.hostname==='api.tenrai.org'&&url.pathname==='/v1/manga/501')return route.fulfill({json:{data:{mal_id:501,type:'Manga',title:'Imported manga & fixture',explicit_genres:[],images:{jpg:{large_image_url:'https://cdn.myanimelist.net/images/manga/1/501.jpg'}},authors:[{name:'Fixture author'}],synopsis:'Fixture synopsis'}},headers:{'access-control-allow-origin':'*'}});
       if(url.hostname==='cdn.myanimelist.net'&&url.pathname==='/images/manga/1/501.jpg')return route.fulfill({contentType:'image/png',body:Buffer.from(fixtureCover,'base64'),headers:{'access-control-allow-origin':'*'}});
       return route.request().url().startsWith(origin+'/')?route.continue():route.abort();
     });
@@ -235,7 +235,7 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
       request.onsuccess=()=>{const db=request.result;if(!db.objectStoreNames.contains('covers')){db.close();resolve(false);return;}const get=db.transaction('covers','readonly').objectStore('covers').get('mal:501');get.onsuccess=()=>{db.close();resolve(get.result?.url==='https://cdn.myanimelist.net/images/manga/1/501.jpg');};get.onerror=()=>{db.close();resolve(false);};};
     }));
     await page.evaluate(()=>localStorage.removeItem('tsugi-imported-manga-artwork-v1'));
-    await page.route('https://api.jikan.moe/v4/manga/501',route=>route.abort());
+    await page.route('https://api.tenrai.org/v1/manga/501?sfw=true',route=>route.abort());
     await page.reload({waitUntil:'domcontentloaded'});await enter.click();
     await decodedCover(row,'metadata',{src:coverUrl});
     assert.equal(await row.locator('img').getAttribute('src'),coverUrl);

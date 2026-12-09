@@ -114,7 +114,7 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
       if(url===art)return route.fulfill({contentType:'image/svg+xml',body:svg});
       if(url===jacket||url.startsWith(origin+'/__tsugi_read/page/'))return route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=','base64')});
       if(url.startsWith(origin+'/'))return route.continue();
-      if(url.startsWith('https://api.jikan.moe/v4/manga?')){
+      if(url.startsWith('https://api.tenrai.org/v1/manga?')){
         coverQueries.push(new URL(url).searchParams.get('q'));
         return route.fulfill({headers:{'access-control-allow-origin':'*'},json:{data:[{
           mal_id:42,type:'Manga',title:'ZZ Missing Fixture',authors:[{name:'Tsugi'}],images:{jpg:{large_image_url:jacket}},

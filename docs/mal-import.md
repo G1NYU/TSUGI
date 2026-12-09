@@ -25,7 +25,7 @@ The Anime Hub keeps MyAnimeList and Refract shortcuts visible in every view. MyA
 
 The first-launch Watch profile picker includes Anime and Refract setup without playback. The Appearance/Introduction screen introduces Anime Hub and offers an Anime setup shortcut that opens the Anime pane after choosing a profile. It also offers reviewed manga-list import on Reader-capable desktop builds without starting the reading engine. Assign Reader sources and tracker accounts after setup. All connections are optional and the existing skip/revisit flow is retained.
 
-Anime heroes reuse the existing shared landscape decoration component (Kitsu and Nekos API, the existing local-only preference, cancellation, validation, and reduced-motion behavior). The four supplied illustrations remain available as manual bundled fallbacks. Optional per-title MAL covers use the already-used Jikan public metadata API and the existing approved MyAnimeList CDN, by exact imported anime ID only. The separate opt-in is off by default, excludes onboarding/playback, sends no profile credentials, progress, scores or title queries, and only requests visible entries, with shared bounded in-memory caching and paced cancellable requests. Unknown/mismatched/unsafe-rated metadata and non-approved image URLs fall back to text-only titles. Generic addon catalogue results have no fabricated covers or automatic MAL mapping.
+Anime heroes reuse the existing shared landscape decoration component (Kitsu and Nekos API, the existing local-only preference, cancellation, validation, and reduced-motion behavior). The four supplied illustrations remain available as manual bundled fallbacks. Optional per-title MAL covers use Tenrai public metadata and the existing approved MyAnimeList CDN, by exact imported anime ID only. The separate opt-in is off by default, excludes onboarding/playback, sends no profile credentials, progress, scores or title queries, and only requests visible entries, with shared bounded in-memory caching and paced cancellable requests. Unknown/mismatched/unsafe-rated metadata and non-approved image URLs fall back to text-only titles. Generic addon catalogue results have no fabricated covers or automatic MAL mapping.
 
 ## Bounds and privacy
 
@@ -37,7 +37,7 @@ Anime heroes reuse the existing shared landscape decoration component (Kitsu and
 
 ## Anime Hub visual assets
 
-The four WebP illustrations in packages/web/public/design/anime/ are exact artwork from the user-supplied TSUGI Anime Hub Complete Pack (27 November 2026). The prototype's fictional title images, ratings, episode metadata, demo profiles, browser-only history and simulated player are not used as real catalogue data. Existing global theme and accessibility settings remain authoritative. Shared Kitsu/Nekos artwork and opt-in exact MAL/Jikan cover lookup augment the bundled art; no new artwork dependency or developer registration.
+The four WebP illustrations in packages/web/public/design/anime/ are exact artwork from the user-supplied TSUGI Anime Hub Complete Pack (27 November 2026). The prototype's fictional title images, ratings, episode metadata, demo profiles, browser-only history and simulated player are not used as real catalogue data. Existing global theme and accessibility settings remain authoritative. Shared Kitsu/Nekos artwork and opt-in exact MAL cover lookup augment the bundled art; no new artwork dependency or developer registration.
 
 ## Acceptance
 

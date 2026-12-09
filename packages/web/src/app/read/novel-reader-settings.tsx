@@ -115,7 +115,7 @@ export function NovelReaderSettings({ value, onChange, preview = false, active =
           <select className="tsugi-read-input" aria-label={t`Typeface`} ref={typeface} value={value.font} disabled={fontBusy}
             onChange={event => void changeFont(event.target.value as NovelReaderPreferences['font'])}>
             <option value="app"><Trans>App font</Trans></option><option value="serif"><Trans>Serif</Trans></option>
-            <option value="sans"><Trans>System sans</Trans></option><option value="mono"><Trans>Monospace</Trans></option>
+            <option value="sans"><Trans>System sans</Trans></option>
             {customId&&!currentFont&&<option value={value.font} disabled>{fontsReady?t`Unavailable font`:t`Loading uploaded font…`}</option>}
             {fonts.length > 0 && <optgroup label={t`Uploaded fonts`}>
               {fonts.map(font => <option key={font.id} value={`upload-${font.id}`}>{font.label}</option>)}

@@ -21,7 +21,7 @@ function authorKey(value: string): string {
   return value.normalize('NFKC').toLocaleLowerCase().split(/[\p{P}\p{Z}\s]+/u).filter(Boolean).sort().join(' ');
 }
 export function selectFallbackCover(payload: unknown, title: string, author?: string | null) {
-  return selectSeriesArtwork(payload, 'jikan', {title, author})[0]?.url;
+  return selectSeriesArtwork(payload, 'mal', {title, author})[0]?.url;
 }
 
 /** Queue only visible saved titles that have no usable source image. No auth,

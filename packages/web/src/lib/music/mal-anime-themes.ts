@@ -1,10 +1,11 @@
 import { sha256 } from '@noble/hashes/sha2.js';
+import { TENRAI_API } from '../tenrai';
 import { boundedThemeTitle, browseAnimeThemes, fetchAnimeCatalogueJSON, fetchAnimeThemesByMalId, malThemeArtwork, normalizeAnimeThemeQuery, searchAnimeThemes,
   type AnimeSeason, type AnimeThemedSeries, type AnimeThemePage, type ThemeKind, type ThemeSong } from './anime-themes';
 
 // Tenrai's documented, keyless MAL catalogue replaces the discontinued
 // public Jikan service. Only public theme credits and poster links are used.
-const BASE='https://api.tenrai.org/v1/';
+const BASE=TENRAI_API;
 const MAX_PAGE=30;
 const object=(value:unknown):Record<string,unknown>|undefined=>value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:undefined;
 const exactId=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=1&&n<=2147483647;

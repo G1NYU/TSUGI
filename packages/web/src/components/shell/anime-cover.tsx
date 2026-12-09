@@ -1,3 +1,4 @@
+import { TENRAI_API } from '../../lib/tenrai';
 import React from 'react';
 
 /** Exact imported MAL ID, never a fuzzy title search. Only safe-rated metadata
@@ -43,7 +44,7 @@ export function cover(malId:number,signal:AbortSignal):Promise<string|undefined>
       lastRequest=Date.now();
       let url:string|undefined;
       try{
-        const response=await fetch('https://api.tenrai.org/v1/anime/'+malId,{
+        const response=await fetch(TENRAI_API+'anime/'+malId,{
           credentials:'omit',referrerPolicy:'no-referrer',
           signal:AbortSignal.any([controller.signal,AbortSignal.timeout(10000)]),
         });

@@ -1,4 +1,5 @@
 import { animeLookupTitle } from './anime-collection-links';
+import { TENRAI_API } from './tenrai';
 
 export type AnimeSeriesIntent = Readonly<{ title: string; malId?: number }>;
 export type RelatedAnimeWork = Readonly<{
@@ -8,7 +9,7 @@ export type RelatedAnimeWork = Readonly<{
   title: string;
 }>;
 
-/* eslint-disable lingui/no-unlocalized-strings -- fixed Jikan relationship API values */
+/* eslint-disable lingui/no-unlocalized-strings -- fixed MAL relationship API values */
 const RELATIONS: ReadonlyMap<string, RelatedAnimeWork['relation']> = new Map([
   ['Adaptation', 'source'], ['Source', 'source'], ['Prequel', 'prequel'], ['Sequel', 'sequel'],
   ['Side Story', 'side-story'], ['Alternative Version', 'alternative'],
@@ -76,7 +77,7 @@ async function fetchBoundedCatalogue(url: string, signal: AbortSignal, request: 
 
 export async function fetchAnimeSeriesLinks(malId: number, signal: AbortSignal, request: typeof fetch = fetch) {
   if (!id(malId)) throw Error('anime-series-link-identity');
-  return decodeAnimeSeriesLinks(await fetchBoundedCatalogue('https://api.jikan.moe/v4/anime/' + malId + '/relations', signal, request), malId);
+  return decodeAnimeSeriesLinks(await fetchBoundedCatalogue(TENRAI_API + 'anime/' + malId + '/relations?sfw=true', signal, request), malId);
 }
 
 export type VerifiedWrittenEdition = { id: number; format: 'manga' | 'novel'; title: string };

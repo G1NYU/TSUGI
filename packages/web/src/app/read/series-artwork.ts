@@ -1,8 +1,10 @@
+import { TENRAI_API } from '../../lib/tenrai';
+
 /** On-demand, title-specific public artwork. Never use popularity-ranked or
  * random images for a series. No extension URLs, credentials or reading activity
  * leave the app. A small session cache avoids repeat requests on chapter return. */
 export type SeriesArtworkIdentity={title:string;author?:string|null;artist?:string|null};
-export type SeriesArtworkProvider='mangabaka'|'anilist'|'kitsu'|'jikan'|'open-library';
+export type SeriesArtworkProvider='mangabaka'|'anilist'|'kitsu'|'mal'|'open-library';
 export type SeriesArtwork={url:string;kind:'banner'|'cover';provider:SeriesArtworkProvider;page:string};
 type Candidate={id:string;anilistId?:string;kitsuId?:string;malId?:string;titles:string[];creators:string[];art:SeriesArtwork[];description?:string};
 export type ImportedMangaMetadata={cover?:string;description?:string;author?:string;aliases?:string[]};
@@ -47,7 +49,7 @@ function image(value:unknown,provider:SeriesArtworkProvider):string|undefined{
     if(!/\.(?:jpe?g|png|webp)$/i.test(u.pathname))return;
     if(provider==='anilist'&&['s4.anilist.co','s3.anilist.co','img.anilist.co'].includes(u.hostname)&&/^\/file\/anilistcdn\/media\/manga\//.test(u.pathname))return u.href;
     if(provider==='kitsu'&&['media.kitsu.io','media.kitsu.app'].includes(u.hostname)&&/^\/manga\/(?:cover_images|poster_images)\//.test(u.pathname))return u.href;
-    if(provider==='jikan'&&u.hostname==='cdn.myanimelist.net'&&u.pathname.startsWith('/images/manga/'))return u.href;
+    if(provider==='mal'&&u.hostname==='cdn.myanimelist.net'&&u.pathname.startsWith('/images/manga/'))return u.href;
     if(provider==='open-library'&&u.hostname==='covers.openlibrary.org'&&/^\/b\/id\/[1-9]\d{0,10}-L\.jpg$/.test(u.pathname))return u.href;
   }catch{return;}
 }
@@ -94,7 +96,7 @@ function candidates(value:unknown,provider:SeriesArtworkProvider):Candidate[]{
         art:[...art(provider,page,'banner',[banner.original,banner.large,banner.small]),...art(provider,page,'cover',[poster.original,poster.large,poster.medium])]}];
     });
   }
-  if(provider==='jikan'){
+  if(provider==='mal'){
     return array(object(value).data).slice(0,25).flatMap(raw=>{
       const m=object(raw),id=numericId(m.mal_id);
       if(!id||!['Manga','Manhwa','Manhua','One-shot','Doujinshi'].includes(String(m.type)))return [];
@@ -160,9 +162,11 @@ async function request(provider:SeriesArtworkProvider,identity:SeriesArtworkIden
       url=new URL('https://kitsu.io/api/edge/manga'+(confirmedId?'/'+confirmedId:''));
       if(!confirmedId){url.searchParams.set('filter[text]',identity.title.trim());url.searchParams.set('page[limit]','20');}
       init.headers={Accept:'application/vnd.api+json'};
-    }else if(provider==='jikan'){
-      url=new URL('https://api.jikan.moe/v4/manga'+(confirmedId?'/'+confirmedId:''));
-      if(!confirmedId){url.searchParams.set('q',identity.title.trim());url.searchParams.set('limit','25');url.searchParams.set('sfw','true');}
+    }else if(provider==='mal'){
+      url=new URL('manga'+(confirmedId?'/'+confirmedId:''),TENRAI_API);
+      url.searchParams.set('sfw','true');
+      if(!confirmedId){url.searchParams.set('q',identity.title.trim());url.searchParams.set('limit','25');}
+      init={...init,redirect:'error',headers:{Accept:'application/json'}};
     }else{
       url=new URL('https://openlibrary.org/search.json');url.searchParams.set('title',identity.title.trim());url.searchParams.set('fields','key,title,author_name,cover_i');url.searchParams.set('limit','20');
     }
@@ -176,11 +180,11 @@ async function request(provider:SeriesArtworkProvider,identity:SeriesArtworkIden
     const payload=JSON.parse(raw);
     // Unseen pages can contain another work with the same translated name.
     if(provider==='mangabaka'&&object(object(payload).pagination).next)return;
-    // Exact Kitsu/Jikan endpoints return a single resource, not a search array.
-    // Jikan's ID endpoint has no sfw filter; require an explicit empty mature-genre list.
-    const direct=confirmedId&&(provider==='kitsu'||provider==='jikan');
+    // Exact Kitsu/MAL endpoints return a single resource, not a search array.
+    // Keep the direct MAL lookup fail-closed on maturity even with the API's safe filter.
+    const direct=confirmedId&&(provider==='kitsu'||provider==='mal');
     const row=object(object(payload).data);
-    if(direct&&provider==='jikan'&&(!Array.isArray(row.explicit_genres)||row.explicit_genres.length))return;
+    if(direct&&provider==='mal'&&(!Array.isArray(row.explicit_genres)||row.explicit_genres.length))return;
     const items=candidates(direct?{data:[row]}:payload,provider);
     return confirmedId?items.find(item=>item.id===confirmedId):identityMatch(items,identity,provider==='open-library');
   }catch{return;}
@@ -194,7 +198,7 @@ export async function lookupLibraryCover(identity:SeriesArtworkIdentity,signal:A
   const match=await request('mangabaka',identity,signal);
   if(match?.art.length)return match.art[0].url;
   if(signal.aborted)return;
-  return (await request('jikan',identity,signal,match?.malId))?.art[0]?.url;
+  return (await request('mal',identity,signal,match?.malId))?.art[0]?.url;
 }
 function importedMetadata(items:readonly (Candidate|undefined)[]):ImportedMangaMetadata|undefined{
   const verified=items.filter((row):row is Candidate=>!!row);
@@ -252,7 +256,7 @@ export async function lookupMalCoverBatch(ids:readonly number[],signal:AbortSign
 export async function lookupImportedMangaMetadata(malId:number,title:string,signal:AbortSignal):Promise<ImportedMangaMetadata|undefined>{
   if(!validCatalogueId(malId)||signal.aborted)return;
   const identity={title},id=String(malId);
-  const direct=await request('jikan',identity,signal,id);
+  const direct=await request('mal',identity,signal,id);
   if(signal.aborted)return;
   if(hasCover(direct))return importedMetadata([direct]);
   const candidate=validTitle(title)?await request('mangabaka',identity,signal):undefined;
@@ -275,7 +279,7 @@ export async function lookupImportedAniListMetadata(anilistId:number,title:strin
   if(hasCover(linked))return importedMetadata([linked,direct]);
   const ids=[direct?.malId,linked?.malId,knownMalId&&validCatalogueId(knownMalId)?String(knownMalId):undefined].filter((value):value is string=>!!value);
   const confirmed=ids.length&&new Set(ids).size===1?ids[0]:undefined;
-  const mal=confirmed?await request('jikan',identity,signal,confirmed):undefined;
+  const mal=confirmed?await request('mal',identity,signal,confirmed):undefined;
   if(signal.aborted)return;
   return importedMetadata([direct,linked,mal]);
 }
@@ -289,12 +293,12 @@ export async function lookupDeferredMangaMetadata(title:string,signal:AbortSigna
   const ani=match.anilistId?await request('anilist',identity,signal,match.anilistId):undefined;
   if(signal.aborted)return;
   if(hasCover(ani))return importedMetadata([ani,match]);
-  const mal=match.malId?await request('jikan',identity,signal,match.malId):undefined;
+  const mal=match.malId?await request('mal',identity,signal,match.malId):undefined;
   if(signal.aborted)return;
   return importedMetadata([match,ani,mal]);
 }
 export function trustedLibraryCover(value:unknown){
-  return image(value,'mangabaka')??image(value,'jikan')??image(value,'anilist');
+  return image(value,'mangabaka')??image(value,'mal')??image(value,'anilist');
 }
 export async function lookupSeriesArtwork(identity:SeriesArtworkIdentity,signal:AbortSignal):Promise<SeriesArtwork[]>{
   const title=identity.title.trim();
@@ -314,7 +318,7 @@ export async function lookupSeriesArtwork(identity:SeriesArtworkIdentity,signal:
     if(signal.aborted)return [];
     found=[...kitsu.filter(item=>item.kind==='banner'),...found,...kitsu.filter(item=>item.kind==='cover')];
   }
-  if(!found.length)found=(await request('jikan',identity,signal,match?.malId))?.art??[];
+  if(!found.length)found=(await request('mal',identity,signal,match?.malId))?.art??[];
   if(!found.length&&!signal.aborted&&creatorsFor(identity).size)found=(await request('open-library',identity,signal))?.art??[];
   if(signal.aborted)return [];
   const art=[...new Map(found.map(item=>[item.url,item])).values()].slice(0,4);

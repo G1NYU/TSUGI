@@ -1,3 +1,4 @@
+import { TENRAI_API } from '../../lib/tenrai';
 import { animeScheduleDays,animeScheduleEndpoint,dailyBroadcasts,japanBroadcastDay,localAiringTime,readAnimeScheduleFollows,toggleAnimeScheduleFollow,type AnimeScheduleDay } from '@/lib/hosts/shell/anime-schedule';
 import { ProviderRating } from '@/components/provider-mark';
 import React from 'react';
@@ -93,7 +94,7 @@ async function loadGenre(genre:string,signal:AbortSignal):Promise<PublicAnimeIte
   return items;
 }
 async function requestPublicAnimePage(endpoint:string,films:boolean,signal:AbortSignal){
-  const response=await fetch('https://api.tenrai.org/v1/'+endpoint,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.any([signal,AbortSignal.timeout(12000)])});
+  const response=await fetch(TENRAI_API+endpoint,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.any([signal,AbortSignal.timeout(12000)])});
   if(!response.ok)throw new Error('anime-request');
   const raw=await response.text();
   if(raw.length>2000000)throw new Error('anime-response');

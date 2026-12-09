@@ -5,7 +5,7 @@ export type NovelReaderPreferences = {
   lineWidth: number;
   lineHeight: number;
   paragraphGap: number;
-  font: 'app' | 'serif' | 'sans' | 'mono' | `upload-${string}`;
+  font: 'app' | 'serif' | 'sans' | `upload-${string}`;
   paper: 'app' | 'dark' | 'paper' | 'light' | 'mist';
   letterSpacing: number;
   wordSpacing: number;
@@ -36,7 +36,7 @@ export function normalizeNovelReaderPreferences(input: unknown): NovelReaderPref
     lineWidth: bounded(value.lineWidth, 36, 90, defaults.lineWidth),
     lineHeight: bounded(value.lineHeight, 1.2, 2.2, defaults.lineHeight, 0.1),
     paragraphGap: bounded(value.paragraphGap, 0, 1.8, defaults.paragraphGap, 0.1),
-    font: value.font === 'serif' || value.font === 'sans' || value.font === 'mono' || novelFontId(value.font) ? value.font! : defaults.font,
+    font: value.font === 'serif' || value.font === 'sans' || novelFontId(value.font) ? value.font! : defaults.font,
     paper: value.paper === 'dark' || value.paper === 'paper' || value.paper === 'light' || value.paper === 'mist' ? value.paper : defaults.paper,
     letterSpacing: bounded(value.letterSpacing, 0, 0.12, defaults.letterSpacing, 0.01),
     wordSpacing: bounded(value.wordSpacing, 0, 0.32, defaults.wordSpacing, 0.02),

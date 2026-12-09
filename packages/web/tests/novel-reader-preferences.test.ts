@@ -36,6 +36,8 @@ describe('Light Novel chapter reading defaults', () => {
     });
     expect(normalizeNovelReaderPreferences({ font: 'upload-foo; background: red', showProgress: 'true' }))
       .toEqual(NOVEL_READER_DEFAULTS);
+    expect(normalizeNovelReaderPreferences({ font: 'mono', showProgress: true }))
+      .toEqual({ ...NOVEL_READER_DEFAULTS, showProgress: true });
   });
 
   it('reloads and resets only the Light Novel chapter preferences', () => {

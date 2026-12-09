@@ -42,8 +42,8 @@ describe('title-matched series artwork',()=>{
   it('keeps a metadata cover when a matching record has no wide art',()=>{
     expect(selectSeriesArtwork(response({...exact,bannerImage:null}),'anilist',identity).map(item=>item.kind)).toEqual(['cover']);
     const manga={mal_id:12,type:'Manhwa',title:'SSS-Class Revival Hunter',titles:[{title:'SSS-Class Suicide Hunter'}],authors:[{name:'Neida'}],images:{jpg:{large_image_url:'https://cdn.myanimelist.net/images/manga/1/12.jpg'}}};
-    expect(selectSeriesArtwork({data:[manga]},'jikan',identity).map(item=>item.provider)).toEqual(['jikan']);
-    expect(selectSeriesArtwork({data:[{...manga,type:'Novel'}]},'jikan',identity)).toEqual([]);
+    expect(selectSeriesArtwork({data:[manga]},'mal',identity).map(item=>item.provider)).toEqual(['mal']);
+    expect(selectSeriesArtwork({data:[{...manga,type:'Novel'}]},'mal',identity)).toEqual([]);
   });
 });
 
@@ -144,15 +144,19 @@ describe('confirmed provider IDs with different title variants',()=>{
     vi.resetModules();
     const {lookupLibraryCover}=await import('../src/app/read/series-artwork');
     const requests:string[]=[];
-    vi.stubGlobal('fetch',async(input:URL)=>{
+    vi.stubGlobal('fetch',async(input:URL,init:RequestInit)=>{
       requests.push(input.href);
       if(input.hostname==='api.mangabaka.org')return Response.json({data:[linked]});
-      if(input.hostname==='api.jikan.moe'&&input.pathname==='/v4/manga/146909')return Response.json({data:row});
+      if(input.hostname==='api.tenrai.org'&&input.pathname==='/v1/manga/146909'){
+        expect(input.searchParams.get('sfw')).toBe('true');
+        expect(init).toMatchObject({credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
+        return Response.json({data:row});
+      }
       return Response.json({data:[]});
     });
     try{
       const result=await lookupLibraryCover(title,new AbortController().signal);
-      expect(requests).toContain('https://api.jikan.moe/v4/manga/146909');
+      expect(requests).toContain('https://api.tenrai.org/v1/manga/146909?sfw=true');
       expect(result).toBe(accepted?poster:undefined);
     }finally{vi.unstubAllGlobals();}
   });
@@ -167,7 +171,7 @@ describe('confirmed provider IDs with different title variants',()=>{
     });
     try{
       expect(await lookupLibraryCover(title,new AbortController().signal)).toBe(poster);
-      expect(requests[1]?.pathname).toBe('/v4/manga');
+      expect(requests[1]?.pathname).toBe('/v1/manga');
       expect(requests[1]?.searchParams.get('sfw')).toBe('true');
       expect(requests[1]?.searchParams.get('q')).toBe(title.title);
     }finally{vi.unstubAllGlobals();}
@@ -184,7 +188,7 @@ describe('imported cover cross-references',()=>{
     vi.stubGlobal('fetch',async(input:URL)=>{
       if(input.hostname==='graphql.anilist.co')return Response.json(response());
       if(input.hostname==='api.mangabaka.org')return Response.json({data:[link]});
-      expect(input.pathname).toBe('/v4/manga/501');
+      expect(input.pathname).toBe('/v1/manga/501');
       return Response.json({data:manga});
     });
     try{expect((await lookupImportedAniListMetadata(42,'Fixture',new AbortController().signal))?.cover).toBe(malCover);}

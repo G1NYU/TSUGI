@@ -33,7 +33,7 @@ export function SeriesBackdrop({identity,cover,active,featured=false,lookup=look
     return ()=>clearTimeout(timeout);
   },[active,selectedUrl,loaded]);
   function reject(){if(selectedUrl)setFailed(previous=>previous.includes(selectedUrl)?previous:[...previous,selectedUrl]);}
-  const providerName=selected?.provider==='mangabaka'?<Trans id="MangaBaka">MangaBaka</Trans>:selected?.provider==='anilist'?<Trans>AniList</Trans>:selected?.provider==='kitsu'?<Trans>Kitsu</Trans>:selected?.provider==='jikan'?<Trans>MyAnimeList</Trans>:selected?.provider==='open-library'?<Trans>Open Library</Trans>:selected?.provider==='custom'?<Trans id="Custom cover">Custom cover</Trans>:selected?.provider==='catalogue'?<Trans id="Library cover">Library cover</Trans>:<Trans id="Source cover">Source cover</Trans>;
+  const providerName=selected?.provider==='mangabaka'?<Trans id="MangaBaka">MangaBaka</Trans>:selected?.provider==='anilist'?<Trans>AniList</Trans>:selected?.provider==='kitsu'?<Trans>Kitsu</Trans>:selected?.provider==='mal'?<Trans>MyAnimeList</Trans>:selected?.provider==='open-library'?<Trans>Open Library</Trans>:selected?.provider==='custom'?<Trans id="Custom cover">Custom cover</Trans>:selected?.provider==='catalogue'?<Trans id="Library cover">Library cover</Trans>:<Trans id="Source cover">Source cover</Trans>;
   return <>
     <div className={'tsugi-hero-artwork yomi-series-backdrop'+(featured?' tsugi-spotlight-backdrop':'')} aria-hidden="true" data-ui="series-backdrop"
       data-artwork-provider={loaded?selected?.provider:'local'} data-artwork-kind={loaded?selected?.kind:'fallback'}>

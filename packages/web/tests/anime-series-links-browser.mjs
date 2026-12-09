@@ -9,7 +9,7 @@ export async function verifyAnimeSeriesLinksBrowser({browser,origin,installDeskt
   const title='The Apothecary Diaries';
   const seasonOne={mal_id:49403,type:'TV',title_english:title,title,rating:'PG-13 - Teens 13 or older',year:2023,airing:true,score:8.9,genres:[{name:'Mystery'}],synopsis:'A fixture anime entry.'};
   const seasonTwo={...seasonOne,mal_id:58514,title_english:title+' Season 2',title:title+' Season 2',year:2025};
-  const jikanChecks=[], themeChecks=[], editionChecks=[];
+  const relationChecks=[], themeChecks=[], editionChecks=[];
   function themeRow(anime,id,song,artist) {
     return {id,name:anime.title_english,resources:[{site:'MyAnimeList',external_id:anime.mal_id}],animethemes:[{id,type:'OP',sequence:1,song:{title:song,artists:[{name:artist}]}}]};
   }
@@ -31,9 +31,10 @@ export async function verifyAnimeSeriesLinksBrowser({browser,origin,installDeskt
     await page.route('**/*',route=>{
       const url=new URL(route.request().url()),headers={'access-control-allow-origin':'*'};
       if(url.origin===origin)return route.continue();
-      if(url.hostname==='api.tenrai.org' || url.hostname==='api.jikan.moe'){
+      if(url.hostname==='api.tenrai.org'){
         if(url.pathname.endsWith('/relations')){
-          jikanChecks.push(url.pathname);
+          assert.equal(url.searchParams.get('sfw'),'true');
+          relationChecks.push(url.pathname);
           return route.fulfill({headers,json:{data:[
             {relation:'Adaptation',entry:[{type:'manga',mal_id:42,name:title}]},
             {relation:'Sequel',entry:[{type:'anime',mal_id:58514,name:title+' Season 2'}]},
@@ -61,7 +62,7 @@ export async function verifyAnimeSeriesLinksBrowser({browser,origin,installDeskt
     });
     await page.goto(origin,{waitUntil:'domcontentloaded'});
     const links=await anime(seasonOne);
-    assert.deepEqual(jikanChecks,[],'opening an anime does not look up relationships');
+    assert.deepEqual(relationChecks,[],'opening an anime does not look up relationships');
     await links.getByRole('button',{name:'Find related works',exact:true}).click();
     await links.getByRole('link',{name:'View on MyAnimeList',exact:true}).filter({visible:true}).last().waitFor();
     const written=links.getByRole('listitem').filter({hasText:'Source material'});
@@ -70,7 +71,7 @@ export async function verifyAnimeSeriesLinksBrowser({browser,origin,installDeskt
     const hrefs=await written.getByRole('link',{name:'View on MangaBaka'}).evaluateAll(links=>links.map(a=>a.href));
     assert.deepEqual(hrefs,['https://mangabaka.org/novel/84242','https://mangabaka.org/manga/222']);
     assert.deepEqual(editionChecks,['/v1/source/my-anime-list/42']);
-    assert.deepEqual(jikanChecks,['/v4/anime/49403/relations']);
+    assert.deepEqual(relationChecks,['/v1/anime/49403/relations']);
     await page.setViewportSize({width:390,height:900});
     assert.ok(await links.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'series links fit the compact view');
     if(screenshotDir) {await mkdir(screenshotDir,{recursive:true});await links.screenshot({path:join(screenshotDir,'series-links-390.png')});}

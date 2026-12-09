@@ -66,7 +66,7 @@ describe('series links use exact public identities', () => {
     const fetch = vi.fn(async () => new Response(JSON.stringify({data:[]})));
     expect(await fetchAnimeSeriesLinks(season1, new AbortController().signal, fetch)).toEqual([]);
     expect(fetch).toHaveBeenCalledWith(
-      'https://api.jikan.moe/v4/anime/49403/relations',
+      'https://api.tenrai.org/v1/anime/49403/relations?sfw=true',
       expect.objectContaining({ credentials:'omit',redirect:'error',referrerPolicy:'no-referrer' }),
     );
   });

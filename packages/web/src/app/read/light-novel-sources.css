@@ -87,7 +87,6 @@
 .tsugi-novel-settings-dialog > header h2 { margin:0; font-size:18px; font-weight:700; letter-spacing:-.02em; }
 .tsugi-lnreader-copy[data-novel-font='serif'] { font-family: Georgia, ui-serif, serif; }
 .tsugi-lnreader-copy[data-novel-font='sans'] { font-family:system-ui,sans-serif; }
-.tsugi-lnreader-copy[data-novel-font='mono'] { font-family:ui-monospace,Consolas,monospace; }
 .tsugi-lnreader-copy[data-novel-paper='paper'] { color:#30291e; background:#f5efdc; color-scheme:light; }
 .tsugi-lnreader-copy[data-novel-paper='dark'] { color:#e8e6df; background:#15171b; color-scheme:dark; }
 .tsugi-lnreader-copy[data-novel-paper='light'] { color:#202020; background:#fff; color-scheme:light; }
