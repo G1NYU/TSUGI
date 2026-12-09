@@ -37,6 +37,7 @@ import { verifySourceSettingsBrowser } from './source-settings-browser.mjs';
 import { verifySourceIconsBrowser } from './source-icons-browser.mjs';
 import { verifyReaderSettingsSearchBrowser } from './reader-settings-search-browser.mjs';
 import { verifyReaderProgressRaceBrowser } from './reader-progress-race-browser.mjs';
+import { verifyReaderPagedProgressBrowser } from './reader-paged-progress-browser.mjs';
 import { verifyReaderRepositoriesBrowser } from './reader-repositories-browser.mjs';
 import { verifySupportSummaryBrowser } from './support-summary-browser.mjs';
 import { verifyReaderDownloadsBrowser } from './reader-downloads-browser.mjs';
@@ -520,6 +521,7 @@ try {
             if (a.kind === 'page' && state.activeChapter?.id !== a.chapterId) { error = 'Open the reading chapter first.'; break; }
             state.lastPath = '/__tsugi_read/page/' + ++state.serial;
             data = { path: state.lastPath, ...(a.kind === 'page' ? { index: a.index } : {}) };
+            if (state.spreadProgressFixture && a.kind === 'page') (state.pagePaths ??= {})[state.lastPath] = a.index;
             break;
           case 'progress':
             if (state.activeChapter?.id !== a.chapterId || state.activeChapter?.session !== a.session) { error = 'Reading session changed. Open the chapter again.'; break; }
@@ -540,6 +542,10 @@ try {
               return;
             }
             state.progress.push(a);
+            if (state.spreadProgressFixture) {
+              const chapter = chapters.find(chapter => chapter.id === a.chapterId);
+              if (chapter) Object.assign(chapter, { lastPageRead: a.index, isRead: a.finished });
+            }
             break;
           default: error = 'Unexpected fixture request: ' + a.kind;
         }
@@ -615,6 +621,7 @@ try {
     ['verifySourceIconsBrowser', () => verifySourceIconsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderSettingsSearchBrowser', () => verifyReaderSettingsSearchBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderProgressRaceBrowser', () => verifyReaderProgressRaceBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyReaderPagedProgressBrowser', () => verifyReaderPagedProgressBrowser({ browser, origin, installDesktopFixture })],
     ['verifyReaderRepositoriesBrowser', () => verifyReaderRepositoriesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyVaultBookImportsBrowser', () => verifyVaultBookImportsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyNovelReadingBrowser', () => verifyNovelReadingBrowser({ browser, origin, installDesktopFixture, screenshotDir })],

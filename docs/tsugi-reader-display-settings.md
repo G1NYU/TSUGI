@@ -14,6 +14,10 @@ The maintainer’s reader screenshot shows per-series paged/long-strip modes, ro
 
 Not included in this pass: Android-only orientation locks, a GPU viewer, automatic margin cropping or splitting a single scanned spread into two image files. These are separate from grouping existing page images; indiscriminate cropping can damage seamless vertical chapters.
 
+## Reading position and failed pages
+
+Resizing a paged spread never changes the saved leading page. While that chapter is open, later positions cannot be saved beyond a page that hasn't actually rendered. Turning past a failed image remains possible, but reopening leads back to the last safe position instead of treating the missing page as read. Retry the failed page to resume normal progress.
+
 ## Verification
 
-The integrated `verifyReaderDisplayBrowser` fixture exercises actual page turns, clicks and image geometry at desktop and compact widths, two- and three-page RTL ordering with adaptive resizing, cover pairing, filters, strip spacing, persisted title isolation and unmodified defaults. Unit coverage includes old schema compatibility, key behavior and spread boundaries. Real Windows DPI/installed-reader and live source review remain separate from fixture validation.
+The integrated `verifyReaderDisplayBrowser` fixture exercises actual page turns, clicks and image geometry at desktop and compact widths, two- and three-page RTL ordering with adaptive resizing, cover pairing, filters, strip spacing, persisted title isolation and unmodified defaults. Unit coverage includes old schema compatibility, key behavior and spread boundaries. The failed-middle-page fixture checks reopen, retry, resize without an extra save, and no false completion. Real Windows DPI/installed-reader and live source review remain separate from fixture validation.

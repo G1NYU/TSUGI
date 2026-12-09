@@ -130,6 +130,10 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
   const pageElements = React.useRef(new Map<number, HTMLDivElement>());
   const memory = React.useRef<Record<number, Page>>({});
   const observed=React.useRef<Set<number>>(initialReaderCoverage(start,count));
+  const contiguousObserved = React.useRef(observed.current.size - 1);
+  // A chapter opened in spread mode must not lose the missing-page guard
+  // if the reader switches temporarily to another layout.
+  const spreadProgress = React.useRef(preferences.mode === 'spread');
   const [coverageComplete,setCoverageComplete]=React.useState(false);
   const current = React.useRef(index);
   const visibleRef = React.useRef(visible);
@@ -198,6 +202,7 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
   React.useLayoutEffect(() => {
     const changedMode = mode.current !== preferences.mode;
     mode.current = preferences.mode;
+    if (preferences.mode === 'spread') spreadProgress.current = true;
     const root = viewport.current;
     if (!root || !visible) return;
     if (preferences.mode === 'scroll') {
@@ -220,6 +225,7 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
       if(rect&&rect.bottom>bounds.top&&rect.top<bounds.bottom&&rect.right>bounds.left&&rect.left<bounds.right)
         observed.current.add(page);
     }
+    while (observed.current.has(contiguousObserved.current + 1)) contiguousObserved.current++;
     if(observed.current.size===count)setCoverageComplete(true);
   }
 
@@ -298,19 +304,24 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
     // request completion while an earlier progress mutation is outstanding.
     function progressTarget() {
       const page = current.current;
-      const {coverFirst, columns, fixedSpreads} = grouping.current;
-      const visible = readerDisplayedPages(page, count, mode.current, coverFirst, columns, fixedSpreads)
-        .filter(index => memory.current[index]?.shown).at(-1) ?? page;
+      // The leading page is the reading anchor. Resizing a spread can show
+      // more or fewer images; it must not seek or move that saved anchor.
+      // Resume seeds completion from this position, so never save beyond an
+      // unseen page in a spread, even after turning to a later group.
+      const visible = spreadProgress.current ? Math.min(page, contiguousObserved.current) : page;
       const wantFinish = finish.current && memory.current[count - 1]?.shown === true;
-      return { progress: wantFinish ? count - 1 : visible, wantFinish };
+      const progress = wantFinish ? count - 1 : visible;
+      const ready = !!memory.current[progress]?.shown ||
+        (spreadProgress.current && progress >= start && observed.current.has(progress));
+      return { progress, wantFinish, ready };
     }
     async function tick() {
       if (running || !alive() || !visibleRef.current) return;
       running = true;
       try {
-        const { progress, wantFinish } = progressTarget();
+        const { progress, wantFinish, ready } = progressTarget();
         const exiting = closeAction.current;
-        const shouldSave = memory.current[progress]?.shown && !failedSave.current &&
+        const shouldSave = ready && !failedSave.current &&
           (saved.current !== progress || wantFinish) && (exiting || wantFinish || Date.now() - focusedAt.current >= 550);
         if (shouldSave) {
           try {
@@ -350,7 +361,7 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
             return;
           }
           const latest = progressTarget();
-          if (memory.current[latest.progress]?.shown && (saved.current !== latest.progress || latest.wantFinish)) {
+          if (latest.ready && (saved.current !== latest.progress || latest.wantFinish)) {
             // The next tick saves this latest intent before closing or
             // changing media. Do not release the native chapter capability.
             return;
@@ -411,7 +422,7 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
       for (const page of Object.values(memory.current)) if (page.url) URL.revokeObjectURL(page.url);
       memory.current = {};
     };
-  }, [chapter.id, count, session]);
+  }, [chapter.id, count, session, start]);
 
   function imageLoaded(page: number, image: HTMLImageElement) {
     const entry = memory.current[page];
