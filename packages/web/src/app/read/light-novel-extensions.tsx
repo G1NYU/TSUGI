@@ -22,10 +22,13 @@ import { NovelReaderSettings, novelReadingStyle } from './novel-reader-settings'
 import { listNovelDownloads, novelBookmarkKey, novelChapterKey, readDownloadedNovelChapter, readNovelChapterBookmarks, removeNovelDownload, saveNovelDownloadPosition, savedNovelChapter, storeNovelDownload, toggleNovelChapterBookmark, type NovelDownload } from './novel-chapter-storage';
 
 import { findNovelResumeRoute } from './novel-resume';
+import { ReadingNotebook } from './reading-notebook';
+import { readingSectionDigest } from './reading-note-anchor';
+import type { ReadingNoteScope } from './reading-notes';
 
 type NovelCandidate = { source:InstalledNovelSource; novel:SourceNovel };
 type Detail = NovelCandidate & { shelfId?:string; edition:SourceEdition; loadedPage:number; resume?:NovelSourceLink };
-type Reading = { chapter:SourceChapter; blocks:string[]; at:number; offlineTitle?:string; download?:{id:string;savedAt:number} };
+type Reading = { chapter:SourceChapter; blocks:string[]; at:number; noteScope?:ReadingNoteScope; offlineTitle?:string; download?:{id:string;savedAt:number} };
 export type NovelSourceTarget = { id:string; title:string; link?:NovelSourceLink; resumeReading?:boolean; catalogueId?:number; exactResume?:{ offline:boolean } };
 type SourceTab = 'browse'|'extensions'|'downloads';
 const chapterLocked=(chapter:SourceChapter)=>/^🔒\s*/u.test(chapter.name);
@@ -33,6 +36,12 @@ const chapterLabel=(chapter:SourceChapter)=>chapter.name.replace(/^🔒\s*/u,'')
 const chapterMatches=(chapter:SourceChapter,term:string)=>chapter.name.toLocaleLowerCase().includes(term);
 const resultKey=(row:NovelCandidate)=>JSON.stringify([row.source.sourceKey,row.novel.path]);
 const pageSize=24;
+function chapterNoteScope(source:Pick<InstalledNovelSource,'sourceKey'|'sourceOrigin'>,novel:Pick<SourceNovel,'path'>,chapter:SourceChapter):ReadingNoteScope|undefined {
+  const novelPath=canFetchNovelURL(novel.path,source.sourceOrigin),chapterPath=canFetchNovelURL(chapter.path,source.sourceOrigin);
+  if(!novelPath||!chapterPath)return;
+  const edition=readingSectionDigest(JSON.stringify([source.sourceKey,novelPath]));
+  return {kind:'novel',edition,section:readingSectionDigest(JSON.stringify([edition,chapterPath]))};
+}
 
 function knownRepos() {
   try { return readNovelRepositories(localStorage); }
@@ -163,6 +172,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
   const controller=useRef<AbortController|null>(null);
   const titleField=useRef<HTMLInputElement>(null);
   const reader=useRef<HTMLElement>(null);
+  const annotationBody=useRef<HTMLDivElement>(null);
   const chapterField=useRef<HTMLHeadingElement>(null);
   const lastParagraph=useRef(0);
   const workTitle=useRef<HTMLHeadingElement>(null);
@@ -419,7 +429,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
     const text=stored??await observedNovelChapter(row.source,chapter.path,task.signal);
     task.signal.throwIfAborted();
     const at=Math.min(text.length-1,Math.max(0,resumeAt));
-    setReading({chapter,blocks:text,at});lastParagraph.current=at;
+    setReading({chapter,blocks:text,at,noteScope:chapterNoteScope(row.source,row.novel,chapter)});lastParagraph.current=at;
     setLastOpened({edition:resultKey(row),path:chapter.path});
     setFindOpen(false);setFindText('');setActiveMatch(-1);
     if(row.shelfId) onProgress(row.shelfId,siteLink(row,chapter,at));
@@ -456,6 +466,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
       // Offline rendering is independent of the installed source: do not
       // construct a guest, fetch cover art, or resolve a newer edition.
       setDetail(null);setReading({chapter:saved.chapter,blocks:chapter.blocks,at:chapter.at,offlineTitle:saved.novel.name,
+        noteScope:chapterNoteScope(saved.source,saved.novel,saved.chapter),
         download:{id:saved.id,savedAt:chapter.savedAt}});lastParagraph.current=chapter.at;
       setFindOpen(false);setFindText('');setActiveMatch(-1);setConfirmDownload(null);
     } catch { if(!task.signal.aborted)setProblem(t`Could not open this saved chapter. The local copy may be missing.`); }
@@ -905,6 +916,8 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
         <button type="button" ref={findButton} className="tsugi-read-action tsugi-novel-compact-tool tsugi-novel-reading-settings-button"
           aria-label={t`Find in chapter`} title={t`Find in chapter`}
           aria-expanded={findOpen} onClick={()=>findOpen?closeFind():setFindOpen(true)}><BrushSearch aria-hidden/><span><Trans>Find in chapter</Trans></span></button>
+        {reading.noteScope&&<ReadingNotebook key={reading.noteScope.section} root={annotationBody} scope={reading.noteScope}
+          title={detail?.edition.name??reading.offlineTitle??t`Light Novel`} section={chapterLabel(reading.chapter)}/>}
         <button type="button" className="tsugi-read-action tsugi-novel-compact-tool tsugi-novel-reading-settings-button"
           aria-label={t`Reading settings for this chapter`} title={t`Reading settings`}
           aria-haspopup="dialog" aria-keyshortcuts="s" onClick={openSettings}><BrushSliders aria-hidden/><span><Trans>Reading settings</Trans></span></button>
@@ -933,7 +946,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
         style={novelReadingStyle(readerPreferences)}>
         <p className="tsugi-novel-reader-book">{detail?.edition.name??reading.offlineTitle}</p>
         <h2 ref={chapterField} tabIndex={-1} id="lnreader-extension-heading">{chapterLabel(reading.chapter)}</h2>
-        {reading.blocks.map((block,i)=><p key={i} data-paragraph={i} data-novel-search-current={activeParagraph===i||undefined}>{block}</p>)}
+        <div ref={annotationBody} data-ui="novel-annotation-body">{reading.blocks.map((block,i)=><p key={i} data-paragraph={i} data-novel-search-current={activeParagraph===i||undefined}>{block}</p>)}</div>
       </div>
     </article>}
   </section>;

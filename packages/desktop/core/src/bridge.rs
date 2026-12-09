@@ -675,6 +675,8 @@ pub enum Inbound {
         id: String,
         action: String,
     },
+    VaultRetry { request: String, id: String, review: Option<String> },
+    VaultPrioritize { request: String, id: String },
     /// Forgets a download, and with `files` deletes what it saved.
     DownloadRemove {
         id: String,
@@ -793,6 +795,8 @@ pub struct DownloadStatus {
     pub vault_title: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vault_path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vault_direct: Option<bool>,
 }
 
 #[derive(Debug, Serialize)]
@@ -1002,6 +1006,14 @@ pub enum Outbound {
         persistence_error: Option<&'static str>,
         jobs: Vec<DownloadStatus>,
     },
+    VaultRetryResult {
+        request: String,
+        outcome: &'static str,
+        review: Option<String>,
+        destination: Option<String>,
+        bytes: u64,
+    },
+    VaultPrioritizeResult { request: String, outcome: &'static str },
     /// The running download's video; `speed` in bytes a second.
     DownloadProgress {
         id: String,

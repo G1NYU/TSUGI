@@ -998,6 +998,12 @@ pub fn handle(
             "retry" => downloads.send(downloads::Command::Retry(id)),
             _ => log::warn!("download-control: unknown action {action}"),
         },
+        Inbound::VaultRetry { request, id, review } => {
+            downloads.send(downloads::Command::VaultRetry { request, id, review })
+        }
+        Inbound::VaultPrioritize { request, id } => {
+            downloads.send(downloads::Command::VaultPrioritize { request, id })
+        }
         Inbound::DownloadRemove { id, files } => {
             downloads.send(downloads::Command::Remove { id, files })
         }

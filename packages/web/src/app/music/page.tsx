@@ -80,6 +80,7 @@ import { recommendationArtistName, resolveRecommendationArtist } from '@/lib/mus
 import { rememberMusicSearch, suggestMusicSearches, type RecentMusicSearches } from '@/lib/music/search-recent';
 import { exactDiscoveryTrack } from '@/lib/music/metadata-discovery';
 import { musicResumeRows, type ResumeRow } from '@/lib/up-next';
+import { clearSmartPlayHistory, readSmartActivity, smartLibraryTracks, storeSmartActivity, updateSmartActivity } from '@/lib/music/smart-playlists';
 import { makeRecentPlay, mergeRecentPlays, readRecentPlays, storeRecentPlays, type RecentMusicPlay } from '@/lib/music/history';
 
 const SAVED_PLAYLIST_ID = 'tsugi-saved-tracks';
@@ -354,6 +355,24 @@ export function MusicPage({
   React.useEffect(() => { if (libraryRequest) { setTab('library','local'); setSettingsOpen(false);setLocalLibraryRequest(v=>v+1); } }, [libraryRequest]);
 
   const [history, setRecent] = React.useState<RecentMusicPlay[]>(readRecentPlays);
+  const smartTracks = React.useMemo(() => smartLibraryTracks(playlists, localTracks, new Set(connections.map(source => source.id)))
+    .map(entry => folder.busy && entry.local && entry.track.id.startsWith('folder:') ? { ...entry, available: false } : entry),
+  [playlists, localTracks, connections, folder.busy]);
+  const [smartActivity, setSmartActivity] = React.useState(() => {
+    const stored = readSmartActivity();
+    return rememberSources ? updateSmartActivity(stored, [], history, Date.now()) : clearSmartPlayHistory(stored);
+  });
+  React.useEffect(() => {
+    const now = Date.now();
+    setSmartActivity(current => updateSmartActivity(rememberSources ? current : clearSmartPlayHistory(current), smartTracks, [], now));
+  }, [rememberSources, smartTracks]);
+  React.useEffect(() => { storeSmartActivity(smartActivity); }, [smartActivity]);
+  function recordLibraryPlayback(sourceId: string, track: EclipseTrack) {
+    const now = Date.now();
+    const played = makeRecentPlay(sourceId, track, now);
+    if (sourceId !== LOCAL_SOURCE) setRecent(previous => mergeRecentPlays(previous, played));
+    if (rememberSources) setSmartActivity(previous => updateSmartActivity(previous, smartTracks, [played], now));
+  }
   const settingsCloseRef = React.useRef<HTMLButtonElement>(null);
   const settingsTriggerRef = React.useRef<HTMLButtonElement>(null);
   const wasSettingsOpen = React.useRef(false);
@@ -1299,8 +1318,8 @@ export function MusicPage({
           return;
         }
         folderURL.current = URL.createObjectURL(selected);
-        startBrowserAudio(folderURL.current, request, 'local', resumeAt);
-      } else if (sessionUrl) startBrowserAudio(sessionUrl, request, 'local', resumeAt);
+        startBrowserAudio(folderURL.current, request, 'local', resumeAt, { sourceId: LOCAL_SOURCE, track });
+      } else if (sessionUrl) startBrowserAudio(sessionUrl, request, 'local', resumeAt, { sourceId: LOCAL_SOURCE, track });
     } catch {
       if (request === playbackRequest.current)
         setPlayError(t`This local file is no longer available. Reopen it from your device.`);
@@ -1844,7 +1863,7 @@ export function MusicPage({
     if (message.status === 'playing' && !current.recorded) {
       current.recorded = true;
       setConfirmedPlayback(playbackRequest.current);
-      setRecent(previous => mergeRecentPlays(previous, makeRecentPlay(current.sourceId, current.track, Date.now())));
+      recordLibraryPlayback(current.sourceId, current.track);
     }
     if (message.status === 'ended') {
       nativeAudio.current = null;
@@ -2119,7 +2138,7 @@ export function MusicPage({
           <>
             {libraryError && <p role="alert" className="mb-6 text-sm text-amber-200">{libraryError}</p>}
             {importMatchProgress&&<div className="tsugi-collection-actions"><span role="status"><Trans>Finding a playable track: {importMatchDone} / {importMatchTotal}</Trans></span><button type="button" className="tsugi-read-action" onClick={cancelSearch}><Trans>Cancel</Trans></button></div>}
-            <MusicLibrary playlists={playlists} onChange={persistLibrary} recent={recent} localRequest={localLibraryRequest}
+            <MusicLibrary playlists={playlists} smartTracks={smartTracks} smartActivity={smartActivity} rememberHistory={rememberSources} onChange={persistLibrary} recent={recent} localRequest={localLibraryRequest}
               view={libraryView} onViewChange={setLibraryView} historyState={selectedCollection ? undefined : libraryHistoryState} historyCapture={libraryHistoryCapture} catalogueActions={savedCatalogueActions} catalogueOpener={catalogueOpener}
               sources={connections.map(source=>({id:source.id,name:source.manifest.name}))}
               followedArtists={followedArtists}
@@ -2492,7 +2511,7 @@ export function MusicPage({
             const history = session.history;
             if (history && !history.recorded) {
               history.recorded = true;
-              setRecent(previous => mergeRecentPlays(previous, makeRecentPlay(history.sourceId, history.track, Date.now())));
+              recordLibraryPlayback(history.sourceId, history.track);
             }
           }}
           onPause={(event) => {

@@ -3,14 +3,14 @@
 name: TSUGI Full Windows Candidate
 on:
   push:
-    branches: [research/app-wide-polish]
+    branches: [research/app-wide-polish, research/roadmap-windows-candidate]
     # An explicit marker commit can reuse the exact previously tested tree.
 
 permissions:
   contents: read
 
 env:
-  TSUGI_CANDIDATE_VERSION: ${{ contains(github.event.head_commit.message, '[package collections candidate]') && '0.1.21' || '0.1.20' }}
+  TSUGI_CANDIDATE_VERSION: ${{ github.ref == 'refs/heads/research/roadmap-windows-candidate' && '0.1.22' || (contains(github.event.head_commit.message, '[package collections candidate]') && '0.1.21' || '0.1.20') }}
 
 concurrency:
   group: tsugi-full-windows-candidate-${{ github.ref }}
@@ -18,16 +18,16 @@ concurrency:
 
 jobs:
   web:
-    if: github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))
+    if: (github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))) || (github.ref == 'refs/heads/research/roadmap-windows-candidate' && contains(github.event.head_commit.message, '[package roadmap candidate]'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: 2
-      - name: Require an unchanged source tree for the collections marker
-        if: env.TSUGI_CANDIDATE_VERSION == '0.1.21'
+      - name: Require an unchanged verified source tree for candidate markers
+        if: env.TSUGI_CANDIDATE_VERSION == '0.1.21' || env.TSUGI_CANDIDATE_VERSION == '0.1.22'
         run: git diff --exit-code HEAD^ HEAD --
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
@@ -122,7 +122,7 @@ jobs:
           if-no-files-found: error
 
   media-tools:
-    if: github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))
+    if: (github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))) || (github.ref == 'refs/heads/research/roadmap-windows-candidate' && contains(github.event.head_commit.message, '[package roadmap candidate]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -150,7 +150,7 @@ jobs:
 
   windows-x64:
     needs: media-tools
-    if: github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))
+    if: (github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))) || (github.ref == 'refs/heads/research/roadmap-windows-candidate' && contains(github.event.head_commit.message, '[package roadmap candidate]'))
     runs-on: windows-latest
     timeout-minutes: 75
     defaults:
@@ -225,7 +225,7 @@ jobs:
       contents: read
       actions: read
     needs: [web, windows-x64]
-    if: github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))
+    if: (github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))) || (github.ref == 'refs/heads/research/roadmap-windows-candidate' && contains(github.event.head_commit.message, '[package roadmap candidate]'))
     runs-on: windows-latest
     timeout-minutes: 25
     defaults:

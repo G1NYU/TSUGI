@@ -6,6 +6,9 @@ import { appBridge } from '@/lib/hosts/shell/bridge';
 import { useMediaPresence } from '@/lib/rich-presence';
 import { updateBook, validBookProgress, type BookEntry } from './book-library';
 import { ReadingCat, ReaderCatSetting } from '@/components/reading-cat';
+import { ReadingNotebook, type EpubNoteSelection } from './reading-notebook';
+import { isReadingQuote, readingSectionDigest } from './reading-note-anchor';
+import type { ReadingNote } from './reading-notes';
 
 import { BookReaderSettings } from './book-reader-settings';
 import { bookEngineAppearance, clearSpecificBookPreferences, readBookReaderPreferences, readEffectiveBookPreferences, saveBookReaderPreferences, saveSpecificBookPreferences, type BookReaderPreferences } from './book-reader-preferences';
@@ -38,6 +41,9 @@ export function BookReader({ entry, file, onClose, fromNovels = false }: { entry
   const [fraction, setFraction] = useState(entry.fraction || 0);
   const [toc, setToc] = useState<TocItem[]>([]);
   const [chapter, setChapter] = useState('');
+  const [noteEdition]=useState(()=>readingSectionDigest(JSON.stringify(['epub',entry.id])));
+  const pendingNote=useRef<{request:string;label:string;timer:number;resolve(value?:EpubNoteSelection):void}|undefined>(undefined);
+  const [unresolvedNotes,setUnresolvedNotes]=useState<ReadonlySet<string>>(()=>new Set());
   const [panel, setPanel] = useState<'contents' | 'appearance' | null>(null);
   const [chapterQuery, setChapterQuery] = useState('');
   const openContents = useRef<HTMLButtonElement>(null);
@@ -78,6 +84,22 @@ export function BookReader({ entry, file, onClose, fromNovels = false }: { entry
   const send = useCallback((type: string, data: Record<string, unknown> = {}) => {
     if (origin) frame.current?.contentWindow?.postMessage({ channel: 'tsugi-ebook', type, ...data }, origin);
   }, [origin]);
+  const publishNoteHighlights=useCallback((rows:ReadingNote[])=>{
+    send('notes-highlights',{rows:rows.flatMap(({id,locator,quote})=>locator?[{id,locator,quote}]:[])});
+  },[send]);
+  const jumpToNote=useCallback((id:string)=>send('notes-jump',{id}),[send]);
+  const captureNote=useCallback(()=>new Promise<EpubNoteSelection|undefined>(resolve=>{
+    const previous=pendingNote.current;
+    if(previous){window.clearTimeout(previous.timer);previous.resolve();}
+    const request=crypto.randomUUID().replaceAll('-','');
+    const timer=window.setTimeout(()=>{if(pendingNote.current?.request===request){pendingNote.current=undefined;resolve(undefined);}},900);
+    pendingNote.current={request,label:currentChapter?.label??'',timer,resolve};
+    send('notes-capture',{request});
+  }),[send,currentChapter?.label]);
+  useEffect(()=>()=>{
+    const request=pendingNote.current;
+    if(request){pendingNote.current=undefined;window.clearTimeout(request.timer);request.resolve();}
+  },[]);
   const exitFullscreen = useCallback(() => {
     if (!full.current) return;
     full.current = false; setFullscreen(false);
@@ -155,6 +177,28 @@ export function BookReader({ entry, file, onClose, fromNovels = false }: { entry
         setReflowable(message.reflowable === true);
         if (typeof message.pages === 'number' && Number.isSafeInteger(message.pages) && message.pages > 0 && message.pages <= 20000) setPages(message.pages);
       }
+      if (entry.format==='epub' && message.type==='notes-selection') {
+        const waiting=pendingNote.current;
+        if(!waiting||message.request!==waiting.request)return;
+        pendingNote.current=undefined;window.clearTimeout(waiting.timer);
+        const value=message.value;
+        if(value&&typeof value==='object'&&Object.keys(value).length===3&&typeof value.locator==='string'&&value.locator.length<=4000&&
+          /^epubcfi\([^\x00-\x1f\x7f]+\)$/u.test(value.locator)&&Number.isSafeInteger(value.index)&&value.index>=0&&value.index<5000&&isReadingQuote(value.quote)){
+          waiting.resolve({scope:{kind:'epub',edition:noteEdition,section:readingSectionDigest(JSON.stringify([noteEdition,value.index]))},
+            quote:value.quote,locator:value.locator,sectionTitle:waiting.label});
+        }else waiting.resolve();
+        return;
+      }
+      if(entry.format==='epub'&&message.type==='notes-availability'&&Array.isArray(message.rows)&&message.rows.length<=600){
+        const rows=message.rows as {id:unknown;resolved:unknown}[];
+        if(!rows.every(row=>row&&typeof row.id==='string'&&/^[a-f0-9]{32}$/u.test(row.id)&&typeof row.resolved==='boolean'))return;
+        setUnresolvedNotes(previous=>{
+          const next=new Set(previous);
+          for(const row of rows){const id=row.id as string;if(row.resolved)next.delete(id);else next.add(id);}
+          return next.size===previous.size&&[...next].every(id=>previous.has(id))?previous:next;
+        });
+        return;
+      }
       if (message.type === 'cover' && message.cover instanceof Blob) persist({ cover: message.cover });
       if (message.type === 'progress') {
         const progress = validBookProgress(entry.format, message.position, message.fraction);
@@ -172,7 +216,7 @@ export function BookReader({ entry, file, onClose, fromNovels = false }: { entry
     };
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
-  }, [entry.format, init, origin, persist, exitFullscreen, panel, dismissPanel]);
+  }, [entry.format, init, origin, persist, exitFullscreen, panel, dismissPanel, noteEdition]);
   useEffect(() => {
     if (ready || error || !origin) return;
     const timer = window.setTimeout(() => setError(t`The isolated ebook engine did not respond.`), 30000);
@@ -212,6 +256,8 @@ export function BookReader({ entry, file, onClose, fromNovels = false }: { entry
       <span data-ui="book-progress">{percentage}%</span>
       <div className="tsugi-book-tools">
         {!!toc.length && <button type="button" ref={openContents} className="tsugi-read-action" aria-label={t`Contents`} title={t`Contents`} aria-expanded={panel === 'contents'} aria-controls={panel === 'contents' ? 'ebook-reader-panel' : undefined} onClick={() => { setChapterQuery(''); setPanel(panel === 'contents' ? null : 'contents'); }}><BrushList aria-hidden/></button>}
+        {entry.format==='epub'&&ready&&reflowable&&!closing&&<ReadingNotebook title={title} section={currentChapter?.label??''}
+          epub={{edition:noteEdition,capture:captureNote,sendHighlights:publishNoteHighlights,jump:jumpToNote,unresolved:unresolvedNotes}}/>}
         <button type="button" ref={openAppearance} className="tsugi-read-action" aria-label={t`Reading settings`} title={t`Reading settings`} aria-expanded={panel === 'appearance'} aria-controls={panel === 'appearance' ? 'ebook-reader-panel' : undefined} disabled={!ready || closing} onClick={() => setPanel(panel === 'appearance' ? null : 'appearance')}><BrushSliders aria-hidden/><span className="tsugi-ebook-settings-label"><Trans>Settings</Trans></span></button>
         <button type="button" className="tsugi-read-action" aria-label={t`Previous page`} title={t`Previous page`} disabled={!ready || closing} onClick={() => send('prev')}><BrushLeft aria-hidden/></button>
         {entry.format === 'pdf' && pages > 0 && <span className="tsugi-pdf-page" title={t`Page ${page} of ${pages}`}>{page}/{pages}</span>}

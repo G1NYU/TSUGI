@@ -1,12 +1,14 @@
 // Runs only on the separate ebook origin. No native bridge, account data,
 // remote book URL or arbitrary JavaScript commands are part of this protocol.
+import { createEpubNotes } from './epub-notes.mjs';
+
 const stage = document.querySelector('#stage');
 const allowedParent = location.origin === 'http://tsugi-books.localhost'
   ? 'http://aiostreams.localhost'
   : location.hostname === 'localhost' && location.protocol === 'http:'
     ? 'http://127.0.0.1:' + location.port : '';
 const send = (type, data = {}) => parent.postMessage({channel:'tsugi-ebook', type, ...data}, allowedParent);
-let view, pdf, page = 1, rendering, sequence = 0, opened = false;
+let view, ebookNotes, pdf, page = 1, rendering, sequence = 0, opened = false;
 let font = 18, flow = 'paginated', tone = 'dark', family = 'serif', line = 1.65, measure = 'balanced', alignment = 'publisher', wantsCover = true;
 let paragraphSpacing = null, pageMargin = null, customWidth = 640;
 let pdfFit = 'width', pdfZoom = 100, pdfRotation = 0;
@@ -183,19 +185,20 @@ async function open(message) {
     view.addEventListener('external-link',event=>event.preventDefault());
     // Foliate emits each loaded chapter document; key events do not bubble
     // out of its nested, script-disabled EPUB iframe.
-    view.addEventListener('load',event=>installKeys(event.detail?.doc));
+    view.addEventListener('load',event=>{installKeys(event.detail?.doc);requestAnimationFrame(()=>ebookNotes?.render());});
     function publishLocation(detail) {
       if (typeof detail?.cfi==='string' && detail.cfi.length<=4000) {
         const chapter = detail.tocItem?.href;
         send('progress',{position:detail.cfi,fraction:finite(detail.fraction,0,1,0),chapter:typeof chapter==='string' && chapter.length<=4000 ? chapter : ''});
       }
     }
-    view.addEventListener('relocate',event=>{ if (ready) publishLocation(event.detail); });
+    view.addEventListener('relocate',event=>{ if (ready) {publishLocation(event.detail);ebookNotes?.render();} });
     stage.append(view);
     await view.open(book);
     applyStyle();
     await view.init({lastLocation:typeof message.position==='string'&&message.position.startsWith('epubcfi(')?message.position:null,showTextStart:true});
     ready=true;
+    ebookNotes=createEpubNotes(view,send);
     for (const {doc} of view.renderer.getContents?.()??[]) installKeys(doc);
     const raw=book.metadata?.title;
     const title=typeof raw==='string'?raw:raw&&typeof raw==='object'?Object.values(raw).find(v=>typeof v==='string'):'';
@@ -214,6 +217,9 @@ async function handle(message) {
       else if(pdf && typeof message.target==='number'){page=Math.trunc(finite(message.target,1,pdf.numPages,page));await renderPDF();}
       break;
     case 'appearance':if(appearance(message)&&pdf&&ready)await renderPDF(true);break;
+    case 'notes-capture':await ebookNotes?.capture(message.request);break;
+    case 'notes-highlights':ebookNotes?.update(message.rows);break;
+    case 'notes-jump':await ebookNotes?.jump(message.id);break;
   }
 }
 if(window.parent!==window && allowedParent) {

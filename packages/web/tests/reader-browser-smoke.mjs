@@ -9,6 +9,10 @@ import { verifyMusicAudioBrowser } from './music-audio-browser.mjs';
 import { verifyEclipseHlsBrowser } from './eclipse-hls-browser.mjs';
 import { verifyUpNextBrowser } from './up-next-browser.mjs';
 import { verifyExactUpNextBrowser } from './exact-up-next-browser.mjs';
+import { verifyEpubNotebookBrowser } from './epub-notebook-browser.mjs';
+import { verifyReadingNotebookBrowser } from './reading-notebook-browser.mjs';
+import { verifySmartPlaylistsBrowser } from './smart-playlists-browser.mjs';
+import { verifyVaultQueueControlBrowser } from './vault-queue-control-browser.mjs';
 import { verifyMusicReactivityBrowser } from './music-reactivity-browser.mjs';
 import { verifyMusicArtworkBrowser } from './music-artwork-browser.mjs';
 import { verifyMusicPlayerLayoutBrowser } from './music-player-layout-browser.mjs';
@@ -581,6 +585,10 @@ try {
     ['verifyMusicReactivityBrowser', () => verifyMusicReactivityBrowser({ browser, origin, installDesktopFixture })],
     ['verifyUpNextBrowser', () => verifyUpNextBrowser({ browser, origin, installDesktopFixture })],
     ['verifyExactUpNextBrowser', () => verifyExactUpNextBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyEpubNotebookBrowser', () => verifyEpubNotebookBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyReadingNotebookBrowser', () => verifyReadingNotebookBrowser({ browser, origin, installDesktopFixture })],
+    ['verifySmartPlaylistsBrowser', () => verifySmartPlaylistsBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyVaultQueueControlBrowser', () => verifyVaultQueueControlBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicArtworkBrowser', () => verifyMusicArtworkBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicPlayerLayoutBrowser', () => verifyMusicPlayerLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicReferenceBrowser', () => verifyMusicReferenceBrowser({ browser, origin, installDesktopFixture, screenshotDir })],

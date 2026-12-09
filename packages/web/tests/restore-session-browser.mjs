@@ -51,8 +51,14 @@ export async function verifyRestoreSessionBrowser({browser,origin,installDesktop
     const onDevice=portable.getByText('What this backup leaves out',{exact:true});
     await onDevice.focus();
     await page.keyboard.press('Enter');
-    await portable.getByText(/Saved anime themes, AMV bookmarks, and Light Novel shelves/).waitFor();
+    await portable.getByText(/Portable backups exclude credentials, source URLs, downloaded media/).waitFor();
+    await portable.getByText(/Light Novel shelves can include manual progress, but never ebook links or online and offline reader position/).waitFor();
     await page.keyboard.press('Enter');
+    const collections=portable.getByText('Other saved collections',{exact:true});
+    await collections.focus();await page.keyboard.press('Enter');
+    assert.equal(await portable.getByRole('checkbox',{name:'Include Light Novel shelves',exact:true}).isChecked(),false);
+    assert.equal(await portable.getByRole('checkbox',{name:'Include saved anime themes',exact:true}).isChecked(),false);
+    await collections.focus();await page.keyboard.press('Enter');
     const prefs=settings.getByRole('region',{name:'Preferences backup',exact:true});
     const finish=async()=>{
       await portable.getByLabel('I have reviewed the current state and want to finish this restore record.').check();
@@ -66,6 +72,8 @@ export async function verifyRestoreSessionBrowser({browser,origin,installDesktop
     await portable.getByRole('button',{name:'Export portable backup',exact:true}).click();
     const exported=await downloadEvent;
     const source=JSON.parse(await readFile(await exported.path(),'utf8'));
+    assert.equal(source.version,1,'default and legacy archive behavior remain unchanged');
+    assert.ok(source.entries.every(entry=>!['novels','animeMusic','amvs'].includes(entry.kind)),'new collections are not exported implicitly');
     const incomingTheme=originalTheme==='carbon'?'mocha':'carbon';
     const preferenceEntry=source.entries.find(entry=>entry.kind==='preferences');
     const preferenceData=JSON.parse(preferenceEntry.payload);

@@ -208,6 +208,15 @@ export type ShellMessage =
       jobs: Extract<HostEvent, { type: 'state' }>['jobs'];
     }
   | {
+      type: 'vault-retry-result';
+      request: string;
+      outcome: 'resume' | 'fresh' | 'queued' | 'changed' | 'unavailable' | 'missing-destination' | 'unsafe-destination' | 'existing-file' | 'unverified-partial';
+      destination: string | null;
+      review: string | null;
+      bytes: number;
+    }
+  | { type: 'vault-prioritize-result'; request: string; outcome: 'prioritized' | 'changed' | 'unavailable' }
+  | {
       type: 'download-progress';
       id: string;
       bytes: number;

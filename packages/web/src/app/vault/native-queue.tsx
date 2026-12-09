@@ -4,13 +4,13 @@ import { FaDiscord } from 'react-icons/fa';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
-import { appBridge } from '@/lib/hosts/shell/bridge';
+import { appBridge, ask } from '@/lib/hosts/shell/bridge';
 import { TsugiRail } from '@/components/shell/tsugi-rail';
 import { shellDownloads } from '@/lib/hosts/shell/downloads';
 import type { HostEvent } from '@/lib/downloads/types';
 import { vaultJob, youtubeVaultJob, detectVaultSource, vaultBatch } from './native-job';
 import { settings, useSetting } from '@/lib/settings';
-import { BrushBook, BrushDisc, BrushFolder, BrushPause, BrushPlay, BrushDownload, BrushRefresh, BrushTrash, BrushSliders, BrushList, BrushCheck, BrushPlug, BrushPlus, BrushHistory } from '@/components/tsugi-icons';
+import { BrushBook, BrushDisc, BrushFolder, BrushPause, BrushPlay, BrushDownload, BrushRefresh, BrushTrash, BrushSliders, BrushList, BrushCheck, BrushPlug, BrushPlus, BrushHistory, TsugiIcon } from '@/components/tsugi-icons';
 import { TorBoxPanel } from './torbox-panel';
 import { nativeTorBox, supportsNativeTorBox } from './native-torbox';
 import { vaultTransferRate, vaultEta, reconcileVaultRows } from './queue-model';
@@ -46,6 +46,67 @@ function DiscardTransferDialog({row,onClose,onConfirm}:{row:Row;onClose:()=>void
     </div>
   </dialog>;
 }
+const retryTransfer = (id: string, review?: string) => {
+  const request = newId();
+  return ask({type:'vault-retry',request,id,review},'vault-retry-result',{matches:answer=>answer.request===request,timeoutMs:8000});
+};
+
+type RetryResult = Awaited<ReturnType<typeof retryTransfer>>;
+
+function retryProblem(outcome: RetryResult['outcome']) {
+  switch (outcome) {
+    case 'missing-destination': return t`The original download folder is unavailable. Reconnect or restore that folder, then review again. Changing the folder for new downloads will not move this transfer.`;
+    case 'unsafe-destination': return t`TSUGI cannot safely use the original folder. Restore access to it, then review again.`;
+    case 'existing-file': return t`A file already exists at the original destination. TSUGI will not overwrite it. Move the file yourself before reviewing again.`;
+    case 'unverified-partial': return t`The partial file could not be verified and was left untouched. If you want to start over, explicitly discard the transfer before adding it again.`;
+    case 'changed': return t`This transfer or its files changed. Close this review and check the queue again.`;
+    default: return t`The queue could not confirm this transfer. Refresh the queue before retrying.`;
+  }
+}
+
+function RetryTransferDialog({row,onClose,onQueued}:{row:Row;onClose:()=>void;onQueued:()=>void}) {
+  const dialog=useRef<HTMLDialogElement>(null);
+  const [result,setResult]=useState<RetryResult|null>(null);
+  const [busy,setBusy]=useState(false);
+  const [problem,setProblem]=useState('');
+  useEffect(()=>{
+    const node=dialog.current;
+    if(node&&!node.open)node.showModal();
+    let live=true;
+    void retryTransfer(row.id).then(answer=>{if(live)setResult(answer);}).catch(()=>{
+      if(live)setProblem(retryProblem('unavailable'));
+    });
+    return ()=>{live=false;if(node?.open)node.close();};
+  },[row.id]);
+  const originalFolder = result?.destination;
+  const keptBytes = new Intl.NumberFormat(undefined,{notation:'compact'}).format(result?.bytes??0);
+  const canRetry = !!result?.review && (result.outcome==='resume'||result.outcome==='fresh') && !problem && !busy;
+  async function confirm(){
+    if(!canRetry || !result?.review)return;
+    setBusy(true);
+    try {
+      const answer=await retryTransfer(row.id,result.review);
+      if(answer.outcome==='queued'){onQueued();return;}
+      setProblem(retryProblem(answer.outcome));
+    } catch {setProblem(retryProblem('unavailable'));}
+    setBusy(false);
+  }
+  return <dialog ref={dialog} className="tsugi-global-settings kura-import-review" aria-label={t`Review download retry`}
+    onCancel={event=>{event.preventDefault();if(!busy)onClose();}}>
+    <header><div><h2><Trans>Review download retry</Trans></h2><p className="break-words">{row.vault_title}</p></div></header>
+    {originalFolder&&<p className="kura-import-description break-words"><Trans>Original folder: {originalFolder}</Trans></p>}
+    {problem?<p role="alert">{problem}</p>:!result?<p role="status"><Trans>Checking the original folder and partial file…</Trans></p>
+      :result.outcome==='resume'?<p className="kura-import-description"><Trans>Continue from {keptBytes} bytes using the verified checkpoint. If the server file changed, TSUGI will stop rather than replace the partial file.</Trans></p>
+      :result.outcome==='fresh'?<p className="kura-import-description"><Trans>No partial file was found. This will start the download from the beginning in its original folder.</Trans></p>
+      :<p role="alert">{retryProblem(result.outcome)}</p>}
+    <div className="flex flex-wrap gap-3">
+      <button type="button" className="tsugi-read-action" onClick={onClose} disabled={busy}><Trans>Close</Trans></button>
+      {canRetry||busy?<button type="button" className="tsugi-read-action" onClick={()=>void confirm()} disabled={!canRetry}>
+        {busy?<Trans>Adding to queue…</Trans>:result?.outcome==='resume'?<Trans>Queue resume</Trans>:<Trans>Queue retry</Trans>}</button>:null}
+    </div>
+  </dialog>;
+}
+
 function status(row: Row) {
   switch(row.state) {
     case 'queued': return t`Queued`;
@@ -79,6 +140,9 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
   const [mode,setMode] = useState<'file'|'youtube'>(track?'youtube':'file');
   const [rows,setRows] = useState<Row[]>([]);
   const [discardId,setDiscardId]=useState<string|null>(null);
+  const [retryRow,setRetryRow]=useState<Row|null>(null);
+  const [prioritizing,setPrioritizing]=useState('');
+  const [queueNotice,setQueueNotice]=useState('');
   const discardRow=rows.find(row=>row.id===discardId);
   const [bookEntries,setBookEntries] = useState<BookEntry[]>([]);
   const importedBookIds=useMemo(()=>new Set(bookEntries.flatMap(book=>book.vaultJobId?[book.vaultJobId]:[])),[bookEntries]);
@@ -165,6 +229,19 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
       const jobs=batch?vaultBatch(input,newId):[mode==='youtube'?youtubeVaultJob(input,newId(),trackTitle):vaultJob(input,newId())];
       setPending(jobs.map(job=>job.id));setFilter('all');shellDownloads.add(jobs);
     } catch { setPending([]);setError(batch?t`Use one supported HTTPS file or single YouTube track per line (up to 20). No downloads were added.`:mode==='youtube'?t`Paste a YouTube video or music track link containing a video ID. Playlist-only links are not supported.`:t`Enter a supported direct HTTPS file URL without query parameters or fragments.`); }
+  }
+  async function prioritize(row:Row) {
+    if(prioritizing||persistenceError)return;
+    const request=newId();
+    setPrioritizing(row.id);
+    setQueueNotice('');
+    setError('');
+    try {
+      const answer=await ask({type:'vault-prioritize',request,id:row.id},'vault-prioritize-result',{matches:message=>message.request===request,timeoutMs:8000});
+      if(answer.outcome==='prioritized')setQueueNotice(t`Moved to the front of the local Vault queue.`);
+      else setError(answer.outcome==='changed'?t`Only waiting transfers can be moved. Check the queue again.`:t`TSUGI could not save the queue order.`);
+    } catch {setError(t`TSUGI could not confirm the queue order. Refresh the queue before trying again.`);}
+    finally {setPrioritizing('');}
   }
   async function openCompleted(row:Row) {
     if(activeImport.current||row.state!=='done'||!row.vault_title)return;
@@ -335,6 +412,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
         </div>}
         {!!pendingCount&&!persistenceError&&<p role="status" className="kura-notice"><Trans>Adding download…</Trans></p>}
         {importing&&<p role="status" className="kura-notice"><Trans>Importing completed file…</Trans></p>}
+        {queueNotice&&<p role="status" className="kura-notice">{queueNotice}</p>}
         {error&&<p role="alert" className="kura-notice">{error}</p>}
         {ready&&!persistenceError&&visible.length===0&&<div className="tsugi-vault-empty"><div className="kura-empty-icon"><BrushFolder aria-hidden/></div><h3>{rows.length===0?<Trans>No downloads yet</Trans>:<Trans>No matching downloads</Trans>}</h3>{rows.length>0&&<p role="status"><Trans>No downloads in this view.</Trans></p>}{rows.length===0?<><p className="tsugi-vault-hint" role="status"><Trans>Add a file or track link above. Your transfers and completed files will appear here.</Trans></p><button type="button" className="tsugi-read-action" onClick={focusCapture}><BrushPlus aria-hidden/><Trans>Add your first link</Trans></button></>:<button type="button" className="tsugi-read-action" onClick={()=>{setFilter('all');setKind('all');}}><Trans>Show all downloads</Trans></button>}</div>}
 
@@ -368,7 +446,10 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
             <div className="tsugi-vault-actions">
               {(row.state==='queued'||row.state==='downloading')&&<button className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Pause`} title={t`Pause`} onClick={()=>shellDownloads.control(row.id,'pause')}><BrushPause aria-hidden/></button>}
               {row.state==='paused'&&<button className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Resume`} title={t`Resume`} disabled={!!persistenceError} onClick={()=>shellDownloads.control(row.id,'resume')}><BrushPlay aria-hidden/></button>}
-              {row.state==='failed'&&<button className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Retry`} title={t`Retry`} disabled={!!persistenceError} onClick={()=>shellDownloads.control(row.id,'retry')}><BrushRefresh aria-hidden/></button>}
+              {row.state==='queued'&&row.vault_direct!==undefined&&rows.find(job=>job.state==='queued'&&job.vault_direct!==undefined)?.id!==row.id&&
+                <button type="button" className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Move to front of queue`} title={t`Move to front of queue`} disabled={!!persistenceError||!!prioritizing} onClick={()=>void prioritize(row)}><TsugiIcon name="up" aria-hidden/></button>}
+              {row.state==='failed'&&<button className="tsugi-read-action tsugi-vault-icon-action" aria-label={row.vault_direct===true?t`Review retry`:t`Retry`} title={row.vault_direct===true?t`Review retry`:t`Retry`} disabled={!!persistenceError}
+                onClick={()=>{setQueueNotice('');if(row.vault_direct===true)setRetryRow(row);else shellDownloads.control(row.id,'retry');}}><BrushRefresh aria-hidden/></button>}
               {row.state!=='done'&&<button className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Discard download`} title={t`Discard download and files`} onClick={()=>setDiscardId(row.id)}><BrushTrash aria-hidden/></button>}
               {row.state==='done'&&<button className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Remove from list`} title={t`Remove from list`} onClick={()=>shellDownloads.remove(row.id,false)}><BrushTrash aria-hidden/></button>}
               {row.state==='done'&&row.vault_title&&comicFile(row.vault_title)&&<button type="button" className="tsugi-read-action kura-handoff-action" disabled={!!importing||!actions?.openVaultComic} onClick={()=>actions?.openVaultComic?.(row.id)}><Trans>Import into Read</Trans></button>}
@@ -407,6 +488,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
           {supportsNativeTorBox()&&<button type="button" className="tsugi-dashboard-service" data-ready={torboxConnected===true} onClick={()=>{setDestination('torbox');capturePanel.current?.scrollIntoView({block:'start'});capturePanel.current?.focus({preventScroll:true});}}><span>TorBox</span><small>{torboxConnected===true?<Trans>Connected</Trans>:torboxConnected===false?<Trans>Connect</Trans>:<Trans>Unknown</Trans>}</small></button>}
         </section>
       </aside>
+      {retryRow&&<RetryTransferDialog row={retryRow} onClose={()=>setRetryRow(null)} onQueued={()=>{setRetryRow(null);setQueueNotice(t`Download retry added to the local queue.`);}}/>}
       {discardRow&&<DiscardTransferDialog row={discardRow} onClose={()=>setDiscardId(null)} onConfirm={()=>{if(discardRow.state!=='done')shellDownloads.remove(discardRow.id,true);setDiscardId(null);}}/>}
       {audioReview&&<VaultAudioImportReview review={audioReview} busy={!!importing} onApply={()=>void confirmAudioImport()} onClose={()=>{if(!audioWriting.current)setAudioReview(null);}}/>}
       {bookReview&&<VaultBookImportReview review={bookReview} busy={!!importing} saving={savingBook} anotherCopy={anotherBookCopy} onAnotherCopy={setAnotherBookCopy} onApply={()=>void confirmBookImport()} onClose={cancelBookImport}/>}

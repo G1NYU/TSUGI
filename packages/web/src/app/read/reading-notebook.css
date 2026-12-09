@@ -1,0 +1,17 @@
+::highlight(tsugi-reading-note){background-color:color-mix(in srgb,var(--tsugi-accent,#d58d67) 38%,transparent)}
+.tsugi-reading-note-button{display:inline-flex;align-items:center;gap:6px;min-height:34px}
+.tsugi-reading-note-button svg{width:15px;height:15px}
+.tsugi-reading-notebook{display:grid;gap:14px;max-width:min(36rem,calc(100vw - 32px));max-height:calc(100vh - 40px);padding:20px;overflow:auto;overflow-wrap:anywhere}
+.tsugi-reading-notebook:not([open]){display:none}
+.tsugi-reading-notebook header{display:flex;justify-content:space-between;align-items:start;gap:12px}
+.tsugi-reading-notebook h2{margin:0;font:inherit;font-size:1.45rem;font-weight:700;line-height:1.15}
+.tsugi-reading-notebook header p,.tsugi-reading-notebook small{color:var(--tsugi-muted)}
+.tsugi-reading-notebook ol,.tsugi-reading-note-edit{display:grid;gap:14px}
+.tsugi-reading-notebook li{display:grid;gap:6px;padding-block:12px;border-top:1px solid var(--tsugi-line)}
+.tsugi-reading-notebook blockquote{margin:0;padding-inline-start:10px;border-inline-start:2px solid var(--tsugi-accent);color:var(--tsugi-ink)}
+.tsugi-reading-notebook li p{white-space:pre-wrap}
+.tsugi-reading-note-actions,.tsugi-reading-note-edit>div{display:flex;flex-wrap:wrap;gap:6px}
+.tsugi-reading-note-edit label{display:grid;gap:6px}
+.tsugi-reading-note-edit textarea{min-height:90px;padding:8px;resize:vertical;background:var(--tsugi-panel);color:var(--tsugi-ink);border:1px solid var(--tsugi-line);border-radius:4px}
+
+@media (max-width:560px){.tsugi-book-tools .tsugi-reading-note-button span{display:none}}

@@ -25,15 +25,15 @@ function themeRows(value:unknown, portable:boolean):PortableTheme[]{
   const ids=new Set<string>();
   for(const entry of value){
     const row=object(entry);
-    closed(row,!portable&&Object.hasOwn(row,'artwork')?['animeId','anime','theme','artwork']:['animeId','anime','theme']);
+    closed(row,['animeId','anime','theme',...(Object.hasOwn(row,'provider')?['provider']:[]),...(!portable&&Object.hasOwn(row,'artwork')?['artwork']:[])]);
     const theme=object(row.theme);closed(theme,['id','kind','number','title','artists']);
-    const key=String(row.animeId)+':'+String(theme.id);
+    const key=String(row.provider??'')+':'+String(row.animeId)+':'+String(theme.id);
     if(ids.has(key))throw Error('portable-theme-duplicate');
     ids.add(key);
   }
   const normalized=decodeSavedAnimeThemes(JSON.stringify({version:1,themes:value}));
   if(normalized.length!==value.length)throw Error('portable-theme-invalid');
-  return normalized.map(({animeId,anime,theme})=>({animeId,anime,theme}));
+  return normalized.map(({animeId,anime,theme,provider})=>({animeId,anime,theme,...(provider?{provider}:{})}));
 }
 function starterKeys(value:unknown){
   if(!Array.isArray(value))throw Error('portable-theme-credits');
@@ -76,9 +76,9 @@ export function captureAmvPortable(storage: Store,profileId:number):AmvPortable{
 }
 export function reviewAnimeMusicPortable(text:string,storage:Pick<Storage,'getItem'>){
   const incoming=parseAnimeMusicPortable(text),local=liveAnimeMusic(storage);
-  const themes=new Map(local.liveThemes.map(entry=>[animeThemeKey(entry.animeId,entry.theme.id),entry]));
+  const themes=new Map(local.liveThemes.map(entry=>[animeThemeKey(entry.animeId,entry.theme.id,entry.provider),entry]));
   for(const entry of incoming.themes){
-    const key=animeThemeKey(entry.animeId,entry.theme.id);
+    const key=animeThemeKey(entry.animeId,entry.theme.id,entry.provider);
     if(!themes.has(key))themes.set(key,entry);
   }
   const credits=[...new Set([...local.credits,...incoming.starterCredits])];

@@ -1,10 +1,13 @@
-name: TSUGI Portable Library Windows Tests
+name: TSUGI Reader and Vault Windows Evaluation
 
 on:
   push:
     branches: [research/reader-compatibility]
     paths:
       - 'packages/desktop/core/src/backup_store.rs'
+      - 'packages/desktop/core/src/downloads.rs'
+      - 'packages/desktop/core/src/bridge.rs'
+      - 'packages/desktop/app/src/main.rs'
       - '.github/workflows/tsugi-portable-library-windows.yml'
 
 permissions:
@@ -28,6 +31,12 @@ jobs:
           workspaces: packages/desktop
       - name: Fetch pinned libmpv for x64
         run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Check native desktop and core integration
+        working-directory: packages/desktop
+        run: cargo check --locked --workspace
       - name: Validate legacy and current portable archives
         working-directory: packages/desktop
-        run: cargo test --locked -p aiostreams-desktop-core --lib backup_store::tests
+        run: cargo test --locked -p aiostreams-desktop-core --lib backup_store
+      - name: Validate Vault queue and verified recovery
+        working-directory: packages/desktop
+        run: cargo test --locked -p aiostreams-desktop-core --lib downloads::vault_tests

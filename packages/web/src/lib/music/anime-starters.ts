@@ -2,9 +2,9 @@
 import { appleAnimeArtwork, type AnimeThemeCredit, type ThemeKind } from './anime-themes';
 
 function credit(key: string, anime: string, kind: ThemeKind, number: number, title: string, artist: string,
-  publisher: string, cover: string): AnimeThemeCredit {
+  publisher: string, cover?: string): AnimeThemeCredit {
   return { key: 'credit:' + key, anime, theme: { kind, number, title, artists: [artist] },
-    credit: publisher, artwork: appleAnimeArtwork('https://is1-ssl.mzstatic.com/image/thumb/' + cover + '/100x100bb.jpg', 440) };
+    credit: publisher, ...(cover?{artwork:appleAnimeArtwork('https://is1-ssl.mzstatic.com/image/thumb/' + cover + '/100x100bb.jpg', 440)}:{}) };
 }
 
 /** Publisher-credited themes, with their corresponding releases' artwork
@@ -24,6 +24,12 @@ export const animeStarterThemes = [
     'Music114/v4/8c/6e/f8/8c6ef81c-d451-8edc-f2e9-bb1b2db0b06b/jacket_SRXX02336B00Z_550.jpg'),
   credit('yakitate-japan-ed2','Yakitate!! Japan','ED',2,'To All Tha Dreamers',"SOUL'd OUT",'https://www.sunrise-world.net/titles/pickup_260.php',
     'Music124/v4/29/37/9e/29379e4f-720c-49c0-4514-37d1c7b61f72/jacket_SECL00142B00Z_550.jpg'),
+  credit('frieren-op1','Frieren: Beyond Journey’s End','OP',1,'Yuusha','YOASOBI','https://frieren-anime.jp/music/1st_1/'),
+  credit('frieren-op2','Frieren: Beyond Journey’s End','OP',2,'Haru','Yorushika','https://frieren-anime.jp/music/1st_2/'),
+  credit('frieren-ed','Frieren: Beyond Journey’s End','ED',1,'Anytime Anywhere','milet','https://frieren-anime.jp/music/1st_1/'),
+  credit('frieren-bliss','Frieren: Beyond Journey’s End','ED',1,'bliss','milet','https://frieren-anime.jp/news/465/'),
+  credit('apothecary-diaries-op1','The Apothecary Diaries','OP',1,'Hana ni Natte','Ryokuoushoku Shakai','https://kusuriyanohitorigoto.jp/season1/'),
+  credit('apothecary-diaries-ed1','The Apothecary Diaries','ED',1,'Aikotoba','AiNA THE END','https://kusuriyanohitorigoto.jp/season1/news/20231113_1.html'),
 ] as const;
 
 export function decodeSavedStarterThemes(raw: string | null): Set<string> {

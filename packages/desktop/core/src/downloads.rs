@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, OpenOptions};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -75,6 +76,9 @@ struct Job {
     bytes: u64,
     total: Option<u64>,
     error: Option<String>,
+    /// A confirmed retry must still match its review when it reaches the front.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reviewed_retry: Option<String>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -133,6 +137,8 @@ pub enum Command {
     Pause(String),
     Resume(String),
     Retry(String),
+    VaultRetry { request: String, id: String, review: Option<String> },
+    VaultPrioritize { request: String, id: String },
     Remove { id: String, files: bool },
     List,
     SetFolder(PathBuf),
@@ -215,7 +221,12 @@ impl Downloads {
         };
         for job in &mut queue.jobs {
             if job.state == State::Downloading {
-                job.state = State::Queued;
+                if job.reviewed_retry.take().is_some() {
+                    job.state = State::Failed;
+                    job.error = Some("Transfer interrupted. Review the saved file before retrying.".into());
+                } else {
+                    job.state = State::Queued;
+                }
             }
         }
         thread::Builder::new()
@@ -361,6 +372,17 @@ impl Queue {
     }
 
     fn command(&mut self, command: Command) {
+        let command = match command {
+            Command::VaultRetry { request, id, review } => {
+                self.vault_retry(request, &id, review);
+                return;
+            }
+            Command::VaultPrioritize { request, id } => {
+                self.vault_prioritize(request, &id);
+                return;
+            }
+            command => command,
+        };
         // Do not start, re-add, remove, or rewrite anything until the saved
         // queue can be loaded on a subsequent application launch.
         if self.read_blocked {
@@ -388,6 +410,7 @@ impl Queue {
                         bytes: 0,
                         total: None,
                         error: None,
+                        reviewed_retry: None,
                     });
                 }
             }
@@ -395,10 +418,16 @@ impl Queue {
                 if let Some(stop) = self.running.get(&id) {
                     stop.store(true, Ordering::Relaxed);
                 }
-                self.set_state(&id, |s| s != State::Done, State::Paused);
+                let direct = self.jobs.iter().any(|j| j.spec.id == id && direct_vault(&j.spec));
+                self.set_state(&id, |s| s != State::Done && (!direct || s != State::Failed), State::Paused);
             }
             Command::Resume(id) => self.set_state(&id, |s| s == State::Paused, State::Queued),
-            Command::Retry(id) => self.set_state(&id, |s| s == State::Failed, State::Queued),
+            Command::Retry(id) => {
+                if !self.jobs.iter().any(|j| j.spec.id == id && direct_vault(&j.spec)) {
+                    self.set_state(&id, |s| s == State::Failed, State::Queued);
+                }
+            }
+            Command::VaultRetry { .. } | Command::VaultPrioritize { .. } => unreachable!(),
             Command::Remove { id, files } => {
                 let Some(at) = self.jobs.iter().position(|j| j.spec.id == id) else {
                     return;
@@ -430,6 +459,73 @@ impl Queue {
         self.changed();
     }
 
+    fn vault_retry(&mut self, request: String, id: &str, review: Option<String>) {
+        let result = (|| {
+            if self.read_blocked || self.persistence_error == Some("write") { return Err("unavailable"); }
+            let at = self.jobs.iter().position(|j| j.spec.id == id && j.state == State::Failed
+                && direct_vault(&j.spec) && !self.running.contains_key(id)).ok_or("changed")?;
+            let job = &self.jobs[at];
+            let destination = job.folder.to_string_lossy().into_owned();
+            let state = match retry_snapshot(&job.spec, &job.folder) {
+                Ok(snapshot) => snapshot,
+                Err(error) => return Ok((error, None, destination, 0)),
+            };
+            if let Some(review) = review {
+                if review != state.token { return Ok(("changed", None, destination, 0)); }
+                let previous = self.jobs[at].clone();
+                self.jobs[at].state = State::Queued;
+                self.jobs[at].error = None;
+                self.jobs[at].bytes = state.bytes;
+                self.jobs[at].total = state.total;
+                self.jobs[at].reviewed_retry = Some(state.token);
+                if self.save().is_err() {
+                    self.jobs[at] = previous;
+                    self.publish_state(Some("write"));
+                    return Err("unavailable");
+                }
+                self.changed();
+                Ok(("queued", None, destination, state.bytes))
+            } else {
+                Ok((if state.bytes == 0 { "fresh" } else { "resume" }, Some(state.token), destination, state.bytes))
+            }
+        })();
+        let (outcome, review, destination, bytes) = match result {
+            Ok((outcome, review, destination, bytes)) => (outcome, review, Some(destination), bytes),
+            Err(error) => (error, None, None, 0),
+        };
+        (self.emit)(Outbound::VaultRetryResult { request, outcome, review, destination, bytes });
+    }
+
+    fn vault_prioritize(&mut self, request: String, id: &str) {
+        let outcome = if self.read_blocked || self.persistence_error == Some("write") {
+            "unavailable"
+        } else {
+            // Rotate only the local Vault slots. Leave active, failed, Watch
+            // and other jobs at their original positions.
+            let slots: Vec<usize> = self.jobs.iter().enumerate()
+                .filter(|(_, job)| job.state == State::Queued && local_vault(&job.spec)
+                    && !self.running.contains_key(&job.spec.id))
+                .map(|(index, _)| index).collect();
+            match slots.iter().position(|&slot| self.jobs[slot].spec.id == id) {
+                None => "changed",
+                Some(0) => "prioritized",
+                Some(at) => {
+                    let rotation = &slots[..=at];
+                    for pair in rotation.windows(2).rev() { self.jobs.swap(pair[0], pair[1]); }
+                    if self.save().is_err() {
+                        for pair in rotation.windows(2) { self.jobs.swap(pair[0], pair[1]); }
+                        self.publish_state(Some("write"));
+                        "unavailable"
+                    } else {
+                        self.changed();
+                        "prioritized"
+                    }
+                }
+            }
+        };
+        (self.emit)(Outbound::VaultPrioritizeResult { request, outcome });
+    }
+
     fn set_state(&mut self, id: &str, when: impl Fn(State) -> bool, state: State) {
         if let Some(job) = self
             .jobs
@@ -452,6 +548,7 @@ impl Queue {
                 Ok(()) => {
                     log::info!("download done id={id}");
                     job.state = State::Done;
+                    job.reviewed_retry = None;
                     job.total = job.total.or(Some(job.bytes));
                     job.bytes = job.total.unwrap_or(job.bytes);
                 }
@@ -462,6 +559,15 @@ impl Queue {
                     log::warn!("download failed id={id}: {e}");
                     job.state = State::Failed;
                     job.error = Some(e);
+                }
+            }
+            if cancelled && job.reviewed_retry.is_some() && matches!(job.state, State::Paused | State::Queued) {
+                match retry_snapshot(&job.spec, &job.folder) {
+                    Ok(snapshot) => job.reviewed_retry = Some(snapshot.token),
+                    Err(_) => {
+                        job.state = State::Failed;
+                        job.error = Some("The original destination or kept data needs another review.".into());
+                    }
                 }
             }
         }
@@ -502,9 +608,10 @@ impl Queue {
                 self.agent.clone(),
             );
             let vault_rate_mib = self.vault_rate_mib;
+            let reviewed_retry = job.reviewed_retry.clone();
             if thread::Builder::new()
                 .name("download".into())
-                .spawn(move || work(spec, folder, agent, stop, events, vault_rate_mib)).is_err() {
+                .spawn(move || work(spec, folder, agent, stop, events, vault_rate_mib, reviewed_retry)).is_err() {
                 self.running.remove(&job.spec.id);
                 job.state = State::Failed;
                 job.error = Some("Could not start download worker".into());
@@ -554,6 +661,7 @@ impl Queue {
                             .collect(),
                         vault_title: j.spec.files.iter().any(|f| f.kind == FileKind::Vault).then(|| j.spec.title.clone()),
                         vault_path: placed.vault.map(|p| p.to_string_lossy().into_owned()),
+                        vault_direct: local_vault(&j.spec).then(|| direct_vault(&j.spec)),
                     }
                 })
                 .collect(),
@@ -669,6 +777,14 @@ impl Queue {
     }
 }
 
+fn local_vault(spec: &DownloadJob) -> bool {
+    spec.id.starts_with("vault-") && spec.files.len() == 1 && spec.files[0].kind == FileKind::Vault
+}
+
+fn direct_vault(spec: &DownloadJob) -> bool {
+    local_vault(spec) && !music_resolver::is_target(&spec.files[0].url)
+}
+
 fn check(spec: &DownloadJob) -> Result<(), String> {
     let id_ok = !spec.id.is_empty()
         && spec.id.len() <= 64
@@ -771,8 +887,18 @@ fn work(
     stop: Arc<AtomicBool>,
     events: Sender<Event>,
     vault_rate_mib: u32,
+    reviewed_retry: Option<String>,
 ) {
     let result = (|| {
+        if let Some(review) = &reviewed_retry {
+            let snapshot = retry_snapshot(&spec, &folder).map_err(|status| Failure::Error(
+                if status == "missing-destination" { "Reconnect the download’s original folder, then review the retry again." }
+                else { "The destination or partial file changed. Review the retry again; no files were replaced." }.into()
+            ))?;
+            if *review != snapshot.token {
+                return Err(Failure::Error("The destination or partial file changed. Review the retry again; no files were replaced.".into()));
+            }
+        }
         for text in &spec.texts {
             let path = place(&folder, &text.path).map_err(Failure::Error)?;
             if !path.exists() {
@@ -796,7 +922,11 @@ fn work(
             let result = if file.kind == FileKind::Vault && music_resolver::is_target(&file.url) {
                 fetch_vault_music(&file.url, &path, &stop, report, vault_rate_mib)
             } else if file.kind == FileKind::Vault {
-                fetch_vault_backend(&agent, &file.url, &path, &stop, report, vault_rate_mib)
+                if reviewed_retry.is_some() {
+                    fetch_vault_with_policy(&agent, &file.url, &path, &stop, report, vault_rate_mib, true)
+                } else {
+                    fetch_vault_backend(&agent, &file.url, &path, &stop, report, vault_rate_mib)
+                }
             } else {
                 fetch(&agent, &file.url, &file.headers, &path, &stop, report)
             };
@@ -1136,6 +1266,58 @@ fn read_vault_checkpoint(path: &Path, url: &str) -> Option<(VaultCheckpoint, u64
     Some((checkpoint, bytes))
 }
 
+struct RetrySnapshot {
+    token: String,
+    bytes: u64,
+    total: Option<u64>,
+}
+
+fn ordinary_path(meta: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        // A junction is a reparse point even when it reports itself a directory.
+        if meta.file_attributes() & 0x400 != 0 { return false; }
+    }
+    !meta.file_type().is_symlink()
+}
+
+/// Review only the transfer's original destination. Never create it or clean
+/// up someone else's files during this read-only preflight.
+fn retry_snapshot(spec: &DownloadJob, folder: &Path) -> Result<RetrySnapshot, &'static str> {
+    let optional = |path: &Path| match fs::symlink_metadata(path) {
+        Ok(meta) => Ok(Some(meta)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(_) => Err("unsafe-destination"),
+    };
+    if !direct_vault(spec) || check(spec).is_err() { return Err("changed"); }
+    let root = optional(folder)?.ok_or("missing-destination")?;
+    if !root.is_dir() || !ordinary_path(&root) { return Err("unsafe-destination"); }
+    let file = &spec.files[0];
+    let path = place(folder, &file.path).map_err(|_| "unsafe-destination")?;
+    let parent = path.parent().ok_or("unsafe-destination")?;
+    for directory in [folder.join("Vault").as_path(), parent] {
+        if optional(directory)?.is_some_and(|meta| !meta.is_dir() || !ordinary_path(&meta)) {
+            return Err("unsafe-destination");
+        }
+    }
+    if optional(&path)?.is_some() { return Err("existing-file"); }
+    let part = optional(&part_of(&path))?;
+    let checkpoint = optional(&vault_checkpoint_path(&path))?;
+    let mut stamp = DefaultHasher::new();
+    (&spec.id, &file.url, &path, root.created().ok()).hash(&mut stamp);
+    let (bytes, total) = match (part, checkpoint) {
+        (None, None) => (0, None),
+        (Some(part), Some(marker)) if ordinary_path(&part) && ordinary_path(&marker) => {
+            let (resume, bytes) = read_vault_checkpoint(&path, &file.url).ok_or("unverified-partial")?;
+            (bytes, resume.total, resume.etag, part.modified().ok(), marker.modified().ok()).hash(&mut stamp);
+            (bytes, Some(resume.total))
+        }
+        _ => return Err("unverified-partial"),
+    };
+    Ok(RetrySnapshot { token: format!("{:016x}", stamp.finish()), bytes, total })
+}
+
 fn discard_vault_partial(path: &Path) {
     let _ = fs::remove_file(vault_checkpoint_path(path));
     let _ = fs::remove_file(part_of(path));
@@ -1188,13 +1370,20 @@ fn fetch_vault(
     report: impl Fn(u64, Option<u64>),
     rate_mib: u32,
 ) -> Result<(), Failure> {
+    fetch_vault_with_policy(agent, url, path, stop, report, rate_mib, false)
+}
+
+fn fetch_vault_with_policy(
+    agent: &ureq::Agent, url: &str, path: &Path, stop: &AtomicBool,
+    report: impl Fn(u64, Option<u64>), rate_mib: u32, preserve_review: bool,
+) -> Result<(), Failure> {
     // Keep retries bounded even when each new connection delivers some bytes.
     // Retry only when a validated partial survives the failed attempt. Never
     // restart a large, unvalidated transfer repeatedly on a flaky connection.
     const RECONNECT_DELAYS_MS: [u64; 4] = [300, 800, 1_500, 3_000];
     let mut delays = RECONNECT_DELAYS_MS.into_iter();
     loop {
-        match fetch_vault_once(agent, url, path, stop, &report, rate_mib) {
+        match fetch_vault_once(agent, url, path, stop, &report, rate_mib, preserve_review) {
             Ok(()) => return Ok(()),
             Err(VaultFetchFailure::Final(error)) => return Err(error),
             Err(VaultFetchFailure::Interrupted(error)) => {
@@ -1230,13 +1419,29 @@ fn fetch_vault_once(
     stop: &AtomicBool,
     report: impl Fn(u64, Option<u64>),
     rate_mib: u32,
+    preserve_review: bool,
 ) -> Result<(), VaultFetchFailure> {
     let error = |message: &str| Failure::Error(message.to_owned());
     if stop.load(Ordering::Relaxed) { return Err(Failure::Stopped.into()); }
     if path.exists() { return Err(error("A file already exists at the Vault destination").into()); }
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     let parent = path.parent().ok_or_else(|| error("Invalid Vault destination"))?;
-    fs::create_dir_all(parent).map_err(|_| error("Could not create Vault folder"))?;
+    if preserve_review {
+        // Create only the two job directories, never a missing saved root.
+        let vault_dir = parent.parent().ok_or_else(|| error("Invalid Vault destination"))?;
+        for directory in [vault_dir, parent] {
+            match fs::create_dir(directory) {
+                Ok(()) => {}
+                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(_) => return Err(error("Could not open the original Vault folder").into()),
+            }
+            if !fs::symlink_metadata(directory).is_ok_and(|meta| meta.is_dir() && ordinary_path(&meta)) {
+                return Err(error("The original Vault folder is no longer safe to use").into());
+            }
+        }
+    } else {
+        fs::create_dir_all(parent).map_err(|_| error("Could not create Vault folder"))?;
+    }
     let part = part_of(path);
     let checkpoint_path = vault_checkpoint_path(path);
     // Reject nonregular staging paths rather than following symlinks or devices.
@@ -1246,7 +1451,15 @@ fn fetch_vault_once(
         }
     }
     let resume = read_vault_checkpoint(path, url);
-    if resume.is_none() { discard_vault_partial(path); }
+    if resume.is_none() {
+        if preserve_review {
+            if fs::symlink_metadata(&part).is_ok() || fs::symlink_metadata(&checkpoint_path).is_ok() {
+                return Err(error("Vault partial is no longer verified. No files were replaced.").into());
+            }
+        } else {
+            discard_vault_partial(path);
+        }
+    }
     let mut request = agent.get(url).header("Accept-Encoding", "identity");
     if let Some((saved, offset)) = &resume {
         request = request.header("Range", format!("bytes={offset}-")).header("If-Range", &saved.etag);
@@ -1260,9 +1473,11 @@ fn fetch_vault_once(
         config = config.timeout_global(Some(REQUEST_LIMIT + pacing_budget))
             .timeout_recv_response(Some(Duration::from_secs(20)));
     }
+    let changed = || error("The server no longer matches the verified partial. No files were replaced; discard the partial explicitly before starting over.");
     let response = match config.build().call() {
         Ok(response) => response,
         Err(ureq::Error::StatusCode(416)) if resume.is_some() => {
+            if preserve_review { return Err(changed().into()); }
             discard_vault_partial(path);
             return Err(error("Vault resume range was rejected; retry to restart the file").into());
         },
@@ -1281,11 +1496,13 @@ fn fetch_vault_once(
     };
     let header = |name: &str| response.headers().get(name).and_then(|v| v.to_str().ok());
     if !vault_mime_allowed(&ext, header("content-type").unwrap_or("")) {
-        discard_vault_partial(path);
+        if preserve_review && resume.is_some() { return Err(changed().into()); }
+        if !preserve_review { discard_vault_partial(path); }
         return Err(error("Unexpected Vault file type").into());
     }
     if header("content-encoding").is_some_and(|v| !v.eq_ignore_ascii_case("identity")) {
-        discard_vault_partial(path);
+        if preserve_review && resume.is_some() { return Err(changed().into()); }
+        if !preserve_review { discard_vault_partial(path); }
         return Err(error("Compressed transfer encoding is not supported in Vault").into());
     }
     let (offset, total, etag) = if response.status() == 206 {
@@ -1296,36 +1513,59 @@ fn fetch_vault_once(
                 header("content-length").is_none_or(|length| length.parse::<u64>().ok() == Some(saved.total - offset))
         });
         let Some((saved, offset)) = valid else {
-            discard_vault_partial(path);
+            if preserve_review && resume.is_some() { return Err(changed().into()); }
+            if !preserve_review { discard_vault_partial(path); }
             return Err(error("Vault resume response did not match the saved file; retry to restart").into());
         };
         (*offset, Some(saved.total), Some(saved.etag.clone()))
     } else if response.status() == 200 && header("content-range").is_none() {
-        // Server ignored Range or representation changed: safely restart at zero.
-        discard_vault_partial(path);
+        // A reviewed resume may not silently turn into a fresh download.
+        if preserve_review && resume.is_some() { return Err(changed().into()); }
+        if !preserve_review { discard_vault_partial(path); }
         let total = header("content-length").and_then(|value| value.parse::<u64>().ok());
         let etag = header("etag").filter(|value| strong_etag(value)).map(str::to_owned);
         (0, total, etag)
     } else {
-        discard_vault_partial(path);
+        if preserve_review && resume.is_some() { return Err(changed().into()); }
+        if !preserve_review { discard_vault_partial(path); }
         return Err(error("Vault requires a direct file response without redirects").into());
     };
     if total.is_some_and(|size| size == 0 || size > VAULT_LIMIT) {
-        discard_vault_partial(path);
+        if !preserve_review { discard_vault_partial(path); }
         return Err(error("Vault file exceeds its size limit or is empty").into());
     }
     let mut resumable = offset > 0;
     let mut discard = false;
+    let mut owns_stage = false;
     let result: Result<(), VaultFetchFailure> = (|| {
-        let mut file = OpenOptions::new().create(true).write(true).append(offset > 0).truncate(offset == 0).open(&part)
-            .map_err(|_| error("Could not open Vault temporary file"))?;
+        let mut options = OpenOptions::new();
+        options.write(true).append(offset > 0);
+        if preserve_review {
+            options.create_new(offset == 0);
+        } else {
+            options.create(true).truncate(offset == 0);
+        }
+        let mut file = options.open(&part).map_err(|_| error("Could not open Vault temporary file"))?;
+        if preserve_review && file.metadata().map_or(true, |meta| meta.len() != offset || !ordinary_path(&meta)) {
+            return Err(error("Vault temporary file changed. No files were replaced.").into());
+        }
+        owns_stage = true;
         if offset == 0 {
             if let (Some(total), Some(etag)) = (total, etag) {
                 let checkpoint = VaultCheckpoint { url: url.to_owned(), etag, total };
                 if let Ok(bytes) = serde_json::to_vec(&checkpoint) {
                     // Written before any body bytes; corrupt/incomplete metadata
                     // after a crash is treated as non-resumable.
-                    resumable = fs::write(&checkpoint_path, bytes).is_ok();
+                    if preserve_review {
+                        let mut marker = OpenOptions::new().write(true).create_new(true).open(&checkpoint_path)
+                            .map_err(|_| {
+                                owns_stage = false;
+                                error("Vault checkpoint changed. No files were replaced.")
+                            })?;
+                        resumable = marker.write_all(&bytes).is_ok();
+                    } else {
+                        resumable = fs::write(&checkpoint_path, bytes).is_ok();
+                    }
                 }
             }
         }
@@ -1353,12 +1593,17 @@ fn fetch_vault_once(
         }
         file.sync_all().map_err(|_| error("Could not finish Vault file"))?;
         drop(file);
-        if path.exists() { discard = true; return Err(error("A file already exists at the Vault destination").into()); }
-        fs::rename(&part, path).map_err(|_| error("Could not finalize Vault file"))?;
+        if preserve_review {
+            publish_music_part(&part, path).map_err(|_| error("Could not place the completed Vault file without replacing an existing file"))?;
+        } else {
+            if path.exists() { discard = true; return Err(error("A file already exists at the Vault destination").into()); }
+            fs::rename(&part, path).map_err(|_| error("Could not finalize Vault file"))?;
+        }
         let _ = fs::remove_file(&checkpoint_path);
         Ok(())
     })();
-    if result.is_err() && (!resumable || discard || read_vault_checkpoint(path, url).is_none()) {
+    if result.is_err() && (!preserve_review || owns_stage)
+        && (!resumable || discard || read_vault_checkpoint(path, url).is_none()) {
         discard_vault_partial(path);
     }
     result
@@ -1513,6 +1758,7 @@ mod vault_tests {
             bytes: 0,
             total: None,
             error: None,
+            reviewed_retry: None,
         });
         // Occupy both slots so the new job is staged without network traffic.
         for id in ["fixture-slot-one", "fixture-slot-two"] {
@@ -1583,7 +1829,7 @@ mod vault_tests {
             spec.title = "book.pdf".into();
             // Loopback HTTP is test-only; production Command::Add still applies
             // the existing HTTPS-only admission checks.
-            jobs.push(Job { spec, folder: dir.clone(), state: State::Queued, bytes: 0, total: None, error: None });
+            jobs.push(Job { spec, folder: dir.clone(), state: State::Queued, bytes: 0, total: None, error: None, reviewed_retry: None });
         }
         let mut queue = Queue {
             folder: dir.clone(), concurrent: 2, vault_rate_mib: 0, aria2_available:false, jobs, running: HashMap::new(),
@@ -1679,6 +1925,115 @@ mod vault_tests {
         ));
         fs::create_dir(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn reviewed_vault_retry_requires_fresh_review_for_changed_partial_and_original_folder() {
+        let dir = vault_reconnect_dir();
+        let original = dir.join("original");
+        let selected = dir.join("selected");
+        fs::create_dir(&original).unwrap();
+        fs::create_dir(&selected).unwrap();
+        let spec = spec("https://example.org/book.epub", "Vault/vault-test/book.epub");
+        let id = spec.id.clone();
+        let file = place(&original, &spec.files[0].path).unwrap();
+        let mut queue = persistence_fixture(dir.join("queue.json"), selected, false);
+        queue.jobs.push(Job { spec: spec.clone(), folder: original.clone(), state: State::Failed, bytes: 42, total: Some(50),
+            error: Some("interrupted".into()), reviewed_retry: None });
+        for id in ["one", "two"] {
+            queue.running.insert(id.into(), Arc::new(AtomicBool::new(false)));
+        }
+        queue.command(Command::Retry(id.clone()));
+        queue.command(Command::Pause(id.clone()));
+        queue.command(Command::Resume(id.clone()));
+        assert_eq!(queue.jobs[0].state, State::Failed);
+        let fresh = retry_snapshot(&spec, &original).unwrap();
+        assert_eq!(fresh.bytes, 0);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(part_of(&file), b"keep me").unwrap();
+        assert!(matches!(retry_snapshot(&spec, &original), Err("unverified-partial")));
+        queue.vault_retry("confirm-old".into(), &id, Some(fresh.token));
+        assert_eq!(queue.jobs[0].state, State::Failed);
+        fs::write(vault_checkpoint_path(&file), serde_json::to_vec(&VaultCheckpoint {
+            url: spec.files[0].url.clone(), etag: "\"fixture\"".into(), total: 99,
+        }).unwrap()).unwrap();
+        let reviewed = retry_snapshot(&spec, &original).unwrap();
+        assert_eq!((reviewed.bytes, reviewed.total), (7, Some(99)));
+        queue.vault_retry("check".into(), &id, None);
+        assert_eq!(queue.jobs[0].state, State::Failed);
+        queue.vault_retry("confirm".into(), &id, Some(reviewed.token.clone()));
+        assert_eq!((queue.jobs[0].state, queue.jobs[0].bytes), (State::Queued, 7));
+        let snapshot = load_saved(&dir.join("queue.json")).unwrap();
+        assert_eq!(snapshot.jobs[0].reviewed_retry, Some(reviewed.token));
+        assert_eq!(snapshot.jobs[0].folder, original);
+        assert_eq!(fs::read(part_of(&file)).unwrap(), b"keep me");
+        fs::rename(&original, dir.join("moved")).unwrap();
+        assert!(matches!(retry_snapshot(&spec, &original), Err("missing-destination")));
+        assert!(!original.exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn vault_priority_rotates_only_waiting_vault_slots_and_persists_without_pausing() {
+        let dir = vault_reconnect_dir();
+        let mut queue = persistence_fixture(dir.join("queue.json"), dir.clone(), false);
+        let jobs = [
+            ("vault-active", State::Downloading),
+            ("vault-first", State::Queued),
+            ("watch", State::Queued),
+            ("vault-failed", State::Failed),
+            ("vault-pick", State::Queued),
+            ("vault-last", State::Queued),
+        ];
+        for (id, state) in jobs {
+            let mut item = spec("https://example.org/book.epub", &format!("Vault/{id}/book.epub"));
+            item.id = id.into();
+            queue.jobs.push(Job { spec: item, folder: dir.clone(), state, bytes: 0, total: None, error: None, reviewed_retry: None });
+        }
+        let stop = Arc::new(AtomicBool::new(false));
+        queue.running.insert("vault-active".into(), stop.clone());
+        queue.running.insert("other".into(), Arc::new(AtomicBool::new(false)));
+        queue.vault_prioritize("pick".into(), "vault-pick");
+        let expected = ["vault-active", "vault-pick", "watch", "vault-failed", "vault-first", "vault-last"];
+        let saved = load_saved(&dir.join("queue.json")).unwrap();
+        assert_eq!(saved.jobs.iter().map(|j| j.spec.id.as_str()).collect::<Vec<_>>().as_slice(), &expected);
+        queue.vault_prioritize("failed".into(), "vault-failed");
+        assert_eq!(queue.jobs.iter().map(|j| j.spec.id.as_str()).collect::<Vec<_>>().as_slice(), &expected);
+        assert!(!stop.load(Ordering::Relaxed));
+        assert_eq!(queue.jobs[3].state, State::Failed);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn reviewed_vault_resume_preserves_partial_when_server_sends_a_different_representation() {
+        let dir = vault_reconnect_dir();
+        let path = dir.join("fixture.pdf");
+        let body = b"%PDF-1.4\nA changed representation.\n%%EOF\n";
+        let mut replacement = format!("HTTP/1.1 200 OK\r\nContent-Type: application/pdf\r\nContent-Length: {}\r\nETag: \"fixture-v2\"\r\nConnection: close\r\n\r\n", body.len()).into_bytes();
+        replacement.extend_from_slice(body);
+        let partial = b"%PDF-1.4";
+        let suffix = b"\nThe original representation.\n%%EOF\n";
+        let offset = partial.len();
+        let size = offset + suffix.len();
+        let mut resumed = format!("HTTP/1.1 206 Partial Content\r\nContent-Type: application/pdf\r\nContent-Length: {}\r\nETag: \"fixture-v1\"\r\nContent-Range: bytes {offset}-{}/{size}\r\nConnection: close\r\n\r\n", suffix.len(), size-1).into_bytes();
+        resumed.extend_from_slice(suffix);
+        let (url, server) = vault_reconnect_fixture(vec![replacement, resumed]);
+        fs::write(part_of(&path), partial).unwrap();
+        fs::write(vault_checkpoint_path(&path), serde_json::to_vec(&VaultCheckpoint {
+            url: url.clone(), etag: "\"fixture-v1\"".into(), total: size as u64,
+        }).unwrap()).unwrap();
+        let result = fetch_vault_with_policy(&agent(), &url, &path, &AtomicBool::new(false), |_, _| {}, 0, true);
+        assert!(matches!(result, Err(Failure::Error(ref message)) if message.contains("No files were replaced")));
+
+        assert_eq!(fs::read(part_of(&path)).unwrap(), partial);
+        assert!(read_vault_checkpoint(&path, &url).is_some());
+        assert!(!path.exists());
+        assert!(fetch_vault_with_policy(&agent(), &url, &path, &AtomicBool::new(false), |_, _| {}, 0, true).is_ok());
+        let requests = server.join().unwrap();
+        assert!(requests.iter().all(|request| request.contains("\nrange: bytes=8-\r\n")));
+        assert_eq!(fs::read(&path).unwrap(), [partial.as_slice(), suffix.as_slice()].concat());
+        assert!(!part_of(&path).exists());
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

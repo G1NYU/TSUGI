@@ -117,7 +117,8 @@ fn valid_payload(kind:&str,payload:&str)->bool {
         "animeMusic"=>version==Some(1)&&value["format"]=="tsugi-anime-music-saves"&&
             fields(&value,&["format","version","themes","starterCredits"],&[])&&
             array(&value["starterCredits"],250,|item|item.as_str().is_some_and(|key|key.len()<=100&&key.starts_with("credit:")))&&
-            array(&value["themes"],250,|row|fields(row,&["animeId","anime","theme"],&[])&&scalars(row,&["theme"])&&
+            array(&value["themes"],250,|row|fields(row,&["animeId","anime","theme"],&["provider"])&&scalars(row,&["theme"])&&
+                row.get("provider").is_none_or(|provider|provider=="mal")&&
                 row["animeId"].as_u64().is_some_and(|id|id>0&&id<=2_147_483_647)&&row["anime"].is_string()&&
                 fields(&row["theme"],&["id","kind","number","title","artists"],&[])&&scalars(&row["theme"],&["artists"])&&
                 row["theme"]["id"].as_u64().is_some_and(|id|id>0&&id<=2_147_483_647)&&matches!(row["theme"]["kind"].as_str(),Some("OP"|"ED"))&&

@@ -9,10 +9,11 @@ import { useDesktopArea } from '@/lib/desktop-area';
 import type { AnimeSeriesIntent } from '@/lib/anime-series-links';
 import { BrushHeart, BrushSearch } from '@/components/tsugi-icons';
 import {
-  ANIME_THEMES_SAVED_KEY, ANIME_THEME_CREDIT_SAVED_KEY, ITUNES_ANIME_CHART_PAGE, animeThemeKey, asAnimeThemeCredit, browseAnimeThemes, decodeSavedAnimeThemes,
-  encodeSavedAnimeThemes, fetchAnimeThemesByMalId, fetchAnimeChart, matchingSavedThemeCredits, mergeAnimeThemeCredits, normalizeAnimeThemeQuery, searchAnimeThemes, toggleSavedAnimeTheme,
-  type AnimeChartSong, type AnimeThemeCredit, type AnimeThemePage, type AnimeThemedSeries, type SavedAnimeTheme, type ThemeKind,
+  ANIME_THEMES_SAVED_KEY, ANIME_THEME_CREDIT_SAVED_KEY, ITUNES_ANIME_CHART_PAGE, animeThemeKey, asAnimeThemeCredit, decodeSavedAnimeThemes,
+  encodeSavedAnimeThemes, fetchAnimeChart, matchingSavedThemeCredits, mergeAnimeThemeCredits, normalizeAnimeThemeQuery, toggleSavedAnimeTheme,
+  type AnimeChartSong, type AnimeThemeCredit, type AnimeThemePage, type AnimeThemeProvider, type AnimeThemedSeries, type SavedAnimeTheme, type ThemeKind,
 } from '@/lib/music/anime-themes';
+import { browseAnimeMusicWithFallback, lookupAnimeMusicByMalId, searchAnimeMusicWithFallback } from '@/lib/music/mal-anime-themes';
 import './anime-music.css';
 
 type Song = { title: string; artist: string };
@@ -111,7 +112,7 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
   const refreshChart = React.useCallback(() => void loadChart(fetchAnimeChart, true), [loadChart]);
   const loadBrowse = React.useCallback((page: number) => {
     browsePage.current = page;
-    void fetchBrowse(signal => browseAnimeThemes(page, signal), true);
+    void fetchBrowse(signal => browseAnimeMusicWithFallback(page, signal), true);
   }, [fetchBrowse]);
   React.useEffect(() => {
     if (active && !catalogue.value && !catalogue.pending && !catalogue.failed) loadBrowse(1);
@@ -135,7 +136,7 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
     const { title, malId } = seriesIntent;
     setQuery(title);setSubmitted(title);setSelected(null);setFilter('all');setView('series');
     setLinkedLookup(malId ? 'exact' : 'search');
-    void fetchSearch(signal => malId ? fetchAnimeThemesByMalId(malId, signal) : searchAnimeThemes(title, 1, signal));
+    void fetchSearch(signal => malId ? lookupAnimeMusicByMalId(malId, signal) : searchAnimeMusicWithFallback(title, 1, signal));
     requestAnimationFrame(() => {
       const field = queryInput.current;
       field?.focus({ preventScroll: true });
@@ -143,14 +144,14 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
     });
   }, [active, seriesIntent, onSeriesIntentOpened, fetchSearch]);
 
-  function runSearch(term: string, number: number, exactId: number | null = null) {
+  function runSearch(term: string, number: number, exactId: number | null = null, provider?:AnimeThemeProvider) {
     const next = normalizeAnimeThemeQuery(term);
     if (!active || next.length < 2) return;
     setSubmitted(next);
-    setLinkedLookup(value => value ? 'search' : null);
+    setLinkedLookup(value => exactId&&provider==='mal'?'exact':value?'search':null);
     setSelected(exactId);
     setFilter('all');
-    void fetchSearch(signal => searchAnimeThemes(next, number, signal));
+    void fetchSearch(signal => exactId&&provider==='mal'?lookupAnimeMusicByMalId(exactId,signal,fetch,true):searchAnimeMusicWithFallback(next,number,signal));
   }
 
   function toggle(entry: AnimeThemeCredit) {
@@ -167,13 +168,13 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
         return;
       }
       const current = decodeSavedAnimeThemes(localStorage.getItem(ANIME_THEMES_SAVED_KEY));
-      const next = toggleSavedAnimeTheme(current, { animeId: entry.animeId, anime: entry.anime, theme: { ...entry.theme, id: entry.themeId }, artwork: entry.artwork });
+      const next = toggleSavedAnimeTheme(current, { animeId: entry.animeId, anime: entry.anime, theme: { ...entry.theme, id: entry.themeId }, artwork: entry.artwork, ...(entry.provider?{provider:entry.provider}:{}) });
       localStorage.setItem(ANIME_THEMES_SAVED_KEY, encodeSavedAnimeThemes(next));
       setSaved(next);
     } catch { setSaveFailed(true); }
   }
 
-  const savedIds = new Set([...saved.map(entry => animeThemeKey(entry.animeId, entry.theme.id)), ...savedStarters]);
+  const savedIds = new Set([...saved.map(entry => animeThemeKey(entry.animeId, entry.theme.id,entry.provider)), ...savedStarters]);
   const routes: [Shelf, string][] = [
     ['openings', t`Openings`], ['endings', t`Endings`], ['popular', t`Popular songs`],
     ['series', t`Search by series`], ['saved', t`Saved themes`],
@@ -183,7 +184,7 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
   const page = search.value;
   const anime = page?.results.find(row => row.id === (selected ?? (page.results.length === 1 ? page.results[0].id : null)));
   const credits = (series: AnimeThemedSeries) => series.themes.map(theme =>
-    asAnimeThemeCredit({ animeId: series.id, anime: series.title, theme, artwork: series.artwork }));
+    asAnimeThemeCredit({ animeId: series.id, anime: series.title, theme, artwork: series.artwork, ...(series.provider?{provider:series.provider}:{}) }));
   const searchCredits = page?.results.flatMap(credits) ?? [];
   const entries = searchCredits.filter(row => row.animeId === anime?.id && (filter === 'all' || row.theme.kind === filter));
   const browse = catalogue.value?.results.flatMap(credits) ?? [];
@@ -194,7 +195,7 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
   const featured = chart.value?.[0];
   const chartRows = chart.value ?? [];
   const useStarters = browse.length === 0 && (catalogue.failed || !catalogue.value || catalogue.value.page === 1);
-  const starterSpotlight = !featured && useStarters ? animeStarterThemes[0] : undefined;
+  const starterSpotlight = !featured ? (browse.find(entry=>entry.theme.kind==='OP')??(useStarters?animeStarterThemes[0]:undefined)) : undefined;
   const featuredSong = featured ?? (starterSpotlight && { title: starterSpotlight.theme.title, artist: starterSpotlight.theme.artists.join(', ') });
 
   function saveButton(entry: AnimeThemeCredit) {
@@ -204,13 +205,13 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
     return <button type="button" className="oto-anime-icon" aria-pressed={isSaved} onClick={() => toggle(entry)}
       aria-label={label} title={label}><BrushHeart aria-hidden fill={isSaved ? 'currentColor' : 'none'}/></button>;
   }
-  function trackActions(title: string, artist: string, series?: string, animeId?: number, source?: { label: string; url: string }): CardContextAction[] {
+  function trackActions(title: string, artist: string, series?: string, animeId?: number, source?: { label: string; url: string }, provider?:AnimeThemeProvider): CardContextAction[] {
     const actions: CardContextAction[] = [{id:'search-music-source', label:t`Find in music source`, icon:'music', disabled:!canSearchSource,
       run:() => onSearchSource({title, artist}, !!linkedLookup)}];
     if (series) {
       actions.push({id:'browse-anime-themes', label:t`Browse this anime’s themes`, icon:'disc', focusAfterClose:() => queryInput.current, run:() => {
         setQuery(normalizeAnimeThemeQuery(series));
-        runSearch(series, 1, animeId ?? null);
+        runSearch(series, 1, animeId ?? null,provider);
         setView('series');
       }}, ...animeSeriesActions(series, searchWatch),
       {id:'open-musicbrainz-soundtrack', label:t`Find soundtracks on MusicBrainz`, icon:'musicLibrary',
@@ -228,7 +229,7 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
     const theme = entry.theme;
     const mark = theme.kind + (theme.number ?? '');
     const actions = trackActions(theme.title, theme.artists.join(' '), entry.anime, entry.animeId,
-      entry.credit ? {label:t`Open theme credit`, url:entry.credit} : undefined);
+      entry.credit ? {label:t`Open theme credit`, url:entry.credit} : undefined,entry.provider);
     return <CardContextMenu key={entry.key} title={theme.title} actions={actions}><li className="oto-anime-row">
       <RecordSleeve kind={theme.kind} mark={mark} variation={entry.themeId} artwork={entry.artwork}/>
       <div className="oto-anime-credit"><strong>{theme.title}</strong>
@@ -242,7 +243,7 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
   function openingCard(entry: AnimeThemeCredit) {
     const theme = entry.theme;
     const actions = trackActions(theme.title, theme.artists.join(' '), entry.anime, entry.animeId,
-      entry.credit ? {label:t`Open theme credit`, url:entry.credit} : undefined);
+      entry.credit ? {label:t`Open theme credit`, url:entry.credit} : undefined,entry.provider);
     return <CardContextMenu key={entry.key} title={theme.title} actions={actions}><li className="oto-anime-cover-card">
       <div className="oto-anime-cover-wrap">
         <RecordSleeve kind={theme.kind} mark={theme.kind + (theme.number ?? '')} variation={entry.themeId} artwork={entry.artwork}/>
@@ -330,9 +331,11 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
         {catalogue.failed ? <Trans>The AnimeThemes catalogue is unavailable. Showing starter picks.</Trans> : <Trans>Starter picks from official series and soundtrack credits.</Trans>}
       </p>}
       {catalogue.failed && !useStarters && <p className="oto-anime-note" role="status"><Trans>The AnimeThemes catalogue is unavailable. The chart and saved themes are separate.</Trans></p>}
+      {catalogue.value?.provider==='mal'&&<p className="oto-anime-note" role="status"><Trans>Opening and ending credits from MyAnimeList via Jikan.</Trans></p>}
       <div className="oto-anime-theme-pair">{category('OP', 'openings')}{category('ED', 'endings')}</div>
       <div className="oto-anime-section-head oto-anime-browse-footer">
-        <a className="oto-anime-link" href={catalogueHome} target="_blank" rel="noopener noreferrer">{useStarters ? <Trans>Live catalogue · AnimeThemes</Trans> : <Trans>Newer series · AnimeThemes</Trans>}</a>
+        {catalogue.value?.provider==='mal'?<a className="oto-anime-link" href="https://myanimelist.net/anime.php" target="_blank" rel="noopener noreferrer"><Trans>Theme credits · MyAnimeList</Trans></a>:
+          <a className="oto-anime-link" href={catalogueHome} target="_blank" rel="noopener noreferrer">{useStarters ? <Trans>Live catalogue · AnimeThemes</Trans> : <Trans>Newer series · AnimeThemes</Trans>}</a>}
         <div className="oto-anime-controls" aria-label={t`Browse pages`}>
           {catalogue.failed && <button type="button" className="oto-anime-text-button" onClick={() => loadBrowse(browsePage.current)}><Trans>Retry themes</Trans></button>}
           {(catalogue.value?.page ?? 1) > 1 && <button type="button" className="oto-anime-text-button" disabled={catalogue.pending}
@@ -347,7 +350,8 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
       <div className="oto-anime-section-head">
         <div><h2 id="oto-anime-series" data-anime-heading="series" tabIndex={-1}><Trans>Search by series</Trans></h2>
           <p><Trans>Choose a series or season to see its themes.</Trans></p></div>
-        <a className="oto-anime-link" href={catalogueHome} target="_blank" rel="noopener noreferrer"><Trans>Catalogue by AnimeThemes</Trans></a>
+        {page?.provider==='mal'?<a className="oto-anime-link" href="https://myanimelist.net/anime.php" target="_blank" rel="noopener noreferrer"><Trans>Catalogue by MyAnimeList via Jikan</Trans></a>:
+          <a className="oto-anime-link" href={catalogueHome} target="_blank" rel="noopener noreferrer"><Trans>Catalogue by AnimeThemes</Trans></a>}
       </div>
       <form className="oto-anime-music-search" onSubmit={event => { event.preventDefault(); runSearch(query, 1); }}>
         <label htmlFor="anime-theme-query"><Trans>Anime title</Trans></label>

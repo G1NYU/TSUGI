@@ -74,6 +74,7 @@ export type HostEvent =
         subtitles?: string[];
         vault_title?: string;
         vault_path?: string;
+        vault_direct?: boolean;
       }[];
     }
   | {

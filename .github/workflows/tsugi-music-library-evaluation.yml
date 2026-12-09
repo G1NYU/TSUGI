@@ -43,7 +43,7 @@ jobs:
   music-web:
     if: github.ref == 'refs/heads/research/s27-native-music-transport' || github.ref == 'refs/heads/research/app-wide-polish' || github.ref == 'refs/heads/research/reader-compatibility'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
@@ -71,6 +71,8 @@ jobs:
           node --test packages/web/tests/lnreader-worker-runtime.test.mjs
       - name: Exact Up Next targets
         run: pnpm exec vitest run packages/web/tests/up-next.test.ts packages/web/tests/novel-up-next.test.ts
+      - name: Reading notes, Music rules and keyless theme fallback
+        run: pnpm exec vitest run packages/web/tests/reading-note-anchor.test.ts packages/web/tests/reading-notes.test.ts packages/web/tests/smart-playlists.test.ts packages/web/tests/mal-anime-themes.test.ts
       - name: Portable Library schema and merge
         run: pnpm exec vitest run packages/web/tests/portable-catalogues.test.ts packages/web/tests/portable-archive.test.ts
       - name: Offline chapters and NovelSourcery alternatives

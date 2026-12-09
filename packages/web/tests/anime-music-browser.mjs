@@ -10,6 +10,8 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
   const theme = (id, type, title, sequence = 1) => ({ id, type, sequence, song: { title, artists: [{ name: 'Theme artist' }] } });
   const calls = [];
   let charts = 0, browse = 0, shouldFail = false;
+  let useMalFallback=false;
+  const malCalls=[];
   let releaseFirstBrowse;
   const firstBrowse = new Promise(resolve => { releaseFirstBrowse = resolve; });
   try {
@@ -31,6 +33,14 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
             'im:name':{label:title}, 'im:image':[{label:'https://is1-ssl.mzstatic.com/image/thumb/Music/fixture.jpg/170x170bb.png'}], 'im:artist':{label:'Chart artist'}, category:{attributes:{'im:id':'29'}} };
         });
         return route.fulfill({ headers, json:{feed:{entry:rows}} });
+      }
+      if(url.origin==='https://api.jikan.moe'&&useMalFallback){
+        malCalls.push(url.pathname);
+        const id=Number(url.pathname.split('/')[3]);
+        if(!id)return route.fulfill({headers,json:{data:[{mal_id:52991}],pagination:{has_next_page:false}}});
+        const data={mal_id:id,title:'MAL series '+id,title_english:id===52991?'Verified fallback season':'Companion anime '+id,year:2023,season:'fall',
+          theme:{openings:[`1: "MAL opening ${id}" by Theme artist (eps 1-12)`],endings:[`"MAL ending ${id}" by Ending artist`]}};
+        return route.fulfill({headers,json:{data}});
       }
       if (url.origin !== 'https://api.animethemes.moe') return route.abort();
       assert.equal(url.pathname, '/anime/');
@@ -104,6 +114,15 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
         return { sideBySide: spot.right <= chart.left + 1, stacked: spot.bottom <= chart.top + 1 };
       });
       assert.ok(width === 1440 ? viewport.sideBySide : (viewport.sideBySide || viewport.stacked), 'feature never overlaps the chart');
+      const record=await catalogue.locator('.oto-anime-record').evaluate(box=>{
+        const position=node=>node.getBoundingClientRect();
+        const vinyl=box.querySelector('.oto-anime-vinyl'),sleeve=box.querySelector('.oto-anime-sleeve');
+        const a=position(vinyl),b=position(sleeve);
+        return {overlap:(Math.min(a.right,b.right)-Math.max(a.left,b.left))/a.width,
+          front:Number(getComputedStyle(sleeve).zIndex)>Number(getComputedStyle(vinyl).zIndex)};
+      });
+      assert.ok(record.overlap>.32&&record.overlap<.8&&record.front,'the record sits partly behind the sleeve at '+width+' '+JSON.stringify(record));
+
     }
     await page.setViewportSize({width:1440,height:900});
     await chart.getByRole('button',{name:'Show chart'}).click();
@@ -216,7 +235,23 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
     await watchAnimeSearch.waitFor();
     assert.equal(await watchAnimeSearch.inputValue(),'New season anime');
     assert.ok(await watch.getByRole('button',{name:'Anime Hub',exact:true}).evaluate(el=>el.getAttribute('aria-current')==='page'));
-    console.log('PASS: Anime Music category-first layout, attributed chart, browse pages, exact series selection, keyboard jump, saves, search-only handoff, Back and independent provider fallbacks.');
+    shouldFail=true;useMalFallback=true;
+    await page.goto(origin,{waitUntil:'domcontentloaded'});
+    await rail.getByRole('button',{name:'Anime Music',exact:true}).click();
+    await catalogue.getByText('Opening and ending credits from MyAnimeList via Jikan.',{exact:true}).waitFor();
+    await openings.getByText('MAL opening 52991',{exact:true}).waitFor();
+    await endings.getByText('MAL ending 52991',{exact:true}).waitFor();
+    assert.deepEqual(malCalls,[...new Set(malCalls)]);
+    assert.equal(malCalls.length,3,'fallback loads three exact public season records without keys');
+    await openings.getByRole('button',{name:'Save theme: MAL opening 52991',exact:true}).click();
+    await saved.getByText('MAL opening 52991',{exact:true}).waitFor();
+    await page.reload({waitUntil:'domcontentloaded'});
+    await rail.getByRole('button',{name:'Anime Music',exact:true}).click();
+    await saved.getByText('MAL opening 52991',{exact:true}).waitFor();
+    await saved.getByRole('link',{name:'Theme credit',exact:true}).filter({hasText:'Theme credit'}).last().waitFor();
+    assert.ok(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-anime-themes-v1')).themes.some(row=>row.animeId===52991&&row.provider==='mal')));
+    console.log('PASS: Anime Music artwork overlaps correctly; live Jikan credits fill both categories on AnimeThemes failure and survive reload.');
+
   } catch (error) {
     if (screenshotDir) await page.screenshot({path:join(screenshotDir,'anime-music-failure.png')}).catch(()=>undefined);
     throw error;
