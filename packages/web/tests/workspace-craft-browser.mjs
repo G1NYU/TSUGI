@@ -177,14 +177,12 @@ export async function verifyWorkspaceCraftBrowser({browser,origin,installDesktop
       }
       await shot('home');
       await verifyButtonFeedback(page,home.getByRole('button',{name:'App settings',exact:true}),'home-toolbar',motion);
-      const arrow=world('Music').locator('.tsugi-world-card-arrow');
-      const artwork=world('Music').locator('img');
-      const restingArt=(await artwork.evaluate(feedbackStyle)).transform;
+      const arrow=world('Music').locator('.hub-arrow');
+      assert.equal(await world('Music').locator('img').count(),0,'the media dock has no blurred image tiles');
       await world('Music').hover();
       await nextFrame(page);
       await arrow.evaluate(node=>Promise.all(node.getAnimations().map(animation=>animation.finished.catch(()=>{}))));
-      assert.equal((await arrow.evaluate(feedbackStyle)).translate,motion==='reduce'?'none':'3px','the Home arrow nudges only when motion is enabled');
-      if(motion==='reduce')assert.equal((await artwork.evaluate(feedbackStyle)).transform,restingArt,'Home artwork stays still in reduced motion');
+      assert.equal((await arrow.evaluate(feedbackStyle)).translate,motion==='reduce'?'none':'2px','the Home arrow nudges only when motion is enabled');
       await swap('desktop-landing','music',world('Music'),true);
       const music=area(page,'music');
       await shot('music');

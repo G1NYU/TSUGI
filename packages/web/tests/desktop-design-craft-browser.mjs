@@ -137,8 +137,8 @@ export async function verifyDesktopDesignCraftBrowser({browser,origin,installDes
       await button(hubs,'Continue').press('Enter');
       await watch.getByRole('navigation',{name:'Watch navigation'}).getByRole('button',{name:'Watch history',exact:true}).press('Enter');
       await watch.locator('[data-ui="watch-history"]').getByText('No Watch history for this profile.',{exact:true}).waitFor();
-      assert.match(homeType.family,/^Interface/, 'preserve TSUGI’s typeface');
-      assert.ok(homeType.display.includes('Interface'),'the selected type actually loaded');
+      assert.match(homeType.family,/Inter Display/,'Home uses the approved display typeface');
+      assert.ok(homeType.display.some(font=>font.includes('Inter Display')),'the selected type actually loaded');
       assert.equal(homeType.wrap,'balance','only short headings get balanced wrapping');
       assert.equal(rtl.scale,'-1 1','the Home arrow points toward the destination in RTL');
       assert.ok(focus.active&&focus.style==='solid'&&!focus.clip,'the sidebar focus ring is in view');

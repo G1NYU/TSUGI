@@ -4077,8 +4077,8 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await homeResume.getByText('First original film',{exact:true}).waitFor();
     assert.ok(await firstLaunch.locator('.tsugi-world-grid').evaluate(node=>{
       const bounds=node.getBoundingClientRect(),cards=[...node.querySelectorAll('.tsugi-world-card')].map(c=>c.getBoundingClientRect());
-      return cards.length===4&&cards.every((c,i)=>c.left>=bounds.left-1&&c.right<=bounds.right+1&&(i===0||c.left>=cards[i-1].right+2));
-    }),'Home media cards remain inside their tracks with a real gap');
+      return cards.length===4&&cards.every((c,i)=>c.left>=bounds.left-1&&c.right<=bounds.right+1&&(i===0||c.left>=cards[i-1].right-1));
+    }),'Home dock destinations fit their tracks without overlap');
     assert.equal(await homeResume.getByRole('progressbar').getAttribute('value'),'37.5','Home uses actual saved playback progress');
     if(screenshotDir)await firstLaunch.screenshot({path:join(screenshotDir,'home-resume-profile.png'),animations:'disabled'});
     await firstLaunch.locator('.tsugi-world-toolbar').getByRole('button',{name:'Up next',exact:true}).click();
@@ -4091,8 +4091,9 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await watch.locator('[data-watch-pane="continue"]').waitFor();
     await firstLaunch.getByRole('dialog',{name:'Choose your stream',exact:true}).getByRole('button',{name:'Back',exact:true}).click();
     await watch.getByRole('button',{name:'All media',exact:true}).click();
-    await homeResume.click();
+    await homeResume.locator('[data-ui="home-resume"]').click();
     await watch.locator('[data-watch-pane="continue"]').waitFor();
+    await firstLaunch.getByRole('dialog',{name:'Choose your stream',exact:true}).getByRole('button',{name:'Back',exact:true}).click();
     assert.equal(await watch.locator('[data-ui="watch-profile-picker"]').count(),0,'Home resume opens the confirmed profile without asking again');
     await watch.locator('.tsugi-watch-nav').getByRole('button',{name:'Watch history',exact:true}).click();
     const history=watch.locator('[data-ui="watch-history"]');
