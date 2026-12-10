@@ -1,6 +1,8 @@
 import { KOKORO_SAMPLE_RATE, type KokoroVoice } from './reader-kokoro-pack';
 
-const MAX_SCHEDULED_CLIPS = 3; // The audible clip plus at most two ahead.
+const TYPICAL_SCHEDULED_CLIPS = 3; // The audible clip plus two ahead.
+const MAX_SCHEDULED_CLIPS = 6;
+const MIN_AHEAD_SECONDS = 6;
 const SHORT_OPENING_SECONDS = 2.5;
 const SCHEDULE_LEAD_SECONDS = .025;
 
@@ -136,6 +138,18 @@ export function openKokoroPlayback() {
         highlight();
       }
 
+      function lookaheadFull() {
+        if (scheduled.size < TYPICAL_SCHEDULED_CLIPS) return false;
+        if (scheduled.size >= MAX_SCHEDULED_CLIPS) return true;
+        const now = context.currentTime;
+        // Count future audio after the audible clip, not just future clips.
+        // Two short dialogue lines may carry less than a second of headroom.
+        for (const clip of scheduled) {
+          if (clip.end > now) return audioEnd - clip.end >= MIN_AHEAD_SECONDS;
+        }
+        return false;
+      }
+
       async function drain() {
         while (!stopped && scheduled.size) await waitForChange();
       }
@@ -157,7 +171,7 @@ export function openKokoroPlayback() {
           enqueue(first);
         }
         while (!stopped) {
-          if (scheduled.size >= MAX_SCHEDULED_CLIPS) {
+          if (lookaheadFull()) {
             await waitForChange();
             continue;
           }

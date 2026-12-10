@@ -7,7 +7,7 @@ Open a text light novel or a reflowable EPUB, then **Reading settings → Audio 
 
 Heart is the default when the pack is installed. Preview uses an English sample, not the current book. Playback and speed controls work locally once installed. Voice and speed can be set for all reading or just the current title. Reader never invokes system speech, and TSUGI does not change any Windows speech settings. Removing the pack frees the model storage; it leaves reading progress and voice preferences intact. Fixed-layout EPUBs and PDFs do not gain narration from this pack.
 
-Read aloud prepares up to two audio clips ahead while speaking. Short opening lines may prebuffer the next clip before narration begins, rather than pausing again after that line. Buffers play back to back when ready, and highlights follow the audio clock. Speed still controls cadence, not how long the model takes to render. Especially slow CPUs may still pause if offline generation cannot keep up.
+Read aloud normally prepares two audio clips ahead while speaking. When two short lines do not add up to six seconds of future audio, it can prepare more, capped at five clips ahead of the one playing. Short opening lines may prebuffer the next clip before narration begins, rather than pausing again after that line. Buffers play back to back when ready, and highlights follow the audio clock. Speed still controls cadence, not how long the model takes to render. Especially slow CPUs may still pause if offline generation cannot keep up.
 
 ## Verification
 

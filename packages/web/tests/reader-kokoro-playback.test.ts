@@ -62,7 +62,7 @@ afterEach(() => {
 });
 
 describe('Local Kokoro narration playback', () => {
-  it('prefills a short opener, schedules adjacent buffers, and stays at most two clips ahead', async () => {
+  it('prefills a short opener, schedules adjacent buffers, and stops when the future clips have enough audio', async () => {
     vi.useFakeTimers();
     const env = localAudio();
     const audible = vi.fn();
@@ -73,7 +73,7 @@ describe('Local Kokoro narration playback', () => {
     expect(env.calls.map(call => call.text)).toEqual(sample.slice(0, 2).map(part => part.text));
     expect(env.nodes).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(4500); // Much slower than the first line's 600ms duration.
-    env.result(1, 4);
+    env.result(1, 7);
     await vi.advanceTimersByTimeAsync(0);
     expect(env.nodes).toHaveLength(2);
     expect(env.nodes[1].start.mock.calls[0][0]).toBeCloseTo(env.nodes[0].start.mock.calls[0][0] + .6, 8);
@@ -81,7 +81,7 @@ describe('Local Kokoro narration playback', () => {
     expect(env.calls.every(call => call.voice === voice.id && call.rate === 1.2)).toBe(true);
     env.result(2, 1);
     await vi.advanceTimersByTimeAsync(0);
-    expect(env.nodes[2].start.mock.calls[0][0]).toBeCloseTo(env.nodes[1].start.mock.calls[0][0] + 4, 8);
+    expect(env.nodes[2].start.mock.calls[0][0]).toBeCloseTo(env.nodes[1].start.mock.calls[0][0] + 7, 8);
     expect(env.calls).toHaveLength(3);
     expect(audible).not.toHaveBeenCalled();
     await env.audioTime(.03);
@@ -94,6 +94,61 @@ describe('Local Kokoro narration playback', () => {
     expect(env.calls[3].text).toBe(sample[3].text);
     playback.stop();
     await played;
+  });
+
+  it('renders past two very short clips while the long passage is still audible', async () => {
+    vi.useFakeTimers();
+    const env = localAudio();
+    const playback = openKokoroPlayback();
+    const audible = vi.fn();
+    const played = playback.play(sample, voice, 1, audible);
+    env.result(0, 8);
+    await vi.advanceTimersByTimeAsync(0);
+    await env.audioTime(.03);
+    env.result(1, .6);
+    await vi.advanceTimersByTimeAsync(0);
+    env.result(2, .8);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(env.calls[3]?.text).toBe(sample[3].text);
+    // The following line takes longer than both intervening clips combined.
+    await env.audioTime(3.83);
+    env.result(3, 5);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(env.nodes.map(node => node.start.mock.calls[0][0])).toEqual([.025, 8.025, 8.625, 9.425]);
+    expect(audible.mock.calls).toEqual([[4]]);
+    await env.audioTime(8.03);
+    await env.audioTime(8.63);
+    await env.audioTime(9.43);
+    expect(audible.mock.calls).toEqual([[4], [5], [6], [7]]);
+    playback.stop();
+    await played;
+  });
+
+  it('keeps the extended lookahead bounded on consecutive short lines', async () => {
+    vi.useFakeTimers();
+    const env = localAudio();
+    const playback = openKokoroPlayback();
+    const audible = vi.fn();
+    const parts = Array.from({ length: 10 }, (_, index) => ({ index, text: 'Short line ' + index }));
+    const played = playback.play(parts, voice, 1, audible);
+    for (let index = 0; index < 6; index++) {
+      expect(env.calls).toHaveLength(index + 1);
+      env.result(index, .5);
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    expect(env.calls).toHaveLength(6);
+    expect(env.nodes).toHaveLength(6);
+    // Let an audible clip finish, freeing a slot for one pending request.
+    await env.audioTime(.53);
+    env.nodes[0].onended?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(env.calls).toHaveLength(7);
+    playback.stop();
+    await played;
+    env.result(6, .5);
+    expect(env.nodes).toHaveLength(6);
+    expect(env.nodes.slice(1).every(node => node.stop.mock.calls.length === 1)).toBe(true);
+    expect(env.terminate).toHaveBeenCalledOnce();
   });
 
   it('starts a full opening paragraph without waiting, pulls only the next clip, and cancels in-flight speech on stop', async () => {
