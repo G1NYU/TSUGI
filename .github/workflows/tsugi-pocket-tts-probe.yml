@@ -1,4 +1,4 @@
-name: Pocket TTS standalone Windows benchmark
+name: Pocket TTS Windows pipe preflight
 on:
   push:
     branches: [research/pocket-tts-windows-probe]
@@ -6,11 +6,11 @@ on:
 permissions:
   contents: read
 jobs:
-  offline-narration:
+  offline-narration-pipes:
     runs-on: windows-2022
     timeout-minutes: 8
     steps:
-      - name: Verify the official binaries and run the offline playback benchmark
+      - name: Verify the pack and measure offline CLI startup, buffer lead and cancellation
         shell: pwsh
         run: |
           @'
@@ -183,28 +183,132 @@ jobs:
                       "longest_in_audio_quiet_sec": round(interior_quiet, 3),
                       "synthetic_words_per_minute": round(len(text.split()) / duration * 60, 1)}
 
-          print(f"Platform {platform.platform()} / {os.environ.get('PROCESSOR_IDENTIFIER', platform.machine())}; one CPU core", flush=True)
-          for voice in ("eve", "michael"):
-              proc, output, port, start_time = start(voice)
-              try:
-                  for trial in range(3):
-                      result = measure(port, CHAPTER)
-                      print(json.dumps({"voice": voice, "trial": trial + 1,
-                           "engine_start_sec": round(start_time, 3), **result}), flush=True)
-                      assert result["audio_sec"] > 45
-                      assert result["realtime_multiple"] >= 1.5, "Not enough generation headroom"
-                      assert result["minimum_buffer_lead_sec"] > 0, "Audio would stall with 1.5 s of lookahead"
-                      assert result["longest_in_audio_quiet_sec"] < 1.8, "Unexpected pause was synthesized"
-                      assert 120 <= result["synthetic_words_per_minute"] <= 240, "Unexpected reading pace"
-              finally:
-                  proc.terminate()
-                  try:
-                      proc.wait(timeout=5)
-                  except subprocess.TimeoutExpired:
-                      proc.kill()
-                      proc.wait(timeout=5)
-                  output.close()
-          print("PASS: Pocket TTS standalone, two offline voices, one core, no lookahead underruns", flush=True)
+
+          print("PASS: verified all offline files from pinned digests")
           '@ | Set-Content -Encoding utf8 -Path validate-pocket.py
+          @'
+          """Measure the exact offline CLI path before putting it behind a Reader bridge."""
+          import ast
+          import json
+          import os
+          from pathlib import Path
+          import struct
+          import subprocess
+          import threading
+          import time
+
+          root = Path(__file__).resolve().parent
+          sample = next(ast.literal_eval(s.value) for s in ast.parse((root / "validate-pocket.py").read_text()).body
+                        if isinstance(s, ast.Assign) and any(isinstance(n, ast.Name) and n.id == "CHAPTER" for n in s.targets))
+          exe = root / ("pocket-tts.exe" if os.name == "nt" else "pocket-tts")
+          env = {**os.environ, "HF_HUB_OFFLINE": "1", "HF_HOME": str(root / "empty-cache"),
+                 "HTTP_PROXY": "http://127.0.0.1:1", "HTTPS_PROXY": "http://127.0.0.1:1",
+                 "ALL_PROXY": "http://127.0.0.1:1", "RAYON_NUM_THREADS": "1"}
+          if hasattr(os, "sched_getaffinity"):
+              os.sched_setaffinity(0, {min(os.sched_getaffinity(0))})
+          elif os.name == "nt":
+              import ctypes
+              kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+              mask_t = ctypes.c_size_t
+              kernel.GetCurrentProcess.restype = ctypes.c_void_p
+              kernel.GetProcessAffinityMask.argtypes = [ctypes.c_void_p, ctypes.POINTER(mask_t), ctypes.POINTER(mask_t)]
+              kernel.SetProcessAffinityMask.argtypes = [ctypes.c_void_p, mask_t]
+              process, allowed, system = kernel.GetCurrentProcess(), mask_t(), mask_t()
+              if not kernel.GetProcessAffinityMask(process, ctypes.byref(allowed), ctypes.byref(system)):
+                  raise ctypes.WinError(ctypes.get_last_error())
+              if not kernel.SetProcessAffinityMask(process, allowed.value & -allowed.value):
+                  raise ctypes.WinError(ctypes.get_last_error())
+
+          def new_child(text, voice):
+              child = subprocess.Popen([str(exe), "generate", "--quiet", "--text", "-", "--output-path", "-",
+                                        "--config", "config.yaml", "--voice", voice + ".safetensors"],
+                                       cwd=root, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                       stderr=subprocess.DEVNULL)
+              try:
+                  # 2 KiB max, below even an anonymous Windows pipe's typical 4 KiB
+                  # default; not a request on process arguments or written to disk.
+                  payload = text.encode("utf-8")
+                  assert len(payload) <= 2048
+                  child.stdin.write(payload)
+                  child.stdin.close()
+              except BaseException:
+                  child.kill()
+                  child.wait(timeout=5)
+                  raise
+              return child
+
+          def playback_simulation(events, rate, target):
+              started = None
+              lead = float("inf")
+              prior = 0.0
+              for at, duration in events:
+                  if started is not None:
+                      lead = min(lead, prior / rate - (at - started))
+                  elif duration >= rate * target:
+                      started = at
+                  prior = duration
+              assert started is not None and lead != float("inf")
+              return {"start_sec": round(started, 3), "minimum_wall_lead_sec": round(lead, 3)}
+
+          def run(voice, chunks):
+              events = []
+              time_zero = time.perf_counter()
+              offset = 0
+              for part in chunks:
+                  start = time.perf_counter()
+                  child = new_child(part, voice)
+                  timer = threading.Timer(45, child.kill)
+                  timer.start()
+                  try:
+                      head = child.stdout.read(44)
+                      assert head[:4] == b"RIFF" and head[8:16] == b"WAVEfmt " and head[36:40] == b"data", head
+                      assert struct.unpack_from("<HHIIHH", head, 20) == (1, 1, 24000, 48000, 2, 16)
+                      size = 0
+                      first = None
+                      while buf := child.stdout.read(3840):
+                          at = time.perf_counter()
+                          size += len(buf)
+                          if first is None:
+                              first = at
+                          events.append((at - time_zero, (offset + size) / 48000))
+                      assert child.wait(timeout=3) == 0 and size > 2000 and size % 2 == 0
+                      offset += size
+                      print(json.dumps({"voice": voice, "part": len(part), "first_pcm_sec": round(first - start, 3),
+                                        "synthesis_sec": round(at - start, 3), "audio_sec": round(size / 48000, 3)}), flush=True)
+                  finally:
+                      timer.cancel()
+                      if child.poll() is None:
+                          child.kill()
+                          child.wait(timeout=5)
+                      child.stdout.close()
+              return events
+
+          if __name__ == "__main__":
+              for voice in ("eve", "michael"):
+                  for mode, parts in (("continuous", [sample]), ("paragraphs", sample.split("\n\n"))):
+                      track = run(voice, parts)
+                      print(json.dumps({"voice": voice, "mode": mode,
+                          "1x_1s": playback_simulation(track, 1, 1),
+                          "2x_1s": playback_simulation(track, 2, 1),
+                          "2x_2s": playback_simulation(track, 2, 2)}), flush=True)
+              child = new_child(sample, "eve")
+              timer = threading.Timer(45, child.kill)
+              timer.start()
+              try:
+                  assert len(child.stdout.read(44 + 3840)) == 44 + 3840
+                  child.kill()
+                  assert child.wait(timeout=5) != 0
+                  assert child.poll() is not None
+              finally:
+                  timer.cancel()
+                  if child.poll() is None:
+                      child.kill()
+                      child.wait(timeout=5)
+                  child.stdout.close()
+              print("CANCEL PASS: child stopped and reaped during the passage", flush=True)
+          '@ | Set-Content -Encoding utf8 -Path probe-reader-pipes.py
+          $env:POCKET_ASSET_DIR = (Get-Location).Path
           python validate-pocket.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python probe-reader-pipes.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
