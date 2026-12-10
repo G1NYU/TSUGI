@@ -59,8 +59,9 @@ export async function verifyUpNextBrowser({browser,origin,installDesktopFixture,
     for(const [title,kind] of [['Resume PDF fixture','book'],['Tsugi Original Fixture','manga']]){
       const fallback=row(title).locator(`[data-ui="resume-fallback-art"][data-kind="${kind}"]`);
       await fallback.scrollIntoViewIfNeeded();
-      assert.equal(await fallback.evaluate(img=>img.decode().then(()=>img.naturalWidth)),144);
-      assert.match(await fallback.getAttribute('src'),new RegExp(kind+'-resume[.]webp$'));
+      assert.equal(await fallback.evaluate(img=>getComputedStyle(img).filter),'none','thumbnail stand-ins are not blurred by the desktop artwork rule');
+      assert.equal(await fallback.evaluate(img=>img.decode().then(()=>img.naturalWidth)),72);
+      assert.match(await fallback.getAttribute('src'),new RegExp(kind+'-resume[.]svg$'));
     }
     const exactCover=row('Resume music fixture').locator('.un-thumb img');
     await exactCover.scrollIntoViewIfNeeded();
@@ -69,8 +70,9 @@ export async function verifyUpNextBrowser({browser,origin,installDesktopFixture,
     for(const title of ['Disconnected music fixture','Earlier track 1','Earlier track 2']){
       const fallback=row(title).locator('.un-thumb [data-ui="resume-fallback-art"][data-kind="music"]');
       await fallback.scrollIntoViewIfNeeded();
-      assert.equal(await fallback.evaluate(img=>img.decode().then(()=>img.naturalWidth)),144,'failed or absent art uses the same local fallback: '+title);
-      assert.match(await fallback.getAttribute('src'),/music-resume\.webp$/);
+      assert.equal(await fallback.evaluate(img=>getComputedStyle(img).filter),'none','thumbnail stand-ins are not blurred by the desktop artwork rule');
+      assert.equal(await fallback.evaluate(img=>img.decode().then(()=>img.naturalWidth)),72,'failed or absent art uses the same local fallback: '+title);
+      assert.match(await fallback.getAttribute('src'),/music-resume\.svg$/);
     }
     await dialog.getByRole('heading',{name:'Up next',exact:true}).scrollIntoViewIfNeeded();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'up-next-dialog-1440.png'),animations:'disabled'});

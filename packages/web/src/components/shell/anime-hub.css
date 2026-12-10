@@ -105,9 +105,20 @@
 :root[data-host='desktop'] .tsugi-anime-hero[data-feature-id] .tsugi-anime-heading{font-size:clamp(36px,4.6vw,68px);font-weight:750;line-height:1.06;letter-spacing:-.055em;margin:12px 0 16px;text-wrap:balance}
 .tsugi-anime-hero[data-feature-id] .tsugi-anime-feature-poster{position:relative;inset:auto;width:100%;max-width:none;aspect-ratio:2/3;grid-column:2;grid-row:1;border-radius:6px}
 .tsugi-anime-hero[data-feature-id] .tsugi-anime-hero-controls{position:static;grid-column:1/-1;justify-self:end}
+.tsugi-anime-blur-popover{width:min(230px,calc(100vw - 24px));max-height:var(--radix-popover-content-available-height);overflow-y:auto;padding:6px 12px 4px;background:var(--tsugi-surface);color:var(--tsugi-ink);border:1px solid var(--tsugi-line);border-radius:8px;font-family:var(--tsugi-font)}
+.tsugi-anime-blur-popover[data-state]{animation:none}
+.tsugi-anime-blur-popover>strong{display:block;font-size:12px;font-weight:650;line-height:1.35}
+.tsugi-anime-feature-blur{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;font-size:12px}
+.tsugi-anime-feature-blur-value{min-inline-size:4ch;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tsugi-anime-feature-blur input[type='range']{flex:1 1 92px;width:92px;min-width:44px;min-height:44px;margin:0;padding:0;accent-color:var(--tsugi-accent);cursor:pointer}
+.tsugi-anime-feature-blur button{min-width:44px;min-height:44px;padding-inline:6px;color:inherit;border-radius:5px;text-decoration:underline;text-underline-offset:4px}
+.tsugi-anime-feature-blur button[aria-pressed='true']{font-weight:650;text-decoration:none}
+.tsugi-anime-feature-blur button:hover{background:color-mix(in srgb,currentColor 12%,transparent)}
+.tsugi-anime-feature-blur input:focus-visible,.tsugi-anime-feature-blur button:focus-visible{outline:2px solid currentColor;outline-offset:-2px;border-radius:4px}
 .tsugi-anime-hero-controls button{border:0;border-radius:5px;background:#ffffff17}
 .tsugi-anime-hero[data-feature-id] .tsugi-anime-hero-controls{gap:7px}
 .tsugi-anime-hero[data-feature-id] .tsugi-anime-hero-controls button{width:40px;height:40px;display:grid;place-items:center;line-height:1}
+.tsugi-anime-hero[data-feature-id] .tsugi-anime-hero-controls button[aria-expanded=true]{background:#ffffff2e}
 .tsugi-anime-hero[data-feature-id] .tsugi-anime-hero-controls span{font-variant-numeric:tabular-nums;min-inline-size:7ch;text-align:center}
 .tsugi-anime-hero-controls .tsugi-anime-hero-autoplay svg{width:15px;height:15px}
 @media(max-width:760px){.tsugi-anime-hero[data-feature-id] .tsugi-anime-hero-controls button{width:44px;height:44px}}
@@ -237,7 +248,7 @@
 .tsugi-anime-setting-row{display:flex;align-items:center;justify-content:space-between;gap:8px 20px;min-height:48px}
 .tsugi-anime-setting-row>span{min-inline-size:0}
 .tsugi-anime-blur-setting{flex-wrap:wrap}
-.tsugi-anime-blur-setting select{min-inline-size:9rem;max-inline-size:100%;min-block-size:40px;padding-inline:10px}
+.tsugi-anime-blur-setting .tsugi-anime-feature-blur{flex:0 1 12rem}
 .tsugi-anime-import-setting{flex-wrap:wrap}
 .tsugi-anime-import-setting>button{flex:none;max-inline-size:100%;text-align:start}
 .tsugi-anime-settings [data-ui='watch-refract']{min-inline-size:0}

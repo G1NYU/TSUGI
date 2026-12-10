@@ -65,7 +65,7 @@ function inspectAudioGraphs() {
   localStorage.setItem('tsugi-player-visuals-v1',JSON.stringify({seekMotion:false,mascot:'off'}));
 }
 
-export async function verifyMusicAudioBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
+export async function verifyMusicAudioBrowser({ transportChecksOnly = false, browser, origin, installDesktopFixture, screenshotDir }) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB' });
   page.setDefaultTimeout(20_000);
   const errors = [], mediaRequests = [];
@@ -408,6 +408,21 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     if (initialLayout !== 'default') await layoutPicker.selectOption('default');
     const transportRequest = await audio.getAttribute('data-audio-request');
     const transportBox = expanded.locator('[data-ui="gallery-glass-transport"] [data-transport-theme]');
+    const captureStudy = async (theme,width) => {
+      if (!screenshotDir || !transportChecksOnly) return;
+      await playerSettings.getByRole('button',{name:'Close',exact:true}).click();
+      await playerSettings.waitFor({state:'hidden'});
+      const bank=transportBox.locator('.tsugi-themed-transport-bank');
+      const crop=await bank.boundingBox();
+      if(crop){
+        const {height:vh}=page.viewportSize();
+        const x=Math.max(0,crop.x-13), y=Math.max(0,crop.y-11);
+        await page.screenshot({path:join(screenshotDir,`transport-actual-${theme}-${width}.png`),
+          animations:'disabled',clip:{x,y,width:Math.min(width-x,crop.width+26),height:Math.min(vh-y,crop.height+22)}});
+      }
+      await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
+      await playerSettings.waitFor();
+    };
     const header=expanded.locator('.oto-reference-hud-left');
     const assertHeader=async width=>{
       await page.setViewportSize({width,height:900});
@@ -427,13 +442,49 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     await assertHeader(390);
     await page.setViewportSize({width:1440,height:900});
     await playerSettings.getByRole('button', {name:'Mint', exact:true}).click();
-    for (const theme of ['trace','mercury','keys','halo','split']) {
+    const studyThemes=['trace','mercury','keys','halo','split'];
+    const studyGeometry=locator=>locator.evaluate(node=>{
+      const buttons=[...node.querySelectorAll('button[data-transport-action]')];
+      const by=action=>buttons.find(button=>button.dataset.transportAction===action);
+      const rect=action=>by(action).getBoundingClientRect();
+      const p=by('toggle');
+      return {order:buttons.map(b=>b.dataset.transportAction),toggle:[rect('toggle').width,rect('toggle').height],
+        y:buttons.map(b=>{const r=b.getBoundingClientRect();return r.top+r.height/2;}),
+        classic:node.querySelectorAll('.tsugi-transport-glyph,.tsugi-transport-button').length,
+        pauseInk:p.querySelector('svg path')?.getAttribute('d'),
+        widths:buttons.map(b=>b.getBoundingClientRect().width),
+        heights:buttons.map(b=>b.getBoundingClientRect().height),
+        labels:buttons.map(b=>b.querySelector('.tsugi-transport-key-label')?.textContent??null),
+        divider:!!node.querySelector('.tsugi-transport-study-divider'),
+        bankRadius:getComputedStyle(node.querySelector('.tsugi-themed-transport-bank')).borderTopLeftRadius,
+        buttonRadius:getComputedStyle(p).borderTopLeftRadius,
+        painted:getComputedStyle(p).backgroundColor};
+    });
+    for (const theme of studyThemes) {
       await transportPicker.selectOption(theme);
       await transportBox.locator('[data-transport-action="toggle"]').waitFor();
       assert.equal(await transportBox.getAttribute('data-transport-theme'),theme);
       assert.equal(await transportPreview.getAttribute('data-transport-theme'),theme);
       assert.equal(await transportPreview.getByRole('button').count(),0,'static preview does not duplicate live controls');
       assert.equal(await transportBox.getByRole('button').count(),5);
+      const drawn=await studyGeometry(transportBox);
+      assert.equal(drawn.classic,0,`${theme} cannot paint Classic glyphs or button styles`);
+      assert.equal(drawn.pauseInk,'M6 4h4v16H6zm8 0h4v16h-4z','the approved straight pause bars are rendered');
+      assert.deepEqual(drawn.toggle,{trace:[52,52],mercury:[48,48],keys:[65,47],halo:[56,56],split:[97,44]}[theme],`${theme}: prototype play-face dimensions`);
+      if(theme==='trace')assert.equal(drawn.painted,'rgb(239, 238, 237)','Trace retains its neutral disc');
+      if(theme==='mercury')assert.equal(drawn.bankRadius,'999px','Mercury retains the single capsule');
+      if(theme==='keys')assert.deepEqual(drawn.labels,['Shuffle','Back','Pause','Next','Repeat'],'Keys retains every exact key label');
+      if(theme==='halo'){
+        assert.deepEqual(drawn.order,['previous','toggle','next','shuffle','repeat']);
+        assert.deepEqual(drawn.heights.slice(-2),[40,40],'Halo keeps both original mode hit areas');
+        assert.ok(Math.max(...drawn.y.slice(0,3))-Math.min(...drawn.y.slice(0,3))<=1&&drawn.y[3]>drawn.y[1]+24&&Math.abs(drawn.y[3]-drawn.y[4])<=1,'Halo retains its dial and lower modes row');
+      }
+      if(theme==='split'){
+        assert.deepEqual(drawn.order,['toggle','previous','next','shuffle','repeat']);
+        assert.deepEqual(drawn.labels,['Pause',null,null,null,null]);
+        assert.equal(drawn.divider,true,'Split has a real divider, not a pseudo-edge on an icon');
+      }
+      await captureStudy(theme,1440);
       assert.equal(await transportBox.evaluate(node=>node.style.getPropertyValue('--transport-theme-accent')),'#7CDEB5');
       assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1')).transportTheme),theme);
       assert.equal(await audio.getAttribute('data-audio-request'),transportRequest,'transport style cannot reload playback');
@@ -446,18 +497,36 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
       ?.style.getPropertyValue('--transport-theme-accent') === '#F17960');
     assert.match(await accentPaint.evaluate(node=>getComputedStyle(node).backgroundImage),/241, 121, 96/);
     await page.setViewportSize({width:390,height:780});
-    assert.equal(await transportBox.evaluate(node=>{
-      const bank=node.querySelector('.tsugi-themed-transport-bank');
-      const box=bank.getBoundingClientRect();
-      return box.left>=0 && box.right<=innerWidth+1&&bank.scrollWidth<=bank.clientWidth+1;
-    }),true,'transport bank fits the compact Gallery without clipping');
+    for(const theme of studyThemes){
+      await transportPicker.selectOption(theme);
+      assert.equal(await transportBox.evaluate(node=>{
+        const bank=node.querySelector('.tsugi-themed-transport-bank');
+        const box=bank.getBoundingClientRect();
+        return box.left>=0&&box.right<=innerWidth+1&&bank.scrollWidth<=bank.clientWidth+1;
+      }),true,`${theme}: prototype bank fits the compact Gallery without clipping`);
+      await captureStudy(theme,390);
+    }
+    await transportPicker.selectOption('halo');
+    for (const layout of ['junction','nocturne','offcut']){
+      await layoutPicker.selectOption(layout);
+      const bank=expanded.locator('[data-ui="tsugi-junction"] [data-transport-theme="halo"]');
+      const drawn=await studyGeometry(bank);
+      assert.equal(drawn.order.length,5,layout+' keeps all five study controls');
+      assert.ok(drawn.y[3]>drawn.y[1]+12,layout+' keeps the two-row Halo, even on a narrow window');
+      assert.ok(await bank.evaluate(node=>{
+        const controls=node.querySelector('.tsugi-themed-transport-bank');
+        const r=controls.getBoundingClientRect();
+        return r.left>=0&&r.right<=innerWidth+1&&controls.scrollWidth<=controls.clientWidth+1;
+      }),layout+' keeps the original study bank within the window');
+    }
     await page.setViewportSize({width:1440,height:900});
     await playerSettings.getByRole('button', {name:previousAccent.trim(), exact:true}).click();
     await transportPicker.selectOption('classic');
     assert.equal(await page.evaluate(()=>Object.hasOwn(JSON.parse(localStorage.getItem('tsugi-player-visuals-v1')),'transportTheme')),false);
-    if (initialLayout !== 'default') await layoutPicker.selectOption(initialLayout);
+    if (await layoutPicker.inputValue() !== initialLayout) await layoutPicker.selectOption(initialLayout);
     assert.equal(await audio.getAttribute('data-audio-request'),transportRequest);
-    console.log('PASS: all five transport designs follow live app accents without changing the seekbar or reloading audio.');
+    console.log('PASS: original SVGs, all five transport designs, desktop/compact geometry and live accents without changing the seekbar or reloading audio.');
+    if (transportChecksOnly) return;
 
     const seekThemePicker=playerSettings.getByRole('combobox',{name:'Seek bar theme',exact:true});
     assert.equal(await seekThemePicker.inputValue(),'wave');

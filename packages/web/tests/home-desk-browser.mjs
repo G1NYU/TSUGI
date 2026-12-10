@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
 
 export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixture,screenshotDir,fixtureArt }) {
-  const page=await browser.newPage({viewport:{width:1440,height:996}, locale:'en-GB',reducedMotion:'reduce'});
+  const page=await browser.newPage({viewport:{width:1440,height:996}, deviceScaleFactor:1.25, locale:'en-GB',reducedMotion:'reduce'});
   page.setDefaultTimeout(18000);
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
   const imagery=fixtureArt??await readFile(new URL('../public/design/launch/welcome-city.webp',import.meta.url));
@@ -32,7 +32,7 @@ export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixtu
       const sourceId='eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9';
       localStorage.setItem('aiostreams-desktop-music-remember-v1','true');
       localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:sourceId,kind:'youtube-music',url:'https://music.youtube.com/'}]));
-      localStorage.setItem('tsugi-recent-music-v1',JSON.stringify([{sourceId,playedAt:1760000000000,track:{id:'abcdefghijk',title:'八方來財(Stacks from All Sides)',artist:'Original artist'}}]));
+      localStorage.setItem('tsugi-recent-music-v1',JSON.stringify([{sourceId,playedAt:1760000000000,track:{id:'abcdefghijk',title:localStorage.getItem('tsugi-fixture-song-title')??'Again',artist:'Original artist'}}]));
       const f=window.__stremioFixture;f.profiles[0].sources=[{sourceId:102,enabled:true,manifest:{id:'fixture.102',name:'Fixture stream',version:'1.0.0',resources:['stream'],configurable:false,configurationRequired:false,p2p:false,adult:false,catalogs:[]}}];
       f.profiles[0].history=[{updatedAt:1760000001500,progress:{mediaType:'series',itemId:'tt10001',videoId:'tt10001:2:7',title:'Neon After Rain',episodeTitle:'Seventh episode',positionMs:2340000,durationMs:6720000,completed:false}}];
       localStorage.setItem('tsugi-watch-artwork-v2:1',JSON.stringify({[JSON.stringify(['series','tt10001','tt10001:2:7'])]:['https://images.metahub.space/background/medium/tt10001/img']}));
@@ -40,9 +40,46 @@ export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixtu
     await page.goto(origin,{waitUntil:'domcontentloaded'});
     const home=page.locator('[data-page="desktop-landing"]'),hero=home.locator('.feature'),queue=home.locator('.queue'),dock=home.locator('.dock');
     const exact=hero.getByRole('heading',{name:'Neon After Rain',exact:true});
-    await exact.waitFor();await page.locator('#splash').waitFor({state:'detached'});
+    await page.locator('#splash').waitFor({state:'detached'});
+    await queue.getByRole('button',{name:/Neon After Rain/}).click();
+    await exact.waitFor();
     await page.waitForFunction(()=>!!document.querySelector('.art-layer img')?.naturalWidth);
     assert.match(await hero.evaluate(node=>getComputedStyle(node,'::before').backgroundImage),/linear-gradient/,'actual title art retains its text scrim');
+    await queue.getByRole('button',{name:/Again/}).click();
+    const again=hero.getByRole('heading',{name:'Again',exact:true});
+    for(const width of [1638,390,320]) {
+      await page.setViewportSize({width,height:899});
+      await again.waitFor();
+      await page.evaluate(()=>document.fonts.ready);
+      const ink=await again.evaluate(node=>{
+        const styles=getComputedStyle(node),title=node.getBoundingClientRect();
+        // Locate the actual inline baseline, then measure the descender from the
+        // exact font used to draw the heading (the range box is not the glyph ink).
+        const marker=document.createElement('span');
+        marker.style='display:inline-block;width:0;height:0;padding:0';
+        node.append(marker);
+        const baseline=marker.getBoundingClientRect().top;
+        marker.remove();
+        const canvas=document.createElement('canvas').getContext('2d');
+        canvas.font=styles.fontWeight+' '+styles.fontSize+' '+styles.fontFamily;
+        const descender=canvas.measureText(node.textContent).actualBoundingBoxDescent;
+        const feature=node.closest('.feature'),box=feature.getBoundingClientRect();
+        const actions=feature.querySelector('.actions').getBoundingClientRect(),top=feature.querySelector('.feature-top').getBoundingClientRect();
+        return {family:styles.fontFamily,descender,clearance:title.bottom-baseline-descender,
+          lifts:box.bottom-actions.bottom,laidOut:title.top>top.bottom&&title.bottom<actions.top&&actions.bottom<box.bottom,
+          thumbnailFilter:getComputedStyle(document.querySelector('.queue [data-ui="resume-fallback-art"][data-kind="music"]')).filter};
+      });
+      assert.match(ink.family,/Inter Display/);
+      assert.ok(ink.descender>0&&ink.clearance>=1,'Clamped Again heading clears rather than clips the real descender at '+width+'px: '+JSON.stringify(ink));
+      assert.ok(ink.laidOut&&ink.lifts>=(width===1638?65:38),'Title and buttons are raised and clear of the header at '+width+'px: '+JSON.stringify(ink));
+      assert.equal(ink.thumbnailFilter,'none','frost stays behind the row, not over thumbnail art');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'home-again-dpr125-'+width+'.png'),animations:'disabled'});
+    }
+    await page.evaluate(()=>localStorage.setItem('tsugi-fixture-song-title','八方來財(Stacks from All Sides)'));
+    await page.setViewportSize({width:1440,height:996});
+    await page.reload({waitUntil:'domcontentloaded'});
+    await exact.waitFor();
+    await page.locator('#splash').waitFor({state:'detached'});
     const wallpaper=await home.evaluate(async node=>{
       const style=getComputedStyle(node,'::before');
       const src=style.backgroundImage.match(/url\("([^"]+home-ocean\.jpg)"\)/)?.[1];
@@ -90,12 +127,12 @@ export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixtu
     const bookOrSong=queue.getByRole('button',{name:/Stacks from All Sides/});
     const bundled=bookOrSong.locator('[data-ui="resume-fallback-art"][data-kind="music"]');
     await bundled.waitFor();
-    assert.equal(await queue.locator('[data-ui="resume-fallback-art"][data-kind="manga"]').evaluate(img=>img.decode().then(()=>img.naturalWidth)),144,'the manga queue gets its own artwork');
-    assert.equal(await bundled.evaluate(img=>img.decode().then(()=>img.naturalWidth)),144,'Home uses a bundled image for a track without art');
+    assert.equal(await queue.locator('[data-ui="resume-fallback-art"][data-kind="manga"]').evaluate(img=>img.decode().then(()=>img.naturalWidth)),72,'the manga queue gets its own artwork');
+    assert.equal(await bundled.evaluate(img=>img.decode().then(()=>img.naturalWidth)),72,'Home uses a bundled image for a track without art');
     await bookOrSong.press('Enter');
     const songHeading=hero.getByRole('heading',{name:'八方來財(Stacks from All Sides)',exact:true});
     await songHeading.waitFor();
-    for (const width of [2048,390]) {
+    for (const width of [2048,390,320]) {
       await page.setViewportSize({width,height:996});
       await page.evaluate(()=>document.fonts.ready);
       const song=await songHeading.evaluate(node=>{

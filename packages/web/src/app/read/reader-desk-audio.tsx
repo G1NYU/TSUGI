@@ -74,12 +74,13 @@ export function useReaderDeskSpeech(sessionKey: string, active: boolean, edition
       return true;
     } catch { finish(true); return false; }
   }, [available, cancel, finish]);
-  const speak = useCallback((segment: string, voice: KokoroVoice, rate: number, advance: () => void, request: number, upcoming?: string) => {
+  const speak = useCallback((parts: Iterable<{ text: string; index: number }>, voice: KokoroVoice, rate: number, request: number, reading = false) => {
     const playback = localPlayback.current;
     if (!playback) { finish(true); return; }
-    void playback.play(segment, voice, rate, () => {
-      if (request === token.current) advance();
-    }, upcoming).catch(() => { if (request === token.current) finish(true); });
+    void playback.play(parts, voice, rate, index => {
+      if (reading && request === token.current) setParagraph(index);
+    }).then(() => { if (request === token.current) finish(); })
+      .catch(() => { if (request === token.current) finish(true); });
   }, [finish]);
   const values = effectiveReaderAudio(settings, edition);
   const { voice, rate } = values;
@@ -92,21 +93,11 @@ export function useReaderDeskSpeech(sessionKey: string, active: boolean, edition
         for (const text of splitReaderSpeech(paragraphs[index] ?? '', 200)) yield { index, text };
       }
     }
-    const queue = chunks();
-    let pending = queue.next().value;
+    setMode('reading');
+    setParagraph(null);
     const request = ++token.current;
-    const local = chosenVoice(voice);
-    const next = () => {
-      if (request !== token.current) return;
-      const part = pending;
-      if (!part) { finish(); return; }
-      pending = queue.next().value;
-      setMode('reading');
-      setParagraph(part.index);
-      speak(part.text, local, rate, next, request, pending?.text);
-    };
-    next();
-  }, [active, finish, prepareVoice, rate, speak, voice]);
+    speak(chunks(), chosenVoice(voice), rate, request, true);
+  }, [active, prepareVoice, rate, speak, voice]);
 
   const preview = (sample: ReaderAudioPreferences) => {
     if (!active || mode === 'reading') return;
@@ -115,7 +106,7 @@ export function useReaderDeskSpeech(sessionKey: string, active: boolean, edition
     setParagraph(null);
     setMode('preview');
     const request = ++token.current;
-    speak(previewText, chosenVoice(sample.voice), sample.rate, () => finish(), request);
+    speak([{ index: 0, text: previewText }], chosenVoice(sample.voice), sample.rate, request);
   };
   const stopPreview = useCallback(() => { if (mode === 'preview') stop(); }, [mode, stop]);
   return {

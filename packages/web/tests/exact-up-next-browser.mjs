@@ -49,8 +49,8 @@ export async function verifyExactUpNextBrowser({browser,origin,installDesktopFix
     const novel=dialog.locator('article').filter({has:page.getByRole('heading',{name:'Resume exact novel',exact:true})});
     const novelArt=novel.locator('[data-ui="resume-fallback-art"][data-kind="novel"]');
     await novelArt.scrollIntoViewIfNeeded();
-    assert.equal(await novelArt.evaluate(img=>img.decode().then(()=>img.naturalWidth)),144,'a Light Novel with no cover uses its own bundled artwork');
-    assert.match(await novelArt.getAttribute('src'),/novel-resume[.]webp$/);
+    assert.equal(await novelArt.evaluate(img=>img.decode().then(()=>img.naturalWidth)),72,'a Light Novel with no cover uses its own bundled artwork');
+    assert.match(await novelArt.getAttribute('src'),/novel-resume[.]svg$/);
     await novel.getByRole('button',{name:'Read offline',exact:true}).click();
     const reader=page.locator('.tsugi-lnreader-reading');
     await reader.getByRole('heading',{name:'Exact chapter 4',exact:true}).waitFor();

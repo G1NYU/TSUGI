@@ -277,7 +277,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, visualColors,re
         {song.artworkURL ? <MusicArtwork source={song.artworkURL} target={160} className="oto-reference-thumb" /> : <span className="oto-reference-thumb oto-reference-placeholder"><BrushDisc aria-hidden /></span>}
         <div><strong>{song.title}</strong><small><CatalogueByline track={song} kind="artist" open={openCurrent}/></small></div>
       </div>
-      <div className="oto-reference-dock-middle"><Transport p={p} palette={palette} spectrum={matrixMode === 'frequency'} visualColors={visualColors} /><Timeline p={p} palette={palette} showDuration /></div>
+      <div className="oto-reference-dock-middle"><Transport p={p} palette={palette} roomForStudy spectrum={matrixMode === 'frequency'} visualColors={visualColors} /><Timeline p={p} palette={palette} showDuration /></div>
       <div className="oto-reference-dock-right">{tools}<VolumeControl compact value={p.volume} onChange={p.onVolume} /></div>
       {status}
     </footer>}

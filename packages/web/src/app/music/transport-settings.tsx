@@ -6,7 +6,7 @@ import type { VisualSettingsState } from './player-visuals';
 import { Transport } from './transport';
 
 const noop = () => {};
-const previewPlayer = { paused: false, loading: false, shuffle: true, repeat: 'off' as const,
+const previewPlayer = { paused: false, loading: false, shuffle: false, repeat: 'off' as const,
   onShuffle: noop, onPrevious: noop, onToggle: noop, onNext: noop, onRepeat: noop };
 
 export function TransportThemeSettings({ state, palette, imported }: { state: VisualSettingsState; palette: PlayerPalette; imported: boolean }) {

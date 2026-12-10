@@ -73,10 +73,10 @@
 .tsugi-home-desk .chip{display:inline-flex;align-items:center;gap:7px;min-height:31px;padding:5px 9px;border-radius:9px;background:color-mix(in srgb,var(--art-shadow) 84%,transparent);backdrop-filter:blur(12px);border:1px solid #fff3;color:var(--art-ink);font-size:11px;font-weight:600;white-space:nowrap}
 .tsugi-home-desk .chip svg{width:14px;height:14px}
 .tsugi-home-desk .story{position:relative;width:min(64%,490px);padding-top:26px}
-.tsugi-home-desk .story h2{color:var(--feature-ink);font:790 clamp(35px,4.3vw,63px)/.99 var(--desk-display),Inter,sans-serif;letter-spacing:-.045em;max-width:11ch}
+.tsugi-home-desk .story h2{color:var(--feature-ink);font:790 clamp(35px,4.3vw,63px)/1.22 var(--desk-display),Inter,sans-serif;letter-spacing:-.045em;max-width:11ch}
 /* Give track names the available card width before wrapping. Keep cinematic
    line lengths for Watch and Reader, and the shared narrow-window line clamp. */
-.tsugi-home-desk .feature[data-kind=music] .story{width:100%;min-width:0;padding-block-end:clamp(16px,1.8vw,28px)}
+.tsugi-home-desk .feature[data-kind=music] .story{width:100%;min-width:0;padding-block:18px clamp(22px,2.7vw,42px)}
 .tsugi-home-desk .feature[data-kind=music] .story h2{max-width:none;text-wrap:wrap}
 .tsugi-home-desk .story p{color:var(--feature-muted);margin-top:12px;max-width:42ch;font-size:13px}
 .tsugi-home-desk .story p .separator{margin-inline:6px;color:var(--feature-muted)}
@@ -170,6 +170,7 @@
 .tsugi-home-desk .track::-webkit-progress-bar{background:transparent}
 .tsugi-home-desk .track::-webkit-progress-value{background:var(--accent);border-radius:6px}
 .tsugi-home-desk .track::-moz-progress-bar{background:var(--accent);border-radius:6px}
+/* The clamped title needs vertical room for the ink below Inter Display’s baseline. */
 .tsugi-home-desk .story h2{overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .tsugi-home-desk :is(.queue-empty,.home-status){font-size:13px;color:var(--muted);padding:10px 6px}
 .tsugi-home-desk[data-view=welcome] .hubs-head button{display:none}

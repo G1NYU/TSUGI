@@ -448,6 +448,14 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
         await styled.waitFor();
         assert.equal(await styled.evaluate(node=>node.style.getPropertyValue('--transport-theme-accent')),'#b395fb');
         assert.equal(await styled.getByRole('button').count(),5);
+        assert.equal(await styled.locator('svg[data-prototype-glyph]').count(),5,'floating player uses only prototype glyphs');
+        assert.equal(await styled.locator('svg.tsugi-transport-glyph').count(),0);
+        if(transportTheme==='keys')assert.equal(await styled.locator('.tsugi-transport-key-label').count(),5);
+        if(transportTheme==='split')assert.equal(await styled.locator('.tsugi-transport-study-divider').count(),1);
+        if(transportTheme==='halo')assert.ok(await styled.evaluate(node=>{
+          const position=action=>node.querySelector('[data-transport-action="'+action+'"]').getBoundingClientRect().top;
+          return position('shuffle')>position('toggle')+18;
+        }),'floating Halo still has an independent modes row');
         assert.equal(await surface.locator('[data-seek-style="glass"]').getByRole('slider').getAttribute('aria-valuetext'),'0:42 of 3:00');
         assert.ok(await surface.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'floating theme fits minimum width');
       }

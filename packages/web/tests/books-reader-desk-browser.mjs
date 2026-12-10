@@ -34,6 +34,17 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
         }
         return canonicalFetch(input, options);
       };
+      window.__kokoroWorkers = { opened: 0, closed: 0 };
+      const ActualWorker = window.Worker;
+      window.Worker = function(url, options) {
+        const worker = new ActualWorker(url, options);
+        if(new URL(url, location.href).pathname==='/tsugi-kokoro/worker.mjs'){
+          window.__kokoroWorkers.opened++;
+          const terminate=worker.terminate.bind(worker);
+          worker.terminate=()=>{window.__kokoroWorkers.closed++;terminate();};
+        }
+        return worker;
+      };
       window.__kokoroBuffers = [];
       const makeBuffer = AudioContext.prototype.createBuffer;
       AudioContext.prototype.createBuffer = function (...args) {
@@ -173,10 +184,25 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
       assert.ok(samples>24_000);
       assert.equal(rate,24_000);
       assert.equal(await locate(),beforeNatural,'Kokoro preview never changes reading position');
+      const stopPreview=prefs.getByRole('button',{name:'Stop preview',exact:true});
+      if(await stopPreview.isVisible())await stopPreview.click();
+      await prefs.getByRole('button',{name:'Read aloud',exact:true}).click();
+      await page.waitForFunction(()=>window.__kokoroWorkers.opened===2);
+      await prefs.getByRole('button',{name:'Stop reading',exact:true}).waitFor();
+      await nav.getByRole('button',{name:'Chapters',exact:true}).click();
+      await nav.getByRole('button',{name:'Chapter one',exact:true}).click();
+      await reader.locator('[data-ui=book-chapter]').getByText('Chapter one',{exact:true}).waitFor();
+      await page.waitForFunction(()=>window.__kokoroWorkers.closed===2);
+      assert.equal(await prefs.getByRole('button',{name:'Stop reading',exact:true}).count(),0,'switching the EPUB chapter cancels the prepared narration');
+      // Restore the exact annotated position the unrelated layout checks use.
+      await nav.getByRole('button',{name:'Marks',exact:true}).click();
+      await nav.getByRole('button',{name:/Chapter two/}).click();
+      await chapterTwo();
       await prefs.getByRole('button',{name:'Remove voice pack'}).click();
       await downloadVoices.waitFor();
       assert.equal(await prefs.getByRole('button',{name:'Read aloud',exact:true}).count(),0);
       assert.equal(await page.evaluate(()=>window.__systemSpeechCalls),0,'never falls back to system speech');
+      console.log('PASS: pinned Kokoro EPUB preview, chapter-switch cancellation, and offline pack removal.');
     }
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-desk-books-audio-1440.png'),animations:'disabled'});
 

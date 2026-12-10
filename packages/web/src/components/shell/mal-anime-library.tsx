@@ -2,6 +2,8 @@ import { ProviderRating } from '@/components/provider-mark';
 import React from 'react';
 import { useReducedMotion } from 'motion/react';
 import { FiPause, FiPlay } from 'react-icons/fi';
+import { MdBlurOn } from 'react-icons/md';
+import { Popover } from '@aiostreams/ui/popover';
 import { watchPosterSources } from '@/lib/watch-poster-pattern';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
@@ -38,10 +40,27 @@ type Props={
 };
 const artwork=['/design/anime/hero-kagezora.webp','/design/anime/art-neon.webp','/design/anime/art-torii.webp','/design/anime/art-train.webp'];
 const FEATURE_BLUR_KEY='tsugi-anime-feature-blur-v1';
-const featuredBlur={automatic:undefined,sharp:0,soft:6,frosted:12,strong:20} as const;
-type FeaturedBlur = keyof typeof featuredBlur;
-function isFeaturedBlur(value: unknown): value is FeaturedBlur {
-  return typeof value==='string' && Object.hasOwn(featuredBlur,value);
+const MAX_FEATURE_BLUR=20;
+const DEFAULT_POSTER_BLUR=12;
+const legacyFeaturedBlur={sharp:0,soft:6,frosted:12,strong:20} as const;
+type FeaturedBlur = number|'automatic';
+function loadFeaturedBlur():FeaturedBlur{
+  const saved=storage.get<unknown>(FEATURE_BLUR_KEY);
+  if(typeof saved==='number'&&Number.isInteger(saved)&&saved>=0&&saved<=MAX_FEATURE_BLUR)return saved;
+  if(typeof saved==='string'&&Object.hasOwn(legacyFeaturedBlur,saved))return legacyFeaturedBlur[saved as keyof typeof legacyFeaturedBlur];
+  return 'automatic';
+}
+function FeaturedBlurControl({blur,defaultRadius,settings=false,onChange}:{blur:FeaturedBlur;defaultRadius:number;settings?:boolean;onChange(value:FeaturedBlur):void}){
+  const automatic=blur==='automatic';
+  const radius=automatic?defaultRadius:blur;
+  return <div className="tsugi-anime-feature-blur">
+    <input type="range" min={0} max={MAX_FEATURE_BLUR} step={1} value={radius}
+      aria-label={settings?t`Featured background blur`:t`Background blur`}
+      aria-valuetext={automatic?t`Automatic: ${radius} px`:t`${radius} px`}
+      onChange={event=>onChange(event.currentTarget.valueAsNumber)}/>
+    <span className="tsugi-anime-feature-blur-value" aria-hidden="true">{t`${radius} px`}</span>
+    <button type="button" aria-pressed={automatic} aria-label={t`Auto background blur`} onClick={()=>onChange('automatic')}><Trans>Auto</Trans></button>
+  </div>;
 }
 const FEATURE_ROTATION_MS=6000; // Match the Movies & TV Home hero.
 function shuffleFeatured(items:PublicAnimeItem[],avoidFirst?:string){
@@ -86,15 +105,17 @@ export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyAct
   const [covers,setCovers]=React.useState(()=>storage.get<boolean>('tsugi-anime-cover-lookup-v1')===true);
   const coverEnabled=covers&&historyActive&&!setupOnly;
   const [illustration,setIllustration]=React.useState(0);
-  const [blur,setBlur]=React.useState<FeaturedBlur>(()=>{
-    const saved=storage.get<unknown>(FEATURE_BLUR_KEY);
-    return isFeaturedBlur(saved)?saved:'automatic';
-  });
-  const blurRadius=featuredBlur[blur];
+  const [blur,setBlur]=React.useState<FeaturedBlur>(loadFeaturedBlur);
+  const updateBlur=(value:FeaturedBlur)=>{
+    setBlur(value);
+    storage.set(FEATURE_BLUR_KEY,value);
+  };
   const [featured,setFeatured]=React.useState<PublicAnimeItem[]>([]);
   const [featureId,setFeatureId]=React.useState<string>();
   const featureIndex=Math.max(0,featured.findIndex(item=>item.id===featureId));
   const feature=featured[featureIndex];
+  const defaultBlurRadius=feature&&!feature.background?DEFAULT_POSTER_BLUR:0;
+  const customBlurRadius=feature&&blur!=='automatic'?blur:undefined;
   const featureKey=feature?.id;
   const nextFeatureKey=featured.length>1?featured[(featureIndex+1)%featured.length]?.id:undefined;
   const heroRef=React.useRef<HTMLElement>(null);
@@ -104,6 +125,7 @@ export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyAct
   const [heroPaused,setHeroPaused]=React.useState(false);
   const [heroHovered,setHeroHovered]=React.useState(false);
   const [heroFocused,setHeroFocused]=React.useState(false);
+  const [blurOpen,setBlurOpen]=React.useState(false);
   const reducedMotion=useReducedMotion();
   const overviewVisible=view==='home'&&!setupOnly&&!detailOpen&&historyActive;
   const receiveFeatured=React.useCallback((items:PublicAnimeItem[])=>{
@@ -148,10 +170,10 @@ export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyAct
     return()=>{observer?.disconnect();document.removeEventListener('visibilitychange',updateVisibility);};
   },[overviewVisible]);
   React.useEffect(()=>{
-    if(!overviewVisible||busy||reducedMotion||heroPaused||heroHovered||heroFocused||!heroVisible||!documentVisible||!nextFeatureKey||nextFeatureKey===featureKey)return;
+    if(!overviewVisible||busy||reducedMotion||heroPaused||heroHovered||heroFocused||blurOpen||!heroVisible||!documentVisible||!nextFeatureKey||nextFeatureKey===featureKey)return;
     const timer=window.setTimeout(()=>setFeatureId(nextFeatureKey),FEATURE_ROTATION_MS);
     return()=>window.clearTimeout(timer);
-  },[overviewVisible,busy,reducedMotion,heroPaused,heroHovered,heroFocused,heroVisible,documentVisible,nextFeatureKey,featureKey]);
+  },[overviewVisible,busy,reducedMotion,heroPaused,heroHovered,heroFocused,blurOpen,heroVisible,documentVisible,nextFeatureKey,featureKey]);
   function moveHero(direction:number){
     if(featured.length)setFeatureId(featured[(featureIndex+direction+featured.length)%featured.length].id);
     else setIllustration(index=>(index+direction+artwork.length)%artwork.length);
@@ -197,7 +219,7 @@ export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyAct
       setFeatured(shuffled);
       setFeatureId(shuffled[0]?.id);
     }
-    setView(next);setDiscoverEntry({});setSelected(null);reset();
+    setBlurOpen(false);setView(next);setDiscoverEntry({});setSelected(null);reset();
   }
   function browse(filter:{genre?:string;format?:string}){navigate('discover');setDiscoverEntry(filter);}
   function choose(row:MalEntry){
@@ -241,19 +263,10 @@ export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyAct
       <header className="tsugi-discover-intro"><h1><Trans>Anime settings</Trans></h1></header>
       <section className="tsugi-anime-settings-group">
         <h2><Trans>Artwork</Trans></h2>
-        {!setupOnly&&<label className="tsugi-anime-setting-row tsugi-anime-blur-setting">
+        {!setupOnly&&<div className="tsugi-anime-setting-row tsugi-anime-blur-setting">
           <span><strong><Trans>Featured background blur</Trans></strong><small><Trans>Soften the artwork behind the featured anime. Posters and text stay sharp.</Trans></small></span>
-          <select className="tsugi-menu-select" aria-label={t`Featured background blur`} value={blur} onChange={event=>{
-            const next=event.currentTarget.value;
-            if(isFeaturedBlur(next)){setBlur(next);storage.set(FEATURE_BLUR_KEY,next);}
-          }}>
-            <option value="automatic"><Trans>Automatic</Trans></option>
-            <option value="sharp"><Trans>Off</Trans></option>
-            <option value="soft"><Trans>Soft</Trans></option>
-            <option value="frosted"><Trans>Frosted</Trans></option>
-            <option value="strong"><Trans>Strong</Trans></option>
-          </select>
-        </label>}
+          <FeaturedBlurControl settings blur={blur} defaultRadius={defaultBlurRadius} onChange={updateBlur}/>
+        </div>}
         <label className="tsugi-anime-setting-row"><span><strong><Trans id="Fetch anime covers">Fetch anime covers</Trans></strong><small><Trans id="Anime cover lookup description">Optional anime covers use the public Tenrai metadata API and the MyAnimeList image CDN. Only visible imported MAL IDs are requested; no progress, scores, profile names or keys are sent.</Trans></small></span><input type="checkbox" aria-label={t({id:"Fetch anime covers",message:"Fetch anime covers"})} checked={covers} onChange={event=>{const next=event.target.checked;storage.set('tsugi-anime-cover-lookup-v1',next);setCovers(next);}}/></label>
       </section>
       <section className="tsugi-anime-settings-group">
@@ -274,8 +287,8 @@ export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyAct
     </section>}
     {view==='home'&&<>
       <section ref={heroRef} className="tsugi-anime-hero" data-feature-id={featureKey}
-        data-custom-blur={feature&&blurRadius!==undefined?blur:undefined}
-        style={feature&&blurRadius!==undefined?{'--tsugi-anime-feature-blur':blurRadius+'px'} as React.CSSProperties:undefined} aria-label={feature?t`Featured anime`:undefined}
+        data-custom-blur={customBlurRadius===undefined?undefined:customBlurRadius===0?'sharp':customBlurRadius>=16?'strong':'soft'}
+        style={customBlurRadius===undefined?undefined:{'--tsugi-anime-feature-blur':customBlurRadius+'px'} as React.CSSProperties} aria-label={feature?t`Featured anime`:undefined}
         onFocusCapture={()=>setHeroFocused(true)} onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget))setHeroFocused(false);}}>
         {feature?<Artwork key={feature.id} eager src={[feature.background,feature.poster,...(feature.posterAlternatives??[])].filter((value):value is string=>!!value)} alt="" className={'tsugi-anime-backdrop tsugi-anime-title-art'+(!feature.background?' tsugi-anime-poster-backdrop':'')}/>:<LandscapeDecoration key={illustration} fallback={artwork[illustration]} className="tsugi-anime-backdrop" active={historyActive}/>}
         <div className="tsugi-anime-hero-copy" onPointerEnter={()=>setHeroHovered(true)} onPointerLeave={()=>setHeroHovered(false)}><span className="tsugi-anime-eyebrow">{feature?<Trans>Featured anime</Trans>:<Trans>Anime</Trans>}</span>
@@ -285,13 +298,26 @@ export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyAct
           <div className="tsugi-discover-actions">{feature&&<button type="button" className="tsugi-discover-button tsugi-discover-primary" disabled={busy} onClick={()=>openTitle(feature)}><MovieGlyph name="tv"/><Trans>Anime details</Trans></button>}<button type="button" className="tsugi-discover-button" disabled={busy} onClick={()=>navigate('discover')}><MovieGlyph name="discover"/><Trans id="Discover anime">Discover anime</Trans></button><button type="button" className="tsugi-discover-button" disabled={busy} onClick={()=>navigate('watchlist')}><MovieGlyph name="list"/><Trans>My library</Trans></button></div>
         </div>
         {feature?.poster&&!feature.background&&<div className="tsugi-anime-feature-poster"><Artwork key={feature.id} eager src={watchPosterSources(feature,posterPattern)} alt=""/></div>}
-        {(!feature||featured.length>1)&&<div className="tsugi-anime-hero-controls" role="group" aria-label={feature?t`Featured titles`:t`Artwork controls`}
+        <div className="tsugi-anime-hero-controls" role="group" aria-label={feature?t`Featured titles`:t`Artwork controls`}
           onPointerEnter={()=>setHeroHovered(true)} onPointerLeave={()=>setHeroHovered(false)}>
-          <button type="button" aria-label={feature?t`Previous featured title`:t`Previous bundled illustration`} disabled={busy} onClick={()=>moveHero(-1)}>‹</button>
-          <span>{(feature?featureIndex:illustration)+1} / {featured.length||artwork.length}</span>
-          <button type="button" aria-label={feature?t`Next featured title`:t`Next bundled illustration`} disabled={busy} onClick={()=>moveHero(1)}>›</button>
-          {feature&&!reducedMotion&&<button type="button" className="tsugi-anime-hero-autoplay" aria-label={heroPaused?t`Resume featured rotation`:t`Pause featured rotation`} disabled={busy} onClick={()=>setHeroPaused(value=>!value)}>{heroPaused?<FiPlay aria-hidden/>:<FiPause aria-hidden/>}</button>}
-        </div>}
+          {(!feature||featured.length>1)&&<>
+            <button type="button" aria-label={feature?t`Previous featured title`:t`Previous bundled illustration`} disabled={busy} onClick={()=>moveHero(-1)}>‹</button>
+            <span>{(feature?featureIndex:illustration)+1} / {featured.length||artwork.length}</span>
+            <button type="button" aria-label={feature?t`Next featured title`:t`Next bundled illustration`} disabled={busy} onClick={()=>moveHero(1)}>›</button>
+            {feature&&!reducedMotion&&<button type="button" className="tsugi-anime-hero-autoplay" aria-label={heroPaused?t`Resume featured rotation`:t`Pause featured rotation`} disabled={busy} onClick={()=>setHeroPaused(value=>!value)}>{heroPaused?<FiPlay aria-hidden/>:<FiPause aria-hidden/>}</button>}
+          </>}
+          {feature&&<Popover modal={false} open={blurOpen&&overviewVisible} onOpenChange={open=>{
+            setBlurOpen(open);
+            // Removing the portal can leave React's synthetic hover held on the controls.
+            if(!open)setHeroHovered(!!heroRef.current?.querySelector('.tsugi-anime-hero-copy:hover, .tsugi-anime-hero-controls:hover'));
+          }}
+            side="top" align="end" sideOffset={4} collisionPadding={12} onOpenAutoFocus={undefined} aria-label={t`Background blur`}
+            className="tsugi-anime-blur-popover"
+            trigger={<button type="button" title={t`Background blur`} aria-label={t`Background blur`}><MdBlurOn size={18} aria-hidden/></button>}>
+            <strong><Trans>Background blur</Trans></strong>
+            <FeaturedBlurControl blur={blur} defaultRadius={defaultBlurRadius} onChange={updateBlur}/>
+          </Popover>}
+        </div>
       </section>
       {!setupOnly&&!detailOpen&&<PublicAnimeDiscovery posterPattern={posterPattern} active={historyActive} busy={busy} cardActions={cardActions} openTitle={openTitle} onFeatured={receiveFeatured} overview={{resume:<HistoryShelf profileId={profileId} rows={animeHistory} busy={busy} open={openHistory} run={run} onChanged={setHistory} onViewAll={()=>navigate('continue')}/>,openDiscover:()=>navigate('discover'),openSeasonal:()=>navigate('seasonal'),openSchedule:()=>navigate('schedule'),openFilms:()=>browse({format:ANIME_MOVIE_FORMAT}),openGenre:genre=>browse({genre})}}/>}
       <Shelf title={t({id:'Watching in My List',message:'Watching in My List'})} rows={rows.filter(row=>row.status==='active')} busy={busy} onSelect={choose} covers={coverEnabled}/>

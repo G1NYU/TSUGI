@@ -40,18 +40,41 @@ export async function verifyNovelReadingWorkspaceBrowser({browser,origin,install
       localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('read'));
       localStorage.setItem('tsugi-onboarding-complete-v1','true');
       window.aiostreamsApp={...window.aiostreamsApp,novelSources:true};
-      const speechTrace={calls:[],stops:0,system:0};
+      const speechTrace={calls:[],starts:[],stops:0,system:0};
       window.__readerSpeech=speechTrace;
       Object.defineProperty(speechSynthesis,'speak',{value:()=>{speechTrace.system++;}});
+      const actualSource=AudioContext.prototype.createBufferSource;
+      AudioContext.prototype.createBufferSource=function(){
+        const source=actualSource.call(this);
+        const start=source.start.bind(source);
+        source.start=(when,...rest)=>{
+          if(source.buffer?.sampleRate===24000)speechTrace.starts.push({when,now:this.currentTime,duration:source.buffer.duration});
+          return start(when,...rest);
+        };
+        return source;
+      };
       const ActualWorker=window.Worker;
       window.Worker=function(url, options) {
         if (new URL(url, location.href).pathname !== '/tsugi-kokoro/worker.mjs') return new ActualWorker(url, options);
         const fixture = new EventTarget();
+        let requests=0;
+        const timers=new Set();
         fixture.postMessage=data=>{
           speechTrace.calls.push(data);
-          queueMicrotask(()=>fixture.dispatchEvent(new MessageEvent('message',{data:{id:data.id,samples:new Float32Array(240000)}})));
+          const preview=/sample/i.test(data.text), request=++requests;
+          // The second paragraph needs longer to generate than the short first
+          // one would play; a single just-in-time prefetch would audibly stall.
+          const duration=preview?240000:24000;
+          const timer=setTimeout(()=>{
+            timers.delete(timer);
+            fixture.dispatchEvent(new MessageEvent('message',{data:{id:data.id,samples:new Float32Array(duration)}}));
+          },!preview&&request===2?1250:10);
+          timers.add(timer);
         };
-        fixture.terminate=()=>{speechTrace.stops++;};
+        fixture.terminate=()=>{
+          speechTrace.stops++;
+          for(const timer of timers)clearTimeout(timer);
+        };
         return fixture;
       };
     }.toString()})();`});
@@ -209,13 +232,23 @@ export async function verifyNovelReadingWorkspaceBrowser({browser,origin,install
     assert.deepEqual([sample.voice,sample.rate],['af_bella',1.1]);
     assert.equal(await jump.inputValue(),beforePreview,'audition must not advance the reading position');
     await modal.getByRole('button',{name:'Stop preview',exact:true}).click();
+    await page.evaluate(()=>window.__readerSpeech.starts.splice(0));
     await modal.getByRole('button',{name:'Read aloud',exact:true}).click();
-    await page.waitForFunction(()=>window.__readerSpeech.calls.length>1);
+    await page.waitForFunction(()=>window.__readerSpeech.calls.length>=3);
     const spoken=await page.evaluate(()=>window.__readerSpeech.calls[1]);
     assert.ok(spoken?.text.startsWith('Reading paragraph '),'speech starts on the actual local chapter');
     assert.deepEqual([spoken.voice,spoken.rate],['af_bella',1.1]);
+    assert.equal(await page.evaluate(()=>window.__readerSpeech.starts.length),0,'short opening waits for a one-clip reserve on a slow CPU');
+    const firstParagraph=Number(spoken.text.match(/Reading paragraph (\d+)/)?.[1]);
+    await page.waitForFunction(()=>window.__readerSpeech.starts.length===3);
+    await reading.locator(`[data-paragraph="${firstParagraph}"][data-novel-speaking]`).waitFor();
+    const starts=await page.evaluate(()=>window.__readerSpeech.starts);
+    assert.ok(starts.slice(1).every((part,index)=>Math.abs(part.when-(starts[index].when+starts[index].duration))<.001),'the browser schedules successive clips end-to-end before the previous audio finishes');
+    assert.ok(starts[1].now<starts[0].when+starts[0].duration,'the next playable clip is queued before the opening paragraph ends');
+    await reading.locator(`[data-paragraph="${firstParagraph+1}"][data-novel-speaking]`).waitFor();
     await modal.getByRole('button',{name:'Stop reading',exact:true}).click();
     assert.ok(await page.evaluate(()=>window.__readerSpeech.stops>1),'stop terminates the offline speech worker');
+    assert.equal(await reading.locator('[data-novel-speaking]').count(),0,'stopping removes the audible paragraph highlight');
     await modal.getByRole('button',{name:'This novel',exact:true}).click();
     await voices.selectOption('kokoro:bm_george');
     await modal.getByRole('button',{name:'Preview voice',exact:true}).click();

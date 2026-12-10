@@ -20,6 +20,12 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
       localStorage.setItem('tsugi.landscape.local-only','true');
       window.__animeFixtureHidden=false;
       window.__animeSeasonStarts=0;
+      window.__animeRotationSchedules=0;
+      const schedule=window.setTimeout.bind(window);
+      window.setTimeout=(task,delay,...args)=>{
+        if(delay===6000)window.__animeRotationSchedules++;
+        return schedule(task,delay,...args);
+      };
       const fetchFixture=window.fetch.bind(window);
       window.fetch=(input,init)=>{
         const url=new URL(input instanceof Request?input.url:input,location.href);
@@ -46,10 +52,58 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
     await page.goto(origin,{waitUntil:'domcontentloaded'});
     const hero=page.locator('.tsugi-anime-hero[data-feature-id]');
     const current=()=>hero.getAttribute('data-feature-id');
+    const rotationGeneration=()=>page.evaluate(()=>window.__animeRotationSchedules);
+    const finishRotation=async(generation,id)=>{
+      // Wait for React to register its new timer before advancing fake time.
+      // In a busy Chromium run, dispatching an event doesn't flush effects.
+      await page.waitForFunction(previous=>window.__animeRotationSchedules>previous,generation,{timeout:3500});
+      await page.clock.runFor(6100);
+      await page.waitForFunction(expected=>document.querySelector('.tsugi-anime-hero')?.getAttribute('data-feature-id')===expected,id,{timeout:2000});
+    };
     const currentHeading=()=>hero.getByRole('heading');
     const next=hero.getByRole('button',{name:'Next featured title',exact:true});
     const previous=hero.getByRole('button',{name:'Previous featured title',exact:true});
     await currentHeading().filter({hasText:/^Seasonal fixture \d+$/}).waitFor();
+    const blurButton=hero.getByRole('button',{name:'Background blur',exact:true});
+    const blurPopover=page.getByRole('dialog',{name:'Background blur',exact:true});
+    const heroBlur=blurPopover.getByRole('slider',{name:'Background blur',exact:true});
+    const auto=blurPopover.getByRole('button',{name:'Auto background blur',exact:true});
+    const artworkFilter=()=>hero.locator('.tsugi-anime-title-art').evaluate(el=>getComputedStyle(el).filter);
+    const poster=hero.locator('.tsugi-anime-feature-poster img[src]');
+    await poster.waitFor();
+    const posterBefore=await poster.getAttribute('src');
+    assert.ok(await blurButton.isVisible(),'the blur affordance is visible in the featured controls');
+    assert.equal(await blurButton.getAttribute('aria-expanded'),'false');
+    assert.equal(await heroBlur.count(),0,'the slider does not occupy space when closed');
+    const heroSize=()=>hero.evaluate(el=>[el.offsetWidth,el.offsetHeight]);
+    const closedHero=await heroSize();
+    await blurButton.press('Enter');
+    await heroBlur.waitFor();
+    assert.equal(await blurButton.getAttribute('aria-expanded'),'true');
+    assert.equal(await heroBlur.evaluate(el=>el===document.activeElement),true,'opening focuses the range for keyboard adjustment');
+    assert.deepEqual(await heroSize(),closedHero,'opening the popover does not change the hero layout');
+    assert.equal(await auto.getAttribute('aria-pressed'),'true');
+    assert.equal(await heroBlur.inputValue(),'12');
+    assert.match(await artworkFilter(),/blur\(12px\)/,'automatic preserves the portrait fallback');
+    await heroBlur.press('Home');
+    assert.match(await artworkFilter(),/blur\(0px\)/,'the banner updates without leaving Overview');
+    await heroBlur.press('ArrowRight');
+    assert.equal(await heroBlur.inputValue(),'1','the native range advances in one-pixel steps');
+    assert.match(await artworkFilter(),/blur\(1px\)/);
+    await heroBlur.press('End');
+    assert.match(await artworkFilter(),/blur\(20px\)/);
+    assert.equal(await auto.getAttribute('aria-pressed'),'false');
+    assert.equal(await poster.getAttribute('src'),posterBefore,'custom blur does not replace the poster');
+    assert.equal(await poster.evaluate(el=>getComputedStyle(el).filter),'none','the poster stays sharp');
+    assert.equal(await currentHeading().evaluate(el=>getComputedStyle(el).filter),'none','the title text stays sharp');
+    await page.clock.runFor(6200);
+    assert.equal(await poster.getAttribute('src'),posterBefore,'focused slider holds the title while adjusting the artwork');
+    await auto.click();
+    assert.match(await artworkFilter(),/blur\(12px\)/,'Auto restores the default immediately');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-featured-blur-popover-desktop.png'),animations:'disabled'});
+    await page.keyboard.press('Escape');
+    await blurPopover.waitFor({state:'hidden'});
+    assert.equal(await blurButton.evaluate(el=>el===document.activeElement),true,'Escape returns focus to the blur button');
     assert.match(await hero.locator('.tsugi-anime-hero-controls').textContent(),/1\s*\/\s*15/,'the bounded season feed contributes all 15 confirmed titles, not four');
     const nav=hero.getByRole('group',{name:'Featured titles',exact:true});
     const first=await current();
@@ -67,10 +121,11 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
     assert.equal(await current(),first,'finishing the loop returns to the first tile');
     await page.clock.runFor(6200);
     assert.equal(await current(),first,'keyboard focus holds the selected title');
+    const idleGeneration=await rotationGeneration();
     await page.mouse.move(2,2);
     await page.evaluate(()=>document.activeElement?.blur());
-    await page.clock.runFor(6200);
-    assert.equal(await current(),visited[1],'a visible idle banner advances without input');
+    await finishRotation(idleGeneration,visited[1]);
+    assert.equal(await current(),visited[1],`a visible idle banner advances without input (first: ${first})`);
     await currentHeading().hover();
     await page.clock.runFor(6200);
     assert.equal(await current(),visited[1],'hovering the copy pauses the banner');
@@ -87,9 +142,10 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
     await page.evaluate(()=>{document.activeElement?.blur();window.__animeFixtureHidden=true;document.dispatchEvent(new Event('visibilitychange'));});
     await page.clock.runFor(6200);
     assert.equal(await current(),visited[1],'rotation suspends while the window is hidden');
+    const visibleGeneration=await rotationGeneration();
     await page.evaluate(()=>{window.__animeFixtureHidden=false;document.dispatchEvent(new Event('visibilitychange'));});
-    await page.clock.runFor(6200);
-    assert.equal(await current(),visited[2],'returning to the visible window resumes with a fresh interval');
+    await finishRotation(visibleGeneration,visited[2]);
+    assert.equal(await current(),visited[2],`returning to the visible window resumes with a fresh interval (previous: ${visited[1]})`);
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-featured-carousel-desktop.png'),animations:'disabled'});
     await page.setViewportSize({width:390,height:900});
     await page.waitForFunction(()=>{
@@ -100,42 +156,73 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
       return [...nav.querySelectorAll('button')].every(button=>button.getBoundingClientRect().bottom<=bottom+1)
         &&copy.getBoundingClientRect().top>=bottom;
     },undefined,{timeout:5000});
-    assert.ok(await nav.locator('button').evaluateAll(nodes=>nodes.length===3&&nodes.every(node=>{
+    assert.ok(await nav.locator('button').evaluateAll(nodes=>nodes.length===4&&nodes.every(node=>{
       const r=node.getBoundingClientRect();return r.width>=44&&r.height>=44&&r.left>=0&&r.right<=innerWidth;
     })),'all carousel controls stay reachable in a narrow window');
+    const assertTriggerGeometry=()=>hero.evaluate(el=>{
+      const copy=el.querySelector('.tsugi-anime-hero-copy').getBoundingClientRect();
+      const blur=el.querySelector('.tsugi-anime-hero-controls button[aria-haspopup=dialog]').getBoundingClientRect();
+      const poster=el.querySelector('.tsugi-anime-feature-poster').getBoundingClientRect();
+      return blur.top>=copy.bottom&&blur.top>=poster.bottom&&blur.right<=innerWidth&&blur.left>=0;
+    });
+    assert.ok(await assertTriggerGeometry(),'the compact trigger fits in the carousel controls at 390px');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-featured-carousel-compact.png'),animations:'disabled'});
+    await blurButton.click();
+    await heroBlur.waitFor();
+    assert.ok(await blurPopover.evaluate(el=>{
+      const popup=el.getBoundingClientRect();
+      const slider=el.querySelector('input').getBoundingClientRect();
+      const auto=el.querySelector('button').getBoundingClientRect();
+      return popup.left>=0&&popup.right<=innerWidth&&slider.width>=44&&slider.height>=44&&auto.width>=44&&auto.height>=44;
+    }),'the anchored slider and Auto button fit in the compact viewport');
+    const rangeBox=await heroBlur.boundingBox();
+    await page.mouse.click(rangeBox.x+rangeBox.width*0.23,rangeBox.y+rangeBox.height/2);
+    const pointerBlur=Number(await heroBlur.inputValue());
+    assert.ok(pointerBlur<12&&pointerBlur>0,'pointer interaction also changes blur on the banner');
+    assert.match(await artworkFilter(),new RegExp(`blur\\(${pointerBlur}px\\)`));
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-featured-blur-popover-compact.png'),animations:'disabled'});
     const tabs=page.getByRole('navigation',{name:'Anime Hub sections',exact:true});
     await tabs.getByRole('button',{name:'Seasonal',exact:true}).click();
     await hero.waitFor({state:'detached'});
+    await blurPopover.waitFor({state:'detached'});
     await tabs.getByRole('button',{name:'Overview',exact:true}).click();
     await hero.waitFor();
     assert.notEqual(await current(),visited[2],'a fresh Overview visit avoids reopening on the title just shown');
     assert.equal(seasonRequests.length,1,'expanding, rotating and revisiting the hero reuse the cached season');
     assert.equal(await page.evaluate(()=>window.__animeSeasonStarts),1,'a discarded effect must not start a seasonal fetch even if the request aborts before routing');
     const settings=tabs.getByRole('button',{name:'Settings',exact:true});
-    const artworkFilter=()=>hero.locator('.tsugi-anime-title-art').evaluate(el=>getComputedStyle(el).filter);
-    assert.match(await artworkFilter(),/blur\(12px\)/,'automatic preserves the portrait fallback');
     await page.setViewportSize({width:1440,height:940});
+    assert.ok(await assertTriggerGeometry(),'the icon sits next to rotation controls below copy and poster at 1440px');
     await settings.click();
-    const blur=page.getByRole('combobox',{name:'Featured background blur',exact:true});
-    assert.equal(await blur.inputValue(),'automatic');
-    await blur.selectOption('sharp');
+    const blur=page.getByRole('slider',{name:'Featured background blur',exact:true});
+    assert.equal(await blur.inputValue(),String(pointerBlur),'Artwork settings reflect the value set on the banner');
+    await blur.press('Home');
     await tabs.getByRole('button',{name:'Overview',exact:true}).click();
-    assert.match(await artworkFilter(),/blur\(0px\)/,'the existing setting can turn off featured artwork blur');
-    assert.equal(await hero.locator('.tsugi-anime-feature-poster img').evaluate(el=>getComputedStyle(el).filter),'none','the poster stays sharp');
+    await blurButton.click();
+    assert.equal(await heroBlur.inputValue(),'0','the hero reflects changes made in Artwork settings');
+    assert.match(await artworkFilter(),/blur\(0px\)/,'the settings slider can turn off featured artwork blur');
     await settings.click();
-    await blur.selectOption('strong');
+    await blur.press('End');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-featured-blur-setting.png'),animations:'disabled'});
     await page.emulateMedia({reducedMotion:'reduce'});
     await page.reload({waitUntil:'domcontentloaded'});
     await currentHeading().filter({hasText:/^Seasonal fixture \d+$/}).waitFor();
     const still=await current();
     assert.match(await artworkFilter(),/blur\(20px\)/,'the Art settings choice survives reload');
+    await blurButton.click();
+    assert.equal(await heroBlur.inputValue(),'20');
+    await page.keyboard.press('Escape');
     assert.equal(await pause.count(),0,'reduced motion disables autoplay, not manual controls');
     await page.clock.runFor(6200);
     assert.equal(await current(),still);
     await next.press('Enter');
     assert.notEqual(await current(),still,'manual navigation remains available in reduced motion');
-    console.log('PASS: Anime featured season capacity, no-repeat shuffled deck, exact wrapped navigation, auto-advance, hold/resume, hidden window, reduced motion and compact controls.');
+    await page.evaluate(()=>localStorage.setItem('tsugi-anime-feature-blur-v1',JSON.stringify('frosted')));
+    await page.reload({waitUntil:'domcontentloaded'});
+    await currentHeading().filter({hasText:/^Seasonal fixture \d+$/}).waitFor();
+    await blurButton.click();
+    assert.equal(await heroBlur.inputValue(),'12','the old Frosted preset migrates to the matching slider position');
+    assert.equal(await auto.getAttribute('aria-pressed'),'false','a legacy manual preset does not turn into Auto');
+    console.log('PASS: Anime featured live background-only blur, keyboard/pointer, compact layout, persisted and legacy settings, no-repeat carousel, hold/resume, and reduced motion.');
   }finally{await page.close();}
 }
