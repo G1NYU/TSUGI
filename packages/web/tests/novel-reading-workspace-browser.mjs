@@ -234,7 +234,36 @@ export async function verifyNovelReadingWorkspaceBrowser({browser,origin,install
     assert.deepEqual((await look()).slice(0,2),['dark','22px'],'built-in profile changes the rendered text');
     await modal.getByRole('button',{name:'Apply Desk proof',exact:true}).click();
     assert.deepEqual((await look()).slice(0,2),['paper','19px'],'saved profile restores its stored appearance');
-    console.log('PASS: Light Novel Desk geometry, chapter seek, position marks, scoped typography, local-only voice controls and saved profiles.');
+    await modal.getByRole('button',{name:'Close settings',exact:true}).click();
+    const wordmark=reading.getByRole('button',{name:'All media',exact:true});
+    assert.ok(await wordmark.evaluate(node=>node.getBoundingClientRect().height>=44),'compact wordmark keeps a full click target');
+    assert.equal(await reading.getByRole('button',{name:'Back to downloads',exact:true}).count(),1);
+    // Leave before the queued scroll event can save, then open the exact same
+    // offline edition again. The wordmark must synchronously capture the view.
+    await wordmark.evaluate(node=>{
+      node.closest('.tsugi-reader-desk').querySelector('[data-paragraph="12"]').scrollIntoView({block:'start',behavior:'instant'});
+      node.click();
+    });
+    const home=page.locator('[data-page="desktop-landing"]');
+    await home.waitFor();
+    let saved=await page.evaluate(async()=>{
+      const db=await new Promise((resolve,reject)=>{
+        const request=indexedDB.open('tsugi-lnreader-offline-v1');
+        request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+      });
+      try {
+        return await new Promise((resolve,reject)=>{
+          const rows=db.transaction('chapters').objectStore('chapters').getAll();
+          rows.onsuccess=()=>resolve(rows.result.find(row=>row.chapter.name==='The window')?.paragraph);
+          rows.onerror=()=>reject(rows.error);
+        });
+      } finally {db.close();}
+    });
+    assert.ok(Math.abs(saved-12)<=1,'Home saves the last visible paragraph, not a stale queued position: '+saved);
+    await visit();
+    await open('The window');
+    await page.waitForFunction(()=>document.querySelector('.novel-desk-scroll')?.scrollTop>80);
+    console.log('PASS: Light Novel Desk geometry, chapter seek, position marks, scoped typography, local-only voice controls, saved profiles, and wordmark exit with offline resume.');
   } finally { await page.close(); }
 }
 

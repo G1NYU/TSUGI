@@ -27,6 +27,10 @@ pub struct MusicFloatingSnapshot {
     pub seek_theme: Option<MusicSeekTheme>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seek_color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transport_theme: Option<MusicTransportTheme>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transport_accent: Option<String>,
     pub artwork: Option<String>,
     pub paused: bool,
     pub loading: bool,
@@ -45,6 +49,10 @@ pub enum MusicFloatingRepeat { Off, All, One }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum MusicSeekTheme { Pixel, Wave, Phantom, Regular, Dots, Ferric, Glass, Splice }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MusicTransportTheme { Classic, Trace, Mercury, Keys, Halo, Split }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -69,6 +77,7 @@ impl MusicFloatingSnapshot {
         [&self.catalogue_artist, &self.catalogue_album].iter().all(|label|
             label.as_ref().is_none_or(|value| !value.trim().is_empty() && value.len() <= 2048)) &&
         self.seek_color.as_deref().is_none_or(is_rgb_hex) &&
+        self.transport_accent.as_deref().is_none_or(is_rgb_hex) &&
         self.duration.is_finite() &&
         (0.0..=864000.0).contains(&self.duration) && self.position.is_finite() &&
         (0.0..=self.duration.max(0.0)).contains(&self.position) &&
@@ -1117,6 +1126,28 @@ mod floating_music_tests {
             let custom: MusicFloatingSnapshot = serde_json::from_value(raw.clone()).unwrap();
             assert!(!custom.valid());
         }
+    }
+    #[test]
+    fn floating_transport_appearance_is_optional_and_allowlisted() {
+        let baseline = serde_json::to_value(snapshot()).unwrap();
+        assert!(baseline.get("transportTheme").is_none());
+        assert!(baseline.get("transportAccent").is_none());
+        for theme in ["classic", "trace", "mercury", "keys", "halo", "split"] {
+            let mut raw = baseline.clone();
+            raw["transportTheme"] = json!(theme);
+            raw["transportAccent"] = json!("#B395FB");
+            let item: MusicFloatingSnapshot = serde_json::from_value(raw).unwrap();
+            assert!(item.valid());
+            let roundtrip = serde_json::to_value(item).unwrap();
+            assert_eq!(roundtrip["transportTheme"], theme);
+            assert_eq!(roundtrip["transportAccent"], "#B395FB");
+        }
+        let mut raw = baseline.clone();
+        raw["transportAccent"] = json!("red");
+        assert!(!serde_json::from_value::<MusicFloatingSnapshot>(raw).unwrap().valid());
+        let mut raw = baseline;
+        raw["transportTheme"] = json!("remote");
+        assert!(serde_json::from_value::<MusicFloatingSnapshot>(raw).is_err());
     }
     #[test]
     fn floating_commands_are_bounded_and_display_only() {

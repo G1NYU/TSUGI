@@ -112,7 +112,10 @@
 .tsugi-anime-hero-controls .tsugi-anime-hero-autoplay svg{width:15px;height:15px}
 @media(max-width:760px){.tsugi-anime-hero[data-feature-id] .tsugi-anime-hero-controls button{width:44px;height:44px}}
 .tsugi-anime-hero .tsugi-discover-button:not(.tsugi-discover-primary){background:#ffffff1b;color:white}
-.tsugi-anime-hero[data-feature-id] .tsugi-anime-poster-backdrop{filter:blur(12px) brightness(.72);transform:scale(1.05)}
+.tsugi-anime-hero[data-feature-id] .tsugi-anime-poster-backdrop{filter:blur(var(--tsugi-anime-feature-blur,12px)) brightness(.72);transform:scale(1.05)}
+.tsugi-anime-hero[data-custom-blur]>.tsugi-anime-title-art:not(.tsugi-anime-poster-backdrop){filter:blur(var(--tsugi-anime-feature-blur));transform:scale(1.05)}
+.tsugi-anime-hero[data-custom-blur=sharp]>.tsugi-anime-title-art{transform:none}
+.tsugi-anime-hero[data-custom-blur=strong]>.tsugi-anime-title-art{transform:scale(1.09)}
 @media(max-width:760px){.tsugi-anime-hero[data-feature-id]{grid-template-columns:minmax(0,1fr);gap:16px;min-height:0}.tsugi-anime-hero[data-feature-id] .tsugi-anime-feature-poster{display:none}}
 
 /* Premium Anime reference: preserve the extended hero and use the same
@@ -233,6 +236,8 @@
 .tsugi-anime-settings-group h2{font-size:18px;font-weight:650;line-height:1.35}
 .tsugi-anime-setting-row{display:flex;align-items:center;justify-content:space-between;gap:8px 20px;min-height:48px}
 .tsugi-anime-setting-row>span{min-inline-size:0}
+.tsugi-anime-blur-setting{flex-wrap:wrap}
+.tsugi-anime-blur-setting select{min-inline-size:9rem;max-inline-size:100%;min-block-size:40px;padding-inline:10px}
 .tsugi-anime-import-setting{flex-wrap:wrap}
 .tsugi-anime-import-setting>button{flex:none;max-inline-size:100%;text-align:start}
 .tsugi-anime-settings [data-ui='watch-refract']{min-inline-size:0}

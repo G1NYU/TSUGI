@@ -88,6 +88,10 @@ export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixtu
     assert.equal(await introTool.evaluate(button=>getComputedStyle(button).transitionDuration),'0s','the reduced-motion toolbar still changes state instantly');
     await page.mouse.move(10,180);
     const bookOrSong=queue.getByRole('button',{name:/Stacks from All Sides/});
+    const bundled=bookOrSong.locator('[data-ui="resume-fallback-art"][data-kind="music"]');
+    await bundled.waitFor();
+    assert.equal(await queue.locator('[data-ui="resume-fallback-art"][data-kind="manga"]').evaluate(img=>img.decode().then(()=>img.naturalWidth)),144,'the manga queue gets its own artwork');
+    assert.equal(await bundled.evaluate(img=>img.decode().then(()=>img.naturalWidth)),144,'Home uses a bundled image for a track without art');
     await bookOrSong.press('Enter');
     const songHeading=hero.getByRole('heading',{name:'八方來財(Stacks from All Sides)',exact:true});
     await songHeading.waitFor();
@@ -98,9 +102,11 @@ export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixtu
         const range=document.createRange();range.selectNodeContents(node);
         const lines=new Set([...range.getClientRects()].map(box=>Math.round(box.bottom)));
         const box=node.getBoundingClientRect(),hero=node.closest('.feature').getBoundingClientRect();
-        return {lines:lines.size,contained:box.left>=hero.left&&box.right<=hero.right&&node.scrollWidth<=node.clientWidth+1};
+        const actions=node.closest('.story').querySelector('.actions').getBoundingClientRect();
+        return {lines:lines.size,bottom:hero.bottom-actions.bottom,contained:box.left>=hero.left&&box.right<=hero.right&&node.scrollWidth<=node.clientWidth+1};
       });
       assert.equal(song.contained,true,`Music headline stays inside the card at ${width}px`);
+      assert.ok(song.bottom>=(width===2048?48:32),`Listening title and actions are lifted within the card at ${width}px`);
       if(width===2048)assert.equal(song.lines,1,'the reported mixed-script track fits on one line when there is room');
       else assert.ok(song.lines>1,'a narrow window can wrap instead of cutting off the track name');
       await hero.getByRole('button',{name:'Details',exact:true}).waitFor();
@@ -224,7 +230,12 @@ export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixtu
     }
     await page.setViewportSize({width:1440,height:996});
     await queue.getByRole('button',{name:'Open Up next',exact:true}).click();
-    await home.getByRole('dialog',{name:'Up next',exact:true}).getByRole('heading',{name:'Neon After Rain',exact:true}).waitFor();
+    const upNext=home.getByRole('dialog',{name:'Up next',exact:true});
+    await upNext.getByRole('heading',{name:'Neon After Rain',exact:true}).waitFor();
+    const seenManga=upNext.locator('article').filter({has:page.getByRole('heading',{name:'Tsugi Original Fixture',exact:true})});
+    const cachedArt=seenManga.locator('.un-thumb img[src^="blob:"]');
+    await cachedArt.waitFor();
+    assert.ok(await cachedArt.evaluate(img=>img.decode().then(()=>img.naturalWidth>0)),'a real cached manga cover replaces its placeholder');
     await page.keyboard.press('Escape');
     await hero.getByRole('button',{name:'Resume episode',exact:true}).click();
     await page.waitForFunction(()=>window.__stremioFixture.streamQuery?.videoId==='tt10001:2:7');

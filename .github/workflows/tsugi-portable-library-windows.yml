@@ -41,6 +41,9 @@ jobs:
       - name: Check native desktop and core integration
         working-directory: packages/desktop
         run: cargo check --locked --workspace
+      - name: Verify the restricted floating-player appearance snapshot
+        working-directory: packages/desktop
+        run: cargo test --locked -p aiostreams-desktop-core --lib floating_music_tests
       - name: Validate legacy and current portable archives
         working-directory: packages/desktop
         run: cargo test --locked -p aiostreams-desktop-core --lib backup_store

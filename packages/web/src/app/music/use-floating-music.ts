@@ -8,7 +8,7 @@ import type { MusicPlayerProps } from './player';
 import { nextQueueIndex } from '@/lib/music/queue';
 
 /** The second window never owns playback. Its controls are checked against the current main-player epoch. */
-export function useFloatingMusic(p: MusicPlayerProps, palette: PlayerPalette, prefs: Pick<PlayerVisuals, 'seekTheme' | 'seekColor'>) {
+export function useFloatingMusic(p: MusicPlayerProps, palette: PlayerPalette, prefs: Pick<PlayerVisuals, 'seekTheme' | 'seekColor' | 'transportTheme'>, globalPalette: PlayerPalette) {
   const available = !!appBridge()?.musicFloating;
   const taskbarAvailable = available && !!appBridge()?.musicTaskbar;
   const [open, setOpen] = React.useState(false);
@@ -25,6 +25,9 @@ export function useFloatingMusic(p: MusicPlayerProps, palette: PlayerPalette, pr
     ...(artist ? { catalogueArtist: artist.title.slice(0, 512) } : {}),
     ...(album ? { catalogueAlbum: album.title.slice(0, 512) } : {}),
     paused: p.paused, loading: p.loading, duration, position: finiteRange(p.position, duration),
+    ...(prefs.transportTheme && prefs.transportTheme !== 'classic'
+      ? { transportTheme: prefs.transportTheme, transportAccent: floatingPalette(globalPalette).accent }
+      : {}),
     volume: finiteRange(p.volume, 1), seekTheme: prefs.seekTheme, seekColor: prefs.seekColor, shuffle: p.shuffle, repeat: p.repeat, palette: floatingPalette(palette),
   };
   // No playhead ticks, metadata or credentials in the thumbnail state.

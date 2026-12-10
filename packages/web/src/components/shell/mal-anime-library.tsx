@@ -37,6 +37,12 @@ type Props={
   openTitle(item:Item,sourceId?:number):void; openHistory(progress:WatchProgress):void;clearTitle():void; openAddons():void;openPlaybackSettings?():void;
 };
 const artwork=['/design/anime/hero-kagezora.webp','/design/anime/art-neon.webp','/design/anime/art-torii.webp','/design/anime/art-train.webp'];
+const FEATURE_BLUR_KEY='tsugi-anime-feature-blur-v1';
+const featuredBlur={automatic:undefined,sharp:0,soft:6,frosted:12,strong:20} as const;
+type FeaturedBlur = keyof typeof featuredBlur;
+function isFeaturedBlur(value: unknown): value is FeaturedBlur {
+  return typeof value==='string' && Object.hasOwn(featuredBlur,value);
+}
 const FEATURE_ROTATION_MS=6000; // Match the Movies & TV Home hero.
 function shuffleFeatured(items:PublicAnimeItem[],avoidFirst?:string){
   const shuffled=[...items];
@@ -80,6 +86,11 @@ export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyAct
   const [covers,setCovers]=React.useState(()=>storage.get<boolean>('tsugi-anime-cover-lookup-v1')===true);
   const coverEnabled=covers&&historyActive&&!setupOnly;
   const [illustration,setIllustration]=React.useState(0);
+  const [blur,setBlur]=React.useState<FeaturedBlur>(()=>{
+    const saved=storage.get<unknown>(FEATURE_BLUR_KEY);
+    return isFeaturedBlur(saved)?saved:'automatic';
+  });
+  const blurRadius=featuredBlur[blur];
   const [featured,setFeatured]=React.useState<PublicAnimeItem[]>([]);
   const [featureId,setFeatureId]=React.useState<string>();
   const featureIndex=Math.max(0,featured.findIndex(item=>item.id===featureId));
@@ -230,6 +241,19 @@ export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyAct
       <header className="tsugi-discover-intro"><h1><Trans>Anime settings</Trans></h1></header>
       <section className="tsugi-anime-settings-group">
         <h2><Trans>Artwork</Trans></h2>
+        {!setupOnly&&<label className="tsugi-anime-setting-row tsugi-anime-blur-setting">
+          <span><strong><Trans>Featured background blur</Trans></strong><small><Trans>Soften the artwork behind the featured anime. Posters and text stay sharp.</Trans></small></span>
+          <select className="tsugi-menu-select" aria-label={t`Featured background blur`} value={blur} onChange={event=>{
+            const next=event.currentTarget.value;
+            if(isFeaturedBlur(next)){setBlur(next);storage.set(FEATURE_BLUR_KEY,next);}
+          }}>
+            <option value="automatic"><Trans>Automatic</Trans></option>
+            <option value="sharp"><Trans>Off</Trans></option>
+            <option value="soft"><Trans>Soft</Trans></option>
+            <option value="frosted"><Trans>Frosted</Trans></option>
+            <option value="strong"><Trans>Strong</Trans></option>
+          </select>
+        </label>}
         <label className="tsugi-anime-setting-row"><span><strong><Trans id="Fetch anime covers">Fetch anime covers</Trans></strong><small><Trans id="Anime cover lookup description">Optional anime covers use the public Tenrai metadata API and the MyAnimeList image CDN. Only visible imported MAL IDs are requested; no progress, scores, profile names or keys are sent.</Trans></small></span><input type="checkbox" aria-label={t({id:"Fetch anime covers",message:"Fetch anime covers"})} checked={covers} onChange={event=>{const next=event.target.checked;storage.set('tsugi-anime-cover-lookup-v1',next);setCovers(next);}}/></label>
       </section>
       <section className="tsugi-anime-settings-group">
@@ -249,7 +273,9 @@ export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyAct
       </section>
     </section>}
     {view==='home'&&<>
-      <section ref={heroRef} className="tsugi-anime-hero" data-feature-id={featureKey} aria-label={feature?t`Featured anime`:undefined}
+      <section ref={heroRef} className="tsugi-anime-hero" data-feature-id={featureKey}
+        data-custom-blur={feature&&blurRadius!==undefined?blur:undefined}
+        style={feature&&blurRadius!==undefined?{'--tsugi-anime-feature-blur':blurRadius+'px'} as React.CSSProperties:undefined} aria-label={feature?t`Featured anime`:undefined}
         onFocusCapture={()=>setHeroFocused(true)} onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget))setHeroFocused(false);}}>
         {feature?<Artwork key={feature.id} eager src={[feature.background,feature.poster,...(feature.posterAlternatives??[])].filter((value):value is string=>!!value)} alt="" className={'tsugi-anime-backdrop tsugi-anime-title-art'+(!feature.background?' tsugi-anime-poster-backdrop':'')}/>:<LandscapeDecoration key={illustration} fallback={artwork[illustration]} className="tsugi-anime-backdrop" active={historyActive}/>}
         <div className="tsugi-anime-hero-copy" onPointerEnter={()=>setHeroHovered(true)} onPointerLeave={()=>setHeroHovered(false)}><span className="tsugi-anime-eyebrow">{feature?<Trans>Featured anime</Trans>:<Trans>Anime</Trans>}</span>

@@ -9,7 +9,7 @@ import { supportsNovelSources } from '@/app/read/lnreader-native';
 import { listNovelDownloads } from '@/app/read/novel-chapter-storage';
 import { exactNovelResume, findNovelResumeRoute, novelResumeFingerprint } from '@/app/read/novel-resume';
 import { moviesEntryArea, readStreamingDestination, useDesktopArea } from '@/lib/desktop-area';
-import { readRequest } from '@/lib/hosts/shell/reading';
+import { peekReaderCover, readRequest } from '@/lib/hosts/shell/reading';
 import { publicAddonPoster } from '@/lib/hosts/shell/stremio';
 import { watchResumePresentation } from '@/lib/hosts/shell/watch-presentation';
 import { currentServer } from '@/lib/jellyfin/servers';
@@ -102,6 +102,10 @@ export function useHomeResumeLibrary(enabled:boolean,profileId?:number){
       const {sourceId,trackId}=row.target,play=recent.find(item=>item.sourceId===sourceId&&item.track.id===trackId);
       const url=floatingArtwork(play?.albumCover)??floatingArtwork(play?.track.artworkURL);
       return url?{url}:undefined;
+    }
+    if(row.target.kind==='manga'){
+      const cover=peekReaderCover(row.target.mangaId);
+      return cover?{cover}:undefined;
     }
     const key=resumeKey(row.target);
     return books.art?.get(key)??novels.art?.get(key);

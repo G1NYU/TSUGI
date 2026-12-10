@@ -4,9 +4,10 @@ import { Trans } from '@lingui/react/macro';
 import { BrushDisc, BrushClose, BrushBookmark } from '@/components/tsugi-icons';
 import { PLAYER_PALETTES, type PlayerPalette } from '@/lib/music/player-theme';
 import { floatingBridge, type FloatingAction, type FloatingUpdate } from '@/lib/music/floating-player';
-import { parseSeekColor, parseSeekTheme } from '@/lib/music/player-visuals';
+import { parseSeekColor, parseSeekTheme, parseTransportTheme, seekColorInk } from '@/lib/music/player-visuals';
 import { PlayerVisualsProvider } from './player-visuals';
-import { Transport, Timeline } from './player';
+import { Timeline } from './player';
+import { Transport } from './transport';
 import { VolumeControl } from './volume-control';
 import './oto.css';
 import './floating-player.css';
@@ -18,6 +19,7 @@ export function FloatingPlayer() {
   const [failedArtwork, setFailedArtwork] = React.useState<string | null>(null);
   const snapshot = update.snapshot;
   const palette: PlayerPalette = { ...PLAYER_PALETTES.sumi, ...snapshot?.palette };
+  const transportAccent = parseSeekColor(snapshot?.transportAccent);
   const enabled = !!snapshot?.available && !snapshot.loading;
   React.useEffect(() => {
     if (!bridge) return;
@@ -71,7 +73,8 @@ export function FloatingPlayer() {
       </div>
     </div>
     <fieldset disabled={!enabled} className="tsugi-floating-controls" aria-label={t`Playback controls`}>
-      <PlayerVisualsProvider value={{ prefs: { seekMotion: false, seekTheme: parseSeekTheme(snapshot?.seekTheme), seekColor: parseSeekColor(snapshot?.seekColor), mascot: 'off' }, urls: null }}>
+      <PlayerVisualsProvider value={{ prefs: { seekMotion: false, seekTheme: parseSeekTheme(snapshot?.seekTheme), seekColor: parseSeekColor(snapshot?.seekColor), transportTheme: parseTransportTheme(snapshot?.transportTheme), mascot: 'off' }, urls: null,
+        transportAccent: transportAccent ? { accent: transportAccent, accentText: seekColorInk(transportAccent) } : undefined }}>
         <Timeline p={controls} palette={palette} showDuration />
         <Transport p={controls} palette={palette} />
       </PlayerVisualsProvider>

@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 env:
-  TSUGI_CANDIDATE_VERSION: ${{ github.ref == 'refs/heads/research/roadmap-windows-candidate' && '0.1.22' || (contains(github.event.head_commit.message, '[package collections candidate]') && '0.1.21' || '0.1.20') }}
+  TSUGI_CANDIDATE_VERSION: ${{ github.ref == 'refs/heads/research/roadmap-windows-candidate' && (contains(github.event.head_commit.message, '[test v0.1.23]') && '0.1.23' || '0.1.22') || (contains(github.event.head_commit.message, '[package collections candidate]') && '0.1.21' || '0.1.20') }}
 
 concurrency:
   group: tsugi-full-windows-candidate-${{ github.ref }}
@@ -27,7 +27,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
       - name: Require an unchanged verified source tree for candidate markers
-        if: env.TSUGI_CANDIDATE_VERSION == '0.1.21' || env.TSUGI_CANDIDATE_VERSION == '0.1.22'
+        if: env.TSUGI_CANDIDATE_VERSION != '0.1.20'
         run: git diff --exit-code HEAD^ HEAD --
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7

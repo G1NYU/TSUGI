@@ -5,7 +5,7 @@ import { paintReactiveMatrix, REACTIVE_MATRIX_MODES, isReactiveMatrix, type Matr
 import { ART_VISUAL_MODES, paintArtVisual, visualEnvelope } from '../src/lib/music/art-visuals';
 import { SPECTRUM_SHAPES, usesMeasuredSpectrum } from '../src/lib/music/spectrum-shapes';
 import { visualInk } from '../src/lib/music/visual-ink';
-import { mascotImageInfo, nativeMotionLevel, pcmMotionLevel, parsePlayerVisuals, parseSeekColor, seekColorInk, MAX_MASCOT_BYTES } from '../src/lib/music/player-visuals';
+import { mascotImageInfo, nativeMotionLevel, pcmMotionLevel, parsePlayerVisuals, parseSeekColor, parseTransportTheme, seekColorInk, MAX_MASCOT_BYTES } from '../src/lib/music/player-visuals';
 
 describe('Music-only artwork accent', () => {
   const ratio = (a: string, b: string) => {
@@ -64,6 +64,19 @@ describe('measured music visuals', () => {
     expect(seekColorInk('#ffffff')).toBe('#000000');
     expect(seekColorInk('#757575')).toBe('#ffffff');
     expect(seekColorInk('#767676')).toBe('#000000');
+  });
+
+  it('keeps transport themes independent from saved seek styles and ignores unknown values', () => {
+    for (const transportTheme of ['trace', 'mercury', 'keys', 'halo', 'split']) {
+      expect(parseTransportTheme(transportTheme)).toBe(transportTheme);
+      expect(parsePlayerVisuals({ transportTheme, seekTheme: 'splice', seekColor: '#22AACD' })).toMatchObject({
+        transportTheme, seekTheme: 'splice', seekColor: '#22aacd',
+      });
+    }
+    for (const invalid of ['classic', 'Mercury', 'url(https://example.test/)', '__proto__', null, ['keys']]) {
+      expect(parseTransportTheme(invalid)).toBe('classic');
+      expect(parsePlayerVisuals({ transportTheme: invalid })).not.toHaveProperty('transportTheme');
+    }
   });
 
   it('rejects stale, future and malformed native samples and bounds valid RMS', () => {

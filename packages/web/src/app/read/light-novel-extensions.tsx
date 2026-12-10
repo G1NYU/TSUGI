@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { t } from '@lingui/core/macro';
+import { useDesktopArea } from '@/lib/desktop-area';
 import { Trans } from '@lingui/react/macro';
 import { FiArrowLeft, FiCheck, FiChevronLeft, FiChevronRight, FiCrosshair, FiFileText, FiGrid, FiHeadphones, FiList, FiLock, FiMaximize, FiMinimize, FiRotateCcw, FiSkipBack, FiSkipForward, FiVolume2, FiX } from 'react-icons/fi';
 import { BrushBook, BrushBookmark, BrushCompass, BrushDownload, BrushSearch, BrushSliders } from '@/components/tsugi-icons';
@@ -155,6 +156,9 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
   readerPreferences: NovelReaderPreferences;
   onReaderPreferencesChange(value:NovelReaderPreferences):void;
 }) {
+  const home=useDesktopArea()?.openWelcome;
+  const [goingHome,setGoingHome]=useState(false);
+  const flushOfflinePosition=useRef<((paragraph:number)=>Promise<void>)|null>(null);
   const [repositories,setRepositories]=useState(knownRepos);
   const [repository,setRepository]=useState(()=>repositories[0]??LNREADER_REPOSITORY_URL);
   const [available,setAvailable]=useState<LNReaderExtensionDescriptor[]>([]);
@@ -680,6 +684,21 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
     while(lo<hi){const middle=(lo+hi)>>1;if(rows[middle].getBoundingClientRect().bottom>=top)hi=middle;else lo=middle+1;}
     return Math.min(lo,rows.length-1);
   },[]);
+  async function goHome() {
+    if(!home||busy||goingHome||!reading)return;
+    const paragraph=captureReadingParagraph();
+    setGoingHome(true);
+    try {
+      if(reading.download)await flushOfflinePosition.current?.(paragraph);
+      else if(detail?.shelfId){
+        lastParagraph.current=paragraph;
+        onProgress(detail.shelfId,siteLink(detail,reading.chapter,paragraph));
+      }
+      if(document.fullscreenElement===document.documentElement)void document.exitFullscreen().catch(()=>{});
+      home();
+    } catch {setProblem(t`Could not save your reading position. Try again before leaving.`);}
+    finally {setGoingHome(false);}
+  }
   useEffect(()=>{
     const frame=readingViewport.current, article=reader.current;
     if(!reading||!frame||!article)return;
@@ -862,10 +881,10 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
       pending=undefined;
       // Leaving flushes the latest old position, but a newly opened
       // chapter already owns the shelf's resume entry.
-      if(liveReading.current!==reading||position===persisted)return;
+      if(liveReading.current!==reading||lastParagraph.current===persisted)return;
       savedAt=Date.now();
-      persisted=position;
-      onProgress(detail.shelfId!,siteLink(detail,reading.chapter,position));
+      persisted=lastParagraph.current;
+      onProgress(detail.shelfId!,siteLink(detail,reading.chapter,persisted));
     };
     const remember=()=>{
       const top=(scroll instanceof HTMLElement?scroll.getBoundingClientRect().top:0)+inset;
@@ -903,8 +922,15 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
       if(latest===persisted)return;
       const position=latest;
       persisted=position;writtenAt=Date.now();
-      writes=writes.then(()=>saveNovelDownloadPosition(id,savedAt,position)).catch(()=>undefined);
+      const attempt=writes.then(()=>saveNovelDownloadPosition(id,savedAt,position));
+      writes=attempt.catch(()=>{if(persisted===position)persisted=-1;});
+      return attempt;
     };
+    const persistForHome=(paragraph:number)=>{
+      latest=paragraph;
+      return flush()??writes;
+    };
+    flushOfflinePosition.current=persistForHome;
     const remember=()=>{
       // Paragraphs are laid out in order. Search their bounds without
       // measuring every line on every scroll of a long chapter.
@@ -921,7 +947,10 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
     };
     scroll.addEventListener('scroll',remember,{passive:true});
     window.addEventListener('pagehide',flush);
-    return()=>{scroll.removeEventListener('scroll',remember);window.removeEventListener('pagehide',flush);flush();};
+    return()=>{
+      if(flushOfflinePosition.current===persistForHome)flushOfflinePosition.current=null;
+      scroll.removeEventListener('scroll',remember);window.removeEventListener('pagehide',flush);flush();
+    };
   },[active,reading]);
   const repoPublisher=repoName?new URL(repoName).pathname.split('/').slice(1,3).join('/'):'';
   const chosen=installedIndex.get(selection);
@@ -1354,6 +1383,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
       }
     }}>
       <ReaderDeskFrame title={novelTitle} subtitle={shownChapter+' · '+(reading.offlineTitle?t`Offline novel`:t`Light novel`)} navOpen={deskNav} settingsOpen={settingsOpen} focusMode={focusMode}
+        onHome={home?goHome:undefined} homeDisabled={!!busy||goingHome}
         onDismissPanels={()=>{if(settingsOpen)closeSettings();else closeDeskNav();}}
         topStart={<>
           <button type="button" className="rd-icon-button novel-desk-back" disabled={!!busy} onClick={returnToEdition}

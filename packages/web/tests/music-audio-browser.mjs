@@ -398,6 +398,67 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     // the bridge and all three visual consumers, not a physical WASAPI device.
     await page.evaluate(() => { window.aiostreamsApp.browserAudioMeter = true; });
     await expanded.getByRole('button', { name: 'Player settings', exact: true }).click();
+    const transportGroup = playerSettings.getByRole('region', {name:'Transport controls', exact:true});
+    const transportPicker = transportGroup.getByRole('combobox', {name:'Transport theme', exact:true});
+    const transportPreview = transportGroup.locator('[data-transport-preview]');
+    const layoutPicker = playerSettings.getByRole('combobox', {name:'Player layout', exact:true});
+    const initialLayout = await layoutPicker.inputValue();
+    const previousAccent = await playerSettings.locator('.tsugi-accent-options button[aria-pressed="true"]').innerText();
+    assert.equal(await transportPicker.inputValue(),'classic');
+    if (initialLayout !== 'default') await layoutPicker.selectOption('default');
+    const transportRequest = await audio.getAttribute('data-audio-request');
+    const transportBox = expanded.locator('[data-ui="gallery-glass-transport"] [data-transport-theme]');
+    const header=expanded.locator('.oto-reference-hud-left');
+    const assertHeader=async width=>{
+      await page.setViewportSize({width,height:900});
+      const geometry=await header.evaluate(node=>{
+        const box=element=>element?.getBoundingClientRect();
+        const chevron=box(node.querySelector('.tsugi-control svg'));
+        const toggle=box(node.querySelector('.oto-reference-automix'));
+        const context=box(node.querySelector('.oto-player-context'));
+        return {chevron:chevron.y+chevron.height/2, toggle:toggle.y+toggle.height/2,
+          label:context?.height?context.y+context.height/2:null,
+          height:toggle.height, noOverlap:!context?.width||context.right<=toggle.left};
+      });
+      assert.ok(Math.abs(geometry.chevron-geometry.toggle)<1&&geometry.height>=40&&geometry.noOverlap,JSON.stringify(geometry));
+      if(width>620)assert.ok(geometry.label!==null&&Math.abs(geometry.label-geometry.toggle)<1,JSON.stringify(geometry));
+    };
+    await assertHeader(1440);
+    await assertHeader(390);
+    await page.setViewportSize({width:1440,height:900});
+    await playerSettings.getByRole('button', {name:'Mint', exact:true}).click();
+    for (const theme of ['trace','mercury','keys','halo','split']) {
+      await transportPicker.selectOption(theme);
+      await transportBox.locator('[data-transport-action="toggle"]').waitFor();
+      assert.equal(await transportBox.getAttribute('data-transport-theme'),theme);
+      assert.equal(await transportPreview.getAttribute('data-transport-theme'),theme);
+      assert.equal(await transportPreview.getByRole('button').count(),0,'static preview does not duplicate live controls');
+      assert.equal(await transportBox.getByRole('button').count(),5);
+      assert.equal(await transportBox.evaluate(node=>node.style.getPropertyValue('--transport-theme-accent')),'#7CDEB5');
+      assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1')).transportTheme),theme);
+      assert.equal(await audio.getAttribute('data-audio-request'),transportRequest,'transport style cannot reload playback');
+      assert.equal(await expanded.locator('.tsugi-theme-seeker:not([data-seek-preview])').getAttribute('data-seek-style'),'wave');
+    }
+    await transportPicker.selectOption('mercury');
+    await playerSettings.getByRole('button', {name:'Coral', exact:true}).click();
+    const accentPaint = transportBox.getByRole('button', {name:'Pause', exact:true});
+    await page.waitForFunction(()=>document.querySelector('[data-ui="gallery-glass-transport"] [data-transport-theme="mercury"]')
+      ?.style.getPropertyValue('--transport-theme-accent') === '#F17960');
+    assert.match(await accentPaint.evaluate(node=>getComputedStyle(node).backgroundImage),/241, 121, 96/);
+    await page.setViewportSize({width:390,height:780});
+    assert.equal(await transportBox.evaluate(node=>{
+      const bank=node.querySelector('.tsugi-themed-transport-bank');
+      const box=bank.getBoundingClientRect();
+      return box.left>=0 && box.right<=innerWidth+1&&bank.scrollWidth<=bank.clientWidth+1;
+    }),true,'transport bank fits the compact Gallery without clipping');
+    await page.setViewportSize({width:1440,height:900});
+    await playerSettings.getByRole('button', {name:previousAccent.trim(), exact:true}).click();
+    await transportPicker.selectOption('classic');
+    assert.equal(await page.evaluate(()=>Object.hasOwn(JSON.parse(localStorage.getItem('tsugi-player-visuals-v1')),'transportTheme')),false);
+    if (initialLayout !== 'default') await layoutPicker.selectOption(initialLayout);
+    assert.equal(await audio.getAttribute('data-audio-request'),transportRequest);
+    console.log('PASS: all five transport designs follow live app accents without changing the seekbar or reloading audio.');
+
     const seekThemePicker=playerSettings.getByRole('combobox',{name:'Seek bar theme',exact:true});
     assert.equal(await seekThemePicker.inputValue(),'wave');
     const seekRequest=await audio.getAttribute('data-audio-request');

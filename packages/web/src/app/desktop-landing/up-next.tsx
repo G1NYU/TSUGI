@@ -2,21 +2,20 @@ import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Plural, Trans } from '@lingui/react/macro';
 import { FiArrowUpRight, FiBookOpen, FiCheck, FiClock, FiEye, FiEyeOff, FiPlay, FiRefreshCw, FiX } from 'react-icons/fi';
-import { TsugiMediaIcon } from '@/components/tsugi-brand';
 import { useDesktopArea } from '@/lib/desktop-area';
 import { readWatchArtworkCandidates } from '@/lib/hosts/shell/watch-artwork';
 import { ResumeProgress } from './home-continue-watching';
-import { resumeKey, type ResumeRow } from '@/lib/up-next';
+import { ResumeFallbackArt } from './resume-fallback-art';
+import { resumeKey, type ResumeRow, type ResumeTarget } from '@/lib/up-next';
 import { resumeMediaLabel, type useHomeResumeLibrary } from './home-resume-library';
 import { navigate, to } from '@/lib/paths';
 import './up-next.css';
 
 type Library = ReturnType<typeof useHomeResumeLibrary>;
 type Art = ReturnType<Library['artFor']>;
-type Area = 'music' | 'read' | 'video';
 const dateFormatter = new Intl.DateTimeFormat(undefined, {day:'numeric', month:'short', year:'numeric'});
 
-function ResumeThumbnail({area,art,watchArt=[]}:{area:Area;art?:Art;watchArt?:string[]}) {
+function ResumeThumbnail({kind,art,watchArt=[]}:{kind:ResumeTarget['kind'];art?:Art;watchArt?:string[]}) {
   const [local,setLocal]=React.useState<{cover:Blob;url:string}>();
   const [failed,setFailed]=React.useState<string[]>([]);
   const cover=art?.cover;
@@ -30,9 +29,8 @@ function ResumeThumbnail({area,art,watchArt=[]}:{area:Area;art?:Art;watchArt?:st
   // never look up missing manga, novel, or Watch covers by title or source.
   const candidates=[art?.url,local?.cover===cover?local?.url:undefined,...watchArt];
   const src=candidates.find(url=>url&&!failed.includes(url));
-  return <div className="un-thumb" data-media={area} aria-hidden="true">
-    <TsugiMediaIcon area={area} aria-hidden/>
-    {src&&<img key={src} src={src} alt="" decoding="async" loading="lazy" referrerPolicy="no-referrer" onError={()=>setFailed(items=>[...items,src])}/>}
+  return <div className="un-thumb" data-media={kind==='watch'?'video':kind==='music'?'music':'read'} aria-hidden="true">
+    {src?<img key={src} src={src} alt="" decoding="async" loading="lazy" referrerPolicy="no-referrer" onError={()=>setFailed(items=>[...items,src])}/>:<ResumeFallbackArt kind={kind}/>}
   </div>;
 }
 
@@ -77,7 +75,7 @@ export function UpNext({open,onClose,library}: {open:boolean;onClose:()=>void;li
     const area=row.target.kind==='music'?'music':'read';
     const Icon=row.current?FiArrowUpRight:area==='music'?FiPlay:FiBookOpen;
     return <article key={resumeKey(row.target)} className="tsugi-up-next-row" data-current={row.current||undefined}>
-      <ResumeThumbnail area={area} art={artFor(row)}/>
+      <ResumeThumbnail kind={row.target.kind} art={artFor(row)}/>
       <div className="un-row-copy">
         {row.current&&<small className="un-current-label"><span/><Trans>Current player</Trans></small>}
         <h3 title={title}>{title}</h3>
@@ -100,7 +98,7 @@ export function UpNext({open,onClose,library}: {open:boolean;onClose:()=>void;li
   }
   const watchAction=watchRow?t`Continue watching`:t`Open Movies & TV`;
   const watch=()=> <article className="tsugi-up-next-row">
-    <ResumeThumbnail area="video" watchArt={watchArt}/>
+    <ResumeThumbnail kind="watch" watchArt={watchArt}/>
     <div className="un-row-copy">
       <small className="un-media-type"><Trans>Movies & TV</Trans></small>
       {watchRow?<><h3 title={watchRow.progress.title}>{watchRow.progress.title}</h3><div className="un-watch-progress"><ResumeProgress row={watchRow}/></div></>:
