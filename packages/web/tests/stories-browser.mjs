@@ -144,6 +144,36 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     assert.deepEqual(artSet.map(art=>art.id),['reincarnation','kingdom-building','stone-age','apocalypse','system-progression','visual-stories']);
     assert.ok(artSet.every(art=>art.asset?.endsWith('/design/stories/themes/'+art.id+'.webp')&&art.width>=1200&&art.height>=400&&art.width/art.height>=2&&art.position==='65% 50%'),
       'six distinct bundled panoramic paintings decode with the same desktop framing: '+JSON.stringify(artSet));
+    const themeTile=tiles.getByRole('button',{name:'Reincarnation',exact:true});
+    const animation=await page.context().newCDPSession(page);
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await animation.send('Animation.enable');
+    await animation.send('Animation.setPlaybackRate',{playbackRate:.1});
+    await themeTile.scrollIntoViewIfNeeded();
+    const artBox=await themeTile.boundingBox();
+    await themeTile.hover();
+    const hover=await themeTile.evaluate(node=>{
+      const css=getComputedStyle(node,'::before');
+      return {duration:css.transitionDuration,opacity:Number(css.opacity),property:css.transitionProperty};
+    });
+    assert.equal(hover.property,'opacity','only the artwork text scrim fades');
+    assert.equal(hover.duration,'0.14s');
+    assert.ok(hover.opacity>=.9&&hover.opacity<=1,'slowed fade stays within its intended opacity range');
+    assert.deepEqual(await themeTile.boundingBox(),artBox,'hover leaves the tile and its neighbours in place');
+    await animation.send('Animation.setPlaybackRate',{playbackRate:1});
+    await animation.detach();
+    await page.mouse.move(10,180);
+    await page.emulateMedia({reducedMotion:'reduce',forcedColors:'active'});
+    await themeTile.focus();
+    await page.keyboard.press('Tab');
+    const forced=await tiles.locator('button').evaluateAll(nodes=>nodes.map(node=>({
+      image:getComputedStyle(node).backgroundImage,duration:getComputedStyle(node,'::before').transitionDuration,
+      focus:getComputedStyle(node).outlineStyle,active:node===document.activeElement,
+    })));
+    assert.ok(forced.every(x=>x.image==='none'&&x.duration==='0s'),'forced-colors omits decorative tile art and reduced motion disables the fade');
+    assert.ok(forced.some(x=>x.active&&x.focus==='solid'),'a keyboard-visible focus ring survives high contrast');
+    await page.emulateMedia({reducedMotion:'reduce',forcedColors:'none'});
+    await storyHeader.evaluate(node=>node.scrollIntoView({block:'start'}));
     const originalViewport=page.viewportSize();
     for (const width of [2048,2560]) {
       await page.setViewportSize({width,height:1124});
@@ -322,6 +352,10 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
       assert.ok(await storyHeader.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'title and actions fit the compact header');
       await assertThemeSurfaces();
       if(width===440){
+        const saveTarget=await exactCard(discover).getByRole('button',{name:'Save story',exact:true}).evaluate(button=>{
+          const r=button.getBoundingClientRect();return {width:r.width,height:r.height};
+        });
+        assert.ok(saveTarget.width>=44&&saveTarget.height>=44,'compact save target is at least 44px per side: '+JSON.stringify(saveTarget));
         assert.equal(await themeButtons.first().locator('..').evaluate(el=>getComputedStyle(el).overflowX),'auto');
         const searchGeometry=await search.evaluate(input=>{
           const field=input.closest('label');

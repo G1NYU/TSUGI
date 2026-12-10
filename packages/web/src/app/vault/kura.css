@@ -474,7 +474,11 @@
 .kura-page .kura-download-command-actions {
   display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:7px; min-width:0;
 }
-.kura-page .kura-archive-toggle { flex:none; min-height:36px; }
+.kura-page .kura-archive-toggle { max-inline-size:100%; min-height:40px; }
+.kura-archive-label { display:grid; white-space:normal; overflow-wrap:anywhere; }
+.kura-archive-label > span { grid-area:1/1; }
+.kura-archive-toggle[aria-expanded='true'] [data-show],
+.kura-archive-toggle[aria-expanded='false'] [data-hide] { visibility:hidden; }
 .kura-page :is(.kura-archive-toggle,.kura-archive-pagination button):focus-visible {
   outline:2px solid var(--tsugi-accent); outline-offset:2px;
 }
@@ -483,9 +487,11 @@
 .kura-page .kura-archive-pagination p {
   margin-inline-end:auto; color:var(--tsugi-muted); font-size:var(--tsugi-meta-size,12px); font-variant-numeric:tabular-nums;
 }
-.kura-page .kura-archive-pagination button { min-height:36px; }
+.kura-page .kura-archive-pagination button { min-height:40px; }
 .kura-page .kura-archive-pagination button[aria-disabled='true'] { opacity:.55; cursor:default; }
 @media (max-width:560px) {
   .kura-page .kura-download-command-actions { width:100%; justify-content:flex-start; }
+}
+@media (max-width:560px), (pointer:coarse) {
   .kura-page .kura-archive-toggle, .kura-page .kura-archive-pagination button { min-height:44px; }
 }

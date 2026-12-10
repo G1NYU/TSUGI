@@ -583,9 +583,13 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
             <div className="kura-download-command-actions">
               {completedMatches.length>0&&<button type="button" className="tsugi-read-action kura-archive-toggle"
                 aria-expanded={archiveOpen} aria-controls="kura-completed-downloads"
+                aria-label={archiveOpen?t`Hide completed`:t`Show completed`}
                 onClick={()=>setArchiveView({scope:archiveScope,open:!archiveOpen,page:archivePage})}>
                 <TsugiIcon name={archiveOpen?'up':'down'} aria-hidden/>
-                {archiveOpen?<Trans>Hide completed</Trans>:<Trans>Show completed</Trans>}
+                <span className="kura-archive-label" aria-hidden="true">
+                  <span data-show><Trans>Show completed</Trans></span>
+                  <span data-hide><Trans>Hide completed</Trans></span>
+                </span>
               </button>}
               <div className="kura-search-downloads">
                 <label>

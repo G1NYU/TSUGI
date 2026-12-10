@@ -115,3 +115,7 @@ Scope: returning Home, the revised Streaming Hubs chooser, Up Next, the recent A
 ### Stories theme tile artwork
 
 The six **Discover by theme** tiles now use a matching set of nocturnal panoramas: a portal for Reincarnation, a hillside city for Kingdom building, a fire beneath a rock arch for Stone age, a flooded street for Apocalypse & survival, an observatory for Systems & progression, and an open-air cinema for Visual stories & recaps. The new paintings share the night-train hero's ink, violet and amber palette, with a matching text scrim and a tighter compact crop. All category names, clicks, searches, saved video thumbnails, and the two overview banners remain unchanged.
+
+### Final renderer polish, packaging held
+
+See the [design review and verification record](tsugi-2026-12-10-design-pass.md). The latest source keeps all six matching Stories illustrations, gives Save a reliable compact hit area, keeps Vault archive controls still when their label changes, and retains the approved compositions. The previously green Windows run does not include these later fixes.

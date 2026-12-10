@@ -104,9 +104,16 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
     const archive=page.locator('#kura-completed-downloads');
     const toggle=page.locator('[aria-controls="kura-completed-downloads"]');
     assert.equal(await toggle.getAttribute('aria-expanded'),'true','small archives start open');
+    const geometry=control=>control.evaluate(node=>{
+      const r=node.getBoundingClientRect();
+      return {x:r.x,width:r.width,height:r.height};
+    });
+    const archiveSize=await geometry(toggle);
+    assert.ok(archiveSize.height>=40,'desktop archive action is at least 40px tall: '+JSON.stringify(archiveSize));
     await toggle.focus();
     await toggle.press('Enter');
     await archive.waitFor({state:'hidden'});
+    assert.deepEqual(await geometry(toggle),archiveSize,'open and closed labels reserve the same slot');
     assert.equal(await toggle.getAttribute('aria-expanded'),'false');
     assert.equal(await row('vault-audio-running').isVisible(),true,'active transfer is outside the archive');
     await toggle.press('Space');
@@ -148,6 +155,7 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
     for(const width of [1440,390]){
       await page.setViewportSize({width,height:900});
       const header=vault.locator('#kura-transfers > header');
+      assert.ok((await geometry(toggle)).height>=(width===390?44:40),'archive toggle uses the correct target size at '+width);
       assert.equal(await header.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'Downloads heading and archive controls fit at '+width);
       assert.equal(await search.evaluate(el=>el.getBoundingClientRect().width>80),true);
       if(screenshotDir){
