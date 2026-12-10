@@ -235,7 +235,8 @@
 .tsugi-watch-collection-remove:disabled,.tsugi-watch-history-actions:disabled{opacity:.55}
 /* A card's implicit grid column must not use a long, unwrapped title as its
    minimum width. Its poster and overlay controls follow the outer track. */
-[data-ui="watch-history"] .tsugi-watch-collection-card{grid-template-columns:minmax(0,1fr)}
+[data-ui="watch-history"] .tsugi-watch-collection-card,
+:is([data-ui="watch-following"],[data-ui="anime-following"]) .tsugi-watch-collection-card {grid-template-columns:minmax(0,1fr)}
 [data-ui="watch-history"] [data-ui="poster-card"]{min-inline-size:0}
 .tsugi-watch-history-intro{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 16px}
 .tsugi-watch-history-intro p{font-size:.875rem;line-height:1.45}

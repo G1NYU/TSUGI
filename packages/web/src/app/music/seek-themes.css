@@ -50,25 +50,25 @@
   background:linear-gradient(90deg,#6a3d27,var(--ferric-light) 25%,#fff5cf 48%,#dd9664 64%,#583024);
   box-shadow:0 2px 6px #0008;
 }
-.tsugi-theme-seeker[data-seek-style='glass']{
-  --glass-light:color-mix(in srgb,#d5ffea 85%,var(--seek-accent));
-  --glass-mint:color-mix(in srgb,#74cdb6 85%,var(--seek-accent));
-}
+/* Clear glass picks up the surface underneath, not the workspace accent.
+   The rim stays visible where there is no underlying artwork. */
 [data-seek-style='glass'] .tsugi-seek-material-rail{
-  height:9px;border-radius:99px;background:linear-gradient(#456d6470,#122829 52%,#355854);
-  box-shadow:inset 0 1px #c2fbdf60,inset 0 -1px #030e10,0 3px 8px #0004;
+  height:9px;border-radius:99px;
+  background:linear-gradient(#ffffff25,#ffffff0b 49%,#ffffff18);
+  box-shadow:inset 0 1px #ffffff65,inset 0 -1px #ffffff37,0 2px 6px #0004;
 }
 [data-seek-style='glass'] .tsugi-seek-material-fill{
-  height:9px;border-radius:99px 0 0 99px;background:linear-gradient(var(--glass-light),var(--glass-mint) 38%,#246c67 60%,#69cebb);
-  box-shadow:0 0 calc(4px + 6px * var(--seek-energy)) #70eacf5b;
+  height:9px;border-radius:99px 0 0 99px;
+  background:linear-gradient(#ffffffe0,#ffffff78 38%,#ffffff40 60%,#ffffff83);
+  box-shadow:inset 0 1px #ffffff65,0 0 calc(4px + 6px * var(--seek-energy)) #ffffff21;
 }
 [data-seek-style='glass'] .tsugi-seek-material-head{
   width:20px;height:22px;border-radius:8px;
-  background:linear-gradient(140deg,#d9fff3b7,#93ead740 55%,#7cf6d596);border:1px solid #e0fff3b5;
-  box-shadow:0 3px 9px #0013128a,inset 0 0 6px #f1fff0ad;backdrop-filter:blur(2px);
+  background:linear-gradient(140deg,#ffffffad,#ffffff25 52%,#ffffff77);border:1px solid #ffffffa6;
+  box-shadow:0 3px 9px #0008,inset 0 0 6px #ffffff79;backdrop-filter:blur(2px);
 }
 [data-seek-style='glass'] .tsugi-seek-material-head::after{
-  content:'';position:absolute;inset:5px auto 5px 50%;width:1px;background:#d9fff2;box-shadow:0 0 4px #fff;
+  content:'';position:absolute;inset:5px auto 5px 50%;width:1px;background:#ffffffe8;box-shadow:0 0 4px #fff;
 }
 .tsugi-theme-seeker[data-seek-style='splice']{
   --splice-pink:color-mix(in srgb,#ffabae 85%,var(--seek-accent));
@@ -96,6 +96,7 @@
   .tsugi-theme-seeker[data-seek-style] .tsugi-seek-material-fill{background:Highlight}
   .tsugi-theme-seeker[data-seek-style] .tsugi-seek-material-head{background:Highlight;color:HighlightText;border:1px solid HighlightText}
   .tsugi-seek-material-rail,.tsugi-seek-material-fill,.tsugi-seek-material-head{forced-color-adjust:none}
+  [data-seek-style='glass'] :is(.tsugi-seek-material-rail,.tsugi-seek-material-fill,.tsugi-seek-material-head){box-shadow:none;backdrop-filter:none}
 }
 
 /* The optional color changes the played paint, not the untouched rail or

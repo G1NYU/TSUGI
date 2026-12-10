@@ -265,7 +265,11 @@
   gap: .55rem;
 }
 .tsugi-airing-follow-row .tsugi-anime-air-row { min-inline-size: 0; }
-.tsugi-airing-follow-action { margin-inline-end: .3rem; }
+/* Reserve both translated labels so changing state never changes the row columns. */
+.tsugi-airing-follow-action { display:grid; place-items:center; margin-inline-end:.3rem; min-block-size:44px; }
+.tsugi-airing-follow-action > span { grid-area:1/1; }
+.tsugi-airing-follow-action[aria-pressed="false"] > [data-on],
+.tsugi-airing-follow-action[aria-pressed="true"] > [data-off] { visibility:hidden; }
 .tsugi-airing-follow-action[aria-pressed="true"] { color: var(--tsugi-accent); }
 @media (max-width: 500px) {
   .tsugi-airing-follow-row { grid-template-columns: minmax(0,1fr); gap: .15rem; }
@@ -273,4 +277,13 @@
 }
 .tsugi-airing-follow-row:nth-child(even) .tsugi-anime-air-row:not(:hover) {
   background: color-mix(in srgb,var(--tsugi-surface) 95%,var(--tsugi-ink) 5%);
+}
+
+/* With a dedicated Followed anime view, short windows should show it without
+   requiring an unmarked horizontal scroll through the navigation. */
+@media (max-width: 600px) {
+  .tsugi-anime-nav-tabs { flex-wrap:wrap; overflow-x:visible; }
+  :root[data-host='desktop'] .tsugi-anime-hub .tsugi-anime-nav .tsugi-anime-nav-tabs > button {
+    min-block-size:44px; max-inline-size:100%; overflow-wrap:anywhere; white-space:normal;
+  }
 }

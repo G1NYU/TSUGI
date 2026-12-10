@@ -438,6 +438,13 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
       const paint = await themed.locator('.tsugi-seek-material-fill').evaluate(node => getComputedStyle(node).backgroundImage);
       assert.match(paint, /gradient/);
       assert.match(paint, /51, 193, 221/,'the selected color feeds the material fill');
+      if (theme === 'glass') {
+        const rail = await themed.locator('.tsugi-seek-material-rail').evaluate(node =>
+          [...getComputedStyle(node).backgroundImage.matchAll(/rgba\(([^)]+)\)/g)]
+            .map(row=>row[1].split(',').map(Number)));
+        assert.ok(rail.length >= 3 && rail.every(([r,g,b,a]) => r === g && g === b && a > 0 && a < 1),
+          'custom Glass tint still leaves the untouched rail clear and neutral');
+      }
       assert.equal(await preview.getAttribute('data-seek-style'),theme);
       assert.equal(await preview.getAttribute('data-seek-color'),'custom');
       const valueText = await range.getAttribute('aria-valuetext');

@@ -104,3 +104,10 @@ Scope: returning Home, the revised Streaming Hubs chooser, Up Next, the recent A
 - Replace only the AI Slop Stories main hero with a new panoramic night train illustration. Keep the Saved stories projector, other theme tile imagery, text and actions. Use a tighter right-side crop in narrow windows to preserve the train.
 - Soften the upscaled portrait-cover layers on the Manga Library and Light Novels shelf by two pixels. Keep the selected book's portrait cover, all text and controls, genuine wide series banners, and image source behavior unchanged. The effect stays on the large shelf image only.
 - Leave Windows packaging and public release on hold while these updates are reviewed.
+
+### Music and Watch screenshot follow-ups
+
+- **Music Search:** The Search results pane has one real input. Outside Search, the header has a navigation button, not a second field. Its focus, query history, results and active playback are covered by browser regression tests.
+- **Glass seekbar:** The default track and thumb use transparent neutral glass rather than picking up the active accent. An explicit custom seekbar color can still color the played segment and position marker.
+- **Following:** Anime Hub has a **Followed anime** tab and a link from the Airing schedule. **My Airing** remains the selected day's followed broadcasts. The Follow/Following column stays aligned at both desktop and narrow widths. Existing schedule follows are retained.
+- Movies & TV has a distinct **Following** collection with **All**, **Movies** and **Series** filters. Title cards and title action menus can follow or unfollow. Following is local to the active Watch profile and does not change favorites, queue, playback progress, or any external tracker.
