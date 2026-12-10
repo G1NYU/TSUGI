@@ -78,7 +78,9 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
           window.__testPocketCall(msg).then(data=>reply(data,null),()=>reply(null,'cancelled'));
         }
       };
-      window.__pocketAudio={starts:[],system:0};
+      window.__pocketAudio={starts:[],system:0,closes:0};
+      const close=AudioContext.prototype.close;
+      AudioContext.prototype.close=function(){window.__pocketAudio.closes++;return close.call(this);};
       Object.defineProperty(speechSynthesis,'speak',{value:()=>{window.__pocketAudio.system++;}});
       const actual=AudioContext.prototype.createBufferSource;
       AudioContext.prototype.createBufferSource=function(){
@@ -167,12 +169,18 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
     assert.equal(observed.system,0,'no system speech fallback');
     const stop=prefs.getByRole('button',{name:'Stop reading',exact:true});
     await stop.waitFor({state:'hidden',timeout:85000});
+    assert.equal(observed.starts.length,renders,'every rendered part played');
     assert.ok(renders>=6,'full chapter fetched, not a short preview');
+    assert.equal(await prefs.getByText(/^Pocket could not keep up/).count(),0,'no underflow error');
+    if(format==='epub'&&!await back.isVisible())await reader.getByRole('button',{name:'Contents',exact:true}).click();
+    const closed=await page.evaluate(()=>window.__pocketAudio.closes);
     await play.click();
     await page.waitForFunction(n=>window.__pocketAudio.starts.length>n,observed.starts.length,{timeout:30000});
     // A real navigation must stop. No stale render/audio should survive the
     // old chapter, even when the tone engine already returned queued output.
     await back.click();
+    await page.waitForFunction(count=>window.__pocketAudio.closes>count,closed);
+    if(format==='epub')await reader.locator('[data-ui=book-chapter]').getByText('Chapter two',{exact:true}).waitFor();
     const after=await page.evaluate(()=>window.__pocketAudio.starts.length);
     await page.waitForTimeout(600);
     assert.equal(await page.evaluate(()=>window.__pocketAudio.starts.length),after);

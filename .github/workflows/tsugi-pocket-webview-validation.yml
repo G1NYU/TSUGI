@@ -1,0 +1,82 @@
+name: Pocket narration in Windows WebView
+on:
+  push:
+    branches: [research/pocket-reader-validation]
+    paths:
+      - .github/workflows/tsugi-pocket-webview-validation.yml
+      - tools/reader-pocket/**
+permissions:
+  contents: read
+
+jobs:
+  webview-reader:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: "2"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+          key: pocket-webview
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - run: pnpm -F @aiostreams/web build:standalone
+      - name: Fetch the pinned x64 playback runtime
+        run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Build a validation executable without an installer
+        working-directory: packages/desktop
+        run: cargo build --locked --release --package aiostreams-desktop
+      - name: Exercise actual Reader audio in Windows WebView
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'tsugi-pocket-webview'
+          $current = New-Item -ItemType Directory -Force "$root/current"
+          New-Item -ItemType File -Force "$root/.portable" | Out-Null
+          Copy-Item packages/desktop/target/release/aiostreams-desktop.exe "$current/Tsugi.exe"
+          Copy-Item packages/desktop/vendor/x86_64/*.dll $current
+          Copy-Item -LiteralPath packages/web/dist-standalone -Destination "$current/web" -Recurse
+          $launcher = New-Item -ItemType Directory -Force "$current/read-launcher"
+          & "$env:JAVA_HOME_21_X64/bin/javac.exe" --release 21 -d $launcher packages/desktop/scripts/read-runtime/TsugiReadLauncher.java
+          if ($LASTEXITCODE -ne 0) { throw 'Reading launcher compilation failed' }
+          Copy-Item packages/desktop/scripts/fetch-read-tools.ps1 $launcher
+          node tools/reader-pocket/stage-webview-probe.mjs "$current/web"
+          if ($LASTEXITCODE -ne 0) { throw 'Reader fixture staging failed' }
+          # Only the test process gets this flag; the app uses its trusted bundled
+          # origin and no remote debugger. The synthetic clicks need autoplay.
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--autoplay-policy=no-user-gesture-required'
+          $app = Start-Process -FilePath "$current/Tsugi.exe" -WorkingDirectory $current -PassThru
+          try {
+            $deadline = (Get-Date).AddMinutes(10)
+            do {
+              Start-Sleep -Seconds 3
+              $logs = Get-ChildItem "$root/data/logs" -Filter '*.log' -File -ErrorAction SilentlyContinue
+              $status = @($logs | Select-String 'POCKET_E2E' -ErrorAction SilentlyContinue | ForEach-Object Line)
+              if ($status -match 'POCKET_E2E FAIL') { $status | Write-Host; throw 'Reader playback failed' }
+              if ($status -match 'POCKET_E2E PASS DONE') {
+                $status | Write-Host
+                if (-not ($status -match 'POCKET_E2E PASS EPUB 1x') -or -not ($status -match 'POCKET_E2E PASS Light Novel 2x')) { throw 'Both passes are required' }
+                exit 0
+              }
+              $app.Refresh()
+              if ($app.HasExited) { throw "Windows app ended early: $($app.ExitCode)" }
+            } while ((Get-Date) -lt $deadline)
+            $logs | ForEach-Object { Get-Content -LiteralPath $_.FullName -Tail 35 }
+            throw 'Windows WebView probe did not finish in time'
+          } finally {
+            if (!$app.HasExited) {
+              $null=$app.CloseMainWindow()
+              if (!$app.WaitForExit(5000)) { Stop-Process -Id $app.Id -Force }
+            }
+          }
