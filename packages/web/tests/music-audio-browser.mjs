@@ -65,8 +65,8 @@ function inspectAudioGraphs() {
   localStorage.setItem('tsugi-player-visuals-v1',JSON.stringify({seekMotion:false,mascot:'off'}));
 }
 
-export async function verifyMusicAudioBrowser({ transportChecksOnly = false, browser, origin, installDesktopFixture, screenshotDir }) {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB' });
+export async function verifyMusicAudioBrowser({ transportChecksOnly = false, transportClearanceOnly = false, browser, origin, installDesktopFixture, screenshotDir }) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB', ...(transportClearanceOnly ? {deviceScaleFactor:1.25} : {}) });
   page.setDefaultTimeout(20_000);
   const errors = [], mediaRequests = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -218,6 +218,62 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, bro
     assert.equal(await suggestions.getByText('CORS audio fixture',{exact:true}).count(),0,'artist suggestions exclude the current track');
     assert.equal(await suggestions.getByRole('button',{name:/Automix/}).getAttribute('aria-pressed'),'false','cross-provider metadata and automatic continuation are explicit opt-in');
     assert.equal(await audio.getAttribute('data-audio-request'),firstRequest,'suggestions never interrupt active audio');
+    // The full-height playback bar is a shell boundary. Tall/two-row themes
+    // must keep real insets without shifting their glyphs or leaving a rail gap.
+    const bottomPlayer=music.getByRole('region',{name:'Music player',exact:true});
+    const transportViewports=[[1638,899],[1024,640],[390,590],[320,520]];
+    const clearanceResults=[];
+    for(const theme of ['classic','trace','mercury','keys','halo','split']){
+      await page.setViewportSize({width:1440,height:900});
+      await expand();
+      await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
+      const options=expanded.getByRole('dialog',{name:'Player settings',exact:true});
+      await options.getByRole('combobox',{name:'Transport theme',exact:true}).selectOption(theme);
+      await options.getByRole('button',{name:'Close',exact:true}).click();
+      await options.waitFor({state:'hidden'});
+      await minimise();
+      await bottomPlayer.locator('.oto-transport[data-transport-theme="'+theme+'"]').waitFor();
+      for(const [width,height] of transportViewports){
+        await page.setViewportSize({width,height});
+        await assertMusicRailPlayerSeam(page,theme+' at '+width+'px');
+        const q=await bottomPlayer.evaluate(node=>{
+          const rect=selector=>node.querySelector(selector).getBoundingClientRect();
+          const buttons=Array.from(node.querySelectorAll('.oto-transport button[data-transport-action]'),b=>b.getBoundingClientRect());
+          const bar=node.getBoundingClientRect(),timeline=rect('.oto-timeline'),toggle=rect('[data-transport-action="toggle"]');
+          const metadata=rect('.tsugi-mini-track'),controlsTop=Math.min(...buttons.map(b=>b.top));
+          const controlsBottom=Math.max(...buttons.map(b=>b.bottom)), bank=node.querySelector('.tsugi-themed-transport-bank')?.getBoundingClientRect();
+          return {viewport:innerWidth, height:bar.height, top:controlsTop-bar.top, bottom:bar.bottom-timeline.bottom,
+            bankTop:bank?bank.top-bar.top:undefined, timelineGap:timeline.top-controlsBottom, dpr:devicePixelRatio,
+            fits:buttons.length===5&&buttons.every(b=>b.width>0&&b.height>0&&b.left>=bar.left&&b.right<=bar.right)
+              &&timeline.left>=bar.left&&timeline.right<=bar.right,
+            sealed:Math.abs(bar.bottom-innerHeight)<=1,
+            stacked:innerWidth<=1000, rowGap:controlsTop-metadata.bottom, toggleHeight:toggle.height};
+        });
+        clearanceResults.push({theme,width,...q});
+        if(screenshotDir&&transportClearanceOnly){
+          await mkdir(screenshotDir,{recursive:true});
+          const bar=await bottomPlayer.boundingBox();
+          await page.screenshot({path:join(screenshotDir,`transport-clearance-${theme}-${width}.png`),
+            clip:{x:bar.x,y:Math.max(0,bar.y-18),width:bar.width,height:Math.min(height,bar.y+bar.height)-Math.max(0,bar.y-18)},animations:'disabled'});
+        }
+      }
+      assert.equal(await audio.getAttribute('data-audio-request'),firstRequest,'transport clearance checks preserve the actual playback session');
+    }
+    await page.setViewportSize({width:1440,height:900});
+    await expand();
+    await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
+    const clearanceSettings=expanded.getByRole('dialog',{name:'Player settings',exact:true});
+    await clearanceSettings.getByRole('combobox',{name:'Transport theme',exact:true}).selectOption('classic');
+    await clearanceSettings.getByRole('button',{name:'Close',exact:true}).click();
+    await clearanceSettings.waitFor({state:'hidden'});
+    await minimise();
+    if(transportClearanceOnly)console.log('TRANSPORT GEOMETRY '+JSON.stringify(clearanceResults));
+    for(const result of clearanceResults){
+      assert.ok(result.fits&&result.sealed&&result.top>=11&&result.bottom>=11&&result.timelineGap>=3
+        &&(!result.stacked||result.rowGap>=3),'Music transport stays clear of the true bar, seek row and track edges: '+JSON.stringify(result));
+    }
+    console.log('PASS: all six Music transport themes keep safe playback-bar edges at wide, medium and short compact sizes.');
+    if (transportClearanceOnly) return;
     const listenNav=music.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Listen',exact:true});
     const listenDesk=music.locator('[data-ui="music-listen"]');
     await listenNav.click();
