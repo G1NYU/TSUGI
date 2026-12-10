@@ -45,6 +45,16 @@ describe('Reader narration settings', () => {
     expect(effectiveReaderAudio(settings, edition)).toEqual({ voice: '', rate: 1, pitch: 1.2 });
   });
 
+  it('retains explicit Pocket voice preferences across editions', () => {
+    const saved = storage();
+    saved.setItem(READER_AUDIO_KEY, JSON.stringify({ voice: 'pocket:eve', rate: 1.2 }));
+    const settings = changeReaderAudio(readReaderAudio(saved), { voice: 'pocket:michael' }, edition);
+    persistReaderAudio(saved, settings, edition);
+    const read = readReaderAudio(saved);
+    expect(effectiveReaderAudio(read, edition)).toEqual({ voice: 'pocket:michael', rate: 1.2, pitch: 1 });
+    expect(read.defaults.voice).toBe('pocket:eve');
+  });
+
   it('discards legacy system voices while preserving the saved reading speed', () => {
     const saved = storage();
     saved.setItem(READER_AUDIO_KEY, JSON.stringify({ voice: 'Microsoft desktop voice', rate: .8 }));

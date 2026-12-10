@@ -160,6 +160,8 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
     const play=prefs.getByRole('button',{name:'Read aloud',exact:true});
     await play.click();
     await page.waitForFunction(()=>window.__pocketAudio.starts.length>=6,undefined,{timeout:85000});
+    const stop=prefs.getByRole('button',{name:'Stop reading',exact:true});
+    await stop.waitFor({state:'hidden',timeout:85000});
     const observed=await page.evaluate(()=>window.__pocketAudio);
     for(let i=1;i<observed.starts.length;i++){
       const before=observed.starts[i-1],on=observed.starts[i];
@@ -167,8 +169,6 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
       assert.ok(on.when>=on.now-.005,'no late or retroactive schedule');
     }
     assert.equal(observed.system,0,'no system speech fallback');
-    const stop=prefs.getByRole('button',{name:'Stop reading',exact:true});
-    await stop.waitFor({state:'hidden',timeout:85000});
     assert.equal(observed.starts.length,renders,'every rendered part played');
     assert.ok(renders>=6,'full chapter fetched, not a short preview');
     assert.equal(await prefs.getByText(/^Pocket could not keep up/).count(),0,'no underflow error');

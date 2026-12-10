@@ -1,8 +1,7 @@
 import { appBridge } from '@/lib/hosts/shell/bridge';
 
-export type PocketVoice = 'eve' | 'michael';
-export const pocketVoice = (id: string): PocketVoice | undefined =>
-  id === 'pocket:eve' ? 'eve' : id === 'pocket:michael' ? 'michael' : undefined;
+export { pocketVoice, type PocketVoice } from './reader-pocket-voice';
+import type { PocketVoice } from './reader-pocket-voice';
 
 export type PocketStatus = { supported: boolean; installed: boolean };
 export const unavailablePocket: PocketStatus = { supported: false, installed: false };

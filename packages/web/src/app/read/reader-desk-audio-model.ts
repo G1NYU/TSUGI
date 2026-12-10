@@ -1,5 +1,5 @@
 import { kokoroVoice } from './reader-kokoro-pack';
-import { pocketVoice } from './reader-pocket';
+import { pocketVoice } from './reader-pocket-voice';
 
 export const READER_AUDIO_KEY = 'tsugi-reader-desk-audio-v1';
 const EDITION_KEY = 'tsugi-reader-desk-edition-audio-v1';
