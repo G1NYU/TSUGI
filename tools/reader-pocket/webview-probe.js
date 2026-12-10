@@ -43,8 +43,23 @@
   }
   const bookshelf='[data-page="books"]';
   const housing='[data-page="read"]';
+  const readerSetup='[data-page="read-setup"]';
+  async function openShelf(options, label) {
+    const trigger=await until(()=>{
+      for(const [selector, name] of options){
+        const section=scope(selector);
+        if(!section)continue;
+        const el=named(section,'button',name);
+        if(el)return el;
+      }
+      return null;
+    },label);
+    trigger.click();
+  }
   async function importBook() {
-    await click(housing,'Books');
+    // A clean native profile can open EPUBs without installing the Manga server.
+    // The setup route labels that ordinary action "Open local books".
+    if(!visible(scope(bookshelf)))await openShelf([[housing,'Books'],[readerSetup,'Open local books']],'Books shelf');
     const input=await until(()=>scope(bookshelf)?.querySelector('input[type="file"][accept*=".epub"]'),'EPUB picker');
     const bytes=Uint8Array.from(atob('__FIXTURE_BASE64__'),x=>x.charCodeAt(0));
     const data=new DataTransfer();
@@ -77,12 +92,13 @@
       });
     } finally {db.close();}
     const novels='[data-ui="tsugi-light-novels"]';
-    await click(housing,'Light Novels');
+    await openShelf([[bookshelf,'Light Novels'],[housing,'Light Novels'],[readerSetup,'Open Light Novels']],'Light Novels shelf');
     await click(novels,'Downloads');
     await click(novels,'Read offline');
     return await until(()=>scope(novels)?.querySelector('[data-ui="reader-desk"]'),'Light Novel reader');
   }
   async function speak(reader,format,rate) {
+    if(!visible(reader.querySelector('.rd-inspector')))await click(reader,format==='EPUB'?'Reading settings':'Reading settings for this chapter');
     const settings=await until(()=>{const element=reader.querySelector('.rd-inspector');return visible(element)&&element;},'Reading settings');
     await click(settings,'Audio');
     if(named(settings,'button','Download Pocket voices'))await click(settings,'Download Pocket voices');
@@ -121,6 +137,9 @@
       const novel=await novelCopy();
       await speak(novel,'Light Novel',2);
       log('PASS DONE');
-    })().catch(error=>log('FAIL '+String(error.message).replace(/[\r\n]/g,' ').slice(0,230)));
+    })().catch(error=>{
+      const routes=Array.from(document.querySelectorAll('[data-page]')).filter(visible).map(node=>node.getAttribute('data-page'));
+      log('FAIL '+String(error.message).replace(/[\r\n]/g,' ').slice(0,160)+'; open='+routes.join(',').slice(0,65));
+    });
   },{once:true});
 })();
