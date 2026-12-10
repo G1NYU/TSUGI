@@ -1,19 +1,24 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
+import { FiMoreHorizontal } from 'react-icons/fi';
 import { WideCard } from '@/components/media/cards';
+import { CardActionDropdown, type CardContextAction } from '@/components/media/card-context-menu';
 import { MediaRow } from '@/components/media/media-row';
-import { loadAddonMetadata, type AddonMetadata, type AddonSource, type WatchHistoryEntry, type WatchProgress } from '@/lib/hosts/shell/stremio';
+import { loadAddonMetadata, type AddonMetadata, type AddonSource, type CatalogPage, type WatchHistoryEntry, type WatchProgress } from '@/lib/hosts/shell/stremio';
 import { watchImdbBackdrop } from '@/lib/hosts/shell/watch-artwork';
 import { nextEpisodeCandidates, nextEpisodeFromMetadata, nextEpisodeSources, type NextWatchEpisode } from '@/lib/hosts/shell/watch-next-episodes';
 
+export type WatchHistoryOpenMode='default'|'streams'|'title';
+
 type Props={
   profileId:number;history:WatchHistoryEntry[]|null;sources:AddonSource[];active:boolean;busy:boolean;
-  open(progress:WatchProgress,metadata:AddonMetadata):void;
+  open(progress:WatchProgress,metadata:AddonMetadata,mode?:WatchHistoryOpenMode):void;
+  cardActions?(item:CatalogPage['items'][number]):CardContextAction[];
 };
 
 /** A quiet, secondary history shelf. Metadata is passive and profile-scoped;
- * only a click enters the existing exact-episode stream-selection flow. */
-export function WatchNextEpisodeShelf({profileId,history,sources,active,busy,open}:Props){
+ * only selecting an action enters the title or exact-episode flow. */
+export function WatchNextEpisodeShelf({profileId,history,sources,active,busy,open,cardActions}:Props){
   const [result,setResult]=React.useState<{profileId:number;history:WatchHistoryEntry[];sources:AddonSource[];rows:NextWatchEpisode[]}|null>(null);
   const completed=React.useRef<{profileId:number;history:WatchHistoryEntry[];sources:AddonSource[]}|null>(null);
   React.useEffect(()=>{
@@ -52,11 +57,21 @@ export function WatchNextEpisodeShelf({profileId,history,sources,active,busy,ope
   if(!rows.length)return null;
   return <section className="tsugi-watch-shelf tsugi-home-next-episodes" data-ui="watch-next-episode-shelf">
     <MediaRow contained animateCards={false} id={profileId+':watch-next-episodes'} title={t`Next episodes`} shape="wide">
-      {rows.map(({entry,season,episode,images,metadata})=><WideCard
-        key={JSON.stringify([entry.mediaType,entry.itemId,entry.videoId])}
-        image={[...images,...(watchImdbBackdrop(entry.itemId)?[watchImdbBackdrop(entry.itemId)!]:[])]}
-        title={entry.title} subtitle={[t`S${season} E${episode}`,entry.episodeTitle].filter(Boolean).join(' · ')}
-        onClick={()=>{if(!busy)open(entry,metadata);}}/>)}
+      {rows.map(({entry,season,episode,images,metadata})=>{
+        const subtitle=[t`S${season} E${episode}`,entry.episodeTitle].filter(Boolean).join(' · ');
+        const title=entry.title,menuTitle=[title,subtitle].join(' · '),more=t`More actions for ${menuTitle}`;
+        const actions:CardContextAction[]=[
+          {id:'play',label:t`Choose a stream`,disabled:busy,run:()=>{if(!busy)open(entry,metadata,'streams');}},
+          {id:'open-title',label:t`View title`,disabled:busy,run:()=>{if(!busy)open(entry,metadata,'title');}},
+          ...(cardActions?.({id:entry.itemId,name:title,mediaType:entry.mediaType,poster:metadata.poster,background:metadata.background})??[]),
+        ];
+        return <div key={JSON.stringify([entry.mediaType,entry.itemId,entry.videoId])} className="tsugi-next-episode-card">
+          <WideCard image={[...images,...(watchImdbBackdrop(entry.itemId)?[watchImdbBackdrop(entry.itemId)!]:[])]}
+            title={title} subtitle={subtitle} onClick={()=>{if(!busy)open(entry,metadata);}} contextActions={busy?undefined:actions} contextTitle={menuTitle}/>
+          <CardActionDropdown title={menuTitle} align="end" ui="watch-next-episode-menu" actions={actions} disabled={busy}
+            trigger={<button type="button" className="tsugi-next-episode-more" aria-label={more} title={more} disabled={busy}><FiMoreHorizontal aria-hidden/></button>}/>
+        </div>;
+      })}
     </MediaRow>
   </section>;
 }

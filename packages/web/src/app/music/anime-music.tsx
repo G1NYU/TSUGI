@@ -29,6 +29,8 @@ type Props = {
 type SeriesSelection = { id: number; provider?: AnimeThemeProvider };
 const CATALOGUE_TIMEOUT_MS = 17_000;
 type Shelf = 'openings' | 'endings' | 'popular' | 'series' | 'saved';
+type BrowseScope = 'catalogue' | 'newer';
+type BrowsePage = AnimeThemePage & { scope: BrowseScope };
 type Remote<T> = { value: T | null; pending: boolean; failed: boolean };
 const idle = { value: null, pending: false, failed: false };
 const loadSaved = () => {
@@ -105,17 +107,18 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
   const [expanded, setExpanded] = React.useState<{ OP: boolean; ED: boolean }>({ OP: false, ED: false });
   const [view, setView] = React.useState<Shelf>('openings');
   const [chartExpanded, setChartExpanded] = React.useState(false);
-  const [catalogue, fetchBrowse] = useCatalogueRequest<AnimeThemePage>(active, CATALOGUE_TIMEOUT_MS);
+  const [catalogue, fetchBrowse] = useCatalogueRequest<BrowsePage>(active, CATALOGUE_TIMEOUT_MS);
   const [chart, loadChart] = useCatalogueRequest<AnimeChartSong[]>(active);
   const [search, fetchSearch] = useCatalogueRequest<AnimeThemePage>(active, CATALOGUE_TIMEOUT_MS);
   const root = React.useRef<HTMLElement | null>(null);
   const queryInput = React.useRef<HTMLInputElement | null>(null);
-  const browsePage = React.useRef(1);
+  const browseAttempt = React.useRef<{page:number;provider?:AnimeThemeProvider;scope:BrowseScope}>({page:1,scope:'catalogue'});
+  const focusNewer = React.useRef(false);
 
   const refreshChart = React.useCallback(() => void loadChart(fetchAnimeChart, true), [loadChart]);
-  const loadBrowse = React.useCallback((page: number, provider?: AnimeThemeProvider) => {
-    browsePage.current = page;
-    void fetchBrowse(signal => browseAnimeMusicWithFallback(page, signal, fetch, provider === 'mal'), true);
+  const loadBrowse = React.useCallback((page: number, provider?: AnimeThemeProvider, scope:BrowseScope='catalogue') => {
+    browseAttempt.current = {page,provider,scope};
+    void fetchBrowse(async signal=>({...await browseAnimeMusicWithFallback(page,signal,fetch,provider==='mal',scope),scope}),true);
   }, [fetchBrowse]);
   React.useEffect(() => {
     if (active && !catalogue.value && !catalogue.pending && !catalogue.failed) loadBrowse(1);
@@ -123,6 +126,18 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
   React.useEffect(() => {
     if (active && !chart.value && !chart.pending && !chart.failed) refreshChart();
   }, [active, chart, refreshChart]);
+
+  React.useEffect(()=>{
+    if(!active){focusNewer.current=false;return;}
+    if(!focusNewer.current||catalogue.pending)return;
+    if(catalogue.failed){focusNewer.current=false;return;}
+    if(catalogue.value?.scope!=='newer')return;
+    focusNewer.current=false;
+    setView('openings');
+    const heading=root.current?.querySelector<HTMLElement>('[data-anime-heading="openings"]');
+    heading?.focus({preventScroll:true});
+    heading?.scrollIntoView({block:'start',behavior:'instant'});
+  },[active,catalogue]);
 
   function jump(id: Shelf, input = false) {
     setView(id);
@@ -202,7 +217,7 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
   const fromLibraryOnly = new Set(libraryCredits.map(entry => entry.key).filter(key => !savedIds.has(key)));
   const featured = chart.value?.[0];
   const chartRows = chart.value ?? [];
-  const useStarters = browse.length === 0 && (catalogue.failed || !catalogue.value || catalogue.value.page === 1);
+  const useStarters = catalogue.value?.scope!=='newer'&&browse.length === 0 && (catalogue.failed || !catalogue.value || catalogue.value.page === 1);
   const starterSpotlight = !featured ? (browse.find(entry=>entry.theme.kind==='OP')??(useStarters?animeStarterThemes[0]:undefined)) : undefined;
   const featuredSong = featured ?? (starterSpotlight && { title: starterSpotlight.theme.title, artist: starterSpotlight.theme.artists.join(', ') });
 
@@ -346,17 +361,30 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
         {catalogue.failed ? <Trans>Live theme catalogues are unavailable. Showing starter picks.</Trans> : <Trans>Starter picks from official series and soundtrack credits.</Trans>}
       </p>}
       {catalogue.failed && !useStarters && <p className="oto-anime-note" role="status"><Trans>Couldn’t load more themes. The chart and saved themes are separate.</Trans></p>}
-      {catalogue.value?.provider==='mal'&&<p className="oto-anime-note" role="status"><Trans>Popular series · Theme credits from MyAnimeList via Tenrai.</Trans></p>}
+      {catalogue.value?.provider==='mal'&&<p className="oto-anime-note" role="status">{catalogue.value.scope==='newer'?
+        <Trans>Current season · Theme credits from MyAnimeList via Tenrai.</Trans>:<Trans>Popular series · Theme credits from MyAnimeList via Tenrai.</Trans>}</p>}
+      {catalogue.value?.scope==='newer'&&!catalogue.pending&&!catalogue.failed&&!browse.length&&<p className="oto-anime-note" role="status">
+        {catalogue.value.more?<Trans>No credited themes on this page. Try the next series.</Trans>:<Trans>No credited themes on this page.</Trans>}
+      </p>}
       <div className="oto-anime-theme-pair">{category('OP', 'openings')}{category('ED', 'endings')}</div>
       <div className="oto-anime-section-head oto-anime-browse-footer">
-        {catalogue.value?.provider==='mal'?<a className="oto-anime-link" href={malCatalogueHome} target="_blank" rel="noopener noreferrer"><Trans>Theme credits · MyAnimeList via Tenrai</Trans></a>:
-          <a className="oto-anime-link" href={catalogueHome} target="_blank" rel="noopener noreferrer">{useStarters ? <Trans>Live catalogue · AnimeThemes</Trans> : <Trans>Newer series · AnimeThemes</Trans>}</a>}
+        <div className="oto-anime-controls">
+          <button type="button" className="tsugi-read-action oto-anime-newer" aria-disabled={catalogue.pending||undefined} onClick={()=>{
+            if(catalogue.pending)return;
+            focusNewer.current=true;
+            loadBrowse(1,catalogue.value?.provider,'newer');
+          }}>{catalogue.pending&&browseAttempt.current.scope==='newer'?<Trans>Loading newer series…</Trans>:<Trans>Browse newer series</Trans>}</button>
+          {catalogue.value&&!useStarters&&<small>{catalogue.value.provider==='mal'?<Trans>MyAnimeList via Tenrai</Trans>:<Trans>Theme credits · AnimeThemes</Trans>}</small>}
+        </div>
         <div className="oto-anime-controls" aria-label={t`Browse pages`}>
-          {catalogue.failed && <button type="button" className="oto-anime-text-button" onClick={() => loadBrowse(browsePage.current,catalogue.value?.provider)}><Trans>Retry themes</Trans></button>}
+          {catalogue.failed && <button type="button" className="oto-anime-text-button" onClick={() => {
+            const {page,provider,scope}=browseAttempt.current;
+            loadBrowse(page,provider,scope);
+          }}><Trans>Retry themes</Trans></button>}
           {(catalogue.value?.page ?? 1) > 1 && <button type="button" className="oto-anime-text-button" disabled={catalogue.pending}
-            onClick={() => loadBrowse((catalogue.value?.page ?? 1) - 1,catalogue.value?.provider)}><Trans>Previous series</Trans></button>}
+            onClick={() => loadBrowse((catalogue.value?.page ?? 1) - 1,catalogue.value?.provider,catalogue.value?.scope)}><Trans>Previous series</Trans></button>}
           {catalogue.value?.more && <button type="button" className="oto-anime-text-button" disabled={catalogue.pending}
-            onClick={() => loadBrowse((catalogue.value?.page ?? 1) + 1,catalogue.value?.provider)}><Trans>Next series</Trans></button>}
+            onClick={() => loadBrowse((catalogue.value?.page ?? 1) + 1,catalogue.value?.provider,catalogue.value?.scope)}><Trans>Next series</Trans></button>}
         </div>
       </div>
     </div>

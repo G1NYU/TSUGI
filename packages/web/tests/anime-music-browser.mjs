@@ -45,6 +45,10 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
           const second=url.searchParams.get('page')==='2';
           return route.fulfill({headers,json:{data:(second?[20583]:[52991,5114,16498]).map(mal_id=>({mal_id})),pagination:{has_next_page:!second}}});
         }
+        if(url.pathname==='/v1/seasons/now'){
+          const second=url.searchParams.get('page')==='2';
+          return route.fulfill({headers,json:{data:second?[{mal_id:61002}]:[{mal_id:61000,status:'Not yet aired'},{mal_id:61001,status:'Currently Airing'}],pagination:{has_next_page:!second}}});
+        }
         const id=Number(url.pathname.split('/')[3]);
         if(!id){
           if(slowCollidingSearch){
@@ -113,6 +117,13 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
     await starterSave.click();
     await saved.getByRole('list',{name:'Saved openings'}).getByText('Tank!',{exact:true}).waitFor();
     await saved.getByRole('list',{name:'Saved endings'}).getByText('To All Tha Dreamers',{exact:true}).waitFor();
+    const savedLayout=await saved.locator('.oto-anime-saved-group').evaluateAll(groups=>groups.map(group=>{
+      const heading=group.querySelector('h3'),list=group.querySelector('ul'),row=list.querySelector('li');
+      const cover=row.querySelector('.oto-anime-sleeve').getBoundingClientRect();
+      const copy=row.querySelector('.oto-anime-credit').getBoundingClientRect();
+      return {headRule:getComputedStyle(heading,'::after').content!=='none',topBorder:getComputedStyle(list).borderTopWidth,offset:Math.abs(cover.top-copy.top)};
+    }));
+    assert.ok(savedLayout.length===2&&savedLayout.every(row=>row.headRule&&row.topBorder==='0px'&&row.offset<1),'saved separators belong to the headings and covers align with row copy');
     assert.equal(await saved.getByText('Unrelated recording',{exact:true}).count(),0);
     assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-anime-theme-credits-v1'))), ['credit:cowboy-bebop-op1']);
     releaseFirstBrowse();
@@ -332,6 +343,19 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
     await saved.getByText('MAL opening 52991',{exact:true}).waitFor();
     await saved.getByRole('link',{name:'Theme credit',exact:true}).filter({hasText:'Theme credit'}).last().waitFor();
     assert.ok(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-anime-themes-v1')).themes.some(row=>row.animeId===52991&&row.provider==='mal')));
+    await catalogue.getByText('Popular series · Theme credits from MyAnimeList via Tenrai.',{exact:true}).waitFor();
+    const currentURL=page.url(),callsBeforeSeason=malCalls.length, tabs=page.context().pages().length;
+    await catalogue.getByRole('button',{name:'Browse newer series',exact:true}).click();
+    await catalogue.getByText('Current season · Theme credits from MyAnimeList via Tenrai.',{exact:true}).waitFor();
+    await openings.getByText('MAL opening 61001',{exact:true}).waitFor();
+    await page.waitForFunction(()=>document.activeElement?.id==='oto-anime-openings');
+    assert.equal(page.url(),currentURL,'newer series is browsed inside the app');
+    assert.equal(page.context().pages().length,tabs);
+    assert.deepEqual(malCalls.slice(callsBeforeSeason),['/v1/seasons/now','/v1/anime/61001/full']);
+    await catalogue.getByRole('button',{name:'Next series',exact:true}).click();
+    await openings.getByText('MAL opening 61002',{exact:true}).waitFor();
+    assert.deepEqual(malCalls.slice(callsBeforeSeason),['/v1/seasons/now','/v1/anime/61001/full','/v1/seasons/now','/v1/anime/61002/full']);
+    await saved.getByText('MAL opening 52991',{exact:true}).waitFor();
     console.log('PASS: bundled Anime Music banners, matching Opening and Ending cards at five widths, exact API covers, keyless fallback and persistent theme saves.');
 
   } catch (error) {

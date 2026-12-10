@@ -69,3 +69,10 @@ The preview requests 100 entries at a time (up to 1,000), deduplicates exact vid
 ### Home Up Next follow-up
 
 - Replace the plain history list with a compact themed resume dialog. The current player is pinned above **In progress** and **Recently played**. Rows use exact available covers with clear media fallbacks and keep the original resume, replay, hide, refresh, and restore actions. Hiding a shortcut still leaves history, saved progress, and downloads intact.
+
+### Additional screenshot follow-ups
+
+- **AI Slop Stories:** Remove the generic eyebrow above the page title, use the bundled Inter Display heading, and align the story and collection captions in the wide two-card layout. Preserve the existing stacked reading order and actions.
+- **Next episodes:** Add the shared card context menu to Watch Home's episode shelf. Offer exact episode navigation without automatic playback from the menu, and retain the original card click behavior and active profile.
+- **Music Search:** Replace the field-shaped header shortcut with an explicit navigation action that puts focus in the real search input. Hide the shortcut on the Search page itself. Preserve results, provider and playback when moving through search history.
+- **Anime Music:** Replace the external “Newer series” footer link with an in-app browse action. It prefers AnimeThemes and falls back to the current season and verified theme credits through Tenrai; pagination stays with the current catalogue. Align the Saved themes covers with their copy and keep the rules with the group headings rather than crowding the first rows.

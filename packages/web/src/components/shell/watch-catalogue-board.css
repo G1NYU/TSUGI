@@ -359,6 +359,21 @@
 .tsugi-watch-board[data-watch-home] :is([data-home-resume],[data-home-spotlight],.tsugi-home-next-episodes) [data-ui='media-row-item']{flex-basis:var(--tsugi-home-card-width);max-width:100%;align-self:flex-start}
 .tsugi-watch-board[data-watch-home] :is([data-home-resume],[data-home-spotlight]) [data-ui='media-row-item']:first-child{flex-basis:var(--tsugi-home-lead-width)}
 .tsugi-watch-board[data-watch-home] :is([data-home-resume],.tsugi-home-next-episodes) [data-ui='wide-card-image']{border-radius:6px}
+.tsugi-next-episode-card{position:relative;min-width:0}
+.tsugi-next-episode-more{
+  position:absolute;inset-block-start:6px;inset-inline-end:6px;z-index:3;display:grid;place-items:center;
+  inline-size:36px;block-size:36px;padding:0;border-radius:6px;background:var(--tsugi-ink);color:var(--tsugi-canvas);
+  box-shadow:0 2px 8px #0005;transition:opacity .15s ease,background-color .15s ease;
+}
+.tsugi-next-episode-more svg{inline-size:17px;block-size:17px}
+.tsugi-next-episode-more:hover:not(:disabled){background:var(--tsugi-accent);color:var(--tsugi-canvas)}
+.tsugi-next-episode-more:focus-visible{outline:2px solid var(--tsugi-focus,var(--tsugi-accent));outline-offset:2px}
+.tsugi-next-episode-more:disabled{opacity:.55}
+@media(hover:hover) and (pointer:fine){
+  .tsugi-next-episode-card:not(:hover):not(:focus-within) .tsugi-next-episode-more:not([aria-expanded='true']){opacity:0}
+}
+@media(pointer:coarse){.tsugi-next-episode-more{inline-size:44px;block-size:44px}}
+@media(prefers-reduced-motion:reduce){.tsugi-next-episode-more{transition:none}}
 .tsugi-home-resume-lead [data-ui='wide-card-image']::after{content:'';position:absolute;inset:0;background:linear-gradient(0deg,#08090be8 0%,#08090b80 27%,transparent 70%);pointer-events:none}
 .tsugi-home-resume-lead [data-ui='wide-card-text']{position:absolute;inset:auto 14px 18px;z-index:3;pointer-events:none;color:#fff}
 .tsugi-home-resume-lead [data-ui='wide-card-title']{font-size:clamp(17px,1.7vw,24px)!important;font-weight:700!important;line-height:1.18}

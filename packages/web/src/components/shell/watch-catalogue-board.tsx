@@ -15,7 +15,7 @@ import { TsugiIcon } from '@/components/tsugi-icons';
 import { Artwork, PosterCard, WideCard } from '@/components/media/cards';
 import { CardContextMenu,CardContextMenuPortal,type CardContextAction } from '@/components/media/card-context-menu';
 import { historyCardActions } from './watch-history-actions';
-import { WatchNextEpisodeShelf } from './watch-next-episode-shelf';
+import { WatchNextEpisodeShelf,type WatchHistoryOpenMode } from './watch-next-episode-shelf';
 import { BackdropFrame } from '@/components/media/hero';
 import { Button } from '@aiostreams/ui/button';
 import { MediaRow } from '@/components/media/media-row';
@@ -36,7 +36,7 @@ type Props={
   profileId:number;posterPattern?:string;sources:AddonSource[];busy:boolean;active:boolean;paused:boolean;
   scope?:Scope;includeHistory?:boolean;seriesDiscovery?:boolean;calendarOnly?:boolean;resumeOnly?:boolean;browseNavigation?:React.ReactNode;viewContinue?():void;viewQueue?():void;initialQuery?:string;searchMount?:HTMLElement|null;homeControlsEnabled?:boolean;searchOnly?:boolean;run(work:()=>Promise<void>):Promise<void>;
   cardActions?(item:Item):CardContextAction[];
-  openTitle(item:Item,sourceId?:number):void;openHistory?(progress:WatchProgress,metadata?:AddonMetadata):void;openAddons():void;
+  openTitle(item:Item,sourceId?:number):void;openHistory?(progress:WatchProgress,metadata?:AddonMetadata,mode?:WatchHistoryOpenMode):void;openAddons():void;
 };
 const BATCH=6;
 const SEARCH_BATCH=24;
@@ -316,7 +316,7 @@ function CatalogueRows({profileId,posterPattern,sources,targets,busy,active,paus
     {home&&!customizing&&layoutError&&<p role="alert" className="tsugi-watch-muted"><Trans>Home layout could not be saved.</Trans></p>}
     {home&&customizing&&<HomeCustomization layout={homeLayout} save={saveHomeLayout} error={layoutError} busy={busy}/>}
     {home?homeLayout.order.filter(section=>!homeLayout.hidden.includes(section)).map(section=><React.Fragment key={section}>
-      {section==='resume'?resumeShelf:section==='next'?homeFilter!=='movie'&&openHistory?<WatchNextEpisodeShelf profileId={profileId} history={history} sources={sources} active={homeActive} busy={busy} open={openHistory}/>:null:(homeFilter==='all'||homeFilter===section)?<HomeSpotlight profileId={profileId} mediaType={section} feed={section==='movie'?movieFeed:seriesFeed} busy={busy} openTitle={openTitle} cardActions={cardActions}/>:null}
+      {section==='resume'?resumeShelf:section==='next'?homeFilter!=='movie'&&openHistory?<WatchNextEpisodeShelf profileId={profileId} history={history} sources={sources} active={homeActive} busy={busy} open={openHistory} cardActions={cardActions}/>:null:(homeFilter==='all'||homeFilter===section)?<HomeSpotlight profileId={profileId} mediaType={section} feed={section==='movie'?movieFeed:seriesFeed} busy={busy} openTitle={openTitle} cardActions={cardActions}/>:null}
     </React.Fragment>):resumeShelf}
 
     {includeHistory&&historyFailed&&<p className="tsugi-watch-muted"><Trans>Watch history could not be loaded.</Trans> <button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>setHistoryFailed(false)}><Trans>Retry</Trans></button></p>}

@@ -92,23 +92,40 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     await menu(manga).getByRole('button',{name:'Books',exact:true}).click();
     await books.waitFor({state:'visible'});assert.equal(await entry(books).count(),0);
     assert.equal(await menu(books).evaluate(node=>getComputedStyle(node).borderInlineEndWidth),'1px','Books keeps the shared rail divider');
-    const headingStyle=heading=>heading.evaluate(node=>{
-      const style=getComputedStyle(node);
-      return [style.fontFamily,style.fontSize,style.fontWeight,style.lineHeight,style.letterSpacing];
-    });
-    const booksHeading=await headingStyle(books.locator('.tsugi-reading-header h1'));
     await openSettings(books);assert.equal(await toggle.isChecked(),false);
     await toggle.check();await closeSettings();
     await entry(books).click();await stories.waitFor({state:'visible'});
     assert.equal(await menu(stories).evaluate(node=>getComputedStyle(node).borderInlineEndWidth),'1px','Stories keeps the shared rail divider');
     const storyHeader=stories.locator('.tsugi-reading-header');
     const title=storyHeader.getByRole('heading',{name:'AI Slop Stories',level:1,exact:true});
-    assert.deepEqual(await headingStyle(title),booksHeading,'Stories uses the same title styling as Books');
-    assert.equal(await storyHeader.getByText('Your reading space',{exact:true}).count(),1);
+    const titleStyle=await title.evaluate(async node=>{
+      const {fontFamily,fontSize,fontWeight}=getComputedStyle(node);
+      const loaded=await document.fonts.load(`${fontWeight} ${fontSize} "Inter Display"`,node.textContent);
+      return {fontFamily,fontWeight,loaded:loaded.some(face=>face.status==='loaded')};
+    });
+    assert.ok(titleStyle.fontFamily.includes('Inter Display')&&titleStyle.fontWeight==='700'&&titleStyle.loaded,'Stories uses the actual bundled Inter Display Bold face');
+    assert.equal(await storyHeader.getByText('Your reading space',{exact:true}).count(),0,'Stories no longer shows the generic Reader eyebrow');
     assert.equal(await storyHeader.getByText(/^Reader\s*\//).count(),0,'no breadcrumb before the Stories title');
     await storyHeader.getByRole('searchbox',{name:'Search YouTube stories',exact:true}).waitFor();
     assert.equal(await searchCount(),0,'opening the enabled hub does not perform a request');
-    await stories.locator('[data-ui="story-overview-hero"]').waitFor();
+    const overviewHero=stories.locator('[data-ui="story-overview-hero"]');
+    await overviewHero.waitFor();
+    const assertEyebrows=async stacked=>{
+      const geometry=await overviewHero.evaluate(node=>{
+        const [left,right]=node.children;
+        const [a,b]=[left,right].map(card=>card.getBoundingClientRect());
+        const [k,l]=[left,right].map(card=>card.querySelector('.tsugi-story-art-kicker').getBoundingClientRect());
+        const copy=left.querySelector('.tsugi-story-hero-copy').getBoundingClientRect();
+        return {tops:k.top-l.top,insets:[k.top-a.top,l.top-b.top],copyGap:copy.top-k.bottom,copyStart:k.left-copy.left,
+          stacked:a.bottom<=b.top,heroFont:getComputedStyle(left.querySelector('h2')).fontFamily};
+      });
+      assert.equal(geometry.stacked,stacked);
+      assert.ok(Math.abs(geometry.insets[1]-24)<1.5&&geometry.copyGap>=0&&Math.abs(geometry.copyStart)<1.5,JSON.stringify(geometry));
+      if(stacked)assert.ok(geometry.copyGap<=1,'the compact caption stays with the story headline');
+      else assert.ok(Math.abs(geometry.insets[0]-24)<1.5&&Math.abs(geometry.tops)<1.5,'the desktop hero eyebrows align: '+JSON.stringify(geometry));
+      assert.notEqual(geometry.heroFont,titleStyle.fontFamily,'the illustrated headline retains its independent typography');
+    };
+    await assertEyebrows(false);
     const originalViewport=page.viewportSize();
     for (const width of [2048,2560]) {
       await page.setViewportSize({width,height:1124});
@@ -118,6 +135,7 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
         return {extraStart:h.left-w.left-parseFloat(style.paddingLeft),extraEnd:w.left+el.clientWidth-h.right-parseFloat(style.paddingRight)};
       });
       assert.ok(Math.abs(bounds.extraStart)<2&&Math.abs(bounds.extraEnd)<2,'Stories fills the desktop shell without a second gutter');
+      await assertEyebrows(false);
       await assertContained();
     }
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-overview-wide.png'),animations:'disabled'});
@@ -310,7 +328,7 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
         await assertContained();
       }
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-'+width+'.png'),animations:'disabled'});
-      await tab('Overview');await assertContained();
+      await tab('Overview');await assertContained();await assertEyebrows(true);
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-overview-'+width+'.png'),animations:'disabled'});
       if(screenshotDir)await collection.screenshot({path:join(screenshotDir,'reader-stories-collection-'+width+'.png'),animations:'disabled'});
       await tab('Discover');await countCards(discover,6);

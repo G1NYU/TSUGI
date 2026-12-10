@@ -26,11 +26,20 @@ export async function verifyMusicSearchHistoryBrowser({ browser, origin, install
     await page.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
     const music = page.locator('[data-page="music"]');
-    await music.getByRole('navigation', { name: 'Music sections' }).getByRole('button', { name: 'Search', exact: true }).click();
+    const shortcut = music.getByRole('button', { name: 'Go to music search', exact: true });
+    await shortcut.waitFor({timeout:4000});
+    await shortcut.click();
     const input = music.getByRole('textbox', { name: 'Search music', exact: true });
+    await input.waitFor();
+    await page.waitForFunction(()=>document.activeElement?.matches('[data-music-nav-key="search-field"]'));
+    assert.equal(await shortcut.count(),0,'search does not show a second, button-shaped query field');
+    assert.equal(await input.count(),1);
     const result = title => music.locator('.tsugi-search-track-line').filter({ hasText: title + ' fixture song' });
     const search = async term => { await input.fill(term); await input.press('Enter'); await result(term).first().waitFor(); };
-    await search('Alpha');
+    await page.keyboard.type('Alpha');
+    assert.equal(await input.inputValue(),'Alpha','typing after the shortcut goes to the actual query');
+    await page.keyboard.press('Enter');
+    await result('Alpha').first().waitFor();
     await music.locator('[data-ui="music-track-row"]').filter({hasText:'Alpha fixture song'}).first().click();
     await page.waitForFunction(() => window.__readerFixture.nativeMessages.some(message => message.type === 'music-audio-load'));
     await search('Beta');
@@ -52,6 +61,13 @@ export async function verifyMusicSearchHistoryBrowser({ browser, origin, install
       queries: window.__readerFixture.musicMetadataRequests.filter(message => message.operation === 'search').length,
     }));
     assert.deepEqual(after, before, 'restoring actual search results makes no provider request or audio restart');
+    await page.setViewportSize({width:390,height:820});
+    await music.getByRole('navigation', { name: 'Music sections' }).getByRole('button', { name: 'Discover', exact: true }).click();
+    await shortcut.focus();
+    await shortcut.press('Enter');
+    await input.waitFor();
+    await page.waitForFunction(()=>document.activeElement?.matches('[data-music-nav-key="search-field"]'));
+    assert.equal(await shortcut.count(),0,'the compact shortcut also hands off to the real field');
     console.log('PASS: Back and Forward restore each submitted search and its actual results without restarting playback or querying the provider.');
   } finally { await page.close(); }
 }

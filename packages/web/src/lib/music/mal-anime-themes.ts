@@ -71,14 +71,15 @@ async function readMalTitles(ids:readonly number[],signal:AbortSignal,request:ty
     return result?[result]:[];
   });
 }
-async function readMalPage(target:URL,page:number,limit:number,signal:AbortSignal,request:typeof fetch):Promise<AnimeThemePage>{
+async function readMalPage(target:URL,page:number,limit:number,signal:AbortSignal,request:typeof fetch,releasedOnly=false):Promise<AnimeThemePage>{
   if(!exactId(page)||page>MAX_PAGE)throw Error('mal-theme-page');
   target.searchParams.set('sfw','true');
   target.searchParams.set('limit',String(limit));
   target.searchParams.set('page',String(page));
   const data=object(await fetchAnimeCatalogueJSON(target,boundedSlice(signal,MAL_LIST_TIMEOUT_MS),request));
   if(!Array.isArray(data?.data)||data.data.length>limit)throw Error('mal-theme-response');
-  const ids=[...new Set(data.data.map(row=>object(row)?.mal_id).filter(exactId))];
+  const rows=data.data.map(object);
+  const ids=[...new Set(rows.filter(row=>!releasedOnly||row?.status!=='Not yet aired').map(row=>row?.mal_id).filter(exactId))].slice(0,3);
   const results=await readMalTitles(ids,signal,request,MAL_BATCH_TIMEOUT_MS);
   return {results,page,more:object(data.pagination)?.has_next_page===true&&page<MAX_PAGE,provider:'mal'};
 }
@@ -90,8 +91,9 @@ async function fallback(primary:(signal:AbortSignal)=>Promise<AnimeThemePage>,se
     catch{signal.throwIfAborted();return page;}
   }catch{signal.throwIfAborted();return secondary();}
 }
-export function browseAnimeMusicWithFallback(page:number,signal:AbortSignal,request:typeof fetch=fetch,preferMal=false){
+export function browseAnimeMusicWithFallback(page:number,signal:AbortSignal,request:typeof fetch=fetch,preferMal=false,scope:'catalogue'|'newer'='catalogue'){
   const fromMal=async()=>{
+    if(scope==='newer')return readMalPage(new URL('seasons/now',BASE),page,9,signal,request,true);
     const target=new URL('top/anime',BASE);
     target.searchParams.set('filter','bypopularity');
     return readMalPage(target,page,3,signal,request);

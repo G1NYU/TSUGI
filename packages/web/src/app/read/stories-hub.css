@@ -4,6 +4,7 @@
    centred width cap that floats the whole hub away from the rail. */
 .tsugi-stories-hub { min-width:0; width:100%; }
 .tsugi-story-heading { min-width:0; }
+:root[data-host='desktop'] .yomi-workspace .tsugi-story-top .tsugi-story-heading h1 { font-family:var(--offcut-reference-font,var(--tsugi-font)); font-weight:700; }
 .tsugi-story-top-actions,.tsugi-story-actions { display:flex; align-items:center; flex-wrap:wrap; gap:9px; min-width:0; }
 :root[data-host='desktop'] .yomi-workspace .tsugi-story-top-actions .tsugi-reading-global { width:clamp(200px,25vw,360px); min-width:0; }
 .tsugi-story-query { color:var(--tsugi-muted); font-size:13px; margin:0 0 12px; overflow-wrap:anywhere; }
@@ -12,17 +13,17 @@
 .tsugi-story-tabs>button,.tsugi-story-themes>button,.tsugi-story-layout>button { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:38px; padding:9px 14px; border:0; border-radius:var(--tsugi-radius-control,8px); background:transparent; color:var(--tsugi-muted); font-size:13px; font-weight:600; }
 .tsugi-story-tabs>button[aria-current='page'],.tsugi-story-themes>button[aria-current='page'],.tsugi-story-layout>button[aria-pressed='true'] { background:var(--tsugi-row-active); color:var(--tsugi-accent); }
 .tsugi-story-tabs>button:hover:not(:disabled),.tsugi-story-themes>button:hover:not(:disabled),.tsugi-story-layout>button:hover:not(:disabled) { background:var(--tsugi-row-hover); color:var(--tsugi-ink); }
-.tsugi-story-hero-grid { display:grid; grid-template-columns:minmax(0,2.25fr) minmax(0,1fr); gap:14px; }
+.tsugi-story-hero-grid { --story-kicker-inset:24px; display:grid; grid-template-columns:minmax(0,2.25fr) minmax(0,1fr); gap:14px; }
 .tsugi-story-hero,.tsugi-story-library-feature,.tsugi-story-moods>button { position:relative; min-width:0; overflow:hidden; isolation:isolate; background-size:cover; background-position:center; border-radius:11px; color:#f1eee8; }
 .tsugi-story-hero,.tsugi-story-library-feature { min-height:clamp(330px,29vw,400px); }
-.tsugi-story-hero { display:flex; align-items:flex-end; background-color:#24221f; background-position:center 55%; }
+.tsugi-story-hero { --story-hero-inset:clamp(22px,3vw,38px); display:flex; flex-direction:column; align-items:flex-start; justify-content:space-between; gap:8px; padding:var(--story-kicker-inset) var(--story-hero-inset) var(--story-hero-inset); background-color:#24221f; background-position:center 55%; }
 .tsugi-story-hero::before,.tsugi-story-library-feature::before,.tsugi-story-moods>button::before { content:''; position:absolute; inset:0; z-index:-1; pointer-events:none; }
 .tsugi-story-hero::before { background:linear-gradient(90deg,#121215f7 0%,#121215dc 25%,#12121555 70%,#12121512),linear-gradient(0deg,#101012b3,transparent 65%); }
-.tsugi-story-hero-copy { padding:clamp(22px,3vw,38px); max-width:min(550px,100%); }
-.tsugi-story-art-kicker { color:#ead3b9; font-size:var(--tsugi-meta-size,12px); font-weight:500; letter-spacing:0; text-transform:none; }
+.tsugi-story-hero-copy { max-width:min(100%,calc(550px - var(--story-hero-inset) - var(--story-hero-inset))); }
+.tsugi-story-art-kicker { color:#ead3b9; font-size:var(--tsugi-meta-size,12px); font-weight:500; line-height:1.5; letter-spacing:0; text-transform:none; }
 .tsugi-story-hero h2 { margin:12px 0; font-size:clamp(38px,4.2vw,64px); font-weight:700; line-height:1.1; letter-spacing:-.045em; max-width:8.5em; overflow-wrap:anywhere; }
 .tsugi-story-hero p,.tsugi-story-library-feature p { color:#ded8d3; font-size:13px; line-height:1.55; margin:12px 0 23px; max-width:390px; }
-.tsugi-story-library-feature { display:flex; flex-direction:column; justify-content:space-between; gap:20px; padding:24px; background-color:#202126; background-position:65% top; }
+.tsugi-story-library-feature { display:flex; flex-direction:column; justify-content:space-between; gap:20px; padding:var(--story-kicker-inset); background-color:#202126; background-position:65% top; }
 .tsugi-story-library-feature::before { background:linear-gradient(0deg,#17171af5 4%,#17171ad9 28%,#17171a0a 74%,#17171a30); }
 .tsugi-story-library-feature strong { display:block; font-size:clamp(32px,4vw,48px); line-height:1; letter-spacing:-.045em; font-weight:700; }
 .tsugi-story-library-feature h2 { margin:8px 0 0; font-size:clamp(22px,2.5vw,32px); font-weight:650; line-height:1.15; overflow-wrap:anywhere; }
@@ -91,7 +92,10 @@
   :root[data-host='desktop'] .yomi-workspace .tsugi-story-top-actions .tsugi-reading-global { flex:1 1 300px; width:auto; }
 }
 @media(max-width:900px) { .tsugi-story-moods { grid-template-columns:repeat(2,minmax(0,1fr)); } .tsugi-story-hero-grid { grid-template-columns:minmax(0,1fr); } .tsugi-story-library-feature { min-height:190px; background-position:65% 18%; } .tsugi-story-library-feature::before { background:linear-gradient(0deg,#17171a80,#17171a40 44%,transparent 68%),linear-gradient(90deg,#17171af5 5%,#17171ad4 43%,#17171a38 78%); } .tsugi-story-resume-grid { grid-template-columns:minmax(0,1fr); } .tsugi-story-resume-card>.tsugi-story-art { flex-basis:min(30%,145px); } }
-@media(max-width:650px) { .tsugi-story-top-actions { width:100%; } :root[data-host='desktop'] .yomi-workspace .tsugi-story-top-actions .tsugi-reading-global { flex:1 1 100%; width:100%; } .tsugi-story-tabs>button,.tsugi-story-themes>button { padding:8px 10px; font-size:12px; } .tsugi-story-tabs>span { display:none; } .tsugi-story-hero { min-height:310px; } .tsugi-story-hero-copy { padding:22px; } .tsugi-story-moods>button { min-height:120px; padding:12px; } .tsugi-story-grid,.tsugi-story-grid[data-layout='compact'],.tsugi-story-grid[data-layout='editorial'] { grid-template-columns:repeat(2,minmax(0,1fr)); } .tsugi-story-grid[data-layout='editorial'] .tsugi-story-card:first-child { grid-column:1/-1; } .tsugi-story-grid[data-layout='list'] { grid-template-columns:minmax(0,1fr); } .tsugi-story-layout { margin-inline-start:0; } .tsugi-story-poster-play { min-height:85px; } .tsugi-story-save { top:5px; inset-inline-end:5px; min-height:28px; min-width:28px; } }
+/* In the stacked layout, keep the caption next to the hero copy rather
+   than aligning it with a card that now sits below it. */
+@media(max-width:900px) { .tsugi-story-hero { justify-content:flex-end; gap:0; } }
+@media(max-width:650px) { .tsugi-story-top-actions { width:100%; } :root[data-host='desktop'] .yomi-workspace .tsugi-story-top-actions .tsugi-reading-global { flex:1 1 100%; width:100%; } .tsugi-story-tabs>button,.tsugi-story-themes>button { padding:8px 10px; font-size:12px; } .tsugi-story-tabs>span { display:none; } .tsugi-story-hero { --story-hero-inset:22px; min-height:310px; } .tsugi-story-moods>button { min-height:120px; padding:12px; } .tsugi-story-grid,.tsugi-story-grid[data-layout='compact'],.tsugi-story-grid[data-layout='editorial'] { grid-template-columns:repeat(2,minmax(0,1fr)); } .tsugi-story-grid[data-layout='editorial'] .tsugi-story-card:first-child { grid-column:1/-1; } .tsugi-story-grid[data-layout='list'] { grid-template-columns:minmax(0,1fr); } .tsugi-story-layout { margin-inline-start:0; } .tsugi-story-poster-play { min-height:85px; } .tsugi-story-save { top:5px; inset-inline-end:5px; min-height:28px; min-width:28px; } }
 
 /* Keep the catalogue compact without hiding the full accessible title. List
    view retains the complete wrapping title for detailed browsing. */

@@ -14,6 +14,7 @@ import { MdblistSettings } from './mdblist-settings';
 import { WatchSetupGate,TmdbSettings } from './watch-setup-gate';
 import { MalAnimeLibrary } from './mal-anime-library';
 import { WatchCatalogueBoard } from './watch-catalogue-board';
+import type { WatchHistoryOpenMode } from './watch-next-episode-shelf';
 import { WatchAsianDrama } from './watch-asian-drama';
 import { WatchAmvLibrary } from './watch-amv-library';
 import { WatchTitleContext } from './watch-title-context';
@@ -732,20 +733,22 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     // Run once for a verified destination; openHistory is the existing scoped path.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[requestedResume,consumeResume,workspace,profileReady,profileId,entered,directWatch,setupVerified,historyActive,pane,busy,sources]);
-  function openHistory(entry:WatchProgress,verifiedMetadata?:AddonMetadata){
+  function openHistory(entry:WatchProgress,verifiedMetadata?:AddonMetadata,mode:WatchHistoryOpenMode='default'){
     if(flight.current||!profileReady)return;
     const item={id:entry.itemId,name:entry.title,mediaType:entry.mediaType};
+    const verified=verifiedMetadata?.id===item.id&&verifiedMetadata.mediaType===item.mediaType&&verifiedMetadata.videos.some(video=>video.id===entry.videoId)?verifiedMetadata:null;
+    if(mode==='title'&&!verified){void openTitle(item);return;}
     const auto=contentPane();
     rememberBrowse();clearTitle();setTitle(item);setAutomatic(auto);setVideoId(entry.videoId);setResumeEntry(entry);
+    if(mode==='title'){setDetails(verified);setDetailTab('episodes');return;}
     if(auto){showSources();void run(async()=>{
       const {metadata:resolved}=await resolveMetadata(item,undefined,false);
       if(!mounted.current)return;
       // The passive shelf may know an exact successor that a later metadata
       // provider omits. Keep the verified selection, not a guessed alias.
-      const verified=verifiedMetadata?.id===item.id&&verifiedMetadata.mediaType===item.mediaType&&verifiedMetadata.videos.some(video=>video.id===entry.videoId)?verifiedMetadata:null;
       const metadata=resolved?.videos.some(video=>video.id===entry.videoId)?resolved:verified??resolved;
       setDetails(metadata);
-      void fetchStreams(item,entry.videoId,true,metadata,entry);
+      void fetchStreams(item,entry.videoId,mode==='default',metadata,entry);
     });}
   }
   async function readMetadata(item:Title,sourceId:number){

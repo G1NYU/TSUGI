@@ -181,6 +181,7 @@ export function MusicPage({
   const [searchFilter, setSearchFilter] = React.useState<YouTubeSearchFilter>('all');
   const [topResult, setTopResult] = React.useState<EclipseSearchResults['topResult']>();
   const railSearchInput = React.useRef<HTMLInputElement>(null);
+  const searchSetupButton = React.useRef<HTMLButtonElement>(null);
   const [searching, setSearching] = React.useState(false);
   const [searchError, setSearchError] = React.useState('');
   const [tracks, setTracks] = React.useState<EclipseTrack[]>([]);
@@ -236,6 +237,14 @@ export function MusicPage({
     commitNavigation(pushMusicRoute(state, captureVisit(), { tab: next, libraryView: view ?? current.libraryView, collection: null,
       metadata: false, searchKey: next === 'search' ? lastSearchKey.current : undefined }));
   }, [captureVisit,commitNavigation]);
+  const openMusicSearch = React.useCallback(() => {
+    setTab('search');
+    // Let navigation restore its saved scroll/focus first, then move focus
+    // to the actual query field (or the source setup action if disconnected).
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      (railSearchInput.current ?? searchSetupButton.current)?.focus();
+    }));
+  }, [setTab]);
   const submitSearchVisit = React.useCallback((sourceId: string, query: string, filter: YouTubeSearchFilter) => {
     const state = navigationRef.current, route = state.visits[state.cursor].route;
     const searchKey = JSON.stringify([sourceId, query, filter]);
@@ -2039,7 +2048,7 @@ export function MusicPage({
   const musicNavigation = (
     <nav className="tsugi-rail-local tsugi-music-navigation"
           aria-label={t`Music sections`}>
-          <button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" aria-label={t`Search`} title={t`Search`} aria-current={!selectedCollection && tab === 'search' ? 'page' : undefined} onClick={() => { setTab('search'); requestAnimationFrame(() => railSearchInput.current?.focus()); }}><BrushSearch /><span><Trans>Search</Trans></span><kbd aria-hidden="true"><Trans>Ctrl K</Trans></kbd></button>
+          <button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" aria-label={t`Search`} title={t`Search`} aria-current={!selectedCollection && tab === 'search' ? 'page' : undefined} onClick={openMusicSearch}><BrushSearch /><span><Trans>Search</Trans></span><kbd aria-hidden="true"><Trans>Ctrl K</Trans></kbd></button>
           <span className="tsugi-rail-label"><Trans>Music</Trans></span>
           <button type="button" aria-current={tab === 'discover' ? 'page' : undefined}
             title={t`Discover`} onClick={() => setTab('discover')}><BrushCompass /><Trans>Discover</Trans></button>
@@ -2118,9 +2127,9 @@ export function MusicPage({
             <BrushRight aria-hidden />
             <span>{tab === 'discover' ? t`Discover` : tab === 'anime-music' ? t`Anime Music` : tab === 'listen' ? t`Listen` : tab === 'ink' ? t`INK` : tab === 'search' ? t`Search` : t`Library`}</span>
           </nav>
-          <button type="button" className="oto-search-shortcut" aria-label={t`Search music`} onClick={() => setTab('search')}>
-            <BiSearch aria-hidden /><span><Trans>Search music</Trans></span>
-          </button>
+          {tab !== 'search' && <button type="button" className="oto-search-shortcut" aria-label={t`Go to music search`} title={t`Go to music search`} onClick={openMusicSearch}>
+            <BiSearch aria-hidden /><span><Trans>Search music</Trans></span><BrushRight className="oto-search-arrow" aria-hidden/>
+          </button>}
         </header>
         {tab !== 'library' && <div className="tsugi-music-section-header">
           <h1 id="music-workspace-heading">{tab === 'search' ? <Trans>Search music</Trans> : tab === 'anime-music' ? <Trans>Anime Music</Trans> : tab === 'listen' ? <Trans>Listen</Trans> : tab === 'ink' ? <Trans>INK</Trans> : <Trans>Discover</Trans>}</h1>
@@ -2235,7 +2244,7 @@ export function MusicPage({
           <h2><Trans>Connect a music source</Trans></h2>
           <p><Trans>Connect a source to search for artists, albums and tracks, or play your local music.</Trans></p>
           <div className="tsugi-empty-actions">
-            <button type="button" className="tsugi-read-action tsugi-empty-primary" onClick={openSourceSettings}><Trans>Manage music sources</Trans></button>
+            <button type="button" ref={searchSetupButton} className="tsugi-read-action tsugi-empty-primary" onClick={openSourceSettings}><Trans>Manage music sources</Trans></button>
             <button type="button" className="tsugi-read-action" onClick={() => setTab('library')}><Trans>Open library</Trans></button>
           </div>
         </section>}

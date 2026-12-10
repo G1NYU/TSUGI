@@ -63,6 +63,23 @@ describe('MyAnimeList theme catalogue fallback',()=>{
     expect(page.results[0].title).toMatch(/Frieren/);
     expect(request.mock.calls).toHaveLength(3);
   });
+  it('falls back to the current season for newer series, without requesting unlaunched titles',async()=>{
+    const request=vi.fn(async (url:URL)=>{
+      if(url.hostname==='api.animethemes.moe')return unavailable();
+      if(url.pathname==='/v1/seasons/now'){
+        expect(url.searchParams.get('page')).toBe('2');
+        expect(url.searchParams.get('sfw')).toBe('true');
+        return response({data:[{mal_id:1,status:'Not yet aired'},{mal_id:52991,status:'Currently Airing'}],pagination:{has_next_page:false}});
+      }
+      expect(url.pathname).toBe('/v1/anime/52991/full');
+      expect(url.searchParams.has('ids')).toBe(false);
+      return response(full());
+    });
+    const page=await browseAnimeMusicWithFallback(2,signal(),request as typeof fetch,false,'newer');
+    expect(page.results.map(row=>row.id)).toEqual([52991]);
+    expect(page.more).toBe(false);
+    expect(request).toHaveBeenCalledTimes(3);
+  });
   it('stays on the same provider when paging, and rejects an incorrect primary batch identity',async()=>{
     const request=vi.fn(async (url:URL)=>{
       expect(url.origin).toBe('https://api.tenrai.org');

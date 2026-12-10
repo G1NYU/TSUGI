@@ -505,6 +505,8 @@ export function PosterCard(props: PosterCardProps) {
 
 export interface WideCardProps {
   contextActions?: CardContextAction[];
+  /** An episode's actions may need a more specific label than its series title. */
+  contextTitle?: string;
   href?: string;
   onClick?: () => void;
   image: ArtworkSource;
@@ -637,7 +639,7 @@ export function WideCard(props: WideCardProps) {
           {body}
         </Anchor>
       ) : onClick ? (
-        <CardContextMenu title={title} actions={props.contextActions}>
+        <CardContextMenu title={props.contextTitle ?? title} actions={props.contextActions}>
           <button
             type="button"
             onClick={onClick}
