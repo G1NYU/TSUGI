@@ -114,6 +114,7 @@ export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyAct
   const [featureId,setFeatureId]=React.useState<string>();
   const featureIndex=Math.max(0,featured.findIndex(item=>item.id===featureId));
   const feature=featured[featureIndex];
+  const showCarousel=!feature||featured.length>1;
   const defaultBlurRadius=feature&&!feature.background?DEFAULT_POSTER_BLUR:0;
   const customBlurRadius=feature&&blur!=='automatic'?blur:undefined;
   const featureKey=feature?.id;
@@ -298,9 +299,10 @@ export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyAct
           <div className="tsugi-discover-actions">{feature&&<button type="button" className="tsugi-discover-button tsugi-discover-primary" disabled={busy} onClick={()=>openTitle(feature)}><MovieGlyph name="tv"/><Trans>Anime details</Trans></button>}<button type="button" className="tsugi-discover-button" disabled={busy} onClick={()=>navigate('discover')}><MovieGlyph name="discover"/><Trans id="Discover anime">Discover anime</Trans></button><button type="button" className="tsugi-discover-button" disabled={busy} onClick={()=>navigate('watchlist')}><MovieGlyph name="list"/><Trans>My library</Trans></button></div>
         </div>
         {feature?.poster&&!feature.background&&<div className="tsugi-anime-feature-poster"><Artwork key={feature.id} eager src={watchPosterSources(feature,posterPattern)} alt=""/></div>}
-        <div className="tsugi-anime-hero-controls" role="group" aria-label={feature?t`Featured titles`:t`Artwork controls`}
+        <div className={showCarousel?'tsugi-anime-hero-tools tsugi-anime-hero-controls':'tsugi-anime-hero-tools'}
+          role={showCarousel?'group':undefined} aria-label={showCarousel?(feature?t`Featured titles`:t`Artwork controls`):undefined}
           onPointerEnter={()=>setHeroHovered(true)} onPointerLeave={()=>setHeroHovered(false)}>
-          {(!feature||featured.length>1)&&<>
+          {showCarousel&&<>
             <button type="button" aria-label={feature?t`Previous featured title`:t`Previous bundled illustration`} disabled={busy} onClick={()=>moveHero(-1)}>‹</button>
             <span>{(feature?featureIndex:illustration)+1} / {featured.length||artwork.length}</span>
             <button type="button" aria-label={feature?t`Next featured title`:t`Next bundled illustration`} disabled={busy} onClick={()=>moveHero(1)}>›</button>
@@ -309,7 +311,7 @@ export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyAct
           {feature&&<Popover modal={false} open={blurOpen&&overviewVisible} onOpenChange={open=>{
             setBlurOpen(open);
             // Removing the portal can leave React's synthetic hover held on the controls.
-            if(!open)setHeroHovered(!!heroRef.current?.querySelector('.tsugi-anime-hero-copy:hover, .tsugi-anime-hero-controls:hover'));
+            if(!open)setHeroHovered(!!heroRef.current?.querySelector('.tsugi-anime-hero-copy:hover, .tsugi-anime-hero-tools:hover'));
           }}
             side="top" align="end" sideOffset={4} collisionPadding={12} onOpenAutoFocus={undefined} aria-label={t`Background blur`}
             className="tsugi-anime-blur-popover"

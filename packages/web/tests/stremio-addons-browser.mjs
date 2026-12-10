@@ -2749,6 +2749,16 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     await page.waitForFunction(()=>{const hero=document.querySelector('.tsugi-anime-hero[data-feature-id="mal:90004"]');const a=hero?.querySelector('img.tsugi-anime-title-art'),b=hero?.querySelector('.tsugi-anime-feature-poster img');return a?.complete&&b?.complete&&a.naturalWidth>0&&b.naturalWidth>0&&a.currentSrc===b.currentSrc;});
     assert.equal(await featuredHero.locator('[data-ui="landscape-artwork-controls"]').count(),0,'a title never shares a decorative rotating background');
     assert.equal(await featuredHero.locator('.tsugi-anime-hero-controls').count(),0,'one featured title needs no 1/1 carousel controls');
+    assert.equal(await featuredHero.getByRole('group',{name:'Featured titles',exact:true}).count(),0,'a single title does not expose a carousel group to assistive technology');
+    const singleTitleBlur=featuredHero.getByRole('button',{name:'Background blur',exact:true});
+    await singleTitleBlur.press('Enter');
+    const blurPopup=page.getByRole('dialog',{name:'Background blur',exact:true});
+    const blurSlider=blurPopup.getByRole('slider',{name:'Background blur',exact:true});
+    await blurSlider.press('End');
+    assert.match(await featuredHero.locator('.tsugi-anime-title-art').evaluate(el=>getComputedStyle(el).filter),/blur\(20px\)/,'the standalone blur button still adjusts the single title backdrop');
+    await blurPopup.getByRole('button',{name:'Auto background blur',exact:true}).click();
+    await page.keyboard.press('Escape');
+    await blurPopup.waitFor({state:'hidden'});
     assert.equal(await watch.locator('[data-ui="watch-catalogue-board"][data-search-only] .tsugi-watch-shelf').count(),0,'Anime uses public shelves without a duplicate addon browsing board');
     assert.equal(await watch.getByText('No matching catalogues',{exact:true}).count(),0);
     await watch.evaluate(node=>node.scrollTo({top:0,left:0,behavior:'instant'}));
