@@ -7,8 +7,10 @@ import { t } from '@lingui/core/macro';
 import { appBridge, ask } from '@/lib/hosts/shell/bridge';
 import { TsugiRail } from '@/components/shell/tsugi-rail';
 import { shellDownloads } from '@/lib/hosts/shell/downloads';
-import type { HostEvent } from '@/lib/downloads/types';
-import { vaultJob, youtubeVaultJob, detectVaultSource, vaultBatch } from './native-job';
+import type { HostEvent, HostJob } from '@/lib/downloads/types';
+import { vaultJob, youtubeVaultJob, youtubeVaultTrackJob, detectVaultSource, vaultBatch } from './native-job';
+import { isVaultPlaylistOnly, vaultPlaylistLink, type VaultPlaylistTrack } from './youtube-playlist';
+import { VaultYouTubePlaylistPreview } from './youtube-playlist-preview';
 import { settings, useSetting } from '@/lib/settings';
 import { BrushBook, BrushDisc, BrushFolder, BrushPause, BrushPlay, BrushDownload, BrushRefresh, BrushTrash, BrushSliders, BrushList, BrushCheck, BrushPlug, BrushPlus, BrushHistory, TsugiIcon } from '@/components/tsugi-icons';
 import { TorBoxPanel } from './torbox-panel';
@@ -134,6 +136,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
   useEffect(()=>()=>activeImport.current?.abort(),[]);
   const supported = appBridge()?.platform === 'windows';
   const youtubeAvailable = appBridge()?.youtubeMusic === true;
+  const playlistsAvailable = appBridge()?.vaultYouTubePlaylists === true;
   const [youtubeSessionOpen,setYoutubeSessionOpen] = useState(false);
   const [ready,setReady] = useState(false);
   const [persistenceError,setPersistenceError] = useState<'read'|'write'|undefined>();
@@ -143,6 +146,14 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
   });
   const [trackTitle,setTrackTitle] = useState(track?.title || '');
   const mode = detectVaultSource(input);
+  const playlist = vaultPlaylistLink(input);
+  const playlistOnly = isVaultPlaylistOnly(input);
+  const [previewId,setPreviewId] = useState('');
+  const [intakeError,setIntakeError] = useState('');
+  function closePlaylist() {
+    setPreviewId('');
+    capturePanel.current?.querySelector<HTMLInputElement>('input[type="url"]')?.focus({preventScroll:true});
+  }
   const [rows,setRows] = useState<Row[]>([]);
   const [discardId,setDiscardId]=useState<string|null>(null);
   const [retryRow,setRetryRow]=useState<Row|null>(null);
@@ -220,20 +231,39 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
   },[supported]);
   useEffect(()=>{
     if(!pending.length||persistenceError)return;
-    if(pending.every(id=>rows.some(row=>row.id===id))) { setPending([]);setInput('');setTrackTitle(''); }
+    const acknowledged=new Set(rows.map(row=>row.id));
+    if(pending.every(id=>acknowledged.has(id))) {
+      setPending([]);setInput('');setTrackTitle('');setPreviewId('');
+    }
   },[rows,pending,persistenceError]);
   useEffect(()=>{
     if(!pending.length||persistenceError)return;
     const timer=window.setTimeout(()=>{setPending([]);setError(t`Not all downloads were acknowledged. Check the queue before retrying any missing links.`);shellDownloads.list();},8000);
     return ()=>window.clearTimeout(timer);
   },[pending,persistenceError]);
+  function addJobs(jobs: HostJob[]) {
+    setPending(jobs.map(job=>job.id));setFilter('all');shellDownloads.add(jobs);
+  }
+  function queuePlaylist(tracks: VaultPlaylistTrack[]) {
+    if(!ready||persistenceError||pendingCount||batch||!previewId||!tracks.length||playlist?.id!==previewId)return;
+    setIntakeError('');
+    try {
+      addJobs(tracks.map(track=>youtubeVaultTrackJob(track.id,newId(),track.title)));
+      setKind('all');
+    } catch { setPending([]);setIntakeError(t`The selected tracks couldn’t be queued.`); }
+  }
   function enqueue() {
     if(!ready||persistenceError||pendingCount||!input.trim())return;
-    setError('');
+    setIntakeError('');
+    if(!batch&&playlistOnly) {
+      if(!playlist) {setIntakeError(t`Use a regular YouTube playlist link. Mixes and Watch Later aren’t supported.`);return;}
+      if(!playlistsAvailable) {setIntakeError(t`Update the desktop app to load YouTube playlists.`);return;}
+      setPreviewId(playlist.id);
+      return;
+    }
     try {
-      const jobs=batch?vaultBatch(input,newId):[mode==='youtube'?youtubeVaultJob(input,newId(),trackTitle):vaultJob(input,newId())];
-      setPending(jobs.map(job=>job.id));setFilter('all');shellDownloads.add(jobs);
-    } catch { setPending([]);setError(batch?t`Use one supported HTTPS file or single YouTube video per line (up to 20). No downloads were added.`:mode==='youtube'?t`Paste the link to one YouTube video, not a playlist.`:t`This link isn’t supported in Vault. Use a single YouTube video or a direct HTTPS book, comic or audio file.`); }
+      addJobs(batch?vaultBatch(input,newId):[mode==='youtube'?youtubeVaultJob(input,newId(),trackTitle):vaultJob(input,newId())]);
+    } catch { setPending([]);setIntakeError(batch?t`Use one supported HTTPS file or single YouTube video per line (up to 20). Load a playlist by itself. No downloads were added.`:mode==='youtube'?t`Use a valid YouTube video or playlist link.`:t`This link isn’t supported in Vault. Use a YouTube link or a direct HTTPS book, comic or audio file.`); }
   }
   async function prioritize(row:Row) {
     if(prioritizing||persistenceError)return;
@@ -354,7 +384,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
           <p className="tsugi-rail-label"><Trans>Media</Trans></p>
           <button type="button" className="tsugi-dashboard-nav" disabled={!supported||navigationDisabled} aria-label={t`Music downloads`} title={t`Music downloads`} aria-pressed={kind==='audio'} onClick={()=>{setDestination('local');setKind('audio');}}><BrushDisc aria-hidden/><span><Trans>Music</Trans></span></button>
           <button type="button" className="tsugi-dashboard-nav" disabled={!supported||navigationDisabled} aria-label={t`Books in downloads`} title={t`Books in downloads`} aria-pressed={kind==='books'} onClick={()=>{setDestination('local');setKind('books');}}><BrushBook aria-hidden/><span><Trans>Books</Trans></span></button>
-          {supportsNativeTorBox()&&<><p className="tsugi-rail-label"><Trans>Connections</Trans></p><button type="button" className="tsugi-dashboard-nav" disabled={navigationDisabled} aria-label={t`TorBox downloads`} title={t`TorBox downloads`} aria-pressed={destination==='torbox'} onClick={()=>setDestination('torbox')}><BrushPlug aria-hidden/><span>TorBox</span><span className="kura-connection-dot" data-connected={torboxConnected===true} aria-hidden="true"/></button></>}
+          {supportsNativeTorBox()&&<><p className="tsugi-rail-label"><Trans>Connections</Trans></p><button type="button" className="tsugi-dashboard-nav" disabled={navigationDisabled} aria-label={t`TorBox downloads`} title={t`TorBox downloads`} aria-pressed={destination==='torbox'} onClick={()=>{setPreviewId('');setDestination('torbox');}}><BrushPlug aria-hidden/><span>TorBox</span><span className="kura-connection-dot" data-connected={torboxConnected===true} aria-hidden="true"/></button></>}
         </nav>
       </div>
     </TsugiRail>
@@ -377,10 +407,10 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
         <section ref={capturePanel} tabIndex={-1} className="tsugi-vault-composer" aria-labelledby="kura-capture-heading" id="kura-link-capture">
           <header className="tsugi-vault-commandbar"><div><p className="kura-eyebrow"><Trans>Link capture</Trans></p><h2 id="kura-capture-heading"><Trans>New download</Trans></h2></div><button type="button" className="tsugi-vault-quiet" aria-expanded={showHelp} onClick={()=>setShowHelp(v=>!v)}><Trans>How it works</Trans></button></header>
           {destination==='torbox'?<TorBoxPanel initialLink={batch?'':input} onConnectionChange={setTorboxConnected}/>:<form className="tsugi-vault-form tsugi-vault-intake" onSubmit={event=>{event.preventDefault();enqueue();}}>
-            <div className="tsugi-vault-input-header"><span className="kura-intake-destination"><BrushFolder aria-hidden/><Trans>Save to this PC</Trans></span><button type="button" className="tsugi-vault-quiet" aria-pressed={batch} disabled={!!pendingCount} onClick={()=>{setBatch(v=>!v);setTrackTitle('');setInput('');}}>{batch?<Trans>Single link</Trans>:<Trans>Batch links</Trans>}</button></div>
-            {batch?<label><Trans>Download links (one per line)</Trans><textarea rows={4} maxLength={40000} value={input} disabled={!!pendingCount} onChange={event=>{setInput(event.target.value);setError('');}} placeholder={t`Up to 20 links`}/></label>:<>
-              <label><span><Trans>Download link</Trans></span><input type="url" required value={input} disabled={!!pendingCount} placeholder={t`Paste a YouTube or direct file link`} onChange={event=>{setInput(event.target.value);setTrackTitle('');setError('');}}/></label>
-              {input.trim()&&<div className="tsugi-vault-source-info flex-wrap">{mode==='youtube'?<BrushDisc aria-hidden/>:<BrushFolder aria-hidden/>}<span className="min-w-0 break-words">{trackTitle||(mode==='youtube'?t`YouTube · M4A audio`:t`Direct file · PDF, EPUB, CBZ or audio`)}</span></div>}
+            <div className="tsugi-vault-input-header"><span className="kura-intake-destination"><BrushFolder aria-hidden/><Trans>Save to this PC</Trans></span><button type="button" className="tsugi-vault-quiet" aria-pressed={batch} disabled={!!pendingCount} onClick={()=>{setBatch(v=>!v);setTrackTitle('');setInput('');setPreviewId('');setIntakeError('');}}>{batch?<Trans>Single link</Trans>:<Trans>Batch links</Trans>}</button></div>
+            {batch?<label><Trans>Download links (one per line)</Trans><textarea rows={4} maxLength={40000} value={input} disabled={!!pendingCount} onChange={event=>{setInput(event.target.value);setIntakeError('');}} placeholder={t`Up to 20 links`}/></label>:<>
+              <label><span><Trans>Download link</Trans></span><input type="url" required value={input} disabled={!!pendingCount} placeholder={t`Paste a YouTube or direct file link`} onChange={event=>{setInput(event.target.value);setTrackTitle('');setPreviewId('');setIntakeError('');}}/></label>
+              {input.trim()&&<div className="tsugi-vault-source-info flex-wrap">{mode==='youtube'?<BrushDisc aria-hidden/>:<BrushFolder aria-hidden/>}<span className="min-w-0 break-words">{trackTitle||(playlistOnly?t`YouTube playlist · M4A audio`:mode==='youtube'?t`YouTube · M4A audio`:t`Direct file · PDF, EPUB, CBZ or audio`)}</span></div>}
             </>}
             <div className="kura-local-folder" role="group" aria-labelledby="kura-local-folder-title">
               <div className="kura-local-folder-copy">
@@ -393,9 +423,14 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
                 onClick={()=>shellDownloads.folder?.choose()}><BrushFolder aria-hidden/><Trans>Choose download folder</Trans></button>}
             </div>
             <div className="tsugi-vault-submit-row">
-              <button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={!ready||!!persistenceError||!input.trim()||!!pendingCount}><BrushDownload aria-hidden/>{batch?<Trans>Download batch</Trans>:<Trans>Download</Trans>}</button>
+              {!(playlistOnly&&previewId&&!batch)&&<button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={!ready||!!persistenceError||!input.trim()||!!pendingCount}>
+                {playlistOnly&&!batch?<><BrushList aria-hidden/><Trans>Load playlist</Trans></>:<><BrushDownload aria-hidden/>{batch?<Trans>Download batch</Trans>:<Trans>Download</Trans>}</>}
+              </button>}
+              {!batch&&playlistsAvailable&&playlist?.hasTrack&&!previewId&&<button type="button" className="tsugi-read-action" disabled={!ready||!!persistenceError||!!pendingCount} onClick={()=>{setIntakeError('');setPreviewId(playlist.id);}}><BrushList aria-hidden/><Trans>Open playlist</Trans></button>}
             </div>
-            <p className="tsugi-vault-hint"><Trans>Only download content you have permission to save. Public links are saved in your local queue. YouTube audio is limited to 64 MiB.</Trans></p>
+            {!batch&&previewId&&<VaultYouTubePlaylistPreview key={previewId} id={previewId} disabled={!ready||!!persistenceError||!!pendingCount} onClose={closePlaylist} onDownload={queuePlaylist}/>}
+            {intakeError&&<p role="alert" className="tsugi-vault-hint">{intakeError}</p>}
+            <p className="tsugi-vault-hint"><Trans>Only download content you have permission to save. YouTube audio is limited to 64 MiB per track.</Trans></p>
           </form>}
         </section>
 
@@ -473,7 +508,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
         <section className="tsugi-dashboard-panel kura-destination-panel"><p className="kura-eyebrow"><Trans>Destination</Trans></p><h3><Trans>Save to</Trans></h3>
           <div className="tsugi-vault-destinations" role="group" aria-label={t`Download destination`}>
             <button type="button" aria-pressed={destination==='local'} disabled={!!pendingCount} onClick={()=>setDestination('local')}><BrushFolder aria-hidden/><span><strong><Trans>This PC</Trans></strong><small><Trans>Use the folder shown under New download</Trans></small></span>{destination==='local'&&<BrushCheck aria-hidden/>}</button>
-            {supportsNativeTorBox()&&<button type="button" aria-pressed={destination==='torbox'} disabled={!!pendingCount} onClick={()=>setDestination('torbox')}><BrushPlug aria-hidden/><span><strong><Trans>TorBox</Trans></strong><small><Trans>Send a link to your cloud</Trans></small></span>{destination==='torbox'&&<BrushCheck aria-hidden/>}</button>}
+            {supportsNativeTorBox()&&<button type="button" aria-pressed={destination==='torbox'} disabled={!!pendingCount} onClick={()=>{setPreviewId('');setDestination('torbox');}}><BrushPlug aria-hidden/><span><strong><Trans>TorBox</Trans></strong><small><Trans>Send a link to your cloud</Trans></small></span>{destination==='torbox'&&<BrushCheck aria-hidden/>}</button>}
           </div>
           <p className="tsugi-vault-hint">{destination==='local'?<Trans>Finished books, comics and audio can open in your local libraries.</Trans>:<Trans>Cloud submissions stay in TorBox. Follow their progress in your TorBox dashboard.</Trans>}</p>
         </section>

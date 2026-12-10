@@ -385,3 +385,46 @@
 .kura-page .tsugi-vault-file-row > small { font-variant-numeric:tabular-nums; }
 
 .kura-progress-meta { font-variant-numeric:tabular-nums; }
+
+.kura-page .kura-playlist-preview {
+  display:grid; gap:12px; min-width:0; padding:16px;
+  border:1px solid var(--tsugi-line); border-radius:var(--kura-radius);
+  background:color-mix(in srgb,var(--tsugi-surface) 94%,var(--tsugi-accent));
+}
+.kura-page .kura-playlist-header,.kura-page .kura-playlist-selection,.kura-page .kura-playlist-actions {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 14px; min-width:0;
+}
+.kura-page .kura-playlist-header > div { min-width:0; }
+.kura-page .kura-playlist-preview .tsugi-vault-quiet { min-height:32px; }
+.kura-page .kura-playlist-header h3 {
+  color:var(--tsugi-ink); font-size:clamp(17px,2vw,22px); font-weight:650;
+  line-height:1.28; overflow-wrap:anywhere; margin-block:3px 0;
+}
+.kura-page .kura-playlist-selection { color:var(--tsugi-ink); font-variant-numeric:tabular-nums; }
+.kura-page .kura-playlist-state { display:flex; align-items:center; flex-wrap:wrap; gap:10px 14px; }
+.kura-page .kura-playlist-tracks {
+  list-style:none; margin:0; padding:3px; max-height:min(350px,48vh); overflow:auto;
+  border-block:1px solid var(--tsugi-line); border-radius:0; scrollbar-gutter:stable;
+}
+.kura-page .kura-playlist-tracks li + li { border-top:1px solid color-mix(in srgb,var(--tsugi-ink) 8%,transparent); }
+.kura-page .kura-playlist-tracks label {
+  display:grid; grid-template-columns:18px 4ch minmax(0,1fr) 5ch;
+  align-items:center; gap:9px; min-height:42px; padding:7px 6px; cursor:pointer;
+}
+.kura-page .kura-playlist-tracks label:hover,.kura-page .kura-playlist-tracks label:focus-within {
+  background:color-mix(in srgb,var(--tsugi-accent) 9%,transparent);
+}
+.kura-page .kura-playlist-tracks input[type="checkbox"] {
+  inline-size:16px; block-size:16px; margin:0; padding:0; accent-color:var(--tsugi-accent); cursor:pointer;
+}
+.kura-page .kura-playlist-title { min-width:0; overflow-wrap:anywhere; line-height:1.35; color:var(--tsugi-ink); }
+.kura-page .kura-playlist-index,.kura-page .kura-playlist-duration {
+  font-size:var(--tsugi-meta-size,12px); font-variant-numeric:tabular-nums; color:var(--tsugi-muted);
+}
+.kura-page .kura-playlist-index,.kura-page .kura-playlist-duration { text-align:end; }
+.kura-page .kura-playlist-actions { justify-content:flex-start; }
+@media (max-width:560px) {
+  .kura-page .kura-playlist-preview { padding:12px; }
+  .kura-page .kura-playlist-tracks label { min-height:44px; gap:6px; }
+  .kura-page .kura-playlist-actions > button { flex:1 1 auto; }
+}

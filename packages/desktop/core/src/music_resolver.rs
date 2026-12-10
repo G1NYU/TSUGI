@@ -611,6 +611,7 @@ pub(crate) struct Transfer {
     session: TransferSession,
     soundcloud: bool,
     story_search: bool,
+    vault_playlist: bool,
     audio: Option<Arc<ProgressiveAudio>>,
     cancelled: Arc<AtomicBool>,
     file_output: bool,
@@ -620,7 +621,7 @@ pub(crate) struct Transfer {
     temporary: Option<SessionTemporary>,
 }
 
-enum TransferOutput { Metadata, StorySearch, Memory, Playback, File(std::fs::File), Search(Box<dyn FnMut(serde_json::Value) + Send>) }
+enum TransferOutput { Metadata, StorySearch, #[cfg(windows)] VaultPlaylist, Memory, Playback, File(std::fs::File), Search(Box<dyn FnMut(serde_json::Value) + Send>) }
 
 impl Transfer {
     pub(crate) fn start(value: &str) -> Result<Self, &'static str> {
@@ -642,6 +643,11 @@ impl Transfer {
     pub(crate) fn start_story_search(category: &str) -> Result<Self, &'static str> {
         let target = crate::story_catalogue::search_target(category)?;
         Self::start_with(&target, "", Duration::from_secs(30), TransferOutput::StorySearch, 0)
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn start_vault_playlist(value: &str) -> Result<Self, &'static str> {
+        Self::start_with(value, "", Duration::from_secs(30), TransferOutput::VaultPlaylist, 0)
     }
 
     // An explicit authorized Vault export, distinct from the playback format.
@@ -669,20 +675,28 @@ impl Transfer {
     fn start_with_session(value: &str, format: &str, timeout: Duration, output: TransferOutput, rate_mib: u32, expected_session: Option<u64>) -> Result<Self, &'static str> {
         let search = matches!(&output, TransferOutput::Search(_));
         let story_search = matches!(&output, TransferOutput::StorySearch);
+        #[cfg(windows)]
+        let vault_spec = if matches!(&output, TransferOutput::VaultPlaylist) {
+            Some(crate::vault_playlist::Spec::parse(value)?)
+        } else { None };
+        #[cfg(windows)]
+        let vault_playlist = vault_spec.is_some();
+        #[cfg(not(windows))]
+        let vault_playlist = false;
         let soundcloud = search || (matches!(&output, TransferOutput::Playback) && crate::soundcloud::is_target(value));
-        if (!is_target(value) && !soundcloud && !story_search) || ((soundcloud || story_search) && !cfg!(windows)) {
+        if (!is_target(value) && !soundcloud && !story_search && !vault_playlist) || ((soundcloud || story_search) && !cfg!(windows)) {
             return Err("Invalid or unsupported native music target.");
         }
         let app = std::env::current_exe().map_err(|_| "Could not locate Tsugi.")?;
         let directory = app.parent().ok_or("Could not locate Tsugi.")?;
         let resolver = directory.join("music-tools").join("yt-dlp.exe");
         let runtime = directory.join("music-tools").join("deno.exe");
-        if !resolver.is_file() || (!soundcloud && !story_search && !runtime.is_file()) {
+        if !resolver.is_file() || (!soundcloud && !story_search && !vault_playlist && !runtime.is_file()) {
             return Err("Bundled music tools are missing from this installation.");
         }
         let playback = session_revision();
         if expected_session.is_some_and(|expected| expected != playback) { return Err(SESSION_CHANGED); }
-        let session = if soundcloud || story_search { TransferSession::Public }
+        let session = if soundcloud || story_search || vault_playlist { TransferSession::Public }
             else if matches!(&output, TransferOutput::File(_) | TransferOutput::Memory) {
                 TransferSession::vault(VAULT_SESSION.load(Ordering::Acquire), playback)
             } else { TransferSession::Playback(playback) };
@@ -690,6 +704,7 @@ impl Transfer {
         #[cfg(windows)]
         let temporary = if soundcloud { Some(SessionTemporary::create_named("tsugi-soundcloud")?) }
             else if story_search { Some(SessionTemporary::create_named("tsugi-stories")?) }
+            else if vault_playlist { Some(SessionTemporary::create_named("tsugi-vault-playlist")?) }
             else if session.uses_firefox() { Some(SessionTemporary::create()?) } else { None };
         let mut command = if story_search {
             #[cfg(windows)]
@@ -701,6 +716,11 @@ impl Transfer {
             { soundcloud_command(&resolver, &temporary.as_ref().expect("owned SoundCloud directory").0, value, search) }
             #[cfg(not(windows))]
             { return Err("SoundCloud is supported on Windows only."); }
+        } else if vault_playlist {
+            #[cfg(windows)]
+            { vault_spec.expect("validated Vault playlist").command(&resolver, &temporary.as_ref().expect("owned Vault preview directory").0) }
+            #[cfg(not(windows))]
+            { return Err("YouTube playlist previews require Windows."); }
         } else { transport_command(&resolver, &runtime, value, format, metadata, session.uses_firefox(), rate_mib, matches!(&output, TransferOutput::Playback)) };
         #[cfg(windows)]
         let job = crate::read_runtime::ReadJob::new().map_err(|_| "Could not contain the YouTube music tool.")?;
@@ -741,6 +761,8 @@ impl Transfer {
             child,
             stdout: Some(std::thread::spawn(move || match output {
                 TransferOutput::Metadata | TransferOutput::StorySearch => read_audio(stdout, 2*1024*1024, &counter),
+                #[cfg(windows)]
+                TransferOutput::VaultPlaylist => read_audio(stdout, 4*1024*1024, &counter),
                 TransferOutput::Search(emit) => read_soundcloud_rows(stdout, &cancellation, emit),
                 TransferOutput::File(file) => read_stream(stdout, AudioOutput::File(file), &counter, &cancellation),
                 TransferOutput::Playback => read_stream(stdout, AudioOutput::Progressive(playback_audio.expect("playback spool")), &counter, &cancellation),
@@ -753,6 +775,7 @@ impl Transfer {
             session,
             soundcloud,
             story_search,
+            vault_playlist,
             audio,
             cancelled,
             file_output,
@@ -787,7 +810,7 @@ impl Transfer {
         self.session.validate(session_revision(), VAULT_SESSION.load(Ordering::Acquire))?;
         self.total.validate(self.received_bytes(), false)?;
         if Instant::now() >= self.deadline {
-            return Err(if self.story_search { "Story search timed out." } else if self.soundcloud { "SoundCloud request timed out." } else { "YouTube Music transfer timed out." });
+            return Err(if self.story_search { "Story search timed out." } else if self.vault_playlist { "YouTube playlist loading timed out." } else if self.soundcloud { "SoundCloud request timed out." } else { "YouTube Music transfer timed out." });
         }
         let Some(status) = self
             .child
@@ -815,6 +838,7 @@ impl Transfer {
             .map_err(|_| "Music diagnostic reader stopped.")??;
         if !status.success() {
             return Err(if self.story_search { "YouTube story search did not complete." }
+                else if self.vault_playlist { "YouTube would not load this playlist without signing in, or the playlist is unavailable." }
                 else if self.soundcloud { "SoundCloud could not complete the public media request." }
                 else { classify_error(&stderr, self.session.uses_firefox(), matches!(self.session, TransferSession::Vault { .. })) });
         }

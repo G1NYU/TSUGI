@@ -302,6 +302,8 @@ pub struct Player {
     #[cfg(windows)]
     soundcloud_search: Mutex<Option<crate::soundcloud::Searches>>,
     #[cfg(windows)]
+    vault_playlists: Mutex<Option<crate::vault_playlist::Previews>>,
+    #[cfg(windows)]
     story_search: Mutex<Option<crate::story_catalogue::Searches>>,
     #[cfg(windows)]
     amv_search: Mutex<Option<crate::story_catalogue::Searches>>,
@@ -404,6 +406,8 @@ impl Player {
             music_audio: Mutex::default(),
             #[cfg(windows)]
             soundcloud_search: Mutex::default(),
+            #[cfg(windows)]
+            vault_playlists: Mutex::default(),
             #[cfg(windows)]
             story_search: Mutex::default(),
             #[cfg(windows)]
@@ -540,6 +544,23 @@ impl Player {
             (self.emit)(Outbound::YoutubeMusicResult {
                 request, data: Some(serde_json::json!({ "closed": true })), error: None,
             });
+            return;
+        }
+        if operation == "vpl-load" {
+            #[cfg(windows)]
+            if let Ok(mut preview) = self.vault_playlists.lock() {
+                if preview.is_none() { *preview = crate::vault_playlist::Previews::new(self.emit.clone()).ok(); }
+                if let Some(preview) = &*preview
+                    && preview.start(request.clone(), value.clone()) { return; }
+            }
+            (self.emit)(Outbound::YoutubeMusicResult { request, data: None,
+                error: Some("Could not start loading the YouTube playlist.".into()) });
+            return;
+        }
+        if operation == "vpl-stop" {
+            #[cfg(windows)]
+            if value.is_empty() && let Ok(preview) = self.vault_playlists.lock()
+                && let Some(preview) = &*preview { preview.cancel(&request); }
             return;
         }
         if operation == "vault-auth" {
@@ -1060,6 +1081,8 @@ impl Drop for Player {
         if let Ok(mut pages) = self.music_pages.lock() { pages.clear(); }
         #[cfg(windows)]
         if let Ok(search) = self.soundcloud_search.get_mut() { search.take(); }
+        #[cfg(windows)]
+        if let Ok(preview) = self.vault_playlists.get_mut() { preview.take(); }
         #[cfg(windows)]
         if let Ok(search) = self.story_search.get_mut() { search.take(); }
         #[cfg(windows)]

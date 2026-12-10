@@ -20,12 +20,18 @@ export const requestYouTubeMusic: YouTubeMusicRequest = (operation, value, signa
     };
     const abort = () => {
       finish();
+      if (operation === 'vpl-load') stopPlaylist();
       reject(new DOMException('', 'AbortError'));
+    };
+    const stopPlaylist = () => {
+      try { bridge.send({ type: 'youtube-music-request', request, operation: 'vpl-stop', value: '' }); }
+      catch { /* The desktop bridge is shutting down. */ }
     };
     const timer = setTimeout(() => {
       finish();
+      if (operation === 'vpl-load') stopPlaylist();
       reject(new Error('YouTube Music did not answer.'));
-    }, operation === 'audio' ? 35_000 : operation === 'lyrics' || operation === 'artist-rd' || operation === 'album-rd' || operation === 'mood-page' || (operation === 'page-open' && value.includes('\ndiscography-')) ? 25_000 : 15_000);
+    }, operation === 'vpl-load' || operation === 'audio' ? 35_000 : operation === 'lyrics' || operation === 'artist-rd' || operation === 'album-rd' || operation === 'mood-page' || (operation === 'page-open' && value.includes('\ndiscography-')) ? 25_000 : 15_000);
     const unsubscribe = bridge.subscribe(message => {
       if (message.type !== 'youtube-music-result' || message.request !== request) return;
       finish();

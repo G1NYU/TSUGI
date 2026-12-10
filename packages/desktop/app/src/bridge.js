@@ -24,6 +24,7 @@
     platform: __PLATFORM__,
     miniPlayer: true,
     youtubeMusic: true,
+    vaultYouTubePlaylists: __PLATFORM__ === 'windows',
     youtubeMusicMoods: true,
     youtubeMusicPaging: true,
     youtubeMusicDiscography: true,

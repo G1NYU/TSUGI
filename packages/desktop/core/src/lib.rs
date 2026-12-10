@@ -13,6 +13,8 @@ pub mod logs;
 pub mod mpv;
 pub mod music_audio;
 mod music_resolver;
+#[cfg(any(windows, test))]
+mod vault_playlist;
 mod music_stream;
 mod soundcloud;
 #[cfg(any(windows, test))]

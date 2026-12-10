@@ -12,9 +12,12 @@ export function vaultJob(input: string, id: string): HostJob {
 
 /** Normalize user-selected YouTube links to a single track, not a playlist. */
 const YOUTUBE_HOSTS = new Set(['youtube.com','www.youtube.com','music.youtube.com','m.youtube.com','www.youtube-nocookie.com','youtube-nocookie.com','youtu.be']);
+export function vaultYouTubeHost(url: URL) {
+  return url.protocol === 'https:' && !url.username && !url.password && !url.port && YOUTUBE_HOSTS.has(url.hostname);
+}
 export function youtubeVaultTrack(input: string): string {
   const url = new URL(input.trim());
-  if (url.protocol !== 'https:' || url.username || url.password || url.port || !YOUTUBE_HOSTS.has(url.hostname))
+  if (!vaultYouTubeHost(url))
     throw new Error('Invalid YouTube Music link.');
   const short = url.hostname === 'youtu.be';
   const embedOnly = url.hostname.endsWith('youtube-nocookie.com');
@@ -26,8 +29,10 @@ export function youtubeVaultTrack(input: string): string {
   return id;
 }
 export function youtubeVaultJob(input: string, id: string, title = ''): HostJob {
-  const track = youtubeVaultTrack(input);
-  if (!/^vault-[a-zA-Z0-9_-]{1,58}$/.test(id)) throw new Error('Invalid Vault job.');
+  return youtubeVaultTrackJob(youtubeVaultTrack(input), id, title);
+}
+export function youtubeVaultTrackJob(track: string, id: string, title = ''): HostJob {
+  if (!/^[A-Za-z0-9_-]{11}$/.test(track) || !/^vault-[a-zA-Z0-9_-]{1,58}$/.test(id)) throw new Error('Invalid Vault job.');
   const cleaned=title.replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/[. ]+$/,'').trim();
   const label=Array.from(cleaned).slice(0,90).join('');
   const safeLabel=new TextEncoder().encode(label).length<=150?label:'';

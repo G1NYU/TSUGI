@@ -7,6 +7,8 @@ on:
       - 'packages/desktop/core/src/backup_store.rs'
       - 'packages/desktop/core/src/downloads.rs'
       - 'packages/desktop/core/src/music_resolver.rs'
+      - 'packages/desktop/core/src/vault_playlist.rs'
+      - 'packages/desktop/app/src/bridge.js'
       - 'packages/desktop/core/src/player.rs'
       - 'packages/desktop/core/src/vault_gateway.rs'
       - 'packages/desktop/core/src/bridge.rs'
@@ -51,6 +53,9 @@ jobs:
       - name: Validate isolated Vault and Music YouTube session choices
         working-directory: packages/desktop
         run: cargo test --locked -p aiostreams-desktop-core --lib music_resolver::tests
+      - name: Validate bounded Vault YouTube playlist previews
+        working-directory: packages/desktop
+        run: cargo test --locked -p aiostreams-desktop-core --lib vault_playlist::tests
       - name: Verify the pinned Windows music tools offline
         shell: pwsh
         run: |
