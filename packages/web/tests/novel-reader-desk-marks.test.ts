@@ -13,8 +13,11 @@ test('marks are scoped to exact novel edition and chapter and survive reads',()=
   toggleNovelPositionMark(b,storage);
   toggleNovelPositionMark(c,storage);
   assert.deepEqual(readNovelPositionMarks(storage),[a,b,c]);
-  toggleNovelPositionMark({...a,paragraph:72},storage);
-  assert.deepEqual(readNovelPositionMarks(storage),[b,c]);
+  const later={...a,paragraph:72};
+  toggleNovelPositionMark(later,storage);
+  assert.deepEqual(readNovelPositionMarks(storage),[a,b,c,later]);
+  toggleNovelPositionMark({...a,at:2},storage);
+  assert.deepEqual(readNovelPositionMarks(storage),[b,c,later]);
 });
 test('malformed storage is rejected without replacing the existing marks',()=>{
   const storage=fixture();

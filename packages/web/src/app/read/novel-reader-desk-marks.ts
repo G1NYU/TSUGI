@@ -23,7 +23,8 @@ function isMark(row: unknown): row is NovelPositionMark {
 
 export function novelPositionMarkKey(mark: NovelPositionMark) {
   return JSON.stringify([mark.edition, mark.section, mark.kind ?? 'paragraph',
-    ...(mark.kind === 'bookmark' ? [mark.quote.sectionDigest, mark.quote.from, mark.quote.text] : [])]);
+    ...(mark.kind === 'bookmark' ? [mark.quote.sectionDigest, mark.quote.from, mark.quote.text] :
+      mark.kind === 'resume' ? [] : [mark.paragraph])]);
 }
 
 export function readNovelPositionMarks(storage: StorageRead = localStorage): NovelPositionMark[] {

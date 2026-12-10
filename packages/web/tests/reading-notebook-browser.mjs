@@ -114,6 +114,34 @@ export async function verifyReadingNotebookBrowser({browser,origin,installDeskto
     await desk.locator('.rd-topbar').getByRole('button',{name:'Contents',exact:true}).click();
     const chapterText=desk.getByRole('region',{name:'Chapter text',exact:true});
     const passageMenu=page.getByRole('menu',{name:'Passage actions',exact:true});
+    const dragPassage=async (paragraph,from,to)=>{
+      const {start,end,text}=await reader.locator(`[data-paragraph="${paragraph}"]`).evaluate((node,[from,to])=>{
+        const range=document.createRange();
+        range.setStart(node.firstChild,from);range.setEnd(node.firstChild,to);
+        const rect=range.getBoundingClientRect();
+        return {start:{x:rect.left+.25,y:rect.top+rect.height/2},end:{x:rect.right-.25,y:rect.top+rect.height/2},text:range.toString()};
+      },[from,to]);
+      await page.mouse.move(start.x,start.y);
+      await page.mouse.down();
+      await page.mouse.move(end.x,end.y,{steps:10});
+      await page.mouse.up();
+      assert.equal(await page.evaluate(()=>getSelection().toString()),text,'a real mouse drag selects chapter prose');
+      await passageMenu.waitFor({timeout:3500});
+      return text;
+    };
+    const dragged=await dragPassage(12,0,15);
+    await passageMenu.getByRole('menuitem',{name:'Highlight passage'}).click();
+    await page.waitForFunction(text=>[...(CSS.highlights.get('tsugi-reading-note')??[])].some(range=>range.toString()===text),dragged);
+
+    const toolbarBookmark=desk.getByRole('button',{name:'Bookmark current position',exact:true});
+    const bookmarks=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-novel-position-marks-v1')??'[]').filter(row=>!row.kind).map(row=>row.paragraph));
+    for (const paragraph of [17,20]) {
+      await reader.locator(`[data-paragraph="${paragraph}"]`).evaluate(node=>node.scrollIntoView({block:'start',behavior:'instant'}));
+      await toolbarBookmark.click();
+      await page.getByText(`Paragraph ${paragraph+1} bookmarked. Find it in Marks.`,{exact:true}).waitFor();
+    }
+    assert.deepEqual(await bookmarks(),[17,20],'bookmarking a second position must not remove the earlier one');
+    await reader.locator('[data-paragraph="12"]').evaluate(node=>node.scrollIntoView({block:'start',behavior:'instant'}));
     const openPassage=async (from,to)=>{
       await chapterText.focus();
       const text=await select(from,to);
@@ -191,6 +219,15 @@ export async function verifyReadingNotebookBrowser({browser,origin,installDeskto
     if(await contents.getAttribute('aria-expanded')!=='true')await contents.click();
     const sidebar=desk.getByRole('complementary',{name:'Book navigation',exact:true});
     await sidebar.getByRole('button',{name:'Marks',exact:true}).click();
+    assert.deepEqual(await bookmarks(),[17,20],'both toolbar bookmarks survive a reload');
+    await sidebar.getByRole('button',{name:/Paragraph 21/}).click();
+    await page.waitForFunction(()=>{
+      const p=document.querySelector('[data-paragraph="20"]')?.getBoundingClientRect();
+      const top=document.querySelector('.novel-desk-scroll')?.getBoundingClientRect().top??0;
+      return p&&p.top>=top&&p.top<top+80;
+    });
+    if(await contents.getAttribute('aria-expanded')!=='true')await contents.click();
+    await sidebar.getByRole('button',{name:'Marks',exact:true}).click();
     await sidebar.getByRole('button',{name:/Passage:/}).filter({hasText:bookmark}).click();
     await page.waitForFunction(text=>[...(CSS.highlights.get('tsugi-novel-passage-target')??[])].some(range=>range.toString()===text),bookmark);
     await openNotes();
@@ -212,9 +249,20 @@ export async function verifyReadingNotebookBrowser({browser,origin,installDeskto
     await revised.getByRole('button',{name:'Remove',exact:true}).click();
     await revised.getByRole('button',{name:'Confirm removal',exact:true}).click();
     await revised.waitFor({state:'detached'});
-    await notes.getByRole('button',{name:'Go to passage',exact:true}).click();
+    await notes.getByRole('listitem').filter({hasText:highlight}).getByRole('button',{name:'Go to passage',exact:true}).click();
     await notes.waitFor({state:'hidden'});
+    await reader.locator('[data-paragraph="12"]').evaluate(node=>node.scrollIntoView({block:'start',behavior:'instant'}));
+    const widePassage=await dragPassage(12,21,51);
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'light-novel-mouse-selection-1440.png'),animations:'disabled'});
+    await passageMenu.getByRole('menuitem',{name:'Bookmark passage'}).click();
+    await page.getByText('Passage bookmarked.',{exact:true}).waitFor();
+    if(await contents.getAttribute('aria-expanded')!=='true')await contents.click();
+    await sidebar.getByRole('button',{name:'Marks',exact:true}).click();
+    await sidebar.getByRole('button',{name:/Passage:/}).filter({hasText:widePassage}).click();
+    await page.waitForFunction(text=>[...(CSS.highlights.get('tsugi-novel-passage-target')??[])].some(range=>range.toString()===text),widePassage);
+    await sidebar.getByRole('button',{name:'Remove bookmark for paragraph 18',exact:true}).click();
+    assert.deepEqual(await bookmarks(),[20],'removing one paragraph bookmark leaves the others intact');
     assert.ok(!outside.includes('fiction.example'));
-    console.log('PASS: offline passage actions, bookmark, resume pin, notebook geometry and focus, export, edit, remove and jump at 390/1440px.');
+    console.log('PASS: real mouse selection at 390/1440px, multiple paragraph bookmarks, exact passage jumps, resume pin and notebook controls offline.');
   }finally{await page.close();}
 }

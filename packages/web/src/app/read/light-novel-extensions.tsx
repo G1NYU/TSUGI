@@ -192,6 +192,9 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
   const [fullscreen,setFullscreen]=useState(false);
   const [chapterPercent,setChapterPercent]=useState(0);
   const [chapterScrollable,setChapterScrollable]=useState(false);
+  const [currentParagraph,setCurrentParagraph]=useState(0);
+  const [bookmarkNotice,setBookmarkNotice]=useState('');
+  const bookmarkNoticeTimer=useRef<number|undefined>(undefined);
   const speech=useReaderDeskSpeech(reading?.noteScope?.section??reading?.chapter.path??'',active&&!!reading,reading?.noteScope?.edition);
   const [positionMarks,setPositionMarks]=useState<NovelPositionMark[]>([]);
   const [deskNotes,setDeskNotes]=useState<ReadingNote[]>([]);
@@ -632,7 +635,10 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
     window.addEventListener('storage',update);
     return()=>{window.removeEventListener('storage',update);clearPassageTarget();};
   },[active,reading,clearPassageTarget]);
+  useEffect(()=>()=>window.clearTimeout(bookmarkNoticeTimer.current),[]);
   useEffect(()=>{
+    setBookmarkNotice('');
+    window.clearTimeout(bookmarkNoticeTimer.current);
     if(!reading){
       readerWasOpen.current=false;
       setSettingsOpen(false);
@@ -665,6 +671,15 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[reading]);
   const scrollFrame=useCallback(()=>readingViewport.current??novelScrollFrame(reader.current),[]);
+  const captureReadingParagraph=useCallback(()=>{
+    const frame=readingViewport.current;
+    const rows=annotationBody.current?.querySelectorAll<HTMLElement>('[data-paragraph]');
+    if(!frame||!rows?.length)return lastParagraph.current;
+    const top=frame.getBoundingClientRect().top+(Number.parseFloat(getComputedStyle(rows[0]).scrollMarginTop)||0);
+    let lo=0, hi=rows.length;
+    while(lo<hi){const middle=(lo+hi)>>1;if(rows[middle].getBoundingClientRect().bottom>=top)hi=middle;else lo=middle+1;}
+    return Math.min(lo,rows.length-1);
+  },[]);
   useEffect(()=>{
     const frame=readingViewport.current, article=reader.current;
     if(!reading||!frame||!article)return;
@@ -674,12 +689,13 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
       const travel=novelChapterScrollRange(article,frame);
       setChapterScrollable(travel>1);
       setChapterPercent(travel>1?Math.round(Math.max(0,Math.min(1,frame.scrollTop/travel))*100):100);
+      setCurrentParagraph(captureReadingParagraph());
     });};
     const resize=new ResizeObserver(schedule);
     resize.observe(article);resize.observe(frame);
     frame.addEventListener('scroll',schedule,{passive:true});schedule();
     return()=>{resize.disconnect();frame.removeEventListener('scroll',schedule);if(pending)cancelAnimationFrame(pending);};
-  },[reading]);
+  },[reading,captureReadingParagraph]);
   useEffect(()=>{
     if(!reading)return;
     const sync=()=>setFullscreen(document.fullscreenElement===document.documentElement);
@@ -819,19 +835,20 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
     if(!focusMode){setDeskNav(false);setSettingsOpen(false);setFindOpen(false);setFindText('');setActiveMatch(-1);}
     setFocusMode(value=>!value);
   }
-  function captureReadingParagraph() {
-    const frame=readingViewport.current;
-    const rows=annotationBody.current?.querySelectorAll<HTMLElement>('[data-paragraph]');
-    if(!frame||!rows?.length)return lastParagraph.current;
-    const top=frame.getBoundingClientRect().top+(Number.parseFloat(getComputedStyle(rows[0]).scrollMarginTop)||0);
-    let lo=0, hi=rows.length;
-    while(lo<hi){const middle=(lo+hi)>>1;if(rows[middle].getBoundingClientRect().bottom>=top)hi=middle;else lo=middle+1;}
-    return Math.min(lo,rows.length-1);
-  }
   function bookmarkPosition() {
     const scope=reading?.noteScope;
-    if(!scope)return;
-    try {setPositionMarks(toggleNovelPositionMark({edition:scope.edition,section:scope.section,paragraph:captureReadingParagraph(),at:Date.now()}));}
+    if(!scope||busy)return;
+    const paragraph=captureReadingParagraph();
+    const mark={edition:scope.edition,section:scope.section,paragraph,at:Date.now()};
+    try {
+      const next=toggleNovelPositionMark(mark);
+      setCurrentParagraph(paragraph);setPositionMarks(next);
+      const saved=next.some(row=>novelPositionMarkKey(row)===novelPositionMarkKey(mark));
+      const number=paragraph+1;
+      setBookmarkNotice(saved?t`Paragraph ${number} bookmarked. Find it in Marks.`:t`Bookmark for paragraph ${number} removed.`);
+      window.clearTimeout(bookmarkNoticeTimer.current);
+      bookmarkNoticeTimer.current=window.setTimeout(()=>setBookmarkNotice(''),4200);
+    }
     catch {setProblem(t`Could not change the local reading position bookmark.`);}
   }
   useEffect(()=>{
@@ -1015,7 +1032,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
   const novelTitle=detail?.edition.name??reading?.offlineTitle??t`Light novel`;
   const shownChapter=reading?chapterLabel(reading.chapter):'';
   const sectionNumber=String(readIndex+1).padStart(2,'0');
-  const positionMarked=!!reading?.noteScope&&positionMarks.some(row=>!row.kind&&row.edition===reading.noteScope?.edition&&row.section===reading.noteScope?.section);
+  const positionMarked=!!reading?.noteScope&&positionMarks.some(row=>!row.kind&&row.paragraph===currentParagraph&&row.edition===reading.noteScope?.edition&&row.section===reading.noteScope?.section);
   const chapterWords=useMemo(()=>reading?.blocks.reduce((sum,block)=>sum+(block.match(/\S+/gu)?.length??0),0)??0,[reading]);
   const minutesLeft=Math.max(1,Math.ceil(chapterWords*(1-chapterPercent/100)/220));
   const visiblePositionMarks=useMemo(()=>{
@@ -1351,7 +1368,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
           <button type="button" ref={findButton} className="rd-icon-button novel-desk-desktop-action" aria-label={t`Find in chapter`} title={t`Find in chapter`}
             aria-expanded={findOpen} onClick={()=>findOpen?closeFind():switchDeskTab('search')}><BrushSearch aria-hidden/></button>
           {reading.noteScope&&<button type="button" className="rd-icon-button" aria-label={t`Bookmark current position`} title={t`Bookmark current position`}
-            aria-keyshortcuts="b" aria-pressed={positionMarked} onClick={bookmarkPosition}><BrushBookmark aria-hidden/></button>}
+            aria-keyshortcuts="b" aria-pressed={positionMarked} disabled={!!busy} onClick={bookmarkPosition}><BrushBookmark aria-hidden/></button>}
           <button type="button" className="rd-icon-button novel-desk-desktop-action" aria-label={speech.speaking?t`Stop reading aloud`:t`Read aloud`}
             title={speech.speaking?t`Stop reading aloud`:t`Read aloud`} aria-pressed={speech.speaking} aria-keyshortcuts="t"
             onClick={()=>speech.available?readAloud():(setDeskSettingsTab('audio'),setSettingsOpen(true))}><FiHeadphones aria-hidden/></button>
@@ -1404,7 +1421,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
               {visiblePositionMarks.length?<div className="rd-chapter-list">
                 {visiblePositionMarks.map(({mark,chapter})=>{
                   const paragraph=mark.paragraph+1;
-                  const removeLabel=mark.kind==='resume'?t`Clear saved resume line`:t`Remove passage bookmark`;
+                  const removeLabel=mark.kind==='resume'?t`Clear saved resume line`:mark.kind==='bookmark'?t`Remove passage bookmark`:t`Remove bookmark for paragraph ${paragraph}`;
                   return <div key={novelPositionMarkKey(mark)} className="novel-passage-mark">
                     <button type="button" className="rd-chapter-row" disabled={!!busy||chapterLocked(chapter)} onClick={()=>{
                       if(compactDesk)closeDeskNav();
@@ -1416,9 +1433,9 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
                     }}><BrushBookmark aria-hidden/><span className="rd-chapter-label"><strong>{chapterLabel(chapter)}</strong>
                       {mark.quote?<small title={mark.quote.text}>{mark.kind==='resume'?<Trans>Resume line</Trans>:<Trans>Passage</Trans>}: {mark.quote.text}</small>:<small><Trans>Paragraph {paragraph}</Trans></small>}
                     </span><FiChevronRight aria-hidden/></button>
-                    {mark.kind&&<button type="button" className="rd-icon-button" aria-label={removeLabel} title={removeLabel} onClick={()=>{
+                    <button type="button" className="rd-icon-button" aria-label={removeLabel} title={removeLabel} onClick={()=>{
                       try{setPositionMarks(removeNovelPositionMark(mark));}catch{setProblem(t`Could not remove this saved position.`);}
-                    }}><FiX aria-hidden/></button>}
+                    }}><FiX aria-hidden/></button>
                   </div>;
                 })}
               </div>:<p className="novel-desk-side-message"><strong><Trans>Keep your place</Trans></strong><Trans>Select text to bookmark a passage or save a resume line. Use the top bookmark button to save a paragraph.</Trans></p>}
@@ -1562,6 +1579,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
           </div>
         </>}>
         {busy&&<div role="status" className="novel-desk-notice"><Trans>Loading chapter…</Trans></div>}
+        {bookmarkNotice&&!busy&&!problem&&<div role="status" className="novel-desk-notice novel-passage-notice">{bookmarkNotice}</div>}
         {problem&&<div role="alert" className="novel-desk-notice">{problem}
           <button type="button" className="rd-icon-button" aria-label={t`Dismiss message`} onClick={()=>setProblem('')}><FiX aria-hidden/></button></div>}
       </ReaderDeskFrame>
