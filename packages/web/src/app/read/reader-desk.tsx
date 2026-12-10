@@ -9,6 +9,8 @@ type ReaderDeskProps = {
   navOpen: boolean;
   settingsOpen: boolean;
   focusMode: boolean;
+  onHome?: () => void;
+  homeDisabled?: boolean;
   topStart?: ReactNode;
   topActions?: ReactNode;
   navigation: ReactNode;
@@ -49,7 +51,10 @@ export function ReaderDeskFrame(props: ReaderDeskProps) {
   return <section className="tsugi-reader-desk" data-ui="reader-desk" data-variant="desk" data-nav={props.navOpen}
     data-settings={props.settingsOpen} data-focus={props.focusMode} aria-labelledby={titleId}>
     <header className="rd-topbar">
-      <div className="rd-brand"><TsugiBrand/></div>
+      <div className="rd-brand">{props.onHome
+        ? <button type="button" className="rd-home-link" aria-label={t`All media`} title={t`All media`}
+            disabled={props.homeDisabled} onClick={props.onHome}><TsugiBrand/></button>
+        : <TsugiBrand/>}</div>
       {props.topStart}
       <div className="rd-title rd-top-title">
         <strong id={titleId} title={props.title}>{props.title}</strong>

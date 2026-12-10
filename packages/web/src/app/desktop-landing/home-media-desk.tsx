@@ -8,6 +8,7 @@ import { resumeKey, type ResumeRow, type ResumeTarget } from '@/lib/up-next';
 import { useResumeArtwork } from '@/lib/hosts/shell/watch-artwork';
 import { readImage } from '@/lib/hosts/shell/reading';
 import { watchResumePresentation } from '@/lib/hosts/shell/watch-presentation';
+import { ResumeFallbackArt } from './resume-fallback-art';
 import { resumeMediaLabel, type useHomeResumeLibrary } from './home-resume-library';
 
 type Library=ReturnType<typeof useHomeResumeLibrary>;
@@ -50,7 +51,7 @@ function DeskArt({row,art,watchArt,hero=false}:{row:ResumeRow;art?:{url?:string;
   const signature=JSON.stringify(sources);
   const [failed,setFailed]=React.useState<{key:string;index:number}>();
   const index=failed?.key===signature?failed.index:0;
-  const standIn=hero?<span aria-hidden/>:<TsugiMediaIcon area={world(row)} aria-hidden/>;
+  const standIn=hero?<span aria-hidden/>:<ResumeFallbackArt kind={row.target.kind}/>;
   if(row.target.kind==='watch')return <Artwork src={watchArt} alt="" eager standIn={standIn}/>;
   const src=sources[index];
   // The cover URL may be a short-lived native blob for a private reading
@@ -81,7 +82,7 @@ export function HomeMediaDesk({library,onOpen,onUpNext,onMovies}:{library:Librar
   }
   const loading=[library.booksStatus,library.mangaStatus,library.novelsStatus].includes('loading');
   return <section className="scene" aria-label={t`Continue your media`} data-ui="home-media-desk">
-    <article className="feature tsugi-desk-glass" data-ui="home-continue-watching" aria-labelledby="home-feature-title">
+    <article className="feature tsugi-desk-glass" data-kind={row?.target.kind} data-ui="home-continue-watching" aria-labelledby="home-feature-title">
       {row&&<div className="art-layer" key={key} data-kind={row.target.kind}><DeskArt row={row} art={artFor(row)} watchArt={watchArt} hero/></div>}
       <div className="feature-top">
         <span className="kicker">{row?kicker(row):<Trans>Continue</Trans>}</span>

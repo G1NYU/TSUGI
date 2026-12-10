@@ -19,7 +19,7 @@ export function AutoMixControl({state, variant='standard'}:{
   const status=standby?t`Standby`:state.enabled?t`On`:t`Off`;
   const toggle=<button type="button" className={variant==='header'?'oto-reference-automix':'tsugi-read-action'}
     aria-pressed={state.enabled} aria-label={t`Automix`} aria-description={description} title={description}
-    onClick={()=>state.onChange(!state.enabled)}><Trans>Automix</Trans><span className="oto-automix-state" aria-hidden="true"> · {status}</span></button>;
+    onClick={()=>state.onChange(!state.enabled)}><span className="oto-automix-caption"><Trans>Automix</Trans><span className="oto-automix-state" aria-hidden="true"> · {status}</span></span></button>;
   if(variant==='header')return toggle;
   if(variant==='description')return <small className="text-[--tsugi-muted]">{description}</small>;
   return <div className="flex flex-wrap items-center gap-2">

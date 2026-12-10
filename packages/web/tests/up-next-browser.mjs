@@ -15,17 +15,19 @@ function fixture() {
     {sourceId,playedAt:1760000000000,track:{id:'abcdefghijk',title:'Resume music fixture',artist:'Original artist',artworkURL:'https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg'}},
     {sourceId:'missing-source',track:{id:'abcdefghijk',title:'Disconnected music fixture',artist:'Original artist'}},
     ...Array.from({length:5},(_,index)=>({sourceId,playedAt:1760000000000-index-1,
-      track:{id:'history000'+index,title:'Earlier track '+(index+1),artist:'Library artist'}})),
+      track:{id:'history000'+index,title:'Earlier track '+(index+1),artist:'Library artist',
+        ...(index===0?{artworkURL:'https://i.ytimg.com/vi/history0000/hqdefault.jpg'}:{})}})),
   ]));
 }
 export async function verifyUpNextBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
   const page=await browser.newPage({viewport:{width:1440,height:1000},locale:'en-GB',reducedMotion:'reduce'});
   page.setDefaultTimeout(20000);
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  let allowReaderImages=false;
   try {
     await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+fixture.toString()+')();'});
     await page.route('**/*',route=>(route.request().url().startsWith(origin+'/')||route.request().url().startsWith(origin.replace('127.0.0.1','localhost')+'/tsugi-books/'))?route.continue():route.abort());
-    await page.route('**/__tsugi_read/page/*',route=>route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=','base64')}));
+    await page.route('**/__tsugi_read/page/*',route=>!allowReaderImages?route.fulfill({status:404}):route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=','base64')}));
     await page.route('https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#9264d6"/><circle cx="32" cy="32" r="17" fill="#31254f"/></svg>'}));
     await page.goto(origin,{waitUntil:'domcontentloaded'});
     await page.evaluate(async bytes=>{
@@ -54,11 +56,22 @@ export async function verifyUpNextBrowser({browser,origin,installDesktopFixture,
     await row('Resume music fixture').waitFor();
     await dialog.getByRole('region',{name:'In progress',exact:true}).getByRole('heading',{name:'Resume PDF fixture',exact:true}).waitFor();
     await dialog.getByRole('region',{name:'Recently played',exact:true}).getByRole('heading',{name:'Resume music fixture',exact:true}).waitFor();
+    for(const [title,kind] of [['Resume PDF fixture','book'],['Tsugi Original Fixture','manga']]){
+      const fallback=row(title).locator(`[data-ui="resume-fallback-art"][data-kind="${kind}"]`);
+      await fallback.scrollIntoViewIfNeeded();
+      assert.equal(await fallback.evaluate(img=>img.decode().then(()=>img.naturalWidth)),144);
+      assert.match(await fallback.getAttribute('src'),new RegExp(kind+'-resume[.]webp$'));
+    }
     const exactCover=row('Resume music fixture').locator('.un-thumb img');
     await exactCover.scrollIntoViewIfNeeded();
     assert.equal(await exactCover.getAttribute('src'),'https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg');
     assert.equal(await exactCover.evaluate(img=>img.decode().then(()=>img.naturalWidth)),64,'the exact remembered cover paints in the modal');
-    assert.equal(await row('Disconnected music fixture').locator('.un-thumb img').count(),0,'same track ID from another provider does not inherit artwork');
+    for(const title of ['Disconnected music fixture','Earlier track 1','Earlier track 2']){
+      const fallback=row(title).locator('.un-thumb [data-ui="resume-fallback-art"][data-kind="music"]');
+      await fallback.scrollIntoViewIfNeeded();
+      assert.equal(await fallback.evaluate(img=>img.decode().then(()=>img.naturalWidth)),144,'failed or absent art uses the same local fallback: '+title);
+      assert.match(await fallback.getAttribute('src'),/music-resume\.webp$/);
+    }
     await dialog.getByRole('heading',{name:'Up next',exact:true}).scrollIntoViewIfNeeded();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'up-next-dialog-1440.png'),animations:'disabled'});
     const layout=await dialog.evaluate(node=>{
@@ -109,6 +122,7 @@ export async function verifyUpNextBrowser({browser,origin,installDesktopFixture,
     // Reload the desktop and verify a reader-local exact chapter handoff.
     await page.reload({waitUntil:'domcontentloaded'});
     await open();
+    allowReaderImages=true;
     await row('Tsugi Original Fixture').getByRole('button',{name:'Resume',exact:true}).click();
     await page.locator('.tsugi-chapter-reader').waitFor();
     assert.equal(await page.evaluate(()=>window.__readerFixture.activeChapter?.id),11);

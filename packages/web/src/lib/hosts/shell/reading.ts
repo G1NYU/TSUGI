@@ -130,6 +130,10 @@ function rememberIcon(key: string, blob: Blob) {
     iconBytes -= iconCache.get(oldest)!.size; iconCache.delete(oldest);
   }
 }
+/** Read an already-decoded cover without starting a Reader or provider request. */
+export function peekReaderCover(id: number): Blob | undefined {
+  return coverCache.get(id);
+}
 function cachedCover(id: number) {
   const blob = coverCache.get(id);
   if (blob) { coverCache.delete(id); coverCache.set(id, blob); }

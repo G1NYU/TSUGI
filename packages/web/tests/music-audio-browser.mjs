@@ -408,6 +408,24 @@ export async function verifyMusicAudioBrowser({ browser, origin, installDesktopF
     if (initialLayout !== 'default') await layoutPicker.selectOption('default');
     const transportRequest = await audio.getAttribute('data-audio-request');
     const transportBox = expanded.locator('[data-ui="gallery-glass-transport"] [data-transport-theme]');
+    const header=expanded.locator('.oto-reference-hud-left');
+    const assertHeader=async width=>{
+      await page.setViewportSize({width,height:900});
+      const geometry=await header.evaluate(node=>{
+        const box=element=>element?.getBoundingClientRect();
+        const chevron=box(node.querySelector('.tsugi-control svg'));
+        const toggle=box(node.querySelector('.oto-reference-automix'));
+        const context=box(node.querySelector('.oto-player-context'));
+        return {chevron:chevron.y+chevron.height/2, toggle:toggle.y+toggle.height/2,
+          label:context?.height?context.y+context.height/2:null,
+          height:toggle.height, noOverlap:!context?.width||context.right<=toggle.left};
+      });
+      assert.ok(Math.abs(geometry.chevron-geometry.toggle)<1&&geometry.height>=40&&geometry.noOverlap,JSON.stringify(geometry));
+      if(width>620)assert.ok(geometry.label!==null&&Math.abs(geometry.label-geometry.toggle)<1,JSON.stringify(geometry));
+    };
+    await assertHeader(1440);
+    await assertHeader(390);
+    await page.setViewportSize({width:1440,height:900});
     await playerSettings.getByRole('button', {name:'Mint', exact:true}).click();
     for (const theme of ['trace','mercury','keys','halo','split']) {
       await transportPicker.selectOption(theme);

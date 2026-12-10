@@ -463,6 +463,17 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await defaults.getByRole('button',{name:'Reset Light Novel settings',exact:true}).click();
     assert.equal(await defaults.getByRole('checkbox',{name:'Show chapter progress',exact:true}).isChecked(),false);
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-light-novels-v1')).entries[0].bookId),rawRow.bookId);
+    await novelNav.getByRole('button',{name:'Your shelf',exact:true}).click();
+    await shelf.getByRole('button',{name:'Resume reading Pride and Prejudice',exact:true}).click();
+    await picker.getByRole('heading',{name:'Chapter 364',exact:true}).waitFor();
+    await picker.getByRole('button',{name:'All media',exact:true}).evaluate(node=>{
+      node.closest('.tsugi-reader-desk').querySelector('[data-paragraph="12"]').scrollIntoView({block:'start',behavior:'instant'});
+      node.click();
+    });
+    await page.locator('[data-page="desktop-landing"]').waitFor();
+    const exitLink=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-lnreader-shelf-links-v1'))[0][1]);
+    assert.match(exitLink.chapter,/\/42671\/364$/,'Home preserves the exact linked chapter');
+    assert.ok(Math.abs(exitLink.paragraph-12)<=1,'Home captures the linked chapter position before the next scroll event');
     assert.deepEqual(errs,[]);
     console.log('PASS: Novel install, exact edition and chapter resume, guest fetch, tagged repository switching, original install preservation, and Tsundoku notice.');
   }finally{await page.close();}
