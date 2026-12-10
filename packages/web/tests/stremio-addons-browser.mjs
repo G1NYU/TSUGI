@@ -523,7 +523,7 @@ export function installStremioFixture(initializeStartup=true){
   function assertFixtureUrl(url){if(url!=='https://example.invalid/private-fixture/manifest.json?token=fixture')throw Error('unexpected fixture endpoint');}
 }
 
-async function verifyContentFirstWatch({browser,origin,installDesktopFixture,screenshotDir}){
+export async function verifyContentFirstWatch({browser,origin,installDesktopFixture,screenshotDir}){
   const page=await browser.newPage({viewport:{width:1600,height:900}});
   try{
     await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
@@ -710,13 +710,18 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       assert.equal(await img.getAttribute('src'),'/design/watch/desk-'+asset+'.webp');
       await img.evaluate(node=>node.decode());
       assert.ok(await img.evaluate(node=>node.naturalWidth===1817&&node.naturalHeight===866&&getComputedStyle(node).filter==='none'),'sharp bundled preview artwork');
+      await page.waitForFunction(key=>[...document.querySelectorAll('.tsugi-streaming-art img')].every(node=>
+        Number(getComputedStyle(node).opacity)===(node.dataset.previewArt===key?1:0)),destination);
       if(destination==='anime'){
         const kicker=preview.locator('.tsugi-streaming-kicker');
         assert.equal(await kicker.textContent(),'Anime catalogue','Anime Hub has the requested catalogue eyebrow');
-        assert.ok(await kicker.evaluate(node=>getComputedStyle(node,'::before').backgroundColor===getComputedStyle(node.closest('[data-ui="watch-hub-picker"]').querySelector('[aria-pressed=true] .tsugi-watch-destination-check')).backgroundColor),'the eyebrow marker matches the selected hub accent');
+        const colors=await kicker.evaluate(node=>({
+          marker:getComputedStyle(node,'::before').backgroundColor,
+          selected:getComputedStyle(node.closest('[data-ui="watch-hub-picker"]').querySelector('[data-watch-destination="anime"][aria-pressed="true"] .tsugi-watch-destination-check')).backgroundColor,
+        }));
+        assert.notEqual(colors.marker,'rgba(0, 0, 0, 0)','the Anime catalogue marker is visibly painted');
+        assert.equal(colors.marker,colors.selected,'the eyebrow marker matches the selected hub accent after the selection transition');
       }
-      await page.waitForFunction(key=>[...document.querySelectorAll('.tsugi-streaming-art img')].every(node=>
-        Number(getComputedStyle(node).opacity)===(node.dataset.previewArt===key?1:0)),destination);
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-streaming-'+asset+'.png')});
     }
     await choice('aio').press('ArrowUp');
