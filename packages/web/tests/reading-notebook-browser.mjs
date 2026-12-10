@@ -16,6 +16,7 @@ export async function verifyReadingNotebookBrowser({browser,origin,installDeskto
       window.__stremioFixture.profiles[0].history=[{updatedAt:1760000000000,progress:{mediaType:'series',itemId:'tt10001',videoId:'tt10001:2:7',title:'Resume exact episode',episodeTitle:'Seventh episode',positionMs:35000,durationMs:120000,completed:false}}];
       const current={id:'a'.repeat(32),title:'Resume exact novel',edition:'Original novel',status:'reading',volume:1,chapter:4,bookId:null,updatedAt:100};
       const source={sourceKey:'fixture:removed',sourceOrigin:'https://fiction.example',digest:'f'.repeat(64),name:'Removed fixture source'};
+      Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.__copiedNovelPassage=text;}}});
       localStorage.setItem('tsugi-light-novels-v1',JSON.stringify({version:1,entries:[current]}));
       localStorage.setItem('tsugi-lnreader-shelf-links-v1',JSON.stringify([[current.id,{sourceKey:source.sourceKey,novel:{name:'Same title',path:'/novel/1'},chapter:'/novel/1/chapter-4',chapterName:'Exact chapter 4',paragraph:1}]]));
       window.__resumeOfflineSource=source;
@@ -93,6 +94,9 @@ export async function verifyReadingNotebookBrowser({browser,origin,installDeskto
     assert.equal(await passageMenu.getByRole('menuitem',{name:'Highlight passage'}).evaluate(el=>el===document.activeElement),true);
     await page.keyboard.press('Enter');
     await page.waitForFunction(text=>[...(CSS.highlights.get('tsugi-reading-note')??[])].some(range=>range.toString()===text),highlight);
+    const copied=await openPassage(55,80);
+    await passageMenu.getByRole('menuitem',{name:'Copy text',exact:true}).click();
+    assert.equal(await page.evaluate(()=>window.__copiedNovelPassage),copied,'copy preserves the selected text when focusing the menu');
     const bookmark=await openPassage(108,134);
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');

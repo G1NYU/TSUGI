@@ -52,7 +52,8 @@ export function NovelPassageActions({ root, frame, enabled, perform }: {
       const x = usePoint ? point.x : line!.left + Math.min(line!.width, 50);
       const top = usePoint ? point.y : Math.max(bounds.top, line!.top);
       const bottom = usePoint ? point.y : Math.min(bounds.bottom, line!.bottom);
-      setTarget({quote,text:raw.length<=clipboardLimit?selection.toString():'',left:x,top,bottom,keyboard});
+      const selectedText = raw.length <= clipboardLimit ? (selection.toString() || raw) : '';
+      setTarget({quote,text:selectedText.length<=clipboardLimit?selectedText:'',left:x,top,bottom,keyboard});
       return true;
     }
     function pointer(event: PointerEvent) {
