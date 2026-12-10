@@ -1397,7 +1397,7 @@ try {
     assert.equal(image.fit,'cover',`the hero keeps its cover fit: ${label}`);
     assert.ok(image.coversBackdrop,`artwork covers the backdrop without gaps: ${label}`);
     if(kind==='cover'){
-      assert.equal(image.filter,'brightness(0.75) blur(2px)',`only the enlarged jacket gets the subtle blur: ${label}`);
+      assert.equal(image.filter,'brightness(0.75) blur(4px)',`only the enlarged jacket gets the subtle blur: ${label}`);
       assert.equal(image.scale,'1.04',`cover overscan keeps the blurred edges outside the hero: ${label}`);
     }else{
       assert.equal(image.filter,'brightness(0.75)',`genuine landscape artwork stays sharp: ${label}`);

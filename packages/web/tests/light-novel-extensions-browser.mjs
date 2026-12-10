@@ -386,7 +386,7 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await bookJacket.waitFor();
     for(const width of [2048,390]) {
       await page.setViewportSize({width,height:width===2048?1124:650});
-      assert.equal(await pageArt.evaluate(img=>getComputedStyle(img).filter),'brightness(0.75) blur(2px)','the oversized source-cover backdrop is softened on the Light Novel shelf');
+      assert.equal(await pageArt.evaluate(img=>getComputedStyle(img).filter),'brightness(0.75) blur(4px)','the oversized source-cover backdrop is softened on the Light Novel shelf');
       assert.equal(await bookJacket.evaluate(img=>getComputedStyle(img).filter),'none','the source jacket stays sharp');
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-light-novel-shelf-art-'+width+'.png'),animations:'disabled'});
     }

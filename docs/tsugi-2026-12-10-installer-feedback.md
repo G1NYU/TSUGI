@@ -119,3 +119,9 @@ The six **Discover by theme** tiles now use a matching set of nocturnal panorama
 ### Final renderer polish, packaging held
 
 See the [design review and verification record](tsugi-2026-12-10-design-pass.md). The latest source keeps all six matching Stories illustrations, gives Save a reliable compact hit area, keeps Vault archive controls still when their label changes, and retains the approved compositions. The previously green Windows run does not include these later fixes.
+
+### Follow-up on the verified v0.1.22 installer
+
+- **Home:** the featured song title uses the full width of its card before wrapping. Watch, Reader and empty-state headline treatments are unchanged. Compact windows still wrap and use the existing line limit; Details still shows the entire title.
+- **Manga and Light Novels:** the enlarged source-cover backdrop on each shelf is now slightly softer (4px instead of 2px); the original jacket, text, controls and genuine landscape art remain sharp. The image selection, composition and shared decorative artwork settings are unchanged.
+- **Speech feasibility, not shipped:** TSUGI currently uses only voices the Windows WebView reports as local. [NaturalVoiceSAPIAdapter](https://github.com/gexgd0419/NaturalVoiceSAPIAdapter) is a system SAPI bridge; its compatibility with TSUGI is unverified and its Narrator/Edge paths are not a supported dependency. [Azure Speech](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/text-to-speech) is a viable optional cloud provider: the reader must opt in to text leaving the device, access requires a Speech resource and credentials, and style/voice availability varies. Prefer a separate downloadable offline voice pack (evaluate [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) first), keeping existing Windows speech as fallback. Verify licensing and authentic model packaging, playback speed, pause/cancel and paragraph highlighting on Windows before shipping.

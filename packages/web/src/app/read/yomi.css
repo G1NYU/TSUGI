@@ -725,7 +725,7 @@
   filter:brightness(.75);
 }
 :root[data-host='desktop'] .yomi-workspace .tsugi-landscape-spotlight[data-design-area='read'][data-artwork-mode='featured'] > .tsugi-spotlight-backdrop > img[data-artwork-kind='cover'] {
-  filter:brightness(.75) blur(var(--tsugi-artwork-blur,2px));
+  filter:brightness(.75) blur(4px);
   /* Keep the blur kernel outside the visible edge of the banner. */
   scale:1.04;
 }

@@ -32,7 +32,7 @@ export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixtu
       const sourceId='eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9';
       localStorage.setItem('aiostreams-desktop-music-remember-v1','true');
       localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:sourceId,kind:'youtube-music',url:'https://music.youtube.com/'}]));
-      localStorage.setItem('tsugi-recent-music-v1',JSON.stringify([{sourceId,playedAt:1760000000000,track:{id:'abcdefghijk',title:'Recorded song',artist:'Original artist'}}]));
+      localStorage.setItem('tsugi-recent-music-v1',JSON.stringify([{sourceId,playedAt:1760000000000,track:{id:'abcdefghijk',title:'八方來財(Stacks from All Sides)',artist:'Original artist'}}]));
       const f=window.__stremioFixture;f.profiles[0].sources=[{sourceId:102,enabled:true,manifest:{id:'fixture.102',name:'Fixture stream',version:'1.0.0',resources:['stream'],configurable:false,configurationRequired:false,p2p:false,adult:false,catalogs:[]}}];
       f.profiles[0].history=[{updatedAt:1760000001500,progress:{mediaType:'series',itemId:'tt10001',videoId:'tt10001:2:7',title:'Neon After Rain',episodeTitle:'Seventh episode',positionMs:2340000,durationMs:6720000,completed:false}}];
       localStorage.setItem('tsugi-watch-artwork-v2:1',JSON.stringify({[JSON.stringify(['series','tt10001','tt10001:2:7'])]:['https://images.metahub.space/background/medium/tt10001/img']}));
@@ -87,9 +87,26 @@ export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixtu
     await introTool.hover();
     assert.equal(await introTool.evaluate(button=>getComputedStyle(button).transitionDuration),'0s','the reduced-motion toolbar still changes state instantly');
     await page.mouse.move(10,180);
-    const bookOrSong=queue.getByRole('button',{name:/Recorded song/});
+    const bookOrSong=queue.getByRole('button',{name:/Stacks from All Sides/});
     await bookOrSong.press('Enter');
-    await hero.getByRole('heading',{name:'Recorded song',exact:true}).waitFor();
+    const songHeading=hero.getByRole('heading',{name:'八方來財(Stacks from All Sides)',exact:true});
+    await songHeading.waitFor();
+    for (const width of [2048,390]) {
+      await page.setViewportSize({width,height:996});
+      await page.evaluate(()=>document.fonts.ready);
+      const song=await songHeading.evaluate(node=>{
+        const range=document.createRange();range.selectNodeContents(node);
+        const lines=new Set([...range.getClientRects()].map(box=>Math.round(box.bottom)));
+        const box=node.getBoundingClientRect(),hero=node.closest('.feature').getBoundingClientRect();
+        return {lines:lines.size,contained:box.left>=hero.left&&box.right<=hero.right&&node.scrollWidth<=node.clientWidth+1};
+      });
+      assert.equal(song.contained,true,`Music headline stays inside the card at ${width}px`);
+      if(width===2048)assert.equal(song.lines,1,'the reported mixed-script track fits on one line when there is room');
+      else assert.ok(song.lines>1,'a narrow window can wrap instead of cutting off the track name');
+      await hero.getByRole('button',{name:'Details',exact:true}).waitFor();
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,`home-song-title-${width}.png`),animations:'disabled'});
+    }
+    await page.setViewportSize({width:1440,height:996});
     const glass=await home.evaluate(node=>{
       const feature=node.querySelector('.feature'),next=node.querySelector('.queue');
       const heroStyle=getComputedStyle(feature),upNextStyle=getComputedStyle(next);

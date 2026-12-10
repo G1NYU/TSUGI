@@ -74,6 +74,10 @@
 .tsugi-home-desk .chip svg{width:14px;height:14px}
 .tsugi-home-desk .story{position:relative;width:min(64%,490px);padding-top:26px}
 .tsugi-home-desk .story h2{color:var(--feature-ink);font:790 clamp(35px,4.3vw,63px)/.99 var(--desk-display),Inter,sans-serif;letter-spacing:-.045em;max-width:11ch}
+/* Give track names the available card width before wrapping. Keep cinematic
+   line lengths for Watch and Reader, and the shared narrow-window line clamp. */
+.tsugi-home-desk .feature:has(>.art-layer[data-kind=music]) .story{width:100%;min-width:0}
+.tsugi-home-desk .feature:has(>.art-layer[data-kind=music]) .story h2{max-width:none;text-wrap:wrap}
 .tsugi-home-desk .story p{color:var(--feature-muted);margin-top:12px;max-width:42ch;font-size:13px}
 .tsugi-home-desk .story p .separator{margin-inline:6px;color:var(--feature-muted)}
 .tsugi-home-desk .story-foot{margin-top:19px;width:min(100%,350px)}
