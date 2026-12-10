@@ -98,3 +98,9 @@ Scope: returning Home, the revised Streaming Hubs chooser, Up Next, the recent A
 | Motion | Keep the wallpaper stationary, use scoped 140ms hover feedback, and avoid animating layout or archive height. Check interactive hover at reduced playback speed, then with reduced motion enabled. |
 | Icons | Keep existing outlined glyphs, focus states, and tap targets. Hover-only tint is gated to a fine pointer; Up Next keyboard focus remains visible. |
 | Performance | Preserve a single decorative image and no extra theme lookup; use specific transition properties. Keep archive rendering bounded while avoiding focus or scroll traps. |
+
+### Three later Reader screenshots
+
+- Replace only the AI Slop Stories main hero with a new panoramic night train illustration. Keep the Saved stories projector, other theme tile imagery, text and actions. Use a tighter right-side crop in narrow windows to preserve the train.
+- Soften the upscaled portrait-cover layers on the Manga Library and Light Novels shelf by two pixels. Keep the selected book's portrait cover, all text and controls, genuine wide series banners, and image source behavior unchanged. The effect stays on the large shelf image only.
+- Leave Windows packaging and public release on hold while these updates are reviewed.

@@ -379,6 +379,17 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await card.getByText('Chapters read: 19',{exact:true}).waitFor();
     assert.equal(await card.count(),1);
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-light-novels-v1')).entries[0].bookId),rawRow.bookId);
+    const shelfHero=shelf.locator('.tsugi-landscape-spotlight[data-artwork-mode="featured"]');
+    const pageArt=shelfHero.locator('[data-ui="series-backdrop"][data-artwork-kind="cover"] img');
+    const bookJacket=shelfHero.locator('.tsugi-spotlight-source-cover img');
+    await pageArt.waitFor();
+    await bookJacket.waitFor();
+    for(const width of [2048,390]) {
+      await page.setViewportSize({width,height:width===2048?1124:650});
+      assert.equal(await pageArt.evaluate(img=>getComputedStyle(img).filter),'brightness(0.75) blur(2px)','the oversized source-cover backdrop is softened on the Light Novel shelf');
+      assert.equal(await bookJacket.evaluate(img=>getComputedStyle(img).filter),'none','the source jacket stays sharp');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-light-novel-shelf-art-'+width+'.png'),animations:'disabled'});
+    }
     await shelf.getByRole('button',{name:'Resume reading Pride and Prejudice',exact:true}).click();
     await picker.getByRole('heading',{name:'Chapter 2',exact:true}).waitFor();
     assert.equal(await copy.getAttribute('data-novel-paper'),'dark');

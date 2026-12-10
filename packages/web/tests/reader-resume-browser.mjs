@@ -134,11 +134,23 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
     await page.goto(origin,{waitUntil:'domcontentloaded'});
     const read=page.locator('[data-page="read"]');
     const hero=read.locator('.tsugi-landscape-spotlight[data-artwork-mode="featured"]');
-    await hero.locator('[data-artwork-provider="source"] img').waitFor();
+    const sourceArt = hero.locator('[data-ui="series-backdrop"][data-artwork-provider="source"] img');
+    await sourceArt.waitFor();
+    const sourceCover = hero.locator('.tsugi-spotlight-source-cover img');
+    await sourceCover.waitFor();
+    for(const width of [2048,390]) {
+      await page.setViewportSize({width,height:1124});
+      const backdrop = await sourceArt.evaluate(node=>({filter:getComputedStyle(node).filter,scale:getComputedStyle(node).scale}));
+      assert.deepEqual(backdrop,{filter:'brightness(0.75) blur(2px)',scale:'1.04'},'only the enlarged source cover is slightly softened');
+      assert.equal(await sourceCover.evaluate(node=>getComputedStyle(node).filter),'none','jacket stays sharp');
+      if(screenshotDir)await page.screenshot({path:screenshotDir+'/reader-manga-shelf-art-'+width+'.png',animations:'disabled'});
+    }
+    await page.setViewportSize({width:1440,height:1000});
     assert.ok(!queried.includes('Tsugi Original Fixture'),'a working jacket is projected without public lookup');
     await hero.getByRole('button',{name:'Next featured title',exact:true}).click();
     await hero.locator('[data-artwork-provider="anilist"] img').waitFor();
     assert.equal(await hero.locator('[data-artwork-provider="anilist"] img').getAttribute('src'),art);
+    assert.equal(await hero.locator('[data-artwork-provider="anilist"] img').evaluate(node=>getComputedStyle(node).filter),'brightness(0.75)','wide source banners stay sharp');
     await hero.getByRole('button',{name:'Use source or local artwork',exact:true}).click();
     assert.equal(await hero.locator('[data-ui="series-backdrop"] img').count(),0,'no replacement artwork after opt-out');
     assert.deepEqual(coverQueries,[],'library cover recovery stays opt-in');

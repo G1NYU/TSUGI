@@ -716,13 +716,18 @@
   :root[data-host='desktop'] .yomi-workspace .tsugi-landscape-spotlight[data-design-area='read'][data-artwork-mode='featured'] > .tsugi-landscape-credit { justify-self:start; }
 }
 
-/* Featured Library artwork stays sharp; keep the existing legibility scrim.
-   Override the shared illustration and portrait-cover blur only here. */
+/* Keep genuine wide art crisp. Only the enlarged copy of a portrait jacket
+   needs slight softening, not the nearby jacket, controls, or text. */
 :root[data-host='desktop'] .yomi-workspace .tsugi-landscape-spotlight[data-design-area='read'][data-artwork-mode='featured'] > .tsugi-spotlight-backdrop > :is(img,svg) {
   inset:0;
   width:100%;
   height:100%;
   filter:brightness(.75);
+}
+:root[data-host='desktop'] .yomi-workspace .tsugi-landscape-spotlight[data-design-area='read'][data-artwork-mode='featured'] > .tsugi-spotlight-backdrop > img[data-artwork-kind='cover'] {
+  filter:brightness(.75) blur(var(--tsugi-artwork-blur,2px));
+  /* Keep the blur kernel outside the visible edge of the banner. */
+  scale:1.04;
 }
 
 /* Subtle state indicator, not a decorative section separator. */

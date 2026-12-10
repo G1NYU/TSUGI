@@ -110,6 +110,13 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     assert.equal(await searchCount(),0,'opening the enabled hub does not perform a request');
     const overviewHero=stories.locator('[data-ui="story-overview-hero"]');
     await overviewHero.waitFor();
+    const heroArt=await overviewHero.locator('.tsugi-story-hero').evaluate(async card=>{
+      const background=getComputedStyle(card).backgroundImage;
+      const image=new Image();image.src='/design/stories/night-train.webp';await image.decode();
+      return {background,width:image.naturalWidth,height:image.naturalHeight};
+    });
+    assert.ok(heroArt.background.includes('/design/stories/night-train.webp'),'the main banner uses the new image, independent of the Saved stories art');
+    assert.deepEqual([heroArt.width,heroArt.height],[2172,724],'the replacement panoramic story art decodes at its full bundled resolution');
     const assertEyebrows=async stacked=>{
       const geometry=await overviewHero.evaluate(node=>{
         const [left,right]=node.children;
