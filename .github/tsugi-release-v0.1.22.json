@@ -1,0 +1,10 @@
+{
+  "tag": "v0.1.22",
+  "commit": "756d1ac9b1d9b5ecb7dd1c4b8bb91e388b5ceb46",
+  "run_id": "48551245008",
+  "run_attempt": "1",
+  "artifact_id": "16410728352",
+  "archive_sha256": "4f14253ad630335a383905f623544f3a3dd6cd4cd8f34227f72229d22054a68d",
+  "sha256": "da9596203ce3dc8b5c5a89bfebdc3e020d62a27e54d64e77506d2026bf6ecde7",
+  "portable_sha256": "f6869ed0cf364b42c352e53a9a670d6bd12aa4d57a42d654de165f4c023d436b"
+}

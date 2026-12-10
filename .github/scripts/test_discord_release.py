@@ -70,6 +70,18 @@ class Announcements(unittest.TestCase):
         for name in module.ASSETS:
             self.assertIn("/releases/download/" + TAG + "/" + name, json.dumps(body))
 
+    def test_v022_highlights_are_pinned_to_the_verified_release(self):
+        message = module.payload("v0.1.22", module.RELEASE_022_COMMIT)
+        embed = message["embeds"][0]
+        self.assertIn("Kokoro", embed["description"])
+        self.assertIn("Smart Playlists", embed["description"])
+        self.assertEqual(embed["image"]["url"], module.RELEASE_022_IMAGE)
+        self.assertTrue(module.RELEASE_022_IMAGE.startswith("https://raw.githubusercontent.com/G1NYU/TSUGI/"))
+        self.assertLessEqual(len(embed["description"]), 4096)
+        self.assertEqual(message["allowed_mentions"]["parse"], [])
+        self.assertNotIn("image", module.payload("v0.1.22", COMMIT)["embeds"][0])
+        self.assertNotIn("image", module.payload(TAG, module.RELEASE_022_COMMIT)["embeds"][0])
+
     def test_skip_missing_secret_and_rerun(self):
         for change in [{"TSUGI_DISCORD_RELEASE_WEBHOOK": ""}, {"GITHUB_RUN_ATTEMPT": "2"}]:
             self.assertEqual(self.execute([], {**self.env, **change}), (0, []))

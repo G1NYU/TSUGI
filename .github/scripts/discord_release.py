@@ -12,6 +12,10 @@ PUBLIC = f"https://github.com/{REPOSITORY}"
 API = f"https://api.github.com/repos/{REPOSITORY}"
 ASSETS = ("Tsugi-windows-x64-setup.exe", "SHA256SUMS.txt")
 MAX_RESPONSE = 1024 * 1024
+RELEASE_022_COMMIT = "756d1ac9b1d9b5ecb7dd1c4b8bb91e388b5ceb46"
+RELEASE_022_IMAGE = "https://raw.githubusercontent.com/G1NYU/TSUGI/fc7a967777b0442adfd39e213d341c2b3d68246e/branding/readme/screenshots/anime-hub.jpg"
+RELEASE_022_HIGHLIGHTS = "TSUGI's biggest update so far. A new ocean-glass Home and Streaming Hubs, and more to do in every workspace.\n\n**Read:** offline Kokoro narration for light novels and reflowable EPUBs (eight voices, optional ~97 MB pack), passage bookmarks and highlights, manga spreads up to three pages, and batch chapter downloads.\n\n**Watch & Music:** a rotating Anime Hub, Followed Anime and airing schedules, Series Links, a refreshed Anime Music hub, Smart Playlists, and better Eclipse lyric sync.\n\n**Vault:** preview YouTube playlists, select audio tracks, and queue them together. Source Health and portable collection backups make it easier to keep everything working."
+
 
 
 class Refused(Exception):
@@ -86,13 +90,16 @@ def payload(tag, commit):
     tag, commit = release_identity(tag, commit)
     release = PUBLIC + "/releases/tag/" + tag
     download = PUBLIC + "/releases/download/" + tag + "/"
+    release_022 = (tag, commit) == ("v0.1.22", RELEASE_022_COMMIT)
     return {
         "username": "TSUGI",
         "allowed_mentions": {"parse": [], "users": [], "roles": [], "replied_user": False},
         "embeds": [{
             "title": "TSUGI " + tag,
             "url": release,
-            "description": "A new stable Windows x64 release is available. Review the changelog and download the verified installer.",
+            "description": (RELEASE_022_HIGHLIGHTS if release_022 else
+                            "A new stable Windows x64 release is available. Review the changelog and download the verified installer."),
+            **({"image": {"url": RELEASE_022_IMAGE}} if release_022 else {}),
             "color": 0xF17960,
             "fields": [
                 {"name": "Installer", "value": "[Download Windows x64](" + download + ASSETS[0] + ")", "inline": True},
