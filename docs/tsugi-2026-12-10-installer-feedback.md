@@ -60,3 +60,12 @@ The preview requests 100 entries at a time (up to 1,000), deduplicates exact vid
 
 - The desktop shell disables text selection on its controls. The Light Novel chapter now explicitly permits selection on its prose, so dragging over real text opens the passage menu; the Reader toolbar and surrounding app keep their existing behavior. Regression checks use actual mouse movement rather than only inserting a DOM selection.
 - The toolbar bookmark now identifies a position by edition, chapter and paragraph. Saving another paragraph in the same chapter no longer removes the first one. The button reflects the current paragraph, confirms the exact paragraph saved, and **Marks** lets readers jump back or remove one mark at a time. Existing chapter bookmarks and existing saved marks still load without migration. Explicit **Save resume line** remains separate from a bookmark and from automatic progress.
+
+### Anime Music artwork follow-up
+
+- The album sleeve and theme covers were working but neither annotated banner had an image assigned. The spotlight now uses TSUGI’s bundled rooftop-listener illustration behind the existing record and track details. The second, moonlit scene sits between the Openings/Endings section and **Search by series**. Both load from the installed app, independent of the catalogue, chart, and remote cover requests; provider artwork still belongs to the actual covers.
+- **Openings** and **Endings** now use the same square-cover shelf, including the first-load and catalogue-unavailable states. Both show three by default and expand on request. Existing theme credits, source actions, episode identities, and saves are retained. Chart, search results, and saved collections keep their compact row layouts.
+
+### Home Up Next follow-up
+
+- Replace the plain history list with a compact themed resume dialog. The current player is pinned above **In progress** and **Recently played**. Rows use exact available covers with clear media fallbacks and keep the original resume, replay, hide, refresh, and restore actions. Hiding a shortcut still leaves history, saved progress, and downloads intact.

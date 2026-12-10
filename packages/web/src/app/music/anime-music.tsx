@@ -248,7 +248,7 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
       <div className="oto-anime-row-actions">{saveButton(entry)}{more(theme.title, actions)}</div>
     </li></CardContextMenu>;
   }
-  function openingCard(entry: AnimeThemeCredit) {
+  function themeCard(entry: AnimeThemeCredit) {
     const theme = entry.theme;
     const actions = trackActions(theme.title, theme.artists.join(' '), entry.anime, entry.animeId,
       entry.credit ? {label:t`Open theme credit`, url:entry.credit} : undefined,entry.provider);
@@ -259,16 +259,17 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
       </div>
       <div className="oto-anime-cover-copy"><div className="oto-anime-credit">
         <strong>{theme.title}</strong><small>{[theme.artists.join(', '), entry.anime].filter(Boolean).join(' · ')}</small>
+        {entry.credit && <a className="oto-anime-link" href={entry.credit} target="_blank" rel="noopener noreferrer"><Trans>Theme credit</Trans></a>}
       </div>{saveButton(entry)}</div>
     </li></CardContextMenu>;
   }
   function category(kind: ThemeKind, key: 'openings' | 'endings') {
     // Give each series one slot before repeating its cover for a later theme.
     const groups = catalogue.value?.results.map(series => credits(series).filter(entry => entry.theme.kind === kind)) ?? [];
-    const all = Array.from({length:Math.max(0,...groups.map(rows=>rows.length))},(_,index)=>
-      groups.flatMap(rows=>rows[index]?[rows[index]]:[])).flat();
+    const all = useStarters ? animeStarterThemes.filter(entry => entry.theme.kind === kind) :
+      Array.from({length:Math.max(0,...groups.map(rows=>rows.length))},(_,index)=>
+        groups.flatMap(rows=>rows[index]?[rows[index]]:[])).flat();
     const shown = all.slice(0, expanded[kind] ? 24 : 3);
-    const starterRows = useStarters ? animeStarterThemes.filter(entry => entry.theme.kind === kind) : [];
     return <section className="oto-anime-category" aria-labelledby={'oto-anime-' + key}>
       <div className="oto-anime-side-label">{kind === 'OP' ? <Trans>Side A</Trans> : <Trans>Side B</Trans>}</div>
       <div className="oto-anime-section-head">
@@ -278,10 +279,9 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
           {expanded[kind] ? <Trans>Show fewer</Trans> : <Trans>Show more</Trans>}
         </button>}
       </div>
-      {!!shown.length && <ul className={kind === 'OP' ? 'oto-anime-cover-grid' : 'oto-anime-rows'}>{shown.map(entry => kind === 'OP' ? openingCard(entry) : themeRow(entry))}</ul>}
-      {!!starterRows.length && <ul className="oto-anime-rows">{starterRows.map(entry => themeRow(entry))}</ul>}
-      {!shown.length && !starterRows.length && catalogue.pending && <p className="oto-anime-note" role="status"><Trans>Loading themes…</Trans></p>}
-      {!shown.length && !starterRows.length && !catalogue.pending && !catalogue.failed && <p className="oto-anime-note"><Trans>No themes in this selection.</Trans></p>}
+      {!!shown.length && <ul className="oto-anime-cover-grid">{shown.map(themeCard)}</ul>}
+      {!shown.length && catalogue.pending && <p className="oto-anime-note" role="status"><Trans>Loading themes…</Trans></p>}
+      {!shown.length && !catalogue.pending && !catalogue.failed && <p className="oto-anime-note"><Trans>No themes in this selection.</Trans></p>}
     </section>;
   }
 
@@ -293,6 +293,8 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
 
     <div className="oto-anime-feature">
       <div className="oto-anime-spotlight" data-has-chart={!!featured}>
+        {active && <img className="oto-anime-spotlight-art" data-anime-banner="spotlight" src="/design/oto/hero-yuna.webp"
+          width={2172} height={724} alt="" decoding="async" draggable={false}/>}
         <div className="oto-anime-spot-copy">
           <div className="oto-anime-kicker">{featured ? <Trans>From the chart</Trans> : starterSpotlight ? <Trans>Starter pick</Trans> : <Trans>Anime music archive</Trans>}</div>
           <h2 title={featuredSong?.title}>{featuredSong?.title ?? <Trans>Opening and ending themes</Trans>}</h2>
@@ -360,6 +362,10 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
     </div>
 
     <section className="oto-anime-find" aria-labelledby="oto-anime-series">
+      {active && <div className="oto-anime-series-banner" aria-hidden="true">
+        <img data-anime-banner="series" src="/design/launch/world-music.webp" width={960} height={540}
+          alt="" decoding="async" draggable={false}/>
+      </div>}
       <div className="oto-anime-section-head">
         <div><h2 id="oto-anime-series" data-anime-heading="series" tabIndex={-1}><Trans>Search by series</Trans></h2>
           <p><Trans>Choose a series or season to see its themes.</Trans></p></div>

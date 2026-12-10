@@ -71,6 +71,8 @@
   gap:20px
 }
 .oto-anime-spotlight{
+  --oto-anime-art-direction:to right;
+  position:relative;
   display:grid;
   grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);
   align-items:center;
@@ -81,6 +83,21 @@
   background:var(--oto-anime-panel);
   overflow:hidden;
   isolation:isolate
+}
+.oto-anime-spotlight:dir(rtl){--oto-anime-art-direction:to left}
+.oto-anime-spotlight-art,.oto-anime-spotlight:has(.oto-anime-spotlight-art)::before{
+  position:absolute;
+  inset:0;
+  inline-size:100%;
+  block-size:100%;
+  pointer-events:none
+}
+.oto-anime-spotlight-art{z-index:-2;object-fit:cover;object-position:69% 50%}
+.oto-anime-spotlight:has(.oto-anime-spotlight-art)::before{
+  content:"";
+  z-index:-1;
+  background:linear-gradient(var(--oto-anime-art-direction),var(--oto-anime-panel) 2%,color-mix(in srgb,var(--oto-anime-panel) 94%,transparent) 29%,color-mix(in srgb,var(--oto-anime-panel) 66%,transparent) 49%,transparent 80%),
+    linear-gradient(to top,color-mix(in srgb,var(--oto-anime-panel) 44%,transparent),transparent 54%)
 }
 .oto-anime-spot-copy{
   min-width:0;
@@ -249,7 +266,7 @@
   display:grid;
   align-items:start;
   gap:28px;
-  grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)
+  grid-template-columns:repeat(2,minmax(0,1fr))
 }
 .oto-anime-category{min-width:0}
 .oto-anime-section-head{
@@ -277,6 +294,15 @@
 .oto-anime-cover-copy{display:flex;align-items:start;gap:4px;margin-block-start:8px}
 .oto-anime-browse-footer{margin:12px 0 0;padding-top:4px;border-top:1px solid var(--oto-anime-line)}
 .oto-anime-find,.oto-anime-saved{min-width:0;padding-block-start:16px;border-top:1px solid var(--oto-anime-line)}
+.oto-anime-series-banner{
+  block-size:clamp(86px,11cqi,172px);
+  overflow:clip;
+  border-radius:9px;
+  box-shadow:inset 0 0 0 1px var(--oto-anime-line);
+  background:var(--oto-anime-panel);
+  margin-block-end:20px
+}
+.oto-anime-series-banner img{display:block;inline-size:100%;block-size:100%;object-fit:cover;object-position:50% 14%}
 .oto-anime-music-search{display:grid;gap:5px;max-width:620px}
 .oto-anime-music-search label{font-size:12px}
 .oto-anime-music-search>div{display:flex;flex-wrap:wrap;gap:8px}
@@ -321,6 +347,12 @@
   .oto-anime-jump{gap:2px 6px}
   .oto-anime-jump button{font-size:12px;min-height:36px;padding:4px 6px}
   .oto-anime-spotlight{grid-template-columns:minmax(0,1fr)}
+  .oto-anime-spotlight:has(.oto-anime-spotlight-art)::before{
+    background:linear-gradient(to bottom,var(--oto-anime-panel),color-mix(in srgb,var(--oto-anime-panel) 84%,transparent) 40%,color-mix(in srgb,var(--oto-anime-panel) 26%,transparent) 88%)
+  }
+  .oto-anime-spotlight[data-has-chart=false]:has(.oto-anime-spotlight-art)::before{
+    background:linear-gradient(var(--oto-anime-art-direction),var(--oto-anime-panel),color-mix(in srgb,var(--oto-anime-panel) 88%,transparent) 56%,color-mix(in srgb,var(--oto-anime-panel) 26%,transparent))
+  }
   .oto-anime-spot-copy{padding:20px 16px 0}
   .oto-anime-spotlight[data-has-chart=false]{min-height:0}
   .oto-anime-spotlight[data-has-chart=false] .oto-anime-spot-copy{padding-block-end:20px}

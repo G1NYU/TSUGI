@@ -97,6 +97,16 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
     await rail.getByRole('button', { name:'Anime Music', exact:true }).waitFor();
     assert.deepEqual([browse,charts,calls.length], [0,0,0], 'Discover never triggers anime catalogue or chart requests');
     await rail.getByRole('button', { name:'Anime Music', exact:true }).click();
+    const verifyBanners = async () => {
+      const art = catalogue.locator('img[data-anime-banner]');
+      await art.first().waitFor({timeout:4000});
+      assert.equal(await art.count(),2,'artwork occupies both annotated positions');
+      await page.waitForFunction(()=>[...document.querySelectorAll('img[data-anime-banner]')].every(img=>img.complete&&img.naturalWidth>=900));
+      assert.deepEqual(await art.evaluateAll(images=>images.map(img=>[img.dataset.animeBanner,new URL(img.currentSrc).origin===location.origin,img.parentElement.className])),[
+        ['spotlight',true,'oto-anime-spotlight'],['series',true,'oto-anime-series-banner'],
+      ],'both scenes are bundled and separate from the record cover');
+    };
+    await verifyBanners();
     await openings.getByText('Tank!',{exact:true}).waitFor();
     await endings.getByText('Shiki no Uta',{exact:true}).waitFor();
     const starterSave = openings.getByRole('button',{name:'Save theme: Tank!',exact:true});
@@ -109,6 +119,11 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
     await chart.getByRole('link',{name:'After the rain',exact:true}).waitFor();
     await openings.getByText('The start of something',{exact:true}).waitFor();
     await endings.getByText('Closing credits',{exact:true}).waitFor();
+    assert.deepEqual(await Promise.all([openings,endings].map(section=>section.locator('.oto-anime-cover-card').count())),[3,3]);
+    await endings.getByRole('button',{name:'Save theme: Closing credits',exact:true}).click();
+    await saved.getByText('Closing credits',{exact:true}).waitFor();
+    await endings.getByRole('button',{name:'Remove saved theme: Closing credits',exact:true}).click();
+    await saved.getByText('Closing credits',{exact:true}).waitFor({state:'detached'});
     assert.equal(await chart.getByRole('link',{name:'After the rain',exact:true}).getAttribute('href'),'https://music.apple.com/jp/album/song/987?i=116');
     await page.waitForFunction(()=>[...document.querySelectorAll('.oto-anime-record img, .oto-anime-category img')].slice(0,3).every(img=>img.complete && img.naturalWidth>0) && document.querySelectorAll('.oto-anime-record img, .oto-anime-category img').length>3);
     assert.equal(await chart.evaluate(el=>getComputedStyle(el).borderTopWidth),'0px','no line above the chart');
@@ -117,7 +132,10 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
     if (screenshotDir) await mkdir(screenshotDir,{recursive:true});
     for (const width of [2048,1440,1024,768,390]) {
       await page.setViewportSize({width,height:900});
-      if (screenshotDir) await page.screenshot({path:join(screenshotDir,`anime-music-catalogue-${width}.png`),animations:'disabled'});
+      if (screenshotDir) {
+        await music.getByRole('heading',{name:'Anime Music',exact:true}).evaluate(node=>node.scrollIntoView({block:'start',behavior:'instant'}));
+        await page.screenshot({path:join(screenshotDir,`anime-music-catalogue-${width}.png`),animations:'disabled'});
+      }
       const layout = await catalogue.evaluate(el => {
         const rect = el.getBoundingClientRect();
         return { width: el.clientWidth, scroll: el.scrollWidth, overflowing: [...el.querySelectorAll('*')].filter(n => n.getBoundingClientRect().right > rect.right + 1).map(n => n.className).slice(0,12) };
@@ -141,9 +159,27 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
       });
       assert.ok(record.overlap>.32&&record.overlap<.8&&record.front,'the record sits partly behind the sleeve at '+width+' '+JSON.stringify(record));
       assert.ok(record.centerline<1&&record.equalGutters<2&&record.heightShare>.88&&record.heightShare<.95&&record.upright,'the sleeve and record share a centered lockup at '+width+' '+JSON.stringify(record));
+      const artLayout = await catalogue.evaluate(el => {
+        const spot = el.querySelector('.oto-anime-spotlight').getBoundingClientRect();
+        const art = el.querySelector('[data-anime-banner="spotlight"]').getBoundingClientRect();
+        const lower = el.querySelector('[data-anime-banner="series"]').getBoundingClientRect();
+        const footer = el.querySelector('.oto-anime-browse-footer').getBoundingClientRect();
+        const search = el.querySelector('#oto-anime-series').getBoundingClientRect();
+        return {cover:art.width>=spot.width-2&&art.height>=spot.height-2,lower:lower.height>=80&&lower.width>=el.clientWidth-2&&lower.top>=footer.bottom&&lower.bottom<=search.top};
+      });
+      assert.ok(artLayout.cover&&artLayout.lower,`both banner crops stay in their intended positions at ${width}px`);
+      const sleeves=await catalogue.locator('.oto-anime-category .oto-anime-cover-wrap .oto-anime-sleeve').evaluateAll(nodes=>nodes.map(node=>{
+        const {width,height}=node.getBoundingClientRect();return {width,height};
+      }));
+      assert.equal(sleeves.length,6);
+      assert.ok(sleeves.every(({width,height})=>width>=76&&Math.abs(width-height)<1&&Math.abs(width-sleeves[0].width)<1),`both shelves have matching square covers at ${width}px: ${JSON.stringify(sleeves)}`);
 
     }
     await page.setViewportSize({width:1440,height:900});
+    if (screenshotDir) {
+      await catalogue.locator('#oto-anime-series').evaluate(node=>node.scrollIntoView({block:'center',behavior:'instant'}));
+      await page.screenshot({path:join(screenshotDir,'anime-music-series-banner-1440.png'),animations:'disabled'});
+    }
     await chart.getByRole('button',{name:'Show chart'}).click();
     await chart.getByRole('link',{name:'A fifth song',exact:true}).waitFor();
     await chart.getByRole('button',{name:'Show fewer'}).click();
@@ -204,9 +240,14 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
     await rail.getByRole('button', { name:'Anime Music', exact:true }).click();
     await chart.getByText('The iTunes chart is unavailable right now.',{exact:true}).waitFor();
     await catalogue.getByText(/Live theme catalogues are unavailable/).waitFor();
+    await verifyBanners();
     await catalogue.getByRole('heading',{name:'Tank!',exact:true}).waitFor();
     await openings.getByText('Peace Sign',{exact:true}).waitFor();
     await endings.getByText('The Real Folk Blues',{exact:true}).waitFor();
+    assert.deepEqual(await Promise.all([openings,endings].map(section=>section.locator('.oto-anime-cover-card').count())),[3,3]);
+    await endings.getByRole('button',{name:'Show more',exact:true}).click();
+    await endings.getByText('To All Tha Dreamers',{exact:true}).waitFor();
+    await endings.getByRole('button',{name:'Show fewer',exact:true}).click();
     assert.match(await endings.getByRole('link',{name:'Theme credit',exact:true}).first().getAttribute('href'), /^https:\/\/www\.milanrecords\.com\//);
     await saved.getByText('First ending',{exact:true}).waitFor();
     await page.setViewportSize({width:390,height:900});
@@ -291,7 +332,7 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
     await saved.getByText('MAL opening 52991',{exact:true}).waitFor();
     await saved.getByRole('link',{name:'Theme credit',exact:true}).filter({hasText:'Theme credit'}).last().waitFor();
     assert.ok(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-anime-themes-v1')).themes.some(row=>row.animeId===52991&&row.provider==='mal')));
-    console.log('PASS: centered Anime Music record, exact API covers, keyless Tenrai failure fallback/pagination and persistent theme saves.');
+    console.log('PASS: bundled Anime Music banners, matching Opening and Ending cards at five widths, exact API covers, keyless fallback and persistent theme saves.');
 
   } catch (error) {
     if (screenshotDir) await page.screenshot({path:join(screenshotDir,'anime-music-failure.png')}).catch(()=>undefined);
