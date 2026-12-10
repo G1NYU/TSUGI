@@ -66,12 +66,13 @@ export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixtu
         const feature=node.closest('.feature'),box=feature.getBoundingClientRect();
         const actions=feature.querySelector('.actions').getBoundingClientRect(),top=feature.querySelector('.feature-top').getBoundingClientRect();
         return {family:styles.fontFamily,descender,clearance:title.bottom-baseline-descender,
-          lifts:box.bottom-actions.bottom,laidOut:title.top>top.bottom&&title.bottom<actions.top&&actions.bottom<box.bottom,
-          thumbnailFilter:getComputedStyle(document.querySelector('.queue [data-ui="resume-fallback-art"][data-kind="music"]')).filter};
+          titleGap:title.top-top.bottom,lifts:box.bottom-actions.bottom,laidOut:title.top>top.bottom&&title.bottom<actions.top&&actions.bottom<box.bottom,
+          thumbnailFilter:getComputedStyle(document.querySelector('.queue [data-ui="resume-fallback-icon"][data-kind="music"]')).filter};
       });
       assert.match(ink.family,/Inter Display/);
       assert.ok(ink.descender>0&&ink.clearance>=1,'Clamped Again heading clears rather than clips the real descender at '+width+'px: '+JSON.stringify(ink));
       assert.ok(ink.laidOut&&ink.lifts>=(width===1638?65:38),'Title and buttons are raised and clear of the header at '+width+'px: '+JSON.stringify(ink));
+      assert.ok(ink.titleGap>=18&&ink.titleGap<=36,'Title stays close to Continue listening instead of sinking when the card stretches: '+width+'px '+JSON.stringify(ink));
       assert.equal(ink.thumbnailFilter,'none','frost stays behind the row, not over thumbnail art');
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'home-again-dpr125-'+width+'.png'),animations:'disabled'});
     }
@@ -125,10 +126,11 @@ export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixtu
     assert.equal(await introTool.evaluate(button=>getComputedStyle(button).transitionDuration),'0s','the reduced-motion toolbar still changes state instantly');
     await page.mouse.move(10,180);
     const bookOrSong=queue.getByRole('button',{name:/Stacks from All Sides/});
-    const bundled=bookOrSong.locator('[data-ui="resume-fallback-art"][data-kind="music"]');
-    await bundled.waitFor();
-    assert.equal(await queue.locator('[data-ui="resume-fallback-art"][data-kind="manga"]').evaluate(img=>img.decode().then(()=>img.naturalWidth)),72,'the manga queue gets its own artwork');
-    assert.equal(await bundled.evaluate(img=>img.decode().then(()=>img.naturalWidth)),72,'Home uses a bundled image for a track without art');
+    const fallback=bookOrSong.locator('[data-ui="resume-fallback-icon"][data-kind="music"]');
+    await fallback.waitFor();
+    assert.equal(await bookOrSong.locator('.thumb img').count(),0,'missing track art does not get a substitute image');
+    await queue.locator('[data-ui="resume-fallback-icon"][data-kind="manga"]').waitFor();
+    assert.equal(await queue.getByRole('button',{name:/Neon After Rain/}).locator('.thumb img').evaluate(img=>img.decode().then(()=>getComputedStyle(img).filter)),'none','real title art remains sharp');
     await bookOrSong.press('Enter');
     const songHeading=hero.getByRole('heading',{name:'八方來財(Stacks from All Sides)',exact:true});
     await songHeading.waitFor();

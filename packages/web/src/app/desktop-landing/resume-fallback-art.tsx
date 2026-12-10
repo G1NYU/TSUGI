@@ -1,13 +1,8 @@
-import { useState } from 'react';
-import { TsugiMediaIcon } from '@/components/tsugi-brand';
+import { TsugiIcon } from '@/components/tsugi-icons';
 import type { ResumeTarget } from '@/lib/up-next';
 
-/** Local illustrations for resume shortcuts, never a title's stored artwork. */
+/** Identify the media type without substituting artwork for a missing cover. */
 export function ResumeFallbackArt({kind}:{kind:ResumeTarget['kind']}) {
-  const [unavailable, setUnavailable] = useState<ResumeTarget['kind']>();
-  if(kind==='watch')return <TsugiMediaIcon area="video" aria-hidden/>;
-  return unavailable===kind ? <TsugiMediaIcon area={kind==='music'?'music':'read'} aria-hidden/> : (
-    <img key={kind} src={`/design/launch/${kind}-resume.svg`} alt="" decoding="async" loading="lazy"
-      data-ui="resume-fallback-art" data-kind={kind} onError={() => setUnavailable(kind)}/>
-  );
+  return <TsugiIcon name={kind==='watch'?'video':kind==='music'?'music':'book'}
+    data-ui="resume-fallback-icon" data-kind={kind} aria-hidden="true"/>;
 }

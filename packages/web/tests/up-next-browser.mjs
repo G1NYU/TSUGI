@@ -57,22 +57,20 @@ export async function verifyUpNextBrowser({browser,origin,installDesktopFixture,
     await dialog.getByRole('region',{name:'In progress',exact:true}).getByRole('heading',{name:'Resume PDF fixture',exact:true}).waitFor();
     await dialog.getByRole('region',{name:'Recently played',exact:true}).getByRole('heading',{name:'Resume music fixture',exact:true}).waitFor();
     for(const [title,kind] of [['Resume PDF fixture','book'],['Tsugi Original Fixture','manga']]){
-      const fallback=row(title).locator(`[data-ui="resume-fallback-art"][data-kind="${kind}"]`);
+      const fallback=row(title).locator(`[data-ui="resume-fallback-icon"][data-kind="${kind}"]`);
       await fallback.scrollIntoViewIfNeeded();
-      assert.equal(await fallback.evaluate(img=>getComputedStyle(img).filter),'none','thumbnail stand-ins are not blurred by the desktop artwork rule');
-      assert.equal(await fallback.evaluate(img=>img.decode().then(()=>img.naturalWidth)),72);
-      assert.match(await fallback.getAttribute('src'),new RegExp(kind+'-resume[.]svg$'));
+      assert.equal(await fallback.evaluate(icon=>getComputedStyle(icon).filter),'none');
+      assert.equal(await row(title).locator('.un-thumb img').count(),0,'a missing cover shows an icon, not replacement artwork');
     }
     const exactCover=row('Resume music fixture').locator('.un-thumb img');
     await exactCover.scrollIntoViewIfNeeded();
     assert.equal(await exactCover.getAttribute('src'),'https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg');
     assert.equal(await exactCover.evaluate(img=>img.decode().then(()=>img.naturalWidth)),64,'the exact remembered cover paints in the modal');
     for(const title of ['Disconnected music fixture','Earlier track 1','Earlier track 2']){
-      const fallback=row(title).locator('.un-thumb [data-ui="resume-fallback-art"][data-kind="music"]');
+      const fallback=row(title).locator('.un-thumb [data-ui="resume-fallback-icon"][data-kind="music"]');
       await fallback.scrollIntoViewIfNeeded();
-      assert.equal(await fallback.evaluate(img=>getComputedStyle(img).filter),'none','thumbnail stand-ins are not blurred by the desktop artwork rule');
-      assert.equal(await fallback.evaluate(img=>img.decode().then(()=>img.naturalWidth)),72,'failed or absent art uses the same local fallback: '+title);
-      assert.match(await fallback.getAttribute('src'),/music-resume\.svg$/);
+      assert.equal(await fallback.evaluate(icon=>getComputedStyle(icon).filter),'none');
+      assert.equal(await row(title).locator('.un-thumb img').count(),0,'failed or absent art shows only the existing media icon: '+title);
     }
     await dialog.getByRole('heading',{name:'Up next',exact:true}).scrollIntoViewIfNeeded();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'up-next-dialog-1440.png'),animations:'disabled'});

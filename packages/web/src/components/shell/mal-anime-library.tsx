@@ -2,8 +2,6 @@ import { ProviderRating } from '@/components/provider-mark';
 import React from 'react';
 import { useReducedMotion } from 'motion/react';
 import { FiPause, FiPlay } from 'react-icons/fi';
-import { MdBlurOn } from 'react-icons/md';
-import { Popover } from '@aiostreams/ui/popover';
 import { watchPosterSources } from '@/lib/watch-poster-pattern';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
@@ -53,12 +51,13 @@ function loadFeaturedBlur():FeaturedBlur{
 function FeaturedBlurControl({blur,defaultRadius,settings=false,onChange}:{blur:FeaturedBlur;defaultRadius:number;settings?:boolean;onChange(value:FeaturedBlur):void}){
   const automatic=blur==='automatic';
   const radius=automatic?defaultRadius:blur;
-  return <div className="tsugi-anime-feature-blur">
+  return <div className={'tsugi-anime-feature-blur'+(settings?'':' tsugi-anime-feature-blur-inline')}>
+    {!settings&&<span className="tsugi-anime-feature-blur-caption" aria-hidden="true"><Trans>Blur</Trans></span>}
     <input type="range" min={0} max={MAX_FEATURE_BLUR} step={1} value={radius}
       aria-label={settings?t`Featured background blur`:t`Background blur`}
       aria-valuetext={automatic?t`Automatic: ${radius} px`:t`${radius} px`}
       onChange={event=>onChange(event.currentTarget.valueAsNumber)}/>
-    <span className="tsugi-anime-feature-blur-value" aria-hidden="true">{t`${radius} px`}</span>
+    {settings&&<span className="tsugi-anime-feature-blur-value" aria-hidden="true">{t`${radius} px`}</span>}
     <button type="button" aria-pressed={automatic} aria-label={t`Auto background blur`} onClick={()=>onChange('automatic')}><Trans>Auto</Trans></button>
   </div>;
 }
@@ -116,7 +115,7 @@ export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyAct
   const feature=featured[featureIndex];
   const showCarousel=!feature||featured.length>1;
   const defaultBlurRadius=feature&&!feature.background?DEFAULT_POSTER_BLUR:0;
-  const customBlurRadius=feature&&blur!=='automatic'?blur:undefined;
+  const customBlurRadius=blur!=='automatic'?blur:undefined;
   const featureKey=feature?.id;
   const nextFeatureKey=featured.length>1?featured[(featureIndex+1)%featured.length]?.id:undefined;
   const heroRef=React.useRef<HTMLElement>(null);
@@ -126,7 +125,6 @@ export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyAct
   const [heroPaused,setHeroPaused]=React.useState(false);
   const [heroHovered,setHeroHovered]=React.useState(false);
   const [heroFocused,setHeroFocused]=React.useState(false);
-  const [blurOpen,setBlurOpen]=React.useState(false);
   const reducedMotion=useReducedMotion();
   const overviewVisible=view==='home'&&!setupOnly&&!detailOpen&&historyActive;
   const receiveFeatured=React.useCallback((items:PublicAnimeItem[])=>{
@@ -171,10 +169,10 @@ export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyAct
     return()=>{observer?.disconnect();document.removeEventListener('visibilitychange',updateVisibility);};
   },[overviewVisible]);
   React.useEffect(()=>{
-    if(!overviewVisible||busy||reducedMotion||heroPaused||heroHovered||heroFocused||blurOpen||!heroVisible||!documentVisible||!nextFeatureKey||nextFeatureKey===featureKey)return;
+    if(!overviewVisible||busy||reducedMotion||heroPaused||heroHovered||heroFocused||!heroVisible||!documentVisible||!nextFeatureKey||nextFeatureKey===featureKey)return;
     const timer=window.setTimeout(()=>setFeatureId(nextFeatureKey),FEATURE_ROTATION_MS);
     return()=>window.clearTimeout(timer);
-  },[overviewVisible,busy,reducedMotion,heroPaused,heroHovered,heroFocused,blurOpen,heroVisible,documentVisible,nextFeatureKey,featureKey]);
+  },[overviewVisible,busy,reducedMotion,heroPaused,heroHovered,heroFocused,heroVisible,documentVisible,nextFeatureKey,featureKey]);
   function moveHero(direction:number){
     if(featured.length)setFeatureId(featured[(featureIndex+direction+featured.length)%featured.length].id);
     else setIllustration(index=>(index+direction+artwork.length)%artwork.length);
@@ -220,7 +218,7 @@ export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyAct
       setFeatured(shuffled);
       setFeatureId(shuffled[0]?.id);
     }
-    setBlurOpen(false);setView(next);setDiscoverEntry({});setSelected(null);reset();
+    setView(next);setDiscoverEntry({});setSelected(null);reset();
   }
   function browse(filter:{genre?:string;format?:string}){navigate('discover');setDiscoverEntry(filter);}
   function choose(row:MalEntry){
@@ -299,26 +297,15 @@ export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyAct
           <div className="tsugi-discover-actions">{feature&&<button type="button" className="tsugi-discover-button tsugi-discover-primary" disabled={busy} onClick={()=>openTitle(feature)}><MovieGlyph name="tv"/><Trans>Anime details</Trans></button>}<button type="button" className="tsugi-discover-button" disabled={busy} onClick={()=>navigate('discover')}><MovieGlyph name="discover"/><Trans id="Discover anime">Discover anime</Trans></button><button type="button" className="tsugi-discover-button" disabled={busy} onClick={()=>navigate('watchlist')}><MovieGlyph name="list"/><Trans>My library</Trans></button></div>
         </div>
         {feature?.poster&&!feature.background&&<div className="tsugi-anime-feature-poster"><Artwork key={feature.id} eager src={watchPosterSources(feature,posterPattern)} alt=""/></div>}
-        <div className={showCarousel?'tsugi-anime-hero-tools tsugi-anime-hero-controls':'tsugi-anime-hero-tools'}
-          role={showCarousel?'group':undefined} aria-label={showCarousel?(feature?t`Featured titles`:t`Artwork controls`):undefined}
+        <div className="tsugi-anime-hero-tools"
           onPointerEnter={()=>setHeroHovered(true)} onPointerLeave={()=>setHeroHovered(false)}>
-          {showCarousel&&<>
+          <FeaturedBlurControl blur={blur} defaultRadius={defaultBlurRadius} onChange={updateBlur}/>
+          {showCarousel&&<div className="tsugi-anime-hero-controls" role="group" aria-label={feature?t`Featured titles`:t`Artwork controls`}>
             <button type="button" aria-label={feature?t`Previous featured title`:t`Previous bundled illustration`} disabled={busy} onClick={()=>moveHero(-1)}>‹</button>
             <span>{(feature?featureIndex:illustration)+1} / {featured.length||artwork.length}</span>
             <button type="button" aria-label={feature?t`Next featured title`:t`Next bundled illustration`} disabled={busy} onClick={()=>moveHero(1)}>›</button>
             {feature&&!reducedMotion&&<button type="button" className="tsugi-anime-hero-autoplay" aria-label={heroPaused?t`Resume featured rotation`:t`Pause featured rotation`} disabled={busy} onClick={()=>setHeroPaused(value=>!value)}>{heroPaused?<FiPlay aria-hidden/>:<FiPause aria-hidden/>}</button>}
-          </>}
-          {feature&&<Popover modal={false} open={blurOpen&&overviewVisible} onOpenChange={open=>{
-            setBlurOpen(open);
-            // Removing the portal can leave React's synthetic hover held on the controls.
-            if(!open)setHeroHovered(!!heroRef.current?.querySelector('.tsugi-anime-hero-copy:hover, .tsugi-anime-hero-tools:hover'));
-          }}
-            side="top" align="end" sideOffset={4} collisionPadding={12} onOpenAutoFocus={undefined} aria-label={t`Background blur`}
-            className="tsugi-anime-blur-popover"
-            trigger={<button type="button" title={t`Background blur`} aria-label={t`Background blur`}><MdBlurOn size={18} aria-hidden/></button>}>
-            <strong><Trans>Background blur</Trans></strong>
-            <FeaturedBlurControl blur={blur} defaultRadius={defaultBlurRadius} onChange={updateBlur}/>
-          </Popover>}
+          </div>}
         </div>
       </section>
       {!setupOnly&&!detailOpen&&<PublicAnimeDiscovery posterPattern={posterPattern} active={historyActive} busy={busy} cardActions={cardActions} openTitle={openTitle} onFeatured={receiveFeatured} overview={{resume:<HistoryShelf profileId={profileId} rows={animeHistory} busy={busy} open={openHistory} run={run} onChanged={setHistory} onViewAll={()=>navigate('continue')}/>,openDiscover:()=>navigate('discover'),openSeasonal:()=>navigate('seasonal'),openSchedule:()=>navigate('schedule'),openFilms:()=>browse({format:ANIME_MOVIE_FORMAT}),openGenre:genre=>browse({genre})}}/>}
