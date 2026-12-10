@@ -1,0 +1,15 @@
+.tsugi-reader-desk .rd-audio-scope { margin-block: 14px; }
+.tsugi-reader-desk .rd-audio-scope .rd-setting-actions button[aria-pressed=true] {
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 48%, var(--line));
+}
+.tsugi-reader-desk .rd-audio .rd-audio-actions { margin-block-end: 14px; }
+.tsugi-reader-desk .rd-audio .rd-audio-reset { font-size: 11px; margin-block-start: 4px; }
+.tsugi-reader-desk .rd-audio-voices { padding-block-start: 10px; border-block-start: 1px solid var(--line); }
+.tsugi-reader-desk .rd-audio-voices summary { width: fit-content; color: var(--text); font-size: 12px; cursor: pointer; }
+.tsugi-reader-desk .rd-audio-voices summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (max-width: 880px) {
+  .tsugi-reader-desk .rd-audio :is(button, select, summary) { min-block-size: 44px; }
+  .tsugi-reader-desk .rd-audio-voices summary { align-content: center; }
+}

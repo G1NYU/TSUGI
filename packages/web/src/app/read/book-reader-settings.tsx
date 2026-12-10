@@ -4,7 +4,9 @@ import { EPUB_CUSTOM_WIDTH, EPUB_DEFAULTS, PDF_DEFAULTS, type BookReaderPreferen
 
 function PaperOptions() {
   return <>
+    <option value="app"><Trans>Follow app</Trans></option>
     <option value="dark"><Trans>Dark</Trans></option>
+    <option value="warm"><Trans>Warm dark</Trans></option>
     <option value="paper"><Trans>Sepia</Trans></option>
     <option value="light"><Trans>Light</Trans></option>
   </>;
@@ -14,7 +16,8 @@ export type BookReaderSettingsSection = 'type' | 'layout' | 'presets';
 
 function PaperSwatches({ value, onChange }: { value: EbookTone; onChange(value: EbookTone): void }) {
   const tones = [
-    { key: 'dark', label: t`Dark` }, { key: 'light', label: t`Light` }, { key: 'paper', label: t`Sepia` },
+    { key: 'app', label: t`Follow app` }, { key: 'dark', label: t`Dark` }, { key: 'warm', label: t`Warm dark` },
+    { key: 'paper', label: t`Sepia` }, { key: 'light', label: t`Light` },
   ] as const;
   return <div className="rd-book-swatches" role="group" aria-label={t`Paper`}>
     {tones.map(tone => <button key={tone.key} type="button" className="rd-book-swatch" data-tone={tone.key} aria-pressed={tone.key===value}

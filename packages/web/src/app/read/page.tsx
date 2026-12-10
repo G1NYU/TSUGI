@@ -73,6 +73,7 @@ function versionLabel(version: string, installed: boolean) {
 }
 type Manga = { id: number | string; sourceId?: string; readerIdentity?: string; categories?: { nodes: { id: number }[] }; title: string; author?: string | null; artist?: string | null; genre?: string[]; thumbnailUrl?: string | null; description?: string | null; inLibrary: boolean; unreadCount?: number; lastReadChapter?: { id: number; name: string; lastPageRead: number; pageCount: number; isRead: boolean; lastReadAt?: number | string } | null };
 type Chapter = ReadingChapter & { isDownloaded?: boolean };
+const mangaDownloadLocked = (chapter: Chapter) => /^🔒\s*/u.test(chapter.name);
 type Details = { manga: Manga; chapters: Chapter[] };
 type Catalogue = { mangas: Manga[]; hasNextPage: boolean };
 type Reader = { chapter: Chapter; count: number; index: number; session: string; identity?: string };
@@ -698,13 +699,21 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     } catch { throw new Error(t({ id: 'Chapter download status could not be refreshed. Open Downloads to check the queue.', message: 'Chapter download status could not be refreshed. Open Downloads to check the queue.' })); }
   }
   async function downloadSelected(selection = selectedChapters, clearSelection = true) {
-    if (!details || busy || downloads.snapshot.busy || (downloads.snapshot.notice === 'uncertain' && downloads.snapshot.error) || !selection.length || selection.length > MAX_DOWNLOAD_SELECTION) return;
-    const ids = selection.filter(id => details.chapters.some(chapter => chapter.id === id && chapter.isDownloaded !== true));
-    if (!ids.length) return;
+    if (!details || details.manga.sourceId === '0' || busy || downloads.snapshot.busy || (downloads.snapshot.notice === 'uncertain' && downloads.snapshot.error)) return;
     const mangaId = Number(details.manga.id);
+    const ids = mangaDownloadIds(selection);
+    if (!ids.length || ids.length > MAX_DOWNLOAD_SELECTION) return;
     setDownloadSelectionAttempted(true);
     if (await downloads.controller.change({ kind: 'enqueue-downloads', ids }) && clearSelection) setSelectedChapters([]);
     await run(() => refreshChapterDownloads(mangaId));
+  }
+  function mangaDownloadIds(selection: readonly number[]) {
+    if (!details || details.manga.sourceId === '0') return [];
+    const snapshot = downloads.controller.getSnapshot();
+    const queued = new Set(snapshot.stale ? [] : snapshot.status?.queue
+      .filter(row => row.mangaId === Number(details.manga.id)).map(row => row.id) ?? []);
+    const eligible = new Set(details.chapters.filter(chapter => chapter.isDownloaded !== true && !mangaDownloadLocked(chapter)).map(chapter => chapter.id));
+    return [...new Set(selection)].filter(id => eligible.has(id) && !queued.has(id));
   }
   function openImportedComic(result: Extract<LocalComicResult, { mangaId: number }>) {
     setLocalImportOpen(false); setVaultImportId(undefined); setTab('library');
@@ -857,6 +866,9 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const pageUpdateCount = extensions?.nodes.filter(item => item.isInstalled && item.hasUpdate && !item.isObsolete).length || 0;
   const chapterRows = details ? chapterGroups(details.chapters).map((group) => group.filter((chapter) => (chapter.name + ' ' + (chapter.scanlator || '')).toLowerCase().includes(chapterFilter.toLowerCase()) && (chapterState === 'all' || (chapterState === 'bookmarked' ? chapter.isBookmarked : (chapterState === 'read') === chapter.isRead)))).filter((group) => group.length) : [];
   if (chapterOrder === 'desc') chapterRows.reverse();
+  const mangaSelectedDownloadCount = mangaDownloadIds(selectedChapters).length;
+  const knownMangaDownloadQueue = new Set(downloads.snapshot.stale ? [] : downloads.snapshot.status?.queue.filter(row =>
+    row.mangaId === Number(details?.manga.id)).map(row => row.id) ?? []);
   async function verifiedLibraryTitle(manga:Manga){
     const id=Number(manga.id);
     const fresh=await readRequest<Details>({kind:'cached-manga',id});
@@ -1016,9 +1028,11 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       {(downloadSelectionAttempted || downloads.snapshot.notice === 'uncertain') && <div className="my-3"><DownloadFeedback snapshot={downloads.snapshot} /></div>}
       {!!chapterRows.length && <div className="tsugi-chapter-selection">
         <label><input type="checkbox" checked={chapterRows.flat().every((chapter) => selectedChapters.includes(chapter.id))} disabled={busy || chapterRows.flat().length > 2000} onChange={(event) => setSelectedChapters(event.target.checked ? chapterRows.flat().map((chapter) => chapter.id) : [])} /><Trans id="Select visible chapters">Select visible chapters</Trans></label>
-        {!!selectedChapters.length && <><span>{selectedChapters.length} <Trans id="selected">selected</Trans></span><button className="tsugi-read-action" disabled={busy || downloads.snapshot.busy || (downloads.snapshot.notice === 'uncertain' && downloads.snapshot.error) || selectedChapters.length > MAX_DOWNLOAD_SELECTION || !details.chapters.some(chapter => selectedChapters.includes(chapter.id) && chapter.isDownloaded !== true)} onClick={() => void downloadSelected()}><BrushDownload aria-hidden /><Trans id="Download selected">Download selected</Trans></button><button className="tsugi-read-action" disabled={busy} onClick={() => void run(() => changeChapters(selectedChapters, { read: true }))}><Trans id="Mark read">Mark read</Trans></button><button className="tsugi-read-action" disabled={busy} onClick={() => void run(() => changeChapters(selectedChapters, { read: false }))}><Trans id="Mark unread">Mark unread</Trans></button><button className="tsugi-read-action" disabled={busy} onClick={() => void run(() => changeChapters(selectedChapters, { bookmarked: true }))}><Trans id="Bookmark">Bookmark</Trans></button><button className="tsugi-read-action" onClick={() => setSelectedChapters([])}><Trans id="Clear selection">Clear selection</Trans></button></>}
-        {selectedChapters.length > MAX_DOWNLOAD_SELECTION && <span className="text-sm text-[--tsugi-muted]"><Trans id="Select at most 100 chapters to download at once.">Select at most 100 chapters to download at once.</Trans></span>}
+        {!!selectedChapters.length && <><span>{selectedChapters.length} <Trans id="selected">selected</Trans></span>{details.manga.sourceId!=='0'&&<button className="tsugi-read-action" disabled={busy || downloads.snapshot.busy || (downloads.snapshot.notice === 'uncertain' && downloads.snapshot.error) || mangaSelectedDownloadCount > MAX_DOWNLOAD_SELECTION || !mangaSelectedDownloadCount} onClick={() => void downloadSelected()}><BrushDownload aria-hidden /><Trans id="Download selected">Download selected</Trans></button>}<button className="tsugi-read-action" disabled={busy} onClick={() => void run(() => changeChapters(selectedChapters, { read: true }))}><Trans id="Mark read">Mark read</Trans></button><button className="tsugi-read-action" disabled={busy} onClick={() => void run(() => changeChapters(selectedChapters, { read: false }))}><Trans id="Mark unread">Mark unread</Trans></button><button className="tsugi-read-action" disabled={busy} onClick={() => void run(() => changeChapters(selectedChapters, { bookmarked: true }))}><Trans id="Bookmark">Bookmark</Trans></button><button className="tsugi-read-action" onClick={() => setSelectedChapters([])}><Trans id="Clear selection">Clear selection</Trans></button></>}
+        {mangaSelectedDownloadCount > MAX_DOWNLOAD_SELECTION && <span className="text-sm text-[--tsugi-muted]"><Trans id="Select at most 100 chapters to download at once.">Select at most 100 chapters to download at once.</Trans></span>}
         {details.chapters.some(chapter => selectedChapters.includes(chapter.id) && chapter.isDownloaded === true) && <span className="text-sm text-[--tsugi-muted]"><Trans id="Already downloaded chapters are skipped.">Already downloaded chapters are skipped.</Trans></span>}
+        {selectedChapters.some(id=>knownMangaDownloadQueue.has(id))&&<span className="text-sm text-[--tsugi-muted]"><Trans>Chapters already in Downloads are skipped.</Trans></span>}
+        {details.chapters.some(chapter=>selectedChapters.includes(chapter.id)&&mangaDownloadLocked(chapter))&&<span className="text-sm text-[--tsugi-muted]"><Trans>Locked chapters are skipped.</Trans></span>}
       </div>}
       {chapterRows.map((group) => {
         const first = group[0];
@@ -1026,7 +1040,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           <input type="checkbox" checked={selectedChapters.includes(chapter.id)} disabled={busy} aria-label={t({ id: "Select chapter", message: "Select chapter" }) + ' ' + chapter.name} onChange={(event) => setSelectedChapters((ids) => event.target.checked ? [...ids, chapter.id] : ids.filter((id) => id !== chapter.id))} />
           <button data-reader-chapter-id={chapter.id} className="tsugi-read-row tsugi-chapter-row" disabled={busy} onClick={() => void run(() => openChapter(chapter, details.manga))}><span className="reader-chapter-main">{Number.isFinite(chapter.chapterNumber)&&<span className="reader-chapter-number" aria-hidden="true">{String(chapter.chapterNumber).padStart(2,'0')}</span>}<span><span className="block font-medium">{chapter.name}</span><span className="text-xs text-[--tsugi-muted]">{chapter.scanlator || (group.length > 1 ? t({ id: "Unknown translation group", message: "Unknown translation group" }) : '')}</span></span></span><span className="text-right text-xs text-[--tsugi-muted]">{chapter.isDownloaded === true && <span className="block" data-chapter-downloaded={chapter.id}><Trans id="Downloaded">Downloaded</Trans></span>}{chapter.isRead ? t({ id: "Read", message: "Read" }) : chapter.lastPageRead > 0 ? t({ id: "Resume", message: "Resume" }) : t({ id: "Unread", message: "Unread" })}</span></button>
           <button className="tsugi-reader-icon" disabled={busy} aria-pressed={!!chapter.isBookmarked} aria-label={chapter.isBookmarked ? t({ id: "Remove bookmark", message: "Remove bookmark" }) : t({ id: "Bookmark chapter", message: "Bookmark chapter" })} onClick={() => void run(() => changeChapters([chapter.id], { bookmarked: !chapter.isBookmarked }))}><FiBookmark aria-hidden /></button>
-          <button type="button" className="tsugi-reader-icon" disabled={busy || downloads.snapshot.busy || chapter.isDownloaded === true || (downloads.snapshot.notice === 'uncertain' && !!downloads.snapshot.error)} aria-label={t({ id: "Download chapter", message: "Download chapter" }) + ' ' + chapter.name} onClick={() => void downloadSelected([chapter.id], false)}><BrushDownload aria-hidden /></button>
+          {details.manga.sourceId!=='0'&&<button type="button" className="tsugi-reader-icon" disabled={busy || downloads.snapshot.busy || chapter.isDownloaded === true || mangaDownloadLocked(chapter) || knownMangaDownloadQueue.has(chapter.id) || (downloads.snapshot.notice === 'uncertain' && !!downloads.snapshot.error)} aria-label={t({ id: "Download chapter", message: "Download chapter" }) + ' ' + chapter.name} onClick={() => void downloadSelected([chapter.id], false)}><BrushDownload aria-hidden /></button>}
         </div>;
         return group.length === 1 ? chapterRow(first) : <details key={first.id} className="tsugi-chapter-versions"><summary><span className="font-medium">{first.name}</span><span className="text-xs text-[--tsugi-muted]">{group.length} <Trans id="versions">versions</Trans></span></summary><div className="pl-5">{group.map(chapterRow)}</div></details>;
       })}

@@ -1,0 +1,38 @@
+# December 10 Windows candidate feedback
+
+The v0.1.22 installer from [run 48428793231](https://github.com/G1NYU/TSUGI/actions/runs/48428793231) passed packaging and Windows installation checks. The following are issues reported **after** testing that installer, not fixes present in it. The public release was not changed.
+
+## Checklist from the six screenshots
+
+| Screen | Fix and acceptance check |
+| --- | --- |
+| AI Slop Stories | Use the full Reader content width, retaining the shared rail and normal insets rather than adding a second left/right gutter on wide windows. Replace the Saved Stories tile illustration, keeping the real saved count and Open library action. Check desktop, narrow windows and image decoding. |
+| Light Novel chapter and Books reading desks | Apply existing TSUGI base themes to the chrome, panels and controls. Follow app changes the page colors where supported; keep warm brown as a choice, and preserve explicit reading colors. A PDF page image stays intact; theme the surrounding canvas. |
+| Light Novel reader header | Replace the prototype's boxed symbol/wordmark lockup with the standard TSUGI wordmark. Keep title, Back and reader navigation working. |
+| Streaming Hubs chooser | Take background, panel, selected and button colors from the active base palette and accent, not fixed navy/apricot. Keep the approved artwork and existing Movies & TV, Anime Hub and AIOStreams routes. |
+| Anime Hub preview | Restore the short accent eyebrow above the title, visually matching the existing AIOStreams eyebrow. Use the selected accent rather than fixed orange. |
+| Home and Introduction | The Appearance palette in Introduction visibly updates the Home background behind it and after dismissal. Effects and background shapes follow the base palette; real selected content keeps its original artwork. |
+| Light Novel text selection (follow-up screenshot) | Selecting a line or passage brings up a context menu. Add a visible highlight, bookmark the exact passage, or set it as the resume point. Reopening or jumping brings the same words into view after font/width changes. Check both regular and offline chapters. |
+
+## Reader additions
+
+- **Read aloud:** Present usable device voices and a voice preview; provide tone presets or controls and retain existing Book/Light Novel progress. Use only voices TSUGI can actually access. No cloud narration or implied support for PDF pages without usable text.
+- **Batch chapter downloads:** Give Manga and source Light Novels a multi-chapter action using their existing offline pipelines. Preserve exact chapter/edition identity, skip items that are already saved or queued, and report real completion and failures. Local ebooks/comics are already local and should not be offered a remote download.
+- Test highlighted excerpts, passage bookmarks and explicit resume independently. Keep ordinary paragraph tracking, chapter bookmarks and existing notes working. A rendered line can wrap differently, so locate the original words rather than saving a visual line number.
+
+The batch controls follow the existing Reader downloads layout. The behavior was checked against Mihon's [chapter actions](https://github.com/mihonapp/mihon) and LNReader [v2.1.5](https://github.com/LNReader/lnreader/tree/v2.1.5), while retaining TSUGI's native manga queue and isolated novel cache. The narration controls follow Readest's [explicit rate, pitch and voice selection](https://github.com/readest/readest/blob/main/apps/readest-app/src/services/tts/WebSpeechClient.ts), with only available local voices in TSUGI.
+
+## Verification gates
+
+- Use the actual standalone renderer for the affected flows. Compare Mocha, Ink, Deep Tide and the original presets, independently test accents, and distinguish page overrides from chrome.
+- Exercise the new interactions with exact-edition fixtures, including already saved chapters, mixed availability, and offline reopen. Check local voice availability and preview fakes separately from physical Windows voice output.
+- Record the resulting source and CI status before reporting completion. Building or publishing a replacement installer is a separate step.
+
+## Local rendered evidence
+
+- Chromium opened the actual Stories route, decoded the replacement projection-room artwork, checked the full-width canvas at 2048px and 2560px, and exercised compact layouts, saved stories, Parts and exact playback resume against fixtures.
+- In the actual Introduction modal, changing Matte Black, Mocha, Ink and Deep Tide updated the Home canvas behind it immediately. Active accent and base color were checked independently. The Streaming Hubs run selected Anime Hub by keyboard, verified the Mint-accent subtitle and control, and waited for the exact bundled artwork to paint.
+- The Reader checks use local synthetic EPUB/PDF files and offline Light Novel chapters, not live sources. Device speech tests use local-voice fixtures and cannot prove which voices an installed Windows machine exposes.
+- Books passed real EPUB search, stable CFI navigation, independent page tones, and PDF page-pixel preservation while its surround changed. Light Novels passed document-level palette changes, warm/dark paper overrides and late-arriving local voice discovery.
+- The manga and novel browser fixtures passed exact chapter selection, skipped locked/already-saved work and retry of only unfinished or failed chapters. Offline novel text and the rest of the user's saved progress stayed intact.
+- At 390px, Chromium exercised keyboard and right-click passage actions, painted a highlight on the selected text, and jumped to an exact bookmark. After auto-progress recorded a later paragraph and the app reloaded, the explicit line still reopened the original words offline. Existing note edit/export and the oversized selection guard also passed.

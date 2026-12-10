@@ -45,11 +45,13 @@ export async function verifyNovelReadingWorkspaceBrowser({browser,origin,install
       class Utterance { constructor(text){this.text=text;} }
       Object.defineProperty(window,'SpeechSynthesisUtterance',{value:Utterance,configurable:true});
       const synth=new EventTarget();
-      synth.getVoices=()=>[
+      const voices=[
         {name:'Offline fixture voice',voiceURI:'offline-fixture',lang:'en-GB',localService:true,default:true},
         {name:'Cloud fixture voice',voiceURI:'cloud-fixture',lang:'en-GB',localService:false},
       ];
-      synth.speak=utterance=>speechTrace.calls.push({text:utterance.text,voice:utterance.voice.voiceURI,rate:utterance.rate});
+      synth.getVoices=()=>voices;
+      window.__installReaderFixtureVoice=()=>voices.push({name:'French fixture voice',voiceURI:'new-french',lang:'fr-FR',localService:true,default:false});
+      synth.speak=utterance=>speechTrace.calls.push({text:utterance.text,voice:utterance.voice.voiceURI,rate:utterance.rate,pitch:utterance.pitch});
       synth.cancel=()=>{speechTrace.stops++;};
       Object.defineProperty(window,'speechSynthesis',{value:synth,configurable:true});
     }.toString()})();`});
@@ -79,7 +81,7 @@ export async function verifyNovelReadingWorkspaceBrowser({browser,origin,install
     });
     await nav.getByRole('button',{name:'Reading settings',exact:true}).click();
     const palette=panel.getByRole('group',{name:'Paper',exact:true});
-    assert.equal(await palette.getByRole('radio').count(),5);
+    assert.equal(await palette.getByRole('radio').count(),6);
     await palette.getByRole('radio',{name:'Sepia',exact:true}).focus();
     await page.keyboard.press('Space');
     assert.ok(await palette.getByRole('radio',{name:'Sepia',exact:true}).isChecked());
@@ -101,6 +103,39 @@ export async function verifyNovelReadingWorkspaceBrowser({browser,origin,install
       return [a.width,c.width,Math.round(a.right-b.left),Math.round(b.right-c.left)];
     });
     assert.deepEqual(geometry,[258,320,0,0],'Desk matches the prototype desktop rail widths');
+    await reading.locator('.rd-brand [data-ui="tsugi-brand"] .tsugi-brand-wordmark').waitFor();
+    assert.equal(await reading.locator('.rd-mark').count(),0);
+    const canvas=reading.locator('.novel-desk-canvas');
+    const paperColor=()=>canvas.evaluate(node=>getComputedStyle(node).backgroundColor);
+    const chromeColor=()=>modal.evaluate(node=>getComputedStyle(node).backgroundColor);
+    const chooseTheme=theme=>page.evaluate(theme=>{
+      localStorage.setItem('aiokai-desktop-player-theme-v1',JSON.stringify(theme));
+      window.dispatchEvent(new CustomEvent('tsugi-theme-change',{detail:theme}));
+    },theme);
+    await chooseTheme('mocha');
+    assert.equal(await chromeColor(),'rgb(24, 24, 37)');
+    assert.equal(await paperColor(),'rgb(245, 239, 220)','explicit Sepia remains independent of the app');
+    await modal.getByRole('radio',{name:'Follow app',exact:true}).check();
+    assert.equal(await paperColor(),'rgb(17, 17, 27)');
+    assert.equal(await copy.evaluate(node=>getComputedStyle(node).color),'rgb(205, 214, 244)');
+    await chooseTheme('deep-tide');
+    assert.equal(await chromeColor(),'rgb(24, 43, 44)');
+    assert.equal(await paperColor(),'rgb(16, 32, 33)');
+    assert.equal(await modal.locator('.rd-preview-type').evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(16, 32, 33)');
+    await screenshot('light-novel-desk-deep-tide-1440.png');
+    await modal.getByRole('radio',{name:'Warm dark',exact:true}).check();
+    assert.equal(await paperColor(),'rgb(38, 27, 23)');
+    await chooseTheme('aio-dark');
+    assert.equal(await chromeColor(),'rgb(16, 20, 24)');
+    assert.equal(await paperColor(),'rgb(38, 27, 23)');
+    await modal.getByLabel('Custom page background').fill('#233021');
+    await modal.getByLabel('Custom text color').fill('#e9e9d8');
+    assert.equal(await paperColor(),'rgb(35, 48, 33)');
+    assert.equal(await copy.evaluate(node=>getComputedStyle(node).color),'rgb(233, 233, 216)');
+    assert.equal(await modal.locator('.rd-preview-type').evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(35, 48, 33)');
+    await chooseTheme('deep-tide');
+    assert.equal(await paperColor(),'rgb(35, 48, 33)','custom paper remains independent of the app');
+    await modal.getByRole('radio',{name:'Sepia',exact:true}).check();
     await screenshot('light-novel-desk-1440.png');
     await page.setViewportSize({width:390,height:950});
     assert.deepEqual((await look()).slice(0,2),['paper','19px']);
@@ -160,13 +195,38 @@ export async function verifyNovelReadingWorkspaceBrowser({browser,origin,install
     await modal.getByRole('button',{name:'Audio',exact:true}).click();
     const voices=modal.getByRole('combobox',{name:'Voice',exact:true});
     assert.deepEqual(await voices.locator('option').allTextContents(),['System default','Offline fixture voice (en-GB)']);
-    await modal.getByRole('slider',{name:/Reading speed/}).press('ArrowRight');
+    const tone=modal.getByRole('combobox',{name:'Tone',exact:true});
+    await tone.selectOption('bright');
+    const beforePreview=await jump.inputValue();
+    await modal.getByRole('button',{name:'Preview voice',exact:true}).click();
+    const sample=await page.evaluate(()=>window.__readerSpeech.calls[0]);
+    assert.match(sample.text,/sample/i);
+    assert.deepEqual([sample.voice,sample.rate,sample.pitch],['offline-fixture',1.1,1.2]);
+    assert.equal(await jump.inputValue(),beforePreview,'audition must not advance the reading position');
+    await modal.getByRole('button',{name:'Stop preview',exact:true}).click();
+    await modal.getByRole('slider',{name:/Voice pitch/}).press('ArrowLeft');
+    assert.equal(await tone.inputValue(),'custom');
     await modal.getByRole('button',{name:'Read aloud',exact:true}).click();
-    const spoken=await page.evaluate(()=>window.__readerSpeech.calls[0]);
+    const spoken=await page.evaluate(()=>window.__readerSpeech.calls[1]);
     assert.ok(spoken?.text.startsWith('Reading paragraph '),'speech starts on the actual local chapter');
-    assert.deepEqual([spoken.voice,spoken.rate],['offline-fixture',1.1]);
+    assert.deepEqual([spoken.voice,spoken.rate,spoken.pitch],['offline-fixture',1.1,1.1]);
     await modal.getByRole('button',{name:'Stop reading',exact:true}).click();
     assert.ok(await page.evaluate(()=>window.__readerSpeech.stops>0),'pausing speech cancels the device utterance');
+    await modal.getByText('Add or refresh voices',{exact:true}).click();
+    await page.evaluate(()=>window.__installReaderFixtureVoice());
+    await modal.getByRole('button',{name:'Refresh voices',exact:true}).click();
+    await voices.getByRole('option',{name:'French fixture voice (fr-FR)',exact:true}).waitFor({state:'attached'});
+    await modal.getByRole('button',{name:'This novel',exact:true}).click();
+    await voices.selectOption('new-french');
+    await modal.getByRole('button',{name:'Preview voice',exact:true}).click();
+    const french=await page.evaluate(()=>window.__readerSpeech.calls[2]);
+    assert.equal(french.voice,'new-french');
+    assert.match(french.text,/exemple/u);
+    await modal.getByRole('button',{name:'Stop preview',exact:true}).click();
+    await modal.getByRole('button',{name:'Use default voice settings',exact:true}).click();
+    assert.equal(await voices.inputValue(),'','reset inherits the global device selection');
+    await screenshot('light-novel-audio-390.png');
+
     await modal.getByRole('button',{name:'Presets',exact:true}).click();
     await modal.getByRole('button',{name:'Save current preset',exact:true}).click();
     await modal.getByRole('textbox',{name:'Profile name',exact:true}).fill('Desk proof');

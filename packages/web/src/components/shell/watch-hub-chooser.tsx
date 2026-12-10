@@ -36,7 +36,7 @@ export function WatchHubChooser({titleId,profile,choice,canOpenServer,busy,onCho
     },
     anime:{
       label:t`Anime Hub`, subtitle:t`Anime series and films. No account needed to browse.`,
-      kicker:null,
+      kicker:t`Anime catalogue`,
       description:t`Explore anime series and films. You don’t need an account or addon to browse.`,
       tags:[t`Anime series`,t`Anime films`],
       art:'/design/watch/desk-anime.webp', icon:<RailGlyph name="anime"/>,

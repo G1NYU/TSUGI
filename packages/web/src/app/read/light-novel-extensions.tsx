@@ -22,22 +22,25 @@ import { SeriesBackdrop, type HeroCover } from './series-backdrop';
 import { novelEditionArtwork } from './novel-edition-artwork';
 import { NovelReaderSettings, novelReadingStyle } from './novel-reader-settings';
 import { NovelReadingTools } from './novel-reading-tools';
-import { listNovelDownloads, novelBookmarkKey, novelChapterKey, readDownloadedNovelChapter, readNovelChapterBookmarks, removeNovelDownload, saveNovelDownloadPosition, savedNovelChapter, storeNovelDownload, toggleNovelChapterBookmark, type NovelDownload } from './novel-chapter-storage';
+import { listNovelDownloads, MAX_NOVEL_DOWNLOADS, novelBookmarkKey, novelChapterKey, readDownloadedNovelChapter, readNovelChapterBookmarks, removeNovelDownload, saveNovelDownloadPosition, savedNovelChapter, storeNovelDownload, toggleNovelChapterBookmark, type NovelDownload } from './novel-chapter-storage';
+import { MAX_DOWNLOAD_SELECTION } from './reader-downloads-state';
+import { runChapterDownloadBatch, type ChapterDownloadProgress } from './chapter-download-batch';
 
 import { findNovelResumeRoute } from './novel-resume';
-import { ReadingNotebook } from './reading-notebook';
-import { readingSectionDigest, resolveReadingQuote } from './reading-note-anchor';
-import { noteTextRange } from './reading-note-dom';
+import { ReadingNotebook, type NovelNotebookActions } from './reading-notebook';
+import { NovelPassageActions } from './novel-passage-actions';
+import { readingSectionDigest, resolveReadingQuote, type ReadingQuote } from './reading-note-anchor';
+import { noteTextRange, scrollReaderRange } from './reading-note-dom';
 import { ReaderDeskFrame } from './reader-desk';
 import { ReaderDeskAudioControls, useReaderDeskSpeech } from './reader-desk-audio';
 import { ReaderDeskPresets } from './reader-desk-presets';
-import { readNovelPositionMarks, toggleNovelPositionMark, type NovelPositionMark } from './novel-reader-desk-marks';
+import { NOVEL_POSITION_MARKS_KEY, novelPositionMarkKey, readNovelPositionMarks, removeNovelPositionMark, saveNovelResumeLine, toggleNovelPositionMark, type NovelPositionMark } from './novel-reader-desk-marks';
 import './novel-reader-desk.css';
-import { loadReadingNotes, READING_NOTES_KEY, sameNoteScope, type ReadingNote, type ReadingNoteScope } from './reading-notes';
+import { loadReadingNotes, READING_NOTES_CHANGED, READING_NOTES_KEY, sameNoteScope, type ReadingNote, type ReadingNoteScope } from './reading-notes';
 
 type NovelCandidate = { source:InstalledNovelSource; novel:SourceNovel };
 type Detail = NovelCandidate & { shelfId?:string; edition:SourceEdition; loadedPage:number; resume?:NovelSourceLink };
-type Reading = { chapter:SourceChapter; blocks:string[]; at:number; noteScope?:ReadingNoteScope; offlineTitle?:string; download?:{id:string;savedAt:number} };
+type Reading = { chapter:SourceChapter; blocks:string[]; at:number; atQuote?:ReadingQuote|false; noteScope?:ReadingNoteScope; offlineTitle?:string; download?:{id:string;savedAt:number} };
 export type NovelSourceTarget = { id:string; title:string; link?:NovelSourceLink; resumeReading?:boolean; catalogueId?:number; exactResume?:{ offline:boolean } };
 type SourceTab = 'browse'|'extensions'|'downloads';
 const chapterLocked=(chapter:SourceChapter)=>/^🔒\s*/u.test(chapter.name);
@@ -189,11 +192,14 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
   const [fullscreen,setFullscreen]=useState(false);
   const [chapterPercent,setChapterPercent]=useState(0);
   const [chapterScrollable,setChapterScrollable]=useState(false);
-  const speech=useReaderDeskSpeech(reading?.noteScope?.section??reading?.chapter.path??'',active&&!!reading);
+  const speech=useReaderDeskSpeech(reading?.noteScope?.section??reading?.chapter.path??'',active&&!!reading,reading?.noteScope?.edition);
   const [positionMarks,setPositionMarks]=useState<NovelPositionMark[]>([]);
   const [deskNotes,setDeskNotes]=useState<ReadingNote[]>([]);
   const readingViewport=useRef<HTMLDivElement>(null);
   const notebookLauncher=useRef<HTMLDivElement>(null);
+  const notebookActions=useRef<NovelNotebookActions>(null);
+  const passageTarget=useRef<Highlight|null>(null);
+  const passageTimer=useRef<number|undefined>(undefined);
   const readerWasOpen=useRef(false);
   const settingsButton=useRef<HTMLButtonElement>(null);
   const navButton=useRef<HTMLButtonElement>(null);
@@ -214,6 +220,9 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
   const [downloads,setDownloads]=useState<NovelDownload[]>([]);
   const [downloadState,setDownloadState]=useState<'loading'|'ready'|'error'>('loading');
   const [confirmDownload,setConfirmDownload]=useState<string|null>(null);
+  const [chapterSelection,setChapterSelection]=useState<ReadonlySet<string>>(()=>new Set());
+  const [batchProgress,setBatchProgress]=useState<ChapterDownloadProgress<SourceChapter>|null>(null);
+  const selectVisibleDownloads=useRef<HTMLInputElement>(null);
   const controller=useRef<AbortController|null>(null);
   const titleField=useRef<HTMLInputElement>(null);
   const reader=useRef<HTMLElement>(null);
@@ -268,12 +277,14 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
     if(controller.current===next){controller.current=null;setBusy(null);}
   }
   useEffect(()=>{
-    if(!active||tab==='downloads'){
+    if(!active||tab==='downloads'||(tab!=='browse'&&busy==='download-batch')){
       controller.current?.abort();controller.current=null;setBusy(null);setProblem('');setMessage('');
     }
     setConfirmDownload(null);
     if(tab!=='browse'){setDetail(null);setReading(null);}
     else setReading(current=>current?.offlineTitle?null:current);
+    // Busy is inspected only when leaving the current tab.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   },[active,tab]);
 
   async function loadRepo() {
@@ -468,7 +479,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
       return id;
     } catch(reason){setProblem(sourceError(reason));}
   }
-  async function openChapterText(row:Detail,chapter:SourceChapter,task:AbortController,resumeAt=0) {
+  async function openChapterText(row:Detail,chapter:SourceChapter,task:AbortController,resumeAt=0,atQuote?:ReadingQuote|false) {
     const stored=await savedNovelChapter(novelChapterKey(row.source,row.novel,chapter)).catch(()=>undefined);
     task.signal.throwIfAborted();
     const text=stored??await observedNovelChapter(row.source,chapter.path,task.signal);
@@ -477,15 +488,15 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
     if(novelFontId(font))await prepareNovelFont(font).catch(()=>{});
     task.signal.throwIfAborted();
     const at=Math.min(text.length-1,Math.max(0,resumeAt));
-    setReading({chapter,blocks:text,at,noteScope});lastParagraph.current=at;
+    setReading({chapter,blocks:text,at,atQuote,noteScope});lastParagraph.current=at;
     setLastOpened({edition:resultKey(row),path:chapter.path});
     setFindOpen(false);setFindText('');setActiveMatch(-1);setDeskTab('contents');
     if(row.shelfId) onProgress(row.shelfId,siteLink(row,chapter,at));
   }
-  async function readChapter(row:Detail,chapter:SourceChapter,resumeAt=0) {
+  async function readChapter(row:Detail,chapter:SourceChapter,resumeAt=0,atQuote?:ReadingQuote|false) {
     if(chapterLocked(chapter))return;
     const task=start('chapter');
-    try { await openChapterText(row,chapter,task,resumeAt); }
+    try { await openChapterText(row,chapter,task,resumeAt,atQuote); }
     catch(reason){if(!task.signal.aborted)setProblem(sourceError(reason));}
     finally{stop(task);}
   }
@@ -493,17 +504,63 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
     try { setBookmarks(toggleNovelChapterBookmark(novelBookmarkKey(row.source,row.novel,chapter)));setProblem(''); }
     catch { setProblem(t`Could not change the local chapter bookmark.`); }
   }
-  async function downloadChapter(row:Detail,chapter:SourceChapter) {
-    if(busy||downloadState!=='ready'||chapterLocked(chapter)||downloadedKeys.has(novelChapterKey(row.source,row.novel,chapter)))return;
-    const task=start('download');
+  async function downloadChapters(row:Detail,chapters:readonly SourceChapter[],batch:boolean) {
+    if(busy||controller.current||downloadState!=='ready')return;
+    const items=new Map(row.edition.chapters.filter(chapter=>!chapterLocked(chapter)).map(chapter=>
+      [chapter.path,{key:novelChapterKey(row.source,row.novel,chapter),chapter}]));
+    const selected=[...new Map(chapters.flatMap(chapter=>{
+      const item=items.get(chapter.path);
+      return item&&!downloadedKeys.has(item.key)?[[item.key,item] as const]:[];
+    })).values()];
+    if(!selected.length||selected.length>MAX_DOWNLOAD_SELECTION)return;
+    const task=start(batch?'download-batch':'download');
+    setBatchProgress(null);
     try {
-      const text=await observedNovelChapter(row.source,chapter.path,task.signal);
-      const saved=await storeNovelDownload(row.source,{...row.novel,name:row.edition.name},chapter,text,task.signal);
+      // Re-read local IDs before issuing requests, including saves made in another window.
+      const stored=await listNovelDownloads();
       task.signal.throwIfAborted();
-      setDownloads(rows=>[saved,...rows.filter(item=>item.id!==saved.id)]);
-      setMessage(t`Chapter saved for offline reading.`);
-    } catch (reason) { if(!task.signal.aborted)setProblem(sourceError(reason)); }
-    finally { stop(task); }
+      setDownloads(stored);
+      const known=new Set(stored.map(item=>item.id));
+      const needed=selected.filter(item=>!known.has(item.key)).length;
+      if(stored.length+needed>MAX_NOVEL_DOWNLOADS){
+        const available=Math.max(0,MAX_NOVEL_DOWNLOADS-stored.length);
+        setProblem(available?t`There is room for ${available} more saved chapters. Select fewer chapters or remove some downloads.`:t`Novel downloads are full. Remove a saved chapter before downloading more.`);
+        return;
+      }
+      const result=await runChapterDownloadBatch(selected,{
+        signal:task.signal,
+        save:async item=>{
+          if(known.has(item.key))return 'skipped';
+          const text=await observedNovelChapter(row.source,item.chapter.path,task.signal);
+          const {saved,created}=await storeNovelDownload(row.source,{...row.novel,name:row.edition.name},item.chapter,text,task.signal);
+          known.add(item.key);
+          if(controller.current===task)setDownloads(rows=>[saved,...rows.filter(download=>download.id!==saved.id)]);
+          return created?'saved':'skipped';
+        },
+        report:progress=>{if(batch&&controller.current===task)setBatchProgress(progress);},
+        stopOnFailure:reason=>reason instanceof Error&&
+          ['lnreader-site-rate-limited','lnreader-site-denied','lnreader-site-moved','novel-download-storage'].includes(reason.message),
+      });
+      if(controller.current!==task)return;
+      if(batch){
+        setBatchProgress(result);
+        const finished=new Set([...result.saved,...result.skipped]);
+        setChapterSelection(previous=>new Set([...previous].filter(key=>!finished.has(key))));
+      } else if(result.failed.length)setProblem(sourceError(result.failed[0].reason));
+      else if(result.saved.length)setMessage(t`Chapter saved for offline reading.`);
+      else if(result.skipped.length)setMessage(t`This chapter is already available offline.`);
+    } catch (reason) {
+      if(!task.signal.aborted)setProblem(sourceError(reason));
+      else if(batch&&controller.current===task)setMessage(t`Batch stopped before any chapters were saved.`);
+    }
+    finally {
+      if(batch&&controller.current===task)requestAnimationFrame(()=>{
+        const select=selectVisibleDownloads.current;
+        if(select&&!select.disabled)select.focus({preventScroll:true});
+        else workTitle.current?.focus({preventScroll:true});
+      });
+      stop(task);
+    }
   }
   async function openDownloaded(saved:NovelDownload) {
     const task=start('offline');
@@ -546,6 +603,35 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
     if(current&&!chapterMatches(current,chapterQuery.trim().toLocaleLowerCase()))setChapterQuery('');
     returnToChapter.current=true;setReading(null);setProblem('');
   }
+  const clearPassageTarget=useCallback(()=>{
+    window.clearTimeout(passageTimer.current);
+    if(passageTarget.current&&globalThis.CSS?.highlights?.get('tsugi-novel-passage-target')===passageTarget.current)
+      CSS.highlights.delete('tsugi-novel-passage-target');
+    passageTarget.current=null;
+  },[]);
+  const jumpToPassage=useCallback((quote:ReadingQuote,align:'start'|'center'='center')=>{
+    const body=annotationBody.current,frame=readingViewport.current;
+    if(!body||!frame)return false;
+    const resolved=resolveReadingQuote(body.textContent??'',quote);
+    const range=resolved.kind==='resolved'?noteTextRange(body,resolved.from,resolved.to):undefined;
+    if(!range||!scrollReaderRange(body,range,frame,align))return false;
+    clearPassageTarget();
+    if(globalThis.CSS?.highlights&&typeof Highlight!=='undefined'){
+      const target=new Highlight(range);target.priority=1;passageTarget.current=target;
+      CSS.highlights.set('tsugi-novel-passage-target',target);
+      passageTimer.current=window.setTimeout(clearPassageTarget,3200);
+    }
+    return true;
+  },[clearPassageTarget]);
+  useEffect(()=>{
+    if(!reading||!active)return;
+    const update=(event:StorageEvent)=>{
+      if(event.key&&event.key!==NOVEL_POSITION_MARKS_KEY)return;
+      try{setPositionMarks(readNovelPositionMarks());}catch{/* Preserve the readable current snapshot. */}
+    };
+    window.addEventListener('storage',update);
+    return()=>{window.removeEventListener('storage',update);clearPassageTarget();};
+  },[active,reading,clearPassageTarget]);
   useEffect(()=>{
     if(!reading){
       readerWasOpen.current=false;
@@ -562,8 +648,16 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
       setSettingsScope(reading.noteScope&&editionPreferences.has(reading.noteScope.edition)?'novel':'all');
     }
     const request=requestAnimationFrame(()=>{
-      if(reading.at) reader.current?.querySelector('[data-paragraph="'+reading.at+'"]')?.scrollIntoView({block:'start'});
-      else readingViewport.current?.scrollTo({top:0,behavior:'instant'});
+      let quote=reading.atQuote||undefined;
+      const scope=reading.noteScope;
+      if(!quote&&reading.atQuote!==false&&scope)try{
+        quote=readNovelPositionMarks().find(row=>row.kind==='resume'&&row.edition===scope.edition&&row.section===scope.section)?.quote;
+      }catch{/* Existing paragraph checkpoint still works. */}
+      if(!quote||!jumpToPassage(quote,'start')){
+        if(reading.at)reader.current?.querySelector('[data-paragraph="'+reading.at+'"]')?.scrollIntoView({block:'start'});
+        else readingViewport.current?.scrollTo({top:0,behavior:'instant'});
+        if(quote)setProblem(t`The saved passage no longer matches. Opened at the saved paragraph instead.`);
+      }
       chapterField.current?.focus({preventScroll:true});
     });
     return()=>cancelAnimationFrame(request);
@@ -685,17 +779,40 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
     const external=(event:StorageEvent)=>{if(!event.key||event.key===READING_NOTES_KEY)refresh();};
     refresh();
     notebook?.addEventListener('close',refresh);
-    window.addEventListener('storage',external);
-    return()=>{notebook?.removeEventListener('close',refresh);window.removeEventListener('storage',external);};
+    window.addEventListener('storage',external);window.addEventListener(READING_NOTES_CHANGED,refresh);
+    return()=>{notebook?.removeEventListener('close',refresh);window.removeEventListener('storage',external);window.removeEventListener(READING_NOTES_CHANGED,refresh);};
   },[reading,deskNav,deskTab]);
-  function jumpToDeskNote(note:ReadingNote) {
-    const body=annotationBody.current;
-    if(!body)return;
-    const resolved=resolveReadingQuote(body.textContent??'',note.quote);
-    const block=resolved.kind==='resolved'?noteTextRange(body,resolved.from,resolved.to)?.startContainer.parentElement:null;
-    if(!block){setProblem(t`Passage not found in this chapter.`);return;}
-    if(compactDesk){setDeskNav(false);chapterField.current?.focus({preventScroll:true});}
-    block.scrollIntoView({block:'center'});
+  function jumpFromNotebook(quote:ReadingQuote) {
+    if(compactDesk)setDeskNav(false);
+    requestAnimationFrame(()=>{
+      if(!jumpToPassage(quote))setProblem(t`Passage not found in this chapter.`);
+      readingViewport.current?.focus({preventScroll:true});
+    });
+  }
+  function performPassageAction(action:'highlight'|'bookmark'|'resume'|'note',quote:ReadingQuote) {
+    const scope=reading?.noteScope,body=annotationBody.current;
+    if(!scope||!body||!reading)return t`This chapter is not open.`;
+    const resolved=resolveReadingQuote(body.textContent??'',quote);
+    const passage=resolved.kind==='resolved'?noteTextRange(body,resolved.from,resolved.to):undefined;
+    const paragraph=Number(passage?.startContainer.parentElement?.closest<HTMLElement>('[data-paragraph]')?.dataset.paragraph);
+    if(!Number.isSafeInteger(paragraph)||paragraph<0||paragraph>=reading.blocks.length)return t`Passage not found in this chapter.`;
+    try{
+      if(action==='highlight')return notebookActions.current?.highlight(quote)?t`Passage highlighted.`:t`Could not save this highlight.`;
+      if(action==='note'){
+        if(!notebookActions.current)return t`Could not open the reading notebook.`;
+        notebookActions.current.note(quote,readingViewport.current??undefined);return;
+      }
+      const mark={edition:scope.edition,section:scope.section,paragraph,at:Date.now(),quote};
+      if(action==='resume'){
+        setPositionMarks(saveNovelResumeLine({...mark,kind:'resume'}));
+        if(detail?.shelfId)onProgress(detail.shelfId,siteLink(detail,reading.chapter,paragraph));
+        return t`Resume line saved. This chapter reopens here until you clear it in Marks.`;
+      }
+      const bookmark={...mark,kind:'bookmark' as const};
+      const next=toggleNovelPositionMark(bookmark);
+      setPositionMarks(next);
+      return next.some(row=>novelPositionMarkKey(row)===novelPositionMarkKey(bookmark))?t`Passage bookmarked.`:t`Passage bookmark removed.`;
+    }catch{return t`Could not save this passage on this device.`;}
   }
   function toggleFocusMode() {
     rememberReadingAnchor();
@@ -794,6 +911,10 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
   const visibleSources=installed.filter(row=>[row.name,row.language].join(' ').toLocaleLowerCase().includes(sourceFilter.trim().toLocaleLowerCase()));
   const screen=reading?'reader':detail?'detail':tab==='extensions'?'extensions':tab==='downloads'?'downloads':chosen?'source':'sources';
   const editionKey=detail?resultKey(detail):'';
+  const downloadEditionKey=detail?JSON.stringify([editionKey,detail.source.digest]):'';
+  useEffect(()=>{
+    setChapterSelection(new Set());setBatchProgress(null);
+  },[active,downloadEditionKey]);
   useEffect(()=>{
     if(!active||screen==='reader')return;
     if(returnToChapter.current&&screen==='detail'){
@@ -822,6 +943,19 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
   const chapterTerm=chapterQuery.trim().toLocaleLowerCase();
   const visibleChapters=detail?.edition.chapters.filter(chapter=>chapterMatches(chapter,chapterTerm))??[];
   const chapterRows=chapterOrder==='reverse'?[...visibleChapters].reverse():visibleChapters;
+  const visibleDownloadKeys=detail?chapterRows.filter(chapter=>!chapterLocked(chapter))
+    .map(chapter=>novelChapterKey(detail.source,detail.novel,chapter)).filter(key=>!downloadedKeys.has(key)):[];
+  const selectedDownloadChapters=detail?detail.edition.chapters.filter(chapter=>!chapterLocked(chapter)&&
+    chapterSelection.has(novelChapterKey(detail.source,detail.novel,chapter))&&!downloadedKeys.has(novelChapterKey(detail.source,detail.novel,chapter))):[];
+  const selectedDownloadCount=selectedDownloadChapters.length;
+  const batchTotal=batchProgress?.total??0, batchRemaining=batchProgress?.remaining??0;
+  const batchCurrentIndex=batchTotal-batchRemaining+1;
+  const batchSaved=batchProgress?.saved.length??0, batchSkipped=batchProgress?.skipped.length??0, batchFailed=batchProgress?.failed.length??0;
+  const allVisibleDownloads=visibleDownloadKeys.length>0&&visibleDownloadKeys.every(key=>chapterSelection.has(key));
+  const someVisibleDownloads=visibleDownloadKeys.some(key=>chapterSelection.has(key));
+  useLayoutEffect(()=>{
+    if(selectVisibleDownloads.current)selectVisibleDownloads.current.indeterminate=someVisibleDownloads&&!allVisibleDownloads;
+  },[allVisibleDownloads,someVisibleDownloads,screen]);
   const primaryChapter=priorChapter&&!chapterLocked(priorChapter)?priorChapter:detail?.edition.chapters.find(chapter=>!chapterLocked(chapter));
   function scrollToCurrent() {
     chapterList.current?.querySelector<HTMLButtonElement>('[aria-current="location"]')?.scrollIntoView({block:'nearest'});
@@ -881,7 +1015,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
   const novelTitle=detail?.edition.name??reading?.offlineTitle??t`Light novel`;
   const shownChapter=reading?chapterLabel(reading.chapter):'';
   const sectionNumber=String(readIndex+1).padStart(2,'0');
-  const positionMarked=!!reading?.noteScope&&positionMarks.some(row=>row.edition===reading.noteScope?.edition&&row.section===reading.noteScope?.section);
+  const positionMarked=!!reading?.noteScope&&positionMarks.some(row=>!row.kind&&row.edition===reading.noteScope?.edition&&row.section===reading.noteScope?.section);
   const chapterWords=useMemo(()=>reading?.blocks.reduce((sum,block)=>sum+(block.match(/\S+/gu)?.length??0),0)??0,[reading]);
   const minutesLeft=Math.max(1,Math.ceil(chapterWords*(1-chapterPercent/100)/220));
   const visiblePositionMarks=useMemo(()=>{
@@ -1095,14 +1229,63 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
                 <button type="button" className="tsugi-read-action" onClick={jumpToCurrent}><Trans>Jump to current</Trans></button>}
             </div>}
             {chapterTerm&&chapterRows.length===0&&<p className="tsugi-novel-feedback" role="status"><Trans>No loaded chapters match.</Trans></p>}
+            {(chapterRows.length>0||selectedDownloadChapters.length>0)&&<div className="tsugi-chapter-selection">
+              <label><input ref={selectVisibleDownloads} type="checkbox" checked={allVisibleDownloads}
+                disabled={!!busy||downloadState!=='ready'||visibleDownloadKeys.length===0||visibleDownloadKeys.length>MAX_DOWNLOAD_SELECTION}
+                onChange={event=>{
+                  const checked=event.currentTarget.checked;
+                  setChapterSelection(previous=>{
+                    const next=new Set(previous);
+                    for(const key of visibleDownloadKeys)if(checked)next.add(key);else next.delete(key);
+                    return next;
+                  });
+                }}/><Trans>Select visible chapters</Trans></label>
+              {selectedDownloadChapters.length>0&&<>
+                <span><Trans>{selectedDownloadCount} selected</Trans></span>
+                <button type="button" className="tsugi-read-action" disabled={!!busy||downloadState!=='ready'||selectedDownloadChapters.length>MAX_DOWNLOAD_SELECTION}
+                  onClick={()=>void downloadChapters(detail,selectedDownloadChapters,true)}><BrushDownload aria-hidden/><Trans>Download selected</Trans></button>
+                <button type="button" className="tsugi-read-action" disabled={!!busy}
+                  onClick={()=>{setChapterSelection(new Set());setBatchProgress(null);}}><Trans>Clear selection</Trans></button>
+              </>}
+              {(visibleDownloadKeys.length>MAX_DOWNLOAD_SELECTION||selectedDownloadChapters.length>MAX_DOWNLOAD_SELECTION)&&
+                <span><Trans>Filter or select up to 100 chapters per download.</Trans></span>}
+              {busy==='download-batch'&&<button type="button" className="tsugi-read-action" onClick={()=>controller.current?.abort()}><Trans>Stop batch</Trans></button>}
+            </div>}
+            {busy==='download-batch'&&!batchProgress&&<p role="status" className="tsugi-novel-feedback"><Trans>Checking saved chapters…</Trans></p>}
+            {batchProgress&&<div className="tsugi-novel-feedback tsugi-novel-batch-progress" data-ui="novel-batch-progress">
+              <p role="status">
+                {batchProgress.current?<Trans>Saving {batchCurrentIndex} of {batchTotal}. Keep this chapter list open.</Trans>
+                  :<Trans>Saved {batchSaved} of {batchTotal} selected chapters.</Trans>}
+                {batchSkipped>0&&<> <Trans>Already saved: {batchSkipped}.</Trans></>}
+                {!batchProgress.current&&batchFailed>0&&<> <Trans>Failed: {batchFailed}.</Trans></>}
+                {!batchProgress.current&&batchRemaining>0&&<> <Trans>Not downloaded: {batchRemaining}.</Trans></>}
+              </p>
+              {batchProgress.current&&<progress aria-label={t`Chapter download progress`} max={batchProgress.total} value={batchProgress.total-batchProgress.remaining}/>}
+              {!batchProgress.current&&batchProgress.failed.length>0&&<details>
+                <summary><Trans>Download errors</Trans></summary>
+                <ul>{batchProgress.failed.map(({item,reason})=><li key={item.key}><bdi>{chapterLabel(item.chapter)}</bdi>: {sourceError(reason)}</li>)}</ul>
+              </details>}
+            </div>}
             <ol ref={chapterList} className="tsugi-novel-chapter-list" aria-label={t`Source chapters`}>
               {chapterRows.map(chapter=>{
                 const locked=chapterLocked(chapter),current=chapter.path===currentChapter,label=chapterLabel(chapter);
                 const bookmarked=bookmarkedKeys.has(novelBookmarkKey(detail.source,detail.novel,chapter));
-                const downloaded=downloadedKeys.has(novelChapterKey(detail.source,detail.novel,chapter));
+                const chapterKey=novelChapterKey(detail.source,detail.novel,chapter);
+                const downloaded=downloadedKeys.has(chapterKey);
                 const downloadLabel=downloaded?t`Downloaded: ${label}`:t`Download ${label}`;
                 const bookmarkLabel=t`Bookmark ${label}`;
-                return <li key={chapter.path} className="tsugi-novel-chapter-item"><button type="button" className="tsugi-read-row tsugi-chapter-row tsugi-novel-chapter-row"
+                return <li key={chapter.path} className="tsugi-novel-chapter-item">
+                  <input className="tsugi-novel-chapter-check" type="checkbox" aria-label={t`Select chapter ${label}`}
+                    disabled={!!busy||locked||downloaded||downloadState!=='ready'} checked={!downloaded&&chapterSelection.has(chapterKey)}
+                    onChange={event=>{
+                      const checked=event.currentTarget.checked;
+                      setChapterSelection(previous=>{
+                        const next=new Set(previous);
+                        if(checked)next.add(chapterKey);else next.delete(chapterKey);
+                        return next;
+                      });
+                    }}/>
+                  <button type="button" className="tsugi-read-row tsugi-chapter-row tsugi-novel-chapter-row"
                   disabled={!!busy||locked} aria-label={locked?t`${label}, locked by source`:label}
                   aria-current={current?'location':undefined} onClick={()=>void readChapter(detail,chapter)}>
                   <span className="reader-chapter-main"><bdi>{label}</bdi></span>
@@ -1110,7 +1293,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
                 </button><div className="tsugi-novel-chapter-actions">
                   <button type="button" className="tsugi-reader-icon" aria-label={bookmarkLabel} title={bookmarkLabel} aria-pressed={bookmarked} onClick={()=>bookmarkChapter(detail,chapter)}><BrushBookmark aria-hidden/></button>
                   <button type="button" className="tsugi-reader-icon" aria-label={downloadLabel} title={downloadLabel}
-                    data-downloaded={downloaded||undefined} disabled={!!busy||locked||downloaded||downloadState!=='ready'} onClick={()=>void downloadChapter(detail,chapter)}>{downloaded?<FiCheck aria-hidden/>:<BrushDownload aria-hidden/>}</button>
+                    data-downloaded={downloaded||undefined} disabled={!!busy||locked||downloaded||downloadState!=='ready'} onClick={()=>void downloadChapters(detail,[chapter],false)}>{downloaded?<FiCheck aria-hidden/>:<BrushDownload aria-hidden/>}</button>
                 </div></li>;
               })}
             </ol>
@@ -1219,14 +1402,26 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
             {deskTab==='marks'&&<>
               <div className="rd-side-heading"><span><Trans>Saved positions</Trans></span><span>{visiblePositionMarks.length}</span></div>
               {visiblePositionMarks.length?<div className="rd-chapter-list">
-                {visiblePositionMarks.map(({mark,chapter})=>{const paragraph=mark.paragraph+1;return <button type="button" className="rd-chapter-row" key={mark.section}
-                  disabled={!!busy||chapterLocked(chapter)} onClick={()=>{
-                    if(!window.matchMedia('(min-width: 881px)').matches)closeDeskNav();
-                    if(chapter.path===reading.chapter.path)annotationBody.current?.querySelector('[data-paragraph="'+mark.paragraph+'"]')?.scrollIntoView({block:'start'});
-                    else if(detail)void readChapter(detail,chapter,mark.paragraph);
-                  }}><BrushBookmark aria-hidden/><span className="rd-chapter-label"><strong>{chapterLabel(chapter)}</strong>
-                  <small><Trans>Paragraph {paragraph}</Trans></small></span><FiChevronRight aria-hidden/></button>;})}
-              </div>:<p className="novel-desk-side-message"><strong><Trans>Keep your place</Trans></strong><Trans>Use the top bookmark button to save a position in this chapter.</Trans></p>}
+                {visiblePositionMarks.map(({mark,chapter})=>{
+                  const paragraph=mark.paragraph+1;
+                  const removeLabel=mark.kind==='resume'?t`Clear saved resume line`:t`Remove passage bookmark`;
+                  return <div key={novelPositionMarkKey(mark)} className="novel-passage-mark">
+                    <button type="button" className="rd-chapter-row" disabled={!!busy||chapterLocked(chapter)} onClick={()=>{
+                      if(compactDesk)closeDeskNav();
+                      if(chapter.path===reading.chapter.path)requestAnimationFrame(()=>{
+                        if(mark.quote){if(!jumpToPassage(mark.quote))setProblem(t`Passage not found in this chapter.`);}
+                        else annotationBody.current?.querySelector('[data-paragraph="'+mark.paragraph+'"]')?.scrollIntoView({block:'start'});
+                      });
+                      else if(detail)void readChapter(detail,chapter,mark.paragraph,mark.quote??false);
+                    }}><BrushBookmark aria-hidden/><span className="rd-chapter-label"><strong>{chapterLabel(chapter)}</strong>
+                      {mark.quote?<small title={mark.quote.text}>{mark.kind==='resume'?<Trans>Resume line</Trans>:<Trans>Passage</Trans>}: {mark.quote.text}</small>:<small><Trans>Paragraph {paragraph}</Trans></small>}
+                    </span><FiChevronRight aria-hidden/></button>
+                    {mark.kind&&<button type="button" className="rd-icon-button" aria-label={removeLabel} title={removeLabel} onClick={()=>{
+                      try{setPositionMarks(removeNovelPositionMark(mark));}catch{setProblem(t`Could not remove this saved position.`);}
+                    }}><FiX aria-hidden/></button>}
+                  </div>;
+                })}
+              </div>:<p className="novel-desk-side-message"><strong><Trans>Keep your place</Trans></strong><Trans>Select text to bookmark a passage or save a resume line. Use the top bookmark button to save a paragraph.</Trans></p>}
               {detail&&markedChapters.length>0&&<>
                 <div className="rd-side-heading"><span><Trans>Bookmarked chapters</Trans></span><span>{markedChapters.length}</span></div>
                 <div className="rd-chapter-list">{markedChapters.map(chapter=><button type="button" className="rd-chapter-row" key={chapter.path}
@@ -1245,9 +1440,9 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
               {deskNotes.length>0?<div className="rd-annotation-list">{deskNotes.map(note=>
                 <div className="rd-annotation" key={note.id}>
                   <p className="rd-quote">{note.quote.text}</p>{note.text&&<p>{note.text}</p>}
-                  <button type="button" className="rd-outline" onClick={()=>jumpToDeskNote(note)}><FiChevronRight aria-hidden/><Trans>Go to passage</Trans></button>
+                  <button type="button" className="rd-outline" onClick={()=>jumpFromNotebook(note.quote)}><FiChevronRight aria-hidden/><Trans>Go to passage</Trans></button>
                 </div>)}</div>:
-                <p className="novel-desk-side-message"><strong><Trans>Save a passage</Trans></strong><Trans>Select text in this chapter, then open the notebook to highlight it or add a note.</Trans></p>}
+                <p className="novel-desk-side-message"><strong><Trans>Save a passage</Trans></strong><Trans>Select text to highlight it or add a note. Open the notebook to edit or export saved notes.</Trans></p>}
               {reading.noteScope&&<button type="button" className="rd-outline" aria-haspopup="dialog" onMouseDown={event=>event.preventDefault()}
                 onClick={()=>notebookLauncher.current?.querySelector('button')?.click()}><FiFileText aria-hidden/><Trans>Open notebook</Trans></button>}
             </>}
@@ -1295,6 +1490,8 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
           <button type="button" className="rd-icon-button novel-desk-page-edge" data-side="next" aria-label={t`Scroll chapter down`} title={t`Scroll chapter down`}
             disabled={!chapterScrollable||chapterPercent>=100} onClick={()=>scrollChapter(1)}><FiChevronRight aria-hidden/></button>
           <div className="rd-reader-page-foot"><span className="rd-dash" aria-hidden/><small>{chapterPreferences.showProgress?<Trans>{chapterPercent}% of chapter</Trans>:<Trans>Chapter</Trans>}</small><span className="rd-dash" aria-hidden/></div>
+          {reading.noteScope&&<NovelPassageActions key={reading.noteScope.section} root={annotationBody} frame={readingViewport}
+            enabled={active&&!busy&&!(compactDesk&&(settingsOpen||deskNav))} perform={performPassageAction}/>}
         </div>}
         settings={<>
           <div className="rd-settings-title"><h2 id="novel-chapter-settings-title"><Trans>Light Novel settings</Trans></h2>
@@ -1319,7 +1516,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
                 editionPreferences.has(readingEdition)?<Trans>This edition keeps its own changes.</Trans>:<Trans>Defaults for every light novel.</Trans>}</p>
             </div>}
             {settingsProblem&&<p role="alert" className="tsugi-read-error">{settingsProblem}</p>}
-            {settingsOpen&&(deskSettingsTab==='audio'?<ReaderDeskAudioControls speech={speech} onRead={readAloud}/>:
+            {settingsOpen&&(deskSettingsTab==='audio'?<ReaderDeskAudioControls key={readingEdition} speech={speech} onRead={readAloud} editionLabel={t`This novel`}/>:
               deskSettingsTab==='presets'?<ReaderDeskPresets scope="novel" value={settingsScope==='novel'?chapterPreferences:readerPreferences}
                 normalize={normalizeNovelReaderPreferences} onApply={changeReadingAppearance} builtins={[
                   {name:t`Default reader`,value:NOVEL_READER_DEFAULTS},
@@ -1341,7 +1538,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
               }}><FiHeadphones aria-hidden/></button>
             <NovelReadingTools key={'tools:'+(reading.noteScope?.section??reading.chapter.path)} readerRef={reader} paragraphRoot={annotationBody}
               getScrollFrame={scrollFrame} active={active} blocked={(findOpen&&deskNav)||(compactDesk&&(settingsOpen||deskNav))||!!busy||speech.speaking}/>
-            {reading.noteScope&&<div className="novel-desk-notebook" ref={notebookLauncher}><ReadingNotebook key={'notes:'+reading.noteScope.section} root={annotationBody} scope={reading.noteScope}
+            {reading.noteScope&&<div className="novel-desk-notebook" ref={notebookLauncher}><ReadingNotebook key={'notes:'+reading.noteScope.section} root={annotationBody} scope={reading.noteScope} actionsRef={notebookActions} onPassageJump={jumpFromNotebook}
               title={novelTitle} section={shownChapter}/></div>}
             {speech.speaking&&<span className="rd-speech-indicator rd-active" role="status"><FiVolume2 aria-hidden/><Trans>Reading aloud</Trans></span>}
             <div className="novel-desk-time"><strong><Trans>{minutesLeft} min left</Trans></strong><small>{shownChapter}</small></div>

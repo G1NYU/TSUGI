@@ -2,20 +2,21 @@ import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
 import { BrushBookmark } from '@/components/tsugi-icons';
-import { exportReadingNotes, loadReadingNotes, READING_NOTES_KEY, sameNoteScope, saveReadingNotes, type ReadingNote, type ReadingNoteChange, type ReadingNoteScope, type ReadingNoteSnapshot } from './reading-notes';
-import { captureNoteSelection, noteTextRange } from './reading-note-dom';
+import { exportReadingNotes, loadReadingNotes, READING_NOTES_CHANGED, READING_NOTES_KEY, sameNoteScope, saveReadingNotes, type ReadingNote, type ReadingNoteChange, type ReadingNoteScope, type ReadingNoteSnapshot } from './reading-notes';
+import { captureNoteSelection, noteTextRange, scrollReaderRange } from './reading-note-dom';
 import { readingSectionDigest, resolveReadingQuote, type ReadingQuote } from './reading-note-anchor';
 import './reading-notebook.css';
 
 export type EpubNoteSelection={scope:ReadingNoteScope;quote:ReadingQuote;locator:string;sectionTitle:string};
 type EpubNotebook={edition:string;capture():Promise<EpubNoteSelection|undefined>;sendHighlights(rows:ReadingNote[]):void;jump(id:string):void;unresolved:ReadonlySet<string>};
+export type NovelNotebookActions={highlight(quote:ReadingQuote):boolean;note(quote:ReadingQuote,trigger?:HTMLElement):void};
 type NotebookProps={title:string;section:string}&(
-  {root:React.RefObject<HTMLElement|null>;scope:ReadingNoteScope;epub?:never}|
-  {epub:EpubNotebook;root?:never;scope?:never}
+  {root:React.RefObject<HTMLElement|null>;scope:ReadingNoteScope;epub?:never;actionsRef?:React.Ref<NovelNotebookActions>;onPassageJump?(quote:ReadingQuote):void}|
+  {epub:EpubNotebook;root?:never;scope?:never;actionsRef?:never;onPassageJump?:never}
 );
 type Draft={scope:ReadingNoteScope;sectionTitle:string;quote:ReadingQuote;text:string;id?:string;locator?:string};
 
-export function ReadingNotebook({root,scope,title,section,epub}:NotebookProps){
+export function ReadingNotebook({root,scope,title,section,epub,actionsRef,onPassageJump}:NotebookProps){
   const edition=scope?.edition??epub?.edition??'';
   const dialog=React.useRef<HTMLDialogElement>(null);
   const button=React.useRef<HTMLButtonElement>(null);
@@ -24,6 +25,7 @@ export function ReadingNotebook({root,scope,title,section,epub}:NotebookProps){
   const [opened,setOpened]=React.useState(false);
   const [draft,setDraft]=React.useState<Draft|null>(null);
   const requestId=React.useRef(0);
+  const returnTo=React.useRef<HTMLElement|undefined>(undefined);
   const [confirm,setConfirm]=React.useState<string>();
   const [notice,setNotice]=React.useState('');
   function refresh(){
@@ -34,7 +36,8 @@ export function ReadingNotebook({root,scope,title,section,epub}:NotebookProps){
     refresh();
     const read=(event:StorageEvent)=>{if(!event.key||event.key===READING_NOTES_KEY)refresh();};
     window.addEventListener('storage',read);
-    return()=>window.removeEventListener('storage',read);
+    window.addEventListener(READING_NOTES_CHANGED,refresh);
+    return()=>{window.removeEventListener('storage',read);window.removeEventListener(READING_NOTES_CHANGED,refresh);};
   },[]);
   const epubHighlights=epub?.sendHighlights;
   const notes=React.useMemo(()=>snapshot?.notes.filter(note=>scope?sameNoteScope(note.scope,scope):note.scope.kind==='epub'&&note.scope.edition===edition)??[],[snapshot,scope,edition]);
@@ -58,6 +61,7 @@ export function ReadingNotebook({root,scope,title,section,epub}:NotebookProps){
     return()=>{if(CSS.highlights.get('tsugi-reading-note')===highlight)CSS.highlights.delete('tsugi-reading-note');};
   },[positions,root]);
   function open(){
+    returnTo.current=undefined;
     const request=++requestId.current;
     const pending=epub?.capture();
     const node=root?.current;
@@ -70,11 +74,12 @@ export function ReadingNotebook({root,scope,title,section,epub}:NotebookProps){
     if(!opened)return;
     ++requestId.current;setOpened(false);setDraft(null);setConfirm(undefined);
     dialog.current?.close();
-    requestAnimationFrame(()=>button.current?.focus({preventScroll:true}));
+    const target=returnTo.current;returnTo.current=undefined;
+    requestAnimationFrame(()=>(target?.isConnected?target:button.current)?.focus({preventScroll:true}));
   }
   function change(action:ReadingNoteChange){
     if(!snapshot)return false;
-    try{setSnapshot(saveReadingNotes(localStorage,snapshot,action));setNotice('');return true;}
+    try{setSnapshot(saveReadingNotes(localStorage,snapshot,action));setNotice('');window.dispatchEvent(new Event(READING_NOTES_CHANGED));return true;}
     catch{
       refresh();setNotice(t`Could not save this note. Review the current notebook before retrying.`);return false;
     }
@@ -88,13 +93,37 @@ export function ReadingNotebook({root,scope,title,section,epub}:NotebookProps){
     }};
     if(change(operation))setDraft(null);
   }
+  React.useImperativeHandle(actionsRef,()=>({
+    note(quote,trigger){
+      if(!scope||!dialog.current||dialog.current.open)return;
+      ++requestId.current;returnTo.current=trigger;
+      setDraft({scope,sectionTitle:section,quote,text:''});setConfirm(undefined);setOpened(true);
+      dialog.current.showModal();
+    },
+    highlight(quote){
+      if(!scope)return false;
+      try{
+        const latest=loadReadingNotes(localStorage);
+        if(latest.notes.some(note=>sameNoteScope(note.scope,scope)&&note.quote.from===quote.from&&note.quote.sectionDigest===quote.sectionDigest&&note.quote.text===quote.text))return true;
+        const at=Date.now();
+        setSnapshot(saveReadingNotes(localStorage,latest,{kind:'add',note:{id:crypto.randomUUID().replaceAll('-',''),scope,
+          title:title.slice(0,400),sectionTitle:section.slice(0,400),quote,text:'',createdAt:at,updatedAt:at}}));
+        window.dispatchEvent(new Event(READING_NOTES_CHANGED));return true;
+      }catch{return false;}
+    },
+  }));
   function jump(id:string){
     if(epub){epub.jump(id);close();return;}
+    const note=notes.find(row=>row.id===id);
+    if(note&&onPassageJump){close();onPassageJump(note.quote);return;}
     const node=root?.current,position=positions.get(id);
     if(!node||!position)return;
     const range=noteTextRange(node,position.from,position.to);
     const block=range?.startContainer.parentElement;
-    if(block){close();requestAnimationFrame(()=>block.scrollIntoView({block:'center',behavior:'instant'}));}
+    if(block&&range){
+      const frame=node.closest<HTMLElement>('.novel-desk-scroll');
+      close();requestAnimationFrame(()=>{if(!frame||!scrollReaderRange(node,range,frame))block.scrollIntoView({block:'center',behavior:'instant'});});
+    }
   }
   function download(){
     if(!snapshot)return;

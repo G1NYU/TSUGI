@@ -601,7 +601,7 @@ try {
     ['verifyUpNextBrowser', () => verifyUpNextBrowser({ browser, origin, installDesktopFixture })],
     ['verifyExactUpNextBrowser', () => verifyExactUpNextBrowser({ browser, origin, installDesktopFixture })],
     ['verifyEpubNotebookBrowser', () => verifyEpubNotebookBrowser({ browser, origin, installDesktopFixture })],
-    ['verifyReadingNotebookBrowser', () => verifyReadingNotebookBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyReadingNotebookBrowser', () => verifyReadingNotebookBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySmartPlaylistsBrowser', () => verifySmartPlaylistsBrowser({ browser, origin, installDesktopFixture })],
     ['verifyVaultQueueControlBrowser', () => verifyVaultQueueControlBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicArtworkBrowser', () => verifyMusicArtworkBrowser({ browser, origin, installDesktopFixture, screenshotDir })],

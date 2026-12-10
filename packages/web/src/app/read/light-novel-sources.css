@@ -53,6 +53,7 @@
   border-radius:4px; color:var(--tsugi-ink); background:var(--tsugi-canvas); font-family:Georgia,serif; font-size:18px;
 }
 .tsugi-novel-paper-choice[data-paper-choice='dark'] .tsugi-novel-paper-sample { color:#e8e6df; background:#15171b; }
+.tsugi-novel-paper-choice[data-paper-choice='warm'] .tsugi-novel-paper-sample { color:#f2e7db; background:#261b17; }
 .tsugi-novel-paper-choice[data-paper-choice='paper'] .tsugi-novel-paper-sample { color:#30291e; background:#f5efdc; }
 .tsugi-novel-paper-choice[data-paper-choice='light'] .tsugi-novel-paper-sample { color:#202020; background:#fff; }
 .tsugi-novel-paper-choice[data-paper-choice='mist'] .tsugi-novel-paper-sample { color:#29312f; background:#dfe6e2; }
@@ -90,7 +91,7 @@
 .tsugi-novel-setting-preview h3 { margin:0; font-size:15px; font-weight:700; }
 .tsugi-novel-setting-preview > header small { color:var(--tsugi-muted); font-size:12px; }
 .tsugi-novel-setting-preview .tsugi-lnreader-copy { margin-inline:0; padding-block:clamp(16px,3cqi,30px); border:1px solid var(--tsugi-line); border-radius:10px; overflow-wrap:anywhere; }
-.tsugi-novel-setting-preview .tsugi-lnreader-copy[data-novel-paper='app'] { background:var(--tsugi-surface); }
+.tsugi-novel-setting-preview .tsugi-lnreader-copy[data-novel-paper='app'] { background:var(--tsugi-canvas); color:var(--tsugi-ink); }
 .tsugi-novel-setting-preview h4 { margin:0; font-family:inherit; font-size:1.2em; font-weight:650; line-height:1.2; text-wrap:balance; }
 .tsugi-novel-setting-preview .tsugi-lnreader-copy p:last-child { margin-block-end:0; }
 .tsugi-novel-reset { justify-self: start; }
@@ -121,6 +122,7 @@
 .tsugi-lnreader-copy[data-novel-font='sans'] { font-family:system-ui,sans-serif; }
 .tsugi-lnreader-copy[data-novel-paper='paper'] { color:#30291e; background:#f5efdc; color-scheme:light; }
 .tsugi-lnreader-copy[data-novel-paper='dark'] { color:#e8e6df; background:#15171b; color-scheme:dark; }
+.tsugi-lnreader-copy[data-novel-paper='warm'] { color:#f2e7db; background:#261b17; color-scheme:dark; }
 .tsugi-lnreader-copy[data-novel-paper='light'] { color:#202020; background:#fff; color-scheme:light; }
 .tsugi-lnreader-copy[data-novel-paper='mist'] { color:#29312f; background:#dfe6e2; color-scheme:light; }
 .tsugi-lnreader-copy:not([data-novel-paper='app']) { padding-block:clamp(12px, 3cqi, 28px); border-radius:8px; }
@@ -216,6 +218,12 @@
 .tsugi-novel-chapter-item:nth-child(even){background:var(--tsugi-row-alt)}
 .tsugi-novel-chapter-item:hover{background:var(--tsugi-row-hover)}
 .tsugi-novel-chapter-item:has(.tsugi-novel-chapter-row[aria-current='location']){background:var(--tsugi-row-hover)}
+.tsugi-novel-chapter-check{flex:none;margin-inline-start:var(--reader-chapter-check-inset,8px);accent-color:var(--tsugi-accent)}
+.tsugi-novel-chapter-check:focus-visible{outline:2px solid var(--tsugi-accent);outline-offset:3px}
+.tsugi-novel-batch-progress{display:grid;gap:6px;overflow-wrap:anywhere}
+.tsugi-novel-batch-progress progress{width:min(100%,240px);height:8px;accent-color:var(--tsugi-accent)}
+.tsugi-novel-batch-progress summary{cursor:pointer;width:fit-content}
+.tsugi-novel-batch-progress ul{margin-block:5px 0;padding-inline-start:18px}
 .tsugi-novel-chapter-item .tsugi-novel-chapter-row[aria-current='location']{font-weight:650}
 .tsugi-novel-chapter-item .tsugi-novel-chapter-row,
 :root[data-host='desktop'] .yomi-workspace .tsugi-series-chapters .tsugi-novel-chapter-item .tsugi-novel-chapter-row{flex:1;min-width:0;width:auto;border:0;background:transparent}

@@ -1,3 +1,7 @@
+## Windows test build feedback — December 10, 2026
+
+Address the [seven annotated screenshots and Reader additions](docs/tsugi-2026-12-10-installer-feedback.md): Stories width/artwork, shared themes and Reader branding, Anime Hub eyebrow, Reader voices and batch chapter downloads, and exact-passage actions in Light Novels. Preserve the approved layouts and verify the actual entry points before packaging a replacement.
+
 ## Interrupted interaction acceptance — December 9, 2026
 
 - Include [Emil’s interaction follow-up](docs/tsugi-desktop-interaction-craft.md#emil-interruption-pass-player-and-source-panels) with the full craft review in the next authorized Windows test candidate, after exact source CI.

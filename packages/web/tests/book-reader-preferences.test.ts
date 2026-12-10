@@ -13,7 +13,7 @@ describe('ebook reading defaults', () => {
   it('restricts malformed values and does not send EPUB formatting to the PDF renderer', () => {
     const preferences = normalizeBookReaderPreferences({font:-100,family:'<style>',alignment:'unset',pageMargin:10000,paragraphSpacing:-5,pdf:{zoom:Infinity,rotation:13,tone:'<script>'}});
     expect(preferences).toEqual({epub:EPUB_DEFAULTS,pdf:PDF_DEFAULTS});
-    expect(bookEngineAppearance('pdf', preferences)).toEqual({tone:'dark',pdfFit:'width',pdfZoom:100,pdfRotation:0});
+    expect(bookEngineAppearance('pdf', preferences)).toEqual({tone:'app',pdfFit:'width',pdfZoom:100,pdfRotation:0});
     expect(bookEngineAppearance('epub', preferences)).toEqual(EPUB_DEFAULTS);
   });
   it('retains mode-specific display values', () => {
@@ -23,6 +23,10 @@ describe('ebook reading defaults', () => {
     });
     expect(bookEngineAppearance('pdf', preferences)).toEqual({tone:'light',pdfFit:'custom',pdfZoom:175,pdfRotation:270});
     expect(bookEngineAppearance('epub', preferences)).toMatchObject({tone:'paper',family:'publisher',alignment:'justify'});
+  });
+  it('uses the app by default without overwriting existing explicit reader tones', () => {
+    expect(normalizeBookReaderPreferences(null)).toMatchObject({epub:{tone:'app'},pdf:{tone:'app'}});
+    expect(normalizeBookReaderPreferences({tone:'dark',pdf:{tone:'warm'}})).toMatchObject({epub:{tone:'dark'},pdf:{tone:'warm'}});
   });
   it('normalizes and bounds the remembered custom EPUB width', () => {
     const epub = (customWidth: unknown, measure = 'custom') => normalizeBookReaderPreferences({ measure, customWidth }).epub;

@@ -1,6 +1,7 @@
 import { isReadingQuote, type ReadingQuote } from './reading-note-anchor';
 
 export const READING_NOTES_KEY='tsugi-reading-notes-v1';
+export const READING_NOTES_CHANGED='tsugi-reading-notes-changed';
 const MAX_ROWS=600;
 const MAX_BYTES=2*1024*1024;
 const DIGEST=/^[a-f0-9]{64}$/u;

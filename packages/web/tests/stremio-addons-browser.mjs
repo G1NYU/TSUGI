@@ -710,7 +710,11 @@ async function verifyContentFirstWatch({browser,origin,installDesktopFixture,scr
       assert.equal(await img.getAttribute('src'),'/design/watch/desk-'+asset+'.webp');
       await img.evaluate(node=>node.decode());
       assert.ok(await img.evaluate(node=>node.naturalWidth===1817&&node.naturalHeight===866&&getComputedStyle(node).filter==='none'),'sharp bundled preview artwork');
-      if(destination==='anime')assert.equal(await preview.locator('.tsugi-streaming-kicker').count(),0,'Anime Hub omits the removed eyebrow');
+      if(destination==='anime'){
+        const kicker=preview.locator('.tsugi-streaming-kicker');
+        assert.equal(await kicker.textContent(),'Anime catalogue','Anime Hub has the requested catalogue eyebrow');
+        assert.ok(await kicker.evaluate(node=>getComputedStyle(node,'::before').backgroundColor===getComputedStyle(node.closest('[data-ui="watch-hub-picker"]').querySelector('[aria-pressed=true] .tsugi-watch-destination-check')).backgroundColor),'the eyebrow marker matches the selected hub accent');
+      }
       await page.waitForFunction(key=>[...document.querySelectorAll('.tsugi-streaming-art img')].every(node=>
         Number(getComputedStyle(node).opacity)===(node.dataset.previewArt===key?1:0)),destination);
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-streaming-'+asset+'.png')});

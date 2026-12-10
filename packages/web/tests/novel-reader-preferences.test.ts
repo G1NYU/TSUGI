@@ -10,6 +10,11 @@ function memoryStorage(initial: Record<string, string> = {}) {
 }
 
 describe('Light Novel chapter reading defaults', () => {
+  it('preserves warm dark as an explicit paper preference', () => {
+    const storage = memoryStorage();
+    writeNovelReaderPreferences(storage, { ...NOVEL_READER_DEFAULTS, paper:'warm' });
+    expect(readNovelReaderPreferences(storage).paper).toBe('warm');
+  });
   it('preserves the original sliders without changing the app paper or key behavior', () => {
     const storage = memoryStorage({
       'tsugi-lnreader-font-v1': '23', 'tsugi-lnreader-measure-v1': '72', 'tsugi-lnreader-spacing-v1': '1.8',

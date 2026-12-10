@@ -24,3 +24,14 @@ export function noteTextRange(root:HTMLElement,from:number,to:number):Range|unde
     at+=size;
   }
 }
+
+/** Use the first actual selected line, not the paragraph box, so long
+ * paragraphs, wrapping, font changes and inset toolbars stay accurate. */
+export function scrollReaderRange(root: HTMLElement, range: Range, frame: HTMLElement, align: 'start' | 'center' = 'center') {
+  if (!root.isConnected || !root.contains(range.startContainer)) return false;
+  const line = Array.from(range.getClientRects()).find(box => box.height > 0 && box.width > 0);
+  if (!line) return false;
+  const inset = align === 'center' ? Math.min(140, frame.clientHeight * .24) : 26;
+  frame.scrollTo({ top: frame.scrollTop + line.top - frame.getBoundingClientRect().top - inset, behavior: 'instant' });
+  return true;
+}

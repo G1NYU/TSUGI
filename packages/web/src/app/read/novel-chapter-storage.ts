@@ -10,7 +10,7 @@ export type NovelDownload = {
   savedAt: number;
   paragraph?: number;
 };
-const MAX_DOWNLOADS = 128;
+export const MAX_NOVEL_DOWNLOADS = 128;
 const MAX_CHAPTER_BYTES = 512 * 1024;
 const MAX_BOOKMARKS = 1000;
 const MAX_BOOKMARK_CHARS = 512 * 1024;
@@ -95,7 +95,7 @@ async function transaction<T>(tables: string[], mode: IDBTransactionMode, work: 
 }
 export async function listNovelDownloads() {
   return transaction([cards], 'readonly', tx => {
-    const request = tx.objectStore(cards).getAll(undefined, MAX_DOWNLOADS);
+    const request = tx.objectStore(cards).getAll(undefined, MAX_NOVEL_DOWNLOADS);
     return () => (request.result as NovelDownload[]).filter(row => {
       try {
         return row.id === novelChapterKey(row.source, row.novel, row.chapter) && /^[a-f0-9]{64}$/u.test(row.source.digest) &&
@@ -150,17 +150,23 @@ export async function storeNovelDownload(source: IdentitySource, novel: SourceNo
   const { blocks, bytes } = checkedBlocks(value);
   const row: NovelDownload = { id, source:{ sourceKey:source.sourceKey, sourceOrigin:source.sourceOrigin, digest:source.digest, name:source.name },
     novel:{ path:novel.path, name:novel.name }, chapter:{ path:chapter.path, name:chapter.name }, bytes, savedAt:Date.now() };
-  await transaction([cards, bodies], 'readwrite', tx => {
+  let created = false;
+  const saved = await transaction([cards, bodies], 'readwrite', tx => {
     const table = tx.objectStore(cards);
-    const old = table.getKey(id);
+    const old = table.get(id);
     const count = table.count();
     count.onsuccess = () => {
-      if (signal.aborted || (old.result === undefined && count.result >= MAX_DOWNLOADS)) { tx.abort(); return; }
+      if (signal.aborted) { tx.abort(); return; }
+      // Another Reader window may have finished this exact chapter meanwhile.
+      // Preserve its progress and offline copy instead of replacing both.
+      if (old.result !== undefined) return;
+      if (count.result >= MAX_NOVEL_DOWNLOADS) { tx.abort(); return; }
+      created = true;
       table.put(row); tx.objectStore(bodies).put(blocks, id);
     };
-    return () => undefined;
+    return () => (old.result ?? row) as NovelDownload;
   }, signal);
-  return row;
+  return { saved, created };
 }
 export async function removeNovelDownload(id: string) {
   await transaction([cards, bodies], 'readwrite', tx => {

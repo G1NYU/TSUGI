@@ -68,13 +68,61 @@ export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixtu
     await page.keyboard.press('Escape');
     assert.ok(await details.evaluate(el=>document.activeElement===el),'Details restores focus on Escape');
     await page.waitForFunction(()=>!document.querySelector('.home-detail').open);
+
+    // Reproduce the reported Windows screenshot through the real Introduction,
+    // with the returning Home visible behind the modal while colors change.
+    await home.getByRole('button',{name:'Introduction',exact:true}).click();
+    const introduction=home.getByRole('dialog',{name:'Make Tsugi yours',exact:true});
+    await introduction.waitFor();
+    const homePaint=()=>home.evaluate(node=>{
+      const paint=(selector,pseudo)=>getComputedStyle(selector?node.querySelector(selector):node,pseudo);
+      return {
+        canvas:paint().backgroundColor, atmospheric:paint(null,'::before').backgroundImage,
+        mast:paint('.mast').backgroundColor, dock:paint('.dock').backgroundImage,
+        ink:paint('.titlebar h1').color, accent:paint('.titlebar .dot').color,
+        feature:paint('.feature').backgroundColor, selected:paint('.queue-item[aria-pressed=true]').backgroundImage,
+        primary:paint('.feature .primary').backgroundImage, onAccent:paint('.feature .primary').color,
+      };
+    });
+    let previous;
+    for(const [label,id,canvas,ink,primarySurface] of [
+      ['Matte black','matte','rgb(8, 9, 11)','rgb(232, 232, 235)','rgb(16, 17, 20)'],
+      ['Mocha','mocha','rgb(17, 17, 27)','rgb(205, 214, 244)','rgb(24, 24, 37)'],
+      ['Ink','aio-dark','rgb(9, 13, 16)','rgb(232, 237, 240)','rgb(16, 20, 24)'],
+      ['Deep Tide','deep-tide','rgb(16, 32, 33)','rgb(231, 241, 236)','rgb(24, 43, 44)'],
+    ]){
+      await introduction.getByRole('button',{name:label,exact:true}).click();
+      await page.waitForFunction(selected=>document.documentElement.dataset.tsugiTheme===selected,id);
+      const actual=await homePaint();
+      assert.equal(actual.canvas,canvas,`${label}: Home canvas changes while the modal stays open`);
+      assert.equal(actual.ink,ink,`${label}: Home title follows theme ink`);
+      assert.equal(actual.feature,primarySurface,`${label}: Home feature fallback follows the palette surface`);
+      assert.notEqual(actual.atmospheric,'none','the prototype keeps its atmospheric canvas wash');
+      assert.notEqual(actual.dock,'none','the prototype keeps its glass-like dock');
+      if(previous)for(const key of ['atmospheric','mast','dock','selected']){
+        assert.notEqual(actual[key],previous[key],`${label}: Home ${key} also follows the palette live`);
+      }
+      previous=actual;
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'home-introduction-theme-'+id+'.png'),animations:'disabled'});
+    }
+    await introduction.getByRole('button',{name:'Mint',exact:true}).click();
+    await page.waitForFunction(()=>document.documentElement.dataset.tsugiAccent==='mint');
+    const mint=await homePaint();
+    assert.equal(mint.canvas,previous.canvas,'accent choice does not replace the base palette');
+    assert.equal(mint.accent,'rgb(124, 222, 181)','Home eyebrow/period follows the chosen Mint accent');
+    assert.match(mint.primary,/rgb\(124, 222, 181\)/,'the real playback action uses the chosen accent, not fixed orange');
+    assert.notEqual(mint.selected,previous.selected,'the selected resume entry uses the chosen accent');
+    assert.equal(mint.onAccent,'rgb(16, 18, 20)','the shared on-accent ink stays readable');
+    await introduction.getByRole('button',{name:'Back',exact:true}).click();
+    await introduction.waitFor({state:'hidden'});
+    assert.deepEqual(await homePaint(),mint,'the same palette remains applied after Introduction closes');
     await home.locator('.titlebar h1').click();
     for(const width of [1440,1040,768,390]){
       await page.setViewportSize({width,height:996});
       await page.evaluate(()=>document.fonts.ready);
       assert.ok(await home.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'home fits horizontally');
       assert.ok(await home.evaluate(el=>el.querySelector('.mast').getBoundingClientRect().bottom<=el.querySelector('h1').getBoundingClientRect().top),'the native titlebar and toolbar never cover the Home heading');
-      assert.equal(await hero.locator('.primary').evaluate(el=>getComputedStyle(el).color),'rgb(41, 23, 19)','the warm resume button uses its approved ink foreground');
+      assert.equal(await hero.locator('.primary').evaluate(el=>getComputedStyle(el).color),'rgb(16, 18, 20)','the accent action keeps its readable on-accent color');
       const alignment=await home.locator('.mast').evaluate(el=>{
         const mid=node=>{const box=node.getBoundingClientRect();return (box.top+box.bottom)/2;};
         return {wordmark:mid(el.querySelector('.tsugi-brand-wordmark')),crumb:mid(el.querySelector('.crumb')),controls:mid(el.querySelector('.tool'))};

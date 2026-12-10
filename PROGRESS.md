@@ -1,3 +1,7 @@
+## After the v0.1.22 Windows test build — 2026-12-10
+
+- Recorded the [annotated feedback and Reader acceptance checklist](docs/tsugi-2026-12-10-installer-feedback.md). The [delivered Windows build](https://github.com/G1NYU/TSUGI/actions/runs/48428793231) is the baseline, not a build of these fixes.
+
 ## Emil interaction review — 2026-12-09
 
 - Watch Versions no longer leaves an empty overlay on mid-opening dismissal; Music Sources restores its actual trigger. [Record of interruption checks](docs/tsugi-desktop-interaction-craft.md#emil-interruption-pass-player-and-source-panels).

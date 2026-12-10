@@ -1,6 +1,8 @@
 /* Layout adapted from the maintainer's tsugi-stories-hub.html. Theme, shell,
    typography and ordinary action controls stay owned by TSUGI. */
-.tsugi-stories-hub { min-width:0; width:100%; max-width:1800px; margin-inline:auto; }
+/* The Reader shell already supplies balanced gutters. Don't add a second
+   centred width cap that floats the whole hub away from the rail. */
+.tsugi-stories-hub { min-width:0; width:100%; }
 .tsugi-story-heading { min-width:0; }
 .tsugi-story-top-actions,.tsugi-story-actions { display:flex; align-items:center; flex-wrap:wrap; gap:9px; min-width:0; }
 :root[data-host='desktop'] .yomi-workspace .tsugi-story-top-actions .tsugi-reading-global { width:clamp(200px,25vw,360px); min-width:0; }
@@ -20,7 +22,7 @@
 .tsugi-story-art-kicker { color:#ead3b9; font-size:var(--tsugi-meta-size,12px); font-weight:500; letter-spacing:0; text-transform:none; }
 .tsugi-story-hero h2 { margin:12px 0; font-size:clamp(38px,4.2vw,64px); font-weight:700; line-height:1.1; letter-spacing:-.045em; max-width:8.5em; overflow-wrap:anywhere; }
 .tsugi-story-hero p,.tsugi-story-library-feature p { color:#ded8d3; font-size:13px; line-height:1.55; margin:12px 0 23px; max-width:390px; }
-.tsugi-story-library-feature { display:flex; flex-direction:column; justify-content:space-between; gap:20px; padding:24px; background-color:#202126; }
+.tsugi-story-library-feature { display:flex; flex-direction:column; justify-content:space-between; gap:20px; padding:24px; background-color:#202126; background-position:65% top; }
 .tsugi-story-library-feature::before { background:linear-gradient(0deg,#17171af5 4%,#17171ad9 28%,#17171a0a 74%,#17171a30); }
 .tsugi-story-library-feature strong { display:block; font-size:clamp(32px,4vw,48px); line-height:1; letter-spacing:-.045em; font-weight:700; }
 .tsugi-story-library-feature h2 { margin:8px 0 0; font-size:clamp(22px,2.5vw,32px); font-weight:650; line-height:1.15; overflow-wrap:anywhere; }
@@ -88,7 +90,7 @@
   .tsugi-story-top-actions { width:100%; }
   :root[data-host='desktop'] .yomi-workspace .tsugi-story-top-actions .tsugi-reading-global { flex:1 1 300px; width:auto; }
 }
-@media(max-width:900px) { .tsugi-story-moods { grid-template-columns:repeat(2,minmax(0,1fr)); } .tsugi-story-hero-grid { grid-template-columns:minmax(0,1fr); } .tsugi-story-library-feature { min-height:190px; background-position:center 26%; } .tsugi-story-library-feature::before { background:linear-gradient(0deg,#17171a80,#17171a40 44%,transparent 68%),linear-gradient(90deg,#17171af5 5%,#17171ad4 43%,#17171a38 78%); } .tsugi-story-resume-grid { grid-template-columns:minmax(0,1fr); } .tsugi-story-resume-card>.tsugi-story-art { flex-basis:min(30%,145px); } }
+@media(max-width:900px) { .tsugi-story-moods { grid-template-columns:repeat(2,minmax(0,1fr)); } .tsugi-story-hero-grid { grid-template-columns:minmax(0,1fr); } .tsugi-story-library-feature { min-height:190px; background-position:65% 18%; } .tsugi-story-library-feature::before { background:linear-gradient(0deg,#17171a80,#17171a40 44%,transparent 68%),linear-gradient(90deg,#17171af5 5%,#17171ad4 43%,#17171a38 78%); } .tsugi-story-resume-grid { grid-template-columns:minmax(0,1fr); } .tsugi-story-resume-card>.tsugi-story-art { flex-basis:min(30%,145px); } }
 @media(max-width:650px) { .tsugi-story-top-actions { width:100%; } :root[data-host='desktop'] .yomi-workspace .tsugi-story-top-actions .tsugi-reading-global { flex:1 1 100%; width:100%; } .tsugi-story-tabs>button,.tsugi-story-themes>button { padding:8px 10px; font-size:12px; } .tsugi-story-tabs>span { display:none; } .tsugi-story-hero { min-height:310px; } .tsugi-story-hero-copy { padding:22px; } .tsugi-story-moods>button { min-height:120px; padding:12px; } .tsugi-story-grid,.tsugi-story-grid[data-layout='compact'],.tsugi-story-grid[data-layout='editorial'] { grid-template-columns:repeat(2,minmax(0,1fr)); } .tsugi-story-grid[data-layout='editorial'] .tsugi-story-card:first-child { grid-column:1/-1; } .tsugi-story-grid[data-layout='list'] { grid-template-columns:minmax(0,1fr); } .tsugi-story-layout { margin-inline-start:0; } .tsugi-story-poster-play { min-height:85px; } .tsugi-story-save { top:5px; inset-inline-end:5px; min-height:28px; min-width:28px; } }
 
 /* Keep the catalogue compact without hiding the full accessible title. List

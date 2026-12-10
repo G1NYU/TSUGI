@@ -35,7 +35,7 @@ export function NovelReaderSettings({ value, onChange, onReset, preview = false,
   const [fontError, setFontError] = useState('');
   const paperName = useId();
   const paperChoices = [
-    { key:'app', label:t`Follow app` }, { key:'dark', label:t`Dark` }, { key:'paper', label:t`Sepia` },
+    { key:'app', label:t`Follow app` }, { key:'dark', label:t`Dark` }, { key:'warm', label:t`Warm dark` }, { key:'paper', label:t`Sepia` },
     { key:'light', label:t`Light` }, { key:'mist', label:t`Soft gray` },
   ] as const;
   const typeface = useRef<HTMLSelectElement>(null);
@@ -148,7 +148,10 @@ export function NovelReaderSettings({ value, onChange, onReset, preview = false,
           </select>
         </label>
         {range('fontSize', t`Text size`, 14, 34, 1, ' px')}
-        {section&&<div className="rd-preview-type" style={{fontFamily:novelFontStack(value.font),fontWeight:value.weight}}>
+        {section&&<div className="rd-preview-type" data-novel-paper={value.paper} style={{
+          fontFamily:novelFontStack(value.font),fontWeight:value.weight,
+          ...(value.paper==='custom'?{backgroundColor:value.customBg,color:value.customFg}:{}),
+        }}>
           <span className="rd-aa" aria-hidden="true"><Trans>Aa</Trans></span>
           <span className="rd-sample-copy"><Trans>The sky had become a page.</Trans><small><Trans>Live text preview</Trans></small></span>
         </div>}

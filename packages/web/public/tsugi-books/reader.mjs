@@ -9,7 +9,14 @@ const allowedParent = location.origin === 'http://tsugi-books.localhost'
     ? 'http://127.0.0.1:' + location.port : '';
 const send = (type, data = {}) => parent.postMessage({channel:'tsugi-ebook', type, ...data}, allowedParent);
 let view, ebookNotes, pdf, page = 1, rendering, sequence = 0, opened = false;
-let font = 18, flow = 'paginated', tone = 'dark', family = 'serif', line = 1.65, measure = 'balanced', alignment = 'publisher', wantsCover = true;
+let font = 18, flow = 'paginated', tone = 'app', family = 'serif', line = 1.65, measure = 'balanced', alignment = 'publisher', wantsCover = true;
+const pages = {
+  dark: ['#15171b','#e8e6df','dark'],
+  warm: ['#261b17','#f2e7db','dark'],
+  paper: ['#f5efdc','#30291e','light'],
+  light: ['#ffffff','#202020','light'],
+};
+let appPage = pages.dark;
 let paragraphSpacing = null, pageMargin = null, customWidth = 640;
 let pdfFit = 'width', pdfZoom = 100, pdfRotation = 0;
 let ready = false, navigating = false, searchSequence = 0;
@@ -64,9 +71,32 @@ async function navigate(direction) {
 }
 const finite = (n,min,max,fallback) => typeof n === 'number' && Number.isFinite(n) ? Math.max(min,Math.min(max,n)) : fallback;
 const clean = value => typeof value === 'string' ? value.slice(0,1000) : '';
+// App palettes use opaque six-digit hex or opaque RGB. Never embed raw message
+// text in the isolated EPUB's stylesheet, even from the verified parent.
+function asHex(value) {
+  if (typeof value !== 'string' || value.length > 32) return null;
+  if (/^#[0-9a-f]{6}$/iu.test(value)) return value.toLowerCase();
+  const match = /^rgb\(\s*(\d{1,3})(?:\s*,\s*|\s+)(\d{1,3})(?:\s*,\s*|\s+)(\d{1,3})\s*\)$/u.exec(value);
+  if (!match) return null;
+  const channels = match.slice(1).map(Number);
+  if (channels.some(channel => channel > 255)) return null;
+  return '#'+channels.map(channel => channel.toString(16).padStart(2,'0')).join('');
+}
+function updateAppColors({ appBackground, appForeground }) {
+  const bg = asHex(appBackground), fg = asHex(appForeground);
+  if (!bg || !fg || (appPage[0] === bg && appPage[1] === fg)) return false;
+  const [r,g,b] = [1,3,5].map(i => {
+    const c = parseInt(bg.slice(i,i+2),16) / 255;
+    return c <= .04045 ? c / 12.92 : ((c+.055) / 1.055) ** 2.4;
+  });
+  appPage = [bg,fg,r*.2126 + g*.7152 + b*.0722 > .179 ? 'light' : 'dark'];
+  return true;
+}
 function applyStyle() {
-  const colors = tone === 'paper' ? ['#f5efdc','#30291e'] : tone === 'light' ? ['#fff','#202020'] : ['#15171b','#e8e6df'];
-  stage.style.background = colors[0];
+  const [background, foreground, scheme] = tone === 'app' ? appPage : pages[tone];
+  stage.style.background = background;
+  stage.style.color = foreground;
+  stage.style.colorScheme = scheme;
   const renderer = view?.renderer;
   if (!renderer) return;
   const set = (name, value) => { if (renderer.getAttribute(name) !== value) renderer.setAttribute(name,value); };
@@ -85,7 +115,7 @@ function applyStyle() {
   const indentStyle=indentParagraphs?' p { text-indent:1.45em !important; } p:first-of-type { text-indent:0 !important; }':'';
   const capStyle=dropCap?' :is(body,section,article) > p:first-of-type::first-letter { float:inline-start; font-size:2.9em !important; line-height:.9; margin-inline-end:.14em; }':'';
   const paragraphStyle = paragraphSpacing === null ? '' : ' p { margin-block-start:0 !important; margin-block-end:'+paragraphSpacing+'em !important; }';
-  renderer.setStyles?.('html { color-scheme: '+(tone==='dark'?'dark':'light')+'; background:'+colors[0]+' !important; color:'+colors[1]+' !important; } body, p { '+fontStyle+' font-size:'+font+'px !important; line-height:'+line+' !important; '+alignmentStyle+weightStyle+letterStyle+' }'+paragraphStyle+indentStyle+capStyle+' ::highlight(tsugi-epub-speech) { background: #e8bc78; color: #281d14; }');
+  renderer.setStyles?.('html { color-scheme: '+scheme+'; background:'+background+' !important; color:'+foreground+' !important; --theme-bg-color:'+background+'; } body, p { '+fontStyle+' font-size:'+font+'px !important; line-height:'+line+' !important; '+alignmentStyle+weightStyle+letterStyle+' }'+paragraphStyle+indentStyle+capStyle+' ::highlight(tsugi-epub-speech) { background: #e8bc78; color: #281d14; }');
 
 }
 function applyColumns(){
@@ -109,7 +139,8 @@ function appearance(message) {
   pageMargin = finite(message.pageMargin,0,64,null);
   measure = ['narrow','wide','custom'].includes(message.measure) ? message.measure : 'balanced';
   customWidth = Math.round(finite(message.customWidth,320,1200,640));
-  tone = ['dark','paper','light'].includes(message.tone) ? message.tone : tone;
+  tone = ['app','dark','warm','paper','light'].includes(message.tone) ? message.tone : tone;
+  updateAppColors(message);
   flow = message.flow === 'scrolled' ? 'scrolled' : 'paginated';
   columns = message.columns===2?2:1;
   const fit = ['width','page','actual','custom'].includes(message.pdfFit) ? message.pdfFit : pdfFit;
@@ -238,7 +269,9 @@ async function open(message) {
     for (const {doc} of view.renderer.getContents?.()??[]) installKeys(doc);
     const raw=book.metadata?.title;
     const title=typeof raw==='string'?raw:raw&&typeof raw==='object'?Object.values(raw).find(v=>typeof v==='string'):'';
-    send('opened',{title:clean(title)||file.name.replace(/\.epub$/i,''),format:'epub',toc:flatten(book.toc),reflowable:typeof view.renderer.setStyles === 'function'});
+    const bookLanguages=book.metadata?.language;
+    const language=typeof bookLanguages==='string'?bookLanguages:Array.isArray(bookLanguages)?bookLanguages.find(v=>typeof v==='string'):undefined;
+    send('opened',{title:clean(title)||file.name.replace(/\.epub$/i,''),format:'epub',language:typeof language==='string'?language.slice(0,48):undefined,toc:flatten(book.toc),reflowable:typeof view.renderer.setStyles === 'function'});
     publishLocation(view.lastLocation);
     void epubCover(book).catch(()=>{});
   } else throw Error('Unsupported book type');
@@ -367,6 +400,7 @@ async function handle(message) {
     case 'desk-speech-clear':clearSpokenPassage();speechCapture=undefined;break;
     case 'desk-scroll-start':startAutoScroll(message.speed);break;
     case 'desk-scroll-stop':stopAutoScroll();break;
+    case 'app-colors':if(opened&&updateAppColors(message)&&tone==='app')applyStyle();break;
     case 'appearance':stopAutoScroll();if(appearance(message)&&pdf&&ready)await renderPDF(true);break;
     case 'notes-capture':await ebookNotes?.capture(message.request);break;
     case 'notes-highlights':ebookNotes?.update(message.rows);break;

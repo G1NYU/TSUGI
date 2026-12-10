@@ -8,6 +8,8 @@ Open a manga's chapter list, select up to 100 chapters and choose **Download sel
 
 Chapters already marked downloaded are skipped by the selection action. Already queued, unavailable-source and local-source chapters are not eligible for another enqueue; native validation refuses stale or ineligible requests. Invalid, duplicate or oversized selections are refused rather than silently truncated or split into background batches. Downloaded indicators reflect the engine's saved status.
 
+Light Novel source editions offer their own **Download selected** action. These downloads are readable-text copies and remain in **Light Novels → Downloads**, independent of the manga engine's queue. See [offline Light Novel chapters](tsugi-reader-compatibility.md#reading-a-downloaded-novel-chapter). Local EPUB, PDF and comic archives are already on the device.
+
 ## Manage the queue
 
 Open **Downloads** in Reader to see the manga and chapter, queue state, progress and attempt count. The view reads the engine's current queue; it does not maintain a second persistent download database.

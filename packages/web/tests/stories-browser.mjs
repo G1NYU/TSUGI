@@ -109,6 +109,19 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     await storyHeader.getByRole('searchbox',{name:'Search YouTube stories',exact:true}).waitFor();
     assert.equal(await searchCount(),0,'opening the enabled hub does not perform a request');
     await stories.locator('[data-ui="story-overview-hero"]').waitFor();
+    const originalViewport=page.viewportSize();
+    for (const width of [2048,2560]) {
+      await page.setViewportSize({width,height:1124});
+      const bounds=await stories.locator('.tsugi-reading-content').evaluate(el=>{
+        const inner=el.querySelector('.tsugi-stories-hub');
+        const w=el.getBoundingClientRect(), h=inner.getBoundingClientRect(), style=getComputedStyle(el);
+        return {extraStart:h.left-w.left-parseFloat(style.paddingLeft),extraEnd:w.left+el.clientWidth-h.right-parseFloat(style.paddingRight)};
+      });
+      assert.ok(Math.abs(bounds.extraStart)<2&&Math.abs(bounds.extraEnd)<2,'Stories fills the desktop shell without a second gutter');
+      await assertContained();
+    }
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-overview-wide.png'),animations:'disabled'});
+    await page.setViewportSize(originalViewport);
     assert.equal(await stories.locator('[data-ui="story-theme-tiles"] button').count(),6);
     const art=await page.evaluate(async()=>{
       const names=['reader','red-moon','archive','shrine','blue-night','library','autumn','landscape'];
@@ -122,7 +135,7 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
       return {background,width:image.naturalWidth,height:image.naturalHeight};
     });
     assert.ok(collectionArt.background.includes('/design/stories/saved-stories.webp'),'the Saved stories card uses its own bundled illustration');
-    assert.ok(collectionArt.width>=600&&collectionArt.height>=collectionArt.width,'the new artwork is portrait and supports high-density rendering');
+    assert.ok(collectionArt.width>=900&&collectionArt.height>=600&&collectionArt.width>collectionArt.height,'the cinema artwork supports the wide card and compact crop');
     const kingdom=stories.locator('[data-ui="story-theme-tiles"]').getByRole('button',{name:'Kingdom building',exact:true});
     const kingdomArt=await kingdom.evaluate(async button=>{
       const background=getComputedStyle(button).backgroundImage;

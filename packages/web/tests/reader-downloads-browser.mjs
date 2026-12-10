@@ -9,7 +9,7 @@ function installReaderDownloadsFixture() {
   localStorage.setItem('tsugi-startup-area-v1', JSON.stringify('read'));
   const host = window.aiostreamsApp, base = window.__readerFixture;
   const manga = { id: 1, sourceId: '12345', title: 'Tsugi Original Fixture', author: 'Tsugi', inLibrary: true, categories: { nodes: [] } };
-  const chapters = Array.from({ length: 103 }, (_, index) => ({ id: index + 11, name: 'Chapter ' + (index + 1), chapterNumber: index + 1,
+  const chapters = Array.from({ length: 103 }, (_, index) => ({ id: index + 11, name: (index === 5 ? '🔒 ' : '') + 'Chapter ' + (index + 1), chapterNumber: index + 1,
     isRead: index === 2, isBookmarked: index === 0, lastPageRead: index === 0 ? 2 : 0, pageCount: 4, isDownloaded: index === 1 }));
   const row = (id, state = 'QUEUED') => ({ id, mangaId: 1, mangaTitle: manga.title, chapterName: chapters.find(chapter => chapter.id === id)?.name || 'Original queue chapter ' + id,
     pageCount: 4, isDownloaded: false, state, progress: state === 'DOWNLOADING' ? 0.375 : 0, tries: state === 'ERROR' ? 8 : 0, position: 0 });
@@ -185,6 +185,34 @@ export async function verifyReaderDownloadsBrowser({ browser, origin, installDes
     await downloads.getByRole('button', { name: 'Next page', exact: true }).click();
     assert.equal(await downloads.locator('[data-download-id]').count(), 1);
     assert.equal(await downloads.getByRole('button', { name: 'Cancel selected downloads', exact: true }).isDisabled(), true, 'changing pages clears selection');
+    await page.evaluate(() => {
+      const fixture=window.__readerDownloadsFixture;
+      fixture.queue=[]; fixture.state='STOPPED';
+    }); await refresh();
+    await rail.getByRole('button', { name: 'Library', exact: true }).click();
+    await read.locator('.tsugi-manga-card').filter({ hasText: 'Tsugi Original Fixture' }).click();
+    const selectChapter=name=>read.getByRole('checkbox',{name:'Select chapter '+name,exact:true});
+    const enqueue=read.getByRole('button',{name:'Download selected',exact:true});
+    const enqueueBefore=(await calls('enqueue-downloads')).length;
+    await selectChapter('Chapter 4').check(); await selectChapter('Chapter 5').check();
+    await enqueue.click();
+    await enqueue.waitFor({state:'hidden'});
+    await selectChapter('Chapter 4').check(); await selectChapter('Chapter 2').check();
+    await selectChapter('🔒 Chapter 6').check();
+    await selectChapter('Chapter 7').check(); await selectChapter('Chapter 8').check();
+    await read.getByText('Chapters already in Downloads are skipped.',{exact:true}).waitFor();
+    await read.getByText('Locked chapters are skipped.',{exact:true}).waitFor();
+    await enqueue.click();
+    await enqueue.waitFor({state:'hidden'});
+    assert.deepEqual((await calls('enqueue-downloads')).slice(enqueueBefore),[
+      {kind:'enqueue-downloads',ids:[14,15]},{kind:'enqueue-downloads',ids:[17,18]},
+    ],'known queued, saved and locked chapters never enter a new exact-title batch');
+    await page.evaluate(()=>{window.__readerDownloadsFixture.queue.find(entry=>entry.id===17).state='ERROR';});
+    await read.getByRole('button',{name:'View Downloads',exact:true}).click();
+    await idle();
+    await queueRow(17).getByRole('checkbox').check(); await queueRow(18).getByRole('checkbox').check();
+    await downloads.getByRole('button',{name:'Retry selected failed downloads',exact:true}).click(); await idle();
+    assert.deepEqual((await calls('retry-downloads')).at(-1),{kind:'retry-downloads',ids:[17]},'only the failed member of the manga batch is retried');
     assert.equal((await calls('catalogue')).length, 0);
     assert.equal((await calls('progress')).length, 0);
     assert.equal((await calls('chapter-flags')).length, 0);

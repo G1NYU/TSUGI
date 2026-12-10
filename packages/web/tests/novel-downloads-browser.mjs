@@ -50,10 +50,12 @@ export async function verifyNovelDownloadsBrowser({ browser, origin, installDesk
                 const id=url.pathname.split('/').at(-1);
                 data={ text:JSON.stringify({name:'Original offline novel',chapters:[
                   {name:'Opening',path:'/chapter/'+id+'/1'}, {name:'🔒 Future chapter',path:'/chapter/'+id+'/2'},
+                  {name:'Middle',path:'/chapter/'+id+'/3'}, {name:'Closing',path:'/chapter/'+id+'/4'},
                 ]}),status:200,url:url.href };
               } else if(url.pathname.startsWith('/chapter/')) {
                 const [, , id, chapter]=url.pathname.split('/');
-                data={ text:'<p>Text from edition '+id+', chapter '+chapter+'.</p><p><em>Only the words are stored.</em></p>'+
+                if(localStorage.getItem('offline-fixture-fail-chapter')===url.pathname)error='lnreader-empty-chapter';
+                else data={ text:'<p>Text from edition '+id+', chapter '+chapter+'.</p><p><em>Only the words are stored.</em></p>'+
                   Array.from({length:36},(_,index)=>'<p>Reading paragraph '+index+' of a longer downloaded novel chapter.</p>').join(''),status:200,url:url.href };
               } else error='lnreader-site-unavailable';
             }
@@ -118,6 +120,45 @@ export async function verifyNovelDownloadsBrowser({ browser, origin, installDesk
     await chapters.getByRole('button',{name:'Opening',exact:true}).click();
     await workspace.getByText('Text from edition b, chapter 1.',{exact:true}).waitFor();
     await workspace.getByRole('button',{name:'Chapter list',exact:true}).click();
+
+    // Same title and chapter labels are not treated as the same edition. A
+    // failing chapter must not prevent a later selected chapter from saving.
+    await page.evaluate(()=>localStorage.setItem('offline-fixture-fail-chapter','/chapter/b/3'));
+    const select=label=>chapters.getByRole('checkbox',{name:'Select chapter '+label,exact:true});
+    const downloadSelected=workspace.getByRole('button',{name:'Download selected',exact:true});
+    const batchStatus=workspace.locator('[data-ui="novel-batch-progress"]').getByRole('status');
+    assert.ok(await select('Future chapter').isDisabled());
+    await select('Middle').focus(); await page.keyboard.press('Space');
+    await select('Closing').check();
+    assert.ok(await workspace.getByRole('checkbox',{name:'Select visible chapters',exact:true}).evaluate(el=>el.indeterminate));
+    await downloadSelected.focus(); await page.keyboard.press('Enter');
+    await batchStatus.getByText(/Saved 1 of 2 selected chapters/).waitFor();
+    assert.match(await batchStatus.innerText(),/Failed: 1/);
+    assert.ok(await select('Middle').isChecked());
+    assert.ok(await select('Closing').isDisabled(),'a successful chapter remains saved and cannot be selected again');
+    await workspace.getByText('Download errors',{exact:true}).click();
+    await workspace.getByText(/Middle:/).waitFor();
+    if(screenshotDir){
+      await mkdir(screenshotDir,{recursive:true});
+      await page.screenshot({path:join(screenshotDir,'novel-download-batch-wide.png'),animations:'disabled'});
+    }
+    await page.setViewportSize({width:390,height:700});
+    assert.ok(await chapters.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'chapter selection fits a compact screen');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'novel-download-batch-compact.png'),animations:'disabled'});
+    await page.setViewportSize({width:1440,height:900});
+    await page.evaluate(()=>localStorage.removeItem('offline-fixture-fail-chapter'));
+    await downloadSelected.click();
+    await batchStatus.getByText(/Saved 1 of 1 selected chapters/).waitFor();
+    const batchPaths=(await nativeCalls()).filter(row=>row.kind==='novel-get'&&/\/chapter\/[ab]\/[234]$/u.test(row.url)).map(row=>new URL(row.url).pathname);
+    assert.deepEqual(batchPaths,['/chapter/b/3','/chapter/b/4','/chapter/b/3'],'retry fetches only the failed exact chapter; no locked or previously saved request');
+    await novelNav.getByRole('button',{name:'Downloads',exact:true}).click();
+    const batchRows=workspace.getByRole('list',{name:'Saved novel chapters'});
+    for (const name of ['Middle','Closing']) {
+      const row=batchRows.getByRole('listitem').filter({hasText:name});
+      await row.getByRole('button',{name:'Remove download',exact:true}).click();
+      await row.getByRole('button',{name:'Confirm removal',exact:true}).click();
+      await row.waitFor({state:'hidden'});
+    }
 
     await novelNav.getByRole('button',{name:'Extensions',exact:true}).click();
     await workspace.getByRole('list',{name:'Installed novel extensions'}).getByRole('button',{name:'Uninstall Offline Fiction',exact:true}).click();

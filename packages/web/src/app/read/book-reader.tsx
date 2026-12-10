@@ -13,6 +13,7 @@ import { loadReadingNotes, type ReadingNote } from './reading-notes';
 import { readBookMetadata } from './book-metadata';
 import { DeskBookCover, readBookMarks, ReaderShortcutList, updateBookMark, type BookMark } from './book-reader-prototype';
 import { useReaderDeskSpeech, ReaderDeskAudioControls } from './reader-desk-audio';
+import { readerVoiceLanguage } from './reader-desk-audio-model';
 import { ReaderDeskPresets } from './reader-desk-presets';
 import { ReaderDeskFrame } from './reader-desk';
 import './book-reader-prototype.css';
@@ -41,6 +42,15 @@ function tocItems(input: unknown): TocItem[] {
     typeof item.target === 'string' && item.target.length <= 4000 && Number.isInteger(item.depth) && item.depth >= 0 && item.depth <= 8).slice(0, 500) : [];
 }
 
+/** Use the same resolved base colors as the shell, without sending CSS rules or preferences to the ebook origin. */
+function readBookAppColors() {
+  const style = getComputedStyle(document.documentElement);
+  return {
+    appBackground: style.getPropertyValue('--tsugi-canvas').trim(),
+    appForeground: style.getPropertyValue('--tsugi-ink').trim(),
+  };
+}
+
 export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = false }: { entry: BookEntry; file: File; onClose: () => void; onOpenFile?: () => void; fromNovels?: boolean }) {
   const origin = isolatedOrigin();
   const frame = useRef<HTMLIFrameElement>(null);
@@ -61,6 +71,7 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
   const speechRequest=useRef<{request:string;section:number|null}|null>(null);
   const speechPlayback=useRef('');
   const [speechEmpty,setSpeechEmpty]=useState(false);
+  const [speechLanguage,setSpeechLanguage]=useState('');
   const [noteEdition]=useState(()=>readingSectionDigest(JSON.stringify(['epub',entry.id])));
   const pendingNote=useRef<{request:string;label:string;timer:number;resolve(value?:EpubNoteSelection):void}|undefined>(undefined);
   const [unresolvedNotes,setUnresolvedNotes]=useState<ReadonlySet<string>>(()=>new Set());
@@ -96,7 +107,7 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
   const [mascotPage, setMascotPage] = useState<string | null>(null);
   const [completedAt, setCompletedAt] = useState(0);
   const previousProgress = useRef<number | null>(typeof entry.fraction === 'number' ? entry.fraction : null);
-  const speech=useReaderDeskSpeech(entry.id+':'+String(sectionIndex),ready&&!closing&&!error&&entry.format==='epub'&&reflowable);
+  const speech=useReaderDeskSpeech(entry.id+':'+String(sectionIndex),ready&&!closing&&!error&&entry.format==='epub'&&reflowable,noteEdition,speechLanguage);
   const percentage = Math.round(fraction * 100);
   const currentChapter = toc.find(item => item.target === chapter);
   const chapterMatch = chapterQuery.trim().toLocaleLowerCase();
@@ -285,8 +296,21 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
   const init = useCallback(() => {
     if (sent.current) return;
     sent.current = true;
-    send('open', { file, position: entry.position, hasCover: !!entry.cover, ...bookEngineAppearance(entry.format, appearance) });
+    send('open', { file, position: entry.position, hasCover: !!entry.cover, ...bookEngineAppearance(entry.format, appearance), ...readBookAppColors() });
   }, [file, entry.position, entry.cover, entry.format, appearance, send]);
+  useEffect(() => {
+    let previous = '';
+    const observer = new MutationObserver(() => {
+      if (!sent.current) return;
+      const colors = readBookAppColors();
+      const signature = JSON.stringify(colors);
+      if (signature === previous) return;
+      previous = signature;
+      send('app-colors', colors);
+    });
+    observer.observe(document.documentElement, { attributes:true, attributeFilter:['style','data-tsugi-theme'] });
+    return () => observer.disconnect();
+  }, [send]);
   useEffect(() => {
     if (!origin) return;
     const receive = (event: MessageEvent) => {
@@ -312,6 +336,7 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
       if (message.type === 'error') setError(t`This ebook could not be opened or rendered.`);
       if (message.type === 'opened' && message.format === entry.format) {
         setReady(true);
+        setSpeechLanguage(readerVoiceLanguage(message.language));
         if(entry.format==='epub'&&message.reflowable!==true)setSettingsTab('layout');
         if (typeof message.title === 'string' && message.title.length <= 1000) {
           setTitle(message.title); persist({ title: message.title });
@@ -577,7 +602,7 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
           {entry.format==='pdf'&&pages>0&&settingsTab==='layout'&&<form key={page} className="rd-book-pdf-page" onSubmit={event=>{event.preventDefault();const next=Number(new FormData(event.currentTarget).get('page'));if(Number.isInteger(next)&&next>=1&&next<=pages){send('go',{target:next});dismissSettings();}}}>
             <label><span><Trans>Page</Trans></span><input className="tsugi-read-input" type="number" name="page" min={1} max={pages} defaultValue={page} required/></label>
             <button type="submit" className="rd-outline"><Trans>Go to page</Trans></button></form>}
-          {settingsTab==='audio'&&canAnnotate&&<><ReaderDeskAudioControls speech={speech} onRead={requestRead}/>
+          {settingsTab==='audio'&&canAnnotate&&<><ReaderDeskAudioControls key={noteEdition} speech={speech} onRead={requestRead} editionLabel={t`This book`}/>
             {speechEmpty&&<p role="status" className="rd-book-empty"><Trans>No readable text is visible on this page.</Trans></p>}</>}
           {settingsTab==='controls'&&<>
             {canAnnotate&&<section className="rd-setting-group">

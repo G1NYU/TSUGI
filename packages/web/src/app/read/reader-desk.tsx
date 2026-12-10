@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
+import { TsugiBrand } from '@/components/tsugi-brand';
 import './reader-desk.css';
 
 type ReaderDeskProps = {
@@ -49,10 +49,7 @@ export function ReaderDeskFrame(props: ReaderDeskProps) {
   return <section className="tsugi-reader-desk" data-ui="reader-desk" data-variant="desk" data-nav={props.navOpen}
     data-settings={props.settingsOpen} data-focus={props.focusMode} aria-labelledby={titleId}>
     <header className="rd-topbar">
-      <div className="rd-brand" aria-label={t`TSUGI Reader`}>
-        <span className="rd-mark" aria-hidden="true"/>
-        <span className="rd-brand-name" aria-hidden="true">TSUGI<small><Trans>Reader</Trans></small></span>
-      </div>
+      <div className="rd-brand"><TsugiBrand/></div>
       {props.topStart}
       <div className="rd-title rd-top-title">
         <strong id={titleId} title={props.title}>{props.title}</strong>

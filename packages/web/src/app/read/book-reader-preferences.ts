@@ -1,6 +1,6 @@
 import { storage, storedMap } from '../../lib/storage';
 
-export type EbookTone = 'dark' | 'paper' | 'light';
+export type EbookTone = 'app' | 'dark' | 'warm' | 'paper' | 'light';
 export type EpubPreferences = {
   font: number;
   tone: EbookTone;
@@ -32,14 +32,14 @@ export const EPUB_CUSTOM_WIDTH = { min: 320, max: 1200, step: 20, default: 640 }
 type BookOverride = { format: 'epub'; value: EpubPreferences } | { format: 'pdf'; value: PdfPreferences };
 const bookOverrides = storedMap<BookOverride>('tsugi-ebook-overrides-v1', 400);
 export const EPUB_DEFAULTS: Readonly<EpubPreferences> = {
-  font: 18, tone: 'dark', flow: 'paginated', columns: 1, scrollSpeed: 35, fontWeight:null, letterSpacing:null, indentParagraphs:false, dropCap:false, family: 'serif', line: 1.65,
+  font: 18, tone: 'app', flow: 'paginated', columns: 1, scrollSpeed: 35, fontWeight:null, letterSpacing:null, indentParagraphs:false, dropCap:false, family: 'serif', line: 1.65,
   measure: 'balanced', customWidth: EPUB_CUSTOM_WIDTH.default, alignment: 'publisher', paragraphSpacing: null, pageMargin: null,
 };
-export const PDF_DEFAULTS: Readonly<PdfPreferences> = { fit: 'width', zoom: 100, rotation: 0, tone: 'dark' };
+export const PDF_DEFAULTS: Readonly<PdfPreferences> = { fit: 'width', zoom: 100, rotation: 0, tone: 'app' };
 const record = (value: unknown) => value && typeof value === 'object' && !Array.isArray(value)
   ? value as Record<string, unknown> : {};
 const isNumber = (n: unknown, min: number, max: number): n is number => typeof n === 'number' && n >= min && n <= max;
-const tone = (value: unknown): EbookTone => value === 'paper' || value === 'light' ? value : 'dark';
+const tone = (value: unknown): EbookTone => value === 'dark' || value === 'warm' || value === 'paper' || value === 'light' ? value : 'app';
 
 export function normalizeBookReaderPreferences(input: unknown): BookReaderPreferences {
   // Existing installs store the six EPUB controls at the top level, and the

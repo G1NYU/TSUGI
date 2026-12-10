@@ -21,7 +21,7 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
       const remote={...voice,name:'Remote fixture voice',voiceURI:'fixture-remote',default:false,localService:false};
       Object.defineProperty(speechSynthesis,'getVoices',{value:()=>[voice,remote]});
       Object.defineProperty(speechSynthesis,'speak',{value:utterance=>{
-        window.__readerVoices.push({text:utterance.text,rate:utterance.rate});
+        window.__readerVoices.push({text:utterance.text,rate:utterance.rate,pitch:utterance.pitch,voice:utterance.voice.voiceURI});
       }});
       Object.defineProperty(speechSynthesis,'cancel',{value:()=>{window.__readerSpeechStopped=true;}});
     }).toString()})();`});
@@ -51,6 +51,40 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
     assert.equal(await desk.getAttribute('data-nav'),'true');
     assert.equal(await desk.getAttribute('data-settings'),'true');
     assert.ok(await desk.evaluate(node=>{const box=node.getBoundingClientRect();return box.left<3&&box.right>innerWidth-3&&box.bottom>innerHeight-3;}),'the desk fills the app window');
+    await desk.locator('.rd-brand [data-ui="tsugi-brand"] .tsugi-brand-wordmark').waitFor();
+    assert.equal(await desk.locator('.rd-mark').count(),0,'the prototype square is replaced by the shared wordmark');
+    assert.ok(await reader.locator('iframe').evaluate(element=>element.contentDocument===null),'the ebook engine remains on a separate origin');
+    const setAppTheme=(theme,accent='mint')=>page.evaluate(({theme,accent})=>{
+      localStorage.setItem('aiokai-desktop-player-theme-v1',JSON.stringify(theme));
+      localStorage.setItem('tsugi-global-accent-v1',JSON.stringify(accent));
+      window.dispatchEvent(new CustomEvent('tsugi-theme-change',{detail:theme}));
+    },{theme,accent});
+    const ebookColors=(background,foreground)=>engine().waitForFunction(({background,foreground})=>{
+      const view=document.querySelector('foliate-view');
+      const doc=view?.renderer.getContents().find(entry=>entry.index===view.lastLocation?.section?.current)?.doc;
+      const html=doc?.documentElement;
+      return html&&getComputedStyle(document.querySelector('#stage')).backgroundColor===background&&
+        doc.defaultView.getComputedStyle(html).backgroundColor===background&&doc.defaultView.getComputedStyle(html).color===foreground;
+    },{background,foreground});
+    await setAppTheme('mocha');
+    await ebookColors('rgb(17, 17, 27)','rgb(205, 214, 244)');
+    assert.equal(await prefs.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(24, 24, 37)');
+    assert.equal(await prefs.getByRole('button',{name:'Follow app',exact:true}).evaluate(node=>getComputedStyle(node).borderTopColor),'rgb(124, 222, 181)');
+    const beforeTheme=await engine().evaluate(()=>document.querySelector('foliate-view').lastLocation.cfi);
+    await prefs.getByRole('button',{name:'Warm dark',exact:true}).click();
+    await ebookColors('rgb(38, 27, 23)','rgb(242, 231, 219)');
+    await setAppTheme('deep-tide');
+    await ebookColors('rgb(38, 27, 23)','rgb(242, 231, 219)');
+    assert.equal(await prefs.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(24, 43, 44)');
+    await prefs.getByRole('button',{name:'Follow app',exact:true}).click();
+    await ebookColors('rgb(16, 32, 33)','rgb(231, 241, 236)');
+    assert.equal(await engine().evaluate(()=>document.querySelector('foliate-view').lastLocation.cfi),beforeTheme,'a palette change retains exact position');
+    await reader.locator('iframe').evaluate((element,url)=>{
+      element.contentWindow.postMessage({channel:'tsugi-ebook',type:'app-colors',appBackground:'red;} body{background:url(https://injected.invalid)',appForeground:'#000000'},url);
+      element.contentWindow.postMessage({channel:'tsugi-ebook',type:'app-colors',appBackground:'rgb(999, 0, 0)',appForeground:'#000000'},url);
+    },frameOrigin);
+    await engine().evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    await ebookColors('rgb(16, 32, 33)','rgb(231, 241, 236)');
     const sendChapterKey=(key)=>engine().evaluate(key=>{
       const view=document.querySelector('foliate-view');
       const doc=view.renderer.getContents().find(({index})=>index===view.lastLocation.section.current).doc;
@@ -102,11 +136,24 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
     await prefs.getByRole('button',{name:'Audio',exact:true}).click();
     await prefs.getByRole('combobox',{name:'Voice',exact:true}).getByRole('option',{name:'Local fixture voice (en-GB)'}).waitFor({state:'attached'});
     assert.equal(await prefs.getByRole('combobox',{name:'Voice',exact:true}).getByRole('option',{name:'Remote fixture voice (en-GB)'}).count(),0);
+    const beforePreview = await locate();
+    await prefs.getByRole('button',{name:'This book',exact:true}).click();
+    await prefs.getByRole('combobox',{name:'Tone',exact:true}).selectOption('calm');
+    await prefs.getByRole('button',{name:'Preview voice',exact:true}).click();
+    await page.waitForFunction(()=>window.__readerVoices.length===1);
+    const preview=await page.evaluate(()=>window.__readerVoices[0]);
+    assert.deepEqual([preview.rate,preview.pitch,preview.voice],[.9,.9,'fixture-local']);
+    assert.match(preview.text,/sample/i);
+    assert.equal(await locate(),beforePreview,'a voice preview does not move the EPUB location');
+    await prefs.getByRole('button',{name:'Stop preview',exact:true}).click();
     await prefs.getByRole('button',{name:'Read aloud',exact:true}).click();
-    await page.waitForFunction(()=>window.__readerVoices.length>0);
-    assert.ok((await page.evaluate(()=>window.__readerVoices[0].text)).includes('Paragraph'));
+    await page.waitForFunction(()=>window.__readerVoices.length>1);
+    const reading=await page.evaluate(()=>window.__readerVoices[1]);
+    assert.ok(reading.text.includes('Paragraph'));
+    assert.deepEqual([reading.rate,reading.pitch],[.9,.9]);
     await prefs.getByRole('button',{name:'Stop reading',exact:true}).click();
     assert.ok(await page.evaluate(()=>window.__readerSpeechStopped));
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-desk-books-audio-1440.png'),animations:'disabled'});
 
     await prefs.getByRole('button',{name:'Layout',exact:true}).click();
     const layout=prefs.getByRole('combobox',{name:'Page layout',exact:true});
@@ -170,6 +217,18 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
     await reader.getByRole('button',{name:'Back to books',exact:true}).click();
     await openBook('Reader desk PDF');
     await reader.frameLocator('iframe').locator('canvas').waitFor();
+    await reader.getByLabel('Reading canvas',{exact:true}).getByText('Page 1 of 2',{exact:true}).waitFor();
+    const pdfPixels=()=>engine().evaluate(async()=>{
+      const stage=document.querySelector('#stage'),canvas=stage.querySelector('canvas');
+      const {width,height}=canvas;
+      const bytes=canvas.getContext('2d').getImageData(0,0,width,height).data;
+      const digest=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))];
+      return {page:stage.dataset.page,width,height,digest,paper:getComputedStyle(canvas).backgroundColor};
+    });
+    const beforePdfTheme=await pdfPixels();
+    await setAppTheme('aio-dark');
+    await engine().waitForFunction(()=>getComputedStyle(document.querySelector('#stage')).backgroundColor==='rgb(9, 13, 16)');
+    assert.deepEqual(await pdfPixels(),beforePdfTheme,'theme changes only the PDF surround, not the page, its dimensions, or rendered pixels');
     assert.equal(await reader.getByRole('button',{name:'Search this book',exact:true}).count(),0);
     assert.equal(await reader.getByRole('button',{name:'Notes',exact:true}).count(),0);
     assert.equal(await reader.getByRole('button',{name:'Read aloud',exact:true}).count(),0);

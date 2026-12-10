@@ -77,6 +77,8 @@ jobs:
         run: pnpm exec vitest run packages/web/tests/portable-catalogues.test.ts packages/web/tests/portable-archive.test.ts
       - name: Offline chapters and NovelSourcery alternatives
         run: pnpm exec vitest run packages/web/tests/novel-chapter-storage.test.ts packages/web/tests/tsundoku-repository-alternatives.test.ts packages/web/tests/light-novel-transfer.test.ts
+      - name: Reader narration and batch download behavior
+        run: pnpm exec vitest run packages/web/tests/reader-desk-audio.test.ts packages/web/tests/chapter-download-batch.test.ts packages/web/tests/reader-downloads.test.ts
       - name: Build standalone web
         run: pnpm -F @aiostreams/web build:standalone
       - name: Integrated browser smoke with existing fixtures
