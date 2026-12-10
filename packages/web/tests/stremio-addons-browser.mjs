@@ -2755,7 +2755,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-anime-populated.png'),animations:'disabled'});
     const animeSections=watch.getByRole('navigation',{name:'Anime Hub sections',exact:true});
     const primaryAnimeNav=animeSections.locator('.tsugi-anime-nav-tabs');
-    assert.deepEqual(await primaryAnimeNav.getByRole('button').allTextContents(),['Overview','Discover','Seasonal','Schedule','My library','Settings'],'secondary MAL, import and films no longer clutter primary navigation');
+    assert.deepEqual(await primaryAnimeNav.getByRole('button').allTextContents(),['Overview','Discover','Seasonal','Schedule','Followed anime','My library','Settings'],'approved Following tab is primary; secondary MAL, import and films stay out of primary navigation');
     assert.equal(await publicAnime.getByRole('heading',{name:'Airing now',exact:true}).count(),0);
     const japanDay=new Intl.DateTimeFormat('en-US',{weekday:'long',timeZone:'Asia/Tokyo'}).format(new Date()).toLowerCase();
     const broadcastLabel=day=>day[0].toUpperCase()+day.slice(1)+'s · 23:00 · Asia/Tokyo';
