@@ -133,6 +133,17 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
       assert.notEqual(geometry.heroFont,titleStyle.fontFamily,'the illustrated headline retains its independent typography');
     };
     await assertEyebrows(false);
+    const tiles=stories.locator('[data-ui="story-theme-tiles"]');
+    const artSet=await tiles.locator('button').evaluateAll(async buttons=>Promise.all(buttons.map(async button=>{
+      const css=getComputedStyle(button);
+      const asset=css.backgroundImage.match(/url\("([^"]+)"\)/)?.[1];
+      const image=new Image();
+      if(asset){image.src=asset;await image.decode();}
+      return {id:button.dataset.storyTheme,asset,width:image.naturalWidth,height:image.naturalHeight,position:css.backgroundPosition};
+    })));
+    assert.deepEqual(artSet.map(art=>art.id),['reincarnation','kingdom-building','stone-age','apocalypse','system-progression','visual-stories']);
+    assert.ok(artSet.every(art=>art.asset?.endsWith('/design/stories/themes/'+art.id+'.webp')&&art.width>=1200&&art.height>=400&&art.width/art.height>=2&&art.position==='65% 50%'),
+      'six distinct bundled panoramic paintings decode with the same desktop framing: '+JSON.stringify(artSet));
     const originalViewport=page.viewportSize();
     for (const width of [2048,2560]) {
       await page.setViewportSize({width,height:1124});
@@ -145,9 +156,14 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
       await assertEyebrows(false);
       await assertContained();
     }
-    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-overview-wide.png'),animations:'disabled'});
+    if(screenshotDir){
+      await page.screenshot({path:join(screenshotDir,'reader-stories-overview-wide.png'),animations:'disabled'});
+      await page.setViewportSize({width:2048,height:1124});
+      await tiles.locator('..').screenshot({path:join(screenshotDir,'reader-stories-theme-art-2048.png'),animations:'disabled'});
+    }
     await page.setViewportSize(originalViewport);
-    assert.equal(await stories.locator('[data-ui="story-theme-tiles"] button').count(),6);
+    await storyHeader.evaluate(node=>node.scrollIntoView({block:'start'}));
+    assert.equal(await tiles.locator('button').count(),6);
     const art=await page.evaluate(async()=>{
       const names=['reader','red-moon','archive','shrine','blue-night','library','autumn','landscape'];
       return await Promise.all(names.map(async name=>{const img=new Image();img.src='/design/stories/'+name+'.jpg';await img.decode();return [img.naturalWidth,img.naturalHeight];}));
@@ -161,18 +177,12 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     });
     assert.ok(collectionArt.background.includes('/design/stories/saved-stories.webp'),'the Saved stories card uses its own bundled illustration');
     assert.ok(collectionArt.width>=900&&collectionArt.height>=600&&collectionArt.width>collectionArt.height,'the cinema artwork supports the wide card and compact crop');
-    const kingdom=stories.locator('[data-ui="story-theme-tiles"]').getByRole('button',{name:'Kingdom building',exact:true});
-    const kingdomArt=await kingdom.evaluate(async button=>{
-      const background=getComputedStyle(button).backgroundImage;
-      const image=new Image();image.src='/design/stories/kingdom-building.webp';await image.decode();
-      return {background,position:getComputedStyle(button).backgroundPosition,width:image.naturalWidth,height:image.naturalHeight};
-    });
-    assert.ok(kingdomArt.background.includes('/design/stories/kingdom-building.webp'));
-    assert.deepEqual([kingdomArt.width,kingdomArt.height],[2172,724],'full-resolution kingdom illustration is bundled and decodes');
-    assert.equal(kingdomArt.position,'64% 0%','kingdom crop retains the castle at wide and compact card sizes');
     await assertContained();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-overview-empty.png'),animations:'disabled'});
-    await refresh();await page.waitForFunction(()=>window.__storyFixture.searches.length===1);
+    await tiles.getByRole('button',{name:'Reincarnation',exact:true}).click();
+    await discover.waitFor();
+    await page.waitForFunction(()=>window.__storyFixture.searches.length===1);
+    assert.equal(await page.evaluate(()=>window.__storyFixture.searches[0].category),'reincarnation','the new art opens the exact same topic');
     const first=await request();
     await stories.getByRole('button',{name:'Stone age',exact:true}).click();
     await page.waitForFunction(()=>window.__storyFixture.searches.length===2);
@@ -336,7 +346,12 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
       }
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-'+width+'.png'),animations:'disabled'});
       await tab('Overview');await assertContained();await assertEyebrows(true);
-      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-overview-'+width+'.png'),animations:'disabled'});
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,`reader-stories-overview-${width}.png`),animations:'disabled'});
+      if(width===440){
+        assert.ok(await tiles.locator('button').evaluateAll(nodes=>nodes.length===6&&nodes.every(node=>getComputedStyle(node).backgroundPosition==='71% 50%'&&node.getBoundingClientRect().height>=120)),
+          'all six compact tiles use the right-weighted art crop and maintain their tap area');
+        if(screenshotDir)await tiles.screenshot({path:join(screenshotDir,'reader-stories-theme-art-440.png'),animations:'disabled'});
+      }
       if(screenshotDir)await collection.screenshot({path:join(screenshotDir,'reader-stories-collection-'+width+'.png'),animations:'disabled'});
       await tab('Discover');await countCards(discover,6);
     }

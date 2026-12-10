@@ -111,3 +111,7 @@ Scope: returning Home, the revised Streaming Hubs chooser, Up Next, the recent A
 - **Glass seekbar:** The default track and thumb use transparent neutral glass rather than picking up the active accent. An explicit custom seekbar color can still color the played segment and position marker.
 - **Following:** Anime Hub has a **Followed anime** tab and a link from the Airing schedule. **My Airing** remains the selected day's followed broadcasts. The Follow/Following column stays aligned at both desktop and narrow widths. Existing schedule follows are retained.
 - Movies & TV has a distinct **Following** collection with **All**, **Movies** and **Series** filters. Title cards and title action menus can follow or unfollow. Following is local to the active Watch profile and does not change favorites, queue, playback progress, or any external tracker.
+
+### Stories theme tile artwork
+
+The six **Discover by theme** tiles now use a matching set of nocturnal panoramas: a portal for Reincarnation, a hillside city for Kingdom building, a fire beneath a rock arch for Stone age, a flooded street for Apocalypse & survival, an observatory for Systems & progression, and an open-air cinema for Visual stories & recaps. The new paintings share the night-train hero's ink, violet and amber palette, with a matching text scrim and a tighter compact crop. All category names, clicks, searches, saved video thumbnails, and the two overview banners remain unchanged.

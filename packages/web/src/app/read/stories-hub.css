@@ -45,8 +45,13 @@
 .tsugi-story-progress::-webkit-progress-value { background:var(--tsugi-accent); }
 .tsugi-story-progress::-moz-progress-bar { background:var(--tsugi-accent); }
 .tsugi-story-moods { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
-.tsugi-story-moods>button { display:flex; align-items:flex-end; min-height:150px; padding:17px; border:0; text-align:start; background-color:#202126; }
-.tsugi-story-moods>button::before { background:linear-gradient(0deg,#08090af2,transparent 95%); }
+.tsugi-story-moods>button { display:flex; align-items:flex-end; min-height:150px; padding:17px; border:0; text-align:start; background-color:#191b2a; background-position:65% 50%; }
+.tsugi-story-moods>button::before {
+  background:linear-gradient(0deg,#0d0e17f5 0%,#0d0e1799 33%,transparent 78%),linear-gradient(90deg,#0d0e1738,transparent 64%);
+}
+@media (max-width:650px) {
+  .tsugi-story-moods>button { background-position:71% 50%; }
+}
 .tsugi-story-moods>button span { font-size:clamp(17px,1.7vw,22px); font-weight:650; line-height:1.2; letter-spacing:-.02em; overflow-wrap:anywhere; }
 .tsugi-story-moods>button:hover:not(:disabled) { filter:brightness(1.12); }
 .tsugi-story-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:20px 13px; min-width:0; }
