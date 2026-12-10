@@ -428,3 +428,43 @@
   .kura-page .kura-playlist-tracks label { min-height:44px; gap:6px; }
   .kura-page .kura-playlist-actions > button { flex:1 1 auto; }
 }
+
+.kura-page .kura-controls {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+  gap:9px 16px; padding-block:4px 11px; border-bottom:1px solid var(--tsugi-line);
+}
+.kura-page .kura-control-group {
+  display:flex; flex-wrap:wrap; align-items:center; gap:4px; min-width:0;
+}
+:root[data-host="desktop"] .kura-page .tsugi-vault-workspace .kura-control-group > button {
+  white-space:nowrap; padding-inline:9px; min-height:36px; border:0; border-radius:var(--tsugi-radius-control,8px);
+}
+:root[data-host="desktop"] .kura-page .tsugi-vault-workspace .kura-control-group > button:not(.tsugi-series-primary) { background:transparent; color:var(--tsugi-muted); }
+:root[data-host="desktop"] .kura-page .tsugi-vault-workspace .kura-control-group > button:not(.tsugi-series-primary):hover:not(:disabled) {
+  background:var(--tsugi-row-hover); color:var(--tsugi-ink);
+}
+.kura-page .kura-search-downloads { display:flex; gap:7px; align-items:center; min-width:min(100%,240px); }
+.kura-page .kura-search-downloads label {
+  display:flex; align-items:center; gap:8px; flex:1; min-width:0;
+  padding-inline:10px; border:1px solid var(--tsugi-line); border-radius:var(--tsugi-radius-control,8px); background:var(--tsugi-surface);
+}
+.kura-page .kura-search-downloads label > svg { width:15px; height:15px; flex:none; color:var(--tsugi-muted); }
+.kura-page .kura-search-downloads label > input {
+  flex:1; width:100%; min-width:0; min-height:34px; background:transparent; color:var(--tsugi-ink);
+  outline:none; border:0; padding:0; font-size:var(--tsugi-meta-size,12px);
+}
+.kura-page .kura-search-downloads label:focus-within { outline:2px solid var(--tsugi-accent); outline-offset:2px; }
+.kura-page .kura-search-downloads input::placeholder { color:var(--tsugi-muted); opacity:1; }
+.kura-page .kura-search-downloads .tsugi-vault-icon-action { flex:none; }
+@media (max-width:560px) {
+  .kura-page .kura-control-group {
+    display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); width:100%;
+  }
+  .kura-page .kura-queue-controls { grid-template-columns:repeat(2,minmax(0,1fr)); border-top:1px solid var(--tsugi-line); padding-top:7px; }
+  :root[data-host="desktop"] .kura-page .tsugi-vault-workspace .kura-control-group > button {
+    padding-inline:5px; gap:5px; min-height:44px; min-width:0; white-space:normal;
+    text-align:center; font-size:11px; line-height:1.2;
+  }
+  :root[data-host="desktop"] .kura-page .tsugi-vault-workspace .kura-control-group > button > svg { width:14px; height:14px; }
+  .kura-page .kura-search-downloads { width:100%; }
+}

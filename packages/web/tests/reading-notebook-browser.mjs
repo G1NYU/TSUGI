@@ -78,6 +78,40 @@ export async function verifyReadingNotebookBrowser({browser,origin,installDeskto
       await sidebar.getByRole('button',{name:'Notes and highlights',exact:true}).click();
       await sidebar.getByRole('button',{name:'Open notebook',exact:true}).click();
     };
+    const notebookGeometry=async (minWidth,minHeight)=>{
+      const geometry=await notes.evaluate(el=>{
+        const bounds=el.getBoundingClientRect();
+        const field=el.querySelector('h2');
+        const done=el.querySelector('header button');
+        const backdrop=getComputedStyle(el,'::backdrop');
+        const background=getComputedStyle(el).backgroundColor;
+        const color=getComputedStyle(field).color;
+        const luminance=rgb=>{
+          const values=rgb.match(/[\d.]+/g).slice(0,3).map(v=>{
+            const n=Number(v)/255;return n<=.04045?n/12.92:((n+.055)/1.055)**2.4;
+          });
+          return values[0]*.2126+values[1]*.7152+values[2]*.0722;
+        };
+        const sorted=[luminance(background),luminance(color)].sort((a,b)=>a-b);
+        return {width:bounds.width,height:bounds.height,left:bounds.left,right:innerWidth-bounds.right,top:bounds.top,bottom:innerHeight-bounds.bottom,
+          themeOpaqueness:background.startsWith('rgb('),contrast:(sorted[1]+.05)/(sorted[0]+.05),
+          backdrop:backdrop.backgroundColor,backdropAlpha:Number(backdrop.backgroundColor.match(/[,/]\s*([\d.]+)\)$/)?.[1]),heading:parseFloat(getComputedStyle(field).fontSize),
+          target:done.getBoundingClientRect().height,overflow:el.scrollWidth>el.clientWidth+1};
+      });
+      assert.ok(geometry.width>=minWidth&&geometry.height>=minHeight,JSON.stringify(geometry));
+      assert.ok(geometry.left>=10&&geometry.right>=10&&geometry.top>=10&&geometry.bottom>=10&&!geometry.overflow,JSON.stringify(geometry));
+      assert.ok(geometry.themeOpaqueness&&geometry.contrast>=4.5&&geometry.backdropAlpha>=.65,JSON.stringify(geometry));
+      assert.ok(geometry.heading>=20&&geometry.target>=42,JSON.stringify(geometry));
+    };
+    await openNotes();
+    await notes.getByRole('heading',{name:'No notes or highlights yet',exact:true}).waitFor();
+    await notes.getByText('Exact chapter 4',{exact:true}).waitFor();
+    await notebookGeometry(340,172);
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'light-novel-notebook-empty-390.png'),animations:'disabled'});
+    await page.keyboard.press('Escape');
+    await notes.waitFor({state:'hidden'});
+    await page.waitForFunction(()=>document.activeElement?.textContent?.trim()==='Open notebook');
+    await desk.locator('.rd-topbar').getByRole('button',{name:'Contents',exact:true}).click();
     const chapterText=desk.getByRole('region',{name:'Chapter text',exact:true});
     const passageMenu=page.getByRole('menu',{name:'Passage actions',exact:true});
     const openPassage=async (from,to)=>{
@@ -116,7 +150,11 @@ export async function verifyReadingNotebookBrowser({browser,origin,installDeskto
     await page.getByText('Resume line saved. This chapter reopens here until you clear it in Marks.',{exact:true}).waitFor();
     await openPassage(0,18);
     await passageMenu.getByRole('menuitem',{name:'Add note'}).click();
-    await notes.getByRole('textbox',{name:'Note (optional)',exact:true}).fill('Keep this passage');
+    const noteField=notes.getByRole('textbox',{name:'Note (optional)',exact:true});
+    await page.waitForFunction(()=>document.activeElement?.tagName==='TEXTAREA'&&document.activeElement.closest('dialog')?.open);
+    await notebookGeometry(340,295);
+    await noteField.fill('Keep this passage');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'light-novel-notebook-composer-390.png'),animations:'disabled'});
     await notes.getByRole('button',{name:'Save',exact:true}).click();
     await notes.getByText('Keep this passage',{exact:true}).waitFor();
     await notes.getByRole('button',{name:'Go to passage',exact:true}).first().waitFor();
@@ -161,7 +199,22 @@ export async function verifyReadingNotebookBrowser({browser,origin,installDeskto
     await notes.getByRole('textbox',{name:'Note (optional)',exact:true}).fill('Revised on reload');
     await notes.getByRole('button',{name:'Save',exact:true}).click();
     await notes.getByText('Revised on reload',{exact:true}).waitFor();
+    await page.setViewportSize({width:1440,height:910});
+    await notebookGeometry(560,260);
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'light-novel-notebook-saved-1440.png'),animations:'disabled'});
+    const revised=notes.getByRole('listitem').filter({hasText:'Revised on reload'});
+    await revised.getByRole('button',{name:'Remove',exact:true}).click();
+    const cancel=revised.getByRole('button',{name:'Cancel',exact:true});
+    await cancel.waitFor();
+    assert.equal(await cancel.evaluate(el=>el===document.activeElement),true,'focus moves to the safe choice before removal');
+    await cancel.click();
+    assert.equal(await revised.count(),1);
+    await revised.getByRole('button',{name:'Remove',exact:true}).click();
+    await revised.getByRole('button',{name:'Confirm removal',exact:true}).click();
+    await revised.waitFor({state:'detached'});
+    await notes.getByRole('button',{name:'Go to passage',exact:true}).click();
+    await notes.waitFor({state:'hidden'});
     assert.ok(!outside.includes('fiction.example'));
-    console.log('PASS: offline passage context menu, exact bookmark, resume pin, notes, export, re-open and anchored highlight at 390px.');
+    console.log('PASS: offline passage actions, bookmark, resume pin, notebook geometry and focus, export, edit, remove and jump at 390/1440px.');
   }finally{await page.close();}
 }

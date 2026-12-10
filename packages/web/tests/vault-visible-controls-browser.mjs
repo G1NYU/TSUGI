@@ -1,0 +1,136 @@
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+
+function installVaultControlsFixture(){
+  if(window.top!==window)return;
+  localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('vault'));
+  localStorage.setItem('tsugi-onboarding-complete-v1','true');
+  localStorage.setItem('tsugi.vault.intro','seen');
+  const app=window.aiostreamsApp,native=window.__readerFixture;
+  const fixture=window.__vaultControlsFixture={clipboard:'',reads:0,clipboardDenied:false,commands:[]};
+  Object.defineProperty(navigator,'clipboard',{value:{readText:async()=>{
+    fixture.reads++;
+    if(fixture.clipboardDenied)throw new DOMException('Denied','NotAllowedError');
+    return fixture.clipboard;
+  }},configurable:true});
+  native.vaultJobs=[
+    {id:'vault-book-done',vault_title:'Quiet Archive.epub',vault_direct:true,state:'done',bytes:12345,total:12345},
+    {id:'vault-audio-running',vault_title:'Night Signal.m4a',vault_direct:false,state:'downloading',bytes:2048,total:46000},
+    {id:'vault-audio-waiting',vault_title:'Morning Signal.m4a',vault_direct:false,state:'queued',bytes:0,total:null},
+    {id:'vault-audio-paused',vault_title:'Field Recording.flac',vault_direct:true,state:'paused',bytes:9072,total:12000},
+  ];
+  const send=app.send.bind(app),subscribe=app.subscribe.bind(app),listeners=new Set();
+  app.subscribe=listener=>{
+    listeners.add(listener);
+    const stop=subscribe(listener);
+    return ()=>{listeners.delete(listener);stop();};
+  };
+  const emit=()=>queueMicrotask(()=>{
+    const state={type:'download-state',folder:'Test downloads',jobs:native.vaultJobs.map(row=>({...row})),vault_rate_mib:0,aria2_available:true};
+    for(const listener of listeners)listener(state);
+  });
+  app.send=message=>{
+    if(message.type==='download-control'){
+      fixture.commands.push(message);
+      const row=native.vaultJobs.find(row=>row.id===message.id);
+      if(row&&['pause','resume'].includes(message.action))row.state=message.action==='pause'?'paused':'queued';
+      emit();return;
+    }
+    if(message.type==='download-remove'){
+      fixture.commands.push(message);
+      native.vaultJobs=native.vaultJobs.filter(row=>row.id!==message.id);
+      emit();return;
+    }
+    if(message.type==='download-add')fixture.commands.push(message);
+    return send(message);
+  };
+}
+
+export async function verifyVaultVisibleControlsBrowser({browser,origin,installDesktopFixture,screenshotDir}){
+  const page=await browser.newPage({viewport:{width:1440,height:950},locale:'en-GB',reducedMotion:'reduce'});
+  page.setDefaultTimeout(20_000);
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  try{
+    await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installVaultControlsFixture.toString()+')();'});
+    await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+    await page.goto(origin,{waitUntil:'domcontentloaded'});
+    const vault=page.locator('[data-page="vault"]'), controls=vault.getByRole('group',{name:'Vault controls'});
+    const intake=vault.locator('#kura-link-capture'), search=vault.getByRole('searchbox',{name:'Search downloads'});
+    const counts=()=>page.evaluate(()=>window.__vaultControlsFixture);
+    const row=id=>vault.locator('[data-vault-job-id="'+id+'"]');
+    const base=await counts();
+    assert.equal(base.reads,0);
+    await controls.getByRole('button',{name:'New download',exact:true}).click();
+    const single=intake.getByRole('textbox',{name:'Download link',exact:true});
+    await page.waitForFunction(()=>document.activeElement?.type==='url');
+    assert.equal((await counts()).reads,0,'opening the composer does not read the clipboard');
+
+    await page.evaluate(()=>{window.__vaultControlsFixture.clipboard='https://youtu.be/abcdefghijk https://example.test/quiet.epub';});
+    await controls.getByRole('button',{name:'Paste links',exact:true}).click();
+    const batch=intake.getByRole('textbox',{name:'Download links (one per line)',exact:true});
+    await batch.waitFor();
+    assert.equal(await batch.inputValue(),'https://youtu.be/abcdefghijk\nhttps://example.test/quiet.epub');
+    assert.equal((await counts()).reads,1);
+    assert.deepEqual((await counts()).commands,[],'pasting does not submit a download');
+    await intake.getByRole('button',{name:'Single link',exact:true}).click();
+
+    await controls.getByRole('button',{name:'Batch download',exact:true}).click();
+    await batch.waitFor();
+    await intake.getByRole('button',{name:'Single link',exact:true}).click();
+    await page.evaluate(()=>{window.__vaultControlsFixture.clipboardDenied=true;});
+    await controls.getByRole('button',{name:'Paste links',exact:true}).click();
+    await intake.getByRole('alert').getByText(/Paste into the download field instead/).waitFor();
+    assert.equal(await single.inputValue(),'');
+
+    await search.fill('nIGHT signal');
+    await row('vault-audio-running').waitFor();
+    assert.equal(await row('vault-audio-waiting').count(),0);
+    assert.equal(await row('vault-book-done').count(),0);
+    await search.fill('nobody has this');
+    await vault.getByText('No downloads match your search in this view.',{exact:true}).waitFor();
+    await vault.getByRole('button',{name:'Show all downloads',exact:true}).click();
+    assert.equal(await search.inputValue(),'');
+    await row('vault-book-done').waitFor();
+
+    const settings=controls.getByRole('button',{name:'Open transfer settings',exact:true});
+    await settings.click();
+    assert.equal(await vault.locator('.tsugi-vault-transfer-settings').evaluate(el=>el.open&&el.querySelector('summary')===document.activeElement),true);
+
+    await controls.getByRole('button',{name:'Pause all',exact:true}).click();
+    await page.waitForFunction(()=>window.__vaultControlsFixture.commands.length===2);
+    assert.deepEqual((await counts()).commands.map(q=>[q.id,q.action]),[
+      ['vault-audio-running','pause'],['vault-audio-waiting','pause'],
+    ]);
+    await controls.getByRole('button',{name:'Resume all',exact:true}).click();
+    await page.waitForFunction(()=>window.__vaultControlsFixture.commands.length===5);
+    assert.deepEqual((await counts()).commands.slice(2).map(q=>[q.id,q.action]),[
+      ['vault-audio-running','resume'],['vault-audio-waiting','resume'],['vault-audio-paused','resume'],
+    ]);
+
+    const clear=controls.getByRole('button',{name:'Clear completed',exact:true});
+    await clear.click();
+    const dialog=vault.getByRole('dialog',{name:'Clear completed downloads?'});
+    await dialog.getByText('Your downloaded files will stay on this PC.').waitFor();
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({state:'detached'});
+    assert.equal((await counts()).commands.length,5,'closing confirmation does not alter the queue');
+    await clear.click();
+    await dialog.getByRole('button',{name:'Remove entries'}).click();
+    await row('vault-book-done').waitFor({state:'detached'});
+    assert.deepEqual((await counts()).commands.at(-1),{type:'download-remove',id:'vault-book-done',files:false});
+    assert.equal(await row('vault-audio-running').count(),1);
+    for(const width of [1440,760,390]){
+      await page.setViewportSize({width,height:900});
+      assert.equal(await controls.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'Vault controls fit at '+width);
+      assert.equal(await search.evaluate(el=>el.getBoundingClientRect().width>80),true);
+      if(screenshotDir){
+        await mkdir(screenshotDir,{recursive:true});
+        await controls.scrollIntoViewIfNeeded();
+        await controls.screenshot({path:join(screenshotDir,'vault-controls-'+width+'.png'),animations:'disabled'});
+      }
+    }
+    assert.deepEqual(errors,[]);
+  }finally{await page.close();}
+}

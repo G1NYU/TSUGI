@@ -1444,7 +1444,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
                 </div>)}</div>:
                 <p className="novel-desk-side-message"><strong><Trans>Save a passage</Trans></strong><Trans>Select text to highlight it or add a note. Open the notebook to edit or export saved notes.</Trans></p>}
               {reading.noteScope&&<button type="button" className="rd-outline" aria-haspopup="dialog" onMouseDown={event=>event.preventDefault()}
-                onClick={()=>notebookLauncher.current?.querySelector('button')?.click()}><FiFileText aria-hidden/><Trans>Open notebook</Trans></button>}
+                onClick={event=>notebookActions.current?.open(event.currentTarget)}><FiFileText aria-hidden/><Trans>Open notebook</Trans></button>}
             </>}
             {deskTab==='search'&&<form className="novel-desk-find" aria-label={t`Find in this chapter`} onSubmit={event=>{event.preventDefault();visitMatch(1);}}
               onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeFind();}}}>

@@ -70,3 +70,25 @@ describe('Vault YouTube playlist intake',()=>{
     expect(JSON.stringify(page)).not.toContain('not-for-ui');
   });
 });
+
+import { vaultClipboardLinks } from '../src/app/vault/clipboard-links';
+describe('Vault clipboard intake',()=>{
+  it('formats one supported URL or a whitelisted multiline batch without enqueuing anything',()=>{
+    const track='https://youtu.be/abcdefghijk';
+    const book='https://example.org/a%20book.epub';
+    const playlist='https://music.youtube.com/playlist?list='+playlistId;
+    expect(vaultClipboardLinks('  '+track+'\r\n')).toEqual({input:track,batch:false});
+    expect(vaultClipboardLinks(playlist)).toEqual({input:playlist,batch:false});
+    expect(vaultClipboardLinks(track+'\r\n \t'+book)).toEqual({input:track+'\n'+book,batch:true});
+  });
+  it('rejects private, unsupported, oversized, mixed-playlist or unrelated clipboard text as a whole',()=>{
+    for(const text of [
+      '', 'my password is sensitive', 'https://example.org/file.exe',
+      'https://example.org/book.epub?token=example',
+      'https://example.org/book.epub\nhttp://example.org/file.pdf',
+      'https://example.org/book.epub\nhttps://www.youtube.com/playlist?list='+playlistId,
+      Array.from({length:21},(_,n)=>'https://example.org/'+n+'.epub').join('\n'),
+      ' '.repeat(40001),
+    ]) expect(()=>vaultClipboardLinks(text)).toThrow();
+  });
+});

@@ -1158,7 +1158,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           <nav aria-label={t({ id: "Custom categories", message: "Custom categories" })} className="yomi-category-cards">
             {categories.map((category, index) => <button type="button" key={category.id} className="tsugi-category-item yomi-category-card" aria-current={categoryId === category.id ? 'page' : undefined} onClick={() => { setCategoryId(category.id); setRenameCategory(category.name); setConfirmDelete(false); }} disabled={busy}>
               <img className="yomi-category-art" src={index % 2 ? '/design/shared/hero-train.webp' : '/design/shared/hero-neon.webp'} alt="" />
-              <span className="yomi-category-copy"><FiFolder aria-hidden /><BrushHeading as="strong">{category.name}</BrushHeading><small>{filterReaderLibrary(collectionItems,'all','',category.id,'title',category.name).length} <Trans id="Saved titles">Saved titles</Trans></small></span>
+              <span className="yomi-category-copy"><FiFolder aria-hidden /><strong dir="auto">{category.name}</strong><small>{filterReaderLibrary(collectionItems,'all','',category.id,'title',category.name).length} <Trans id="Saved titles">Saved titles</Trans></small></span>
               <span className="yomi-cover-stack" aria-hidden="true">{allLibrary.filter(manga => categoryContains(manga, category.id)).slice(0, 3).map(manga => <MangaCover key={manga.id} manga={manga} imported={catalogueEntry(manga)} visible={visible} fallbackEnabled={visible && coverFallback} />)}</span>
             </button>)}
           </nav>

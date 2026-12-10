@@ -14,6 +14,8 @@ import { verifyEpubNotebookBrowser } from './epub-notebook-browser.mjs';
 import { verifyReadingNotebookBrowser } from './reading-notebook-browser.mjs';
 import { verifySmartPlaylistsBrowser } from './smart-playlists-browser.mjs';
 import { verifyVaultQueueControlBrowser } from './vault-queue-control-browser.mjs';
+import { verifyVaultVisibleControlsBrowser } from './vault-visible-controls-browser.mjs';
+import { verifyReaderCategoryCardBrowser } from './reader-category-card-browser.mjs';
 import { verifyVaultYouTubePlaylistBrowser } from './vault-youtube-playlist-browser.mjs';
 import { verifyVaultYouTubeSessionBrowser } from './vault-youtube-session-browser.mjs';
 import { verifyMusicReactivityBrowser } from './music-reactivity-browser.mjs';
@@ -606,6 +608,8 @@ try {
     ['verifyReadingNotebookBrowser', () => verifyReadingNotebookBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySmartPlaylistsBrowser', () => verifySmartPlaylistsBrowser({ browser, origin, installDesktopFixture })],
     ['verifyVaultQueueControlBrowser', () => verifyVaultQueueControlBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyVaultVisibleControlsBrowser', () => verifyVaultVisibleControlsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyReaderCategoryCardBrowser', () => verifyReaderCategoryCardBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyVaultYouTubePlaylistBrowser', () => verifyVaultYouTubePlaylistBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyVaultYouTubeSessionBrowser', () => verifyVaultYouTubeSessionBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicArtworkBrowser', () => verifyMusicArtworkBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
